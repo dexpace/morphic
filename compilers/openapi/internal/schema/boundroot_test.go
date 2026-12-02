@@ -380,7 +380,7 @@ type placement struct {
 }
 
 // placementOf compiles the components schemas write and returns the placement
-// of the node standing at at below them.
+// of the node at at below them.
 func placementOf(t *testing.T, schemas []string, at string) placement {
 	t.Helper()
 	doc, diags := parseFull(t, openapitest.ComponentSpec("    "+strings.Join(schemas, "\n    ")+"\n"))

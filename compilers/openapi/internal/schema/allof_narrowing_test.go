@@ -130,7 +130,7 @@ func TestAllOf_NonBareNarrowingIsOrderInvariant(t *testing.T) {
 			assert.Empty(t, cmp.Diff(types[0], types[1],
 				cmpopts.IgnoreFields(ir.TypeCommon{}, "ID", "Name", "Provenance"),
 				cmpopts.IgnoreFields(ir.EnumMember{}, "ID")),
-				"the winner does not depend on entry order")
+				"the chosen declaration does not depend on entry order")
 		})
 	}
 }
@@ -166,9 +166,10 @@ func TestAllOf_AnUnknownFormatWinsInEitherOrder(t *testing.T) {
 	}
 }
 
-// TestAllOf_TheTopTypeAndANullableKindMeetAsNullableInEitherOrder pins that `{}`
-// against `type: [integer, "null"]` is a nullable integer whichever is first.
-func TestAllOf_TheTopTypeAndANullableKindMeetAsNullableInEitherOrder(t *testing.T) {
+// TestAllOf_TheTopTypeAndANullableKindIntersectAsNullableInEitherOrder pins
+// that `{}` against `type: [integer, "null"]` is a nullable integer whichever
+// is first.
+func TestAllOf_TheTopTypeAndANullableKindIntersectAsNullableInEitherOrder(t *testing.T) {
 	t.Parallel()
 	top, nullable := "{}", `{type: [integer, "null"]}`
 	for i, order := range [][2]string{{top, nullable}, {nullable, top}} {
@@ -186,9 +187,9 @@ func TestAllOf_TheTopTypeAndANullableKindMeetAsNullableInEitherOrder(t *testing.
 }
 
 // TestAllOf_ADefaultTheNarrowerNodeRefusesIsKeptInEitherOrder pins that the
-// broader declaration's default is judged against a winner that is not a bare
-// primitive: one the enum does not admit is not adopted, and the declaration
-// that wrote it is kept at its own pointer, whichever entry it is.
+// broader declaration's default is judged against the chosen declaration that
+// is not a bare primitive: one the enum does not admit is not adopted, and the
+// declaration that wrote it is kept at its own pointer, whichever entry it is.
 func TestAllOf_ADefaultTheNarrowerNodeRefusesIsKeptInEitherOrder(t *testing.T) {
 	t.Parallel()
 	enum, broad := "{type: integer, enum: [1, 2]}", "{type: integer, default: 5}"
@@ -216,12 +217,13 @@ func TestAllOf_ADefaultTheNarrowerNodeRefusesIsKeptInEitherOrder(t *testing.T) {
 	}
 }
 
-// TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder pins that the
-// winning node holds the broader declaration's default to its constraints as
-// well as its kind: a string past a component's maxLength, or a list past its
-// maxItems, is not adopted, and the declaration that wrote it is kept at its
-// own pointer, whichever entry it is and wherever the component is declared.
-func TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder(t *testing.T) {
+// TestAllOf_AChosenDeclarationsConstraintsRefuseADefaultInEitherOrder pins that
+// the winning node holds the broader declaration's default to its constraints
+// as well as its kind: a string past a component's maxLength, or a list past
+// its maxItems, is not adopted, and the declaration that wrote it is kept at
+// its own pointer, whichever entry it is and wherever the component is
+// declared.
+func TestAllOf_AChosenDeclarationsConstraintsRefuseADefaultInEitherOrder(t *testing.T) {
 	t.Parallel()
 	named := "{$ref: '#/components/schemas/C'}"
 	lowerings := map[string]func(extra, a, b string) (*ir.Document, []ir.Diagnostic){
@@ -315,7 +317,7 @@ func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 			p, q := "{$ref: '#/components/schemas/P'}", "{$ref: '#/components/schemas/Q'}"
 			for i, testCase := range []struct {
 				order [2]string
-				win   ir.TypeID // the type that stands
+				win   ir.TypeID // the type taken
 				same  bool
 			}{
 				{[2]string{body, body}, "type/anonymous/components/schemas/T/allOf/0/properties/v", true},
@@ -476,12 +478,12 @@ func TestAllOf_ARefToASiblingFieldIsDeclaredApart(t *testing.T) {
 }
 
 // TestAllOf_ATimeIsJudgedByItsGrammar pins the fold on a field one declaration
-// writes as format: time, which lowers to a Scalar the table pairs with no kind:
-// a full-time default is adopted and a const that is one narrows the field,
-// while a value with no offset, another string format and an enum of no time
-// are refused with a warning, and a node holding detail of its own meets the
-// const in a literal holding it too. Each case is compiled in both entry
-// orders.
+// writes as format: time, which lowers to a Scalar the table pairs with no
+// kind: a full-time default is adopted and a const that is one narrows the
+// field, while a value with no offset, another string format and an enum of no
+// time are refused with a warning, and a node holding detail of its own
+// intersects the const in a literal holding it too. Each case is compiled in
+// both entry orders.
 func TestAllOf_ATimeIsJudgedByItsGrammar(t *testing.T) {
 	t.Parallel()
 	const timed = "{type: string, format: time}"
@@ -606,7 +608,7 @@ func TestAllOf_WhatAFieldKeepsOfItsDetailIsOrderFree(t *testing.T) {
 		}
 
 		require.Contains(t, property.Unmodeled, "openapi:x-foo", "order %v", order)
-		assert.Equal(t, ir.RawValue(later), property.Unmodeled["openapi:x-foo"].Value, "the later value stands")
+		assert.Equal(t, ir.RawValue(later), property.Unmodeled["openapi:x-foo"].Value, "the later value remains")
 		assert.Contains(t, property.Unmodeled, "openapi:x-same")
 		assert.Contains(t, property.Unmodeled, "openapi:conflicting-redeclaration/components/schemas/T/allOf/0/properties/v",
 			"the other declaration is kept verbatim")
@@ -620,7 +622,7 @@ func TestAllOf_WhatAFieldKeepsOfItsDetailIsOrderFree(t *testing.T) {
 }
 
 // TestAllOf_ContainerMembersAreJudgedAsFieldsAre pins that two lists' members
-// get the verdict two fields of those types get. Enums sharing no value, one
+// get the answer two fields of those types get. Enums sharing no value, one
 // list never empty, are a conflict; the same lists both admitting the empty one
 // overlap in it. Members judged only as a fallback for top-level fields were
 // once left unrelated, which the merge reported as a pair it does not compare.
@@ -759,10 +761,10 @@ func TestAllOf_EnumsAndListsNarrowToWhatTheyShare(t *testing.T) {
 	}
 }
 
-// TestAllOf_EnumsSharingSomeValuesMeetInAnEnumOfThem pins the enum minted for
-// two sharing only some values: it holds those, each member identified beneath
-// it in the composed namespace, where irverify holds a member's ID.
-func TestAllOf_EnumsSharingSomeValuesMeetInAnEnumOfThem(t *testing.T) {
+// TestAllOf_EnumsSharingSomeValuesIntersectInAnEnumOfThem pins the enum minted
+// for two sharing only some values: it holds those, each member identified
+// beneath it in the composed namespace, where irverify holds a member's ID.
+func TestAllOf_EnumsSharingSomeValuesIntersectInAnEnumOfThem(t *testing.T) {
 	t.Parallel()
 	property, doc, diags := redeclared(t, "{type: string, enum: [a, b]}", "{type: string, enum: [b, c]}")
 
@@ -802,11 +804,11 @@ func TestAllOf_ADefaultIsJudgedByTheNodeTheFieldHolds(t *testing.T) {
 
 // TestAllOf_ADefaultItsOwnTypeRefusesIsNotAdoptedWhicheverDeclarationTheNodeCopies
 // pins a default written against its own declaration's type, where the field's
-// node is one the fold built: two lists of one enum, each holding a bound, meet
-// in a list whose element is the copy one declaration hoisted. The default
-// lists a value the enum lacks, which that type refuses, so the field does not
-// adopt it, and one info at the declaration that wrote it says so, whichever
-// declaration that is and whichever the built list's element copies.
+// node is one the fold built: two lists of one enum, each holding a bound,
+// intersect in a list whose element is the copy one declaration hoisted. The
+// default lists a value the enum lacks, which that type refuses, so the field
+// does not adopt it, and one info at the declaration that wrote it says so,
+// whichever declaration that is and whichever the built list's element copies.
 func TestAllOf_ADefaultItsOwnTypeRefusesIsNotAdoptedWhicheverDeclarationTheNodeCopies(t *testing.T) {
 	t.Parallel()
 	const items = "items: {type: string, enum: [x, y]}"
@@ -823,8 +825,9 @@ func TestAllOf_ADefaultItsOwnTypeRefusesIsNotAdoptedWhicheverDeclarationTheNodeC
 
 // TestAllOf_EnumsOfDifferentValueTypesAreJudgedByTheirValues pins GitHub #1654
 // in both entry orders: an enum of integer within an enum of number is the
-// field's type, and two each holding a value the other lacks meet in an enum of
-// what they share, of the narrower value type, with nothing reported or kept.
+// field's type, and two each holding a value the other lacks intersect in an
+// enum of what they share, of the narrower value type, with nothing reported or
+// kept.
 func TestAllOf_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 	t.Parallel()
 	const within = "{type: integer, enum: [1]}"
@@ -852,12 +855,12 @@ func TestAllOf_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 	}
 }
 
-// TestAllOf_AnAliasMeetsAsTheNodeItStandsFor pins GitHub #1672 in both entry
+// TestAllOf_AnAliasIntersectsAsTheNodeItNames pins GitHub #1672 in both entry
 // orders: a component wrapping an enum or a list in an allOf, one only a $ref,
-// and one beside a description, each meet the enum or the list beside them as the
-// node they stand for, in a node holding what the alias adds, with nothing
+// and one beside a description, each intersect the enum or the list beside them
+// as the node they name, in a node holding what the alias adds, with nothing
 // reported or kept.
-func TestAllOf_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
+func TestAllOf_AnAliasIntersectsAsTheNodeItNames(t *testing.T) {
 	t.Parallel()
 	const components = `    L1: {type: array, items: {type: string, enum: [a, b, c]}}
     L2: {type: array, items: {type: string, enum: [b, c, d]}}
@@ -901,9 +904,9 @@ func TestAllOf_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 }
 
 // TestAllOf_AnAliasIsJudgedByWhatItAdds pins, in both entry orders, what an
-// alias adds to the node it stands for: docs read down its chain; a bound on an
+// alias adds to the node it names: docs read down its chain; a bound on an
 // open enum, which no node of its kind holds, as written; one alias of the top
-// type within the other; and null alone, so the node it stands for is within
+// type within the other; and null alone, so the node it names is within
 // it, one adding docs too overlapping it, and one beside a wider node within
 // it, the field admitting null where both uses do. A field keeping a type the
 // other refuses reports it and keeps that one verbatim.
@@ -987,11 +990,11 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 	}
 }
 
-// TestAllOf_AFormatAloneMeetsTheKindItNarrows pins a field declared as a
-// string and as a schema writing a format alone: the two meet at the format's
-// primitive in either order, with no report of the fold, while a format of
-// another kind's text leaves the two overlapping.
-func TestAllOf_AFormatAloneMeetsTheKindItNarrows(t *testing.T) {
+// TestAllOf_AFormatAloneIntersectsTheKindItNarrows pins a field declared as a
+// string and as a schema writing a format alone: the two intersect at the
+// format's primitive in either order, with no report of the fold, while a
+// format of another kind's text leaves the two overlapping.
+func TestAllOf_AFormatAloneIntersectsTheKindItNarrows(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
 		kind, format string

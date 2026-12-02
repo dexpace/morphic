@@ -14,12 +14,12 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 )
 
-// besideRefTargets are the scalars, and the links over them, the outcome
+// besideRefTargets are the scalars, and the hops over them, the outcome
 // cases are written beside: plain primitives, an Encoding carried of a
-// target's own and through a restricting link, a format primitive, values read
-// from the text and a link encoding one, a link electing a number as text, one
+// target's own and through a restricting hop, a format primitive, values read
+// from the text and a hop encoding one, a hop choosing a number as text, one
 // naming a type its target excludes, a loop, enums with and without a format
-// and a restricting link, a type list naming null, conjunctions naming one
+// and a restricting hop, a type list naming null, conjunctions naming one
 // scalar kind, content split across them, and an object, a const and
 // conjunctions naming no kind, two or an object.
 const besideRefTargets = `    S: {type: string}
@@ -58,14 +58,14 @@ const besideRefTargets = `    S: {type: string}
 
 // TestBesideRef_ReadsEachOutcome holds the reading of a format or content
 // keyword beside a $ref to a scalar to each outcome its flat twin gives, a
-// target read through each link of its chain, and to none where the chain
+// target read through each hop of its chain, and to none where the chain
 // ends on no scalar or the keyword takes no part (keywordBesideRef).
 func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	uses := map[string]besideRefOutcome{
 		"{" + ref("S") + ", format: x-fmt}":                                             besideRefRestricts,
-		"{allOf: [{" + ref("S") + "}, {format: uuid}]}":                                 besideRefWriterIsPrincipal,
+		"{allOf: [{" + ref("S") + "}, {format: uuid}]}":                                 besideRefConjunctIsPrincipal,
 		"{" + ref("SU") + ", format: uuid}":                                             besideRefRestates,
 		"{" + ref("SX") + ", format: x-other}":                                          besideRefRestates,
 		"{" + ref("I32") + ", format: int64}":                                           besideRefRestates,
@@ -75,15 +75,15 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 		"{" + ref("B64") + ", contentEncoding: base64}":                                 besideRefRestricts,
 		"{" + ref("SX") + ", contentEncoding: base64}":                                  besideRefKept,
 		"{" + ref("I") + ", contentEncoding: base64}":                                   besideRefNone,
-		"{" + ref("DT") + ", contentEncoding: base64}":                                  besideRefWriterIsPrincipal,
-		"{" + ref("SU") + ", contentEncoding: base64}":                                  besideRefWriterIsPrincipal,
-		"{" + ref("N64") + ", contentEncoding: base64}":                                 besideRefWriterIsPrincipal,
-		"{" + ref("TextLink") + ", contentEncoding: base64}":                            besideRefWriterIsPrincipal,
+		"{" + ref("DT") + ", contentEncoding: base64}":                                  besideRefConjunctIsPrincipal,
+		"{" + ref("SU") + ", contentEncoding: base64}":                                  besideRefConjunctIsPrincipal,
+		"{" + ref("N64") + ", contentEncoding: base64}":                                 besideRefConjunctIsPrincipal,
+		"{" + ref("TextLink") + ", contentEncoding: base64}":                            besideRefConjunctIsPrincipal,
 		"{" + ref("DT") + ", contentMediaType: text/plain}":                             besideRefRestricts,
 		"{" + ref("N64") + ", contentMediaType: text/plain}":                            besideRefKept,
 		"{" + ref("EncodedText") + ", contentEncoding: base64}":                         besideRefRestricts,
 		"{" + ref("EncodedText") + ", format: x-fmt}":                                   besideRefKept,
-		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}":                        besideRefWriterIsPrincipal,
+		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}":                        besideRefConjunctIsPrincipal,
 		"{" + ref("FormatLink") + ", format: x-other}":                                  besideRefKept,
 		"{" + ref("ContentLink") + ", format: x-fmt}":                                   besideRefKept,
 		"{" + ref("TextLink") + ", format: x-fmt}":                                      besideRefKept,
@@ -94,11 +94,11 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 		"{" + ref("E") + ", format: email}":                                             besideRefRestricts,
 		"{" + ref("SN") + ", format: x-fmt}":                                            besideRefRestricts,
 		"{" + ref("Conjoined") + ", format: x-fmt}":                                     besideRefRestricts,
-		"{allOf: [{" + ref("Conjoined") + "}, {format: uuid}]}":                         besideRefWriterIsPrincipal,
-		"{" + ref("ConjoinedText") + ", contentEncoding: base64}":                       besideRefWriterIsPrincipal,
+		"{allOf: [{" + ref("Conjoined") + "}, {format: uuid}]}":                         besideRefConjunctIsPrincipal,
+		"{" + ref("ConjoinedText") + ", contentEncoding: base64}":                       besideRefConjunctIsPrincipal,
 		"{" + ref("ConjoinedContent") + ", contentEncoding: base64}":                    besideRefRestricts,
-		"{" + ref("ConjoinedFormatMedia") + ", contentEncoding: base64}":                besideRefWriterIsPrincipal,
-		"{" + ref("ConjoinedMediaFormat") + ", contentEncoding: base64}":                besideRefWriterIsPrincipal,
+		"{" + ref("ConjoinedFormatMedia") + ", contentEncoding: base64}":                besideRefConjunctIsPrincipal,
+		"{" + ref("ConjoinedMediaFormat") + ", contentEncoding: base64}":                besideRefConjunctIsPrincipal,
 		"{" + ref("MixedLink") + ", format: x-fmt}":                                     besideRefNone,
 		"{allOf: [{" + ref("S") + "}, {format: uuid}, {contentMediaType: text/plain}]}": besideRefNone,
 		"{" + ref("NoKind") + ", format: x-fmt}":                                        besideRefNone,
@@ -137,44 +137,44 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 }
 
 // TestBesideRef_AChainIsReadToItsBound holds the walk of a target's chain to
-// maxScalarChainLinks schemas: within it a format beside the chain is elected
+// maxScalarChainNodes schemas: within it a format beside the chain is chosen
 // over its root, past it the chain is cut and read as ending on no scalar. The
 // chain is counted whole, so a position nearer its end, read first, moves
 // nothing.
 func TestBesideRef_AChainIsReadToItsBound(t *testing.T) {
 	t.Parallel()
-	chain := func(links int) string {
+	chain := func(hops int) string {
 		var builder strings.Builder
 		builder.WriteString("    F: {allOf: [{$ref: '#/components/schemas/C0'}, {format: uuid}]}\n")
 		builder.WriteString("    Mid: {allOf: [{$ref: '#/components/schemas/C1'}, {format: uuid}]}\n")
-		for i := range links - 1 {
+		for i := range hops - 1 {
 			fmt.Fprintf(&builder, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
 		}
-		fmt.Fprintf(&builder, "    C%d: {type: string}\n", links-1)
+		fmt.Fprintf(&builder, "    C%d: {type: string}\n", hops-1)
 		return builder.String()
 	}
-	for _, links := range []int{maxScalarChainLinks, maxScalarChainLinks + 1} {
-		want, cut := besideRefWriterIsPrincipal, false
-		if links > maxScalarChainLinks {
+	for _, hops := range []int{maxScalarChainNodes, maxScalarChainNodes + 1} {
+		want, cut := besideRefConjunctIsPrincipal, false
+		if hops > maxScalarChainNodes {
 			want, cut = besideRefNone, true
 		}
 		for _, order := range [][]string{{"F", "Mid"}, {"Mid", "F"}} {
-			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", chain(links)))
+			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", chain(hops)))
 			reads := map[string]keywordBesideRef{}
 			for _, name := range order {
 				reads[name] = besideRefOf(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, name)))
 			}
-			assert.Equal(t, want, reads["F"].outcome, "%d schemas, read in order %v", links, order)
-			assert.Equal(t, cut, reads["F"].cut, "%d schemas, read in order %v", links, order)
-			assert.Equal(t, besideRefWriterIsPrincipal, reads["Mid"].outcome, "%d schemas, read in order %v: Mid lands on one fewer", links, order)
-			assert.False(t, reads["Mid"].cut, "%d schemas, read in order %v", links, order)
+			assert.Equal(t, want, reads["F"].outcome, "%d schemas, read in order %v", hops, order)
+			assert.Equal(t, cut, reads["F"].cut, "%d schemas, read in order %v", hops, order)
+			assert.Equal(t, besideRefConjunctIsPrincipal, reads["Mid"].outcome, "%d schemas, read in order %v: Mid lands on one fewer", hops, order)
+			assert.False(t, reads["Mid"].cut, "%d schemas, read in order %v", hops, order)
 		}
 	}
 }
 
 // TestBesideRefDecision_DecidesNothingWithoutItsPrincipal holds the decision
-// to the conjunct the reading elects: read without it, it decides nothing, so
-// the election proper does.
+// to the conjunct the reading chooses: read without it, it decides nothing, so
+// the choice proper does.
 func TestBesideRefDecision_DecidesNothingWithoutItsPrincipal(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string}\n"+
@@ -185,16 +185,16 @@ func TestBesideRefDecision_DecidesNothingWithoutItsPrincipal(t *testing.T) {
 	conjuncts, _ := admissionReader.conjuncts(schema, comp, false)
 	require.Len(t, conjuncts, 3)
 	_, decided := besideRefDecision(lowerer.Ctx, schema, comp, conjuncts[:2])
-	assert.False(t, decided, "the writer of the elected format is no conjunct read")
+	assert.False(t, decided, "the conjunct of the chosen format is no conjunct read")
 	_, decided = besideRefDecision(lowerer.Ctx, schema, comp, conjuncts)
 	assert.True(t, decided)
 }
 
-// TestBesideRefDecision_AnElectedContentEncodingReadsNoForm holds the twin
-// reading of a contentEncoding elected beside a $ref to a value read from the
+// TestBesideRefDecision_AChosenContentEncodingReadsNoForm holds the twin
+// reading of a contentEncoding chosen beside a $ref to a value read from the
 // text to the string its flat twin admits: the content vocabulary names no
-// format, so the conjunction's joint reading holds the target's form alone.
-func TestBesideRefDecision_AnElectedContentEncodingReadsNoForm(t *testing.T) {
+// format, so the conjunction's combined reading holds the target's form alone.
+func TestBesideRefDecision_AChosenContentEncodingReadsNoForm(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    T: {type: string, format: date-time}\n"+
 		"    F: {allOf: [{$ref: '#/components/schemas/T'}, {contentEncoding: base64}]}\n"))
@@ -209,5 +209,5 @@ func TestBesideRefDecision_AnElectedContentEncodingReadsNoForm(t *testing.T) {
 		spelled = append(spelled, form.spelled)
 	}
 	assert.Equal(t, []string{"date-time"}, spelled)
-	assert.Equal(t, refContentEncodesText, decided.refinement.refKeptReasons[0], "the beaten $ref stood beside the encoding")
+	assert.Equal(t, refContentEncodesText, decided.refinement.refChoiceReasons[0], "the $ref passed over sat beside the encoding")
 }

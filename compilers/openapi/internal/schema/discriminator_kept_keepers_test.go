@@ -99,7 +99,7 @@ func TestKeptDiscriminator_ResolvesItsValuesAtEveryOtherKeeper(t *testing.T) {
 		{"a parameter's schema beside its content",
 			keeperOperation("      parameters: [{name: q, in: query, schema: D, content: {application/json: {schema: {type: string}}}}]\n"),
 			"/paths/~1a/post/parameters/0/schema"},
-		{"a parameter's media type not elected",
+		{"a parameter's media type not chosen",
 			keeperOperation("      parameters: [{name: q, in: query, content: {application/json: {schema: {type: string}}, text/plain: {schema: D}}}]\n"),
 			"/paths/~1a/post/parameters/0/content/text~1plain/schema"},
 		{"a parameter's content entry's itemSchema",

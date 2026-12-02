@@ -335,7 +335,7 @@ func TestPropertyAnnotations_CarriedWhenSchemaOwnsNoNode(t *testing.T) {
 // documentation merge, keyword by keyword: a property that declares nothing but
 // a $ref still carries what its referent documents, and the referent's own node
 // keeps its copy. The rule docs/compilers/openapi.md#ref-use-site asks for that
-// merge uniformly, so the three keywords stand or fall together — a fix that
+// merge uniformly, so the three keywords hold or fail together — a fix that
 // inherited only the description would leave the other two behind at every
 // carrier.
 func TestPropertyDocs_RefTargetReachesTheCarrier(t *testing.T) {

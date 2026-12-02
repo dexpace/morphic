@@ -20,7 +20,7 @@ import (
 // and an anyOf whose union passed over shares no kind with the body to the
 // Model the body gives, keeping both, and one warning that its conjuncts share
 // no value: beside a body writing no allOf, which names its own type and both
-// unions, every branch of the elected one being dead, beside an allOf, which
+// unions, every branch of the chosen one being dead, beside an allOf, which
 // the composition's report names, and on two of its entries. A oneOf of null
 // alone, whose null the passed-over union keeps out, is dead too, kept and
 // named as admitting null.

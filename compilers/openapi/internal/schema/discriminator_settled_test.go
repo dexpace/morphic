@@ -313,13 +313,13 @@ func TestDiscriminatorValue_ALoopOfTwoBasesTagsEachByTheNearest(t *testing.T) {
 	assert.Empty(t, cmp.Diff(docs[0].Types, docs[1].Types, orderInvariantIR()...), "declaration order must not change the types")
 }
 
-// deepHierarchy declares Pet, discriminated, and links subtypes C1 to Cn, each
+// deepHierarchy declares Pet, discriminated, and hops subtypes C1 to Cn, each
 // composing the one before, written top down or bottom up.
-func deepHierarchy(links int, bottomUp bool) string {
-	blocks := make([]string, 0, links+1)
+func deepHierarchy(hops int, bottomUp bool) string {
+	blocks := make([]string, 0, hops+1)
 	blocks = append(blocks, "    Pet: {type: object, required: [kind], properties: {kind: {type: string}}, discriminator: {propertyName: kind}}\n")
 	previous := "Pet"
-	for i := 1; i <= links; i++ {
+	for i := 1; i <= hops; i++ {
 		blocks = append(blocks, fmt.Sprintf("    C%d: {allOf: [{$ref: '#/components/schemas/%s'}]}\n", i, previous))
 		previous = fmt.Sprintf("C%d", i)
 	}
@@ -338,16 +338,16 @@ func deepHierarchy(links int, bottomUp bool) string {
 // declaration order.
 func TestDiscriminatorRoutes_EveryLevelOfADeepHierarchyIsRouted(t *testing.T) {
 	t.Parallel()
-	const links = 300
+	const hops = 300
 	want := routes{Mapping: map[string]string{"Pet": "Pet"}}
 	tags := map[string]string{}
-	for i := 1; i <= links; i++ {
+	for i := 1; i <= hops; i++ {
 		name := fmt.Sprintf("C%d", i)
 		want.Mapping[name] = name
 		tags[name] = name
 	}
 	for _, bottomUp := range []bool{false, true} {
-		doc, diags := parseFull(t, openapitest.ComponentSpec(deepHierarchy(links, bottomUp)))
+		doc, diags := parseFull(t, openapitest.ComponentSpec(deepHierarchy(hops, bottomUp)))
 		openapitest.RequireNoErrorDiags(t, diags)
 		requireVerified(t, doc)
 		assert.Empty(t, validated(t, doc))

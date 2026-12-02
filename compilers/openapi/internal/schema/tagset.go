@@ -111,8 +111,8 @@ func leaf(typeDef ir.TypeDef) tagSet {
 	}
 }
 
-// throughAliases returns the type the alias scalars from id stand over, read
-// through the run's index, aliases, however long the chain. A link's null is
+// throughAliases returns the type the alias scalars from id sit over, read
+// through the run's index, aliases, however long the chain. A hop's null is
 // no value a use of id admits: the use's reference says it
 // (docs/ir/scalars.md#aliases). A loop stops on an alias, which bounds no tag.
 func throughAliases(aliases *ir.AliasChainIndex, id ir.TypeID) ir.TypeID {

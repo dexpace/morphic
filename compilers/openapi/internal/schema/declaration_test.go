@@ -512,12 +512,12 @@ func TestInlinePosition_NothingToHoldHoistsNoNode(t *testing.T) {
 	}
 }
 
-// TestInlinePosition_ResidueIsKeptAtEveryHomeOwnNodePosition pins the other half
-// of the residue rule: default/readOnly/writeOnly bind a *use* of a type, and
-// the position that writes one is usually not a property — so every position
-// that owns its node keeps them, not just a named component declaration
-// (GitHub #138).
-func TestInlinePosition_ResidueIsKeptAtEveryHomeOwnNodePosition(t *testing.T) {
+// TestInlinePosition_UseBoundKeywordsAreKeptAtEveryHomeOwnNodePosition pins the
+// other half of the use-bound keywords rule: default/readOnly/writeOnly bind a
+// *use* of a type, and the position that writes one is usually not a property —
+// so every position that owns its node keeps them, not just a named component
+// declaration (GitHub #138).
+func TestInlinePosition_UseBoundKeywordsAreKeptAtEveryHomeOwnNodePosition(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, body, at string }{
 		{"items", "    A: {type: array, items: {type: string, RESIDUE}}\n",
@@ -534,25 +534,25 @@ func TestInlinePosition_ResidueIsKeptAtEveryHomeOwnNodePosition(t *testing.T) {
 			"    A: {type: array, items: {$ref: '#/components/schemas/B', RESIDUE}}\n",
 			"type/anonymous/components/schemas/A/items"},
 	}
-	const residue = "default: a, readOnly: true"
+	const useBoundKeywords = "default: a, readOnly: true"
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpec(strings.ReplaceAll(testCase.body, "RESIDUE", residue)))
+			doc, diags := parseFull(t, openapitest.ComponentSpec(strings.ReplaceAll(testCase.body, "RESIDUE", useBoundKeywords)))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			typeDef, ok := doc.Types[ir.TypeID(testCase.at)]
 			require.True(t, ok, "the position owns a node to hold what it wrote")
-			assertResidueKeptAndAnnounced(t, typeDef.Common().Unmodeled, diags, "default", `"a"`)
-			assertResidueKeptAndAnnounced(t, typeDef.Common().Unmodeled, diags, "readOnly", `true`)
+			assertUseBoundKeywordKeptAndAnnounced(t, typeDef.Common().Unmodeled, diags, "default", `"a"`)
+			assertUseBoundKeywordKeptAndAnnounced(t, typeDef.Common().Unmodeled, diags, "readOnly", `true`)
 		})
 	}
 }
 
-// TestPropertyPosition_ResidueStaysOutOfTheTypeNode is the deliberate non-goal.
-// A property lands all three in their real fields, so recording them again as
-// residue would restate what the carrier already holds.
-func TestPropertyPosition_ResidueStaysOutOfTheTypeNode(t *testing.T) {
+// TestPropertyPosition_UseBoundKeywordsStayOutOfTheTypeNode is the deliberate
+// non-goal. A property lands all three in their real fields, so recording them
+// again as use-bound keywords would restate what the carrier already holds.
+func TestPropertyPosition_UseBoundKeywordsStayOutOfTheTypeNode(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    A: {type: object, properties: {p: {type: array, items: {type: string}, "+
@@ -680,12 +680,12 @@ func stolenPositions() []stolenPosition {
 	}
 }
 
-// assertResidueKeptAndAnnounced checks one use-bound keyword's entry and its
-// diagnostic together. The end-to-end tests' assertResidueKept and
+// assertUseBoundKeywordKeptAndAnnounced checks one use-bound keyword's entry
+// and its diagnostic together. The end-to-end tests' assertResidueKept and
 // assertResidueDiag (compilers/openapi/e2e) do the same job in two calls; this
 // package cannot import them, so the pairing lives here under a name that is
 // not a transposition of either.
-func assertResidueKeptAndAnnounced(t *testing.T, unmodeled ir.Unmodeled, diags []ir.Diagnostic, keyword, wantJSON string) {
+func assertUseBoundKeywordKeptAndAnnounced(t *testing.T, unmodeled ir.Unmodeled, diags []ir.Diagnostic, keyword, wantJSON string) {
 	t.Helper()
 	entry, ok := unmodeled["openapi:"+keyword]
 	require.True(t, ok, "%s must be kept verbatim under Unmodeled", keyword)
@@ -698,7 +698,7 @@ func assertResidueKeptAndAnnounced(t *testing.T, unmodeled ir.Unmodeled, diags [
 			return
 		}
 	}
-	assert.Fail(t, "missing residue diagnostic", "nothing announced %s; got %+v", keyword, diags)
+	assert.Fail(t, "missing use-bound keyword diagnostic", "nothing announced %s; got %+v", keyword, diags)
 }
 
 // inlinePosition is one schema position with no ir.Property or ir.Parameter to
@@ -810,9 +810,9 @@ func unevaluatedEntries(doc *ir.Document) map[jsontext.Pointer][]string {
 }
 
 // TestClosureTyped_ReadsAlikeInEitherEntryOrder pins that where an allOf's
-// entries stand changes nothing of where its `unevaluatedProperties: false`
-// goes: a composition holds it as its closure, a false entry closes the model
-// and leaves it kept, and an entry's own stays with that entry, in either
+// entries are written changes nothing of where its `unevaluatedProperties:
+// false` goes: a composition holds it as its closure, a false entry closes the
+// model and leaves it kept, and an entry's own stays with that entry, in either
 // order, but for the index in the kept entry's key.
 func TestClosureTyped_ReadsAlikeInEitherEntryOrder(t *testing.T) {
 	t.Parallel()

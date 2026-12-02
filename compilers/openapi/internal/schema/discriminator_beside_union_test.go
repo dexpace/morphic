@@ -233,8 +233,8 @@ func TestDiscriminatorBesideUnion_StaysWhenEveryRouteIsASubtype(t *testing.T) {
 }
 
 // TestDiscriminatorBesideUnion_StaysForASubtypeAtAnyDepth pins that no depth bound
-// stands between a route and Pet: pass.Validate follows a hierarchy to any
-// depth, so a bound here would move a discriminator it accepts. The links the
+// sits between a route and Pet: pass.Validate follows a hierarchy to any
+// depth, so a bound here would move a discriminator it accepts. The hops the
 // union does not list and no entry routes are subtypes no route reaches.
 func TestDiscriminatorBesideUnion_StaysForASubtypeAtAnyDepth(t *testing.T) {
 	t.Parallel()
@@ -376,7 +376,7 @@ func TestDiscriminatorBesideUnion_UnreachableBranchesAreNoRoute(t *testing.T) {
 // TestDiscriminatorBesideUnion_CyclicRouteMoves pins that a route whose
 // hierarchy loops without reaching Pet is no subtype, and the check ends: its
 // entry is kept alone, the routes to the subtypes staying typed. A loop of
-// allOf links is a reference loop, reported once at its least member, the top
+// allOf hops is a reference loop, reported once at its least member, the top
 // type, so it composes nothing and no composition cycle is reported, in either
 // declaration order.
 func TestDiscriminatorBesideUnion_CyclicRouteMoves(t *testing.T) {

@@ -28,7 +28,7 @@ type keptOnceCase struct {
 // the entry kept whole holds its own, and the other entry's is kept at its
 // keyword, not at the position, in every order of the three entries. A vendor
 // extension and a validation-only keyword fold; readOnly is kept as each folded
-// branch's residue.
+// branch's unread keyword.
 func TestEntryKeptOnce_AKeywordAnEntryKeptWholeSharesIsKeptInsideItAlone(t *testing.T) {
 	t.Parallel()
 	ref := "{$ref: '#/components/schemas/Str'}"
@@ -54,7 +54,7 @@ func TestEntryKeptOnce_AKeywordAnEntryKeptWholeSharesIsKeptInsideItAlone(t *test
 	}
 }
 
-// indexOf returns where item stands in items, as a pointer token.
+// indexOf returns where item sits in items, as a pointer token.
 func indexOf(items []string, item string) string {
 	for i, s := range items {
 		if s == item {
@@ -133,7 +133,7 @@ var keptOnceKeys = []string{"x-a", "not", "readOnly"}
 // keptOnceShapes after a $ref to a string and to an object, and holds each
 // member an entry writes to one record: inside its entry where that is kept
 // whole, else at its keyword where no other entry kept apart writes it, else
-// at the position, but readOnly, a use-bound keyword, at the nearest writer's
+// at the position, but readOnly, a use-bound keyword, at the nearest conjunct's
 // (recordFlattenedEntryKeeps).
 func TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce(t *testing.T) {
 	t.Parallel()

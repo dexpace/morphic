@@ -93,7 +93,7 @@ type subtypeTag struct {
 // Every discriminated ancestor is asked, nearest first (GitHub #305); within a
 // level, first, the schema schema's Base names, and its ancestors lead, so the
 // Base's hierarchy tags it whichever entry is written first. Of several keys
-// the smallest in byte order is elected (GitHub #410), with an info.
+// the smallest in byte order is chosen (GitHub #410), with an info.
 func subtypeDiscriminatorValue(loweringContext lowering.Ctx, schema *statement.Schema, id ir.TypeID, pointer jsontext.Pointer,
 	first *statement.Schema,
 ) (subtypeTag, []ir.Diagnostic) {
@@ -146,8 +146,8 @@ type listedBy struct {
 
 // routesByName reports whether the discriminator the ancestor declarer declares
 // routes the component schema schema by its name, OpenAPI's implicit mapping.
-// One standing with no oneOf or anyOf routes every schema composing declarer
-// through allOf. One standing with either (unionOfDiscriminator) routes the
+// One beside no oneOf or anyOf routes every schema composing declarer
+// through allOf. One beside either (unionOfDiscriminator) routes the
 // schemas that union lists, every possible one listed there
 // (docs/compilers/openapi.md#discriminator-value): those a $ref branch of it
 // ends on, as discriminatedAncestors reads a $ref, read once a run, as every
@@ -173,8 +173,8 @@ func routesByName(loweringContext lowering.Ctx, declarer, schema *statement.Sche
 }
 
 // unionOfDiscriminator returns the schema writing the union the discriminator
-// declarer declares stands with: declarer where it writes one, else the entry
-// of declarer's allOf writing the union declarer's conjunction elects
+// declarer declares sits with: declarer where it writes one, else the entry
+// of declarer's allOf writing the union declarer's conjunction chooses
 // (readConjunction), which writes no discriminator of its own beside
 // declarer's, and nil for none, a hierarchy's base.
 func unionOfDiscriminator(loweringContext lowering.Ctx, declarer *statement.Schema) *statement.Schema {
@@ -197,18 +197,18 @@ func discriminatedAncestors(loweringContext lowering.Ctx, schema *statement.Sche
 }
 
 // composedByOf keys what composedByBranch read of one schema and the union
-// standing with it.
+// beside it.
 type composedByOf struct {
 	schema, holder *statement.Schema
 }
 
 // composedByBranch reports whether a branch of u, a union of s's, the
-// combinator unionBranches elects, composes s through allOf at any depth, so
+// combinator unionBranches chooses, composes s through allOf at any depth, so
 // that s's discriminator routes to a subtype of s: s is then the base of a
 // hierarchy, which a union of its subtypes would no longer be
 // (docs/compilers/openapi.md#union-beside-structure). Such a branch finds s's
 // discriminator among its ancestors' (discriminatedAncestors). Where s writes
-// one, it is the one standing with u (discriminatorBesideUnion). Every reader
+// one, it is the one beside u (discriminatorBesideUnion). Every reader
 // of the position asks, so it is read once a run.
 func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, unionSite loweredUnionSite) bool {
 	discriminator := schema.Discriminator()
@@ -233,7 +233,7 @@ func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, un
 
 // deferDiscriminatorBesideUnion marks the discriminator schema writes, which
 // the model typeDef holds beside the union holder writes, kept verbatim, as
-// standing beside it: beside the model by lowerBesideUnmodeledUnion, or with
+// beside it: beside the model by lowerBesideUnmodeledUnion, or with
 // its allOf entry. The run's settlement of model discriminators then routes
 // the components that union's branches name by their names. A body that
 // lowered to anything else holds none: its discriminator was kept unread
@@ -245,7 +245,7 @@ func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, schema, holder 
 }
 
 // namedBranches returns the components named by $ref among the branches of
-// the union holder elects at the position schema, in branch order, each once,
+// the union holder chooses at the position schema, in branch order, each once,
 // with where its branch is written: the types a discriminator routes to by
 // name. An inline branch has no name and neither has any other position, so
 // the discriminator reaches those only through its mapping.
@@ -287,7 +287,7 @@ func componentNamed(scope componentlookup.Scope, branch *statement.Statement) (s
 // unionSite lowers, the route OpenAPI implies to each variant: the name of the
 // component its $ref branch names, unless another branch names it too or an
 // entry spells it. It is a Mapping key for a variant no entry routes, and
-// decode-only for one an entry routes under another key, whose writer takes
+// decode-only for one an entry routes under another key, whose conjunct takes
 // its tag from the Mapping alone. The routes are written out where a nil
 // Mapping, read as type names (docs/ir/models.md#discriminator), would not
 // say them. A non-null branch lacking its variant is a compiler bug, reported

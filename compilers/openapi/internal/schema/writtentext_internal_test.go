@@ -15,7 +15,7 @@ import (
 
 // TestSameText_AStatementPlacedNowhereRestatesNone pins the guard before any
 // text is read: a statement holding no schema, or one placed nowhere, is
-// written alike with none, whichever side it stands on.
+// written alike with none, whichever side it sits on.
 func TestSameText_AStatementPlacedNowhereRestatesNone(t *testing.T) {
 	t.Parallel()
 	placed := &statement.Statement{Schema: &statement.Schema{At: reftable.DocumentPointer{Pointer: "/components/schemas/A"}}}

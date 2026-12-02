@@ -32,7 +32,7 @@ var nullBranchSpellings = []struct{ version, branch string }{
 	{"3.0.3", `{enum: [null]}`},
 }
 
-// nullBranchSpec writes the union shapes a null branch stands in, the branch
+// nullBranchSpec writes the union shapes a null branch sits in, the branch
 // spelled as branch: beside one other branch, first or last, under either
 // combinator, twice, and beside two others under either combinator. X and Y pin
 // a tag, which the discriminator-inference policy reads off a union of them.
@@ -143,7 +143,7 @@ func TestNullBranch_ARefToANullAloneSchemaStaysAVariant(t *testing.T) {
 
 // TestNullBranch_ADiscriminatorLinesItsVariantsUpPastTheNull pins the readers
 // that line a union's variants up with its branches, skipping the null branches
-// no variant stands for: a mapping naming a $ref branch's target routes to the
+// no variant names: a mapping naming a $ref branch's target routes to the
 // variant the branch lowered to, and the implicit mapping a discriminator with
 // none reads is one tag per variant.
 func TestNullBranch_ADiscriminatorLinesItsVariantsUpPastTheNull(t *testing.T) {

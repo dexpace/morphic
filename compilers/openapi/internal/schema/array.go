@@ -20,33 +20,34 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerArray hoists an array schema, written at pointer, standing where
-// placement says, as a Tuple when its `items` is a list its dialect reads as
-// one (listedTuple), or when prefixItems is present, else a List over its item
-// schema, each with the collection bounds it declares met with those
-// foldedEntries write, what its build keeps where placement says (builtKeeps).
-// The elements are read off the writer of the `items` group (elementWriter).
+// lowerArray hoists an array schema, written at pointer, placed where placement
+// says, as a Tuple when its `items` is a list its dialect reads as one
+// (listedTuple), or when prefixItems is present, else a List over its item
+// schema, each with the collection bounds it declares intersected with those
+// flattenedEntries write, what its build keeps where placement says
+// (builtKeeps). The elements are read off the conjunct of the `items` group
+// (elementConjunct).
 func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
-	foldedEntries []annotation.FlattenedAllOfEntry, homes boundHomes,
+	flattenedEntries []annotation.FlattenedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var pendingKeeps annotation.PendingKeeps
 	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, placement: placement}
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
-	writer, written := elementWriter(schema, pointer, foldedEntries)
+	conjunctSchema, written := elementConjunct(schema, pointer, flattenedEntries)
 	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons := collectionBoundsIntersectedWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries, homes)
-		if n, tuple := listedTuple(loweringContext, writer); tuple {
-			typeDef, tupleDiags := buildListedTuple(loweringContext, types, depth, writer, common, written, n, cons, keeps)
+		cons := collectionBoundsIntersectedWithFlattenedEntries(ownCollectionConstraints(schema), flattenedEntries, homes)
+		if n, tuple := listedTuple(loweringContext, conjunctSchema); tuple {
+			typeDef, tupleDiags := buildListedTuple(loweringContext, types, depth, conjunctSchema, common, written, n, cons, keeps)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
-		if prefix := writer.PrefixItems(); len(prefix) > 0 {
-			typeDef, tupleDiags := buildTuple(loweringContext, types, depth, writer, common, written, prefix, cons)
+		if prefix := conjunctSchema.PrefixItems(); len(prefix) > 0 {
+			typeDef, tupleDiags := buildTuple(loweringContext, types, depth, conjunctSchema, common, written, prefix, cons)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
-		elements, keyword := elementsPast(loweringContext, writer)
+		elements, keyword := elementsPast(loweringContext, conjunctSchema)
 		element, elementDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(elements), written+ids.Ptr(keyword))
 		diags = append(diags, elementDiags...)
 		return &ir.List{TypeCommon: common, ElementType: element, Constraints: cons}, read
@@ -55,22 +56,22 @@ func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	return built, diags
 }
 
-// elementWriter returns the schema the node of schema, written at pointer,
+// elementConjunct returns the schema the node of schema, written at pointer,
 // reads its elements off, and where it is written: schema where it writes a
-// keyword of the `items` group, else the first of foldedEntries, its flattened
-// entries, writing one, as the group reaches any conjunct whole
+// keyword of the `items` group, else the first of flattenedEntries, its
+// flattened entries, writing one, as the group reaches any conjunct whole
 // (docs/compilers/openapi.md#allof-refinement). A flattened entry writing the
 // group otherwise than another conjunct does not fold it (foldingNode).
-func elementWriter(schema *statement.Schema, pointer jsontext.Pointer, foldedEntries []annotation.FlattenedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
-	writes := func(writer *statement.Schema) bool {
-		return slices.ContainsFunc(itemsGroup, func(keyword string) bool { return hasKey(writer, keyword) })
+func elementConjunct(schema *statement.Schema, pointer jsontext.Pointer, flattenedEntries []annotation.FlattenedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
+	writes := func(conjunctSchema *statement.Schema) bool {
+		return slices.ContainsFunc(itemsGroup, func(keyword string) bool { return hasKey(conjunctSchema, keyword) })
 	}
 	if writes(schema) {
 		return schema, pointer
 	}
-	for _, foldedAllOfEntry := range foldedEntries {
-		if writes(foldedAllOfEntry.Node) {
-			return foldedAllOfEntry.Node, foldedAllOfEntry.At
+	for _, flattenedAllOfEntry := range flattenedEntries {
+		if writes(flattenedAllOfEntry.Node) {
+			return flattenedAllOfEntry.Node, flattenedAllOfEntry.At
 		}
 	}
 	return schema, pointer
@@ -78,7 +79,7 @@ func elementWriter(schema *statement.Schema, pointer jsontext.Pointer, foldedEnt
 
 // listedTuple returns how many schemas schema writes `items` as a list of where
 // the rows of its dialect, read where schema is written (rulesOf) whatever
-// pointer its node stands at, read that list as a tuple, as the drafts before
+// pointer its node sits at, read that list as a tuple, as the drafts before
 // 2020-12 spell one, and false where they do not or it writes no list. A list
 // read so nowhere is the table's to report (docs/compilers/openapi.md#tuples).
 func listedTuple(loweringContext lowering.Ctx, schema *statement.Schema) (int, bool) {
@@ -211,7 +212,7 @@ func heldAt(loweringContext lowering.Ctx, pointer jsontext.Pointer) *statement.S
 // leaves no Rest. Any other lowers as a List's items does, under the same name,
 // since /items is named alike whichever node holds it (lowering.NameAt). An absent one
 // lowers to the top type as `items: true` does, though only the latter makes an
-// unevaluatedItems beside it inert. No field is derived from another:
+// unevaluatedItems beside it saying nothing. No field is derived from another:
 // ElementTypes is never trimmed to maxItems, and a closed tuple gains no
 // maxItems.
 func buildTuple(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, prefix []statement.Subschema,
@@ -263,7 +264,7 @@ func ownCollectionConstraints(schema *statement.Schema) *ir.Constraints {
 // requires and 2020-12 leaves optional (GitHub #650): once, at the position
 // (docs/compilers/openapi.md#missing-array-items). It reads the declaration,
 // never what it lowered to, so a tuple or an enum of arrays is held to the
-// rule as a List is. `items: {}` is silent, as is a list, read off the raw
+// rule as a List is. `items: {}` says nothing, as is a list, read off the raw
 // node. A $ref's target holds the elements where admission's reading of the
 // conjunction finds an items there, which neither items: true nor a union's
 // branches give.

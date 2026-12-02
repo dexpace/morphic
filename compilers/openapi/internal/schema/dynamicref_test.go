@@ -332,7 +332,7 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 // TestDynamicRef_AnAnchorOnlyAnotherDocumentDeclaresIsKept pins a $dynamicRef
 // whose fragment lands on a $dynamicAnchor of another document: it is dynamic,
 // and read against the declarations of the document it is written in, where
-// none of its name stands, so it is kept.
+// none of its name is declared, so it is kept.
 func TestDynamicRef_AnAnchorOnlyAnotherDocumentDeclaresIsKept(t *testing.T) {
 	t.Parallel()
 	doc, diags, _ := compileBeside(t, map[string]string{"ext.yaml": "$defs: {M: {$dynamicAnchor: m, type: string}}\n"},
@@ -369,7 +369,7 @@ func TestDynamicRef_AnAnchorAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 	}
 }
 
-// TestDynamicRef_ResourceBoundaryVerdictIsOrderInvariant pins that which schema
+// TestDynamicRef_ResourceBoundaryAnswerIsOrderInvariant pins that which schema
 // lowered first cannot decide whether the other sees the $id above it, nor
 // whether the compiler reports stopping at its merge bound. Both come from a
 // nodeview.View, whose merge-expansion memo records the depth an entry is good
@@ -381,7 +381,7 @@ func TestDynamicRef_AnAnchorAnotherDocumentsResourceReachesIsKept(t *testing.T) 
 //
 // A chain past the bound expands to nothing, so an $id past it is not seen. It
 // must not read as none: in either order neither reference expands (GitHub #401).
-func TestDynamicRef_ResourceBoundaryVerdictIsOrderInvariant(t *testing.T) {
+func TestDynamicRef_ResourceBoundaryAnswerIsOrderInvariant(t *testing.T) {
 	t.Parallel()
 	first, diags := parseFull(t, mergeBoundOrderSpec(true))
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -389,7 +389,7 @@ func TestDynamicRef_ResourceBoundaryVerdictIsOrderInvariant(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	assert.Empty(t, cmp.Diff(first.Types, last.Types, orderInvariantIR()...),
-		"the declaration order must not decide a resource-boundary verdict")
+		"the declaration order must not decide a resource-boundary answer")
 
 	// As a set: the per-schema diagnostics follow traversal order, which the
 	// permutation changes by design, so what is compared is what was reported
@@ -457,7 +457,7 @@ func TestDynamicRef_RestsOnNoReadTheMergeBoundCut(t *testing.T) {
 
 // TestDynamicRef_CycleIsRefusedAtEveryEdge pins that a cycle of $dynamicRef
 // expansions is preserved whole rather than broken at whichever edge lowered
-// first. Each member reaches the verdict from its own position, so no Scalar
+// first. Each member reaches the answer from its own position, so no Scalar
 // ends up with a Base chain that never terminates — the shape a loop of pure
 // $refs lowers to the top type to avoid, and which neither pass.Validate nor
 // irverify checks for aliases.
@@ -474,7 +474,7 @@ func TestDynamicRef_CycleIsRefusedAtEveryEdge(t *testing.T) {
 		require.True(t, ok, "%s still owns a node", name)
 		require.NotNil(t, sc.Base)
 		assert.Equal(t, ir.TypeID("type/primitive/any"), sc.Base.Target,
-			"%s aliases the top type, never a link of the cycle", name)
+			"%s aliases the top type, never a hop of the cycle", name)
 		assert.Contains(t, sc.Unmodeled, "openapi:$dynamicRef",
 			"%s keeps the reference it could not take", name)
 	}
@@ -483,9 +483,9 @@ func TestDynamicRef_CycleIsRefusedAtEveryEdge(t *testing.T) {
 }
 
 // TestDynamicRef_ExpandsIntoACycleItIsNotPartOf pins the other side of that
-// verdict: a position outside a cycle still expands onto it. Every member of the
+// answer: a position outside a cycle still expands onto it. Every member of the
 // cycle refuses its own expansion, so the target is an ordinary alias over the
-// top type rather than a link that loops.
+// top type rather than a hop that loops.
 func TestDynamicRef_ExpandsIntoACycleItIsNotPartOf(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -505,7 +505,7 @@ func TestDynamicRef_ExpandsIntoACycleItIsNotPartOf(t *testing.T) {
 // TestDynamicRef_ChainEndsAtAnAnchorItCannotFollow pins where the chain walk
 // stops. A hop landing on an anchor that is not a component schema, or on a name
 // declared more than once, cannot be followed any further — and a chain it
-// cannot follow is not a chain that returns, so the expansion still stands.
+// cannot follow is not a chain that returns, so the expansion still holds.
 func TestDynamicRef_ChainEndsAtAnAnchorItCannotFollow(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
@@ -554,9 +554,9 @@ func TestDynamicRef_NonScalarValueIsKeptNotExpanded(t *testing.T) {
 }
 
 // mergeBoundOrderSpec writes one document whose resource boundary is reachable
-// only through a YAML merge chain, with the two schemas that walk it declared in
-// the given order. P's chain is 51 links and expands whole; Q's rides on P's tail
-// for 72, past nodeview's MergeDepthLimit of 64.
+// only through a YAML merge chain, with the two schemas that walk it declared
+// in the given order. P's chain is 51 hops and expands whole; Q's rides on P's
+// tail for 72, past nodeview's MergeDepthLimit of 64.
 func mergeBoundOrderSpec(pFirst bool) string {
 	var builder strings.Builder
 	builder.WriteString("openapi: 3.1.0\ninfo: {title: MergeBound, version: \"1\"}\npaths: {}\n")
@@ -763,7 +763,7 @@ func TestRecursiveRef_ExpandsWhereItsTargetIsStatic(t *testing.T) {
 			pointer := fmt.Sprintf(at, testCase.model)
 			node, hoisted := doc.Types[ir.TypeID("type/anonymous"+pointer)]
 			if testCase.expandsTo != "" {
-				assert.False(t, hoisted, "the expansion is the position's type, as a $ref's would be, so no alias stands there")
+				assert.False(t, hoisted, "the expansion is the position's type, as a $ref's would be, so no alias sits there")
 				list, ok := doc.Types[ir.TypeID("type/anonymous"+strings.TrimSuffix(pointer, "/items"))].(*ir.List)
 				require.True(t, ok)
 				assert.Equal(t, componentID(testCase.expandsTo), list.ElementType.Target)
@@ -820,7 +820,7 @@ func TestDynamicRef_ExpandsToAnAnchorOnlyADraftPlaces(t *testing.T) {
 	_, built := doc.Types[inner].(*ir.Model)
 	assert.True(t, built)
 	model, ok := doc.Types[componentID("D")].(*ir.Model)
-	require.True(t, ok, "no Scalar stands over a model")
+	require.True(t, ok, "no Scalar sits over a model")
 	require.NotNil(t, model.Base)
 	assert.Equal(t, inner, model.Base.Target)
 
@@ -977,13 +977,13 @@ func reachedAs[T ir.TypeDef](t *testing.T, doc *ir.Document, pointer string) T {
 	return node
 }
 
-// TestDynamicRef_AWrapperStandingInPlaceIsReadAsItsEntry pins an allOf's lone
-// entry that is itself a lone entry of a $dynamicRef: it stands in place twice
+// TestDynamicRef_AWrapperInPlaceIsReadAsItsEntry pins an allOf's lone
+// entry that is itself a lone entry of a $dynamicRef: it is in place twice
 // over, so the position expands as one lone entry does, and beside a $ref the
 // wrapper is read unexpanded, its keywords and its entry's all it says, so the
 // position composes the $ref's object, keeping the keyword, as an entry
 // writing the $dynamicRef there does (docs/compilers/openapi.md#allof-refinement).
-func TestDynamicRef_AWrapperStandingInPlaceIsReadAsItsEntry(t *testing.T) {
+func TestDynamicRef_AWrapperInPlaceIsReadAsItsEntry(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    M: {$dynamicAnchor: m, type: string}\n"+

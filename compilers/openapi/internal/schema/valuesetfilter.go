@@ -32,13 +32,13 @@ type unionMember struct {
 }
 
 // readMembersFilteredByRest is the reading of loweredUnion, a union of value
-// sets c elects beside a body stating no value set, rest (readValueSetUnion):
+// sets c chooses beside a body stating no value set, rest (readValueSetUnion):
 // one value-set conjunct, its members an anyOf's every branch's, a oneOf's
 // those one branch alone holds, which the body filters (restMemberFilter). The
 // position is what a flat enum of the members admitted lowers to, a branch
 // holding none dead, a refused member dropped and reported; members past the
 // enum budget none read (lowerFilteredMembersPastBudget). It returns false
-// where nothing but notes stands beside the union, a member converts to no
+// where nothing but notes sits beside the union, a member converts to no
 // value, or the members admitted are null alone
 // (docs/compilers/openapi.md#union-null-only).
 func readMembersFilteredByRest(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest) (unionReading, bool) {
@@ -205,15 +205,15 @@ type restMemberFilter struct {
 func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) restMemberFilter {
 	filter := restMemberFilter{kinds: rest.kinds}
 	at, _ := siteOf(schema)
-	writers := []*statement.Schema{schema}
+	conjunctList := []*statement.Schema{schema}
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		if entry.Ref == nil && stated(entry.Schema) {
-			writers = append(writers, entry.Schema)
+			conjunctList = append(conjunctList, entry.Schema)
 		}
 	}
-	for _, writer := range slices.Concat(writers, referredOf(loweringContext, schema).writers) {
+	for _, conjunctSchema := range slices.Concat(conjunctList, referredOf(loweringContext, schema).conjunctList) {
 		var scratch ir.Unmodeled
-		cons, _ := ConstraintsOf(loweringContext, &scratch, writer, nil, at.Pointer, kindString|kindNumber)
+		cons, _ := ConstraintsOf(loweringContext, &scratch, conjunctSchema, nil, at.Pointer, kindString|kindNumber)
 		if cons != nil {
 			filter.bounds = append(filter.bounds, cons)
 		}
@@ -221,7 +221,7 @@ func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, 
 	return filter
 }
 
-// judgeLookup is the lookup of a judge's own nodes, which stand in no
+// judgeLookup is the lookup of a judge's own nodes, which are in no
 // document and so in no type registry.
 func judgeLookup(judgeNodes []ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
 	return func(id ir.TypeID) (ir.TypeDef, bool) {

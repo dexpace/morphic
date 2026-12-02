@@ -26,7 +26,7 @@ func TestScalar_ABoundBesideANumberAsTextPrincipalIsKeptAsItsOwn(t *testing.T) {
 		"    B: {allOf: [{type: string, format: double}], minimum: 31, pattern: '^[0-9]+$', minItems: 2}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	sc, ok := typeByName(doc, "B").(*ir.Scalar)
-	require.True(t, ok, "the principal's Scalar stands at the position")
+	require.True(t, ok, "the principal's Scalar sits at the position")
 	assert.Nil(t, sc.Constraints)
 	for keyword, want := range map[string]ir.UnmodeledReason{
 		"openapi:minimum": ir.ReasonNoIRHome, "openapi:pattern": ir.ReasonNoIRHome, "openapi:minItems": ir.ReasonDegradedLowering,
@@ -38,16 +38,15 @@ func TestScalar_ABoundBesideANumberAsTextPrincipalIsKeptAsItsOwn(t *testing.T) {
 	}
 }
 
-// TestScalar_WritersOfATextVariantsBoundMeet pins the value bounds a type
-// list's variant carrying a number as text takes of the list and the conjuncts
-// beside it: the writers of a bound meet, and the variant keeps the writing of
-// the value they meet in, the list's or a conjunct's; writers meeting in no
-// value one of them writes, two steps, keep that value; writers meeting in
-// none, two patterns, are kept on the Union as entries, the variant keeping
-// none. A 3.1 numeric exclusive
-// bound meets apart from its plain twin, and a draft-04 bound with its
-// boolean modifier.
-func TestScalar_WritersOfATextVariantsBoundMeet(t *testing.T) {
+// TestScalar_ConjunctsWritingATextVariantsBoundIntersect pins the value bounds
+// a type list's variant carrying a number as text takes of the list and the
+// conjuncts beside it: the conjuncts of a bound intersect, and the variant
+// keeps the writing of the value they intersect in, the list's or a conjunct's;
+// conjuncts intersecting in no value one of them writes, two steps, keep that value;
+// conjuncts intersecting in none, two patterns, are kept on the Union as entries,
+// the variant keeping none. A 3.1 numeric exclusive bound intersects apart from
+// its plain twin, and a draft-04 bound with its boolean modifier.
+func TestScalar_ConjunctsWritingATextVariantsBoundIntersect(t *testing.T) {
 	t.Parallel()
 	const list = "{type: [string, boolean], format: int64"
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
@@ -73,7 +72,7 @@ func TestScalar_WritersOfATextVariantsBoundMeet(t *testing.T) {
 		for key, entry := range variant.Unmodeled {
 			got[key] = string(entry.Value)
 		}
-		assert.Equal(t, want, got, "%s: the variant keeps the value its writers meet in", name)
+		assert.Equal(t, want, got, "%s: the variant keeps the value its conjuncts intersect in", name)
 		union := typeByName(doc, name)
 		require.NotNil(t, union, name)
 		var entries []string
@@ -83,9 +82,9 @@ func TestScalar_WritersOfATextVariantsBoundMeet(t *testing.T) {
 			}
 		}
 		if len(want) == 0 {
-			assert.Len(t, entries, 2, "%s: the writers stay on the Union", name)
+			assert.Len(t, entries, 2, "%s: the conjuncts stay on the Union", name)
 		} else {
-			assert.Empty(t, entries, "%s: no writer stays on the Union", name)
+			assert.Empty(t, entries, "%s: no conjunct stays on the Union", name)
 		}
 	}
 }
@@ -93,7 +92,7 @@ func TestScalar_WritersOfATextVariantsBoundMeet(t *testing.T) {
 // TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple pins two steps on a
 // Scalar carrying a number as text, an inline principal's and a position's
 // own, whose common multiple neither writes: the Scalar keeps that multiple
-// under its own key, no_ir_home, its report naming it, and no writer apart.
+// under its own key, no_ir_home, its report naming it, and no conjunct apart.
 func TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
@@ -103,7 +102,7 @@ func TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple(t *testing.T) {
 	for _, name := range []string{"Principal", "Own"} {
 		sc, ok := typeByName(doc, name).(*ir.Scalar)
 		require.True(t, ok, name)
-		require.Len(t, sc.Unmodeled, 1, "%s keeps no writer apart", name)
+		require.Len(t, sc.Unmodeled, 1, "%s keeps no conjunct apart", name)
 		entry, kept := sc.Unmodeled["openapi:multipleOf"]
 		require.True(t, kept, name)
 		assert.Equal(t, "6", string(entry.Value), name)
@@ -113,13 +112,14 @@ func TestScalar_StepsOnANumberAsTextKeepTheirCommonMultiple(t *testing.T) {
 	}
 }
 
-// TestScalar_StepsPastAWholePrincipalKeepEachWriter pins two steps on a number
-// as text meeting in a multiple neither writes, beside an inline principal its
-// conjuncts keep whole: the multiple, claimed on the principal, is held whole
-// with it, so no writer's step is dropped. The principal's stays in its whole
-// entry, the position's is kept under its own key, and each entry's under its
-// entry key with the report that another conjunct writes it otherwise.
-func TestScalar_StepsPastAWholePrincipalKeepEachWriter(t *testing.T) {
+// TestScalar_StepsPastAWholePrincipalKeepEachConjunct pins two steps on a
+// number as text intersecting in a multiple neither writes, beside an inline
+// principal its conjuncts keep whole: the multiple, added as a pending keep on
+// the principal, is held whole with it, so no conjunct's step is dropped. The
+// principal's stays in its whole entry, the position's is kept under its own
+// key, and each entry's under its entry key with the report that another
+// conjunct writes it otherwise.
+func TestScalar_StepsPastAWholePrincipalKeepEachConjunct(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", ""+
 		"    Beside: {allOf: [{type: string, format: int64, multipleOf: 2, x-k: 1}], multipleOf: 3, x-k: 2}\n"+

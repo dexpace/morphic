@@ -16,7 +16,7 @@ import (
 
 // TestUse_ALoopOfNarrowingEnumsEnds pins the bound on what one use reads on
 // through: enums each passing over a $ref to the next never end on a schema, so
-// the walk stops, and what it read stands.
+// the walk stops, and what it read remains.
 func TestUse_ALoopOfNarrowingEnumsEnds(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Holder:
@@ -58,23 +58,23 @@ func TestUse_ADefaultReadsOnlyWhereThePositionTakesIt(t *testing.T) {
 	assert.Nil(t, propertyOf(t, unread, "Holder", "f").Default, "a value it cannot read is none it takes")
 }
 
-// TestUse_ALostRefSpeaksWithWhatIsBesideIt pins a $ref its lowering lost: what is
-// written beside it speaks before its target, on the value set's node at a
-// property as at a component.
-func TestUse_ALostRefSpeaksWithWhatIsBesideIt(t *testing.T) {
+// TestUse_APassedOverRefSpeaksWithWhatIsBesideIt pins a $ref its lowering lost:
+// what is written beside it speaks before its target, on the value set's node
+// at a property as at a component.
+func TestUse_APassedOverRefSpeaksWithWhatIsBesideIt(t *testing.T) {
 	t.Parallel()
-	const lost = "{$ref: '#/components/schemas/Mode', description: beside, deprecated: true}"
+	const passedOverRef = "{$ref: '#/components/schemas/Mode', description: beside, deprecated: true}"
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Mode: {type: string, enum: [a, b], description: target}
-    Narrow: {allOf: [`+lost+`, {enum: [a]}]}
-    Passed: {enum: [a], allOf: [`+lost+`]}
+    Narrow: {allOf: [`+passedOverRef+`, {enum: [a]}]}
+    Passed: {enum: [a], allOf: [`+passedOverRef+`]}
     Holder:
       type: object
       properties:
-        f: {allOf: [`+lost+`, {enum: [a]}]}
+        f: {allOf: [`+passedOverRef+`, {enum: [a]}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	typeCommon := doc.Types[propertyOf(t, doc, "Holder", "f").Type.Target].Common()
-	assert.Equal(t, "beside", typeCommon.Docs.Description, "the node standing at the property")
+	assert.Equal(t, "beside", typeCommon.Docs.Description, "the node sitting at the property")
 	assert.NotNil(t, typeCommon.Deprecation)
 	for _, name := range []string{"Narrow", "Passed"} {
 		common := typeByName(doc, name).Common()
@@ -123,10 +123,11 @@ func TestUse_ADefaultNoNarrowingExcludesReadsAsBesideARef(t *testing.T) {
 		"the nullable beside an entry's $ref is a conjunct of the position, which a string beside it keeps null out of")
 }
 
-// TestUse_ADefaultBesideItsValueSetStands pins that a narrowing judges only what
-// lies past it: a default written with the value set is the position's own, in or
-// out of the set, as a plain enum's is, and it stands ahead of what the $ref says.
-func TestUse_ADefaultBesideItsValueSetStands(t *testing.T) {
+// TestUse_ADefaultBesideItsValueSetRemains pins that a narrowing judges only
+// what lies past it: a default written with the value set is the position's
+// own, in or out of the set, as a plain enum's is, and it sits ahead of what
+// the $ref says.
+func TestUse_ADefaultBesideItsValueSetRemains(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.0.3", `    Mode: {type: string, enum: [a, b], default: a}
     Plain: {enum: [a], default: other}
@@ -207,12 +208,13 @@ func TestUse_ANarrowingOfTwoRefsFallsBackToNothing(t *testing.T) {
 	assert.Empty(t, firstDocs(doc, property).Description)
 }
 
-// TestUse_ADraftsTupleRestLeavesUnevaluatedItemsInert pins the dialect a site
-// reads an unevaluatedItems in (docs/compilers/openapi.md#validation-only): a
-// draft reading an `items` list as a tuple leaves the keyword inert beside the
-// `additionalItems` past the list, and live with none, and an `items` schema
-// leaves it inert in any dialect.
-func TestUse_ADraftsTupleRestLeavesUnevaluatedItemsInert(t *testing.T) {
+// TestUse_ADraftsTupleRestLeavesUnevaluatedItemsSayingNothing pins the dialect
+// a site reads an unevaluatedItems in
+// (docs/compilers/openapi.md#validation-only): a draft reading an `items` list
+// as a tuple leaves the keyword saying nothing beside the `additionalItems`
+// past the list, and live with none, and an `items` schema leaves it saying
+// nothing in any dialect.
+func TestUse_ADraftsTupleRestLeavesUnevaluatedItemsSayingNothing(t *testing.T) {
 	t.Parallel()
 	const draft = "$schema: 'https://json-schema.org/draft/2019-09/schema', type: array, "
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
@@ -267,7 +269,7 @@ func TestUse_ADecoratorOverADeprecatedBaseReadsItsMembers(t *testing.T) {
 }
 
 // TestUse_AUnionBesideAnAllOfReadsThroughOnlyARefinement pins what a carrier
-// reads past an allOf a union stands beside: through one refining to its $ref,
+// reads past an allOf a union sits beside: through one refining to its $ref,
 // at the position and past a $ref to a schema writing it, as past any
 // refinement, and through none that composes, which the union distributes
 // across (docs/compilers/openapi.md#allof-refinement).
@@ -287,7 +289,7 @@ func TestUse_AUnionBesideAnAllOfReadsThroughOnlyARefinement(t *testing.T) {
     A: {type: object, properties: {a: {type: string}}}
     B: {type: object, properties: {b: {type: string}}}
 `) {
-		// Its number branch is dead, so the union is kept, on the node standing
+		// Its number branch is dead, so the union is kept, on the node sitting
 		// at the property, which holds what the position writes.
 		refines := propertyOf(t, doc, "Holder", "refines")
 		assert.Equal(t, "mine", doc.Types[refines.Type.Target].Common().Docs.Description, "what the position writes speaks first")

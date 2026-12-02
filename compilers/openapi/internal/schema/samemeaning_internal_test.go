@@ -32,7 +32,7 @@ func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry,
 
 // TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike pins Alike read on what
 // each declaration admits, in one document, so against one base: two nodes
-// alike but for where they stand are alike, as are two texts written alike,
+// alike but for where they sit are alike, as are two texts written alike,
 // two models naming themselves alike, and a model, an alias of it adding
 // nothing and an inline copy of it; two with different bounds, value sets
 // or kinds, an alias adding a bound beside a copy or its base, two keeping

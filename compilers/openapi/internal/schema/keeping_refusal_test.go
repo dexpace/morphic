@@ -65,9 +65,9 @@ func TestKeeping_AValueNoJSONHoldsIsRefusedWhereItIsWritten(t *testing.T) {
 // TestKeeping_ABooleanFlagIsKeptWithItsBound holds the text bounds an inline
 // principal carrying a number as text keeps, at 3.0, beside a bound the
 // position writes otherwise: a boolean exclusive flag is one writing with its
-// bound, meeting the position's in no one value, so kept with it under the
+// bound, intersecting the position's in no one value, so kept with it under the
 // entry's key, though the position writes no flag. A flag no JSON holds is
-// refused where written, its bound meeting the position's, as bounds the
+// refused where written, its bound intersecting the position's, as bounds the
 // position and another entry write do; a plain string keeps those apart,
 // reported as written by both.
 func TestKeeping_ABooleanFlagIsKeptWithItsBound(t *testing.T) {
@@ -89,14 +89,14 @@ func TestKeeping_ABooleanFlagIsKeptWithItsBound(t *testing.T) {
 	require.Len(t, apart, 1)
 	assert.Contains(t, apart[0], "the keywords beside this allOf write exclusiveMaximum, exclusiveMinimum, maximum, minimum otherwise")
 	assert.NotContains(t, apart[0], "other entries", "the allOf has no other entry")
-	assert.Empty(t, reportsAt(diags, "/components/schemas/T/allOf/0"), "the writers meet, so nothing is kept apart")
+	assert.Empty(t, reportsAt(diags, "/components/schemas/T/allOf/0"), "the conjuncts intersect, so nothing is kept apart")
 	both := reportsAt(diags, "/components/schemas/P/allOf/0")
 	require.Len(t, both, 1)
 	assert.Contains(t, both[0], "the keywords beside this allOf and its other entries write maximum, minimum otherwise")
 }
 
 // TestKeeping_AnEnumAConstPassesOverIsKeptAsWrittenAlone holds an enum an
-// inline entry writes beside its const, which its own election passes over: an
+// inline entry writes beside its const, which its own choice passes over: an
 // entry no principal is keeps it as the same schema written alone does, under
 // its plain key with that one report, whatever the value set beside it says;
 // and the position's own enum beside a value set principal writing its const
@@ -115,5 +115,5 @@ func TestKeeping_AnEnumAConstPassesOverIsKeptAsWrittenAlone(t *testing.T) {
 	assert.Equal(t, alone, reportsAt(diags, "/components/schemas/Beside"), "the position's enum is reported as written alone")
 	assert.True(t, slices.ContainsFunc(diags, func(diagnostic ir.Diagnostic) bool {
 		return diagnostic.Provenance.Pointer == "/components/schemas/Beside/allOf/0" && diagnostic.Message == alone[0]
-	}), "and so is the principal's, which its own election passes over")
+	}), "and so is the principal's, which its own choice passes over")
 }

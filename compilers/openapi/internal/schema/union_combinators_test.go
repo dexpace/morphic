@@ -95,7 +95,7 @@ func TestUnionCombinators_CoDeclaredKeepsTheBoundsWrittenBesideIt(t *testing.T) 
 // used to record (GitHub #35). loweredKeyword takes oneOf whenever it is written
 // and falls back to anyOf only when it is not, so a schema declaring both lost
 // the anyOf outright — no variant, no Unmodeled entry, no diagnostic. The two
-// conjoin, and one ir.Union carries one branch set, so the elected set stays the
+// conjoin, and one ir.Union carries one branch set, so the chosen set stays the
 // union and the other is kept beside it. Its string branch shares no kind
 // with the anyOf, so it is dead and the oneOf is kept too.
 func TestUnionCombinators_PassedOverBranchSetIsKept(t *testing.T) {
@@ -107,7 +107,7 @@ func TestUnionCombinators_PassedOverBranchSetIsKept(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	union, ok := typeByName(doc, "S").(*ir.Union)
-	require.True(t, ok, "the elected branch set still becomes the union")
+	require.True(t, ok, "the chosen branch set still becomes the union")
 	assert.Len(t, union.Variants, 1, "one variant per live oneOf branch")
 	assert.Contains(t, union.Unmodeled, "openapi:oneOf", "the oneOf holding a dead branch is kept")
 	entry, ok := union.Unmodeled["openapi:anyOf"]

@@ -363,7 +363,7 @@ func TestAllOf_DiscriminatorValueCyclicComposition(t *testing.T) {
 // TestAllOf_DiscriminatorValueSelfAncestorInCycle pins that a composition cycle
 // does not make a schema one of its own ancestors. A declares the discriminator
 // and composes B, which composes A back, so walking A's ancestors comes round to
-// A — whose mapping names A. A hierarchy of one schema standing above itself is
+// A — whose mapping names A. A hierarchy of one schema above itself is
 // not a hierarchy, so the walk skips the schema it started from.
 func TestAllOf_DiscriminatorValueSelfAncestorInCycle(t *testing.T) {
 	t.Parallel()
@@ -390,19 +390,19 @@ func TestAllOf_DiscriminatorValueSelfAncestorInCycle(t *testing.T) {
 }
 
 // TestAllOf_DiscriminatorValueTagsAChainOfAnyDepth pins that the climb to a
-// discriminated ancestor stops at no depth: the leaf of a chain one link and
-// five links past the 256 levels the climb once stopped at carries its name,
+// discriminated ancestor stops at no depth: the leaf of a chain one hop and
+// five hops past the 256 levels the climb once stopped at carries its name,
 // which the root's Mapping routes, as the leaf of a shallower chain does.
 func TestAllOf_DiscriminatorValueTagsAChainOfAnyDepth(t *testing.T) {
 	t.Parallel()
-	for _, links := range []int{255, 257, 261} {
-		t.Run(fmt.Sprintf("%d links", links), func(t *testing.T) {
+	for _, hops := range []int{255, 257, 261} {
+		t.Run(fmt.Sprintf("%d hops", hops), func(t *testing.T) {
 			t.Parallel()
 			var builder strings.Builder
 			builder.WriteString("    Root:\n      type: object\n      properties: {k: {type: string}}\n" +
 				"      discriminator: {propertyName: k}\n")
 			prev := "Root"
-			for i := range links {
+			for i := range hops {
 				fmt.Fprintf(&builder, "    S%d:\n      allOf: [{$ref: '#/components/schemas/%s'}]\n"+
 					"      properties: {p%d: {type: string}}\n", i, prev, i)
 				prev = fmt.Sprintf("S%d", i)
@@ -411,7 +411,7 @@ func TestAllOf_DiscriminatorValueTagsAChainOfAnyDepth(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			leaf := typeByName(doc, prev).(*ir.Model)
-			assert.Equal(t, prev, leaf.DiscriminatorValue, "%s is %d links below the discriminated root", prev, links)
+			assert.Equal(t, prev, leaf.DiscriminatorValue, "%s is %d hops below the discriminated root", prev, hops)
 			root := typeByName(doc, "Root").(*ir.Model)
 			require.NotNil(t, root.Discriminator)
 			assert.Equal(t, componentID(prev), root.Discriminator.Mapping[prev], "the root routes the leaf by its name")
@@ -455,7 +455,7 @@ func TestAllOf_BoolRefEntryHasNoDiscriminator(t *testing.T) {
 // Model.DiscriminatorValue holds one value, and a mapping is unordered, so the
 // key it holds must be chosen by a rule the source order cannot reach: the
 // smallest in byte order. The base keeps every key, so nothing is lost, and the
-// election is reported so a reader knows the subtype's tag set is wider than
+// choice is reported so a reader knows the subtype's tag set is wider than
 // the field shows.
 func TestAllOf_DiscriminatorAliasTagIsOrderInvariant(t *testing.T) {
 	t.Parallel()
@@ -494,7 +494,7 @@ func TestAllOf_DiscriminatorAliasTagIsOrderInvariant(t *testing.T) {
 				pet.Discriminator.Mapping, "the base keeps both keys, beside its own name")
 
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Dog"),
-				"the election is reported at the subtype: %+v", diags)
+				"the choice is reported at the subtype: %+v", diags)
 			assert.True(t, openapitest.HasDiagAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
 				"as information, since the base's mapping loses nothing")
 		})

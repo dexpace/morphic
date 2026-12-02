@@ -50,7 +50,7 @@ func TestEntryStatement_ReadsTheEntryAtAnIndex(t *testing.T) {
 // TestNamedEntry_NamesNoEntryForNoneOrTheKeywordsBesideTheAllOf pins the
 // entry a decision's principal or ref names: none where the decision names no
 // conjunct, whatever its place says, or the keywords beside the allOf, which
-// every reader of a decision's entries reads as electing no entry.
+// every reader of a decision's entries reads as choosing no entry.
 func TestNamedEntry_NamesNoEntryForNoneOrTheKeywordsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

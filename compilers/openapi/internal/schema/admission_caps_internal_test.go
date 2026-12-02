@@ -16,14 +16,14 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
 )
 
-// TestAdmission_ACapStopsTheElectionsSummaryAlone pins what each kind of read
+// TestAdmission_ACapStopsTheChoicesSummaryAlone pins what each kind of read
 // leaves its readers: one that finishes, one on a cycle of conjunct edges, and
 // one at and past each cap, the members of an allOf's entries summed. A cycle
 // cuts nothing: a loop admits every kind, so its read finishes within the caps
-// and the summary an election compares admits every kind. A cap is no cut, so
+// and the summary a choice compares admits every kind. A cap is no cut, so
 // the kinds stay whole, but past it the summary admits every kind and the read
 // is no longer within the caps.
-func TestAdmission_ACapStopsTheElectionsSummaryAlone(t *testing.T) {
+func TestAdmission_ACapStopsTheChoicesSummaryAlone(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", capsSpec()), service.Policy{})
 	for name, want := range map[string]struct {
@@ -38,7 +38,7 @@ func TestAdmission_ACapStopsTheElectionsSummaryAlone(t *testing.T) {
 		admission := admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
 		assert.Equal(t, want.within, admission.within(), "%s: within the caps", name)
 		assert.Equal(t, want.kinds, admission.kinds, "%s: the kinds it lowers to", name)
-		assert.Equal(t, want.within && !want.admitsEvery, admission.admitted.kinds != kindAny, "%s: the summary an election compares", name)
+		assert.Equal(t, want.within && !want.admitsEvery, admission.admitted.kinds != kindAny, "%s: the summary a choice compares", name)
 	}
 }
 

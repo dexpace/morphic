@@ -18,7 +18,7 @@ import (
 )
 
 // TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand pins the finishing of
-// a position's node: its annotations wherever it stands, and what binds a use
+// a position's node: its annotations wherever it sits, and what binds a use
 // only where the node is its home, a carrier keeping that itself. A schema that
 // is no object writes nothing, and its node promotes nothing it holds.
 func TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand(t *testing.T) {
@@ -31,14 +31,14 @@ func TestDeclarationOn_WritesTheDeclarationOnTheNodeInHand(t *testing.T) {
 	assert.Empty(t, declarationOn(lowerer.Ctx, schema, target, at, annotation.HomeCarrier, carriedBuilt))
 	assert.Empty(t, settleNode(lowerer.Ctx, schema, target, at, carriedBuilt))
 	assert.Equal(t, "kept", carried.Docs.Description, "a carrier's node takes the annotations")
-	assert.NotContains(t, carried.Unmodeled, "openapi:readOnly", "and no residue, which the carrier holds")
+	assert.NotContains(t, carried.Unmodeled, "openapi:readOnly", "and no use-bound keyword, which the carrier holds")
 
 	owned := &ir.Model{ID: target.Target}
 	ownedBuilt := &builtPosition{node: owned, id: target.Target}
 	assert.NotEmpty(t, append(declarationOn(lowerer.Ctx, schema, target, at, annotation.HomeOwnNode, ownedBuilt),
 		settleNode(lowerer.Ctx, schema, target, at, ownedBuilt)...), "what it keeps is reported")
 	assert.Equal(t, "kept", owned.Docs.Description)
-	assert.Contains(t, owned.Unmodeled, "openapi:readOnly", "the node it is home to keeps the residue")
+	assert.Contains(t, owned.Unmodeled, "openapi:readOnly", "the node it is home to keeps the use-bound keyword")
 
 	none := &ir.Model{ID: target.Target}
 	assert.Empty(t, declarationOn(lowerer.Ctx, &statement.Schema{Truth: statement.Anything}, target, at,

@@ -12,52 +12,52 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullVerdictCache is the run's null verdicts, by statement, each settled once
-// a run (nullVerdictReadingsOf), with the count of readings settling them made
+// nullAnswerMemo is the run's null answers, by statement, each settled once
+// a run (nullAnswerReadingsOf), with the count of readings settling them made
 // and of those reading a reference that lands on another, which only the tests
 // read.
-type nullVerdictCache struct {
-	of         map[*statement.Statement]nullVerdictReadings
+type nullAnswerMemo struct {
+	of         map[*statement.Statement]nullAnswerReadings
 	reads      int
 	aliasReads int
 	// overran holds the members of a cycle whose fixpoint passed its bound
-	// (fixpointReadLimit), which no component can, so their verdicts are not
+	// (fixpointReadLimit), which no component can, so their answers are not
 	// to be trusted (nullBoundFindings).
 	overran map[*statement.Statement]bool
-	// readingUnionNull marks a union reading under way for a verdict
-	// (settleUnionNull), which reads only verdicts already settled;
+	// readingUnionNull marks a union reading under way for an answer
+	// (settleUnionNull), which reads only answers already settled;
 	// askedDuringUnionReading
 	// holds each statement whose reading was asked inside one, which none is,
-	// so its verdict is not to be trusted either.
+	// so its answer is not to be trusted either.
 	readingUnionNull        bool
 	askedDuringUnionReading map[*statement.Statement]bool
 }
 
-// nullVerdictCacheKey keys the run's nullVerdictCache.
-type nullVerdictCacheKey struct{}
+// nullAnswerMemoKey keys the run's nullAnswerMemo.
+type nullAnswerMemoKey struct{}
 
-// nullVerdictStore returns the run's nullVerdictCache, made on the first ask.
-func nullVerdictStore(loweringContext lowering.Ctx) *nullVerdictCache {
-	return lowering.ReadOncePerRun(loweringContext, nullVerdictCacheKey{}, func() *nullVerdictCache {
-		return &nullVerdictCache{of: map[*statement.Statement]nullVerdictReadings{}, overran: map[*statement.Statement]bool{},
+// nullAnswerMemoOf returns the run's nullAnswerMemo, made on the first ask.
+func nullAnswerMemoOf(loweringContext lowering.Ctx) *nullAnswerMemo {
+	return lowering.ReadOncePerRun(loweringContext, nullAnswerMemoKey{}, func() *nullAnswerMemo {
+		return &nullAnswerMemo{of: map[*statement.Statement]nullAnswerReadings{}, overran: map[*statement.Statement]bool{},
 			askedDuringUnionReading: map[*statement.Statement]bool{}}
 	})
 }
 
-// nullVerdictReadingsOf returns what schemaStatement says of null, settled once
+// nullAnswerReadingsOf returns what schemaStatement says of null, settled once
 // a run in dependency order (walkComponents): a function of schemaStatement's
 // own keywords, read in the dialect of the document holding it, and of the
-// verdicts of the schemas it reads for null (nullReadsOf), so it is the same
+// answers of the schemas it reads for null (nullReadsOf), so it is the same
 // whichever site asks first. No depth cuts it, and the walk recurses only
 // through a union reading, once (settleUnionNull). A nil schemaStatement says
 // nothing.
-func nullVerdictReadingsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) nullVerdictReadings {
+func nullAnswerReadingsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) nullAnswerReadings {
 	if schemaStatement == nil {
-		return nullVerdictReadingsAlike(nullSaysNothing)
+		return nullAnswerReadingsAlike(nullSaysNothing)
 	}
-	store := nullVerdictStore(loweringContext)
-	if verdict, ok := store.of[schemaStatement]; ok {
-		return verdict
+	store := nullAnswerMemoOf(loweringContext)
+	if answer, ok := store.of[schemaStatement]; ok {
+		return answer
 	}
 	walkComponents(schemaStatement,
 		func(next *statement.Statement) []*statement.Statement { return nullReadsOf(loweringContext, next) },
@@ -104,27 +104,27 @@ func nullExpansionOf(loweringContext lowering.Ctx, schemaStatement *statement.St
 	return loweringContext.Statements().At(at)
 }
 
-// nullReadsOf returns the statements schemaStatement's verdict reads, as
+// nullReadsOf returns the statements schemaStatement's answer reads, as
 // readNull asks them, in that order: each reference's target, each union branch
 // and each allOf entry a conjunct writes past the flattening depth, by
 // conjunct, and the target of a dynamic reference schemaStatement expands. The
-// walk's edges are the reading's own, so the union reading that lifts a verdict
+// walk's edges are the reading's own, so the union reading that lifts an answer
 // (settleUnionNull), which reads schemaStatement's conjunction and the branches
 // of its union, finds each settled.
 func nullReadsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) []*statement.Statement {
 	var out []*statement.Statement
-	readNull(loweringContext, schemaStatement, nullSkip{}, func(read *statement.Statement) nullVerdictReadings {
+	readNull(loweringContext, schemaStatement, nullSkip{}, func(read *statement.Statement) nullAnswerReadings {
 		out = append(out, read)
-		return nullVerdictReadingsAlike(nullSaysNothing)
+		return nullAnswerReadingsAlike(nullSaysNothing)
 	})
 	return out
 }
 
-// settleNullComponent records the verdict of each member of component, a
-// component nullVerdictReadingsOf's walk closed: one holding more than one
+// settleNullComponent records the answer of each member of component, a
+// component nullAnswerReadingsOf's walk closed: one holding more than one
 // statement, or one reading itself, is a cycle (settleNullCycle); any other is
 // read once over its edges, each settled. Each member's union is read last.
-func settleNullComponent(loweringContext lowering.Ctx, store *nullVerdictCache, component closedComponent[*statement.Statement]) {
+func settleNullComponent(loweringContext lowering.Ctx, store *nullAnswerMemo, component closedComponent[*statement.Statement]) {
 	if component.cyclic {
 		settleNullCycle(loweringContext, store, component.members)
 	} else {
@@ -136,8 +136,8 @@ func settleNullComponent(loweringContext lowering.Ctx, store *nullVerdictCache, 
 	}
 }
 
-// settleUnionNull reads into the verdict of schemaStatement, settled in store,
-// what the union schemaStatement's conjunction elects says of null beyond its
+// settleUnionNull reads into the answer of schemaStatement, settled in store,
+// what the union schemaStatement's conjunction chooses says of null beyond its
 // branches': one value-set conjunct with the body says what the flat enum of
 // its members does (filteredMembersNull); a null branch the nullable-inference
 // policy lifts beside a rest keeping null out, no branch living, makes
@@ -145,12 +145,12 @@ func settleNullComponent(loweringContext lowering.Ctx, store *nullVerdictCache, 
 // (docs/compilers/openapi.md#union-beside-structure); a oneOf refusing the null
 // two live branches leave in leaves schemaStatement none the policy does not
 // widen it by (docs/compilers/openapi.md#union-null-only). The union reading
-// reads only settled verdicts, so one asked inside another is recorded
+// reads only settled answers, so one asked inside another is recorded
 // unlifted.
-func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdictCache, schemaStatement *statement.Statement) {
-	verdict := store.of[schemaStatement]
-	lifts := loweringContext.NullableInference.Honours() && verdict.underInference != nullAdmittedByReference && holdsNullBranch(loweringContext, schemaStatement)
-	refuses := verdict != nullVerdictReadingsAlike(nullForbidden) && holdsOneOf(schemaStatement)
+func settleUnionNull(loweringContext lowering.Ctx, store *nullAnswerMemo, schemaStatement *statement.Statement) {
+	answer := store.of[schemaStatement]
+	lifts := loweringContext.NullableInference.Honours() && answer.underInference != nullAdmittedByReference && holdsNullBranch(loweringContext, schemaStatement)
+	refuses := answer != nullAnswerReadingsAlike(nullForbidden) && holdsOneOf(schemaStatement)
 	if !lifts && !refuses && !holdsValueSetUnion(loweringContext, schemaStatement) {
 		return
 	}
@@ -164,36 +164,36 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdictCache, sche
 	_, liftsBranch := union.liftedBranch()
 	switch {
 	case union.besideRest == unionMembersFilteredByRest:
-		verdict = filteredMembersNull(loweringContext, schemaStatement, union.admittedMembers.members, store.settled)
+		answer = filteredMembersNull(loweringContext, schemaStatement, union.admittedMembers.members, store.settled)
 	case lifts && liftsBranch:
-		verdict.underInference = nullAdmittedByReference
+		answer.underInference = nullAdmittedByReference
 	case refuses && union.refusesNull:
-		verdict = nullVerdictReadingsAlike(nullForbidden)
+		answer = nullAnswerReadingsAlike(nullForbidden)
 		if readNull(loweringContext, schemaStatement, nullSkip{}, store.settled).widens() {
-			verdict.underInference = nullAdmittedByReference
+			answer.underInference = nullAdmittedByReference
 		}
 	}
-	store.of[schemaStatement] = verdict
+	store.of[schemaStatement] = answer
 }
 
 // filteredMembersNull is what schemaStatement, whose conjunction's union of
 // value sets is one value-set conjunct with the body
-// (unionMembersFilteredByRest), says of null over verdictOf: what a flat enum
+// (unionMembersFilteredByRest), says of null over answerOf: what a flat enum
 // listing members, those the body admits, says beside the body, the union left
 // out, the policy widening the two as it widens that enum's schema
-// (nullConjunctionRead.verdict).
-func filteredMembersNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, members []unionMember, verdictOf func(*statement.Statement) nullVerdictReadings) nullVerdictReadings {
+// (nullConjunctionRead.answer).
+func filteredMembersNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, members []unionMember, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
 	loweredUnion, _ := readConjunction(loweringContext, schemaStatement.Schema).loweredUnion()
-	read := readNull(loweringContext, schemaStatement, nullSkip{schema: loweredUnion.holder, keyword: loweredUnion.keyword}, verdictOf)
-	listed := nullVerdictReadingsAlike(membersNull(members))
+	read := readNull(loweringContext, schemaStatement, nullSkip{schema: loweredUnion.holder, keyword: loweredUnion.keyword}, answerOf)
+	listed := nullAnswerReadingsAlike(membersNull(members))
 	read.total, read.own = read.total.conjoin(listed), read.own.conjoin(listed)
-	return read.verdict()
+	return read.answer()
 }
 
-// membersNull is what an enum listing members says of null, as enumNullVerdict
-// reads one: silent where it lists none, admitted by the reference where it
-// lists null, and forbidden otherwise.
-func membersNull(members []unionMember) nullVerdict {
+// membersNull is what an enum listing members says of null, as enumNullAnswer
+// reads one: saying nothing where it lists none, admitted by the reference
+// where it lists null, and forbidden otherwise.
+func membersNull(members []unionMember) nullAnswer {
 	switch {
 	case len(members) == 0:
 		return nullSaysNothing
@@ -249,36 +249,36 @@ func holdsNullBranch(loweringContext lowering.Ctx, schemaStatement *statement.St
 	})
 }
 
-// settled is the verdict of schemaStatement, which the walk settled before
+// settled is the answer of schemaStatement, which the walk settled before
 // reading what reads it.
-func (n *nullVerdictCache) settled(schemaStatement *statement.Statement) nullVerdictReadings {
+func (n *nullAnswerMemo) settled(schemaStatement *statement.Statement) nullAnswerReadings {
 	return n.of[schemaStatement]
 }
 
-// readNullCounted is readNull's verdict on schemaStatement over verdictOf,
+// readNullCounted is readNull's answer on schemaStatement over answerOf,
 // counted in store.
-func readNullCounted(loweringContext lowering.Ctx, store *nullVerdictCache, schemaStatement *statement.Statement, verdictOf func(*statement.Statement) nullVerdictReadings) nullVerdictReadings {
+func readNullCounted(loweringContext lowering.Ctx, store *nullAnswerMemo, schemaStatement *statement.Statement, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
 	store.reads++
-	read := readNull(loweringContext, schemaStatement, nullSkip{}, verdictOf)
+	read := readNull(loweringContext, schemaStatement, nullSkip{}, answerOf)
 	if read.landsOnReference {
 		store.aliasReads++
 	}
-	return read.verdict()
+	return read.answer()
 }
 
-// settleNullCycle records the verdict of each of members, a strongly
+// settleNullCycle records the answer of each of members, a strongly
 // connected component, as two least fixpoints taken in turn over answers that
 // only grow: first whether each member forbids null, every member starting
-// not to, then how far each admits it, every member starting silent but one
+// not to, then how far each admits it, every member saying nothing but one
 // forbidding it, which stays so. A worklist re-reads the readers of a member
 // whose answer changed, so each changes a few times at most and the component
 // settles in time linear in its edges, the same wherever the walk entered it.
-func settleNullCycle(loweringContext lowering.Ctx, store *nullVerdictCache, members []*statement.Statement) {
+func settleNullCycle(loweringContext lowering.Ctx, store *nullAnswerMemo, members []*statement.Statement) {
 	cycle := newNullCycle(loweringContext, members)
 	limit := cycle.fixpointReadLimit()
-	forbidden := cycle.fixpoint(loweringContext, store, limit, func(int) nullVerdictReadings { return nullVerdictReadingsAlike(nullSaysNothing) }, keepingForbidden)
-	admitted := cycle.fixpoint(loweringContext, store, limit, func(i int) nullVerdictReadings { return keepingForbidden(forbidden[i]) },
-		func(read nullVerdictReadings) nullVerdictReadings { return read })
+	forbidden := cycle.fixpoint(loweringContext, store, limit, func(int) nullAnswerReadings { return nullAnswerReadingsAlike(nullSaysNothing) }, keepingForbidden)
+	admitted := cycle.fixpoint(loweringContext, store, limit, func(i int) nullAnswerReadings { return keepingForbidden(forbidden[i]) },
+		func(read nullAnswerReadings) nullAnswerReadings { return read })
 	for i, schemaStatement := range members {
 		store.of[schemaStatement] = admitted[i]
 	}
@@ -308,33 +308,33 @@ func newNullCycle(loweringContext lowering.Ctx, members []*statement.Statement) 
 	return cycle
 }
 
-// nullVerdictReadingsHeight is how often one member's answer changes in a
-// fixpoint at most: each of a reading's three verdicts only grows, through the
-// four values a verdict takes, three steps each.
-const nullVerdictReadingsHeight = 9
+// nullAnswerReadingsHeight is how often one member's answer changes in a
+// fixpoint at most: each of a reading's three answers only grows, through the
+// four values an answer takes, three steps each.
+const nullAnswerReadingsHeight = 9
 
 // fixpointReadLimit is the most reads one fixpoint over c makes: each member
 // once, and each member once more for each change a member it reads makes,
-// which nullVerdictReadingsHeight bounds per member, so once per edge per
+// which nullAnswerReadingsHeight bounds per member, so once per edge per
 // change.
 func (c nullCycle) fixpointReadLimit() int {
 	edges := 0
 	for _, readers := range c.readers {
 		edges += len(readers)
 	}
-	return len(c.members) + nullVerdictReadingsHeight*edges
+	return len(c.members) + nullAnswerReadingsHeight*edges
 }
 
 // keepingForbidden is read where it forbids null, under each reading, and
-// silent otherwise: the first fixpoint's answer, which only a forbidding
-// verdict passes on.
-func keepingForbidden(read nullVerdictReadings) nullVerdictReadings {
-	return nullVerdictReadings{asDeclared: keepForbidden(read.asDeclared), underInference: keepForbidden(read.underInference), asLowered: keepForbidden(read.asLowered)}
+// saying nothing otherwise: the first fixpoint's answer, which only a
+// forbidding answer passes on.
+func keepingForbidden(read nullAnswerReadings) nullAnswerReadings {
+	return nullAnswerReadings{asDeclared: keepForbidden(read.asDeclared), underInference: keepForbidden(read.underInference), asLowered: keepForbidden(read.asLowered)}
 }
 
-// keepForbidden is verdict where it forbids null, and silent otherwise.
-func keepForbidden(verdict nullVerdict) nullVerdict {
-	if verdict == nullForbidden {
+// keepForbidden is answer where it forbids null, and says nothing otherwise.
+func keepForbidden(answer nullAnswer) nullAnswer {
+	if answer == nullForbidden {
 		return nullForbidden
 	}
 	return nullSaysNothing
@@ -342,23 +342,23 @@ func keepForbidden(verdict nullVerdict) nullVerdict {
 
 // fixpoint returns the members' least fixpoint of answer over readNull,
 // starting each at start: each member is read over the component's answers so
-// far and the settled verdicts outside it, and re-read where one it reads
+// far and the settled answers outside it, and re-read where one it reads
 // changed, until none changes. The second fixpoint starts each member the
 // first found forbidding null forbidding it, so its readNull answers forbid
 // exactly there, and every answer only grows. It reads limit times at most
 // (fixpointReadLimit), which no component reaches; one that would is recorded
 // as overrun.
-func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdictCache, limit int, start func(int) nullVerdictReadings,
-	answer func(nullVerdictReadings) nullVerdictReadings,
-) []nullVerdictReadings {
-	answers := make([]nullVerdictReadings, len(c.members))
+func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullAnswerMemo, limit int, start func(int) nullAnswerReadings,
+	answer func(nullAnswerReadings) nullAnswerReadings,
+) []nullAnswerReadings {
+	answers := make([]nullAnswerReadings, len(c.members))
 	pending := make([]bool, len(c.members))
 	work := make([]int, 0, len(c.members))
 	for i := range c.members {
 		answers[i], pending[i] = start(i), true
 		work = append(work, i)
 	}
-	verdictOf := func(schemaStatement *statement.Statement) nullVerdictReadings {
+	answerOf := func(schemaStatement *statement.Statement) nullAnswerReadings {
 		if at, in := c.place[schemaStatement]; in {
 			return answers[at]
 		}
@@ -373,7 +373,7 @@ func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdictCach
 		}
 		i := work[len(work)-1]
 		work, pending[i] = work[:len(work)-1], false
-		next := answer(readNullCounted(loweringContext, store, c.members[i], verdictOf))
+		next := answer(readNullCounted(loweringContext, store, c.members[i], answerOf))
 		if next == answers[i] {
 			continue
 		}

@@ -15,8 +15,8 @@ import (
 const maxValueSetSchemas = 256
 
 // readValueSetUnion is the reading of loweredUnion, the union the conjunction
-// conjunctionRead elects, where every branch is a value set (pureValueSets) and
-// rest, the rest of conjunctionRead, states one: the union is one value-set
+// conjunctionRead chooses, where every branch is a value set (pureValueSets)
+// and rest, the rest of conjunctionRead, states one: the union is one value-set
 // conjunct, its branches' members, a oneOf's those one branch alone holds.
 // Where the rest's members all satisfy it, it says nothing, unless a branch
 // says what the set does not (branchesSayNothingBeside); else the body's node
@@ -52,7 +52,7 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 	out.besideRest = unionKeptByRest
 	if within {
 		// A branch says what the set does not, which the union kept holds;
-		// the set stands whole.
+		// the set remains whole.
 		return out, true
 	}
 	out.sharedMembers = &unionSharedMembers{members: rest.set.and(union)}

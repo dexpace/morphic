@@ -123,7 +123,7 @@ func TestDiscriminatorMapping_WritesTheRoutesItImplies(t *testing.T) {
 		unrouted                     int               // the variants no route reaches
 	}{
 		// OpenAPI routes the value Cat to Cat beside the entry, but a mapping is
-		// what a writer takes Cat's tag from, and the key Cat would give it a
+		// what a conjunct takes Cat's tag from, and the key Cat would give it a
 		// second tag to write, so it is a route of DecodeOnlyRoutes, which a
 		// decoder reads and an encoder never writes (#1863).
 		{"an entry beside an unnamed variant", "3.1.0", cat + ", " + dog, "{cat: Cat}",

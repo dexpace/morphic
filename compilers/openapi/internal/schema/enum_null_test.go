@@ -15,8 +15,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullAlonePositions writes the schema at every position one can stand at: a
-// required and an optional property, a list's element, a map's value, a union
+// nullAlonePositions writes the schema at every position one can be written at:
+// a required and an optional property, a list's element, a map's value, a union
 // variant through a $ref, a $ref and a chain of two, a property an allOf
 // composes, an allOf of it alone, a required path, an optional query and a
 // required query parameter, and an optional and a required response header.

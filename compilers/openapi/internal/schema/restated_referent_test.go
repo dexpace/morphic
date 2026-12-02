@@ -145,9 +145,10 @@ func TestRestatedReferent_TwoRefsReadAgainstDifferentBasesSayDifferently(t *test
 }
 
 // TestCensus_AnAbsentValueBesideAKeptKeywordIsNoSecondWriting pins the census
-// of what the writers of a kept keyword write: a position writing it at the
+// of what the conjuncts of a kept keyword write: a position writing it at the
 // value its dialect equates with its absence writes nothing, so the entry's
-// value is the one writing, kept and reported as with the position silent.
+// value is the one writing, kept and reported as with the position saying
+// nothing.
 func TestCensus_AnAbsentValueBesideAKeptKeywordIsNoSecondWriting(t *testing.T) {
 	t.Parallel()
 	const targets = "    Str: {type: string}\n"

@@ -16,7 +16,7 @@ import (
 
 // TestHoistHolding_AModelRegisteredNowhereLeavesTheMembers holds a Model a dry
 // run built to the members record (members.forget): one holding nothing, and
-// one a revisit built where a node stands already, are noted no longer, while
+// one a revisit built where a node sits already, are noted no longer, while
 // the node registered keeps its own record.
 func TestHoistHolding_AModelRegisteredNowhereLeavesTheMembers(t *testing.T) {
 	t.Parallel()

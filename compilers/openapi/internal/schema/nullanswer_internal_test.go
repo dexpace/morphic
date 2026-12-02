@@ -37,7 +37,7 @@ func TestRefNullRef_AnUnresolvedRefIsNotNullable(t *testing.T) {
 
 // TestSchemaAdmitsNull_ReadsANullAtAnyDepth pins that no depth cuts the null
 // reading: a null any number of schemas down an allOf nest is read, at a depth
-// a walk on a budget of 256 schemas fell silent past and well beyond it
+// a walk on a budget of 256 schemas said nothing past and well beyond it
 // (docs/compilers/openapi.md#nullable), and one ending on no null is read so.
 func TestSchemaAdmitsNull_ReadsANullAtAnyDepth(t *testing.T) {
 	t.Parallel()
@@ -64,15 +64,15 @@ func TestSchemaAdmitsNull_ReadsANullAtAnyDepth(t *testing.T) {
 func TestNulls_AnEntryWithNoSchemaSaysNothing(t *testing.T) {
 	t.Parallel()
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
-	assert.Equal(t, nullVerdictReadingsAlike(nullSaysNothing), nullVerdictReadingsOf(loweringContext, nil))
-	assert.Equal(t, nullVerdictReadingsAlike(nullSaysNothing), nullVerdictReadingsOf(loweringContext, Standalone(openapitest.EmptyEitherSchema())),
+	assert.Equal(t, nullAnswerReadingsAlike(nullSaysNothing), nullAnswerReadingsOf(loweringContext, nil))
+	assert.Equal(t, nullAnswerReadingsAlike(nullSaysNothing), nullAnswerReadingsOf(loweringContext, Standalone(openapitest.EmptyEitherSchema())),
 		"an entry whose either-value holds neither schema nor bool says nothing either")
 }
 
 // TestNullAlone_IsTheWholeSchemasReading holds the reading a null branch is
 // taken by to the one every Nullable site shares: over a schema whose own
 // keywords leave no value but null, a type of null alone deciding over an
-// enum beside it, NullAlone is what the schema's verdict gives under each
+// enum beside it, NullAlone is what the schema's answer gives under each
 // reading and each dialect's nullable, so the union that lifts the branch and
 // the branch lowered alone cannot disagree.
 func TestNullAlone_IsTheWholeSchemasReading(t *testing.T) {
@@ -96,8 +96,8 @@ func TestNullAlone_IsTheWholeSchemasReading(t *testing.T) {
 				}
 				s := StatedIn(lowerer, componentSchema(t, lowerer, "S"+string(rune('a'+i))))
 				require.True(t, leavesOnlyNull(lowerer.Ctx, s), "%s %s leaves no value but null", version, src)
-				verdict := nullVerdictReadingsOf(lowerer.Ctx, lowerer.Ctx.Statements().Read(s))
-				assert.Equal(t, verdict.selected(lowerer.Ctx) == nullAdmittedByReference, NullAlone(lowerer.Ctx, s), "%s %s", version, src)
+				answer := nullAnswerReadingsOf(lowerer.Ctx, lowerer.Ctx.Statements().Read(s))
+				assert.Equal(t, answer.selected(lowerer.Ctx) == nullAdmittedByReference, NullAlone(lowerer.Ctx, s), "%s %s", version, src)
 			}
 		}
 	}
@@ -106,28 +106,28 @@ func TestNullAlone_IsTheWholeSchemasReading(t *testing.T) {
 		"a type admitting a string leaves more than null")
 }
 
-// TestNullVerdictOf_ReadsASchemaOnce pins that a schema's verdict is read once
+// TestNullAnswerOf_ReadsASchemaOnce pins that a schema's answer is read once
 // a run, since every reader of a union asks of every branch, and an enum of
 // nulls costs a read per member: it goes after the first read, which no
 // lowering does, so only a remembered answer stays.
-func TestNullVerdictOf_ReadsASchemaOnce(t *testing.T) {
+func TestNullAnswerOf_ReadsASchemaOnce(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    S: {enum: [null]}\n    U: {oneOf: [{type: string}, {type: 'null'}]}\n"))
 	for _, name := range []string{"S", "U"} {
 		s := StatedIn(lowerer, componentSchema(t, lowerer, name))
 		schemaStatement := lowerer.Ctx.Statements().Read(s)
-		first := nullVerdictReadingsOf(lowerer.Ctx, schemaStatement)
-		require.Equal(t, nullVerdictReadingsAlike(nullAdmittedByReference), first, name)
+		first := nullAnswerReadingsOf(lowerer.Ctx, schemaStatement)
+		require.Equal(t, nullAnswerReadingsAlike(nullAdmittedByReference), first, name)
 		s.Values, s.Choice = nil, nil
-		assert.Equal(t, first, nullVerdictReadingsOf(lowerer.Ctx, schemaStatement), "%s: the second ask reads what the first read", name)
+		assert.Equal(t, first, nullAnswerReadingsOf(lowerer.Ctx, schemaStatement), "%s: the second ask reads what the first read", name)
 	}
 }
 
-// TestNullVerdictOf_AUnionBesideABodyReadsItsBranches pins that a union's null
+// TestNullAnswerOf_AUnionBesideABodyReadsItsBranches pins that a union's null
 // is its branches' wherever it is written and however it lowers: beside a body
 // the bindings place nowhere, which no position distributes the union at, its
 // null branch admits null for the reference, and the body's type takes it away.
-func TestNullVerdictOf_AUnionBesideABodyReadsItsBranches(t *testing.T) {
+func TestNullAnswerOf_AUnionBesideABodyReadsItsBranches(t *testing.T) {
 	t.Parallel()
 	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader(
@@ -137,9 +137,9 @@ func TestNullVerdictOf_AUnionBesideABodyReadsItsBranches(t *testing.T) {
 
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
 	schemaStatement := Standalone(jsonSchema)
-	require.True(t, hasUnionSiblings(loweringContext, schemaStatement.Schema), "the union stands beside a body")
-	verdict := nullVerdictReadingsOf(loweringContext, schemaStatement)
-	branches := ownUnionsNull(loweringContext, schemaStatement.Schema, nullSkip{}, nullVerdictStore(loweringContext).settled)
-	assert.Equal(t, nullVerdictReadingsAlike(nullAdmittedByReference), branches, "the null branch is the union's null")
-	assert.Equal(t, nullVerdictReadingsAlike(nullForbidden), verdict, "the object type takes it away")
+	require.True(t, hasUnionSiblings(loweringContext, schemaStatement.Schema), "the union sits beside a body")
+	answer := nullAnswerReadingsOf(loweringContext, schemaStatement)
+	branches := ownUnionsNull(loweringContext, schemaStatement.Schema, nullSkip{}, nullAnswerMemoOf(loweringContext).settled)
+	assert.Equal(t, nullAnswerReadingsAlike(nullAdmittedByReference), branches, "the null branch is the union's null")
+	assert.Equal(t, nullAnswerReadingsAlike(nullForbidden), answer, "the object type takes it away")
 }

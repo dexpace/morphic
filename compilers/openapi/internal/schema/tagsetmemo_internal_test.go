@@ -21,11 +21,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// newReadings returns a run's tagReadings over a context of its own, so no
+// newTagSetMemo returns a run's tagSetMemo over a context of its own, so no
 // test shares what another read.
-func newReadings(t *testing.T) *tagReadings {
+func newTagSetMemo(t *testing.T) *tagSetMemo {
 	t.Helper()
-	return readingsOf(servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx)
+	return tagSetMemoOf(servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx)
 }
 
 // lit is a string Literal at id.
@@ -53,18 +53,18 @@ func aliasedTypesOf(reg ir.TypeRegistry) aliasedTypes {
 
 // valueOf returns what a value typeRef names admits, as tagReadingsValue reads
 // a member declared by typeRef alone.
-func valueOf(tagReadingsValue *tagReadings, types aliasedTypes, typeRef ir.TypeRef) tagSet {
+func valueOf(tagReadingsValue *tagSetMemo, types aliasedTypes, typeRef ir.TypeRef) tagSet {
 	return tagReadingsValue.member(types, ir.FlatProperty{Property: &ir.Property{Type: typeRef}})
 }
 
-// TestTagReadings_ValueReadsAClosedSetOfStrings pins what a type must be to
-// bound a tag to strings: a string Literal, a closed Enum marking no flags every
-// member of which is a string, its members read sorted and once, or a closed
-// union every variant of which bounds them, a oneOf admitting what any variant
-// does, as an anyOf does, read through alias scalars. Any other node, a nil one
-// included, admits any string, and null where the reference read or a
+// TestTagSetMemo_ValueReadsAClosedSetOfStrings pins what a type must be to
+// bound a tag to strings: a string Literal, a closed Enum marking no flags
+// every member of which is a string, its members read sorted and once, or a
+// closed union every variant of which bounds them, a oneOf admitting what any
+// variant does, as an anyOf does, read through alias scalars. Any other node, a
+// nil one included, admits any string, and null where the reference read or a
 // variant's is nullable, an alias's Base saying nothing of a use's null.
-func TestTagReadings_ValueReadsAClosedSetOfStrings(t *testing.T) {
+func TestTagSetMemo_ValueReadsAClosedSetOfStrings(t *testing.T) {
 	t.Parallel()
 	stringValue := func(s string) ir.EnumMember { return ir.EnumMember{Value: ir.Value{Kind: ir.ValueString, String: s}} }
 	number := ir.EnumMember{Value: ir.Value{Kind: ir.ValueNumber, Number: "1"}}
@@ -109,7 +109,7 @@ func TestTagReadings_ValueReadsAClosedSetOfStrings(t *testing.T) {
 				"type/inner":   unionOf("type/inner", true, to("type/b"), to("type/c")),
 				"type/aliased": &ir.Scalar{ID: "type/aliased", Base: &ir.TypeRef{Target: "type/inner"}}}
 			maps.Copy(reg, base)
-			got := valueOf(newReadings(t), aliasedTypesOf(reg), to("type/x"))
+			got := valueOf(newTagSetMemo(t), aliasedTypesOf(reg), to("type/x"))
 			assert.Equal(t, testCase.want != nil, got.closed)
 			if testCase.want != nil {
 				assert.Equal(t, testCase.want, got.strings)
@@ -120,15 +120,15 @@ func TestTagReadings_ValueReadsAClosedSetOfStrings(t *testing.T) {
 	}
 }
 
-// TestTagReadings_AUnionOnACycleAdmitsAnything pins that a union reaching a
+// TestTagSetMemo_AUnionOnACycleAdmitsAnything pins that a union reaching a
 // cycle of unions, or on one, admits any value, null among them, whichever
 // union the reading meets first, so no answer turns on the order settlements
 // ask in; a union beside the cycle is read as if it were not there.
-func TestTagReadings_AUnionOnACycleAdmitsAnything(t *testing.T) {
+func TestTagSetMemo_AUnionOnACycleAdmitsAnything(t *testing.T) {
 	t.Parallel()
 	reg := ir.TypeRegistry{
 		"type/a": lit("type/a", "a"), "type/b": lit("type/b", "b"),
-		// p and q name each other; tagReadings reaches them; s is beside them.
+		// p and q name each other; tagSetMemo reaches them; s is beside them.
 		"type/p": unionOf("type/p", true, to("type/q"), ir.TypeRef{Target: "type/a", Nullable: true}),
 		"type/q": unionOf("type/q", true, to("type/p"), to("type/b")),
 		"type/r": unionOf("type/r", false, to("type/a"), to("type/p")),
@@ -138,10 +138,10 @@ func TestTagReadings_AUnionOnACycleAdmitsAnything(t *testing.T) {
 	}
 	ids := []ir.TypeID{"type/p", "type/q", "type/r", "type/s", "type/l"}
 	read := func(order []ir.TypeID) map[ir.TypeID]tagSet {
-		tagReadings := newReadings(t)
+		memo := newTagSetMemo(t)
 		out := map[ir.TypeID]tagSet{}
 		for _, id := range order {
-			out[id] = valueOf(tagReadings, aliasedTypesOf(reg), to(id))
+			out[id] = valueOf(memo, aliasedTypesOf(reg), to(id))
 		}
 		return out
 	}
@@ -157,12 +157,12 @@ func TestTagReadings_AUnionOnACycleAdmitsAnything(t *testing.T) {
 	}
 }
 
-// TestTagReadings_ACycleOfCompositionReadsAlikeFromAnyEntry pins what a
+// TestTagSetMemo_ACycleOfCompositionReadsAlikeFromAnyEntry pins what a
 // cycle of unions and the objects composing them reads, the shape of a union
 // listing subtypes that compose it: each subtype its own pin, the union what
 // any of them admits, and so a holder composing it, every answer the same
 // whichever reading the walk enters first.
-func TestTagReadings_ACycleOfCompositionReadsAlikeFromAnyEntry(t *testing.T) {
+func TestTagSetMemo_ACycleOfCompositionReadsAlikeFromAnyEntry(t *testing.T) {
 	t.Parallel()
 	subtype := func(id, tag ir.TypeID) *ir.Model {
 		return &ir.Model{ID: id, Mixins: []ir.TypeRef{to("type/shape")},
@@ -175,13 +175,13 @@ func TestTagReadings_ACycleOfCompositionReadsAlikeFromAnyEntry(t *testing.T) {
 		"type/holder": &ir.Model{ID: "type/holder", Mixins: []ir.TypeRef{to("type/shape")}},
 	}
 	read := func(order []ir.TypeID) map[string]tagSet {
-		tagReadings, withAliasIndex := newReadings(t), aliasedTypesOf(reg)
+		memo, withAliasIndex := newTagSetMemo(t), aliasedTypesOf(reg)
 		out := map[string]tagSet{}
 		for _, id := range order {
 			flat := ir.FlattenedProperties(reg, id)
 			flatProperty, declared := flatMember(flat, "kind")
-			out[string(id)] = tagReadings.object(withAliasIndex, flat, flatProperty, declared, "kind")
-			out["fold "+string(id)] = tagReadings.fold(withAliasIndex, readKey{id: id, name: "kind", object: true})
+			out[string(id)] = memo.object(withAliasIndex, flat, flatProperty, declared, "kind")
+			out["fold "+string(id)] = memo.fold(withAliasIndex, readKey{id: id, name: "kind", object: true})
 		}
 		return out
 	}
@@ -197,11 +197,11 @@ func TestTagReadings_ACycleOfCompositionReadsAlikeFromAnyEntry(t *testing.T) {
 	}
 }
 
-// TestTagReadings_SweepsACycleAtMostTheBound pins the sweeps a cycle of
+// TestTagSetMemo_SweepsACycleAtMostTheBound pins the sweeps a cycle of
 // unions and the objects composing them is read in: a pin carried back a step
 // a sweep reaches the union it is read from on the last sweep allowed, and
 // the model it is read from on the sweep after, past the bound, so any value.
-func TestTagReadings_SweepsACycleAtMostTheBound(t *testing.T) {
+func TestTagSetMemo_SweepsACycleAtMostTheBound(t *testing.T) {
 	t.Parallel()
 	// chain is a cycle of n unions of one model each, every model composing the
 	// next union and the last the first, pinning kind to a: the pin reaches the
@@ -227,16 +227,16 @@ func TestTagReadings_SweepsACycleAtMostTheBound(t *testing.T) {
 		{maxComponentSweeps / 2, "type/u0", true},
 		{maxComponentSweeps/2 + 1, "type/m0", false},
 	} {
-		got := newReadings(t).fold(aliasedTypesOf(chain(c.n)), readKey{id: c.root, name: "kind", object: true})
+		got := newTagSetMemo(t).fold(aliasedTypesOf(chain(c.n)), readKey{id: c.root, name: "kind", object: true})
 		assert.Equal(t, c.closed, got.closed, "%s on a cycle of %d unions", c.root, c.n)
 	}
 }
 
-// TestTagReadings_SweepsACycleUntilItsNullsSettle pins how a cycle reads null,
+// TestTagSetMemo_SweepsACycleUntilItsNullsSettle pins how a cycle reads null,
 // from any value down: where every model on it lets its tag hold null, so
 // does each, and where all but the last do, the last's exclusion of null
 // reaches the first on a sweep changing nothing else, which is not the last.
-func TestTagReadings_SweepsACycleUntilItsNullsSettle(t *testing.T) {
+func TestTagSetMemo_SweepsACycleUntilItsNullsSettle(t *testing.T) {
 	t.Parallel()
 	const n = 3
 	for _, lastNullable := range []bool{true, false} {
@@ -248,18 +248,18 @@ func TestTagReadings_SweepsACycleUntilItsNullsSettle(t *testing.T) {
 				Properties: []ir.Property{{ID: ir.PropertyID("property/" + m), Name: ir.Naming{Source: "kind"},
 					Type: ir.TypeRef{Target: "type/a", Nullable: i < n-1 || lastNullable}}}}
 		}
-		got := newReadings(t).fold(aliasedTypesOf(reg), readKey{id: "type/m0", name: "kind", object: true})
+		got := newTagSetMemo(t).fold(aliasedTypesOf(reg), readKey{id: "type/m0", name: "kind", object: true})
 		assert.Equal(t, tagSet{strings: []string{"a"}, closed: true, null: lastNullable}, got,
 			"the last model's tag nullable: %t", lastNullable)
 	}
 }
 
-// TestTagReadings_MemberMeetsEveryDeclaration pins that a member's tag is read
-// off every declaration it conjoins, as an instance meets them all: a set the
-// taken declaration overrides stands, two sets meet, null admitted by one
-// declaration is excluded by another, and a member every declaration lets hold
-// null pins nothing.
-func TestTagReadings_MemberMeetsEveryDeclaration(t *testing.T) {
+// TestTagSetMemo_MemberIntersectsEveryDeclaration pins that a member's tag is
+// read off every declaration it conjoins, as an instance satisfies them all: a
+// set the taken declaration overrides remains, two sets intersect, null
+// admitted by one declaration is excluded by another, and a member every
+// declaration lets hold null pins nothing.
+func TestTagSetMemo_MemberIntersectsEveryDeclaration(t *testing.T) {
 	t.Parallel()
 	reg := ir.TypeRegistry{
 		"type/a": lit("type/a", "a"), "type/b": lit("type/b", "b"),
@@ -293,7 +293,7 @@ func TestTagReadings_MemberMeetsEveryDeclaration(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := newReadings(t).member(aliasedTypesOf(reg), testCase.p)
+			got := newTagSetMemo(t).member(aliasedTypesOf(reg), testCase.p)
 			assert.Equal(t, testCase.want != nil, got.fixesTags())
 			if testCase.want != nil {
 				assert.Equal(t, testCase.want, got.strings)
@@ -302,12 +302,13 @@ func TestTagReadings_MemberMeetsEveryDeclaration(t *testing.T) {
 	}
 }
 
-// TestTagReadings_ObjectMeetsWhatAComposedUnionAdmits pins what an object
-// composing a union admits at a property: what its own member admits, met with
-// what any variant's member does, as the instance is one of them. A variant
-// declaring none, one admitting any string, and a union not closed bound
-// nothing, and an object declaring no such member admits what the union does.
-func TestTagReadings_ObjectMeetsWhatAComposedUnionAdmits(t *testing.T) {
+// TestTagSetMemo_ObjectIntersectsWhatAComposedUnionAdmits pins what an object
+// composing a union admits at a property: what its own member admits,
+// intersected with what any variant's member does, as the instance is one of
+// them. A variant declaring none, one admitting any string, and a union not
+// closed bound nothing, and an object declaring no such member admits what the
+// union does.
+func TestTagSetMemo_ObjectIntersectsWhatAComposedUnionAdmits(t *testing.T) {
 	t.Parallel()
 	pinned := func(id, tag ir.TypeID) *ir.Model {
 		return &ir.Model{ID: id, Properties: []ir.Property{{ID: ir.PropertyID("property/" + id), Name: ir.Naming{Source: "kind"},
@@ -357,7 +358,7 @@ func TestTagReadings_ObjectMeetsWhatAComposedUnionAdmits(t *testing.T) {
 			typeRegistry["type/m"] = model
 			flat := ir.FlattenedProperties(typeRegistry, "type/m")
 			flatProperty, declared := flatMember(flat, "kind")
-			got := newReadings(t).object(aliasedTypesOf(typeRegistry), flat, flatProperty, declared, "kind")
+			got := newTagSetMemo(t).object(aliasedTypesOf(typeRegistry), flat, flatProperty, declared, "kind")
 			assert.Equal(t, testCase.want != nil, got.closed)
 			if testCase.want != nil {
 				assert.Equal(t, testCase.want, got.strings)
@@ -366,12 +367,12 @@ func TestTagReadings_ObjectMeetsWhatAComposedUnionAdmits(t *testing.T) {
 	}
 }
 
-// TestTagReadings_ReadsASharedTypeOnce pins what reading a type costs once a
+// TestTagSetMemo_ReadsASharedTypeOnce pins what reading a type costs once a
 // reading has asked of it: the same at two widths, so N subtypes composing one
 // union of N variants, or N members typed by one union or Enum of N values,
 // read it once a run rather than once each. It is not run in parallel:
 // AllocsPerRun measures the process.
-func TestTagReadings_ReadsASharedTypeOnce(t *testing.T) {
+func TestTagSetMemo_ReadsASharedTypeOnce(t *testing.T) {
 	for name, read := range map[string]func(*testing.T, int) float64{
 		"a composed union": conjunctAllocs,
 		"a union of values": func(t *testing.T, width int) float64 {
@@ -411,12 +412,12 @@ func conjunctAllocs(t *testing.T, width int) float64 {
 	}
 	reg["type/u"] = unionOf("type/u", true, variants...)
 	reg["type/m"] = &ir.Model{ID: "type/m", Mixins: []ir.TypeRef{to("type/u")}}
-	tagReadings, withAliasIndex := newReadings(t), aliasedTypesOf(reg)
+	memo, withAliasIndex := newTagSetMemo(t), aliasedTypesOf(reg)
 	flat := ir.FlattenedProperties(reg, "type/m")
-	tagReadings.object(withAliasIndex, flat, ir.FlatProperty{}, false, "kind")
+	memo.object(withAliasIndex, flat, ir.FlatProperty{}, false, "kind")
 	fewest := math.Inf(1)
 	for range 20 {
-		fewest = min(fewest, testing.AllocsPerRun(1, func() { tagReadings.object(withAliasIndex, flat, ir.FlatProperty{}, false, "kind") }))
+		fewest = min(fewest, testing.AllocsPerRun(1, func() { memo.object(withAliasIndex, flat, ir.FlatProperty{}, false, "kind") }))
 	}
 	return fewest
 }
@@ -434,30 +435,30 @@ func valueAllocs(t *testing.T, width int, set func(ir.TypeID, []ir.EnumMember) i
 		members[i] = ir.EnumMember{Value: ir.Value{Kind: ir.ValueString, String: fmt.Sprintf("v%d", i)}}
 	}
 	reg["type/u"] = set("type/u", members)
-	tagReadings, withAliasIndex := newReadings(t), aliasedTypesOf(reg)
-	valueOf(tagReadings, withAliasIndex, to("type/u"))
-	_, kept := tagReadings.read[readKey{id: "type/u"}]
+	memo, withAliasIndex := newTagSetMemo(t), aliasedTypesOf(reg)
+	valueOf(memo, withAliasIndex, to("type/u"))
+	_, kept := memo.read[readKey{id: "type/u"}]
 	assert.True(t, kept, "the reading is kept for the next to ask")
 	fewest := math.Inf(1)
 	for range 20 {
-		fewest = min(fewest, testing.AllocsPerRun(1, func() { valueOf(tagReadings, withAliasIndex, to("type/u")) }))
+		fewest = min(fewest, testing.AllocsPerRun(1, func() { valueOf(memo, withAliasIndex, to("type/u")) }))
 	}
 	return fewest
 }
 
-// TestReadingsOf_SharesOneStorePerRun pins that every settlement of a run reads
-// through one tagReadings, so what one reads another does not read again,
+// TestTagSetMemoOf_SharesOneStorePerRun pins that every settlement of a run
+// reads through one tagSetMemo, so what one reads another does not read again,
 // while another run's starts empty.
-func TestReadingsOf_SharesOneStorePerRun(t *testing.T) {
+func TestTagSetMemoOf_SharesOneStorePerRun(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	first, again := readingsOf(serviceContext.Ctx), readingsOf(serviceContext.Ctx)
+	first, again := tagSetMemoOf(serviceContext.Ctx), tagSetMemoOf(serviceContext.Ctx)
 	assert.Same(t, first, again)
-	assert.NotSame(t, readingsOf(serviceContext.Ctx), readingsOf(servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx))
+	assert.NotSame(t, tagSetMemoOf(serviceContext.Ctx), tagSetMemoOf(servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx))
 }
 
 // TestModelFields_ReportsAFoldFollowingAStoredReading pins the order the tag
-// readings rest on (tagReadings): a fold, which rewrites a member's type, runs
+// readings rest on (tagSetMemo): a fold, which rewrites a member's type, runs
 // before any reading is stored, and reports nothing. A reading stored ahead of
 // it, as one would be were the fold deferred behind a union's tags, leaves
 // the fold reported as a compiler bug at its model, and the fold still taken.
@@ -473,7 +474,7 @@ func TestModelFields_ReportsAFoldFollowingAStoredReading(t *testing.T) {
 		require.Empty(t, loaded)
 		lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 		if early {
-			readingsOf(lowerer.Ctx).refOf(aliasedTypesOf(ir.TypeRegistry{}), to("type/elsewhere"))
+			tagSetMemoOf(lowerer.Ctx).refOf(aliasedTypesOf(ir.TypeRegistry{}), to("type/elsewhere"))
 		}
 		doc := lowerer.Document(t)
 		diags := lowerer.Diags.List()
@@ -486,12 +487,12 @@ func TestModelFields_ReportsAFoldFollowingAStoredReading(t *testing.T) {
 	assert.Empty(t, cmp.Diff(models[0], models[1]), "the fold is taken either way")
 }
 
-// TestTagReadings_ReadAModelAsTheMapItSwapsFor pins what lets a reading stored
+// TestTagSetMemo_ReadAModelAsTheMapItSwapsFor pins what lets a reading stored
 // before a settlement swaps a model for its map (modelRouteSettlement.Settle)
 // answer as one taken after: a model holding only a catch-all, of a pinned
 // type, admits any value at a property, as a variant or a conjunct, and any
 // string as a value, as its map does.
-func TestTagReadings_ReadAModelAsTheMapItSwapsFor(t *testing.T) {
+func TestTagSetMemo_ReadAModelAsTheMapItSwapsFor(t *testing.T) {
 	t.Parallel()
 	reg := ir.TypeRegistry{
 		"type/lit": lit("type/lit", "x"),
@@ -500,10 +501,10 @@ func TestTagReadings_ReadAModelAsTheMapItSwapsFor(t *testing.T) {
 		"type/s":   &ir.Model{ID: "type/s", Mixins: []ir.TypeRef{to("type/u"), to("type/m")}},
 	}
 	read := func() []tagSet {
-		tagReadings, withAliasIndex := newReadings(t), aliasedTypesOf(reg)
+		memo, withAliasIndex := newTagSetMemo(t), aliasedTypesOf(reg)
 		flat := ir.FlattenedProperties(reg, "type/s")
 		flatProperty, declared := flatMember(flat, "kind")
-		return []tagSet{tagReadings.object(withAliasIndex, flat, flatProperty, declared, "kind"), valueOf(tagReadings, withAliasIndex, to("type/m"))}
+		return []tagSet{memo.object(withAliasIndex, flat, flatProperty, declared, "kind"), valueOf(memo, withAliasIndex, to("type/m"))}
 	}
 	before := read()
 	model, ok := reg["type/m"].(*ir.Model)

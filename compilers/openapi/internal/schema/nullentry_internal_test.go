@@ -17,10 +17,10 @@ import (
 )
 
 // unionNullSettled is what a run reads of one schema whose union says of null
-// beyond its branches: its verdict and the union reading's facts the second
+// beyond its branches: its answer and the union reading's facts the second
 // stage reads (settleUnionNull).
 type unionNullSettled struct {
-	verdict                 nullVerdictReadings
+	answer                  nullAnswerReadings
 	besideRest              unionBesideRest
 	lifted                  int
 	lifts                   bool
@@ -28,13 +28,13 @@ type unionNullSettled struct {
 	askedDuringUnionReading bool
 }
 
-// TestNullVerdict_SettlesAlikeFromEveryEntryPoint holds the two stages of a
-// verdict to one answer whichever entry point a run asks first: the schema's
-// verdict, its union reading, or the verdict of a schema whose $ref lands on
-// it, the walk then entering it from outside. Each union here lifts a null
-// branch, refuses a null two branches leave in, or meets its body as a flat
-// enum would, the three readings the second stage reads in.
-func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
+// TestNullAnswer_SettlesAlikeFromEveryEntryPoint holds the two stages of a
+// answer to one answer whichever entry point a run asks first: the schema's
+// answer, its union reading, or the answer of a schema whose $ref lands on it,
+// the walk then entering it from outside. Each union here lifts a null branch,
+// refuses a null two branches leave in, or intersects its body as a flat enum
+// would, the three readings the second stage reads in.
+func TestNullAnswer_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpecVer("3.1.0", `    Lift: {type: object, properties: {a: {type: string}}, oneOf: [{type: 'null'}]}
     Refuse: {type: [string, 'null'], oneOf: [{minLength: 1}, {maxLength: 3}]}
@@ -47,18 +47,18 @@ func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 		schemaStatement := heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name))
 		reading := readLoweredUnion(loweringContext, schemaStatement.Schema)
 		lifted, lifts := reading.liftedBranch()
-		return unionNullSettled{verdict: nullVerdictReadingsOf(loweringContext, schemaStatement), besideRest: reading.besideRest, lifted: lifted, lifts: lifts,
-			refusesNull: reading.refusesNull, askedDuringUnionReading: nullVerdictStore(loweringContext).askedDuringUnionReading[schemaStatement]}
+		return unionNullSettled{answer: nullAnswerReadingsOf(loweringContext, schemaStatement), besideRest: reading.besideRest, lifted: lifted, lifts: lifts,
+			refusesNull: reading.refusesNull, askedDuringUnionReading: nullAnswerMemoOf(loweringContext).askedDuringUnionReading[schemaStatement]}
 	}
 	entries := map[string]func(loweringContext lowering.Ctx, name string){
-		"verdict first": func(loweringContext lowering.Ctx, name string) {
-			nullVerdictReadingsOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)))
+		"answer first": func(loweringContext lowering.Ctx, name string) {
+			nullAnswerReadingsOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)))
 		},
 		"union reading first": func(loweringContext lowering.Ctx, name string) {
 			readLoweredUnion(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)).Schema)
 		},
 		"referrer first": func(loweringContext lowering.Ctx, name string) {
-			nullVerdictReadingsOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/To"+name)))
+			nullAnswerReadingsOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/To"+name)))
 		},
 	}
 	for _, name := range []string{"Lift", "Refuse", "Meet"} {
@@ -76,11 +76,11 @@ func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 		}
 		switch name {
 		case "Lift":
-			require.True(t, want.lifts && want.verdict.admits(servicetest.Context(t, spec, service.Policy{}).Ctx), "the branch's null is lifted")
+			require.True(t, want.lifts && want.answer.admits(servicetest.Context(t, spec, service.Policy{}).Ctx), "the branch's null is lifted")
 		case "Refuse":
 			require.True(t, want.refusesNull, "the oneOf refuses the null")
 		default:
-			require.Equal(t, unionMembersFilteredByRest, want.besideRest, "the union meets the body")
+			require.Equal(t, unionMembersFilteredByRest, want.besideRest, "the union intersects the body")
 		}
 	}
 }

@@ -40,7 +40,7 @@ var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, stateme
 // lowerTypeList lowers schema, at pointer, by the several types typingValue
 // names, one variant per type, each from this same schema
 // (lowerTypeArrayUnion): the types it lists, an object and an array its shape
-// keywords speak of, or the kinds an allOf electing no entry admits (typingOf).
+// keywords speak of, or the kinds an allOf choosing no entry admits (typingOf).
 // The homes are the variants', not the Union's, and a type list is what built
 // them, so its `type` is read. Where the policy read the kinds, the union and
 // each variant are marked, as each variant's kind was read off the keywords

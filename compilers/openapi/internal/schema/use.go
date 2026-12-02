@@ -40,10 +40,10 @@ type Use struct {
 	// together.
 	places []referentPlace
 	// narrowed is what the position admits where a referent may say more, and nil
-	// where every referent's default stands.
+	// where every referent's default is taken.
 	narrowed *admitted
 	// narrowedFrom is the first of Referents past the value set narrowing the
-	// position: one before it writes that set or stands beside it, so its default
+	// position: one before it writes that set or sits beside it, so its default
 	// is the position's own, as a plain enum's is.
 	narrowedFrom int
 	// nullable says the position's reference admits null, whatever narrowed says.
@@ -115,7 +115,7 @@ func (u Use) Default(loweringContext lowering.Ctx, schema *statement.Schema, poi
 }
 
 // defaultAt places the default the schema at index i of u.Site's chain writes,
-// for the carrier at pointer: the site's own, a folded entry's, or a
+// for the carrier at pointer: the site's own, a flattened entry's, or a
 // referent's where it is written, in whichever document. A referent the
 // bindings place nowhere is reported at the carrier, which reads it.
 func (u Use) defaultAt(loweringContext lowering.Ctx, i int, pointer jsontext.Pointer) ir.Provenance {
@@ -189,7 +189,7 @@ type readThroughAllOfReference struct {
 	// ref is nil for a refinement writing no $ref.
 	ref *statement.Statement
 	// lost marks a ref the position does not lower to, so no Base reaches it.
-	lost bool
+	passedOver bool
 	// narrows reports that the schema admits less than ref admits, so admits
 	// is read.
 	narrows bool
@@ -201,8 +201,8 @@ func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement
 	if refinement, refined := refinementOf(loweringContext, schema, pointer); refined {
 		readThroughAllOfReferenceValue := readThroughAllOfReference{admits: refinement.admittedTogether}
 		if refinement.ref != nil {
-			readThroughAllOfReferenceValue.ref, readThroughAllOfReferenceValue.lost = refinement.ref.schema, !refinement.principalIs(*refinement.ref)
-			readThroughAllOfReferenceValue.narrows = readThroughAllOfReferenceValue.lost || refinement.loweredAdmits.narrowedTo(refinement.admittedTogether)
+			readThroughAllOfReferenceValue.ref, readThroughAllOfReferenceValue.passedOver = refinement.ref.schema, !refinement.principalIs(*refinement.ref)
+			readThroughAllOfReferenceValue.narrows = readThroughAllOfReferenceValue.passedOver || refinement.loweredAdmits.narrowedTo(refinement.admittedTogether)
 		}
 		return readThroughAllOfReferenceValue, true
 	}
@@ -212,7 +212,7 @@ func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement
 	}
 	if slices.Contains(dispatchOf(schema).skipped, "allOf") {
 		admissionReader := newAdmissionReader(loweringContext)
-		return readThroughAllOfReference{ref: ref, lost: true, admits: admissionReader.written(schema, admissionReader.nullable), narrows: true}, true
+		return readThroughAllOfReference{ref: ref, passedOver: true, admits: admissionReader.written(schema, admissionReader.nullable), narrows: true}, true
 	}
 	return readThroughAllOfReference{ref: ref}, true
 }
@@ -223,7 +223,7 @@ func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement
 // beside nothing an object holds (decoratesOnly). A union beside a composing
 // allOf is distributed across it or kept beside it, so that allOf lends
 // nothing. It reads the source and its bindings alone, since a chain asks it of
-// every link.
+// every hop.
 func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Statement {
 	refs := slices.Collect(allOfRefEntries(loweringContext, schema))
 	if slices.Contains(dispatchOf(schema).skipped, "allOf") {
@@ -272,7 +272,7 @@ func (read readThroughAllOfReference) referenceReferentsNearestFirst(loweringCon
 // UseOf reads what speaks for a carrier holding schemaStatement at pointer,
 // which lowered to typeRef: what a $ref names, or what
 // readThroughAllOfReferenceOf reads on through, an inline principal speaking as
-// a folded entry, as its node stands at the position. A composition throughRef
+// a flattened entry, as its node sits at the position. A composition throughRef
 // reads no $ref through lends nothing: its Model holds what it composes as Base
 // and Mixins.
 func UseOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) Use {
@@ -281,7 +281,7 @@ func UseOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement, t
 		use.nullable = typeRef.Nullable
 		return use
 	}
-	useValue := Use{FlattenedAllOfEntries: positionFoldedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
+	useValue := Use{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schemaStatement.Schema, pointer)
 	if !ok {
 		return useValue
@@ -303,11 +303,11 @@ func UseOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement, t
 // whether a keyword or a key along it deprecates the node, which the node's own
 // member keys then annotate (promotion.Referent.Homes).
 func nodeUse(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef) Use {
-	use := Use{FlattenedAllOfEntries: positionFoldedEntries(loweringContext, schema, pointer, target)}
+	use := Use{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schema, pointer, target)}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schema, pointer)
 	switch {
 	case !ok:
-	case readThroughAllOfReference.lost:
+	case readThroughAllOfReference.passedOver:
 		use.appendFallbackReferents(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext))
 	case readThroughAllOfReference.ref != nil:
 		use.deprecatedBase = slices.ContainsFunc(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext).Referents, func(statementSchema *statement.Schema) bool {
@@ -391,7 +391,7 @@ func (u *Use) appendFallbackChainRun(loweringContext lowering.Ctx, schemaStateme
 
 // narrowTo has u admit what schema admits where schema, the end of the first
 // run of a chain, narrows what its own $ref admits: past it, a referent's
-// default stands only where schema admits it.
+// default is taken only where schema admits it.
 func (u *Use) narrowTo(loweringContext lowering.Ctx, schema *statement.Schema) {
 	if readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schema, ""); ok && readThroughAllOfReference.narrows {
 		u.narrowed, u.narrowedFrom = &readThroughAllOfReference.admits, len(u.Referents)
@@ -399,8 +399,8 @@ func (u *Use) narrowTo(loweringContext lowering.Ctx, schema *statement.Schema) {
 }
 
 // appendFallbackReferent appends schema, written at, to what u falls back to.
-// It and appendFallbackReferents are the only writers of Referents and places,
-// which keep each referent's place at its index.
+// It and appendFallbackReferents are the only conjuncts of Referents and
+// places, which keep each referent's place at its index.
 func (u *Use) appendFallbackReferent(schema *statement.Schema, at referentPlace) {
 	u.Referents = append(u.Referents, schema)
 	u.places = append(u.places, at)

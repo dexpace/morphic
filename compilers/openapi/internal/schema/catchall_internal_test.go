@@ -155,11 +155,11 @@ func TestCatchAllRejects_APatternCatchAllRejectsNoBranchsMember(t *testing.T) {
 	}
 }
 
-// TestDiagClosureReach_AsksForTheMembersOnlyWhereTheClosureReadsThem pins the
+// TestDiagClosureScope_AsksForTheMembersOnlyWhereTheClosureReadsThem pins the
 // members a closure reads, which collecting reads the whole composition below
 // the model: asked once of a closure refusing a member or writing patterns,
 // and never of none, nor of one admitting every member (GitHub #1993).
-func TestDiagClosureReach_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testing.T) {
+func TestDiagClosureScope_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
 		name, m string
@@ -182,7 +182,7 @@ func TestDiagClosureReach_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testi
 				reached = catchAllSource{schema: lowerer.Ctx.Statements().Of(decl).Schema, at: "/components/schemas/C", own: true}
 			}
 			asks := 0
-			diagCatchAllReach(lowerer.Ctx, &ir.Unmodeled{}, reached, func() composedMembers {
+			diagCatchAllScope(lowerer.Ctx, &ir.Unmodeled{}, reached, func() composedMembers {
 				asks++
 				return newComposedMembers()
 			})

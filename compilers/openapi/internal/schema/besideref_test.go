@@ -59,7 +59,7 @@ func TestBesideRef_ARestrictionOfANumberCarriesTheFormatAlone(t *testing.T) {
 }
 
 // TestBesideRef_AChainPastItsBoundIsReportedAtThePosition holds a format beside
-// a $ref whose chain lands on more than maxScalarChainLinks schemas to one
+// a $ref whose chain lands on more than maxScalarChainNodes schemas to one
 // openapi/budget-exceeded error at each position writing one, in the allOf
 // spelling and beside the $ref, where the format is not read against the
 // chain's scalar; a position whose chain lands on one fewer reads it, the
@@ -128,7 +128,7 @@ func TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString(t *testing.
 
 // TestBesideRef_ContentIsReadAcrossConjunctsAndTheTargetChain pins the
 // Encoding the content vocabulary beside a $ref builds as its flat twin's: a
-// contentEncoding elected over a target read from the text takes the media
+// contentEncoding chosen over a target read from the text takes the media
 // type and content schema its target writes, the content schema the node the
 // target's own lowering names; a restriction of a string takes the media type
 // another conjunct or the target writes; and an entry's contentEncoding beside

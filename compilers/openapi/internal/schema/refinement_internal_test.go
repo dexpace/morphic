@@ -24,21 +24,22 @@ import (
 )
 
 // TestRecordFlattenedEntryKeeps_KeepsWhatItsFlattenedEntriesWrite pins the
-// residue a position's foldedEntries write, claimed for the node in hand and
-// reported once it settles, and nothing where no folded entry speaks.
+// unread keywords a position's flattenedEntries write, added as pending keeps
+// for the node in hand and reported once it settles, and nothing where no
+// flattened entry speaks.
 func TestRecordFlattenedEntryKeeps_KeepsWhatItsFlattenedEntriesWrite(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
-	foldedEntries := []annotation.FlattenedAllOfEntry{{Node: schema, At: at}}
+	flattenedEntries := []annotation.FlattenedAllOfEntry{{Node: schema, At: at}}
 	beside := StandaloneSchema(&oas3.Schema{})
 	var none annotation.PendingKeeps
-	assert.Empty(t, recordFlattenedEntryKeeps(lowerer.Ctx, &none, beside, at, nil), "no voice keeps nothing")
+	assert.Empty(t, recordFlattenedEntryKeeps(lowerer.Ctx, &none, beside, at, nil), "no flattened entry keeps nothing")
 	assert.True(t, none.Empty())
 	var pendingKeeps annotation.PendingKeeps
-	assert.Empty(t, recordFlattenedEntryKeeps(lowerer.Ctx, &pendingKeeps, beside, at, foldedEntries), "its reports are its claims'")
+	assert.Empty(t, recordFlattenedEntryKeeps(lowerer.Ctx, &pendingKeeps, beside, at, flattenedEntries), "its reports are its pending keeps'")
 	var node ir.Unmodeled
 	assert.NotEmpty(t, settleOn(lowerer.Ctx, &node, &pendingKeeps, at))
-	assert.Contains(t, node, "openapi:readOnly", "the node in hand keeps what its voice writes")
+	assert.Contains(t, node, "openapi:readOnly", "the node in hand keeps what its flattened entry writes")
 }
 
 // componentSchema returns the schema the component name declares.
@@ -75,7 +76,7 @@ func TestRefinementOf_ReadsASchemaOnce(t *testing.T) {
 	refinement, refined = refinementOf(lowerer.Ctx, StatedIn(lowerer, schemaObject), "/elsewhere")
 	require.True(t, refined, "another pointer reads the same answer")
 	require.NotNil(t, refinement.principal)
-	assert.Equal(t, jsontext.Pointer("/elsewhere/allOf/0"), refinement.principal.pointer, "its entries stand at the pointer asked")
+	assert.Equal(t, jsontext.Pointer("/elsewhere/allOf/0"), refinement.principal.pointer, "its entries sit at the pointer asked")
 	assert.Same(t, refinement.principal, refinement.ref, "the principal is the $ref read through")
 	assert.True(t, decisionOf(lowerer.Ctx, StatedIn(lowerer, schemaObject)).refines(), "a reader with no pointer reads it too")
 }
@@ -183,7 +184,7 @@ func TestWrittenText_RendersASchemaOnce(t *testing.T) {
 	assert.Equal(t, text, writtenText(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema)), "the second ask reads what the first rendered")
 }
 
-// TestReadAllOfEntryFolding_RendersEachValueOnce pins what a first writer
+// TestReadAllOfEntryFolding_RendersEachValueOnce pins what a first conjunct
 // costs: every later conjunct compares with it, so rendering it for each
 // comparison made a document's entries times its longest value the cost of one
 // composition. It is not parallel, as the count is the process's, and takes the
@@ -228,7 +229,7 @@ func TestRead_AFlattenedEntryCostsItsOwnEntries(t *testing.T) {
 		}
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(src.String()))
 		schemaObject := componentSchema(t, lowerer, "T")
-		site := Use{FlattenedAllOfEntries: positionFoldedEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), at, ir.TypeRef{})}.Site(StatedIn(lowerer, schemaObject))
+		site := Use{FlattenedAllOfEntries: positionFlattenedEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), at, ir.TypeRef{})}.Site(StatedIn(lowerer, schemaObject))
 		require.Len(t, site.FlattenedAllOfEntries, flattenedEntryCount)
 		var stats runtime.MemStats
 		least := uint64(math.MaxUint64)
@@ -301,9 +302,10 @@ func TestAdmissionReader_ANullableBesideARefIsReadInItsDialect(t *testing.T) {
 	}
 }
 
-// TestAdmissionReader_ASchemaIsWithinItself pins the comparison every election makes of
-// a conjunct with itself, which needs no rendering: rendering costs the whole
-// `items` subtree at each level, and a value that will not render shows it ran.
+// TestAdmissionReader_ASchemaIsWithinItself pins the comparison every choice
+// makes of a conjunct with itself, which needs no rendering: rendering costs
+// the whole `items` subtree at each level, and a value that will not render
+// shows it ran.
 func TestAdmissionReader_ASchemaIsWithinItself(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    E: {type: array, items: {type: string, x-t: .nan}}\n"))
@@ -313,7 +315,7 @@ func TestAdmissionReader_ASchemaIsWithinItself(t *testing.T) {
 }
 
 // TestAdmissionReader_ARememberedSetStillSpends pins why a remembered set costs its
-// budget: a read's verdict turns on what it spent, so a set a first reader
+// budget: a read's answer turns on what it spent, so a set a first reader
 // read must cut a later one exactly as reading it would, or which position
 // lowered first would decide what another lowers to.
 func TestAdmissionReader_ARememberedSetStillSpends(t *testing.T) {
@@ -345,7 +347,7 @@ func TestAdmissionReader_AnUnreadableSetIsRememberedAsUnread(t *testing.T) {
 	}
 }
 
-// TestChooseConjunctToLowerFrom_WalksOnlyTheSetItNarrows pins what electing a
+// TestChooseConjunctToLowerFrom_WalksOnlyTheSetItNarrows pins what choosing a
 // narrowing costs: it looks each of the narrowing's members up in what it
 // narrows, and no more. A set compared with itself, or a larger set searched
 // for one a smaller lacks, walked the larger set, so each position narrowing a
@@ -369,7 +371,7 @@ func TestChooseConjunctToLowerFrom_WalksOnlyTheSetItNarrows(t *testing.T) {
 		conjuncts, _ := admissionReader.conjuncts(StatedIn(lowerer, schemaObject), allOfEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), ""), false)
 		principal := admissionReader.chooseConjunctToLowerFrom(conjuncts, []*conjunct{&conjuncts[1]})
 		require.NotNil(t, principal.entry)
-		require.Nil(t, statement.ParsedAt(principal.entry.schema).GetSchema().Ref, "the narrowing is elected")
+		require.Nil(t, statement.ParsedAt(principal.entry.schema).GetSchema().Ref, "the narrowing is chosen")
 		return total
 	}
 	assert.Equal(t, 1, walked(1000, 1))
@@ -377,7 +379,7 @@ func TestChooseConjunctToLowerFrom_WalksOnlyTheSetItNarrows(t *testing.T) {
 	assert.Equal(t, 999, walked(1000, 999), "a narrowing walks its own members")
 }
 
-// TestChooseConjunctToLowerFrom_ComparesEachPairOnce pins what an election of
+// TestChooseConjunctToLowerFrom_ComparesEachPairOnce pins what a choice of
 // many conjuncts tying with each other costs: one comparison of each conjunct
 // naming a kind with every conjunct (mostWithin), and breaking the tie at most
 // one more per conjunct. Unions of one keyword and words admitting alike are

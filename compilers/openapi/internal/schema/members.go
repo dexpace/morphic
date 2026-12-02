@@ -100,7 +100,7 @@ const maxMemberRounds = 8
 // run (styleguide bounded-everything rule). A table holds only the names more
 // than one model declares, so a hierarchy costs its depth again at each level
 // only where every level adds such a name, or composes a model redeclaring one
-// it holds, whose declaration may stand within the hierarchy
+// it holds, whose declaration may lie within the hierarchy
 // (merge.Merger.Reads). A read of a model not settled yet, as a cycle's are,
 // counts the composition its flattening walks too (chargeComposition). Past the
 // bound each model left settles its own declarations alone.
@@ -140,7 +140,7 @@ func (k settleMembers) inRounds(ctx context.Context, reg ir.TypeRegistry, aliase
 		first := rec.byID[pending[0]]
 		diags = append(diags, first.loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, first.pointer,
 			"models composing what a fold composes nest past the %d rounds their members are settled in; %d models "+
-				"are left as their declarations stand", maxMemberRounds, len(pending)))
+				"are left as their declarations are", maxMemberRounds, len(pending)))
 	}
 	return append(diags, rec.budgetCut()...)
 }
@@ -174,7 +174,7 @@ type settleFrame struct {
 // lists a model once its parts are listed, run on an explicit stack, as a
 // hierarchy may nest as deep as a document is long. A part already on the path
 // closes a cycle of compositions, so the model naming it reads it as it
-// stands; which model of a cycle settles first follows their IDs, not the
+// is; which model of a cycle settles first follows their IDs, not the
 // order the source declares them in (GitHub #1995).
 func (rec *members) settleOrder(pending []ir.TypeID) []ir.TypeID {
 	order := make([]ir.TypeID, 0, len(pending))
@@ -234,8 +234,8 @@ func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pendin
 }
 
 // settle settles the model id names, reading each model it composes as it
-// stands, which settleOrder puts first. A tag reading reads the members it
-// settles (tagReadings), so one stored before it is a compiler bug, reported at
+// is, which settleOrder puts first. A tag reading reads the members it
+// settles (tagSetMemo), so one stored before it is a compiler bug, reported at
 // the model.
 func (rec *members) settle(reg ir.TypeRegistry, id ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
 	rec.settled[id] = true
@@ -303,9 +303,9 @@ func runValueAdmissionReader(rec *members, reg ir.TypeRegistry) *ir.ValueAdmissi
 
 // readBefore reports, at the model modelFieldsValue builds, a tag reading
 // stored before its members settled: a tag reading reads the members it
-// settles (tagReadings), so one stored before it is a compiler bug.
+// settles (tagSetMemo), so one stored before it is a compiler bug.
 func (rec *members) readBefore(modelFieldsValue modelFields) []ir.Diagnostic {
-	if !readingsOf(modelFieldsValue.loweringContext).stored() {
+	if !tagSetMemoOf(modelFieldsValue.loweringContext).stored() {
 		return nil
 	}
 	return []ir.Diagnostic{modelFieldsValue.loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, modelFieldsValue.pointer,
@@ -381,7 +381,7 @@ func (rec *members) partTables(reg ir.TypeRegistry, model *ir.Model, within map[
 // tableOf returns the table of the model target names through alias scalars,
 // charged to the run's reads: the one its settlement left, or, for a model not
 // settled yet, which a cycle reaches or the walks did not note, what its
-// flattening takes as it stands but from's (asRegistered). A model the walks
+// flattening takes as it is but from's (asRegistered). A model the walks
 // did not note composes nothing, so its table is kept. It returns none once the
 // reads run out, and none for a type naming no model.
 func (rec *members) tableOf(reg ir.TypeRegistry, target, from ir.TypeID) merge.RedeclaredWireNameTable {

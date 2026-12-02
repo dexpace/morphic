@@ -83,7 +83,7 @@ func TestComposeMixin_NeedsAModel(t *testing.T) {
 
 // TestLowerSubtypeUnion_NeedsItsAllOf drives the state a routed subtype never
 // reaches, as a discriminator routes to a schema through the allOf naming its
-// ancestor: one electing no allOf lowers, and composes no union.
+// ancestor: one choosing no allOf lowers, and composes no union.
 func TestLowerSubtypeUnion_NeedsItsAllOf(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})

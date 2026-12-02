@@ -264,7 +264,7 @@ func schemaBody(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	// that can say what was read. A revisit finding the own node already built
 	// skips keepsAtOutcome and writes nothing. One lowering to a reference
 	// built none, so it keeps them as a position lowered to one does, and that
-	// verdict homes an alias.
+	// answer homes an alias.
 	if LoweredToOwnNode(loweringContext, pointer, target) {
 		return target, diags
 	}
@@ -276,7 +276,7 @@ func schemaBody(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 		return restrictedUse(loweringContext, types, target, pointer, enc), diags
 	}
 	if !homesDeclaration(loweringContext, schema, target, pointer, home,
-		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
+		keepsAtOutcome(loweringContext, schema, target, pointer).holdsAny() || declaresScoped(loweringContext, positionFlattenedEntries(loweringContext, schema, pointer, target))) {
 		return target, append(diags, unhomedFindings(loweringContext, schema, target, pointer, home)...)
 	}
 	ref, homeDiags := hoistUseHome(loweringContext, types, schema, target, pointer, home, enc)
@@ -288,7 +288,7 @@ func schemaBody(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 // (composesOneReference), where it holds anything (hoistHolding), and returns
 // the reference the position resolves to: own, typeDef's, or where typeDef
 // holds nothing the one its Base names, as the reference alone lowers, its
-// findings standing. It is registered as built where a carrier holds the
+// findings remaining. It is registered as built where a carrier holds the
 // position (home), whose own node the carrier's keywords never fill, where the
 // use admits null, which a Base does not carry, and where it is no Model naming
 // a Base.
@@ -307,9 +307,9 @@ func hoistOneReference(loweringContext lowering.Ctx, types *compile.Types, point
 	return ref, findings
 }
 
-// keptOn claims on built, the node the position s, written at pointer,
-// lowered to target, stands at, what it keeps there: what a lowering to a
-// reference keeps unread, but what its node's build read, and the entries its
+// keptOn adds pending keeps on built, the node the position s, written at
+// pointer, lowered to target, sits at, what it keeps there: what a lowering to
+// a reference keeps unread, but what its node's build read, and the entries its
 // refinement left (keepsAtOutcome). A carrier keeps them where the position
 // owns no node (KeepRefSiteKeywords).
 func keptOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
@@ -389,10 +389,10 @@ func lowerSchemaBody(loweringContext lowering.Ctx, types *compile.Types, depth i
 	return built, ref, bodyDiags, append(afterDiags, nullDiags...)
 }
 
-// lowerConjunctionUnion lowers the union schema's conjunction elects
+// lowerConjunctionUnion lowers the union schema's conjunction chooses
 // (readConjunction), written at pointer, where its lowering is the union's:
 // schema's own, lowered as its union reading says (readLoweredUnion), or
-// schema as the principal its position's conjunction elects standing alone
+// schema as the principal its position's conjunction chooses alone
 // (lowerCoDeclaredUnion); an entry's distributed across the rest of the
 // composition (lowerDistributedUnion), or composed as a routed subtype's mixin
 // (lowerSubtypeUnion). It returns the findings apart as lowerSchemaBody does.
@@ -435,7 +435,7 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, types *compile.Types, d
 }
 
 // keepsEntryUnion reports whether an inline entry of schema's allOf writes the
-// union its conjunction elects, which the body's node keeps
+// union its conjunction chooses, which the body's node keeps
 // (loweredUnionKeptReason).
 func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
@@ -448,7 +448,7 @@ func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) boo
 
 // keptEntryUnion finishes built, the node schema, written at pointer, lowered
 // to by its body, where an inline entry of its allOf writes the union its
-// conjunction elects and keeps it (entryKeeps): the discriminator standing
+// conjunction chooses and keeps it (entryKeeps): the discriminator written
 // with the union stays on that node, held to its routes as one beside a kept
 // union is, and the union's dead branches are reported as beside the allOf.
 func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
@@ -484,7 +484,7 @@ func allOfComposes(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 // (docs/compilers/openapi.md#allof-refinement): its principal, or where no
 // entry is one, the keywords beside it as if no allOf were written, an enum or
 // a const there being one of its conjuncts rather than its rival. A value set
-// an inline principal writes stands at the position, as one written beside the
+// an inline principal writes sits at the position, as one written beside the
 // allOf does, and either is typed by every conjunct (valueSetSite.valueType).
 // Any other schema lowers by its dispatch (lowerDispatched). Findings reported
 // after the settled ones (settleNode) are returned apart.
@@ -536,7 +536,7 @@ func lower(loweringContext lowering.Ctx, types *compile.Types, depth int, schema
 
 // refinedDisjoint reports the refinement refinementValue of schema whose union
 // beside the allOf shares no kind with the rest (unionLeavesNoBranch), or whose
-// conjuncts share no value and lowered to the value set elected before them or
+// conjuncts share no value and lowered to the value set chosen before them or
 // to what the keywords beside the allOf say (contradictionShape), at schema, as
 // a composition reports conjuncts sharing no value, positionNode being the node
 // the position owns, nil where it owns none, and held how its builder names it
@@ -643,7 +643,7 @@ func lowersTypeArray(loweringContext lowering.Ctx, schema *statement.Schema, poi
 // lowerDispatched lowers schema, at pointer, by the family dispatchValue picks,
 // which takes precedence over the structural type, else by its types
 // (lowerTyping). The families are conjoined where a schema writes more than
-// one, so picking a winner is a degradation
+// one, so picking one is a degradation
 // (docs/compilers/openapi.md#competing-keywords): the ones passed over are kept
 // verbatim beside it (recordSkippedFamilies). A keyword the picked lowering
 // never reads, such as `type: string` beside an allOf, is kept unread
@@ -715,7 +715,7 @@ func (t typing) object() bool { return len(t.types) == 1 && t.types[0] == statem
 // speak of (untypedKinds), in the order a type array listing both writes
 // them; else by what the conjuncts of its allOf admit (undecidedTypes). It is
 // the one reading of that: lowerTyping builds by it, and a reader asking ahead
-// of the build what will stand there reads it too (nodeHomes).
+// of the build what will sit there reads it too (nodeHomes).
 func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
 	if decisionOf(loweringContext, schema).outcome == decisionRefinesNullIntersection {
 		return typing{by: byNullIntersection}
@@ -764,7 +764,7 @@ func lowerTyping(loweringContext lowering.Ctx, types *compile.Types, depth int, 
 		// (boundKinds): one an object does not take is kept.
 		built, diags = lowerModel(loweringContext, types, depth, schema, pointer, boundKinds(loweringContext, schema))
 	case typingValue.by == byShape:
-		built, diags = lowerArray(loweringContext, types, depth, schema, pointer, placement, placement.foldedEntries(loweringContext, schema, pointer), homes)
+		built, diags = lowerArray(loweringContext, types, depth, schema, pointer, placement, placement.flattenedEntries(loweringContext, schema, pointer), homes)
 	default:
 		built, shared, diags = lowerTyped(loweringContext, types, depth, schema, pointer, typingValue.types[0], homes, placement)
 	}
@@ -786,7 +786,7 @@ func lowerTyped(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 		built, diags := lowerModel(loweringContext, types, depth, schema, pointer, kindObject)
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, placement, placement.foldedEntries(loweringContext, schema, pointer), homes)
+		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, placement, placement.flattenedEntries(loweringContext, schema, pointer), homes)
 		return built, 0, diags
 	default:
 		return scalarTypeID(loweringContext, types, depth, schema, kind, pointer, homes, placement)
@@ -801,9 +801,9 @@ var familyOrder = []string{"const", "enum", "allOf"}
 
 // declaresFamily reports whether s declares the named family. It is the single
 // definition of each family's guard: lower() lowers what dispatchOf picks and
-// recordSkippedFamilies keeps what the same walk passed over, so the winner and
-// the losers can never be read off two tests that disagree.
-// A name it does not know declares nothing, rather than falling through to
+// recordSkippedFamilies keeps what the same walk passed over, so the one picked
+// and the ones passed over can never be read off two tests that disagree. A
+// name it does not know declares nothing, rather than falling through to
 // another family's guard: a familyOrder entry added without a case here would
 // otherwise report whichever guard the default happened to hold, picking that
 // name on schemas that never wrote it.
@@ -871,11 +871,11 @@ func (d dispatch) besideAllOf() dispatch {
 // declaring none leaves lowered empty and skipped nil.
 //
 // familyOrder, declaresFamily and lowerDispatched's switch must name the same
-// families. A name declaresFamily does not know is never picked, and a loser
-// reaches recordSkippedFamilies whether or not lowerDispatched can lower it,
-// but a winner lowerDispatched has no arm for is neither lowered nor skipped:
-// the switch falls through to the type-set arms and drops the keyword in
-// silence (GitHub #35). Adding a family means adding all three.
+// families. A name declaresFamily does not know is never picked, and a family
+// passed over reaches recordSkippedFamilies whether or not lowerDispatched can
+// lower it, but a family picked that lowerDispatched has no arm for is neither
+// lowered nor skipped: the switch falls through to the type-set arms and drops
+// the keyword in silence (GitHub #35). Adding a family means adding all three.
 func dispatchOf(schema *statement.Schema) dispatch {
 	var dispatchValue dispatch
 	for _, family := range familyOrder {
@@ -898,7 +898,7 @@ func dispatchOf(schema *statement.Schema) dispatch {
 // JSON Schema conjoins keywords, so `{const: a, enum: [a, b]}` admits a alone.
 // The IR has no intersection combinator
 // (docs/ir/boundaries.md#deliberate-exclusions), so only one family can be the
-// value, the loser kept beside it
+// value, the one passed over kept beside it
 // (docs/compilers/openapi.md#competing-keywords).
 //
 // It reports what it stored (keepConjuncts), never what it was handed, each

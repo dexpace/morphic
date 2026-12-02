@@ -100,10 +100,10 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 	}
 }
 
-// TestSpellImplicitRoutes_ReportsAVariantNoBranchStandsFor pins the state only
+// TestSpellImplicitRoutes_ReportsAVariantNoBranchNames pins the state only
 // a compiler bug leaves a distributed union in, a variant count its branches
 // do not match: reported, and no route written, since none can be paired.
-func TestSpellImplicitRoutes_ReportsAVariantNoBranchStandsFor(t *testing.T) {
+func TestSpellImplicitRoutes_ReportsAVariantNoBranchNames(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0",
 		"    U: {oneOf: [{$ref: '#/components/schemas/A'}], discriminator: {propertyName: k}}\n    A: {type: object}\n"))

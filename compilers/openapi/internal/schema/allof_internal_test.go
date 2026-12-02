@@ -188,8 +188,8 @@ func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 // the merge does not decline and is not named.
 func TestKeptKeywords_OnlyACappedEntryLeavesItsAllOfOut(t *testing.T) {
 	t.Parallel()
-	residue := []string{"type", "allOf"}
-	assert.Equal(t, residue, keptKeywords(residue, allOfEntry{}))
-	assert.Equal(t, []string{"type"}, keptKeywords(residue, allOfEntry{capped: true}))
-	assert.Equal(t, []string{"type", "allOf"}, residue, "the residue is left as written")
+	unreadKeywords := []string{"type", "allOf"}
+	assert.Equal(t, unreadKeywords, keptKeywords(unreadKeywords, allOfEntry{}))
+	assert.Equal(t, []string{"type"}, keptKeywords(unreadKeywords, allOfEntry{capped: true}))
+	assert.Equal(t, []string{"type", "allOf"}, unreadKeywords, "the unread keywords are left as written")
 }

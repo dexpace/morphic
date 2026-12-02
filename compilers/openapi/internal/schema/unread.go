@@ -19,7 +19,7 @@ import (
 
 // unreadKeys returns the keys of readDomain s writes that read does not
 // hold, in readDomain order: what the node a position lowered to keeps
-// verbatim, as no build read it into a field and no election accounted for it.
+// verbatim, as no build read it into a field and no choice accounted for it.
 // A key written as it left out says nothing to keep
 // (annotation.WritesKeywordLeftOut).
 func unreadKeys(schema *statement.Schema, read keySet) []string {
@@ -67,8 +67,8 @@ func expandedShapeOf(schema *statement.Schema) string {
 // collapses beside a shape (GitHub #595).
 func referenceOutcome(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (shape string, handled keySet) {
 	if _, _, expanded := dynamicExpansion(loweringContext, schema, pointer); expanded {
-		writer, _ := dynamicWriter(loweringContext, schema, pointer)
-		return expandedShapeOf(writer), idiomsNullKeys(loweringContext, schema)
+		conjunctSchema, _ := dynamicRefConjunct(loweringContext, schema, pointer)
+		return expandedShapeOf(conjunctSchema), idiomsNullKeys(loweringContext, schema)
 	}
 	if hasUnionSiblings(loweringContext, schema) {
 		return "", 0
@@ -114,7 +114,7 @@ func finishUnread(loweringContext lowering.Ctx, types *compile.Types, schema *st
 // keepUnread keeps verbatim on built.node, the node the position owns, in hand,
 // each key of readDomain schema, written at pointer, writes that the build of
 // built.node did not read, nor a reader beside it (readBeside), nor
-// dispatchValue's election skipped or said, and the families it skipped.
+// dispatchValue's choice skipped or said, and the families it skipped.
 //
 // A multipart body keys no part for `properties` the node lacks
 // (docs/compilers/openapi.md#multipart-encoding).
@@ -137,23 +137,23 @@ func keepUnread(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 	diags := keepAround(loweringContext, placement, built, schema, pointer, keepingValue)
 	keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
 	return append(diags, keeps.keep(loweringContext, &typeDef.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-		// What the principal's own election passed over is reported where
+		// What the principal's own choice passed over is reported where
 		// drawn, whatever the position keeps of it, as written alone.
 		return annotation.ReportsOf("", recordSkippedFamilies(loweringContext, typeDef, unmodeled, schema, dispatchValue, pointer).Diagnostics()...)
 	})...)
 }
 
-// besideBoundsUntaken reports whether the position principal stands for
+// besideBoundsUntaken reports whether the position principal names
 // (placement), beside its allOf or on an entry of it other than principal,
 // writes a bound the node, holding homes, neither holds nor keeps itself as
 // text of another kind (valueReads): written flat, the bound is the hoisted
-// alias's, so the alias stands at the position to hold it there too (#2116).
+// alias's, so the alias sits at the position to hold it there too (#2116).
 func besideBoundsUntaken(loweringContext lowering.Ctx, placement nodePlacement, principal *statement.Schema, homes boundHomes) bool {
 	if placement.position == nil {
 		return false
 	}
-	untaken := func(writer *statement.Schema) bool {
-		return declaresBound(writer) && boundsRead(writer, everyKindButNull, nil)&^homes.valueReads(writer) != 0
+	untaken := func(conjunctSchema *statement.Schema) bool {
+		return declaresBound(conjunctSchema) && boundsRead(conjunctSchema, everyKindButNull, nil)&^homes.valueReads(conjunctSchema) != 0
 	}
 	if untaken(placement.position) {
 		return true
@@ -182,7 +182,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, types *compile.Types, schema
 	// report names (aliasHolding).
 	shape := nodeShape(ir.KindScalar)
 	// Whether the alias is hoisted turns on what it would keep, its keeping
-	// run on a scratch alias: a finding needs no node, and stands at the
+	// run on a scratch alias: a finding needs no node, and sits at the
 	// position. An inline principal's reader keeps what it keeps alike.
 	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, placement)
 	at, base := placement.pointer(pointer), scalarBase(loweringContext, schema, placement, id)
@@ -199,16 +199,16 @@ func keepUnreadShared(loweringContext lowering.Ctx, types *compile.Types, schema
 		built, _, diags := hoistHolding(loweringContext, types, at, ir.TypeRef{Target: id}, scratch, findings)
 		return built, diags
 	}
-	// The alias stands for the position, which keeps on it what the
+	// The alias names the position, which keeps on it what the
 	// principal's discriminator declares that reaches no field
-	// (principalDiscriminatorKeys), and whose findings stand where none does.
+	// (principalDiscriminatorKeys), and whose findings remain where none does.
 	discriminatorKeys, discriminatorDiags := annotation.DiscriminatorKeys(schema, pointer, loweringContext.Place())
 	if !nodeHolds(scratch) && len(discriminatorKeys) == 0 && !untaken {
 		// A bound beside the position no kind of the node takes is the
 		// alias's, as written flat, though its keeping comes after.
 		return builtPosition{id: id}, append(findings, discriminatorDiags.Diagnostics()...)
 	}
-	// Standing for an inline principal's position, the alias keeps what is
+	// Taking the place of an inline principal's position, the alias keeps what is
 	// unread once that position has written (keepAround), so the scratch only
 	// says whether it holds anything, and the alias holds its bounds alone.
 	built := internAliasHolding(loweringContext, types, cons, at, base)

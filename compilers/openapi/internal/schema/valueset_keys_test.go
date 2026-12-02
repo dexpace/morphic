@@ -14,12 +14,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestAllOf_DisjointValueSetsTakeTheirWritersKeys holds value sets sharing no
+// TestAllOf_DisjointValueSetsTakeTheirConjunctsKeys holds value sets sharing no
 // member, one beside the allOf and one on its entry, to the keys the node's
-// settlement gives their writers: a set that alone writes its keyword takes
+// settlement gives their conjuncts: a set that alone writes its keyword takes
 // the plain key, wherever it is written, and the entry's set takes its entry
 // key where the position writes the same keyword.
-func TestAllOf_DisjointValueSetsTakeTheirWritersKeys(t *testing.T) {
+func TestAllOf_DisjointValueSetsTakeTheirConjunctsKeys(t *testing.T) {
 	t.Parallel()
 	for schema, want := range map[string]map[string]string{
 		"{enum: [a, b], allOf: [{const: c}]}": {"openapi:enum": `["a","b"]`, "openapi:const": `"c"`},

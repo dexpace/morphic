@@ -16,10 +16,10 @@ import (
 
 // TestAllOf_ANullableSayingNothingLeavesTheUseOfOneRef holds an allOf of one
 // $ref beside a 3.0 `nullable`, at a property and at items, to what the null
-// verdict reads it as: `false` says nothing, nor does a `true` the
+// answer reads it as: `false` says nothing, nor does a `true` the
 // nullable-inference policy widens nothing by, an entry beside the $ref
 // writing structure, so each position is the $ref alone, no Model of its own
-// standing. A `true` the policy widens the lone $ref by says that null: the
+// there. A `true` the policy widens the lone $ref by says that null: the
 // property's carrier holds it on the use, and items compose a node of their
 // own, each use admitting the null.
 func TestAllOf_ANullableSayingNothingLeavesTheUseOfOneRef(t *testing.T) {
@@ -29,9 +29,9 @@ func TestAllOf_ANullableSayingNothingLeavesTheUseOfOneRef(t *testing.T) {
 		schema          string
 		itemsAlone, nul bool
 	}{
-		"false":   {"{allOf: [" + obj + "], nullable: false}", true, false},
-		"inert":   {"{allOf: [{type: object, properties: {a: {type: string}}, nullable: true}, " + obj + "]}", true, false},
-		"widened": {"{allOf: [" + obj + "], nullable: true}", false, true},
+		"false":        {"{allOf: [" + obj + "], nullable: false}", true, false},
+		"says nothing": {"{allOf: [{type: object, properties: {a: {type: string}}, nullable: true}, " + obj + "]}", true, false},
+		"widened":      {"{allOf: [" + obj + "], nullable: true}", false, true},
 	} {
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.0.3", `    Obj: {type: object, properties: {a: {type: string}}}
     H: {type: object, properties: {p: `+testCase.schema+`}}

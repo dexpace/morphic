@@ -18,7 +18,7 @@ type readKey struct {
 	object bool
 }
 
-// tagReadings remembers what the policy reads of a settled registry
+// tagSetMemo remembers what the policy reads of a settled registry
 // (lowering.Settled), so a type many settlements ask about is read once a run.
 // It reads a type's values, an alias's base, a union's variants and closure,
 // and a model's members and composition. Of the settlements, only a fold
@@ -27,15 +27,15 @@ type readKey struct {
 // (modelFields.Settle). A model swapped for its map
 // (modelRouteSettlement.Settle) holds no member and composes nothing,
 // admitting any value either way.
-type tagReadings struct {
+type tagSetMemo struct {
 	read map[readKey]tagSet
 }
 
-// readingsOf returns the run's tagReadings, which every copy of loweringContext
-// shares.
-func readingsOf(loweringContext lowering.Ctx) *tagReadings {
-	return lowering.Settled(loweringContext, func() *tagReadings {
-		return &tagReadings{read: map[readKey]tagSet{}}
+// tagSetMemoOf returns the run's tagSetMemo, which every copy of
+// loweringContext shares.
+func tagSetMemoOf(loweringContext lowering.Ctx) *tagSetMemo {
+	return lowering.Settled(loweringContext, func() *tagSetMemo {
+		return &tagSetMemo{read: map[readKey]tagSet{}}
 	})
 }
 
@@ -49,13 +49,13 @@ type aliasedTypes struct {
 
 // stored reports whether r holds a reading, which no settlement rewriting
 // what one reads may follow (modelFields.Settle).
-func (r *tagReadings) stored() bool { return len(r.read) > 0 }
+func (r *tagSetMemo) stored() bool { return len(r.read) > 0 }
 
 // object returns what an instance of the object flat flattens holds at the
 // property name: what its member admits (member, where declared says flat
-// declares it, else any value), met with what each union it composes admits
-// there (conjunctKeys).
-func (r *tagReadings) object(types aliasedTypes, flat ir.Flattening, member ir.FlatProperty, declared bool, name string) tagSet {
+// declares it, else any value), intersected with what each union it composes
+// admits there (conjunctKeys).
+func (r *tagSetMemo) object(types aliasedTypes, flat ir.Flattening, member ir.FlatProperty, declared bool, name string) tagSet {
 	got := anything()
 	if declared {
 		got = r.member(types, member)
@@ -67,8 +67,8 @@ func (r *tagReadings) object(types aliasedTypes, flat ir.Flattening, member ir.F
 }
 
 // member returns what every declaration of flatProperty admits, as an instance
-// meets them all: the one it takes and those it overrides.
-func (r *tagReadings) member(types aliasedTypes, flatProperty ir.FlatProperty) tagSet {
+// satisfies them all: the one it takes and those it overrides.
+func (r *tagSetMemo) member(types aliasedTypes, flatProperty ir.FlatProperty) tagSet {
 	for _, readKey := range memberKeys(types, flatProperty) {
 		r.fold(types, readKey)
 	}
@@ -80,7 +80,7 @@ func (r *tagReadings) member(types aliasedTypes, flatProperty ir.FlatProperty) t
 // components, each read once the components it reaches are (readComponent), so
 // a cycle reads alike from wherever it is entered. Each reading is entered
 // once, which bounds the walk.
-func (r *tagReadings) fold(types aliasedTypes, root readKey) tagSet {
+func (r *tagSetMemo) fold(types aliasedTypes, root readKey) tagSet {
 	if got, read := r.read[root]; read {
 		return got
 	}
@@ -109,7 +109,7 @@ const maxComponentSweeps = 64
 // readings intersect and union, which keep their order, so each sweep reads
 // every member off the sweep before, from any value down: each is sound, the
 // last is the answer, and none turns on the order of the members.
-func (r *tagReadings) readComponent(types aliasedTypes, flats map[readKey]ir.Flattening, component []readKey) {
+func (r *tagSetMemo) readComponent(types aliasedTypes, flats map[readKey]ir.Flattening, component []readKey) {
 	if component[0].object {
 		r.sweep(types, flats, component)
 	} else {
@@ -129,7 +129,7 @@ func (r *tagReadings) readComponent(types aliasedTypes, flats map[readKey]ir.Fla
 // sweep reads each member of the component of object readings off what the
 // sweep before read, the first off any value, until a sweep changes none or
 // maxComponentSweeps are made.
-func (r *tagReadings) sweep(types aliasedTypes, flats map[readKey]ir.Flattening, component []readKey) {
+func (r *tagSetMemo) sweep(types aliasedTypes, flats map[readKey]ir.Flattening, component []readKey) {
 	for _, readKey := range component {
 		r.read[readKey] = anything()
 	}
@@ -159,7 +159,7 @@ func sameSet(a, b tagSet) bool {
 // where it is an object reading of a model, once each reading it names is read,
 // or is in its component and read as far as readComponent has. A value reading
 // naming a union in cycle, its component, bounds nothing.
-func (r *tagReadings) combine(types aliasedTypes, key readKey, flat ir.Flattening, cycle map[readKey]bool) tagSet {
+func (r *tagSetMemo) combine(types aliasedTypes, key readKey, flat ir.Flattening, cycle map[readKey]bool) tagSet {
 	if !key.object {
 		union := unionNode(types.registry, key.id)
 		sets := make([]tagSet, len(union.Variants))
@@ -204,7 +204,7 @@ func closedUnionTagSets(union *ir.Union, sets []tagSet) tagSet {
 // with the null typeRef admits: what the value reading of a union holds, which
 // fold must have read, and leaf's for any other node, read once a run, as many
 // declarations name one Enum.
-func (r *tagReadings) refOf(types aliasedTypes, typeRef ir.TypeRef) tagSet {
+func (r *tagSetMemo) refOf(types aliasedTypes, typeRef ir.TypeRef) tagSet {
 	id := throughAliases(types.aliases, typeRef.Target)
 	readKeyValue := readKey{id: id}
 	got, read := r.read[readKeyValue]
@@ -218,7 +218,7 @@ func (r *tagReadings) refOf(types aliasedTypes, typeRef ir.TypeRef) tagSet {
 
 // memberOf returns what every declaration of flatProperty admits, each as refOf
 // reads it.
-func (r *tagReadings) memberOf(types aliasedTypes, flatProperty ir.FlatProperty) tagSet {
+func (r *tagSetMemo) memberOf(types aliasedTypes, flatProperty ir.FlatProperty) tagSet {
 	got := r.refOf(types, flatProperty.Property.Type)
 	for _, propertyDecl := range flatProperty.Overridden {
 		got = intersectTagSets(got, r.refOf(types, propertyDecl.Property.Type))
@@ -275,7 +275,7 @@ func declTypes(decls []ir.PropertyDecl) []ir.TypeRef {
 
 // conjunctKeys returns the object readings at the property name of the unions
 // flat's composition names, read through alias scalars. One not closed admits
-// any value (closedUnionTagSets), which bounds nothing it is met with.
+// any value (closedUnionTagSets), which bounds nothing it is intersected with.
 func conjunctKeys(types aliasedTypes, flat ir.Flattening, name string) []readKey {
 	var keys []readKey
 	for _, id := range flat.Unflattened {
@@ -288,7 +288,7 @@ func conjunctKeys(types aliasedTypes, flat ir.Flattening, name string) []readKey
 }
 
 // instanceKey returns the object reading at the property name of the type id
-// stands for, read through alias scalars, where it is a model or a union,
+// names, read through alias scalars, where it is a model or a union,
 // which an instance of an object can be.
 func instanceKey(types aliasedTypes, id ir.TypeID, name string) (readKey, bool) {
 	target := throughAliases(types.aliases, id)

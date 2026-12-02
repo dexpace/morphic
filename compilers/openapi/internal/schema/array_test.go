@@ -150,7 +150,7 @@ func TestLower_MissingArrayItems(t *testing.T) {
 		name    string
 		version string
 		schemas string
-		want    []string // report pointers, in order; nil when silent
+		want    []string // report pointers, in order; nil when it reports nothing
 		// invalid is the error the load phase reports, the case writing what its
 		// version does not allow; "" for none.
 		invalid string
@@ -180,9 +180,9 @@ func TestLower_MissingArrayItems(t *testing.T) {
 		{name: "a $ref to it from a sibling", version: "3.0.3",
 			schemas: holder + "        l: {$ref: '#/components/schemas/L'}\n    L: {type: array}\n",
 			want:    []string{"/components/schemas/L"}},
-		{name: "items written empty is silent", version: "3.0.3",
+		{name: "items written empty reports nothing", version: "3.0.3",
 			schemas: "    L: {type: array, items: {}}\n"},
-		{name: "array keywords without a type are silent", version: "3.0.3",
+		{name: "array keywords without a type report nothing", version: "3.0.3",
 			schemas: "    L: {minItems: 1}\n"},
 		{name: "a $ref site's sibling type", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/S', type: array}\n    S: {type: string}\n",
@@ -191,12 +191,12 @@ func TestLower_MissingArrayItems(t *testing.T) {
 			schemas: holder + "        l: {$ref: '#/components/schemas/L'}\n" +
 				"    L: {$ref: '#/components/schemas/S', type: array}\n    S: {type: string}\n",
 			want: []string{"/components/schemas/L"}},
-		{name: "a $ref site over a target writing items is silent", version: "3.0.3",
+		{name: "a $ref site over a target writing items reports nothing", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/X', type: array}\n    X: {type: array, items: {type: string}}\n"},
-		{name: "the same written as an allOf is silent", version: "3.0.3",
+		{name: "the same written as an allOf reports nothing", version: "3.0.3",
 			schemas: "    L: {allOf: [{$ref: '#/components/schemas/X'}, {type: array}]}\n" +
 				"    X: {type: array, items: {type: string}}\n"},
-		{name: "a $ref site over an alias whose end writes items is silent", version: "3.0.3",
+		{name: "a $ref site over an alias whose end writes items reports nothing", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/M', type: array}\n    M: {$ref: '#/components/schemas/X'}\n" +
 				"    X: {allOf: [{type: array, items: {type: string}}]}\n"},
 		{name: "a $ref site over a union whose branches write items", version: "3.0.3",
@@ -209,12 +209,12 @@ func TestLower_MissingArrayItems(t *testing.T) {
 		{name: "a $ref site over an untyped target", version: "3.0.3",
 			schemas: "    L: {$ref: '#/components/schemas/A', type: array}\n    A: {}\n",
 			want:    []string{"/components/schemas/L"}},
-		{name: "a $ref site's sibling type in 3.1 is silent", version: "3.1.0",
+		{name: "a $ref site's sibling type in 3.1 reports nothing", version: "3.1.0",
 			schemas: "    L: {$ref: '#/components/schemas/S', type: array}\n    S: {type: string}\n"},
-		{name: "an array kept verbatim under not is silent", version: "3.0.3",
+		{name: "an array kept verbatim under not reports nothing", version: "3.0.3",
 			schemas: "    L: {type: integer, not: {type: array}}\n"},
-		{name: "3.1 is silent", version: "3.1.0", schemas: "    L: {type: array}\n"},
-		{name: "3.2 is silent", version: "3.2.0", schemas: "    L: {type: array}\n"},
+		{name: "3.1 reports nothing", version: "3.1.0", schemas: "    L: {type: array}\n"},
+		{name: "3.2 reports nothing", version: "3.2.0", schemas: "    L: {type: array}\n"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

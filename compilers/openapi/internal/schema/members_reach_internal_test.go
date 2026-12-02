@@ -115,7 +115,7 @@ func componentType(name string) ir.TypeID {
 
 // TestMembers_ASelfComposingModelIsCutWhereItsReadRunsOut pins the one read a
 // model's own composition still costs where it composes itself, a component of
-// one: read as it stands, charged its composition, so a run of no reads cuts it
+// one: read as it is, charged its composition, so a run of no reads cuts it
 // there, reported at the model.
 func TestMembers_ASelfComposingModelIsCutWhereItsReadRunsOut(t *testing.T) {
 	t.Parallel()
@@ -126,7 +126,7 @@ func TestMembers_ASelfComposingModelIsCutWhereItsReadRunsOut(t *testing.T) {
 }
 
 // TestModelFields_ASourceNoDocumentRecordsIsNotPlaced pins a site whose Source
-// no document the compile read records: no node stands there, it admits
+// no document the compile read records: no node sits there, it admits
 // nothing, exactly or not, and it takes part in no discriminator hierarchy.
 func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 	t.Parallel()

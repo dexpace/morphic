@@ -69,8 +69,8 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 	t.Parallel()
 	// own counts the warnings an entry draws of itself, apart from the report.
 	own := map[string]int{
-		"an entry the enum beats that cannot be kept":   1,
-		"an entry the const beats beside a family kept": 1,
+		"an entry the enum is chosen over that cannot be kept":   1,
+		"an entry the const is chosen over beside a family kept": 1,
 	}
 	for _, testCase := range []struct {
 		name, s, want string
@@ -79,7 +79,7 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 			`{type: object, allOf: [` + refList + `]}`, "type: object, allOf/0: array"},
 		{"two $refs",
 			`{allOf: [` + refString + `, ` + refObj + `]}`, "allOf/0: string, allOf/1: object"},
-		{"an allOf beside a $ref, which joins its conjunction",
+		{"an allOf beside a $ref, which combines its conjunction",
 			`{$ref: '#/components/schemas/Str', allOf: [` + refObj + `]}`, "$ref: string, allOf/0: object"},
 		{"an inline entry against a $ref",
 			`{allOf: [` + refObj + `, {type: string}]}`, "allOf/0: object, allOf/1: string"},
@@ -148,10 +148,10 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 		{"an allOf an enum passes over beside a union",
 			`{enum: [a], oneOf: [{type: string}, {type: integer}], allOf: [` + refString + `, ` + refObj + `]}`,
 			`enum: ["a"], oneOf: string or integer, allOf/0: string, allOf/1: object`},
-		{"an entry the enum beats that cannot be kept",
+		{"an entry the enum is chosen over that cannot be kept",
 			`{enum: [a], allOf: [{type: string}, {type: integer, x-v: ` + unpreservableValue + `}]}`,
 			`enum: ["a"], allOf/0: string, allOf/1: integer`},
-		{"an entry the const beats beside a family kept",
+		{"an entry the const is chosen over beside a family kept",
 			`{const: a, enum: [a], allOf: [{type: string}, {type: integer, x-v: ` + unpreservableValue + `}]}`,
 			`enum: ["a"], allOf/0: string, allOf/1: integer`},
 	} {
@@ -173,7 +173,7 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 
 // TestAllOf_DisjointReportNamesWhatThePositionLoweredAs pins the report's
 // lowered-as clause to the node it describes: the bottom its conjuncts sharing
-// no kind lower to, or the value set an election passed the allOf over for.
+// no kind lower to, or the value set a choice passed the allOf over for.
 func TestAllOf_DisjointReportNamesWhatThePositionLoweredAs(t *testing.T) {
 	t.Parallel()
 	for written, shape := range map[string]string{
@@ -188,19 +188,19 @@ func TestAllOf_DisjointReportNamesWhatThePositionLoweredAs(t *testing.T) {
 	}
 }
 
-// TestAllOf_DisjointReportStaysSilent holds the readings that must not report:
+// TestAllOf_DisjointReportDrawsNothing holds the readings that must not report:
 // a conjunct writing no type states nothing, and neither does a `true` or an
 // unresolved $ref; a null both sides admit is a value they share; a lone
 // conjunct narrowing the instance types contradicts nothing; and an allOf
 // beside a $ref, which does not compose, is not read. A `false` entry, or a
 // $ref landing on one, makes the schema a bottom drawing its own warning
 // (TestAllOf_AFalseEntryMakesTheSchemaABottomOfItsOwn).
-func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
+func TestAllOf_DisjointReportDrawsNothing(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
 		name, s, extra string
 		// also is a code the case must still draw, which is what a case that
-		// stays silent about the conjuncts says about something else.
+		// reports nothing about the conjuncts says about something else.
 		also string
 	}{
 		{"an integer with a number", `{allOf: [{type: integer}, {type: number}]}`, "", ""},
@@ -329,12 +329,12 @@ func TestAllOf_ANullBesideARefIsTheIdiomOrItsOwnBottom(t *testing.T) {
 	assert.True(t, openapitest.HasDiag(diags, diag.FalseSchema), "the target reports itself: %+v", diags)
 }
 
-// TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo holds an inline string
-// entry beside an object $ref, which share no kind: the position is the closed
-// bottom, which keeps the inline entry whole under its entry key and the $ref
-// under its own, and the schema's one warning is the only report, the entry
-// drawing none of its own.
-func TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo(t *testing.T) {
+// TestAllOf_DisjointInlineEntryReportsItsUnreadKeywordsAsInfo holds an inline
+// string entry beside an object $ref, which share no kind: the position is the
+// closed bottom, which keeps the inline entry whole under its entry key and the
+// $ref under its own, and the schema's one warning is the only report, the
+// entry drawing none of its own.
+func TestAllOf_DisjointInlineEntryReportsItsUnreadKeywordsAsInfo(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, disjointSpec(`{allOf: [`+refObj+`, {type: string, maxLength: 3}]}`, ""))
 	for _, diagnostic := range doc.Diagnostics {
@@ -353,7 +353,7 @@ func TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo(t *testing.T) {
 // `nullable: true` beside inline conjuncts that share no other value admits
 // null while the policy is on, and does not once it is off. Beside two
 // references the policy widens nothing, reading a null as one reference or
-// null, so the report stands under either policy.
+// null, so the report remains under either policy.
 func TestAllOf_DisjointConjunctsFollowTheNullableReading(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpecVer("3.0.3", `    Str: {type: string}

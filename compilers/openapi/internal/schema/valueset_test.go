@@ -18,12 +18,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestValueSet_AConstNullOnAnEntryStandsAtThePosition pins a const of null an
+// TestValueSet_AConstNullOnAnEntrySitsAtThePosition pins a const of null an
 // entry writes beside a type admitting null: the value set of null alone
-// stands at the position, typed as `{const: null}` is, since the conjunct
+// sits at the position, typed as `{const: null}` is, since the conjunct
 // declaring a string admits no string there
 // (docs/compilers/openapi.md#null-alone).
-func TestValueSet_AConstNullOnAnEntryStandsAtThePosition(t *testing.T) {
+func TestValueSet_AConstNullOnAnEntrySitsAtThePosition(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: [string, 'null']}, {const: null}]}\n"))
@@ -80,12 +80,12 @@ func TestValueSet_TwoRefsWrittenAlikeAreKeptOnce(t *testing.T) {
 	}
 }
 
-// TestValueSet_AnEmptyEnumBesideACompositionIsNotElected pins the value set
+// TestValueSet_AnEmptyEnumBesideACompositionIsNotChosen pins the value set
 // whose own keywords leave it no value beside an allOf of two $refs to objects:
 // the empty enum lies within both targets, so the position is the closed empty
 // Enum keeping neither $ref, each target saying its own, and a use of the
 // position reads through neither (docs/compilers/openapi.md#enum-const).
-func TestValueSet_AnEmptyEnumBesideACompositionIsNotElected(t *testing.T) {
+func TestValueSet_AnEmptyEnumBesideACompositionIsNotChosen(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}, description: a}
     B: {type: object, properties: {b: {type: string}}, description: b}
@@ -121,12 +121,12 @@ func TestValueSet_ABoundBesideAnEntrysValueSetIsKeptByItsKeyword(t *testing.T) {
 		"/components/schemas/S/allOf/1"), "no home for minimum")
 }
 
-// TestValueSet_SetsAlikeTheElectionCannotTellApartElectNone pins two value sets
+// TestValueSet_SetsAlikeTheChoiceCannotTellApartChooseNone pins two value sets
 // of one value, beside a $ref they share none with, parting on the `items`
-// each lowers its elements by: no rule picks one, so none is elected before
+// each lowers its elements by: no rule picks one, so none is chosen before
 // the composition, which keeps every entry and reports the contradiction, in
 // either order.
-func TestValueSet_SetsAlikeTheElectionCannotTellApartElectNone(t *testing.T) {
+func TestValueSet_SetsAlikeTheChoiceCannotTellApartChooseNone(t *testing.T) {
 	t.Parallel()
 	const ints, numbers = "{enum: [[1]], items: {type: integer}}", "{enum: [[1]], items: {type: number}}"
 	for _, entries := range []string{ints + ", " + numbers, numbers + ", " + ints} {

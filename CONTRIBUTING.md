@@ -259,7 +259,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
      grid writes. Nothing fails for a keyword the grid does not write, so add it to the grid's
      shapes.
-   - **Whether a schema admits null.** Ask `nullVerdictReadingsOf` in `schema`'s `nullverdictstore.go`, which
+   - **Whether a schema admits null.** Ask `nullAnswerReadingsOf` in `schema`'s `nullverdictstore.go`, which
      reads each schema once a run, across its references and its `allOf`, under the
      nullable-inference policy. Never read `nullable`, or a `null` in a `type` list, yourself.
      *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and
@@ -269,7 +269,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
      `oneOf`s and `anyOf`s a position and its inline `allOf` entries write, and chooses the one the
      position lowers. Never list them, or choose among them, yourself.
      *Fails if missed:* `e2e.TestUnionBesideBody_EverySpellingLowersAlike` and
-     `schema.TestConjunction_UnionsNoElectionPicksAreKept`, for a reading that changes with where a
+     `schema.TestConjunction_UnionsNoChoicePicksAreKept`, for a reading that changes with where a
      union is written.
 4. **Add a conformance case and a unit test.** Write a minimal spec at
    `testdata/conformance/openapi/<name>.yaml` that exercises the rule, add an entry to

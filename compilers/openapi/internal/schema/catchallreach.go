@@ -78,20 +78,20 @@ func membersOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema
 	return out
 }
 
-// catchAllReach is what a catch-all source reads of the members a model holds:
+// catchAllScope is what a catch-all source reads of the members a model holds:
 // those its own object does not declare and none of its patterns matches, which
 // it applies to as well, sorted, and those of them another conjunct requires
 // that it refuses.
-type catchAllReach struct {
+type catchAllScope struct {
 	appliesTo, rejected []string
 }
 
-// reachOf returns catchAll's reach over members, the members the model it types
-// holds: the additionalProperties of catchAll's object applies to every member
-// its properties and patternProperties leave (JSON Schema 2020-12 §10.3.2.3),
-// refusing a required one where it is false, or where the member's
+// catchAllScopeOf returns catchAll's scope over members, the members the model
+// it types holds: the additionalProperties of catchAll's object applies to
+// every member its properties and patternProperties leave (JSON Schema 2020-12
+// §10.3.2.3), refusing a required one where it is false, or where the member's
 // declarations share no kind with what it admits.
-func reachOf(loweringContext lowering.Ctx, catchAll catchAllSource, members composedMembers) catchAllReach {
+func catchAllScopeOf(loweringContext lowering.Ctx, catchAll catchAllSource, members composedMembers) catchAllScope {
 	object := catchAll.schema.ObjectKeywords()
 	own := map[string]bool{}
 	for _, property := range object.Properties {
@@ -99,7 +99,7 @@ func reachOf(loweringContext lowering.Ctx, catchAll catchAllSource, members comp
 	}
 	patterns := compiledPatterns(object.PatternProperties)
 	additionalProperties := loweringContext.Statements().Subschema(object.AdditionalProperties)
-	var out catchAllReach
+	var out catchAllScope
 	for _, name := range slices.Sorted(maps.Keys(members.declared)) {
 		if own[name] || slices.ContainsFunc(patterns, func(pattern *regexp.Regexp) bool { return pattern.MatchString(name) }) {
 			continue
@@ -147,7 +147,7 @@ func compiledPatterns(patternProperties []statement.Subschema) []*regexp.Regexp 
 	return out
 }
 
-// diagCatchAllReach is what catchAll keeps and says of its reach over the
+// diagCatchAllScope is what catchAll keeps and says of its scope over the
 // members the model it types holds
 // (docs/compilers/openapi.md#additional-properties): the model is the closed
 // subtype its author means, so the keyword is also kept verbatim, degraded,
@@ -157,7 +157,7 @@ func compiledPatterns(patternProperties []statement.Subschema) []*regexp.Regexp 
 // patterns, and an additionalProperties refusing nothing says nothing.
 // membersOf is asked only where catchAll reads members (readsMembers), as it
 // reads the whole composition below the model.
-func diagCatchAllReach(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, membersOf func() composedMembers) []ir.Diagnostic {
+func diagCatchAllScope(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, membersOf func() composedMembers) []ir.Diagnostic {
 	if !readsMembers(loweringContext, catchAll) {
 		return nil
 	}
@@ -165,11 +165,11 @@ func diagCatchAllReach(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ca
 	var diags []ir.Diagnostic
 	additionalProperties := loweringContext.Statements().Subschema(catchAll.schema.ObjectKeywords().AdditionalProperties)
 	if additionalPropertiesRejects(additionalProperties) {
-		reach := reachOf(loweringContext, catchAll, members)
-		diags = append(diags, keepCatchAllKeyword(loweringContext, unmodeled, catchAll, "additionalProperties", reach)...)
+		scope := catchAllScopeOf(loweringContext, catchAll, members)
+		diags = append(diags, keepCatchAllKeyword(loweringContext, unmodeled, catchAll, "additionalProperties", scope)...)
 	}
 	if matched := patternMatched(catchAll.schema, members); len(matched) > 0 {
-		diags = append(diags, keepCatchAllKeyword(loweringContext, unmodeled, catchAll, "patternProperties", catchAllReach{appliesTo: matched})...)
+		diags = append(diags, keepCatchAllKeyword(loweringContext, unmodeled, catchAll, "patternProperties", catchAllScope{appliesTo: matched})...)
 	}
 	return diags
 }
@@ -213,24 +213,24 @@ func patternMatched(schema *statement.Schema, members composedMembers) []string 
 }
 
 // keepCatchAllKeyword keeps keyword, written by catchAll, verbatim on unmodeled
-// where reach names a member it reads beside its own object's, and reports it
+// where scope names a member it reads beside its own object's, and reports it
 // once at the keyword: unsatisfiable where it refuses a required member, an
 // info naming the members otherwise.
-func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, keyword string, reach catchAllReach,
+func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, keyword string, scope catchAllScope,
 ) []ir.Diagnostic {
-	if len(reach.appliesTo) == 0 && len(reach.rejected) == 0 {
+	if len(scope.appliesTo) == 0 && len(scope.rejected) == 0 {
 		return nil
 	}
 	at := catchAll.at + ids.Ptr(keyword)
 	_, diags := keepSchemaKeyword(loweringContext, unmodeled, catchAll.schema, keyword, ir.ReasonDegradedLowering, catchAll.at)
-	if len(reach.rejected) > 0 {
+	if len(scope.rejected) > 0 {
 		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
 			"%s refuses %s, which another conjunct requires, so no instance satisfies this schema; the model "+
-				"closes as written, and the keyword is kept verbatim under Unmodeled", keyword, strings.Join(reach.rejected, ", ")))
+				"closes as written, and the keyword is kept verbatim under Unmodeled", keyword, strings.Join(scope.rejected, ", ")))
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 		"%s also applies to %s, which the composition brings and its own object does not declare; the model "+
-			"takes it as the closed subtype written, and it is kept verbatim under Unmodeled", keyword, strings.Join(reach.appliesTo, ", ")))
+			"takes it as the closed subtype written, and it is kept verbatim under Unmodeled", keyword, strings.Join(scope.appliesTo, ", ")))
 }
 
 // diagClosedTargets is the one warning the composition of schema, written at

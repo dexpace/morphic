@@ -21,7 +21,7 @@ import (
 
 // keptCase is a component whose inline allOf principal and position both keep
 // keywords: what its node holds verbatim, each entry as "value [reason]", and
-// how many reports stand at its entry and at the schema itself.
+// how many reports sit at its entry and at the schema itself.
 type keptCase struct {
 	name, schema    string
 	kept            map[string]string
@@ -75,8 +75,8 @@ func assertKept(t *testing.T, cases []keptCase) []ir.Diagnostic {
 // under the entry's key holds each reader's, none overwriting another's, each
 // reader naming its own in one report at the entry, and the reason is the one
 // they share (docs/compilers/openapi.md#allof-inline-residue). A bound on a
-// number as text the two write meets as any bound's writers do, the node
-// keeping the value they meet in, so it is no reader's of the entry.
+// number as text the two write intersects as any bound's conjuncts do, the node
+// keeping the value they intersect in, so it is no reader's of the entry.
 func TestPrincipalKept_EveryReaderKeepsUnderOneEntryKey(t *testing.T) {
 	t.Parallel()
 	diags := assertKept(t, []keptCase{
@@ -127,12 +127,12 @@ func TestPrincipalKept_AKeywordAlikeIsKeptOnce(t *testing.T) {
 	})
 }
 
-// TestPrincipalKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey pins a keyword
-// outside readDomain an inline principal and its position keep otherwise, a
-// key no dialect defines: the principal is lowered, so it is not kept whole
-// for it, as another entry is. Beside a sibling entry no writer stands around
-// the other, so each value is kept under its writer's entry key and none under
-// the plain key.
+// TestPrincipalKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey pins a
+// keyword outside readDomain an inline principal and its position keep
+// otherwise, a key no dialect defines: the principal is lowered, so it is not
+// kept whole for it, as another entry is. Beside a sibling entry no conjunct
+// sits around the other, so each value is kept under its conjunct's entry key
+// and none under the plain key.
 func TestPrincipalKept_AKeyOutsideTheReadDomainIsKeptUnderTheEntryKey(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -219,7 +219,7 @@ func TestPrincipalKept_ADraftsDependenciesBesideAKeyNoDialectDefines(t *testing.
 // TestPrincipalKept_APatternBesideThePrincipalsKeepsBoth pins two patterns, one
 // on an inline principal whose node holds a string's bounds and one beside the
 // allOf: a field holds one pattern, the position's, as the keywords beside an
-// allOf stand, and the principal, disagreeing, is kept whole with its own,
+// allOf remain, and the principal, disagreeing, is kept whole with its own,
 // whatever node it builds. A node holding no such bound keeps both verbatim,
 // and one whose value is text of another kind, bytes or an instant, keeps both
 // with no IR home, the position's under the plain key and the principal's in
@@ -318,7 +318,7 @@ func TestPrincipalKept_AWholeEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing
 }
 
 // TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes pins the kind a
-// report names where an inline principal's node stands at the position: the
+// report names where an inline principal's node sits at the position: the
 // report of what the position keeps and the principal's own name it alike, as
 // the same keywords written flat do, a shared primitive's alias the Scalar it
 // is.
@@ -346,9 +346,9 @@ func TestPrincipalKept_ThePositionNamesTheNodeAsItsPrincipalDoes(t *testing.T) {
 
 // TestPrincipalKept_EachKeywordHasOneKeeper pins three readers of one inline
 // principal at once, its keeping of unread keywords, its content reader and
-// what the entry keeps as residue, each holding a keyword the position writes
-// otherwise: one object under the entry's key holds all three, each keyword is
-// named by one report, its reader's, and no reader keeps another's.
+// what the entry keeps as unread keywords, each holding a keyword the position
+// writes otherwise: one object under the entry's key holds all three, each
+// keyword is named by one report, its reader's, and no reader keeps another's.
 func TestPrincipalKept_EachKeywordHasOneKeeper(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -476,7 +476,7 @@ func TestPrincipalKept_AFailedKeepingLeavesWhatItsReportsName(t *testing.T) {
 // its own: it is kept verbatim, its routes resolved, and reported as kept
 // beside the discriminator the Union holds, never for want of a home, which a
 // Union has; a keyword with none is reported apart, and beside a Union holding
-// none the discriminator stands with it.
+// none the discriminator sits with it.
 func TestPrincipalKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
@@ -497,7 +497,7 @@ func TestPrincipalKept_ADiscriminatorBesideAUnionsOwnSaysWhoseItHolds(t *testing
 	assert.Contains(t, said[1], "holds the discriminator its inline allOf entry writes")
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnresolvedRef, "/components/schemas/Two/discriminator/mapping/x"),
 		"the kept discriminator's mapping is resolved")
-	// Beside a union holding none, the discriminator beside the allOf stands
+	// Beside a union holding none, the discriminator beside the allOf sits
 	// with it, and nothing is kept or said.
 	none, ok := doc.Types[componentID("None")].(*ir.Union)
 	require.True(t, ok)
@@ -580,10 +580,10 @@ func TestPrincipalKept_AFlattenedEntriesBuildKeepStaysThePositions(t *testing.T)
 // TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce pins an entry naming no
 // type whose own allOf holds the inline principal: a wrapper the position
 // lowers from, its keywords read as written beside the principal's allOf. Each
-// level's keyword is kept once: the outermost writer's under the keyword, each
-// writer inside it under its own entry's key, two allOfs deep and three, and
-// beside a sibling entry, which no writer stands around, none under the plain
-// key; a wrapper kept whole for another cause holds the principal, whose
+// level's keyword is kept once: the outermost conjunct's under the keyword,
+// each conjunct inside it under its own entry's key, two allOfs deep and three,
+// and beside a sibling entry, which no conjunct sits around, none under the
+// plain key; a wrapper kept whole for another cause holds the principal, whose
 // readers then keep nothing; and no report names a conjunct writing nothing.
 func TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 	t.Parallel()
@@ -633,8 +633,8 @@ func TestPrincipalKept_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 				"openapi:allOf/0": `{"allOf":[{"foo":3,"minimum":3,"type":"string"}],"foo":2,"x-k":1} [degraded_lowering]`,
 				"openapi:x-k":     "2 [vendor_extension]",
 			}, atEntry: 1},
-		// A number as text's bound, its writers meeting at every level, keeps
-		// the value they meet in once, the innermost principal's.
+		// A number as text's bound, its conjuncts intersecting at every level, keeps
+		// the value they intersect in once, the innermost principal's.
 		{name: "Text", schema: "{allOf: [{allOf: [{type: string, format: int64, minimum: 3}], minimum: 2, foo: 2}], minimum: 1, foo: 1}",
 			kept: map[string]string{
 				"openapi:minimum": "3 [no_ir_home]",
@@ -789,13 +789,13 @@ func TestPrincipalKept_AKeywordAlikeIsOneWritingForEveryReader(t *testing.T) {
 	assert.NotContains(t, unrendered, "openapi:foo", "the whole entry holds the one writing")
 }
 
-// TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper pins where a keyword
+// TestPrincipalKept_AnAlikeKeywordSitsWithItsFirstKeeper pins where a keyword
 // written alike beside an inline principal is kept, once and reported once: a
 // content keyword the node holds no field for is the position's, whose reading
 // keeps it first; a union the principal's build keeps beside its Union is the
 // principal's, at the entry, with the build's reason and report
 // (docs/compilers/openapi.md#allof-refinement).
-func TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper(t *testing.T) {
+func TestPrincipalKept_AnAlikeKeywordSitsWithItsFirstKeeper(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    Content: {allOf: [{type: integer, contentMediaType: text/x}], contentMediaType: text/x}\n"+
@@ -822,8 +822,8 @@ func TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper(t *testing.T) {
 }
 
 // TestPrincipalKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent pins
-// the one report of a keyword two folded entries keep alike, no writer
-// standing around the other: kept once at the position, it is reported at the
+// the one report of a keyword two flattened entries keep alike, no conjunct
+// around the other: kept once at the position, it is reported at the
 // entry whose entry as written sorts first, the same entry in either order of
 // the two (docs/compilers/openapi.md#allof-inline-residue).
 func TestPrincipalKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent(t *testing.T) {
@@ -848,7 +848,7 @@ func TestPrincipalKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent(t *t
 
 // TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition pins the
 // one report of a value folded or kept entries keep alike where order alone
-// tells the keeper from another writer, a keyword binding a use or two
+// tells the keeper from another conjunct, a keyword binding a use or two
 // entries written alike: in either order of the entries it is drawn at the
 // position, worded as the same keyword written beside the allOf reports it
 // (docs/compilers/openapi.md#allof-inline-residue).
@@ -885,7 +885,7 @@ func TestPrincipalKept_AValueOnlyOrderTellsApartIsReportedAtThePosition(t *testi
 // TestPrincipalKept_ReportsComeInTheOrderTheirReadersKeep pins the order of a
 // node's keeping reports, one reader after another whatever the order of the
 // entries: a refinement's principal's build, the position's annotations, a
-// folded entry's fold, then what the refinement keeps, the position's unread
+// flattened entry's fold, then what the refinement keeps, the position's unread
 // keywords before an entry's, but after it at a value set; a composition's
 // build, the position's unread keywords and then its entries, first
 // (docs/compilers/openapi.md#allof-inline-residue).

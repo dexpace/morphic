@@ -128,7 +128,7 @@ func siteRoot(loweringContext lowering.Ctx, schema *statement.Schema, at reftabl
 }
 
 // unionNodeRoot returns the boundRoot of the Union the position lowers to
-// where that node is the union its conjunction elects (unionLoweredAlone):
+// where that node is the union its conjunction chooses (unionLoweredAlone):
 // each live variant's, a branch conjoined with the body's kind as
 // conjoinedUnionRoot reads it and any other as its schemas and referents read
 // it, so a bound beside it binds a kind only where every variant of that kind
@@ -157,11 +157,11 @@ func unionNodeRoot(loweringContext lowering.Ctx, position *statement.Schema) (bo
 }
 
 // conjoinedUnionRoot returns the boundRoot of the Union the union position's
-// conjunction elects lowers to where it stands as the Union of its live
+// conjunction chooses lowers to where it is the Union of its live
 // branches, each conjoined with the body's one kind (unionConjoined): each
 // variant's (conjoinedVariantsRoot), a $ref branch's along its chain
 // (referentRoot), so a bound beside it binds a kind only where every variant
-// of that kind is its value. It returns false where the union stands
+// of that kind is its value. It returns false where the union is
 // otherwise.
 func conjoinedUnionRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, bool) {
 	variants, refs, conjoined := conjoinedVariantsRoot(loweringContext, position)
@@ -171,11 +171,11 @@ func conjoinedUnionRoot(loweringContext lowering.Ctx, position *statement.Schema
 	return variants | referentRoot(loweringContext, refs...), true
 }
 
-// conjoinedVariantsRoot returns, where the union position's conjunction elects
-// stands conjoined with the body's one kind (unionConjoined), the boundRoot of
+// conjoinedVariantsRoot returns, where the union position's conjunction chooses
+// is conjoined with the body's one kind (unionConjoined), the boundRoot of
 // its live variants as conjoinedVariant builds them (conjoinedVariantRoot),
 // read without following a $ref, and the live branches writing one; false
-// where it stands otherwise.
+// where it is otherwise.
 func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, []*statement.Statement, bool) {
 	if !declaresUnion(position) && !writesConjuncts(position) && position.Ref == nil {
 		return rootIsValue, nil, false

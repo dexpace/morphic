@@ -25,7 +25,7 @@ import (
 
 // maxMemberJudgments bounds the judgments one union beside a value set takes,
 // a member against a branch each: past it the members are left unjudged, and
-// the union stands as its branches' kinds read it.
+// the union is its branches' kinds read it.
 const maxMemberJudgments = 4096
 
 // maxBranchHops bounds the $refs a branch is read through to the schema
@@ -40,14 +40,14 @@ type setMember struct {
 }
 
 // judgeSetMembers is out, the reading of loweredUnion, a union of typed
-// branches the conjunction conjunctionRead of schema elects, decided by the
+// branches the conjunction conjunctionRead of schema chooses, decided by the
 // members of the value set rest states, each judged against it (judgeMembers):
 // where every member satisfies it, it says nothing, unless a branch says what
 // the set does not (branchesSayNothingBeside); where it refuses some, or all,
 // the position's node holds the others, the union kept and each refusal
 // reported (docs/compilers/openapi.md#union-beside-structure). An unknown
 // member is no refusal: where none is refused, or the judgments pass their
-// bound, out stands as the branches' kinds read it.
+// bound, out is the branches' kinds read it.
 func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
@@ -132,7 +132,7 @@ func writesTypedBranch(loweringContext lowering.Ctx, branches []statement.Subsch
 
 // restSetMembers returns the members of the value set rest states, the
 // conjunction of schema, in the order schema and its inline allOf entries
-// write them (valueSetWriters), each once, and false
+// write them (valueSetConjuncts), each once, and false
 // where one is not written inline, is no scalar, converts to no value, or
 // where the rest admits null, which no member is but the reference holds.
 func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) ([]setMember, bool) {
@@ -141,7 +141,7 @@ func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest
 	}
 	var out []setMember
 	seen := map[string]bool{}
-	for _, written := range valueSetWriters(loweringContext, schema) {
+	for _, written := range valueSetConjuncts(loweringContext, schema) {
 		member, kind, ok := setMemberOf(written)
 		if !ok || kind&(kindArray|kindObject|kindNull) != 0 {
 			return nil, false
@@ -154,13 +154,13 @@ func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest
 	return out, len(out) > 0 && len(out) == rest.set.size()
 }
 
-// valueSetWriters returns each value the enums and consts of schema and its
+// valueSetConjuncts returns each value the enums and consts of schema and its
 // inline allOf entries write, in that order.
-func valueSetWriters(loweringContext lowering.Ctx, schema *statement.Schema) []*yaml.Node {
+func valueSetConjuncts(loweringContext lowering.Ctx, schema *statement.Schema) []*yaml.Node {
 	var out []*yaml.Node
-	add := func(writer *statement.Schema) {
-		out = append(out, writer.Enum()...)
-		if constant := writer.Const(); constant != nil {
+	add := func(conjunctSchema *statement.Schema) {
+		out = append(out, conjunctSchema.Enum()...)
+		if constant := conjunctSchema.Const(); constant != nil {
 			out = append(out, constant)
 		}
 	}
@@ -253,7 +253,7 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 }
 
 // memberJudge is a union of branches as the value reader judges a scalar
-// against it: its own nodes, which stand in no document (judgeLookup), their
+// against it: its own nodes, which are in no document (judgeLookup), their
 // IDs in a space of their own, a Union, exclusive for a oneOf and closed, of
 // one node per branch (branchRef).
 type memberJudge struct {
@@ -284,7 +284,7 @@ func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion)
 	return judge
 }
 
-// newReader returns a value reader over j's nodes as they stand.
+// newReader returns a value reader over j's nodes as they are.
 func (j *memberJudge) newReader() *ir.ValueAdmissionReader {
 	node := judgeLookup(j.nodes)
 	return ir.NewValueAdmissionReader(node, ir.NewAliasChainIndex(node), nil)
@@ -534,7 +534,7 @@ func refusedSetMemberReports(loweringContext lowering.Ctx, site valueSetSite) []
 }
 
 // landedUnion is a union a $ref lands on, with the context of the document
-// holding it and where the schema writing it stands.
+// holding it and where the schema writing it sits.
 type landedUnion struct {
 	at    lowering.Ctx
 	union conjunctionUnion
@@ -542,8 +542,8 @@ type landedUnion struct {
 }
 
 // referencedUnions returns the union each $ref schema conjoins, beside it or
-// as an allOf entry, lands on elects, read through $refs as a branch is
-// (branchLanding), ordered by where each stands, pointer first, so the union
+// as an allOf entry, lands on chooses, read through $refs as a branch is
+// (branchLanding), ordered by where each sits, pointer first, so the union
 // a report names refusing a member does not turn on the order of the $refs.
 func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []landedUnion {
 	var out []landedUnion
@@ -567,13 +567,13 @@ func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []
 }
 
 // judgeReferencedUnions is out, the reading of the union the conjunction
-// conjunctionRead of schema elects, with the members of the value set its rest
+// conjunctionRead of schema chooses, with the members of the value set its rest
 // states judged against each union a $ref it conjoins lands on
 // (referencedUnions), as judgeSetMembers judges them against one written beside
 // it: a member one refuses is left out of the node and reported. It judges only
 // where the node is the value set's, and the members out already keeps.
 func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, out unionReading) unionReading {
-	if !positionIsTheSet(out.besideRest) || len(conjunctionRead.passed()) > 0 || len(valueSetWriters(loweringContext, schema)) == 0 {
+	if !positionIsTheSet(out.besideRest) || len(conjunctionRead.passed()) > 0 || len(valueSetConjuncts(loweringContext, schema)) == 0 {
 		return out
 	}
 	unions := referencedUnions(loweringContext, schema)

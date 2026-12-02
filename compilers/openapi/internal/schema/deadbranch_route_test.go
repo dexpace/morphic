@@ -16,7 +16,7 @@ import (
 )
 
 // TestDiscriminator_ARouteToADeadBranchRoutesNowhere holds each route the
-// discriminator standing with a distributed union takes to a branch no
+// discriminator beside a distributed union takes to a branch no
 // instance of the body satisfies to no route: a mapping entry and a
 // defaultMapping left out of the Discriminator and kept verbatim beside it,
 // the name of the branch's component leaving the Mapping too, and the one

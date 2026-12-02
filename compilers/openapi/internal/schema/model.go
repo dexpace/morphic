@@ -45,42 +45,42 @@ const (
 	leavesDiscriminator
 )
 
-// lowerModelAt is lowerModel for a Model standing at at, a type list's object
-// variant's, while what it reads of schema it reads where schema is written, at
-// pointer, as its properties, kept entries and reports name
-// (docs/compilers/openapi.md#type-arrays), its bounds read of foldedEntries
-// too, the list's flattened entries, and the members of writers, the conjuncts
-// beside the list, lowering the discriminator schema writes as discriminator
-// says.
+// lowerModelAt is lowerModel for a Model at at, a type list's object variant's,
+// while what it reads of schema it reads where schema is written, at pointer,
+// as its properties, kept entries and reports name
+// (docs/compilers/openapi.md#type-arrays), its bounds read of flattenedEntries
+// too, the list's flattened entries, and the members of conjuncts, the
+// conjuncts beside the list, lowering the discriminator schema writes as
+// discriminator says.
 func lowerModelAt(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
-	discriminator discriminatorLowering, takes kindSet, foldedEntries []annotation.FlattenedAllOfEntry, writers []objectWriter,
+	discriminator discriminatorLowering, takes kindSet, flattenedEntries []annotation.FlattenedAllOfEntry, objectConjuncts []objectConjunct,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	// takes names the kinds of the bounds schema and foldedEntries, the flattened
-	// entries a type list's object variant reads, write, of which the Model holds
-	// an object's (modelTakes).
+	// takes names the kinds of the bounds schema and flattenedEntries, the
+	// flattened entries a type list's object variant reads, write, of which the
+	// Model holds an object's (modelTakes).
 	held := modelTakes(takes)
 	built := internNode(loweringContext, types, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)
+		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, flattenedEntries, pointer, held)
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}
 		fields := newModelFields(loweringContext, types, model)
 		diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, schema, pointer)...)
 		requireMembers(model, schema.ObjectKeywords().Required)
-		for _, writer := range writers {
-			diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, writer.schema, writer.at)...)
-			requireMembers(model, writer.schema.ObjectKeywords().Required)
+		for _, objectConjunct := range objectConjuncts {
+			diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, objectConjunct.schema, objectConjunct.at)...)
+			requireMembers(model, objectConjunct.schema.ObjectKeywords().Required)
 		}
 		diags = append(diags, fillAdditional(loweringContext, types, depth, model, schema, pointer)...)
 		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, types, depth, model, schema, pointer)...)
 		// Patterns matching a member the object declares apply to it too.
-		diags = append(diags, diagCatchAllReach(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true},
+		diags = append(diags, diagCatchAllScope(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true},
 			func() composedMembers { return membersOfConjunction(loweringContext, schema) })...)
 		if discriminator == lowersDiscriminator {
 			lowered, discDiags := lowerDiscriminator(loweringContext, types, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)
 			model.Discriminator = lowered
-			holdModelDiscriminator(loweringContext, types, writtenDiscriminator{discriminator: schema.Discriminator(), writer: schema}, pointer, model)
+			holdModelDiscriminator(loweringContext, types, writtenDiscriminator{discriminator: schema.Discriminator(), conjunctSchema: schema}, pointer, model)
 		}
 		return objectNode(model), modelReads(schema, model, held)
 	})
@@ -151,7 +151,7 @@ func (f modelFields) compose(target ir.TypeID, at jsontext.Pointer) {
 	membersOf(f.loweringContext).note(f)
 }
 
-// Interned reports whether a node stands at the pointer at names, in at's own
+// Interned reports whether a node sits at the pointer at names, in at's own
 // document (merge.FieldDeclarationContext.Interned).
 func (f modelFields) Interned(at ir.Provenance) bool {
 	in, placed := lowering.InDocumentOf(f.loweringContext, at)
@@ -165,7 +165,7 @@ func (f modelFields) Interned(at ir.Provenance) bool {
 // InDiscriminatorHierarchy reports whether the declaration written at
 // provenance, read in its own document, writes a $ref whose run ends on a
 // stated schema taking part in a discriminator hierarchy (inHierarchy), as a
-// written allOf's election reads one (selectAllOfBase)
+// written allOf's choice reads one (selectAllOfBase)
 // (merge.FieldDeclarationContext.InDiscriminatorHierarchy). A site place does
 // not place takes part in none.
 func (f modelFields) InDiscriminatorHierarchy(provenance ir.Provenance) bool {
@@ -237,7 +237,7 @@ func (f modelFields) lowered() loweredNodes {
 // schema holding it (variantHolders), by kindAdmission. A site place does not
 // place, one holding no schema object, and a read cut short or meeting a
 // keyword it does not follow that could refuse a kind (logicKinds) are not
-// exact, which keeps the verdict a structure had before its source was read.
+// exact, which keeps the answer a structure had before its source was read.
 func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKind) (admits merge.KindAdmission, exact bool) {
 	in, at, placed := f.place(provenance)
 	if !placed {
@@ -277,12 +277,12 @@ func kindAdmission(kinds, partial, want kindSet) merge.KindAdmission {
 
 // variantHolders returns schemaStatement, written at at, and where
 // schemaStatement is an entry of a oneOf or an anyOf, every schema an instance
-// of that variant also meets: the one writing the union, and each holding that
-// one in turn as an entry of its allOf or a branch of its union, as a
+// of that variant also satisfies: the one writing the union, and each holding
+// that one in turn as an entry of its allOf or a branch of its union, as a
 // distributed variant composes what each writes beside it. A schema
 // schemaStatement is an allOf entry of, and no union branch, is no variant, so
-// schemaStatement alone is read. Each holder stands two tokens up the pointer,
-// so the climb ends within half its tokens.
+// schemaStatement alone is read. Each holder sits two tokens up the pointer, so
+// the climb ends within half its tokens.
 func variantHolders(loweringContext lowering.Ctx, at reftable.DocumentPointer, schemaStatement *statement.Statement) []*statement.Statement {
 	out := []*statement.Statement{schemaStatement}
 	for range strings.Count(string(at.Pointer), "/") / 2 {
@@ -471,8 +471,9 @@ func requireMembers(model *ir.Model, required []string) {
 // does: the two are one schema in JSON Schema, and both state that members
 // beyond the declared ones are allowed. Only an absent keyword writes no
 // catch-all, unless patterns need one. Neither spelling touches Additional,
-// which this sets only for `false` and for an `unevaluatedProperties: false`
-// no additionalProperties leaves inert (annotation.ClosesAfterComposition).
+// which this sets only for `false` and for an `unevaluatedProperties: false` no
+// additionalProperties leaves saying nothing
+// (annotation.ClosesAfterComposition).
 func fillAdditional(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	return fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))
 }
@@ -522,7 +523,7 @@ func fillCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int,
 
 // forbidRest drops from a closed model's catch-all the value typing the keys no
 // pattern matches, which the closure allows none of, and the catch-all itself
-// when no pattern is left (docs/ir/models.md#catch-alls). Each writer of a
+// when no pattern is left (docs/ir/models.md#catch-alls). Each conjunct of a
 // closure beside a catch-all calls it once the closure is decided.
 func forbidRest(loweringContext lowering.Ctx, model *ir.Model) {
 	if model.Additional != ir.AdditionalClosed || model.AdditionalProperties == nil {

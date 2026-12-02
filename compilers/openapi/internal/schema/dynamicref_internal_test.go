@@ -27,7 +27,7 @@ import (
 
 // deepMergeSpec holds a schema in its document's resource, one under an $id, and
 // one merging through a chain past the view's bound, built rather than spelled
-// since it is 70 links long.
+// since it is 70 hops long.
 var deepMergeSpec = func() string {
 	var builder strings.Builder
 	builder.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\nx-c0: &c0 {$id: 'https://x.test/deep'}\n")
@@ -39,7 +39,7 @@ var deepMergeSpec = func() string {
 	return builder.String()
 }()
 
-// TestSameResource_SaysWhyTwoPositionsMayLieInTwo pins the verdict's three
+// TestSameResource_SaysWhyTwoPositionsMayLieInTwo pins the answer's three
 // answers: two schemas in one resource, their document's or one an $id starts,
 // two an $id between puts in two, and one a merge past the bound may hide an
 // identifier above, which must not read as none.
@@ -71,7 +71,7 @@ func TestSameResource_SaysWhyTwoPositionsMayLieInTwo(t *testing.T) {
 }
 
 // TestDynamicHop_HopsOnlyWhenExactlyOneAnchorSiteIsNamed pins every way the
-// chain walk can stop, since a wrong verdict either expands what it should
+// chain walk can stop, since a wrong answer either expands what it should
 // refuse or refuses what it should expand (#202).
 //
 // A hop needs a schema at the position, a $dynamicRef written on it, and
@@ -137,7 +137,7 @@ func TestDynamicHop_HopsOnlyWhenExactlyOneAnchorSiteIsNamed(t *testing.T) {
 	}
 }
 
-// TestResolvesAt_AnswersAsResolvePointerDoes pins that the verdict an
+// TestResolvesAt_AnswersAsResolvePointerDoes pins that the answer an
 // expansion asks is resolvePointer's own, at every landing the bindings of the
 // dynamic-ref and schema-identifiers cases make, and at each site and target
 // of their $refs.
@@ -221,7 +221,7 @@ func TestUnresolvedRoot_SaysWhatHoldsNoSchema(t *testing.T) {
 	assert.Equal(t, `"#" names "/x", where no schema could be built`, unresolvedRoot(reftable.DocumentPointer{Doc: 1, Pointer: "/x"}))
 }
 
-// TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead pins the verdict
+// TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead pins the answer
 // at a position of a document the bindings read and the compile does not list
 // beside the source: no reference resolves there, as resolveAt reads it.
 func TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead(t *testing.T) {

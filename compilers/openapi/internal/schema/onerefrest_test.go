@@ -18,7 +18,7 @@ import (
 )
 
 // oneRefRestBranches are the branches the $ref-body rows write beside a body
-// holding one $ref to B, a string: formats electing a narrower primitive or
+// holding one $ref to B, a string: formats choosing a narrower primitive or
 // none, bounds, the content vocabulary, $refs, one writing beside its $ref,
 // and a branch restating B.
 var oneRefRestBranches = []string{
@@ -49,7 +49,7 @@ func equivalentSpec(body, equivalent string) string {
 }
 
 // nodeView is node as a variant and its twin compare: its JSON with where it
-// stands, its name, its notes and where what it keeps is written left out. A
+// sits, its name, its notes and where what it keeps is written left out. A
 // bound kept beside a root of another text is read by its reason and keyword
 // alone, whether kept under its keyword or under the entry writing it, since a
 // variant and its twin write it at different places.

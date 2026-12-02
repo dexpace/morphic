@@ -34,9 +34,9 @@ func lowerTypeArrayUnion(loweringContext lowering.Ctx, types *compile.Types, dep
 	listedKinds := list.types
 	at := placement.pointer(pointer)
 	built := internNode(loweringContext, types, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		list.foldedEntries = placement.foldedEntries(loweringContext, schema, pointer)
+		list.flattenedEntries = placement.flattenedEntries(loweringContext, schema, pointer)
 		list.keptWholeByPosition = placement.keptWhole(loweringContext, pointer)
-		list.writers = objectWritersBeside(loweringContext, schema, pointer, placement)
+		list.objectConjuncts = objectConjunctsBeside(loweringContext, schema, pointer, placement)
 		var read keySet
 		variants := make([]ir.Variant, 0, len(listedKinds))
 		for i, variantKind := range listedKinds {
@@ -67,117 +67,117 @@ func lowerTypeArrayUnion(loweringContext lowering.Ctx, types *compile.Types, dep
 // and whether an object or array variant's build marks kind-inference
 // (lowerTypeList).
 type typeArray struct {
-	types         []statement.JSONSchemaTypeName
-	foldedEntries []annotation.FlattenedAllOfEntry
+	types            []statement.JSONSchemaTypeName
+	flattenedEntries []annotation.FlattenedAllOfEntry
 	// inferred marks object and array variants with the kind-inference policy.
 	inferred bool
 	// keptWholeByPosition says the position keeps the principal writing the list
 	// whole, so a variant keeps none of its bounds verbatim
 	// (nodePlacement.keptWholeByPosition).
 	keptWholeByPosition bool
-	// writers are the conjuncts beside the list whose members its object
-	// variant composes (objectWritersBeside).
-	writers []objectWriter
+	// conjuncts are the conjuncts beside the list whose members its object
+	// variant composes (objectConjunctsBeside).
+	objectConjuncts []objectConjunct
 }
 
 // listComposesMembers reports whether the type list refinementValue lowers
 // position by, the inline principal's or else position's own, lists an object
 // whose variant composes what the conjuncts beside it write of key, a
-// `properties` or a `required` (objectWritersBeside).
+// `properties` or a `required` (objectConjunctsBeside).
 func listComposesMembers(loweringContext lowering.Ctx, refinementValue refinement, position *statement.Schema, key string) bool {
 	if key != "properties" && key != "required" {
 		return false
 	}
-	writer := position
+	conjunctSchema := position
 	if principal := refinementValue.principal; principal != nil && principal.schema.Ref == nil {
-		writer = principal.schema.Schema
+		conjunctSchema = principal.schema.Schema
 	}
-	types := typingOf(loweringContext, writer).types
+	types := typingOf(loweringContext, conjunctSchema).types
 	return len(types) > 1 && slices.Contains(types, statement.KindObject)
 }
 
-// objectWriter is a conjunct beside a type list, schema written at at, whose
+// objectConjunct is a conjunct beside a type list, schema written at at, whose
 // properties and required list the list's object variant composes.
-type objectWriter struct {
+type objectConjunct struct {
 	schema *statement.Schema
 	at     jsontext.Pointer
 }
 
-// objectWritersBeside returns the conjuncts of the type list schema writes at
+// objectConjunctsBeside returns the conjuncts of the type list schema writes at
 // pointer that write object members: the position holding it as an entry, where
 // placement names one, and the inline entries of the position's allOf but the
 // list's own, each as its flat twin would merge them, by kind
 // (docs/compilers/openapi.md#type-arrays).
-func objectWritersBeside(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement) []objectWriter {
+func objectConjunctsBeside(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement) []objectConjunct {
 	position, at := schema, pointer
-	var out []objectWriter
+	var out []objectConjunct
 	if placement.position != nil {
 		position, at = placement.position, placement.positionPointer
-		out = append(out, objectWriter{schema: placement.position, at: placement.positionPointer})
+		out = append(out, objectConjunct{schema: placement.position, at: placement.positionPointer})
 	}
 	for _, entry := range allOfEntries(loweringContext, position, at).entries {
 		if entry.schema.Ref == nil && entry.schema.Schema != schema {
-			out = append(out, objectWriter{schema: entry.schema.Schema, at: entry.pointer})
+			out = append(out, objectConjunct{schema: entry.schema.Schema, at: entry.pointer})
 		}
 	}
-	return slices.DeleteFunc(out, func(writer objectWriter) bool {
-		keywords := writer.schema.ObjectKeywords()
+	return slices.DeleteFunc(out, func(objectConjunct objectConjunct) bool {
+		keywords := objectConjunct.schema.ObjectKeywords()
 		return len(keywords.Properties) == 0 && len(keywords.Required) == 0
 	})
 }
 
 // typeVariantAt is where the variant of index i of the type list a position
-// standing at at writes stands, which no source pointer names: its node's own
+// at at writes sits, which no source pointer names: its node's own
 // pointer, for every reader minting or naming the variant.
 func typeVariantAt(at jsontext.Pointer, i int) jsontext.Pointer {
 	return at + ids.Ptr("type", strconv.Itoa(i))
 }
 
 // lowerTypeVariant lowers the variant of schema's type array that typeName
-// names, standing at at, reading schema where it is written, at pointer, as
-// lowerTyped lowers typeName alone, but for what applies to another listed type
+// names, at at, reading schema where it is written, at pointer, as lowerTyped
+// lowers typeName alone, but for what applies to another listed type
 // (docs/compilers/openapi.md#type-arrays). An object variant holds no
 // discriminator, which no $ref or mapping can name it by. A variant reads, of
-// schema and list's folded entries, the value bounds of the kinds of typeName
-// the position admits (boundKinds), an array one the collection bounds. A
-// scalar one holding them, the format or the content vocabulary is a Scalar,
-// else the shared primitive, returning what it read.
+// schema and list's flattened entries, the value bounds of the kinds of
+// typeName the position admits (boundKinds), an array one the collection
+// bounds. A scalar one holding them, the format or the content vocabulary is a
+// Scalar, else the shared primitive, returning what it read.
 func lowerTypeVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, typeName statement.JSONSchemaTypeName,
 	list typeArray,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	takes := kindsOfTypeNameOrAny(typeName) & boundKinds(loweringContext, schema)
-	writers := contentWriters(schema, pointer, list.foldedEntries)
-	content := writers.encoding.Node
-	variantHomes := typeHome(writers, typeName, list.types, takes)
+	contentConjuncts := contentConjuncts(schema, pointer, list.flattenedEntries)
+	content := contentConjuncts.encoding.Node
+	variantHomes := typeHome(contentConjuncts, typeName, list.types, takes)
 	switch typeName {
 	case statement.KindObject:
-		built, diags := lowerModelAt(loweringContext, types, depth, schema, pointer, at, leavesDiscriminator, takes, list.foldedEntries, list.writers)
+		built, diags := lowerModelAt(loweringContext, types, depth, schema, pointer, at, leavesDiscriminator, takes, list.flattenedEntries, list.objectConjuncts)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, nodePlacement{positionPointer: at}, list.foldedEntries, variantHomes)
+		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, nodePlacement{positionPointer: at}, list.flattenedEntries, variantHomes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	default:
-		shape := scalarShapeOf(content, typeName, variantFormat(formatBesideFlattenedEntries(schema, list.foldedEntries), typeName, list.types))
-		shape.shared = shape.shared && !flattenedEntryWritesContent(typeName, list.foldedEntries)
-		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, variantHomes) {
+		shape := scalarShapeOf(content, typeName, variantFormat(formatBesideFlattenedEntries(schema, list.flattenedEntries), typeName, list.types))
+		shape.shared = shape.shared && !flattenedEntryWritesContent(typeName, list.flattenedEntries)
+		if shape.shared && !statesBounds(loweringContext, schema, list.flattenedEntries, pointer, variantHomes) {
 			return builtPosition{id: types.PrimitiveID(shape.base)}, shape.read, nil
 		}
 		var text textBoundIntersection
 		if variantHomes.otherText != 0 && !list.keptWholeByPosition {
-			text = intersectTextBounds(loweringContext, schema, list.foldedEntries, variantHomes.otherText)
+			text = intersectTextBounds(loweringContext, schema, list.flattenedEntries, variantHomes.otherText)
 			variantHomes.textYields = text.yields
 		}
-		built, diags := hoistScalar(loweringContext, types, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(typeName)), variantHomes, list.foldedEntries, pointer, nodePlacement{positionPointer: at, keptWholeByPosition: list.keptWholeByPosition})
+		built, diags := hoistScalar(loweringContext, types, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(typeName)), variantHomes, list.flattenedEntries, pointer, nodePlacement{positionPointer: at, keptWholeByPosition: list.keptWholeByPosition})
 		if built.node != nil {
 			// A variant carrying text of another kind keeps the value its list and
-			// flattened entries meet in, as one written flat keeps the list's own.
-			diags = append(diags, text.keep(loweringContext, &built.node.Common().Unmodeled, list.foldedEntries, pointer, variantHomes.root)...)
+			// flattened entries intersect in, as one written flat keeps the list's own.
+			diags = append(diags, text.keep(loweringContext, &built.node.Common().Unmodeled, list.flattenedEntries, pointer, variantHomes.root)...)
 		}
 		return built, 0, diags
 	}
@@ -208,19 +208,21 @@ func pairs(typeName statement.JSONSchemaTypeName, format string) bool {
 	return listed || encoded
 }
 
-// statesBounds reports whether schema or one of foldedEntries, read at
+// statesBounds reports whether schema or one of flattenedEntries, read at
 // pointer, writes a value bound a reader of the kinds homes.value names holds:
 // one ConstraintsOf reads into a field or keeps, as an empty pattern or a
 // keyword written null is not; or one the Scalar keeps verbatim, its value
 // text of another kind (homes.otherText). It reads apart from the node, so
 // what it reads is reported where hoistScalar reads it.
-func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
-	keepsText := func(writer *statement.Schema) bool { return len(writtenKept(writer, homes.otherText)) > 0 }
-	if keepsText(schema) || slices.ContainsFunc(foldedEntries, func(flattenedEntry annotation.FlattenedAllOfEntry) bool { return keepsText(flattenedEntry.Node) }) {
+func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
+	keepsText := func(conjunctSchema *statement.Schema) bool {
+		return len(writtenKept(conjunctSchema, homes.otherText)) > 0
+	}
+	if keepsText(schema) || slices.ContainsFunc(flattenedEntries, func(flattenedEntry annotation.FlattenedAllOfEntry) bool { return keepsText(flattenedEntry.Node) }) {
 		return true
 	}
 	var kept ir.Unmodeled
-	cons, _ := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
+	cons, _ := ConstraintsOf(loweringContext, &kept, schema, flattenedEntries, pointer, homes.value)
 	return cons != nil || len(kept) > 0
 }
 

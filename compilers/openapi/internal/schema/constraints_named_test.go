@@ -655,7 +655,7 @@ func budgetSpec(n int) string {
 }
 
 // TestConstraints_AReadOfAnySizeKeepsTheBoundInEitherOrder pins that the read
-// of the named schemas is decided whatever it takes in, so no verdict turns on
+// of the named schemas is decided whatever it takes in, so no answer turns on
 // the order an allOf lists its entries in: where the read is cut, the kinds,
 // read whole, are an array alone, so each property is a List keeping the
 // string bound beside it, with one report at the position.
@@ -833,7 +833,7 @@ func TestConstraints_ABoundBesideAUnionItsTypeExcludesIsKept(t *testing.T) {
 // beside the $ref of an allOf entry: a conjunct of the position, as the same
 // bound on an entry of its own is, read by what the position lowers to. One
 // its node takes is held there; one it cannot take keeps the entry, with a
-// report at it; and no node stands at the entry.
+// report at it; and no node sits at the entry.
 func TestAllOf_ABoundBesideAnEntrysOwnRefIsThePositions(t *testing.T) {
 	t.Parallel()
 	for _, testCase := range []struct {
@@ -955,7 +955,7 @@ func TestConstraints_ANamedSchemasDynamicReferenceIsReadThrough(t *testing.T) {
 // document's, which makes it the $ref it spells, resolving nowhere: it admits
 // every kind and cuts nothing, so the top type the position lowers to holds
 // the property count. One in the document's resource, the allOf's only entry,
-// stands in place and expands as written at the schema, so the position is the
+// is in place and expands as written at the schema, so the position is the
 // array's use keeping the property count, as the flat spelling does.
 func TestConstraints_AnInlineEntryIsReadAtItsOwnPointer(t *testing.T) {
 	t.Parallel()

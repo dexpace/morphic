@@ -34,7 +34,7 @@ func redeclared(t *testing.T, a, b string) (ir.Property, *ir.Document, []ir.Diag
 }
 
 // TestAllOf_ABoundTakesItsTightestValueInEitherOrder pins a field typed by a
-// shared primitive, where a bound stands on the property. Each pair is declared
+// shared primitive, where a bound sits on the property. Each pair is declared
 // looser first as well as tighter first, since the first declaration's bound used
 // to be kept: a fixture declaring only the tighter first passes on that code.
 func TestAllOf_ABoundTakesItsTightestValueInEitherOrder(t *testing.T) {
@@ -71,8 +71,8 @@ func TestAllOf_ABoundTakesItsTightestValueInEitherOrder(t *testing.T) {
 			&ir.Constraints{Min: new(ir.BigVal("2e1000001"))},
 		},
 		{
-			// A step whose numerator passes the 1,024 digits a step meet reads
-			// meets no other, so the scale no rational holds is below one.
+			// A step whose numerator passes the 1,024 digits a step intersection reads
+			// intersects no other, so the scale no rational holds is below one.
 			"a step too fine for a rational", "{type: number, multipleOf: 1e-1000002}", "{type: number, multipleOf: 1e-1000001}",
 			&ir.Constraints{MultipleOf: new(ir.BigVal("1e-1000001"))},
 		},
@@ -263,7 +263,7 @@ func TestAllOf_ACountNoFieldStatesIsKeptInEitherOrder(t *testing.T) {
 }
 
 // TestAllOf_TheBindingCountIsKeptInEveryOrder pins counts no field states that
-// several writers of one position give, on its entries or beside its allOf:
+// several conjuncts of one position give, on its entries or beside its allOf:
 // the one binding the rest is kept, the smallest maximum and the largest
 // minimum compared exactly, with one info where it was written, in every order.
 // want is the kept entry's JSON.

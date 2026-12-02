@@ -94,11 +94,11 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 	}
 }
 
-// TestValueSetUnion_AMeetOfSeveralKindsKeepsTheSet holds that a union of
-// value sets sharing members of several kinds with the enum beside it lowers
+// TestValueSetUnion_AnIntersectionOfSeveralKindsKeepsTheSet holds that a union
+// of value sets sharing members of several kinds with the enum beside it lowers
 // to the Union of the literals of those, keeping the enum, as the Enum of a
-// meet of one kind keeps it, so the member left out stays in the IR.
-func TestValueSetUnion_AMeetOfSeveralKindsKeepsTheSet(t *testing.T) {
+// intersection of one kind keeps it, so the member left out stays in the IR.
+func TestValueSetUnion_AnIntersectionOfSeveralKindsKeepsTheSet(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Mixed: {enum: [a, 1, true], anyOf: [{enum: [a, 1]}, {enum: [x]}]}\n"))
@@ -129,7 +129,7 @@ func keptUnder(unmodeled ir.Unmodeled, keyword string) (string, bool) {
 
 // TestValueSetUnion_PastItsBoundsIsWeighedByKind holds a union of value sets
 // read past what the admission reads, its members or its schemas, to the
-// reading of its branches' kinds: no set conjunct, so the body's set stands
+// reading of its branches' kinds: no set conjunct, so the body's set is
 // as written beside the union kept, and a const beside a union of sets
 // sharing none of its value to the closed empty Enum keeping the const.
 func TestValueSetUnion_PastItsBoundsIsWeighedByKind(t *testing.T) {
@@ -148,7 +148,7 @@ func TestValueSetUnion_PastItsBoundsIsWeighedByKind(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, name := range []string{"Members", "Schemas"} {
 		members := enumStrings(t, typeByName(doc, name), name)
-		assert.Len(t, members, 2, "%s: the set stands as written past the bounds", name)
+		assert.Len(t, members, 2, "%s: the set is as written past the bounds", name)
 		assert.Contains(t, typeByName(doc, name).Common().Unmodeled, "openapi:anyOf", name)
 	}
 	assert.Empty(t, enumStrings(t, typeByName(doc, "Const"), "Const"), "no member of the union is the const's")

@@ -19,7 +19,7 @@ import (
 // flattenedEntryNodeKeywords are the node keywords (nodeKeywords) a builder
 // reads off whichever conjunct writes them, as it reads a bound: the format,
 // the `items` group and the collection bounds. Every other node keyword has a
-// reader of its own, the election's, the in-place merge's or the union's, and
+// reader of its own, the choice's, the in-place merge's or the union's, and
 // no fold reads it.
 var flattenedEntryNodeKeywords = []string{"format", "items", "prefixItems", "additionalItems", "maxItems", "minItems", "uniqueItems"}
 
@@ -38,7 +38,7 @@ func foldKey(loweringContext lowering.Ctx, schema *statement.Schema, keyword str
 		return keyword, true
 	}
 	rules := rulesOf(loweringContext, schema)
-	if reach := rules.KeywordScopeOf(keyword); reach != specrules.KeywordScopeAnyConjunct && reach != specrules.KeywordScopeWithGroup {
+	if scope := rules.KeywordScopeOf(keyword); scope != specrules.KeywordScopeAnyConjunct && scope != specrules.KeywordScopeWithGroup {
 		return keyword, false
 	}
 	canonicalKeyword := TwinKeyword(loweringContext, schema, keyword)
@@ -62,7 +62,7 @@ func readApart(keyword string) bool {
 
 // foldGroup returns the entry keyword folds as: the first anchor of the group
 // it moves with (specrules.SchemaRules.GroupAnchorKeywords), but where that
-// anchor is a bound, which agrees by meeting (isBound), or is read apart
+// anchor is a bound, which agrees by intersecting (isBound), or is read apart
 // (readApart), keyword itself. An anchor heads its own group.
 func foldGroup(rules specrules.SchemaRules, keyword string) string {
 	anchors := rules.GroupAnchorKeywords(keyword)
@@ -144,7 +144,7 @@ func allOfMayRefine(schema *statement.Schema) bool {
 // allOfDecides reports whether s's allOf is what its position lowers: one the
 // dispatch of competing keywords made the value, or one refining, whose rival
 // there, an enum or a const beside it, is one of its conjuncts. An allOf that
-// value set beats otherwise stays verbatim
+// value set is chosen over otherwise stays verbatim
 // (docs/compilers/openapi.md#competing-keywords). A union beside the composing
 // allOf or on one of its entries leaves it deciding, composed into each variant
 // the union distributes across, or into the Model keeping the union verbatim or
@@ -356,23 +356,24 @@ func readsAtPosition(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) b
 }
 
 // disagreedWhy words why an entry that would have folded is kept, as n names
-// it: its keywords have homes, and what they say is what is in question.
-// folded says it folds what its conjuncts agree on, of which residue then
-// names none.
-func disagreedWhy(residue []string, entryNamesValue entryNames, folded bool) string {
+// it: its keywords have homes, and what they say is what is in question. folded
+// says it folds what its conjuncts agree on, of which the unread keywords then
+// name none.
+func disagreedWhy(unreadKeywords []string, entryNamesValue entryNames, folded bool) string {
 	outcome := "so nothing it writes folds"
 	if folded {
 		outcome = "so what they disagree on does not fold, though what they agree on does"
 	}
 	return "the conjuncts of this allOf disagree on a keyword " + entryNamesValue.this + " writes, " + outcome + "; " +
-		entryNamesValue.kept + " (" + strings.Join(residue, ", ") + ") is kept verbatim under Unmodeled"
+		entryNamesValue.kept + " (" + strings.Join(unreadKeywords, ", ") + ") is kept verbatim under Unmodeled"
 }
 
-// disagreed reports whether residue, what an entry that did not fold keeps of
-// entrySchema, holds a keyword folding reads: foldingAllOfEntries passes over
-// an entry for writing none or for a disagreement, and this tells them apart.
-func disagreed(loweringContext lowering.Ctx, entrySchema *statement.Schema, residue []string) bool {
-	return slices.ContainsFunc(residue, func(keyword string) bool {
+// disagreed reports whether the unread keywords, what an entry that did not
+// fold keeps of entrySchema, holds a keyword folding reads: foldingAllOfEntries
+// passes over an entry for writing none or for a disagreement, and this tells
+// them apart.
+func disagreed(loweringContext lowering.Ctx, entrySchema *statement.Schema, unreadKeywords []string) bool {
+	return slices.ContainsFunc(unreadKeywords, func(keyword string) bool {
 		_, fold := foldKey(loweringContext, entrySchema, keyword)
 		return fold
 	})
@@ -380,9 +381,9 @@ func disagreed(loweringContext lowering.Ctx, entrySchema *statement.Schema, resi
 
 // folds reports whether an entry that folds consumes keyword: homes says which
 // bounds the position has a field for, of which a value bound is read where the
-// entry's own types take it too (writerTakes), and a `nullable` folds where
+// entry's own types take it too (conjunctTakes), and a `nullable` folds where
 // the null reader reads it as declared (declaresNullable), whatever the
-// policy, or where the policy reads it (nullableRead), the null verdict reading
+// policy, or where the policy reads it (nullableRead), the null answer reading
 // it for the conjunction whichever object writes it
 // (docs/compilers/openapi.md#nullable).
 func folds(loweringContext lowering.Ctx, entrySchema *statement.Schema, keyword string, homes boundHomes) bool {
@@ -390,7 +391,7 @@ func folds(loweringContext lowering.Ctx, entrySchema *statement.Schema, keyword 
 		return declaresNullable(loweringContext, entrySchema) || loweringContext.NullableInference.Honours() && nullableRead(loweringContext, entrySchema)
 	}
 	if slices.Contains(valueConstraintKeywords, keyword) {
-		return (homes.textKeeps|homes.textIntersection.consumedFrom(entrySchema))&keyBit(keyword) != 0 || taken(writerTakes(homes.value, entrySchema), keyword)
+		return (homes.textKeeps|homes.textIntersection.consumedFrom(entrySchema))&keyBit(keyword) != 0 || taken(conjunctTakes(homes.value, entrySchema), keyword)
 	}
 	_, fold := foldKey(loweringContext, entrySchema, keyword)
 	switch {
@@ -407,23 +408,23 @@ func folds(loweringContext lowering.Ctx, entrySchema *statement.Schema, keyword 
 }
 
 // itemsGroup is the keywords a List or a Tuple reads its elements off, one
-// group, as lowerArray reads them off one writer (elementWriter).
+// group, as lowerArray reads them off one conjunct (elementConjunct).
 var itemsGroup = []string{"items", "prefixItems", "additionalItems"}
 
 // declaresNullable reports whether entrySchema writes a `nullable: true` beside
 // its `type` in a dialect defining the keyword, where it adds null to that type
-// as a declared fact (declaredTypeVerdict): the null verdict reads it into the
+// as a declared fact (declaredTypeAnswer): the null answer reads it into the
 // conjunction whatever the policy, so it is never left unread.
 func declaresNullable(loweringContext lowering.Ctx, entrySchema *statement.Schema) bool {
 	return definesNullableFor(loweringContext, entrySchema) && writesType(entrySchema) && nullableTrue(entrySchema)
 }
 
-// positionFoldedEntries returns the flattened entries of s, written at pointer,
-// as a reader of what the position holds takes them, target being what the
-// position lowered to. An entry whose own node that is, the alias a $ref
-// principal writing keywords beside it stands at its entry, keeps what it
-// writes there.
-func positionFoldedEntries(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef) []annotation.FlattenedAllOfEntry {
+// positionFlattenedEntries returns the flattened entries of s, written at
+// pointer, as a reader of what the position holds takes them, target being what
+// the position lowered to. An entry whose own node that is, the alias a $ref
+// principal writing keywords beside it sits at its entry, keeps what it writes
+// there.
+func positionFlattenedEntries(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef) []annotation.FlattenedAllOfEntry {
 	if !allOfDecides(loweringContext, schema) {
 		return nil
 	}
@@ -434,29 +435,30 @@ func positionFoldedEntries(loweringContext lowering.Ctx, schema *statement.Schem
 		if !speaks || LoweredToOwnNode(loweringContext, entry.pointer, target) {
 			continue
 		}
-		foldedAllOfEntry := foldedEntryAt(loweringContext, foldingNode(loweringContext, schema, i, entry.schema.Schema), entry.pointer)
+		flattenedAllOfEntry := flattenedEntryAt(loweringContext, foldingNode(loweringContext, schema, i, entry.schema.Schema), entry.pointer)
 		// The entry keeps a `dependencies` that does not fold (entryKeeps).
-		foldedAllOfEntry.Dependencies = foldedAllOfEntry.Dependencies && !foldsNoDependencies(loweringContext, schema, pointer)
-		out = append(out, foldedAllOfEntry)
+		flattenedAllOfEntry.Dependencies = flattenedAllOfEntry.Dependencies && !foldsNoDependencies(loweringContext, schema, pointer)
+		out = append(out, flattenedAllOfEntry)
 	}
 	return out
 }
 
-// foldedEntryAt returns the folded entry of node, written at at, which reads
-// its `dependencies` in the dialect node is written in, as a fold of it does
-// (TwinKeyword): an allOf entry naming a draft by its own `$schema` keeps the
-// draft's keyword beside a position read in 2020-12, as the same schema written
-// flat in the draft keeps it (docs/compilers/openapi.md#dialect-keywords).
-func foldedEntryAt(loweringContext lowering.Ctx, node *statement.Schema, at jsontext.Pointer) annotation.FlattenedAllOfEntry {
+// flattenedEntryAt returns the flattened entry of node, written at at, which
+// reads its `dependencies` in the dialect node is written in, as a fold of it
+// does (TwinKeyword): an allOf entry naming a draft by its own `$schema` keeps
+// the draft's keyword beside a position read in 2020-12, as the same schema
+// written flat in the draft keeps it
+// (docs/compilers/openapi.md#dialect-keywords).
+func flattenedEntryAt(loweringContext lowering.Ctx, node *statement.Schema, at jsontext.Pointer) annotation.FlattenedAllOfEntry {
 	return annotation.FlattenedAllOfEntry{Node: node, At: at, Dependencies: rulesOf(loweringContext, node).Defines("dependencies")}
 }
 
 // lendingEntries returns the entries of s that fold, each at its pointer below
 // s, for a use reading what s lends it, but those writing only what s or such
-// an entry before them writes: the writers of a keyword a use reads agree
+// an entry before them writes: the conjuncts of a keyword a use reads agree
 // (foldingAllOfEntries), so a reader taking the nearest takes the same value
 // from any of them, and a use of s pays for each keyword once, not for each
-// entry repeating it. Bounds, which agree by meeting, are no such keyword: a
+// entry repeating it. Bounds, which agree by intersecting, are no such keyword: a
 // use never reads them through its $ref.
 func lendingEntries(loweringContext lowering.Ctx, schema *statement.Schema) []allOfEntry {
 	if !allOfDecides(loweringContext, schema) {
@@ -474,30 +476,31 @@ func lendingEntries(loweringContext lowering.Ctx, schema *statement.Schema) []al
 	return out
 }
 
-// declaresScoped reports whether a folded entry writes what only the position
-// can hold, as declaresPositionScoped asks of the schema written there.
-func declaresScoped(loweringContext lowering.Ctx, foldedEntries []annotation.FlattenedAllOfEntry) bool {
-	return slices.ContainsFunc(foldedEntries, func(foldedAllOfEntry annotation.FlattenedAllOfEntry) bool {
-		return declaresPositionScoped(loweringContext, foldedAllOfEntry.Node, foldedAllOfEntry.At)
+// declaresScoped reports whether a flattened entry writes what only the
+// position can hold, as declaresPositionScoped asks of the schema written
+// there.
+func declaresScoped(loweringContext lowering.Ctx, flattenedEntries []annotation.FlattenedAllOfEntry) bool {
+	return slices.ContainsFunc(flattenedEntries, func(flattenedAllOfEntry annotation.FlattenedAllOfEntry) bool {
+		return declaresPositionScoped(loweringContext, flattenedAllOfEntry.Node, flattenedAllOfEntry.At)
 	})
 }
 
 // recordFlattenedEntryKeeps adds a pending keep of what binds a use that
-// foldedEntries, the flattened entries of schema written at pointer, write
+// flattenedEntries, the flattened entries of schema written at pointer, write
 // (recordUseBound), each reported at the keyword it wrote, each entry its own
 // conjunct of the node, so the pending keeps keep one writing of what several
 // write alike at the nearest.
 func recordFlattenedEntryKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
-	foldedEntries []annotation.FlattenedAllOfEntry,
+	flattenedEntries []annotation.FlattenedAllOfEntry,
 ) []ir.Diagnostic {
-	if len(foldedEntries) == 0 {
+	if len(flattenedEntries) == 0 {
 		return nil
 	}
 	comp := allOfEntries(loweringContext, schema, pointer)
-	diags := make([]ir.Diagnostic, 0, len(foldedEntries))
-	for _, foldedAllOfEntry := range foldedEntries {
-		site := flattenedEntrySite(loweringContext, schema, comp, foldedAllOfEntry.At)
-		diags = append(diags, addUseBoundPendingKeeps(loweringContext, pendingKeeps, site, foldedAllOfEntry.Node, foldedAllOfEntry.At)...)
+	diags := make([]ir.Diagnostic, 0, len(flattenedEntries))
+	for _, flattenedAllOfEntry := range flattenedEntries {
+		site := flattenedEntrySite(loweringContext, schema, comp, flattenedAllOfEntry.At)
+		diags = append(diags, addUseBoundPendingKeeps(loweringContext, pendingKeeps, site, flattenedAllOfEntry.Node, flattenedAllOfEntry.At)...)
 	}
 	return diags
 }

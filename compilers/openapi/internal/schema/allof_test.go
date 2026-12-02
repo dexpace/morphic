@@ -75,11 +75,11 @@ func TestAllOf_ExtraRefsBecomeMixins(t *testing.T) {
 }
 
 // TestAllOf_ARefToAHierarchyMemberIsTheBase pins the Base an allOf of several
-// $refs elects (docs/compilers/openapi.md#allof-classification): the first whose
-// target takes part in a discriminator hierarchy, declaring the discriminator or
-// composing one that does at any depth, so a schema composing a subtype is a
-// subtype too, in either declaration order; where none does, each $ref is a
-// Mixin (GitHub #986).
+// $refs chooses (docs/compilers/openapi.md#allof-classification): the first
+// whose target takes part in a discriminator hierarchy, declaring the
+// discriminator or composing one that does at any depth, so a schema composing
+// a subtype is a subtype too, in either declaration order; where none does,
+// each $ref is a Mixin (GitHub #986).
 func TestAllOf_ARefToAHierarchyMemberIsTheBase(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
@@ -368,12 +368,12 @@ func TestAllOf_FalseEntryClosesTheCatchAllItForbids(t *testing.T) {
 	}
 }
 
-// TestAllOf_ACatchAllLeavesAClosureAfterCompositionInert pins the other side of
-// that rule: a catch-all `additionalProperties` writes evaluates every key the
-// patterns leave, so `unevaluatedProperties: false` beside it forbids none of
-// them. The value stays, the model stays open, and the keyword is kept beside
-// the catch-all that leaves it inert.
-func TestAllOf_ACatchAllLeavesAClosureAfterCompositionInert(t *testing.T) {
+// TestAllOf_ACatchAllLeavesAClosureAfterCompositionSayingNothing pins the other
+// side of that rule: a catch-all `additionalProperties` writes evaluates every
+// key the patterns leave, so `unevaluatedProperties: false` beside it forbids
+// none of them. The value stays, the model stays open, and the keyword is kept
+// beside the catch-all that leaves it saying nothing.
+func TestAllOf_ACatchAllLeavesAClosureAfterCompositionSayingNothing(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    M:
       allOf: [{type: object, required: [a]}]

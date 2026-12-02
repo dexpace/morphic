@@ -644,7 +644,7 @@ func TestLower_BooleanUnionBranchDeclaresNoShape(t *testing.T) {
 // TestLower_AllOfWithOneOfKeepsBoth pins an allOf composing an object beside a
 // oneOf none of whose branches can be an object: no instance satisfies the two
 // together, so no union is distributed into models no value fills. The
-// composition stands, the oneOf is kept beside it, and the schema draws the
+// composition remains, the oneOf is kept beside it, and the schema draws the
 // one warning of conjuncts sharing no value, which says so, and no info.
 func TestLower_AllOfWithOneOfKeepsBoth(t *testing.T) {
 	t.Parallel()

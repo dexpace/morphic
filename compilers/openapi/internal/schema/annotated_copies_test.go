@@ -112,7 +112,7 @@ func TestFold_ACopyAnnotatedApartLosesNothing(t *testing.T) {
 // type it holds, an item or the list itself, or a member, in every order of the
 // entries: each copy the field does not take is reported once, where it is
 // written, the report naming the annotations held apart, where the fold's
-// meet and its keeping of the copy each reported it.
+// intersection and its keeping of the copy each reported it.
 func TestFold_ACopyAnnotatedApartInAHeldTypeIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	for name, testCase := range map[string]struct {

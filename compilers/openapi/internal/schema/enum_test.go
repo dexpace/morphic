@@ -515,13 +515,13 @@ func TestEnumAsUnion_UnconvertibleMemberBecomesAny(t *testing.T) {
 func TestEnum_UnquotedDatesStayClosedEnum(t *testing.T) {
 	t.Parallel()
 	// The exact issue repro: YAML 1.1 resolves an unquoted date to !!timestamp.
-	// Before the fix, scalarValue had no case for it, so both enum members
-	// failed to convert, enumMembers bailed to enumAsUnion, and the union
-	// fallback turned every member into a null literal — the actual dates never
-	// survived. One diagnostic stands beside that, not about a date: the
-	// component-level default is kept as residue (it binds a use of the type, so
-	// the type node has no field for it; see
-	// TestProperty_UnquotedDateDefaultPreserved for the default path).
+	// Before the fix, scalarValue had no case for it, so both enum members failed
+	// to convert, enumMembers bailed to enumAsUnion, and the union fallback turned
+	// every member into a null literal — the actual dates never survived. One
+	// diagnostic sits beside that, not about a date: the component-level default
+	// is kept as an unread keyword (it binds a use of the type, so the type node
+	// has no field for it; see TestProperty_UnquotedDateDefaultPreserved for the
+	// default path).
 	spec := openapitest.ComponentSpec(`    D:
       type: string
       format: date

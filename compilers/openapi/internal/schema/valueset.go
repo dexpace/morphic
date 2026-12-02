@@ -54,7 +54,7 @@ func (vs valueSetSite) nodePointer() jsontext.Pointer {
 // valueType types the node vs lowers to: own, what its set's schema selects,
 // narrowed by every conjunct where its position refines (conjunctPrimitive),
 // fits saying which primitives the values are of, but where the conjuncts
-// admit null alone together, and where a union they elect leaves null alone
+// admit null alone together, and where a union they choose leaves null alone
 // (unionLeavesNullAlone), whose node is typed as `{type: 'null'}` types it,
 // by no kind (docs/compilers/openapi.md#null-alone). The position is the
 // placement's, else the set's own; a member has none.
@@ -189,7 +189,7 @@ func constEnumOverlapOf(loweringContext lowering.Ctx, schema *statement.Schema) 
 }
 
 // valueSetPrincipal returns the inline principal of refinementValue that lowers
-// to a value set, an enum, a const or a type of null alone, whose node stands
+// to a value set, an enum, a const or a type of null alone, whose node sits
 // at the position, and false where refinementValue's principal is none, a $ref,
 // one writing the union the position is, as the same keywords written flat
 // lower it (lowerConjunctionUnion), or another schema.
@@ -205,7 +205,7 @@ func valueSetPrincipal(refinementValue refinement) (allOfEntry, bool) {
 }
 
 // chosenSetKeyword names the keyword of the value set refinementValue, a
-// refinement of schema whose conjuncts share no value, is elected for: its
+// refinement of schema whose conjuncts share no value, is chosen for: its
 // inline principal's, else the one written beside the allOf, an enum or a const
 // either way (chosenSetConjunct).
 func chosenSetKeyword(refinementValue refinement, schema *statement.Schema) string {
@@ -228,7 +228,7 @@ func principalDispatch(allOfEntryValue allOfEntry) dispatch {
 
 // lowerPrincipalValueSet lowers the value set allOfEntryValue, r's inline
 // principal, writes at pointer, the position schema is written at, so one node
-// stands for the position whichever conjunct decides it
+// names the position whichever conjunct decides it
 // (docs/compilers/openapi.md#allof-refinement). What allOfEntryValue writes
 // beside its set that the node has no field for is kept on it, each keyword at
 // its own pointer, as on any node a schema lowers to. What the position keeps
@@ -251,8 +251,8 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, 
 	}
 	var keptDiags []ir.Diagnostic
 	if built.node != nil {
-		// What the build claimed of the node follows what its readers claim,
-		// as the settlement orders them.
+		// What the build added as pending keeps for the node follows what its readers
+		// add, as the settlement orders them.
 		buildPendingKeeps := built.pendingKeeps
 		built.pendingKeeps = annotation.PendingKeeps{}
 		keptDiags = keepUnread(loweringContext, entrySchema, allOfEntryValue.pointer, &built, dispatch, placement)
@@ -260,7 +260,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, 
 		// The position's own keywords type the value set as a conjunct does, and
 		// it keeps unread what they leave before the principal keeps its own. A
 		// value set of the other keyword the position writes is one the
-		// principal's election passes over, kept as written beside it.
+		// principal's choice passes over, kept as written beside it.
 		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReadsBeside(loweringContext, schema, entrySchema, built.node) | valueSetBoundsRead(schema, built.node, site.homesOf(loweringContext, built.node))}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
@@ -415,7 +415,7 @@ func valueTypeHoldsFormat(primitive ir.PrimitiveKind, schema *statement.Schema) 
 // none does: two formats neither of which narrows the other say no one
 // primitive. The conjuncts are s, each inline entry, and what decides what a
 // $ref entry lands on (conjunctSchemas). own is "" for a value no primitive
-// types, which none fits, so it stands.
+// types, which none fits, so it remains.
 func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
 	primitives := []ir.PrimitiveKind{own}
 	for _, cs := range conjunctSchemas(loweringContext, refinementValue, schema) {

@@ -15,14 +15,14 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestRefinementUndecided_ValueSetsMeetAsAFlatEnumOfWhatTheyShare holds the
-// one reading of value sets of an allOf electing no entry: an instance meets
-// every set only as a member of each, so the position lowers as a flat enum of
-// the members they share that every other conjunct's kinds leave, every set
-// kept, and is the top type with the warning that they share no value where
-// none is left, in either order of the entries. Sets sharing no member at all
-// are the closed empty Enum of their value type, each set kept.
-func TestRefinementUndecided_ValueSetsMeetAsAFlatEnumOfWhatTheyShare(t *testing.T) {
+// TestRefinementUndecided_ValueSetsIntersectAsAFlatEnumOfWhatTheyShare holds
+// the one reading of value sets of an allOf choosing no entry: an instance
+// satisfies every set only as a member of each, so the position lowers as a
+// flat enum of the members they share that every other conjunct's kinds leave,
+// every set kept, and is the top type with the warning that they share no value
+// where none is left, in either order of the entries. Sets sharing no member at
+// all are the closed empty Enum of their value type, each set kept.
+func TestRefinementUndecided_ValueSetsIntersectAsAFlatEnumOfWhatTheyShare(t *testing.T) {
 	t.Parallel()
 	for name, testCase := range map[string]struct {
 		entries []string

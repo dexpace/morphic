@@ -18,8 +18,9 @@ import (
 
 // TestBoundOf_FillsAFieldForEveryValueBound holds boundOf to
 // valueConstraintKeywords: each keyword the constraint reader fills a field for
-// projects a field of a full reading, so a keyword the list gains and the switch
-// lacks agrees with nothing it should meet, and anything else projects none.
+// projects a field of a full reading, so a keyword the list gains and the
+// switch lacks agrees with nothing it should intersect, and anything else
+// projects none.
 func TestBoundOf_FillsAFieldForEveryValueBound(t *testing.T) {
 	t.Parallel()
 	full := &ir.Constraints{
@@ -35,10 +36,10 @@ func TestBoundOf_FillsAFieldForEveryValueBound(t *testing.T) {
 }
 
 // TestAgreement_ReadsABoundInTheDialectOfItsSchemas pins the dialect the
-// writers of a value bound are read in. A numeric exclusiveMinimum is a bound
-// from 3.1 on, so two writers of one meet; in 3.0 it is no bound of the dialect,
-// which the load phase reports and the lowering drops, so the writers state
-// nothing, and part no writer however they write it.
+// conjuncts of a value bound are read in. A numeric exclusiveMinimum is a bound
+// from 3.1 on, so two conjuncts of one intersect; in 3.0 it is no bound of the
+// dialect, which the load phase reports and the lowering drops, so the
+// conjuncts state nothing, and part no conjunct however they write it.
 func TestAgreement_ReadsABoundInTheDialectOfItsSchemas(t *testing.T) {
 	t.Parallel()
 	conjunct := func(text string) *oas3.Schema {

@@ -23,7 +23,7 @@ var keysSayingNothing = []string{
 }
 
 // saysNothingRows are schemas each reader of keys saying nothing reads, each
-// written with %s where a key saying nothing may stand: an allOf too long to
+// written with %s where a key saying nothing may sit: an allOf too long to
 // read whole, which cuts its reading (writesPastKinds); an entry of notes
 // beside an empty enum (writesNotesOnly); a body beside a union
 // (writesBesideUnion); and a union of value sets (writesValueSetOnly).
@@ -43,7 +43,7 @@ func saysNothingRows() map[string]string {
 
 // TestKeysSayingNothing_LowerAsWithout holds each reader of keys saying
 // nothing to one reading: each row lowers alike with a key saying nothing
-// written where it may stand and without it, but for the identifier kept
+// written where it may sit and without it, but for the identifier kept
 // as no part of a type. A $id beside the body's $ref is left out, as it
 // moves the base that $ref resolves against.
 func TestKeysSayingNothing_LowerAsWithout(t *testing.T) {
@@ -97,14 +97,14 @@ func withoutIdentifiers(findings []string) []string {
 	return out
 }
 
-// TestKeysSayingNothing_ReadAlikeOnALinkAndAReferent holds the readers of a
-// link of a reference chain (saysNothingBeside) and of a mapping restating a
+// TestKeysSayingNothing_ReadAlikeOnAHopAndAReferent holds the readers of a
+// hop of a reference chain (saysNothingBeside) and of a mapping restating a
 // referent's (restates) to the one reading: a self-reference beside an entry
 // writing only a key saying nothing is the loop it is beside an empty entry,
 // and an entry restating the items of a referent writing such a key beside
-// them restates them still. The loop is read with the keys a link reads as
+// them restates them still. The loop is read with the keys a hop reads as
 // saying nothing: an anchor, a comment and a key written as left out.
-func TestKeysSayingNothing_ReadAlikeOnALinkAndAReferent(t *testing.T) {
+func TestKeysSayingNothing_ReadAlikeOnAHopAndAReferent(t *testing.T) {
 	t.Parallel()
 	for _, key := range keysSayingNothing {
 		src := "    LoopPlain: {allOf: [{$ref: '#/components/schemas/LoopPlain'}, {}]}\n" +

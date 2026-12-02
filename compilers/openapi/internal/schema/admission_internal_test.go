@@ -296,7 +296,7 @@ func TestAdmissionOf_MergesWhatGrowsWithTheDocument(t *testing.T) {
 // TestInstanceKinds_ReadsEachKindOfInstance pins the kinds each kind of JSON
 // instance a merge asks of a structure's source is (modelFields.Admits): an
 // integer apart from a number, which holds it, and none for the null, which
-// the null verdict reads.
+// the null answer reads.
 func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
 	t.Parallel()
 	for kind, want := range map[merge.JSONInstanceKind]kindSet{
@@ -309,10 +309,10 @@ func TestInstanceKinds_ReadsEachKindOfInstance(t *testing.T) {
 }
 
 // TestAdmission_TakesItsNullFromTheNullsWalk holds the null a conjunct admits,
-// as a disjoint report reads it (admitsNoValue), to the null verdict on every
+// as a disjoint report reads it (admitsNoValue), to the null answer on every
 // schema the documents under testdata write and on each spelling of a
 // `nullable` beside a `type`, at every version, read where the IR holds it, a
-// union's variants among it (nullVerdictReadingsOf): the admission reads its
+// union's variants among it (nullAnswerReadingsOf): the admission reads its
 // kinds with null aside and derives null no second way.
 func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 	t.Parallel()
@@ -330,7 +330,7 @@ func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 			continue
 		}
 		statementsOfDocument(lowerer, func(at jsontext.Pointer, schemaStatement *statement.Statement) {
-			want := nullVerdictReadingsOf(lowerer.Ctx, schemaStatement).mayAdmit(lowerer.Ctx)
+			want := nullAnswerReadingsOf(lowerer.Ctx, schemaStatement).mayAdmit(lowerer.Ctx)
 			compared++
 			assert.Equal(t, want, !admitsNoValue(lowerer.Ctx, conjunctAtom{schemaStatement: schemaStatement}), "%s#%s", path, at)
 		})
@@ -408,11 +408,11 @@ func loweredKinds(t *testing.T, doc *ir.Document, id ir.TypeID) kindSet {
 	return 0
 }
 
-// TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo holds the kinds the
-// run's admission reads a conjunction as to the node it lowers to, where a
-// shape keyword's claim meets a declaration: a declared kind beside an entry
-// or a $ref target the keywords claim another kind of, a use of an inferred
-// kind, and compositions over claims. Each is one kind, in both entry orders.
+// TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo holds the kinds the run's
+// admission reads a conjunction as to the node it lowers to, where a shape
+// keyword's claim intersects a declaration: a declared kind beside an entry or
+// a $ref target the keywords claim another kind of, a use of an inferred kind,
+// and compositions over claims. Each is one kind, in both entry orders.
 func TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo(t *testing.T) {
 	t.Parallel()
 	const items, ref = "{items: {type: string}}", "{$ref: '#/components/schemas/E'}"
@@ -540,11 +540,11 @@ func heldMembers(store *admissions) int {
 	return held
 }
 
-// TestAdmissionOf_AUnionSharesTheSetsItJoins holds the value-set members a
+// TestAdmissionOf_AUnionSharesTheSetsItCombines holds the value-set members a
 // run's readings hold to growth linear in the document where n statements each
-// join one set of n members with one of their own: a union holds its
+// combine one set of n members with one of their own: a union holds its
 // branches' sets, which copying them into one would make quadratic.
-func TestAdmissionOf_AUnionSharesTheSetsItJoins(t *testing.T) {
+func TestAdmissionOf_AUnionSharesTheSetsItCombines(t *testing.T) {
 	t.Parallel()
 	held := func(n int) int {
 		lowerer, diags := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", fanout(n)))
@@ -558,12 +558,12 @@ func TestAdmissionOf_AUnionSharesTheSetsItJoins(t *testing.T) {
 	assert.LessOrEqual(t, at32-at16, 5*(at16-at8)/2, "held %d, %d, %d at 8, 16, 32", at8, at16, at32)
 }
 
-// TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItJoins holds a union's value
-// set to the members of each set it joins, read in place: a member of any of
+// TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItCombines holds a union's value
+// set to the members of each set it combines, read in place: a member of any of
 // them is one, what it shares with another set is what any of them shares, and
 // a member two of them hold is one value, so a union holding it twice is
 // within a set holding it once.
-func TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItJoins(t *testing.T) {
+func TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItCombines(t *testing.T) {
 	t.Parallel()
 	set := func(keys ...string) admitted {
 		values := map[string]kindSet{}

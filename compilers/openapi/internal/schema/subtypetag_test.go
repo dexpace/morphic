@@ -177,7 +177,7 @@ func petSubtype(name, properties string) string {
 // for the tag, every declaration of the member met, and each union it composes,
 // may rule the name out. One is then its tag, several or none leave it
 // untagged, either marked inferred and reported at it. A name admitted, a
-// member or a union bounding no strings, or a mapping key stands. The member
+// member or a union bounding no strings, or a mapping key remains. The member
 // read is the routing ancestor's, not a nearer one's. Two subtypes admitting
 // one string carry it both.
 func TestDiscriminatorInference_ReadsTheTagASubtypeAdmits(t *testing.T) {

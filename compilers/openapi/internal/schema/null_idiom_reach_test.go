@@ -15,7 +15,7 @@ import (
 )
 
 // idiomReachSpec writes a value keyword of null beside one $ref and a `false`
-// conjunct, two conjuncts meeting in null alone with neither saying null
+// conjunct, two conjuncts intersecting in null alone with neither saying null
 // alone, and a type of null beside a dynamic reference to an integer.
 const idiomReachSpec = `    T: {type: integer}
     NM: {$dynamicAnchor: nm, type: integer}
@@ -24,9 +24,9 @@ const idiomReachSpec = `    T: {type: integer}
     Dynamic: {$dynamicRef: '#nm', type: 'null'}
 `
 
-// TestNullIdiom_ReadsEachConjunctAndExpansion holds the idiom to the verdict's
+// TestNullIdiom_ReadsEachConjunctAndExpansion holds the idiom to the answer's
 // widening at each conjunct it reads: a `false` conjunct beside the $ref
-// leaves no idiom, the position admitting nothing; conjuncts meeting in null
+// leaves no idiom, the position admitting nothing; conjuncts intersecting in null
 // with neither saying null alone admit that null; and a type of null beside a
 // dynamic reference is the nullable reference to its expansion with the
 // policy on, and with it off narrows the expansion, which is not expanded.

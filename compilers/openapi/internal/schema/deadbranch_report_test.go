@@ -22,7 +22,7 @@ import (
 // body keeping null out, the nullable-inference policy lifts a null branch's
 // null, leaving null alone, its dead branches named at the union; a union on
 // an allOf entry is judged against the rest of the allOf, and draws this
-// warning only where the one of conjuncts sharing no value is silent.
+// warning only where the one of conjuncts sharing no value reports nothing.
 func TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}

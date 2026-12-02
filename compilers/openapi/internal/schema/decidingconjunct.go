@@ -20,7 +20,7 @@ import (
 // conjunct within the most others. A `format` or `items` naming no kind only
 // qualifies one, so it never decides, and where nothing names a kind no entry
 // does. No tie goes by the order written: untie breaks one, and words neither
-// within the other elect none.
+// within the other choose none.
 func (reader *admissionReader) chooseConjunctToLowerFrom(conjuncts []conjunct, refs []*conjunct) *conjunct {
 	for i := range conjuncts {
 		if reader.narrowsAll(conjuncts, i, refs) {
@@ -91,7 +91,7 @@ func admitAlike(admissionReaderValue *admissionReader, tied []*conjunct) bool {
 // position lowers from: the one there is, else the pick untieWords makes. A
 // tie of no conjunct leaves the keywords beside the allOf to decide
 // (docs/compilers/openapi.md#allof-refinement). A union is no conjunct of the
-// election: the union reading decides it (readLoweredUnion).
+// choice: the union reading decides it (readLoweredUnion).
 func untie(admissionReaderValue *admissionReader, conjuncts []conjunct, tied []*conjunct) *conjunct {
 	switch len(tied) {
 	case 0:
@@ -111,9 +111,9 @@ var principalKeywords = slices.Concat([]string{"items", "prefixItems", "addition
 // untieWords returns which of tied, conjuncts admitting alike that name their
 // kinds by words, the position lowers from. The pick shows only in
 // principalKeywords: of those writing every such keyword any other does, and
-// alike, one is elected, and where none does, none is, and beside, the
+// alike, one is chosen, and where none does, none is, and beside, the
 // keywords beside the allOf, decide. Where nothing tells them apart, beside
-// stands if tied, else the least text (leastText).
+// is taken if tied, else the least text (leastText).
 func untieWords(admissionReaderValue *admissionReader, beside *conjunct, tied []*conjunct) *conjunct {
 	most := slices.MaxFunc(tied, func(a, b *conjunct) int {
 		return countKeys(a.schema, principalKeywords) - countKeys(b.schema, principalKeywords)
@@ -149,8 +149,8 @@ func writesWithin(a, b *statement.Schema) bool {
 
 // leastText returns the one of tied, allOf entries admitting alike, whose
 // text is the least, bytewise: the pick shows in little more than where its
-// node stands, and the text, its keys sorted, reads no order the entries are
-// written in. Of a schema written twice, the first copy stands for both, the
+// node sits, and the text, its keys sorted, reads no order the entries are
+// written in. Of a schema written twice, the first copy names both, the
 // one place order shows, and only in that node's pointer.
 func leastText(admissionReaderValue *admissionReader, tied []*conjunct) *conjunct {
 	best := tied[0]
@@ -165,7 +165,7 @@ func leastText(admissionReaderValue *admissionReader, tied []*conjunct) *conjunc
 // narrowestRef returns the one of refs lying within the most conjuncts, a tie
 // going to the least reference text, then to the least text of the entry
 // writing it: a $ref's name stays put under edits to what it names, so no
-// order written decides. Of a $ref written twice alike, the first copy stands
+// order written decides. Of a $ref written twice alike, the first copy is taken
 // for both, and keepsAtOutcome keeps neither.
 func narrowestRef(admissionReaderValue *admissionReader, conjuncts []conjunct, refs []*conjunct) *conjunct {
 	best, most := refs[0], admissionReaderValue.countConjunctsContaining(conjuncts, refs[0].read)
@@ -189,7 +189,7 @@ func refBefore(admissionReaderValue *admissionReader, a, b *conjunct) bool {
 }
 
 // entryText is the text of the allOf entry the $ref conjunct schemaStatement
-// stands for, as written: where the entry writes keywords beside its reference,
+// names, as written: where the entry writes keywords beside its reference,
 // schemaStatement writes the reference alone (statement.Schema.WrittenBeside),
 // so two entries alike but for those keywords would tie, and the order written
 // would decide; the statement the bindings hold at its site writes them all.

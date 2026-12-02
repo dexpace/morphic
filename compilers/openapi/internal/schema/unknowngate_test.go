@@ -380,8 +380,8 @@ func holdFindingAlone(t *testing.T, src, equivalent string, at jsontext.Pointer,
 	findings := findingsBeyond(diags, equivalentDiags)
 	assert.Equal(t, reported, len(findings) > 0, "what no JSON renders is reported, and what says nothing is not")
 	for found, count := range findings {
-		assert.Equal(t, 1, count, "%+v stands once", found)
-		assert.True(t, strings.HasPrefix(string(found.pointer), string(at)), "%+v stands within the position", found)
+		assert.Equal(t, 1, count, "%+v is drawn once", found)
+		assert.True(t, strings.HasPrefix(string(found.pointer), string(at)), "%+v sits within the position", found)
 	}
 }
 
