@@ -523,7 +523,7 @@ func preserveBranchSets(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, s
 	for _, union := range unionKeywords {
 		kw := string(union)
 		if reason == ir.ReasonValidationOnly {
-			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", kw), preserveValidationOnlyKeyword(loweringContext, unmodeled, schema, kw, pointer)...)...)
+			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", kw), keepValidationOnlyUnion(loweringContext, unmodeled, schema, kw, pointer)...)...)
 			continue
 		}
 		ok, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, kw, reason, pointer)
