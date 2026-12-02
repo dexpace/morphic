@@ -112,10 +112,9 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 	return AddCarrierPendingKeeps(loweringContext, pendingKeeps, ref, pointer, kept, annotations.FlattenedEntries, reports)
 }
 
-// AddCarrierPendingKeeps adds to pendingKeeps, a carrier's pending keeps, what
-// the schema written at pointer keeps there, kept, each flattened entry's apart
-// (flattenedEntries), with the reports of diags each is kept with, and returns
-// the reports of none.
+// AddCarrierPendingKeeps adds to pendingKeeps, a carrier's, what the schema
+// written at pointer keeps there, kept and each of flattenedEntries apart, each
+// with its reports, and returns the reports kept with none.
 func AddCarrierPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
 	kept ir.Unmodeled, flattenedEntries []annotation.FlattenedEntryKept, reports annotation.KeptReports,
 ) []ir.Diagnostic {
@@ -123,9 +122,8 @@ func AddCarrierPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, flattenedEntries)...)
 }
 
-// SettleCarrier settles what the conjuncts of a carrier, the schema written at
-// pointer and its allOf's entries, added to pendingKeeps, onto unmodeled, the
-// carrier's Unmodeled, what it holds already, as its schema's.
+// SettleCarrier settles a carrier's pendingKeeps onto unmodeled, its
+// Unmodeled, counting what it holds already as its schema's.
 func SettleCarrier(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer) []ir.Diagnostic {
 	return settleOn(loweringContext, unmodeled, pendingKeeps, pointer)
 }

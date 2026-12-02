@@ -43,14 +43,12 @@ func homeDeclaration(loweringContext lowering.Ctx, types *compile.Types, schema 
 	return hoistHolding(loweringContext, types, pointer, target, alias, findings)
 }
 
-// scratchAlias builds, on no registry, the alias over target that is the home
-// of the declaration schema, written at pointer, where its lowering left it no
-// node: holding the bounds a reference's home holds (referenceBoundsKept), what
-// no field holds of them added to pendingKeeps, and enc, a restriction's
-// Encoding (restrictionEncoding), with its build's findings. A position that
-// reached a shared node with one written had its alias hoisted by the keeping
-// of unread keywords first, so this reads none it also keeps. Its keepers run
-// on it before it is judged (hoistHolding).
+// scratchAlias builds, on no registry, the alias over target homing the
+// declaration schema, written at pointer, where its lowering left it no node,
+// holding the bounds a reference's home holds and enc, a restriction's
+// Encoding; what no field holds goes to pendingKeeps. A position that reached a
+// shared node with one written had its alias hoisted by the keeping of unread
+// keywords first, so this reads none it also keeps.
 func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding,
 	pendingKeeps *annotation.PendingKeeps,
 ) (*ir.Scalar, []ir.Diagnostic) {
@@ -60,13 +58,10 @@ func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target
 	return alias, addBuiltPendingKeeps(loweringContext, nodePlacement{}, pendingKeeps, pointer, kept, reports)
 }
 
-// declarationOn adds as pending keeps, on built, the node at pointer, what the
-// declaration schema, written at pointer and lowered to target, keeps there:
-// its annotations (attachDeclaredAnnotations), and where that node is its home,
-// what binds a use, its flattened entries' with its own
-// (recordFlattenedEntryKeeps, addUseBoundPendingKeeps). A carrier keeps the
-// latter itself. The frame owning the node settles the pending keeps
-// (settleNode).
+// declarationOn adds to built's pending keeps what the declaration schema,
+// written at pointer and lowered to target, keeps on its node: its annotations,
+// and where that node is its home, what binds a use, which a carrier keeps
+// itself. The frame owning the node settles the pending keeps (settleNode).
 func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 	built *builtPosition,
 ) []ir.Diagnostic {
@@ -82,10 +77,8 @@ func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, targe
 	return append(diags, addUseBoundPendingKeeps(loweringContext, &built.pendingKeeps, positionSite(pointer), schema, pointer)...)
 }
 
-// settleNode settles what the conjuncts of built.node, the node schema, written
-// at pointer and lowered to target, names, added there as pending keeps, then
-// reads the promotions off what it holds, as a promotion reads the kept entries
-// (promoteNode).
+// settleNode settles built's pending keeps onto its node, then reads the
+// promotions off what the node holds, as a promotion reads the kept entries.
 func settleNode(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition) []ir.Diagnostic {
 	common := built.node.Common()
 	diags := settleOn(loweringContext, &common.Unmodeled, &built.pendingKeeps, pointer)
@@ -95,7 +88,7 @@ func settleNode(loweringContext lowering.Ctx, schema *statement.Schema, target i
 	return append(diags, promoteNode(loweringContext, schema, pointer, target, built.node)...)
 }
 
-// homesDeclaration reports whether the declaration s, written at pointer and
+// homesDeclaration reports whether the declaration schema, written at pointer and
 // lowered to ref, may take a node of its own (hoistHolding): its lowering
 // left it none and it wrote something only a node can hold
 // (declaresPositionScoped; GitHub #116), since a shared node must never carry
@@ -115,11 +108,9 @@ func homesDeclaration(loweringContext lowering.Ctx, schema *statement.Schema, re
 }
 
 // unhomedFindings returns what reading the annotations of the declaration
-// schema, written at pointer and lowered to target, reports where no node
-// reads them: its home is its own node, it owns none, and homesDeclaration
-// hoists none, as Read keeps nothing of it. A finding needs no node, so it is
-// reported at the position as the alias holding the annotations would report
-// it (attachDeclaredAnnotations).
+// schema, written at pointer and lowered to target, reports where no node holds
+// them. A finding needs no node, so it is reported as the alias holding them
+// would report it (attachDeclaredAnnotations).
 func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 ) []ir.Diagnostic {
 	if home != annotation.HomeOwnNode || !stated(schema) || LoweredToOwnNode(loweringContext, pointer, target) {
@@ -130,11 +121,9 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 }
 
 // hoistUseHome hoists the home of the declaration schema, written at pointer,
-// whose body lowered to ref, a use of what it names, where it holds anything
-// once what the position writes is written on it (declarationOn, keptOn;
-// hoistHolding), and returns the reference the position resolves to with the
-// home's findings. The home is built once, on no registry (useHome), so no
-// keeper runs on it twice.
+// whose body lowered to ref, a use of what it names, where it holds anything,
+// and returns the reference the position resolves to. The home is built once,
+// on no registry, so no keeper runs on it twice.
 func hoistUseHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 	enc *ir.Encoding,
 ) (ir.TypeRef, []ir.Diagnostic) {
@@ -147,12 +136,8 @@ func hoistUseHome(loweringContext lowering.Ctx, types *compile.Types, schema *st
 }
 
 // useHome builds, on no registry, the home of the declaration schema, written
-// at pointer, whose body lowered to ref, a use of what it names: over an object
-// alone the Model composing it, as buildOwnNode builds one, so no Scalar
-// sits over a model, a position a carrier holds that a $ref naming it
-// reaches among them (usesOneRef); over anything else the alias holding the
-// bounds a reference's home holds and enc, a restriction's Encoding
-// (scratchAlias).
+// at pointer, whose body lowered to ref, a use of what it names. Over an object
+// alone it is the Model composing it, so no Scalar sits over a model.
 func useHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
 	enc *ir.Encoding,
 ) (builtPosition, []ir.Diagnostic) {
@@ -170,21 +155,17 @@ func useHome(loweringContext lowering.Ctx, types *compile.Types, schema *stateme
 }
 
 // usesAlias reports whether useHome homes the declaration schema, lowered to
-// ref, on an alias (scratchAlias) rather than on the Model buildOwnNode
-// builds: where it lowers to no object alone, or ref admits null.
+// ref, on an alias rather than on the Model buildOwnNode builds.
 func usesAlias(loweringContext lowering.Ctx, schema *statement.Schema, ref ir.TypeRef) bool {
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	return kinds != kindObject || ref.Nullable
 }
 
 // declaresPositionScoped reports whether schema, written at pointer, writes
-// anything that binds the position rather than the shape it lowers to: the gate
-// on building a home to judge (hoistHolding). It is a cheap necessary
-// condition checked before that dry run, the disjunction of what each keeper
-// writing on the home may keep there, each read through the list or the
-// predicate that keeper itself reads rather than through a list of the gate's
-// own. A disjunct too narrow drops what the home would hold, a defect tests
-// catch; one too wide costs only the dry run.
+// anything that binds the position rather than the shape it lowers to: a cheap
+// necessary condition for building a home (hoistHolding). Each disjunct reads
+// through its keeper's own list or predicate: one too narrow drops what the
+// home would hold, one too wide costs only the dry run.
 func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(pointer)), schema)
 	return annotation.ReadKeeps(schema, dialect) || // attachDeclaredAnnotations
@@ -263,15 +244,13 @@ func closedAfterComposition(typeDef ir.TypeDef) bool {
 }
 
 // attachDeclaredAnnotations records every annotation schema declares on
-// built.node, in hand, the type node pointer owns (ir.TypeCommon), and adds to
-// built's pending keeps what it keeps verbatim there, each flattened entry's
-// apart from the position's (annotation.Read).
+// built.node, the type node pointer owns (ir.TypeCommon), and adds to built's
+// pending keeps what it keeps verbatim there.
 //
-// It reads every declaration's annotations, above lower()'s dispatch, through
-// the finishing of the node its position builds (declarationOn) or an alias
-// fallback, so no lowering destination forgets them (GitHub #114). A schema
-// reduced to a shared primitive owns no node; its annotations stay with its
-// carrier (FillPropertyDetail). target says what speaks there (nodeUse).
+// Every declaration's annotations are read here, through the node its position
+// builds or an alias, so no lowering destination forgets them (GitHub #114). A
+// schema reduced to a shared primitive owns no node; its annotations stay with
+// its carrier (FillPropertyDetail).
 func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 	built *builtPosition,
 ) []ir.Diagnostic {
@@ -305,17 +284,15 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 }
 
 // promoteNode reads the promotions off what typeDef, the node schema written at
-// pointer and lowered to target names, holds once settled: deprecation,
-// redaction and an enum's or a union's openness. A discriminator the node keeps
-// whole holds the extensions read out of it, which the node keeps no second
-// time (keepNodeDiscriminators, GitHub #849).
+// pointer lowered to, holds once settled. A discriminator the node keeps whole
+// holds the extensions read out of it, which the node keeps no second time
+// (keepNodeDiscriminators, GitHub #849).
 func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, typeDef ir.TypeDef) []ir.Diagnostic {
 	common := typeDef.Common()
 	diags := keepNodeDiscriminators(loweringContext, &common.Unmodeled)
 	if isKind(typeDef, ir.KindModel) && bottomAt(loweringContext, schema) {
-		// The bottom keeps each entry whole, one writing a $ref among them
-		// (composeBottom), so what an entry's fold kept beside it is kept once,
-		// inside the entry.
+		// The bottom keeps each entry whole (composeBottom), so what an entry's
+		// fold kept beside it is kept once, inside the entry.
 		promotion.DropContained(loweringContext.Promoter(), &common.Unmodeled)
 	}
 	from := nodeUse(loweringContext, schema, pointer, target).fallbackKeys(loweringContext)

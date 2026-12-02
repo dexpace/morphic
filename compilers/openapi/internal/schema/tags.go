@@ -91,8 +91,7 @@ func (t unionTags) invariant(why string) []ir.Diagnostic {
 // other shares and the implicit mapping does not route each by all it admits:
 // one rejecting the component name it routes by, one admitting another
 // string, or one naming no component. Where each admits that name alone, the
-// implicit mapping already says it. Each name the reading replaces stays a
-// route, decode-only, unless it is one of the strings mapped to its variant.
+// implicit mapping already says it.
 func (t unionTags) mapDeclared(types aliasedTypes, union *ir.Union) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil {
@@ -117,12 +116,9 @@ func (t unionTags) mapDeclared(types aliasedTypes, union *ir.Union) []ir.Diagnos
 		discriminator.PropertyName, disagreements(tags, t.implicit))}
 }
 
-// mapLeftOut maps the variants the declared mapping of union leaves out by
-// the strings each admits for its tag property (GitHub #1798), where every one
-// of them pins a set no other variant admits and no entry spells, and the
-// implicit mapping does not route each by all it admits. Their implied routes
-// are replaced; each name replaced stays a route, decode-only, unless it is
-// one of the strings mapped to its variant or an entry keys it.
+// mapLeftOut maps the variants the declared mapping of union leaves out by the
+// strings each admits for its tag property (GitHub #1798), where leftOutTags
+// reads them, replacing their implied routes (replacedNames).
 func (t unionTags) mapLeftOut(types aliasedTypes, union *ir.Union) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil {
@@ -179,9 +175,8 @@ func (t unionTags) leftOut(discriminator *ir.Discriminator, variants []ir.Varian
 }
 
 // leftOutTags returns the strings each left-out variant pins for the tag, in
-// the order of leftOut, and false unless each pins a set no other variant
-// admits and no entry spells, and the implicit mapping routes some left-out
-// variant by other than all it admits.
+// the order of leftOut, and false unless each pins them alone and the implicit
+// mapping fails to route one of them by all it admits.
 func (t unionTags) leftOutTags(types aliasedTypes, union *ir.Union, leftOut []int) ([][]string, bool) {
 	memo := tagSetMemoOf(t.loweringContext)
 	flats := flattenVariants(types.registry, union.Variants)
