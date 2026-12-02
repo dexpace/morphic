@@ -299,7 +299,7 @@ func loweredUnionKeptReason(loweringContext lowering.Ctx, schema *statement.Sche
 // as written flat (addOwnKeywordPendingKeeps), warn turning the report of what
 // has no home into a warning.
 func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, comp allOfComposition,
-	keptEntryValue keptEntry, role annotation.WritingRole, shape string, warn bool, report func(keptEntry) ir.Diagnostic,
+	keptEntryValue keptEntry, role annotation.ConjunctRole, shape string, warn bool, report func(keptEntry) ir.Diagnostic,
 ) []ir.Diagnostic {
 	if !keptEntryValue.keeps() {
 		return nil
@@ -318,7 +318,7 @@ func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annota
 // holds it, the extensions that leaves out, which no reading of the entry
 // reports, and the reports of what its key holds, whole (report, naming every
 // keyword it holds) or apart (otherwiseReport).
-func keptEntrySite(loweringContext lowering.Ctx, comp allOfComposition, keptEntryValue keptEntry, site annotation.WritingSite,
+func keptEntrySite(loweringContext lowering.Ctx, comp allOfComposition, keptEntryValue keptEntry, site annotation.ConjunctSite,
 	report func(keptEntry) ir.Diagnostic,
 ) annotation.KeptEntry {
 	entry := keptEntryValue.entry
@@ -425,7 +425,7 @@ func boundFoldKey(schema *statement.Schema, key string) string {
 // keyword at the keyword, a vendor extension in no finding, validation logic as
 // the validation-only reader keeps it, and the rest in one finding at the entry
 // (recordEntryUnhomed).
-func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.WritingSite,
+func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.ConjunctSite,
 	keptEntryValue keptEntry, shape string, warn bool,
 ) []ir.Diagnostic {
 	entrySchema, at := keptEntryValue.entry.schema.Schema, keptEntryValue.entry.pointer

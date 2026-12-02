@@ -17,24 +17,24 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// WritingRole is how one writer of a node stands to the position the node
-// stands for (docs/compilers/openapi.md#allof-inline-residue).
-type WritingRole uint8
+// ConjunctRole is how one conjunct writing a node relates to the position the
+// node lowers (docs/compilers/openapi.md#allof-inline-residue).
+type ConjunctRole uint8
 
 const (
 	// WritesAtPosition is the schema written at the position, or the carrier
-	// holding it: the outermost writer of every node.
-	WritesAtPosition WritingRole = iota
+	// holding it: the outermost conjunct of every node.
+	WritesAtPosition ConjunctRole = iota
 	// WritesLoweredFrom is an inline allOf entry the position lowers from: its
 	// inline principal, or a wrapper out of whose allOf the principal is
-	// flattened, each standing around the entries written inside it.
+	// flattened, each around the entries written inside it.
 	WritesLoweredFrom
 	// WritesBeside is any other allOf entry: one the position composes or
 	// refines beside its principal, or a $ref entry naming nothing.
 	WritesBeside
 )
 
-// ConjunctIndex is where a writing site is among the conjuncts of the allOf
+// ConjunctIndex is where a conjunct site is among the conjuncts of the allOf
 // its position writes: BesideAllOf for the keywords written beside the allOf,
 // else the index of its entry among the allOf's entries as flattened, the
 // lowest being the nearest, or UnlistedEntry for an entry they do not list.
@@ -56,20 +56,21 @@ func (place ConjunctIndex) Entry() (int, bool) {
 	return int(place), place >= 0
 }
 
-// WritingSite is one writer of a node: where it is written, which no other
-// writer of the node shares, how it stands to the position, the key what it
-// keeps apart from another writer is held under (EntryKey, "" for the
-// position) and where it is among the allOf's conjuncts (Order).
-type WritingSite struct {
+// ConjunctSite is one conjunct writing a node: where it is written, which no
+// other conjunct of the node shares, how it relates to the position (Role),
+// the key what it keeps apart from another conjunct is held under (EntryKey,
+// "" for the position) and where it is among the allOf's conjuncts (Order).
+type ConjunctSite struct {
 	Pointer  jsontext.Pointer
 	EntryKey string
-	Role     WritingRole
+	Role     ConjunctRole
 	Order    ConjunctIndex
 }
 
-// contains reports whether s stands around other: the position around every
-// writer, and an entry the position lowers from around each written inside it.
-func (s WritingSite) contains(other WritingSite) bool {
+// contains reports whether s lies around other: the position around every
+// conjunct, and an entry the position lowers from around each written inside
+// it.
+func (s ConjunctSite) contains(other ConjunctSite) bool {
 	switch s.Role {
 	case WritesAtPosition:
 		return true
@@ -207,12 +208,12 @@ type KeptKeywordClaim struct {
 	// Provenance is where the value is written, which the entry keeping it
 	// carries.
 	Provenance ir.Provenance
-	// WrittenBy is the writer of the node that keeps the value.
-	WrittenBy WritingSite
-	// KeptAtEveryWritingSite says the value is kept wherever a writer writes
-	// it, never dropped because another writer's entry, kept whole or standing
-	// around it, holds the same value: a promotion reads its key at each.
-	KeptAtEveryWritingSite bool
+	// WrittenBy is the conjunct of the node that keeps the value.
+	WrittenBy ConjunctSite
+	// KeptAtEveryConjunctSite says the value is kept wherever a conjunct
+	// writes it, never dropped because another conjunct's entry, kept whole or
+	// lying around it, holds the same value: a promotion reads its key at each.
+	KeptAtEveryConjunctSite bool
 	// reading names the one reading the pending keep is reported with where kept
 	// apart (AsOneReading), nil for its keeping's own.
 	reading *reading
@@ -241,7 +242,7 @@ func (pendingKeeps *KeptKeywordClaims) AsOneReading() {
 // vendor extensions Whole leaves out that no reading of the entry reports,
 // pointers from it, each warned of where the entry is kept whole.
 type KeptEntry struct {
-	Site        WritingSite
+	Site        ConjunctSite
 	Whole       jsontext.Value
 	Dropped     []jsontext.Pointer
 	Provenance  ir.Provenance
@@ -441,7 +442,7 @@ type settlement struct {
 	bySite       map[jsontext.Pointer][]int
 	whole        map[jsontext.Pointer]bool
 	collided     map[jsontext.Pointer]bool
-	wholeLowered []WritingSite
+	wholeLowered []ConjunctSite
 	settled      []pendingKeepSettlement
 	apartBy      map[jsontext.Pointer][]int
 	// wholeRendering is each entry's Whole as rendered for comparison, by
@@ -467,7 +468,7 @@ type pendingKeepSettlement struct {
 // writing is what one writer writes of one unit: the pending keeps, by index, and
 // their rendering, member order aside.
 type writing struct {
-	site     WritingSite
+	site     ConjunctSite
 	members  []int
 	render   string
 	every    bool
@@ -531,7 +532,7 @@ func newSettlement(pendingKeeps *KeptKeywordClaims, position ir.Provenance) *set
 			keepSettlement.join(written, i)
 			continue
 		}
-		written := &writing{site: pendingKeep.WrittenBy, members: []int{i}, every: pendingKeep.KeptAtEveryWritingSite, consumed: pendingKeep.Source.Kind() == KindConsumedIntoNode}
+		written := &writing{site: pendingKeep.WrittenBy, members: []int{i}, every: pendingKeep.KeptAtEveryConjunctSite, consumed: pendingKeep.Source.Kind() == KindConsumedIntoNode}
 		writings[key] = written
 		keepSettlement.units[at] = append(keepSettlement.units[at], written)
 	}
@@ -562,7 +563,7 @@ func (keepSettlement *settlement) join(written *writing, i int) {
 	switch {
 	case at < 0:
 		written.members = append(written.members, i)
-		written.every = written.every && pendingKeep.KeptAtEveryWritingSite
+		written.every = written.every && pendingKeep.KeptAtEveryConjunctSite
 		written.consumed = written.consumed && pendingKeep.Source.Kind() == KindConsumedIntoNode
 	case keepSettlement.pendingKeeps[written.members[at]].Source.Kind() == KindConsumedIntoNode && pendingKeep.Source.Kind() != KindConsumedIntoNode:
 		written.members[at] = i
@@ -650,11 +651,11 @@ func distinctRenders(unit []*writing) int {
 
 // heldWhole reports whether what site writes is held by an entry kept whole:
 // its own, or one it lowers from that stands around it.
-func (keepSettlement *settlement) heldWhole(site WritingSite) bool {
+func (keepSettlement *settlement) heldWhole(site ConjunctSite) bool {
 	if keepSettlement.whole[site.Pointer] {
 		return true
 	}
-	return slices.ContainsFunc(keepSettlement.wholeLowered, func(around WritingSite) bool { return around.contains(site) })
+	return slices.ContainsFunc(keepSettlement.wholeLowered, func(around ConjunctSite) bool { return around.contains(site) })
 }
 
 // settleUnit places each writing of unit (Settle).
@@ -742,7 +743,7 @@ func (keepSettlement *settlement) leftAround(live, held []*writing) []*writing {
 	if len(keepSettlement.wholeLowered) == 0 {
 		return live
 	}
-	inside := map[string][]WritingSite{}
+	inside := map[string][]ConjunctSite{}
 	for _, heldWriting := range held {
 		if heldWriting.site.Role == WritesLoweredFrom {
 			inside[heldWriting.render] = append(inside[heldWriting.render], heldWriting.site)
@@ -752,7 +753,7 @@ func (keepSettlement *settlement) leftAround(live, held []*writing) []*writing {
 		return live
 	}
 	return slices.DeleteFunc(live, func(written *writing) bool {
-		return !written.every && !written.consumed && slices.ContainsFunc(inside[written.render], func(writingSite WritingSite) bool { return written.site.contains(writingSite) })
+		return !written.every && !written.consumed && slices.ContainsFunc(inside[written.render], func(conjunctSite ConjunctSite) bool { return written.site.contains(conjunctSite) })
 	})
 }
 
@@ -929,7 +930,7 @@ func (keepSettlement *settlement) writePendingKeep(out *ir.Unmodeled, i int, pen
 		var diags []ir.Diagnostic
 		site := pendingKeep.WrittenBy
 		if keepSettlement.settled[i].placed == placedApart {
-			site = WritingSite{Pointer: keepSettlement.settled[i].apartAt}
+			site = ConjunctSite{Pointer: keepSettlement.settled[i].apartAt}
 			if entry, known := keepSettlement.entries[site.Pointer]; known {
 				site = entry.Site
 			}
@@ -970,7 +971,7 @@ func appendNew(keywords []string, keyword string) []string {
 // writeEntry writes under site's entry key what its entry holds: the entry
 // whole where kept so, else the keywords it keeps apart, and draws the report
 // of that one writing.
-func (keepSettlement *settlement) writeEntry(out *ir.Unmodeled, site WritingSite) []ir.Diagnostic {
+func (keepSettlement *settlement) writeEntry(out *ir.Unmodeled, site ConjunctSite) []ir.Diagnostic {
 	entry, known := keepSettlement.entries[site.Pointer]
 	if !known {
 		return []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.InternalInvariant, keepSettlement.position,
@@ -1007,7 +1008,7 @@ func (keepSettlement *settlement) writeEntry(out *ir.Unmodeled, site WritingSite
 // under site's key leaves out of the value written (claimSettlement.dropped),
 // at the keyword its writer writes, credited as the entry kept at held, the
 // entry it settled under, is.
-func droppedApart(keepSettlement *settlement, site WritingSite, held ir.Provenance) []ir.Diagnostic {
+func droppedApart(keepSettlement *settlement, site ConjunctSite, held ir.Provenance) []ir.Diagnostic {
 	apart := keepSettlement.pendingKeepsAt(site, placedApart)
 	diags := make([]ir.Diagnostic, 0, len(apart))
 	for _, i := range apart {
@@ -1022,7 +1023,7 @@ func droppedApart(keepSettlement *settlement, site WritingSite, held ir.Provenan
 // apartReadings returns the keywords site keeps apart that no chosen writing reported
 // where kept, by the reading keeping them, in the order added: each keeping's
 // own, and the rest as one.
-func (keepSettlement *settlement) apartReadings(site WritingSite) [][]string {
+func (keepSettlement *settlement) apartReadings(site ConjunctSite) [][]string {
 	var out [][]string
 	at := map[any]int{}
 	for _, i := range keepSettlement.pendingKeepsAt(site, placedApart) {
@@ -1050,7 +1051,7 @@ func (keepSettlement *settlement) apartReadings(site WritingSite) [][]string {
 // reason they share, else degraded_lowering: of an entry kept whole, the
 // reason what it leaves unread shares, what its fold keeps typed as any
 // entry's is.
-func (keepSettlement *settlement) keywordsOf(site WritingSite, where placement) (all, unreported []string, reason ir.UnmodeledReason) {
+func (keepSettlement *settlement) keywordsOf(site ConjunctSite, where placement) (all, unreported []string, reason ir.UnmodeledReason) {
 	counted := 0
 	for _, i := range keepSettlement.pendingKeepsAt(site, where) {
 		pendingKeep := keepSettlement.pendingKeeps[i]
@@ -1094,7 +1095,7 @@ func readAt(pendingKeeps []KeptKeywordClaim, at []int, named []string) []string 
 // pendingKeepsAt returns the indices of the pending keeps site holds as p: its own kept
 // whole, or those kept apart under its key, its own and another writer's it
 // stands in for (placeFor).
-func (keepSettlement *settlement) pendingKeepsAt(site WritingSite, where placement) []int {
+func (keepSettlement *settlement) pendingKeepsAt(site ConjunctSite, where placement) []int {
 	if where != placedApart {
 		return keepSettlement.bySite[site.Pointer]
 	}
@@ -1105,7 +1106,7 @@ func (keepSettlement *settlement) pendingKeepsAt(site WritingSite, where placeme
 // member spelled as whole, the entry as written, holds it, though another
 // writer's alike reading stands in for it there (placeFor), else as pending,
 // in the order whole writes them.
-func (keepSettlement *settlement) apartObject(site WritingSite, apart []string, whole jsontext.Value) (jsontext.Value, error) {
+func (keepSettlement *settlement) apartObject(site ConjunctSite, apart []string, whole jsontext.Value) (jsontext.Value, error) {
 	members := wholeMembers(whole)
 	for _, i := range keepSettlement.pendingKeepsAt(site, placedApart) {
 		pendingKeep := keepSettlement.pendingKeeps[i]

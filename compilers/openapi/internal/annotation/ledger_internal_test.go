@@ -30,35 +30,35 @@ func ledgerPlace(pointer jsontext.Pointer) ir.Provenance {
 }
 
 // ledgerPositionSite is the writer of the schema at the position.
-func ledgerPositionSite() WritingSite {
-	return WritingSite{Pointer: ledgerPositionPointer, Role: WritesAtPosition, Order: BesideAllOf}
+func ledgerPositionSite() ConjunctSite {
+	return ConjunctSite{Pointer: ledgerPositionPointer, Role: WritesAtPosition, Order: BesideAllOf}
 }
 
 // ledgerEntrySite is the writer of the allOf entry at path below the
 // position, standing to it as role says, order its index as flattened.
-func ledgerEntrySite(path string, role WritingRole, order int) WritingSite {
-	return WritingSite{
+func ledgerEntrySite(path string, role ConjunctRole, order int) ConjunctSite {
+	return ConjunctSite{
 		Pointer: ledgerPositionPointer + jsontext.Pointer("/"+path), EntryKey: "openapi:" + path, Role: role, Order: ConjunctIndex(order),
 	}
 }
 
 // ledgerWrapperSite is a wrapper at allOf/0 the position lowers from.
-func ledgerWrapperSite() WritingSite { return ledgerEntrySite("allOf/0", WritesLoweredFrom, 0) }
+func ledgerWrapperSite() ConjunctSite { return ledgerEntrySite("allOf/0", WritesLoweredFrom, 0) }
 
 // ledgerNestedPrincipalSite is the principal flattened out of the wrapper's
 // allOf, which the position lowers from too.
-func ledgerNestedPrincipalSite() WritingSite {
+func ledgerNestedPrincipalSite() ConjunctSite {
 	return ledgerEntrySite("allOf/0/allOf/0", WritesLoweredFrom, 1)
 }
 
 // ledgerKeywordPointer is where site writes keyword.
-func ledgerKeywordPointer(site WritingSite, keyword string) jsontext.Pointer {
+func ledgerKeywordPointer(site ConjunctSite, keyword string) jsontext.Pointer {
 	return site.Pointer + "/" + jsontext.Pointer(keyword)
 }
 
 // ledgerClaim is site keeping value, as JSON, of keyword under the keyword's
 // own key, located at the keyword and reported by ledgerClaimReport.
-func ledgerClaim(site WritingSite, keyword, value string) KeptKeywordClaim {
+func ledgerClaim(site ConjunctSite, keyword, value string) KeptKeywordClaim {
 	return KeptKeywordClaim{
 		Key: "openapi:" + keyword, Keyword: keyword, Value: jsontext.Value(value), Reason: ir.ReasonDegradedLowering,
 		Report:     []ir.Diagnostic{ledgerClaimReport(site, keyword)},
@@ -67,14 +67,14 @@ func ledgerClaim(site WritingSite, keyword, value string) KeptKeywordClaim {
 }
 
 // ledgerRead is ledgerClaim read into the node rather than kept.
-func ledgerRead(site WritingSite, keyword, value string) KeptKeywordClaim {
+func ledgerRead(site ConjunctSite, keyword, value string) KeptKeywordClaim {
 	pendingKeep := ledgerClaim(site, keyword, value)
 	pendingKeep.Source = ConsumedIntoNode{}
 	return pendingKeep
 }
 
 // ledgerClaimReport is the report the chosen writing of keyword at site draws.
-func ledgerClaimReport(site WritingSite, keyword string) ir.Diagnostic {
+func ledgerClaimReport(site ConjunctSite, keyword string) ir.Diagnostic {
 	return diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, ledgerPlace(ledgerKeywordPointer(site, keyword)), "%s kept", keyword)
 }
 
@@ -88,7 +88,7 @@ func ledgerJSON(text string) jsontext.Value {
 
 // ledgerEntry records the entry site writes, whole as JSON, "" where no JSON
 // holds it, drawing ledgerWholeReport and ledgerApartReport.
-func ledgerEntry(site WritingSite, whole string) KeptEntry {
+func ledgerEntry(site ConjunctSite, whole string) KeptEntry {
 	return KeptEntry{
 		Site: site, Whole: ledgerJSON(whole), Provenance: ledgerPlace(site.Pointer),
 		ReportWhole: func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic {
@@ -102,13 +102,13 @@ func ledgerEntry(site WritingSite, whole string) KeptEntry {
 
 // ledgerWholeReport is the report of site's entry kept whole as reason,
 // naming held.
-func ledgerWholeReport(site WritingSite, held []string, reason ir.UnmodeledReason) ir.Diagnostic {
+func ledgerWholeReport(site ConjunctSite, held []string, reason ir.UnmodeledReason) ir.Diagnostic {
 	return diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, ledgerPlace(site.Pointer), "kept whole as %s, naming %q", reason, held)
 }
 
 // ledgerApartReport is the report of what site's entry keeps apart, naming
 // apart.
-func ledgerApartReport(site WritingSite, apart []string) ir.Diagnostic {
+func ledgerApartReport(site ConjunctSite, apart []string) ir.Diagnostic {
 	return diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, ledgerPlace(site.Pointer), "kept apart, naming %q", apart)
 }
 
@@ -535,7 +535,7 @@ func TestSettle_EntriesWrittenAlikeReportTheirOneValueAtThePosition(t *testing.T
 		return []ir.Diagnostic{beside}
 	}
 	unworded := ledgerKeeping(map[string]string{"minimum": "1"})
-	keptBy := func(site WritingSite, keeping *KeptKeywordKeeping) KeptKeywordClaim {
+	keptBy := func(site ConjunctSite, keeping *KeptKeywordKeeping) KeptKeywordClaim {
 		pendingKeep := ledgerClaim(site, "minimum", "1")
 		pendingKeep.Report, pendingKeep.KeptBy = nil, keeping
 		return pendingKeep
@@ -849,7 +849,7 @@ func TestSettle_APromotedKeyAnEntryKeptWholeWritesIsKeptBesideIt(t *testing.T) {
 	unevaluated.Reason = ir.ReasonValidationOnly
 	promoted, positions := ledgerClaim(beside, "x-promoted", `"a"`), ledgerClaim(position, "x-promoted", `"b"`)
 	promoted.Reason, positions.Reason = ir.ReasonVendorExtension, ir.ReasonVendorExtension
-	promoted.KeptAtEveryWritingSite, positions.KeptAtEveryWritingSite = true, true
+	promoted.KeptAtEveryConjunctSite, positions.KeptAtEveryConjunctSite = true, true
 	keptWhole := ledgerKeptWhole(whole, ir.ReasonValidationOnly)
 	wholeReport := ledgerWholeReport(beside, []string{"unevaluatedProperties"}, ir.ReasonValidationOnly)
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
@@ -882,7 +882,7 @@ func TestSettle_APrincipalKeptWholeHoldsTheOneWritingOfWhatItWrites(t *testing.T
 	principals := ledgerClaim(principal, "title", `"A"`)
 	alike, otherwise := ledgerClaim(position, "title", `"A"`), ledgerClaim(position, "title", `"B"`)
 	promoted, description := alike, ledgerClaim(position, "description", `"D"`)
-	promoted.KeptAtEveryWritingSite = true
+	promoted.KeptAtEveryConjunctSite = true
 	besideWhole := func(pendingKeep KeptKeywordClaim) ledgerSettleRow {
 		return ledgerSettleRow{
 			entries: []KeptEntry{whole}, pendingKeeps: []KeptKeywordClaim{pendingKeep, principals},
@@ -1078,7 +1078,7 @@ func TestSettle_EachReadingOfAnEntryNamesWhatItKeepsApartInOneReport(t *testing.
 
 // ledgerReportsAs is the record of the entry site writes, whole as JSON,
 // whose reports, kept whole or apart, name label and what they hold.
-func ledgerReportsAs(site WritingSite, whole, label string) KeptEntry {
+func ledgerReportsAs(site ConjunctSite, whole, label string) KeptEntry {
 	entry := ledgerEntry(site, whole)
 	entry.ReportWhole = func(held []string, _ ir.UnmodeledReason) []ir.Diagnostic {
 		return []ir.Diagnostic{ledgerLabelledReport(site, label+" whole", held)}
@@ -1090,7 +1090,7 @@ func ledgerReportsAs(site WritingSite, whole, label string) KeptEntry {
 }
 
 // ledgerLabelledReport is the report ledgerReportsAs draws at site.
-func ledgerLabelledReport(site WritingSite, label string, keywords []string) ir.Diagnostic {
+func ledgerLabelledReport(site ConjunctSite, label string, keywords []string) ir.Diagnostic {
 	return diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, ledgerPlace(site.Pointer), "%s: %q", label, keywords)
 }
 
@@ -1221,7 +1221,7 @@ func TestSettle_AValueWrittenAsANodeIsComparedAsItRenders(t *testing.T) {
 
 // ledgerFlag is site's boolean exclusiveMinimum, value as JSON, which modifies
 // the minimum it settles with.
-func ledgerFlag(site WritingSite, value string) KeptKeywordClaim {
+func ledgerFlag(site ConjunctSite, value string) KeptKeywordClaim {
 	pendingKeep := ledgerClaim(site, "exclusiveMinimum", value)
 	pendingKeep.Modifies = "openapi:minimum"
 	return pendingKeep

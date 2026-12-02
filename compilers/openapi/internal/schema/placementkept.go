@@ -45,10 +45,10 @@ func keepAround(loweringContext lowering.Ctx, placement nodePlacement, built *bu
 	return nil
 }
 
-// principalSite is the writing site of the inline principal written at pointer
+// principalSite is the conjunct site of the inline principal written at pointer
 // of the allOf placement's position writes, an entry the position lowers from,
 // recorded on pendingKeeps with the report of what it keeps apart.
-func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.WritingSite {
+func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.ConjunctSite {
 	comp := allOfEntries(loweringContext, placement.position, placement.positionPointer)
 	site := entrySiteAt(comp, pointer, annotation.WritesLoweredFrom)
 	if i, listed := site.Order.Entry(); listed {
@@ -61,7 +61,7 @@ func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendin
 // lowers from, written at site, as the node's pending keeps hold it before the
 // position says whether it keeps it whole: the entry as written and the report
 // of what it keeps apart.
-func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.WritingSite) annotation.KeptEntry {
+func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.ConjunctSite) annotation.KeptEntry {
 	whole, _ := renderedWhole(allOfEntryValue.schema.Node)
 	return annotation.KeptEntry{
 		Site: site, Whole: whole, Provenance: loweringContext.Place().At(allOfEntryValue.pointer),
@@ -131,10 +131,10 @@ func (k builtKeeps) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 	return addBuiltPendingKeeps(loweringContext, k.placement, k.pendingKeeps, k.pointer, kept, reports)
 }
 
-// writerOf returns the writing site of what is written at at, among the
+// writerOf returns the conjunct site of what is written at at, among the
 // entries of comp, principal being the inline principal's pointer: the entry
 // written at or above at, else the position.
-func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.WritingSite {
+func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.ConjunctSite {
 	best := -1
 	for i, entry := range comp.entries {
 		if entry.pointer.Contains(at) && (best < 0 || len(entry.pointer) > len(comp.entries[best].pointer)) {

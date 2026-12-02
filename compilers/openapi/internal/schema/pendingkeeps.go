@@ -27,20 +27,20 @@ import (
 // writer stands, the bound a boolean exclusive flag modifies, and whether the
 // promotion policy reads its key, which keeps it at every writer.
 
-// positionSite is the writing site of the schema written at pointer, the
+// positionSite is the conjunct site of the schema written at pointer, the
 // outermost writer of the node standing there.
-func positionSite(pointer jsontext.Pointer) annotation.WritingSite {
-	return annotation.WritingSite{Pointer: pointer, Role: annotation.WritesAtPosition, Order: annotation.BesideAllOf}
+func positionSite(pointer jsontext.Pointer) annotation.ConjunctSite {
+	return annotation.ConjunctSite{Pointer: pointer, Role: annotation.WritesAtPosition, Order: annotation.BesideAllOf}
 }
 
-// entrySiteAt is the writing site of the entry of comp written at pointer, as
+// entrySiteAt is the conjunct site of the entry of comp written at pointer, as
 // role says it stands to the position, keyed by its path from comp's schema.
-func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotation.WritingRole) annotation.WritingSite {
+func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotation.ConjunctRole) annotation.ConjunctSite {
 	order := annotation.UnlistedEntry
 	if i, found := comp.entryIndex(pointer); found {
 		order = annotation.ConjunctIndex(i)
 	}
-	return annotation.WritingSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
+	return annotation.ConjunctSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
 }
 
 // addPendingKeeping records on pendingKeeps, as site's, a pending keep of each
@@ -50,7 +50,7 @@ func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotatio
 // key are handed to keepingValue's keep together, or to its keepAtPosition,
 // where it has one and the node reports them at its position
 // (annotation.KeptKeywordKeeping).
-func addPendingKeeping(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
+func addPendingKeeping(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.ConjunctSite, schema *statement.Schema,
 	keepingValue keeping,
 ) {
 	if len(keepingValue.keys) == 0 {
@@ -70,19 +70,19 @@ func addPendingKeeping(loweringContext lowering.Ctx, pendingKeeps *annotation.Ke
 
 // pendingKeepOf is the pending keep of what site keeps of keyword under key,
 // kept by chosenKeeping, a reader's keep (annotation.KeptByReader).
-func pendingKeepOf(loweringContext lowering.Ctx, site annotation.WritingSite, key, keyword string, value ir.RawValue, reason ir.UnmodeledReason,
+func pendingKeepOf(loweringContext lowering.Ctx, site annotation.ConjunctSite, key, keyword string, value ir.RawValue, reason ir.UnmodeledReason,
 	chosenKeeping *annotation.KeptKeywordKeeping,
 ) annotation.KeptKeywordClaim {
 	return annotation.KeptKeywordClaim{
-		Key:                    key,
-		Keyword:                keyword,
-		Modifies:               boundModified(key, keyword, value),
-		Value:                  value,
-		Reason:                 reason,
-		WrittenBy:              site,
-		Source:                 annotation.KeptByReader{},
-		KeptBy:                 chosenKeeping,
-		KeptAtEveryWritingSite: loweringContext.Promoter().Reads(key),
+		Key:                     key,
+		Keyword:                 keyword,
+		Modifies:                boundModified(key, keyword, value),
+		Value:                   value,
+		Reason:                  reason,
+		WrittenBy:               site,
+		Source:                  annotation.KeptByReader{},
+		KeptBy:                  chosenKeeping,
+		KeptAtEveryConjunctSite: loweringContext.Promoter().Reads(key),
 	}
 }
 
@@ -92,8 +92,8 @@ func pendingKeepOf(loweringContext lowering.Ctx, site annotation.WritingSite, ke
 // writes, whose keyword an entry kept at that keyword's node renders from
 // (annotation.KeptKeywordClaim.Written). entryUnread says kept is what an allOf
 // entry leaves unread, which that entry kept whole holds, so no key of it is
-// kept at every writing site, not even an extension the promotion policy reads.
-func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
+// kept at every conjunct site, not even an extension the promotion policy reads.
+func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.ConjunctSite, kept ir.Unmodeled,
 	keptReports annotation.KeptReports, source annotation.KeptKeywordSource, written *statement.Schema, entryUnread bool,
 ) []ir.Diagnostic {
 	reports, rest := keyedReports(kept, keptReports)
@@ -108,7 +108,7 @@ func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotatio
 			pendingKeep.Report = append(pendingKeep.Report, diags[i])
 		}
 		pendingKeep.Provenance = entry.Provenance
-		pendingKeep.KeptAtEveryWritingSite = pendingKeep.KeptAtEveryWritingSite && !entryUnread
+		pendingKeep.KeptAtEveryConjunctSite = pendingKeep.KeptAtEveryConjunctSite && !entryUnread
 		pendingKeep.Source = source
 		pendingKeeps.Add(pendingKeep)
 	}
@@ -179,7 +179,7 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 // keeps nothing another writer writes otherwise, which keeps its entry, so its
 // record words no apart report. An entry comp does not hold is recorded by no
 // one.
-func recordFoldedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, comp allOfComposition, site annotation.WritingSite) {
+func recordFoldedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, comp allOfComposition, site annotation.ConjunctSite) {
 	if i, listed := site.Order.Entry(); listed {
 		entry := comp.entries[i]
 		whole, _ := renderedWhole(entry.schema.Node)
@@ -191,7 +191,7 @@ func recordFoldedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.Ke
 // written at site, writes, as read into the node (addWritingPendingKeeps): a
 // value written as the keyword left out says nothing, and claims none, nor does
 // one of replaced.
-func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
+func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.ConjunctSite, schema *statement.Schema,
 	keywords map[string]bool, replaced keySet,
 ) bool {
 	pending := false

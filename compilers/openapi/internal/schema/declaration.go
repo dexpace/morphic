@@ -363,10 +363,10 @@ func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *a
 	return diags
 }
 
-// flattenedEntrySite is the writing site of the folded entry of comp, the allOf
+// flattenedEntrySite is the conjunct site of the folded entry of comp, the allOf
 // schema writes, written at at: an entry the position lowers from where its
 // refinement's inline principal is it or lies inside it.
-func flattenedEntrySite(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, at jsontext.Pointer) annotation.WritingSite {
+func flattenedEntrySite(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, at jsontext.Pointer) annotation.ConjunctSite {
 	role := annotation.WritesBeside
 	if refinement, refined := refinementOf(loweringContext, schema, comp.pointer); refined {
 		principal, inline := inlinePrincipal(refinement.principal)
@@ -400,7 +400,7 @@ func ResidueKeywords() []string { return slices.Clone(residueKeywords) }
 // addResiduePendingKeeps adds a pending keep of each residue keyword schema,
 // written at pointer by site, declares, kept verbatim and reported at the
 // keyword's own pointer (recordResidue).
-func addResiduePendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
+func addResiduePendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.ConjunctSite, schema *statement.Schema,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var kept ir.Unmodeled
