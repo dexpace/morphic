@@ -134,7 +134,10 @@ naming each such member and each bound refusing it, as the value admission reade
 against the enum: a member only a `Pattern` may refuse is not named, as the reader evaluates no
 pattern and answers unknown. An enum whose bounds refuse every member holds no value of its set, one
 defect of the position, which the compiler that wrote it reports (the OpenAPI compiler's
-`openapi/unsatisfiable-schema`), so `pass` draws nothing of it ([enums](./enums.md#bounds)).
+`openapi/unsatisfiable-schema`), so `pass` draws nothing of it ([enums](./enums.md#bounds)). Nor
+does an enum whose bounds admit no value of its kind at all, which draws
+`pass/bounds-admit-no-value` alone, the bounds being the cause
+([constraints](./constraints.md#constraints)).
 
 Not judged: a content's and a message's examples, which are in a media type's format, not the type's
 value (whether a JSON content's are held is #1949); a scenario's `Body` and `Output`, which are one

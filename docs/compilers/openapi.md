@@ -5856,7 +5856,10 @@ them: `pass` names such a member ([enums](../ir/enums.md#bounds)). Where the bou
 member the `Enum` lists, as `ir.ConstraintsAdmit` reads them, no instance satisfies the schema, which
 is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
 at the position, and `pass` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
-A `pattern`, which ir does not evaluate, refuses no member. An enumeration an `Enum` cannot hold — a list or object
+Bounds admitting no value of the members' kind at all (`ir.ConstraintsAdmitNoValue`), as a
+`minLength` past the `maxLength`, are the cause, which `pass/bounds-admit-no-value` reports alone,
+so the warning is not drawn ([constraints](../ir/constraints.md#constraints)). A `pattern`, which ir
+does not evaluate, refuses no member. An enumeration an `Enum` cannot hold — a list or object
 member, or members of different kinds — lowers to a `Union` of `Literal`s over its entries but
 `null` instead, reported as an info `openapi/degraded-construct` at the schema, and a member whose
 value cannot convert makes the enumeration such a union, its own variant the top type, reported as

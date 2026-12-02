@@ -1313,6 +1313,10 @@ it sees. Changes made together in one bump are listed together under it.
       `maxLength`, 15 `pattern`, 1 `minLength`) are kept so, with 51 `openapi/unhomed-construct`.
       `Enum.Constraints` takes the bounds an enum's values hold in place of `openapi:<keyword>`
       entries (corpus 3 enums, golden spec 1).
+    - An enum's bounds admitting no value of its kind (`ir.ConstraintsAdmitNoValue`) are the cause
+      of every member they refuse, and draw `pass/bounds-admit-no-value` alone: neither
+      `pass/enum-member-outside-bounds` nor the all-refused `openapi/unsatisfiable-schema`
+      (`{type: string, enum: [abcd], minLength: 5, maxLength: 3}`; corpus and golden spec: none).
     - A scalar's `Base.Nullable` is what its own schema admits, and a use's null is its reference's
       bit alone ([scalars](./scalars.md#aliases)). Golden spec: 30 references gain `inferred:
       nullable-inference`, 2 turn nullable and 3 non-nullable.

@@ -76,18 +76,25 @@ func TestValidate_AMemberItsEnumsBoundsRefuseIsNamed(t *testing.T) {
 
 // TestValidate_AnEnumEveryMemberOfWhichItsBoundsRefuseDrawsNoMemberFinding
 // holds the one-finding rule beside the bounds check: an enum whose bounds
-// cross refuses every member, and draws pass/bounds-admit-no-value alone, open
-// or closed.
+// cross draws pass/bounds-admit-no-value alone, open or closed, the bounds
+// being the cause, whether they refuse every member or, a symbol member being
+// text no length is read of, some of them.
 func TestValidate_AnEnumEveryMemberOfWhichItsBoundsRefuseDrawsNoMemberFinding(t *testing.T) {
 	t.Parallel()
-	for _, closed := range []bool{false, true} {
-		doc := boundedEnum(ir.PrimitiveString, lengths(3, 1), *text("a"), *text("bb"))
-		enum, ok := doc.Types["type/x"].(*ir.Enum)
-		require.True(t, ok)
-		enum.Closed = closed
-		assert.Empty(t, found(t, doc, memberBoundsCode), "closed: %t", closed)
-		assert.Len(t, found(t, doc, boundsCode), 1, "closed: %t", closed)
+	symbol := ir.Value{Kind: ir.ValueSymbol, String: "a"}
+	for _, members := range [][]ir.Value{{*text("a"), *text("bb")}, {*text("a"), symbol}} {
+		for _, closed := range []bool{false, true} {
+			doc := boundedEnum(ir.PrimitiveString, lengths(3, 1), members...)
+			enum, ok := doc.Types["type/x"].(*ir.Enum)
+			require.True(t, ok)
+			enum.Closed = closed
+			assert.Empty(t, found(t, doc, memberBoundsCode), "closed: %t, members %v", closed, members)
+			assert.Len(t, found(t, doc, boundsCode), 1, "closed: %t, members %v", closed, members)
+		}
 	}
+	unbounded := boundedEnum(ir.PrimitiveString, &ir.Constraints{MaxLength: new(int64(1))}, *text("bb"), symbol)
+	assert.Equal(t, []finding{{"type/x", `enum lists members its own bounds refuse, so no instance is one of them: "bb" by its maxLength`}},
+		found(t, unbounded, memberBoundsCode), "uncrossed, the symbol is admitted and the string named")
 }
 
 // TestMemberBounds_NameEveryBoundIrRefusesAMemberBy holds the bounds the

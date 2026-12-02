@@ -50,8 +50,9 @@ func checkDuplicateMemberIDs(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic
 // (pass/enum-member-outside-bounds, docs/ir/enums.md#bounds). A member the
 // reader answers unknown for, as beside a Pattern, is not named. An enum every
 // member of which they refuse holds no value of its set, which the source's
-// compiler reports at the position (openapi/unsatisfiable-schema), so it draws
-// nothing here.
+// compiler reports at the position (openapi/unsatisfiable-schema), and one
+// whose bounds admit no value of its kind is pass/bounds-admit-no-value's, the
+// bounds being the cause, so neither draws anything here.
 func checkMembersOutsideBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
@@ -65,7 +66,7 @@ func checkMembersOutsideBounds(doc *ir.Document, chains *aliasChains, live []ir.
 				refused++
 			}
 		}
-		if refused == 0 || refused == len(enum.Members) {
+		if refused == 0 || refused == len(enum.Members) || chains.typeUnsatisfiable(id, enum) != "" {
 			continue
 		}
 		diags = append(diags, diagAt("pass/enum-member-outside-bounds",
