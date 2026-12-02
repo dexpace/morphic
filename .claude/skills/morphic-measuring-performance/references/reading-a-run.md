@@ -99,7 +99,7 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
   (`references/reading-a-run.md#first-run-of-a-batch-unread`), then three times under
   `/usr/bin/time -l` with `uptime` at both ends, reporting instructions, quiet rate and load.
 
-## Project a CI time from instruction counts, never a local share
+## Project a CI time from instruction counts, never local wall time or a local profile's share
 `project-ci-time-from-counts`
 
 - **Rule.** Project how long a package takes on CI from its instruction count and the runner's rate,
