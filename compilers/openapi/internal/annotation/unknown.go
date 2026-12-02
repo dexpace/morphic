@@ -65,7 +65,7 @@ const MaxUnknownKeys = 64
 
 // decidedKeywords are the JSON Schema keywords the schema model names no field
 // for (docs/parser-library.md#unmodeled-keywords) and this compiler has already
-// decided about, so the census must not pending keep them as unread. The schema walk's
+// decided about, so the census must not treat them as unread. The schema walk's
 // 2020-12 vocabulary test fails if one starts being carried:
 //
 //   - $comment: 2020-12 §8.3 forbids presenting it to end users, so it is

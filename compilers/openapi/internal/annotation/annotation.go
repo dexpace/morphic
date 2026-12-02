@@ -166,7 +166,6 @@ type Kind int
 // some keywords from one part and not the other.
 type SchemaRole int
 
-// The two parts a schema plays at a position.
 const (
 	// PositionSchema is the schema written at the position, beside its allOf.
 	PositionSchema SchemaRole = iota
@@ -324,9 +323,9 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 
 // Read reads every site-local annotation at st: what its schema writes at
 // pointer, and what each flattened entry writes at its own
-// (Set.FlattenedEntries), each keeping what its schema writes as written flat,
-// for the node's pending keeps to settle with the other conjuncts of the node
-// (PendingKeeps). A flattened entry's unevaluated keywords fold nowhere
+// (Set.FlattenedEntries), each keeping what its schema writes as written flat
+// for the node's pending keeps to settle (PendingKeeps). A flattened entry's
+// unevaluated keywords fold nowhere
 // (schema.foldKey): the entry, kept whole, is their one record.
 //
 // This is the one place the site-versus-referent choice is made, so no
@@ -353,12 +352,9 @@ func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc prov
 
 // ReadKeeps reports whether Read, reading schema as a declaration's own schema
 // in dialect, with no folded entry, referent or closure, keeps anything of it
-// that only a node holds: a doc, a deprecation, a redaction, XML hints, an
-// example or an Unmodeled entry. It asks Read itself, as a cheap necessary
-// condition a caller checks before building a node to judge what it holds:
-// answering false where that node would hold something drops it, a defect
-// tests catch, while answering true where it holds nothing costs only that
-// build, so XML hints count however empty.
+// that only a node holds. A false answer where the node would hold something
+// drops it, while a true one where it holds nothing costs only a build, so XML
+// hints count however empty.
 func ReadKeeps(schema *statement.Schema, dialect Dialect) bool {
 	set, _ := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: schema, Dialect: dialect}, "", provenance.Doc{})
 	if set.Deprecated || set.Sensitive || set.XML != nil {
@@ -483,8 +479,8 @@ func applyNodeType(unmodeled *ir.Unmodeled, hints *ir.XMLHints, xml *statement.X
 	return []string{"nodeType"}, reports
 }
 
-// definedNodeType reports whether v is a node type OpenAPI 3.2 defines, the
-// domain ir.XMLHints.NodeType holds.
+// definedNodeType reports whether typeName is a node type OpenAPI 3.2
+// defines, the domain ir.XMLHints.NodeType holds.
 func definedNodeType(typeName string) bool {
 	switch typeName {
 	case "element", "attribute", "text", "cdata", "none":
@@ -645,9 +641,8 @@ func (k Kind) String() string {
 	}
 }
 
-// notesIn returns what schema says of itself, nil for none. It steps past a
-// nil schema, not a nil slot, and is no method of statement.Schema since it
-// and extensionsIn together would take that type toward the method cap.
+// notesIn returns what schema says of itself, nil for none or a nil schema. It
+// is no method of statement.Schema, to keep that type under the method cap.
 func notesIn(schema *statement.Schema) *statement.Notes {
 	if schema == nil {
 		return nil
@@ -655,8 +650,8 @@ func notesIn(schema *statement.Schema) *statement.Notes {
 	return schema.Notes
 }
 
-// extensionsIn returns the extensions schema writes, nil for none. It steps
-// past a nil schema, as notesIn does, and is a function for the same reason.
+// extensionsIn returns the extensions schema writes, nil for none or a nil
+// schema; a function for notesIn's reason.
 func extensionsIn(schema *statement.Schema) []statement.Extension {
 	if schema == nil {
 		return nil

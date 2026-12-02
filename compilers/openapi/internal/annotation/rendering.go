@@ -16,10 +16,10 @@ import (
 const maxRenderingDepth = maxRawDepth
 
 // CanonicalRendering is value as two written values of one keyword are
-// compared: its JSON with each object's members in name order, every other
-// token as written, so `1` and `1.0` stay two values and an array keeps its
-// order. A value that is no JSON renders as itself, alike only to the same
-// bytes. It reads value once and writes each byte of it once.
+// compared: its JSON with each object's members ordered by their names' bytes
+// as written, every other token as written, so `1` and `1.0` stay two values.
+// A value that is no JSON renders as itself behind a NUL, alike only to the
+// same bytes.
 func CanonicalRendering(value jsontext.Value) string {
 	nodes, err := readRendering(value)
 	if err != nil {
@@ -115,7 +115,7 @@ func spanOf(dec *jsontext.Decoder, raw jsontext.Value) [2]int {
 }
 
 // sortMembers puts the members of the node at index at in name order where
-// it is an object, the order of two written alike kept.
+// it is an object.
 func sortMembers(value jsontext.Value, nodes []renderingNode, at int) {
 	if nodes[at].kind != '{' {
 		return

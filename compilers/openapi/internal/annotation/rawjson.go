@@ -288,7 +288,7 @@ func (c *rawConv) mapping(dst jsontext.Value, node *yaml.Node, depth int) (jsont
 	return append(dst, '}'), nil
 }
 
-// appendString appends s to dst as a JSON string with RFC 8785's minimal
+// appendString appends text to dst as a JSON string with RFC 8785's minimal
 // escaping, matching the IR's canonical form. Text that is not valid UTF-8
 // fails the conversion rather than reaching the IR as U+FFFD, which a source
 // could also have written itself.

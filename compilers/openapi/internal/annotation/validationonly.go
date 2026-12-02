@@ -234,9 +234,7 @@ func presentMembers(schema *statement.Schema, render memberRendering, keys ...st
 
 // memberRendering renders the YAML node of one member of a combined object as
 // the JSON the object holds, and returns the pointer, from node, of each part
-// it left out. validationOnlyAt keeps by RenderDroppingExtensions, which leaves
-// out each vendor extension no JSON holds, and the exported readers render by
-// renderAsWritten, which leaves out nothing.
+// it left out.
 type memberRendering func(node *yaml.Node) (ir.RawValue, []jsontext.Pointer, error)
 
 // renderAsWritten is RawFromNode as a memberRendering: it leaves out nothing,
