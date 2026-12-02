@@ -2740,8 +2740,9 @@ the union keyword, as beside a rest that is no object
 `{allOf: [{anyOf: [{enum: [a, b]}, {enum: [b, c]}]}, {enum: [b, x]}]}` is the `Enum` of `b`; where
 none does, the closed empty `Enum`. Beside a rest stating no value set but saying anything else, a
 `type` or a bound, it is one so too: JSON equality judges its members alike, so `2` is `2.0`, and
-the rest's keywords judge each through the value reader, its kinds and the bounds the reader reads,
-a member one refuses dropped and reported, a pattern outside the subset the reader reads
+the rest's keywords judge each through the value reader, its kinds and each of its conjuncts read as
+a branch beside a value set is ([`union-beside-structure`](#union-beside-structure)), a member one
+refuses dropped and reported, a pattern outside the subset the reader reads
 ([patterns](../ir/values.md#patterns)) leaving it in. The position is what a flat `enum` of the
 members left lowers to beside the rest ([`enum-const`](#enum-const)), the union kept once, as
 `validation_only`, or `degraded_lowering` where a branch holds none of them:
@@ -5068,9 +5069,11 @@ exactly one branch admits and every other refuses, and refuses one two branches 
 refuses, and an `anyOf` admits a member one admits and refuses one every one refuses, whatever
 another leaves unknown; any other member is unknown. A branch is read through its `$ref`s to the
 schema object whose `type`, value set and bounds it writes; a `pattern` outside the subset the
-reader reads ([patterns](../ir/values.md#patterns)) or a `format` there, a keyword it does not read,
-such as `not`, an `allOf` or keywords beside a `$ref`, or kinds the kind-inference policy read, leave
-it unknown of a member. An unknown member is no refusal: it stays.
+reader reads ([patterns](../ir/values.md#patterns)) or a `format` there, or a keyword it does not
+read, such as `not` or one its dialect does not define, leave unknown a member the branch's other
+keywords admit, and refuse one they refuse, as a schema's keywords conjoin; an `allOf` or keywords
+beside a `$ref`, or kinds the kind-inference policy read, leave it unknown of a member. An unknown
+member is no refusal: it stays.
 So `{enum: [ab, abcd], oneOf: [{maxLength: 3}, {maxLength: 4}, {pattern: '^(?=a)'}]}` refuses `ab`,
 which two branches admit, and keeps `abcd`, which one admits and the pattern leaves unknown. The
 members are judged whatever kinds of value they are, and against a union a `$ref` the position

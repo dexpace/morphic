@@ -256,12 +256,19 @@ type memberJudge struct {
 // judgePrimitives are the primitives a memberJudge's nodes name.
 var judgePrimitives = []ir.PrimitiveKind{ir.PrimitiveAny, ir.PrimitiveString, ir.PrimitiveInteger, ir.PrimitiveNumber, ir.PrimitiveBool}
 
-// newMemberJudge returns the judge of loweredUnion's branches.
-func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion) *memberJudge {
+// newJudge returns a judge holding the primitives its nodes name, and no
+// branch.
+func newJudge() *memberJudge {
 	judge := &memberJudge{}
 	for _, primitive := range judgePrimitives {
 		judge.nodes = append(judge.nodes, &ir.Primitive{ID: ir.PrimitiveTypeID(primitive), PrimitiveKind: primitive})
 	}
+	return judge
+}
+
+// newMemberJudge returns the judge of loweredUnion's branches.
+func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion) *memberJudge {
+	judge := newJudge()
 	union := &ir.Union{ID: compile.TypeID("union-judge", "union"), Exclusive: loweredUnion.keyword.Exclusive(), Closed: true}
 	for i, branch := range loweredUnion.branches() {
 		ref := judge.branchRef(loweringContext, "branch/"+strconv.Itoa(i), loweringContext.Statements().Subschema(branch))
@@ -366,26 +373,17 @@ func saysNothingOfAValue(key statement.Key) bool {
 // branchFacts adds the node the keywords schema writes, a branch at path
 // below the judge, are judged as, read in the context at of the document
 // holding it: a Scalar holding their bounds over what their type and value set
-// admit (branchCore), and false where schema writes a keyword the judge does
-// not read. A format or a content keyword caps what the reader answers, a yes
-// being unknown.
+// admit (branchCore), and false where branchCore reads none. A keyword
+// it reads no node of, a format, a content keyword or one its dialect does not
+// define among them, caps what the reader answers, a yes being unknown: the
+// keywords of a schema conjoin, so a value the others refuse it refuses too.
 func (j *memberJudge) branchFacts(at lowering.Ctx, path string, schema *statement.Schema) bool {
-	capped := false
-	for _, key := range schema.Keys {
-		if _, read := schema.Key(key.Name); !read || saysNothingOfAValue(key) {
-			continue
-		}
-		switch {
-		case key.DefinedOnlyInLaterMinor:
-			return false
-		case key.Slot == specrules.SlotFormat, key.Slot == specrules.SlotText && slices.Contains(contentKeywords, key.Name):
-			capped = true
-		case key.Slot == specrules.SlotKinds, key.Slot == specrules.SlotValues, key.Slot == specrules.SlotNumber,
-			key.Slot == specrules.SlotText:
-		default:
-			return false
-		}
-	}
+	capped := slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
+		_, read := schema.Key(key.Name)
+		judged := !key.DefinedOnlyInLaterMinor && !slices.Contains(contentKeywords, key.Name) &&
+			slices.Contains([]specrules.Slot{specrules.SlotKinds, specrules.SlotValues, specrules.SlotNumber, specrules.SlotText}, key.Slot)
+		return read && !saysNothingOfAValue(key) && !judged
+	})
 	core, read := j.branchCore(path, schema)
 	if !read {
 		return false
@@ -404,15 +402,16 @@ func (j *memberJudge) branchFacts(at lowering.Ctx, path string, schema *statemen
 // being a branch at path below the judge, and returns a reference to it: the
 // closed Enum of its enum's or its const's values its type admits, else the
 // Union of the primitives its type names, else the top type; false where it
-// writes both an enum and a const, or a value the judge reads none of.
+// writes both an enum and a const, or a value the judge reads none of. A
+// const its dialect does not define is no value set.
 func (j *memberJudge) branchCore(path string, schema *statement.Schema) (ir.TypeRef, bool) {
 	kinds := j.kindsRef(path, schema.Types())
 	nodes := schema.Enum()
-	if constant := schema.Const(); constant != nil {
+	if constKey, _ := schema.Key("const"); schema.Const() != nil && !constKey.DefinedOnlyInLaterMinor {
 		if nodes != nil {
 			return ir.TypeRef{}, false
 		}
-		nodes = []*yaml.Node{constant}
+		nodes = []*yaml.Node{schema.Const()}
 	}
 	if nodes == nil {
 		return kinds, true

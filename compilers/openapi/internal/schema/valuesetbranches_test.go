@@ -30,11 +30,12 @@ type typedSetRow struct {
 // TestTypedBranches_EachBranchIsReadOrLeftUnjudged holds what judging a value
 // set's members against a union of typed branches reads: `true`, `false`, a
 // $ref chain, a const, a member two oneOf branches admit and mixed kinds are
-// judged. Inferred kinds, a `not`, a format, a content keyword, an enum beside
-// a const, a value no JSON holds, a $ref loop or landing nowhere, a null
-// branch, a 3.0 flag, a list or null member, a second union, a const 3.0 lacks
-// and judgments past their bound leave members unjudged. A satisfied union
-// stays kept where a branch notes more, or its branches' read is cut.
+// judged. Inferred kinds, an enum beside a const, a value no JSON holds, a $ref
+// loop or landing nowhere, a null branch, a list or null member, a second union
+// and judgments past their bound leave members unjudged; a `not`, a format, a
+// content keyword, a 3.0 flag and a const 3.0 lacks leave unjudged only what
+// the branch's other keywords admit. A satisfied union stays kept where a
+// branch notes more, or its branches' read is cut.
 func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 	t.Parallel()
 	// The judgments are a member against a branch each: 16 by 256 take the
@@ -60,6 +61,7 @@ func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 			"TwoBranches": {"{enum: [a, b], oneOf: [{type: string}, {enum: [a]}]}", []string{"b"}, true, `"a"`},
 			"Inferred":    {"{enum: [a, b], oneOf: [{properties: {p: {}}}, {type: string}]}", both, true, ""},
 			"Not":         {"{enum: [a, b], oneOf: [{type: string, not: {const: b}}, {type: integer}]}", both, true, ""},
+			"NotBeside":   {"{enum: [a, bb], oneOf: [{type: string, maxLength: 1, not: {const: b}}, {type: integer}]}", []string{"a"}, true, `"bb"`},
 			"Format":      {"{enum: [a, b], anyOf: [{type: string, format: uuid}, {type: integer}]}", both, true, ""},
 			"Content":     {"{enum: [a, b], anyOf: [{type: string, contentMediaType: text/plain}, {type: integer}]}", both, true, ""},
 			"BothSets":    {"{enum: [a, b], oneOf: [{enum: [a], const: a}, {type: integer}]}", both, true, ""},
@@ -81,6 +83,7 @@ func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 		},
 		"3.0.3": {
 			"Later":          {"{enum: [a, b], oneOf: [{const: a}, {type: integer}]}", both, true, ""},
+			"LaterBeside":    {"{enum: [abc, d], oneOf: [{type: string, maxLength: 2, const: d}, {type: integer}]}", []string{"d"}, true, `"abc"`},
 			"UnreadKeywords": {"{enum: [1, 2], oneOf: [{type: number, exclusiveMinimum: true}, {type: string}]}", nil, true, ""},
 		},
 	} {

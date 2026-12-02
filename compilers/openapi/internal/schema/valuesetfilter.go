@@ -186,29 +186,31 @@ func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
 }
 
 // restMemberFilter filters the members of a union of value sets by the body
-// beside it:
-// by the kinds the rest of its conjunction admits, and by the bounds schema,
-// its inline entries and what its $refs reach (referredOf) write
-// (ir.ConstraintsAdmit), which refuse only what a bound ir reads refuses, a
-// pattern outside the subset it reads leaving the member in.
+// beside it: by the kinds the rest of its conjunction admits, and by schema,
+// its inline entries and what its $refs reach (referredOf), each a branch of
+// judge, read as a union's branch is (memberJudge.branchFacts).
 type restMemberFilter struct {
-	kinds  kindSet
-	bounds []*ir.Constraints
+	kinds kindSet
+	judge *memberJudge
 }
 
 // restMemberFilterOf returns the filter of the body of schema's conjunction,
-// rest being what that body admits.
+// rest being what that body admits, each conjunct read in the document
+// holding it.
 func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) restMemberFilter {
-	filter := restMemberFilter{kinds: rest.kinds}
-	at, _ := siteOf(schema)
-	for _, conjunctSchema := range slices.Concat(inlineConjuncts(loweringContext, schema), referredOf(loweringContext, schema).conjunctList) {
-		var scratch ir.Unmodeled
-		cons, _ := ConstraintsOf(loweringContext, &scratch, conjunctSchema, nil, at.Pointer, kindString|kindNumber)
-		if cons != nil {
-			filter.bounds = append(filter.bounds, cons)
+	judge := newJudge()
+	for i, conjunctSchema := range slices.Concat(inlineConjuncts(loweringContext, schema), referredOf(loweringContext, schema).conjunctList) {
+		at := loweringContext
+		if site, known := siteOf(conjunctSchema); known {
+			at, _ = lowering.InDocument(loweringContext, site.Doc)
+		}
+		path := "conjunct/" + strconv.Itoa(i)
+		if judge.branchFacts(at, path, conjunctSchema) {
+			judge.branches = append(judge.branches, ir.TypeRef{Target: compile.TypeID("union-judge", path)})
 		}
 	}
-	return filter
+	judge.reader = judge.newReader()
+	return restMemberFilter{kinds: rest.kinds, judge: judge}
 }
 
 // judgeLookup is the lookup of a judge's own nodes, which are in no
@@ -224,11 +226,12 @@ func judgeLookup(judgeNodes []ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
 }
 
 // rejects reports whether filter rejects member: its kind is none the body
-// admits, or a bound ir reads excludes its value.
+// admits, or, a scalar, a conjunct refuses it. The judge reads scalars alone,
+// and no bound it reads says anything of null, an array or an object.
 func (filter restMemberFilter) rejects(member unionMember) bool {
-	return member.kind&filter.kinds == 0 || slices.ContainsFunc(filter.bounds, func(bounds *ir.Constraints) bool {
-		return ir.ConstraintsAdmit(bounds, member.value) == ir.AdmitsNo
-	})
+	return member.kind&filter.kinds == 0 || (member.kind&(kindArray|kindObject|kindNull) == 0 && slices.ContainsFunc(filter.judge.branches, func(conjunct ir.TypeRef) bool {
+		return filter.judge.reader.Admits(conjunct, member.value) == ir.AdmitsNo
+	}))
 }
 
 // lowerMembersFilteredByRest lowers schema, written at pointer, whose
