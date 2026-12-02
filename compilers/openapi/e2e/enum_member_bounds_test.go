@@ -18,15 +18,13 @@ import (
 )
 
 // TestEnumMemberBounds_OneDefectDrawsOneFinding holds an enum beside bounds of
-// its kind to one finding per defect, in either order of the components and in
-// every placement openapitest.Spellings gives the enum and the bound, each held
-// to the flat one: where the bounds refuse some members,
-// pass/enum-member-outside-bounds at the enum names each with the bound
-// refusing it; where they refuse every member, one openapi/unsatisfiable-schema
-// at the position and nothing from pass, a pattern ir reads alike; crossed
-// bounds, the cause, pass/bounds-admit-no-value alone; and a member only a
-// pattern ir does not read may refuse draws nothing. The Enum keeps every
-// member and its bounds as written.
+// its kind to one finding per defect, in either component order and in every
+// placement openapitest.Spellings gives, each held to the flat one: some
+// members refused, pass/enum-member-outside-bounds naming each with its bound;
+// every member refused, a pattern ir reads among the bounds, one
+// openapi/unsatisfiable-schema at the position; crossed bounds, the cause,
+// pass/bounds-admit-no-value alone; a member only a pattern ir does not read
+// may refuse, nothing. The Enum keeps every member and bound as written.
 func TestEnumMemberBounds_OneDefectDrawsOneFinding(t *testing.T) {
 	t.Parallel()
 	rows := []openapitest.Row{
