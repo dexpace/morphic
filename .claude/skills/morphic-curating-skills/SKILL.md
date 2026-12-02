@@ -37,7 +37,7 @@ List the skills with `grep -h '^description:' .claude/skills/*/SKILL.md`, not a 
 - **Probe.** The command or planted defect that shows whether it holds, unless the Rule is one.
 ```
 
-Word caps, evidence pinning and citation form live in `references/rule-format.md`.
+Word caps, evidence, citations, headings and routing live in `references/rule-format.md`.
 
 ## Limits
 
