@@ -8,9 +8,10 @@ import "github.com/dexpace/morphic/ir"
 // aliasTargets answers, for each alias scalar of a registry, the type it
 // stands for, as ir.Supertypes reads a reference: along ir.AliasBase to a type
 // that is no alias, or on a cyclic chain to the first type the walk meets
-// twice. It reads every chain once, through an ir.AliasChainIndex settled for
-// every alias when it is built, so reading it writes nothing and is safe for
-// concurrent use.
+// twice. It reads every chain once, through an ir.AliasChainIndex: one
+// newAliasTargets builds settles every alias, so reading it writes nothing and
+// is safe for concurrent use, and one lazyAliasTargets builds settles each as
+// it is asked.
 type aliasTargets struct {
 	types ir.TypeRegistry
 	index *ir.AliasChainIndex

@@ -24,7 +24,7 @@ type Visitor[V comparable] interface {
 // Search walks a graph its Visitor reads, from each root it is handed, and
 // tells the Visitor of each component it closes. A vertex is met once across
 // every walk, so a later walk skips what an earlier one met. It is not safe
-// for concurrent use.
+// for concurrent use, and its zero value is not ready: NewSearch returns one.
 type Search[V comparable] struct {
 	visitor Visitor[V]
 	numbers vertexNumbers[V]
