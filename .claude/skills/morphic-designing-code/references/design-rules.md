@@ -104,7 +104,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
   the first caller's dialect across documents (#2093).
 - **Probe.** List what the reading and its callees read off the context
-  (`git grep -nE '(loweringContext|serviceContext(Value)?|[^[:alnum:]_]c)\.'`, the names most
+  (`git grep -nE '(loweringContext|serviceContext|[^[:alnum:]_]c)\.'`, the names most
   lowerings give a `lowering.Ctx` or `service.Ctx`); each that can differ between callers sits in
   the key.
 
