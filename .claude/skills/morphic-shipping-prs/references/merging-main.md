@@ -277,20 +277,21 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 - **Why.** A PR's body stated a count with another PR merged in, which conflicted with `main` in six
   files the first does not touch, while the first's files applied cleanly to its head (#2366).
 - **Probe.** In a detached worktree of the other PR's head, the command exits 0, or 1 with or
-  without conflict markers.
+  without unmerged paths.
 
-## Read a failed `git apply --3way` with no marker as nothing applied
+## Read a failed `git apply --3way` with nothing unmerged as nothing applied
 `failed-apply-without-markers`
 
-- **Rule.** On a conflict, `git apply --3way` exits 1, marking each conflicted file and applying the
-  rest. Where a file the diff touches is absent from the tree, it exits 1 with no marker
+- **Rule.** On a conflict, `git apply --3way` exits 1, leaving conflicted files unmerged and
+  applying the rest. Where the tree lacks a file the diff touches, it exits 1
   (`error: <file>: does not exist in index`) and applies nothing, so a check reads the other head
-  alone. Read any nonzero exit with no marker as the diff not applying: `git reset -q --hard`, and
-  report that no test ran.
+  alone. Where it exits nonzero and `git diff --name-only --diff-filter=U` prints nothing, nothing
+  applied: `git reset -q --hard`, and report that no test ran.
 - **Why.** At 12624a768, lacking `rule-format.md` and two more files a skills diff edited, the apply
-  exited 1 with no marker and an empty `git status`, and the skills lint passed (#2379).
+  exited 1 with an empty `git status`, and the skills lint passed (#2379).
 - **Probe.** In a scratch repository, a two-file diff applied onto a commit deleting one exits 1,
-  and `git status --porcelain` and `git grep -l '^<<<<<<<'` print nothing.
+  and `git status --porcelain` and `git diff --name-only --diff-filter=U` print nothing; onto a
+  conflicting one, both list the conflict.
 
 ## Run the skills lint on each trial merge of a skill edit
 `trial-merge-lints-the-skills`
