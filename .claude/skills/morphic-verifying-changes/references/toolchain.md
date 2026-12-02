@@ -236,6 +236,21 @@
 - **Probe.** On macOS, `git grep -cE '^\s+return' -- ir/document.go` prints nothing, and
   `git grep -cE '^[[:space:]]+return' -- ir/document.go` prints a count.
 
+## Filter go test output through grep -a
+`grep-test-output-as-text`
+
+- **Rule.** Filter `go test` output, piped or written to a file, with `grep -a`: macOS's grep
+  judges input binary from its first read, so a NUL in a test's message prints
+  `Binary file (standard input) matches` in place of every matching line, still exiting 0. `-c`
+  and `-q` count and exit alike either way. Under `-v` the NUL can land past that first read and
+  hide nothing, so one clean run clears no filter.
+- **Why.** A filter for `--- FAIL`, `FAIL` and `ok` lines printed none while a test failed on a
+  message holding a NUL (#2383).
+- **Probe.** In a scratch module whose one test calls `t.Errorf("got %s", "a\x00b")`,
+  `go test -count=1 . 2>&1 | /usr/bin/grep -E '^(--- FAIL|ok|FAIL)'` prints
+  `Binary file (standard input) matches` and exits 0; with `-a` it prints `--- FAIL`, and `-c`
+  prints 4.
+
 ## Diff sorted sets in one collation
 `one-collation-for-sort-and-comm`
 
