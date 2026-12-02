@@ -185,9 +185,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Rule.** Hold each one-letter name the probe lists (a parameter of a function, method or
   function literal, a struct field, a `:=` or `var` local) to
   `references/design-rules.md#name-what-it-holds`. The probe passes a receiver, a `for` counter,
-  `t *testing.T` and any leading pair sharing a type, comparison pair or not (`k, v string`).
-  Reading lines, it misses a wrapped signature's parameter not opening its line. An
-  `internal/lintrules` analyzer waits on #2410.
+  `t *testing.T` and any leading pair sharing a type (`k, v string`). Reading lines, it misses a
+  wrapped signature's parameter not opening its line. An `internal/lintrules` analyzer waits on
+  #2410.
 - **Why.** The probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
   one-letter names.
 - **Probe.** `git diff origin/main -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
