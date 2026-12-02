@@ -115,8 +115,7 @@ func KeepUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 }
 
 // keepsUnknownKeywords reports whether KeepUnknownKeywords keeps a keyword
-// schema writes at pointer, read as it reads them: one the dialect does not
-// define, or one the model names no field for that no other reader takes.
+// schema writes at pointer.
 func keepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	if len(undefinedKeywords(loweringContext, schema)) > 0 {
 		return true

@@ -17,8 +17,7 @@ import (
 
 // scalarForm is one `format` a reading holds: as written, the primitive the
 // type and format beside each other select where the table has a row for them,
-// and the schema writing it, which a Scalar's format is chosen among
-// (formatConjunct).
+// and the conjunct writing it (formatConjunct).
 type scalarForm struct {
 	conjunctSchema *statement.Schema
 	spelled        string
@@ -50,11 +49,10 @@ type admitted struct {
 	unionedSets []map[string]kindSet
 	forms       []scalarForm
 	items       *statement.Statement
-	// typed marks a reading a schema of whose conjunction writes a `type`, and
-	// types the kinds they name together, null aside; content is the first of
-	// its schemas writing contentEncoding. With forms they say what Scalar the
-	// conjunction lowers to (settledRoot): no union's reading names one, as a
-	// format beside a union types none of its branches.
+	// typed marks a reading whose conjunction writes a `type`, types the kinds
+	// those name together, null aside, and content the first schema writing
+	// contentEncoding: with forms, what Scalar the conjunction lowers to
+	// (settledRoot), which no union's reading names (branchesRead).
 	typed   bool
 	types   kindSet
 	content *statement.Schema
@@ -65,7 +63,7 @@ type admitted struct {
 	// root is what its string and number instances are once its statement is
 	// read (settledRoot): the marks, and where no value set fixes it, those of
 	// the Scalar its conjunction lowers to, whichever conjunct writes its type,
-	// format or contentEncoding. and leaves it to that reading.
+	// format or contentEncoding.
 	root boundRoot
 }
 
