@@ -68,7 +68,7 @@ var rules = map[string][]string{
 	// What every compiler shares: the type registry, diagnostics and the naming
 	// and ID grammars. It reaches ir alone, so no compiler's vocabulary rides in.
 	"compilers/compile": {module + "/ir"},
-	"compilers/openapi": {module + "/ir", module + "/ir/irfacts", module + "/compilers", module + "/compilers/compile",
+	"compilers/openapi": {module + "/ir", module + "/compilers", module + "/compilers/compile",
 		module + "/compilers/openapi/internal" + subtreeSuffix},
 	// The diagnostic vocabulary sits at the bottom of the compiler's own import
 	// graph: every package that reports anything reaches it, so it must reach

@@ -211,7 +211,7 @@ func TestValidate_ACrossedCompositionCycleIsToldOnceAtItsLeastMember(t *testing.
 // of one provenance, at the least ID.
 func TestValidate_ACrossedCycleIsToldAtOneMemberInEitherDirection(t *testing.T) {
 	t.Parallel()
-	one, three := new(int64(1)), new(int64(3))
+	two, four := new(int64(2)), new(int64(4))
 	for _, tc := range []struct {
 		name  string
 		bases map[ir.TypeID]ir.TypeID
@@ -220,10 +220,10 @@ func TestValidate_ACrossedCycleIsToldAtOneMemberInEitherDirection(t *testing.T) 
 		{"k, m, l", map[ir.TypeID]ir.TypeID{"type/x/k": "type/x/m", "type/x/m": "type/x/l", "type/x/l": "type/x/k"}},
 	} {
 		doc := &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: ir.TypeRegistry{
-			"type/x/k": cycleModel("type/x/k", 1, "/components/schemas/A", tc.bases["type/x/k"], three, nil),
-			"type/x/l": cycleModel("type/x/l", 0, "/components/schemas/Z", tc.bases["type/x/l"], nil, one),
+			"type/x/k": cycleModel("type/x/k", 1, "/components/schemas/A", tc.bases["type/x/k"], four, nil),
+			"type/x/l": cycleModel("type/x/l", 0, "/components/schemas/Z", tc.bases["type/x/l"], nil, two),
 			"type/x/m": cycleModel("type/x/m", 0, "/components/schemas/Z", tc.bases["type/x/m"], nil, nil),
 		}}
-		assert.Equal(t, map[string]string{"type/x/l": crossedCycleAt(3, 1)}, crossedCycles(t, doc), "%s", tc.name)
+		assert.Equal(t, map[string]string{"type/x/l": crossedCycleAt(4, 2)}, crossedCycles(t, doc), "%s", tc.name)
 	}
 }

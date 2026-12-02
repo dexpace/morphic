@@ -140,8 +140,8 @@ var callShapeBaseline = map[string]map[string]int{
 	"stronglyconnected": {
 		// What a Search asks of the graph its Visitor reads and tells of each
 		// vertex it leaves and each component it closes, ir's composition walk
-		// the visitor: traversal callbacks.
-		"ir": 3,
+		// and its property-count search the visitors: traversal callbacks.
+		"ir": 6,
 	},
 	"engine/internal/atomicfile": {
 		// Replace calls the fill it is handed before it returns: an immediate
@@ -179,7 +179,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"internal/harness":                      1,
 		"ir/irfacts":                            4,
 		"ir/irverify":                           2,
-		"pass":                                  22,
+		"pass":                                  20,
 	},
 }
 

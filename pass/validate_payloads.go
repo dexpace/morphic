@@ -23,8 +23,7 @@ import (
 //
 // The code carries the ir/ namespace because it names the defect, not the
 // finder (see the package doc), so a second checker growing this check adopts
-// it. Only this pass reports it today. facts indexes doc, and chains reads its
-// alias chains.
+// it. Only this pass reports it today. facts indexes doc.
 func checkEncodingKeys(doc *ir.Document, facts *irfacts.DocumentFacts, chains *aliasChains) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var keys []ir.PropertyID // every content's keys are sorted in this one list
@@ -42,7 +41,7 @@ func checkEncodingKeys(doc *ir.Document, facts *irfacts.DocumentFacts, chains *a
 // each read by ir.CatchAllHolders, as the compiler keys them. An emitter looking
 // a key up finds no catch-all and renders its parts with no encoding. An empty
 // key is checkEmptyRefs's and one naming no type checkDanglingRefs', so each
-// defect draws one code. chains reads doc's alias chains.
+// defect draws one code.
 func checkCatchAllEncodingKeys(doc *ir.Document, chains *aliasChains) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var keys []ir.TypeID // every content's keys are sorted in this one list
