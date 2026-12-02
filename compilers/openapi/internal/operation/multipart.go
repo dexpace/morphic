@@ -281,10 +281,10 @@ func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.Ali
 }
 
 // partless reports a multipart/form-data or url-encoded body whose type, read
-// through its unions, stands for no model, no map, no object value and not the
-// top type, so it names no part to send (docs/compilers/openapi.md#multipart-encoding). A
-// union read past its bound, or a type reaching no node, which load reports,
-// is not judged.
+// through its unions, names no model, no map, no object value and not the top
+// type, so it names no part to send
+// (docs/compilers/openapi.md#multipart-encoding). A union read past its bound,
+// or a type reaching no node, which load reports, is not judged.
 func (k partKeys) partless(chains *runChains) []ir.Diagnostic {
 	if k.mediaType != "multipart/form-data" && k.mediaType != "application/x-www-form-urlencoded" {
 		return nil
@@ -372,7 +372,7 @@ func declaredProperty(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Refer
 
 // keepWhole keeps the entry of keyedPartValue, a part the body's type holds no
 // property for, whole, as keepUnkeyedEncodings keeps one naming no part. Where
-// the entry cannot be kept, what its lowering kept of it stands instead, so
+// the entry cannot be kept, what its lowering kept of it holds instead, so
 // what the lowering announced holds. A part with no entry keeps nothing: the
 // schema lowering kept the properties declaring it, which say what its flags
 // would.
@@ -741,7 +741,7 @@ func shapeFlattenings(reg ir.TypeRegistry, holder ir.TypeID, flat ir.Flattening,
 }
 
 // memberHolders returns the types whose members a body typed body has: body
-// itself, or, where it stands for a union, its variants that stand for none,
+// itself, or, where it names a union, its variants that name none,
 // in source order, each union read once, depth first, so a union naming
 // itself ends. complete is false past maxPartUnions unions.
 func memberHolders(chains *runChains, body ir.TypeID) (holders []ir.TypeID, complete bool) {
@@ -925,7 +925,7 @@ func schemaIsArray(oasSchema *oas3.Schema) bool {
 	return slices.Contains(oasSchema.GetType(), oas3.SchemaTypeArray)
 }
 
-// bodyNode returns the node body stands for past the alias scalars a
+// bodyNode returns the node body names past the alias scalars a
 // $ref-with-siblings position hoists, however many, nil where the chain
 // reaches no node or meets an alias twice.
 func bodyNode(chains *runChains, body ir.TypeID) ir.TypeDef {

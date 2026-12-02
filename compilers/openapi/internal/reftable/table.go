@@ -196,7 +196,7 @@ type binder struct {
 // It reads in passes, as whether a URI is an identifier turns on which
 // documents are read, and which are read on what the URIs name. A pass reruns
 // only when what it reached changes a URI it asked for, and only the last
-// stands, so no declaration order reaches an answer (reread); each reads what
+// remains, so no declaration order reaches an answer (reread); each reads what
 // none before it did (identifiers.commit).
 func Bind(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable {
 	work := &work{ctx: ctx, steps: budget.New(cfg.Limit)}
@@ -305,7 +305,7 @@ func settled(binder *binder) bool {
 // documents it reached declare changed a URI it asked for, so an answer it gave
 // is not theirs (goOn). A document only an earlier pass reached declares
 // nothing. The pass the budget runs out in, wherever in it, is the last, and
-// its answers stand, so no pass begins with nothing to spend. Only a location
+// its answers remain, so no pass begins with nothing to spend. Only a location
 // whose own content leads to a declaration of its URI reads a pass again: a
 // reference a declaration may answer waits for it (goOn).
 func reread(binder *binder) bool {
@@ -435,7 +435,7 @@ func mappingOrder(docs *docs) func(mappingKeyValue, otherMappingKey mappingKey) 
 
 // table finishes referenceTargetTable: an entry for each position a chain
 // passed that no walk found, which only a budget cutting the walks leaves, the
-// loops, the landings, and the verdicts of the budget and of the merge bound.
+// loops, the landings, and the answers of the budget and of the merge bound.
 func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTargetTable {
 	for documentPointer, chain := range b.chains {
 		if _, found := referenceTargetTable.referenceSites[documentPointer]; !found {
@@ -534,7 +534,7 @@ func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[Docum
 }
 
 // ReferencedDocument is a document a table read: its name and its root node.
-// Unreached reports that only a pass that did not stand asked for it, so that
+// Unreached reports that only a pass that did not remain asked for it, so that
 // nothing the table holds is in it: a reference read it as a location before a
 // later document declared that URI. Dialects is each schema resource root in it
 // that names its dialect, in pointer order, and Discriminators each
@@ -709,7 +709,7 @@ func recursiveAnchorsOf(ids *identifiers, bases *bases, reach reach) map[DocID]r
 		for _, site := range sites {
 			recursiveAnchors.sites[site] = true
 			if !reach.known {
-				continue // no verdict is known, so none is read
+				continue // no answer is known, so none is read
 			}
 			res, known := bases.holding(site)
 			recursiveAnchors.reached[res.root] = false

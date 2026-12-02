@@ -142,7 +142,7 @@ func tokenless(scheme ir.AuthScheme) bool {
 // flowsMissing reports whether ss writes no flows object: flows absent, null,
 // or a value that is no mapping, which the parser models as no object. The rule
 // table reports each, as a REQUIRED field missing or a value of the wrong type,
-// wherever the scheme is written (GitHub #872), so the lowering stands aside. A
+// wherever the scheme is written (GitHub #872), so the lowering steps aside. A
 // mapping lowering no flow, one whose only flow is null included, is the
 // lowering's to report.
 func flowsMissing(ss *soa.SecurityScheme) bool {

@@ -98,7 +98,7 @@ func TestWithOwnCarriedState_ASingleSidedFactHoldsWhereAnyStatesIt(t *testing.T)
 }
 
 // TestCarrierScopes_NamesTheSchemaOrTheContentEntryThenItsSchema holds the
-// scopes a parameter or a header is read through to the spelling it elects,
+// scopes a parameter or a header is read through to the spelling it chooses,
 // nearest first, a media type escaped as one segment.
 func TestCarrierScopes_NamesTheSchemaOrTheContentEntryThenItsSchema(t *testing.T) {
 	t.Parallel()

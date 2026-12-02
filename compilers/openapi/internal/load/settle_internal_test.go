@@ -230,7 +230,7 @@ func TestBuildObjects_AShapeTheModelFaultsOnIsAFailedBuild(t *testing.T) {
 // TestLoad_AReachedPathItemsAdditionalOperationsAreSetAside holds a 3.2 path
 // item only a $ref reaches, under an extension, whose additionalOperations
 // merges in an entry that is no mapping: the entry is set aside in the mapping
-// the merge names, so nothing faults and the table's one error stands; a path
+// the merge names, so nothing faults and the table's one error remains; a path
 // item reached whose own $ref resolves nowhere holds no lists to read; and one
 // whose operation repeats a parameter is reported where it is written.
 func TestLoad_AReachedPathItemsAdditionalOperationsAreSetAside(t *testing.T) {

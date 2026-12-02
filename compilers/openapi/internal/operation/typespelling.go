@@ -82,9 +82,9 @@ func chooseTypeSpelling(serviceContext service.Ctx, loweringState operationLower
 	}
 	chosen := typeSpelling{ctx: serviceContext, js: js, pointer: at + ids.Ptr("schema"), carries: promotion.CarrierScopes("")}
 	if js == nil {
-		// Neither spelling states a type — a header carrying only a description,
-		// or a `content` map naming no usable entry — so there is no winner, and
-		// nothing was passed over for one.
+		// Neither spelling states a type — a header carrying only a
+		// description, or a `content` map naming no usable entry — so there is
+		// no choice, and nothing was passed over for one.
 		return chosen, diags
 	}
 	diags = append(diags, passedOverSpelling(serviceContext, &chosen.unmodeled, root, "content", "schema", at)...)
@@ -93,7 +93,7 @@ func chooseTypeSpelling(serviceContext service.Ctx, loweringState operationLower
 
 // contentSpelling is the typeSpelling of media, the chosen entry of a
 // parameter's or header's content map, written under mt at mediaPtr: its
-// schema, examples and residue as it declares them (declaredMedia). One
+// schema, examples and kept keywords as it declares them (declaredMedia). One
 // written as a $ref that resolves to nothing states no type, as one naming no
 // schema does, but still names its media type.
 func contentSpelling(serviceContext service.Ctx, media *soa.MediaType, mt string, mediaPtr jsontext.Pointer,
@@ -106,16 +106,16 @@ func contentSpelling(serviceContext service.Ctx, media *soa.MediaType, mt string
 		return chosen, nil
 	}
 	scope := ids.Scope("content", mt)
-	examples, residue, diags := contentEntryFields(mediaDecl, scope, carrier, home)
+	examples, mediaUnmodeled, diags := contentEntryFields(mediaDecl, scope, carrier, home)
 	if mediaDecl.use != nil {
 		// The carrier has no docs for what the entry's chain writes beside its
 		// $ref, so its summary and description are kept with its other keys.
 		beside, besideDiags := service.Beside[soa.MediaType](mediaDecl.entryCtx, mediaDecl.use, mediaDecl.entryPtr, false)
-		residue = annotation.MergeUnmodeled(residue, annotation.Under(scope, beside))
+		mediaUnmodeled = annotation.MergeUnmodeled(mediaUnmodeled, annotation.Under(scope, beside))
 		diags = append(diags, besideDiags...)
 	}
 	chosen.ctx, chosen.js, chosen.pointer = mediaDecl.ctx, mediaDecl.media.GetSchema(), mediaDecl.pointer+ids.Ptr("schema")
-	chosen.unmodeled, chosen.examples = residue, examples
+	chosen.unmodeled, chosen.examples = mediaUnmodeled, examples
 	return chosen, diags
 }
 
@@ -166,7 +166,7 @@ func chooseSingleContentEntry(content *sequencedmap.Map[string, *soa.MediaType])
 //
 // They are the Document's rather than the carrier's (keptOnce): a carrier
 // a $ref reaches lowers once per reference, and an entry belongs to the
-// declaration, which no node stands for. So what they cost is what the source
+// declaration, which no node names. So what they cost is what the source
 // wrote, and none need dropping.
 //
 // The reason and severity are passedOverSpelling's. An entry interns no node, and

@@ -349,7 +349,7 @@ func TestLinks_AHeaderIsReadOffItsOwnResponse(t *testing.T) {
 
 // TestLinks_UseSiteDocsFoldOverTheDeclaration pins that the summary and
 // description written beside a link's $ref describe that use of it, each
-// overriding the declaration's field it names and leaving the other standing.
+// overriding the declaration's field it names and leaving the other in place.
 func TestLinks_UseSiteDocsFoldOverTheDeclaration(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, `openapi: 3.1.0

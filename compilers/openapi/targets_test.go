@@ -17,8 +17,8 @@ import (
 
 // TestAttachUnmodeledTargets_MatchesEveryEntryForm pins attachUnmodeledTargets
 // across empty landings, dead landings, string entries, object/array trees,
-// discriminator routes, residue objects without the original ref, collapsed
-// allOf provenance, and non-matching payloads.
+// discriminator routes, objects kept under openapi:residue without the original
+// ref, collapsed allOf provenance, and non-matching payloads.
 func TestAttachUnmodeledTargets_MatchesEveryEntryForm(t *testing.T) {
 	t.Parallel()
 	const (

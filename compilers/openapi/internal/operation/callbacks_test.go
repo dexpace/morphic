@@ -71,7 +71,7 @@ components:
 // callback scope is "callbacks/<name>" and the name is a document-chosen map
 // key, so a "/" in it must not read as a separator and merge two callbacks into
 // one key on the HTTP binding. Both sites take their scope from ids.Scope, and
-// each needs its own case, since a fix at one can leave the other standing.
+// each needs its own case, since a fix at one can leave the other in place.
 func TestCallbacks_NameWithSlashKeepsItsOwnKey(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:

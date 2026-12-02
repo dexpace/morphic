@@ -79,7 +79,7 @@ func (p Promoter) Sources(target ExtensionTarget) []ExtensionSource {
 // spells where it lists no Values, and whether its value is one of them where
 // it does. The key written false says nothing is there to read. Any other
 // value stating nothing to every pagination source of the key is reported,
-// worded alike for each, so one report stands per node. root is the document
+// worded alike for each, so one report appears per node. root is the document
 // root's Unmodeled where the node is an operation, and nil otherwise, as an
 // operation's true reads the root's (rootStatement).
 func PageStatementOf(promoter Promoter, target ExtensionTarget, src ExtensionSource, unmodeled, root ir.Unmodeled) (PageStatement, []ir.Diagnostic) {

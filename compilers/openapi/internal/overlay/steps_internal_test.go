@@ -41,7 +41,7 @@ func chainSource(n int) string {
 	return stepsHead + "x-deep: " + strings.Repeat("{a: ", n) + "{}" + strings.Repeat("}", n) + "\n"
 }
 
-// needOf returns the steps the query costs over the value src stands for,
+// needOf returns the steps the query costs over the value src names,
 // measured by the evaluator itself.
 func needOf(t testing.TB, src, query string) int {
 	t.Helper()

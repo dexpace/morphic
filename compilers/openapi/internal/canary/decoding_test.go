@@ -695,7 +695,7 @@ func mergeKeyPredicate(t *testing.T) {
 }
 
 // mergeKeySpellings decodes a `<<` written four ways: a quoted `<<` and an
-// alias standing for one name a property, and a plain one and a `!!merge`
+// alias naming one name a property, and a plain one and a `!!merge`
 // tagged one merge their source. It skips validation, which reports a quoted
 // `<<` key's schema, so the properties are read as decoded.
 func mergeKeySpellings(t *testing.T) {

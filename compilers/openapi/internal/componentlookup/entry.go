@@ -17,7 +17,7 @@ type Referenced[T any] interface {
 	GetObject() *T
 }
 
-// Object returns what the reference-or-inline wrapper ref stands for: the
+// Object returns what the reference-or-inline wrapper ref names: the
 // object the chain of the Reference Object written where ref was read ends on,
 // in whichever document, or ref's own object where the table reads no $ref
 // there. It is nil for a nil ref and for a chain that does not resolve. The *S

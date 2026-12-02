@@ -14,11 +14,12 @@ import (
 )
 
 // dynamicRefs is what a pass reads of the $dynamicRefs schemas write beside no
-// $ref, which is that schema's entry where it writes one. JSON Schema 2020-12 §8.2.3.2 resolves one as a $ref, and
-// reads it as dynamic only where that lands on a fragment a $dynamicAnchor
-// created: named holds each verdict known so far, true for such a one, and
-// spelled each position whose hop read one (ReferenceSite.Keyword). waiting is each
-// site settled as a $ref while its verdict waits for a document (resettle).
+// $ref, which is that schema's entry where it writes one. JSON Schema 2020-12
+// §8.2.3.2 resolves one as a $ref, and reads it as dynamic only where that
+// lands on a fragment a $dynamicAnchor created: named holds each answer known
+// so far, true for such a one, and spelled each position whose hop read one
+// (ReferenceSite.Keyword). waiting is each site settled as a $ref while its
+// answer waits for a document (resettle).
 type dynamicRefs struct {
 	named   map[DocumentPointer]bool
 	spelled map[DocumentPointer]bool
@@ -126,7 +127,7 @@ func staticSites(binder *binder) {
 }
 
 // resettle reports whether site, settled as a $ref while its $dynamicRef's
-// verdict waited for a document, is dynamic now that verdict is known, and
+// answer waited for a document, is dynamic now that answer is known, and
 // leaves it to land (landDynamic) where it is: it has no entry.
 func resettle(binder *binder, site DocumentPointer) bool {
 	value, waited := binder.dyn.waiting[site]

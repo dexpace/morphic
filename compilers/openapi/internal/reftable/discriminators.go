@@ -28,7 +28,7 @@ type Discriminator struct {
 type Discriminators []Discriminator
 
 // Within returns each of d written at pointer or beneath it, in d's order:
-// those a keeper keeping the value written at pointer verbatim keeps with it.
+// those a node keeping the value written at pointer verbatim keeps with it.
 func (d Discriminators) Within(pointer jsontext.Pointer) Discriminators {
 	from, _ := slices.BinarySearchFunc(d, pointer, func(written Discriminator, target jsontext.Pointer) int {
 		return strings.Compare(string(written.At.Pointer), string(target))

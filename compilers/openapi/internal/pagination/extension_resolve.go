@@ -38,12 +38,12 @@ type resolved[T any] struct {
 // firstResolved returns what the first of target's sources to state anything on
 // operation resolves to, written where any source's key is, and true where a
 // source stated a value that does not resolve, which is reported and fills no
-// pagination. A later source naming another value is reported and loses, as it
-// does for every target.
+// pagination. A later source naming another value is reported and passed over,
+// as it does for every target.
 func firstResolved[T any](pg *pager, operation *ir.Operation, target promotion.ExtensionTarget,
 	read func(promotion.ExtensionSource) (resolved[T], string, []ir.Diagnostic), same func(T, T) bool,
 ) (resolved[T], bool, []ir.Diagnostic) {
-	var kept resolved[T]
+	var chosen resolved[T]
 	var first promotion.ExtensionSource
 	var diags []ir.Diagnostic
 	written := false
@@ -56,16 +56,16 @@ func firstResolved[T any](pg *pager, operation *ir.Operation, target promotion.E
 			return resolved[T]{written: true}, true, append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, resolvedValue.at,
 				"extension %q %s, so operation %q takes no pagination from its extensions", src, failure, operation.ID))
 		case !resolvedValue.stated:
-		case !kept.stated:
-			kept, first = resolvedValue, src
-		case !same(kept.value, resolvedValue.value):
+		case !chosen.stated:
+			chosen, first = resolvedValue, src
+		case !same(chosen.value, resolvedValue.value):
 			diags = append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, resolvedValue.at,
 				"extension %q states another %s than %q, which the policy reads first, and does not fill it",
 				src, target, first))
 		}
 	}
-	kept.written = written
-	return kept, false, diags
+	chosen.written = written
+	return chosen, false, diags
 }
 
 // input resolves what operation's extensions state of target, a value of its

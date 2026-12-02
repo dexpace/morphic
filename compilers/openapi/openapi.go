@@ -150,7 +150,7 @@ func (c *Compiler) Compile(ctx context.Context, sources []compilers.Source, opts
 // The lowering reports a schema $ref it could not follow, whether or not the
 // load phase reported it, as at a $ref the binding never read; kept, one
 // failure would read as two (#385). A discriminator's mapping value is read by
-// the node holding it and by each keeper keeping it, each wording it alike.
+// the node holding it and by each node keeping it, each wording it alike.
 func withoutRereported(lowered, loaded []ir.Diagnostic) []ir.Diagnostic {
 	reported := make(map[ir.Provenance]bool)
 	for _, diagnostic := range loaded {

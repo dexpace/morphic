@@ -214,7 +214,7 @@ func writesOnlyOpenKeywords(serviceContext service.Ctx, statementSchema *stateme
 }
 
 // writesOnly reports whether every keyword statementSchema writes is one
-// allowed takes, a null standing for a keyword left out passing whatever its
+// allowed takes, a null naming a keyword left out passing whatever its
 // key. The keys are the statement's, so a key it leaves out
 // (statement.Schema.Truncated) is not read here either.
 func writesOnly(statementSchema *statement.Schema, allowed func(string) bool) bool {

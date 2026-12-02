@@ -15,12 +15,12 @@ import (
 
 // steps composes the hint of the position the schema keywords in rest lead to
 // from enclosing, the hint of the position they start at. It reports whether
-// that position is a composition branch, which Namer.branch names further,
-// and whether its own title named it. title names the position consumed
-// tokens of rest lead to by its title (titles.at), asked of each but one a
-// step names by the document's own key, and a name it gives stands in for the
-// one composed so far, so the positions beneath compose from it. Each step
-// consumes a token, bounding the walk.
+// that position is a composition branch, which Namer.branch names further, and
+// whether its own title named it. title names the position consumed tokens of
+// rest lead to by its title (titles.at), asked of each but one a step names by
+// the document's own key, and a name it gives takes the place of the one
+// composed so far, so the positions beneath compose from it. Each step consumes
+// a token, bounding the walk.
 func steps(enclosing string, rest []string, title titler) (hint string, branch, titled bool) {
 	chainValue := chain{base: enclosing}
 	if t := title.at(0, false); t != "" {

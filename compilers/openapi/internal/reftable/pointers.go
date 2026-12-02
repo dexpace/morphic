@@ -24,7 +24,7 @@ func (b *binder) readPointer(id DocID, pointer jsontext.Pointer) (reading, Reaso
 func (b *binder) readFrom(id DocID, pointer jsontext.Pointer, settle bool) (reading, Reason, objectKey) {
 	rootReading := reading{at: DocumentPointer{Doc: id}, node: b.docs.list[id].root, state: b.docs.rootState(id)}
 	// grammar is the state the grammar places readingValue's position at, which
-	// says where a reference object stands: readingValue's own in the source,
+	// says where a reference object sits: readingValue's own in the source,
 	// and in another OpenAPI document what it places there although
 	// readingValue reads raw YAML, which no model holds (docs.identityState).
 	grammar := b.docs.identityState(id)

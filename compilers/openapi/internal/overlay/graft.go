@@ -37,7 +37,7 @@ type grafter struct {
 	// size is the sequence's count of the tree's nodes against the node
 	// budget, nil for no budget.
 	size *budget.Budget
-	// copies holds the nodes a copy of a shared value built, which stand at
+	// copies holds the nodes a copy of a shared value built, which sit at
 	// a position the source does not write them at.
 	copies map[*yaml.Node]bool
 	// detached reports that a node an alias may name left the tree, by a
@@ -134,7 +134,7 @@ func where(node *yaml.Node) string {
 // write writes payload into each of targets, and reports whether that changed
 // the tree. Under Overlay 1.1 and 1.2 the targets must be of one shape. An
 // update the rules refuse is an error naming why, and ends the action where
-// it stands.
+// it is.
 func (g *grafter) write(ctx context.Context, targets []*yaml.Node, payload *yaml.Node) (bool, error) {
 	payload = nodeview.Deref(payload)
 	if payload == nil || payload.Kind == yaml.AliasNode {
@@ -255,7 +255,7 @@ func (g *grafter) mergeMember(ctx context.Context, name string, current, value *
 
 // replace writes the primitive value over the primitive target in place,
 // keeping its node, and reports whether that changed it. A value the source
-// declares where it stands, one no earlier action wrote and no copy moved, is
+// declares where it sits, one no earlier action wrote and no copy moved, is
 // recorded as replaced.
 func (g *grafter) replace(target, value *yaml.Node) bool {
 	tag := value.ShortTag()
@@ -316,7 +316,7 @@ func (g *grafter) clone(node *yaml.Node, depth int) (*yaml.Node, error) {
 
 // copyOf returns a copy of node, which holder is to hold, depth levels below
 // the node an action selected. The copy holds no alias: an alias is replaced by
-// a copy of what it names, the value it stands for. It keeps no anchor, since
+// a copy of what it names, the value it names. It keeps no anchor, since
 // the node it named is not the one being written, and no line and column, since
 // the document it lands in does not write it there. built, when set, is handed
 // each node built, the node it copies and its holder, nil for the root, and

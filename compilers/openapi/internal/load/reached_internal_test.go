@@ -129,7 +129,7 @@ func TestObjectTargets(t *testing.T) {
 }
 
 // TestObjectKinds_NamesTheRuleTablesKindOfEach pins that every kind of object a
-// reference object can stand for is held to the rule table as that kind.
+// reference object can name is held to the rule table as that kind.
 func TestObjectKinds_NamesTheRuleTablesKindOfEach(t *testing.T) {
 	t.Parallel()
 	want := map[reftable.RefKind]specrules.Kind{

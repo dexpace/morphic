@@ -47,7 +47,7 @@ func TestSchema_KeyOnAWideObjectScansNothing(t *testing.T) {
 }
 
 // TestSchema_KeyReadsANullKeywordAsLeftOut pins the one reading a null keyword
-// has, which every keeper goes through, and the three keywords whose value is
+// has, which every keep goes through, and the three keywords whose value is
 // an instance, where a null is that value
 // (docs/compilers/openapi.md#null-keywords).
 func TestSchema_KeyReadsANullKeywordAsLeftOut(t *testing.T) {

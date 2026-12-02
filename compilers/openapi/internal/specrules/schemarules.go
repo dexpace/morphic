@@ -37,7 +37,7 @@ type schemaRows struct {
 	// ignoresRefFields reports that the dialect, not the minor, ignores the
 	// keywords beside a `$ref`.
 	ignoresRefFields bool
-	// booleans reports that true and false stand as schemas: not at 3.0, nor
+	// booleans reports that true and false are schemas: not at 3.0, nor
 	// in draft 4.
 	booleans bool
 	// draft reports rows of a JSON Schema draft rather than the minor's own,
@@ -181,7 +181,7 @@ func (r SchemaRules) Later(name string) bool {
 	return ok
 }
 
-// Booleans reports whether true and false stand as schemas in the rows'
+// Booleans reports whether true and false are schemas in the rows'
 // dialect, as they do from 3.1 bar in JSON Schema draft 4.
 func (r SchemaRules) Booleans() bool { return r.rows != nil && r.rows.booleans }
 

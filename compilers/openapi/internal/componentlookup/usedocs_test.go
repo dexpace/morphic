@@ -19,7 +19,7 @@ import (
 // chain: a summary or description written beside a $ref wins field by field
 // over what it names, the use site's over an alias's and an alias's over the
 // declaration's, and one an entry omits, or writes empty or null, leaves the
-// one beneath it standing. One beside a $ref a `<<` merges in counts, as the
+// one beneath it in place. One beside a $ref a `<<` merges in counts, as the
 // table reads that $ref, and an inline entry, a nil one and one the bindings
 // never read fold nothing.
 func TestUseDocs_UseSiteSiblingsOverrideTheDeclaration(t *testing.T) {

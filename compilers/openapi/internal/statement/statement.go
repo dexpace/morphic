@@ -206,8 +206,8 @@ func (s *Schema) WritesOnlyIdentifierAndMetaKeywords() bool {
 		return false
 	}
 	return !slices.ContainsFunc(s.Keys, func(key Key) bool {
-		silent := key.Slot == specrules.SlotResource || key.Slot == specrules.SlotNotes && key.Name == "$comment"
-		return key.read() && !silent
+		saysNothing := key.Slot == specrules.SlotResource || key.Slot == specrules.SlotNotes && key.Name == "$comment"
+		return key.read() && !saysNothing
 	})
 }
 

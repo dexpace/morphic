@@ -87,7 +87,7 @@ func TestRunChains_ReadAChainToItsEnd(t *testing.T) {
 
 	assert.Equal(t, structuralFlags{decided: true}, memberFlags(chains, ir.TypeRef{Target: "type/A"}, true), "a cycle is decided as no file")
 	assert.Equal(t, structuralFlags{}, memberFlags(chains, ir.TypeRef{Target: "type/Gone"}, true), "a chain naming no node is undecided")
-	assert.Nil(t, bodyNode(chains, "type/A"), "a cycle stands for no node")
+	assert.Nil(t, bodyNode(chains, "type/A"), "a cycle names no node")
 	_, listed := listBehind(chains, "type/A")
 	assert.False(t, listed)
 	assert.Equal(t, valueReading{}, readValue(newPartUnions(), chains, specrules.Table().EncodingRules("3.1.0"), ir.TypeRef{Target: "type/A"}, unencoded))

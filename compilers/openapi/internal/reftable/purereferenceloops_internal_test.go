@@ -10,8 +10,9 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 )
 
-// TestSequenceItems_ReadsASequenceAlone pins that an allOf a link is read
-// through holds items only where it is a sequence, an alias to one included.
+// TestSequenceItems_ReadsASequenceAlone pins that an allOf a pure reference is
+// read through holds items only where it is a sequence, an alias to one
+// included.
 func TestSequenceItems_ReadsASequenceAlone(t *testing.T) {
 	t.Parallel()
 	item := &yaml.Node{Kind: yaml.MappingNode}

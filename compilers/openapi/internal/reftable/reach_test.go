@@ -98,7 +98,7 @@ func TestBind_TheRecursiveReachGrowsLinearly(t *testing.T) {
 
 // TestRecursiveAnchor_AWalkTheBudgetCutsKnowsNothing pins every cut of the
 // reading of a chain of anchored resources: a table the budget ran out in,
-// the walk over its resources included, knows of no verdict, so every
+// the walk over its resources included, knows of no answer, so every
 // reference resting on one is kept.
 func TestRecursiveAnchor_AWalkTheBudgetCutsKnowsNothing(t *testing.T) {
 	t.Parallel()
@@ -119,7 +119,7 @@ func TestRecursiveAnchor_AWalkTheBudgetCutsKnowsNothing(t *testing.T) {
 
 // TestRecursiveAnchor_AReferenceTheMergeBoundHidesTheResourceOfKnowsNothing
 // pins that a reference site whose resource a merge past the bound may hide,
-// in another document, leaves the walk short of an edge, so no verdict it
+// in another document, leaves the walk short of an edge, so no answer it
 // gives is known, though neither the source nor the budget is cut.
 func TestRecursiveAnchor_AReferenceTheMergeBoundHidesTheResourceOfKnowsNothing(t *testing.T) {
 	t.Parallel()

@@ -130,7 +130,7 @@ func (w *reachWalk) from(origins []DocumentPointer) {
 	}
 	w.queue = w.queue[:0]
 	if !w.graph.known {
-		// What no verdict rests on, as it is not known, is not walked.
+		// What no answer rests on, as it is not known, is not walked.
 		return
 	}
 	for _, documentPointer := range origins {

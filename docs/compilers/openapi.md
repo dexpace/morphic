@@ -4206,7 +4206,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_AUint8NarrowsInt16InEitherOrder`,
   `typeformat.TestNarrows_HoldsEveryContainment`,
   `typeformat.TestNarrows_OmitsRoundingContainments`,
-  `typeformat.TestRelate_ClassifiesEveryVerdict`,
+  `typeformat.TestRelate_ClassifiesEveryAnswer`,
   `typeformat.TestFormatTable_EveryRowNarrowsItsBareType`,
   `ir.TestPrimitiveAdmits_JudgesEachKindExactly`,
   `merge.TestAdmitsFormat_JudgesTimeAsAFullTime`,
@@ -9536,7 +9536,7 @@ streams, or as a mark on the operation itself, is read by no source, so it speak
   `pagination.TestInferWalks_LeavesWhatAnExtensionSpeaksOf`, `pagination.TestPromote_FillsTheFlag`,
   `pagination.TestPromote_ReadsTheRootForTrue`, `pagination.TestPromote_TrueWithNoRootStatement`,
   `promotion.TestPageStatementOf_ReadsTheRootForTrue`, `pagination.TestPromote_TrueReadsThePathItemFirst`,
-  `pagination.TestPromote_ASilentOperationReadsNeitherItsPathItemNorTheRoot`
+  `pagination.TestPromote_AnOperationWritingNoKeyReadsNeitherItsPathItemNorTheRoot`
 
 ### `pagination-policy`
 

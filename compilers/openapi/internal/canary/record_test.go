@@ -265,7 +265,7 @@ func citesEntry(text, key string) bool {
 	return false
 }
 
-// importPath returns the import path a symbol's package name stands for: the
+// importPath returns the import path a symbol's package name names: the
 // compiler itself, or one of its internal packages.
 func importPath(pkg string) string {
 	if pkg == "openapi" {

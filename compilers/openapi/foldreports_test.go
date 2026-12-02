@@ -139,16 +139,16 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 		}
 		return "{allOf: [" + strings.Join(entries, ", ") + "]}"
 	}
-	conflictInline := func(lost, kept, member string) []foldReport {
+	conflictInline := func(passedOver, chosen, member string) []foldReport {
 		const at = "/components/schemas/W/allOf/"
-		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: at + lost + "/properties/p",
-			Related: []string{"chosen " + at + kept + "/properties/p", "decided /components/schemas/W property/openapi/components/schemas/W/allOf/" + member + "/properties/p"},
-			Message: `field "p" of /components/schemas/W: ` + at + kept + `/properties/p and ` + at + lost + `/properties/p disagree: ` +
+		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: at + passedOver + "/properties/p",
+			Related: []string{"chosen " + at + chosen + "/properties/p", "decided /components/schemas/W property/openapi/components/schemas/W/allOf/" + member + "/properties/p"},
+			Message: `field "p" of /components/schemas/W: ` + at + chosen + `/properties/p and ` + at + passedOver + `/properties/p disagree: ` +
 				`incompatible types string and integer; kept what the first says, and the second is kept verbatim under Unmodeled`}}
 	}
-	// Each step schema Dn declares f a number of step stepOf[n]: D0's is a
-	// step D2's is a multiple of and D1's meets in its own, and D1's and D2's
-	// meet in no common step the fold can find.
+	// Each step schema Dn declares f a number of step stepOf[n]: D0's is a step
+	// D2's is a multiple of and D1's intersects in its own, and D1's and D2's
+	// intersect in no common step the fold can find.
 	fineStep := "1." + strings.Repeat("0", 598)
 	stepOf := []string{"1e-599", fineStep + "3", fineStep + "1"}
 	steps := make([]string, len(stepOf))
@@ -160,12 +160,12 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 		reversed  = "M: {allOf: [{$ref: '#/components/schemas/D2'}, {$ref: '#/components/schemas/D1'}, {$ref: '#/components/schemas/D0'}]}"
 	)
 	// stepConflict is the report at the step schema Dlost, naming Dkept.
-	stepConflict := func(lost, kept int) []foldReport {
+	stepConflict := func(passedOver, chosen int) []foldReport {
 		at := func(n int) string { return "/components/schemas/D" + strconv.Itoa(n) + "/properties/f" }
-		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: at(lost),
-			Related: []string{"chosen " + at(kept), "decided /components/schemas/M " + composedID("M", "f")},
-			Message: `field "f" of /components/schemas/M: ` + at(kept) + ` and ` +
-				at(lost) + ` disagree: conflicting multipleOf (` + stepOf[kept] + " and " + stepOf[lost] + "); kept what the first says, " +
+		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: at(passedOver),
+			Related: []string{"chosen " + at(chosen), "decided /components/schemas/M " + composedID("M", "f")},
+			Message: `field "f" of /components/schemas/M: ` + at(chosen) + ` and ` +
+				at(passedOver) + ` disagree: conflicting multipleOf (` + stepOf[chosen] + " and " + stepOf[passedOver] + "); kept what the first says, " +
 				`and the second stays declared on its model`}}
 	}
 	for _, tc := range []struct {
@@ -214,7 +214,7 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 			src: foldSpec(steps[0], steps[1], steps[2], stepModel)},
 		{name: "the same, the steps declared in the other order", want: stepConflict(1, 2),
 			src: foldSpec(steps[2], steps[1], steps[0], stepModel)},
-		{name: "the same, the entries reversed, keeping the step met", want: stepConflict(2, 1),
+		{name: "the same, the entries reversed, keeping the intersected step", want: stepConflict(2, 1),
 			src: foldSpec(steps[0], steps[1], steps[2], reversed)},
 		{name: "the first written of agreeing entries, by index as a number", want: conflictInline("0", "9", "0"),
 			src: foldSpec("W: " + twelveEntries(false))},
@@ -253,9 +253,9 @@ func TestFoldReports_NameWhatTheAuthorWrote(t *testing.T) {
 	held := func(inB, inC string) []string {
 		return []string{"B: {type: object, properties: {x: " + inB + "}}", "C: {type: object, properties: {x: " + inC + "}}", parts, twice}
 	}
-	pair := func(code, kept, lost, gives, keptWhat, fate string) string {
-		return code + " " + s + lost + `/properties/x: field "x" of ` + s + "M1 and " + s + "M2: " + s + kept + "/properties/x and " + s +
-			lost + "/properties/x " + gives + "; kept " + keptWhat + ", and the second " + fate
+	pair := func(code, chosen, passedOver, gives, chosenSaid, fate string) string {
+		return code + " " + s + passedOver + `/properties/x: field "x" of ` + s + "M1 and " + s + "M2: " + s + chosen + "/properties/x and " + s +
+			passedOver + "/properties/x " + gives + "; kept " + chosenSaid + ", and the second " + fate
 	}
 	const (
 		conflict = "openapi/conflicting-redeclaration"
@@ -329,11 +329,11 @@ func TestFoldReports_NameWhatTheAuthorWrote(t *testing.T) {
 }
 
 // TestFoldReports_AStepNamesOneDeclarationInEitherOrder pins what a fold of
-// steps reports, its entries in either order. A step too long to meet any
-// other, beside 5 and 2, which meet in 10, names the first written of those
-// two as kept and the 10 kept, in one message, though the entries meet them in
-// another order. Two spellings of one long step are one value, no conflict,
-// spelled as the first written.
+// steps reports, its entries in either order. A step too long to intersect any
+// other, beside 5 and 2, which intersect in 10, names the first written of
+// those two as chosen and the 10 chosen, in one message, though the entries
+// intersect them in another order. Two spellings of one long step are one
+// value, no conflict, spelled as the first written.
 func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 	t.Parallel()
 	long := "1" + strings.Repeat("3", 512)
@@ -347,7 +347,7 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 		}
 		return "M: {allOf: [" + strings.Join(refs, ", ") + "]}"
 	}
-	// tooLong's numerator passes the 1,024 digits a step meet reads.
+	// tooLong's numerator passes the 1,024 digits a step intersection reads.
 	tooLong := "1" + strings.Repeat("0", 1024) + "7"
 	for _, tc := range []struct {
 		name     string
@@ -357,7 +357,7 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 		says     string
 		step     ir.BigVal
 	}{
-		{name: "a step met after the conflict", entries: []string{"D0", "D1", "D2"}, at: "/components/schemas/D1/properties/f",
+		{name: "a step intersected after the conflict", entries: []string{"D0", "D1", "D2"}, at: "/components/schemas/D1/properties/f",
 			kept: "chosen /components/schemas/D0/properties/f", says: "conflicting multipleOf (10 and " + tooLong + ")", step: "10",
 			schemas: []string{stepSchema("D0", "5"), stepSchema("D1", tooLong), stepSchema("D2", "2")}},
 		{name: "one long step spelled two ways", entries: []string{"D1", "D2"}, step: ir.BigVal(long),
@@ -619,13 +619,14 @@ func TestFoldReports_ABudgetErrorOutlivesThePruningOfItsMember(t *testing.T) {
 	}
 }
 
-// TestFoldReports_AReportSitsWhereTheLostValueIsDeclared pins where a report
-// about a detail a field loses sits, and names: at the declaration losing it
-// where that declaration is written, even when its value comes through its
-// $ref, and where the value is written only for a member a part's composition
-// settles, which is written nowhere. The kept place it names writes the value
-// kept. A place writes a value it holds or one its $ref reaches holds.
-func TestFoldReports_AReportSitsWhereTheLostValueIsDeclared(t *testing.T) {
+// TestFoldReports_AReportSitsWhereThePassedOverValueIsDeclared pins where a
+// report about a detail a field gives up sits, and names: at the declaration
+// passed over for it where that declaration is written, even when its value
+// comes through its $ref, and where the value is written only for a member a
+// part's composition settles, which is written nowhere. The kept place it names
+// writes the value kept. A place writes a value it holds or one its $ref
+// reaches holds.
+func TestFoldReports_AReportSitsWhereThePassedOverValueIsDeclared(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name    string
@@ -666,7 +667,7 @@ func TestFoldReports_AReportSitsWhereTheLostValueIsDeclared(t *testing.T) {
 			for _, report := range reports {
 				sites = append(sites, report.At)
 				assert.Contains(t, report.Message, "description", "the report speaks of the description")
-				assert.Contains(t, report.Message, " and "+report.At+" give", "the report names where it sits as the place losing")
+				assert.Contains(t, report.Message, " and "+report.At+" give", "the report names where it sits as the place passed over")
 				assert.True(t, writesDescription(report.At), "%s writes no description", report.At)
 				for _, related := range report.Related {
 					if chosen, isChosen := strings.CutPrefix(related, "chosen "); isChosen {
@@ -783,7 +784,8 @@ func TestFoldReports_AMemberWrittenNowhereIsNamedWhereItsFieldIsWritten(t *testi
 		writes     []string
 	}{
 		{
-			// W takes its description from D alone, and loses it to M's own.
+			// W takes its description from D alone, and is passed over for M's
+			// own.
 			name: "a field taken from one declaration", code: "openapi/degraded-construct",
 			schemas: []string{"C: {type: object, properties: {f: {type: string, maxLength: 5}}}",
 				"D: {type: object, properties: {f: {type: string, description: d}}}",

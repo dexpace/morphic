@@ -102,7 +102,7 @@ func TestMessage_ReadsOnlyIntroducedNames(t *testing.T) {
 		{"USE `a`.", []string{"a"}},
 		{"Use `a` and `b`; `c` and `d` are not.", []string{"a", "b"}},
 		{"Use `a`, `c` and `d`.", []string{"a", "c", "d"}},
-		// A filler word, and an opening parenthesis, may stand between the cue
+		// A filler word, and an opening parenthesis, may sit between the cue
 		// and the name; nothing else does.
 		{"Use the `a`.", []string{"a"}},
 		{"Use a `a`.", []string{"a"}},

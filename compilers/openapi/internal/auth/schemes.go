@@ -172,9 +172,9 @@ func applySchemeAnnotations(serviceContext service.Ctx, scheme *ir.AuthScheme, s
 // Custom is no home for it: AuthKindCustom means a mechanism the IR does not
 // model, and an entry naming none would assert that the API is authenticated by
 // nothing in particular, which no emitter can implement (#294). So it takes the
-// kind that says the compiler holds no mechanism, with what it wrote kept beside
-// that, and a requirement naming it stands. An error: what the entry means is
-// missing, and OpenAPI requires both fields.
+// kind that says the compiler holds no mechanism, with what it wrote kept
+// beside that, and a requirement naming it remains. An error: what the entry
+// means is missing, and OpenAPI requires both fields.
 func noMechanismDiag(serviceContext service.Ctx, name, missing string, entry jsontext.Pointer) ir.Diagnostic {
 	// "has no", not "declares no": a $ref entry declares only the reference, yet
 	// alias and target are each reported at their own entry, so the wording must

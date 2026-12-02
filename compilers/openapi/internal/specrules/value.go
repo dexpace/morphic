@@ -189,7 +189,7 @@ const (
 	// missingElsewhere: as a missing field, which another package reports.
 	missingElsewhere
 	// noScopes: as a security requirement's name listing no scopes, a warning.
-	// The name is no field to leave out: it stands whatever its value
+	// The name is no field to leave out: it remains whatever its value
 	// (docs/compilers/openapi.md#security-requirements).
 	noScopes
 )
@@ -215,7 +215,8 @@ func (f frame) nullRead(fld Field, minor Minor) nullReading {
 		}
 		return wrong
 	}
-	// A requirement's name stands whatever its value, so it is no optional field.
+	// A requirement's name remains whatever its value, so it is no optional
+	// field.
 	if f.obj.Kind == SecurityRequirement {
 		return noScopes
 	}
@@ -269,7 +270,7 @@ func shapeOf(frame frame, fld Field, node *yaml.Node, minor Minor) (Shape, bool)
 			return alt.Shape, true
 		}
 	}
-	// Only the Schema Object stands as a boolean, where a field holds one: a
+	// Only the Schema Object is a boolean, where a field holds one: a
 	// schema decides for the schemas it holds, as for an entry of a list or a
 	// map of them (frame.holdsBoolean), and one no schema holds is read as the
 	// object it is, so the rows it is read with decide (walker.notMapping),
@@ -342,7 +343,7 @@ func (w *walker) enumerated(frame frame, fld Field, text string, ptr jsontext.Po
 }
 
 // admitted lists the values the field admits at minor minor, as the object's
-// own fields stand.
+// own fields hold.
 func (f frame) admitted(fld Field, minor Minor) string {
 	var names []string
 	for _, allowed := range fld.Values {

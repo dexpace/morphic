@@ -343,7 +343,7 @@ func laterExtras() []laterRow {
 }
 
 // tableLaterRows reads off the table every construct a minor after 3.0 added:
-// a field, a value of one, or a Reference Object standing in an object's place.
+// a field, a value of one, or a Reference Object taking an object's place.
 // A JSON Schema keyword is the schema lowering's to place.
 func tableLaterRows() []laterRow {
 	var rows []laterRow

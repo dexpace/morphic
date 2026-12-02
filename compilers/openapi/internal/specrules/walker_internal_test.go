@@ -87,14 +87,14 @@ func TestCheck_ASharedRootTellsEveryAcceptance(t *testing.T) {
 		var got []string
 		NewChecker().Check(t.Context(), &doc, "3.1.0", Options{Start: Parameter, Shared: shared,
 			Judged: func(node *yaml.Node, refused bool) {
-				verdict, text := "accepted", node.Value
+				answer, text := "accepted", node.Value
 				if refused {
-					verdict = "refused"
+					answer = "refused"
 				}
 				if node.Kind == yaml.MappingNode {
 					text = "{" + node.Content[0].Value + "}"
 				}
-				got = append(got, verdict+" "+text)
+				got = append(got, answer+" "+text)
 			}})
 
 		assert.ElementsMatch(t, want, got, "shared %v", shared)

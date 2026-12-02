@@ -624,8 +624,8 @@ type reading[T comparable] struct {
 
 // textReading reads a value as prose, a version or a date. Text is taken as
 // written; a date is not parsed, because the mapping is the caller's statement
-// that the key holds one. Empty text states nothing: a field holding it reads as
-// unset, so it could fill nothing and would stand in front of a later source.
+// that the key holds one. Empty text states nothing: a field holding it reads
+// as unset, so it could fill nothing and would sit in front of a later source.
 func textReading(target ExtensionTarget) reading[string] {
 	return reading[string]{
 		target: target,
@@ -676,20 +676,20 @@ func (p Promoter) redactionReading() reading[bool] {
 // whether any did. Precedence is the policy's order and never a sorted one, so
 // a document writing two mapped keys cannot resolve by how the keys spell.
 //
-// A later source stating another value loses, and is reported at its own key,
-// as is a value the target cannot hold: the entry stays either way, so the
+// A later source stating another value is passed over, and reported at its own
+// key, as is a value the target cannot hold: the entry stays either way, so the
 // report is what tells a reader the field did not take it.
 func firstStated[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSource, readingValue reading[T]) (T, bool, []ir.Diagnostic) {
-	kept, _, found, diags := firstStatedAt(unmodeled, sources, readingValue)
-	return kept, found, diags
+	chosen, _, found, diags := firstStatedAt(unmodeled, sources, readingValue)
+	return chosen, found, diags
 }
 
 // firstStatedAt is firstStated, also returning the provenance of the source
 // whose value it returns.
 func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSource, readingValue reading[T]) (T, ir.Provenance, bool, []ir.Diagnostic) {
-	var kept T
+	var chosen T
 	var first ExtensionSource
-	var keptAt ir.Provenance
+	var chosenAt ir.Provenance
 	var found bool
 	var diags []ir.Diagnostic
 	for _, src := range sources {
@@ -718,14 +718,14 @@ func firstStatedAt[T comparable](unmodeled ir.Unmodeled, sources []ExtensionSour
 				"extension %q %s, so it does not fill %s", src, want, readingValue.target))
 		case said != states:
 		case !found:
-			kept, first, keptAt, found = v, src, at, true
-		case v != kept:
+			chosen, first, chosenAt, found = v, src, at, true
+		case v != chosen:
 			diags = append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, at,
 				"extension %q states another %s than %q, which the policy reads first, and does not fill it",
 				src, readingValue.target, first))
 		}
 	}
-	return kept, keptAt, found, diags
+	return chosen, chosenAt, found, diags
 }
 
 // readStability reads a value as a tier.

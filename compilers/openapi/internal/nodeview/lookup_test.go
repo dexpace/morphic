@@ -49,7 +49,7 @@ func TestStrings_ReadsAListOfScalarsByItsText(t *testing.T) {
 
 // TestChild_ReadsOnlyWhatAMappingHolds pins the inputs Child answers nil for
 // and the shapes its one pass serves without a view: a node that is no
-// mapping, a key nothing writes, a document node or an alias standing for the
+// mapping, a key nothing writes, a document node or an alias naming the
 // mapping, and a value written as an alias, which it hands back followed.
 func TestChild_ReadsOnlyWhatAMappingHolds(t *testing.T) {
 	t.Parallel()
@@ -63,7 +63,7 @@ func TestChild_ReadsOnlyWhatAMappingHolds(t *testing.T) {
 		"a document node is unwrapped")
 	assert.Nil(t, nodeview.Child(mapping, "absent"))
 	assert.Same(t, value, nodeview.Child(mapping, "k"), "the value's alias is followed")
-	assert.Same(t, value, nodeview.Child(ynode.Alias(mapping), "k"), "an alias standing for the mapping is followed")
+	assert.Same(t, value, nodeview.Child(ynode.Alias(mapping), "k"), "an alias for the mapping is followed")
 }
 
 // TestChild_AnswersAsMappingPairs holds Child to the pair MappingPairs gives
@@ -124,7 +124,7 @@ func TestPairs_IsAFreshViewsReading(t *testing.T) {
 // TestWrittenChildren_ReadsTheTextNotThroughIt pins the reading that answers
 // where a node is written: a mapping's own pairs, each value as written, an
 // alias left an alias, nothing a `<<` merges in, each key as KeyOf names it at
-// its last copy, and nothing for a node that is no mapping, an alias standing
+// its last copy, and nothing for a node that is no mapping, an alias
 // for one included.
 func TestWrittenChildren_ReadsTheTextNotThroughIt(t *testing.T) {
 	t.Parallel()

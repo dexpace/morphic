@@ -164,7 +164,7 @@ func (s *pathKeyScan) percent(i int) int {
 }
 
 // literal reads the character at key[i] and returns where reading resumes. A
-// byte in pathLiteralBytes stands as written; any other character, non-ASCII
+// byte in pathLiteralBytes is left as written; any other character, non-ASCII
 // included, a path admits only percent-encoded. A byte beginning no UTF-8
 // encoding is read alone.
 func (s *pathKeyScan) literal(i int) int {

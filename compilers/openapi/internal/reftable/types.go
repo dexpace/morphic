@@ -251,7 +251,7 @@ func (e ReferenceSite) Lands() bool {
 
 // Loop is a cycle of $refs: its members, ordered, and Site, where it is
 // reported: the least of them, in whichever document. Kind is the kind of
-// object a loop of reference objects stands for, and zero for one of schema
+// object a loop of reference objects names, and zero for one of schema
 // $refs.
 type Loop struct {
 	Members []DocumentPointer
@@ -259,12 +259,12 @@ type Loop struct {
 	Kind    RefKind
 }
 
-// RefKind is the kind of object a Reference Object stands for, which the
+// RefKind is the kind of object a Reference Object names, which the
 // position writing it reads and which its $ref must land on. The zero RefKind
 // is none: a schema's $ref.
 type RefKind uint8
 
-// The kinds of object a Reference Object can stand for, in the order a
+// The kinds of object a Reference Object can name, in the order a
 // position reading several is settled in.
 const (
 	RefPathItem RefKind = iota + 1

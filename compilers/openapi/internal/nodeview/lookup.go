@@ -16,7 +16,7 @@ func Pairs(node *yaml.Node) []Pair {
 	return New().MappingPairs(DocumentRoot(node))
 }
 
-// Child returns the value the parser reads under key in the mapping node stands
+// Child returns the value the parser reads under key in the mapping node names
 // for, its alias followed, or nil where it reads none: the value MappingPairs
 // pairs key with, found without building the pairs
 // (docs/parser-library.md#merge-keys, docs/parser-library.md#duplicate-key).

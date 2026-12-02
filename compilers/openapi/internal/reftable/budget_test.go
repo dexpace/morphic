@@ -108,7 +108,7 @@ func TestBind_StopsAtItsBudget(t *testing.T) {
 // out in is the last, wherever in it the budget does. A document the first
 // pass reads as a location, whose own content leads to a declaration naming it
 // elsewhere, is reached by no later pass, and one step less than the least
-// budget that begins a second pass ends in the first, which stands, rather
+// budget that begins a second pass ends in the first, which remains, rather
 // than begin one with nothing to spend.
 func TestBind_ThePassTheBudgetRunsOutInStands(t *testing.T) {
 	t.Parallel()
@@ -139,7 +139,7 @@ func TestBind_ThePassTheBudgetRunsOutInStands(t *testing.T) {
 	require.True(t, first.Exhausted())
 	require.Equal(t, 1, first.Passes())
 	a := docNamed(t, first, "/a.yaml")
-	assert.False(t, first.Document(a).Unreached, "the first pass stands, a.yaml reached in it")
+	assert.False(t, first.Document(a).Unreached, "the first pass remains, a.yaml reached in it")
 	referenceSite, ok := first.ReferenceSiteAt(reftable.DocumentPointer{Pointer: "/components/schemas/Y"})
 	require.True(t, ok)
 	assert.NotEqual(t, reftable.DocumentPointer{Doc: docNamed(t, first, "/z.yaml"), Pointer: "/S"}, referenceSite.Hop.Target,
@@ -332,7 +332,7 @@ func TestTable_SaysWhyARefWentUnread(t *testing.T) {
 	other := bound(t, deepMerge()+"    O: {$ref: 'other.yaml#/S'}\n",
 		withDocuments(map[string]string{"other.yaml": "S: {type: string}\n"}))
 	require.Equal(t, 2, other.Documents())
-	assert.True(t, other.Truncated(), "a document read cleanly after the source keeps its verdict")
+	assert.True(t, other.Truncated(), "a document read cleanly after the source keeps its answer")
 	assert.Equal(t, "it is past a `<<` merge chain deeper than the 64 levels the compiler expands", deep.Unread())
 	_, ok := deep.ReferenceSiteAt(documentPointerAt("/components/schemas/A"))
 	assert.False(t, ok, "A's $ref is past the bound")

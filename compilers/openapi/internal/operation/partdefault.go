@@ -96,7 +96,7 @@ func withDefaultContentType(unions *partUnions, chains *runChains, rules specrul
 	return pe
 }
 
-// itemsOf returns the element types of ref where it stands for a list or a
+// itemsOf returns the element types of ref where it names a list or a
 // tuple (elementsOf), and ref itself otherwise.
 func itemsOf(chains *runChains, ref ir.TypeRef) []ir.TypeRef {
 	if elements, isArray := elementsOf(bodyNode(chains, ref.Target)); isArray {
@@ -159,7 +159,7 @@ func defaultContentType(unions *partUnions, chains *runChains, rules specrules.E
 
 // valueReading is what one value says of its default content type: the one
 // it takes, "" for none; that it is null, which takes none and needs none; or
-// the values whose content types stand for its own, a nested union's members
+// the values whose content types name its own, a nested union's members
 // or, where the minor gives an array inside an array no row, its items.
 type valueReading struct {
 	contentType string

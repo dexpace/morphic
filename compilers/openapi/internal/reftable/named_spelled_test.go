@@ -120,7 +120,7 @@ var landings = []bringer{
 // write the value brought at each `@` and one member more at each `%` of the
 // wider document. unread marks one whose `%` no walk reads, byURI one read
 // only where a requirement key is a URI, and over one where the total names
-// what no walk reads: what stands beside a Reference Object's $ref, and where
+// what no walk reads: what sits beside a Reference Object's $ref, and where
 // a reference the binder refuses would land. full marks one held to every
 // chain (spotChains).
 type spot struct {
@@ -169,7 +169,7 @@ func mountedSpot(name, object string, maps ...string) spot {
 // spots lists where a document holds what a chain of bringers brings: each
 // schema keyword and each object that holds a schema, values the grammar keeps
 // raw, objects holding no schema that a $ref or a requirement key lands on,
-// one value landed on as every kind, and what stands beside a $ref.
+// one value landed on as every kind, and what sits beside a $ref.
 var spots = []spot{
 	fully(schemaSpot("a schema", "{allOf: [@]%}")),
 	schemaSpot("$defs", "{$defs: {d: @%}}"),

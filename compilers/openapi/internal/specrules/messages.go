@@ -52,7 +52,7 @@ type reporter struct {
 	said map[ir.DiagnosticKey]saying
 }
 
-// saying is where a finding stands in reporter.diags, and the least position
+// saying is where a finding is in reporter.diags, and the least position
 // that read it.
 type saying struct {
 	at   int

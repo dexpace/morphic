@@ -57,13 +57,14 @@ const (
 	// ComposedSpace holds what no schema or declaration in the source occupies:
 	// distributed union variants and the Union a routed subtype composes
 	// (docs/ir/models.md#composition-beside-a-union), the node a field's
-	// declarations compose or meet to, the identity of a field another model
-	// declares first, and a member its composition settles, beneath allOf at
-	// properties and its name
+	// declarations compose or intersect to, the identity of a field another
+	// model declares first, and a member its composition settles, beneath allOf
+	// at properties and its name
 	// (docs/compilers/openapi.md#allof-redeclared-property). A variant's path
-	// ends in oneOf or anyOf and an index, a minted union's in that keyword, and
-	// a field's in properties and a name, so none meet. ForPointer yields only
-	// the openapi and anon spaces: no $ref resolves to a composed ID.
+	// ends in oneOf or anyOf and an index, a minted union's in that keyword,
+	// and a field's in properties and a name, so none coincide. ForPointer
+	// yields only the openapi and anon spaces: no $ref resolves to a composed
+	// ID.
 	ComposedSpace compile.Space = "composed"
 )
 
@@ -176,7 +177,7 @@ func (d DocumentIDNamespace) Source() bool { return d.label == "" }
 // Minting returns d where the schema at at lowers to a node minted in the
 // composed namespace at key (ComposedType), whose coordinate is that ID, which
 // no pointer spells: a position lowered in place of another node, as a union
-// variant conjoining a body with one branch is, which stands at its key and
+// variant conjoining the rest with one branch is, which sits at its key and
 // nowhere at. Every other pointer derives as in d.
 func (d DocumentIDNamespace) Minting(at, key jsontext.Pointer) DocumentIDNamespace {
 	d.mintAt, d.mintKey, d.mints = at, key, true
@@ -226,11 +227,11 @@ func (d DocumentIDNamespace) AnonymousType(pointer jsontext.Pointer) ir.TypeID {
 	return compile.TypeID(d.space(AnonymousSpace), string(pointer))
 }
 
-// ComposedType returns the stable ID of the node synthesized at pointer in d:
-// a distributed union variant's branch, the keyword writing the union a routed
+// ComposedType returns the stable ID of the node synthesized at pointer in d: a
+// distributed union variant's branch, the keyword writing the union a routed
 // subtype composes (docs/ir/models.md#composition-beside-a-union), or the
-// declaration naming a field whose declarations compose or meet to a node none
-// of them wrote.
+// declaration naming a field whose declarations compose or intersect to a node
+// none of them wrote.
 func (d DocumentIDNamespace) ComposedType(pointer jsontext.Pointer) ir.TypeID {
 	return compile.TypeID(d.space(ComposedSpace), string(pointer))
 }

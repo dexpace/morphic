@@ -40,14 +40,14 @@ func TestPartMembers_DeadEnds(t *testing.T) {
 		body ir.TypeID
 	}{
 		{"an ID no registry entry declares", "type/absent"},
-		{"an opaque scalar standing for nothing", "type/opaque"},
+		{"an opaque scalar naming nothing", "type/opaque"},
 		{"a kind that declares no properties", "type/string"},
 		{"an alias chain that closes on itself", "type/cycle/a"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			members, complete, _ := partMembers(chainsOver(reg), tc.body)
-			assert.Empty(t, members, "no property stands behind this body, and none is invented")
+			assert.Empty(t, members, "no property sits behind this body, and none is invented")
 			assert.True(t, complete)
 		})
 	}
@@ -57,7 +57,7 @@ func TestPartMembers_DeadEnds(t *testing.T) {
 	assert.True(t, complete)
 }
 
-// TestPartMembers_AUnionBodyHasItsVariantsMembers pins a body standing for a
+// TestPartMembers_AUnionBodyHasItsVariantsMembers pins a body naming a
 // union, as one a composition is distributed across does, through an alias
 // too: its members are its variants', through a union nested in a variant,
 // each variant's declaration of a name in source order, and a declaration
@@ -97,7 +97,7 @@ func TestPartMembers_AUnionBodyHasItsVariantsMembers(t *testing.T) {
 		assert.Equal(t, []ir.PropertyID{deep.ID}, ids(members["y"]), "a nested union's variant's member: %s", body)
 	}
 	members, complete, _ := partMembers(chainsOver(reg), "type/nil")
-	assert.Empty(t, members, "a typed nil union stands for no members")
+	assert.Empty(t, members, "a typed nil union names no members")
 	assert.True(t, complete)
 }
 

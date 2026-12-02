@@ -210,9 +210,9 @@ components:
 }
 
 // TestLowerSecuritySchemes_ARequirementNamingAnEntryWithNoMechanismKeepsIt pins
-// the downstream half: the requirement stands, naming the scheme the entry
-// lowered to rather than one minted over it, and is reported like any other that
-// resolved to no mechanism.
+// the downstream half: the requirement remains, naming the scheme the entry
+// lowered to rather than one minted over it, and is reported like any other
+// that resolved to no mechanism.
 func TestLowerSecuritySchemes_ARequirementNamingAnEntryWithNoMechanismKeepsIt(t *testing.T) {
 	t.Parallel()
 	doc, svc, diags := serviceSpec(t, `openapi: 3.1.0
@@ -359,7 +359,7 @@ components:
 }
 
 // TestLowerSecuritySchemes_ABrokenRefKeepsTheDocsBesideIt pins that the text a
-// Reference Object writes survives the $ref it stands beside (GitHub #610),
+// Reference Object writes survives the $ref it sits beside (GitHub #610),
 // whichever way that string $ref failed: where the model could not read it,
 // the model holds neither field (docs/parser-library.md#undecoded-scalar). A
 // $ref that is no string names nothing, and the entry is read as left out.
@@ -607,7 +607,7 @@ components:
 // writers of a scheme's Unmodeled map do not overwrite each other. The x-*
 // extensions used to be the only one and were assigned over the whole map, so a
 // preserved field written before them would vanish without trace — the same
-// silent drop this all exists to close, one layer up.
+// unreported drop this all exists to close, one layer up.
 func TestLowerSecuritySchemes_KeptFieldsAndExtensionsShareOneMap(t *testing.T) {
 	t.Parallel()
 	doc, _, _ := serviceSpec(t, `openapi: 3.1.0
@@ -687,11 +687,11 @@ components:
 }
 
 // TestLowerSecuritySchemes_AnUnkeepableFieldIsReportedNotDropped pins the third
-// outcome of keeping a field: one whose value JSON cannot hold reaches the IR in
-// no form at all, so it is reported as the losslessness failure it is rather
+// outcome of keeping a field: one whose value JSON cannot hold reaches the IR
+// in no form at all, so it is reported as the losslessness failure it is rather
 // than announced as kept (GitHub #144). `.nan` is such a value, and a scheme
 // declaring it is enough to reach this: the loader parses the entry, warns that
-// a number stands where a string belongs, and hands it here intact.
+// a number sits where a string belongs, and hands it here intact.
 func TestLowerSecuritySchemes_AnUnkeepableFieldIsReportedNotDropped(t *testing.T) {
 	t.Parallel()
 	doc, _, diags := serviceSpec(t, `openapi: 3.1.0

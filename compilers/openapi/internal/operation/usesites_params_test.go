@@ -145,8 +145,9 @@ func TestParameter_XMLKeptOnce(t *testing.T) {
 
 // TestParameter_BranchKeptOnce holds what an allOf of a parameter's schema
 // keeps to one entry each, beneath the schema's scope: the $ref the entry's
-// `format: uuid` beats, the parameter being the uuid, and the readOnly the
-// parameter has no field for, each reported where its keeper reports it.
+// `format: uuid` takes precedence over, the parameter being the uuid, and the
+// readOnly the parameter has no field for, each reported where its keep reports
+// it.
 func TestParameter_BranchKeptOnce(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, specsDir, "param_branch_kept_once"))
@@ -199,7 +200,7 @@ func TestParameter_RedactionIsSingleSided(t *testing.T) {
 }
 
 // TestGroups_ARepeatedTagNameTakesItsFirstDeclaration holds two tags of one
-// name: the load's duplicate-key error stands and the document is still built,
+// name: the load's duplicate-key error remains and the document is still built,
 // each tag keeping its own keys, and the group the name forms taking the first
 // declaration's tier and keys.
 func TestGroups_ARepeatedTagNameTakesItsFirstDeclaration(t *testing.T) {
@@ -228,7 +229,7 @@ func TestGroups_ARepeatedTagNameTakesItsFirstDeclaration(t *testing.T) {
 
 // TestParameter_AContentEntrysRedactionIsSingleSided holds a content
 // parameter's own x-sensitive: false to withdrawing nothing its content entry
-// states, as its schema's statement stands beside the same key.
+// states, as its schema's statement sits beside the same key.
 func TestParameter_AContentEntrysRedactionIsSingleSided(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, `openapi: 3.1.0

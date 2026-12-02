@@ -213,8 +213,8 @@ func TestCheck_NullIsReadAsAbsentWhereTheFieldIsOptional(t *testing.T) {
 }
 
 // TestCheck_ANullBesideARequirementsNameListsNoScopes pins that a security
-// requirement's null is no field left out: the name stands, as the lowering keeps
-// it, while any other value that is no list of strings is an error.
+// requirement's null is no field left out: the name remains, as the lowering
+// keeps it, while any other value that is no list of strings is an error.
 func TestCheck_ANullBesideARequirementsNameListsNoScopes(t *testing.T) {
 	diags := run(t, "3.1.0", specrules.SecurityRequirement, `{key: ~}`)
 	require.Len(t, diags, 1)
@@ -270,7 +270,7 @@ func TestCheck_ComponentNameAndKeyFindingsAreWarnings(t *testing.T) {
 
 // TestCheck_SeenReportsTheObjectsReadAsTheirKind pins the hook that tells a
 // caller which mappings were checked as which kind: an object read, and not a
-// Reference Object standing in its place.
+// Reference Object taking its place.
 func TestCheck_SeenReportsTheObjectsReadAsTheirKind(t *testing.T) {
 	var parsed yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(

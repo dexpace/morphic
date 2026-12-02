@@ -17,31 +17,32 @@ type Row struct {
 	Spellings map[string]string
 }
 
-// writing is what a placement writes: the keywords of a body, and parts,
+// writing is what a placement writes: the keywords of the rest, and parts,
 // each a group of keywords a placement may keep together or put apart.
 type writing struct {
-	body  string
+	rest  string
 	parts []string
-	// hasBody says a body stands in every placement, an empty one among them.
-	hasBody bool
+	// hasRest says a rest is written in every placement, an empty one among
+	// them.
+	hasRest bool
 	// reverse writes every list of parts and of entries in the other order,
-	// the body's entry last.
+	// the rest's entry last.
 	reverse bool
 }
 
-// placement is one way to write a writing: where its body and its parts
-// stand relative to an allOf. A placement is added here and every family
+// placement is one way to write a writing: where its rest and its parts
+// sit relative to an allOf. A placement is added here and every family
 // built on Spellings reads it.
 type placement struct {
 	name string
-	// needsBody and needsPair say the placement writes nothing new without a
-	// body, or without two parts to put apart.
-	needsBody, needsPair bool
-	// partOnEntry says the parts stand on an entry of an allOf, not in the
+	// needsRest and needsPair say the placement writes nothing new without a
+	// rest, or without two parts to put apart.
+	needsRest, needsPair bool
+	// partOnEntry says the parts sit on an entry of an allOf, not in the
 	// mapping that holds the allOf.
 	partOnEntry bool
-	// at is where the parts written together stand in a schema with a body,
-	// as a pointer from the schema, empty where beside the body or apart.
+	// at is where the parts written together sit in a schema with a rest,
+	// as a pointer from the schema, empty where beside the rest or apart.
 	at    string
 	write func(w writing) string
 }
@@ -55,63 +56,63 @@ type placement struct {
 // (ref_conjunction_entry_test.go, entry_value_set_position_test.go,
 // union_alone_entry_test.go).
 var placements = []placement{
-	{name: "Flat", write: func(w writing) string { return mapping(w.body, w.unit()) }},
-	{name: "Entry", partOnEntry: true, at: "/allOf/1", write: func(w writing) string { return w.allOf(w.bodyThen(braced(w.unit()))...) }},
-	{name: "UnionEntry", partOnEntry: true, at: "/allOf/0", write: func(w writing) string { return mapping(w.body, "allOf: ["+braced(w.unit())+"]") }},
-	{name: "OneEntry", partOnEntry: true, at: "/allOf/0", write: func(w writing) string { return w.allOf(mapping(w.body, w.unit())) }},
-	{name: "Beside", needsBody: true, write: func(w writing) string { return mapping("allOf: ["+braced(w.body)+"]", w.unit()) }},
-	{name: "EntryRev", needsBody: true, partOnEntry: true, at: "/allOf/0", write: func(w writing) string { return w.allOf(braced(w.unit()), braced(w.body)) }},
-	{name: "Deep", partOnEntry: true, at: "/allOf/1/allOf/0", write: func(w writing) string { return w.allOf(w.bodyThen("{allOf: [" + braced(w.unit()) + "]}")...) }},
+	{name: "Flat", write: func(w writing) string { return mapping(w.rest, w.unit()) }},
+	{name: "Entry", partOnEntry: true, at: "/allOf/1", write: func(w writing) string { return w.allOf(w.restThen(braced(w.unit()))...) }},
+	{name: "UnionEntry", partOnEntry: true, at: "/allOf/0", write: func(w writing) string { return mapping(w.rest, "allOf: ["+braced(w.unit())+"]") }},
+	{name: "OneEntry", partOnEntry: true, at: "/allOf/0", write: func(w writing) string { return w.allOf(mapping(w.rest, w.unit())) }},
+	{name: "Beside", needsRest: true, write: func(w writing) string { return mapping("allOf: ["+braced(w.rest)+"]", w.unit()) }},
+	{name: "EntryRev", needsRest: true, partOnEntry: true, at: "/allOf/0", write: func(w writing) string { return w.allOf(braced(w.unit()), braced(w.rest)) }},
+	{name: "Deep", partOnEntry: true, at: "/allOf/1/allOf/0", write: func(w writing) string { return w.allOf(w.restThen("{allOf: [" + braced(w.unit()) + "]}")...) }},
 	{name: "OneEntryUnionEntry", partOnEntry: true, at: "/allOf/0/allOf/0", write: func(w writing) string {
-		return w.allOf(mapping(w.body, "allOf: ["+braced(w.unit())+"]"))
+		return w.allOf(mapping(w.rest, "allOf: ["+braced(w.unit())+"]"))
 	}},
-	{name: "Split", needsPair: true, partOnEntry: true, write: func(w writing) string { return w.allOf(w.bodyThen(w.entries()...)...) }},
+	{name: "Split", needsPair: true, partOnEntry: true, write: func(w writing) string { return w.allOf(w.restThen(w.entries()...)...) }},
 	{name: "SplitRev", needsPair: true, partOnEntry: true, write: func(w writing) string {
 		r := w.reversed()
-		return r.allOf(w.bodyThen(r.entries()...)...)
+		return r.allOf(w.restThen(r.entries()...)...)
 	}},
 	{name: "SplitRevBefore", needsPair: true, partOnEntry: true, write: func(w writing) string {
-		return w.allOf(append(w.reversed().entries(), w.bodyThen()...)...)
+		return w.allOf(append(w.reversed().entries(), w.restThen()...)...)
 	}},
 	{name: "DeepTwice", partOnEntry: true, at: "/allOf/1/allOf/0/allOf/0", write: func(w writing) string {
-		return w.allOf(w.bodyThen("{allOf: [{allOf: [" + braced(w.unit()) + "]}]}")...)
+		return w.allOf(w.restThen("{allOf: [{allOf: [" + braced(w.unit()) + "]}]}")...)
 	}},
 	{name: "SplitDeep", needsPair: true, partOnEntry: true, write: func(w writing) string {
-		return w.allOf(w.bodyThen(w.allOf(w.entries()...))...)
+		return w.allOf(w.restThen(w.allOf(w.entries()...))...)
 	}},
 	{name: "EntryPartsRev", needsPair: true, partOnEntry: true, write: func(w writing) string {
-		return w.allOf(w.bodyThen(braced(w.reversed().unit()))...)
+		return w.allOf(w.restThen(braced(w.reversed().unit()))...)
 	}},
-	{name: "FlatPartsRev", needsPair: true, write: func(w writing) string { return mapping(w.body, w.reversed().unit()) }},
+	{name: "FlatPartsRev", needsPair: true, write: func(w writing) string { return mapping(w.rest, w.reversed().unit()) }},
 	{name: "Mixed", needsPair: true, write: func(w writing) string { return w.besideOne(w.parts[0], w.parts[1:]) }},
 	{name: "MixedRev", needsPair: true, write: func(w writing) string {
 		return w.besideOne(w.parts[len(w.parts)-1], w.parts[:len(w.parts)-1])
 	}},
 }
 
-// Spellings writes body and parts in every placement, by name: flat, on
-// entries of an allOf in either order, beside an allOf holding the other, one
-// allOf deeper, and, where there are two parts or more, each part apart. body
-// is the keywords of one schema, none for parts alone and "{}" for a body
-// that says nothing; one written in braces is taken as written. A text a placement shares with an earlier one is
-// written under the first name alone.
-func Spellings(body string, parts ...string) map[string]string {
-	return dedupe(body, parts, false)
+// Spellings writes rest and parts in every placement, by name: flat, on entries
+// of an allOf in either order, beside an allOf holding the other, one allOf
+// deeper, and, where there are two parts or more, each part apart. rest is the
+// keywords of one schema, none for parts alone and "{}" for a rest that says
+// nothing; one written in braces is taken as written. A text a placement shares
+// with an earlier one is written under the first name alone.
+func Spellings(rest string, parts ...string) map[string]string {
+	return dedupe(rest, parts, false)
 }
 
 // Reversed is Spellings with every list of parts and of entries in the other
-// order, the body's entry last, which a family reads in both orders to hold
+// order, the rest's entry last, which a family reads in both orders to hold
 // that the order of what is written decides nothing.
-func Reversed(body string, parts ...string) map[string]string {
-	return dedupe(body, parts, true)
+func Reversed(rest string, parts ...string) map[string]string {
+	return dedupe(rest, parts, true)
 }
 
-// dedupe writes body and parts in each placement, a text once.
-func dedupe(body string, parts []string, reverse bool) map[string]string {
+// dedupe writes rest and parts in each placement, a text once.
+func dedupe(rest string, parts []string, reverse bool) map[string]string {
 	out := map[string]string{}
 	seen := map[string]bool{}
 	for _, p := range placements {
-		text, ok := p.written(body, parts, reverse)
+		text, ok := p.written(rest, parts, reverse)
 		if !ok || seen[text] {
 			continue
 		}
@@ -124,21 +125,21 @@ func dedupe(body string, parts []string, reverse bool) map[string]string {
 // Placements is Spellings with a text two placements share written under
 // each of their names, so what one writes with parts and what it writes with
 // none can be held side by side by name.
-func Placements(body string, parts ...string) map[string]string {
+func Placements(rest string, parts ...string) map[string]string {
 	out := map[string]string{}
 	for _, p := range placements {
-		if text, ok := p.written(body, parts, false); ok {
+		if text, ok := p.written(rest, parts, false); ok {
 			out[p.name] = text
 		}
 	}
 	return out
 }
 
-// written is the placement's text for body and parts, and false where it
+// written is the placement's text for rest and parts, and false where it
 // writes nothing new for them.
-func (p placement) written(body string, parts []string, reverse bool) (string, bool) {
-	w := writing{body: unbraced(body), parts: slices.Clone(parts), hasBody: body != "", reverse: reverse}
-	if (p.needsBody && !w.hasBody) || (p.needsPair && len(w.parts) < 2) {
+func (p placement) written(rest string, parts []string, reverse bool) (string, bool) {
+	w := writing{rest: unbraced(rest), parts: slices.Clone(parts), hasRest: rest != "", reverse: reverse}
+	if (p.needsRest && !w.hasRest) || (p.needsPair && len(w.parts) < 2) {
 		return "", false
 	}
 	return p.write(w), true
@@ -153,17 +154,17 @@ func PartsOnEntry(name string) bool {
 	return at >= 0 && placements[at].partOnEntry
 }
 
-// PartsAt is where the parts of the placement named stand, written together,
-// as a pointer from the schema, in a schema with a body or without one: empty
-// where they stand in the schema itself, and for a placement that puts them
+// PartsAt is where the parts of the placement named sit, written together,
+// as a pointer from the schema, in a schema with a rest or without one: empty
+// where they sit in the schema itself, and for a placement that puts them
 // apart or that no placement has.
-func PartsAt(name string, hasBody bool) string {
+func PartsAt(name string, hasRest bool) string {
 	at := slices.IndexFunc(placements, func(p placement) bool { return p.name == name })
 	if at < 0 {
 		return ""
 	}
 	pointer := placements[at].at
-	if !hasBody {
+	if !hasRest {
 		return strings.Replace(pointer, "/allOf/1", "/allOf/0", 1)
 	}
 	return pointer
@@ -184,7 +185,7 @@ func Except(spellings map[string]string, reason string, names ...string) map[str
 	return out
 }
 
-// Rows writes each named case, a body and its union keywords, in every
+// Rows writes each named case, a rest and its union keywords, in every
 // spelling Spellings gives. A union written as a oneOf then an anyOf is two
 // parts, which Spellings puts apart.
 func Rows(cases map[string][2]string) []Row {
@@ -254,7 +255,7 @@ func (w writing) unit() string {
 func (w writing) reversed() writing {
 	parts := slices.Clone(w.parts)
 	slices.Reverse(parts)
-	return writing{body: w.body, parts: parts, hasBody: w.hasBody, reverse: w.reverse}
+	return writing{rest: w.rest, parts: parts, hasRest: w.hasRest, reverse: w.reverse}
 }
 
 // entries is each part on an entry of its own.
@@ -266,12 +267,12 @@ func (w writing) entries() []string {
 	return out
 }
 
-// bodyThen is the body's entry, if there is a body, then entries.
-func (w writing) bodyThen(entries ...string) []string {
-	if !w.hasBody {
+// restThen is the rest's entry, if there is a rest, then entries.
+func (w writing) restThen(entries ...string) []string {
+	if !w.hasRest {
 		return entries
 	}
-	return append([]string{braced(w.body)}, entries...)
+	return append([]string{braced(w.rest)}, entries...)
 }
 
 // allOf is an allOf of entries, alone in its mapping.
@@ -291,8 +292,8 @@ func (w writing) allOfKeyword(entries ...string) string {
 // besideOne writes first beside an allOf of the body and each of rest on an
 // entry.
 func (w writing) besideOne(first string, rest []string) string {
-	moved := writing{body: w.body, parts: rest, hasBody: w.hasBody, reverse: w.reverse}
-	return mapping(moved.allOfKeyword(moved.bodyThen(moved.entries()...)...), first)
+	moved := writing{rest: w.rest, parts: rest, hasRest: w.hasRest, reverse: w.reverse}
+	return mapping(moved.allOfKeyword(moved.restThen(moved.entries()...)...), first)
 }
 
 // mapping is the keywords given, none of them empty, in one mapping.

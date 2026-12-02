@@ -28,7 +28,7 @@ func OneLine(err error) string {
 //
 // It catches what barrier.Catch does and no more. The parser decodes on
 // goroutines of its own (docs/parser-library.md#goroutine-per-node), where a
-// panic ends the process whatever barrier its caller stands behind.
+// panic ends the process whatever barrier its caller sits behind.
 func Catch(f func()) (text string, panicked bool) {
 	err := barrier.Catch(f)
 	if err == nil {

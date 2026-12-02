@@ -116,7 +116,7 @@ func TestIndexBy_KeysEveryItem(t *testing.T) {
 }
 
 // TestBodyTarget_RequiresExactlyOneMediaType pins that a second media type is a
-// failure rather than a silent pick of the first.
+// failure rather than an unreported pick of the first.
 //
 // The recorder can drive this case and not the two that would leave the helper
 // nothing to index, a nil payload or a payload with no media type: its FailNow

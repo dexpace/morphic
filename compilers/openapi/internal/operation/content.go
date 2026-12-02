@@ -53,7 +53,7 @@ func lowerPayload(serviceContext service.Ctx, loweringState operationLoweringSta
 	return payload, diags
 }
 
-// mediaDecl is the Media Type Object a content entry stands for, with the
+// mediaDecl is the Media Type Object a content entry names, with the
 // context and pointer declaring it: the entry itself, or what the chain of the
 // $ref the entry is written as, use, ends on. entryCtx and entryPtr are where
 // the entry itself is written.
@@ -67,7 +67,7 @@ type mediaDecl struct {
 }
 
 // declaredMedia returns what the content entry media, written at mediaPtr in
-// serviceContext's document, stands for (mediaDecl), and false for one written
+// serviceContext's document, names (mediaDecl), and false for one written
 // as a $ref resolving to nothing, which lowers nothing, as any reference object
 // does (docs/compilers/openapi.md#references), where the load phase reported
 // why. The keys beside each $ref of use's chain are the Content's

@@ -55,7 +55,7 @@ func (s DocumentPlacement) IDs() ids.DocumentIDNamespace { return s.ids }
 // Minting returns loweringContext lowering the schema at at, of its document,
 // to a node minted in the composed namespace at key in place of its own
 // (ids.DocumentIDNamespace.Minting), placed and named by from, where the
-// source writes what that node stands for. Every other position lowers as in
+// source writes what that node names. Every other position lowers as in
 // loweringContext, and so does at once another document is entered.
 func Minting(loweringContext Ctx, at, key, from jsontext.Pointer) Ctx {
 	loweringContext.ids = loweringContext.ids.Minting(at, key)

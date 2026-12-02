@@ -156,7 +156,7 @@ func truthOf(js *model) SchemaValueForm {
 // its key's. Each keyword lands in its own slot (specrules.SlotOf) whatever the
 // rows say: a policy reads a 3.0 `nullable` in a 3.1 schema
 // (docs/compilers/openapi.md#nullable), and the key's Slot carries the rows'
-// verdict. A listed key whose value is not read opens its slot and fills
+// answer. A listed key whose value is not read opens its slot and fills
 // nothing.
 func fill(schema *Schema, oasSchema *oas3.Schema) {
 	if schema.Truncated {
@@ -339,7 +339,7 @@ func keywordRow(name string) (fillKeyword, bool) {
 // dropOutranked takes out of the keys of schema, a Truncated schema whose model
 // is m, each key of a keyword fill reads whose value the parser read from
 // another node: a source past nodeview.MergeDepthLimit writes the keyword too
-// and comes first, so the key lists the value that loses. A keyword the parser
+// and comes first, so the key lists the value passed over. A keyword the parser
 // holds no node for is kept only where schema writes it itself, as no merge
 // outranks that (docs/parser-library.md#merge-keys); one left out leaves
 // schema.Unknown too, so that no census reads it.

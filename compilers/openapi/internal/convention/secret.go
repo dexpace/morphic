@@ -12,7 +12,7 @@ import (
 
 // redact asks for property's redaction where its name says it holds a
 // credential (redactUse): a model's member or a header.
-func redact(policy SecretInference, promoter promotion.Promoter, chains *chainReadings, property *ir.Property) {
+func redact(policy SecretInference, promoter promotion.Promoter, chains *chainAnswerMemo, property *ir.Property) {
 	redactUse(policy, promoter, chains, property.Name, property.Type, property.Unmodeled, &property.Secret, &property.Provenance)
 }
 
@@ -24,7 +24,7 @@ func redact(policy SecretInference, promoter promotion.Promoter, chains *chainRe
 // redaction from, at the use or along its type, whatever the key says: the
 // document has spoken there. The rule is
 // docs/compilers/openapi.md#secret-inference.
-func redactUse(policy SecretInference, promoter promotion.Promoter, chains *chainReadings, name ir.Naming,
+func redactUse(policy SecretInference, promoter promotion.Promoter, chains *chainAnswerMemo, name ir.Naming,
 	typeRef ir.TypeRef, own ir.Unmodeled, secret *bool, prov *ir.Provenance,
 ) {
 	if !policy.Honours() || *secret || !credentialName(name.Canonical) {

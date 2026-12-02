@@ -15,7 +15,7 @@ import (
 // TestComparePointers_OrdersAsADocumentIsWritten pins the order pointers are
 // written in: token by token, two array indices by their number, an index
 // before any other token, two other tokens by their text, unescaped, a `~`
-// starting no escape standing for itself, and a pointer before those beneath
+// starting no escape naming itself, and a pointer before those beneath
 // it. Two tokens opening with the same bytes are read whole, digits after a
 // letter as text.
 func TestComparePointers_OrdersAsADocumentIsWritten(t *testing.T) {

@@ -160,7 +160,7 @@ func TestSplitKeywords_SplitsAOneOfThenAnAnyOf(t *testing.T) {
 }
 
 // TestWritesBesideRef_ReadsAMappingHoldingARefAndAnotherKey holds the reading
-// to the mapping a $ref stands in, at any depth, and to nothing else.
+// to the mapping a $ref sits in, at any depth, and to nothing else.
 func TestWritesBesideRef_ReadsAMappingHoldingARefAndAnotherKey(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]bool{
@@ -202,13 +202,13 @@ func TestPartsOnEntry_NamesWhereAPlacementWritesTheParts(t *testing.T) {
 }
 
 // TestPartsAt_PointsAtWhereAPlacementWritesTheParts holds the pointer of the
-// parts written together in each placement, with a body and without one, and
+// parts written together in each placement, with a rest and without one, and
 // none for a placement that puts them apart or that no placement has.
 func TestPartsAt_PointsAtWhereAPlacementWritesTheParts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name           string
-		withBody, bare string
+		withRest, bare string
 	}{
 		{"Flat", "", ""},
 		{"Beside", "", ""},
@@ -222,7 +222,7 @@ func TestPartsAt_PointsAtWhereAPlacementWritesTheParts(t *testing.T) {
 		{"Split", "", ""},
 		{"NoSuchPlacement", "", ""},
 	} {
-		assert.Equal(t, tc.withBody, openapitest.PartsAt(tc.name, true), tc.name)
+		assert.Equal(t, tc.withRest, openapitest.PartsAt(tc.name, true), tc.name)
 		assert.Equal(t, tc.bare, openapitest.PartsAt(tc.name, false), tc.name)
 	}
 }

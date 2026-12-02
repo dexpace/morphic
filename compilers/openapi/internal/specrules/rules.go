@@ -418,7 +418,7 @@ func (r ruler) misplaced(rule Rule) {
 // about one of its fields begins.
 func (o Object) noun() string { return strings.ToLower(strings.TrimSuffix(o.Name, " Object")) }
 
-// place spells where the object stands as the terms read it: the first term as
+// place spells where the object sits as the terms read it: the first term as
 // the object writes it, the others after "with". A term the object writes with
 // a value among those the term lists is the only kind a rule that holds has.
 func (r ruler) place(terms []Term) string {

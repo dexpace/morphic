@@ -116,7 +116,7 @@ func (r Reading) Below(token string) Reading { return Reading{p: r.p.below(token
 func (r Reading) Schema() bool { return r.p.role() == Schema }
 
 // Referable reports whether r reads an object the model holds that a reference
-// object can stand for, so a $ref written there names an object of that kind.
+// object can name, so a $ref written there names an object of that kind.
 func (r Reading) Referable() bool {
 	_, ok := refKinds[r.p.state]
 	return ok && r.p.held()

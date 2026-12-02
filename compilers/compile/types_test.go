@@ -276,10 +276,10 @@ func TestTypes_RefusesANamespaceUsedBothWays(t *testing.T) {
 	}
 }
 
-// TestTypes_RegisterRefusesADifferentNodeUnderOneID pins what a colliding ID may
-// be. One node minted alike twice is registered once, while a different node is
-// a minting bug: an overwrite would change what every reference to the ID means,
-// silently, so it is refused and the held node stands.
+// TestTypes_RegisterRefusesADifferentNodeUnderOneID pins what a colliding ID
+// may be. One node minted alike twice is registered once, while a different
+// node is a minting bug: an overwrite would change what every reference to the
+// ID means, silently, so it is refused and the held node remains.
 func TestTypes_RegisterRefusesADifferentNodeUnderOneID(t *testing.T) {
 	t.Parallel()
 	first, other := ir.TypeRef{Target: "type/first"}, ir.TypeRef{Target: "type/other"}

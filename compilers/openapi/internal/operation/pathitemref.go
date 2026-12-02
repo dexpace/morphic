@@ -190,9 +190,9 @@ func (o owners) cedes(i int) func(key string) bool {
 }
 
 // precedence returns which of layers keeps each construct, and one finding for
-// each declaration a nearer layer takes over, sited at the keeper's and naming
-// the other's position, so neither is silent. One layer, every mount with
-// nothing beside a $ref, keeps all it declares.
+// each declaration a nearer layer takes over, sited at the chosen layer's and
+// naming the other's position, so neither goes unreported. One layer, every
+// mount with nothing beside a $ref, keeps all it declares.
 //
 // A farther layer is looked up by key, never scanned, so the work is the
 // constructs times the layers, which the reference chain bound caps.

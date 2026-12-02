@@ -22,7 +22,7 @@ import (
 // nearest first. folds says the use folds summary and description into docs.
 func Beside[T, S any, R chainable[T, S]](serviceContext Ctx, ref R, usePtr jsontext.Pointer, folds bool) (ir.Unmodeled, []ir.Diagnostic) {
 	if _, isRef := serviceContext.Bindings().Reference(ref); !isRef {
-		return nil, nil // an inline entry writes no $ref to stand beside
+		return nil, nil // an inline entry writes no $ref to sit beside
 	}
 	var out ir.Unmodeled
 	diags := keepBeside(&out, serviceContext, writtenRoot(ref.GetCoreAny()), usePtr, 0, folds)
