@@ -24,9 +24,11 @@ rule as `references/<file>.md#<key>`, from another skill by its full path.
 - **Why.** Skills cited revisions of open and squashed PRs, such as #1340's `4cb221a80`, naming no
   PR holding them (#2379).
 - **Probe.** `git merge-base --is-ancestor <sha> origin/main; echo $?` prints 0 for a revision on
-  `main`; for one #N holds,
+  `main`. Off it, `gh api 'repos/{owner}/{repo}/commits/<sha>/pulls' --jq '.[].number'` lists the
+  PRs holding it, the cited #N among them, and
   `git fetch -q origin pull/<N>/head && git merge-base --is-ancestor <sha> FETCH_HEAD; echo $?`
-  does. Either prints 1 for a revision outside it, and 128 for a hash the clone lacks.
+  prints 0. Either check prints 1 outside it and 128 for a hash the clone lacks; the API call
+  exits 1 for one GitHub lacks.
 
 ## Hold a rule's heading and key to its Rule's scope after every edit to either
 `heading-matches-the-rule`
