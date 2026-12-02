@@ -368,11 +368,11 @@ func (r composedReach) brought(loweringContext lowering.Ctx) []composedReach {
 // to, its unevaluatedProperties schema as the catch-all typing every member
 // its flattening declares none for (catchAllTyped), beside the patterns it
 // holds.
-func typeUnevaluatedCatchAll(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+func typeUnevaluatedCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	if !catchAllTyped(loweringContext, schema) {
 		return nil
 	}
-	ref, diags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(schema.ObjectKeywords().UnevaluatedProperties), pointer+ids.Ptr("unevaluatedProperties"))
+	ref, diags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(schema.ObjectKeywords().UnevaluatedProperties), pointer+ids.Ptr("unevaluatedProperties"))
 	if model.AdditionalProperties == nil {
 		model.AdditionalProperties = &ir.AdditionalProperties{}
 	}

@@ -159,11 +159,11 @@ func valueNamingNothing(loweringContext lowering.Ctx, discriminator *statement.D
 // builds, as ReserveNodesAtReferenceTargets reserves a kept $ref's. One queued
 // once the registry is fulfilled, by a settlement, is promised by no one: the
 // node holding the discriminator promised it as it lowered.
-func promiseKeptTargets(loweringContext lowering.Ctx, ts *compile.Types, trackers *runTrackers) {
+func promiseKeptTargets(loweringContext lowering.Ctx, types *compile.Types, trackers *runTrackers) {
 	targets := trackers.keptTargets
 	trackers.keptTargets = nil
 	for _, target := range targets {
-		resolveAt(loweringContext, ts, target.at, target.decl)
+		resolveAt(loweringContext, types, target.at, target.decl)
 	}
 }
 

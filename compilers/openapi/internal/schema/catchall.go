@@ -83,21 +83,21 @@ func catchAllKeyword(keyword string) bool {
 // evaluates every member it could apply to, which leaves an
 // unevaluatedProperties: false beside the allOf inert (JSON Schema 2020-12
 // §11.3), as one beside it would be.
-func fillComposedAdditional(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
+func fillComposedAdditional(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
 	if comp.catchAll.own && closedByFalseBesideMembers(comp) {
 		return keepUnclosing(loweringContext, model, schema, comp.pointer)
 	}
 	if comp.catchAll.own {
-		return fillAdditional(loweringContext, ts, depth, model, schema, comp.pointer)
+		return fillAdditional(loweringContext, types, depth, model, schema, comp.pointer)
 	}
 
 	closes := closesAfterComposition(loweringContext, schema)
 	catchAll := comp.catchAll
 	if catchAll.schema == nil {
-		return fillCatchAll(loweringContext, ts, depth, model, statement.Subschema{}, schema, comp.pointer, closes)
+		return fillCatchAll(loweringContext, types, depth, model, statement.Subschema{}, schema, comp.pointer, closes)
 	}
 	additionalProperties := catchAll.schema.ObjectKeywords().AdditionalProperties
-	return fillCatchAll(loweringContext, ts, depth, model, additionalProperties, catchAll.schema, catchAll.at, closes && additionalProperties.SchemaValueForm() == statement.Unwritten)
+	return fillCatchAll(loweringContext, types, depth, model, additionalProperties, catchAll.schema, catchAll.at, closes && additionalProperties.SchemaValueForm() == statement.Unwritten)
 }
 
 // closedByFalseBesideMembers reports whether comp holds a `false` entry, which

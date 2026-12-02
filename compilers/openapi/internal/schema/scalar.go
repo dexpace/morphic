@@ -27,7 +27,7 @@ import (
 //
 // byte and a number carried as text put the logical primitive in Base and the
 // string the value travels as in WireType (docs/compilers/openapi.md#string-formats).
-func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, kind statement.JSONSchemaTypeName, pointer jsontext.Pointer,
+func scalarTypeID(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, kind statement.JSONSchemaTypeName, pointer jsontext.Pointer,
 	homes boundHomes, placement nodePlacement,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	flattenedEntries := placement.foldedEntries(loweringContext, schema, pointer)
@@ -35,9 +35,9 @@ func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	shape.shared = shape.shared && !flattenedEntryWritesContent(kind, flattenedEntries)
 	if shape.shared {
 		// The type and the format beside it selected the shared primitive.
-		return builtPosition{id: ts.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
+		return builtPosition{id: types.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
 	}
-	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(kind)), homes, flattenedEntries, pointer, placement)
+	built, diags := hoistScalar(loweringContext, types, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(kind)), homes, flattenedEntries, pointer, placement)
 	if scalar, ok := built.node.(*ir.Scalar); ok {
 		// The restriction stands for the position's schema, where a type list's
 		// variant stands for one kind of it, which admits no null of its own.
@@ -231,25 +231,25 @@ func baseForType(typeName statement.JSONSchemaTypeName) ir.PrimitiveKind {
 // the alias that would otherwise carry them, resolving to whatever node the
 // pointer owns. A scalar hoisted for its format loses no bound written beside
 // it (invariant 2).
-func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, shape scalarShape, withContent bool, homes boundHomes,
+func hoistScalar(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, shape scalarShape, withContent bool, homes boundHomes,
 	foldedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var text []string
 	var pendingKeeps annotation.PendingKeeps
 	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, placement: placement}
-	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		baseRef := ts.PrimitiveRef(shape.base)
+	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		baseRef := types.PrimitiveRef(shape.base)
 		writers := contentWriters(schema, pointer, foldedEntries)
 		if chain := besideRefOf(loweringContext, placement.positionOrSchema(schema)).chosenEncodingMedia(); chain != nil && !writesMedia(writers.media.Node) {
 			// The contentEncoding elected beside a $ref reads the target's media
 			// type and content schema, as its flat twin does.
 			writers.media, writers.chained = annotation.FlattenedAllOfEntry{Node: chain}, true
 		}
-		enc, encDiags := scalarEncoding(loweringContext, ts, depth, writers, shape.format, withContent, &common, keeps)
+		enc, encDiags := scalarEncoding(loweringContext, types, depth, writers, shape.format, withContent, &common, keeps)
 		diags = append(diags, encDiags...)
 		if shape.wire != nil {
-			wireRef := ts.PrimitiveRef(*shape.wire)
+			wireRef := types.PrimitiveRef(*shape.wire)
 			enc.WireType = &wireRef
 		}
 		if *enc == (ir.Encoding{}) {
@@ -343,7 +343,7 @@ func textBounds(loweringContext lowering.Ctx, schema *statement.Schema, bounds [
 // encoding name the format contributes — the one typeformat.LookupEncoded names,
 // as "base64" for format: byte, an unrecognized format verbatim, "" when the
 // pairing is already captured by the primitive kind.
-func scalarEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth int, writers contentWriting,
+func scalarEncoding(loweringContext lowering.Ctx, types *compile.Types, depth int, writers contentWriting,
 	formatName string, withContent bool, common *ir.TypeCommon, keeps builtKeeps,
 ) (*ir.Encoding, []ir.Diagnostic) {
 	if !withContent {
@@ -355,7 +355,7 @@ func scalarEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		name, reports = encodingName(loweringContext, writers, formatName, unmodeled)
 		return reports
 	})
-	content, contentDiags := writers.contentSchema(loweringContext, ts, depth)
+	content, contentDiags := writers.contentSchema(loweringContext, types, depth)
 	enc := &ir.Encoding{Name: name, MediaType: writers.media.Node.TextKeywords().ContentMediaType, Schema: content}
 	return enc, append(diags, contentDiags...)
 }
@@ -373,9 +373,9 @@ type contentWriting struct {
 // contentSchema lowers the contentSchema writing's media writer writes at depth
 // (contentSchemaRef), one a chain of $refs lands on where it is written, as
 // its own lowering does, so the two name one node.
-func (writing contentWriting) contentSchema(loweringContext lowering.Ctx, ts *compile.Types, depth int) (*ir.TypeRef, []ir.Diagnostic) {
+func (writing contentWriting) contentSchema(loweringContext lowering.Ctx, types *compile.Types, depth int) (*ir.TypeRef, []ir.Diagnostic) {
 	if !writing.chained {
-		return contentSchemaRef(loweringContext, ts, depth, writing.media.Node, writing.media.At)
+		return contentSchemaRef(loweringContext, types, depth, writing.media.Node, writing.media.At)
 	}
 	cs := loweringContext.Statements().Subschema(writing.media.Node.TextKeywords().ContentSchema)
 	at, placed := siteOf(writing.media.Node)
@@ -383,7 +383,7 @@ func (writing contentWriting) contentSchema(loweringContext lowering.Ctx, ts *co
 	if cs.Truth == statement.Unwritten || !placed || !ok {
 		return nil, nil
 	}
-	ref, diags := Ref(inDocument, ts, depth, cs, at.Pointer+ids.Ptr("contentSchema"))
+	ref, diags := Ref(inDocument, types, depth, cs, at.Pointer+ids.Ptr("contentSchema"))
 	return &ref, diags
 }
 
@@ -462,12 +462,12 @@ func contentOverridesFormat(schema *statement.Schema, formatName string) bool {
 // The pointer it hoists at is the one the source wrote it at, which only this
 // declaration can name, so the node needs no namespace of its own
 // (docs/ir/identity.md#the-id-grammar).
-func contentSchemaRef(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer) (*ir.TypeRef, []ir.Diagnostic) {
+func contentSchemaRef(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer) (*ir.TypeRef, []ir.Diagnostic) {
 	cs := loweringContext.Statements().Subschema(schema.TextKeywords().ContentSchema)
 	if cs.Truth == statement.Unwritten {
 		return nil, nil
 	}
-	ref, diags := Ref(loweringContext, ts, depth, cs, pointer+ids.Ptr("contentSchema"))
+	ref, diags := Ref(loweringContext, types, depth, cs, pointer+ids.Ptr("contentSchema"))
 	return &ref, diags
 }
 

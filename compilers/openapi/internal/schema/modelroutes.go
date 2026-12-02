@@ -71,7 +71,7 @@ func modelDiscriminatorsOf(loweringContext lowering.Ctx) *modelDiscriminators {
 // holdModelDiscriminator stores the discriminator model, written at pointer,
 // holds, as written says, and queues the run's one settlement of them on the
 // first.
-func holdModelDiscriminator(loweringContext lowering.Ctx, ts *compile.Types, written writtenDiscriminator, pointer jsontext.Pointer, model *ir.Model) {
+func holdModelDiscriminator(loweringContext lowering.Ctx, types *compile.Types, written writtenDiscriminator, pointer jsontext.Pointer, model *ir.Model) {
 	if model.Discriminator == nil {
 		return
 	}
@@ -80,7 +80,7 @@ func holdModelDiscriminator(loweringContext lowering.Ctx, ts *compile.Types, wri
 		discriminator: written.discriminator, pointer: pointer + written.rel}
 	if !store.deferred {
 		store.deferred = true
-		ts.Defer(modelRouteSettlement{loweringContext: loweringContext, store: store})
+		types.Defer(modelRouteSettlement{loweringContext: loweringContext, store: store})
 	}
 }
 

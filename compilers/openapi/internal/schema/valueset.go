@@ -234,7 +234,7 @@ func principalDispatch(allOfEntryValue allOfEntry) dispatch {
 // its own pointer, as on any node a schema lowers to. What the position keeps
 // unread of its own keywords is returned apart, ownDiags, reported after what
 // the principal keeps (settleNode).
-func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, allOfEntryValue allOfEntry, pointer jsontext.Pointer,
+func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, allOfEntryValue allOfEntry, pointer jsontext.Pointer,
 ) (built builtPosition, diags, ownDiags []ir.Diagnostic) {
 	entrySchema := allOfEntryValue.schema.Schema
 	dispatch := principalDispatch(allOfEntryValue)
@@ -243,11 +243,11 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 	var builtDiags []ir.Diagnostic
 	switch dispatch.lowered {
 	case "const":
-		built, builtDiags = lowerConst(loweringContext, ts, site)
+		built, builtDiags = lowerConst(loweringContext, types, site)
 	case "enum":
-		built, builtDiags = lowerEnum(loweringContext, ts, site)
+		built, builtDiags = lowerEnum(loweringContext, types, site)
 	default:
-		built = lowerNullAlone(loweringContext, ts, site)
+		built = lowerNullAlone(loweringContext, types, site)
 	}
 	var keptDiags []ir.Diagnostic
 	if built.node != nil {
@@ -333,9 +333,9 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 // (leastSet): the closed Enum with no member of their one value type, typed as
 // an inline set sharing none is (emptyConstSet), admittedTogether being what
 // they admit together. The refinement keeps each $ref (keepRefConjuncts).
-func lowerRefSets(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, admittedTogether admitted) builtPosition {
+func lowerRefSets(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, admittedTogether admitted) builtPosition {
 	site := placedValueSet(schema, pointer, nodePlacement{})
-	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	return internNode(loweringContext, types, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		enum := &ir.Enum{TypeCommon: common, ValueType: refSetsType(loweringContext, site, admittedTogether), Closed: true}
 		return enum, valueSetReads(loweringContext, schema, enum)
 	})

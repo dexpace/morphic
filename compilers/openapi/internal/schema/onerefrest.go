@@ -183,12 +183,12 @@ func conjoinedEntry(loweringContext lowering.Ctx, schema *statement.Schema, entr
 // key (composedVariantKey) in place of the position's own (lowering.Minting).
 // The body's notes and its own bounds stay the position's, which the Union
 // holds as beside a body naming its type inline.
-func refConjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, branch *statement.Statement, variantPointer jsontext.Pointer,
+func refConjoinedVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, branch *statement.Statement, variantPointer jsontext.Pointer,
 	body composedBody, rest oneRefRest,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	position := body.comp.pointer
 	conjunction := loweringContext.Statements().Conjoined(body.schema, slices.Concat(notBodyKeywords(loweringContext, body.schema), valueConstraintKeywords), rest.unionEntryRel, branch,
 		variantPointer[len(position):])
 	minting := lowering.Minting(loweringContext, position, composedVariantKey(body, variantPointer), variantPointer)
-	return Ref(minting, ts, depth, conjunction, position)
+	return Ref(minting, types, depth, conjunction, position)
 }

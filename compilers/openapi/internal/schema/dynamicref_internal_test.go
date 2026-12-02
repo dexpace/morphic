@@ -202,7 +202,7 @@ func TestBases_AnUnknownBaseIsNoMatch(t *testing.T) {
 	prov := func(name string) ir.Provenance {
 		return lowerer.Ctx.Place().At(jsontext.Pointer("/components/schemas/" + name + "/properties/p"))
 	}
-	fields := modelFields{loweringContext: lowerer.Ctx, ts: lowerer.Types}
+	fields := modelFields{loweringContext: lowerer.Ctx, types: lowerer.Types}
 
 	assert.True(t, sameText(lowerer.Ctx, lowerer.Ctx.Statements().Of(at("Plain")), lowerer.Ctx.Statements().Of(at("Twin"))))
 	assert.False(t, sameText(lowerer.Ctx, lowerer.Ctx.Statements().Of(at("Plain")), lowerer.Ctx.Statements().Of(at("Deep"))))

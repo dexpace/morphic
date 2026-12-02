@@ -29,7 +29,7 @@ const maxReportedTags = 3
 // variant's type says of its tag, which only a registry every node is interned
 // in answers in any declaration order, so it is a settlement. A discriminator
 // union cannot hold (tagLocated) leaves union untagged, so nothing is read.
-func deferUnionTags(loweringContext lowering.Ctx, ts *compile.Types, unionSite loweredUnionSite, union *ir.Union, pointer jsontext.Pointer) {
+func deferUnionTags(loweringContext lowering.Ctx, types *compile.Types, unionSite loweredUnionSite, union *ir.Union, pointer jsontext.Pointer) {
 	if !loweringContext.DiscriminatorInference.Honours() {
 		return
 	}
@@ -44,7 +44,7 @@ func deferUnionTags(loweringContext lowering.Ctx, ts *compile.Types, unionSite l
 			tags.entries = append(tags.entries, entry.Value)
 		}
 	}
-	ts.Defer(tags)
+	types.Defer(tags)
 }
 
 // unionTags settles the tag of the union id under the discriminator-inference

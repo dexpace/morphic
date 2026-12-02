@@ -28,9 +28,9 @@ import (
 // its annotations. Cardinality is read here, as an object-shaped schema owns
 // its node before lowerComponentSchema's internAlias fallback would run
 // (GitHub #129).
-func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, takes kindSet,
+func lowerModel(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, takes kindSet,
 ) (builtPosition, []ir.Diagnostic) {
-	return lowerModelAt(loweringContext, ts, depth, schema, pointer, pointer, lowersDiscriminator, takes, nil, nil)
+	return lowerModelAt(loweringContext, types, depth, schema, pointer, pointer, lowersDiscriminator, takes, nil, nil)
 }
 
 // discriminatorLowering says whether a Model lowers the discriminator its
@@ -52,7 +52,7 @@ const (
 // too, the list's flattened entries, and the members of writers, the conjuncts
 // beside the list, lowering the discriminator schema writes as discriminator
 // says.
-func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
+func lowerModelAt(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
 	discriminator discriminatorLowering, takes kindSet, foldedEntries []annotation.FlattenedAllOfEntry, writers []objectWriter,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
@@ -60,27 +60,27 @@ func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	// entries a type list's object variant reads, write, of which the Model holds
 	// an object's (modelTakes).
 	held := modelTakes(takes)
-	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, types, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons, consDiags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, foldedEntries, pointer, held)
 		diags = append(diags, consDiags...)
 		model := &ir.Model{TypeCommon: common, Constraints: cons}
-		fields := newModelFields(loweringContext, ts, model)
-		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
+		fields := newModelFields(loweringContext, types, model)
+		diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, schema, pointer)...)
 		requireMembers(model, schema.ObjectKeywords().Required)
 		for _, writer := range writers {
-			diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, writer.schema, writer.at)...)
+			diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, writer.schema, writer.at)...)
 			requireMembers(model, writer.schema.ObjectKeywords().Required)
 		}
-		diags = append(diags, fillAdditional(loweringContext, ts, depth, model, schema, pointer)...)
-		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, pointer)...)
+		diags = append(diags, fillAdditional(loweringContext, types, depth, model, schema, pointer)...)
+		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, types, depth, model, schema, pointer)...)
 		// Patterns matching a member the object declares apply to it too.
 		diags = append(diags, diagCatchAllReach(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true},
 			func() composedMembers { return membersOfConjunction(loweringContext, schema) })...)
 		if discriminator == lowersDiscriminator {
-			lowered, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
+			lowered, discDiags := lowerDiscriminator(loweringContext, types, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)
 			model.Discriminator = lowered
-			holdModelDiscriminator(loweringContext, ts, writtenDiscriminator{discriminator: schema.Discriminator(), writer: schema}, pointer, model)
+			holdModelDiscriminator(loweringContext, types, writtenDiscriminator{discriminator: schema.Discriminator(), writer: schema}, pointer, model)
 		}
 		return objectNode(model), modelReads(schema, model, held)
 	})
@@ -122,16 +122,16 @@ func objectNode(model *ir.Model) ir.TypeDef {
 // (merge.FieldDeclarationContext). pointer is where the model is written.
 type modelFields struct {
 	loweringContext lowering.Ctx
-	ts              *compile.Types
+	types           *compile.Types
 	model           *ir.Model
 	idx             *merge.ModelPropertyDeclarations
 	pointer         jsontext.Pointer
 }
 
 // newModelFields returns the fields of model, which holds no property yet,
-// lowered in loweringContext and registered with ts.
-func newModelFields(loweringContext lowering.Ctx, ts *compile.Types, model *ir.Model) modelFields {
-	return modelFields{loweringContext: loweringContext, ts: ts, model: model, idx: merge.NewModelPropertyDeclarations(model), pointer: model.Provenance.Pointer}
+// lowered in loweringContext and registered with types.
+func newModelFields(loweringContext lowering.Ctx, types *compile.Types, model *ir.Model) modelFields {
+	return modelFields{loweringContext: loweringContext, types: types, model: model, idx: merge.NewModelPropertyDeclarations(model), pointer: model.Provenance.Pointer}
 }
 
 // merge lands property on the model, or records it as one more declaration of
@@ -180,13 +180,13 @@ func (f modelFields) InDiscriminatorHierarchy(provenance ir.Provenance) bool {
 // loweredAt returns the ID of the node lowered at coordinate, and false where
 // none was (compile.Types.Lookup).
 func (f modelFields) loweredAt(coordinate string) (ir.TypeID, bool) {
-	return f.ts.Lookup(coordinate)
+	return f.types.Lookup(coordinate)
 }
 
 // Primitive is merge.FieldDeclarationContext.Primitive: the primitive of kind,
 // interned in the compile's registry.
 func (f modelFields) Primitive(kind ir.PrimitiveKind) ir.TypeID {
-	return f.ts.PrimitiveID(kind)
+	return f.types.PrimitiveID(kind)
 }
 
 // IsComposedOf reports whether id is composed of target, as the round's reach
@@ -363,10 +363,10 @@ func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, as
 			return f.loweringContext.IDs().ComposedMember(pointer, tail)
 		})
 	}
-	f.ts.Register(id, node)
+	f.types.Register(id, node)
 	membersOf(f.loweringContext).mint(id)
 	if model, ok := node.(*ir.Model); ok {
-		minted := newModelFields(f.loweringContext, f.ts, model)
+		minted := newModelFields(f.loweringContext, f.types, model)
 		for i, part := range ir.ComposedOf(model) {
 			minted.compose(part, brought[i])
 		}
@@ -393,14 +393,14 @@ func membersBeneath(ms []ir.EnumMember, from ir.TypeID, idAt func(tail string) i
 // fillModelProperties lowers a model's own properties in source order, each with
 // its full property-level detail (constraints, visibility, defaults, docs, ...).
 // Which are required is requireMembers' to say, once every property is in.
-func fillModelProperties(loweringContext lowering.Ctx, ts *compile.Types, depth int, fields modelFields, schema *statement.Schema,
+func fillModelProperties(loweringContext lowering.Ctx, types *compile.Types, depth int, fields modelFields, schema *statement.Schema,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, statementProperty := range schema.ObjectKeywords().Properties {
 		schemaStatement := loweringContext.Statements().Subschema(statementProperty)
 		ppointer := pointer + ids.Ptr("properties", statementProperty.Name)
-		ref, refDiags := CarriedRef(loweringContext, ts, depth, schemaStatement, ppointer)
+		ref, refDiags := CarriedRef(loweringContext, types, depth, schemaStatement, ppointer)
 		diags = append(diags, refDiags...)
 		property := ir.Property{
 			ID:         loweringContext.IDs().Property(ppointer),
@@ -409,7 +409,7 @@ func fillModelProperties(loweringContext lowering.Ctx, ts *compile.Types, depth 
 			Type:       ref,
 			Provenance: loweringContext.Place().At(ppointer),
 		}
-		diags = append(diags, FillPropertyDetail(loweringContext, ts, &property, schemaStatement, ppointer)...)
+		diags = append(diags, FillPropertyDetail(loweringContext, types, &property, schemaStatement, ppointer)...)
 		declared := property.Secret
 		diags = append(diags, PromoteUse(loweringContext, FallbackKeysForCarrier(loweringContext, schemaStatement, property.Type, ppointer), property.Unmodeled, &property.Deprecation, &property.Secret, &property.Provenance)...)
 		var secretBy ir.Inferred
@@ -473,8 +473,8 @@ func requireMembers(model *ir.Model, required []string) {
 // catch-all, unless patterns need one. Neither spelling touches Additional,
 // which this sets only for `false` and for an `unevaluatedProperties: false`
 // no additionalProperties leaves inert (annotation.ClosesAfterComposition).
-func fillAdditional(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	return fillCatchAll(loweringContext, ts, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))
+func fillAdditional(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+	return fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))
 }
 
 // fillCatchAll is fillAdditional with its sources named: the
@@ -482,7 +482,7 @@ func fillAdditional(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 // both written in the schema object at pointer, and whether an
 // unevaluatedProperties: false closes model after composition. A composition
 // reads them off the object closing it (fillComposedAdditional).
-func fillCatchAll(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, additional statement.Subschema,
+func fillCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, additional statement.Subschema,
 	schema *statement.Schema, pointer jsontext.Pointer, closes bool,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
@@ -493,11 +493,11 @@ func fillCatchAll(loweringContext lowering.Ctx, ts *compile.Types, depth int, mo
 	case additionalProperties.Truth.ReadsFalse():
 		model.Additional = ir.AdditionalClosed
 	default:
-		ref, refDiags := Ref(loweringContext, ts, depth, additionalProperties, pointer+ids.Ptr("additionalProperties"))
+		ref, refDiags := Ref(loweringContext, types, depth, additionalProperties, pointer+ids.Ptr("additionalProperties"))
 		diags = append(diags, refDiags...)
 		model.AdditionalProperties = &ir.AdditionalProperties{Value: &ref}
 	}
-	patterns, patternDiags := patternProperties(loweringContext, ts, depth, schema, pointer)
+	patterns, patternDiags := patternProperties(loweringContext, types, depth, schema, pointer)
 	diags = append(diags, patternDiags...)
 	if len(patterns) > 0 {
 		if model.AdditionalProperties == nil {
@@ -507,7 +507,7 @@ func fillCatchAll(loweringContext lowering.Ctx, ts *compile.Types, depth int, mo
 			// composition evaluates it.
 			model.AdditionalProperties = &ir.AdditionalProperties{}
 			if !closes {
-				top := ts.PrimitiveRef(ir.PrimitiveAny)
+				top := types.PrimitiveRef(ir.PrimitiveAny)
 				model.AdditionalProperties.Value = &top
 			}
 		}
@@ -539,7 +539,7 @@ func forbidRest(loweringContext lowering.Ctx, model *ir.Model) {
 
 // patternProperties lowers patternProperties into pattern/value bindings in
 // source order.
-func patternProperties(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer) ([]ir.PatternProperties, []ir.Diagnostic) {
+func patternProperties(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer) ([]ir.PatternProperties, []ir.Diagnostic) {
 	pp := schema.ObjectKeywords().PatternProperties
 	if len(pp) == 0 {
 		return nil, nil
@@ -547,7 +547,7 @@ func patternProperties(loweringContext lowering.Ctx, ts *compile.Types, depth in
 	var diags []ir.Diagnostic
 	out := make([]ir.PatternProperties, 0, len(pp))
 	for _, subschema := range pp {
-		ref, refDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(subschema), pointer+ids.Ptr("patternProperties", subschema.Name))
+		ref, refDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(subschema), pointer+ids.Ptr("patternProperties", subschema.Name))
 		diags = append(diags, refDiags...)
 		out = append(out, ir.PatternProperties{Pattern: subschema.Name, Value: ref})
 	}

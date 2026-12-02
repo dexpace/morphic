@@ -27,7 +27,7 @@ func meaningFixture(t *testing.T, schemas string) (modelFields, ir.TypeRegistry,
 	at := func(name string) ir.Provenance {
 		return lowerer.Ctx.Place().At(jsontext.Pointer("/components/schemas/" + name))
 	}
-	return modelFields{loweringContext: lowerer.Ctx, ts: lowerer.Types}, doc.Types, at
+	return modelFields{loweringContext: lowerer.Ctx, types: lowerer.Types}, doc.Types, at
 }
 
 // TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike pins Alike read on what
@@ -109,7 +109,7 @@ func TestDeclarationsAdmitAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testi
 func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testing.T) {
 	t.Parallel()
 	fields, reg, _ := meaningFixture(t, "    P3: {type: string, maxLength: 3}\n    Q3: {type: string, maxLength: 3}\n")
-	found := loweredNodes{at: fields.ts.Lookup, node: reg.Lookup}
+	found := loweredNodes{at: fields.types.Lookup, node: reg.Lookup}
 	p3, q3 := ir.TypeID("type/openapi/components/schemas/P3"), ir.TypeID("type/openapi/components/schemas/Q3")
 
 	spent := newSameMeaning(fields.loweringContext, found)

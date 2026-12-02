@@ -63,7 +63,7 @@ func membersOf(loweringContext lowering.Ctx) *members {
 // fields to note a model place what is minted and reported for it.
 func (rec *members) note(modelFieldsValue modelFields) {
 	if !rec.queued {
-		modelFieldsValue.ts.QueueSettlementBeforeDeferredOnes(settleMembers{loweringContext: modelFieldsValue.loweringContext})
+		modelFieldsValue.types.QueueSettlementBeforeDeferredOnes(settleMembers{loweringContext: modelFieldsValue.loweringContext})
 		rec.queued = true
 	}
 	if _, ok := rec.byID[modelFieldsValue.model.ID]; !ok {

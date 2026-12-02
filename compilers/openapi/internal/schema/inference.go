@@ -45,14 +45,14 @@ var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, stateme
 // them, so its `type` is read. Where the policy read the kinds, the union and
 // each variant are marked, as each variant's kind was read off the keywords
 // too. The union is placed where placement says.
-func lowerTypeList(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, typingValue typing,
+func lowerTypeList(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, typingValue typing,
 	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	var read keySet
 	if typingValue.by == byType {
 		read = keyBit("type")
 	}
-	built, diags := lowerTypeArrayUnion(loweringContext, ts, depth, schema, pointer, typeArray{types: typingValue.types, inferred: typingValue.inferred}, placement)
+	built, diags := lowerTypeArrayUnion(loweringContext, types, depth, schema, pointer, typeArray{types: typingValue.types, inferred: typingValue.inferred}, placement)
 	if built.node != nil {
 		if typingValue.inferred {
 			markKindInferred(built.node)

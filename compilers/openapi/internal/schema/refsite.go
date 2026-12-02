@@ -25,10 +25,10 @@ import (
 // allOf spelling is, and an allOf entry whose reference names nothing, read
 // whole, is no position a reference reaches, as one to it reads on through its
 // own. So such a site writes nothing beside its target for a node to keep.
-func refSiteRef(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
+func refSiteRef(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	target, diags := refTypeRef(loweringContext, ts, schemaStatement, pointer)
-	_, ref, homeDiags := homeDeclaration(loweringContext, ts, schema, target, pointer, home, false)
+	target, diags := refTypeRef(loweringContext, types, schemaStatement, pointer)
+	_, ref, homeDiags := homeDeclaration(loweringContext, types, schema, target, pointer, home, false)
 	return ref, append(diags, homeDiags...)
 }
 
@@ -40,7 +40,7 @@ func refSiteRef(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement
 // (GitHub #406). A $ref site, or a schema owning a node, writes nothing for the
 // carrier to keep. carried keeps what an entry writes that the carrier has no
 // field for, as the carrier keeps its own.
-func KeepRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, pendingKeeps *annotation.PendingKeeps,
+func KeepRefSiteKeywords(loweringContext lowering.Ctx, types *compile.Types, pendingKeeps *annotation.PendingKeeps,
 	schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer, carried CarrierKeywordKeeps,
 ) []ir.Diagnostic {
 	// The one check covers an absent position, a boolean one, a $ref site and a
@@ -59,15 +59,15 @@ func KeepRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, pendin
 // one landing on no schema, is diagnosed and dropped to any. A $ref on a loop of $refs is
 // dropped to any too, with nothing of its own to report: the load phase reports
 // the loop once.
-func refTypeRef(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
-	id, ok := resolveSchemaRef(loweringContext, ts, schemaStatement)
+func refTypeRef(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	id, ok := resolveSchemaRef(loweringContext, types, schemaStatement)
 	if ok {
 		return refNullRef(loweringContext, id, schemaStatement, pointer)
 	}
 	if onLoop(schemaStatement) {
-		return ts.PrimitiveRef(ir.PrimitiveAny), nil
+		return types.PrimitiveRef(ir.PrimitiveAny), nil
 	}
-	return ts.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{unresolvedRefReport(loweringContext, pointer, schemaStatement, "unresolved %s %q%s")}
+	return types.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{unresolvedRefReport(loweringContext, pointer, schemaStatement, "unresolved %s %q%s")}
 }
 
 // unresolvedRefKey names the $ref a source writes at a pointer, whose report
@@ -141,23 +141,23 @@ func hopWhy(hop reftable.Hop) string {
 // names, in whichever document (resolveAt). It returns ok=false for a $ref that
 // lands on no schema (landsAt) and for a reference to an
 // undeclared component.
-func resolveSchemaRef(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement) (ir.TypeID, bool) {
+func resolveSchemaRef(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement) (ir.TypeID, bool) {
 	at, ok := landsAt(schemaStatement)
 	if !ok {
 		return "", false
 	}
 	decl, _ := declaredOf(loweringContext, schemaStatement)
-	return resolveAt(loweringContext, ts, at, decl)
+	return resolveAt(loweringContext, types, at, decl)
 }
 
 // resolveAt is resolvePointer at a position of the bindings' table, read at
 // its own document's coordinates (lowering.InDocument).
-func resolveAt(loweringContext lowering.Ctx, ts *compile.Types, at reftable.DocumentPointer, decl *statement.Statement) (ir.TypeID, bool) {
+func resolveAt(loweringContext lowering.Ctx, types *compile.Types, at reftable.DocumentPointer, decl *statement.Statement) (ir.TypeID, bool) {
 	loweringContext, ok := lowering.InDocument(loweringContext, at.Doc)
 	if !ok {
 		return "", false
 	}
-	return resolvePointer(loweringContext, ts, at.Pointer, decl)
+	return resolvePointer(loweringContext, types, at.Pointer, decl)
 }
 
 // runTrackers holds run-scoped tracking state for post-lowering attachment and
@@ -268,8 +268,8 @@ type refReserver struct {
 // visited or kept verbatim by lowering and propagates along a linear worklist
 // without entering unreferenced $defs or definitions tables, so unvisited
 // reusable components and unreferenced definitions never mint orphan nodes.
-func ReserveNodesAtReferenceTargets(loweringContext lowering.Ctx, ts *compile.Types) {
-	promiseKeptTargets(loweringContext, ts, runTrackersOf(loweringContext))
+func ReserveNodesAtReferenceTargets(loweringContext lowering.Ctx, types *compile.Types) {
+	promiseKeptTargets(loweringContext, types, runTrackersOf(loweringContext))
 	table := loweringContext.Bindings().Table()
 	var sites []reftable.ReferenceSite
 	for _, entry := range table.ReferenceSites() {
@@ -289,12 +289,12 @@ func ReserveNodesAtReferenceTargets(loweringContext lowering.Ctx, ts *compile.Ty
 	}
 	trackers := runTrackersOf(loweringContext)
 	trackers.reserver = reserver
-	reserver.drain(loweringContext, ts, trackers)
+	reserver.drain(loweringContext, types, trackers)
 }
 
 // drain propagates reachability from every position queued in
 // trackers.pendingReached since the previous drain.
-func (r *refReserver) drain(loweringContext lowering.Ctx, ts *compile.Types, trackers *runTrackers) {
+func (r *refReserver) drain(loweringContext lowering.Ctx, types *compile.Types, trackers *runTrackers) {
 	pending := trackers.pendingReached
 	trackers.pendingReached = nil
 	worklist := make([]reftable.DocumentPointer, 0, len(pending))
@@ -315,7 +315,7 @@ func (r *refReserver) drain(loweringContext lowering.Ctx, ts *compile.Types, tra
 			}
 			r.reserved[i] = true
 			target := r.sites[i].Hop.Target
-			resolveAt(loweringContext, ts, target, loweringContext.Statements().At(target))
+			resolveAt(loweringContext, types, target, loweringContext.Statements().At(target))
 			if !r.visited[target] {
 				r.visited[target] = true
 				worklist = append(worklist, target)
@@ -436,11 +436,11 @@ func ReferenceLandings(loweringContext lowering.Ctx) map[LandingSite][]Landing {
 //
 // A $ref and a discriminator mapping target meet here once each has its
 // pointer, so they cannot drift apart.
-func resolvePointer(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, decl *statement.Statement) (ir.TypeID, bool) {
+func resolvePointer(loweringContext lowering.Ctx, types *compile.Types, pointer jsontext.Pointer, decl *statement.Statement) (ir.TypeID, bool) {
 	id, hoisted, ok := declaredIn(loweringContext, pointer, decl)
 	if hoisted {
 		recordReachedSchema(loweringContext, loweringContext.Position(pointer))
-		ts.ReserveNodeAtCoordinate(loweringContext.IDs().Coordinate(pointer), func() []ir.Diagnostic { return hoistSubSchema(loweringContext, ts, decl, pointer) })
+		types.ReserveNodeAtCoordinate(loweringContext.IDs().Coordinate(pointer), func() []ir.Diagnostic { return hoistSubSchema(loweringContext, types, decl, pointer) })
 	}
 	return id, ok
 }
@@ -493,25 +493,25 @@ func namesReferent(loweringContext lowering.Ctx, schemaStatement *statement.Stat
 // It lowers in the position's own context, whichever reference promised it:
 // from TopLevelDepth, as a walk of its own, in decl's document. A $ref with
 // siblings is aliased, keeping them.
-func hoistSubSchema(loweringContext lowering.Ctx, ts *compile.Types, decl *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+func hoistSubSchema(loweringContext lowering.Ctx, types *compile.Types, decl *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
 	defer func() {
 		trackers := runTrackersOf(loweringContext)
-		promiseKeptTargets(loweringContext, ts, trackers)
+		promiseKeptTargets(loweringContext, types, trackers)
 		if trackers.reserver != nil {
-			trackers.reserver.drain(loweringContext, ts, trackers)
+			trackers.reserver.drain(loweringContext, types, trackers)
 		}
 	}()
 	schemaPositionAnnotationSources := annotation.At(decl)
 	// loweringContext reads the document that declares pointer already
 	// (resolveAt), which is where the bindings place decl.
-	ref, diags := Ref(loweringContext, ts, TopLevelDepth, decl, pointer)
+	ref, diags := Ref(loweringContext, types, TopLevelDepth, decl, pointer)
 	if LoweredToOwnNode(loweringContext, pointer, ref) {
 		return diags
 	}
 	// As in lowerComponentSchema: this node is the first the pointer owns, so
 	// the annotations Ref had nowhere to put now have a home, which its build
 	// gives them.
-	built, ownDiags := internOwnNode(loweringContext, ts, decl, pointer, ref)
+	built, ownDiags := internOwnNode(loweringContext, types, decl, pointer, ref)
 	diags = append(diags, ownDiags...)
 	if built.node != nil && stated(schemaPositionAnnotationSources.Node) {
 		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, &built)...)

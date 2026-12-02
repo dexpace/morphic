@@ -688,7 +688,7 @@ func typingOfFlatSpelling(typingValue typing, flatSpellingType statement.JSONSch
 // lowered at depth, those the conjuncts write, else the target's chain's
 // (mediaWriter); nil for none. A format is written beside none of the content
 // vocabulary, so no name of the one is kept for the other's.
-func restrictionEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func restrictionEncoding(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 ) (*ir.Encoding, []ir.Diagnostic) {
 	read := besideRefOf(loweringContext, schema)
 	if read.outcome != besideRefRestricts {
@@ -710,7 +710,7 @@ func restrictionEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth 
 		writing.media.At = conjunctPointer(loweringContext, schema, pointer, read.writerAt)
 	default:
 	}
-	content, diags := writing.contentSchema(loweringContext, ts, depth)
+	content, diags := writing.contentSchema(loweringContext, types, depth)
 	enc.MediaType, enc.Schema = media.TextKeywords().ContentMediaType, content
 	return enc, diags
 }
@@ -766,9 +766,9 @@ func (r keywordBesideRef) keepsContentOf(schema *statement.Schema) bool {
 // Encoding the schema written there restricts the reference with, as the flat
 // twin's Scalar carries it, for a position whose carrier holds what else it
 // declares, and returns the use of it, which keeps what target says of null.
-func restrictedUse(loweringContext lowering.Ctx, ts *compile.Types, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding) ir.TypeRef {
+func restrictedUse(loweringContext lowering.Ctx, types *compile.Types, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding) ir.TypeRef {
 	out := target
-	out.Target = internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	out.Target = internNode(loweringContext, types, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		alias := aliasHolding(common, nil, target)
 		alias.Encoding = enc
 		return alias, 0

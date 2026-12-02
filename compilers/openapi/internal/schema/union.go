@@ -27,16 +27,16 @@ import (
 // Variant per live non-null branch (oneOf exclusive, anyOf not). The Union,
 // placed where placement says, holds the value bounds written beside it, as a
 // branch's shared node cannot (docs/compilers/openapi.md#constraints).
-func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func lowerOneOfAnyOf(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	placement nodePlacement,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	at := placement.positionOrSchema(schema)
 	if leavesNullAlone(loweringContext, at, schema) {
-		return lowerNullOnlyUnion(loweringContext, ts, schema, pointer, placement)
+		return lowerNullOnlyUnion(loweringContext, types, schema, pointer, placement)
 	}
 	if unionCollapses(loweringContext, at, schema) {
 		inner, innerPointer, _ := nullUnionCollapse(loweringContext, schema, pointer)
-		ref, diags := Ref(loweringContext, ts, depth, inner, innerPointer)
+		ref, diags := Ref(loweringContext, types, depth, inner, innerPointer)
 		diags = append(diags, liftedNullFindings(loweringContext, at, schema, pointer)...)
 		if placement.position != nil {
 			// The position the principal stands for takes its null, and the
@@ -51,8 +51,8 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	var buildDiags []ir.Diagnostic
 	var pendingKeeps annotation.PendingKeeps
 	conjoined := conjoinedKind(loweringContext, at, schema)
-	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		def, read, defDiags := buildPlacedUnion(loweringContext, ts, depth, schema, pointer, placement, conjoined, common, &pendingKeeps)
+	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		def, read, defDiags := buildPlacedUnion(loweringContext, types, depth, schema, pointer, placement, conjoined, common, &pendingKeeps)
 		buildDiags = append(buildDiags, defDiags...)
 		return def, read
 	})
@@ -60,7 +60,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	if conjoined != "" {
 		restated = append(restated, "type")
 	}
-	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{restated: restated}, placement, built, 0)
+	built, unreadDiags := finishUnread(loweringContext, types, schema, pointer, dispatch{restated: restated}, placement, built, 0)
 	// What the build kept on a principal's node is claimed after what its
 	// readers keep, as the settlement orders them.
 	built.pendingKeeps.AddAll(pendingKeeps)
@@ -83,7 +83,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 // node. Each holds the value bounds written beside the union and keeps what its
 // dead branches leave, on a principal's node added to pendingKeeps
 // (builtKeeps).
-func buildPlacedUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func buildPlacedUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	placement nodePlacement, kind statement.JSONSchemaTypeName, common ir.TypeCommon, pendingKeeps *annotation.PendingKeeps,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	keeps := builtKeeps{pendingKeeps: pendingKeeps, pointer: pointer, placement: placement}
@@ -91,7 +91,7 @@ func buildPlacedUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	unionSite := unionAtPlacement(loweringContext, schema, pointer, placement)
 	var diags []ir.Diagnostic
 	variantType := func(branch *statement.Statement, variantPointer jsontext.Pointer) ir.TypeRef {
-		ref, refDiags := conjoinedVariant(loweringContext, ts, depth, branch, variantPointer, kind, composedBody{schema: at, union: unionSite,
+		ref, refDiags := conjoinedVariant(loweringContext, types, depth, branch, variantPointer, kind, composedBody{schema: at, union: unionSite,
 			comp: allOfComposition{pointer: placement.pointer(pointer)}})
 		diags = append(diags, refDiags...)
 		return ref
@@ -106,7 +106,7 @@ func buildPlacedUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		scalar.Constraints = cons
 		return scalar, read, slices.Concat(diags, variantDiags, keptDiags)
 	}
-	union, unionDiags := unionOfVariants(loweringContext, ts, unionSite, common, variants, exclusive, keeps)
+	union, unionDiags := unionOfVariants(loweringContext, types, unionSite, common, variants, exclusive, keeps)
 	cons, read, keptDiags := keepBesidePlacedUnion(loweringContext, schema, unionSite, &union.Unmodeled, keeps)
 	union.Constraints = cons
 	if union.Discriminator != nil {
@@ -235,61 +235,61 @@ func conjoinedKind(loweringContext lowering.Ctx, position, schema *statement.Sch
 // bounds branch writes of its value, keeping as branch written with kind would
 // those of a value written as another (boundRoot.ownKept) and what a scalar of
 // kind does not read.
-func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, branch *statement.Statement, variantPointer jsontext.Pointer,
+func conjoinedVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, branch *statement.Statement, variantPointer jsontext.Pointer,
 	kind statement.JSONSchemaTypeName, body composedBody,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	if kind == "" || !stated(branch.Schema) {
-		return Ref(loweringContext, ts, depth, branch, variantPointer)
+		return Ref(loweringContext, types, depth, branch, variantPointer)
 	}
 	if rest, isRef := oneRefRestOf(loweringContext, body.schema); isRef {
-		return refConjoinedVariant(loweringContext, ts, depth, branch, variantPointer, body, rest)
+		return refConjoinedVariant(loweringContext, types, depth, branch, variantPointer, body, rest)
 	}
 	if branch.Ref != nil {
-		return Ref(loweringContext, ts, depth, branch, variantPointer)
+		return Ref(loweringContext, types, depth, branch, variantPointer)
 	}
 	if kinds, _ := lowersTo(loweringContext, branch); kinds&^kindNull&^kindsOfTypeName(kind) == 0 {
-		return Ref(loweringContext, ts, depth, branch, variantPointer)
+		return Ref(loweringContext, types, depth, branch, variantPointer)
 	}
 	shape := scalarShapeOf(branch.Schema, kind, writtenFormat(branch.Schema))
 	root := shapeBoundRoot(branch.Schema, kind, shape)
 	takes := root.heldTakes(kindsOfTypeName(kind))
 	if shape.shared && len(unreadKeys(branch.Schema, scalarTypeRead(branch.Schema)|shape.read|readElsewhere(branch.Schema))) == 0 &&
 		!declaresPositionScoped(loweringContext, branch.Schema, variantPointer) {
-		return ts.PrimitiveRef(shape.base), nil
+		return types.PrimitiveRef(shape.base), nil
 	}
 	key := composedVariantKey(body, variantPointer)
 	id := loweringContext.IDs().ComposedType(key)
 	common := commonFor(loweringContext, id, variantPointer)
 	common.Provenance = loweringContext.Place().At(key, variantPointer)
-	enc, diags := scalarEncoding(loweringContext, ts, depth, contentWriters(branch.Schema, variantPointer, nil), shape.format, false, &common, builtKeeps{})
+	enc, diags := scalarEncoding(loweringContext, types, depth, contentWriters(branch.Schema, variantPointer, nil), shape.format, false, &common, builtKeeps{})
 	if shape.wire != nil {
-		wireRef := ts.PrimitiveRef(*shape.wire)
+		wireRef := types.PrimitiveRef(*shape.wire)
 		enc.WireType = &wireRef
 	}
 	if *enc == (ir.Encoding{}) {
 		enc = nil
 	}
-	baseRef := ts.PrimitiveRef(shape.base)
+	baseRef := types.PrimitiveRef(shape.base)
 	scalar := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: enc}
 	diags = append(diags, keepTextBounds(loweringContext, &scalar.Unmodeled, branch.Schema, writtenKept(branch.Schema, root.ownKept()), variantPointer, root)...)
 	cons, consDiags := ConstraintsOf(loweringContext, &scalar.Unmodeled, branch.Schema, nil, variantPointer, takes)
 	scalar.Constraints = cons
 	diags = append(diags, consDiags...)
 	read := scalarTypeRead(branch.Schema) | shape.read | readElsewhere(branch.Schema) | nodeBoundsRead(branch.Schema, takes, cons, scalar.Unmodeled)
-	return ir.TypeRef{Target: id}, append(diags, registerConjoined(loweringContext, ts, scalar, branch, variantPointer, unreadKeys(branch.Schema, read))...)
+	return ir.TypeRef{Target: id}, append(diags, registerConjoined(loweringContext, types, scalar, branch, variantPointer, unreadKeys(branch.Schema, read))...)
 }
 
 // registerConjoined keeps on scalar, the node the branch written at
 // variantPointer stands for as a variant, what branch writes unread, and what
 // branch declares, as the branch's own node would hold it, and registers it.
-func registerConjoined(loweringContext lowering.Ctx, ts *compile.Types, scalar *ir.Scalar, branch *statement.Statement, variantPointer jsontext.Pointer,
+func registerConjoined(loweringContext lowering.Ctx, types *compile.Types, scalar *ir.Scalar, branch *statement.Statement, variantPointer jsontext.Pointer,
 	unread []string,
 ) []ir.Diagnostic {
 	diags := recordUnread(loweringContext, &scalar.Unmodeled, branch.Schema, unread, positionShape(scalar, branch.Schema), variantPointer)
 	built := builtPosition{node: scalar, id: scalar.ID}
 	diags = append(diags, declarationOn(loweringContext, branch.Schema, ir.TypeRef{Target: scalar.ID}, variantPointer, annotation.HomeOwnNode, &built)...)
 	diags = append(diags, settleNode(loweringContext, branch.Schema, ir.TypeRef{Target: scalar.ID}, variantPointer, &built)...)
-	ts.Register(scalar.ID, scalar)
+	types.Register(scalar.ID, scalar)
 	return diags
 }
 
@@ -423,12 +423,12 @@ func allNullUnion(loweringContext lowering.Ctx, position, schema *statement.Sche
 // verbatim under Unmodeled instead of dropped
 // (docs/compilers/openapi.md#union-null-only). The node is placed where
 // placement says.
-func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
+func lowerNullOnlyUnion(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
 	placement nodePlacement,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
-	built := lowerNullAlone(loweringContext, ts, placedValueSet(schema, pointer, placement))
+	built := lowerNullAlone(loweringContext, types, placedValueSet(schema, pointer, placement))
 	read := built.read
-	built, diags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, placement, built, 0)
+	built, diags := finishUnread(loweringContext, types, schema, pointer, dispatch{}, placement, built, 0)
 	var branchDiags []ir.Diagnostic
 	if built.node != nil {
 		keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
@@ -652,17 +652,17 @@ type variantTypeFunc func(branch *statement.Statement, variantPointer jsontext.P
 // them (indexBranches). A union the discriminator routes is WireTagged, an
 // anyOf as much as a oneOf: the tag property's value names its variant
 // (docs/ir/unions.md).
-func buildUnion(loweringContext lowering.Ctx, ts *compile.Types, unionSite loweredUnionSite, common ir.TypeCommon, variantType variantTypeFunc,
+func buildUnion(loweringContext lowering.Ctx, types *compile.Types, unionSite loweredUnionSite, common ir.TypeCommon, variantType variantTypeFunc,
 ) (*ir.Union, []ir.Diagnostic) {
 	variants, exclusive, diags := buildVariants(loweringContext, unionSite, &common, variantType, builtKeeps{})
-	node, nodeDiags := unionOfVariants(loweringContext, ts, unionSite, common, variants, exclusive, builtKeeps{})
+	node, nodeDiags := unionOfVariants(loweringContext, types, unionSite, common, variants, exclusive, builtKeeps{})
 	return node, append(diags, nodeDiags...)
 }
 
 // unionOfVariants is the Union of variants, the union unionSite's, exclusive
 // where it says, with the discriminator standing with it (buildUnion), keeping
 // where keeps says what of the discriminator reaches no field.
-func unionOfVariants(loweringContext lowering.Ctx, ts *compile.Types, unionSite loweredUnionSite, common ir.TypeCommon, variants []ir.Variant, exclusive bool,
+func unionOfVariants(loweringContext lowering.Ctx, types *compile.Types, unionSite loweredUnionSite, common ir.TypeCommon, variants []ir.Variant, exclusive bool,
 	keeps builtKeeps,
 ) (*ir.Union, []ir.Diagnostic) {
 	node := &ir.Union{
@@ -675,7 +675,7 @@ func unionOfVariants(loweringContext lowering.Ctx, ts *compile.Types, unionSite 
 	if unionSite.discriminator != nil {
 		branchIndexValue = indexBranches(loweringContext, unionSite, variants)
 	}
-	disc, diags := lowerDiscriminator(loweringContext, ts, unionSite.discriminator, unionSite.discriminatorPointer, nil, branchIndexValue)
+	disc, diags := lowerDiscriminator(loweringContext, types, unionSite.discriminator, unionSite.discriminatorPointer, nil, branchIndexValue)
 	node.Discriminator = disc
 	node.WireTagged = disc != nil
 	diags = append(diags, keeps.keep(loweringContext, &node.Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
@@ -685,7 +685,7 @@ func unionOfVariants(loweringContext lowering.Ctx, ts *compile.Types, unionSite 
 		return keepDeadRoutes(loweringContext, unmodeled, node, unionSite)
 	})...)
 	diags = append(diags, spellImplicitRoutes(loweringContext, unionSite, node, common.Provenance.Pointer)...)
-	deferUnionTags(loweringContext, ts, unionSite, node, common.Provenance.Pointer)
+	deferUnionTags(loweringContext, types, unionSite, node, common.Provenance.Pointer)
 	return node, diags
 }
 

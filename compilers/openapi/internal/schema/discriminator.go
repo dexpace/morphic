@@ -28,18 +28,18 @@ import (
 // names it by PropertyName alone. branchIndexValue is a union's branches, nil
 // for a model: a union routes to its variants (branchIndex.route), a model to
 // the type each value's chain ends on (hierarchyRoute).
-func lowerDiscriminator(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, pointer jsontext.Pointer, model *ir.Model, branchIndexValue *branchIndex) (*ir.Discriminator, []ir.Diagnostic) {
+func lowerDiscriminator(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, pointer jsontext.Pointer, model *ir.Model, branchIndexValue *branchIndex) (*ir.Discriminator, []ir.Diagnostic) {
 	if discriminator == nil || !tagLocated(discriminator, model) {
 		return nil, nil
 	}
-	mapping, diags := discriminatorMapping(loweringContext, ts, discriminator, branchIndexValue, pointer)
+	mapping, diags := discriminatorMapping(loweringContext, types, discriminator, branchIndexValue, pointer)
 	disc := &ir.Discriminator{Mapping: mapping}
 	if pid, ok := propertyIDByName(model, discriminator.PropertyName); ok {
 		disc.Property = pid
 	} else {
 		disc.PropertyName = discriminator.PropertyName
 	}
-	defaultID, defaultDiags := discriminatorDefault(loweringContext, ts, discriminator, branchIndexValue, pointer)
+	defaultID, defaultDiags := discriminatorDefault(loweringContext, types, discriminator, branchIndexValue, pointer)
 	disc.Default = defaultID
 	return disc, append(diags, defaultDiags...)
 }

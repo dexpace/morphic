@@ -23,11 +23,11 @@ import (
 // every node is interned in answers in any declaration order, so it is a
 // settlement. A union written beside or on its allOf is one of those it
 // composes (lowerSubtypeUnion).
-func deferSubtypeTag(loweringContext lowering.Ctx, ts *compile.Types, tag subtypeTag, id ir.TypeID, pointer jsontext.Pointer) {
+func deferSubtypeTag(loweringContext lowering.Ctx, types *compile.Types, tag subtypeTag, id ir.TypeID, pointer jsontext.Pointer) {
 	if tag.byName == nil || !loweringContext.DiscriminatorInference.Honours() {
 		return
 	}
-	ts.Defer(subtypeTagReading{loweringContext: loweringContext, id: id, pointer: pointer, property: tag.byName.PropertyName, name: tag.value})
+	types.Defer(subtypeTagReading{loweringContext: loweringContext, id: id, pointer: pointer, property: tag.byName.PropertyName, name: tag.value})
 }
 
 // subtypeTagReading settles the tag of the subtype id under the

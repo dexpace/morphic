@@ -26,21 +26,21 @@ import (
 // (docs/emitters/targets/go/unions.md). The Union is placed where placement
 // says, each variant under it (typeVariantAt), reading schema where it is
 // written, at pointer.
-func lowerTypeArrayUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, list typeArray,
+func lowerTypeArrayUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, list typeArray,
 	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var variantCloses bool
-	types := list.types
+	listedKinds := list.types
 	at := placement.pointer(pointer)
-	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, types, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		list.foldedEntries = placement.foldedEntries(loweringContext, schema, pointer)
 		list.keptWholeByPosition = placement.keptWhole(loweringContext, pointer)
 		list.writers = objectWritersBeside(loweringContext, schema, pointer, placement)
 		var read keySet
-		variants := make([]ir.Variant, 0, len(types))
-		for i, variantKind := range types {
-			vb, shared, vDiags := lowerTypeVariant(loweringContext, ts, depth, schema, pointer, typeVariantAt(at, i), variantKind, list)
+		variants := make([]ir.Variant, 0, len(listedKinds))
+		for i, variantKind := range listedKinds {
+			vb, shared, vDiags := lowerTypeVariant(loweringContext, types, depth, schema, pointer, typeVariantAt(at, i), variantKind, list)
 			read |= vb.read | shared
 			variantCloses = variantCloses || vb.closesAfterComposition
 			diags = append(diags, vDiags...)
@@ -52,7 +52,7 @@ func lowerTypeArrayUnion(loweringContext lowering.Ctx, ts *compile.Types, depth 
 		return &ir.Union{
 			TypeCommon: common,
 			Variants:   variants,
-			Exclusive:  typesDisjoint(types),
+			Exclusive:  typesDisjoint(listedKinds),
 			Closed:     true,
 		}, read
 	})
@@ -142,7 +142,7 @@ func typeVariantAt(at jsontext.Pointer, i int) jsontext.Pointer {
 // the position admits (boundKinds), an array one the collection bounds. A
 // scalar one holding them, the format or the content vocabulary is a Scalar,
 // else the shared primitive, returning what it read.
-func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, typeName statement.JSONSchemaTypeName,
+func lowerTypeVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, typeName statement.JSONSchemaTypeName,
 	list typeArray,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	takes := kindsOfTypeNameOrAny(typeName) & boundKinds(loweringContext, schema)
@@ -151,13 +151,13 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	variantHomes := typeHome(writers, typeName, list.types, takes)
 	switch typeName {
 	case statement.KindObject:
-		built, diags := lowerModelAt(loweringContext, ts, depth, schema, pointer, at, leavesDiscriminator, takes, list.foldedEntries, list.writers)
+		built, diags := lowerModelAt(loweringContext, types, depth, schema, pointer, at, leavesDiscriminator, takes, list.foldedEntries, list.writers)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, nodePlacement{positionPointer: at}, list.foldedEntries, variantHomes)
+		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, nodePlacement{positionPointer: at}, list.foldedEntries, variantHomes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}
@@ -166,14 +166,14 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		shape := scalarShapeOf(content, typeName, variantFormat(formatBesideFlattenedEntries(schema, list.foldedEntries), typeName, list.types))
 		shape.shared = shape.shared && !flattenedEntryWritesContent(typeName, list.foldedEntries)
 		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, variantHomes) {
-			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
+			return builtPosition{id: types.PrimitiveID(shape.base)}, shape.read, nil
 		}
 		var text textBoundIntersection
 		if variantHomes.otherText != 0 && !list.keptWholeByPosition {
 			text = intersectTextBounds(loweringContext, schema, list.foldedEntries, variantHomes.otherText)
 			variantHomes.textYields = text.yields
 		}
-		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(typeName)), variantHomes, list.foldedEntries, pointer, nodePlacement{positionPointer: at, keptWholeByPosition: list.keptWholeByPosition})
+		built, diags := hoistScalar(loweringContext, types, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(typeName)), variantHomes, list.foldedEntries, pointer, nodePlacement{positionPointer: at, keptWholeByPosition: list.keptWholeByPosition})
 		if built.node != nil {
 			// A variant carrying text of another kind keeps the value its list and
 			// flattened entries meet in, as one written flat keeps the list's own.

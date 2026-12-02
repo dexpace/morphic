@@ -23,7 +23,7 @@ import (
 // The property holds the constraints where its schema lowered to no node of
 // its own, and none where it did: the node holds them, or keeps them verbatim
 // where its kind takes none, so each is written once (CarrierConstraintsOf).
-func FillPropertyDetail(loweringContext lowering.Ctx, ts *compile.Types, property *ir.Property, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+func FillPropertyDetail(loweringContext lowering.Ctx, types *compile.Types, property *ir.Property, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
 	if schemaStatement.Truth != statement.Stated {
 		return nil
 	}
@@ -34,7 +34,7 @@ func FillPropertyDetail(loweringContext lowering.Ctx, ts *compile.Types, propert
 	diags = append(diags, fillPropertyConstraints(loweringContext, property, schemaStatement.Schema, use.FlattenedAllOfEntries, pointer)...)
 	var pendingKeeps annotation.PendingKeeps
 	diags = append(diags, fillPropertyAnnotations(loweringContext, property, &pendingKeeps, schemaStatement.Schema, use, pointer)...)
-	diags = append(diags, KeepRefSiteKeywords(loweringContext, ts, &pendingKeeps, schemaStatement, property.Type, pointer, nil)...)
+	diags = append(diags, KeepRefSiteKeywords(loweringContext, types, &pendingKeeps, schemaStatement, property.Type, pointer, nil)...)
 	return append(diags, SettleCarrier(loweringContext, &property.Unmodeled, &pendingKeeps, pointer)...)
 }
 

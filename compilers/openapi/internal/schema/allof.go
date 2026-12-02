@@ -33,20 +33,20 @@ import (
 // catch-all is a map, as a plain object's is (objectNode). Where discriminated is
 // false, a union the model composes, mixin where not nil, took s's discriminator
 // (lowerSubtypeUnion). when may defer registering it (composeOneReference).
-func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool, mixin *loweredUnionSite,
+func lowerAllOf(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool, mixin *loweredUnionSite,
 	when registration,
 ) (builtPosition, []ir.Diagnostic) {
-	if built, diags, composed := composeOneReference(loweringContext, ts, depth, schema, pointer, discriminated, mixin, when); composed {
+	if built, diags, composed := composeOneReference(loweringContext, types, depth, schema, pointer, discriminated, mixin, when); composed {
 		return built, diags
 	}
 	var diags []ir.Diagnostic
 	var pendingKeeps annotation.PendingKeeps
-	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, types, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// The one flattened list; the readers composeModel calls take it, not
 		// schema.
-		typeDef, read, modelDiags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, readAllOf(loweringContext, schema, pointer), &pendingKeeps)
+		typeDef, read, modelDiags := composeModel(loweringContext, types, depth, schema, pointer, discriminated, common, readAllOf(loweringContext, schema, pointer), &pendingKeeps)
 		diags = modelDiags
-		diags = append(diags, composeMixin(loweringContext, ts, depth, typeDef, mixin, pointer)...)
+		diags = append(diags, composeMixin(loweringContext, types, depth, typeDef, mixin, pointer)...)
 		return typeDef, read
 	})
 	built.pendingKeeps.AddAll(pendingKeeps)
@@ -68,7 +68,7 @@ const (
 // (composesOneReference), when is registeredWhenFinished and no union is mixed
 // in, for the frame lowering the position to register it where it holds
 // anything (schemaBody). It reports false where it builds none.
-func composeOneReference(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
+func composeOneReference(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
 	mixin *loweredUnionSite, when registration,
 ) (builtPosition, []ir.Diagnostic, bool) {
 	if when != registeredWhenFinished || mixin != nil {
@@ -80,7 +80,7 @@ func composeOneReference(loweringContext lowering.Ctx, ts *compile.Types, depth 
 	}
 	common := commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer)
 	built := builtPosition{id: common.ID, pending: true}
-	typeDef, read, diags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, comp, &built.pendingKeeps)
+	typeDef, read, diags := composeModel(loweringContext, types, depth, schema, pointer, discriminated, common, comp, &built.pendingKeeps)
 	built.node, built.read, built.closesAfterComposition = typeDef, read, closedAfterComposition(typeDef)
 	return built, diags, true
 }
@@ -102,7 +102,7 @@ func composesOneReference(loweringContext lowering.Ctx, schema *statement.Schema
 // composeModel builds the Model of schema, written at pointer, composing comp,
 // its flattened conjuncts, adding to pendingKeeps what its entries keep beside
 // it, and returns what it read of schema.
-func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func composeModel(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	discriminated bool, common ir.TypeCommon, comp allOfComposition, pendingKeeps *annotation.PendingKeeps,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	if bottomAt(loweringContext, schema) {
@@ -117,25 +117,25 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, schema, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), pointer, comp.homes.value)
 	model := &ir.Model{TypeCommon: common, Constraints: cons}
 	diags = append(diags, diagDisjointConjuncts(loweringContext, schema, comp, composedShape)...)
-	fields := newModelFields(loweringContext, ts, model)
+	fields := newModelFields(loweringContext, types, model)
 	base, hasBase := selectAllOfBase(loweringContext, comp.entries, schema, common.ID)
-	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, comp, schema, base, hasBase, pendingKeeps)...)
+	diags = append(diags, fillAllOf(loweringContext, types, depth, model, fields, comp, schema, base, hasBase, pendingKeeps)...)
 	addWritingPendingKeeps(loweringContext, pendingKeeps, schema, comp, comp.kept, nil, textBoundIntersection{})
 	if !propertiesRestated(loweringContext, schema, comp) {
-		diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, schema, pointer)...)
+		diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, schema, pointer)...)
 	}
 	requireMembers(model, compositionRequired(schema.ObjectKeywords().Required, comp))
-	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
-	diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, comp.pointer)...)
+	diags = append(diags, fillComposedAdditional(loweringContext, types, depth, model, schema, comp)...)
+	diags = append(diags, typeUnevaluatedCatchAll(loweringContext, types, depth, model, schema, comp.pointer)...)
 	diags = append(diags, diagComposedCatchAll(loweringContext, model, schema, comp)...)
 	addFalseEntryPendingKeeps(loweringContext, pendingKeeps, comp)
 	diags = append(diags, applyFalseEntries(loweringContext, model, comp)...)
 	if discriminated {
 		written := modelDiscriminator(loweringContext, schema)
-		discriminator, discDiags := lowerDiscriminator(loweringContext, ts, written.discriminator, pointer+written.rel, model, nil)
+		discriminator, discDiags := lowerDiscriminator(loweringContext, types, written.discriminator, pointer+written.rel, model, nil)
 		diags = append(diags, discDiags...)
 		model.Discriminator = discriminator
-		holdModelDiscriminator(loweringContext, ts, written, pointer, model)
+		holdModelDiscriminator(loweringContext, types, written, pointer, model)
 	}
 	var first *statement.Schema // the base's hierarchy tags the model first
 	if hasBase {
@@ -144,7 +144,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	tag, tagDiags := subtypeDiscriminatorValue(loweringContext, schema, common.ID, pointer, first)
 	model.DiscriminatorValue = tag.value
 	diags = append(diags, tagDiags...)
-	deferSubtypeTag(loweringContext, ts, tag, common.ID, pointer)
+	deferSubtypeTag(loweringContext, types, tag, common.ID, pointer)
 	return objectNode(model), modelReads(schema, model, comp.homes.value), diags
 }
 
@@ -434,7 +434,7 @@ func compositionRequired(own []string, comp allOfComposition) []string {
 // (fillRefEntry). The keywords written beside its $ref are an inline entry
 // of their own at its pointer, merged as above, a oneOf or anyOf among them
 // lowering as on any entry (docs/ir/models.md#composition-entries).
-func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, fields modelFields, comp allOfComposition,
+func fillAllOf(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, fields modelFields, comp allOfComposition,
 	position *statement.Schema, base int, hasBase bool, pendingKeeps *annotation.PendingKeeps,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
@@ -445,11 +445,11 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 		switch {
 		case entry.schema.Ref == nil:
 			if !restated {
-				diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
+				diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, entry.schema.Schema, entry.pointer)...)
 			}
 			diags = append(diags, keepUnmergedEntry(loweringContext, pendingKeeps, comp, i, nodeShape(ir.KindModel))...)
 		case composesRef(loweringContext, entry, position):
-			refDiags, resolved := fillRefEntry(loweringContext, ts, fields, entry, hasBase && i == base)
+			refDiags, resolved := fillRefEntry(loweringContext, types, fields, entry, hasBase && i == base)
 			diags = append(diags, refDiags...)
 			if !resolved {
 				failed = append(failed, i)
@@ -460,7 +460,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 	}
 	apart, failedDiags := keepFailedRefs(loweringContext, pendingKeeps, comp, failed)
 	diags = append(diags, failedDiags...)
-	return append(diags, keepUncomposedRefs(loweringContext, ts, model, comp.pointer, apart, uncomposed)...)
+	return append(diags, keepUncomposedRefs(loweringContext, types, model, comp.pointer, apart, uncomposed)...)
 }
 
 // propertiesRestated reports whether the properties position and comp's
@@ -545,11 +545,11 @@ func objectVariant(loweringContext lowering.Ctx, ref *statement.Statement) (ir.T
 // alone, ranked together (keepRefConjuncts). It reports each uncomposed one
 // kept, resolving its target so the document holds what it names; a failed
 // one is reported where it is written.
-func keepUncomposedRefs(loweringContext lowering.Ctx, ts *compile.Types, model *ir.Model, pointer jsontext.Pointer,
+func keepUncomposedRefs(loweringContext lowering.Ctx, types *compile.Types, model *ir.Model, pointer jsontext.Pointer,
 	apart, uncomposed []keptRefEntry,
 ) []ir.Diagnostic {
 	for _, refEntry := range uncomposed {
-		resolveSchemaRef(loweringContext, ts, refEntry.entry.schema)
+		resolveSchemaRef(loweringContext, types, refEntry.entry.schema)
 	}
 	kept, diags := keepRefConjuncts(loweringContext, &model.Unmodeled, slices.Concat(apart, uncomposed), pointer)
 	for _, refEntry := range uncomposed {
@@ -568,10 +568,10 @@ func keepUncomposedRefs(loweringContext lowering.Ctx, ts *compile.Types, model *
 // list it names (objectVariant). A $ref it cannot resolve adds nothing and
 // reports false, which keepFailedRefs answers; it is reported unless it lies on a
 // loop of $refs, which load reports once (onLoop).
-func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelFields, allOfEntryValue allOfEntry, isBase bool) ([]ir.Diagnostic, bool) {
+func fillRefEntry(loweringContext lowering.Ctx, types *compile.Types, fields modelFields, allOfEntryValue allOfEntry, isBase bool) ([]ir.Diagnostic, bool) {
 	var diags []ir.Diagnostic
 	branch := allOfEntryValue.schema
-	id, ok := resolveSchemaRef(loweringContext, ts, branch)
+	id, ok := resolveSchemaRef(loweringContext, types, branch)
 	if !ok {
 		if !onLoop(branch) {
 			diags = append(diags, unresolvedRefReport(loweringContext, allOfEntryValue.pointer, branch, "unresolved allOf %s %q%s"))
@@ -585,7 +585,7 @@ func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelF
 	// Any keyword read beside $ref was already split into an inline entry
 	// (statement.MemoizingSchemaReader), so a resolved $ref entry writes none
 	// for a node to keep beyond what homeDeclaration checks.
-	_, ref, homeDiags := homeDeclaration(loweringContext, ts, branch.Schema, ir.TypeRef{Target: id}, allOfEntryValue.pointer, annotation.HomeOwnNode, false)
+	_, ref, homeDiags := homeDeclaration(loweringContext, types, branch.Schema, ir.TypeRef{Target: id}, allOfEntryValue.pointer, annotation.HomeOwnNode, false)
 	diags = append(diags, homeDiags...)
 	if isBase {
 		fields.model.Base = &ref

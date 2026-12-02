@@ -21,16 +21,16 @@ import (
 // so outer frames finish it, its children and the reports on what it writes
 // where they are written (docs/compilers/openapi.md#allof-refinement). A $ref
 // the principal beat is still resolved: nothing else may lower what it names.
-func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refinementValue refinement,
+func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refinementValue refinement,
 ) (builtPosition, []ir.Diagnostic) {
 	entry := refinementValue.principal
-	resolvePassedOverRefs(loweringContext, ts, refinementValue)
+	resolvePassedOverRefs(loweringContext, types, refinementValue)
 	if entry.schema.Ref != nil {
-		ref, diags := schemaRefHomed(loweringContext, ts, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
+		ref, diags := schemaRefHomed(loweringContext, types, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
 		return builtPosition{id: ref.Target}, diags
 	}
 	placement := nodePlacement{position: schema, positionPointer: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), flatSpellingType: refinementValue.besideRef.flatSpellingTypeOf(entry.schema.Schema)}
-	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, placement)
+	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, types, depth, entry.schema.Schema, entry.pointer, placement)
 	diags := slices.Concat(bodyDiags, afterDiags)
 	if built.node != nil {
 		// The node keeps the content vocabulary the entry writes where it holds
@@ -45,10 +45,10 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 
 // resolvePassedOverRefs resolves each $ref of refinementValue but its
 // principal: nothing else may lower what a $ref the principal beat names.
-func resolvePassedOverRefs(loweringContext lowering.Ctx, ts *compile.Types, refinementValue refinement) {
+func resolvePassedOverRefs(loweringContext lowering.Ctx, types *compile.Types, refinementValue refinement) {
 	for _, entry := range refinementValue.comp.entries {
 		if entry.schema.Ref != nil && !refinementValue.principalIs(entry) {
-			resolveSchemaRef(loweringContext, ts, entry.schema)
+			resolveSchemaRef(loweringContext, types, entry.schema)
 		}
 	}
 }

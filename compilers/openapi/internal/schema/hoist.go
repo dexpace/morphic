@@ -43,7 +43,7 @@ type builtPosition struct {
 // A $ref promises the node rather than building it (resolvePointer), so every
 // lowering reaching pointer does so in its own position's context, and the
 // first build stands for all.
-func internNode(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, build func(common ir.TypeCommon) (ir.TypeDef, keySet)) builtPosition {
+func internNode(loweringContext lowering.Ctx, types *compile.Types, pointer jsontext.Pointer, build func(common ir.TypeCommon) (ir.TypeDef, keySet)) builtPosition {
 	id := loweringContext.IDs().ForPointer(pointer)
 	var built builtPosition
 	buildNode := func() ir.TypeDef {
@@ -59,10 +59,10 @@ func internNode(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontex
 	if _, minted := loweringContext.IDs().Minted(pointer); minted {
 		// A node minted in place of the position's own claims a minted
 		// namespace (lowering.Minting).
-		built.id = ts.InternMinted(coordinate, id, buildNode)
+		built.id = types.InternMinted(coordinate, id, buildNode)
 		return built
 	}
-	built.id = ts.Intern(coordinate, id, buildNode)
+	built.id = types.Intern(coordinate, id, buildNode)
 	return built
 }
 
@@ -99,12 +99,12 @@ func commonFor(loweringContext lowering.Ctx, id ir.TypeID, pointer jsontext.Poin
 // internOwnNode interns the node the position schemaStatement, written at
 // pointer, owns where it lowered to ref, a use of what ref names, and nothing
 // else built one (buildOwnNode).
-func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer, ref ir.TypeRef,
+func internOwnNode(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer, ref ir.TypeRef,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var pendingKeeps annotation.PendingKeeps
-	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		typeDef, read, buildDiags := buildOwnNode(loweringContext, ts, schemaStatement, pointer, ref, common, &pendingKeeps)
+	built := internNode(loweringContext, types, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		typeDef, read, buildDiags := buildOwnNode(loweringContext, types, schemaStatement, pointer, ref, common, &pendingKeeps)
 		diags = buildDiags
 		return typeDef, read
 	})
@@ -118,14 +118,14 @@ func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, schemaStatem
 // its $ref alone composes it, so no Scalar stands over a model; over any other
 // target, one no node answers, or where the use admits null, which a Base does
 // not carry, the Scalar alias (docs/compilers/openapi.md#allof-classification).
-func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer, ref ir.TypeRef,
+func buildOwnNode(loweringContext lowering.Ctx, types *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer, ref ir.TypeRef,
 	common ir.TypeCommon, pendingKeeps *annotation.PendingKeeps,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	if kinds, _ := lowersTo(loweringContext, schemaStatement); ref.Nullable || kinds != kindObject || !stated(schemaStatement.Schema) {
 		return ownAlias(loweringContext, schemaStatement.Schema, pointer, ref, common, pendingKeeps)
 	}
 	if at, _, expanded := dynamicExpansion(loweringContext, schemaStatement.Schema, pointer); expanded {
-		return composeExpansion(loweringContext, ts, schemaStatement.Schema, pointer, at, common, pendingKeeps)
+		return composeExpansion(loweringContext, types, schemaStatement.Schema, pointer, at, common, pendingKeeps)
 	}
 	comp := newAllOfComposition(pointer, []allOfEntry{{schema: schemaStatement, pointer: pointer}})
 	if schemaStatement.Ref == nil {
@@ -135,13 +135,13 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, schemaStateme
 		if allOfEntryValue.schema.Ref == nil {
 			return false
 		}
-		_, resolved := resolveSchemaRef(loweringContext, ts, allOfEntryValue.schema)
+		_, resolved := resolveSchemaRef(loweringContext, types, allOfEntryValue.schema)
 		return resolved
 	}) {
 		// The reference lowered to the top type, already reported.
 		return ownAlias(loweringContext, schemaStatement.Schema, pointer, ref, common, pendingKeeps)
 	}
-	return composeModel(loweringContext, ts, TopLevelDepth, schemaStatement.Schema, pointer, true, common, comp, pendingKeeps)
+	return composeModel(loweringContext, types, TopLevelDepth, schemaStatement.Schema, pointer, true, common, comp, pendingKeeps)
 }
 
 // composeExpansion builds of common the Model composing the object at, which
@@ -151,14 +151,14 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, schemaStateme
 // keyword beside it is read as the twin's are, so no Scalar stands over a
 // model and the Model homes what the twin's does, its writers claiming on
 // claims what they keep, for the frame owning it to settle.
-func composeExpansion(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, at reftable.DocumentPointer,
+func composeExpansion(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, at reftable.DocumentPointer,
 	common ir.TypeCommon, pendingKeeps *annotation.PendingKeeps,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	writer, writtenAt := dynamicWriter(loweringContext, schema, pointer)
 	written, _ := dynamicRefOf(loweringContext, writer, writtenAt)
 	comp := readAllOf(loweringContext, schema, pointer)
 	comp.entries = []allOfEntry{{schema: loweringContext.Statements().Expansion(writer, written.keyword, written.node, at), pointer: pointer, split: true}}
-	return composeModel(loweringContext, ts, TopLevelDepth, schema, pointer, true, common, comp, pendingKeeps)
+	return composeModel(loweringContext, types, TopLevelDepth, schema, pointer, true, common, comp, pendingKeeps)
 }
 
 // ownAlias builds of common the alias over ref buildOwnNode gives the position
@@ -221,14 +221,14 @@ func modelHolds(model *ir.Model) bool {
 // are what typeDef's build and keepers reported, which stand at the position
 // either way, but on a revisit finding a node registered there, whose first
 // visit reported them.
-func hoistHolding(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, ref ir.TypeRef, typeDef ir.TypeDef,
+func hoistHolding(loweringContext lowering.Ctx, types *compile.Types, pointer jsontext.Pointer, ref ir.TypeRef, typeDef ir.TypeDef,
 	findings []ir.Diagnostic,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	if !nodeHolds(typeDef) {
 		forgetDiscarded(loweringContext, typeDef)
 		return builtPosition{id: ref.Target}, ref, findings
 	}
-	built := internNode(loweringContext, ts, pointer, func(ir.TypeCommon) (ir.TypeDef, keySet) { return typeDef, 0 })
+	built := internNode(loweringContext, types, pointer, func(ir.TypeCommon) (ir.TypeDef, keySet) { return typeDef, 0 })
 	// The home stands where its target stood, so it keeps what the reference
 	// said of null, the marker naming a heuristic that read it in included.
 	out := ref
@@ -258,11 +258,11 @@ func forgetDiscarded(loweringContext lowering.Ctx, typeDef ir.TypeDef) {
 // field holds, for the reason hoistScalar records (addBuiltPendingKeeps). A
 // revisit builds no node, so no frame settles what it claims: its first visit
 // kept and reported it.
-func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
+func internAlias(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, target, placement)
-	built := internAliasHolding(loweringContext, ts, cons, placement.pointer(pointer), target)
+	built := internAliasHolding(loweringContext, types, cons, placement.pointer(pointer), target)
 	diags := addBuiltPendingKeeps(loweringContext, placement, &built.pendingKeeps, pointer, kept, reports)
 	return built, diags
 }
@@ -304,8 +304,8 @@ func aliasHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 
 // internAliasHolding interns the alias over target, holding cons, the bounds
 // its caller read.
-func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, cons *ir.Constraints, pointer jsontext.Pointer, target ir.TypeRef) builtPosition {
-	return internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+func internAliasHolding(loweringContext lowering.Ctx, types *compile.Types, cons *ir.Constraints, pointer jsontext.Pointer, target ir.TypeRef) builtPosition {
+	return internNode(loweringContext, types, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// No reader asks what an alias read: what its position leaves unread
 		// is decided before it is hoisted (keepUnreadShared, keepsAtOutcome).
 		return aliasHolding(common, cons, target), 0

@@ -146,9 +146,9 @@ func declaredAt(loweringContext lowering.Ctx, at reftable.DocumentPointer, decl 
 // failing there is lowered and reported where it is written, though only the
 // mapping reaches it, and recorded as discarded so post-settlement pruning
 // removes it when nothing else references it.
-func hierarchyRoute(loweringContext lowering.Ctx, ts *compile.Types, chain valueChain) (ir.TypeID, bool) {
+func hierarchyRoute(loweringContext lowering.Ctx, types *compile.Types, chain valueChain) (ir.TypeID, bool) {
 	end := chain.end()
-	id, ok := resolveAt(loweringContext, ts, end.at, end.decl)
+	id, ok := resolveAt(loweringContext, types, end.at, end.decl)
 	if ok && chain.broken {
 		recordDiscarded(loweringContext, id)
 	}
@@ -250,7 +250,7 @@ func (x *branchIndex) route(chain valueChain) (int, []int, bool) {
 // tag routes to (routeEntry). An entry that routes nowhere is left out, never
 // given an ID nothing backs (GitHub #14); a mapping left with none is nil,
 // which routes by type name, and round-trips as written.
-func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (map[string]ir.TypeID, []ir.Diagnostic) {
+func discriminatorMapping(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (map[string]ir.TypeID, []ir.Diagnostic) {
 	if len(discriminator.Mapping) == 0 {
 		return nil, nil
 	}
@@ -260,7 +260,7 @@ func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discr
 		if branchIndexValue.routesDead(routeByMapping, mappingEntry.Value) {
 			continue
 		}
-		id, ok, entryDiags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
+		id, ok, entryDiags := routeEntry(loweringContext, types, discriminator, branchIndexValue, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
 			pointer+ids.Ptr("discriminator", "mapping", mappingEntry.Value))
 		diags = append(diags, entryDiags...)
 		if ok {
@@ -275,12 +275,12 @@ func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discr
 
 // discriminatorDefault resolves an OpenAPI 3.2 defaultMapping to the type it
 // routes to, as discriminatorMapping resolves an entry.
-func discriminatorDefault(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
+func discriminatorDefault(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
 	defaultMapping := discriminator.DefaultMapping
 	if defaultMapping == "" || branchIndexValue.routesDead(routeByDefaultMapping, "") {
 		return "", nil
 	}
-	id, ok, diags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, defaultMapping, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))
+	id, ok, diags := routeEntry(loweringContext, types, discriminator, branchIndexValue, defaultMapping, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))
 	if !ok {
 		return "", diags
 	}
@@ -294,7 +294,7 @@ func discriminatorDefault(loweringContext lowering.Ctx, ts *compile.Types, discr
 // A value that resolves to no schema is reported here, once; one whose chain
 // breaks routes nowhere, unreported, as its failing $ref is reported where it
 // is written.
-func routeEntry(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, value, subject string,
+func routeEntry(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, value, subject string,
 	at jsontext.Pointer,
 ) (ir.TypeID, bool, []ir.Diagnostic) {
 	chain, ok := chainOf(loweringContext, discriminator, value)
@@ -302,12 +302,12 @@ func routeEntry(loweringContext lowering.Ctx, ts *compile.Types, discriminator *
 		return "", false, valueNamingNothing(loweringContext, discriminator, value, subject, at)
 	}
 	if branchIndexValue == nil {
-		id, ok := hierarchyRoute(loweringContext, ts, chain)
+		id, ok := hierarchyRoute(loweringContext, types, chain)
 		return id, ok, nil
 	}
 	i, among, routed := branchIndexValue.route(chain)
 	if !routed {
-		id, ok := hierarchyRoute(loweringContext, ts, chain)
+		id, ok := hierarchyRoute(loweringContext, types, chain)
 		return id, ok, nil
 	}
 	if len(among) < 2 {

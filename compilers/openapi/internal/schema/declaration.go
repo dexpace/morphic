@@ -27,7 +27,7 @@ import (
 // (refSiteRef) and an allOf entry's $ref (fillRefEntry), keep a declaration
 // the same way; a position skipping it would drop what was written at it
 // without a word (GitHub #116, #143).
-func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+func homeDeclaration(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 	unhomed bool,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
@@ -40,7 +40,7 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	scratch.node, scratch.id = alias, alias.ID
 	findings = append(findings, declarationOn(loweringContext, schema, target, pointer, home, &scratch)...)
 	findings = append(findings, settleNode(loweringContext, schema, target, pointer, &scratch)...)
-	return hoistHolding(loweringContext, ts, pointer, target, alias, findings)
+	return hoistHolding(loweringContext, types, pointer, target, alias, findings)
 }
 
 // scratchAlias builds, on no registry, the alias over target that is the home
@@ -134,14 +134,14 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 // hoistHolding), and returns the reference the position resolves to with the
 // home's findings. The home is built once, on no registry (useHome), so no
 // keeper runs on it twice.
-func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
+func hoistUseHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 	enc *ir.Encoding,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	scratch, diags := useHome(loweringContext, ts, schema, ref, pointer, enc)
+	scratch, diags := useHome(loweringContext, types, schema, ref, pointer, enc)
 	// The home is settled before it is judged (homeDeclaration).
 	diags = slices.Concat(diags, declarationOn(loweringContext, schema, ref, pointer, home, &scratch),
 		keptOn(loweringContext, schema, ref, pointer, &scratch, scratch.read), settleNode(loweringContext, schema, ref, pointer, &scratch))
-	_, out, diags := hoistHolding(loweringContext, ts, pointer, ref, scratch.node, diags)
+	_, out, diags := hoistHolding(loweringContext, types, pointer, ref, scratch.node, diags)
 	return out, diags
 }
 
@@ -152,7 +152,7 @@ func hoistUseHome(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 // reaches among them (usesOneRef); over anything else the alias holding the
 // bounds a reference's home holds and enc, a restriction's Encoding
 // (scratchAlias).
-func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
+func useHome(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, ref ir.TypeRef, pointer jsontext.Pointer,
 	enc *ir.Encoding,
 ) (builtPosition, []ir.Diagnostic) {
 	if usesAlias(loweringContext, schema, ref) {
@@ -162,7 +162,7 @@ func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.
 		return built, diags
 	}
 	var built builtPosition
-	typeDef, read, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
+	typeDef, read, diags := buildOwnNode(loweringContext, types, loweringContext.Statements().Read(schema), pointer, ref,
 		commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), &built.pendingKeeps)
 	built.node, built.id, built.read, built.closesAfterComposition = typeDef, typeDef.Common().ID, read, closedAfterComposition(typeDef)
 	return built, diags

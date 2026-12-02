@@ -36,7 +36,7 @@ func buildsVariants(loweringContext lowering.Ctx, schema *statement.Schema) bool
 // not residue each variant keeps (allOfComposition.conjoins), and what the
 // entries keep beside the composition the Union keeps once, no variant
 // copying it (keepEntryResidue).
-func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer,
+func lowerDistributedUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var variantCloses bool
@@ -44,7 +44,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	unionSite.distributed = true
 	unionSite.dead = deadBranches(loweringContext, schema, unionSite.holder)
 	unionSite.deadRoutes = deadRoutesOf(loweringContext, unionSite)
-	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, types, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		comp := readAllOf(loweringContext, schema, pointer)
 		body := composedBody{schema: schema, comp: comp, homes: comp.homes,
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionSite,
@@ -54,9 +54,9 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		diags = append(diags, keepEntryResidue(loweringContext, &pendingKeeps, schema, comp)...)
 		diags = append(diags, diagDistributedCatchAll(loweringContext, &common.Unmodeled, schema, comp, unionSite)...)
 		body.comp.kept = unkept(comp)
-		def, unionDiags := buildUnion(loweringContext, ts, unionSite, common,
+		def, unionDiags := buildUnion(loweringContext, types, unionSite, common,
 			func(branch *statement.Statement, variantPointer jsontext.Pointer) ir.TypeRef {
-				ref, closes, variantDiags := composedVariant(loweringContext, ts, depth, body, branch, variantPointer)
+				ref, closes, variantDiags := composedVariant(loweringContext, types, depth, body, branch, variantPointer)
 				variantCloses = variantCloses || closes
 				diags = append(diags, variantDiags...)
 				return ref
@@ -157,14 +157,14 @@ func unkept(comp allOfComposition) []keptEntry {
 // discriminator written beside u is the Union's, so the Model neither lowers nor
 // keeps it, unless the Union cannot hold it (tagLocated). The Model's build
 // composes the union (composeMixin), so only a position's first lowering does.
-func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer,
+func lowerSubtypeUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer,
 ) (builtPosition, []ir.Diagnostic) {
 	dispatch := dispatchOf(schema)
 	dispatch.mixin = &unionSite
 	if unionSite.discriminator != nil && unionSite.discriminatorPointer == pointer && tagLocated(unionSite.discriminator, nil) {
 		dispatch.restated = append(dispatch.restated, "discriminator")
 	}
-	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, nodePlacement{}, registeredAtBuild)
+	built, diags := lowerDispatched(loweringContext, types, depth, schema, pointer, dispatch, nodePlacement{}, registeredAtBuild)
 	if dispatch.lowered != "allOf" {
 		// A discriminator routes to schema through the allOf naming its
 		// ancestor (subtypeDiscriminatorValue), so no other election composes
@@ -187,20 +187,20 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 // union written alone lowers it, so the node is what a component holding
 // unionSite would be, keeping every union the subtype, written at pointer,
 // passes over (keepMixinPassedUnions).
-func mintUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, unionSite loweredUnionSite, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
+func mintUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, unionSite loweredUnionSite, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
 	key := unionSite.loweredKeyword(loweringContext)
 	at := key.keywordAt(unionSite.pointer)
 	id := loweringContext.IDs().ComposedType(at)
 	common := commonFor(loweringContext, id, at)
 	common.Name = compile.NamingHint(compile.SubHint(lowering.NameAt(loweringContext, unionSite.pointer), string(key)))
 	var diags []ir.Diagnostic
-	node, unionDiags := buildUnion(loweringContext, ts, unionSite, common, func(branch *statement.Statement, variantPointer jsontext.Pointer) ir.TypeRef {
-		ref, refDiags := Ref(loweringContext, ts, depth, branch, variantPointer)
+	node, unionDiags := buildUnion(loweringContext, types, unionSite, common, func(branch *statement.Statement, variantPointer jsontext.Pointer) ir.TypeRef {
+		ref, refDiags := Ref(loweringContext, types, depth, branch, variantPointer)
 		diags = append(diags, refDiags...)
 		return ref
 	})
 	keptDiags := keepMixinPassedUnions(loweringContext, &node.Unmodeled, unionSite, pointer)
-	ts.Register(id, node)
+	types.Register(id, node)
 	return id, slices.Concat(diags, unionDiags, keptDiags)
 }
 
@@ -239,11 +239,11 @@ func keepMixinPassedUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 // the $ref entries its source writes classify first. Any node but a Model has
 // no Mixins to compose it into, and the lowering that builds it elects one only
 // for a subtype that composes, so that is a compiler bug.
-func composeMixin(loweringContext lowering.Ctx, ts *compile.Types, depth int, typeDef ir.TypeDef, unionSite *loweredUnionSite, pointer jsontext.Pointer) []ir.Diagnostic {
+func composeMixin(loweringContext lowering.Ctx, types *compile.Types, depth int, typeDef ir.TypeDef, unionSite *loweredUnionSite, pointer jsontext.Pointer) []ir.Diagnostic {
 	if unionSite == nil {
 		return nil
 	}
-	mixin, diags := mintUnion(loweringContext, ts, depth, *unionSite, pointer)
+	mixin, diags := mintUnion(loweringContext, types, depth, *unionSite, pointer)
 	model, isModel := typeDef.(*ir.Model)
 	if !isModel {
 		return append(diags, loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
@@ -315,11 +315,11 @@ func admitsObjectsAlone(loweringContext lowering.Ctx, schemaStatement *statement
 // one pointer made a $ref to the branch find either node, depending on
 // lowering order (docs/ir/models.md#composition-beside-a-union). It stands
 // where its branch is written.
-func composedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, body composedBody,
+func composedVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, body composedBody,
 	branchStatement *statement.Statement, variantPointer jsontext.Pointer,
 ) (ir.TypeRef, bool, []ir.Diagnostic) {
 	if body.byKind && splitsOff(loweringContext, branchStatement) {
-		return splitVariant(loweringContext, ts, depth, body, branchStatement, variantPointer)
+		return splitVariant(loweringContext, types, depth, body, branchStatement, variantPointer)
 	}
 	common := composedCommon(loweringContext, body, variantPointer)
 	id := common.ID
@@ -330,8 +330,8 @@ func composedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	if !composes {
 		// The variant is the branch's one home, so the branch lowers nowhere and
 		// what it says of null is read off it, reported where the policy reads one.
-		def, diags := buildComposedVariant(loweringContext, ts, depth, body, branchStatement, variantPointer, "", common)
-		ts.Register(id, def)
+		def, diags := buildComposedVariant(loweringContext, types, depth, body, branchStatement, variantPointer, "", common)
+		types.Register(id, def)
 		verdict := nullVerdictReadingsOf(loweringContext, branchStatement)
 		ref := composedVariantRef(loweringContext, id, body.schema, verdict.declaredOnReference(loweringContext), verdict.underInference == nullAdmittedByReference)
 		return ref, closedAfterComposition(def), append(diags, nullFindings(loweringContext, branchStatement, variantPointer)...)
@@ -339,14 +339,14 @@ func composedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	// The branch lowers through the ordinary schema path, at its own pointer, so
 	// it keeps whatever it declares beside the $ref and a reference to that
 	// pointer still finds the branch rather than the variant.
-	branch, diags := Ref(loweringContext, ts, depth, branchStatement, variantPointer)
+	branch, diags := Ref(loweringContext, types, depth, branchStatement, variantPointer)
 	referent := branch.Target
 	if unpacked {
 		recordDiscarded(loweringContext, referent)
 		referent = variant
 	}
-	def, variantDiags := buildComposedVariant(loweringContext, ts, depth, body, branchStatement, variantPointer, referent, common)
-	ts.Register(id, def)
+	def, variantDiags := buildComposedVariant(loweringContext, types, depth, body, branchStatement, variantPointer, referent, common)
+	types.Register(id, def)
 	ref := composedVariantRef(loweringContext, id, body.schema, branch.Nullable && branch.Inferred == "", branch.Nullable)
 	return ref, closedAfterComposition(def), append(diags, variantDiags...)
 }
@@ -428,15 +428,15 @@ func splitKinds(loweringContext lowering.Ctx, body composedBody) kindSet {
 // node per type (splitKindsUnion); else a Scalar over the node branchStatement
 // lowers to holding the body's bounds of branchStatement's kinds, or that node
 // itself where no bound of the body applies to them.
-func splitVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, body composedBody, branchStatement *statement.Statement, variantPointer jsontext.Pointer,
+func splitVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, body composedBody, branchStatement *statement.Statement, variantPointer jsontext.Pointer,
 ) (ir.TypeRef, bool, []ir.Diagnostic) {
 	if listsTypes(branchStatement) {
-		return splitKindsUnion(loweringContext, ts, depth, body, branchStatement, variantPointer)
+		return splitKindsUnion(loweringContext, types, depth, body, branchStatement, variantPointer)
 	}
-	branch, diags := Ref(loweringContext, ts, depth, branchStatement, variantPointer)
+	branch, diags := Ref(loweringContext, types, depth, branchStatement, variantPointer)
 	kinds, _ := lowersTo(loweringContext, branchStatement)
 	common := composedCommon(loweringContext, body, variantPointer)
-	ref, scalarDiags := kindScalar(loweringContext, ts, body, ir.TypeRef{Target: branch.Target}, kinds&^kindNull, common)
+	ref, scalarDiags := kindScalar(loweringContext, types, body, ir.TypeRef{Target: branch.Target}, kinds&^kindNull, common)
 	diags = append(diags, scalarDiags...)
 	if ref.Target == branch.Target {
 		return branch, false, diags
@@ -447,13 +447,13 @@ func splitVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, bo
 // kindScalar is the node over own, a node of kinds, holding the body's bounds
 // of those kinds: a Scalar over own registered with common, or own itself
 // where the body writes none of them.
-func kindScalar(loweringContext lowering.Ctx, ts *compile.Types, body composedBody, own ir.TypeRef, kinds kindSet, common ir.TypeCommon,
+func kindScalar(loweringContext lowering.Ctx, types *compile.Types, body composedBody, own ir.TypeRef, kinds kindSet, common ir.TypeCommon,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, kinds)
 	if cons == nil {
 		return own, diags
 	}
-	ts.Register(common.ID, &ir.Scalar{TypeCommon: common, Base: &own, Constraints: cons})
+	types.Register(common.ID, &ir.Scalar{TypeCommon: common, Base: &own, Constraints: cons})
 	return ir.TypeRef{Target: common.ID}, diags
 }
 
@@ -465,35 +465,35 @@ func kindScalar(loweringContext lowering.Ctx, ts *compile.Types, body composedBo
 // (kindVariant). branch lowers at no other pointer of its own, the Union
 // standing for it. No type is left without a variant admitting what branch
 // admits of it.
-func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, body composedBody, branch *statement.Statement, variantPointer jsontext.Pointer,
+func splitKindsUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, body composedBody, branch *statement.Statement, variantPointer jsontext.Pointer,
 ) (ir.TypeRef, bool, []ir.Diagnostic) {
 	common := composedCommon(loweringContext, body, variantPointer)
 	key := composedVariantKey(body, variantPointer)
-	types := effectiveTypes(branch.Schema)
-	list := typeArray{types: types}
+	listedKinds := effectiveTypes(branch.Schema)
+	list := typeArray{types: listedKinds}
 	var diags []ir.Diagnostic
 	var read keySet
-	variants := make([]ir.Variant, 0, len(types))
+	variants := make([]ir.Variant, 0, len(listedKinds))
 	closes := false
-	for i, kind := range types {
+	for i, kind := range listedKinds {
 		// The type's own node stands under the key too, at "-", which names
 		// no element of the list, so no source pointer and no lowering of branch
 		// at variantPointer, which builds its own, spells it.
-		own, shared, ownDiags := lowerTypeVariant(loweringContext, ts, depth, branch.Schema, variantPointer, key+ids.Ptr("type", "-", strconv.Itoa(i)), kind, list)
+		own, shared, ownDiags := lowerTypeVariant(loweringContext, types, depth, branch.Schema, variantPointer, key+ids.Ptr("type", "-", strconv.Itoa(i)), kind, list)
 		read |= own.read | shared
 		at := key + ids.Ptr("type", strconv.Itoa(i))
 		kindCommon := commonFor(loweringContext, loweringContext.IDs().ComposedType(at), variantPointer)
 		kindCommon.Provenance = loweringContext.Place().At(at, variantPointer)
-		ref, kindCloses, kindDiags := kindVariant(loweringContext, ts, depth, body, branch, variantPointer, kind, ir.TypeRef{Target: own.id}, kindCommon)
+		ref, kindCloses, kindDiags := kindVariant(loweringContext, types, depth, body, branch, variantPointer, kind, ir.TypeRef{Target: own.id}, kindCommon)
 		closes = closes || kindCloses
 		diags = append(diags, slices.Concat(ownDiags, kindDiags)...)
 		variants = append(variants, ir.Variant{Name: compile.NamingHint(string(kind)), Type: ref})
 	}
-	built := builtPosition{node: &ir.Union{TypeCommon: common, Variants: variants, Exclusive: typesDisjoint(types), Closed: true}, id: common.ID, read: read}
+	built := builtPosition{node: &ir.Union{TypeCommon: common, Variants: variants, Exclusive: typesDisjoint(listedKinds), Closed: true}, id: common.ID, read: read}
 	diags = append(diags, keepUnreadAcross(loweringContext, branch.Schema, nodeShape(ir.KindUnion), keyBit("type"), variantPointer, nodePlacement{}, &built)...)
 	diags = append(diags, declarationOn(loweringContext, branch.Schema, ir.TypeRef{Target: common.ID}, variantPointer, annotation.HomeOwnNode, &built)...)
 	diags = append(diags, settleNode(loweringContext, branch.Schema, ir.TypeRef{Target: common.ID}, variantPointer, &built)...)
-	ts.Register(common.ID, built.node)
+	types.Register(common.ID, built.node)
 	verdict := nullVerdictReadingsOf(loweringContext, branch)
 	ref := composedVariantRef(loweringContext, common.ID, body.schema, verdict.declaredOnReference(loweringContext), verdict.underInference == nullAdmittedByReference)
 	return ref, closes, append(diags, nullFindings(loweringContext, branch, variantPointer)...)
@@ -504,15 +504,15 @@ func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 // with the body: for an object, a model over own composing the body; else own
 // holding the body's bounds of kind (kindScalar). It reports whether it closes
 // after composition.
-func kindVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, body composedBody, branch *statement.Statement, variantPointer jsontext.Pointer,
+func kindVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, body composedBody, branch *statement.Statement, variantPointer jsontext.Pointer,
 	kind statement.JSONSchemaTypeName, own ir.TypeRef, common ir.TypeCommon,
 ) (ir.TypeRef, bool, []ir.Diagnostic) {
 	if kind != statement.KindObject {
-		ref, diags := kindScalar(loweringContext, ts, body, ir.TypeRef{Target: own.Target}, kindsOfTypeName(kind), common)
+		ref, diags := kindScalar(loweringContext, types, body, ir.TypeRef{Target: own.Target}, kindsOfTypeName(kind), common)
 		return ref, false, diags
 	}
-	def, diags := buildComposedVariant(loweringContext, ts, depth, body, branch, variantPointer, own.Target, common)
-	ts.Register(common.ID, def)
+	def, diags := buildComposedVariant(loweringContext, types, depth, body, branch, variantPointer, own.Target, common)
+	types.Register(common.ID, def)
 	return ir.TypeRef{Target: common.ID}, closedAfterComposition(def), diags
 }
 
@@ -560,7 +560,7 @@ func composedVariantRef(loweringContext lowering.Ctx, id ir.TypeID, body *statem
 // admits: those branchStatement lowers to among the model's. So a variant over
 // a branch no object satisfies holds none, and a bound no variant holds is kept
 // unread on the Union (GitHub #1936).
-func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, body composedBody, branchStatement *statement.Statement,
+func buildComposedVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, body composedBody, branchStatement *statement.Statement,
 	variantPointer jsontext.Pointer, branch ir.TypeID, common ir.TypeCommon,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	composes := branch != ""
@@ -569,7 +569,7 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	// variant admits.
 	cons, diags := ConstraintsOf(loweringContext, &common.Unmodeled, body.schema, body.foldedEntries, body.comp.pointer, body.homes.value&kinds)
 	model := &ir.Model{TypeCommon: common, Constraints: cons}
-	fields := newModelFields(loweringContext, ts, model)
+	fields := newModelFields(loweringContext, types, model)
 	if composes {
 		// The branch is distributed into the body, whose own declarations are
 		// read after it, as a model's own declarations follow what it composes.
@@ -580,12 +580,12 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	// variant what its failed $ref entries and its false entries do, settled
 	// there.
 	var pendingKeeps annotation.PendingKeeps
-	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &pendingKeeps)...)
+	diags = append(diags, fillAllOf(loweringContext, types, depth, model, fields, body.comp, nil, base, hasBase, &pendingKeeps)...)
 	addFalseEntryPendingKeeps(loweringContext, &pendingKeeps, body.comp)
 	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &pendingKeeps, body.comp.pointer)...)
-	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, body.schema, body.comp.pointer)...)
+	diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, body.schema, body.comp.pointer)...)
 	requireMembers(model, compositionRequired(body.schema.ObjectKeywords().Required, body.comp))
-	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, body.schema, body.comp)...)
+	diags = append(diags, fillComposedAdditional(loweringContext, types, depth, model, body.schema, body.comp)...)
 	diags = append(diags, applyFalseEntries(loweringContext, model, body.comp)...)
 	if !composes {
 		// A variant composing nothing over a body that is a map alone is that map.

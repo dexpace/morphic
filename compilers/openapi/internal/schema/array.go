@@ -26,7 +26,7 @@ import (
 // schema, each with the collection bounds it declares met with those
 // foldedEntries write, what its build keeps where placement says (builtKeeps).
 // The elements are read off the writer of the `items` group (elementWriter).
-func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
+func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 	foldedEntries []annotation.FlattenedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
@@ -34,20 +34,20 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, placement: placement}
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
 	writer, written := elementWriter(schema, pointer, foldedEntries)
-	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons := collectionBoundsIntersectedWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries, homes)
 		if n, tuple := listedTuple(loweringContext, writer); tuple {
-			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, writer, common, written, n, cons, keeps)
+			typeDef, tupleDiags := buildListedTuple(loweringContext, types, depth, writer, common, written, n, cons, keeps)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
 		if prefix := writer.PrefixItems(); len(prefix) > 0 {
-			typeDef, tupleDiags := buildTuple(loweringContext, ts, depth, writer, common, written, prefix, cons)
+			typeDef, tupleDiags := buildTuple(loweringContext, types, depth, writer, common, written, prefix, cons)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
 		elements, keyword := elementsPast(loweringContext, writer)
-		element, elementDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(elements), written+ids.Ptr(keyword))
+		element, elementDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(elements), written+ids.Ptr(keyword))
 		diags = append(diags, elementDiags...)
 		return &ir.List{TypeCommon: common, ElementType: element, Constraints: cons}, read
 	})
@@ -116,7 +116,7 @@ func itemsSchema(schema *statement.Schema) statement.Subschema {
 // and `false` admits none. An entry or rest written as a number, a string or a
 // list lowers as `false` does, and a `null` as one left out, as 2020-12's are,
 // which the load phase reports.
-func buildListedTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, n int,
+func buildListedTuple(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, n int,
 	cons *ir.Constraints, keeps builtKeeps,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
@@ -124,7 +124,7 @@ func buildListedTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	elements := make([]ir.TypeRef, 0, n)
 	for i := range n {
 		entry := ids.Ptr("items", strconv.Itoa(i))
-		ref, refDiags := Ref(loweringContext, ts, depth, heldAt(there, site+entry), pointer+entry)
+		ref, refDiags := Ref(loweringContext, types, depth, heldAt(there, site+entry), pointer+entry)
 		diags = append(diags, refDiags...)
 		elements = append(elements, ref)
 	}
@@ -134,7 +134,7 @@ func buildListedTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	})...)
 	rest := ids.Ptr("additionalItems")
 	if schemaStatement := heldAt(there, site+rest); !schemaStatement.Truth.ReadsFalse() {
-		ref, restDiags := Ref(loweringContext, ts, depth, schemaStatement, pointer+rest)
+		ref, restDiags := Ref(loweringContext, types, depth, schemaStatement, pointer+rest)
 		diags = append(diags, restDiags...)
 		tuple.Rest = &ref
 	}
@@ -214,20 +214,20 @@ func heldAt(loweringContext lowering.Ctx, pointer jsontext.Pointer) *statement.S
 // unevaluatedItems beside it inert. No field is derived from another:
 // ElementTypes is never trimmed to maxItems, and a closed tuple gains no
 // maxItems.
-func buildTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, prefix []statement.Subschema,
+func buildTuple(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, prefix []statement.Subschema,
 	cons *ir.Constraints,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	elements := make([]ir.TypeRef, 0, len(prefix))
 	for i, ps := range prefix {
-		ref, refDiags := Ref(loweringContext, ts, depth, loweringContext.Statements().Subschema(ps), pointer+ids.Ptr("prefixItems", strconv.Itoa(i)))
+		ref, refDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(ps), pointer+ids.Ptr("prefixItems", strconv.Itoa(i)))
 		diags = append(diags, refDiags...)
 		elements = append(elements, ref)
 	}
 	tuple := &ir.Tuple{TypeCommon: common, ElementTypes: elements, Constraints: cons}
 	past, keyword := elementsPast(loweringContext, schema)
 	if items := loweringContext.Statements().Subschema(past); !items.Truth.ReadsFalse() {
-		rest, restDiags := Ref(loweringContext, ts, depth, items, pointer+ids.Ptr(keyword))
+		rest, restDiags := Ref(loweringContext, types, depth, items, pointer+ids.Ptr(keyword))
 		diags = append(diags, restDiags...)
 		tuple.Rest = &rest
 	}

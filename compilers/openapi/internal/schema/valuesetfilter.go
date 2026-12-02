@@ -246,13 +246,13 @@ func (filter restMemberFilter) rejects(member unionMember) bool {
 // (unionMembersFilteredByRest): what a flat enum of the members the body admits
 // lowers to (enumNode), with the union kept once, validation logic but where a
 // branch is dead, and each member the body refuses reported.
-func lowerMembersFilteredByRest(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
+func lowerMembersFilteredByRest(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	reading := readLoweredUnion(loweringContext, schema)
 	loweredUnion, _ := readConjunction(loweringContext, schema).loweredUnion()
 	admittedMembers := reading.admittedMembers
 	if admittedMembers.pastBudget > 0 {
-		return lowerFilteredMembersPastBudget(loweringContext, ts, schema, pointer, placement, loweredUnion.keyword, admittedMembers.pastBudget)
+		return lowerFilteredMembersPastBudget(loweringContext, types, schema, pointer, placement, loweredUnion.keyword, admittedMembers.pastBudget)
 	}
 	site := placedValueSet(schema, pointer, placement)
 	site.unionMembers = true
@@ -262,8 +262,8 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, ts *compile.Types,
 		entries = append(entries, enumEntry{node: member.node, val: member.value, at: pointer + member.rel, index: i})
 	}
 	var diags []ir.Diagnostic
-	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		typeDef, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes, builtKeeps{})
+	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		typeDef, nodeDiags := enumNode(loweringContext, types, site, common, entries, takes, builtKeeps{})
 		diags = append(diags, nodeDiags...)
 		homes := valueSetHomes(takes, valueSetNodeRoot(loweringContext, site, typeDef, entries))
 		if enum, isEnum := typeDef.(*ir.Enum); isEnum {
@@ -272,7 +272,7 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, ts *compile.Types,
 		diags = append(diags, keepFilteredUnion(loweringContext, &typeDef.Common().Unmodeled, pointer, loweredUnion, reading)...)
 		return typeDef, filteredMembersRead(loweringContext, schema, typeDef, homes, keyBit("type")|keyBit(string(loweredUnion.keyword)))
 	})
-	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, placement, built, 0)
+	built, unreadDiags := finishUnread(loweringContext, types, schema, pointer, dispatch{}, placement, built, 0)
 	diags = append(diags, unreadDiags...)
 	if built.node != nil {
 		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
@@ -285,14 +285,14 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, ts *compile.Types,
 // members, more than the enum budget admits, as an enum past it lowers
 // (lowerEnum): to the top type, reported, the union read and kept nowhere,
 // since keeping it verbatim costs what the budget refuses.
-func lowerFilteredMembersPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
+func lowerFilteredMembersPastBudget(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 	keyword unionKeyword, written int,
 ) (builtPosition, []ir.Diagnostic) {
-	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		top := &ir.Any{TypeCommon: common}
 		return top, valueSetReads(loweringContext, schema, top) | keyBit(string(keyword))
 	})
-	built, diags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, placement, built, 0)
+	built, diags := finishUnread(loweringContext, types, schema, pointer, dispatch{}, placement, built, 0)
 	if built.node != nil {
 		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
 	}

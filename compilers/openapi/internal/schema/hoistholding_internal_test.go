@@ -27,7 +27,7 @@ func TestHoistHolding_AModelRegisteredNowhereLeavesTheMembers(t *testing.T) {
 	record := membersOf(lowerer.Ctx)
 	scratch := func(description string) *ir.Model {
 		model := &ir.Model{ID: id, Docs: ir.Docs{Description: description}}
-		record.note(modelFields{loweringContext: lowerer.Ctx, ts: lowerer.Types, model: model, pointer: pointer})
+		record.note(modelFields{loweringContext: lowerer.Ctx, types: lowerer.Types, model: model, pointer: pointer})
 		return model
 	}
 

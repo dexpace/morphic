@@ -139,7 +139,7 @@ const (
 // returning the built node placed where placement says. A union distributed
 // over its body composes an object, which no refinement's principal is, so only
 // the union kept beside the body stands elsewhere.
-func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func lowerCoDeclaredUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	position, at := placement.positionOrSchema(schema), placement.pointer(pointer)
@@ -149,12 +149,12 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 			// the union, its one report.
 			why = ""
 		}
-		return lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, keptUnionsWhy(schema, why), placement)
+		return lowerBesideUnmodeledUnion(loweringContext, types, depth, schema, pointer, reason, keptUnionsWhy(schema, why), placement)
 	}
 	unionSite, _ := loweredUnionAt(loweringContext, position, at)
 	switch readLoweredUnion(loweringContext, position).besideRest {
 	case unionDistributed, unionSplitByKind:
-		return lowerDistributedUnion(loweringContext, ts, depth, schema, unionSite, pointer)
+		return lowerDistributedUnion(loweringContext, types, depth, schema, unionSite, pointer)
 	case unionValidationOnly, unionKeptAsValidation:
 		return beside(ir.ReasonValidationOnly, "")
 	case unionKeptByRest:
@@ -167,18 +167,18 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 			"a branch's $ref names no referent this compilation resolves")
 		return built, append(diagUnresolvedBranches(loweringContext, schema, pointer), diags...)
 	case unionRoutedSubtype:
-		return lowerSubtypeUnion(loweringContext, ts, depth, schema, unionSite, pointer)
+		return lowerSubtypeUnion(loweringContext, types, depth, schema, unionSite, pointer)
 	case unionLeavesNoBranch:
-		return lowerNoLiveUnion(loweringContext, ts, depth, schema, pointer, placement)
+		return lowerNoLiveUnion(loweringContext, types, depth, schema, pointer, placement)
 	case unionSaysNothing, unionLiftsNull:
-		built, bodyDiags, afterDiags := lower(loweringContext, ts, depth, schema, pointer, placement)
+		built, bodyDiags, afterDiags := lower(loweringContext, types, depth, schema, pointer, placement)
 		keptDiags := keepLiftedNulls(loweringContext, schema, pointer, placement, &built)
 		return built, slices.Concat(bodyDiags, keptDiags, afterDiags)
 	case unionHierarchyBase:
 		return beside(ir.ReasonDegradedLowering,
 			"the discriminator beside it routes to branches composing this schema, its subtypes, which distributing them into a union would undo")
 	default: // standing alone, leaving null alone or conjoined: the union is the position
-		built, ref, diags := lowerOneOfAnyOf(loweringContext, ts, depth, schema, pointer, placement)
+		built, ref, diags := lowerOneOfAnyOf(loweringContext, types, depth, schema, pointer, placement)
 		if built.node == nil {
 			built.id = ref.Target
 		}
@@ -192,14 +192,14 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 // what it lowered as and keeps (keptDeadUnions), so no info stands beside it
 // (unionsFolded); a position drawing no such warning says why in an info
 // (keptUnionsInfo).
-func lowerNoLiveUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func lowerNoLiveUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	why := keptUnionsWhy(schema, noLiveBranchWhy)
 	if unionsFolded(loweringContext, placement.positionOrSchema(schema)) {
 		why = ""
 	}
-	built, diags := lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, ir.ReasonDegradedLowering, why, placement)
+	built, diags := lowerBesideUnmodeledUnion(loweringContext, types, depth, schema, pointer, ir.ReasonDegradedLowering, why, placement)
 	switch {
 	case placement.position != nil:
 	case writesConjuncts(schema):
@@ -676,17 +676,17 @@ func diagUnresolvedBranches(loweringContext lowering.Ctx, schema *statement.Sche
 // stands. A discriminator the body's model holds is settled once every node is
 // interned (deferDiscriminatorBesideUnion). The node is placed where placement
 // says.
-func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	reason ir.UnmodeledReason, why string, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
-	built, bodyDiags, disjointDiags := lower(loweringContext, ts, depth, schema, pointer, placement)
+	built, bodyDiags, disjointDiags := lower(loweringContext, types, depth, schema, pointer, placement)
 	diags := slices.Concat(bodyDiags, disjointDiags)
 	if built.node == nil && !LoweredToOwnNode(loweringContext, placement.pointer(pointer), ir.TypeRef{Target: built.id}) {
 		// The structural body reduced to a shared/aliased target; hoist an alias
 		// so the preserved union attaches to a node this pointer owns, never to a
 		// shared primitive.
 		var aliasDiags []ir.Diagnostic
-		built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, scalarBase(loweringContext, schema, placement, built.id), placement)
+		built, aliasDiags = internAlias(loweringContext, types, schema, pointer, scalarBase(loweringContext, schema, placement, built.id), placement)
 		diags = append(diags, aliasDiags...)
 	}
 	if built.node != nil {

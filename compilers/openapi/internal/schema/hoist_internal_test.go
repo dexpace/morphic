@@ -63,7 +63,7 @@ func TestCommonFor_StampsTheDeclaringPointer(t *testing.T) {
 func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	ts := compile.NewTypes()
+	types := compile.NewTypes()
 	const at = "/components/schemas/User"
 
 	var built int
@@ -72,14 +72,14 @@ func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 		return &ir.Model{TypeCommon: common}, 0
 	}
 
-	first := internNode(serviceContext.Ctx, ts, at, build)
-	second := internNode(serviceContext.Ctx, ts, at, build)
+	first := internNode(serviceContext.Ctx, types, at, build)
+	second := internNode(serviceContext.Ctx, types, at, build)
 
 	assert.Equal(t, ids.DocumentIDNamespace{}.ForPointer(at), first.id, "the ID is derived from the pointer")
 	assert.Equal(t, first.id, second.id, "a second visit returns the interned ID")
 	assert.Equal(t, 1, built, "and does not build the node again")
 
-	typeDef, ok := ts.Node(first.id)
+	typeDef, ok := types.Node(first.id)
 	require.True(t, ok, "the node is registered under the ID it returned")
 	assert.Equal(t, first.id, typeDef.Common().ID, "and carries that same ID")
 }
@@ -94,21 +94,21 @@ func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 func TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	ts := compile.NewTypes()
+	types := compile.NewTypes()
 	const at = "/components/schemas/User"
 
 	build := func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosedAfterComposition}, keyBit("properties")
 	}
-	first := internNode(serviceContext.Ctx, ts, at, build)
-	second := internNode(serviceContext.Ctx, ts, at, build)
+	first := internNode(serviceContext.Ctx, types, at, build)
+	second := internNode(serviceContext.Ctx, types, at, build)
 
 	require.NotNil(t, first.node, "the visit building the node gets it in hand to finish")
 	assert.Equal(t, keyBit("properties"), first.read)
 	assert.True(t, first.closesAfterComposition)
 	assert.Nil(t, second.node, "a revisit finds the node built and writes nothing")
 	assert.Equal(t, first.id, second.id)
-	typeDef, ok := ts.Node(first.id)
+	typeDef, ok := types.Node(first.id)
 	require.True(t, ok)
 	assert.Same(t, typeDef, first.node, "the node in hand is the node stored")
 }

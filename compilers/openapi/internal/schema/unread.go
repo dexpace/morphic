@@ -98,7 +98,7 @@ func idiomsNullKeys(loweringContext lowering.Ctx, schema *statement.Schema) keyS
 // finished by the visit building it. docs/compilers/openapi.md#shape-applicator
 // covers a contradictory schema's dropped half and an untyped applicator such
 // as `items`.
-func finishUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
+func finishUnread(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
 	dispatchValue dispatch, placement nodePlacement, built builtPosition, shared keySet,
 ) (builtPosition, []ir.Diagnostic) {
 	if built.node != nil {
@@ -108,7 +108,7 @@ func finishUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 	if LoweredToOwnNode(loweringContext, placement.pointer(pointer), ir.TypeRef{Target: built.id}) {
 		return built, nil
 	}
-	return keepUnreadShared(loweringContext, ts, schema, pointer, built.id, dispatchValue, shared, placement)
+	return keepUnreadShared(loweringContext, types, schema, pointer, built.id, dispatchValue, shared, placement)
 }
 
 // keepUnread keeps verbatim on built.node, the node the position owns, in hand,
@@ -169,7 +169,7 @@ func besideBoundsUntaken(loweringContext lowering.Ctx, placement nodePlacement, 
 // placement says holds what neither read, the alias reading the bounds the
 // types the position admits take. It returns builtPosition{id: id} where
 // nothing is kept.
-func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, id ir.TypeID,
+func keepUnreadShared(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, id ir.TypeID,
 	dispatchValue dispatch, shared keySet, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	homes := aliasHomes(loweringContext, schema, pointer, ir.TypeRef{Target: id}, placement)
@@ -196,7 +196,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, &scratch.Unmodeled, schema, unread, shape, pointer),
 		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer).Diagnostics())
 	if placement.position == nil {
-		built, _, diags := hoistHolding(loweringContext, ts, at, ir.TypeRef{Target: id}, scratch, findings)
+		built, _, diags := hoistHolding(loweringContext, types, at, ir.TypeRef{Target: id}, scratch, findings)
 		return built, diags
 	}
 	// The alias stands for the position, which keeps on it what the
@@ -211,7 +211,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// Standing for an inline principal's position, the alias keeps what is
 	// unread once that position has written (keepAround), so the scratch only
 	// says whether it holds anything, and the alias holds its bounds alone.
-	built := internAliasHolding(loweringContext, ts, cons, at, base)
+	built := internAliasHolding(loweringContext, types, cons, at, base)
 	if built.node == nil {
 		return built, nil
 	}
