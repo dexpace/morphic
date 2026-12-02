@@ -23,7 +23,7 @@ in `morphic-shipping-prs` derives. Where the PR is open and
 `git show-ref -q --verify "refs/heads/$h" && git log --oneline "refs/rv<session>/<N>..$h"` lists
 commits after the fetch, the worktree is added at `$h`, the first `--is-ancestor` check still
 holding the fetched ref, and the gate cell stays unreached until a push gives that head a run
-(`references/rounds.md#unfinished-run-leaves-its-cell-unreached`).
+(`references/rounds.md#ci-is-the-gate`).
 
 Each round reviews the tree as it will land, in a throwaway worktree
 (`references/rounds.md#review-head-in-own-ref`):
