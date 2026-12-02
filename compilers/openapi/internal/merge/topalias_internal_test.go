@@ -57,7 +57,7 @@ func TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits(t *testing.T
 		{"a source admitting every integer", "type/admitting", integer, secondTypeIsNarrower},
 		{"a source admitting no integer", "type/refusing", integer, relDisjoint},
 		{"a source admitting some integers", "type/some", integer, relOverlap},
-		{"a source read inexactly", "type/loose", integer, relOverlap},
+		{"a source read inexactly", "type/loose", integer, relUndecided},
 		{"an if whose source admits every integer", "type/conditional", integer, secondTypeIsNarrower},
 		{"an if beside a source admitting none", "type/conditional-refusing", integer, relDisjoint},
 		{"an alias over one admitting none", "type/over-refusing", integer, relDisjoint},

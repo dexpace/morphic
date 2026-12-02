@@ -3772,13 +3772,15 @@ length counted in code points, an item or property count and `uniqueItems`, whil
 which nothing here evaluates, leaves it unknown, so no value beside one is taken. A keyword another
 declaration keeps verbatim with no IR home is read by its keyword. Every
 declaration's value is held by the same checks to each bound the field keeps that another
-declaration brought, on the property or on a node. A value is its declaration's own to answer for
-against a bound it states itself at the value the field keeps on the property, so a default its own
-bound there refuses stays. Against its own type, where that is the field's but for bounds, a value
-is refused only where the value admission reader says that type refuses it, a bound the type's node
-holds included, and taken where the reader cannot tell, as beside a `pattern`; a node the merge
-builds can hold members or values the declaration's own does not, so a value written beside it is
-judged against that node. No declaration's type is a composed field's own, so a composed field takes a
+declaration brought, on the property or on a node, and to the bounds its own declaration states on
+the property, which bind it as the same bounds on its type's node do: `{$ref: T, minLength: 8}`
+refuses a shorter default as a `T` holding `minLength: 8` does, whether an `allOf` entry or a part's
+member writes it. A bound of its own refuses a value only where it says no, so its own `pattern`
+refuses none, whichever type the field keeps. Against its own type, where that is the field's but
+for bounds, a value is refused only where the value admission reader, judging it at its position,
+says no, and taken where it cannot tell, as beside a `pattern` on the node or on the property. A
+node the merge builds can hold members or values the declaration's own does not, so a value written
+beside it is judged against that node. No declaration's type is a composed field's own, so a composed field takes a
 value every model it composes admits. A value the field does not take is reported in an info
 `openapi/degraded-construct` at
 each declaration that wrote it, which is kept verbatim beside the field. Of the values it takes, the
@@ -3849,19 +3851,24 @@ whose say the field kept. A dropped declaration is reported against the winner a
 `openapi/conflicting-redeclaration`
 warning where their types are incompatible — disjoint kinds (`string` against `integer`, `uuid`
 against `date-time`, `time` against `time-local`), an enum none of whose members the other kind
-admits, two `const`s of different values, two enums sharing no value, a scalar against a
+admits, two `const`s of different values, a `const` against a node ending in a kind that the value
+admission reader says refuses its value, two enums sharing no value, a scalar against a
 structure stating its instance type or admitting the scalar's kind only in part, two structures of different instance types each stating
 theirs, or two lists or maps whose members share no
 value where one is never empty. Types that share values but that the merge does not narrow to one
 (`int32` against `uint32`, an enum of `integer` against an `int32` that admits one of its members,
-a `const` against a kind with no judge, against a node that ends in a kind, but for the `time` node
+a `const` against a node that ends in a kind admitting its value, but for the `time` node
 above, or against a `const` of its value saying more, two `Scalar`s of different encodings, such as
 `format: hex` against `format: byte`, which no one node holds, two nodes saying one set of values
 differently, two enums listing the values they share in different orders, two enums of value types
 neither within the other sharing a value, two nodes giving one
 detail differently or examples only one gives, or two lists or maps whose members share only null
 or share nothing while both admit the empty one) are named in an info `openapi/degraded-construct`,
-and so are two types the judgment does not compare (a list and a tuple, a map or a union with no
+and so are two types the merge cannot show to share a value or to share none, saying only that (a
+`const` against a kind with no judge or a node whose value the value admission reader cannot judge,
+an alias of the top type whose source the read does not follow, as `{if: {minimum: 0}, then: false,
+else: {type: string}}` beside `integer`, or two nodes alike but for references not shown to land
+alike), lowered as an overlap, and two types the judgment does not compare (a list and a tuple, a map or a union with no
 model to compose with, an opaque scalar, a node a degraded lowering minted, or models beside a type
 that keeps them from composing), since which of them the field keeps then follows declaration
 order. No declaration is dropped without a
@@ -4157,6 +4164,10 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes`,
   `e2e.TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted`,
   `e2e.TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted`,
+  `e2e.TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes`,
+  `e2e.TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue`,
+  `e2e.TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished`,
+  `e2e.TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants`,
   `ir.TestMultipleOfAdmits_JudgesExactly`,
   `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
@@ -4209,7 +4220,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_ANodeHoldingEveryBoundIsNotMinted`,
   `merge.TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner`,
   `merge.TestFold_AliasesOfOneModelComposeThoughTheirBoundsMeet`,
-  `merge.TestFold_AValueIsHeldToTheBoundsOthersBring`,
+  `merge.TestFold_AValueIsHeldToEveryBoundAtItsPosition`,
   `merge.TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind`,
   `merge.TestFold_AValueOfABroaderMemberIsJudgedByTheField`,
   `merge.TestFold_AValueOnAListInAnotherDocumentIsJudgedAsItsOwn`,
