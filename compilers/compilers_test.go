@@ -27,7 +27,7 @@ type stubCompiler struct {
 	// declines is what this compiler says when it does not take a source, which
 	// the registry is meant to carry out for the caller to report.
 	declines []ir.Diagnostic
-	// parsed stands in for what this compiler made of a source while
+	// parsed takes the place of what this compiler made of a source while
 	// recognizing it, which the registry carries to its own Compile and to no
 	// other compiler's.
 	parsed any

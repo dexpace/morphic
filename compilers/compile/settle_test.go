@@ -31,7 +31,7 @@ func (f aliasesRead) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.
 
 // TestTypes_SettleHandsEverySettlementOneAliasIndex pins the index the
 // settlements share: completions and deferred ones are each handed the same
-// one, which reads the registry they are handed as it stands when asked, an
+// one, which reads the registry they are handed as it is when asked, an
 // alias an earlier settlement registered included.
 func TestTypes_SettleHandsEverySettlementOneAliasIndex(t *testing.T) {
 	t.Parallel()
@@ -301,7 +301,7 @@ func TestTypes_SettlementMayRegisterWhatItMints(t *testing.T) {
 
 			assert.Len(t, types.Violations(), c.refused)
 			_, ok := types.Node("type/minted/a")
-			assert.True(t, ok, "the registered node stands")
+			assert.True(t, ok, "the registered node remains")
 		})
 	}
 }
@@ -309,7 +309,7 @@ func TestTypes_SettlementMayRegisterWhatItMints(t *testing.T) {
 // TestTypes_SettlementThatAddsOrRemovesANodeIsRefused pins the writes a
 // settlement may not make. Nothing lowers after Settle, so a node written past
 // Register is one no lowering produced, and a removed one leaves its references
-// dangling. Either is reported as a breach, and left standing.
+// dangling. Either is reported as a breach, and left in place.
 func TestTypes_SettlementThatAddsOrRemovesANodeIsRefused(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -340,7 +340,7 @@ func TestTypes_SettlementThatAddsOrRemovesANodeIsRefused(t *testing.T) {
 			require.Len(t, types.Violations(), 1)
 			assert.Contains(t, types.Violations()[0], c.want)
 			_, present := types.Node("type/other")
-			assert.Equal(t, c.present, present, "what the settlement did is left standing")
+			assert.Equal(t, c.present, present, "what the settlement did is left in place")
 		})
 	}
 }

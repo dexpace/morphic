@@ -171,7 +171,7 @@ func (t *Types) Intern(pointer string, id ir.TypeID, build func() ir.TypeDef) ir
 
 // InternMinted is Intern for a node a lowering mints at coordinate, a key no
 // source pointer spells, in a namespace of minted nodes: a position lowered
-// in place of another, which stands where that one would but holds no source
+// in place of another, which sits where that one would but holds no source
 // coordinate of its own.
 func (t *Types) InternMinted(coordinate string, id ir.TypeID, build func() ir.TypeDef) ir.TypeID {
 	return t.intern(coordinate, id, build, true)
@@ -212,7 +212,7 @@ func (t *Types) intern(pointer string, id ir.TypeID, build func() ir.TypeDef, mi
 // Prefer Intern for a node with a source coordinate: it enforces one node per
 // coordinate and terminates recursion. A colliding ID must be one node minted
 // alike twice, as a distributed union's variants mint a composed field. Any
-// other is a minting bug, refused with the held node standing. claimSpace
+// other is a minting bug, refused with the held node left in place. claimSpace
 // checks the namespace.
 func (t *Types) Register(id ir.TypeID, typeDef ir.TypeDef) {
 	if id == "" {

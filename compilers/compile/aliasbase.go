@@ -13,11 +13,11 @@ import (
 )
 
 // aliasDigests holds, as a digest, what a reading of an alias chain takes from
-// each alias scalar and the node it names (chainReadingDigest), as they were when
-// the settlements began, or when the settlement registering the alias
+// each alias scalar and the node it names (chainReadingDigest), as they were
+// when the settlements began, or when the settlement registering the alias
 // returned: the copy every reader of an alias chain relies on, since the alias
-// index and its memos read each link and each chain's end once for the
-// settlements that follow.
+// index and its memos read each node on a chain and each chain's end once for
+// the settlements that follow.
 type aliasDigests struct {
 	// baseNamed holds, for each alias, the ID its Base named when it was copied.
 	baseNamed map[ir.TypeID]ir.TypeID
@@ -59,13 +59,13 @@ func (digests *aliasDigests) rewrittenAliases(reg ir.TypeRegistry) []ir.TypeID {
 	return out
 }
 
-// chainReadingDigest is the SHA-256 digest of what a reading of an alias chain may
-// take from typeDef: the whole of an alias scalar, a link of the chain, and of
-// a node that is none, where a chain ends, its kind and ID and, of a scalar or
-// a primitive, the fields its values are read by, its Constraints and Encoding
-// or its PrimitiveKind. No reading takes anything else of an end through its
-// chain, such as a model's members, which settlements fold. An absent node or
-// a typed nil is spelled as no encoding is.
+// chainReadingDigest is the SHA-256 digest of what a reading of an alias chain
+// may take from typeDef: the whole of an alias scalar, a node on the chain, and
+// of a node that is none, where a chain ends, its kind and ID and, of a scalar
+// or a primitive, the fields its values are read by, its Constraints and
+// Encoding or its PrimitiveKind. No reading takes anything else of an end
+// through its chain, such as a model's members, which settlements fold. An
+// absent node or a typed nil is spelled as no encoding is.
 func chainReadingDigest(typeDef ir.TypeDef) [sha256.Size]byte {
 	if ir.IsNilTypeDef(typeDef) {
 		return sha256.Sum256([]byte("absent"))
