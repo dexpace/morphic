@@ -35,6 +35,8 @@ type DocumentFacts struct {
 	usage           map[ir.TypeID]UsageFlags
 	componentsOnce  sync.Once
 	components      *components
+	compositionOnce sync.Once
+	composition     *composition
 	correlationOnce sync.Once
 	correlation     *correlations
 	partialOnce     sync.Once
@@ -77,6 +79,14 @@ func (x *DocumentFacts) IsSubtype(target, base ir.TypeID) bool {
 // nil when there are none.
 func (x *DocumentFacts) Subtypes(base ir.TypeID) []ir.TypeID {
 	return x.hierarchyIndex().descendants(base)
+}
+
+// DirectSubtypes returns the declared models naming base among their
+// supertypes, as ir.Supertypes reads them, in sorted order, each once for
+// every time it names base. The slice is the index's own: the caller must
+// not modify it.
+func (x *DocumentFacts) DirectSubtypes(base ir.TypeID) []ir.TypeID {
+	return x.hierarchyIndex().childrenOf(base)
 }
 
 // Partial reports whether the facts the index reads from the document's

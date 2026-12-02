@@ -97,13 +97,13 @@ func extBounds(doc *ir.Document) map[jsontext.Pointer]ir.BigVal {
 	return out
 }
 
-// TestDocumentMinor_EachDocumentIsReadAtTheMinorItDeclares pins GitHub #839:
-// a document a reference reaches is read at the minor it declares, its schemas
-// in that minor's dialect, its objects held to that minor's table and its
+// TestDocumentMinor_EachDocumentIsReadAtTheMinorItDeclares pins GitHub #839: a
+// document a reference reaches is read at the minor it declares, its schemas in
+// that minor's dialect, its objects held to that minor's table and its
 // Document.Sources entry naming it, in either direction between two minors, a
 // version of two parts drawing no finding. A document declaring no version, or
 // one the compiler does not read, is read at the source's, and the compile
-// still stands.
+// still compiles.
 func TestDocumentMinor_EachDocumentIsReadAtTheMinorItDeclares(t *testing.T) {
 	t.Parallel()
 	const exclusive30 = "    S: {type: integer, minimum: 5, exclusiveMinimum: true}\n"

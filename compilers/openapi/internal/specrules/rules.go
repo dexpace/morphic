@@ -73,11 +73,11 @@ func textOf(node *yaml.Node) (string, bool) {
 
 // rules applies the object's rules that hold at the declared minor, bar those
 // another package reports.
-func (w *walker) rules(frameValue frame) {
-	rulerValue := ruler{w: w, f: frameValue}
-	for _, rule := range frameValue.obj.Rules {
+func (w *walker) rules(frame frame) {
+	ruler := ruler{w: w, f: frame}
+	for _, rule := range frame.obj.Rules {
 		if rule.Span.Holds(w.minor) && rule.Owner == "" {
-			rulerValue.apply(rule)
+			ruler.apply(rule)
 		}
 	}
 }
@@ -132,9 +132,9 @@ func (r ruler) fail(rule Rule, class string, ptr jsontext.Pointer, detail string
 // present returns those of names the object writes, in the order given.
 func (r ruler) present(names []string) []string {
 	var out []string
-	for _, n := range names {
-		if r.f.writes(n, r.w.minor) {
-			out = append(out, n)
+	for _, name := range names {
+		if r.f.writes(name, r.w.minor) {
+			out = append(out, name)
 		}
 	}
 	return out
@@ -143,8 +143,8 @@ func (r ruler) present(names []string) []string {
 // quoted spells names as a list of quoted fields.
 func quoted(names []string) string {
 	parts := make([]string, len(names))
-	for i, n := range names {
-		parts[i] = `"` + n + `"`
+	for i, name := range names {
+		parts[i] = `"` + name + `"`
 	}
 	return strings.Join(parts, ", ")
 }
@@ -176,21 +176,21 @@ func (r ruler) anyOf(rule Rule) {
 // count reports a map or list holding too few or too many entries. The field
 // "" is the object itself, its extensions aside.
 func (r ruler) count(rule Rule) {
-	n, ptr, ok := r.entryCount(rule.Field)
+	count, ptr, ok := r.entryCount(rule.Field)
 	if !ok {
 		return
 	}
 	switch {
-	case n < rule.Min:
+	case count < rule.Min:
 		r.fail(rule, classCount, ptr, r.named(rule.Field)+"must hold at least "+plural(rule.Min))
-	case rule.Max > 0 && n > rule.Max:
+	case rule.Max > 0 && count > rule.Max:
 		r.fail(rule, classCount, ptr, r.named(rule.Field)+"must hold at most "+plural(rule.Max))
 	}
 }
 
-// plural spells n entries.
-func plural(n int) string {
-	return strconv.Itoa(n) + map[bool]string{true: " entry", false: " entries"}[n == 1]
+// plural spells count entries.
+func plural(count int) string {
+	return strconv.Itoa(count) + map[bool]string{true: " entry", false: " entries"}[count == 1]
 }
 
 // named spells the thing a count rule counts, ready to precede a verb: the
@@ -230,13 +230,13 @@ func (r ruler) entryCount(field string) (int, jsontext.Pointer, bool) {
 
 // written counts the pairs counted keeps whose value is not null.
 func written(pairs []nodeview.Pair, counted func(nodeview.Pair) bool) int {
-	n := 0
+	count := 0
 	for _, pair := range pairs {
 		if counted(pair) && !isNull(nodeview.Deref(pair.Val)) {
-			n++
+			count++
 		}
 	}
-	return n
+	return count
 }
 
 // requiredWhen reports a field missing where the conditions make it required.
@@ -313,10 +313,10 @@ func (r ruler) unique(rule Rule) {
 	if rule.Key != "" {
 		text = func(node *yaml.Node) (string, bool) { return textOf(r.keysOf(node)[rule.Key]) }
 		at = func(i int) jsontext.Pointer { return itemPointer(base, i).AppendToken(rule.Key) }
-		what = func(s string) string { return "the " + rule.Key + " " + strconv.Quote(s) }
+		what = func(text string) string { return "the " + rule.Key + " " + strconv.Quote(text) }
 	}
-	repeats(list, text, func(i, first int, s string) {
-		r.fail(rule, classDuplicate, at(i), `field "`+rule.Field+`" repeats `+what(s)+" first written at "+string(r.w.placed(at(first))))
+	repeats(list, text, func(i, first int, text string) {
+		r.fail(rule, classDuplicate, at(i), `field "`+rule.Field+`" repeats `+what(text)+" first written at "+string(r.w.placed(at(first))))
 	})
 }
 
@@ -326,15 +326,15 @@ func (r ruler) unique(rule Rule) {
 func repeats(list *yaml.Node, text func(*yaml.Node) (string, bool), repeat func(i, first int, s string)) {
 	first := map[string]int{}
 	for i, item := range list.Content {
-		s, ok := text(item)
+		spelling, ok := text(item)
 		if !ok {
 			continue
 		}
-		if at, seen := first[s]; seen {
-			repeat(i, at, s)
+		if at, seen := first[spelling]; seen {
+			repeat(i, at, spelling)
 			continue
 		}
-		first[s] = i
+		first[spelling] = i
 	}
 }
 
@@ -364,27 +364,27 @@ func (r ruler) inapplicable(rule Rule) {
 // ignored, and the message says that and stops: the table runs before any
 // lowering decides what becomes of the definition, so it knows nothing of the
 // definition's fate, nor of what a later stage does with it.
-func reservedNames(rulerValue ruler, rule Rule) {
-	node := nodeview.Deref(rulerValue.f.byKey[rule.Field])
-	if node == nil || rulerValue.f.test(rule.When) != answerYes {
+func reservedNames(ruler ruler, rule Rule) {
+	node := nodeview.Deref(ruler.f.byKey[rule.Field])
+	if node == nil || ruler.f.test(rule.When) != answerYes {
 		return
 	}
-	ptr := rulerValue.f.at.ptr.AppendToken(rule.Field)
+	ptr := ruler.f.at.ptr.AppendToken(rule.Field)
 	if name, ok := textOf(node); ok {
 		if reserved, is := reservedName(name, rule.Names); is {
-			place := newKeyPlacer(rulerValue.w, rulerValue.f.at.node, rulerValue.f.at.ptr).place(rule.Field)
-			rulerValue.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, place, "header %s %q is reserved: OpenAPI "+
-				"says a definition for %s SHALL be ignored", rulerValue.f.obj.noun(), name, reserved), ptr)
+			place := newKeyPlacer(ruler.w, ruler.f.at.node, ruler.f.at.ptr).place(rule.Field)
+			ruler.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, place, "header %s %q is reserved: OpenAPI "+
+				"says a definition for %s SHALL be ignored", ruler.f.obj.noun(), name, reserved), ptr)
 		}
 		return
 	}
 	if node.Kind != yaml.MappingNode {
 		return
 	}
-	places := newKeyPlacer(rulerValue.w, node, ptr)
-	for _, pair := range rulerValue.w.view.MappingPairs(node) {
+	places := newKeyPlacer(ruler.w, node, ptr)
+	for _, pair := range ruler.w.view.MappingPairs(node) {
 		if reserved, is := reservedName(pair.Key, rule.Names); is {
-			rulerValue.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, places.place(pair.Key), "header %q is "+
+			ruler.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, places.place(pair.Key), "header %q is "+
 				"reserved: OpenAPI says a %s entry in a headers map SHALL be ignored", pair.Key, reserved),
 				ptr.AppendToken(pair.Key))
 		}
@@ -418,7 +418,7 @@ func (r ruler) misplaced(rule Rule) {
 // about one of its fields begins.
 func (o Object) noun() string { return strings.ToLower(strings.TrimSuffix(o.Name, " Object")) }
 
-// place spells where the object stands as the terms read it: the first term as
+// place spells where the object sits as the terms read it: the first term as
 // the object writes it, the others after "with". A term the object writes with
 // a value among those the term lists is the only kind a rule that holds has.
 func (r ruler) place(terms []Term) string {

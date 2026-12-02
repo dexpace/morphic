@@ -177,7 +177,7 @@ func TestStreaming_ItemSchemaDeclaresTheStream(t *testing.T) {
 // StreamDetail holds one element type per direction while Payload keeps every
 // media type, so naming one of two streaming contents would be the
 // primary-content selection invariant 2 forbids a compiler to make. The
-// direction still streams, and the refusal is reported rather than silent.
+// direction still streams, and the refusal is reported.
 func TestStreaming_SeveralStreamingContentsLeaveTheElementUnnamed(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.PathsSpec(`  /events:
@@ -204,8 +204,8 @@ func TestStreaming_SeveralStreamingContentsLeaveTheElementUnnamed(t *testing.T) 
 	assert.Equal(t, ir.StreamingBidirectional, operation.Streaming)
 	require.NotNil(t, operation.RequestStream)
 	require.NotNil(t, operation.ResponseStream)
-	assert.Nil(t, operation.RequestStream.Events, "two candidate element types, so none is elected")
-	assert.Nil(t, operation.ResponseStream.Events, "two candidate element types, so none is elected")
+	assert.Nil(t, operation.RequestStream.Events, "two candidate element types, so none is chosen")
+	assert.Nil(t, operation.ResponseStream.Events, "two candidate element types, so none is chosen")
 	require.NotNil(t, operation.Request)
 	assert.Len(t, operation.Request.Contents, 2, "every content is still kept")
 
@@ -293,7 +293,7 @@ func TestStreaming_AnItemSchemaIsItsFrameWhateverItHolds(t *testing.T) {
 	assert.IsType(t, &ir.List{}, doc.Types[operation.ResponseStream.Events.Target])
 }
 
-// TestStreaming_ContentsCompareByTheirFrames holds the election to what each frame
+// TestStreaming_ContentsCompareByTheirFrames holds the choice to what each frame
 // is, not how a schema spelled it: a list of one type agrees with that type, and two
 // lists of different types disagree, which comparing the lists could not tell from
 // two spellings of one element.
@@ -429,7 +429,7 @@ func TestStreaming_OrdinaryContentDoesNotStream(t *testing.T) {
 // TestStreaming_ContentOrderDoesNotChooseAnElement is the two-order oracle for
 // the one place a choice was available. Compiled with the two streaming media
 // types declared either way round, the operation's streaming fields have to
-// agree — electing the first candidate would pass a single-order test and
+// agree — choosing the first candidate would pass a single-order test and
 // produce a different element type here.
 func TestStreaming_ContentOrderDoesNotChooseAnElement(t *testing.T) {
 	t.Parallel()

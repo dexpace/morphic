@@ -31,36 +31,36 @@ import (
 // alone: TestNamedPointerBytes_TotalsWhatATablesWalksSpell the binder's,
 // e2e's TestCompile_SpellsNoPointerTheNamedTotalLeavesOut a compile's.
 func NamedPointerBytes(ctx context.Context, root *yaml.Node, maxSteps int) (bytes int, complete bool) {
-	namedValue := named{memo: map[namedKey]namedShape{}, steps: budget.New(budget.AtMost(maxSteps)),
+	named := named{memo: map[namedKey]namedShape{}, steps: budget.New(budget.AtMost(maxSteps)),
 		view: nodeview.New(), root: nodeview.DocumentRoot(root), complete: true}
-	if namedValue.root == nil {
+	if named.root == nil {
 		return 0, true
 	}
-	namedValue.components, namedValue.schemes = namedValue.declared("schemas"), namedValue.declared("securitySchemes")
-	version, _ := scalarText(namedValue.view.ChildByToken(namedValue.root, "openapi"))
-	namedValue.keysByURI = specrules.Table().SecurityRules(version).NamesByURI()
-	total := namedValue.shapeOf(ctx, namedKey{n: namedValue.root, s: sDocument}).pointers
+	named.components, named.schemes = named.declared("schemas"), named.declared("securitySchemes")
+	version, _ := scalarText(named.view.ChildByToken(named.root, "openapi"))
+	named.keysByURI = specrules.Table().SecurityRules(version).NamesByURI()
+	total := named.shapeOf(ctx, namedKey{n: named.root, s: sDocument}).pointers
 	landed := map[namedLanding]bool{}
-	for i := 0; i < len(namedValue.refs) && namedValue.complete; i++ {
-		target, pointer, ok := namedValue.landing(namedValue.refs[i].ref)
-		at := namedLanding{pointer: pointer, s: namedValue.refs[i].s}
+	for i := 0; i < len(named.refs) && named.complete; i++ {
+		target, pointer, ok := named.landing(named.refs[i].ref)
+		at := namedLanding{pointer: pointer, s: named.refs[i].s}
 		if !ok || landed[at] || stateOf(sDocument, slices.Collect(pointer.Tokens())) == at.s {
 			continue
 		}
 		landed[at] = true
-		got := namedValue.shapeOf(ctx, namedKey{n: target, s: at.s})
+		got := named.shapeOf(ctx, namedKey{n: target, s: at.s})
 		total = sat(total, sat(got.pointers, satMul(got.nodes, pointerBytes(pointer))))
 	}
-	return total, namedValue.complete && !namedValue.view.Exhausted()
+	return total, named.complete && !named.view.Exhausted()
 }
 
 // pointerBytes is the bytes of pointer as its tokens are written.
 func pointerBytes(pointer jsontext.Pointer) int {
-	n := 0
+	count := 0
 	for token := range pointer.Tokens() {
-		n = sat(n, len(token)+1)
+		count = sat(count, len(token)+1)
 	}
-	return n
+	return count
 }
 
 // namedKey is a node read at a state of the grammar.
@@ -147,43 +147,43 @@ func (w *named) shapeOf(ctx context.Context, top namedKey) namedShape {
 	return w.memo[top]
 }
 
-// below returns the (node, state) pairs namedKeyValue's shape is made of, and
-// notes the references namedKeyValue writes. A scalar read raw holds none, so a
+// below returns the (node, state) pairs at's shape is made of, and
+// notes the references at writes. A scalar read raw holds none, so a
 // raw value costs a step for each mapping and list it holds.
-func (w *named) below(namedKeyValue namedKey) []namedFrame {
-	node := namedKeyValue.n
+func (w *named) below(at namedKey) []namedFrame {
+	node := at.n
 	if node == nil {
 		return nil
 	}
-	w.noteRefs(namedKeyValue)
+	w.noteRefs(at)
 	var out []namedFrame
-	w.eachNamedChild(node, namedKeyValue.s, func(child *yaml.Node, stateValue state, _ int) {
-		if stateValue == sRaw && (child == nil || child.Kind == yaml.ScalarNode) {
+	w.eachNamedChild(node, at.s, func(child *yaml.Node, state state, _ int) {
+		if state == sRaw && (child == nil || child.Kind == yaml.ScalarNode) {
 			return
 		}
-		if _, done := w.memo[namedKey{n: child, s: stateValue}]; !done {
-			out = append(out, namedFrame{key: namedKey{n: child, s: stateValue}})
+		if _, done := w.memo[namedKey{n: child, s: state}]; !done {
+			out = append(out, namedFrame{key: namedKey{n: child, s: state}})
 		}
 	})
 	return out
 }
 
-// measured is namedKeyValue's shape once what it is made of is measured. A node
+// measured is at's shape once what it is made of is measured. A node
 // read raw names what a compile names inside it and not itself, which the node
 // holding it adds (rawNamed).
-func (w *named) measured(namedKeyValue namedKey) namedShape {
-	node := namedKeyValue.n
+func (w *named) measured(at namedKey) namedShape {
+	node := at.n
 	if node == nil {
 		return namedShape{}
 	}
 	out := namedShape{nodes: 1}
-	if namedKeyValue.s == sRaw {
+	if at.s == sRaw {
 		out = rawNamed(node)
 	}
-	member := node.Kind == yaml.MappingNode && namedKeyValue.s != sRaw
-	w.eachNamedChild(node, namedKeyValue.s, func(child *yaml.Node, stateValue state, edge int) {
-		got := w.memo[namedKey{n: child, s: stateValue}]
-		if stateValue == sRaw && namedKeyValue.s != sRaw {
+	member := node.Kind == yaml.MappingNode && at.s != sRaw
+	w.eachNamedChild(node, at.s, func(child *yaml.Node, state state, edge int) {
+		got := w.memo[namedKey{n: child, s: state}]
+		if state == sRaw && at.s != sRaw {
 			// A raw value's root, which a compile names alone.
 			got.nodes = sat(got.nodes, 1)
 		}
@@ -213,59 +213,59 @@ func rawNamed(node *yaml.Node) namedShape {
 	return out
 }
 
-// eachNamedChild hands visit each child of node read at stateValue, what an
+// eachNamedChild hands visit each child of node read at state, what an
 // alias names in its place, with the state it is read at and the bytes its step
 // adds to a pointer: a key or an index, and a '/'. A mapping's are its members'
 // values as the binder reads them (nodeview.View.MappingPairs): those a `<<`
 // merge key brings in among its own, which a compile names at the mapping, and
 // a key written twice at its last copy.
-func (w *named) eachNamedChild(node *yaml.Node, stateValue state, visit func(child *yaml.Node, otherState state, edge int)) {
+func (w *named) eachNamedChild(node *yaml.Node, state state, visit func(child *yaml.Node, otherState state, edge int)) {
 	switch node.Kind {
 	case yaml.MappingNode:
 		for _, pair := range w.view.MappingPairs(node) {
-			visit(pair.Val, step(stateValue, pair.Key), len(pair.Key)+1)
+			visit(pair.Val, step(state, pair.Key), len(pair.Key)+1)
 		}
 	case yaml.SequenceNode:
 		for i, item := range node.Content {
 			token := strconv.Itoa(i)
-			visit(nodeview.Deref(item), step(stateValue, token), len(token)+1)
+			visit(nodeview.Deref(item), step(state, token), len(token)+1)
 		}
 	default:
 	}
 }
 
-// noteRefs notes what the mapping namedKeyValue reads as a reference: its $ref
+// noteRefs notes what the mapping namedKey reads as a reference: its $ref
 // where its state reads one, and for a schema its $dynamicRef, which lands as a
 // $ref does or on the anchor its plain name expands to, and each value its
 // discriminator names a schema by (mappingValues), by its text whatever its
 // tag, that spells no schema component's key, which names that component where
 // it is declared. A Security Requirement Object's are its keys (noteKeys).
-func (w *named) noteRefs(namedKeyValue namedKey) {
-	if namedKeyValue.n.Kind != yaml.MappingNode {
+func (w *named) noteRefs(namedKey namedKey) {
+	if namedKey.n.Kind != yaml.MappingNode {
 		return
 	}
-	if namedKeyValue.s == sSecurityRequirement {
-		w.noteKeys(namedKeyValue.n)
+	if namedKey.s == sSecurityRequirement {
+		w.noteKeys(namedKey.n)
 		return
 	}
-	_, object := refKinds[namedKeyValue.s]
-	if namedKeyValue.s != sSchema && !object {
+	_, object := refKinds[namedKey.s]
+	if namedKey.s != sSchema && !object {
 		return
 	}
-	if ref, ok := scalarText(w.view.ChildByToken(namedKeyValue.n, "$ref")); ok {
-		w.refs = append(w.refs, namedRef{ref: ref, s: namedKeyValue.s})
+	if ref, ok := scalarText(w.view.ChildByToken(namedKey.n, "$ref")); ok {
+		w.refs = append(w.refs, namedRef{ref: ref, s: namedKey.s})
 	}
-	if namedKeyValue.s != sSchema {
+	if namedKey.s != sSchema {
 		return
 	}
-	if ref, ok := scalarText(w.view.ChildByToken(namedKeyValue.n, "$dynamicRef")); ok {
+	if ref, ok := scalarText(w.view.ChildByToken(namedKey.n, "$dynamicRef")); ok {
 		w.refs = append(w.refs, namedRef{ref: ref, s: sSchema})
 	}
-	if w.view.ChildByToken(namedKeyValue.n, "$id") != nil {
+	if w.view.ChildByToken(namedKey.n, "$id") != nil {
 		w.complete = false
 		return
 	}
-	for _, node := range mappingValues(w.view, namedKeyValue.n) {
+	for _, node := range mappingValues(w.view, namedKey.n) {
 		if !w.components[node.Value] {
 			w.refs = append(w.refs, namedRef{ref: node.Value, s: sSchema})
 		}

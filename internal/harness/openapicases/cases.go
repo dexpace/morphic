@@ -47,7 +47,11 @@ func versions() []version {
 
 // spellings returns the spellings, in the order the spelling axis lists them.
 func spellings() []string {
-	return []string{inline, beside, wrap, entry, entryFirst, nested, besideEntry}
+	return []string{
+		inline, beside, wrap, entry, entryFirst, nested, besideEntry,
+		keywordOnEntry, bothOnEntries, kindOnEntry,
+		secondOnEntry, constructOnEntry, inlineSecondOnEntry, inlineConstructOnEntry,
+	}
 }
 
 // cases is the OpenAPI product: the tables each axis lists the values of.
@@ -113,15 +117,19 @@ func coreValues(of []string) []harness.Value {
 }
 
 // spellingValues returns a value of each spelling, the gate running all but
-// an entry written first, which lowers as the entry written last does
-// (docs/compilers/openapi.md#allof-classification) and so repeats its
-// findings: a nightly run records them under that entry.
+// entryFirst, which repeats entry's findings, and the apart spellings, which
+// write two constructs at full alone.
 func spellingValues(of []string) []harness.Value {
 	values := coreValues(of)
+	like := map[string]string{
+		entryFirst:             entry,
+		secondOnEntry:          wrap,
+		constructOnEntry:       entry,
+		inlineSecondOnEntry:    keywordOnEntry,
+		inlineConstructOnEntry: keywordOnEntry,
+	}
 	for i, n := range of {
-		if n == entryFirst {
-			values[i].Like = entry
-		}
+		values[i].Like = like[n]
 	}
 	return values
 }
@@ -144,13 +152,13 @@ func (c cases) Write(at []int) (harness.CaseDocument, bool) {
 	if !ok {
 		return harness.CaseDocument{}, false
 	}
-	use, ok := c.spelt(written, s, target)
+	use, ok := c.spelt(written, s, target, version)
 	if !ok {
 		return harness.CaseDocument{}, false
 	}
 
 	paths, schemas := position.place(use)
-	if s != inline {
+	if !isBodySpelling(s) {
 		schemas = append(schemas, member{targetSchema, target.body})
 	}
 	data, err := encode(object{
@@ -170,7 +178,7 @@ func (c cases) Write(at []int) (harness.CaseDocument, bool) {
 	if doc.Equal != nil && at[2] > 0 && at[3] > 0 {
 		doc.Equal.Parts = c.parts(at)
 	}
-	c.neighbours(&doc, version, target, at)
+	c.neighbours(&doc, version, target, written, at)
 	return doc, true
 }
 
@@ -191,13 +199,24 @@ func optionsFor(writtenValue written) map[string]string {
 }
 
 // parts returns the cases writing alone each keyword the case at writes in one
-// unit, the rest alike: its construct with no second, and its second with no
-// construct, which for a second named as a construct row is that row's case.
+// unit or apart, the rest alike: its construct with no second, and its second
+// with no construct, which for a second named as a construct row is that row's
+// case.
 func (c cases) parts(at []int) [][]int {
 	first := slices.Concat(at[:3], []int{0}, at[4:])
 	second := slices.Concat(at[:2], []int{0}, at[3:])
 	if row := c.rowOf(at[3]); row >= 0 {
 		second[2], second[3] = 1+2*row, 0
+	}
+	switch c.spellings[at[5]] {
+	case secondOnEntry:
+		first[5], second[5] = slices.Index(c.spellings, wrap), slices.Index(c.spellings, entry)
+	case constructOnEntry:
+		first[5], second[5] = slices.Index(c.spellings, entry), slices.Index(c.spellings, wrap)
+	case inlineSecondOnEntry:
+		first[5], second[5] = slices.Index(c.spellings, inline), slices.Index(c.spellings, keywordOnEntry)
+	case inlineConstructOnEntry:
+		first[5], second[5] = slices.Index(c.spellings, keywordOnEntry), slices.Index(c.spellings, inline)
 	}
 	return [][]int{first, second}
 }
@@ -221,36 +240,61 @@ func (c cases) unit(at []int, versionValue version, targetValue target) (written
 		components: slices.Concat(components, sec.components),
 		entries:    sec.entries,
 		row:        -1,
+		firstCount: len(members),
 		stays:      max(c.staysAt(at[2]), sec.stays),
 	}, true
 }
 
-// neighbours names, in doc, the cases the presence oracle compares the case at
-// with: the case leaving the construct out, and, for a keyword something
-// carries, the case writing its other value. The none construct and a
-// keyword's other value name none: the latter is asked through its keyword.
-// Left out of a unit whose second writes no member, the construct leaves an
-// entry spelling wrap's document; left beside a row's second, it leaves that
-// row's case. A keyword the target's body writes already is replaced by the
-// construct, so no case leaves it out (CaseDocument.Replaces).
-func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targetValue target, at []int) {
+// neighbours names, in doc, the cases the presence oracle compares the case at,
+// writing unit, with: the case leaving the construct out, and, for a keyword
+// something carries there or one the target's body writes already, which it
+// replaces (CaseDocument.Replaces), its other value. The none construct and a
+// keyword's other value name none. Leaving the construct out maps apart
+// spellings to the remaining construct's spelling, empty entry spellings to
+// wrap, body-split spellings without a row second to inline, and row seconds to
+// that row's case; one in another spelling is compared relocated
+// (CaseDocument.RelocateAbsent).
+func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targetValue target, unit written, at []int) {
 	if at[2] == 0 || (at[2]-1)%2 != 0 {
 		return
 	}
 	construct := c.constructs[(at[2]-1)/2]
 	doc.Absent = slices.Concat(at[:2], []int{0}, at[3:])
-	if row := c.rowOf(at[3]); row >= 0 {
+	row := c.rowOf(at[3])
+	if row >= 0 {
 		doc.Absent[2], doc.Absent[3] = 1+2*row, 0 // the row's second alone is the row's case
-	} else if writesWrapEmpty(c.spellings[at[5]]) {
-		if sec, _ := c.secondAt(at[3], versionValue, targetValue); len(sec.members) == 0 {
-			doc.Absent[5] = slices.Index(c.spellings, wrap) // an entry saying nothing writes wrap's document
-		}
 	}
-	doc.Carried, doc.Reason = construct.reason == "", construct.reason
-	if doc.Carried {
+	doc.Absent[5] = c.absentSpelling(c.spellings[at[5]], at[3], row, versionValue, targetValue)
+	reason := construct.reason
+	if reason == "" && construct.saysNothingIn != nil {
+		reason = construct.saysNothingIn(targetValue, unit, c.spellings[at[5]])
+	}
+	doc.Carried, doc.Reason = reason == "", reason
+	doc.Replaces = slices.ContainsFunc(targetValue.body, func(memberValue member) bool { return memberValue.name == construct.keyword })
+	if doc.Carried || doc.Replaces {
 		doc.Other = slices.Concat(at[:2], []int{at[2] + 1}, at[3:])
 	}
-	doc.Replaces = slices.ContainsFunc(targetValue.body, func(memberValue member) bool { return memberValue.name == construct.keyword })
+	doc.RelocateAbsent = doc.Absent[5] != at[5] && doc.Equal != nil && !doc.Replaces
+}
+
+// absentSpelling returns the spelling index of the case leaving the construct
+// out of a case written in spelling beside secondIndex (row >= 0 when
+// secondIndex names a construct row).
+func (c cases) absentSpelling(spelling string, secondIndex, row int, versionValue version, targetValue target) int {
+	facts := spellingTable[spelling]
+	switch {
+	case facts.absent != "":
+		return slices.Index(c.spellings, facts.absent)
+	case row >= 0:
+		return slices.Index(c.spellings, spelling)
+	case facts.kind == bodySplitKind:
+		return slices.Index(c.spellings, inline)
+	case facts.writesWrapEmpty:
+		if secondWritten, _ := c.secondAt(secondIndex, versionValue, targetValue); len(secondWritten.members) == 0 {
+			return slices.Index(c.spellings, wrap) // an entry saying nothing writes wrap's document
+		}
+	}
+	return slices.Index(c.spellings, spelling)
 }
 
 // holds reports whether at names a case of c: one index per axis, each within

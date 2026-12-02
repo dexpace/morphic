@@ -118,11 +118,11 @@ func TestVerify_NonCanonicalBigValIsAViolation(t *testing.T) {
 	}
 }
 
-// TestVerify_CanonicalBigValIsClean is the silent half: a check that cannot stay
-// quiet reports every document that carries a number. The values span what
-// BigVal exists to carry — a magnitude and a precision no float64 holds, an
-// exponent, and a signed zero — so the rule cannot be passing them by narrowing
-// what a number is.
+// TestVerify_CanonicalBigValIsClean is the report-nothing half: a check that
+// cannot stay quiet reports every document that carries a number. The values
+// span what BigVal exists to carry — a magnitude and a precision no float64
+// holds, an exponent, and a signed zero — so the rule cannot be passing them by
+// narrowing what a number is.
 func TestVerify_CanonicalBigValIsClean(t *testing.T) {
 	t.Parallel()
 	for _, literal := range []string{

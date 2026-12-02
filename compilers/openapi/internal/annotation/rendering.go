@@ -1,0 +1,207 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package annotation
+
+import (
+	"bytes"
+	"encoding/json/jsontext"
+	"slices"
+	"strings"
+)
+
+// maxRenderingDepth is the nesting CanonicalRendering reads, the depth
+// RawFromNode renders to: the decoder refuses a value nested past it, as
+// jsontext's own limit.
+const maxRenderingDepth = maxRawDepth
+
+// CanonicalRendering is value as two written values of one keyword are
+// compared: its JSON with each object's members ordered by their names' bytes
+// as written, every other token as written, so `1` and `1.0` stay two values.
+// A value that is no JSON renders as itself behind a NUL, alike only to the
+// same bytes.
+func CanonicalRendering(value jsontext.Value) string {
+	nodes, err := readRendering(value)
+	if err != nil {
+		return "\x00" + string(value)
+	}
+	var out strings.Builder
+	out.Grow(len(value))
+	writeRendering(&out, value, nodes)
+	return out.String()
+}
+
+// RenderedAlike reports whether a and b render alike (CanonicalRendering), as
+// two written values of one keyword are compared.
+func RenderedAlike(a, b jsontext.Value) bool {
+	return CanonicalRendering(a) == CanonicalRendering(b)
+}
+
+// renderingNode is one value a rendering reads: a scalar's bytes in the
+// input, or a container's members, an object's in name order, each member of
+// an object with its name's bytes.
+type renderingNode struct {
+	members []int
+	value   [2]int
+	name    [2]int
+	kind    jsontext.Kind
+}
+
+// readRendering reads the one JSON value value starts with into nodes, the
+// value first, each container's members after it, the decoder refusing one
+// nested past maxRenderingDepth.
+func readRendering(value jsontext.Value) ([]renderingNode, error) {
+	dec := jsontext.NewDecoder(bytes.NewReader(value))
+	var nodes []renderingNode
+	var open []int
+	for {
+		if kind := dec.PeekKind(); kind == '}' || kind == ']' {
+			if _, err := dec.ReadToken(); err != nil {
+				return nil, err
+			}
+			sortMembers(value, nodes, open[len(open)-1])
+			open = open[:len(open)-1]
+			if len(open) == 0 {
+				return nodes, nil
+			}
+			continue
+		}
+		node, err := readRenderingNode(dec, nodes, open)
+		if err != nil {
+			return nil, err
+		}
+		at := len(nodes)
+		if len(open) > 0 {
+			parent := open[len(open)-1]
+			nodes[parent].members = append(nodes[parent].members, at)
+		}
+		nodes = append(nodes, node)
+		if node.kind == '{' || node.kind == '[' {
+			open = append(open, at)
+			continue
+		}
+		if len(open) == 0 {
+			return nodes, nil
+		}
+	}
+}
+
+// readRenderingNode reads the value dec reads next, the member of the
+// innermost container open names, with its name where that is an object: a
+// container's opening token, or a scalar's bytes.
+func readRenderingNode(dec *jsontext.Decoder, nodes []renderingNode, open []int) (renderingNode, error) {
+	var node renderingNode
+	if len(open) > 0 && nodes[open[len(open)-1]].kind == '{' {
+		name, err := dec.ReadValue()
+		if err != nil {
+			return renderingNode{}, err
+		}
+		node.name = spanOf(dec, name)
+	}
+	node.kind = dec.PeekKind()
+	if node.kind == '{' || node.kind == '[' {
+		_, err := dec.ReadToken()
+		return node, err
+	}
+	raw, err := dec.ReadValue()
+	node.value = spanOf(dec, raw)
+	return node, err
+}
+
+// spanOf is the place in its input of raw, the bytes dec read last.
+func spanOf(dec *jsontext.Decoder, raw jsontext.Value) [2]int {
+	end := int(dec.InputOffset())
+	return [2]int{end - len(raw), end}
+}
+
+// sortMembers puts the members of the node at index at in name order where
+// it is an object.
+func sortMembers(value jsontext.Value, nodes []renderingNode, at int) {
+	if nodes[at].kind != '{' {
+		return
+	}
+	slices.SortStableFunc(nodes[at].members, func(a, b int) int {
+		return bytes.Compare(value[nodes[a].name[0]:nodes[a].name[1]], value[nodes[b].name[0]:nodes[b].name[1]])
+	})
+}
+
+// writeRendering writes nodes, read from value, to out: each container's
+// members in their order, an object member's name before it.
+func writeRendering(out *strings.Builder, value jsontext.Value, nodes []renderingNode) {
+	type frame struct{ node, next int }
+	var stack []frame
+	enter := func(at int) {
+		node := nodes[at]
+		if node.name[1] > 0 {
+			out.Write(value[node.name[0]:node.name[1]])
+			out.WriteByte(':')
+		}
+		if node.kind != '{' && node.kind != '[' {
+			out.Write(value[node.value[0]:node.value[1]])
+			return
+		}
+		out.WriteByte(byte(node.kind))
+		stack = append(stack, frame{node: at})
+	}
+	enter(0)
+	for len(stack) > 0 {
+		top := &stack[len(stack)-1]
+		members := nodes[top.node].members
+		if top.next == len(members) {
+			out.WriteByte(byte(nodes[top.node].kind) + 2)
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		if top.next > 0 {
+			out.WriteByte(',')
+		}
+		top.next++
+		enter(members[top.next-1])
+	}
+}
+
+// wholeMembers returns the member names of whole, a JSON object, as written,
+// and its members by name, each as written; none where whole is no object.
+func wholeMembers(whole jsontext.Value) ([]string, map[string]jsontext.Value) {
+	members := map[string]jsontext.Value{}
+	if len(whole) == 0 {
+		return nil, members
+	}
+	dec := jsontext.NewDecoder(bytes.NewReader(whole))
+	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
+		return nil, members
+	}
+	var names []string
+	for dec.PeekKind() == '"' {
+		token, err := dec.ReadToken()
+		if err != nil {
+			return names, members
+		}
+		name := token.String()
+		names = append(names, name)
+		value, err := dec.ReadValue()
+		if err != nil {
+			return names, members
+		}
+		members[name] = value.Clone()
+	}
+	return names, members
+}
+
+// orderedBy returns keywords in the order written names them, those it names
+// none of last, as given.
+func orderedBy(keywords, written []string) []string {
+	out := slices.Clone(keywords)
+	slices.SortStableFunc(out, func(a, b string) int {
+		return rank(written, a) - rank(written, b)
+	})
+	return out
+}
+
+// rank is keyword's index in names, past every one where it is none of them.
+func rank(names []string, keyword string) int {
+	if i := slices.Index(names, keyword); i >= 0 {
+		return i
+	}
+	return len(names)
+}

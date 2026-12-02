@@ -24,7 +24,7 @@ own verifier and codecs are in
 
 - **Rule.** Cross each form `references/checkers.md#source-scanners-match-every-form` lists with
   each route the check follows to it: directly, through an alias, and inside another form, as a
-  walk can stop early. Plant every sibling a branch lists, not one standing for the rest. Key on
+  walk can stop early. Plant every sibling a branch lists, not one taken for the rest. Key on
   go/types over selectors. Where the plants may stop is
   `references/mutation.md#plants-stop-at-a-held-grid`.
 - **Why.** A fixture planted `delete`, `clear`, `copy` and `append` directly and only `delete`

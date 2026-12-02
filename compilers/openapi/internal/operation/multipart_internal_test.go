@@ -40,24 +40,24 @@ func TestPartMembers_DeadEnds(t *testing.T) {
 		body ir.TypeID
 	}{
 		{"an ID no registry entry declares", "type/absent"},
-		{"an opaque scalar standing for nothing", "type/opaque"},
+		{"an opaque scalar naming nothing", "type/opaque"},
 		{"a kind that declares no properties", "type/string"},
 		{"an alias chain that closes on itself", "type/cycle/a"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			members, complete, _ := partMembers(reg, tc.body)
-			assert.Empty(t, members, "no property stands behind this body, and none is invented")
+			members, complete, _ := partMembers(chainsOver(reg), tc.body)
+			assert.Empty(t, members, "no property sits behind this body, and none is invented")
 			assert.True(t, complete)
 		})
 	}
-	members, complete, _ := partMembers(reg, "type/model/cycle")
+	members, complete, _ := partMembers(chainsOver(reg), "type/model/cycle")
 	require.Len(t, members["file"], 1, "a model whose base closes on itself still has its own members")
 	assert.Equal(t, file.ID, members["file"][0].ID)
 	assert.True(t, complete)
 }
 
-// TestPartMembers_AUnionBodyHasItsVariantsMembers pins a body standing for a
+// TestPartMembers_AUnionBodyHasItsVariantsMembers pins a body naming a
 // union, as one a composition is distributed across does, through an alias
 // too: its members are its variants', through a union nested in a variant,
 // each variant's declaration of a name in source order, and a declaration
@@ -88,7 +88,7 @@ func TestPartMembers_AUnionBodyHasItsVariantsMembers(t *testing.T) {
 		return out
 	}
 	for _, body := range []ir.TypeID{"type/u", "type/alias"} {
-		members, complete, _ := partMembers(reg, body)
+		members, complete, _ := partMembers(chainsOver(reg), body)
 		assert.True(t, complete, "%s", body)
 		require.Len(t, members, 3, "%s", body)
 		assert.Equal(t, []ir.PropertyID{shared.ID}, ids(members["file"]), "a shared declaration is listed once: %s", body)
@@ -96,8 +96,8 @@ func TestPartMembers_AUnionBodyHasItsVariantsMembers(t *testing.T) {
 			"each variant's declaration, in source order, the nested union's in its place: %s", body)
 		assert.Equal(t, []ir.PropertyID{deep.ID}, ids(members["y"]), "a nested union's variant's member: %s", body)
 	}
-	members, complete, _ := partMembers(reg, "type/nil")
-	assert.Empty(t, members, "a typed nil union stands for no members")
+	members, complete, _ := partMembers(chainsOver(reg), "type/nil")
+	assert.Empty(t, members, "a typed nil union names no members")
 	assert.True(t, complete)
 }
 
@@ -141,7 +141,7 @@ func narrowingRegistry() ir.TypeRegistry {
 func TestPartMembers_AModelNarrowingAUnionHasItsShapesMembers(t *testing.T) {
 	t.Parallel()
 	reg := narrowingRegistry()
-	members, complete, unread := partMembers(reg, "type/n")
+	members, complete, unread := partMembers(chainsOver(reg), "type/n")
 	assert.True(t, complete)
 	assert.Empty(t, unread)
 	got := map[string][]ir.PropertyID{}
@@ -152,7 +152,7 @@ func TestPartMembers_AModelNarrowingAUnionHasItsShapesMembers(t *testing.T) {
 	}
 	assert.Equal(t, map[string][]ir.PropertyID{"note": {"property/n/note"}, "file": {"property/a/file"}, "url": {"property/b/url"}}, got)
 
-	members, _, unread = partMembers(reg, "type/two")
+	members, _, unread = partMembers(chainsOver(reg), "type/two")
 	assert.Empty(t, members)
 	assert.Equal(t, []unreadNarrowing{{model: "type/two", why: "several"}}, unread)
 }
@@ -200,16 +200,13 @@ func TestMemberHolders_StopsPastItsBound(t *testing.T) {
 		}
 		return reg, "type/u/0"
 	}
-	node := func(reg ir.TypeRegistry) func(ir.TypeID) (ir.TypeDef, bool) {
-		return func(id ir.TypeID) (ir.TypeDef, bool) { td, ok := reg[id]; return td, ok }
-	}
 	reg, body := chain(maxPartUnions)
-	holders, complete := memberHolders(node(reg), body)
+	holders, complete := memberHolders(chainsOver(reg), body)
 	assert.True(t, complete, "a chain of maxPartUnions unions is read whole")
 	assert.Len(t, holders, maxPartUnions)
 
 	reg, body = chain(maxPartUnions + 1)
-	holders, complete = memberHolders(node(reg), body)
+	holders, complete = memberHolders(chainsOver(reg), body)
 	assert.False(t, complete, "one union more is past the bound")
 	assert.Len(t, holders, maxPartUnions, "the holders the walk reached are kept")
 }
@@ -219,11 +216,11 @@ func TestMemberHolders_StopsPastItsBound(t *testing.T) {
 func TestBodyParts_RefHopBound(t *testing.T) {
 	t.Parallel()
 	js := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{})
-	partVisitsValue := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Ctx, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
-	partWalk := bodyParts(js, maxPartRefHops+1, partVisitsValue)
+	partVisits := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Ctx, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
+	partWalk := bodyParts(js, maxPartRefHops+1, partVisits)
 	assert.Nil(t, partWalk.parts,
 		"past the bound the walk stops rather than descending further")
-	assert.Len(t, partVisitsValue.cut, 1, "and records the target it stopped at")
+	assert.Len(t, partVisits.cut, 1, "and records the target it stopped at")
 }
 
 // TestPartTypeFlags_DecidesOnlyTheKindsItReads holds the type walk to what it
@@ -259,10 +256,10 @@ func TestPartTypeFlags_DecidesOnlyTheKindsItReads(t *testing.T) {
 		{lowerer.types.PrimitiveID(ir.PrimitiveString), false, true},
 	}
 	for _, tc := range cases {
-		multi, file, decided := partTypeFlags(newPartUnions(), lowerer.types.Node, ir.TypeRef{Target: tc.target}, true /* multipart */)
-		assert.Equal(t, tc.multi, multi, "%s multi", tc.target)
-		assert.False(t, file, "%s is not bytes", tc.target)
-		assert.Equal(t, tc.decided, decided, "%s decided", tc.target)
+		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, true /* multipart */)
+		assert.Equal(t, tc.multi, flags.multi, "%s multi", tc.target)
+		assert.False(t, flags.file, "%s is not bytes", tc.target)
+		assert.Equal(t, tc.decided, flags.decided, "%s decided", tc.target)
 	}
 }
 
@@ -308,9 +305,9 @@ func TestPartTypeFlags_AListOrTupleOfRawBytesIsFiles(t *testing.T) {
 	} {
 		id := tc.node.Common().ID
 		lowerer.types.Register(id, tc.node)
-		multi, file, decided := partTypeFlags(newPartUnions(), lowerer.types.Node, ir.TypeRef{Target: id}, tc.multipart)
-		assert.True(t, multi && decided, "%s repeats", id)
-		assert.Equal(t, tc.file, file, "%s file", id)
+		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: id}, tc.multipart)
+		assert.True(t, flags.multi && flags.decided, "%s repeats", id)
+		assert.Equal(t, tc.file, flags.file, "%s file", id)
 	}
 }
 
@@ -335,10 +332,10 @@ func TestPartTypeFlags_AUnionReadsThroughItsMembers(t *testing.T) {
 	lowerer.types.Register("type/inner", unionOf("type/inner", bytes, files))
 	lowerer.types.Register("type/self", unionOf("type/self", bytes, ir.TypeRef{Target: "type/self"}))
 	lowerer.types.Register("type/diamond", unionOf("type/diamond", ir.TypeRef{Target: "type/inner"}, ir.TypeRef{Target: "type/inner"}))
-	chain := func(id string, n int) ir.TypeID {
-		for i := n - 1; i >= 0; i-- {
+	chain := func(id string, count int) ir.TypeID {
+		for i := count - 1; i >= 0; i-- {
 			variants := []ir.TypeRef{bytes}
-			if i < n-1 {
+			if i < count-1 {
 				variants = append(variants, ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("%s/%d", id, i+1))})
 			}
 			at := ir.TypeID(fmt.Sprintf("%s/%d", id, i))
@@ -374,10 +371,10 @@ func TestPartTypeFlags_AUnionReadsThroughItsMembers(t *testing.T) {
 		{"unions up to the bound", chain("type/chain", maxPartUnions), true, false, true, true},
 		{"unions past the bound", chain("type/long", maxPartUnions+1), true, false, false, false},
 	} {
-		multi, file, decided := partTypeFlags(newPartUnions(), lowerer.types.Node, ir.TypeRef{Target: tc.target}, tc.multipart)
-		assert.Equal(t, tc.multi, multi, "%s: multi", tc.name)
-		assert.Equal(t, tc.file, file, "%s: file", tc.name)
-		assert.Equal(t, tc.decided, decided, "%s: decided", tc.name)
+		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, tc.multipart)
+		assert.Equal(t, tc.multi, flags.multi, "%s: multi", tc.name)
+		assert.Equal(t, tc.file, flags.file, "%s: file", tc.name)
+		assert.Equal(t, tc.decided, flags.decided, "%s: decided", tc.name)
 	}
 }
 
@@ -391,9 +388,9 @@ func unionOf(id ir.TypeID, variants ...ir.TypeRef) *ir.Union {
 }
 
 // registered registers node with lowererValue and returns its ID.
-func registered(lowererValue *lowerer, node ir.TypeDef) ir.TypeID {
+func registered(lowerer *lowerer, node ir.TypeDef) ir.TypeID {
 	id := node.Common().ID
-	lowererValue.types.Register(id, node)
+	lowerer.types.Register(id, node)
 	return id
 }
 
@@ -506,11 +503,11 @@ func TestPartWalk_DecidesKeysOnlyWhereItReadsEveryDeclaration(t *testing.T) {
 	}
 }
 
-// TestPartWalk_ReadsARefChainToItsBound holds the $ref chain whose sites the
-// walk reads for properties written beside each $ref to maxBodyAliasHops
-// sites: a chain of one fewer is read whole and decides a key, and a chain of
-// as many leaves a key undecided, as a site past the bound may write one.
-func TestPartWalk_ReadsARefChainToItsBound(t *testing.T) {
+// TestPartWalk_ReadsARefChainToItsEnd pins the $ref chain a part walk reads
+// for properties written beside each $ref: a chain of any length is read whole
+// and decides a key, past the 64 sites a walk once stopped at, where a chain
+// of as many left a key undecided.
+func TestPartWalk_ReadsARefChainToItsEnd(t *testing.T) {
 	t.Parallel()
 	chain := func(sites int) string {
 		var b strings.Builder
@@ -520,13 +517,13 @@ func TestPartWalk_ReadsARefChainToItsBound(t *testing.T) {
 		fmt.Fprintf(&b, "    L%d: {type: object, properties: {a: {type: string}}}\n", sites)
 		return b.String()
 	}
-	for sites, decides := range map[int]bool{maxBodyAliasHops - 1: true, maxBodyAliasHops: false} {
+	for _, sites := range []int{63, 64, 200} {
 		lowerer, _ := loweredFor(t, openapitest.ComponentSpec(chain(sites)))
 		js, ok := lowerer.ctx.Doc.Components.Schemas.Get("L0")
 		require.True(t, ok)
 		partWalk := walkBodyParts(lowerer.ctx.Ctx, js)
 		require.Len(t, partWalk.parts, 1, "the walk reads the chain's end at %d sites", sites)
-		assert.Equal(t, decides, partWalk.decidesKeys(), "%d sites", sites)
+		assert.True(t, partWalk.decidesKeys(), "%d sites", sites)
 	}
 }
 
@@ -537,10 +534,10 @@ func TestPartWalk_ReadsARefChainToItsBound(t *testing.T) {
 // quadruple it. It is not run in parallel: AllocsPerRun measures the process.
 func TestDeclarationSchemas_PlacesEachSchemaOnce(t *testing.T) {
 	unplaced := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{})
-	read := func(n int) (map[ir.PropertyID][]*oas3.JSONSchema[oas3.Referenceable], []*ir.Property, float64) {
+	read := func(count int) (map[ir.PropertyID][]*oas3.JSONSchema[oas3.Referenceable], []*ir.Property, float64) {
 		var b strings.Builder
 		b.WriteString("    U:\n      oneOf:\n")
-		for range n {
+		for range count {
 			b.WriteString("        - {type: object, properties: {file: {type: string}}}\n")
 		}
 		lowerer, _ := loweredFor(t, openapitest.ComponentSpec(b.String()))
@@ -549,10 +546,10 @@ func TestDeclarationSchemas_PlacesEachSchemaOnce(t *testing.T) {
 		partWalk := walkBodyParts(lowerer.ctx.Ctx, js)
 		require.Len(t, partWalk.parts, 1)
 		part := partWalk.parts[0]
-		require.Len(t, part.schemas, n)
-		decls := make([]*ir.Property, 0, n)
-		for _, s := range part.schemas {
-			id, placed := declaredProperty(lowerer.ctx, s)
+		require.Len(t, part.schemas, count)
+		decls := make([]*ir.Property, 0, count)
+		for _, schema := range part.schemas {
+			id, placed := declaredProperty(lowerer.ctx, schema)
 			require.True(t, placed)
 			decls = append(decls, &ir.Property{ID: id})
 		}

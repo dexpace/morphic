@@ -9,5 +9,5 @@
 //
 // It is a package of its own because coverage counts only a package's own
 // tests. Nothing here is covered by them, so the code they reach still needs
-// the unit tests beside it, and a case here never stands in for one.
+// the unit tests beside it, and a case here never takes the place of one.
 package e2e_test

@@ -83,8 +83,8 @@ func NewIDReferences(doc *Document) *IDReferences {
 	return idReferences
 }
 
-// Visit records the identity v declares, if any, and keeps v if it is a
-// reference that may not resolve, asking for v's children either way.
+// Visit records the identity value declares, if any, and keeps value if it is a
+// reference that may not resolve, asking for value's children either way.
 //
 // A reference resolving as the walk reaches it, in a map-keyed registry or to
 // an identity already declared, is not kept. A map-keyed node's own ID is its
@@ -92,22 +92,22 @@ func NewIDReferences(doc *Document) *IDReferences {
 // path unspelled, since a declared class's registry is complete only once the
 // walk is over. An empty ID is no reference: some positions spell "none" with
 // one (Discriminator.Default).
-func (r *IDReferences) Visit(v reflect.Value, at WalkPath) bool {
-	switch v.Kind() {
+func (r *IDReferences) Visit(value reflect.Value, at WalkPath) bool {
+	switch value.Kind() {
 	case reflect.Struct:
-		r.declare(v)
+		r.declare(value)
 	case reflect.String:
-		r.refer(v, at)
+		r.refer(value, at)
 	default:
 		// no other kind is a reference or declares an identity
 	}
 	return true
 }
 
-// declare records the identity struct v declares, if any, unless a Document map
-// keys its class: those resolve against the map, whatever a node declares.
-func (r *IDReferences) declare(v reflect.Value) {
-	class, id, declares := r.ids.DeclaredIDOf(v)
+// declare records the identity struct value declares, if any, unless a Document
+// map keys its class: those resolve against the map, whatever a node declares.
+func (r *IDReferences) declare(value reflect.Value) {
+	class, id, declares := r.ids.DeclaredIDOf(value)
 	if !declares || id == "" {
 		return
 	}
@@ -122,14 +122,14 @@ func (r *IDReferences) declare(v reflect.Value) {
 	ids[id] = true
 }
 
-// refer keeps string v, reached at at, if it is a reference that may not
+// refer keeps string value, reached at path, if it is a reference that may not
 // resolve.
-func (r *IDReferences) refer(v reflect.Value, at WalkPath) {
-	id := v.String()
+func (r *IDReferences) refer(value reflect.Value, path WalkPath) {
+	id := value.String()
 	if id == "" {
 		return
 	}
-	t := v.Type()
+	t := value.Type()
 	if _, isRef := r.labels[t]; !isRef {
 		return
 	}
@@ -140,11 +140,11 @@ func (r *IDReferences) refer(v reflect.Value, at WalkPath) {
 	if ids[id] {
 		return
 	}
-	if _, name, ok := at.Field(); keyed && ok && name == ownIDField {
+	if _, name, ok := path.Field(); keyed && ok && name == ownIDField {
 		return
 	}
 	r.sites = append(r.sites, IDReference{Class: t, ID: id})
-	r.paths.Record(at)
+	r.paths.Record(path)
 }
 
 // Unresolved returns, in walk order, the references the walk reached that
@@ -224,11 +224,11 @@ func keyedRegistries() []keyedRegistry {
 	var regs []keyedRegistry
 	doc := reflect.TypeFor[Document]()
 	for i := range doc.NumField() {
-		f := doc.Field(i)
-		if f.Type.Kind() != reflect.Map || !namedString(f.Type.Key()) {
+		field := doc.Field(i)
+		if field.Type.Kind() != reflect.Map || !namedString(field.Type.Key()) {
 			continue
 		}
-		regs = append(regs, keyedRegistry{index: i, class: f.Type.Key(), label: strings.ToLower(f.Name)})
+		regs = append(regs, keyedRegistry{index: i, class: field.Type.Key(), label: strings.ToLower(field.Name)})
 	}
 	return regs
 }
@@ -241,10 +241,10 @@ func registryKeys(doc *Document, index int) map[string]bool {
 	if doc == nil {
 		return nil
 	}
-	m := reflect.ValueOf(doc).Elem().Field(index)
-	ids := make(map[string]bool, m.Len())
-	key := reflect.New(m.Type().Key()).Elem()
-	for entries := m.MapRange(); entries.Next(); {
+	member := reflect.ValueOf(doc).Elem().Field(index)
+	ids := make(map[string]bool, member.Len())
+	key := reflect.New(member.Type().Key()).Elem()
+	for entries := member.MapRange(); entries.Next(); {
 		key.SetIterKey(entries)
 		ids[key.String()] = true
 	}

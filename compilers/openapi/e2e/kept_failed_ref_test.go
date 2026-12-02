@@ -107,43 +107,11 @@ func keptUnresolved(at, target string) keptFinding {
 	return keptFinding{severity: ir.SeverityError, code: diag.UnresolvedRef, at: at, words: []string{target}}
 }
 
-// requireKeptFailedRef holds the schema named to keep, under the entry at
-// entry, the $ref that failed and each keyword written beside it, once each,
-// and to draw the error of the failure and one info naming the keywords the
-// $ref's neighbours were kept as.
-func requireKeptFailedRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, version, name, entry, target string) {
-	t.Helper()
-	at := "/components/schemas/" + name + entry
-	got := keptKeywordsUnder(doc, at)
-	kept := got["openapi:$ref"]
-	require.Len(t, kept, 1, "%s: the $ref that failed is kept once", name)
-	assert.Equal(t, `"`+target+`"`, kept[0].value, "%s: the reference as written", name)
-	assert.Equal(t, ir.ReasonDegradedLowering, kept[0].reason, name)
-	for key, want := range map[string]string{"openapi:properties": `{"a":{"type":"string"}}`, "openapi:minLength": "2"} {
-		entries := got[key]
-		require.Len(t, entries, 1, "%s: %s is kept once", name, key)
-		assert.Equal(t, ir.ReasonDegradedLowering, entries[0].reason, "%s: %s", name, key)
-		assert.Equal(t, want, entries[0].value, "%s: %s", name, key)
-		assert.True(t, underPointer(entries[0].pointer, at), "%s: %s is written in the conjunct", name, key)
-	}
-	var described bool
-	if entries, ok := got["openapi:description"]; ok {
-		require.Len(t, entries, 1, "%s: the description is kept once", name)
-		described = true
-	}
-	described = described || kindNode(t, doc, componentID(name)).Common().Docs.Description == "why"
-	assert.True(t, described, "%s: the description beside the failed $ref reaches the document", name)
-	for key := range got {
-		assert.Contains(t, []string{"openapi:$ref", "openapi:properties", "openapi:minLength", "openapi:description"}, key,
-			"%s: nothing else is kept", name)
-	}
-	want := append([]keptFinding{
-		keptUnresolved(entry, target),
-		keptDegraded(entry, "properties", "minLength"),
-	}, keptBesideARef(version, entry, "description", "properties", "minLength")...)
-	keptFindingsUnder(t, diags, name, want)
-}
-
+// TestKeptFailedRef_EveryKeyBesideAFailedRefIsKeptAndTheFailureReportedOnce
+// holds a $ref naming nothing beside keywords on an entry, in either order of
+// the entries and alone: it admits every kind and cuts nothing, so each
+// position lowers as the same entry without the $ref, the reference kept once
+// and its failure reported once.
 func TestKeptFailedRef_EveryKeyBesideAFailedRefIsKeptAndTheFailureReportedOnce(t *testing.T) {
 	t.Parallel()
 	const ghost = "{$ref: '#/components/schemas/Ghost', description: why, properties: {a: {type: string}}, minLength: 2}"
@@ -156,11 +124,7 @@ func TestKeptFailedRef_EveryKeyBesideAFailedRefIsKeptAndTheFailureReportedOnce(t
 				"YAlone: {allOf: [" + ghost + "]}",
 			}
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
-				doc, diags := compileAnnotationSpec(t, "failed", admissionSpec(version, "", schemas...))
-				const target = "#/components/schemas/Ghost"
-				requireKeptFailedRef(t, doc, diags, version, "Y", "/allOf/0", target)
-				requireKeptFailedRef(t, doc, diags, version, "YRev", "/allOf/1", target)
-				requireKeptFailedRef(t, doc, diags, version, "YAlone", "/allOf/0", target)
+				doc := requireLowersWithoutRefs(t, version, schemas, []string{"$ref: '#/components/schemas/Ghost', "}, 3)
 				for _, name := range []string{"Y", "YRev"} {
 					_, ok := propertyByWire(requireModelOf(t, doc, name), "b")
 					assert.True(t, ok, "%s: the member the other conjunct declares is typed", name)
@@ -198,6 +162,9 @@ func TestKeptFailedRef_SeveralFailedRefsAreKeptByAscendingReferenceText(t *testi
 	}
 }
 
+// TestKeptFailedRef_ARefInsideAnEntryOrAtAnItemIsKept holds a $ref naming
+// nothing inside a wrapper entry and at a list's element: each lowers as the
+// same schema without the $ref, the reference kept once.
 func TestKeptFailedRef_ARefInsideAnEntryOrAtAnItemIsKept(t *testing.T) {
 	t.Parallel()
 	const ghost = "{$ref: '#/components/schemas/Ghost', minLength: 2}"
@@ -209,14 +176,7 @@ func TestKeptFailedRef_ARefInsideAnEntryOrAtAnItemIsKept(t *testing.T) {
 				"Items: {type: array, items: {allOf: [" + ghost + "]}}",
 			}
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
-				doc, diags := compileAnnotationSpec(t, "nested", admissionSpec(version, "", schemas...))
-				for name, entry := range map[string]string{"Nest": "/allOf/0/allOf/0", "Items": "/items/allOf/0"} {
-					got := keptKeywordsUnder(doc, "/components/schemas/"+name+entry)
-					require.Equal(t, degradedKept("openapi:$ref", "openapi:minLength"), keptKeywordReasons(got), name)
-					keptFindingsUnder(t, diags, name, append([]keptFinding{
-						keptUnresolved(entry, "Ghost"), keptDegraded(entry, "minLength"),
-					}, keptBesideARef(version, entry, "minLength")...))
-				}
+				requireLowersWithoutRefs(t, version, schemas, []string{"$ref: '#/components/schemas/Ghost', "}, 2)
 			})
 		})
 	}
@@ -228,8 +188,9 @@ func TestKeptFailedRef_ARefOnALoopIsKeptLikeOneThatNamesNothing(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			// Self's first entry names itself: the chain of $refs it starts leads
-			// back to it, and lands on no schema. Into's entry names a schema that
-			// is on a loop, which is itself declared and so resolves.
+			// back to it, and lands on no schema. Into's entry names a schema on a
+			// loop, which admits every kind, so Into lowers as over a schema
+			// writing nothing: the $ref and its bound kept, no Base.
 			schemas := []string{
 				"LA: {$ref: '#/components/schemas/LB'}",
 				"LB: {$ref: '#/components/schemas/LA'}",
@@ -241,8 +202,10 @@ func TestKeptFailedRef_ARefOnALoopIsKeptLikeOneThatNamesNothing(t *testing.T) {
 				got := keptKeywordsOf(doc, "Self")
 				require.Equal(t, degradedKept("openapi:$ref", "openapi:minLength"), keptKeywordReasons(got), "Self")
 				assert.Equal(t, `"#/components/schemas/Self/allOf/0"`, got["openapi:$ref"][0].value)
-				assert.Empty(t, keptKeywordsOf(doc, "Into"), "Into: a $ref to a declared schema is lowered, not kept")
-				assert.NotNil(t, requireModelOf(t, doc, "Into").Base, "Into: the reference is its base")
+				into := keptKeywordsOf(doc, "Into")
+				assert.Contains(t, into, "openapi:$ref", "Into: the reference is kept")
+				assert.Contains(t, into, "openapi:minLength", "Into: the bound beside it is kept")
+				assert.Nil(t, requireModelOf(t, doc, "Into").Base, "Into: the loop is no base")
 				var cycles int
 				for _, diagnostic := range diags {
 					if diagnostic.Severity == ir.SeverityError {

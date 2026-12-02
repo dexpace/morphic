@@ -57,13 +57,14 @@ const (
 	// ComposedSpace holds what no schema or declaration in the source occupies:
 	// distributed union variants and the Union a routed subtype composes
 	// (docs/ir/models.md#composition-beside-a-union), the node a field's
-	// declarations compose or meet to, the identity of a field another model
-	// declares first, and a member its composition settles, beneath allOf at
-	// properties and its name
+	// declarations compose or intersect to, the identity of a field another
+	// model declares first, and a member its composition settles, beneath allOf
+	// at properties and its name
 	// (docs/compilers/openapi.md#allof-redeclared-property). A variant's path
-	// ends in oneOf or anyOf and an index, a minted union's in that keyword, and
-	// a field's in properties and a name, so none meet. ForPointer yields only
-	// the openapi and anon spaces: no $ref resolves to a composed ID.
+	// ends in oneOf or anyOf and an index, a minted union's in that keyword,
+	// and a field's in properties and a name, so none coincide. ForPointer
+	// yields only the openapi and anon spaces: no $ref resolves to a composed
+	// ID.
 	ComposedSpace compile.Space = "composed"
 )
 
@@ -160,11 +161,36 @@ func Namespaces(others ...DocumentIDNamespace) compile.Namespaces {
 // so it does.
 type DocumentIDNamespace struct {
 	label string
+	// mintAt is the one position whose node is minted at mintKey rather
+	// than hoisted at it, where mints says so (Minting).
+	mintAt, mintKey jsontext.Pointer
+	mints           bool
 }
 
 // In returns the document labelled label: its location, as the source's
 // directory reaches it. The empty label is the source's.
 func In(label string) DocumentIDNamespace { return DocumentIDNamespace{label: label} }
+
+// Source reports whether d names the source document's IDs.
+func (d DocumentIDNamespace) Source() bool { return d.label == "" }
+
+// Minting returns d where the schema at pointer lowers to a node minted in the
+// composed namespace at key (ComposedType), whose coordinate no pointer
+// spells, as a union variant conjoining the rest with one branch is. Every
+// other pointer derives as in d.
+func (d DocumentIDNamespace) Minting(pointer, key jsontext.Pointer) DocumentIDNamespace {
+	d.mintAt, d.mintKey, d.mints = pointer, key, true
+	return d
+}
+
+// Minted returns the key the node of the schema at pointer is minted at in d
+// (Minting), and false where it is hoisted at pointer.
+func (d DocumentIDNamespace) Minted(pointer jsontext.Pointer) (jsontext.Pointer, bool) {
+	if !d.mints || pointer != d.mintAt {
+		return "", false
+	}
+	return d.mintKey, true
+}
 
 // space returns space as d names it: space itself for the source, else
 // qualified by d.
@@ -178,8 +204,12 @@ func (d DocumentIDNamespace) space(space compile.Space) compile.Space {
 // Coordinate returns the key the type registry interns the schema at pointer
 // in d under: the pointer itself in the source, and the pointer behind d's
 // qualifier elsewhere, which no pointer spells, so one pointer in two
-// documents is two coordinates.
+// documents is two coordinates; the minted ID for the position d mints in
+// place of (Minting).
 func (d DocumentIDNamespace) Coordinate(pointer jsontext.Pointer) string {
+	if key, minted := d.Minted(pointer); minted {
+		return string(d.ComposedType(key))
+	}
 	if d.label == "" {
 		return string(pointer)
 	}
@@ -196,11 +226,11 @@ func (d DocumentIDNamespace) AnonymousType(pointer jsontext.Pointer) ir.TypeID {
 	return compile.TypeID(d.space(AnonymousSpace), string(pointer))
 }
 
-// ComposedType returns the stable ID of the node synthesized at pointer in d:
-// a distributed union variant's branch, the keyword writing the union a routed
+// ComposedType returns the stable ID of the node synthesized at pointer in d: a
+// distributed union variant's branch, the keyword writing the union a routed
 // subtype composes (docs/ir/models.md#composition-beside-a-union), or the
-// declaration naming a field whose declarations compose or meet to a node none
-// of them wrote.
+// declaration naming a field whose declarations compose or intersect to a node
+// none of them wrote.
 func (d DocumentIDNamespace) ComposedType(pointer jsontext.Pointer) ir.TypeID {
 	return compile.TypeID(d.space(ComposedSpace), string(pointer))
 }
@@ -384,8 +414,12 @@ func componentEntryName(pointer jsontext.Pointer) (string, bool) {
 
 // ForPointer returns the stable TypeID for a schema hoisted at pointer in d:
 // the named-component ID for a top-level component schema, the anonymous
-// (hoisted-inline) ID otherwise.
+// (hoisted-inline) ID otherwise, and the composed one d mints for the
+// position it mints in place of (Minting).
 func (d DocumentIDNamespace) ForPointer(pointer jsontext.Pointer) ir.TypeID {
+	if key, minted := d.Minted(pointer); minted {
+		return d.ComposedType(key)
+	}
 	if schemaSpace(pointer) == OpenAPISpace {
 		return d.NamedType(pointer)
 	}

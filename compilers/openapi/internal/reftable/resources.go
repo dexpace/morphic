@@ -140,17 +140,17 @@ func (ix *identifiers) readsDialects(id DocID) bool {
 	return ix.named[id] || !ix.read[id]
 }
 
-// document adds resourceValue, doc's own resource, and returns its index.
+// document adds resource, doc's own resource, and returns its index.
 // Another document than the source declares the URI its $self names at its
 // root, as an $id declares one; the source is named by its $self directly
 // (names).
-func (ix *identifiers) document(doc DocID, resourceValue resource) int32 {
+func (ix *identifiers) document(doc DocID, resource resource) int32 {
 	i := int32(len(ix.resources))
-	ix.resources = append(ix.resources, resourceValue)
+	ix.resources = append(ix.resources, resource)
 	ix.own[doc] = i
-	if resourceValue.based && doc != Source {
-		ix.declared[resourceValue.uri] = append(ix.declared[resourceValue.uri], resourceValue.root)
-		ix.byDoc[doc] = append(ix.byDoc[doc], resourceValue.uri)
+	if resource.based && doc != Source {
+		ix.declared[resource.uri] = append(ix.declared[resource.uri], resource.root)
+		ix.byDoc[doc] = append(ix.byDoc[doc], resource.uri)
 	}
 	return i
 }
@@ -160,9 +160,9 @@ func (ix *identifiers) document(doc DocID, resourceValue resource) int32 {
 // names among it where node roots a resource (enterIn), and returns the index
 // of the resource its content is in, its own where it writes an identifier
 // naming another URI, and the dialect that content is read in.
-func (ix *identifiers) declare(resourcesValue resources, in int32, at DocumentPointer, node *yaml.Node, enclosing string) (int32, string) {
+func (ix *identifiers) declare(resources resources, in int32, at DocumentPointer, node *yaml.Node, enclosing string) (int32, string) {
 	held := ix.resources[in]
-	entering := resourcesValue.enterIn(held, at, node, enclosing, func() bool { return heldAt(resourcesValue.docs, at) })
+	entering := resources.enterIn(held, at, node, enclosing, func() bool { return heldAt(resources.docs, at) })
 	res := entering.res
 	ix.truncated[at.Doc] = ix.truncated[at.Doc] || !entering.known
 	switch {
@@ -175,28 +175,28 @@ func (ix *identifiers) declare(resourcesValue resources, in int32, at DocumentPo
 	case res != held:
 		in = ix.own[at.Doc]
 	}
-	view := resourcesValue.docs.list[at.Doc].view
+	view := resources.docs.list[at.Doc].view
 	if entering.names {
 		ix.dialects[at] = DialectRoot{At: at, URI: entering.dialect, Node: nodeview.Deref(node)}
 		ix.named[at.Doc] = true
 	}
-	rule := dialectRule(resourcesValue.docs, at.Doc, entering.dialect)
+	rule := dialectRule(resources.docs, at.Doc, entering.dialect)
 	for _, keyword := range []string{"$anchor", "$dynamicAnchor", rule.Keyword} {
 		name, ok := scalarOf(view.ChildByToken(nodeview.Deref(node), keyword))
 		switch {
 		case keyword == rule.Keyword:
-			name, ok = fragmentName(rule, name, ok && rule.Fragments && !resourcesValue.ignoresIdentifier(at.Doc, node, rule))
+			name, ok = fragmentName(rule, name, ok && rule.Fragments && !resources.ignoresIdentifier(at.Doc, node, rule))
 		case ok:
 			ok = anchorNamed(rule, keyword, name)
 		}
 		if !ok {
 			continue
 		}
-		anchorKeyValue := anchorKey{root: res.root, name: name}
-		ix.anchors[anchorKeyValue] = append(ix.anchors[anchorKeyValue], at)
+		anchorKey := anchorKey{root: res.root, name: name}
+		ix.anchors[anchorKey] = append(ix.anchors[anchorKey], at)
 		if keyword == "$dynamicAnchor" {
-			dynamicKeyValue := dynamicKey{doc: at.Doc, name: name}
-			ix.dynamic[dynamicKeyValue] = append(ix.dynamic[dynamicKeyValue], at)
+			dynamicKey := dynamicKey{doc: at.Doc, name: name}
+			ix.dynamic[dynamicKey] = append(ix.dynamic[dynamicKey], at)
 		}
 	}
 	if rule.Recursive && recursiveAnchored(view, node) {
@@ -212,8 +212,8 @@ func (ix *identifiers) declare(resourcesValue resources, in int32, at DocumentPo
 // only for a URI of its own origin, scheme, host and port, so it supplies no
 // other host's content; and a document read over http(s) is answered by no
 // file, nor by a source that is one, which it reaches by no route.
-func admitted(docsValue *docs, decl, from DocID, uri string) bool {
-	declarer, asker := docsValue.list[decl].name, docsValue.list[from].name
+func admitted(docs *docs, decl, from DocID, uri string) bool {
+	declarer, asker := docs.list[decl].name, docs.list[from].name
 	switch {
 	case decl == from:
 		return true
@@ -403,23 +403,23 @@ func (ix *identifiers) lookupAnchor(root DocumentPointer, name string) (Document
 // (ignoresIdentifier). rooted reports that node roots the resource returned,
 // whose root the caller sets. known is false where node writes no identifier
 // and merges past the view's bound, which may hide one.
-func (r resources) enter(in resource, node *yaml.Node, rule DialectRule) (res resource, rooted, known bool) {
+func (r resources) enter(in resource, node *yaml.Node, rule DialectRule) entering {
 	if r.ignoresIdentifier(in.root.Doc, node, rule) {
-		return in, false, true
+		return entering{res: in, known: true}
 	}
 	id, written := r.idOf(in.root.Doc, node, rule.Keyword)
 	if !written {
-		return in, false, r.docs.list[in.root.Doc].view.Expanded(nodeview.Deref(node))
+		return entering{res: in, known: r.docs.list[in.root.Doc].view.Expanded(nodeview.Deref(node))}
 	}
 	uri, part, ok := r.identify(id, in.uri)
 	switch {
 	case !ok || uri == in.uri:
-		return in, false, true
+		return entering{res: in, known: true}
 	case r.names(in.root.Doc, uri):
-		return r.document(in.root.Doc), false, true
+		return entering{res: r.document(in.root.Doc), known: true}
 	default:
 		detached := in.detached || fragment.Absolute(part) || strings.HasPrefix(part, "/")
-		return resource{uri: uri, namedByDollarID: true, detached: detached}, true, true
+		return entering{res: resource{uri: uri, namedByDollarID: true, detached: detached}, rooted: true, known: true}
 	}
 }
 
@@ -431,8 +431,8 @@ func (r resources) names(id DocID, uri string) bool {
 	if uri == name || uri == r.docs.list[id].self {
 		return true
 	}
-	u, err := url.Parse(name)
-	return err == nil && len(u.Scheme) > 1 && uri == NormalURI(u)
+	parsed, err := url.Parse(name)
+	return err == nil && len(parsed.Scheme) > 1 && uri == NormalURI(parsed)
 }
 
 // identify is the URI an $id of id names, written where the base is base, and
@@ -458,53 +458,53 @@ func (r resources) identify(id, base string) (uri, part string, ok bool) {
 // location, such as a file's path. An absolute result is spelled as RFC 3986
 // §6.2.2 normalizes one (NormalURI), so two spellings of one identifier match.
 func (r resources) resolveURI(ref, base string) (string, bool) {
-	b, err := url.Parse(base)
-	if err != nil || len(b.Scheme) < 2 {
+	parsedBase, err := url.Parse(base)
+	if err != nil || len(parsedBase.Scheme) < 2 {
 		named, ok := r.docs.locate(ref, base)
-		if u, err := url.Parse(named); ok && err == nil && len(u.Scheme) > 1 {
-			return NormalURI(u), true
+		if parsed, err := url.Parse(named); ok && err == nil && len(parsed.Scheme) > 1 {
+			return NormalURI(parsed), true
 		}
 		return named, ok
 	}
-	u, err := url.Parse(ref)
+	parsed, err := url.Parse(ref)
 	if err != nil {
 		return "", false
 	}
-	return NormalURI(b.ResolveReference(u)), true
+	return NormalURI(parsedBase.ResolveReference(parsed)), true
 }
 
-// NormalURI is the absolute URI u spelled as RFC 3986 §6.2.2 normalizes it,
+// NormalURI is the absolute URI uri spelled as RFC 3986 §6.2.2 normalizes it,
 // and an http or https one as §6.2.3 does too: its scheme and host in lower
 // case; each escape of an unreserved character decoded and every other one's
 // hex in upper case (normalEscapes), before its dot segments are removed, so
 // an escaped dot segment is removed and a second pass changes nothing; and
 // for http and https an empty path made "/", and an empty or default port
 // dropped. An empty query's "?" and a host's final dot stay.
-func NormalURI(u *url.URL) string {
-	n := *u
-	n.Host = strings.ToLower(n.Host)
-	if n.Opaque != "" {
-		return normalEscapes(n.String())
+func NormalURI(uri *url.URL) string {
+	normal := *uri
+	normal.Host = strings.ToLower(normal.Host)
+	if normal.Opaque != "" {
+		return normalEscapes(normal.String())
 	}
-	path := removeDots(normalEscapes(n.EscapedPath()))
-	if n.Scheme == "http" || n.Scheme == "https" {
-		n.Host = strings.TrimSuffix(strings.TrimSuffix(n.Host, ":"), defaultPort(n.Scheme))
+	path := removeDots(normalEscapes(normal.EscapedPath()))
+	if normal.Scheme == "http" || normal.Scheme == "https" {
+		normal.Host = strings.TrimSuffix(strings.TrimSuffix(normal.Host, ":"), defaultPort(normal.Scheme))
 		path = cmp.Or(path, "/")
 	}
-	hasQuery, hasFragment := n.ForceQuery || n.RawQuery != "", n.Fragment != ""
-	rawQuery, rawFragment := n.RawQuery, n.EscapedFragment()
+	hasQuery, hasFragment := normal.ForceQuery || normal.RawQuery != "", normal.Fragment != ""
+	rawQuery, rawFragment := normal.RawQuery, normal.EscapedFragment()
 	// A path of "/" has String write the authority's "//" wherever the URL
 	// wrote one, an empty host's included, which is then trimmed to the "/".
-	n.Path, n.RawPath, n.RawQuery, n.ForceQuery, n.Fragment, n.RawFragment = "/", "", "", false, "", ""
-	var b strings.Builder
-	b.WriteString(strings.TrimSuffix(n.String(), "/") + path)
+	normal.Path, normal.RawPath, normal.RawQuery, normal.ForceQuery, normal.Fragment, normal.RawFragment = "/", "", "", false, "", ""
+	var builder strings.Builder
+	builder.WriteString(strings.TrimSuffix(normal.String(), "/") + path)
 	if hasQuery {
-		b.WriteString("?" + normalEscapes(rawQuery))
+		builder.WriteString("?" + normalEscapes(rawQuery))
 	}
 	if hasFragment {
-		b.WriteString("#" + normalEscapes(rawFragment))
+		builder.WriteString("#" + normalEscapes(rawFragment))
 	}
-	return b.String()
+	return builder.String()
 }
 
 // defaultPort is the port RFC 3986 §6.2.3 has an http or https URL default
@@ -516,22 +516,22 @@ func defaultPort(scheme string) string {
 	return ":80"
 }
 
-// removeDots is the path p, escaped and holding no escape of a dot, with its
+// removeDots is the path path, escaped and holding no escape of a dot, with its
 // dot segments removed as RFC 3986 §5.2.4 removes them: "." is no segment,
-// ".." takes the one before it away, and either ending p leaves p ending in
+// ".." takes the one before it away, and either ending path leaves path ending in
 // "/".
-func removeDots(p string) string {
-	if !strings.Contains(p, ".") {
-		return p
+func removeDots(path string) string {
+	if !strings.Contains(path, ".") {
+		return path
 	}
-	segments := strings.Split(p, "/")
+	segments := strings.Split(path, "/")
 	out := make([]string, 0, len(segments))
-	for i, s := range segments {
+	for i, segment := range segments {
 		switch {
-		case s == "..":
+		case segment == "..":
 			out = out[:max(len(out)-1, min(len(out), 1))]
-		case s != ".":
-			out = append(out, s)
+		case segment != ".":
+			out = append(out, segment)
 			continue
 		}
 		if i == len(segments)-1 {
@@ -541,57 +541,57 @@ func removeDots(p string) string {
 	return strings.Join(out, "/")
 }
 
-// normalEscapes is s with each percent-encoding of an unreserved character
+// normalEscapes is text with each percent-encoding of an unreserved character
 // decoded and every other one's hex digits in upper case (RFC 3986 §6.2.2.1,
 // §6.2.2.2). An encoding of any other character, such as "%2F", keeps its
 // meaning, so it stays encoded, and a '%' opening none, which an opaque URI
 // or a query may hold, stays as written.
-func normalEscapes(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c, ok := escaped(s, i)
+func normalEscapes(text string) string {
+	var builder strings.Builder
+	for i := 0; i < len(text); i++ {
+		decoded, ok := escaped(text, i)
 		switch {
 		case !ok:
-			b.WriteByte(s[i])
+			builder.WriteByte(text[i])
 			continue
-		case unreserved(c):
-			b.WriteByte(c)
+		case unreserved(decoded):
+			builder.WriteByte(decoded)
 		default:
-			b.WriteString(strings.ToUpper(s[i : i+3]))
+			builder.WriteString(strings.ToUpper(text[i : i+3]))
 		}
 		i += 2
 	}
-	return b.String()
+	return builder.String()
 }
 
-// escaped is the byte the percent-encoding at s[i] spells, and false where
+// escaped is the byte the percent-encoding at text[i] spells, and false where
 // none starts there.
-func escaped(s string, i int) (byte, bool) {
-	if s[i] != '%' || i+2 >= len(s) {
+func escaped(text string, i int) (byte, bool) {
+	if text[i] != '%' || i+2 >= len(text) {
 		return 0, false
 	}
-	hi, okHi := hexValue(s[i+1])
-	lo, okLo := hexValue(s[i+2])
+	hi, okHi := hexValue(text[i+1])
+	lo, okLo := hexValue(text[i+2])
 	return hi<<4 | lo, okHi && okLo
 }
 
-// hexValue is the value of the hex digit c, and false for a byte that is none.
-func hexValue(c byte) (byte, bool) {
+// hexValue is the value of the hex digit digit, and false for a byte that is none.
+func hexValue(digit byte) (byte, bool) {
 	switch {
-	case c >= '0' && c <= '9':
-		return c - '0', true
-	case c >= 'a' && c <= 'f':
-		return c - 'a' + 10, true
-	case c >= 'A' && c <= 'F':
-		return c - 'A' + 10, true
+	case digit >= '0' && digit <= '9':
+		return digit - '0', true
+	case digit >= 'a' && digit <= 'f':
+		return digit - 'a' + 10, true
+	case digit >= 'A' && digit <= 'F':
+		return digit - 'A' + 10, true
 	default:
 		return 0, false
 	}
 }
 
-// unreserved reports whether c is an unreserved character of RFC 3986 §2.3.
-func unreserved(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("-._~", c) >= 0
+// unreserved reports whether character is an unreserved character of RFC 3986 §2.3.
+func unreserved(character byte) bool {
+	return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || strings.IndexByte("-._~", character) >= 0
 }
 
 // idOf is the identifier node writes in document id under keyword, and whether
@@ -663,17 +663,18 @@ func (r resources) holding(documentPointer DocumentPointer, path []*yaml.Node, s
 		if state != sSchema && state != sLoose && (i < len(path)-1 || !schema) {
 			continue
 		}
-		enteringValue := entering{dialect: dialect}
+		entering := entering{dialect: dialect}
 		if named {
-			enteringValue = r.enterIn(res, DocumentPointer{Doc: documentPointer.Doc}, node, dialect, func() bool { return held })
+			entering = r.enterIn(res, DocumentPointer{Doc: documentPointer.Doc}, node, dialect, func() bool { return held })
 		} else {
-			enteringValue.res, enteringValue.rooted, enteringValue.known = r.enter(res, node, rule)
+			entering = r.enter(res, node, rule)
+			entering.dialect = dialect
 		}
-		known = known && enteringValue.known
-		if enteringValue.rooted {
-			enteringValue.res.root = DocumentPointer{Doc: documentPointer.Doc, Pointer: jsontext.Pointer(prefix(documentPointer.Pointer, i))}
+		known = known && entering.known
+		if entering.rooted {
+			entering.res.root = DocumentPointer{Doc: documentPointer.Doc, Pointer: jsontext.Pointer(prefix(documentPointer.Pointer, i))}
 		}
-		res, dialect = enteringValue.res, enteringValue.dialect
+		res, dialect = entering.res, entering.dialect
 	}
 	return res, known
 }

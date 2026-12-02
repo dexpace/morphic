@@ -18,12 +18,12 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// TestNarrowedShapes_MatchesACopyOfTheRegistry holds every narrowing of
-// random registries holding unions to narrowingReference, which builds each
-// shape as a copy of the registry with every composition entry standing for
-// a union rewritten to the variant read there, and flattens the copy: the
-// union, each shape's Over and flattening in order, and why none is listed.
-// It covers each way the rules end, and every root of each registry.
+// TestNarrowedShapes_MatchesACopyOfTheRegistry holds every narrowing of random
+// registries holding unions to narrowingReference, which builds each shape as a
+// copy of the registry with every composition entry naming a union rewritten to
+// the variant read there, and flattens the copy: the union, each shape's Over
+// and flattening in order, and why none is listed. It covers each way the rules
+// end, and every root of each registry.
 func TestNarrowedShapes_MatchesACopyOfTheRegistry(t *testing.T) {
 	t.Parallel()
 	seen := map[string]int{}
@@ -148,7 +148,7 @@ func randomModel(rng *rand.Rand, id ir.TypeID, pick func() ir.TypeID) *ir.Model 
 // result as renderNarrowing does.
 func narrowingReference(t *testing.T, types ir.TypeRegistry, root ir.TypeID) []string {
 	t.Helper()
-	nr := narrowingRef{t: t, types: types, root: standsFor(types, root)}
+	nr := narrowingRef{t: t, types: types, root: aliasChainEnd(types, root)}
 	unions, _ := nr.composition(types, nil)
 	head := func(union ir.TypeID, why ir.Undistributed) []string {
 		return []string{fmt.Sprintf("union %q undistributed %q", union, why)}
@@ -183,11 +183,11 @@ type narrowingRef struct {
 func (nr *narrowingRef) distribute(over []sub, union ir.TypeID, depth int) ir.Undistributed {
 	nr.t.Helper()
 	require.Less(nr.t, depth, 32, "no union repeats along a distribution")
-	unionValue := nr.types[union].(*ir.Union)
-	if unionValue.WireTagged && (unionValue.Discriminator == nil || unionValue.Discriminator.Envelope != "" || unionValue.Discriminator.TupleElementIndex != nil) {
+	unionNode := nr.types[union].(*ir.Union)
+	if unionNode.WireTagged && (unionNode.Discriminator == nil || unionNode.Discriminator.Envelope != "" || unionNode.Discriminator.TupleElementIndex != nil) {
 		return ir.UndistributedNotValues
 	}
-	for _, variant := range unionValue.Variants {
+	for _, variant := range unionNode.Variants {
 		if variant.Type.Target == "" {
 			continue
 		}
@@ -220,17 +220,17 @@ func (nr *narrowingRef) distribute(over []sub, union ir.TypeID, depth int) ir.Un
 type sub struct{ union, variant ir.TypeID }
 
 // rewrite copies the registry with every composition entry of the root's
-// composition standing for a union over reads a variant of rewritten to that
-// variant, read along a chain of them, and reports whether a chain reached a
-// union twice. Only the root's composition is rewritten, since only its
-// entries are read.
+// composition naming a union over reads a variant of rewritten to that variant,
+// read along a chain of them, and reports whether a chain reached a union
+// twice. Only the root's composition is rewritten, since only its entries are
+// read.
 func (nr *narrowingRef) rewrite(over []sub) (ir.TypeRegistry, bool) {
 	copied := maps.Clone(nr.types)
 	var unending bool
 	fix := func(typeRef ir.TypeRef) ir.TypeRef {
 		seen := map[ir.TypeID]bool{}
 		for typeRef.Target != "" {
-			end := standsFor(nr.types, typeRef.Target)
+			end := aliasChainEnd(nr.types, typeRef.Target)
 			i := indexOf(over, end)
 			if i < 0 {
 				break
@@ -244,36 +244,36 @@ func (nr *narrowingRef) rewrite(over []sub) (ir.TypeRegistry, bool) {
 		}
 		return typeRef
 	}
-	for id, td := range nr.types {
-		model, ok := td.(*ir.Model)
+	for id, typeDef := range nr.types {
+		model, ok := typeDef.(*ir.Model)
 		if !ok || model == nil {
 			continue
 		}
-		modelValue := *model
+		modelCopy := *model
 		if model.Base != nil {
 			b := fix(*model.Base)
-			modelValue.Base = &b
+			modelCopy.Base = &b
 		}
-		modelValue.Implements, modelValue.Mixins = nil, nil
+		modelCopy.Implements, modelCopy.Mixins = nil, nil
 		for _, typeRef := range model.Implements {
-			modelValue.Implements = append(modelValue.Implements, fix(typeRef))
+			modelCopy.Implements = append(modelCopy.Implements, fix(typeRef))
 		}
 		for _, typeRef := range model.Mixins {
-			modelValue.Mixins = append(modelValue.Mixins, fix(typeRef))
+			modelCopy.Mixins = append(modelCopy.Mixins, fix(typeRef))
 		}
-		copied[id] = &modelValue
+		copied[id] = &modelCopy
 	}
 	return copied, unending && nr.reachesRewrite(copied, over)
 }
 
 // reachesRewrite reports whether the root's composition in copied holds an
-// entry whose chain of variants reached a union twice: one still standing for
-// a union over reads a variant of, where rewrite leaves such an entry.
+// entry whose chain of variants reached a union twice: one still naming a union
+// over reads a variant of, where rewrite leaves such an entry.
 func (nr *narrowingRef) reachesRewrite(copied ir.TypeRegistry, over []sub) bool {
 	models, _ := composition(copied, nr.root)
 	for _, model := range models {
 		for _, target := range entries(model) {
-			if target != "" && indexOf(over, standsFor(copied, target)) >= 0 {
+			if target != "" && indexOf(over, aliasChainEnd(copied, target)) >= 0 {
 				return true
 			}
 		}
@@ -291,17 +291,17 @@ func indexOf(over []sub, id ir.TypeID) int {
 	return -1
 }
 
-// composition returns the unions the root's composition in types narrows,
-// each a union an entry stands for that over reads no variant of and that
-// does not list the root, in the order of first sight, and whether a model a
-// variant over reads stands for composes the root.
+// composition returns the unions the root's composition in types narrows, each
+// a union an entry names that over reads no variant of and that does not list
+// the root, in the order of first sight, and whether a model a variant over
+// reads names composes the root.
 func (nr *narrowingRef) composition(types ir.TypeRegistry, over []sub) ([]ir.TypeID, bool) {
 	models, _ := composition(types, nr.root)
 	var unions []ir.TypeID
 	listed := map[ir.TypeID]bool{}
 	for _, id := range slices.Sorted(maps.Keys(models)) {
 		for _, target := range entries(models[id]) {
-			end := standsFor(types, target)
+			end := aliasChainEnd(types, target)
 			union, ok := types[end].(*ir.Union)
 			if !ok || union == nil || listed[end] || indexOf(over, end) >= 0 {
 				continue
@@ -315,11 +315,11 @@ func (nr *narrowingRef) composition(types ir.TypeRegistry, over []sub) ([]ir.Typ
 	return unions, nr.placedReachesRoot(types, models, over)
 }
 
-// placedReachesRoot reports whether a model one of over's variants stands for
-// in the root's composition composes the root in turn.
+// placedReachesRoot reports whether a model one of over's variants names in the
+// root's composition composes the root in turn.
 func (nr *narrowingRef) placedReachesRoot(types ir.TypeRegistry, models map[ir.TypeID]*ir.Model, over []sub) bool {
 	for _, sub := range over {
-		end := standsFor(types, sub.variant)
+		end := aliasChainEnd(types, sub.variant)
 		if _, in := models[end]; in && composedBelow(types, end)[nr.root] {
 			return true
 		}
@@ -327,10 +327,10 @@ func (nr *narrowingRef) placedReachesRoot(types ir.TypeRegistry, models map[ir.T
 	return false
 }
 
-// listsRoot reports whether union has a variant standing for root.
+// listsRoot reports whether union has a variant naming root.
 func listsRoot(types ir.TypeRegistry, union *ir.Union, root ir.TypeID) bool {
 	for _, variant := range union.Variants {
-		if standsFor(types, variant.Type.Target) == root {
+		if aliasChainEnd(types, variant.Type.Target) == root {
 			return true
 		}
 	}

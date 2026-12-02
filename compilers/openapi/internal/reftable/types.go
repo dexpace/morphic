@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 )
 
 // DocID names a document a table reads: Source, or one opened for a
@@ -25,15 +26,16 @@ type DocumentPointer struct {
 	Pointer jsontext.Pointer
 }
 
-// comparePositions orders positions by document, then pointer: the order a
-// table reads them in where they share a document or one is the source's.
+// comparePositions orders positions by document, then pointer as it is
+// written (provenance.ComparePointers): the order a table reads them in where
+// they share a document or one is the source's.
 // Two other documents are ordered by name (docs.compare): a DocID numbers them
 // in the order the table first needed them, which a declaration order changes.
-func comparePositions(documentPointer, documentPointerValue DocumentPointer) int {
-	if c := cmp.Compare(documentPointer.Doc, documentPointerValue.Doc); c != 0 {
-		return c
+func comparePositions(documentPointer, otherDocumentPointer DocumentPointer) int {
+	if order := cmp.Compare(documentPointer.Doc, otherDocumentPointer.Doc); order != 0 {
+		return order
 	}
-	return cmp.Compare(documentPointer.Pointer, documentPointerValue.Pointer)
+	return provenance.ComparePointers(documentPointer.Pointer, otherDocumentPointer.Pointer)
 }
 
 // PositionOrder returns the order referenceTargetTable reads positions in: the
@@ -41,28 +43,28 @@ func comparePositions(documentPointer, documentPointerValue DocumentPointer) int
 // by it depends on no order documents were read in.
 func PositionOrder(referenceTargetTable *ReferenceTargetTable) func(documentPointer, documentPointerValue DocumentPointer) int {
 	name := func(id DocID) string { return referenceTargetTable.docs[id].Name }
-	return func(documentPointer, documentPointerValue DocumentPointer) int {
-		return compareNamed(documentPointer, documentPointerValue, name)
+	return func(documentPointer, otherDocumentPointer DocumentPointer) int {
+		return compareNamed(documentPointer, otherDocumentPointer, name)
 	}
 }
 
-// compareNamed orders documentPointer and documentPointerValue as a table reads
+// compareNamed orders documentPointer and otherDocumentPointer as a table reads
 // them, documents named by name (PositionOrder, docs.compare).
-func compareNamed(documentPointer, documentPointerValue DocumentPointer, name func(DocID) string) int {
-	if c, ok := byName(documentPointer, documentPointerValue, name); ok {
-		return c
+func compareNamed(documentPointer, otherDocumentPointer DocumentPointer, name func(DocID) string) int {
+	if order, ok := byName(documentPointer, otherDocumentPointer, name); ok {
+		return order
 	}
-	return comparePositions(documentPointer, documentPointerValue)
+	return comparePositions(documentPointer, otherDocumentPointer)
 }
 
-// byName orders documentPointer and documentPointerValue, positions in two
+// byName orders documentPointer and otherDocumentPointer, positions in two
 // documents neither of which is the source, by the names name gives those
 // documents.
-func byName(documentPointer, documentPointerValue DocumentPointer, name func(DocID) string) (int, bool) {
-	if documentPointer.Doc == documentPointerValue.Doc || documentPointer.Doc == Source || documentPointerValue.Doc == Source {
+func byName(documentPointer, otherDocumentPointer DocumentPointer, name func(DocID) string) (int, bool) {
+	if documentPointer.Doc == otherDocumentPointer.Doc || documentPointer.Doc == Source || otherDocumentPointer.Doc == Source {
 		return 0, false
 	}
-	return cmp.Compare(name(documentPointer.Doc), name(documentPointerValue.Doc)), true
+	return cmp.Compare(name(documentPointer.Doc), name(otherDocumentPointer.Doc)), true
 }
 
 // Role is what a reference reads at the position it lands on.
@@ -249,7 +251,7 @@ func (e ReferenceSite) Lands() bool {
 
 // Loop is a cycle of $refs: its members, ordered, and Site, where it is
 // reported: the least of them, in whichever document. Kind is the kind of
-// object a loop of reference objects stands for, and zero for one of schema
+// object a loop of reference objects names, and zero for one of schema
 // $refs.
 type Loop struct {
 	Members []DocumentPointer
@@ -257,12 +259,12 @@ type Loop struct {
 	Kind    RefKind
 }
 
-// RefKind is the kind of object a Reference Object stands for, which the
+// RefKind is the kind of object a Reference Object names, which the
 // position writing it reads and which its $ref must land on. The zero RefKind
 // is none: a schema's $ref.
 type RefKind uint8
 
-// The kinds of object a Reference Object can stand for, in the order a
+// The kinds of object a Reference Object can name, in the order a
 // position reading several is settled in.
 const (
 	RefPathItem RefKind = iota + 1

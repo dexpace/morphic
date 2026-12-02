@@ -17,7 +17,54 @@ import (
 // settleFunc adapts a function to compile.Settlement.
 type settleFunc func(reg ir.TypeRegistry) []ir.Diagnostic
 
-func (f settleFunc) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic { return f(reg) }
+func (f settleFunc) Settle(_ context.Context, reg ir.TypeRegistry, _ *ir.AliasChainIndex) []ir.Diagnostic {
+	return f(reg)
+}
+
+// aliasesRead adapts to compile.Settlement a function reading the alias index
+// a settlement is handed.
+type aliasesRead func(reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic
+
+func (f aliasesRead) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	return f(reg, aliases)
+}
+
+// TestTypes_SettleHandsEverySettlementOneAliasIndex pins the index the
+// settlements share: completions and deferred ones are each handed the same
+// one, which reads the registry they are handed as it is when asked, an
+// alias an earlier settlement registered included.
+func TestTypes_SettleHandsEverySettlementOneAliasIndex(t *testing.T) {
+	t.Parallel()
+	types := compile.NewTypes()
+	types.Intern("/a", "type/source/a", func() ir.TypeDef {
+		return &ir.Scalar{ID: "type/source/a", Base: &ir.TypeRef{Target: "type/source/b"}}
+	})
+	types.Intern("/b", "type/source/b", func() ir.TypeDef { return &ir.Model{ID: "type/source/b"} })
+	var handed []*ir.AliasChainIndex
+	var ends []ir.TypeID
+	types.QueueSettlementBeforeDeferredOnes(aliasesRead(func(_ ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+		handed = append(handed, aliases)
+		types.Register("type/minted/c", &ir.Scalar{ID: "type/minted/c", Base: &ir.TypeRef{Target: "type/source/a"}})
+		return nil
+	}))
+	types.Defer(aliasesRead(func(_ ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+		handed = append(handed, aliases)
+		for _, id := range []ir.TypeID{"type/source/a", "type/minted/c"} {
+			end, cyclic := aliases.End(id)
+			require.False(t, cyclic, "%s", id)
+			ends = append(ends, end)
+		}
+		return nil
+	}))
+
+	assert.Empty(t, types.Settle(t.Context()))
+
+	require.Len(t, handed, 2)
+	require.NotNil(t, handed[0])
+	assert.Same(t, handed[0], handed[1], "one index for the run's settlements")
+	assert.Equal(t, []ir.TypeID{"type/source/b", "type/source/b"}, ends, "the index reads the registry the settlements write")
+	assert.Empty(t, types.Violations())
+}
 
 // TestTypes_SettleTakesEachDeferredSettlementOnceInOrder pins what a compiler
 // relies on: every settlement it deferred runs, once, against the live
@@ -41,9 +88,9 @@ func TestTypes_SettleTakesEachDeferredSettlementOnceInOrder(t *testing.T) {
 	require.Len(t, diags, 2)
 	assert.Equal(t, "first", diags[0].Code)
 	assert.Equal(t, "second", diags[1].Code)
-	td, ok := types.Node("type/x")
+	typeDef, ok := types.Node("type/x")
 	require.True(t, ok)
-	assert.Equal(t, "firstsecond", td.Common().Docs.Description, "a settlement rewrites the registry the document holds")
+	assert.Equal(t, "firstsecond", typeDef.Common().Docs.Description, "a settlement rewrites the registry the document holds")
 	assert.Empty(t, types.Settle(t.Context()), "a settlement taken is not taken again")
 	assert.Empty(t, types.Violations())
 }
@@ -213,10 +260,10 @@ func TestTypes_FinishBuildsPromisesBeforeSettling(t *testing.T) {
 	assert.Equal(t, []ir.Diagnostic{{Code: "built"}, {Code: "settled"}}, diags)
 }
 
-// TestTypes_SettlementMayRegisterWhatItMints pins the one way a settlement adds
-// a node: through Register, which holds it to a minted namespace. A node
-// registered twice counts once, and one more written past Register is still
-// refused beside it.
+// TestTypes_SettlementMayRegisterWhatItMints pins the ways a settlement adds a
+// node: through Register, which holds it to a minted namespace, and through
+// PrimitiveRef, which interns a primitive once. A node registered twice counts
+// once, and one more written past Register is still refused beside it.
 func TestTypes_SettlementMayRegisterWhatItMints(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -235,6 +282,11 @@ func TestTypes_SettlementMayRegisterWhatItMints(t *testing.T) {
 			types.Register("type/minted/a", &ir.Model{ID: "type/minted/a"})
 			reg["type/minted/b"] = &ir.Model{ID: "type/minted/b"}
 		}, 1},
+		{"registered, and a primitive interned", func(types *compile.Types, _ ir.TypeRegistry) {
+			types.Register("type/minted/a", &ir.Model{ID: "type/minted/a"})
+			types.PrimitiveRef(ir.PrimitiveUUID)
+			types.PrimitiveRef(ir.PrimitiveUUID)
+		}, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -249,7 +301,7 @@ func TestTypes_SettlementMayRegisterWhatItMints(t *testing.T) {
 
 			assert.Len(t, types.Violations(), c.refused)
 			_, ok := types.Node("type/minted/a")
-			assert.True(t, ok, "the registered node stands")
+			assert.True(t, ok, "the registered node remains")
 		})
 	}
 }
@@ -257,7 +309,7 @@ func TestTypes_SettlementMayRegisterWhatItMints(t *testing.T) {
 // TestTypes_SettlementThatAddsOrRemovesANodeIsRefused pins the writes a
 // settlement may not make. Nothing lowers after Settle, so a node written past
 // Register is one no lowering produced, and a removed one leaves its references
-// dangling. Either is reported as a breach, and left standing.
+// dangling. Either is reported as a breach, and left in place.
 func TestTypes_SettlementThatAddsOrRemovesANodeIsRefused(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -288,7 +340,7 @@ func TestTypes_SettlementThatAddsOrRemovesANodeIsRefused(t *testing.T) {
 			require.Len(t, types.Violations(), 1)
 			assert.Contains(t, types.Violations()[0], c.want)
 			_, present := types.Node("type/other")
-			assert.Equal(t, c.present, present, "what the settlement did is left standing")
+			assert.Equal(t, c.present, present, "what the settlement did is left in place")
 		})
 	}
 }

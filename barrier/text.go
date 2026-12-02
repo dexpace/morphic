@@ -21,8 +21,8 @@ const maxText = 4 << 10
 // bounded by what is kept and not by what the value wrote.
 const scanLimit = 4 * maxText
 
-// noText stands in for a value whose text is empty or only white space, so a
-// message quoting it still says something.
+// noText takes the place of a value whose text is empty or only white space, so
+// a message quoting it still says something.
 const noText = "(no text)"
 
 // elidedMarker ends a text the bound cut. It carries no count: a count would

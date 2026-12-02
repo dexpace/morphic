@@ -184,10 +184,10 @@ func TestVerify_ListEntryIsSpelledAsTheWalkWould(t *testing.T) {
 			doc := heldListDoc()
 			list.set(doc, entries)
 			walked := map[string]string{} // entry → the path the walk renders for it
-			ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+			ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 				path := at.String()
-				if v.Kind() == reflect.String {
-					walked[v.String()] = path
+				if value.Kind() == reflect.String {
+					walked[value.String()] = path
 				}
 				return true
 			}))

@@ -51,19 +51,19 @@ const (
 // BigVal holds, an exclusive bound in the other form than exclusiveBoolean
 // selects, or a count the model misreads (ExactCount) is skipped, for the rule
 // table's check to report (docs/compilers/openapi.md#constraints) or the caller
-// to keep. The second return holds a 3.0 exclusive modifier with no bound
-// beside it (applyExclusiveFlag), placed by pointer and doc.
-func Constraints(schema *statement.Schema, take Bounds, exclusiveBoolean bool, pointer jsontext.Pointer, doc provenance.Doc) (*ir.Constraints, ir.Unmodeled, []ir.Diagnostic) {
+// to keep. It keeps, placed by pointer and doc and reported under its key, a
+// 3.0 exclusive modifier with no bound beside it (applyExclusiveFlag).
+func Constraints(schema *statement.Schema, take Bounds, exclusiveBoolean bool, pointer jsontext.Pointer, doc provenance.Doc) (*ir.Constraints, ir.Unmodeled, KeptReports) {
 	if schema == nil || schema.Truth != statement.Stated {
 		return nil, nil, nil
 	}
 	constraints := &ir.Constraints{}
-	residue := boundResidue{pointer: pointer, doc: doc}
-	var diags []ir.Diagnostic
+	keeping := keptBounds{pointer: pointer, doc: doc}
+	var diags KeptReports
 	if take&NumberBounds != 0 {
 		numericBounds(constraints, schema)
-		diags = applyExclusive(constraints, schema, minBound, &residue, exclusiveBoolean)
-		diags = append(diags, applyExclusive(constraints, schema, maxBound, &residue, exclusiveBoolean)...)
+		diags = applyExclusive(constraints, schema, minBound, &keeping, exclusiveBoolean)
+		diags = append(diags, applyExclusive(constraints, schema, maxBound, &keeping, exclusiveBoolean)...)
 	}
 	if take&StringBounds != 0 && schema.Text != nil {
 		constraints.MinLength = ExactCount(schema, "minLength", schema.Text.MinLength)
@@ -75,9 +75,9 @@ func Constraints(schema *statement.Schema, take Bounds, exclusiveBoolean bool, p
 		constraints.MaxProperties = ExactCount(schema, "maxProperties", schema.Object.MaxProperties)
 	}
 	if emptyConstraints(constraints) {
-		return nil, residue.kept, diags
+		return nil, keeping.kept, diags
 	}
-	return constraints, residue.kept, diags
+	return constraints, keeping.kept, diags
 }
 
 // ExactCount returns the count the integer keyword schema writes states, where the
@@ -102,15 +102,15 @@ func ExactCount(schema *statement.Schema, keyword string, count *int64) *int64 {
 		return nil
 	}
 	// Within int64, the digits and the zeros the exponent adds are at most 19.
-	var v int64
+	var spelled int64
 	zeros := max(int(stated.Exponent())+1-len(stated.Digits()), 0)
-	for _, d := range stated.Digits() + strings.Repeat("0", zeros) {
-		v = v*10 + int64(d-'0')
+	for _, digit := range stated.Digits() + strings.Repeat("0", zeros) {
+		spelled = spelled*10 + int64(digit-'0')
 	}
-	if v == *count {
+	if spelled == *count {
 		return count
 	}
-	return &v
+	return &spelled
 }
 
 // CountIsExact reports whether the integer keyword schema writes states a
@@ -119,17 +119,17 @@ func CountIsExact(schema *statement.Schema, keyword string, count *int64) bool {
 	return ExactCount(schema, keyword, count) != nil
 }
 
-// boundResidue is where a schema's bounds were written, and what became of a
+// keptBounds is where a schema's bounds were written, and what became of a
 // bound keyword that reached no field of ir.Constraints.
 //
-// One value serves both sides, so a schema leaving residue on each leaves two
+// One value serves both sides, so a schema leaving a kept bound on each leaves two
 // entries and each keyword survives; writing the map rather than adding to it
 // would keep whichever side ran second.
 //
 // The keyword is recorded here, not handed back, so the diagnostic naming it is
 // written at the statement that keeps it. Announcing a preservation elsewhere
-// is how a message comes to claim one that never happened (GitHub #144).
-type boundResidue struct {
+// is how a message comes to assert one that never happened (GitHub #144).
+type keptBounds struct {
 	pointer jsontext.Pointer
 	doc     provenance.Doc
 	kept    ir.Unmodeled
@@ -141,8 +141,8 @@ type boundResidue struct {
 // The literal is the boolean the keyword was written as, which is the whole of
 // what it said; there is no numeric bound here to write back, because the
 // absence of one is the reason it is being kept at all.
-func (b *boundResidue) keepUnmodifiable(inclProperty, exclProperty string) ir.Diagnostic {
-	PreserveInto(&b.kept, "openapi:"+exclProperty, ir.RawValue("true"),
+func (b *keptBounds) keepUnmodifiable(inclProperty, exclProperty string) ir.Diagnostic {
+	KeepInto(&b.kept, EntryKey("", exclProperty), ir.RawValue("true"),
 		ir.ReasonDegradedLowering, b.doc.At(b.pointer+ids.Ptr(exclProperty)))
 	return unmodifiableExclusiveDiag(inclProperty, exclProperty)
 }
@@ -159,13 +159,13 @@ func numericBounds(constraints *ir.Constraints, schema *statement.Schema) {
 		{"maximum", &constraints.Max},
 		{"multipleOf", &constraints.MultipleOf},
 	}
-	for _, b := range bounds {
-		node := keyNode(schema, b.property)
+	for _, bound := range bounds {
+		node := keyNode(schema, bound.property)
 		if node == nil {
 			continue
 		}
 		if bigVal, err := value.NumericLiteral(node); err == nil {
-			*b.dst = &bigVal
+			*bound.dst = &bigVal
 		}
 	}
 }
@@ -178,7 +178,7 @@ func numericBounds(constraints *ir.Constraints, schema *statement.Schema) {
 // exclusiveBoolean is true for 3.0's dialect and draft 4's. A value in the
 // wrong form for the dialect, or a literal no decimal spells, is dropped, and
 // the rule table's check reports it (Constraints).
-func applyExclusive(constraints *ir.Constraints, schema *statement.Schema, side boundSide, residue *boundResidue, exclusiveBoolean bool) []ir.Diagnostic {
+func applyExclusive(constraints *ir.Constraints, schema *statement.Schema, side boundSide, keeping *keptBounds, exclusiveBoolean bool) KeptReports {
 	form := exclusiveForm(schema, side)
 	_, property := boundProperties(side)
 	node := keyNode(schema, property)
@@ -190,7 +190,7 @@ func applyExclusive(constraints *ir.Constraints, schema *statement.Schema, side 
 		return nil
 	}
 	if flag {
-		return applyExclusiveFlag(constraints, schema, side, residue, form == statement.ExclusiveTrue)
+		return applyExclusiveFlag(constraints, schema, side, keeping, form == statement.ExclusiveTrue)
 	}
 	if bigVal, err := value.NumericLiteral(node); err == nil {
 		setExclusiveBound(constraints, side, &bigVal)
@@ -221,13 +221,13 @@ func exclusiveForm(schema *statement.Schema, side boundSide) statement.Exclusive
 // Absence is read off the raw node, because the parsed slot is also nil for a
 // bound numericBounds could not read. That bound has drawn its own error, and
 // its modifier is dropped silently.
-func applyExclusiveFlag(constraints *ir.Constraints, schema *statement.Schema, side boundSide, residue *boundResidue, flag bool) []ir.Diagnostic {
+func applyExclusiveFlag(constraints *ir.Constraints, schema *statement.Schema, side boundSide, keeping *keptBounds, flag bool) KeptReports {
 	if !flag {
 		return nil
 	}
 	inclProperty, exclProperty := boundProperties(side)
 	if keyNode(schema, inclProperty) == nil {
-		return []ir.Diagnostic{residue.keepUnmodifiable(inclProperty, exclProperty)}
+		return ReportsOf(EntryKey("", exclProperty), keeping.keepUnmodifiable(inclProperty, exclProperty))
 	}
 	incl := inclusiveBound(constraints, side)
 	if *incl == nil {

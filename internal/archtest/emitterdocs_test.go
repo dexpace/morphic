@@ -44,9 +44,9 @@ var commonDocumentList = regexp.MustCompile(`documents every target has \(([^)]*
 // TestEmitterDocs_EveryTargetAnswersEveryConstruct holds each target's lowering
 // table to the shared one. One table with a column per target kept every row
 // answered by every target at a glance; divided by target, a construct added
-// for one would leave the others silent, which is the gap the rule "a missing
-// row is an IR bug" exists to surface. A row with an empty answer answers
-// nothing.
+// for one would leave the others saying nothing, which is the gap the rule "a
+// missing row is an IR bug" exists to surface. A row with an empty answer
+// answers nothing.
 func TestEmitterDocs_EveryTargetAnswersEveryConstruct(t *testing.T) {
 	t.Parallel()
 	docs := filepath.Join(irtest.RepoRoot(t), filepath.FromSlash(emitterDocs))

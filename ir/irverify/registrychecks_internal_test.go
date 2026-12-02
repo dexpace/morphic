@@ -21,7 +21,7 @@ import (
 // tables themselves rather than through the walk.
 var registryChecks = []func(*ir.Document) []Violation{
 	checkRegistryKeys, checkIDs, checkMemberIDs, checkPrimitiveIDs, checkPrimitiveKinds, checkAuthKinds, checkModelEnums, checkVersions, checkEnumMemberKinds,
-	checkUnresolvedSchemes, checkOAuthScopes, checkUnions, checkMaps, checkMapKeys, checkCatchAlls,
+	checkUnresolvedSchemes, checkOAuthScopes, checkUnions, checkDiscriminatorRoutes, checkDecidedNodes, checkMaps, checkMapKeys, checkCatchAlls,
 	checkBoundKinds, checkRequires, checkVersion, checkDocument,
 }
 
@@ -89,13 +89,14 @@ func TestRegistryChecks_ACleanEntryCostsNothing(t *testing.T) {
 }
 
 // cleanRegistry returns a sound document holding n of each entry a registry
-// check ranges over, beside a primitive of each of a few kinds: a model with
-// more properties and Requires entries than a map holds unallocated, a union, a
-// map, a model and a map each holding a bound of its kind, an enum whose members
-// sit beneath a path longer than a string built on the stack holds, an OAuth
-// scheme with more scopes than a map holds unallocated, a server, a declared
-// namespace and a source.
-func cleanRegistry(n int) *ir.Document {
+// check ranges over, beside a few primitives and named scalars: a model with
+// more properties and Requires entries than a map holds unallocated, unions, a
+// map, a model, a map and an enum each holding a bound of its kind, an enum
+// whose members sit beneath a path longer than a string built on the stack
+// holds, discriminators spelling no route twice, one over more type names than
+// a map holds unallocated, an OAuth scheme with as many scopes, a server, a
+// declared namespace and a source.
+func cleanRegistry(count int) *ir.Document {
 	doc := &ir.Document{
 		IRVersion: ir.IRVersion,
 		Types:     ir.TypeRegistry{},
@@ -109,9 +110,18 @@ func cleanRegistry(n int) *ir.Document {
 			ID: ir.PrimitiveTypeID(kind), PrimitiveKind: kind, Provenance: ir.Provenance{Source: ir.NoSource},
 		}
 	}
-	for i := range n {
+	tagged := make([]ir.Variant, 0, 12)
+	for j := range 12 {
+		named := &ir.Scalar{ID: ir.TypeID(fmt.Sprintf("type/x/Named%d", j)), Name: ir.Naming{Source: fmt.Sprintf("Named%d", j)}}
+		doc.Types[named.ID] = named
+		tagged = append(tagged, ir.Variant{Type: ir.TypeRef{Target: named.ID}})
+	}
+	for i := range count {
 		suffix := fmt.Sprintf("%04d", i)
 		model := &ir.Model{ID: ir.TypeID("type/x/M" + suffix), Constraints: &ir.Constraints{MinProperties: new(int64(1))}}
+		model.Discriminator = &ir.Discriminator{
+			Mapping: map[string]ir.TypeID{"m": model.ID}, DecodeOnlyRoutes: map[string]ir.TypeID{"M": model.ID},
+		}
 		for j := range 12 {
 			model.Properties = append(model.Properties, ir.Property{WireName: fmt.Sprintf("own%d", j)})
 			model.Requires = append(model.Requires, fmt.Sprintf("inherited%d", j))
@@ -120,13 +130,17 @@ func cleanRegistry(n int) *ir.Document {
 		enum := &ir.Enum{ID: ir.TypeID("type/x/" + enumPath), ValueType: ir.PrimitiveString, Members: []ir.EnumMember{
 			{ID: ir.EnumMemberID("enum-member/x/" + enumPath + "/a"), Value: ir.Value{Kind: ir.ValueString, String: "a"}},
 			{ID: ir.EnumMemberID("enum-member/x/" + enumPath + "/b"), Value: ir.Value{Kind: ir.ValueString, String: "b"}},
-		}}
-		for _, td := range []ir.TypeDef{
+		}, Constraints: &ir.Constraints{MaxLength: new(int64(1))}}
+		for _, typeDef := range []ir.TypeDef{
 			model, enum,
 			&ir.Union{ID: ir.TypeID("type/x/U" + suffix), Variants: []ir.Variant{{}}},
+			&ir.Union{
+				ID: ir.TypeID("type/x/Tagged" + suffix), WireTagged: true, Variants: tagged,
+				Discriminator: &ir.Discriminator{PropertyName: "kind", DecodeOnlyRoutes: map[string]ir.TypeID{"e": "type/x/Named0"}},
+			},
 			&ir.MapT{ID: ir.TypeID("type/x/Map" + suffix), Constraints: &ir.Constraints{MaxProperties: new(int64(1))}},
 		} {
-			doc.Types[td.Common().ID] = td
+			doc.Types[typeDef.Common().ID] = typeDef
 		}
 		flow := ir.OAuthFlow{Kind: "client_credentials"}
 		for j := range 12 {

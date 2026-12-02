@@ -126,11 +126,11 @@ func TestAllOf_ExtensionSubtypeIsTaggedOnlyByAMapping(t *testing.T) {
 	const subtypes = `%[1]sCat: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {purr: {type: string}}}
 %[1]sDog: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {bark: {type: string}}}
 `
-	for _, tc := range []struct{ name, host, section string }{
+	for _, testCase := range []struct{ name, host, section string }{
 		{"a root extension", "x-lib", "x-lib:\n" + fmt.Sprintf(subtypes, "  ")},
 		{"another component kind", "components/x-shared", "  x-shared:\n" + fmt.Sprintf(subtypes, "    ")},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(fmt.Sprintf(`    Holder:
       type: object
@@ -146,18 +146,18 @@ func TestAllOf_ExtensionSubtypeIsTaggedOnlyByAMapping(t *testing.T) {
         propertyName: kind
         mapping:
           cat: '#/%[1]s/Cat'
-`, tc.host))+tc.section)
+`, testCase.host))+testCase.section)
 			assert.Empty(t, diags)
 
-			cat := ir.TypeID("type/anonymous/" + tc.host + "/Cat")
-			dog := ir.TypeID("type/anonymous/" + tc.host + "/Dog")
+			cat := ir.TypeID("type/anonymous/" + testCase.host + "/Cat")
+			dog := ir.TypeID("type/anonymous/" + testCase.host + "/Dog")
 			assert.Empty(t, cmp.Diff(map[ir.TypeID]string{cat: "cat", dog: ""}, discriminatorValues(t, doc, cat, dog)),
 				"the mapping tags Cat, and no name is implicit for Dog (-want +got)")
 			pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 			require.True(t, ok, "Pet lowers to a model")
 			require.NotNil(t, pet.Discriminator)
-			assert.Empty(t, cmp.Diff(map[string]ir.TypeID{"cat": cat}, pet.Discriminator.Mapping),
-				"the base's mapping names the subtype's own node (-want +got)")
+			assert.Empty(t, cmp.Diff(map[string]ir.TypeID{"cat": cat, "Pet": componentID("Pet")}, pet.Discriminator.Mapping),
+				"the base's mapping names the subtype's own node, and the concrete base by its name (-want +got)")
 		})
 	}
 }
@@ -216,8 +216,9 @@ func TestAllOf_InlineSubtypeDiscriminatorValueFromMapping(t *testing.T) {
 	pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 	require.True(t, ok, "Pet should be a model")
 	require.NotNil(t, pet.Discriminator)
-	assert.Equal(t, map[string]ir.TypeID{"woofer": kennelDog}, pet.Discriminator.Mapping,
-		"the base's own mapping resolves the same inline subtype the tag was read from")
+	assert.Equal(t, map[string]ir.TypeID{"woofer": kennelDog, "Dog": componentID("Dog"), "Pet": componentID("Pet")},
+		pet.Discriminator.Mapping,
+		"the base's own mapping resolves the same inline subtype the tag was read from, beside the routes names give")
 }
 
 // TestAllOf_DiscriminatorValueFromDistantMapping pins the mapping-key spelling of
@@ -337,7 +338,7 @@ func TestAllOf_DiscriminatorValueUndiscriminatedChain(t *testing.T) {
 func TestAllOf_DiscriminatorValueCyclicComposition(t *testing.T) {
 	t.Parallel()
 	const n = 6
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
 		refs := make([]string, 0, n-1)
 		for j := range n {
@@ -345,10 +346,10 @@ func TestAllOf_DiscriminatorValueCyclicComposition(t *testing.T) {
 				refs = append(refs, fmt.Sprintf("{$ref: '#/components/schemas/X%d'}", j))
 			}
 		}
-		fmt.Fprintf(&b, "    X%d:\n      allOf: [%s]\n      properties: {p%d: {type: string}}\n",
+		fmt.Fprintf(&builder, "    X%d:\n      allOf: [%s]\n      properties: {p%d: {type: string}}\n",
 			i, strings.Join(refs, ", "), i)
 	}
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(b.String()))
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(builder.String()))
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for i := range n {
@@ -362,7 +363,7 @@ func TestAllOf_DiscriminatorValueCyclicComposition(t *testing.T) {
 // TestAllOf_DiscriminatorValueSelfAncestorInCycle pins that a composition cycle
 // does not make a schema one of its own ancestors. A declares the discriminator
 // and composes B, which composes A back, so walking A's ancestors comes round to
-// A — whose mapping names A. A hierarchy of one schema standing above itself is
+// A — whose mapping names A. A hierarchy of one schema above itself is
 // not a hierarchy, so the walk skips the schema it started from.
 func TestAllOf_DiscriminatorValueSelfAncestorInCycle(t *testing.T) {
 	t.Parallel()
@@ -388,44 +389,32 @@ func TestAllOf_DiscriminatorValueSelfAncestorInCycle(t *testing.T) {
 		"and takes no tag from its own mapping by way of the cycle")
 }
 
-// TestAllOf_DiscriminatorValueChainDeeperThanCap pins the ancestor walk's cap as
-// behaviour rather than as a comment. A chain longer than the cap stops being
-// searched, so the tag the root would have supplied is not stamped — stated here
-// so the limit is a decision on record and a chain that grows past it is a
-// failing test rather than a silent reversion to the bug this walk fixed.
-//
-// The shallower half is the control: the same construction one level inside the
-// cap does carry the tag, which is what says the deep case failed on the cap and
-// not on the construction.
-func TestAllOf_DiscriminatorValueChainDeeperThanCap(t *testing.T) {
+// TestAllOf_DiscriminatorValueTagsAChainOfAnyDepth pins that the climb to a
+// discriminated ancestor stops at no depth: the leaf of a chain one hop and
+// five hops past the 256 levels the climb once stopped at carries its name,
+// which the root's Mapping routes, as the leaf of a shallower chain does.
+func TestAllOf_DiscriminatorValueTagsAChainOfAnyDepth(t *testing.T) {
 	t.Parallel()
-	// The two cases below straddle the cap.
-	const ancestorCap = schema.MaxDiscriminatorAncestorDepth
-	for _, tc := range []struct {
-		name  string
-		links int
-		want  string
-	}{
-		{"within the cap", ancestorCap - 1, fmt.Sprintf("S%d", ancestorCap-2)},
-		{"beyond the cap", ancestorCap + 4, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, hops := range []int{255, 257, 261} {
+		t.Run(fmt.Sprintf("%d hops", hops), func(t *testing.T) {
 			t.Parallel()
-			var b strings.Builder
-			b.WriteString("    Root:\n      type: object\n      properties: {k: {type: string}}\n" +
+			var builder strings.Builder
+			builder.WriteString("    Root:\n      type: object\n      properties: {k: {type: string}}\n" +
 				"      discriminator: {propertyName: k}\n")
 			prev := "Root"
-			for i := range tc.links {
-				fmt.Fprintf(&b, "    S%d:\n      allOf: [{$ref: '#/components/schemas/%s'}]\n"+
+			for i := range hops {
+				fmt.Fprintf(&builder, "    S%d:\n      allOf: [{$ref: '#/components/schemas/%s'}]\n"+
 					"      properties: {p%d: {type: string}}\n", i, prev, i)
 				prev = fmt.Sprintf("S%d", i)
 			}
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(b.String()))
+			doc, diags := parseFull(t, openapitest.ComponentSpec(builder.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			leaf := typeByName(doc, prev).(*ir.Model)
-			assert.Equal(t, tc.want, leaf.DiscriminatorValue,
-				"%s is %d links below the discriminated root", prev, tc.links)
+			assert.Equal(t, prev, leaf.DiscriminatorValue, "%s is %d hops below the discriminated root", prev, hops)
+			root := typeByName(doc, "Root").(*ir.Model)
+			require.NotNil(t, root.Discriminator)
+			assert.Equal(t, componentID(prev), root.Discriminator.Mapping[prev], "the root routes the leaf by its name")
 		})
 	}
 }
@@ -466,7 +455,7 @@ func TestAllOf_BoolRefEntryHasNoDiscriminator(t *testing.T) {
 // Model.DiscriminatorValue holds one value, and a mapping is unordered, so the
 // key it holds must be chosen by a rule the source order cannot reach: the
 // smallest in byte order. The base keeps every key, so nothing is lost, and the
-// election is reported so a reader knows the subtype's tag set is wider than
+// choice is reported so a reader knows the subtype's tag set is wider than
 // the field shows.
 func TestAllOf_DiscriminatorAliasTagIsOrderInvariant(t *testing.T) {
 	t.Parallel()
@@ -485,13 +474,13 @@ func TestAllOf_DiscriminatorAliasTagIsOrderInvariant(t *testing.T) {
 	const alpha = "          alpha: '#/components/schemas/Dog'\n"
 	const zulu = "          zulu: '#/components/schemas/Dog'\n"
 
-	for _, tc := range []struct{ name, mapping string }{
+	for _, testCase := range []struct{ name, mapping string }{
 		{"zulu first", zulu + alpha},
 		{"alpha first", alpha + zulu},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(base+tc.mapping+sub))
+			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(base+testCase.mapping+sub))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			dog, ok := doc.Types[componentID("Dog")].(*ir.Model)
@@ -501,11 +490,11 @@ func TestAllOf_DiscriminatorAliasTagIsOrderInvariant(t *testing.T) {
 
 			pet, ok := doc.Types[componentID("Pet")].(*ir.Model)
 			require.True(t, ok, "Pet should be a model")
-			assert.Equal(t, map[string]ir.TypeID{"alpha": componentID("Dog"), "zulu": componentID("Dog")},
-				pet.Discriminator.Mapping, "the base keeps both keys")
+			assert.Equal(t, map[string]ir.TypeID{"alpha": componentID("Dog"), "zulu": componentID("Dog"), "Pet": componentID("Pet")},
+				pet.Discriminator.Mapping, "the base keeps both keys, beside its own name")
 
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, "/components/schemas/Dog"),
-				"the election is reported at the subtype: %+v", diags)
+				"the choice is reported at the subtype: %+v", diags)
 			assert.True(t, openapitest.HasDiagAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
 				"as information, since the base's mapping loses nothing")
 		})
@@ -524,4 +513,39 @@ func discriminatorValues(t *testing.T, doc *ir.Document, typeIDs ...ir.TypeID) m
 		got[id] = model.DiscriminatorValue
 	}
 	return got
+}
+
+// TestAllOf_AnEntrysDiscriminatorKeepsWhatItsFlatTwinKeeps holds a
+// discriminator an allOf entry writes, which the Model the allOf composes
+// holds, to keeping the keys OpenAPI defines for no Discriminator Object and
+// its extensions under the keys and reasons the discriminator written flat
+// keeps them, each at the pointer it is written at, in every spelling and in
+// either order.
+func TestAllOf_AnEntrysDiscriminatorKeepsWhatItsFlatTwinKeeps(t *testing.T) {
+	t.Parallel()
+	const rest = "type: object, required: [dogType], properties: {dogType: {type: string}}"
+	const part = "discriminator: {propertyName: dogType, required: [dogType], x-ext: 1}"
+	spellings := openapitest.Spellings(rest, part)
+	for spelling, text := range openapitest.Reversed(rest, part) {
+		spellings[spelling+"Reversed"] = text
+	}
+	var written strings.Builder
+	for spelling, text := range spellings {
+		written.WriteString("    " + spelling + ": " + text + "\n")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	want := map[string]ir.UnmodeledReason{"openapi:discriminator/required": ir.ReasonOutOfScope, "openapi:discriminator/x-ext": ir.ReasonVendorExtension}
+	for spelling := range spellings {
+		model, ok := typeByName(doc, spelling).(*ir.Model)
+		require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+		require.NotNil(t, model.Discriminator, spelling)
+		got := map[string]ir.UnmodeledReason{}
+		for key, entry := range model.Unmodeled {
+			got[key] = entry.Reason
+			assert.True(t, strings.HasSuffix(string(entry.Provenance.Pointer), "/discriminator/"+strings.TrimPrefix(key, "openapi:discriminator/")),
+				"%s: %s at %s", spelling, key, entry.Provenance.Pointer)
+		}
+		assert.Equal(t, want, got, spelling)
+	}
 }

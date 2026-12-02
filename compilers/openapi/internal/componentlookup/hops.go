@@ -24,16 +24,16 @@ type Hop[R any] struct {
 func Hops[T, S any, R interface {
 	*S
 	Referenced[T]
-}](b *typed.Bindings, ref R) []Hop[R] {
-	reference, ok := b.Reference(ref)
+}](bindings *typed.Bindings, ref R) []Hop[R] {
+	reference, ok := bindings.Reference(ref)
 	if !ok || reference.Chain.Status != reftable.Resolved {
 		return nil
 	}
-	var hops []Hop[R]
+	hops := make([]Hop[R], 0, max(reference.Chain.Hops-1, 0))
 	for range reference.Chain.Hops - 1 {
 		at := reference.Hop.Target
-		next, ok := b.Table().Reference(at, reference.Kind)
-		wrapper, held := b.ObjectAt(at, reference.Kind).(R)
+		next, ok := bindings.Table().Reference(at, reference.Kind)
+		wrapper, held := bindings.ObjectAt(at, reference.Kind).(R)
 		if !ok || !held {
 			break
 		}

@@ -68,6 +68,24 @@
       "anonymous": true,
       "docs": {},
       "sensitive": false,
+      "unmodeled": {
+        "openapi:maxLength": {
+          "reason": "no_ir_home",
+          "value": 9,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Holder/properties/blob/maxLength"
+          }
+        },
+        "openapi:minLength": {
+          "reason": "no_ir_home",
+          "value": 5,
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/Holder/properties/blob/minLength"
+          }
+        }
+      },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Holder/properties/blob"
@@ -75,11 +93,6 @@
       "base": {
         "target": "type/primitive/bytes",
         "nullable": false
-      },
-      "constraints": {
-        "minLength": 5,
-        "maxLength": 9,
-        "uniqueItems": false
       },
       "encoding": {
         "name": "base64",
@@ -174,6 +187,26 @@
       }
     }
   },
+  "diagnostics": [
+    {
+      "severity": "info",
+      "code": "openapi/unhomed-construct",
+      "message": "maxLength bounds the text a value of another kind is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Holder/properties/blob/maxLength"
+      }
+    },
+    {
+      "severity": "info",
+      "code": "openapi/unhomed-construct",
+      "message": "minLength bounds the text a value of another kind is written as, not the value its Constraints speak of: a keyword of the text binds only text; kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/Holder/properties/blob/minLength"
+      }
+    }
+  ],
   "sources": [
     {
       "format": "openapi@3.1",

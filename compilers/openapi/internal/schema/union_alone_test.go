@@ -48,12 +48,12 @@ func TestAllOf_AUnionAloneOnAnEntryLowersAsItsBareSpelling(t *testing.T) {
 	}
 }
 
-// TestAllOf_AUnionBesideTheAllOfKeepsAnEntrysFromStandingAlone holds a union
-// on an allOf entry, the schema writing a union of its own beside the allOf,
-// to be no principal standing alone (docs/compilers/openapi.md#allof-refinement):
+// TestAllOf_AUnionBesideTheAllOfKeepsAnEntryFromBeingAPrincipalAlone holds a
+// union on an allOf entry, the schema writing a union of its own beside the
+// allOf, to be no principal alone (docs/compilers/openapi.md#allof-refinement):
 // the two conjoin, so the position is a Union, not the nullable reference to
 // the entry's one other branch its union alone would be.
-func TestAllOf_AUnionBesideTheAllOfKeepsAnEntrysFromStandingAlone(t *testing.T) {
+func TestAllOf_AUnionBesideTheAllOfKeepsAnEntryFromBeingAPrincipalAlone(t *testing.T) {
 	t.Parallel()
 	doc, _ := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    X: {type: object, properties: {id: {type: string}}}
     Y: {type: object, properties: {n: {type: integer}}}

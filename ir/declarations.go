@@ -41,9 +41,10 @@ type IDDeclarations struct {
 	paths PathLog
 }
 
-// Visit records the identity v declares, if any, and asks for v's children.
-func (d *IDDeclarations) Visit(v reflect.Value, at WalkPath) bool {
-	if class, id, declares := d.ids.DeclaredIDOf(v); declares && id != "" {
+// Visit records the identity value declares, if any, and asks for value's
+// children.
+func (d *IDDeclarations) Visit(value reflect.Value, at WalkPath) bool {
+	if class, id, declares := d.ids.DeclaredIDOf(value); declares && id != "" {
 		d.list = appendGrowing(d.list, IDDeclaration{Class: class, ID: id})
 		d.paths.Record(at)
 	}
@@ -75,23 +76,23 @@ type IDReader struct {
 	fieldOf func(reflect.Type) idField
 }
 
-// DeclaredIDOf returns the class of ID v declares for itself, that ID, and
-// whether v declares one at all: a field named ID that v's own struct type
-// declares, of a named string type. A field an embedded struct promotes is that
-// struct's declaration, not v's.
+// DeclaredIDOf returns the class of ID value declares for itself, that ID, and
+// whether value declares one at all: a field named ID that value's own struct
+// type declares, of a named string type. A field an embedded struct promotes is
+// that struct's declaration, not value's.
 //
 // An empty ID is reported with declares true, so a checker can flag it where
 // [IDDeclarations] drops it. A value that is no such struct, a pointer, a
 // non-struct and the zero [reflect.Value] included, declares nothing.
-func (r *IDReader) DeclaredIDOf(v reflect.Value) (class reflect.Type, id string, declares bool) {
-	if v.Kind() != reflect.Struct {
+func (r *IDReader) DeclaredIDOf(value reflect.Value) (class reflect.Type, id string, declares bool) {
+	if value.Kind() != reflect.Struct {
 		return nil, "", false
 	}
-	idField := r.field(v.Type())
+	idField := r.field(value.Type())
 	if !idField.declares() {
 		return nil, "", false
 	}
-	return idField.class, idField.of(v), true
+	return idField.class, idField.of(value), true
 }
 
 // field returns where struct type t declares its identity, reading t only the
@@ -104,12 +105,12 @@ func (r *IDReader) field(t reflect.Type) idField {
 	if read == nil {
 		read = declaredIDField
 	}
-	idFieldValue := read(t)
+	idFound := read(t)
 	if r.fields == nil {
 		r.fields = map[reflect.Type]idField{}
 	}
-	r.fields[t] = idFieldValue
-	return idFieldValue
+	r.fields[t] = idFound
+	return idFound
 }
 
 // idField is where a struct type declares its own identity: the index of the
@@ -125,9 +126,9 @@ func (f idField) declares() bool {
 	return f.class != nil
 }
 
-// of returns the identity v, a value of the type f was read off, declares.
-func (f idField) of(v reflect.Value) string {
-	return v.Field(f.index).String()
+// of returns the identity value, a value of the type f was read off, declares.
+func (f idField) of(value reflect.Value) string {
+	return value.Field(f.index).String()
 }
 
 // declaredIDField returns the field through which struct type t declares its
@@ -141,8 +142,8 @@ func (f idField) of(v reflect.Value) string {
 // not a named string type settles no class of reference.
 func declaredIDField(t reflect.Type) idField {
 	for i := range t.NumField() {
-		if f := t.Field(i); f.Name == idFieldName && namedString(f.Type) {
-			return idField{index: i, class: f.Type}
+		if field := t.Field(i); field.Name == idFieldName && namedString(field.Type) {
+			return idField{index: i, class: field.Type}
 		}
 	}
 	return idField{}
@@ -201,8 +202,8 @@ func appendIDClasses(dst []reflect.Type, classes map[reflect.Type]bool, t reflec
 		if idField := declaredIDField(t); idField.declares() {
 			classes[idField.class] = true
 		}
-		for f := range t.Fields() {
-			dst = append(dst, f.Type)
+		for field := range t.Fields() {
+			dst = append(dst, field.Type)
 		}
 		return dst
 	default:

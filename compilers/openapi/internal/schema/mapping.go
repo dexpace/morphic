@@ -19,17 +19,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// maxChainHops bounds how many $refs a mapping value's chain reads
-// (styleguide bounded-everything rule). A chain no loop ends that is longer
-// stops at the position the bound reached, as though that position wrote no
-// $ref: a loop breaks the chain where the binding finds it, long before.
-const maxChainHops = 64
-
-// link is one position of a mapping value's chain, the schema held there,
+// chainNode is one position of a mapping value's chain, the schema held there,
 // which a reference object the position's $ref passes may have the bindings
 // read in another document (reftable.Hop.Target), and the ID of the type
 // declared there (declaredAt).
-type link struct {
+type chainNode struct {
 	at   reftable.DocumentPointer
 	decl *statement.Statement
 	id   ir.TypeID
@@ -40,12 +34,12 @@ type link struct {
 // every one a position a type is declared at. broken reports that the last
 // writes a $ref landing on no such position, or lies on a loop.
 type valueChain struct {
-	links  []link
-	broken bool
+	chainNodes []chainNode
+	broken     bool
 }
 
 // end is the last position of v, which holds at least one.
-func (v valueChain) end() link { return v.links[len(v.links)-1] }
+func (v valueChain) end() chainNode { return v.chainNodes[len(v.chainNodes)-1] }
 
 // chainFrom keys the chain read from a position and the schema held there
 // (follow).
@@ -71,7 +65,7 @@ func chainOf(loweringContext lowering.Ctx, discriminator *statement.Discriminato
 		return valueChain{}, false
 	}
 	return lowering.ReadOncePerRun(loweringContext, chainFrom{at, decl}, func() valueChain {
-		return follow(loweringContext, link{at: at, decl: decl, id: id})
+		return follow(loweringContext, chainNode{at: at, decl: decl, id: id})
 	}), true
 }
 
@@ -88,43 +82,42 @@ func valuePosition(loweringContext lowering.Ctx, discriminator *statement.Discri
 	return at, loweringContext.Statements().At(at), ok
 }
 
-// follow returns the chain from start: each $ref read in turn, to the first
-// position writing none, or past maxChainHops to the one the bound reached. A
+// follow returns the chain from start, each $ref read in turn (refChain). A
 // component is read through as any other position: one writing a $ref lowers
 // to a use of what it names, which is no subtype or variant, so a route
-// naming it means what its $ref names, written beside other keys too
-// (referenceOf).
-func follow(loweringContext lowering.Ctx, start link) valueChain {
-	chain := valueChain{links: []link{start}}
-	for range maxChainHops {
-		decl := referenceOf(loweringContext, chain.end().decl)
-		if decl == nil || !decl.Ref.Bound {
+// naming it means what its $ref names, written beside other keys too.
+func follow(loweringContext lowering.Ctx, start chainNode) valueChain {
+	chain := valueChain{chainNodes: []chainNode{start}}
+	for step := range refChain(loweringContext, start.decl) {
+		if step.from == nil {
+			continue
+		}
+		if !step.from.Ref.Bound {
 			break
 		}
-		at, ok := landsAt(decl)
-		next, _ := declaredOf(loweringContext, decl)
-		linkValue := link{at: at, decl: next}
+		at, ok := landsAt(step.from)
+		chainNodeValue := chainNode{at: at, decl: step.statement}
 		if ok {
-			linkValue.id, ok = declaredAt(loweringContext, linkValue.at, linkValue.decl)
+			chainNodeValue.id, ok = declaredAt(loweringContext, chainNodeValue.at, chainNodeValue.decl)
 		}
 		if !ok {
 			chain.broken = true
 			break
 		}
-		chain.links = append(chain.links, linkValue)
+		chain.chainNodes = append(chain.chainNodes, chainNodeValue)
 	}
 	return chain
 }
 
-// landsAt returns where the $ref st writes lands, as the compiler resolved
-// it: the position its hop reaches (reftable.Hop.Target). It is false for a
-// statement writing no $ref the table read, one landing on no schema and one
-// on a loop of $refs, which lands nowhere a type can be read.
-func landsAt(st *statement.Statement) (reftable.DocumentPointer, bool) {
-	if st.Ref == nil || !st.Ref.Bound || !st.Ref.Entry.Lands() {
+// landsAt returns where the $ref schemaStatement writes lands, as the compiler
+// resolved it: the position its hop reaches (reftable.Hop.Target). It is false
+// for a statement writing no $ref the table read, one landing on no schema and
+// one on a loop of $refs, which lands nowhere a type can be read.
+func landsAt(schemaStatement *statement.Statement) (reftable.DocumentPointer, bool) {
+	if schemaStatement.Ref == nil || !schemaStatement.Ref.Bound || !schemaStatement.Ref.Entry.Lands() {
 		return reftable.DocumentPointer{}, false
 	}
-	return st.Ref.Entry.Hop.Target, true
+	return schemaStatement.Ref.Entry.Hop.Target, true
 }
 
 // declaredAt returns the ID of the type declared at at, holding decl, which a
@@ -146,9 +139,9 @@ func declaredAt(loweringContext lowering.Ctx, at reftable.DocumentPointer, decl 
 // failing there is lowered and reported where it is written, though only the
 // mapping reaches it, and recorded as discarded so post-settlement pruning
 // removes it when nothing else references it.
-func hierarchyRoute(loweringContext lowering.Ctx, ts *compile.Types, chain valueChain) (ir.TypeID, bool) {
+func hierarchyRoute(loweringContext lowering.Ctx, types *compile.Types, chain valueChain) (ir.TypeID, bool) {
 	end := chain.end()
-	id, ok := resolveAt(loweringContext, ts, end.at, end.decl)
+	id, ok := resolveAt(loweringContext, types, end.at, end.decl)
 	if ok && chain.broken {
 		recordDiscarded(loweringContext, id)
 	}
@@ -177,48 +170,49 @@ func newBranchIndex(variants []ir.Variant) *branchIndex {
 		several: map[ir.TypeID][]int{}}
 }
 
-// indexBranches indexes the branches of the union unionAtValue, whose variants
+// indexBranches indexes the branches of the union unionSite, whose variants
 // are built, so the mapping beside it routes to them (route). It reads the
 // branches and the variants' IDs, never the registry, so no lowering order
 // reaches an answer. A branch's chain is read as a value's is (follow).
-func indexBranches(loweringContext lowering.Ctx, unionAtValue unionAt, variants []ir.Variant) *branchIndex {
-	branches, key, _ := unionAtValue.branches(loweringContext)
+func indexBranches(loweringContext lowering.Ctx, unionSite loweredUnionSite, variants []ir.Variant) *branchIndex {
+	key := unionSite.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionSite.holder)
 	branchIndexValue := newBranchIndex(variants)
-	branchIndexValue.dead = unionAtValue.deadRoutes
-	for n, b := range branches {
+	branchIndexValue.dead = unionSite.deadRoutes
+	for n, branch := range branches {
 		// A non-null branch lacking its variant is a compiler bug
 		// spellImplicitRoutes reports; it routes nothing here.
 		i := len(branchIndexValue.pointers)
-		st := loweringContext.Statements().Subschema(b)
-		if !unionAtValue.variantBranch(loweringContext, n, st) || i == len(variants) {
+		schemaStatement := loweringContext.Statements().Subschema(branch)
+		if !unionSite.variantBranch(loweringContext, n, schemaStatement) || i == len(variants) {
 			continue
 		}
-		vptr := unionAtValue.at + ids.Ptr(key, strconv.Itoa(n))
-		branchIndexValue.pointers = append(branchIndexValue.pointers, vptr)
+		variantPointer := key.branchAt(unionSite.pointer, n)
+		branchIndexValue.pointers = append(branchIndexValue.pointers, variantPointer)
 		keepFirst(branchIndexValue.is, variants[i].Type.Target, i)
-		branchIndexValue.key(loweringContext, st, vptr, i)
+		branchIndexValue.key(loweringContext, schemaStatement, variantPointer, i)
 	}
 	return branchIndexValue
 }
 
-// key keys st, the branch written at vptr, as i: its own position's declared
-// type, and each position its chain of $refs passes.
-func (x *branchIndex) key(loweringContext lowering.Ctx, st *statement.Statement, vptr jsontext.Pointer, i int) {
-	own := loweringContext.Position(vptr)
-	if id, ok := declaredAt(loweringContext, own, st); ok {
+// key keys schemaStatement, the branch written at variantPointer, as i: its own
+// position's declared type, and each position its chain of $refs passes.
+func (x *branchIndex) key(loweringContext lowering.Ctx, schemaStatement *statement.Statement, variantPointer jsontext.Pointer, i int) {
+	own := loweringContext.Position(variantPointer)
+	if id, ok := declaredAt(loweringContext, own, schemaStatement); ok {
 		keepFirst(x.is, id, i)
 	}
-	for _, linkValue := range follow(loweringContext, link{at: own, decl: st}).links[1:] {
-		keepFirst(x.passes, linkValue.id, i)
-		x.several[linkValue.id] = append(x.several[linkValue.id], i)
+	for _, chainNodeValue := range follow(loweringContext, chainNode{at: own, decl: schemaStatement}).chainNodes[1:] {
+		keepFirst(x.passes, chainNodeValue.id, i)
+		x.several[chainNodeValue.id] = append(x.several[chainNodeValue.id], i)
 	}
 }
 
-// routesDead reports whether the route keyword names, the mapping entry keyed
-// tag or the defaultMapping, names a dead branch of the union x indexes.
-func (x *branchIndex) routesDead(keyword, tag string) bool {
+// routesDead reports whether the route of kind, the mapping entry keyed tag
+// or the defaultMapping, names a dead branch of the union x indexes.
+func (x *branchIndex) routesDead(kind deadRouteKind, tag string) bool {
 	return x != nil && slices.ContainsFunc(x.dead, func(deadRouteValue deadRoute) bool {
-		return deadRouteValue.keyword == keyword && deadRouteValue.tag == tag
+		return deadRouteValue.kind == kind && deadRouteValue.tag == tag
 	})
 }
 
@@ -234,12 +228,12 @@ func keepFirst(index map[ir.TypeID]int, id ir.TypeID, i int) {
 // type it is, else the first whose chain passes it, beside every branch
 // passing it where several do. It is false where no branch meets the chain.
 func (x *branchIndex) route(chain valueChain) (int, []int, bool) {
-	for _, link := range chain.links {
-		if i, ok := x.is[link.id]; ok {
+	for _, hop := range chain.chainNodes {
+		if i, ok := x.is[hop.id]; ok {
 			return i, nil, true
 		}
-		if i, ok := x.passes[link.id]; ok {
-			return i, x.several[link.id], true
+		if i, ok := x.passes[hop.id]; ok {
+			return i, x.several[hop.id], true
 		}
 	}
 	return 0, nil, false
@@ -249,17 +243,17 @@ func (x *branchIndex) route(chain valueChain) (int, []int, bool) {
 // tag routes to (routeEntry). An entry that routes nowhere is left out, never
 // given an ID nothing backs (GitHub #14); a mapping left with none is nil,
 // which routes by type name, and round-trips as written.
-func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (map[string]ir.TypeID, []ir.Diagnostic) {
+func discriminatorMapping(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (map[string]ir.TypeID, []ir.Diagnostic) {
 	if len(discriminator.Mapping) == 0 {
 		return nil, nil
 	}
 	var diags []ir.Diagnostic
 	out := make(map[string]ir.TypeID, len(discriminator.Mapping))
 	for _, mappingEntry := range discriminator.Mapping {
-		if branchIndexValue.routesDead("mapping", mappingEntry.Value) {
+		if branchIndexValue.routesDead(routeByMapping, mappingEntry.Value) {
 			continue
 		}
-		id, ok, entryDiags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
+		id, ok, entryDiags := routeEntry(loweringContext, types, discriminator, branchIndexValue, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
 			pointer+ids.Ptr("discriminator", "mapping", mappingEntry.Value))
 		diags = append(diags, entryDiags...)
 		if ok {
@@ -274,12 +268,12 @@ func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discr
 
 // discriminatorDefault resolves an OpenAPI 3.2 defaultMapping to the type it
 // routes to, as discriminatorMapping resolves an entry.
-func discriminatorDefault(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
-	dm := discriminator.DefaultMapping
-	if dm == "" || branchIndexValue.routesDead("defaultMapping", "") {
+func discriminatorDefault(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
+	defaultMapping := discriminator.DefaultMapping
+	if defaultMapping == "" || branchIndexValue.routesDead(routeByDefaultMapping, "") {
 		return "", nil
 	}
-	id, ok, diags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, dm, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))
+	id, ok, diags := routeEntry(loweringContext, types, discriminator, branchIndexValue, defaultMapping, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))
 	if !ok {
 		return "", diags
 	}
@@ -293,21 +287,20 @@ func discriminatorDefault(loweringContext lowering.Ctx, ts *compile.Types, discr
 // A value that resolves to no schema is reported here, once; one whose chain
 // breaks routes nowhere, unreported, as its failing $ref is reported where it
 // is written.
-func routeEntry(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, value, subject string,
+func routeEntry(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, value, subject string,
 	at jsontext.Pointer,
 ) (ir.TypeID, bool, []ir.Diagnostic) {
 	chain, ok := chainOf(loweringContext, discriminator, value)
 	if !ok {
-		return "", false, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, at,
-			"%s references unresolved schema %q%s", subject, value, mappingWhy(loweringContext, discriminator, value))}
+		return "", false, valueNamingNothing(loweringContext, discriminator, value, subject, at)
 	}
 	if branchIndexValue == nil {
-		id, ok := hierarchyRoute(loweringContext, ts, chain)
+		id, ok := hierarchyRoute(loweringContext, types, chain)
 		return id, ok, nil
 	}
 	i, among, routed := branchIndexValue.route(chain)
 	if !routed {
-		id, ok := hierarchyRoute(loweringContext, ts, chain)
+		id, ok := hierarchyRoute(loweringContext, types, chain)
 		return id, ok, nil
 	}
 	if len(among) < 2 {
@@ -342,30 +335,14 @@ func mappingWhy(loweringContext lowering.Ctx, discriminator *statement.Discrimin
 		cmp.Or(strings.TrimPrefix(why, ": "), "it names no schema")
 }
 
-// resolveDiscriminatorRoutes resolves the mapping and defaultMapping values of
-// s's discriminator, written at pointer, where no node holds it and it is kept
-// verbatim, unread: each value reaches what it names as a reference does, so
-// the type each chain ends on is promised a node, and one naming no schema is
-// reported at its entry, as on a model.
-func resolveDiscriminatorRoutes(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	discriminator := schema.Discriminator()
-	if discriminator == nil {
-		return nil
-	}
-	mapping, diags := discriminatorMapping(loweringContext, ts, discriminator, nil, pointer)
-	def, defaultDiags := discriminatorDefault(loweringContext, ts, discriminator, nil, pointer)
-	recordKeptDiscriminatorRoutes(loweringContext, pointer+ids.Ptr("discriminator"), discriminator, mapping, def)
-	return append(diags, defaultDiags...)
-}
-
 // tagsOf keys the keys each type a discriminator's mapping routes to on a model
 // (mappingTagsFor).
 type tagsOf struct {
-	d *statement.Discriminator
+	discriminator *statement.Discriminator
 }
 
 // mappingTagsFor returns every key discriminator's mapping spells for the type
-// id, sorted in byte order, as the caller elects the first and a mapping's key
+// id, sorted in byte order, as the caller chooses the first and a mapping's key
 // order is no property of the document. They are the keys whose chain ends on
 // id unbroken, as hierarchyRoute routes them, so a base's Mapping and its
 // subtypes' tags cannot disagree. Nothing sends the caller to the implicit

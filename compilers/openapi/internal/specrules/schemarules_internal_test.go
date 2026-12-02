@@ -117,7 +117,7 @@ func TestSchemaRules_LaterKeywordsAreTheOwnRowsADialectLacks(t *testing.T) {
 	obj, _ := Table().Object(Schema)
 	var at30 []string
 	for _, field := range obj.Fields {
-		if field.Defined.Holds(V31) && !slices.ContainsFunc(obj.Fields, func(fieldValue Field) bool { return fieldValue.Name == field.Name && fieldValue.Defined.Holds(V30) }) {
+		if field.Defined.Holds(V31) && !slices.ContainsFunc(obj.Fields, func(candidate Field) bool { return candidate.Name == field.Name && candidate.Defined.Holds(V30) }) {
 			at30 = append(at30, field.Name)
 		}
 	}

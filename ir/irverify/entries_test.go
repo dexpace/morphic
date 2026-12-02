@@ -15,10 +15,10 @@ import (
 
 // readEntries returns what entryReader reads of map m, key by key, ranging over
 // it as a check does.
-func readEntries(entryReader *irverify.EntryReader, m reflect.Value) map[string]int64 {
+func readEntries(entryReader *irverify.EntryReader, value reflect.Value) map[string]int64 {
 	read := map[string]int64{}
-	held := entryReader.HeldFor(m)
-	for iter := m.MapRange(); iter.Next(); {
+	held := entryReader.HeldFor(value)
+	for iter := value.MapRange(); iter.Next(); {
 		key, value := held.Read(iter)
 		read[key.String()] = value.Int()
 	}

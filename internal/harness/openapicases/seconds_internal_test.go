@@ -132,6 +132,74 @@ func TestWrite_NamesTheTwoPartsOfAUnit(t *testing.T) {
 	assert.Nil(t, parts("3.1.0", "string", "minLength", "none", "items", "beside"))
 	assert.Nil(t, parts("3.1.0", "string", "none", "typeNull", "items", "beside"))
 	assert.Nil(t, parts("3.1.0", "string", "minLength", "typeNull", "items", "inline"))
+	assert.Equal(t, [][]int{at("3.1.0/object/anyOf/none/component/wrap"), at("3.1.0/object/oneOf/none/component/entry")},
+		parts("3.1.0", "object", "anyOf", "oneOf", "component", "secondOnEntry"))
+	assert.Equal(t, [][]int{at("3.1.0/object/anyOf/none/component/entry"), at("3.1.0/object/oneOf/none/component/wrap")},
+		parts("3.1.0", "object", "anyOf", "oneOf", "component", "constructOnEntry"))
+	assert.Equal(t, [][]int{at("3.1.0/object/anyOf/none/component/inline"), at("3.1.0/object/oneOf/none/component/keywordOnEntry")},
+		parts("3.1.0", "object", "anyOf", "oneOf", "component", "inlineSecondOnEntry"))
+	assert.Equal(t, [][]int{at("3.1.0/object/anyOf/none/component/keywordOnEntry"), at("3.1.0/object/oneOf/none/component/inline")},
+		parts("3.1.0", "object", "anyOf", "oneOf", "component", "inlineConstructOnEntry"))
+}
+
+// TestSeconds_TheSecondConstructIsWrittenApartAtFull pins the full-only
+// placements writing one construct beside an allOf and the other on an entry,
+// and that none parts a group's keywords or moves a keyword that stays beside
+// the use onto an entry.
+func TestSeconds_TheSecondConstructIsWrittenApartAtFull(t *testing.T) {
+	casesValue, ok := New().(cases)
+	require.True(t, ok)
+	for _, s := range []string{secondOnEntry, constructOnEntry, inlineSecondOnEntry, inlineConstructOnEntry} {
+		i := slices.Index(casesValue.spellings, s)
+		require.GreaterOrEqual(t, i, 0, s)
+		assert.NotEmpty(t, casesValue.Axes()[5].Values[i].Like, "%s is full-only", s)
+	}
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{"3.1.0/object/anyOf/oneOf/component/secondOnEntry",
+			`{"allOf":[{"$ref":"#/components/schemas/T"},{"oneOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}],"anyOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}`},
+		{"3.1.0/object/anyOf/oneOf/component/constructOnEntry",
+			`{"allOf":[{"$ref":"#/components/schemas/T"},{"anyOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}],"oneOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}`},
+		{"3.1.0/string/minLength/description/component/inlineSecondOnEntry",
+			`{"type":"string","minLength":1,"allOf":[{"description":"D"}]}`},
+		{"3.1.0/string/minLength/description/component/inlineConstructOnEntry",
+			`{"type":"string","description":"D","allOf":[{"minLength":1}]}`},
+		{"3.1.0/object/additionalProperties/description/component/inlineSecondOnEntry",
+			`{"type":"object","properties":{"a":{"type":"string"}},"additionalProperties":{"type":"integer"},"allOf":[{"description":"D"}]}`},
+		{"3.1.0/object/additionalProperties/description/component/inlineConstructOnEntry", ""},  // parts additionalProperties from body's properties
+		{"3.1.0/object/properties/additionalProperties/component/secondOnEntry", ""},            // parts additionalProperties from properties
+		{"3.1.0/object/properties/additionalProperties/component/constructOnEntry", ""},         // parts additionalProperties from properties
+		{"3.0.3/string/nullable/targetType/component/secondOnEntry", ""},                        // parts 3.0 nullable from type
+		{"3.0.3/string/nullable/targetType/component/constructOnEntry", ""},                     // parts 3.0 nullable from type
+		{"3.1.0/object/unevaluatedProperties/description/component/constructOnEntry", ""},       // a keyword that stays beside the use, onto an entry
+		{"3.1.0/object/unevaluatedProperties/description/component/inlineConstructOnEntry", ""}, // a keyword that stays beside the use, onto an entry
+		{"3.1.0/string/title/secondRef/component/secondOnEntry", ""},                            // secondRef writes no member
+		{"3.1.0/string/minLength/none/component/secondOnEntry", ""},                             // no second
+		{"3.1.0/string/none/targetType/component/secondOnEntry", ""},                            // no construct
+		{"3.1.0/object/enum/oneOf/component/constructOnEntry", ""},                              // written by oneOf/enum/secondOnEntry
+		{"3.1.0/object/enum~/oneOf/component/constructOnEntry",
+			`{"allOf":[{"$ref":"#/components/schemas/T"},{"enum":[{"a":"y"}]}],"oneOf":[{"type":"object","properties":{"b":{"type":"string"}}},{"type":"object","properties":{"c":{"type":"string"}}}]}`},
+		{"3.1.0/object/properties/enum/component/inlineConstructOnEntry",
+			`{"type":"object","enum":[{"a":"x"}],"allOf":[{"properties":{"p":{"type":"string"}}}]}`},
+	} {
+		doc, writes := casesValue.Write(caseAt(t, casesValue, strings.Split(tc.name, "/")...))
+		if tc.want == "" {
+			assert.False(t, writes, tc.name)
+			continue
+		}
+		require.True(t, writes, tc.name)
+		var spec struct {
+			Components struct {
+				Schemas map[string]jsontext.Value `json:"schemas"`
+			} `json:"components"`
+		}
+		require.NoError(t, json.Unmarshal(doc.Sources[0].Data, &spec), tc.name)
+		got := spec.Components.Schemas[caseSchema]
+		require.NoError(t, got.Compact(), tc.name)
+		assert.Equal(t, tc.want, string(got), tc.name)
+	}
 }
 
 // TestWrite_ATypeAdmittingNullCompilesWithoutTheNullablePolicy pins the

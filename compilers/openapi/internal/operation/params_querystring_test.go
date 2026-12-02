@@ -92,7 +92,7 @@ func TestParams_QueryStringDeclaredStyleIsKeptAndReported(t *testing.T) {
 //
 // Suppressing the invented style must not take a declared explode with it. 3.2
 // forbids explode at this location as it forbids style, and erasing it would be
-// the same silent drop the invented style was, in the other direction. See
+// the same unreported drop the invented style was, in the other direction. See
 // diag.InvalidLocationKeyword's GoDoc for why the report is a warning.
 func TestParams_QueryStringDeclaredExplodeAloneIsKeptAndReported(t *testing.T) {
 	t.Parallel()

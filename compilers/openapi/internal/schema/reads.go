@@ -7,7 +7,6 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
@@ -80,14 +79,14 @@ func scalarTypeRead(schema *statement.Schema) keySet {
 
 // boundsRead returns the value bounds schema writes that a reader of the kinds
 // held reads: those of its kinds, a count the load phase refuses, which no
-// reader holds, and one the reader kept on its node, unmodeled (keepCounts,
+// reader holds, and one the reader kept on its node, unmodeled (keptCounts,
 // keepTextBounds).
 func boundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) keySet {
 	var out keySet
-	for _, k := range declaredConstraints(schema) {
-		_, kept := unmodeled[annotation.EntryKey("", k)]
-		if taken(held, k) || refusedCount(schema, k) || kept {
-			out |= keyBit(k)
+	for _, key := range declaredConstraints(schema) {
+		_, kept := unmodeled[annotation.EntryKey("", key)]
+		if taken(held, key) || refusedCount(schema, key) || kept {
+			out |= keyBit(key)
 		}
 	}
 	return out
@@ -95,12 +94,27 @@ func boundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) 
 
 // nodeBoundsRead is boundsRead for the reader of a node's Constraints, cons:
 // where it holds none, it read none of its kinds, as no field holds what it
-// took, such as an empty pattern, and the node keeps the bound verbatim.
+// took, such as an empty pattern, and the node keeps the bound verbatim. A
+// count past what a field states it read all the same (countsAttempted).
 func nodeBoundsRead(schema *statement.Schema, held kindSet, cons *ir.Constraints, unmodeled ir.Unmodeled) keySet {
+	attempted := countsAttempted(schema, held)
 	if cons == nil {
 		held = 0
 	}
-	return boundsRead(schema, held, unmodeled)
+	return boundsRead(schema, held, unmodeled) | attempted
+}
+
+// countsAttempted returns the counts schema writes past what a field states
+// that a reader of the kinds held keeps verbatim or reports, so no other
+// keeper attempts one again and each is reported once (GitHub #1895).
+func countsAttempted(schema *statement.Schema, held kindSet) keySet {
+	var out keySet
+	for _, keyword := range valueCountKeywords {
+		if keptCount(schema, keyword, countOf(schema, keyword)) && taken(conjunctTakes(held, schema), keyword) {
+			out |= keyBit(keyword)
+		}
+	}
+	return out
 }
 
 // collectionReads returns the collection bounds schema writes that a List or a
@@ -108,19 +122,19 @@ func nodeBoundsRead(schema *statement.Schema, held kindSet, cons *ir.Constraints
 // count a field states (keptCount).
 func collectionReads(schema *statement.Schema) keySet {
 	out := keyBit("uniqueItems")
-	for _, k := range []string{"minItems", "maxItems"} {
-		if !keptCount(schema, k, countOf(schema, k)) {
-			out |= keyBit(k)
+	for _, key := range []string{"minItems", "maxItems"} {
+		if !keptCount(schema, key, countOf(schema, key)) {
+			out |= keyBit(key)
 		}
 	}
 	return out
 }
 
-// readElsewhere returns the keys of readDomain s writes that a reader outside
-// the build of the node it lowers to reads: a redaction format, the annotation
-// readers'; an additionalItems beside an items that is no list, the rest of
-// nothing, the unknown keywords' keeper's (PreserveUnknownKeywords); and a type
-// naming null alone, which the nulls reader reads as TypeRef.Nullable
+// readElsewhere returns the keys of readDomain schema writes that a reader
+// outside the build of the node it lowers to reads: a redaction format, the
+// annotation readers'; an additionalItems beside an items that is no list, the
+// rest of nothing, the unknown keywords' keeper's (KeepUnknownKeywords); and a
+// type naming null alone, which the nulls reader reads as TypeRef.Nullable
 // (docs/compilers/openapi.md#null-alone).
 func readElsewhere(schema *statement.Schema) keySet {
 	var out keySet
@@ -136,22 +150,25 @@ func readElsewhere(schema *statement.Schema) keySet {
 	return out
 }
 
-// readBeside is readElsewhere for td, the node a position lowered to: the
+// readBeside is readElsewhere for typeDef, the node a position lowered to: the
 // type of an Enum or a Literal is its own typing's to read (valueSetReads),
 // which the nulls reader leaves.
-func readBeside(schema *statement.Schema, td ir.TypeDef) keySet {
+func readBeside(schema *statement.Schema, typeDef ir.TypeDef) keySet {
 	read := readElsewhere(schema)
-	if isKind(td, ir.KindEnum) || isKind(td, ir.KindLiteral) {
+	if isKind(typeDef, ir.KindEnum) || isKind(typeDef, ir.KindLiteral) {
 		read &^= keyBit("type")
 	}
 	return read
 }
 
 // referenceReads returns what the alias or carrier of a position schema lowered
-// to a reference reads (referenceConstraintsOf, CarrierConstraintsOf): the
-// value bounds the types it admits take, and where they admit an array its
-// collection bounds (boundHomes.reads).
-func referenceReads(loweringContext lowering.Ctx, schema *statement.Schema) keySet {
-	takes := boundKinds(loweringContext, schema)
-	return boundHomes{value: takes, collection: takes&kindArray != 0}.reads(schema)
+// to a reference reads, of homes, homesAt's for that position: the value bounds
+// of homes.value, and the collection bounds schema writes itself, not
+// homes.collection's of its flattened entries, where a reference holds them.
+func referenceReads(schema *statement.Schema, homes boundHomes) keySet {
+	out := homes.valueReads(schema)
+	if referenceHoldsCollection(homes) {
+		out |= heldCollectionReads(schema)
+	}
+	return out
 }

@@ -42,7 +42,7 @@ type valuePart struct {
 // instance matches one variant at most, so union's Exclusive says nothing lost.
 func (r *unionReading) valuesOf(union *ir.Union) (*unionValues, bool) {
 	space, spaced := ir.IDSpace(ir.IDKindType, string(union.ID))
-	if len(union.Variants) == 0 || !union.Closed || !plainUnion(*union) || !spaced || !slices.Contains(r.spaces, space) {
+	if len(union.Variants) == 0 || !union.Closed || !plainUnion(*union) || !boundsAreTextAlone(union.Constraints) || !spaced || !slices.Contains(r.spaces, space) {
 		return nil, false
 	}
 	vs := &unionValues{union: union, parts: make([]valuePart, 0, len(union.Variants))}
@@ -57,12 +57,25 @@ func (r *unionReading) valuesOf(union *ir.Union) (*unionValues, bool) {
 }
 
 // plainUnion reports whether union says nothing beside its common part, its
-// variants, whether it is closed and whether it is exclusive: no tag, no
-// discriminator, no input-only identity, nor a field ir adds later, none of
-// which an Enum holds.
+// variants, whether it is closed, whether it is exclusive and its bounds: no
+// tag, no discriminator, no input-only identity, nor a field ir adds later,
+// none of which an Enum holds.
 func plainUnion(union ir.Union) bool {
-	union.TypeCommon, union.Variants, union.Exclusive, union.Closed = ir.TypeCommon{}, nil, false, false
+	union.TypeCommon, union.Variants, union.Exclusive, union.Closed, union.Constraints = ir.TypeCommon{}, nil, false, false, nil
 	return reflect.ValueOf(union).IsZero()
+}
+
+// boundsAreTextAlone reports whether constraints, a union's bounds, are none or
+// bound text alone, a length or a pattern, which an Enum of strings holds in
+// its own Constraints (docs/ir/enums.md#bounds); any other bounds no string,
+// so the union keeps it.
+func boundsAreTextAlone(constraints *ir.Constraints) bool {
+	if constraints == nil {
+		return true
+	}
+	rest := *constraints
+	rest.MinLength, rest.MaxLength, rest.Pattern, rest.PatternMessage = nil, nil, "", ""
+	return rest == ir.Constraints{}
 }
 
 // appendValues appends to parts the values variant names, and returns them with
@@ -135,7 +148,9 @@ func (r *unionReading) branchValues(id ir.TypeID) ([]valuePart, ir.PrimitiveKind
 	case *ir.Union:
 		vs, read := r.values[id]
 		switch {
-		case !read:
+		case !read || vs.union.Constraints != nil:
+			// A union holding bounds is an Enum of its own, which a union
+			// naming it reads no member of in place.
 			return nil, "", ir.TypeCommon{}, false
 		case vs.n == 1:
 			return vs.parts, vs.primitive, vs.union.TypeCommon, true
@@ -182,16 +197,16 @@ func (r *unionReading) distinct(vs *unionValues) bool {
 	return true
 }
 
-// addPart adds to keys the key of each value valuePartValue holds, bar those of
+// addPart adds to keys the key of each value valuePart holds, bar those of
 // taken, whose keys keys holds already, and reports whether none was there.
-func (r *unionReading) addPart(keys map[string]bool, valuePartValue valuePart, taken *unionValues) bool {
-	switch valuePartValue.of {
+func (r *unionReading) addPart(keys map[string]bool, valuePart valuePart, taken *unionValues) bool {
+	switch valuePart.of {
 	case nil:
-		return r.addKey(keys, valuePartValue.key)
+		return r.addKey(keys, valuePart.key)
 	case taken:
 		return true
 	}
-	for key := range valuePartValue.of.keys {
+	for key := range valuePart.of.keys {
 		if !r.addKey(keys, key) {
 			return false
 		}
@@ -237,7 +252,7 @@ func (r *unionReading) enum(vs *unionValues) *ir.Enum {
 		enumMember.ID, _ = ir.EnumMemberIDFor(vs.union.ID, valuePart.key, 1 /* occurrence */)
 		members = append(members, enumMember)
 	}
-	return &ir.Enum{TypeCommon: vs.union.TypeCommon, ValueType: vs.primitive, Members: members, Closed: true}
+	return &ir.Enum{TypeCommon: vs.union.TypeCommon, ValueType: vs.primitive, Members: members, Closed: true, Constraints: vs.union.Constraints}
 }
 
 // commonFacts returns what typeCommon, the common part of a variant's type,
@@ -246,14 +261,14 @@ func (r *unionReading) enum(vs *unionValues) *ir.Enum {
 // extensions, and no heuristic inferred it, whose mark no member could carry.
 // Its provenance goes with the type.
 func commonFacts(typeCommon ir.TypeCommon) (memberFacts, bool) {
-	memberFactsValue := memberFacts{docs: typeCommon.Docs, deprecation: typeCommon.Deprecation, availability: typeCommon.Availability,
+	memberFacts := memberFacts{docs: typeCommon.Docs, deprecation: typeCommon.Deprecation, availability: typeCommon.Availability,
 		examples: typeCommon.Examples, unmodeled: typeCommon.Unmodeled}
 	if !typeCommon.Anonymous || !declaresNoName(typeCommon.Name) || !extensionsOnly(typeCommon.Unmodeled) || typeCommon.Provenance.Inferred != "" {
-		return memberFactsValue, false
+		return memberFacts, false
 	}
 	typeCommon.ID, typeCommon.Anonymous, typeCommon.Name, typeCommon.Provenance = "", false, ir.Naming{}, ir.Provenance{}
 	typeCommon.Docs, typeCommon.Deprecation, typeCommon.Availability, typeCommon.Examples, typeCommon.Unmodeled = ir.Docs{}, nil, nil, nil, nil
-	return memberFactsValue, reflect.ValueOf(typeCommon).IsZero()
+	return memberFacts, reflect.ValueOf(typeCommon).IsZero()
 }
 
 // variantFacts returns what variant says of its value, and whether it says
@@ -261,14 +276,14 @@ func commonFacts(typeCommon ir.TypeCommon) (memberFacts, bool) {
 // extensions, no nullable reference, no wire tag or number, XML hint or event,
 // nor a field ir adds later.
 func variantFacts(variant ir.Variant) (memberFacts, bool) {
-	memberFactsValue := memberFacts{docs: variant.Docs, deprecation: variant.Deprecation, availability: variant.Availability,
+	memberFacts := memberFacts{docs: variant.Docs, deprecation: variant.Deprecation, availability: variant.Availability,
 		examples: variant.Examples, unmodeled: variant.Unmodeled}
 	if !declaresNoName(variant.Name) || !extensionsOnly(variant.Unmodeled) {
-		return memberFactsValue, false
+		return memberFacts, false
 	}
 	variant.Name, variant.Type.Target = ir.Naming{}, ""
 	variant.Docs, variant.Deprecation, variant.Availability, variant.Examples, variant.Unmodeled = ir.Docs{}, nil, nil, nil, nil
-	return memberFactsValue, reflect.ValueOf(variant).IsZero()
+	return memberFacts, reflect.ValueOf(variant).IsZero()
 }
 
 // declaresNoName reports whether naming names nothing a source declared, only
@@ -316,15 +331,15 @@ func (f memberFacts) onto(enumMember ir.EnumMember) ir.EnumMember {
 	return enumMember
 }
 
-// with returns f joined with memberFactsValue, and whether no fact is said by
+// with returns f joined with memberFacts, and whether no fact is said by
 // both: a member holds one of each, so choosing between two would drop one.
-func (f memberFacts) with(memberFactsValue memberFacts) (memberFacts, bool) {
+func (f memberFacts) with(memberFacts memberFacts) (memberFacts, bool) {
 	var ok [5]bool
-	f.docs, ok[0] = either(f.docs, memberFactsValue.docs)
-	f.deprecation, ok[1] = either(f.deprecation, memberFactsValue.deprecation)
-	f.availability, ok[2] = either(f.availability, memberFactsValue.availability)
-	f.examples, ok[3] = either(f.examples, memberFactsValue.examples)
-	f.unmodeled, ok[4] = either(f.unmodeled, memberFactsValue.unmodeled)
+	f.docs, ok[0] = either(f.docs, memberFacts.docs)
+	f.deprecation, ok[1] = either(f.deprecation, memberFacts.deprecation)
+	f.availability, ok[2] = either(f.availability, memberFacts.availability)
+	f.examples, ok[3] = either(f.examples, memberFacts.examples)
+	f.unmodeled, ok[4] = either(f.unmodeled, memberFacts.unmodeled)
 	return f, !slices.Contains(ok[:], false)
 }
 

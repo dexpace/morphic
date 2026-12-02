@@ -13,15 +13,19 @@ import (
 )
 
 // checkDiscriminators reports discriminator mappings whose target either does
-// not exist or is not a legal variant/subtype, and a model discriminator whose
-// tag property the model does not expose. facts indexes doc.
-func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts) []ir.Diagnostic {
+// not exist or is not a legal variant/subtype, a model discriminator whose tag
+// property the model does not expose, a union variant no payload carrying its
+// tag can be, and a variant or subtype no route reaches. facts indexes doc,
+// live is its sorted live types, and chains the run's memo of its alias chains.
+func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts, chains *aliasChains) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	var read mappingReads
+	var read discriminatorReads
 	for _, id := range live {
 		switch t := doc.Types[id].(type) {
 		case *ir.Union:
 			diags = append(diags, checkUnionDiscriminator(doc, t, &read)...)
+			diags = append(diags, checkVariantTags(chains, live, t, &read.tags)...)
+			diags = append(diags, checkUnroutedVariants(chains, t, &read.routes)...)
 		case *ir.Model:
 			diags = append(diags, checkModelDiscriminator(doc, facts, t, &read)...)
 		default:
@@ -30,22 +34,23 @@ func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.Docu
 			// kind must add a case above rather than fall through here.
 		}
 	}
-	return diags
+	return append(diags, checkUnroutedSubtypes(chains, live, facts, &read.routes)...)
 }
 
-// mappingReads is what checkDiscriminators reads each discriminator through,
-// so none costs a collection of its own: a union's variant targets, and a
-// mapping's keys, sorted.
-type mappingReads struct {
+// discriminatorReads is what checkDiscriminators reads each discriminator
+// through, so none costs a collection of its own: a union's variant targets,
+// a mapping's keys, sorted, and what the tag and route checks read.
+type discriminatorReads struct {
 	variants scratchstate.Map[ir.TypeID, bool]
 	keys     []string
+	tags     variantTagReads
+	routes   routeReads
 }
 
 // checkUnionDiscriminator requires each mapping target to be one of the union's
 // variant targets. It asks nothing of what a variant declares of the tag
-// (docs/ir/unions.md#tag-modes), so a closed variant declaring no tag member,
-// which no tagged payload can be, passes (GitHub #1807).
-func checkUnionDiscriminator(doc *ir.Document, union *ir.Union, read *mappingReads) []ir.Diagnostic {
+// (docs/ir/unions.md#tag-modes), which checkVariantTags reads.
+func checkUnionDiscriminator(doc *ir.Document, union *ir.Union, read *discriminatorReads) []ir.Diagnostic {
 	if union.Discriminator == nil {
 		return nil
 	}
@@ -63,7 +68,7 @@ func checkUnionDiscriminator(doc *ir.Document, union *ir.Union, read *mappingRea
 // Abstract, whose own instances are a payload too
 // (docs/ir/models.md#discriminator), and the tag property to be one this model
 // exposes. Its routes and tag are asked of facts, the one index of the run.
-func checkModelDiscriminator(doc *ir.Document, facts *irfacts.DocumentFacts, model *ir.Model, read *mappingReads) []ir.Diagnostic {
+func checkModelDiscriminator(doc *ir.Document, facts *irfacts.DocumentFacts, model *ir.Model, read *discriminatorReads) []ir.Diagnostic {
 	if model.Discriminator == nil {
 		return nil
 	}
@@ -95,41 +100,51 @@ func checkDiscriminatorProperty(facts *irfacts.DocumentFacts, model *ir.Model) [
 }
 
 // checkMapping validates every routing target a discriminator names — each
-// wire-value mapping entry and the Default an unrecognized tag falls back to.
-// All of them must resolve in the registry and satisfy member. Default names
-// the type an instance deserializes into, so it is held to the same claim as a
-// mapping entry.
+// wire-value mapping entry, each decode-only route, and the Default an
+// unrecognized tag falls back to. Each names the type an instance
+// deserializes into, so each must resolve in the registry and satisfy member.
 //
 // A target that resolves nowhere is reported here and again by
 // checkDanglingRefs, deliberately: ir/dangling-type-ref says the document is
 // not referentially closed, while pass/discriminator-missing-variant says this
 // discriminator cannot route that wire value, which a polymorphic decoder's
 // emitter subscribes to. Neither consumer should need the other's code.
-func checkMapping(doc *ir.Document, discriminator *ir.Discriminator, where string, read *mappingReads,
+func checkMapping(doc *ir.Document, discriminator *ir.Discriminator, where string, read *discriminatorReads,
+	member func(ir.TypeID) bool,
+) []ir.Diagnostic {
+	diags := checkRoutes(doc, discriminator.Mapping, "mapping", where, read, member)
+	diags = append(diags, checkRoutes(doc, discriminator.DecodeOnlyRoutes, "decode-only route", where, read, member)...)
+	if discriminator.Default == "" {
+		return diags
+	}
+	if legal, why := mappingTarget(doc, discriminator.Default, member); !legal {
+		diags = append(diags, missingVariant("default", where, discriminator.Default, why))
+	}
+	return diags
+}
+
+// checkRoutes reports each target routes maps a wire value to that is no legal
+// target (mappingTarget), labelling its position as a route of kind, such as
+// "mapping", keyed by its wire value.
+func checkRoutes(doc *ir.Document, routes map[string]ir.TypeID, kind, where string, read *discriminatorReads,
 	member func(ir.TypeID) bool,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	// Asked in ascending key order, sorted in read's list, so map iteration
 	// reaches neither the output nor the questions member asks.
 	read.keys = read.keys[:0]
-	for key := range discriminator.Mapping {
+	for key := range routes {
 		read.keys = append(read.keys, key)
 	}
 	slices.Sort(read.keys)
 	for _, key := range read.keys {
-		target := discriminator.Mapping[key]
+		target := routes[key]
 		if target == "" {
 			continue // it names nothing to route to, which checkEmptyRefs reports alone
 		}
 		if legal, why := mappingTarget(doc, target, member); !legal {
-			diags = append(diags, missingVariant(fmt.Sprintf("mapping %q", key), where, target, why))
+			diags = append(diags, missingVariant(fmt.Sprintf("%s %q", kind, key), where, target, why))
 		}
-	}
-	if discriminator.Default == "" {
-		return diags
-	}
-	if legal, why := mappingTarget(doc, discriminator.Default, member); !legal {
-		diags = append(diags, missingVariant("default", where, discriminator.Default, why))
 	}
 	return diags
 }

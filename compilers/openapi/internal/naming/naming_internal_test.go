@@ -10,17 +10,19 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/engine/reader"
 )
 
-// loaded returns the table a load of spec binds.
-func loaded(t *testing.T, spec string) *reftable.ReferenceTargetTable {
+// loaded returns the statement table over what a load of spec binds.
+func loaded(t *testing.T, spec string) *statement.MemoizingSchemaReader {
 	t.Helper()
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "root.yaml"), []byte(spec), 0o600))
@@ -28,7 +30,18 @@ func loaded(t *testing.T, spec string) *reftable.ReferenceTargetTable {
 		Data: []byte(spec)}, load.Options{Reader: reader.Disk{}})
 	require.NoError(t, err)
 	require.NotNil(t, doc)
-	return doc.Bindings.Table()
+	return statement.NewTable(statement.Source{Bindings: doc.Bindings, Rules: doc.Dialects})
+}
+
+// TestItems_ReadsASequenceAlone pins that a list's items are those of a
+// sequence alone: a list written as a mapping, which load reports, and no node
+// have none to read.
+func TestItems_ReadsASequenceAlone(t *testing.T) {
+	t.Parallel()
+	sequence := &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{{Kind: yaml.ScalarNode, Value: "a"}}}
+	assert.Equal(t, sequence.Content, items(sequence))
+	assert.Nil(t, items(&yaml.Node{Kind: yaml.MappingNode}))
+	assert.Nil(t, items(nil))
 }
 
 // TestNode_ReadsNothingTheTableDoesNotHold pins that node reads only a
@@ -39,7 +52,7 @@ func TestNode_ReadsNothingTheTableDoesNotHold(t *testing.T) {
 	namer := New(tb, true)
 	require.NotNil(t, namer.node(reftable.Source, "/components/schemas/A"), "sanity: the source holds A")
 	assert.Nil(t, namer.node(-1, "/components/schemas/A"))
-	assert.Nil(t, namer.node(reftable.DocID(tb.Documents()), "/components/schemas/A"))
+	assert.Nil(t, namer.node(reftable.DocID(tb.ReferenceTargets().Documents()), "/components/schemas/A"))
 	assert.Nil(t, New(nil, true).node(reftable.Source, "/components/schemas/A"))
 }
 

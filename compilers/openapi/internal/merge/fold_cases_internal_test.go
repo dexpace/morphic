@@ -73,14 +73,14 @@ func TestKindOf_EnumResolvesThroughItsValueType(t *testing.T) {
 	assert.Empty(t, kind.format)
 }
 
-// TestFold_ALosingDetailIsKeptAndReported sweeps the fold's
-// adopt-if-absent fields. Each of them once took one declaration's value and
-// dropped a present, different value from the other with nothing said and
-// nothing kept — a consumer diffing two revisions that change the losing
-// entry's default saw no change. Now the merge keeps the later declaration's
-// value, says which detail disagreed, and keeps the losing declaration
-// verbatim, under the same key a losing type is kept under, since it is the
-// same event: a declaration the merge could not fold whole.
+// TestFold_ALosingDetailIsKeptAndReported sweeps the fold's adopt-if-absent
+// fields. Each of them once took one declaration's value and dropped a present,
+// different value from the other with nothing said and nothing kept — a
+// consumer diffing two revisions that change the passed-over entry's default
+// saw no change. Now the merge keeps the later declaration's value, says which
+// detail disagreed, and keeps the passed-over declaration verbatim, under the
+// same key a passed-over type is kept under, since it is the same event: a
+// declaration the merge could not fold whole.
 func TestFold_ALosingDetailIsKeptAndReported(t *testing.T) {
 	t.Parallel()
 	one, two := &ir.Value{Kind: ir.ValueNumber, Number: "1"}, &ir.Value{Kind: ir.ValueNumber, Number: "2"}
@@ -122,7 +122,7 @@ func TestFold_ALosingDetailIsKeptAndReported(t *testing.T) {
 			assert.Contains(t, diagnostic.Message, `"id"`)
 			assert.Contains(t, diagnostic.Message, tc.detail, "the message names the detail that disagreed")
 			assert.Equal(t, ir.Unmodeled{
-				losingDeclarationKey + "/allOf/0/properties/id": {
+				passedOverDeclarationKey + "/allOf/0/properties/id": {
 					Reason:     ir.ReasonDegradedLowering,
 					Value:      ir.RawValue(firstSource),
 					Provenance: ir.Provenance{Source: 1, Pointer: "/allOf/0/properties/id"},
@@ -159,29 +159,29 @@ func TestFold_AnIdenticalDetailIsNotADisagreement(t *testing.T) {
 	assert.Empty(t, dst.Unmodeled)
 }
 
-// TestFold_AnUnrenderableLoserIsAnError pins the one way keeping
+// TestFold_AnUnrenderablePassedOverDeclarationIsAnError pins the one way keeping
 // the declaration can fail. The merge has already said the redeclaration is
 // kept, so a source that will not render is reported as an error — the
 // construct reached the IR in no form — rather than left to the announcement.
-func TestFold_AnUnrenderableLoserIsAnError(t *testing.T) {
+func TestFold_AnUnrenderablePassedOverDeclarationIsAnError(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(map[ir.TypeID]ir.TypeDef{
 		"type/str": &ir.Primitive{ID: "type/str", PrimitiveKind: ir.PrimitiveString},
 		"type/int": &ir.Primitive{ID: "type/int", PrimitiveKind: ir.PrimitiveInt32},
 	})
-	loser := ir.Property{WireName: "id", Type: ir.TypeRef{Target: "type/str"}, Provenance: ptrAt("/a")}
-	winner := ir.Property{WireName: "id", Type: ir.TypeRef{Target: "type/int"}, Provenance: ptrAt("/b")}
+	passedOver := ir.Property{WireName: "id", Type: ir.TypeRef{Target: "type/str"}, Provenance: ptrAt("/a")}
+	chosen := ir.Property{WireName: "id", Type: ir.TypeRef{Target: "type/int"}, Provenance: ptrAt("/b")}
 
 	dst := stubbed.fold([]declaration{
-		{property: loser, source: func() (ir.RawValue, error) { return nil, errors.New("no such node") }},
-		{property: winner, source: unread(t)},
+		{property: passedOver, source: func() (ir.RawValue, error) { return nil, errors.New("no such node") }},
+		{property: chosen, source: unread(t)},
 	})
 
 	require.Len(t, *recorded, 2, "the conflict, and then the failure to keep it; got %v", *recorded)
 	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
 	assert.Equal(t, diag.UnpreservableConstruct, (*recorded)[1].Code)
 	assert.Equal(t, ir.SeverityError, (*recorded)[1].Severity)
-	assert.Empty(t, dst.Unmodeled, "nothing claims a preservation that did not happen")
+	assert.Empty(t, dst.Unmodeled, "nothing reports a preservation that did not happen")
 }
 
 // narrowingRegistry holds one bare primitive per kind the narrowing tests pair.
@@ -202,14 +202,14 @@ func primitiveRef(primitiveKind ir.PrimitiveKind) ir.TypeRef {
 	return ir.TypeRef{Target: ir.TypeID("type/primitive/" + string(primitiveKind))}
 }
 
-// TestFold_AnInadmissibleValueIsKeptNotAdopted pins that no
-// declaration of a fold lands a default or example the merged field does not
-// admit: the field carries no such value, and one info and one Unmodeled entry
-// sit at each declaration that wrote it, identical whichever comes first. The
-// table holds the broad side's kind refusals (a fractional default, an
-// out-of-range default, a non-UUID example) and a null the merged field no
-// longer admits; the helpers add every writer, late writers, and a null on
-// either side of a fold.
+// TestFold_AnInadmissibleValueIsKeptNotAdopted pins that no declaration of a
+// fold lands a default or example the merged field does not admit: the field
+// carries no such value, and one info and one Unmodeled entry sit at each
+// declaration that wrote it, identical whichever comes first. The table holds
+// the broad side's kind refusals (a fractional default, an out-of-range
+// default, a non-UUID example) and a null the merged field no longer admits;
+// the helpers add every declaration writing it, late ones, and a null on either
+// side of a fold.
 func TestFold_AnInadmissibleValueIsKeptNotAdopted(t *testing.T) {
 	t.Parallel()
 	const broadPtr, narrowPtr = "/allOf/0/properties/p", "/allOf/1/properties/p"
@@ -296,8 +296,8 @@ func TestFold_AnInadmissibleValueIsKeptNotAdopted(t *testing.T) {
 // assertANullTheMergedFieldRefusesIsKeptAtItsWriter holds that a null default
 // is judged on the declaration that wrote it, whichever side of the fold that
 // is and whether the fold narrowed or kept one target: the field ends
-// non-nullable with no default, and one info and one entry sit at the writer
-// alone, in every order of the declarations.
+// non-nullable with no default, and one info and one entry sit at the
+// declaration writing it alone, in every order of the declarations.
 func assertANullTheMergedFieldRefusesIsKeptAtItsWriter(t *testing.T) {
 	t.Helper()
 	null := ir.Value{Kind: ir.ValueNull}
@@ -308,7 +308,7 @@ func assertANullTheMergedFieldRefusesIsKeptAtItsWriter(t *testing.T) {
 	nullIntEx := decl{kind: ir.PrimitiveInteger, nullable: true, examples: []ir.Value{null}, raw: `{"type":["integer","null"],"examples":[null]}`}
 	for _, tc := range []struct {
 		name  string
-		decls []decl // the null writer is first
+		decls []decl // the declaration writing null is first
 	}{
 		{"a null example, narrow against a number", []decl{nullIntEx, plainNumber}},
 		{"a null example, the same target", []decl{nullIntEx, plainInt}},
@@ -319,12 +319,12 @@ func assertANullTheMergedFieldRefusesIsKeptAtItsWriter(t *testing.T) {
 	} {
 		for _, order := range permutations(len(tc.decls)) {
 			placed := make([]decl, len(order))
-			var writer decl
+			var nullDeclaration decl
 			for pos, which := range order {
 				placed[pos] = tc.decls[which]
 				placed[pos].ptr = jsontext.Pointer("/allOf/" + string(rune('0'+pos)))
 				if which == 0 {
-					writer = placed[pos]
+					nullDeclaration = placed[pos]
 				}
 			}
 			label := fmt.Sprintf("%s %v", tc.name, order)
@@ -333,10 +333,10 @@ func assertANullTheMergedFieldRefusesIsKeptAtItsWriter(t *testing.T) {
 			assert.False(t, got.Type.Nullable, label)
 			assert.Nil(t, got.Default, label)
 			assert.Empty(t, got.Examples, label)
-			assert.Equal(t, entry(writer), got.Unmodeled, "%s: kept at the null writer alone", label)
+			assert.Equal(t, entry(nullDeclaration), got.Unmodeled, "%s: kept at the declaration writing null alone", label)
 			require.Len(t, diags, 1, "%s: one info", label)
 			assert.Equal(t, ir.SeverityInfo, diags[0].Severity, label)
-			assert.Equal(t, writer.ptr, diags[0].Provenance.Pointer, "%s: at the writer", label)
+			assert.Equal(t, nullDeclaration.ptr, diags[0].Provenance.Pointer, "%s: at the declaration writing null", label)
 		}
 	}
 }
@@ -348,16 +348,16 @@ func assertTheTopTypeKeepsANull(t *testing.T) {
 	t.Helper()
 	null := ir.Value{Kind: ir.ValueNull}
 	plain := decl{kind: ir.PrimitiveAny, raw: `{"description":"x"}`}
-	for _, writer := range []decl{
+	for _, valueDeclaration := range []decl{
 		{kind: ir.PrimitiveAny, def: &null, raw: `{"default":null}`},
 		{kind: ir.PrimitiveAny, examples: []ir.Value{null}, raw: `{"examples":[null]}`},
 	} {
-		for _, order := range [][]decl{{writer, plain}, {plain, writer}} {
+		for _, order := range [][]decl{{valueDeclaration, plain}, {plain, valueDeclaration}} {
 			label := fmt.Sprintf("%s first", order[0].raw)
 			order[0].ptr, order[1].ptr = "/allOf/0", "/allOf/1"
 			got, diags := mergeDecls(t, order...)
-			assert.Equal(t, writer.def, got.Default, label)
-			assert.Len(t, got.Examples, len(writer.examples), label)
+			assert.Equal(t, valueDeclaration.def, got.Default, label)
+			assert.Len(t, got.Examples, len(valueDeclaration.examples), label)
 			assert.Empty(t, got.Unmodeled, label)
 			assert.Empty(t, diags, label)
 		}
@@ -365,9 +365,9 @@ func assertTheTopTypeKeepsANull(t *testing.T) {
 }
 
 // permutations returns every ordering of 0..n-1.
-func permutations(n int) [][]int {
+func permutations(count int) [][]int {
 	all := [][]int{{}}
-	for k := range n {
+	for k := range count {
 		next := make([][]int, 0, len(all)*(k+1))
 		for _, rest := range all {
 			for at := 0; at <= len(rest); at++ {
@@ -412,9 +412,9 @@ func mergeDecls(t *testing.T, decls ...decl) (ir.Property, []ir.Diagnostic) {
 }
 
 // entry is the Unmodeled entry a kept declaration lands as.
-func entry(declValue decl) ir.Unmodeled {
-	return ir.Unmodeled{losingDeclarationKey + string(declValue.ptr): {
-		Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(declValue.raw), Provenance: ptrAt(declValue.ptr),
+func entry(decl decl) ir.Unmodeled {
+	return ir.Unmodeled{passedOverDeclarationKey + string(decl.ptr): {
+		Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(decl.raw), Provenance: ptrAt(decl.ptr),
 	}}
 }
 
@@ -428,9 +428,9 @@ func assertThreeDeclarationsKeepTheWritingOne(t *testing.T) {
 	wide := decl{ptr: "/allOf/0", kind: ir.PrimitiveNumber, raw: `{"type":"number"}`}
 	narrow := decl{ptr: "/allOf/2", kind: ir.PrimitiveInteger, raw: `{"type":"integer"}`}
 	for _, tc := range []struct {
-		name    string
-		writer  decl
-		keyword string
+		name             string
+		valueDeclaration decl
+		keyword          string
 	}{
 		{"default", decl{ptr: "/allOf/1", kind: ir.PrimitiveNumber, def: &half,
 			raw: `{"type":"number","default":1.5}`}, "default"},
@@ -438,16 +438,16 @@ func assertThreeDeclarationsKeepTheWritingOne(t *testing.T) {
 			raw: `{"type":"number","examples":[2.5]}`}, "examples"},
 	} {
 		for name, order := range map[string][]decl{
-			"abc": {wide, tc.writer, narrow}, "cab": {narrow, wide, tc.writer}, "bca": {tc.writer, narrow, wide},
+			"abc": {wide, tc.valueDeclaration, narrow}, "cab": {narrow, wide, tc.valueDeclaration}, "bca": {tc.valueDeclaration, narrow, wide},
 		} {
 			got, diags := mergeDecls(t, order...)
 			label := tc.name + " " + name
 			assert.Equal(t, primitiveRef(ir.PrimitiveInteger).Target, got.Type.Target, label)
 			assert.Nil(t, got.Default, label)
 			assert.Empty(t, got.Examples, label)
-			assert.Equal(t, entry(tc.writer), got.Unmodeled, "%s: kept at the declaration that wrote it", label)
+			assert.Equal(t, entry(tc.valueDeclaration), got.Unmodeled, "%s: kept at the declaration that wrote it", label)
 			require.Len(t, diags, 1, label)
-			assert.Equal(t, tc.writer.ptr, diags[0].Provenance.Pointer, "%s: the info names it", label)
+			assert.Equal(t, tc.valueDeclaration.ptr, diags[0].Provenance.Pointer, "%s: the info names it", label)
 			assert.Contains(t, diags[0].Message, tc.keyword, label)
 		}
 	}
@@ -459,17 +459,17 @@ func assertThreeDeclarationsKeepTheWritingOne(t *testing.T) {
 func assertEveryWriterOfARefusedValueIsKept(t *testing.T) {
 	t.Helper()
 	half, two := number("1.5"), number("2.5")
-	for _, kw := range []string{"default", "examples"} {
-		writer := func(name string) decl {
-			declValue := decl{kind: ir.PrimitiveNumber, raw: `{"writer":"` + name + `"}`}
-			if kw == "default" {
-				declValue.def = &half
+	for _, keyword := range []string{"default", "examples"} {
+		valueDeclaration := func(name string) decl {
+			decl := decl{kind: ir.PrimitiveNumber, raw: `{"writer":"` + name + `"}`}
+			if keyword == "default" {
+				decl.def = &half
 			} else {
-				declValue.examples = []ir.Value{two}
+				decl.examples = []ir.Value{two}
 			}
-			return declValue
+			return decl
 		}
-		decls := map[string]decl{"a": writer("a"), "b": writer("b"), "c": {kind: ir.PrimitiveInteger, raw: `{"type":"integer"}`}}
+		decls := map[string]decl{"a": valueDeclaration("a"), "b": valueDeclaration("b"), "c": {kind: ir.PrimitiveInteger, raw: `{"type":"integer"}`}}
 		for _, order := range []string{"abc", "acb", "bac", "bca", "cab", "cba"} {
 			placed := make([]decl, 0, len(order))
 			want := ir.Unmodeled{}
@@ -479,20 +479,20 @@ func assertEveryWriterOfARefusedValueIsKept(t *testing.T) {
 				decl.ptr = jsontext.Pointer("/allOf/" + string(rune('0'+i)))
 				placed = append(placed, decl)
 				if name != 'c' {
-					want[losingDeclarationKey+string(decl.ptr)] = entry(decl)[losingDeclarationKey+string(decl.ptr)]
+					want[passedOverDeclarationKey+string(decl.ptr)] = entry(decl)[passedOverDeclarationKey+string(decl.ptr)]
 					wantPtrs = append(wantPtrs, decl.ptr)
 				}
 			}
-			label := kw + " " + order
+			label := keyword + " " + order
 			got, diags := mergeDecls(t, placed...)
 			assert.Equal(t, primitiveRef(ir.PrimitiveInteger).Target, got.Type.Target, label)
 			assert.Nil(t, got.Default, label)
 			assert.Empty(t, got.Examples, label)
-			assert.Equal(t, want, got.Unmodeled, "%s: both writers are kept, and only they", label)
+			assert.Equal(t, want, got.Unmodeled, "%s: both declarations writing it are kept, and only they", label)
 			gotPtrs := make([]jsontext.Pointer, 0, len(diags))
 			for _, diagnostic := range diags {
 				gotPtrs = append(gotPtrs, diagnostic.Provenance.Pointer)
-				assert.Contains(t, diagnostic.Message, kw, label)
+				assert.Contains(t, diagnostic.Message, keyword, label)
 			}
 			assert.ElementsMatch(t, wantPtrs, gotPtrs, "%s: and both are reported", label)
 		}
@@ -513,8 +513,8 @@ func assertRefusedValuesAreKeptAtTheirOwnDeclarations(t *testing.T) {
 
 	got, diags := mergeDecls(t, defaulted, exampled, narrow)
 	assert.Equal(t, ir.Unmodeled{
-		losingDeclarationKey + "/allOf/0": entry(defaulted)[losingDeclarationKey+"/allOf/0"],
-		losingDeclarationKey + "/allOf/1": entry(exampled)[losingDeclarationKey+"/allOf/1"],
+		passedOverDeclarationKey + "/allOf/0": entry(defaulted)[passedOverDeclarationKey+"/allOf/0"],
+		passedOverDeclarationKey + "/allOf/1": entry(exampled)[passedOverDeclarationKey+"/allOf/1"],
 	}, got.Unmodeled, "a default and examples from different declarations are two entries")
 	require.Len(t, diags, 2, "and two infos")
 	assert.Equal(t, jsontext.Pointer("/allOf/0"), diags[0].Provenance.Pointer)
@@ -533,8 +533,8 @@ func assertRefusedValuesAreKeptAtTheirOwnDeclarations(t *testing.T) {
 	last := decl{ptr: "/allOf/2", kind: ir.PrimitiveInt32, raw: `{"last":1}`}
 	got, diags = mergeDecls(t, defaulted, late, last)
 	assert.Equal(t, ir.Unmodeled{
-		losingDeclarationKey + "/allOf/0": entry(defaulted)[losingDeclarationKey+"/allOf/0"],
-		losingDeclarationKey + "/allOf/1": entry(late)[losingDeclarationKey+"/allOf/1"],
+		passedOverDeclarationKey + "/allOf/0": entry(defaulted)[passedOverDeclarationKey+"/allOf/0"],
+		passedOverDeclarationKey + "/allOf/1": entry(late)[passedOverDeclarationKey+"/allOf/1"],
 	}, got.Unmodeled, "a value adopted after a refusal is kept at the declaration that wrote it")
 	require.Len(t, diags, 2)
 	assert.Equal(t, jsontext.Pointer("/allOf/0"), diags[0].Provenance.Pointer)

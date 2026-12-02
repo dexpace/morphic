@@ -131,6 +131,21 @@
             "source": 0,
             "pointer": "/components/schemas/BothCombinators/anyOf"
           }
+        },
+        "openapi:oneOf": {
+          "reason": "degraded_lowering",
+          "value": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/BothCombinators/oneOf"
+          }
         }
       },
       "provenance": {
@@ -138,16 +153,6 @@
         "pointer": "/components/schemas/BothCombinators"
       },
       "variants": [
-        {
-          "name": {
-            "hint": "variant_0"
-          },
-          "type": {
-            "target": "type/primitive/string",
-            "nullable": false
-          },
-          "docs": {}
-        },
         {
           "name": {
             "hint": "variant_1"
@@ -288,7 +293,7 @@
       "flags": false
     },
     "type/openapi/components/schemas/NullableWithCombinators": {
-      "kind": "union",
+      "kind": "scalar",
       "id": "type/openapi/components/schemas/NullableWithCombinators",
       "name": {
         "source": "NullableWithCombinators",
@@ -312,28 +317,43 @@
             "source": 0,
             "pointer": "/components/schemas/NullableWithCombinators/anyOf"
           }
+        },
+        "openapi:oneOf": {
+          "reason": "degraded_lowering",
+          "value": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/NullableWithCombinators/oneOf"
+          }
         }
       },
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NullableWithCombinators"
       },
-      "variants": [
-        {
-          "name": {
-            "hint": "variant_0"
-          },
-          "type": {
-            "target": "type/primitive/string",
-            "nullable": false
-          },
-          "docs": {}
-        }
-      ],
-      "exclusive": true,
-      "wireTagged": false,
-      "closed": true,
-      "inputOnly": false
+      "base": {
+        "target": "type/primitive/any",
+        "nullable": false
+      }
+    },
+    "type/primitive/any": {
+      "kind": "primitive",
+      "id": "type/primitive/any",
+      "name": {},
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": -1
+      },
+      "primitiveKind": "any"
     },
     "type/primitive/integer": {
       "kind": "primitive",
@@ -376,8 +396,8 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this allOf share no value (enum: string, allOf/0: object), so no instance satisfies this schema, which the enum it lowered as cannot state",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the enum and every allOf entry (enum: [\"a\", \"b\"], allOf/0: object); lowered as its enum — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NarrowedEnum"
@@ -394,8 +414,8 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this allOf share no value (const: string, allOf/0: object), so no instance satisfies this schema, which the const it lowered as cannot state",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the const and every allOf entry (const: \"a\", allOf/0: object); lowered as its const — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NarrowedConst"
@@ -429,18 +449,18 @@
       }
     },
     {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf and anyOf are both declared here and conjoin, and one Union carries one branch set; this position lowered as its oneOf, with anyOf kept verbatim under Unmodeled",
+      "severity": "warning",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/0: string), so no instance satisfies it: the oneOf is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/NullableWithCombinators"
+        "pointer": "/components/schemas/BothCombinators/oneOf"
       }
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this schema share no value (oneOf: string, anyOf: number or boolean), so no instance satisfies this schema, which the union it lowered as cannot state",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the oneOf and the anyOf (oneOf: string, anyOf: number or boolean); lowered as a node of kind \"scalar\", its oneOf and anyOf kept verbatim under Unmodeled — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NullableWithCombinators"
@@ -451,7 +471,7 @@
     {
       "format": "openapi@3.1",
       "path": "codeclared-keywords.yaml",
-      "hash": "e1034b898f0d09ce7b3bc80f74e0e9bc50de574faf2aff3ac2dfd0e974e771f0"
+      "hash": "0554aa3a25a4abf4b435660b74b6be437439fb51a99e811f7df4e6d4113ed0c1"
     }
   ]
 }

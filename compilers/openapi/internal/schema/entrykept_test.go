@@ -5,9 +5,13 @@ package schema_test
 
 import (
 	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
@@ -17,7 +21,8 @@ import (
 // TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason pins an entry
 // kept whole for a keyword another entry writes otherwise: each is kept under
 // its index with the reason its keywords share, content vocabulary's here, and
-// reported at itself, in either order of the entries.
+// reported at itself as disagreeing, since the vocabulary folds by its
+// conjuncts, in either order of the entries.
 func TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []string{
@@ -34,7 +39,7 @@ func TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason(t *testing.
 		}
 		for _, at := range []string{"/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2"} {
 			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at),
-				"another conjunct of this allOf writes a keyword this inline entry keeps otherwise", entries)
+				"the conjuncts of this allOf disagree on a keyword this inline entry writes", entries)
 		}
 	}
 }
@@ -79,7 +84,9 @@ func TestEntryKept_WhatARefEntryWritesBesideItsRefIsReportedAsBesideIt(t *testin
 // TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce pins an entry kept whole
 // for a closure it does not type while what else it writes folds: its vendor
 // extension and its validation-only keyword are kept inside it alone, and its
-// description is typed, where the allOf refines and where it composes.
+// description is typed, where the allOf refines. Where it composes, the
+// closure types the model, kept under its keyword over the member another
+// entry brings, the rest of the entry under theirs.
 func TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce(t *testing.T) {
 	t.Parallel()
 	const entry = "{additionalProperties: false, x-a: 1, propertyNames: {pattern: '^a'}, description: d}"
@@ -87,101 +94,119 @@ func TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce(t *testing.T) {
 		"    S: {allOf: [{$ref: '#/components/schemas/Str'}, "+entry+"]}\n"+
 		"    M: {allOf: [{type: object, properties: {a: {type: string}}}, "+entry+"]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, name := range []string{"S", "M"} {
-		td := typeByName(doc, name)
-		assert.Equal(t, []string{"openapi:allOf/1"}, unmodeledKeys(td.Common().Unmodeled), name)
-		assert.Equal(t, "d", td.Common().Docs.Description, name)
+	for name, keys := range map[string][]string{
+		"S": {"openapi:allOf/1"},
+		"M": {"openapi:additionalProperties", "openapi:propertyNames", "openapi:x-a"},
+	} {
+		typeDef := typeByName(doc, name)
+		assert.Equal(t, keys, unmodeledKeys(typeDef.Common().Unmodeled), name)
+		assert.Equal(t, "d", typeDef.Common().Docs.Description, name)
 	}
 }
 
 // TestEntryKept_AnEntryOfAnUndecidedAllOfIsReportedAgainstTheKeywordsBesideIt
-// pins the report of what an entry keeps where no entry is elected: the
-// position lowered by the keywords beside the allOf, the top type here, and
-// says so, not that it is a use of a conjunct.
+// pins the report of what an entry keeps where no entry is chosen: the
+// position lowered by the kinds its entries admit together, a string here,
+// and says so, not that it is a use of a conjunct. The entry's type naming
+// that string the node restates, so that entry keeps and reports nothing.
 func TestEntryKept_AnEntryOfAnUndecidedAllOfIsReportedAgainstTheKeywordsBesideIt(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: [{type: string}, {enum: [a, 1]}]}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, at := range []string{"/components/schemas/S/allOf/0", "/components/schemas/S/allOf/1"} {
-		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at)
-		assert.Contains(t, message, "as no entry of it is the one it lowers from", at)
-		assert.NotContains(t, message, "a use of one of its allOf conjuncts", at)
-	}
+	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S/allOf/1")
+	assert.Contains(t, message, "as no entry of it is the one it lowers from")
+	assert.NotContains(t, message, "a use of one of its allOf conjuncts")
+	assert.Equal(t, []jsontext.Pointer{"/components/schemas/S/allOf/1"}, openapitest.PointersOf(diags, diag.DegradedConstruct))
 }
 
-// TestEntryKept_AFailedRefKeepsItsReferenceAndEachKeywordBesideIt pins a $ref
-// entry naming nothing: its reference is kept as written under openapi:$ref and
-// each keyword beside it under its own key, reported once at the entry beside
-// the error the failure draws, and its required list still reads on the model.
-func TestEntryKept_AFailedRefKeepsItsReferenceAndEachKeywordBesideIt(t *testing.T) {
-	t.Parallel()
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Obj: {type: object, properties: {b: {type: string}}}\n"+
-		"    S: {allOf: [{$ref: '#/components/schemas/Ghost', minLength: 2, required: [b], x-a: 1}, {$ref: '#/components/schemas/Obj'}]}\n"))
-	td := typeByName(doc, "S")
-	kept := td.Common().Unmodeled
-	assert.Equal(t, []string{"openapi:$ref", "openapi:minLength", "openapi:x-a"}, unmodeledKeys(kept))
-	assert.JSONEq(t, `"#/components/schemas/Ghost"`, string(kept["openapi:$ref"].Value))
-	assert.Equal(t, ir.ReasonDegradedLowering, kept["openapi:$ref"].Reason)
-	assert.Equal(t, ir.ReasonVendorExtension, kept["openapi:x-a"].Reason)
-	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/0"), kept["openapi:$ref"].Provenance.Pointer)
-	assert.Equal(t, []string{"b"}, td.(*ir.Model).Requires)
-	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnresolvedRef, ir.SeverityError, "/components/schemas/S/allOf/0"), "Ghost")
-	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S/allOf/0")
-	assert.Contains(t, message, "minLength written beside this $ref, which names nothing")
-	assert.NotContains(t, message, "x-a")
+// ghostLowering is what a component lowers to, with each $ref it keeps taken
+// out: its node's kind, members' wire names and bounds, each Unmodeled entry
+// by key as JSON, a $ref kept inside an entry's object removed from it, and
+// each finding but an unresolved reference's by severity, code and pointer.
+type ghostLowering struct {
+	kind        ir.TypeKind
+	members     []string
+	constraints *ir.Constraints
+	kept        map[string]string
+	findings    []string
 }
 
-// TestEntryKept_FailedRefsAreKeptByTheirReferenceInEitherOrder pins the keys of
-// several $ref entries naming nothing, by reference text and then by the entry
-// as written, two written alike being one entry at the position, and one with
-// no keyword beside it drawing nothing but the error.
-func TestEntryKept_FailedRefsAreKeptByTheirReferenceInEitherOrder(t *testing.T) {
-	t.Parallel()
-	for _, entries := range []string{
-		"{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/A', minLength: 2}, {$ref: '#/components/schemas/A', minLength: 2}",
-		"{$ref: '#/components/schemas/A', minLength: 2}, {$ref: '#/components/schemas/A', minLength: 2}, {$ref: '#/components/schemas/B'}",
-	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+entries+"]}\n"))
-		kept := typeByName(doc, "S").Common().Unmodeled
-		assert.Equal(t, []string{"openapi:$ref/0", "openapi:$ref/1", "openapi:minLength"}, unmodeledKeys(kept), entries)
-		assert.JSONEq(t, `"#/components/schemas/A"`, string(kept["openapi:$ref/0"].Value), entries)
-		assert.JSONEq(t, `"#/components/schemas/B"`, string(kept["openapi:$ref/1"].Value), entries)
-		assert.Equal(t, jsontext.Pointer("/components/schemas/S"), kept["openapi:$ref/0"].Provenance.Pointer, entries)
-		assert.Equal(t, jsontext.Pointer("/components/schemas/S"), kept["openapi:minLength"].Provenance.Pointer, entries)
-		var errs int
-		for _, diagnostic := range diags {
-			if diagnostic.Severity == ir.SeverityError {
-				errs++
-			}
+// loweringWithoutRefs reads ghostLowering off doc's component name, and
+// counts the $refs it took out.
+func loweringWithoutRefs(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, name string) (ghostLowering, int) {
+	t.Helper()
+	typeDef := typeByName(doc, name)
+	require.NotNil(t, typeDef, name)
+	out, refs := ghostLowering{kind: typeDef.Kind(), kept: map[string]string{}}, 0
+	if model, isModel := typeDef.(*ir.Model); isModel {
+		for _, property := range model.Properties {
+			out.members = append(out.members, property.WireName)
 		}
-		assert.Equal(t, 3, errs, "each reference is reported where it is written: %s", entries)
 	}
+	if scalar, isScalar := typeDef.(*ir.Scalar); isScalar {
+		out.constraints = scalar.Constraints
+	}
+	for key, entry := range typeDef.Common().Unmodeled {
+		if strings.HasPrefix(key, "openapi:$ref") {
+			refs++
+			continue
+		}
+		var members map[string]any
+		if json.Unmarshal(entry.Value, &members) == nil && members["$ref"] != nil {
+			delete(members, "$ref")
+			refs++
+			raw, err := json.Marshal(members, json.Deterministic(true))
+			require.NoError(t, err)
+			out.kept[key] = string(raw)
+			continue
+		}
+		out.kept[key] = string(entry.Value)
+	}
+	for _, diagnostic := range diags {
+		if diagnostic.Code != diag.UnresolvedRef {
+			out.findings = append(out.findings, string(diagnostic.Severity)+" "+diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
+		}
+	}
+	slices.Sort(out.findings)
+	return out, refs
 }
 
-// TestEntryKept_AFailedRefIsKeptWholeWhereItsKeywordsCannotBeKeptApart pins a
-// $ref entry naming nothing kept whole, its reference inside it, for a closure
-// it does not type and for a keyword another entry or the position writes
-// otherwise, and kept apart for a member another entry's merge reads.
-func TestEntryKept_AFailedRefIsKeptWholeWhereItsKeywordsCannotBeKeptApart(t *testing.T) {
+// TestEntryKept_AFailedRefLowersAsItsEntryWithoutIt pins a $ref entry naming
+// nothing, which admits every kind and cuts nothing: the position lowers as
+// the same schema with the $ref removed does, keeping each reference once and
+// drawing one unresolved-reference error for each, and no other report. Its
+// required list still reads on a composed model, and several references are
+// kept by their text, in either order of the entries.
+func TestEntryKept_AFailedRefLowersAsItsEntryWithoutIt(t *testing.T) {
 	t.Parallel()
-	const ghost = "$ref: '#/components/schemas/Ghost'"
-	for name, tc := range map[string]struct {
+	const ghost = "$ref: '#/components/schemas/Ghost', "
+	for name, testCase := range map[string]struct {
 		schema string
-		keys   []string
-		said   string
+		refs   int
 	}{
-		"closure": {"{allOf: [{" + ghost + ", additionalProperties: false}, {type: object}]}",
-			[]string{"openapi:allOf/0"}, "names nothing, so nothing reads what it writes"},
-		"another entry": {"{allOf: [{" + ghost + ", minLength: 2}, {minLength: 3}]}",
-			[]string{"openapi:allOf/0", "openapi:allOf/1"}, "names nothing, so nothing reads what it writes"},
-		"the position": {"{minLength: 3, allOf: [{" + ghost + ", minLength: 2}, {type: object}]}",
-			[]string{"openapi:allOf/0", "openapi:minLength"}, "names nothing, so nothing reads what it writes"},
-		"a merged member": {"{allOf: [{" + ghost + ", properties: {a: {type: string}}}, {properties: {b: {type: string}}}]}",
-			[]string{"openapi:$ref", "openapi:properties"}, "properties written beside this $ref, which names nothing"},
+		"each keyword beside it": {"{allOf: [{" + ghost + "minLength: 2, required: [b], x-a: 1}, {$ref: '#/components/schemas/Obj'}]}", 1},
+		"a closure":              {"{allOf: [{" + ghost + "additionalProperties: false}, {type: object}]}", 1},
+		"another entry":          {"{allOf: [{" + ghost + "minLength: 2}, {minLength: 3}]}", 1},
+		"the position":           {"{minLength: 3, allOf: [{" + ghost + "minLength: 2}, {type: object}]}", 1},
+		"a merged member":        {"{allOf: [{" + ghost + "properties: {a: {type: string}}}, {properties: {b: {type: string}}}]}", 1},
+		"several, A first": {"{allOf: [{$ref: '#/components/schemas/A', minLength: 2}, {$ref: '#/components/schemas/A', minLength: 2}, " +
+			"{$ref: '#/components/schemas/B'}]}", 2},
+		"several, B first": {"{allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/A', minLength: 2}, " +
+			"{$ref: '#/components/schemas/A', minLength: 2}]}", 2},
 	} {
-		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
-		assert.Equal(t, tc.keys, unmodeledKeys(typeByName(doc, "S").Common().Unmodeled), name)
-		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/S/allOf/0"),
-			tc.said, name)
+		const obj = "    Obj: {type: object, properties: {b: {type: string}}}\n"
+		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", obj+"    S: "+testCase.schema+"\n"))
+		twinSchema := testCase.schema
+		for _, ref := range []string{ghost, "$ref: '#/components/schemas/A', ", "$ref: '#/components/schemas/A'", "$ref: '#/components/schemas/B'"} {
+			twinSchema = strings.ReplaceAll(twinSchema, ref, "")
+		}
+		equivalent, equivalentDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", obj+"    S: "+twinSchema+"\n"))
+		got, refs := loweringWithoutRefs(t, doc, diags, "S")
+		want, _ := loweringWithoutRefs(t, equivalent, equivalentDiags, "S")
+		assert.Equal(t, want, got, "%s lowers as %s", name, twinSchema)
+		assert.Equal(t, testCase.refs, refs, "%s keeps each reference once", name)
+		if model, isModel := typeByName(doc, "S").(*ir.Model); isModel && name == "each keyword beside it" {
+			assert.Equal(t, []string{"b"}, model.Requires, "its required list reads on the model")
+		}
 	}
 }

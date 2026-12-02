@@ -283,14 +283,42 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:allOf/0/allOf/0": {
+        "openapi:allOf/0": {
           "reason": "degraded_lowering",
           "value": {
-            "type": "string"
+            "$ref": "#/components/schemas/Base",
+            "allOf": [
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "targets": {
+            "/$ref": "type/openapi/components/schemas/Base"
           },
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/NestedAllOfBranch/allOf/0/allOf/0"
+            "pointer": "/components/schemas/NestedAllOfBranch/allOf/0"
+          }
+        },
+        "openapi:properties": {
+          "reason": "degraded_lowering",
+          "value": {
+            "e": {
+              "type": "string"
+            }
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/NestedAllOfBranch/properties"
+          }
+        },
+        "openapi:type": {
+          "reason": "degraded_lowering",
+          "value": "object",
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/NestedAllOfBranch/type"
           }
         }
       },
@@ -298,39 +326,7 @@
         "source": 0,
         "pointer": "/components/schemas/NestedAllOfBranch"
       },
-      "properties": [
-        {
-          "id": "property/openapi/components/schemas/NestedAllOfBranch/properties/e",
-          "name": {
-            "source": "e",
-            "canonical": "e"
-          },
-          "wireName": "e",
-          "type": {
-            "target": "type/primitive/string",
-            "nullable": false
-          },
-          "required": false,
-          "clientOptional": false,
-          "defaultAdded": false,
-          "visibility": {
-            "invisibleInEveryLifecycle": false
-          },
-          "flatten": false,
-          "eventHeader": false,
-          "eventPayload": false,
-          "secret": false,
-          "docs": {},
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/NestedAllOfBranch/properties/e"
-          }
-        }
-      ],
-      "base": {
-        "target": "type/openapi/components/schemas/Base",
-        "nullable": false
-      },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -432,38 +428,20 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this allOf share no value (type: object, allOf/0/$ref: object, allOf/0: string or integer), so no instance satisfies this schema, which a composition cannot state",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the type and every allOf entry (type: object, allOf/0: string or integer, allOf/0/$ref: object); lowered as a node of kind \"model\", its allOf/0/oneOf kept verbatim under Unmodeled — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UnionBranch"
       }
     },
     {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a node of kind \"model\", which has no home for oneOf written beside this $ref; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/UnionBranch/allOf/0"
-      }
-    },
-    {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this allOf share no value (type: object, allOf/0/$ref: object, allOf/0/allOf/0: string), so no instance satisfies this schema, which a composition cannot state",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the type and every allOf entry (type: object, allOf/0/$ref: object, allOf/0/allOf/0: string); lowered as the closed model with no member a false schema lowers to — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NestedAllOfBranch"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "another conjunct of this allOf writes a keyword this inline entry keeps otherwise, and one Unmodeled entry under that keyword holds one value; the entry (type) is kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/NestedAllOfBranch/allOf/0/allOf/0"
       }
     }
   ],

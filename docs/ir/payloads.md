@@ -12,7 +12,7 @@ type Payload struct {
                                   // nil = the source format does not express body optionality.
                                   // Three states, not two: a format that expresses it treats an
                                   // unstated body as optional, so folding that onto nil would make
-                                  // "the format is silent" read as "the document says no".
+                                  // "the format says nothing" read as "the document says no".
                                   // Response and message payloads leave it nil — only a request
                                   // body can be omitted — and pass/validate reports one set
                                   // anywhere else (ir/payload-required-outside-request)
@@ -182,7 +182,7 @@ Four other homes were weighed:
 - **No field, the consumer reading the media type.** A consumer re-runs a heuristic the compiler
   already ran, under a table of its own, and the two disagree wherever the tables do. With the
   compiler told that `application/x-acme` streams, a response offering it beside `application/json`
-  has a `StreamDetail` and no content the plan's table names, so the plan elects among all its
+  has a `StreamDetail` and no content the plan's table names, so the plan chooses among all its
   contents and streams the JSON one. And a media type is read only beside a `StreamDetail`, so a
   `Default` offering `text/event-stream` alone, which no `StreamDetail` summarizes, would reach the
   plan as one document.

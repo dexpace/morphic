@@ -49,8 +49,8 @@ func checkNames(ctx context.Context, doc *ir.Document) ([]ir.Diagnostic, error) 
 	if doc == nil {
 		return nil, nil
 	}
-	var nameReaderValue nameReader
-	for _, family := range nameReaderValue.families() {
+	var nameReader nameReader
+	for _, family := range nameReader.families() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -59,7 +59,7 @@ func checkNames(ctx context.Context, doc *ir.Document) ([]ir.Diagnostic, error) 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return nameReaderValue.diags, nil
+	return nameReader.diags, nil
 }
 
 // families returns the families of scopes r reads, in the order they report.
@@ -147,12 +147,12 @@ func (r *nameReader) types(doc *ir.Document) {
 	declared := ids[:0]
 	r.parties = r.parties[:0]
 	for _, id := range ids {
-		td := doc.Types[id]
-		if td.Common().Anonymous || builtIn(td) {
+		typeDef := doc.Types[id]
+		if typeDef.Common().Anonymous || builtIn(typeDef) {
 			continue
 		}
 		declared = append(declared, id)
-		r.parties = append(r.parties, partyOf(td.Common().Name))
+		r.parties = append(r.parties, partyOf(typeDef.Common().Name))
 	}
 	if r.read(byJoinedWords) {
 		r.report(scope{one: "type", many: "types",
@@ -160,11 +160,11 @@ func (r *nameReader) types(doc *ir.Document) {
 	}
 }
 
-// builtIn reports whether td is a type a target resolves through its type
+// builtIn reports whether typeDef is a type a target resolves through its type
 // table, by its primitive or identity, rather than declares: a primitive, an
 // any node or an external (docs/emitters/contract/type-table.md).
-func builtIn(td ir.TypeDef) bool {
-	switch td.(type) {
+func builtIn(typeDef ir.TypeDef) bool {
+	switch typeDef.(type) {
 	case *ir.Primitive, *ir.Any, *ir.External:
 		return true
 	default:
@@ -174,9 +174,12 @@ func builtIn(td ir.TypeDef) bool {
 
 // typeParts reads the named parts of the type at id, its properties, members
 // or variants, as one scope, a union's variants compared joined. A model's are
-// its own properties; inherited reads the rest.
-func (r *nameReader) typeParts(id ir.TypeID, td ir.TypeDef) {
-	switch t := td.(type) {
+// its own properties; inherited reads the rest. A variant naming the type an
+// earlier one names is read as naming nothing, which read passes over: the two
+// share a name because they share a type, which the repeated-variant finding
+// reports (docs/ir/unions.md#a-type-listed-twice).
+func (r *nameReader) typeParts(id ir.TypeID, typeDef ir.TypeDef) {
+	switch t := typeDef.(type) {
 	case *ir.Model:
 		if r.readScope(byWords, len(t.Properties), func(i int) ir.Naming { return t.Properties[i].Name }) {
 			r.report(scope{in: "model", id: string(id), one: "property", many: "properties"})
@@ -186,13 +189,29 @@ func (r *nameReader) typeParts(id ir.TypeID, td ir.TypeDef) {
 			r.report(scope{in: "enum", id: string(id), one: "member", many: "members"})
 		}
 	case *ir.Union:
-		if r.readScope(byJoinedWords, len(t.Variants), func(i int) ir.Naming { return t.Variants[i].Name }) {
+		first := r.firstVariants(t)
+		if r.readScope(byJoinedWords, len(t.Variants), func(i int) ir.Naming {
+			if first[t.Variants[i].Type.Target] != i {
+				return ir.Naming{}
+			}
+			return t.Variants[i].Name
+		}) {
 			r.report(scope{in: "union", id: string(id), one: "variant", many: "variants",
 				ids: idsOf(len(t.Variants), func(i int) string { return string(t.Variants[i].Type.Target) })})
 		}
 	default:
 		// No other kind names its parts.
 	}
+}
+
+// firstVariants maps each type a variant of union names to the first variant
+// naming it, in a map r reuses for every union.
+func (r *nameReader) firstVariants(union *ir.Union) map[ir.TypeID]int {
+	first := r.variants.Emptied()
+	for i, variant := range slices.Backward(union.Variants) {
+		first[variant.Type.Target] = i
+	}
+	return first
 }
 
 // auth reads the document's auth schemes as one scope, in ID order.

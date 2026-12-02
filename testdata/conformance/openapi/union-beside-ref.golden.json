@@ -280,12 +280,25 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:type": {
+        "openapi:$ref": {
           "reason": "degraded_lowering",
-          "value": "string",
+          "value": "#/components/schemas/Base",
+          "targets": {
+            "": "type/openapi/components/schemas/Base"
+          },
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/I/allOf/0/type"
+            "pointer": "/components/schemas/I"
+          }
+        },
+        "openapi:allOf/0": {
+          "reason": "degraded_lowering",
+          "value": {
+            "type": "string"
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/I/allOf/0"
           }
         }
       },
@@ -293,10 +306,7 @@
         "source": 0,
         "pointer": "/components/schemas/I"
       },
-      "base": {
-        "target": "type/openapi/components/schemas/Base",
-        "nullable": false
-      },
+      "additional": "closed",
       "abstract": false,
       "positional": false,
       "inputOnly": false
@@ -330,17 +340,8 @@
   "diagnostics": [
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this schema share no value (oneOf: string or integer, $ref: object), so no instance satisfies this schema, which a composition cannot state",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/G"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and none of its branches shares a kind with the allOf beside it, so no instance satisfies them together; union branches kept verbatim under Unmodeled",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the $ref and the oneOf ($ref: object, oneOf: string or integer); lowered as a node of kind \"model\", its oneOf kept verbatim under Unmodeled — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/G"
@@ -348,17 +349,8 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this schema share no value (anyOf: string or integer, $ref: object), so no instance satisfies this schema, which a composition cannot state",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/H"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and none of its branches shares a kind with the allOf beside it, so no instance satisfies them together; union branches kept verbatim under Unmodeled",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the $ref and the anyOf ($ref: object, anyOf: string or integer); lowered as a node of kind \"model\", its anyOf kept verbatim under Unmodeled — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/H"
@@ -366,35 +358,17 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this schema share no value ($ref: object, allOf/0: string), so no instance satisfies this schema, which a composition cannot state",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the $ref and every allOf entry ($ref: object, allOf/0: string); lowered as the closed model with no member a false schema lowers to — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/I"
       }
     },
     {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a node of kind \"model\", which has no home for type written on this inline entry; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/I/allOf/0"
-      }
-    },
-    {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this schema share no value (oneOf: string or integer, $ref: object), so no instance satisfies this schema, which a composition cannot state",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Carrier/properties/p"
-      }
-    },
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "oneOf/anyOf co-declared with structural keywords intersects with them, and none of its branches shares a kind with the allOf beside it, so no instance satisfies them together; union branches kept verbatim under Unmodeled",
+      "code": "openapi/unsatisfiable-schema",
+      "message": "no value satisfies both the $ref and the oneOf ($ref: object, oneOf: string or integer); lowered as a node of kind \"model\", its oneOf kept verbatim under Unmodeled — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Carrier/properties/p"

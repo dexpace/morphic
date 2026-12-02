@@ -9,27 +9,27 @@ import (
 	"slices"
 )
 
-// TypeEdges returns the type IDs td refers to, in the order [WalkValues]
-// reaches them, apart from td's own ID. A self-reference counts and an empty
-// target does not. It yields bare IDs, inventing no Nullable bit, and covers
-// discriminator targets and a value's ref and constructor types, but no
-// [DocRef] or [EntityRef]. A nil or typed-nil td yields nothing.
+// TypeEdges returns the type IDs typeDef refers to, in the order [WalkValues]
+// reaches them, apart from typeDef's own ID. A self-reference counts and an
+// empty target does not. It yields bare IDs, inventing no Nullable bit, and
+// covers discriminator targets and a value's ref and constructor types, but no
+// [DocRef] or [EntityRef]. A nil or typed-nil typeDef yields nothing.
 //
 // A pointer two fields share is followed from each, as in WalkValues, and a
 // cycle is cut. It enters values no deeper than [MaxWalkDepth] and no more than
 // [MaxWalkSteps], so it is cut only where the reflection walk is.
-func TypeEdges(td TypeDef) iter.Seq[TypeID] {
-	return typeEdges(MaxWalkSteps, td)
+func TypeEdges(typeDef TypeDef) iter.Seq[TypeID] {
+	return typeEdges(MaxWalkSteps, typeDef)
 }
 
 // typeEdges is TypeEdges entering at most limit values.
-func typeEdges(limit int, td TypeDef) iter.Seq[TypeID] {
+func typeEdges(limit int, typeDef TypeDef) iter.Seq[TypeID] {
 	return func(yield func(TypeID) bool) {
-		if IsNilTypeDef(td) {
+		if IsNilTypeDef(typeDef) {
 			return
 		}
-		edgeWalkValue := edgeWalk{yield: yield, steps: stepLimit{left: limit}}
-		edgeWalkValue.def(td)
+		edgeWalk := edgeWalk{yield: yield, steps: stepLimit{stepsLeft: limit}}
+		edgeWalk.def(typeDef)
 	}
 }
 
@@ -70,11 +70,11 @@ func (w *edgeWalk) refs(rs []TypeRef) {
 	}
 }
 
-// def yields td's edges: the part common to every kind, then the kind's own
-// fields.
-func (w *edgeWalk) def(td TypeDef) {
-	w.common(td.Common())
-	switch t := td.(type) {
+// def yields typeDef's edges: the part common to every kind, then the kind's
+// own fields.
+func (w *edgeWalk) def(typeDef TypeDef) {
+	w.common(typeDef.Common())
+	switch t := typeDef.(type) {
 	case *Scalar:
 		w.ref(t.Base)
 		w.encoding(t.Encoding)
@@ -137,9 +137,9 @@ func (w *edgeWalk) value(value *Value, depth int) {
 	if value.Ref != nil {
 		w.id(value.Ref.Type)
 	}
-	if constructorValue := value.Constructor; constructorValue != nil && w.path.enter(constructorValue, 0) {
-		w.id(constructorValue.Scalar)
-		w.values(constructorValue.Args, depth+1)
+	if constructor := value.Constructor; constructor != nil && w.path.enter(constructor, 0) {
+		w.id(constructor.Scalar)
+		w.values(constructor.Args, depth+1)
 		w.path.leave()
 	}
 }
@@ -197,12 +197,12 @@ func (w *edgeWalk) input(in *ScenarioInput) {
 }
 
 // availability yields the prior types a versioning timeline records.
-func (w *edgeWalk) availability(a *Availability) {
-	if a == nil {
+func (w *edgeWalk) availability(availability *Availability) {
+	if availability == nil {
 		return
 	}
-	for i := range a.TypeChangedFrom {
-		w.ref(&a.TypeChangedFrom[i].Type)
+	for i := range availability.TypeChangedFrom {
+		w.ref(&availability.TypeChangedFrom[i].Type)
 	}
 }
 
@@ -269,25 +269,28 @@ func (w *edgeWalk) parameter(parameter *Parameter) {
 
 // additional yields the catch-all value and key types and each pattern's value
 // type.
-func (w *edgeWalk) additional(a *AdditionalProperties) {
-	if a == nil {
+func (w *edgeWalk) additional(additional *AdditionalProperties) {
+	if additional == nil {
 		return
 	}
-	w.ref(a.Value)
-	w.ref(a.Key)
-	for i := range a.Patterns {
-		w.ref(&a.Patterns[i].Value)
+	w.ref(additional.Value)
+	w.ref(additional.Key)
+	for i := range additional.Patterns {
+		w.ref(&additional.Patterns[i].Value)
 	}
 }
 
-// discriminator yields the mapping targets in sorted key order, then the
-// default target.
+// discriminator yields the mapping targets and then the decode-only routes'
+// targets, each in sorted key order, then the default target.
 func (w *edgeWalk) discriminator(discriminator *Discriminator) {
 	if discriminator == nil {
 		return
 	}
 	for _, k := range slices.Sorted(maps.Keys(discriminator.Mapping)) {
 		w.id(discriminator.Mapping[k])
+	}
+	for _, k := range slices.Sorted(maps.Keys(discriminator.DecodeOnlyRoutes)) {
+		w.id(discriminator.DecodeOnlyRoutes[k])
 	}
 	w.id(discriminator.Default)
 }

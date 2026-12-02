@@ -90,10 +90,10 @@ func TestTable_EveryRowCitesTheSpecification(t *testing.T) {
 					"%s.%s: no citation of %s comes from a minor it holds at", object.Name, field.Name, within.MediaType)
 			}
 		}
-		for _, defaultValue := range object.Defaults {
-			valid(object.Name+"."+defaultValue.Field+" default", defaultValue.Cites)
-			assert.True(t, slices.ContainsFunc(defaultValue.Cites, func(cite specrules.Cite) bool { return defaultValue.Span.Holds(cite.Minor) }),
-				"%s.%s: no citation of a default comes from a minor it holds at", object.Name, defaultValue.Field)
+		for _, row := range object.Defaults {
+			valid(object.Name+"."+row.Field+" default", row.Cites)
+			assert.True(t, slices.ContainsFunc(row.Cites, func(cite specrules.Cite) bool { return row.Span.Holds(cite.Minor) }),
+				"%s.%s: no citation of a default comes from a minor it holds at", object.Name, row.Field)
 		}
 		for _, pattern := range object.Patterned {
 			valid(object.Name+"."+pattern.Name, pattern.Cites)
@@ -105,7 +105,7 @@ func TestTable_EveryRowCitesTheSpecification(t *testing.T) {
 }
 
 // itoa spells a small number for a failure message.
-func itoa(n int) string { return string(rune('0' + n)) }
+func itoa(count int) string { return string(rune('0' + count)) }
 
 // TestTable_SpansAreWellFormed pins every span the table states.
 func TestTable_SpansAreWellFormed(t *testing.T) {
@@ -135,8 +135,8 @@ func TestTable_SpansAreWellFormed(t *testing.T) {
 		defaultsAreWellFormed(t, object)
 		for i, pattern := range object.Patterned {
 			assert.True(t, validSpan(pattern.Span), object.Name+"."+pattern.Name)
-			for _, patternValue := range object.Patterned[i+1:] {
-				assert.False(t, overlaps(pattern.Span, patternValue.Span), "%s admits two patterns at one minor", object.Name)
+			for _, patterned := range object.Patterned[i+1:] {
+				assert.False(t, overlaps(pattern.Span, patterned.Span), "%s admits two patterns at one minor", object.Name)
 			}
 		}
 		for i, rule := range object.Rules {
@@ -177,16 +177,16 @@ func defaultsAreWellFormed(t *testing.T, object specrules.Object) {
 	defined := func(name string, minor specrules.Minor) bool {
 		return slices.ContainsFunc(object.Fields, func(field specrules.Field) bool { return field.Name == name && field.Defined.Holds(minor) })
 	}
-	for i, defaultValue := range object.Defaults {
-		where := object.Name + "." + defaultValue.Field + " default"
-		assert.True(t, validSpan(defaultValue.Span) && defaultValue.Span != (specrules.MinorVersionRange{}), where)
-		assert.NotZero(t, defaultValue.Case, where+" names no case")
+	for i, row := range object.Defaults {
+		where := object.Name + "." + row.Field + " default"
+		assert.True(t, validSpan(row.Span) && row.Span != (specrules.MinorVersionRange{}), where)
+		assert.NotZero(t, row.Case, where+" names no case")
 		for _, minor := range minors() {
-			if defaultValue.Span.Holds(minor) {
-				assert.True(t, defined(defaultValue.Field, minor), "%s holds at %s, where the object defines no such field", where, minor)
+			if row.Span.Holds(minor) {
+				assert.True(t, defined(row.Field, minor), "%s holds at %s, where the object defines no such field", where, minor)
 			}
 			for _, otherDefault := range object.Defaults[i+1:] {
-				assert.False(t, otherDefault.Field == defaultValue.Field && otherDefault.Case == defaultValue.Case && otherDefault.Span.Holds(minor) && defaultValue.Span.Holds(minor),
+				assert.False(t, otherDefault.Field == row.Field && otherDefault.Case == row.Case && otherDefault.Span.Holds(minor) && row.Span.Holds(minor),
 					"%s has two values of one case at %s", where, minor)
 			}
 		}
@@ -343,7 +343,7 @@ func laterExtras() []laterRow {
 }
 
 // tableLaterRows reads off the table every construct a minor after 3.0 added:
-// a field, a value of one, or a Reference Object standing in an object's place.
+// a field, a value of one, or a Reference Object taking an object's place.
 // A JSON Schema keyword is the schema lowering's to place.
 func tableLaterRows() []laterRow {
 	var rows []laterRow

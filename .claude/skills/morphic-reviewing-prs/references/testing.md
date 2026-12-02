@@ -191,10 +191,10 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   `branch.go:132.3,133.1` unreached, whose `panic` plant leaves `./compilers/openapi/e2e` green
   and fails `TestConjunctsIn_ANilSchemaWritesNone`.
 
-## A guard no input observes stands where it keeps a reading whole
+## A guard no input observes stays where it keeps a reading whole
 `guard-no-input-observes`
 
-- **Rule.** A guard whose removal no input observes stands, with a comment at its line saying why
+- **Rule.** A guard whose removal no input observes stays, with a comment at its line saying why
   (`references/rounds.md#oddity-needs-a-comment`), where it holds a consumer to the predicate
   another reader delivers by
   (`.claude/skills/morphic-verifying-changes/references/derive-never-maintain.md#parallel-implementations-agree`),

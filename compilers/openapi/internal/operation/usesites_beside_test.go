@@ -37,10 +37,10 @@ func TestContentDocs_ChainAndDeclarationKeepApart(t *testing.T) {
 func TestContentDocs_AKeyIsReadWhole(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, specFrom(t, specsDir, "content_key_read_whole"))
-	a := operationTree(t, doc, "a")
+	operationTree := operationTree(t, doc, "a")
 
 	const mt = `openapi:content/application~1json; profile="a~1b c"/`
-	q := namedItem(t, valueAtPath(a, "params"), "q")
+	q := namedItem(t, valueAtPath(operationTree, "params"), "q")
 	values := entries(t, valueAtPath(q, "unmodeled"))
 	assert.Len(t, values, 6)
 	for key, want := range map[string]string{
@@ -54,7 +54,7 @@ func TestContentDocs_AKeyIsReadWhole(t *testing.T) {
 		assert.Contains(t, values[key], want, key)
 	}
 
-	p := namedItem(t, valueAtPath(a, "params"), "p")
+	p := namedItem(t, valueAtPath(operationTree, "params"), "p")
 	pg := entries(t, valueAtPath(p, "unmodeled"))
 	assert.Len(t, pg, 2)
 	assert.Contains(t, pg["openapi:schema~1x-a"], `"FROM_OBJECT_KEY"`)

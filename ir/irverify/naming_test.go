@@ -334,7 +334,7 @@ func TestVerify_OptionalNameOwnersAreClean(t *testing.T) {
 }
 
 // TestVerify_NamelessServerAndResponseAreViolations is the reach the exemptions
-// cost while they stood. Both nodes are named entities the OpenAPI compiler now
+// cost while they held. Both nodes are named entities the OpenAPI compiler now
 // names — a server by its URL template, a response by its status-code key — so
 // one arriving nameless is a compiler defect and no longer the expected shape
 // (GitHub #258, #259). Re-exempting either type reddens this.

@@ -101,7 +101,7 @@ func TestBindingDiags_ReportsAFailedRefOnceWhereItIsWrittenAtEveryBudget(t *test
 	cfg := reftable.Config{Self: "spec.yaml", Open: func(string, string) (*yaml.Node, error) { return &other, nil }}
 	want := []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.UnresolvedRef, ir.Provenance{Source: 1, Pointer: "/Y"},
 		`unresolved $ref "#/Missing": it names nothing in the document it points into`)}
-	reported, silent := 0, 0
+	reported, unreported := 0, 0
 	// Every limit up to the first the reading fits in, which a table so small
 	// reaches well within the cap.
 	for limit, exhausted := 1, true; exhausted; limit++ {
@@ -121,14 +121,14 @@ func TestBindingDiags_ReportsAFailedRefOnceWhereItIsWrittenAtEveryBudget(t *test
 		}
 		assert.Equal(t, table.Exhausted(), crossed, "a cut table reports the budget, limit %d", limit)
 		if len(failed) == 0 {
-			silent++
+			unreported++
 			continue
 		}
 		reported++
 		assert.Empty(t, cmp.Diff(want, failed), "limit %d", limit)
 	}
 	assert.Positive(t, reported, "some limit cut short of the full table reports the failure")
-	assert.Positive(t, silent, "and some limit cuts the table before the walk that reads it")
+	assert.Positive(t, unreported, "and some limit cuts the table before the walk that reads it")
 }
 
 // TestBindingDiags_NamesALoopsMembersByTheirDocument pins how a loop is
@@ -157,13 +157,49 @@ func TestBindingDiags_NamesALoopsMembersByTheirDocument(t *testing.T) {
 		got = append(got, fmt.Sprintf("%d%s: %s", diagnostic.Provenance.Source, diagnostic.Provenance.Pointer, diagnostic.Message))
 	}
 
-	const rest = " comes back to where it started and never reaches a schema"
+	const (
+		alone    = " refers only to itself, by $ref or by an allOf of one $ref, so it constrains no value; give it a type, properties or another constraint"
+		together = " refer only to each other, by $ref or by an allOf of one $ref, so none of them constrains a value; give one of them a type, properties or another constraint"
+	)
 	assert.Empty(t, cmp.Diff([]string{
-		"0/components/schemas/B: cyclic $ref: the chain of $refs through #/components/schemas/B" + rest,
-		"0/components/schemas/C: cyclic $ref: the chain of $refs through #/components/schemas/C, #/P in other.yaml" + rest,
-		"1/Q: cyclic $ref: the chain of $refs through #/Q, #/R in third.yaml" + rest,
-		"1/X: cyclic $ref: the chain of $refs through #/X, #/Y" + rest,
+		"0/components/schemas/B: cyclic $ref: #/components/schemas/B" + alone,
+		"0/components/schemas/C: cyclic $ref: #/components/schemas/C, #/P in other.yaml" + together,
+		"1/Q: cyclic $ref: #/Q, #/R in third.yaml" + together,
+		"1/X: cyclic $ref: #/X, #/Y" + together,
 	}, got), "in the order of where each is reported")
+}
+
+// TestLoopAdvice_SaysWhatToDoForEachKindAndSize pins the wording of a loop's
+// report for a schema and for another object, alone and with others: it names
+// the members, says they refer only to each other, and says what to give one.
+func TestLoopAdvice_SaysWhatToDoForEachKindAndSize(t *testing.T) {
+	t.Parallel()
+	one := []reftable.DocumentPointer{{Pointer: "/a"}}
+	two := []reftable.DocumentPointer{{Pointer: "/a"}, {Pointer: "/b"}}
+	tests := []struct {
+		name    string
+		loop    reftable.Loop
+		members string
+		want    string
+	}{
+		{"a schema alone", reftable.Loop{Members: one}, "#/a",
+			"#/a refers only to itself, by $ref or by an allOf of one $ref, so it constrains no value; " +
+				"give it a type, properties or another constraint"},
+		{"schemas together", reftable.Loop{Members: two}, "#/a, #/b",
+			"#/a, #/b refer only to each other, by $ref or by an allOf of one $ref, so none of them " +
+				"constrains a value; give one of them a type, properties or another constraint"},
+		{"a response alone", reftable.Loop{Kind: reftable.RefResponse, Members: one}, "#/a",
+			"#/a, a response, refers only to itself by $ref, so it defines none; give it a definition of its own"},
+		{"responses together", reftable.Loop{Kind: reftable.RefResponse, Members: two}, "#/a, #/b",
+			"#/a, #/b, each a response, refer only to each other by $ref, so none of them defines one; " +
+				"give one of them a definition of its own"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, loopAdvice(tt.loop, tt.members))
+		})
+	}
 }
 
 // TestBindSchemas_AChainEndsInTheDocumentItEndsIn pins where the bindings end a
@@ -189,7 +225,7 @@ func TestBindSchemas_AChainEndsInTheDocumentItEndsIn(t *testing.T) {
 	} {
 		js, ok := doc.Components.Schemas.Get(name)
 		require.True(t, ok, name)
-		referenceSite, ok := bindings.Entry(js)
+		referenceSite, ok := bindings.ReferenceSiteAt(js)
 		require.True(t, ok, name)
 		require.Equal(t, reftable.Resolved, referenceSite.Chain.Status, name)
 		assert.Equal(t, want.doc, table.Document(referenceSite.Chain.End.Doc).Name, name)

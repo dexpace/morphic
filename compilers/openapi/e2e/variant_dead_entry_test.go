@@ -4,6 +4,7 @@
 package e2e_test
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"testing"
@@ -37,8 +38,8 @@ func TestCompile_AnEntryUnionNoBranchOfWhichLivesIsKeptOnTheEntry(t *testing.T) 
 					res := harness.Check(t.Context(), "spec.yaml", []byte(spec))
 					require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 					doc, diags := compileAnnotationSpec(t, "entry", spec)
-					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
-						pointer: "/components/schemas/P", contains: []string{"share no value"}}})
+					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
+						pointer: "/components/schemas/P", contains: []string{"no value satisfies"}}})
 					model, ok := typeByName(doc, "P").(*ir.Model)
 					require.True(t, ok, "the schema is the Model its other entry gives")
 					require.NotNil(t, model.Base)
@@ -56,22 +57,30 @@ func TestCompile_AnEntryUnionNoBranchOfWhichLivesIsKeptOnTheEntry(t *testing.T) 
 	}
 }
 
-// TestCompile_ABodyBesideANullBranchAndNoLiveOneAdmitsNull holds that the
-// reports of a union none of whose branches but its null one an object
-// satisfies, beside a body admitting null, say what is true: null satisfies
-// the schema, and the union has as many branches as it writes.
+// TestCompile_ABodyBesideANullBranchAndNoLiveOneAdmitsNull holds that a union
+// none of whose branches but its null one an object satisfies, beside a body
+// admitting null, leaves the position null alone: the closed empty Enum behind
+// a nullable reference, keeping the union, whose report says what is true,
+// that null satisfies the schema and that a branch shares no value with it.
 func TestCompile_ABodyBesideANullBranchAndNoLiveOneAdmitsNull(t *testing.T) {
 	t.Parallel()
 	spec := admissionSpec("3.1.0", "",
 		"S: {type: [object, 'null'], properties: {p: {type: string}}, oneOf: [{type: 'null'}, {type: integer}]}")
-	_, diags := compileAnnotationSpec(t, "nullbranch", spec)
-	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: "/components/schemas/S",
-		contains: []string{"none of its 2 branches but a null one", "no instance but null satisfies this schema"}}})
+	doc, diags := compileAnnotationSpec(t, "nullbranch", spec)
+	requireErrorsAndWarnings(t, diags, nil)
+	enum, ok := kindNode(t, doc, componentID("S")).(*ir.Enum)
+	require.True(t, ok, "the position admits null alone")
+	assert.Empty(t, enum.Members)
+	assert.True(t, enum.Closed)
+	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:oneOf"])
+	var said []string
 	for _, diagnostic := range diags {
-		if diagnostic.Provenance.Pointer == "/components/schemas/S" {
-			assert.NotContains(t, diagnostic.Message, "no instance satisfies", "null satisfies it: %s", diagnostic.Message)
+		if diagnostic.Provenance.Pointer == "/components/schemas/S" && strings.Contains(diagnostic.Message, "oneOf kept") {
+			said = append(said, diagnostic.Message)
 		}
 	}
+	require.Len(t, said, 1, "the union's keep is reported once")
+	assert.Contains(t, said[0], "no branch shares a value with the rest of this schema but null")
 }
 
 // TestCompile_AnEntryUnionBesideARestAdmittingNullIsKeptAndWarns holds that a
@@ -100,10 +109,10 @@ func TestCompile_AnEntryUnionBesideARestAdmittingNullIsKeptAndWarns(t *testing.T
 						res := harness.Check(t.Context(), "spec.yaml", []byte(spec))
 						require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 						doc, diags := compileAnnotationSpec(t, "entry-null", spec)
-						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct,
+						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 							pointer: "/components/schemas/P", contains: []string{
-								"the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string or boolean)",
-								"so no instance satisfies this schema"}}})
+								"no value satisfies every allOf entry (allOf/0: object, allOf/1: string or boolean)",
+								"; lowered as "}}})
 						model, ok := typeByName(doc, "P").(*ir.Model)
 						require.True(t, ok, "the schema is the Model the rest of its allOf gives")
 						require.NotNil(t, model.Base)
@@ -118,14 +127,26 @@ func TestCompile_AnEntryUnionBesideARestAdmittingNullIsKeptAndWarns(t *testing.T
 	}
 }
 
-// TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets holds the
-// warning of a union on an allOf entry whose only branch not dead is its null
-// one to the null the rest of the allOf admits: beside a rest admitting null,
-// null alone satisfies the schema; beside one keeping it out, nothing does,
-// which the report of conjuncts sharing no value says, and says too in either
-// order where a cycle cuts short the read of another conjunct's null, as the
-// object read on its own keeps null out.
-func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets(t *testing.T) {
+// countMessagesAt counts the findings at pointer whose message holds text.
+func countMessagesAt(diags []ir.Diagnostic, pointer jsontext.Pointer, text string) int {
+	count := 0
+	for _, diagnostic := range diags {
+		if diagnostic.Provenance.Pointer == pointer && strings.Contains(diagnostic.Message, text) {
+			count++
+		}
+	}
+	return count
+}
+
+// TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullIntersects holds a
+// union on an allOf entry whose only branch not dead is its null one to the
+// null the rest admits: beside a rest admitting null, null alone satisfies the
+// schema, the closed empty Enum behind a nullable reference, saying why;
+// beside one keeping it out, the nullable-inference policy lifts that null, so
+// the position is null alone too, the dead branch named at the union; where a
+// cycle cuts short the read of another conjunct's null, the report of
+// conjuncts sharing no value says nothing satisfies it.
+func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullIntersects(t *testing.T) {
 	t.Parallel()
 	branches := "{oneOf: [{type: 'null'}, {$ref: '#/components/schemas/Str'}]}"
 	spec := admissionSpec("3.1.0", "", "Obj: {type: object, properties: {a: {type: string}}}",
@@ -134,14 +155,20 @@ func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets(t *testi
 		"Admits: {allOf: [{$ref: '#/components/schemas/ON'}, "+branches+"]}",
 		"Refuses: {allOf: [{$ref: '#/components/schemas/Obj'}, "+branches+"]}",
 		"Unknown: {allOf: [{$ref: '#/components/schemas/Obj'}, {$ref: '#/components/schemas/Cyc'}, "+branches+"]}")
-	_, diags := compileAnnotationSpec(t, "entry-null-branch", spec)
+	doc, diags := compileAnnotationSpec(t, "entry-null-branch", spec)
+	admits, ok := kindNode(t, doc, componentID("Admits")).(*ir.Enum)
+	require.True(t, ok, "beside a rest admitting null the position admits null alone")
+	assert.Empty(t, admits.Members)
+	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(admits)["openapi:oneOf"])
+	assert.Equal(t, 1, countMessagesAt(diags, "/components/schemas/Admits/allOf/1",
+		"no branch shares a value with the rest of this schema but null"), "and says why, once")
+	refuses, ok := kindNode(t, doc, componentID("Refuses")).(*ir.Enum)
+	require.True(t, ok, "beside a rest keeping null out the policy leaves the position null alone")
+	assert.Empty(t, refuses.Members)
 	requireErrorsAndWarnings(t, diags, []wantFinding{
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/Admits", contains: []string{
-			"none of the 2 branches of the oneOf on allOf/1 but a null one admits a value the rest",
-			"(allOf/1/oneOf/1: string)", "so no instance but null satisfies this schema"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/Refuses", contains: []string{
-			"the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string)"}},
-		{code: diag.DegradedConstruct, pointer: "/components/schemas/Unknown", contains: []string{
-			"the conjuncts of this allOf share no value (allOf/0: object, allOf/2: string)"}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Refuses/allOf/1/oneOf", contains: []string{
+			"1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/1: string)"}},
+		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Unknown", contains: []string{
+			"no value satisfies every allOf entry (allOf/0: object, allOf/2: string)"}},
 	})
 }

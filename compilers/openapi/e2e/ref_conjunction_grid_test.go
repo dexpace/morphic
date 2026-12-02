@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -248,12 +249,11 @@ func TestRefConjunction_APromotedFactAndItsMarkSitOnOneNodeInEverySpelling(t *te
 	}
 }
 
-// TestRefConjunction_AnAllOfOfOneRefHoistsNoNode holds that an allOf whose
-// only entry is a $ref to a string or an object, writing nothing beside it,
-// is a use of the target: no anonymous node stands at its position or names
-// the target as its base, and the position names the target, but at a
-// component, which owns a node: a model over an object, a scalar over any
-// other target.
+// TestRefConjunction_AnAllOfOfOneRefHoistsNoNode holds that an allOf whose only
+// entry is a $ref to a string or an object, writing nothing beside it, is a use
+// of the target: no anonymous node sits at its position or names the target as
+// its base, and the position names the target, but at a component, which owns a
+// node: a model over an object, a scalar over any other target.
 func TestRefConjunction_AnAllOfOfOneRefHoistsNoNode(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -430,19 +430,24 @@ func TestRefConjunction_AStructuralKeywordBesideARefIsComposedOverItsTarget(t *t
 
 // TestRefConjunction_AValueSetBesideARefNarrowsItsTargetInEverySpelling holds
 // that an enum or a const written beside a $ref and beside an allOf of it
-// lowers alike (a value set on an entry of that allOf is a case of the node
-// standing at the position, which these do not hold): the property names the enum or the
+// lowers alike (a value set on an entry of that allOf is a case of the node at
+// the position, which these do not hold): the property names the enum or the
 // literal, which keeps the $ref, with one report, and an enum or type the
-// target already says is a use of the target keeping nothing.
+// target already says is a use of the target keeping nothing. An enum sharing
+// no member with the target's is the closed empty Enum keeping it, the one
+// warning alone reporting it.
 func TestRefConjunction_AValueSetBesideARefNarrowsItsTargetInEverySpelling(t *testing.T) {
 	t.Parallel()
 	levels := []string{"Level: {type: string, enum: [low, mid, high]}", "Port: {type: integer}"}
-	uses := []struct{ name, target, keywords, kind string }{
-		{"enum", "Level", "enum: [low]", "enum"},
-		{"const", "Level", "const: low", "literal"},
-		{"out", "Level", "enum: [other]", "enum"},
-		{"portEnum", "Port", "enum: [1, 2]", "enum"},
-		{"type", "Port", "type: integer", ""},
+	uses := []struct {
+		name, target, keywords, kind string
+		kept                         []string // what the node keeps but its $ref
+	}{
+		{"enum", "Level", "enum: [low]", "enum", nil},
+		{"const", "Level", "const: low", "literal", nil},
+		{"out", "Level", "enum: [other]", "enum", []string{"openapi:enum"}},
+		{"portEnum", "Port", "enum: [1, 2]", "enum", nil},
+		{"type", "Port", "type: integer", "", nil},
 	}
 	for _, version := range []string{"3.1.0"} {
 		t.Run(version, func(t *testing.T) {
@@ -468,12 +473,18 @@ func TestRefConjunction_AValueSetBesideARefNarrowsItsTargetInEverySpelling(t *te
 				}
 				assert.Equal(t, ir.TypeKind(u.kind), node.Kind(), "what %s names", u.name)
 				kept := keptOn(node)
-				require.Len(t, kept, 1, u.name)
+				require.Len(t, kept, 1+len(u.kept), u.name)
 				for key, reason := range kept {
-					assert.Regexp(t, `^openapi:(allOf/\d+|\$ref)$`, key, u.name)
+					if !slices.Contains(u.kept, key) {
+						assert.Regexp(t, `^openapi:(allOf/\d+|\$ref)$`, key, u.name)
+					}
 					assert.Equal(t, ir.ReasonDegradedLowering, reason, u.name)
 				}
-				assert.Equal(t, 1, degradedInfosUnder(diags, pointer), "the one report of %s", u.name)
+				infos := 1
+				if u.kept != nil {
+					infos = 0 // the sets share no member, which the one warning reports
+				}
+				assert.Equal(t, infos, degradedInfosUnder(diags, pointer), "the one report of %s", u.name)
 			}
 		})
 	}
@@ -550,8 +561,9 @@ func TestRefConjunction_AKeywordOnlyAModelHoldsBesideARefAtAParameterIsKeptOnThe
 
 // TestRefConjunction_AUnionBesideARefLowersAsBesideAnAllOfOfIt holds that a
 // oneOf or an anyOf written beside a $ref is read as the allOf spelling reads
-// it: consumed where the principal already says it (a string and a union of a
-// string and a boolean), kept as validation logic where its branches declare
+// it: kept whole by the target's node where a branch shares no kind with the
+// target (a string and a union of a string and a boolean), its dead branch
+// reported at the union, kept as validation logic where its branches declare
 // no shape, and distributed over an object where they declare one.
 func TestRefConjunction_AUnionBesideARefLowersAsBesideAnAllOfOfIt(t *testing.T) {
 	t.Parallel()
@@ -568,12 +580,17 @@ func TestRefConjunction_AUnionBesideARefLowersAsBesideAnAllOfOfIt(t *testing.T) 
 				}
 			})
 			requireSpellingsEqual(t, beside, wrapped, "a union beside a $ref")
-			requireOnlyFindings(t, filterCodes(diags, "openapi/validation-only-keyword", "openapi/composition-lowering"),
-				"a union beside a $ref", "openapi/later-version-construct")
+			requireOnlyFindings(t, filterCodes(diags, "openapi/validation-only-keyword", "openapi/composition-lowering",
+				diag.DegradedConstruct, diag.UnsatisfiableSchema), "a union beside a $ref", "openapi/later-version-construct")
 
 			stringType := requireScalarOver(t, beside, "UnionStr", componentID("Str"))
-			assert.Empty(t, keptOn(stringType), "a union the principal says is consumed")
-			assert.Zero(t, degradedInfosAt(diags, "UnionStr"))
+			assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}, keptOn(stringType),
+				"a union holding a dead branch is kept whole")
+			assert.Equal(t, 1, unsatisfiableAt(diags, "/components/schemas/UnionStr/oneOf"), "its dead branch is reported at the union")
+			assert.Equal(t, 1, degradedInfosAt(diags, "UnionStr"), "and the keep once")
+			assert.Len(t, slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+				return diagnostic.Code != diag.UnsatisfiableSchema && diagnostic.Code != diag.DegradedConstruct
+			}), 2, "nothing else is reported")
 
 			req := kindNode(t, beside, componentID("UnionReq"))
 			assert.Equal(t, ir.ReasonValidationOnly, keptOn(req)["openapi:anyOf"], "a union declaring no shape is validation logic")
@@ -599,7 +616,7 @@ func filterCodes(diags []ir.Diagnostic, drop ...string) []ir.Diagnostic {
 // TestRefConjunction_TwoUnionsOnOneSchemaLowerAsOnTwoEntries holds that a oneOf
 // and an anyOf written on one schema beside a body lower as the same two on
 // two entries beside the same body do: a union of the models, the oneOf
-// distributed and the anyOf kept on each variant.
+// distributed and the anyOf kept once, on the Union.
 func TestRefConjunction_TwoUnionsOnOneSchemaLowerAsOnTwoEntries(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -688,11 +705,11 @@ func TestRefConjunction_ADynamicRefBesideARefIsKeptOnTheUseInEverySpelling(t *te
 	}
 }
 
-// TestRefConjunction_TwoBasesInADiscriminatorHierarchyElectTheLeastReference
+// TestRefConjunction_TwoBasesInADiscriminatorHierarchyChooseTheLeastReference
 // holds that of two $refs to schemas each declaring a discriminator, neither
 // of which routes to the composing schema, the base is the one whose reference
 // text is the least, whichever is written first, and the other is a mixin.
-func TestRefConjunction_TwoBasesInADiscriminatorHierarchyElectTheLeastReference(t *testing.T) {
+func TestRefConjunction_TwoBasesInADiscriminatorHierarchyChooseTheLeastReference(t *testing.T) {
 	t.Parallel()
 	base := "{type: object, required: [kind], properties: {kind: {type: string}}, discriminator: {propertyName: kind}}"
 	body := "{type: object, properties: {c: {type: string}}}"
@@ -753,10 +770,11 @@ var entryNumbers = regexp.MustCompile(`openapi:allOf/\d+|/allOf/\d+`)
 // table, no position, no provenance pointer, the findings as a multiset of
 // severity and code, and no entry of an allOf numbered, in an ID, a pointer or
 // an Unmodeled key, since a spelling that writes a $ref as an entry and one
-// that writes it beside has no other name for the entry. later-version-construct,
-// the warning a 3.0 document draws for a keyword beside a $ref, is left out of
-// the findings, and so is the validation-no-effect it stands in for at a
-// `nullable` (docs/compilers/openapi.md#nullable).
+// that writes it beside has no other name for the entry.
+// later-version-construct, the warning a 3.0 document draws for a keyword
+// beside a $ref, is left out of the findings, and so is the
+// validation-no-effect it takes the place of at a `nullable`
+// (docs/compilers/openapi.md#nullable).
 func spellingView(t *testing.T, doc *ir.Document) map[string]any {
 	t.Helper()
 	raw, err := json.Marshal(doc)
@@ -784,8 +802,8 @@ func spellingView(t *testing.T, doc *ir.Document) map[string]any {
 }
 
 // statedBesideARef reports whether the diagnostic d is one a spelling states
-// for a keyword beside a $ref at 3.0: the later-version warning, or the
-// warning that a `nullable` has no effect, which it stands in for.
+// for a keyword beside a $ref at 3.0: the later-version warning, or the warning
+// that a `nullable` has no effect, which it takes the place of.
 func statedBesideARef(d any) bool {
 	code := valueAtPath(d, "code")
 	pointer := fmt.Sprint(valueAtPath(d, "provenance", "pointer"))

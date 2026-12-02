@@ -18,9 +18,9 @@ import (
 // the format assigns it no semantics.
 func TestExtensionsFrom_KeepsEachAndLocatesItAtItsOwnKey(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: {k: v}\n")
+	schema := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: {k: v}\n")
 
-	got, diags := ExtensionsFrom(s.GetExtensions(), sourced(3), "/components/schemas/S")
+	got, diags := ExtensionsFrom(schema.GetExtensions(), sourced(3), "/components/schemas/S")
 
 	assert.Empty(t, diags)
 	require.Len(t, got, 2)
@@ -51,14 +51,14 @@ func TestExtensionsFrom_NothingWrittenIsNotAnEmptyMap(t *testing.T) {
 // nil map and not an empty one a carrier would have to tell apart.
 func TestExtensionsNamed_ReadsOnlyWhatItIsAsked(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: {k: v}\n")
+	schema := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: {k: v}\n")
 
-	got := ExtensionsNamed(s.GetExtensions(), slices.Values([]string{"x-a", "x-absent"}))
+	got := ExtensionsNamed(schema.GetExtensions(), slices.Values([]string{"x-a", "x-absent"}))
 	require.Len(t, got, 1)
 	assert.Equal(t, ir.RawValue("1"), got["openapi:x-a"].Value)
 	assert.Equal(t, ir.ReasonVendorExtension, got["openapi:x-a"].Reason)
 
-	assert.Nil(t, ExtensionsNamed(s.GetExtensions(), slices.Values([]string{"x-absent"})))
+	assert.Nil(t, ExtensionsNamed(schema.GetExtensions(), slices.Values([]string{"x-absent"})))
 	assert.Nil(t, ExtensionsNamed(nil, slices.Values([]string{"x-a"})))
 	assert.Nil(t, ExtensionsNamed(schemaFromYAML(t, "type: string\n").GetExtensions(), slices.Values([]string{"x-a"})))
 
@@ -77,9 +77,9 @@ func TestExtensionsNamed_ReadsOnlyWhatItIsAsked(t *testing.T) {
 // a nil map rather than an empty one, with the warning still reported.
 func TestExtensionsFrom_UnserializableIsWarnedNotKept(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-bad: .nan\n")
+	schema := schemaFromYAML(t, "type: string\nx-bad: .nan\n")
 
-	got, diags := ExtensionsFrom(s.GetExtensions(), sourced(0), "/x")
+	got, diags := ExtensionsFrom(schema.GetExtensions(), sourced(0), "/x")
 
 	assert.Nil(t, got, "nothing was kept, so there is no map to emit")
 	require.Len(t, diags, 1)
@@ -93,9 +93,9 @@ func TestExtensionsFrom_UnserializableIsWarnedNotKept(t *testing.T) {
 // extension itself.
 func TestExtensionsUnder_KeysBeneathTheScope(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-a: 1\n")
+	schema := schemaFromYAML(t, "type: string\nx-a: 1\n")
 
-	got, diags := ExtensionsUnder(s.GetExtensions(), sourced(2), "/info/contact", "info/contact")
+	got, diags := ExtensionsUnder(schema.GetExtensions(), sourced(2), "/info/contact", "info/contact")
 
 	assert.Empty(t, diags)
 	require.Len(t, got, 1)
@@ -110,9 +110,9 @@ func TestExtensionsUnder_KeysBeneathTheScope(t *testing.T) {
 // entries are located through the same owner pointer plus their own key.
 func TestExtensionsUnder_AttributesEachEntryAtItsOwnKey(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: 2\n")
+	schema := schemaFromYAML(t, "type: string\nx-a: 1\nx-b: 2\n")
 
-	got, diags := ExtensionsUnder(s.GetExtensions(), overlaid("/o/x-b"), "/o", "")
+	got, diags := ExtensionsUnder(schema.GetExtensions(), overlaid("/o/x-b"), "/o", "")
 
 	assert.Empty(t, diags)
 	require.Len(t, got, 2)

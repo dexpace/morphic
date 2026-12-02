@@ -61,7 +61,7 @@ func TestIRVersion_PinsTheNames(t *testing.T) {
 //
 // The grammar decides at each rune from that rune and its two neighbours, so
 // those names reach every decision it makes over the classes the witnesses
-// stand for. The ASCII runes pin which runes separate, which one class hides.
+// represent. The ASCII runes pin which runes separate, which one class hides.
 // canonicalCases stays out: a row added there changes no name, so it moves no
 // hash.
 func describeNames(witnesses []rune, hints []string) string {
@@ -88,8 +88,8 @@ func writeCanonical(b *strings.Builder, name string) {
 
 // namesOver returns every string of up to three of witnesses, shortest first.
 func namesOver(witnesses []rune) []string {
-	n := len(witnesses)
-	names := make([]string, 1, 1+n+n*n+n*n*n)
+	count := len(witnesses)
+	names := make([]string, 1, 1+count+count*count+count*count*count)
 	last := names
 	for range 3 {
 		next := make([]string, 0, len(last)*len(witnesses))
@@ -110,11 +110,11 @@ const runeClasses = 1 << 8
 // classOf returns r's class: everything the grammar can ask of a rune, one bit a
 // question, whichever of these it asks today, so a change to which it asks is
 // seen.
-func classOf(r rune) uint8 {
+func classOf(character rune) uint8 {
 	var class uint8
 	for i, holds := range [...]bool{
-		unicode.IsLetter(r), unicode.IsDigit(r), unicode.IsMark(r), unicode.IsLower(r),
-		unicode.IsUpper(r), unicode.IsTitle(r), unicode.ToLower(r) != r, ir.IsWordRune(r),
+		unicode.IsLetter(character), unicode.IsDigit(character), unicode.IsMark(character), unicode.IsLower(character),
+		unicode.IsUpper(character), unicode.IsTitle(character), unicode.ToLower(character) != character, ir.IsWordRune(character),
 	} {
 		if holds {
 			class |= 1 << i
@@ -157,11 +157,11 @@ func TestRuneScan_WitnessesEveryClass(t *testing.T) {
 // beside the hint, so a line names the position it pins.
 func hintsOf(doc *ir.Document) []string {
 	var hints []string
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Type() != namingType {
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Type() != namingType {
 			return true
 		}
-		if hint := v.FieldByName("Hint").String(); hint != "" {
+		if hint := value.FieldByName("Hint").String(); hint != "" {
 			hints = append(hints, at.String()+" "+hint)
 		}
 		return false

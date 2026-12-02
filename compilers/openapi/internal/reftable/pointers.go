@@ -11,8 +11,8 @@ import (
 // it, and through each reference object it passes, into what that object's
 // chain ends on (through), settling each such chain first.
 func (b *binder) readPointer(id DocID, pointer jsontext.Pointer) (reading, Reason) {
-	readingValue, reason, _ := b.readFrom(id, pointer, true)
-	return readingValue, reason
+	reading, reason, _ := b.readFrom(id, pointer, true)
+	return reading, reason
 }
 
 // readFrom is readPointer. With settle false it settles no chain: where it reaches a
@@ -22,9 +22,9 @@ func (b *binder) readPointer(id DocID, pointer jsontext.Pointer) (reading, Reaso
 // into the reading only where one is passed or returned, so a read costs its
 // pointer's length rather than its square.
 func (b *binder) readFrom(id DocID, pointer jsontext.Pointer, settle bool) (reading, Reason, objectKey) {
-	readingValue := reading{at: DocumentPointer{Doc: id}, node: b.docs.list[id].root, state: b.docs.rootState(id)}
+	rootReading := reading{at: DocumentPointer{Doc: id}, node: b.docs.list[id].root, state: b.docs.rootState(id)}
 	// grammar is the state the grammar places readingValue's position at, which
-	// says where a reference object stands: readingValue's own in the source,
+	// says where a reference object sits: readingValue's own in the source,
 	// and in another OpenAPI document what it places there although
 	// readingValue reads raw YAML, which no model holds (docs.identityState).
 	grammar := b.docs.identityState(id)
@@ -32,35 +32,35 @@ func (b *binder) readFrom(id DocID, pointer jsontext.Pointer, settle bool) (read
 	tokens := 0
 	for token := range pointer.Tokens() {
 		if tokens++; tokens > maxPointerTokens || !b.work.spend(1) {
-			return readingValue.spelledAs(soFar), NoTarget, objectKey{}
+			return rootReading.spelledAs(soFar), NoTarget, objectKey{}
 		}
-		if kind, isRef := refKinds[grammar]; isRef && b.docs.writesRef(readingValue) {
-			next, reason, need := b.through(readingValue.spelledAs(soFar), kind, token, settle)
+		if kind, isRef := refKinds[grammar]; isRef && b.docs.writesRef(rootReading) {
+			next, reason, need := b.through(rootReading.spelledAs(soFar), kind, token, settle)
 			if reason != NoReason || need.kind != 0 {
 				return next, reason, need
 			}
-			readingValue, soFar = next, append(soFar[:0], next.at.Pointer...)
+			rootReading, soFar = next, append(soFar[:0], next.at.Pointer...)
 		}
-		child := b.docs.child(readingValue.at.Doc, readingValue.node, token)
+		child := b.docs.child(rootReading.at.Doc, rootReading.node, token)
 		if child == nil {
-			return readingValue.spelledAs(soFar), b.docs.absent(readingValue.at.Doc, readingValue.node), objectKey{}
+			return rootReading.spelledAs(soFar), b.docs.absent(rootReading.at.Doc, rootReading.node), objectKey{}
 		}
 		soFar = append(soFar, jsontext.Pointer("").AppendToken(token)...)
-		readingValue = reading{at: DocumentPointer{Doc: readingValue.at.Doc}, node: child, place: readingValue.below(token)}
+		rootReading = reading{at: DocumentPointer{Doc: rootReading.at.Doc}, node: child, place: rootReading.below(token)}
 		grammar = step(grammar, token)
 	}
-	return readingValue.spelledAs(soFar), NoReason, objectKey{}
+	return rootReading.spelledAs(soFar), NoReason, objectKey{}
 }
 
-// writesRef reports whether readingValue, read at a reference object's state,
+// writesRef reports whether reading, read at a reference object's state,
 // writes a $ref, which makes it a reference.
-func (d *docs) writesRef(readingValue reading) bool {
-	_, ok := d.refOf(readingValue.at.Doc, readingValue.node)
+func (d *docs) writesRef(reading reading) bool {
+	_, ok := d.refOf(reading.at.Doc, reading.node)
 	return ok
 }
 
-// through carries readingValue, a reference object of kind with token left to
-// read, on to where its chain ends, read at readingValue's state afresh
+// through carries from, a reference object of kind with token left to
+// read, on to where its chain ends, read at from's state afresh
 // (place): a pointer through a response reads on in the response it names, in
 // whichever document. A path item's token the mapping writes beside its $ref is
 // read where it is written, as a mount keeps the nearer layer
@@ -68,11 +68,11 @@ func (d *docs) writesRef(readingValue reading) bool {
 // resolve is Unpassable, and one that waits for documents a pass has yet to
 // read is PendingExternalDocumentRead. Without settle, a chain not settled is
 // returned as what the read needs.
-func (b *binder) through(readingValue reading, kind RefKind, token string, settle bool) (reading, Reason, objectKey) {
-	if kind == RefPathItem && token != "$ref" && b.docs.child(readingValue.at.Doc, readingValue.node, token) != nil {
-		return readingValue, NoReason, objectKey{}
+func (b *binder) through(from reading, kind RefKind, token string, settle bool) (reading, Reason, objectKey) {
+	if kind == RefPathItem && token != "$ref" && b.docs.child(from.at.Doc, from.node, token) != nil {
+		return from, NoReason, objectKey{}
 	}
-	key := objectKey{at: readingValue.at, kind: kind}
+	key := objectKey{at: from.at, kind: kind}
 	chain, settled := b.objs.chains[key]
 	if !settled && settle && !b.wait.onObjects[key] {
 		b.objs.settle(key)
@@ -80,13 +80,13 @@ func (b *binder) through(readingValue reading, kind RefKind, token string, settl
 	}
 	switch {
 	case !settled && b.wait.onObjects[key]:
-		return readingValue, PendingExternalDocumentRead, objectKey{}
+		return from, PendingExternalDocumentRead, objectKey{}
 	case !settled && !settle:
-		return readingValue, NoReason, key
+		return from, NoReason, key
 	case chain.Status != Resolved:
 		// A chain the budget left unsettled is no chain that resolved: the hop
 		// reading through it is answered OverBudget (binder.hop).
-		return readingValue, Unpassable, objectKey{}
+		return from, Unpassable, objectKey{}
 	}
-	return reading{at: chain.End, node: b.docs.node(chain.End), state: readingValue.state}, NoReason, objectKey{}
+	return reading{at: chain.End, node: b.docs.node(chain.End), state: from.state}, NoReason, objectKey{}
 }

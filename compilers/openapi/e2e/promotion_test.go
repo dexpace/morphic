@@ -164,7 +164,7 @@ func assertMemberKeys(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	assert.Equal(t, info, diagsAt(diags, "openapi/degraded-construct", "/paths/~1members/patch/x-forge-sunset/date"),
 		"located at the member")
 	assert.Equal(t, info, diagsAt(diags, "openapi/degraded-construct",
-		"/paths/~1members/delete/x-stainless-deprecation-message"), "the key that lost")
+		"/paths/~1members/delete/x-stainless-deprecation-message"), "the key passed over")
 }
 
 // assertEnumOpenness is the corpus row for GitHub #427 and the matrix's
@@ -536,9 +536,9 @@ paths:
 `
 	alpha, zulu := openapi.ExtensionSource{Key: "x-alpha-msg"}, openapi.ExtensionSource{Key: "x-zulu-msg"}
 	for _, tc := range []struct {
-		order []openapi.ExtensionSource
-		want  string
-		loser string
+		order      []openapi.ExtensionSource
+		want       string
+		passedOver string
 	}{
 		{[]openapi.ExtensionSource{alpha, zulu}, "FROM-ALPHA", "/paths/~1x/get/x-zulu-msg"},
 		{[]openapi.ExtensionSource{zulu, alpha}, "FROM-ZULU", "/paths/~1x/get/x-alpha-msg"},
@@ -557,7 +557,7 @@ paths:
 			require.True(t, ok)
 			require.NotNil(t, operation.Deprecation)
 			assert.Equal(t, tc.want, operation.Deprecation.Message)
-			assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", tc.loser))
+			assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", tc.passedOver))
 			assert.Len(t, diags, 1)
 		})
 	}

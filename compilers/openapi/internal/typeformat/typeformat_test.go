@@ -255,11 +255,11 @@ func TestNarrows_HoldsEveryContainment(t *testing.T) {
 
 // TestNarrows_OmitsRoundingContainments pins the choice not to take a
 // containment that holds only by rounding. A narrowing is adopted silently, so
-// it must hold of every value and every JSON instance. OpenAPI floats round:
-// an int32, uint32, int64 or uint64 sits inside float32 only by losing low bits, an
-// int64 or uint64 inside float64 likewise, and integer inside either float
-// width has no bound at all. Those pairs overlap: the first declaration is kept
-// and the second reported.
+// it must hold of every value and every JSON instance. OpenAPI floats round: an
+// int32, uint32, int64 or uint64 sits inside float32 only by losing low bits,
+// an int64 or uint64 inside float64 likewise, and integer inside either float
+// width has no bound at all. Those pairs overlap: the first declaration is
+// chosen and the second reported.
 func TestNarrows_OmitsRoundingContainments(t *testing.T) {
 	t.Parallel()
 	rounding := [][2]ir.PrimitiveKind{
@@ -274,8 +274,8 @@ func TestNarrows_OmitsRoundingContainments(t *testing.T) {
 	}
 }
 
-// TestRelate_ClassifiesEveryVerdict covers each verdict, both ways round.
-func TestRelate_ClassifiesEveryVerdict(t *testing.T) {
+// TestRelate_ClassifiesEveryAnswer covers each answer, both ways round.
+func TestRelate_ClassifiesEveryAnswer(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string

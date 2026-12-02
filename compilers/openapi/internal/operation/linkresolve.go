@@ -41,11 +41,11 @@ func (l *Links) Resolve(serviceContext service.Ctx, compiledDocumentView *compil
 	return diags
 }
 
-// place lowers pendingLinkValue onto the response of from it sits on, or keeps
+// place lowers pendingLink onto the response of from it sits on, or keeps
 // it verbatim there.
-func place(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocumentView, srv *servers.Registry, from *ir.Operation, pendingLinkValue *pendingLink) []ir.Diagnostic {
-	linkDraft := &pendingLinkValue.draft
-	at := pendingLinkValue.slot.in(from)
+func place(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocumentView, srv *servers.Registry, from *ir.Operation, pendingLink *pendingLink) []ir.Diagnostic {
+	linkDraft := &pendingLink.draft
+	at := pendingLink.slot.in(from)
 	link, failed := resolveLink(ix, compiledDocumentView, from, at, linkDraft)
 	if failed != nil {
 		kept, keepDiags := linkDraft.keep(at.unmodeled)
@@ -112,19 +112,19 @@ func untyped(format string, args ...any) *linkFailure {
 	return &linkFailure{code: diag.UntypedLink, severity: ir.SeverityInfo, reason: fmt.Sprintf(format, args...)}
 }
 
-// resolveLink resolves linkDraftValue, which a response of from carries, at.
-func resolveLink(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocumentView, from *ir.Operation, at responseView, linkDraftValue *linkDraft) (ir.OperationLink, *linkFailure) {
-	target, failed := ix.target(linkDraftValue)
+// resolveLink resolves linkDraft, which a response of from carries, at.
+func resolveLink(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocumentView, from *ir.Operation, at responseView, linkDraft *linkDraft) (ir.OperationLink, *linkFailure) {
+	target, failed := ix.target(linkDraft)
 	if failed != nil {
 		return ir.OperationLink{}, failed
 	}
 	link := ir.OperationLink{
-		Name: ir.NamingFor(linkDraftValue.name), Operation: target.ID, Docs: linkDraftValue.docs,
-		Provenance: linkDraftValue.c.Place().At(linkDraftValue.ptr), Unmodeled: linkDraftValue.extra,
+		Name: ir.NamingFor(linkDraft.name), Operation: target.ID, Docs: linkDraft.docs,
+		Provenance: linkDraft.c.Place().At(linkDraft.ptr), Unmodeled: linkDraft.extra,
 	}
 	ex := exchange{w: compiledDocumentView, from: from, at: at}
 	given := map[ir.ParameterID]string{}
-	for _, dp := range linkDraftValue.params {
+	for _, dp := range linkDraft.params {
 		id, failed := targetParam(compiledDocumentView, target, dp.key)
 		if failed != nil {
 			return ir.OperationLink{}, failed
@@ -139,8 +139,8 @@ func resolveLink(ix operationIndex, compiledDocumentView *compileddoc.CompiledDo
 		}
 		link.Params = append(link.Params, ir.LinkParam{Param: id, Value: value})
 	}
-	if linkDraftValue.body != nil {
-		body, failed := ex.value(linkDraftValue.body)
+	if linkDraft.body != nil {
+		body, failed := ex.value(linkDraft.body)
 		if failed != nil {
 			return ir.OperationLink{}, failed
 		}
@@ -181,32 +181,32 @@ func (ix operationIndex) add(operation *ir.Operation, source int) {
 	}
 }
 
-// target returns the operation linkDraftValue leads to, which it names by
+// target returns the operation linkDraft leads to, which it names by
 // operationId or by operationRef, never both.
-func (ix operationIndex) target(linkDraftValue *linkDraft) (*ir.Operation, *linkFailure) {
+func (ix operationIndex) target(linkDraft *linkDraft) (*ir.Operation, *linkFailure) {
 	switch {
-	case linkDraftValue.operationID != nil && linkDraftValue.operationRef != nil:
+	case linkDraft.operationID != nil && linkDraft.operationRef != nil:
 		return nil, invalid("names its operation by both operationId and operationRef")
-	case linkDraftValue.operationID != nil:
-		return one(ix.byName[*linkDraftValue.operationID], "operationId", *linkDraftValue.operationID)
-	case linkDraftValue.operationRef != nil:
-		return ix.byReference(linkDraftValue)
+	case linkDraft.operationID != nil:
+		return one(ix.byName[*linkDraft.operationID], "operationId", *linkDraft.operationID)
+	case linkDraft.operationRef != nil:
+		return ix.byReference(linkDraft)
 	default:
 		return nil, invalid("names no operation")
 	}
 }
 
-// byReference returns the operation linkDraftValue's operationRef names: the
+// byReference returns the operation linkDraft's operationRef names: the
 // one mounted at the position it points to, else the one declared there. A
 // reference whose fragment is no JSON pointer, a bare `#` among them, names no
 // operation; one into another document names an operation this compile does not
 // lower; and a declaration mounted more than once names several.
-func (ix operationIndex) byReference(linkDraftValue *linkDraft) (*ir.Operation, *linkFailure) {
-	ref := *linkDraftValue.operationRef
+func (ix operationIndex) byReference(linkDraft *linkDraft) (*ir.Operation, *linkFailure) {
+	ref := *linkDraft.operationRef
 	if _, ok := componentlookup.FragmentPointer(ref); !ok {
 		return nil, invalid("names operationRef %q, which is no JSON pointer to an operation", ref)
 	}
-	pointer, internal := linkDraftValue.c.RefScope().InternalPointer(ref)
+	pointer, internal := linkDraft.c.RefScope().InternalPointer(ref)
 	if !internal {
 		return nil, untyped("names operation %q, which is not one this document declares", ref)
 	}

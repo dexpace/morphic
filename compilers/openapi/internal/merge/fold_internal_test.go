@@ -71,7 +71,7 @@ func foldInEveryOrder(t *testing.T, decls ...declaration) []foldOutcome {
 // TestFold_TheSetDecidesWhateverTheOrder pins the fold over the whole set: a
 // type that holds every other declaration's is the field's in every order, and
 // where none does, the type that loses the fewest declarations is, each it
-// loses being reported. A chain folded pair by pair kept int32 over uint32,
+// loses being reported. A chain taken pair by pair kept int32 over uint32,
 // reporting the overlap and keeping uint32, then narrowed to uint16 anyway,
 // while the same declarations in another order drew nothing.
 func TestFold_TheSetDecidesWhateverTheOrder(t *testing.T) {
@@ -89,7 +89,7 @@ func TestFold_TheSetDecidesWhateverTheOrder(t *testing.T) {
 			kindDecl(ir.PrimitiveNumber, nil), kindDecl(ir.PrimitiveString, nil), kindDecl(ir.PrimitiveInt32, nil),
 		}, foldOutcome{
 			typ:   primitiveRef(ir.PrimitiveInt32),
-			kept:  []string{losingDeclarationKey + "/k/string"},
+			kept:  []string{passedOverDeclarationKey + "/k/string"},
 			diags: []string{diag.ConflictingRedecl + " /k/string"},
 		}},
 		{"a value the field takes, from any declaration", []declaration{
@@ -97,7 +97,7 @@ func TestFold_TheSetDecidesWhateverTheOrder(t *testing.T) {
 		}, foldOutcome{
 			typ:   primitiveRef(ir.PrimitiveInteger),
 			def:   &two,
-			kept:  []string{losingDeclarationKey + "/k/number"},
+			kept:  []string{passedOverDeclarationKey + "/k/number"},
 			diags: []string{diag.DegradedConstruct + " /k/number"},
 		}},
 	} {
@@ -120,56 +120,67 @@ func TestFold_ATieGoesToTheLaterAndIsReported(t *testing.T) {
 		assert.Equal(t, primitiveRef(order[1]), got.Type)
 		require.Len(t, *recorded, 1)
 		assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code, "an overlap is an info")
-		assert.Contains(t, got.Unmodeled, losingDeclarationKey+"/k/"+string(order[0]))
+		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+"/k/"+string(order[0]))
 	}
 }
 
 // TestFold_ADroppedFirstDeclarationIsKept pins that the declaration whose
-// identity the field keeps can lose its type like any other: it is reported
-// and kept verbatim at its own pointer.
+// identity the field keeps, the one written at the shortest pointer
+// (identityDeclaration), can lose its type like any other: it is reported and
+// kept verbatim at its own pointer.
 func TestFold_ADroppedFirstDeclarationIsKept(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(narrowingRegistry())
-	first := kindDecl(ir.PrimitiveString, nil)
+	chosenIdentity := kindDecl(ir.PrimitiveString, nil)
+	chosenIdentity.property.Provenance = ptrAt("/k/s")
 
-	got := stubbed.fold([]declaration{first, kindDecl(ir.PrimitiveInt32, nil), kindDecl(ir.PrimitiveNumber, nil)})
+	got := stubbed.fold([]declaration{chosenIdentity, kindDecl(ir.PrimitiveInt32, nil), kindDecl(ir.PrimitiveNumber, nil)})
 
 	assert.Equal(t, primitiveRef(ir.PrimitiveInt32), got.Type)
-	assert.Equal(t, first.property.Provenance, got.Provenance, "the field keeps the first declaration's identity")
+	assert.Equal(t, chosenIdentity.property.Provenance, got.Provenance, "the field keeps the chosen declaration's identity")
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
-	assert.Equal(t, jsontext.Pointer("/k/string"), (*recorded)[0].Provenance.Pointer)
-	assert.Equal(t, ir.RawValue(`{"k":"string"}`), got.Unmodeled[losingDeclarationKey+"/k/string"].Value)
+	assert.Equal(t, jsontext.Pointer("/k/s"), (*recorded)[0].Provenance.Pointer)
+	assert.Equal(t, ir.RawValue(`{"k":"string"}`), got.Unmodeled[passedOverDeclarationKey+"/k/s"].Value)
 }
 
 // TestFold_AConstraintConflictNamesTheDeclarationKeptFrom pins where a
-// constraint conflict points: at the declaration that wrote the value kept,
-// which is not the last declaration where that one sets none.
+// constraint conflict points
+// (docs/compilers/openapi.md#allof-redeclared-property): at the declaration
+// passed over, naming as chosen the first written of the declarations giving
+// the value kept, never the last declaration where that one sets none, and the
+// same one in either order of those agreeing.
 func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 	t.Parallel()
-	stubbed, recorded := stubMerger(narrowingRegistry())
-	pattern := func(p string) *ir.Constraints { return &ir.Constraints{Pattern: p} }
+	pattern := func(path string) *ir.Constraints { return &ir.Constraints{Pattern: path} }
 	d := func(at string, constraints *ir.Constraints) declaration {
 		return declaration{
 			property: ir.Property{WireName: "p", Type: primitiveRef(ir.PrimitiveString), Constraints: constraints, Provenance: ptrAt(jsontext.Pointer(at))},
 			source:   written(`{}`),
 		}
 	}
+	for name, decls := range map[string][]declaration{
+		"as written": {d("/a", pattern("^y$")), d("/b", pattern("^x$")), d("/c", pattern("^x$")), d("/d", nil)},
+		"reversed":   {d("/a", pattern("^y$")), d("/c", pattern("^x$")), d("/b", pattern("^x$")), d("/d", nil)},
+	} {
+		stubbed, recorded := stubMerger(narrowingRegistry())
 
-	got := stubbed.fold([]declaration{d("/a", pattern("^y$")), d("/b", pattern("^x$")), d("/c", pattern("^x$")), d("/d", nil)})
+		got := stubbed.fold(decls)
 
-	require.NotNil(t, got.Constraints)
-	assert.Equal(t, "^x$", got.Constraints.Pattern)
-	require.Len(t, *recorded, 1, "an agreeing declaration is no conflict")
-	assert.Equal(t, jsontext.Pointer("/a"), (*recorded)[0].Provenance.Pointer)
-	assert.Contains(t, (*recorded)[0].Message, "kept what the declaration at /c says over the one at /a",
-		"the last to write the kept value is named, not one agreeing with it")
+		require.NotNil(t, got.Constraints, name)
+		assert.Equal(t, "^x$", got.Constraints.Pattern, name)
+		require.Len(t, *recorded, 1, "%s: an agreeing declaration is no conflict", name)
+		assert.Equal(t, jsontext.Pointer("/a"), (*recorded)[0].Provenance.Pointer, name)
+		assert.Contains(t, (*recorded)[0].Message, `field "p": /b and /a disagree: conflicting pattern ("^x$" and "^y$"); chose what the first says`, name)
+		require.Len(t, (*recorded)[0].Related, 1, name)
+		assert.Equal(t, ir.Related{Role: ir.RelatedChosen, Provenance: ptrAt("/b")}, (*recorded)[0].Related[0], name)
+	}
 }
 
 // TestFold_ADroppedDeclarationStillSaysWhatIsNotShape pins what a declaration
 // whose type the field drops still contributes: whether the field is required
-// or secret, and its docs where no declaration after it gives any. None of
-// them describes the shape that lost.
+// or secret, and its docs where no declaration after it gives any. None of them
+// describes the shape passed over.
 func TestFold_ADroppedDeclarationStillSaysWhatIsNotShape(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(narrowingRegistry())
@@ -186,7 +197,7 @@ func TestFold_ADroppedDeclarationStillSaysWhatIsNotShape(t *testing.T) {
 	assert.Equal(t, "a count", got.Docs.Description)
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
-	assert.Contains(t, got.Unmodeled, losingDeclarationKey+"/k/integer")
+	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+"/k/integer")
 }
 
 // stringAt returns a declaration of field p typed string, written at pointer,
@@ -221,13 +232,13 @@ func TestFold_UnmodeledKeepsTheLastOfAKeyAndReportsAnother(t *testing.T) {
 
 		got := stubbed.fold(order)
 
-		assert.Equal(t, kept.property.Unmodeled["x-shared"], got.Unmodeled["x-shared"], "the later declaration's value stands")
+		assert.Equal(t, kept.property.Unmodeled["x-shared"], got.Unmodeled["x-shared"], "the later declaration's value is kept")
 		for _, key := range []string{"x-a", "x-b", "x-alike"} {
 			assert.Contains(t, got.Unmodeled, key)
 		}
 		assert.Equal(t, jsontext.Pointer("/allOf/0/x-alike"), got.Unmodeled["x-alike"].Provenance.Pointer,
 			"of two alike, the one written at the pointer sorting first, in either order")
-		assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(other.property.Provenance.Pointer), "the other is kept verbatim")
+		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(other.property.Provenance.Pointer), "the other is kept verbatim")
 		require.Len(t, *recorded, 1, "only the key given differently is reported")
 		assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
 		assert.Equal(t, other.property.Provenance.Pointer, (*recorded)[0].Provenance.Pointer)
@@ -275,21 +286,21 @@ func TestFold_AValueSpelledTwoWaysIsOneValue(t *testing.T) {
 			assert.Empty(t, got.Unmodeled)
 		})
 	}
-	stubbedValue, recorded := stubMerger(narrowingRegistry())
+	stubbed, recorded := stubMerger(narrowingRegistry())
 	one, two := number("1"), number("2")
 	first := declaration{property: ir.Property{WireName: "p", Type: primitiveRef(ir.PrimitiveAny), Default: &one, Provenance: ptrAt("/a")}, source: written(`{}`)}
 	second := declaration{property: ir.Property{WireName: "p", Type: primitiveRef(ir.PrimitiveAny), Default: &two, Provenance: ptrAt("/b")}, source: written(`{}`)}
-	stubbedValue.fold([]declaration{first, second})
+	stubbed.fold([]declaration{first, second})
 	require.Len(t, *recorded, 1, "two values are still two")
 }
 
 // TestFold_ThePromotionMarkerFollowsTheSecretTaken is the marker pin for the
 // other annotation a promotion writes on a declaration. Secret folds by OR, so
 // the field takes it from a later declaration as readily as from the first, and
-// the field keeps the first's provenance: without the join, a redaction a
-// heuristic read would carry no trace of it. A declaration lends no marker for a
-// redaction it declared or does not ask for, whatever else was inferred of it,
-// and the answer is the same in either order.
+// the field keeps the first's provenance: without the combination, a redaction
+// a heuristic read would carry no trace of it. A declaration lends no marker
+// for a redaction it declared or does not ask for, whatever else was inferred
+// of it, and the answer is the same in either order.
 func TestFold_ThePromotionMarkerFollowsTheSecretTaken(t *testing.T) {
 	t.Parallel()
 	const marker ir.Inferred = "extension-promotion"
@@ -355,8 +366,8 @@ func TestFold_ThePromotionMarkerFollowsTheDeprecationKept(t *testing.T) {
 		assert.Empty(t, *recorded)
 	}
 
-	stubbedValue, recorded := stubMerger(narrowingRegistry())
-	got := stubbedValue.fold([]declaration{plain, promoted, declared})
+	stubbed, recorded := stubMerger(narrowingRegistry())
+	got := stubbed.fold([]declaration{plain, promoted, declared})
 	assert.Equal(t, &ir.Deprecation{Message: "gone"}, got.Deprecation, "the last deprecation written is kept")
 	assert.Empty(t, got.Provenance.Inferred, "a declared deprecation kept carries no heuristic's name")
 	require.Len(t, *recorded, 1)
@@ -388,14 +399,14 @@ func TestFold_DeclarationsPastTheBoundAreKeptUnjudged(t *testing.T) {
 	assert.Equal(t, diag.BudgetExceeded, (*recorded)[0].Code)
 	assert.Equal(t, at(maxFoldDeclarations), (*recorded)[0].Provenance.Pointer)
 	assert.Contains(t, (*recorded)[0].Message, "declared 66 times, past the 64")
-	assert.Equal(t, []string{losingDeclarationKey + string(at(maxFoldDeclarations)), losingDeclarationKey + string(at(maxFoldDeclarations+1))},
+	assert.Equal(t, []string{passedOverDeclarationKey + string(at(maxFoldDeclarations)), passedOverDeclarationKey + string(at(maxFoldDeclarations+1))},
 		slices.Sorted(maps.Keys(got.Unmodeled)), "each is kept")
 }
 
 // TestFold_AnUnjudgedDeclarationThatWillNotRenderIsReported pins that a
-// declaration past the bound is kept as one the fold judged and lost is: one
-// with no source to render is reported unkeepable beside the budget error, not
-// dropped in silence.
+// declaration past the bound is kept as one the fold judged and passed over is:
+// one with no source to render is reported unkeepable beside the budget error,
+// not dropped in silence.
 func TestFold_AnUnjudgedDeclarationThatWillNotRenderIsReported(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(narrowingRegistry())
@@ -420,87 +431,24 @@ func TestFold_AnUnjudgedDeclarationThatWillNotRenderIsReported(t *testing.T) {
 }
 
 // TestFold_ANarrowerTypeThatLosesIsAnOverlap pins how the fold reports a type
-// narrower than the winner's that still lost. The judgment's narrowing is
-// transitive, so such a type holds every type the winner holds and wins; were
-// it ever to lose, it shares the winner's values, and is reported as an
-// overlap, never as a pair the merge does not compare.
+// narrower than the chosen declaration's that is still passed over. The
+// judgment's narrowing is transitive, so such a type holds every type the
+// chosen declaration holds and wins; were it ever to lose, it shares the chosen
+// declaration's values, and is reported as an overlap, never as a pair the
+// merge does not compare.
 func TestFold_ANarrowerTypeThatLosesIsAnOverlap(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(narrowingRegistry())
 	decls := []declaration{stringAt("/allOf/0/properties/p", `{}`), stringAt("/allOf/1/properties/p", `{}`)}
 	_, field := fieldSpan(decls)
-	folding := newFolding(&stubbed.Merger, decls, field)
-	folding.rel[folding.winner][1] = secondTypeIsNarrower
+	folding := newFieldFold(&stubbed.Merger, decls, field)
+	folding.rel[folding.chosen][1] = secondTypeIsNarrower
 
 	folding.drop(1)
 
 	require.Len(t, folding.notes[1], 1)
 	assert.Contains(t, folding.notes[1][0].message, "whose values overlap")
-	assert.True(t, folding.lost[1])
-}
-
-// TestFold_DropRecordsAlternateMessageForAnonymousLoser pins that
-// (*folding).drop always emits the full message naming both type IDs and
-// records an alternate location-based message in Merger.PrunedDiagnostics if
-// and only if the losing type is anonymous (with a nil slice safely ignored).
-func TestFold_DropRecordsAlternateMessageForAnonymousLoser(t *testing.T) {
-	t.Parallel()
-	const (
-		inlineAnon ir.TypeID = "type/anonymous/allOf/1/properties/p"
-		primLoser  ir.TypeID = "type/primitive/integer"
-	)
-	reg := narrowingRegistry()
-	reg[inlineAnon] = &ir.Model{ID: inlineAnon, Anonymous: true, Provenance: ptrAt("/allOf/1/properties/p")}
-
-	for _, tc := range []struct {
-		name           string
-		rel            relation
-		loser          ir.TypeID
-		collect        bool
-		wantFullSub    string
-		wantPrunedSub  string
-		wantPrunedGone string
-	}{
-		{"disjoint anonymous records alternate", relDisjoint, inlineAnon, true, string(inlineAnon), "/allOf/1/properties/p", string(inlineAnon)},
-		{"disjoint anonymous nil sink", relDisjoint, inlineAnon, false, string(inlineAnon), "", ""},
-		{"disjoint primitive records nothing", relDisjoint, primLoser, true, string(primLoser), "", ""},
-		{"overlap anonymous records alternate", relOverlap, inlineAnon, true, "give types type/primitive/string and " + string(inlineAnon), "whose values overlap", string(inlineAnon)},
-		{"overlap primitive records nothing", relOverlap, primLoser, true, "give types type/primitive/string and " + string(primLoser), "", ""},
-		{"uncompared anonymous records alternate", relUnrelated, inlineAnon, true, "give types type/primitive/string and " + string(inlineAnon), "that the merge does not compare", string(inlineAnon)},
-		{"uncompared primitive records nothing", relUnrelated, primLoser, true, "give types type/primitive/string and " + string(primLoser), "", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			stubbed, _ := stubMerger(reg)
-			var recorded []PrunedDiagnostic
-			if tc.collect {
-				stubbed.PrunedDiagnostics = &recorded
-			}
-			d0 := stringAt("/allOf/0/properties/p", `{}`)
-			d1 := declaration{
-				property: ir.Property{WireName: "p", Type: ir.TypeRef{Target: tc.loser}, Provenance: ptrAt("/allOf/1/properties/p")},
-				source:   written(`{}`),
-			}
-			decls := []declaration{d0, d1}
-			_, field := fieldSpan(decls)
-			folding := newFolding(&stubbed.Merger, decls, field)
-			folding.rel[folding.winner][1] = tc.rel
-
-			folding.drop(1)
-
-			require.Len(t, folding.notes[1], 1)
-			assert.Contains(t, folding.notes[1][0].message, tc.wantFullSub)
-			if tc.wantPrunedSub == "" {
-				assert.Empty(t, recorded)
-				return
-			}
-			require.Len(t, recorded, 1)
-			assert.Equal(t, tc.loser, recorded[0].Loser)
-			assert.Equal(t, folding.notes[1][0].message, recorded[0].Full)
-			assert.Contains(t, recorded[0].Pruned, tc.wantPrunedSub)
-			assert.NotContains(t, recorded[0].Pruned, tc.wantPrunedGone)
-		})
-	}
+	assert.True(t, folding.passedOver[1])
 }
 
 // TestSameExamples_ComparesEachExampleWhole pins that two example lists agree
@@ -546,15 +494,15 @@ func TestFold_ExamplesAreJudgedAsOneKeyword(t *testing.T) {
 		}
 		assert.Nil(t, got.Examples, "%s: refused whole", tc.name)
 		require.Len(t, *recorded, 1, tc.name)
-		assert.Contains(t, (*recorded)[0].Message, "admits the examples the declaration at /b gives", tc.name)
-		assert.Contains(t, got.Unmodeled, losingDeclarationKey+"/b", "%s: the writer is kept", tc.name)
+		assert.Contains(t, (*recorded)[0].Message, "admits the examples /b gives", tc.name)
+		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+"/b", "%s: the declaration is kept", tc.name)
 	}
 }
 
-// TestMerger_ReconcileReportsDisagreementAndKeepsAWinner pins the documented
+// TestMerger_ReconcileReportsDisagreementAndKeepsTheChosenDeclaration pins the documented
 // policy: an unsatisfiable redeclaration is surfaced rather than silently
 // resolved, and the merge still yields one property.
-func TestMerger_ReconcileReportsDisagreementAndKeepsAWinner(t *testing.T) {
+func TestMerger_ReconcileReportsDisagreementAndKeepsTheChosenDeclaration(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(map[ir.TypeID]ir.TypeDef{
 		"type/str": &ir.Primitive{ID: "type/str", PrimitiveKind: ir.PrimitiveString},
@@ -590,7 +538,7 @@ func TestKindOf_ReportsUnresolvableTargets(t *testing.T) {
 
 // TestFold_UnmodeledAlikeUnderAnotherBaseIsKept pins that an entry two
 // declarations write alike, writing a reference, is one only where
-// FieldDeclarationContext.Alike says they read it against one base: elsewhere
+// FieldDeclarationContext.DeclarationsAdmitAlike says they read it against one base: elsewhere
 // the same text may name another schema, so the earlier one is reported and
 // kept as one given differently is. An entry writing no reference is one under
 // any base.
@@ -601,7 +549,7 @@ func TestFold_UnmodeledAlikeUnderAnotherBaseIsKept(t *testing.T) {
 		wantKeys []string
 		reports  int
 	}{
-		{`{"$ref":"n.json"}`, []string{"openapi:not", losingDeclarationKey + "/allOf/0/properties/p"}, 1},
+		{`{"$ref":"n.json"}`, []string{"openapi:not", passedOverDeclarationKey + "/allOf/0/properties/p"}, 1},
 		{`{"const":"n.json"}`, []string{"openapi:not"}, 0},
 		{`{"$ref":"https://ex.test/n.json"}`, []string{"openapi:not"}, 0},
 	} {

@@ -52,8 +52,8 @@ paths:
 // TestPathItemRefSiblings_CollisionIsLoudAndUseSiteWins pins the collision rule
 // GitHub #577 settles: OpenAPI leaves the result of a field written beside a
 // $ref undefined, so the use site's declaration wins every construct, as a
-// $ref-adjacent schema sibling's does, and the losing one is reported rather
-// than dropped in silence.
+// $ref-adjacent schema sibling's does, and the passed-over one is reported
+// rather than dropped in silence.
 func TestPathItemRefSiblings_CollisionIsLoudAndUseSiteWins(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, pathItemRefCollisionSpec)
@@ -187,7 +187,7 @@ func TestPathItemRefSiblings_CollisionIsOrderIndependent(t *testing.T) {
 		"a collision is a property of the document, not of the order it was written in")
 	for _, at := range []struct{ method, uri string }{{"GET", "/a"}, {"GET", "/b"}} {
 		want, got := operationByPath(t, forwardDoc, at.method, at.uri), operationByPath(t, reversedDoc, at.method, at.uri)
-		assert.Empty(t, cmp.Diff(want, got), "what %s %s lowers to, the winners included, follows no order", at.method, at.uri)
+		assert.Empty(t, cmp.Diff(want, got), "what %s %s lowers to, the chosen ones included, follows no order", at.method, at.uri)
 	}
 }
 

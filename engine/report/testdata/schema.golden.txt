@@ -49,8 +49,8 @@ type github.com/dexpace/morphic/ir.Related struct
 	"role" github.com/dexpace/morphic/ir.RelatedRole
 
 type github.com/dexpace/morphic/ir.RelatedRole string
+	const "chosen"
 	const "decided"
-	const "kept"
 
 type github.com/dexpace/morphic/ir.Severity string
 	const "error"

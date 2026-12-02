@@ -25,7 +25,7 @@ import (
 // lowered to match, so the map only shrinks as decisions move onto what the
 // source states (GitHub #1991).
 var registryReadBaseline = map[string]map[string]int{
-	"compilers/openapi/internal/schema": {"Lookup": 1, "Node": 1},
+	"compilers/openapi/internal/schema": {"Lookup": 1},
 }
 
 // registryReadRatchet is how a difference from registryReadBaseline reads.
@@ -91,7 +91,7 @@ func TestRegistryReads_HeldToTheBaseline(t *testing.T) {
 // package no longer holds fails too, so the list follows the package.
 var registryFreeFiles = []string{
 	"admission.go", "admissionreader.go", "admitted.go", "agreement.go", "allof_disjoint.go", "branchshape.go", "keywordkinds.go",
-	"kinds.go", "nullbranch.go", "nulls.go", "writtentext.go",
+	"kinds.go", "nullbranch.go", "nullverdict.go", "writtentext.go",
 }
 
 // TestRegistryFreeFiles_NameNoRegistry holds each of registryFreeFiles to

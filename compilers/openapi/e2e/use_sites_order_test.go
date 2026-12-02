@@ -135,9 +135,9 @@ func TestUseSites_APathItemLandingMountsAlikeInEitherOrder(t *testing.T) {
 	}
 }
 
-// TestUseSites_AUsesChargeHoldsInEitherOrder pins the reference-expansion charge
-// of uses writing keys beside their $ref and of an alias between: the verdict at
-// the exact weight, and one below it, is the same in either order.
+// TestUseSites_AUsesChargeHoldsInEitherOrder pins the reference-expansion
+// charge of uses writing keys beside their $ref and of an alias between: the
+// answer at the exact weight, and one below it, is the same in either order.
 func TestUseSites_AUsesChargeHoldsInEitherOrder(t *testing.T) {
 	t.Parallel()
 	// P weighs 25 as paramP does; A, an alias of P, weighs 1 + description (12)

@@ -91,7 +91,7 @@ func keptUnder(doc *ir.Document, at jsontext.Pointer) map[jsontext.Pointer]ir.Un
 // openapi/degraded-construct is drawn at, once per info.
 func degradedUnder(diags []ir.Diagnostic, at jsontext.Pointer) []jsontext.Pointer {
 	return slices.DeleteFunc(degradedInfoPointers(diags), func(pointer jsontext.Pointer) bool {
-		return pointer != at && !strings.HasPrefix(string(pointer), string(at)+"/")
+		return !underPointer(string(pointer), string(at))
 	})
 }
 
@@ -262,10 +262,10 @@ func assertOutvotedRef(t *testing.T, spec, target string, refAt int) {
 // $ref names a schema the policy reads as a list: nothing beside it declares
 // another kind, so the position is a use of the list, holding the bound
 // written beside it and keeping nothing, a `type: array` beside it among what
-// the list already says. With the policy off the target is the top type: the
+// the list says. With the policy off the target is the top type: the
 // position is a use of it holding the bound, and beside a declared array the
 // list the entry declaring it builds, keeping the $ref, which says nothing of
-// the kind.
+// the kind. At 3.0 the target's `items` keeps any warning off.
 func TestKindInference_AUseOfAnInferredKindIsAnAliasOfIt(t *testing.T) {
 	t.Parallel()
 	ref := "{$ref: '#/components/schemas/E'}"
@@ -302,7 +302,7 @@ func TestKindInference_AUseOfAnInferredKindIsAnAliasOfIt(t *testing.T) {
 						assert.Empty(t, degradedUnder(onDiags, conjunctionPositions[0]))
 						assertMinItems(t, alias.Constraints, tc.minItems)
 						off, offDiags := compileKindInference(t, "use", spec, true)
-						requireErrorsAndWarnings(t, offDiags, missingItemsOf(version, tc.offKept, entries, tc.b))
+						requireErrorsAndWarnings(t, offDiags, nil)
 						assert.Equal(t, tc.off, kindNode(t, off, componentID("Pos")).Kind())
 						assert.Equal(t, tc.offKept, len(keptUnder(off, conjunctionPositions[0])) == 1)
 					})
@@ -310,17 +310,6 @@ func TestKindInference_AUseOfAnInferredKindIsAnAliasOfIt(t *testing.T) {
 			}
 		}
 	}
-}
-
-// missingItemsOf is the warning a 3.0 array writing no items draws where the
-// entry typed, written among entries, is what the position is a use of, the
-// $ref beside it kept.
-func missingItemsOf(version string, kept bool, entries []string, typed string) []wantFinding {
-	if version != "3.0.3" || !kept {
-		return nil
-	}
-	return []wantFinding{{code: diag.MissingArrayItems, pointer: fmt.Sprintf("/components/schemas/Pos/allOf/%d",
-		slices.Index(entries, typed))}}
 }
 
 // assertMinItems holds constraints to a minItems of want, and to none where
@@ -453,13 +442,14 @@ func TestKindInference_AFormBodyKeysNoPartItsModelLacks(t *testing.T) {
 const restatingObjects = "oneOf: [{type: object, required: [a]}, {type: object, required: [b]}]}"
 
 // TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo holds the readers
-// asking whether a position already says what a keyword does to the node what
-// it compares to lowers to: a property set the policy reads as an object, as a
-// property or an allOf entry of a body, restates `type: object`, a branch
-// writing `items` admits no string beside a string the allOf lowers to, and
-// branches the policy reads as objects take a bare `required`; with the policy
-// off, each is the top type. Keywords beside branches each declaring an object
-// are that object under either policy, as beside `type: object`.
+// asking whether a position says what a keyword does to what it compares to
+// lowers to: a property set the policy reads as an object
+// restates `type: object`, and branches it reads as objects take a bare
+// `required`; with the policy off, each is the top type. A branch writing
+// `items` beside a string declares shape, so the branches conjoin with it.
+// Keywords beside branches declaring an object are that object; where they
+// close it, every branch requires a member the closure refuses, so the
+// position is the closed model keeping the union, with one warning.
 func TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -481,14 +471,14 @@ func TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo(t *testing.T) {
 	want := map[bool]map[string]outcome{
 		false: {
 			"Nested":       {ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}},
-			"HeldUnion":    {ir.KindScalar, map[string]ir.UnmodeledReason{}},
+			"HeldUnion":    {ir.KindUnion, map[string]ir.UnmodeledReason{}},
 			"BareRequired": {ir.KindUnion, map[string]ir.UnmodeledReason{}},
 			"Entry":        {ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}},
 			"RefEntry":     {ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}},
 		},
 		true: {
 			"Nested":    {ir.KindUnion, map[string]ir.UnmodeledReason{}},
-			"HeldUnion": {ir.KindScalar, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}},
+			"HeldUnion": {ir.KindUnion, map[string]ir.UnmodeledReason{}},
 			"BareRequired": {ir.KindScalar, map[string]ir.UnmodeledReason{
 				"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:required": ir.ReasonDegradedLowering}},
 			"Entry":    {ir.KindUnion, map[string]ir.UnmodeledReason{}},
@@ -496,9 +486,10 @@ func TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo(t *testing.T) {
 		},
 	}
 	for _, off := range []bool{false, true} {
-		for _, name := range []string{"Closed", "Required", "Typed"} {
+		for _, name := range []string{"Required", "Typed"} {
 			want[off][name] = outcome{ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}}
 		}
+		want[off]["Closed"] = outcome{ir.KindModel, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonDegradedLowering}}
 	}
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
@@ -506,7 +497,8 @@ func TestKindInference_WhatAPositionSaysIsReadOffWhatItLowersTo(t *testing.T) {
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				for _, off := range []bool{false, true} {
 					doc, diags := compileKindInference(t, "says", admissionSpec(version, "", schemas...), off)
-					requireErrorsAndWarnings(t, diags, nil)
+					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
+						pointer: "/components/schemas/Closed", contains: []string{"oneOf/0: a", "oneOf/1: b"}}})
 					for name, outcome := range want[off] {
 						td := kindNode(t, doc, componentID(name))
 						assert.Equal(t, outcome.kind, td.Kind(), "%s off=%t", name, off)

@@ -179,9 +179,9 @@ func TestPromoterDeprecation_ValueThatIsNotTextIsReported(t *testing.T) {
 	}
 }
 
-// TestPromoterDeprecation_EmptyTextStatesNothing pins what a field holding "" is:
-// unset. So empty text writes nothing and leaves no marker saying it did, and it
-// does not stand in front of a later source that has something to say.
+// TestPromoterDeprecation_EmptyTextStatesNothing pins what a field holding ""
+// is: unset. So empty text writes nothing and leaves no marker saying it did,
+// and it does not sit in front of a later source that has something to say.
 func TestPromoterDeprecation_EmptyTextStatesNothing(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -269,17 +269,17 @@ func TestPromoter_PolicyIsCopiedIntoThePromoter(t *testing.T) {
 
 // TestPromoter_ReadsSourcesInPolicyOrder is the fix for two keys resolving by
 // how they sort: the list states precedence, the first stating a value fills
-// the field, and the loser is reported at its own key rather than dropped in
-// silence (GitHub #655). Both orders run, because a promoter sorting its keys
-// passes either one alone.
+// the field, and the passed-over one is reported at its own key rather than
+// dropped in silence (GitHub #655). Both orders run, because a promoter sorting
+// its keys passes either one alone.
 func TestPromoter_ReadsSourcesInPolicyOrder(t *testing.T) {
 	t.Parallel()
 	alpha, zulu := promotion.ExtensionSource{Key: "x-alpha-msg"}, promotion.ExtensionSource{Key: "x-zulu-msg"}
 	for _, tc := range []struct {
-		name    string
-		order   []promotion.ExtensionSource
-		want    string
-		loserAt jsontext.Pointer
+		name         string
+		order        []promotion.ExtensionSource
+		want         string
+		passedOverAt jsontext.Pointer
 	}{
 		{"alpha first", []promotion.ExtensionSource{alpha, zulu}, "FROM-ALPHA", "/x-zulu-msg"},
 		{"zulu first", []promotion.ExtensionSource{zulu, alpha}, "FROM-ZULU", "/x-alpha-msg"},
@@ -294,12 +294,12 @@ func TestPromoter_ReadsSourcesInPolicyOrder(t *testing.T) {
 			}, promotion.Referent{}, &dep, &prov)
 
 			assert.Equal(t, tc.want, dep.Message)
-			require.Len(t, diags, 1, "the loser is reported")
+			require.Len(t, diags, 1, "the passed-over one is reported")
 			assert.Equal(t, ir.SeverityInfo, diags[0].Severity)
 			assert.Equal(t, "openapi/degraded-construct", diags[0].Code)
-			assert.Equal(t, tc.loserAt, diags[0].Provenance.Pointer)
+			assert.Equal(t, tc.passedOverAt, diags[0].Provenance.Pointer)
 			assert.Contains(t, diags[0].Message, tc.order[1].Key)
-			assert.Contains(t, diags[0].Message, tc.order[0].Key, "and names the key it lost to")
+			assert.Contains(t, diags[0].Message, tc.order[0].Key, "and names the key chosen over it")
 		})
 	}
 }
@@ -769,7 +769,7 @@ func TestEnumOpenness_NonEnumCarrierIsTheWholeAnswer(t *testing.T) {
 
 // TestEnumOpenness_FirstStatedDecides holds the enum to the order every
 // other target reads in: the explicit false a policy reads first declines, and
-// a later key stating the set open loses and is reported.
+// a later key stating the set open is passed over and reported.
 func TestEnumOpenness_FirstStatedDecides(t *testing.T) {
 	t.Parallel()
 	enum := ir.Enum{Closed: true}

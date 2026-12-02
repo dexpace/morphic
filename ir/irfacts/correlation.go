@@ -77,14 +77,14 @@ func newCorrelations(doc *ir.Document) *correlations {
 	if doc == nil {
 		return out
 	}
-	correlatorValue := &correlator{
+	correlator := &correlator{
 		doc: doc, settled: map[string]bool{}, out: out,
 		inline: inlineConjuncts(doc.Types), operations: map[ir.OperationID]*ir.Operation{},
 	}
-	correlatorValue.seedLayer()
-	correlatorValue.seedTypes()
-	for correlatorValue.pending.Len() > 0 {
-		correlatorValue.settle(correlatorValue.popLeast())
+	correlator.seedLayer()
+	correlator.seedTypes()
+	for correlator.pending.Len() > 0 {
+		correlator.settle(correlator.popLeast())
 	}
 	return out
 }
@@ -157,8 +157,8 @@ func (h candidateHeap) Less(i, j int) bool {
 
 func (h candidateHeap) Swap(i, j int) { h[i], h[j] = h[j], h[i] }
 
-func (h *candidateHeap) Push(v any) {
-	cand, _ := v.(candidate)
+func (h *candidateHeap) Push(item any) {
+	cand, _ := item.(candidate)
 	*h = append(*h, cand)
 }
 

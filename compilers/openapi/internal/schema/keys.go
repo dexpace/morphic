@@ -5,11 +5,22 @@ package schema
 
 import (
 	"slices"
+	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
+
+// keySaysNothing reports whether key, which schema writes, says nothing of the
+// instance schema applies to. Every reader asking whether a schema writes
+// anything beside some keywords asks it, so they agree.
+func keySaysNothing(schema *statement.Schema, key statement.Key) bool {
+	return slices.Contains(noteKeywords, key.Name) || strings.HasPrefix(key.Name, "x-") ||
+		specrules.SlotOf(key.Name) == specrules.SlotResource || annotation.WritesKeywordLeftOut(schema, key.Name)
+}
 
 // hasKey reports whether schema writes key and it is read: a null is the
 // keyword left out unless the keyword holds an instance (statement.Schema.Key).
@@ -20,7 +31,7 @@ func hasKey(schema *statement.Schema, key string) bool {
 
 // hasAnyKey reports whether schema writes any of keys (hasKey). It reads the
 // keys as written rather than the model's fields because the recorders reading
-// the same keyword lists read them there (recordResidue, declaredConstraints
+// the same keyword lists read them there (recordUseBound, declaredConstraints
 // and annotation's dialectAt), and a predicate consulting a different source
 // could disagree with them in either direction.
 func hasAnyKey(schema *statement.Schema, keys []string) bool {

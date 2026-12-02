@@ -12,7 +12,7 @@ import (
 )
 
 // liveBranches returns the branches of a union distributed over an object body
-// that some instance satisfies, in order: the ones its variants stand for.
+// that some instance satisfies, in order: the ones its variants stay for.
 func liveBranches(branches []variantBranch) []variantBranch {
 	var out []variantBranch
 	for _, b := range branches {
@@ -49,7 +49,7 @@ func deadWarnings(keyword string, branches []variantBranch) []wantFinding {
 	}
 	out := make([]wantFinding, 0, len(conjunctionPositions))
 	for _, at := range conjunctionPositions {
-		out = append(out, wantFinding{code: diag.DegradedConstruct, pointer: string(at), contains: named})
+		out = append(out, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(at), contains: named})
 	}
 	return out
 }

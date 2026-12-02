@@ -6,6 +6,7 @@ package schema_test
 import (
 	"context"
 	"encoding/json/jsontext"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,17 +41,17 @@ components:
 		{"at the budget", 3, false},
 		{"one member past the budget", 2, true},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			lowerer, _ := schema.LoweredFor(t, spec)
-			lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(tc.limit)}
+			lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(testCase.limit)}
 
 			diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
 
 			node := typeByName(lowerer.Document(t), "E")
 			require.NotNil(t, node)
-			if !tc.refused {
+			if !testCase.refused {
 				openapitest.RequireNoErrorDiags(t, diags)
 				enum, ok := node.(*ir.Enum)
 				require.True(t, ok)
@@ -102,4 +103,56 @@ components:
 	reg, finished := lowerer.Types.Finish(t.Context())
 	assert.Empty(t, finished)
 	assert.Empty(t, reg, "a cancelled walk lowers no component")
+}
+
+// TestLowerComponentSchemas_AUnionOfValueSetsTakesTheEnumBudget holds a union
+// of value sets beside a body to the budget an enum takes, over the members
+// its branches write, in either spelling: at the budget it is the Enum of
+// them; one past it, the top type, refused at the position as an enum is,
+// the union read and kept nowhere.
+func TestLowerComponentSchemas_AUnionOfValueSetsTakesTheEnumBudget(t *testing.T) {
+	t.Parallel()
+	const spec = `openapi: 3.1.0
+info: {title: T, version: "1"}
+paths: {}
+components:
+  schemas:
+    Flat: {type: string, oneOf: [{enum: [a, b]}, {const: c}]}
+    Entry: {type: string, allOf: [{anyOf: [{enum: [a, b]}, {enum: [c]}]}]}
+`
+	for _, limit := range []int{3, 2} {
+		t.Run(strconv.Itoa(limit), func(t *testing.T) {
+			t.Parallel()
+			lowerer, _ := schema.LoweredFor(t, spec)
+			lowerer.Ctx.Limits = lowering.Limits{MaxEnumMembers: budget.AtMost(limit)}
+			diags := schema.LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas())
+			doc := lowerer.Document(t)
+			for _, name := range []string{"Flat", "Entry"} {
+				node := typeByName(doc, name)
+				at := "/components/schemas/" + name
+				if limit == 3 {
+					enum, ok := node.(*ir.Enum)
+					require.True(t, ok, "%s at the budget is the Enum of its members; got %T", name, node)
+					assert.Len(t, enum.Members, 3, name)
+					assert.False(t, openapitest.HasDiagCodeAt(diags, diag.BudgetExceeded, at), name)
+					continue
+				}
+				_, ok := node.(*ir.Any)
+				assert.True(t, ok, "%s past the budget is the top type; got %T", name, node)
+				assert.Equal(t, 1, countAt(diags, diag.BudgetExceeded, ir.SeverityError, at), name)
+				assert.Empty(t, node.Common().Unmodeled, "%s keeps its union nowhere", name)
+			}
+		})
+	}
+}
+
+// countAt is how many of diags carry code and severity at pointer.
+func countAt(diags []ir.Diagnostic, code string, severity ir.Severity, pointer string) int {
+	count := 0
+	for _, diagnostic := range diags {
+		if diagnostic.Code == code && diagnostic.Severity == severity && string(diagnostic.Provenance.Pointer) == pointer {
+			count++
+		}
+	}
+	return count
 }

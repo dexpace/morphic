@@ -192,8 +192,8 @@ def go_sources(root: Path) -> Path | None:
 def path_word(word: str) -> str:
     """Return what a word of a code span spells, for the checks a one-word span and a command's
     words share. A double quote, which leaves $GOROOT to expand, is no part of a path wherever it
-    stands, so "$(go env GOROOT)"/src/... names the toolchain's src; a single quote and a shell's
-    punctuation around the word are none either. Any other variable keeps its $, which
+    is written, so "$(go env GOROOT)"/src/... names the toolchain's src; a single quote and a
+    shell's punctuation around the word are none either. Any other variable keeps its $, which
     NOT_A_PATH reads: $PWD/ir names no path in the tree."""
     word = word.replace('"', "").strip("'();,")
     return word if word.startswith("$") and not GOROOT_VAR.match(word) else word.strip("$")

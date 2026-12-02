@@ -134,9 +134,9 @@ func assertWidthOutcome(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, a
 // TestKindInference_AKeywordTypingNothingStillSpeaksOfItsKind holds that a
 // keyword inferring no kind still speaks of the one it applies to beside
 // conjuncts that declare kinds: a bare `required` beside a union of objects
-// distributes across it, beside a union naming a string too it is the top
-// type keeping both, and a union of two bare `required`s is a union of two top
-// types, each keeping its own, under either policy.
+// distributes across it, beside a union naming a string too it distributes
+// by kind, into the object branch alone, and a union of two bare `required`s
+// is a union of two top types, each keeping its own, under either policy.
 func TestKindInference_AKeywordTypingNothingStillSpeaksOfItsKind(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
@@ -161,7 +161,13 @@ func TestKindInference_AKeywordTypingNothingStillSpeaksOfItsKind(t *testing.T) {
 						assert.Equal(t, []string{"a"}, variant.Requires)
 						assert.False(t, markedKindInference(variant), "the branches declare the object")
 					}
-					assertUntypedOutcome(t, doc, "Mixed", topKeeping("oneOf", "required"))
+					mixed, ok := kindNode(t, doc, componentID("Mixed")).(*ir.Union)
+					require.True(t, ok, "a bare required distributes by kind")
+					require.Len(t, mixed.Variants, 2)
+					object, isModel := kindNode(t, doc, mixed.Variants[0].Type.Target).(*ir.Model)
+					require.True(t, isModel)
+					assert.Equal(t, []string{"a"}, object.Requires, "the object branch takes the required")
+					assert.Equal(t, primitive(ir.PrimitiveString), mixed.Variants[1].Type.Target, "the string branch is its own node")
 					narrowings, ok := kindNode(t, doc, componentID("Narrowings")).(*ir.Union)
 					require.True(t, ok)
 					require.Len(t, narrowings.Variants, 2)

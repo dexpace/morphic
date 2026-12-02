@@ -17,9 +17,9 @@ func (c *correlator) seedLayer() {
 	operations := c.seedGroups()
 	for i := range c.doc.Services {
 		svc := &c.doc.Services[i]
-		c.offer(named("service", svc.Name), string(svc.ID), func(correlatorValue *correlator, key string) {
-			correlatorValue.errorCases(key, svc.CommonErrors)
-			correlatorValue.servers(key, svc.Servers)
+		c.offer(named("service", svc.Name), string(svc.ID), func(correlator *correlator, key string) {
+			correlator.errorCases(key, svc.CommonErrors)
+			correlator.servers(key, svc.Servers)
 		})
 	}
 	c.partHeaders = indexPartHeaders(c.doc.Services, operations)
@@ -37,8 +37,8 @@ func (c *correlator) seedLayer() {
 	}
 	for id, scheme := range c.doc.Auth {
 		credentials := scheme.Credentials
-		c.offer(named("auth", scheme.Name), string(id), func(correlatorValue *correlator, key string) {
-			correlatorValue.ref(part(key, "credentials"), credentials)
+		c.offer(named("auth", scheme.Name), string(id), func(correlator *correlator, key string) {
+			correlator.ref(part(key, "credentials"), credentials)
 		})
 	}
 }
@@ -82,23 +82,23 @@ func operationKey(operation *ir.Operation, routes map[string]int) string {
 }
 
 // routeKey is operation's method and route, each variable written {}, a
-// webhook's event name standing for the route, and "" when no HTTP binding
-// places operation.
+// webhook's event name naming the route, and "" when no HTTP binding places
+// operation.
 func routeKey(operation *ir.Operation) string {
 	if len(operation.Bindings.HTTP) == 0 {
 		return ""
 	}
-	b := &operation.Bindings.HTTP[0]
-	if b.Inbound == ir.HTTPInboundWebhook {
-		return segment("webhook", b.Method+" "+b.WebhookName)
+	binding := &operation.Bindings.HTTP[0]
+	if binding.Inbound == ir.HTTPInboundWebhook {
+		return segment("webhook", binding.Method+" "+binding.WebhookName)
 	}
-	return segment("route", b.Method+" "+eraseVariables(b.URITemplate))
+	return segment("route", binding.Method+" "+eraseVariables(binding.URITemplate))
 }
 
 // eraseVariables writes each expression of an RFC 6570 template as {}, so a
 // route keeps its key when a variable is renamed.
 func eraseVariables(template string) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for {
 		open := strings.IndexByte(template, '{')
 		if open < 0 {
@@ -108,18 +108,18 @@ func eraseVariables(template string) string {
 		if end < 0 {
 			break
 		}
-		b.WriteString(template[:open])
-		b.WriteString("{}")
+		builder.WriteString(template[:open])
+		builder.WriteString("{}")
 		template = template[open+end+1:]
 	}
-	b.WriteString(template)
-	return b.String()
+	builder.WriteString(template)
+	return builder.String()
 }
 
 // offerOperation offers key to operation, and, when operation takes it, keys
 // what operation names.
 func (c *correlator) offerOperation(key string, operation *ir.Operation) {
-	c.offer(key, string(operation.ID), func(correlatorValue *correlator, key string) { correlatorValue.operation(key, operation) })
+	c.offer(key, string(operation.ID), func(correlator *correlator, key string) { correlator.operation(key, operation) })
 }
 
 // operation offers the keys of what operation names: its parameters, request,
@@ -186,8 +186,8 @@ type callbackTarget struct {
 // document declares with an HTTP binding, in the order operation lists them.
 func (c *correlator) callbackTargets(operation *ir.Operation) []callbackTarget {
 	var targets []callbackTarget
-	for _, b := range operation.Bindings.HTTP {
-		for _, cb := range b.Callbacks {
+	for _, binding := range operation.Bindings.HTTP {
+		for _, cb := range binding.Callbacks {
 			for _, id := range cb.Operations {
 				target, ok := c.operations[id]
 				if !ok || len(target.Bindings.HTTP) == 0 {
@@ -207,9 +207,9 @@ func (c *correlator) callbackTargets(operation *ir.Operation) []callbackTarget {
 func (c *correlator) params(key string, operation *ir.Operation) {
 	for i := range operation.Params {
 		parameter := &operation.Params[i]
-		c.offer(paramKey(key, operation, parameter), string(parameter.ID), func(correlatorValue *correlator, key string) {
-			correlatorValue.ref(part(key, "schema"), &parameter.Type)
-			correlatorValue.decoded(key, parameter.Encoding)
+		c.offer(paramKey(key, operation, parameter), string(parameter.ID), func(correlator *correlator, key string) {
+			correlator.ref(part(key, "schema"), &parameter.Type)
+			correlator.decoded(key, parameter.Encoding)
 		})
 	}
 }
@@ -221,8 +221,8 @@ func (c *correlator) params(key string, operation *ir.Operation) {
 // by where it travels and its prefix, in a segment of another kind than a wire
 // name's (docs/ir/http-binding.md#prefix-bindings).
 func paramKey(key string, operation *ir.Operation, parameter *ir.Parameter) string {
-	for _, b := range operation.Bindings.HTTP {
-		for _, pb := range b.ParamBindings {
+	for _, binding := range operation.Bindings.HTTP {
+		for _, pb := range binding.ParamBindings {
 			if pb.Param != parameter.ID || pb.Location == ir.HTTPLocationHost {
 				continue
 			}
@@ -367,9 +367,9 @@ func indexPartHeaders(services []ir.Service, operations []*ir.Operation) map[ir.
 func (c *correlator) headers(key string, hs []ir.Header) {
 	for i := range hs {
 		property := &hs[i].Property
-		c.offer(headerKey(key, &hs[i]), string(property.ID), func(correlatorValue *correlator, key string) {
-			correlatorValue.ref(part(key, "type"), &property.Type)
-			correlatorValue.decoded(key, property.Encoding)
+		c.offer(headerKey(key, &hs[i]), string(property.ID), func(correlator *correlator, key string) {
+			correlator.ref(part(key, "type"), &property.Type)
+			correlator.decoded(key, property.Encoding)
 		})
 	}
 }

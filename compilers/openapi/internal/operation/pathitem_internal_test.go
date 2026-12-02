@@ -208,7 +208,7 @@ func pathItemOf(t *testing.T, src string) *soa.PathItem {
 
 // TestKeepOn_RefusesAnEntryTheOperationHolds pins that copying what a mount
 // keeps never replaces an entry the operation already holds: the entry is
-// refused and reported, and the operation's own stands.
+// refused and reported, and the operation's own remains.
 func TestKeepOn_RefusesAnEntryTheOperationHolds(t *testing.T) {
 	t.Parallel()
 	key := "openapi:pathItem/x-id"

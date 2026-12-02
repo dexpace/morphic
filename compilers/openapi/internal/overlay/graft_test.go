@@ -257,7 +257,7 @@ func TestGrafter_ReportsAValueACopyReplaced(t *testing.T) {
 }
 
 // TestGrafter_TakesACopyOfTheSourceAsTheActionBegan pins the template a copy
-// takes: a source that holds a target is copied as it stood, not as writing
+// takes: a source that holds a target is copied as it was, not as writing
 // it into the target left it, and a target that holds the source takes it
 // whole.
 func TestGrafter_TakesACopyOfTheSourceAsTheActionBegan(t *testing.T) {
@@ -290,7 +290,7 @@ func TestGrafter_RefusesACopyOfManyNodes(t *testing.T) {
 // TestGrafter_WritesOnePositionOfAnAlias pins what an action selecting a
 // YAML alias, or merging into a member the source writes as one, does: it
 // writes that position, and the anchor and every other use of it keep the
-// value they stood for.
+// value they named.
 func TestGrafter_WritesOnePositionOfAnAlias(t *testing.T) {
 	t.Parallel()
 	const src = "x-a: &a {k: v}\nx-b: *a\nx-c: {d: *a}\n"
@@ -312,7 +312,7 @@ func TestGrafter_WritesOnePositionOfAnAlias(t *testing.T) {
 }
 
 // TestGrafter_WritesWhatAnAliasInTheUpdateNames pins an alias the overlay
-// writes in its update: it stands for its anchor's value, so what is written
+// writes in its update: it names its anchor's value, so what is written
 // is a copy of that value, holding no alias, with no anchor of its own.
 func TestGrafter_WritesWhatAnAliasInTheUpdateNames(t *testing.T) {
 	t.Parallel()
@@ -358,7 +358,7 @@ func aliasNodes(root *yaml.Node) int {
 
 // TestRepairAliases_CopiesWhatARemoveLeftAnAliasNaming pins what a remove of
 // an anchored node leaves at each alias of it: a copy of the value the alias
-// stands for, holding no alias, so every reader walking the tree sees what the
+// names, holding no alias, so every reader walking the tree sees what the
 // parser follows (GitHub #477). An alias reached through a `<<` merge key and
 // one inside another anchored value are copied alike, and one both the anchor
 // and the alias of which were removed leaves nothing.
@@ -382,7 +382,7 @@ func TestRepairAliases_CopiesWhatARemoveLeftAnAliasNaming(t *testing.T) {
 
 // TestRepairAliases_KeepsTheWriterOfWhatItCopies pins the attribution of a
 // copy a remove's repair makes: an update of the anchor writes a copy of it,
-// so the alias goes on standing for what the source declares, and the copy
+// so the alias goes on naming what the source declares, and the copy
 // the remove's repair leaves there is the source's.
 func TestRepairAliases_KeepsTheWriterOfWhatItCopies(t *testing.T) {
 	t.Parallel()

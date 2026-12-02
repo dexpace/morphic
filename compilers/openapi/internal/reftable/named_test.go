@@ -443,7 +443,7 @@ func TestNamedPointerBytes_NamesTheEntriesOfAListAndTheReferenceOfAnObject(t *te
 // node, an absent one names none.
 func TestNamedPointerBytes_NamesNothingForANodeThatIsAbsent(t *testing.T) {
 	t.Parallel()
-	key := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+	key := func(text string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text} }
 	mapping := func(content ...*yaml.Node) *yaml.Node { return &yaml.Node{Kind: yaml.MappingNode, Content: content} }
 	schemas := func(entry *yaml.Node) *yaml.Node {
 		return mapping(key("components"), mapping(key("schemas"), mapping(key("S"), entry)))

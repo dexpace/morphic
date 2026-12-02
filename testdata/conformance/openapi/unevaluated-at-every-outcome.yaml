@@ -23,7 +23,17 @@ components:
       type: [object, string]
       properties: {a: {type: string}}
       unevaluatedProperties: false
+    # A distributed oneOf closes only where its branches require disjoint
+    # tags: one whose branches may both match is kept, as the closure alone
+    # refuses an instance matching both.
     Distributed:
+      type: object
+      properties: {k: {type: string}}
+      oneOf:
+        - {type: object, properties: {t: {const: a}, a: {type: string}}, required: [t]}
+        - {type: object, properties: {t: {const: b}, b: {type: string}}, required: [t]}
+      unevaluatedProperties: false
+    Overlapping:
       type: object
       properties: {k: {type: string}}
       oneOf:

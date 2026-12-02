@@ -5,6 +5,7 @@ package schema_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,16 +45,16 @@ func diagsUnder(diags []ir.Diagnostic, prefix string) []ir.Diagnostic {
 // member two allOf entries declare apart: the composing model declares it, in
 // the composed namespace under one identity in either entry order, and a pair
 // no value satisfies keeps the entry written later, the specialization, with a
-// report where the declaration that lost is written, naming the property it
+// report where the declaration that lost is written, listing the property it
 // decided (GitHub #1920).
 func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *testing.T) {
 	t.Parallel()
 	const parts = "    A: {type: object, properties: {p: {type: string}}}\n" +
 		"    B: {type: object, properties: {p: {type: integer}}}\n"
 	const id = "property/composed/components/schemas/AB/allOf/properties/p"
-	for entries, tc := range map[string]struct {
-		later ir.TypeID
-		lost  string
+	for entries, testCase := range map[string]struct {
+		later      ir.TypeID
+		passedOver string
 	}{
 		"[{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]": {"type/primitive/integer", "/components/schemas/A/properties/p"},
 		"[{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/A'}]": {"type/primitive/string", "/components/schemas/B/properties/p"},
@@ -62,16 +63,24 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 
 		property := propertyOf(t, doc, "AB", "p")
 		assert.Equal(t, ir.PropertyID(id), property.ID, entries)
-		assert.Equal(t, tc.later, property.Type.Target, "the entry written later: %s", entries)
+		assert.Equal(t, testCase.later, property.Type.Target, "the entry written later: %s", entries)
 		assert.Empty(t, property.Unmodeled, "the declaration that lost stays on its model: %s", entries)
 		flat := ir.FlattenedProperties(doc.Types, componentID("AB"))
 		require.Len(t, flat.Properties, 1)
 		assert.Equal(t, property.ID, flat.Properties[0].Property.ID, "the flattening takes the composition's own")
 		require.Len(t, diags, 1, "%+v", diags)
-		found := diagsAtPointer(diags, diag.ConflictingRedecl, tc.lost)
+		found := diagsAtPointer(diags, diag.ConflictingRedecl, testCase.passedOver)
 		require.Len(t, found, 1, entries)
-		assert.Equal(t, id, found[0].Provenance.Node, entries)
+		assert.True(t, decides(found[0], id), entries)
 	}
+}
+
+// decides reports whether diagnostic lists member among what it decided
+// (ir.RelatedDecided).
+func decides(diagnostic ir.Diagnostic, member string) bool {
+	return slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool {
+		return related.Role == ir.RelatedDecided && related.Provenance.Node == member
+	})
 }
 
 // TestMembers_ARefAndTheSchemaItNamesWrittenInlineFoldAlike pins a member a
@@ -79,7 +88,7 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 // either entry order, the field takes the type, docs and bounds it takes where
 // the named schema's declaration is written inline in the entry's place, the
 // narrower type wherever it is written and, of a pair no value satisfies, the
-// later. A report about the entry's declaration names the member, and the
+// later. As many reports decide the member as decide its inline twin, and the
 // property keeps the identity of the declaration the model writes.
 func TestMembers_ARefAndTheSchemaItNamesWrittenInlineFoldAlike(t *testing.T) {
 	t.Parallel()
@@ -108,13 +117,16 @@ func TestMembers_ARefAndTheSchemaItNamesWrittenInlineFoldAlike(t *testing.T) {
 			assert.Equal(t, written.Type, byRef.Type, name)
 			assert.Equal(t, written.Docs, byRef.Docs, name)
 			assert.Equal(t, written.Constraints, byRef.Constraints, name)
-			atRef := 0
+			atRef, atInline := 0, 0
 			for _, diagnostic := range diags {
-				if diagnostic.Provenance.Node == string(byRef.ID) {
+				if decides(diagnostic, string(byRef.ID)) {
 					atRef++
 				}
+				if decides(diagnostic, string(written.ID)) {
+					atInline++
+				}
 			}
-			assert.Equal(t, len(diagsUnder(diags, "/components/schemas/Inline/")), atRef, "%s: as many reports: %+v", name, diags)
+			assert.Equal(t, atInline, atRef, "%s: as many reports: %+v", name, diags)
 		}
 	}
 }
@@ -123,7 +135,7 @@ func TestMembers_ARefAndTheSchemaItNamesWrittenInlineFoldAlike(t *testing.T) {
 // the schema it names written inline fold apart: the entry's schema declares
 // the member as a string and then an integer, a tie its settlement gives the
 // later. Beside one more string, the entry brings the integer alone, which
-// ties again and stands as the later, while the inline spelling counts two
+// ties again and is the later, while the inline spelling counts two
 // strings against one integer. Each spelling reports its tie.
 func TestMembers_ATieAnEntrySettledIsNotCountedAgain(t *testing.T) {
 	t.Parallel()
@@ -179,15 +191,15 @@ func TestMembers_AMemberAPartSettledIsJudgedWhereItsTypeIsWritten(t *testing.T) 
 	}
 }
 
-// TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds pins a member
-// an entry brings met, in either entry order. The part declares it as a list
-// of strings, then of an enum, each holding a bound, so its member is a list
-// the fold built, whose element the second declaration hoisted. Folded with
-// another entry's list of that enum, the element reads as written at the
-// part's declaration: the lists meet in the tightest bounds, and the other
-// entry's default, listing a value the enum lacks, is its own type's to answer
-// for, as written inline.
-func TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds(t *testing.T) {
+// TestMembers_AMemberAPartIntersectsIsJudgedAtEachDeclarationItHolds pins a
+// member an entry brings intersected, in either entry order. The part declares
+// it as a list of strings, then of an enum, each holding a bound, so its member
+// is a list the fold built, whose element the second declaration hoisted.
+// Folded with another entry's list of that enum, the element reads as written
+// at the part's declaration: the lists intersect in the tightest bounds, and
+// the other entry's default, listing a value the enum lacks, is refused by that
+// type, reported where it is written and not adopted, as written inline.
+func TestMembers_AMemberAPartIntersectsIsJudgedAtEachDeclarationItHolds(t *testing.T) {
 	t.Parallel()
 	list := func(rest string) string { return "{type: object, properties: {b: {type: array, " + rest + "}}}" }
 	const enum = "items: {type: string, enum: [x, y]}"
@@ -207,15 +219,19 @@ func TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds(t *testing.T)
 		require.Empty(t, irverify.Verify(doc))
 
 		three, five := int64(3), int64(5)
-		for _, model := range []string{"Ref", "Inline"} {
+		leafAt := map[bool]string{true: "0", false: "1"}[leafFirst]
+		for model, writtenAt := range map[string]string{
+			"Ref": "/components/schemas/S2/properties/b", "Inline": "/components/schemas/Inline/allOf/" + leafAt + "/properties/b",
+		} {
 			name := fmt.Sprintf("%s, leaf first %v", model, leafFirst)
 			b := propertyOf(t, doc, model, "b")
-			met, isList := doc.Types[b.Type.Target].(*ir.List)
+			list, isList := doc.Types[b.Type.Target].(*ir.List)
 			require.True(t, isList, name)
-			assert.Equal(t, &ir.Constraints{MinItems: &three, MaxItems: &five}, met.Constraints, name)
-			require.NotNil(t, b.Default, name)
-			assert.Len(t, b.Default.List, 3, name)
-			assert.Empty(t, diagsUnder(diags, "/components/schemas/"+model+"/"), name)
+			assert.Equal(t, &ir.Constraints{MinItems: &three, MaxItems: &five}, list.Constraints, name)
+			assert.Nil(t, b.Default, name)
+			refusals := diagsAtPointer(diags, diag.DegradedConstruct, writtenAt)
+			require.Len(t, refusals, 1, name)
+			assert.Contains(t, refusals[0].Message, "admits the default", name)
 		}
 	}
 }
@@ -233,7 +249,7 @@ func TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten(t *testi
 		return "{allOf: [{$ref: '#/components/schemas/" + a + "'}, {$ref: '#/components/schemas/" + b + "'}]}"
 	}
 	one, nine := int64(1), int64(9)
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		first, second [2]string
 		members       int
 		want          *ir.Constraints
@@ -250,8 +266,8 @@ func TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten(t *testi
 		},
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
-			"    A1: "+holding(tc.first[0])+"\n    B1: "+holding(tc.first[1])+"\n    One: "+composing("A1", "B1")+"\n"+
-				"    A2: "+holding(tc.second[0])+"\n    B2: "+holding(tc.second[1])+"\n    Two: "+composing("A2", "B2")+"\n"+
+			"    A1: "+holding(testCase.first[0])+"\n    B1: "+holding(testCase.first[1])+"\n    One: "+composing("A1", "B1")+"\n"+
+				"    A2: "+holding(testCase.second[0])+"\n    B2: "+holding(testCase.second[1])+"\n    Two: "+composing("A2", "B2")+"\n"+
 				"    Ref: "+composing("One", "Two")+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
 		require.Empty(t, irverify.Verify(doc), name)
@@ -259,20 +275,20 @@ func TestMembers_AMemberOnlyEntriesDeclareIsJudgedWhereItsTypeIsWritten(t *testi
 		b := propertyOf(t, doc, "Ref", "b")
 		enum, isEnum := doc.Types[b.Type.Target].(*ir.Enum)
 		require.True(t, isEnum, name)
-		assert.Len(t, enum.Members, tc.members, name)
-		assert.Equal(t, tc.want, b.Constraints, name)
+		assert.Len(t, enum.Members, testCase.members, name)
+		assert.Equal(t, testCase.want, b.Constraints, name)
 		assert.Empty(t, diagsUnder(diags, "/components/schemas/Ref/"), name)
 	}
 }
 
-// TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten pins the
+// TestMembers_ABroughtMembersDefaultItsOwnTypeRefusesIsNotAdopted pins the
 // default a settled member an entry brings holds, written against its own
 // type: the part declares a list of strings and then one of an enum, giving
 // the default, beside another entry's list of that enum, whose copy the built
-// list takes. The default lists a value the enum lacks, which its own
-// declaration answers for, so the member keeps it in either entry order, as
-// the part's own member does.
-func TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten(t *testing.T) {
+// list takes. The default lists a value the enum lacks, which that type
+// refuses, so the part's own member does not adopt it, and the member another
+// model brings from the part holds none either, in either entry order.
+func TestMembers_ABroughtMembersDefaultItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 	t.Parallel()
 	list := func(rest, items string) string {
 		return "{type: object, properties: {b: {type: array, " + rest + ", items: {type: string" + items + "}}}}"
@@ -287,41 +303,46 @@ func TestMembers_ABroughtMembersDefaultIsItsOwnTypesWhereThatIsWritten(t *testin
 		require.Empty(t, irverify.Verify(doc))
 
 		b := propertyOf(t, doc, "Ref", "b")
-		require.NotNil(t, b.Default, "%v", order)
-		assert.Equal(t, propertyOf(t, doc, "S", "b").Default, b.Default, "%v", order)
+		assert.Nil(t, propertyOf(t, doc, "S", "b").Default, "%v", order)
+		assert.Nil(t, b.Default, "%v", order)
+		assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S/allOf/1/properties/b"), 1, "%v", order)
 		assert.Empty(t, diagsUnder(diags, "/components/schemas/Ref/"), "%v", order)
 	}
 }
 
 // TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes pins what a
-// report says of a member an entry brings settled. Where one declaration gave
-// its type, the report names that declaration, not the first the member is
-// named for, which says another type. Where its model's composition built the
-// type of what only its entries declare, no schema is written where the model
-// declares it, so the report names the entry bringing it. Either way the
-// report sits where it names.
+// report about a type says of a member an entry brings settled: where one
+// declaration gave its type, the report names that declaration, not the
+// first the member keeps the identity of, which says another type, as every
+// report names a place writing what it speaks of
+// (docs/compilers/openapi.md#allof-redeclared-property). Where its model's
+// composition built the type of what only its entries declare, nothing is
+// written where the model declares it, so the report names that model.
+// Either way the report sits where it names.
 func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 	t.Parallel()
 	holding := func(schema string) string { return "{type: object, properties: {p: " + schema + "}}" }
 	const composing = "{allOf: [{$ref: '#/components/schemas/M'}, {$ref: '#/components/schemas/C'}]}"
-	for name, tc := range map[string]struct{ part, over string }{
+	for name, testCase := range map[string]struct{ part, over string }{
 		"the declaration giving its type": {
 			part: "{allOf: [" + holding("{type: string}") + ", " + holding("{type: integer}") + "]}",
 			over: "/components/schemas/M/allOf/1/properties/p",
 		},
-		"the entry bringing what is written nowhere": {
+		"the model settling what is written nowhere": {
 			part: "{allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}",
-			over: "/components/schemas/N/allOf/0",
+			over: "/components/schemas/M",
 		},
 	} {
 		_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 			"    A: "+holding("{type: string, enum: [x, y]}")+"\n    B: "+holding("{type: string, enum: [y, z]}")+"\n"+
-				"    M: "+tc.part+"\n    C: "+holding("{type: boolean}")+"\n    N: "+composing+"\n"))
+				"    M: "+testCase.part+"\n    C: "+holding("{type: boolean}")+"\n    N: "+composing+"\n"))
 
-		at := diagsAtPointer(diags, diag.ConflictingRedecl, tc.over)
+		at := slices.DeleteFunc(diagsAtPointer(diags, diag.ConflictingRedecl, testCase.over), func(diagnostic ir.Diagnostic) bool {
+			return !strings.Contains(diagnostic.Message, "/components/schemas/C/properties/p")
+		})
 		require.Len(t, at, 1, name)
-		assert.Contains(t, at[0].Message, "kept what the declaration at /components/schemas/C/properties/p says over the one at "+
-			tc.over+", which stays declared on its model", name)
+		assert.Contains(t, at[0].Message, ": /components/schemas/C/properties/p and "+testCase.over+" disagree:", name)
+		assert.Contains(t, at[0].Message, "; chose what the first says; the second stays declared on its model", name)
 	}
 }
 
@@ -330,7 +351,7 @@ func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 // member with no type and then as an inline object, so the member keeps the
 // first declaration's identity and the model the second hoisted. No $ref names
 // that model, so the composition lists it among its Mixins, as it lists the
-// other entry's, and elects no Base (SelectBase).
+// other entry's, and chooses no Base (SelectBase).
 func TestMembers_ASettledMembersInlineTypeIsNoBaseOfWhatComposesIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
@@ -400,11 +421,32 @@ func TestMembers_RequiresAndTheDiscriminatorFollowTheDeclaredMember(t *testing.T
 	}
 }
 
+// TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten pins a
+// report about a description a member an entry brings lost: M keeps its own
+// declaration's identity, at M/allOf/1, and Base's description, and N's own
+// description overrides it, so the report sits at, and names, Base's
+// declaration, which writes the description, and not M's, which writes none.
+func TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten(t *testing.T) {
+	t.Parallel()
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    Base: {type: object, properties: {p: {type: string, description: base}}}\n"+
+			"    M: {allOf: [{$ref: '#/components/schemas/Base'}, {type: object, properties: {p: {type: string}}}]}\n"+
+			"    N: {allOf: [{$ref: '#/components/schemas/M'}, {type: object, properties: {p: {type: string, description: n}}}]}\n"))
+
+	at := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Base/properties/p")
+	require.Len(t, at, 1, "%+v", diags)
+	assert.Contains(t, at[0].Message, ": /components/schemas/N/allOf/1/properties/p and /components/schemas/Base/properties/p "+
+		"give its description differently; chose the one the first gives")
+	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/M/allOf/1/properties/p"))
+}
+
 // TestMembers_AModelIsSettledAfterWhatItComposes pins a model composing one
 // whose member a fold settles: it reads that member settled, through an
 // alias entry too, whichever is declared first, so Mid's integer, not its own
-// number, is what Top's string meets, each conflict sitting where that integer
-// is written.
+// number, is what Top's string intersects. Each conflict sits where Base writes
+// that integer, not where Mid writes the member it keeps the identity of,
+// which says number: a report about a type names a place writing it
+// (docs/compilers/openapi.md#allof-redeclared-property).
 func TestMembers_AModelIsSettledAfterWhatItComposes(t *testing.T) {
 	t.Parallel()
 	const base = "    Base: {type: object, properties: {id: {type: integer}}}\n"
@@ -416,8 +458,8 @@ func TestMembers_AModelIsSettledAfterWhatItComposes(t *testing.T) {
 		found := diagsAtPointer(diags, diag.ConflictingRedecl, "/components/schemas/Base/properties/id")
 		require.Len(t, found, 2, "%+v", diags)
 		for i, model := range []string{"Aliased", "Top"} {
-			assert.Contains(t, found[i].Message, "type/primitive/integer", model)
-			assert.Contains(t, found[i].Message, "kept what the declaration at /components/schemas/"+model+"/allOf/1/properties/id", model)
+			assert.Contains(t, found[i].Message, ": /components/schemas/"+model+"/allOf/1/properties/id and /components/schemas/Base/properties/id "+
+				"disagree: incompatible types string and integer; chose what the first says", model)
 		}
 	}
 }
@@ -447,9 +489,9 @@ func TestMembers_AModelAFoldComposesIsSettledInTheNextRound(t *testing.T) {
     A: {type: object, properties: {q: {$ref: '#/components/schemas/A1'}}}
     B: {type: object, properties: {q: {$ref: '#/components/schemas/B1'}}}
 `
-	for entries, tc := range map[string]struct {
-		later ir.TypeID
-		lost  string
+	for entries, testCase := range map[string]struct {
+		later      ir.TypeID
+		passedOver string
 	}{
 		"[{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]": {"type/primitive/integer", "/components/schemas/A1/properties/r"},
 		"[{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/A'}]": {"type/primitive/string", "/components/schemas/B1/properties/r"},
@@ -460,8 +502,8 @@ func TestMembers_AModelAFoldComposesIsSettledInTheNextRound(t *testing.T) {
 		composed, ok := doc.Types[property.Type.Target].(*ir.Model)
 		require.True(t, ok, "got %T", doc.Types[property.Type.Target])
 		require.Len(t, composed.Properties, 1, "its own r")
-		assert.Equal(t, tc.later, composed.Properties[0].Type.Target, entries)
-		assert.Len(t, diagsAtPointer(diags, diag.ConflictingRedecl, tc.lost), 1, "%s: %+v", entries, diags)
+		assert.Equal(t, testCase.later, composed.Properties[0].Type.Target, entries)
+		assert.Len(t, diagsAtPointer(diags, diag.ConflictingRedecl, testCase.passedOver), 1, "%s: %+v", entries, diags)
 	}
 }
 
@@ -547,7 +589,7 @@ func TestMembers_AHierarchyOfAnyDepthSettlesWhateverItsModelsAreNamed(t *testing
 // variants: the bound bounds that type's values too, which the variants do not
 // say, so the type is not taken as narrower, which would drop the bound
 // unreported; the pair is reported as not compared, written inline or brought
-// by an entry.
+// by an entry, where the union's declaration is written.
 func TestMembers_AUnionBoundedBesideItIsNotTakenForAVariant(t *testing.T) {
 	t.Parallel()
 	_, diags := composedDoc(t, `    U: {anyOf: [{type: string}, {type: integer}], maxLength: 2}
@@ -561,7 +603,7 @@ func TestMembers_AUnionBoundedBesideItIsNotTakenForAVariant(t *testing.T) {
         - $ref: '#/components/schemas/Base'
         - {type: object, properties: {p: {type: string}}}
 `)
-	for _, at := range []string{"/components/schemas/Inline/allOf/0/properties/p", "/components/schemas/Brought/allOf/0"} {
+	for _, at := range []string{"/components/schemas/Inline/allOf/0/properties/p", "/components/schemas/Base/properties/p"} {
 		found := diagsAtPointer(diags, diag.DegradedConstruct, at)
 		require.Len(t, found, 1, "%s: %+v", at, diags)
 		assert.Contains(t, found[0].Message, "that the merge does not compare", at)
@@ -569,38 +611,39 @@ func TestMembers_AUnionBoundedBesideItIsNotTakenForAVariant(t *testing.T) {
 }
 
 // TestMembers_AModelTheMergeComposesNamesItsMembersApart pins the members a
-// model the merge composes settles, a field's composition and a distributed
-// variant, each at the pointer of the schema written there, which settles a
-// member of that name too: the two are different properties, so each takes an
-// identity of its own, and the document verifies.
+// model the merge composes settles, a field's composition, at the fold's key,
+// and a distributed variant, at the pointer of the schema written there, beside
+// a schema settling a member of that name too: the two are different
+// properties, so each takes an identity of its own, and the document verifies.
 func TestMembers_AModelTheMergeComposesNamesItsMembersApart(t *testing.T) {
 	t.Parallel()
 	const parts = `    X1: {type: object, properties: {y: {type: integer, enum: [1, 2]}}}
     X2: {type: object, properties: {y: {type: number}}}
     X3: {type: object, properties: {y: {type: integer}}}
 `
-	for name, tc := range map[string]struct{ schemas, at string }{
+	for name, testCase := range map[string]struct{ schemas, at, composedAt string }{
 		"a field's composition": {schemas: parts + `    A: {type: object, properties: {x: {$ref: '#/components/schemas/X1'}}}
     M:
       allOf: [{$ref: '#/components/schemas/A'}]
       properties:
         x: {allOf: [{$ref: '#/components/schemas/X2'}, {$ref: '#/components/schemas/X3'}]}
-`, at: "components/schemas/M/properties/x"},
+`, at: "components/schemas/M/properties/x", composedAt: "components/schemas/M/allOf/properties/x"},
 		"a distributed variant": {schemas: parts + `    C: {type: object, properties: {w: {type: string}}}
     U:
       allOf: [{$ref: '#/components/schemas/X1'}]
       oneOf:
         - allOf: [{$ref: '#/components/schemas/X2'}, {$ref: '#/components/schemas/X3'}]
         - $ref: '#/components/schemas/C'
-`, at: "components/schemas/U/oneOf/0"},
+`, at: "components/schemas/U/oneOf/0", composedAt: "components/schemas/U/oneOf/0"},
 	} {
-		doc, _ := composedDoc(t, tc.schemas)
+		doc, _ := composedDoc(t, testCase.schemas)
 
-		for space, id := range map[string]ir.PropertyID{
-			"anonymous": ir.PropertyID("property/composed/" + tc.at + "/allOf/properties/y"),
-			"composed":  ir.PropertyID("property/composed/" + tc.at + "/allOf/allOf/properties/y"),
-		} {
-			model, ok := doc.Types[ir.TypeID("type/"+space+"/"+tc.at)].(*ir.Model)
+		for space, at := range map[string]string{"anonymous": testCase.at, "composed": testCase.composedAt} {
+			id := ir.PropertyID("property/composed/" + at + "/allOf/properties/y")
+			if space == "composed" {
+				id = ir.PropertyID("property/composed/" + at + "/allOf/allOf/properties/y")
+			}
+			model, ok := doc.Types[ir.TypeID("type/"+space+"/"+at)].(*ir.Model)
 			require.True(t, ok, "%s: the %s model", name, space)
 			property, ok := openapitest.PropertiesByWire(model.Properties)["y"]
 			require.True(t, ok, "%s: the %s model settles y", name, space)

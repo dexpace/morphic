@@ -155,7 +155,7 @@ func (e expansion) asSource() []Pair {
 // the mapping writes itself, then its own, a key written twice at its last
 // copy.
 //
-// node is dereferenced, so an alias standing in for a whole mapping can be
+// node is dereferenced, so an alias taking the place of a whole mapping can be
 // passed directly; a non-mapping node (including nil) yields no pairs. The
 // returned slice is the view's own memo — callers must treat it as read-only.
 func (v *View) MappingPairs(node *yaml.Node) []Pair {
@@ -211,7 +211,7 @@ func (v *View) expand(node *yaml.Node, depth int) expansion {
 // chain still fits under the bound; from deeper than that a fresh read would
 // truncate, and the memo must not hide the truncation. An incomplete entry was
 // kept only because it was an entry point, and an entry point is the one read
-// it can stand in for.
+// it can take the place of.
 func (v *View) serves(expansionValue expansion, depth int) bool {
 	if !expansionValue.complete {
 		return v.isEntryPoint(depth)
@@ -257,9 +257,10 @@ func (v *View) expandContent(node *yaml.Node, depth int) expansion {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		raw, val := node.Content[i], Deref(node.Content[i+1])
 		// The library's own predicate, so the view and the unmarshaller cannot
-		// disagree about which key merges. It is handed the key unresolved, as the
-		// library hands it: an alias standing in for `<<` is an ordinary key. Every
-		// `<<` merges, not only the last as in yaml.v3's decoder.
+		// disagree about which key merges. It is handed the key unresolved, as
+		// the library hands it: an alias taking the place of `<<` is an
+		// ordinary key. Every `<<` merges, not only the last as in yaml.v3's
+		// decoder.
 		if IsMergeKey(raw) {
 			got := v.mergeSource(val, depth+1)
 			merged = append(merged, got.pairs...)
@@ -368,7 +369,7 @@ func keepCopy(pairs []Pair, written map[string]int, rule copyRule) []Pair {
 
 // IsMergeKey reports whether raw, a mapping key node as written, is a `<<`
 // merge key: a scalar `<<` the YAML reader tags `!!merge`, which a quoted `<<`
-// or an alias standing for one is not (docs/parser-library.md#merge-keys). Every
+// or an alias naming one is not (docs/parser-library.md#merge-keys). Every
 // reader of the parser's reading of a mapping asks this or KeyOf, never a test
 // of its own.
 func IsMergeKey(raw *yaml.Node) bool {
@@ -429,7 +430,7 @@ func RepeatedKeys(node *yaml.Node) []string {
 // specrules.CheckFormat reports it.
 //
 // The height of a sequence is its tallest element's: the elements are
-// alternatives at one level, not links in a chain.
+// alternatives at one level, not hops in a chain.
 func (v *View) mergeSource(val *yaml.Node, depth int) expansion {
 	if val == nil || val.Kind != yaml.SequenceNode {
 		got := v.expand(val, depth)
@@ -638,7 +639,7 @@ func (v *View) keyIndex(node *yaml.Node, pairs []Pair) map[string]*yaml.Node {
 	return index
 }
 
-// Deref follows AliasNode links to the anchored node, bounded against an alias
+// Deref follows AliasNode hops to the anchored node, bounded against an alias
 // chain that loops (the anchor-cycle detector reports those separately).
 func Deref(node *yaml.Node) *yaml.Node {
 	for i := 0; node != nil && node.Kind == yaml.AliasNode && i <= maxAliasChain; i++ {

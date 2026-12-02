@@ -4,6 +4,8 @@
 package schema
 
 import (
+	"context"
+	"encoding/json/jsontext"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irfacts"
 )
 
 func TestPropertyIDByName_NotFound(t *testing.T) {
@@ -73,7 +76,8 @@ func TestDiscriminatorMapping_DefsValueNamesItsOwnInternedSibling(t *testing.T) 
 // interned yet: hoisted where it is written, as any mapping to a sub-schema is
 // (GitHub #530), not at the document-rooted /$defs/cat the value spells, which
 // this document does not hold (GitHub #557, #910). Each component's tag names
-// its own definition, in either declaration order.
+// its own definition, a subtype of it, beside the route its own name gives,
+// in either declaration order.
 func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(t *testing.T) {
 	t.Parallel()
 	for name, blocks := range map[string]string{
@@ -91,7 +95,8 @@ func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(
 				require.NotNil(t, model.Discriminator, owner)
 
 				want := ids.DocumentIDNamespace{}.ForPointer(ids.Ptr("components", "schemas", owner, "$defs", "cat"))
-				assert.Equal(t, map[string]ir.TypeID{"cat": want}, model.Discriminator.Mapping, owner)
+				ownerID := ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", owner))
+				assert.Equal(t, map[string]ir.TypeID{"cat": want, owner: ownerID}, model.Discriminator.Mapping, owner)
 				_, interned := doc.Types[want]
 				assert.True(t, interned, "%s's definition is interned where it is written", owner)
 			}
@@ -99,25 +104,29 @@ func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(
 	}
 }
 
-// TestBesideUnionDiscriminator_ReportsWhatItCannotSettle pins that a settlement
-// whose model is missing, nil or no model is announced rather than skipped:
-// the discriminator it was deferred for would otherwise be settled nowhere,
-// unremarked. A nil map is no settled one.
-func TestBesideUnionDiscriminator_ReportsWhatItCannotSettle(t *testing.T) {
+// TestModelRouteSettlement_ReportsWhatItCannotSettle pins that a stored
+// discriminator whose model the registry does not hold as the store does, or
+// which lost its discriminator, is announced rather than skipped: its routes
+// would otherwise be settled nowhere, unremarked. A nil map is no settled one.
+func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 	t.Parallel()
+	ghostModel := &ir.Model{ID: "type/ghost"}
 	for name, reg := range map[string]ir.TypeRegistry{
-		"model missing": {"type/other": &ir.Model{ID: "type/other"}},
-		"no model":      {"type/ghost": &ir.Scalar{ID: "type/ghost"}},
-		"nil model":     {"type/ghost": (*ir.Model)(nil)},
-		"nil map":       {"type/ghost": (*ir.MapT)(nil)},
+		"model missing":          {"type/other": &ir.Model{ID: "type/other"}},
+		"another model":          {"type/ghost": &ir.Model{ID: "type/ghost", Discriminator: &ir.Discriminator{PropertyName: "k"}}},
+		"no model":               {"type/ghost": &ir.Scalar{ID: "type/ghost"}},
+		"nil map":                {"type/ghost": (*ir.MapT)(nil)},
+		"the discriminator gone": {"type/ghost": ghostModel},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-			besideUnionDiscriminatorValue := besideUnionDiscriminator{c: serviceContext.Ctx, pointer: "/components/schemas/Ghost", model: "type/ghost"}
+			stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: ghostModel, pointer: "/components/schemas/Ghost",
+				discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-			diags := besideUnionDiscriminatorValue.Settle(t.Context(), reg)
+			diags, asMap := stored.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 
+			assert.Nil(t, asMap)
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
@@ -125,17 +134,57 @@ func TestBesideUnionDiscriminator_ReportsWhatItCannotSettle(t *testing.T) {
 	}
 }
 
-// TestBesideUnionDiscriminator_LeavesASettledMapAlone pins the second
-// settlement for one model: the first moved the discriminator and left a MapT,
-// so the second has nothing to settle and reports nothing.
-func TestBesideUnionDiscriminator_LeavesASettledMapAlone(t *testing.T) {
+// TestModelRouteSettlement_AsksTheContextBetweenModels pins that the run's one
+// settlement of model discriminators asks its context before each model, so a
+// cancelled run settles none: each model keeps the entry routing to no subtype
+// typed, reported nowhere.
+func TestModelRouteSettlement_AsksTheContextBetweenModels(t *testing.T) {
+	t.Parallel()
+	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
+	reg := ir.TypeRegistry{"type/other": &ir.Model{ID: "type/other"}}
+	store := &modelDiscriminators{stored: map[ir.TypeID]*storedDiscriminator{}}
+	for _, id := range []ir.TypeID{"type/a", "type/b"} {
+		model := &ir.Model{ID: id, Discriminator: &ir.Discriminator{PropertyName: "k", Mapping: map[string]ir.TypeID{"o": "type/other"}}}
+		reg[id] = model
+		store.stored[id] = &storedDiscriminator{loweringContext: serviceContext.Ctx, model: model, pointer: "/components/schemas/" + jsontext.Pointer(id),
+			discriminator: &statement.Discriminator{PropertyName: "k", Mapping: []statement.MappingEntry{{Value: "o", Target: "Other"}}}}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	assert.Empty(t, modelRouteSettlement{loweringContext: serviceContext.Ctx, store: store}.Settle(ctx, reg, ir.NewAliasChainIndex(reg.Lookup)))
+	for _, id := range []ir.TypeID{"type/a", "type/b"} {
+		assert.Equal(t, map[string]ir.TypeID{"o": "type/other"}, reg[id].(*ir.Model).Discriminator.Mapping, "%s is not settled", id)
+	}
+}
+
+// TestModelDiscriminators_ForgetsOnlyTheNodeItWasHanded pins forget: a model
+// a dry run built and discarded drops out of the store, and one that only
+// shares its ID, the node the registry holds, stays.
+func TestModelDiscriminators_ForgetsOnlyTheNodeItWasHanded(t *testing.T) {
+	t.Parallel()
+	held := &ir.Model{ID: "type/pet"}
+	store := &modelDiscriminators{stored: map[ir.TypeID]*storedDiscriminator{"type/pet": {model: held}}}
+	store.forget(&ir.Model{ID: "type/pet"})
+	assert.Contains(t, store.stored, ir.TypeID("type/pet"), "another node of the ID leaves it held")
+	store.forget(held)
+	assert.NotContains(t, store.stored, ir.TypeID("type/pet"), "the node it was handed is forgotten")
+}
+
+// TestModelRouteSettlement_LeavesASettledMapAlone pins a model a settlement
+// already swapped for its MapT: nothing is left to settle, and nothing is
+// reported.
+func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 	t.Parallel()
 	mt := &ir.MapT{ID: "type/pet", Value: ir.TypeRef{Target: "type/primitive/string"}}
 	reg := ir.TypeRegistry{"type/pet": mt}
 	serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-	besideUnionDiscriminatorValue := besideUnionDiscriminator{c: serviceContext.Ctx, pointer: "/components/schemas/Pet", model: "type/pet"}
+	stored := &storedDiscriminator{loweringContext: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
+		discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-	assert.Empty(t, besideUnionDiscriminatorValue.Settle(t.Context(), reg))
+	diags, asMap := stored.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
+	assert.Empty(t, diags)
+	assert.Nil(t, asMap, "nothing is swapped again")
 	assert.Same(t, mt, reg["type/pet"], "the map is left in place")
 }
 
@@ -143,9 +192,9 @@ func TestBesideUnionDiscriminator_LeavesASettledMapAlone(t *testing.T) {
 // in lowerer's document.
 func petDiscriminator(t *testing.T, lowerer *Lowerer) *statement.Discriminator {
 	t.Helper()
-	js, ok := lowerer.Doc.Components.GetSchemas().Get("Pet")
+	jsonSchema, ok := lowerer.Doc.Components.GetSchemas().Get("Pet")
 	require.True(t, ok)
-	discriminator := (lowerer.Ctx.Statements().Of(js).Schema).Discriminator()
+	discriminator := (lowerer.Ctx.Statements().Of(jsonSchema).Schema).Discriminator()
 	require.NotNil(t, discriminator)
 	return discriminator
 }
@@ -164,21 +213,21 @@ const defsSiblingMappingSchemas = `    Pet:
 
 // defsMappingPet and defsMappingToy each map a tag to a "#/$defs/cat" definition
 // that nothing else in the schema references, so no oneOf branch has interned
-// it when the mapping asks. They spell the same pointer for different
-// definitions, GitHub #557's shape.
+// it when the mapping asks, each definition a subtype of its owner. They spell
+// the same pointer for different definitions, GitHub #557's shape.
 const (
 	defsMappingPet = `    Pet:
       type: object
       properties: {kind: {type: string}}
       discriminator: {propertyName: kind, mapping: {cat: "#/$defs/cat"}}
       $defs:
-        cat: {type: object, properties: {meow: {type: string}}}
+        cat: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {meow: {type: string}}}
 `
 	defsMappingToy = `    Toy:
       type: object
       properties: {kind: {type: string}}
       discriminator: {propertyName: kind, mapping: {cat: "#/$defs/cat"}}
       $defs:
-        cat: {type: object, properties: {squeak: {type: string}}}
+        cat: {allOf: [{$ref: '#/components/schemas/Toy'}], type: object, properties: {squeak: {type: string}}}
 `
 )

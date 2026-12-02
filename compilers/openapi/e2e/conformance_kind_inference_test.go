@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -76,4 +77,35 @@ func assertRefUseBoundKeywords(t *testing.T, doc *ir.Document, _ []ir.Diagnostic
 	require.NotNil(t, component.Base)
 	assert.Equal(t, filter, component.Base.Target)
 	assert.Contains(t, component.Unmodeled, "openapi:readOnly")
+}
+
+// assertApplicatorSayingNothing holds silent-applicator: each applicator
+// holding a schema that writes only a comment lowers as its twin holding `{}`
+// does, the same kind over the same base, keeping the same keys under the same
+// reasons, marked by no policy and reported where its twin is; and one holding
+// a note stays a list.
+func assertApplicatorSayingNothing(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+	reportedUnder := func(name string) []string {
+		var out []string
+		for _, pointer := range degradedInfoPointers(diags) {
+			rest, ok := strings.CutPrefix(string(pointer), "/components/schemas/"+name)
+			if ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+				out = append(out, rest)
+			}
+		}
+		return out
+	}
+	for saysNothing, empty := range map[string]string{"Comment": "Empty", "MapComment": "MapEmpty", "EntryComment": "EntryEmpty"} {
+		got, want := kindNode(t, doc, componentID(saysNothing)), kindNode(t, doc, componentID(empty))
+		assert.Equal(t, want.Kind(), got.Kind(), "%s lowers as %s", saysNothing, empty)
+		if wantScalar, ok := want.(*ir.Scalar); ok {
+			gotScalar, ok := got.(*ir.Scalar)
+			require.True(t, ok, saysNothing)
+			assert.Equal(t, wantScalar.Base, gotScalar.Base, saysNothing)
+		}
+		assert.Equal(t, keptOn(want), keptOn(got), saysNothing)
+		assert.False(t, markedKindInference(got), "%s infers no kind from a comment", saysNothing)
+		assert.Equal(t, reportedUnder(empty), reportedUnder(saysNothing), "%s is reported where %s is", saysNothing, empty)
+	}
+	assert.Equal(t, ir.KindList, kindNode(t, doc, componentID("Described")).Kind(), "a note types the elements")
 }

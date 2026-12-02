@@ -33,7 +33,7 @@ func TestCheckDuplicateIDs_TwoOperationsOnOneID(t *testing.T) {
 	doc := docWithOperations(ir.Operation{ID: "operation/x"}, ir.Operation{ID: "operation/x"})
 
 	got := duplicateViolations(doc)
-	require.Len(t, got, 1, "the first declaration stands and only the second is reported")
+	require.Len(t, got, 1, "the first declaration holds and only the second is reported")
 	assert.Equal(t, "ir/duplicate-operation-id", got[0].Code)
 	assert.Equal(t, "document.Services[0].Groups[0].Operations[1]", got[0].Path)
 	assert.Contains(t, got[0].Message, "document.Services[0].Groups[0].Operations[0]",
@@ -101,7 +101,7 @@ func TestCheckDuplicateIDs_TwoRegistryEntriesOnOneNodeID(t *testing.T) {
 }
 
 // TestCheckDuplicateIDs_DistinctIDsAreClean is the other half of the proof: a
-// check that cannot stay silent is no better than one that cannot fire. The
+// check that cannot report nothing is no better than one that cannot fire. The
 // operations differ only in their IDs, so nothing but the ID can be what the
 // check reads.
 func TestCheckDuplicateIDs_DistinctIDsAreClean(t *testing.T) {
@@ -162,7 +162,7 @@ func TestCheckDuplicateIDs_TwoDifferentPropertiesOnOnePropertyID(t *testing.T) {
 			}}
 
 			got := duplicateViolations(doc)
-			require.Len(t, got, 1, "the first declaration stands and only the second is reported")
+			require.Len(t, got, 1, "the first declaration holds and only the second is reported")
 			assert.Equal(t, "ir/duplicate-property-id", got[0].Code)
 			assert.Equal(t, "document.Types[type/x/B].Properties[0]", got[0].Path)
 			assert.Contains(t, got[0].Message, string(dup))

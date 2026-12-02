@@ -25,7 +25,8 @@ const (
 	// it, with why (reftable.Hop.Why); a $ref whose chain ends on it reports
 	// nothing of its own (docs/compilers/openapi.md#references). The lowering
 	// reports a $ref it cannot follow at its position too, kept only where the
-	// load phase reported none there (openapi.withoutRereported).
+	// load phase reported none there (openapi.withoutRereported), once however
+	// many of its readers meet it.
 	UnresolvedRef = "openapi/unresolved-ref"
 	// UnresolvedSecurityScheme reports a security requirement naming a scheme
 	// the compiler resolved no mechanism for, at the requirement, from
@@ -44,7 +45,7 @@ const (
 	// ambiguously or breaks the runtime-expression grammar. The link is kept
 	// verbatim (docs/compilers/openapi.md#links). A warning, as a broken rule
 	// the validator finds is: nothing is lost, and the rest of the document
-	// stands.
+	// remains.
 	InvalidLink = "openapi/invalid-link"
 	// UntypedLink reports a link, at the link, that reads a value no
 	// ir.LinkValue spells, such as an operation of another document or a member
@@ -207,11 +208,11 @@ const (
 	InvalidStatusKey = "openapi/invalid-status-key"
 	// DuplicateStatusKey reports two responses-map keys on one operation that
 	// resolve to the same status range — "4XX" beside "4xx", or "200" beside a
-	// second "200" a merge key introduced. The key reaches the IR neutralized, so
-	// both lower to one hint and one condition, and an ErrorCase carries no ID:
-	// name and conditions are the whole of what tells two apart. Both are kept,
-	// because neither key is wrong on its own and dropping one would pick a winner
-	// on nothing but declaration order.
+	// second "200" a merge key introduced. The key reaches the IR neutralized,
+	// so both lower to one hint and one condition, and an ErrorCase carries no
+	// ID: name and conditions are the whole of what tells two apart. Both are
+	// kept, because neither key is wrong on its own and dropping one would
+	// choose one on nothing but declaration order.
 	DuplicateStatusKey = "openapi/duplicate-status-key"
 	// DuplicateParameter reports a parameter list entry repeating the name and
 	// location of an earlier entry in the same list (ids.SlotOf), its $refs
@@ -244,16 +245,25 @@ const (
 	// DegradedConstruct reports a construct the compiler could not lower as
 	// written: kept raw for want of a home or past a bound (callbacks too deep,
 	// operation.operationCallbacks), lowered weaker (a mixed enum as a union, an
-	// unconvertible value as the top type, a member or const its type rejects as
-	// written), or dropped (an example, an enum's excluded null). A promotion
+	// unconvertible value as the top type), or dropped (an example). A promotion
 	// or grouping by extension reports an extension kept but read into no field
 	// or group (promotion.Promoter, operation.extensionPaths). It marks the lossy
 	// lowerings reported, not every one.
 	DegradedConstruct = "openapi/degraded-construct"
-	// CompositionLowering reports that a schema conjoining a structural body with
-	// a oneOf/anyOf was lowered by distributing the body across the union
-	// variants (lowerDistributedUnion), or, for a subtype a discriminator routes
-	// to, by composing a Union minted for it as a mixin of its model
+	// UnsatisfiableSchema reports a schema, a branch or a member of it no
+	// instance satisfies, at the construct saying so: conjuncts sharing no
+	// value, a union branch the rest beside it leaves no value, an enum member
+	// or a const its declared type excludes, an enum whose bounds refuse every
+	// member, or an allOf entry declaring a type no object is beside the model
+	// it composes. A composition cycle whose member counts admit no object is
+	// pass.Validate's pass/bounds-admit-no-value.
+	//
+	// Warning: the document is valid, and what it describes holds no value.
+	UnsatisfiableSchema = "openapi/unsatisfiable-schema"
+	// CompositionLowering reports that a schema writing a structural rest
+	// beside a oneOf/anyOf was lowered by distributing the rest across the
+	// union variants (lowerDistributedUnion), or, for a subtype a discriminator
+	// routes to, by composing a Union minted for it as a mixin of its model
 	// (lowerSubtypeUnion; docs/ir/models.md#composition-beside-a-union,
 	// docs/compilers/openapi.md#union-beside-structure). Nothing is lost, so
 	// this records a decision rather than a degradation: the IR's shape no
@@ -270,22 +280,22 @@ const (
 	DynamicRefExpanded = "openapi/dynamic-ref-expanded"
 	// ConflictingRedecl reports that inline allOf entries redeclare one field
 	// with disagreeing values. The judgment finds the types narrower (no
-	// diagnostic), overlapping (a DegradedConstruct: shared values the merge does
-	// not narrow) or disjoint; only disjoint types, a scalar against a structure
-	// and two structures of different instance types conflict. A constraint
-	// keyword no one value states, such as two patterns, is usually satisfiable,
-	// but the merge can keep only a source-order winner. A bound meets, so it
-	// never reports here.
+	// diagnostic), overlapping (a DegradedConstruct: shared values the merge
+	// does not narrow) or disjoint; only disjoint types, a scalar against a
+	// structure and two structures of different instance types conflict. A
+	// constraint keyword no one value states, such as two patterns, is usually
+	// satisfiable, but the merge can keep only the source-order choice. A bound
+	// intersects, so it never reports here.
 	//
-	// Either way the losing declaration is kept whole under the merged property's
-	// Unmodeled (merge.keepLosingDeclaration).
+	// Either way the passed-over declaration is kept whole under the merged
+	// property's Unmodeled (merge.keepLosingDeclaration).
 	ConflictingRedecl = "openapi/conflicting-redeclaration"
 	// DisjointVisibility reports one field restricted to lifecycle sets that
 	// share nothing — readOnly against writeOnly — so no lifecycle admits it at
 	// all. Both spellings raise it under this one code: one schema writing both
 	// flags, and inline allOf entries whose intersection is empty. It is
 	// neither of its neighbours: ConflictingRedecl keeps an arbitrary
-	// source-order winner, and DegradedConstruct lowers to a weaker shape,
+	// source-order choice, and DegradedConstruct lowers to a weaker shape,
 	// whereas Visibility{None: true} is the exact answer and a shape the
 	// IR already has. It is reported nonetheless, because a field no request or
 	// response can carry is seldom what the document set out to say.
@@ -316,8 +326,8 @@ const (
 	// most: a document's bytes or nodes (an overlay's included), alias nodes, an
 	// enum's members (GitHub #75), external documents, what $refs and path
 	// items copy. Fixed bounds cover load's schema $refs, chains through other
-	// documents and rule checks, detection's merges, and the declarations of one
-	// field the allOf merge judges.
+	// documents and rule checks, detection's merges, one field's declarations
+	// the allOf merge judges, and a format's $ref chain.
 	//
 	// None is the input's fault, unlike AliasAmplification's bomb. Each is an
 	// error: the document is refused, validation stops, an enum loses its members
@@ -354,9 +364,9 @@ const (
 	// still lowers, and nothing is lost unnamed (GitHub #577).
 	PathItemRefCollision = "openapi/path-item-ref-collision"
 	// IncompleteSecurityScheme reports a securitySchemes entry that omits the
-	// field naming its mechanism: `type`, or for type http the RFC 7235 `scheme`
-	// token. It lowers to a scheme of kind unresolved, keeping what it wrote, and
-	// a requirement naming it stands (GitHub #294).
+	// field naming its mechanism: `type`, or for type http the RFC 7235
+	// `scheme` token. It lowers to a scheme of kind unresolved, keeping what it
+	// wrote, and a requirement naming it remains (GitHub #294).
 	//
 	// An error: OpenAPI requires both fields, and what the entry means is missing
 	// (docs/compilers/openapi.md#validation), so a reader told only that it was
@@ -461,11 +471,15 @@ const (
 	// UnhomedConstruct reports documentation a use writes beside a $ref where
 	// the position has no docs to hold it, a callback's or a parameter's or
 	// header's content entry's, kept verbatim on the node the use lowers to
-	// (docs/compilers/openapi.md#reference-object-siblings). Info: nothing is
-	// lost, and the entry leaves when the field arrives.
+	// (docs/compilers/openapi.md#reference-object-siblings); a format kept
+	// beside a contentEncoding naming another encoding, at the format; and a
+	// bound of the text a value of another kind or a number is written as,
+	// kept on the node or carrier that wrote it, at the bound
+	// (docs/compilers/openapi.md#string-formats). Info: nothing is lost, and
+	// the entry leaves when the field arrives.
 	UnhomedConstruct = "openapi/unhomed-construct"
 	// PartlessFormBody reports a multipart/form-data or url-encoded body whose
-	// schema stands for no object, so it names no part to send
+	// schema names no object, so it names no part to send
 	// (docs/compilers/openapi.md#multipart-encoding). A warning: the body
 	// lowers as declared, and the document likely says other than it means.
 	PartlessFormBody = "openapi/partless-form-body"
@@ -481,10 +495,11 @@ const (
 	// name than the compiler keeps, so the ones past the bound reached the IR in no
 	// form at all.
 	//
-	// Every collection here is bounded, and this one is over a key set the document
-	// chooses the size of. The bound is far above what any document writes by
-	// accident, so tripping it is either a generated file or a hostile one; the
-	// diagnostic is what keeps the discarded remainder from being a silent loss.
+	// Every collection here is bounded, and this one is over a key set the
+	// document chooses the size of. The bound is far above what any document
+	// writes by accident, so tripping it is either a generated file or a
+	// hostile one; the diagnostic is what keeps the discarded remainder from
+	// being an unreported loss.
 	UnknownKeyBudget = "openapi/unknown-key-budget"
 	// UnknownKeyUnreachable reports a key the parsed model reported as undeclared
 	// whose value the raw mapping does not present, so nothing of it reached the
@@ -564,15 +579,21 @@ const (
 	// keeps. Matching the expressions to path parameters is #640's.
 	InvalidPathKey = "openapi/invalid-path-key"
 	// InferredNullable reports a null the nullable-inference policy reads in
-	// where the document's version does not: a `nullable: true` in a 3.1 or 3.2
-	// schema, beside a $ref, in a 3.0 schema with no type beside it or a keyword
-	// that excludes null, or on an allOf entry another conjunct contradicts, at
-	// the keyword; or keywords beside a $ref that admit null over a target that
-	// does not, at the schema writing them. Each is reported once, and each
-	// reference whose null rests on it is marked Inferred
+	// where the version does not: a `nullable: true` in a 3.1 or 3.2 schema,
+	// beside one $ref, in a 3.0 schema with no type beside it or a keyword or
+	// union excluding null, or on an allOf entry another conjunct contradicts,
+	// at the keyword; or value keywords admitting null beside one $ref over a
+	// target that does not, at the object writing them. Each is reported once,
+	// and each reference whose null rests on it is marked Inferred
 	// (docs/compilers/openapi.md#nullable). Info: the reading is the document's
 	// evident intent, and the mark keeps the declared one.
 	InferredNullable = "openapi/inferred-nullable"
+	// UnwidenedNullable reports, at the keyword, a `nullable: true` beside a
+	// $ref that the nullable-inference policy leaves unwidened, as a conjunct
+	// beside it excludes null, naming each such conjunct
+	// (docs/compilers/openapi.md#nullable). Warning: the null its author wrote
+	// is on no reference, which changes what the wire admits.
+	UnwidenedNullable = "openapi/unwidened-nullable"
 	// UnreadDialect reports a `$schema` on a schema resource root, or a
 	// jsonSchemaDialect, naming a JSON Schema dialect the rule table has no
 	// rows for, at it: the schemas it governs are read in the dialect their

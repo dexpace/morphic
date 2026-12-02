@@ -35,7 +35,7 @@ func TestBind_AStaticDynamicRefAChainPassedInAnotherDocumentIsWordedAsOneAtEvery
 		if !ok {
 			continue
 		}
-		referenceSite, ok := cut.Entry(reftable.DocumentPointer{Doc: docID, Pointer: "/S"})
+		referenceSite, ok := cut.ReferenceSiteAt(reftable.DocumentPointer{Doc: docID, Pointer: "/S"})
 		if !ok {
 			continue
 		}
@@ -43,11 +43,11 @@ func TestBind_AStaticDynamicRefAChainPassedInAnotherDocumentIsWordedAsOneAtEvery
 		assert.Equal(t, "$dynamicRef", referenceSite.Keyword, "limit %d", limit)
 	}
 	assert.Positive(t, seen, "some cut holds an entry for it")
-	docIDValue, ok := full.Find("o.yaml")
+	docID, ok := full.Find("o.yaml")
 	require.True(t, ok)
-	referenceSiteValue, ok := full.Entry(reftable.DocumentPointer{Doc: docIDValue, Pointer: "/S"})
+	referenceSite, ok := full.ReferenceSiteAt(reftable.DocumentPointer{Doc: docID, Pointer: "/S"})
 	require.True(t, ok)
-	assert.Equal(t, reftable.Unresolved, referenceSiteValue.Hop.Status)
+	assert.Equal(t, reftable.Unresolved, referenceSite.Hop.Status)
 }
 
 // TestRecursiveAnchor_AWalkCutMidwayStopsAtTheBudget pins that the walk over

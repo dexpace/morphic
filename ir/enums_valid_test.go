@@ -26,12 +26,12 @@ func TestEnumValid_TiesToConstBlock(t *testing.T) {
 		valid      func(string) bool
 		emptyValid bool
 	}{
-		{"AdditionalMode", func(s string) bool { return ir.AdditionalMode(s).Valid() }, true},
-		{"HTTPLocation", func(s string) bool { return ir.HTTPLocation(s).Valid() }, false},
-		{"IdempotencyKind", func(s string) bool { return ir.IdempotencyKind(s).Valid() }, true},
-		{"MessageDirection", func(s string) bool { return ir.MessageDirection(s).Valid() }, false},
-		{"PageStrategy", func(s string) bool { return ir.PageStrategy(s).Valid() }, false},
-		{"PresenceKind", func(s string) bool { return ir.PresenceKind(s).Valid() }, true},
+		{"AdditionalMode", func(text string) bool { return ir.AdditionalMode(text).Valid() }, true},
+		{"HTTPLocation", func(text string) bool { return ir.HTTPLocation(text).Valid() }, false},
+		{"IdempotencyKind", func(text string) bool { return ir.IdempotencyKind(text).Valid() }, true},
+		{"MessageDirection", func(text string) bool { return ir.MessageDirection(text).Valid() }, false},
+		{"PageStrategy", func(text string) bool { return ir.PageStrategy(text).Valid() }, false},
+		{"PresenceKind", func(text string) bool { return ir.PresenceKind(text).Valid() }, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

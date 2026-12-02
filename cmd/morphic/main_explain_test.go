@@ -44,8 +44,8 @@ func TestRun_ExplainReportsTheNodeAtACoordinate(t *testing.T) {
 
 // TestRun_ExplainListsWhatIsKeptWhereNoNodeIs pins the answer --explain gives
 // for a construct the compiler keeps verbatim rather than models: where no type
-// node stands, each entry kept there is listed with the node keeping it and
-// why, a path item's once on each operation it rides on.
+// node is, each Unmodeled entry kept there is listed with the node keeping it
+// and why, a path item's once on each operation it rides on.
 func TestRun_ExplainListsWhatIsKeptWhereNoNodeIs(t *testing.T) {
 	t.Parallel()
 	spec := writeFile(t, "spec.yaml", `openapi: 3.1.0

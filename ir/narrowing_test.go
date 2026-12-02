@@ -72,7 +72,7 @@ func TestNarrowedShapes_ReadsAVariantInTheUnionsPlace(t *testing.T) {
 	assert.Equal(t, []string{
 		"over [block]: [block.action@block required block.status@block own.id@own required] undeclared [] unflattened []",
 		"over [log]: [log.action@log required own.id@own required] undeclared [] unflattened []",
-	}, shapeLines(narrowing), "each variant is read where the union stands, laid out as the conjunct it replaces")
+	}, shapeLines(narrowing), "each variant is read where the union is, laid out as the conjunct it replaces")
 	assert.Empty(t, cmp.Diff(narrowing, narrowed(t, doc.Types, "stored")), "a second call agrees")
 }
 
@@ -99,7 +99,7 @@ func TestNarrowedShapes_AVariantIsAConjunctLikeAnyOther(t *testing.T) {
 	assert.Nil(t, narrowing.Shapes[1].Properties[2].Deprecation)
 }
 
-func TestNarrowedShapes_ReadsTheUnionWhereverItStands(t *testing.T) {
+func TestNarrowedShapes_ReadsTheUnionWhereverItIs(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name string
@@ -213,9 +213,9 @@ func TestNarrowedShapes_NarrowsNone(t *testing.T) {
 		assert.Equal(t, ir.Narrowing{}, narrowing, "root %q: a model its union lists is that variant, and nothing else narrows", root)
 		assert.Positive(t, spent, "root %q: finding so is a walk", root)
 	}
-	narrowingValue, _, ok := ir.NarrowedShapes(nil, "m", math.MaxInt)
+	narrowing, _, ok := ir.NarrowedShapes(nil, "m", math.MaxInt)
 	assert.True(t, ok)
-	assert.Equal(t, ir.Narrowing{}, narrowingValue, "no registry narrows nothing")
+	assert.Equal(t, ir.Narrowing{}, narrowing, "no registry narrows nothing")
 }
 
 func TestNarrowedShapes_NoVariantGivesNoShape(t *testing.T) {
@@ -381,7 +381,7 @@ func TestNarrowedShapes_StepsCountWhatEachWalkReads(t *testing.T) {
 	listing := 2 // a variant read and resolved to tell whether the union lists the model
 	inPlace := 2 // the variant read in the union's place, and resolved
 	assert.Equal(t, ir.FlattenSteps(narrow.Types, "m")+listing+ir.FlattenSteps(copied.Types, "m")+inPlace+1, spent(narrow),
-		"the walk finding the union, the shape's walk, which reads the variant where the union stands, and the shape")
+		"the walk finding the union, the shape's walk, which reads the variant where the union is, and the shape")
 
 	wide := irtest.DocOf(unionOf("u", "v", "w"), owning("v", nil), owning("w", nil), owning("m", based("u")))
 	shape := spent(narrow) - ir.FlattenSteps(narrow.Types, "m") - listing
@@ -391,7 +391,7 @@ func TestNarrowedShapes_StepsCountWhatEachWalkReads(t *testing.T) {
 	listsFirst := irtest.DocOf(unionOf("u", "m"), owning("m", based("u")))
 	listsFirstOfMore := irtest.DocOf(unionOf("u", "m", "v", "w"), owning("v", nil), owning("w", nil), owning("m", based("u")))
 	assert.Equal(t, spent(listsFirst), spent(listsFirstOfMore),
-		"a union reads no variant past the one standing for the model")
+		"a union reads no variant past the one naming the model")
 
 	selfOnly := irtest.DocOf(unionOf("u", "u"), owning("m", based("u")))
 	selfAndMore := irtest.DocOf(unionOf("u", "u", "v", "w"), owning("v", nil), owning("w", nil), owning("m", based("u")))
@@ -417,12 +417,12 @@ func TestNarrowedShapes_StepsCountWhatEachWalkReads(t *testing.T) {
 // contrast, cost linear steps.
 func TestNarrowedShapes_CountsWhatNestedUnionsMultiply(t *testing.T) {
 	t.Parallel()
-	nested := func(n int) ir.TypeRegistry {
+	nested := func(count int) ir.TypeRegistry {
 		doc := irtest.DocOf(owning("m", based(unionAt(0)), wired("m.a", "a")))
-		for i := range n {
+		for i := range count {
 			leaf := ir.TypeID(fmt.Sprintf("leaf%04d", i))
 			doc.Types[leaf] = owning(leaf, nil, wired(ir.PropertyID(leaf), "b"))
-			if i == n-1 {
+			if i == count-1 {
 				doc.Types[unionAt(i)] = unionOf(unionAt(i), leaf)
 				continue
 			}
@@ -444,20 +444,20 @@ func TestNarrowedShapes_CountsWhatNestedUnionsMultiply(t *testing.T) {
 	_, _, ok := ir.NarrowedShapes(nested(1000), "m", 100_000)
 	assert.False(t, ok, "unions nested 1,000 deep pass a limit their entries and members alone stay under")
 
-	wide := func(n int) ir.TypeRegistry {
+	wide := func(count int) ir.TypeRegistry {
 		union := unionOf("u")
 		doc := irtest.DocOf(union, owning("m", based("u"), wired("m.a", "a")))
-		for i := range n {
+		for i := range count {
 			typeID := ir.TypeID(fmt.Sprintf("v%04d", i))
 			doc.Types[typeID] = owning(typeID, nil, wired(ir.PropertyID(typeID), "b"))
 			union.Variants = append(union.Variants, ir.Variant{Type: ir.TypeRef{Target: typeID}})
 		}
 		return doc.Types
 	}
-	fanIn := func(n int) ir.TypeRegistry {
+	fanIn := func(count int) ir.TypeRegistry {
 		doc := irtest.DocOf(unionOf("u", "v", "w"), owning("v", nil, wired("v.a", "a")),
 			owning("w", nil, wired("w.a", "a")))
-		names := make([]ir.TypeID, n)
+		names := make([]ir.TypeID, count)
 		for i := range names {
 			names[i] = ir.TypeID(fmt.Sprintf("x%04d", i))
 			doc.Types[names[i]] = owning(names[i], based("u"), wired(ir.PropertyID(names[i]), "b"))
@@ -476,11 +476,11 @@ func TestNarrowedShapes_CountsWhatNestedUnionsMultiply(t *testing.T) {
 	}
 }
 
-// TestNarrowedShapes_ReadsAChainOncePerWalk holds an entry standing for a union
-// to the same cost however long the chain of variants read in its place: a
-// walk reads a chain once, as it reads an alias chain, so a model at the end
-// of a deep chain that names its first union, and one halfway along, many
-// times costs no product of the two.
+// TestNarrowedShapes_ReadsAChainOncePerWalk holds an entry naming a union to
+// the same cost however long the chain of variants read in its place: a walk
+// reads a chain once, as it reads an alias chain, so a model at the end of a
+// deep chain that names its first union, and one halfway along, many times
+// costs no product of the two.
 func TestNarrowedShapes_ReadsAChainOncePerWalk(t *testing.T) {
 	t.Parallel()
 	chained := func(deep, entries int) ir.TypeRegistry {

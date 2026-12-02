@@ -15,18 +15,17 @@ func Record(oracle harness.Oracle) (harness.Recorded, error) {
 	return harness.ReadRecorded([]byte(core))
 }
 
-// Reasons maps each reason a record's line may give to the issue saying why
-// its finding stands, which the tests holding each record judge it by.
+// Reasons maps each reason a record's line may give to the issue saying why its
+// finding is recorded, which the tests holding each record judge it by.
 func Reasons() map[string]string {
 	return map[string]string{
-		"entry-missing-items": "#2048: a 3.0 type: array on an allOf entry writing no items is warned of, where " +
-			"beside the allOf the conjunction's items answers it",
-		"entry-type-list": "#2039: a type list on an inline allOf entry over an object composition is kept " +
-			"verbatim, where beside the allOf it is read",
-		"closure-beside-union": "#2047: an additionalProperties or patternProperties beside a oneOf or anyOf on " +
-			"one inline allOf entry keeps the entry whole, where beside the allOf each variant takes it",
-		"residue-per-variant": "#2054: a keyword kept verbatim beside a union on an inline allOf entry is " +
-			"copied onto each variant the union distributes into, where beside the allOf it is kept once on " +
-			"the Union",
+		"split-degraded-reports": "#2072: unread keywords split across the outer schema and an allOf entry " +
+			"draw two openapi/degraded-construct reports, where written together they draw one",
+		"entry-value-set": "#2119: an enum or const split from its body's type or sibling keywords across " +
+			"allOf entries keeps or reports unread keywords differently from when written flat",
+		"entry-competing-value-set": "#2118: a const and enum, or a union and enum over a union target, " +
+			"placed apart across allOf entries drops or keeps the passed-over keyword differently",
+		"custom-vocabulary": "#2376: a schema naming a custom meta-schema is read with every vocabulary its " +
+			"OpenAPI version's dialect holds, so a keyword of one the meta-schema leaves out still asserts",
 	}
 }

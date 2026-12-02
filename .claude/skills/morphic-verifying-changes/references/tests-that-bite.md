@@ -159,7 +159,7 @@ is not behaviour held.
 - **Rule.** A test of what follows a time limit raises the limit's outcome itself, through a seam
   or a patched call, and leaves a real limit to a test asserting only that the limit fired. A real
   limit raced against a child starting passes or fails by the machine's load.
-- **Why.** A test giving a stand-in one second to start, print and sleep passed alone and failed
+- **Why.** A test giving a stub one second to start, print and sleep passed alone and failed
   seven of eight runs with copies of the suite running beside it (#1210).
 - **Probe.** Run the suite in six concurrent copies; each passes.
 
@@ -214,16 +214,16 @@ is not behaviour held.
   killed all three (#1145).
 - **Probe.** The plant, run against the random test alone.
 
-## Test an API not built yet against a stand-in that builds
+## Test an API not built yet against a stub that builds
 `test-first-against-a-stand-in`
 
-- **Rule.** Declare the planned signature first, as a stand-in that builds and returns zero values
+- **Rule.** Declare the planned signature first, as a stub that builds and returns zero values
   or an error saying it is not built, so the tests' red is `--- FAIL` naming each, not a build
   failure (`references/mutation.md#read-the-kill-in-the-output`). Until its caller lands, it takes
-  an `apiRoots` entry (`CONTRIBUTING.md`'s "Code only tests call is test code"). The stand-in and
+  an `apiRoots` entry (`CONTRIBUTING.md`'s "Code only tests call is test code"). The stub and
   its tests may be one commit that builds and vets with only those tests failing, pushed only with
   the commit filling it, never merged unfilled.
 - **Why.** A builder given a plan naming an unbuilt API settled alone where its tests live, what
   they build against and what counts as red (#2364).
-- **Probe.** At the stand-in's commit, `go vet` passes and `go test -run '<tests>'` prints
+- **Probe.** At the stub's commit, `go vet` passes and `go test -run '<tests>'` prints
   `--- FAIL` for each, no `[build failed]`; at the fill's, they pass.

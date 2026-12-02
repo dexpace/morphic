@@ -120,35 +120,35 @@ type itemConstruct struct {
 	rel        jsontext.Pointer
 }
 
-// itemConstructs returns what layerValue declares, in the order its findings
+// itemConstructs returns what layer declares, in the order its findings
 // are reported.
-func itemConstructs(layerValue layer) []itemConstruct {
+func itemConstructs(layer layer) []itemConstruct {
 	var out []itemConstruct
 	add := func(kind, name, label string, rel jsontext.Pointer) {
 		out = append(out, itemConstruct{key: constructOf(kind, name), label: label, rel: rel})
 	}
-	for _, po := range pathOperations(layerValue.item) {
+	for _, po := range pathOperations(layer.item) {
 		add(constructOperation, string(po.seg), "the "+po.method+" operation", po.seg)
 	}
 	for _, keyword := range pathItemDocKeywords {
-		if declaresText(layerValue.item, keyword) {
+		if declaresText(layer.item, keyword) {
 			add(constructDoc, keyword, "the "+keyword, ids.Ptr(keyword))
 		}
 	}
-	if len(layerValue.item.GetServers()) > 0 {
+	if len(layer.item.GetServers()) > 0 {
 		add(constructServers, "", "the servers list", ids.Ptr("servers"))
 	}
-	for _, name := range extensionNames(layerValue.item) {
+	for _, name := range extensionNames(layer.item) {
 		add(constructExtension, name, "the extension "+strconv.Quote(name), ids.Ptr(name))
 	}
-	for _, key := range slices.Sorted(slices.Values(undeclaredPathItemKeys(layerValue.item))) {
+	for _, key := range slices.Sorted(slices.Values(undeclaredPathItemKeys(layer.item))) {
 		add(constructKey, key, "the undeclared key "+strconv.Quote(key), ids.Ptr(key))
 	}
-	for i, rp := range layerValue.item.GetParameters() {
-		if slot, ok := paramKey(layerValue.in.Bindings(), rp); ok {
-			p := componentlookup.Object[soa.Parameter](layerValue.in.Bindings(), rp)
+	for i, rp := range layer.item.GetParameters() {
+		if slot, ok := paramKey(layer.in.Bindings(), rp); ok {
+			parameter := componentlookup.Object[soa.Parameter](layer.in.Bindings(), rp)
 			out = append(out, itemConstruct{key: paramConstruct(slot),
-				label: fmt.Sprintf("the parameter %q in %s", p.GetName(), p.GetIn()),
+				label: fmt.Sprintf("the parameter %q in %s", parameter.GetName(), parameter.GetIn()),
 				rel:   ids.Ptr("parameters", strconv.Itoa(i))})
 		}
 	}
@@ -190,9 +190,9 @@ func (o owners) cedes(i int) func(key string) bool {
 }
 
 // precedence returns which of layers keeps each construct, and one finding for
-// each declaration a nearer layer takes over, sited at the keeper's and naming
-// the other's position, so neither is silent. One layer, every mount with
-// nothing beside a $ref, keeps all it declares.
+// each declaration a nearer layer takes over, sited at the chosen layer's and
+// naming the other's position, so neither goes unreported. One layer, every
+// mount with nothing beside a $ref, keeps all it declares.
 //
 // A farther layer is looked up by key, never scanned, so the work is the
 // constructs times the layers, which the reference chain bound caps.
@@ -305,8 +305,8 @@ func mountedOperations(layers []layer) []layerOperation {
 			}
 		}
 	}
-	for _, m := range httpMethods {
-		take(ids.Ptr(m.name))
+	for _, method := range httpMethods {
+		take(ids.Ptr(method.name))
 	}
 	for _, seg := range extra {
 		take(seg)

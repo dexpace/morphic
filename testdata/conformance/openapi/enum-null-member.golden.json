@@ -528,7 +528,7 @@
     },
     {
       "severity": "warning",
-      "code": "openapi/degraded-construct",
+      "code": "openapi/unsatisfiable-schema",
       "message": "enum member null admits no instance: a keyword beside the enum excludes null, and JSON Schema conjoins the two; the member is dropped, and the reference admits no null",
       "provenance": {
         "source": 0,

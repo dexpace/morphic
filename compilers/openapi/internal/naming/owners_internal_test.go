@@ -15,7 +15,7 @@ import (
 // type's owner. The grammar reads a media type only as a components/mediaTypes
 // entry or an entry of a content map, whose holder is a request body, a
 // response, a parameter or a header, so neither guard is reached through At;
-// each stands for a grammar that grows a media type anywhere else, which must
+// each names a grammar that grows a media type anywhere else, which must
 // name it nothing rather than read past the pointer's start.
 func TestOwnerOf_NamesOnlyAMediaTypeAContentMapHolds(t *testing.T) {
 	t.Parallel()

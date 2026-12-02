@@ -56,9 +56,9 @@ func schemaMapOf(name string, minorVersionRange MinorVersionRange, cite Cite) Fi
 // keywords30 are the keywords OpenAPI 3.0 takes from JSON Schema, a subset of
 // its fifth draft with the adjustments the specification lists.
 func keywords30() []Field {
-	c := sectioned("Schema Object")
-	direct := c(V30, "The following keywords are taken directly from the JSON Schema definition and follow the same specifications:")
-	adjust := func(sentence string) Cite { return c(V30, sentence) }
+	cite := sectioned("Schema Object")
+	direct := cite(V30, "The following keywords are taken directly from the JSON Schema definition and follow the same specifications:")
+	adjust := func(sentence string) Cite { return cite(V30, sentence) }
 	minorVersionRange := Only(V30)
 	composed := adjust("Inline or referenced schema MUST be of a [Schema Object](#schema-object) and not a standard JSON Schema.")
 	return []Field{
@@ -90,9 +90,9 @@ func keywords30() []Field {
 		keyword("description", String, minorVersionRange, adjust("[CommonMark syntax](https://spec.commonmark.org/) MAY be used for rich text representation.")),
 		keyword("format", String, minorVersionRange, adjust("See [Data Type Formats](#data-type-format) for further details.")),
 		keyword("default", AnyShapeUnchecked, minorVersionRange, adjust("The default value represents what would be assumed by the consumer of the input")),
-		keyword("readOnly", Boolean, minorVersionRange, c(V30, "Declares the property as \"read only\".")),
-		keyword("writeOnly", Boolean, minorVersionRange, c(V30, "Declares the property as \"write only\".")),
-		keyword("deprecated", Boolean, minorVersionRange, c(V30, "Specifies that a schema is deprecated and SHOULD be transitioned out of usage.")),
+		keyword("readOnly", Boolean, minorVersionRange, cite(V30, "Declares the property as \"read only\".")),
+		keyword("writeOnly", Boolean, minorVersionRange, cite(V30, "Declares the property as \"write only\".")),
+		keyword("deprecated", Boolean, minorVersionRange, cite(V30, "Specifies that a schema is deprecated and SHOULD be transitioned out of usage.")),
 	}
 }
 
@@ -193,10 +193,10 @@ func dialectAnnotations() []Field {
 // names required lists, and from 3.1 the types a list gives, differ; and from
 // 3.1 dependentRequired and $vocabulary hold what their keywords define.
 func keywordRules() []Rule {
-	c := sectioned("Schema Object")
-	composed := c(V30, "Inline or referenced schema MUST be of a [Schema Object](#schema-object) and not a standard JSON Schema.")
-	direct := c(V30, "The following keywords are taken directly from the JSON Schema definition and follow the same specifications:")
-	dialect := c(V31, dialectSentence)
+	cite := sectioned("Schema Object")
+	composed := cite(V30, "Inline or referenced schema MUST be of a [Schema Object](#schema-object) and not a standard JSON Schema.")
+	direct := cite(V30, "The following keywords are taken directly from the JSON Schema definition and follow the same specifications:")
+	dialect := cite(V31, dialectSentence)
 	var rules []Rule
 	for _, name := range []string{"allOf", "anyOf", "oneOf"} {
 		rules = append(rules, count(Always(), Must, name, 0, composed, dialect))

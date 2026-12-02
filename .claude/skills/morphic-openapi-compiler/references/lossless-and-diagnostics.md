@@ -66,8 +66,8 @@ and every diagnostic is true, located, and decided from what actually happened.
   byte-identical IR with or without them, breaking lossless-by-default with a clean exit (#345,
   #348); a rebuilt check flagged nothing while `Sources` held each text's hash (#1217).
 - **Probe.** For each keyword in the vocabulary, compile two specs differing only in it and diff the
-  IR, `Sources` cleared, and diagnostics; byte-identical output is a silent drop, which `$comment`,
-  dropped by rule, must show. Enumerate the keywords from the source schema.
+  IR, `Sources` cleared, and diagnostics; byte-identical output is an unreported drop, which
+  `$comment`, dropped by rule, must show. Enumerate the keywords from the source schema.
 
 ## Compile each draft spelling beside its 2020-12 twin at every position
 `draft-spelling-beside-its-twin`
@@ -125,13 +125,13 @@ and every diagnostic is true, located, and decided from what actually happened.
   map, needs an explicit rule for every field of the struct; never keep one side wholesale, never
   assign a zero value over another source's value, and never skip a shared-map write because some
   other construct already holds the key.
-- **Why.** Reconciliation kept the first allOf branch's constraints and visibility wholesale, so the
+- **Why.** Reconciliation took the first allOf branch's constraints and visibility wholesale, so the
   result depended on branch order and later branches' keywords vanished with no diagnostic (#8,
   #92).
 - **Probe.** List the struct's fields beside the merge and point at the rule for each; then compile
   complementary keys from each side in both declaration orders and cmp.Diff the documents.
 
-## Pair every new check with must-stay-silent fixtures for valid input
+## Pair every new check with must-report-nothing fixtures for valid input
 `check-stays-silent-on-valid-input`
 
 - **Rule.** A conflict detector, refusal or structural guard must flag only what it can prove wrong:
@@ -142,9 +142,9 @@ and every diagnostic is true, located, and decided from what actually happened.
 - **Why.** New checks rejected legal multipart bodies and valid 3.0 boolean bounds, and warned on
   allOf narrowings that are satisfiable (#149, #92). A sniff of a bounded prefix refused a longer
   flow-style spec (#341).
-- **Probe.** For each check write a must-fire and a must-stay-silent fixture, including alias/$ref
-  indirection, every valid spec-version spelling and a valid input past each shortcut's bound, then
-  run morphic-harness over testdata and require no new diagnostics.
+- **Probe.** For each check write a must-fire and a must-report-nothing fixture, including
+  alias/$ref indirection, every valid spec-version spelling and a valid input past each shortcut's
+  bound, then run morphic-harness over testdata and require no new diagnostics.
 
 ## Decode into a pointer when a guard must tell null from a value
 `null-decodes-to-zero`
@@ -296,9 +296,9 @@ and every diagnostic is true, located, and decided from what actually happened.
 `keyword-placement-path-independent`
 
 - **Rule.** When the same keyword or annotation can reach the IR through several lowerings or past a
-  dedup guard, its placement must not depend on the path; a guard deciding to skip residue may only
-  run after confirming the data has a home elsewhere.
-- **Why.** Visibility residue was dropped exactly for parameters whose schema owns a node, and a
+  dedup guard, its placement must not depend on the path; a guard deciding to skip what is left over
+  may only run after confirming the data has a home elsewhere.
+- **Why.** Leftover visibility was dropped exactly for parameters whose schema owns a node, and a
   constraint beside allOf went to Unmodeled while beside properties it went to Constraints,
   defeating lossless capture (#149, #363).
 - **Probe.** Compile the keyword beside every container shape (properties, allOf, $ref, parameter

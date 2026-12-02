@@ -22,10 +22,10 @@ import (
 
 // paramsMissingIn writes n parameter components, each missing its required
 // `in` and its schema, so a check reading all of them finds 2n things wrong.
-func paramsMissingIn(n int) string {
+func paramsMissingIn(count int) string {
 	var b strings.Builder
 	b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  parameters:\n")
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&b, "    P%d: {name: p%d}\n", i, i)
 	}
 	return b.String()

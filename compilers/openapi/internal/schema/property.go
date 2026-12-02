@@ -23,17 +23,19 @@ import (
 // The property holds the constraints where its schema lowered to no node of
 // its own, and none where it did: the node holds them, or keeps them verbatim
 // where its kind takes none, so each is written once (CarrierConstraintsOf).
-func FillPropertyDetail(loweringContext lowering.Ctx, ts *compile.Types, property *ir.Property, js *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
-	if js.Truth != statement.Stated {
+func FillPropertyDetail(loweringContext lowering.Ctx, types *compile.Types, property *ir.Property, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+	if schemaStatement.Truth != statement.Stated {
 		return nil
 	}
-	use := UseOf(loweringContext, js, property.Type, pointer)
-	def, diags := use.Default(loweringContext, js.Schema, pointer)
+	use := UseOf(loweringContext, schemaStatement, property.Type, pointer)
+	def, diags := use.Default(loweringContext, schemaStatement.Schema, pointer)
 	property.Default = def
-	diags = append(diags, fillPropertyVisibility(loweringContext, property, use.Site(js.Schema).Chain(), pointer)...)
-	diags = append(diags, fillPropertyConstraints(loweringContext, property, js.Schema, use.FoldedAllOfEntries, pointer)...)
-	diags = append(diags, fillPropertyAnnotations(loweringContext, property, js.Schema, use, pointer)...)
-	return append(diags, PreserveRefSiteKeywords(loweringContext, ts, &property.Unmodeled, js, property.Type, pointer)...)
+	diags = append(diags, fillPropertyVisibility(loweringContext, property, use.Site(schemaStatement.Schema).Chain(), pointer)...)
+	diags = append(diags, fillPropertyConstraints(loweringContext, property, schemaStatement.Schema, use.FlattenedAllOfEntries, pointer)...)
+	var pendingKeeps annotation.PendingKeeps
+	diags = append(diags, fillPropertyAnnotations(loweringContext, property, &pendingKeeps, schemaStatement.Schema, use, pointer)...)
+	diags = append(diags, KeepRefSiteKeywords(loweringContext, types, &pendingKeeps, schemaStatement, property.Type, pointer, nil)...)
+	return append(diags, SettleCarrier(loweringContext, &property.Unmodeled, &pendingKeeps, pointer)...)
 }
 
 // fillPropertyVisibility lowers readOnly/writeOnly onto the property and reports
@@ -61,13 +63,13 @@ func fillPropertyVisibility(loweringContext lowering.Ctx, property *ir.Property,
 // carrier at this position: a property's schema is read through CarriedRef, so
 // it hoists no node of its own to hold either.
 //
-// It reads ref and its foldedEntries and never the $ref target, which is why
+// It reads ref and its flattenedEntries and never the $ref target, which is why
 // no referent reaches it: bounds conjoin rather than override, so a referent's
 // bound merged here under use-site precedence would publish the wider of the
 // two as the whole truth. It stays on the node the reference points at instead
 // (docs/ir/annotations.md#what-a-reference-carries-down).
-func fillPropertyConstraints(loweringContext lowering.Ctx, property *ir.Property, ref *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer) []ir.Diagnostic {
-	cons, diags := CarrierConstraintsOf(loweringContext, &property.Unmodeled, ref, foldedEntries, property.Type, pointer)
+func fillPropertyConstraints(loweringContext lowering.Ctx, property *ir.Property, ref *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+	cons, diags := CarrierConstraintsOf(loweringContext, &property.Unmodeled, ref, flattenedEntries, property.Type, pointer)
 	property.Constraints = cons
 	return diags
 }
@@ -84,41 +86,60 @@ func fillPropertyConstraints(loweringContext lowering.Ctx, property *ir.Property
 //
 // A $ref position never hoists a node, so annotations written beside a
 // property's $ref land here (GitHub #114).
-func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property, ref *statement.Schema, use Use, pointer jsontext.Pointer) []ir.Diagnostic {
+func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property, pendingKeeps *annotation.PendingKeeps, ref *statement.Schema, use Use,
+	pointer jsontext.Pointer,
+) []ir.Diagnostic {
 	if LoweredToOwnNode(loweringContext, pointer, property.Type) {
 		return nil
 	}
-	a, diags := ReadAnnotations(loweringContext, use.SiteAt(loweringContext, ref, pointer), pointer)
+	annotations, reports := ReadAnnotations(loweringContext, use.SiteAt(loweringContext, ref, pointer), pointer)
 
-	property.Docs = a.Docs
-	if a.Deprecated {
+	property.Docs = annotations.Docs
+	if annotations.Deprecated {
 		property.Deprecation = &ir.Deprecation{}
 	}
-	if a.Sensitive {
+	if annotations.Sensitive {
 		property.Secret = true
 	}
-	if a.XML != nil {
-		property.XML = a.XML
+	if annotations.XML != nil {
+		property.XML = annotations.XML
 	}
-	if len(a.Examples) > 0 {
-		property.Examples = a.Examples
+	if len(annotations.Examples) > 0 {
+		property.Examples = annotations.Examples
 	}
-	property.Unmodeled = annotation.MergeUnmodeled(property.Unmodeled, a.Unmodeled)
-	return append(diags, PreserveCarriedKeywords(loweringContext, &property.Unmodeled, ref, pointer)...)
+	kept := annotations.Unmodeled
+	reports = append(reports, KeepCarriedKeywords(loweringContext, &kept, ref, pointer)...)
+	return AddCarrierPendingKeeps(loweringContext, pendingKeeps, ref, pointer, kept, annotations.FlattenedEntries, reports)
 }
 
-// PreserveCarriedKeywords keeps on unmodeled, a carrier's Unmodeled, what a
+// AddCarrierPendingKeeps adds to pendingKeeps, a carrier's, what the schema
+// written at pointer keeps there, kept and each of flattenedEntries apart, each
+// with its reports, and returns the reports kept with none.
+func AddCarrierPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
+	kept ir.Unmodeled, flattenedEntries []annotation.FlattenedEntryKept, reports annotation.KeptReports,
+) []ir.Diagnostic {
+	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader, nil, false)
+	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, flattenedEntries)...)
+}
+
+// SettleCarrier settles a carrier's pendingKeeps onto unmodeled, its
+// Unmodeled, counting what it holds already as its schema's.
+func SettleCarrier(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer) []ir.Diagnostic {
+	return settleOn(loweringContext, unmodeled, pendingKeeps, pointer)
+}
+
+// KeepCarriedKeywords keeps on unmodeled, a carrier's Unmodeled, what a
 // schema that lowered to no node of its own wrote and no field of the carrier
 // holds: the content vocabulary, an unexpanded $dynamicRef and any keyword
 // nothing reads, which attachDeclaredAnnotations keeps on a node. It is one
 // call so that a property, a header and a parameter cannot differ in what they
-// keep, and it runs last, as PreserveUnknownKeywords requires.
-func PreserveCarriedKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+// keep, and it runs last, as KeepUnknownKeywords requires.
+func KeepCarriedKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
 	// nil node: only a schema with no node of its own comes here, so nothing here
 	// can be carrying an Encoding.
-	diags := recordUnplacedContent(loweringContext, unmodeled, schema, nil, pointer)
-	diags = append(diags, recordUnexpandedDynamicRef(loweringContext, unmodeled, schema, pointer)...)
-	return append(diags, PreserveUnknownKeywords(loweringContext, unmodeled, schema, pointer, nil)...)
+	reports := recordUnplacedContent(loweringContext, unmodeled, schema, nil, pointer)
+	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, unmodeled, schema, pointer)...)
+	return append(reports, KeepUnknownKeywords(loweringContext, unmodeled, schema, pointer, nil)...)
 }
 
 // PromoteUse reads the vendor extensions into the deprecation and redaction of a
@@ -135,15 +156,16 @@ func PromoteUse(loweringContext lowering.Ctx, from promotion.Referent, unmodeled
 	return append(diags, loweringContext.Promoter().Redaction(unmodeled, from, redact, prov)...)
 }
 
-// FallbackKeysForCarrier returns what the mapped keys of what a carrier of js
-// falls back to lend it, js written at pointer and lowered to typeRef
-// (Use.fallbackKeys). A position owning a node lends its carrier none, as it
-// lends no keyword: the node takes them (attachDeclaredAnnotations).
-func FallbackKeysForCarrier(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) promotion.Referent {
-	if js.Truth != statement.Stated || LoweredToOwnNode(loweringContext, pointer, typeRef) {
+// FallbackKeysForCarrier returns what the mapped keys of what a carrier of
+// schemaStatement falls back to lend it, schemaStatement written at pointer and
+// lowered to typeRef (Use.fallbackKeys). A position owning a node lends its
+// carrier none, as it lends no keyword: the node takes them
+// (attachDeclaredAnnotations).
+func FallbackKeysForCarrier(loweringContext lowering.Ctx, schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) promotion.Referent {
+	if schemaStatement.Truth != statement.Stated || LoweredToOwnNode(loweringContext, pointer, typeRef) {
 		return promotion.Referent{}
 	}
-	return readUse(loweringContext, js, typeRef, pointer).fallbackKeys(loweringContext)
+	return UseOf(loweringContext, schemaStatement, typeRef, pointer).fallbackKeys(loweringContext)
 }
 
 // LoweredToOwnNode reports whether typeRef, what the declaration at pointer in

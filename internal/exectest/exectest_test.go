@@ -17,8 +17,8 @@ import (
 	"github.com/dexpace/morphic/internal/exectest"
 )
 
-// fatal is what a fatalTB's Fatal panics with, standing in for the goroutine
-// exit a real Fatal makes.
+// fatal is what a fatalTB's Fatal panics with, taking the place of the
+// goroutine exit a real Fatal makes.
 type fatal string
 
 // fatalTB is a test whose Fatal panics with a fatal, so a test can catch the

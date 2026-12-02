@@ -151,23 +151,6 @@ func TestCiteFor_PicksTheLatestCitationTheMinorHasReached(t *testing.T) {
 	assert.Equal(t, Cite{}, citeFor(nil, V30))
 }
 
-// TestLessPointer_OrdersTokenByToken holds the order a finding names the
-// position that read it by: token by token, each by its bytes, a prefix first.
-func TestLessPointer_OrdersTokenByToken(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		a, b jsontext.Pointer
-		less bool
-	}{
-		{"/A/x", "/A-/x", true},
-		{"/A-/x", "/A/x", false},
-		{"/A", "/A/x", true},
-		{"/A/x", "/A/x", false},
-	} {
-		assert.Equal(t, tc.less, lessPointer(tc.a, tc.b), "%s < %s", tc.a, tc.b)
-	}
-}
-
 // TestSharedNode_IsTrueForAnAliasAndForAnAnchoredNodeAlone holds the node
 // another place may read to the two ways it is shared, and an absent node to
 // none.
@@ -208,9 +191,9 @@ func TestKeyPlacer_ReadsTheMappingOnce(t *testing.T) {
 	located := func(pointer jsontext.Pointer) ir.Provenance {
 		return ir.Provenance{Pointer: pointer, Position: ir.Position{Line: 99}}
 	}
-	walkerValue := &walker{}
-	walkerValue.locate = located
-	places := newKeyPlacer(walkerValue, doc.Content[0], "")
+	walker := &walker{}
+	walker.locate = located
+	places := newKeyPlacer(walker, doc.Content[0], "")
 	assert.Equal(t, ir.Provenance{Pointer: "/a", Position: ir.Position{Line: 3, Column: 4}}, places.place("a"))
 	assert.Equal(t, ir.Provenance{Pointer: "/c", Position: ir.Position{Line: 99}}, places.place("c"))
 
@@ -229,13 +212,13 @@ func TestKeyPlacer_ReadsTheMappingOnce(t *testing.T) {
 func TestKeyPlacer_PlacesAKeyWhoseValueIsAnchoredAtItsOwn(t *testing.T) {
 	t.Parallel()
 	doc := openapitest.YAMLDocument(t, "b: &m 1\na: *m\n")
-	walkerValue := &walker{}
-	walkerValue.locate = func(pointer jsontext.Pointer) ir.Provenance {
+	walker := &walker{}
+	walker.locate = func(pointer jsontext.Pointer) ir.Provenance {
 		if pointer == "" {
 			return ir.Provenance{}
 		}
 		return ir.Provenance{Pointer: "/a"}
 	}
-	places := newKeyPlacer(walkerValue, doc.Content[0], "")
+	places := newKeyPlacer(walker, doc.Content[0], "")
 	assert.Equal(t, ir.Provenance{Pointer: "/b", Position: ir.Position{Line: 1, Column: 4}}, places.place("b"))
 }

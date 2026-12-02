@@ -14,6 +14,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
@@ -67,6 +68,37 @@ const (
 type rawConv struct {
 	nodes budget.Budget
 	view  *nodeview.View
+	// drop says a vendor extension whose value no JSON holds is left out, its
+	// pointer from the rendered node noted in dropped, path being where the
+	// walk is.
+	drop    bool
+	path    []string
+	dropped []jsontext.Pointer
+}
+
+// RenderDroppingExtensions is RawFromNode for a construct kept whole, leaving
+// out each vendor extension whose value no JSON holds, as the extension reader
+// leaves one out where written: it returns those extensions' pointers from
+// node, for their warnings (ExtensionDroppedDiag).
+func RenderDroppingExtensions(node *yaml.Node) (ir.RawValue, []jsontext.Pointer, error) {
+	if node == nil {
+		return nil, nil, nil
+	}
+	conv := newRawConv()
+	conv.drop = true
+	data, err := conv.node(nil, node, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("render yaml node as json: %w", err)
+	}
+	return data, conv.dropped, nil
+}
+
+// ExtensionDroppedDiag reports the vendor extension at, which no JSON holds,
+// left out of what kept it, as the extension reader reports one where written.
+func ExtensionDroppedDiag(at ir.Provenance) ir.Diagnostic {
+	name := at.Pointer.LastToken()
+	at.Pointer = at.Pointer.Parent()
+	return diag.Newf(ir.SeverityWarning, diag.DegradedConstruct, at, "extension %q could not be serialized", name)
 }
 
 // newRawConv returns a conversion with the whole of maxRawNodes to spend.
@@ -159,11 +191,63 @@ func (c *rawConv) sequence(dst jsontext.Value, node *yaml.Node, depth int) (json
 			dst = append(dst, ',')
 		}
 		var err error
-		if dst, err = c.node(dst, child, depth+1); err != nil {
+		c.enter(strconv.Itoa(i))
+		dst, err = c.node(dst, child, depth+1)
+		c.leave()
+		if err != nil {
 			return nil, err
 		}
 	}
 	return append(dst, ']'), nil
+}
+
+// enter steps the walk into token, where it notes what it drops.
+func (c *rawConv) enter(token string) {
+	if c.drop {
+		c.path = append(c.path, token)
+	}
+}
+
+// leave steps the walk out of the token it entered last.
+func (c *rawConv) leave() {
+	if c.drop {
+		c.path = c.path[:len(c.path)-1]
+	}
+}
+
+// member renders pair, a mapping's member, onto dst: a vendor extension whose
+// value no JSON holds is left out where c drops one, reporting whether it
+// wrote.
+func (c *rawConv) member(dst jsontext.Value, pair nodeview.Pair, depth int) (jsontext.Value, bool, error) {
+	c.enter(pair.Key)
+	defer c.leave()
+	if !c.drop || !strings.HasPrefix(pair.Key, "x-") {
+		out, err := c.member1(dst, pair, depth)
+		return out, true, err
+	}
+	rendered, err := c.node(nil, pair.Val, depth+1)
+	if err != nil {
+		var at jsontext.Pointer
+		for _, token := range c.path {
+			at = at.AppendToken(token)
+		}
+		c.dropped = append(c.dropped, at)
+		return dst, false, nil
+	}
+	if dst, err = appendString(dst, pair.Key); err != nil {
+		return nil, false, fmt.Errorf("mapping key: %w", err)
+	}
+	return append(append(dst, ':'), rendered...), true, nil
+}
+
+// member1 renders pair, key and value, onto dst.
+func (c *rawConv) member1(dst jsontext.Value, pair nodeview.Pair, depth int) (jsontext.Value, error) {
+	var err error
+	if dst, err = appendString(dst, pair.Key); err != nil {
+		return nil, fmt.Errorf("mapping key: %w", err)
+	}
+	dst = append(dst, ':')
+	return c.node(dst, pair.Val, depth+1)
 }
 
 // mapping appends a YAML mapping to dst as a JSON object of the members the
@@ -185,30 +269,33 @@ func (c *rawConv) mapping(dst jsontext.Value, node *yaml.Node, depth int) (jsont
 	})
 
 	dst = append(dst, '{')
-	for i, pair := range sorted {
-		if i > 0 {
+	wrote := false
+	for _, pair := range sorted {
+		mark := len(dst)
+		if wrote {
 			dst = append(dst, ',')
 		}
-		var err error
-		if dst, err = appendString(dst, pair.Key); err != nil {
-			return nil, fmt.Errorf("mapping key: %w", err)
-		}
-		dst = append(dst, ':')
-		if dst, err = c.node(dst, pair.Val, depth+1); err != nil {
+		out, written, err := c.member(dst, pair, depth)
+		if err != nil {
 			return nil, err
 		}
+		if !written {
+			dst = dst[:mark]
+			continue
+		}
+		dst, wrote = out, true
 	}
 	return append(dst, '}'), nil
 }
 
-// appendString appends s to dst as a JSON string with RFC 8785's minimal
+// appendString appends text to dst as a JSON string with RFC 8785's minimal
 // escaping, matching the IR's canonical form. Text that is not valid UTF-8
 // fails the conversion rather than reaching the IR as U+FFFD, which a source
 // could also have written itself.
-func appendString(dst jsontext.Value, s string) (jsontext.Value, error) {
-	b, err := jsontext.AppendQuote(dst, s)
+func appendString(dst jsontext.Value, text string) (jsontext.Value, error) {
+	quoted, err := jsontext.AppendQuote(dst, text)
 	if err != nil {
-		return nil, fmt.Errorf("string %q: %w", s, err)
+		return nil, fmt.Errorf("string %q: %w", text, err)
 	}
-	return b, nil
+	return quoted, nil
 }

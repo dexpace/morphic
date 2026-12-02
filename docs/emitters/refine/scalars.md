@@ -13,7 +13,7 @@
 - **A declaration over a root keeps the root's codec.** A named scalar, an anonymous one that is no
   decorator ([decorators](decorators.md)), a named alias over the conjunct deciding an `allOf` no
   object satisfies ([models](../../ir/models.md#an-allof-no-object-satisfies)) and a `Model` whose
-  `Base` is no model ([lowering table](lowering-table.md)) each declare a type standing over their
+  `Base` is no model ([lowering table](lowering-table.md)) each declare a type over their
   chain's root, and it must code as the root does. So a target defines a new type only over a root
   whose codec that type keeps, and declares an alias over any other
   ([Go](../targets/go/types.md#a-declaration-over-a-root),
@@ -24,12 +24,15 @@
   row names ([type table](../contract/type-table.md)) to have some. An enum is outside this line: it
   declares its own codec, which writes each member's wire form and compares a value with the members
   as JSON does ([enums](enums.md#a-member-on-the-wire)), so it is a defined type whatever its value
-  type maps to.
+  type maps to. A declaration over a root never embeds null: a use's own reference says whether it
+  admits null, a `Base`'s `Nullable` along the chain saying nothing of the use
+  ([aliases](../../ir/scalars.md#aliases)), but a chain ending at the top type, which admits every
+  value.
 - **External** ([containers](../../ir/containers.md)): `External{Identity, Package, MinVersion}`
   becomes the type its type-table row names for `Identity`
   ([type table](../contract/type-table.md)), imported with the row's `Imports` and required at its
   `Dependency` — imported, not generated. `Package` and
   `MinVersion` name what the source format imports, which a built-in row may follow; they cannot
   name a target's type, so a row is what maps an identity. An identity with no row (`erlang:pid`,
-  `erlang:fun`) gets the passthrough/opaque strategy and a `warning` diagnostic, never a silent
-  `any`.
+  `erlang:fun`) gets the passthrough/opaque strategy and a `warning` diagnostic, never an `any` that
+  reports nothing.

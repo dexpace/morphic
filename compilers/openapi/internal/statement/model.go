@@ -45,7 +45,7 @@ func Parsed(schema *Schema) *oas3.Schema {
 	if schema == nil {
 		return nil
 	}
-	if schema.Truncated {
+	if schema.Truncated || schema.partial {
 		return listedOnly(schema.m.GetSchema(), schema)
 	}
 	return schema.m.GetSchema()
@@ -70,30 +70,30 @@ func (t *MemoizingSchemaReader) read(js *model) *Schema {
 		return schema
 	}
 	t.reads++
-	schemaValue := &Schema{m: js, Truth: truthOf(js)}
-	t.schemas[js] = schemaValue
+	schema := &Schema{m: js, Truth: truthOf(js)}
+	t.schemas[js] = schema
 	if js == nil {
-		return schemaValue
+		return schema
 	}
-	schemaValue.At, _ = t.src.Bindings.Site(js)
-	if schemaValue.Truth != Stated {
-		schemaValue.Node = nodeview.Deref(js.GetCore().GetRootNode())
-		return schemaValue
+	schema.At, _ = t.src.Bindings.Site(js)
+	if schema.Truth != Stated {
+		schema.Node = nodeview.Deref(js.GetCore().GetRootNode())
+		return schema
 	}
-	m := js.GetSchema()
-	schemaValue.Node = nodeview.Deref(nodeview.DocumentRoot(m.GetRootNode()))
-	schemaValue.Unknown = m.GetCore().GetUnknownProperties()
-	schemaValue.Extensions = listedExtensions(m.GetExtensions().Len(), m.GetExtensions().All())
-	readKeys(schemaValue, t.src.Rules.At(schemaValue.At))
-	if schemaValue.Truncated {
-		dropOutranked(schemaValue, m)
+	oasSchema := js.GetSchema()
+	schema.Node = nodeview.Deref(nodeview.DocumentRoot(oasSchema.GetRootNode()))
+	schema.Unknown = oasSchema.GetCore().GetUnknownProperties()
+	schema.Extensions = listedExtensions(oasSchema.GetExtensions().Len(), oasSchema.GetExtensions().All())
+	readKeys(schema, t.src.Rules.At(schema.At))
+	if schema.Truncated {
+		dropOutranked(schema, oasSchema)
 	}
-	if kw := t.src.Bindings.RefKeyword(js); kw != "" {
-		referenceSite, bound := t.src.Bindings.Entry(js)
-		schemaValue.Ref = &Reference{Keyword: kw, Text: string(m.GetRef()), Entry: referenceSite, Bound: bound}
+	if keyword := t.src.Bindings.RefKeyword(js); keyword != "" {
+		referenceSite, bound := t.src.Bindings.ReferenceSiteAt(js)
+		schema.Ref = &Reference{Keyword: keyword, Text: string(oasSchema.GetRef()), Entry: referenceSite, Bound: bound}
 	}
-	fill(schemaValue, m)
-	return schemaValue
+	fill(schema, oasSchema)
+	return schema
 }
 
 // SchemaValueForm returns what the schema s names states, as
@@ -118,11 +118,11 @@ func (s *Schema) Property(name string) (Subschema, bool) {
 	if s == nil || s.Object == nil || len(s.Object.Properties) == 0 {
 		return Subschema{}, false
 	}
-	p, ok := s.m.GetSchema().GetProperties().Get(name)
+	property, ok := s.m.GetSchema().GetProperties().Get(name)
 	if !ok {
 		return Subschema{}, false
 	}
-	return Subschema{Name: name, m: p}, true
+	return Subschema{Name: name, m: property}, true
 }
 
 // truthOf returns what js states. The parser reads a value written as no
@@ -150,35 +150,41 @@ func truthOf(js *model) SchemaValueForm {
 	}
 }
 
-// fill reads each slot's values. A typed value is m's, the parser's model, as
-// the walk reads the model; for a Truncated schema, only where schema's keys
-// list its keyword (listedOnly). A value kept as the node it was written as is
-// its key's. Each keyword lands in its own slot (specrules.SlotOf) whatever the
-// rows say: a policy reads a 3.0 `nullable` in a 3.1 schema
-// (docs/compilers/openapi.md#nullable), and the key's Slot carries the rows'
-// verdict. A listed key whose value is not read opens its slot and fills
-// nothing.
-func fill(schema *Schema, m *oas3.Schema) {
+// fill reads each slot's values. A typed value is oasSchema's, the parser's
+// model, as the walk reads the model; for a Truncated schema, only where
+// schema's keys list its keyword (listedOnly). A value kept as the node it was
+// written as is its key's. Each keyword lands in its own slot
+// (specrules.SlotOf) whatever the rows say: a policy reads a 3.0 `nullable` in
+// a 3.1 schema (docs/compilers/openapi.md#nullable), and the key's Slot carries
+// the rows' answer. A listed key whose value is not read opens its slot and
+// fills nothing.
+func fill(schema *Schema, oasSchema *oas3.Schema) {
 	if schema.Truncated {
-		m = listedOnly(m, schema)
+		oasSchema = listedOnly(oasSchema, schema)
 	}
-	schema.AllOf = listed(m.AllOf)
-	schema.Kinds = kindsOf(m)
-	schema.Number = numberOf(m)
-	schema.Values = valuesOf(m)
-	schema.Format = formatOf(m)
-	schema.Text = textOf(m)
-	schema.Array = arrayOf(m)
-	schema.Object = objectOf(m, schema.At)
-	schema.Choice = choiceOf(m)
-	schema.Logic = logicOf(m)
-	schema.Notes = notesOf(m)
+	schema.AllOf = listed(oasSchema.AllOf)
+	schema.Kinds = kindsOf(oasSchema)
+	schema.Number = numberOf(oasSchema)
+	schema.Values = valuesOf(oasSchema)
+	schema.Format = formatOf(oasSchema)
+	schema.Text = textOf(oasSchema)
+	schema.Array = arrayOf(oasSchema)
+	schema.Object = objectOf(oasSchema, schema.At)
+	schema.Choice = choiceOf(oasSchema)
+	schema.Logic = logicOf(oasSchema)
+	schema.Notes = notesOf(oasSchema)
 	for _, key := range schema.Keys {
 		open(schema, specrules.SlotOf(key.Name))
 		if key.read() {
 			fillNode(schema, key)
 		}
 	}
+}
+
+// fillListed fills the slots of schema, a stated schema the parser read, from
+// its model less every keyword its keys do not list (listedOnly).
+func fillListed(schema *Schema) {
+	fill(schema, listedOnly(schema.m.GetSchema(), schema))
 }
 
 // fillNode reads key, a key of a slot open in schema, into the field the
@@ -207,111 +213,111 @@ type fillKeyword struct {
 
 // fillKeywords are the keywords fill reads, one row each.
 var fillKeywords = []fillKeyword{
-	{name: "allOf", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().AllOf.ValueNode },
-		clear: func(m *oas3.Schema) { m.AllOf = nil }},
-	{name: "type", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Type.ValueNode },
-		clear: func(m *oas3.Schema) { m.Type = nil }},
-	{name: "nullable", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Nullable.ValueNode },
-		clear: func(m *oas3.Schema) { m.Nullable = nil }},
-	{name: "exclusiveMinimum", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().ExclusiveMinimum.ValueNode },
-		clear: func(m *oas3.Schema) { m.ExclusiveMinimum = nil },
+	{name: "allOf", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().AllOf.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.AllOf = nil }},
+	{name: "type", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Type.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Type = nil }},
+	{name: "nullable", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Nullable.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Nullable = nil }},
+	{name: "exclusiveMinimum", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().ExclusiveMinimum.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.ExclusiveMinimum = nil },
 		set:   func(schema *Schema, node *yaml.Node) { schema.Number.ExclusiveMinimum = node }},
-	{name: "exclusiveMaximum", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().ExclusiveMaximum.ValueNode },
-		clear: func(m *oas3.Schema) { m.ExclusiveMaximum = nil },
+	{name: "exclusiveMaximum", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().ExclusiveMaximum.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.ExclusiveMaximum = nil },
 		set:   func(schema *Schema, node *yaml.Node) { schema.Number.ExclusiveMaximum = node }},
-	{name: "enum", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Enum.ValueNode },
-		clear: func(m *oas3.Schema) { m.Enum = nil }},
-	{name: "const", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Const.ValueNode },
-		clear: func(m *oas3.Schema) { m.Const = nil }},
-	{name: "format", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Format.ValueNode },
-		clear: func(m *oas3.Schema) { m.Format = nil }},
-	{name: "minLength", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().MinLength.ValueNode },
-		clear: func(m *oas3.Schema) { m.MinLength = nil }},
-	{name: "maxLength", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().MaxLength.ValueNode },
-		clear: func(m *oas3.Schema) { m.MaxLength = nil }},
-	{name: "pattern", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Pattern.ValueNode },
-		clear: func(m *oas3.Schema) { m.Pattern = nil }},
-	{name: "contentEncoding", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().ContentEncoding.ValueNode },
-		clear: func(m *oas3.Schema) { m.ContentEncoding = nil }},
-	{name: "contentMediaType", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().ContentMediaType.ValueNode },
-		clear: func(m *oas3.Schema) { m.ContentMediaType = nil }},
-	{name: "contentSchema", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().ContentSchema.ValueNode },
-		clear: func(m *oas3.Schema) { m.ContentSchema = nil }},
-	{name: "items", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Items.ValueNode },
-		clear: func(m *oas3.Schema) { m.Items = nil }},
-	{name: "prefixItems", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().PrefixItems.ValueNode },
-		clear: func(m *oas3.Schema) { m.PrefixItems = nil }},
-	{name: "contains", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Contains.ValueNode },
-		clear: func(m *oas3.Schema) { m.Contains = nil }},
-	{name: "minContains", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().MinContains.ValueNode },
-		clear: func(m *oas3.Schema) { m.MinContains = nil }},
-	{name: "maxContains", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().MaxContains.ValueNode },
-		clear: func(m *oas3.Schema) { m.MaxContains = nil }},
-	{name: "minItems", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().MinItems.ValueNode },
-		clear: func(m *oas3.Schema) { m.MinItems = nil }},
-	{name: "maxItems", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().MaxItems.ValueNode },
-		clear: func(m *oas3.Schema) { m.MaxItems = nil }},
-	{name: "uniqueItems", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().UniqueItems.ValueNode },
-		clear: func(m *oas3.Schema) { m.UniqueItems = nil }},
-	{name: "unevaluatedItems", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().UnevaluatedItems.ValueNode },
-		clear: func(m *oas3.Schema) { m.UnevaluatedItems = nil }},
-	{name: "properties", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Properties.ValueNode },
-		clear: func(m *oas3.Schema) { m.Properties = nil }},
-	{name: "patternProperties", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().PatternProperties.ValueNode },
-		clear: func(m *oas3.Schema) { m.PatternProperties = nil }},
-	{name: "additionalProperties", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().AdditionalProperties.ValueNode },
-		clear: func(m *oas3.Schema) { m.AdditionalProperties = nil }},
-	{name: "propertyNames", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().PropertyNames.ValueNode },
-		clear: func(m *oas3.Schema) { m.PropertyNames = nil }},
-	{name: "unevaluatedProperties", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().UnevaluatedProperties.ValueNode },
-		clear: func(m *oas3.Schema) { m.UnevaluatedProperties = nil }},
-	{name: "required", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Required.ValueNode },
-		clear: func(m *oas3.Schema) { m.Required = nil }},
-	{name: "minProperties", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().MinProperties.ValueNode },
-		clear: func(m *oas3.Schema) { m.MinProperties = nil }},
-	{name: "maxProperties", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().MaxProperties.ValueNode },
-		clear: func(m *oas3.Schema) { m.MaxProperties = nil }},
-	{name: "discriminator", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Discriminator.ValueNode },
-		clear: func(m *oas3.Schema) { m.Discriminator = nil }},
-	{name: "oneOf", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().OneOf.ValueNode },
-		clear: func(m *oas3.Schema) { m.OneOf = nil }},
-	{name: "anyOf", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().AnyOf.ValueNode },
-		clear: func(m *oas3.Schema) { m.AnyOf = nil }},
-	{name: "not", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Not.ValueNode },
-		clear: func(m *oas3.Schema) { m.Not = nil }},
-	{name: "if", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().If.ValueNode },
-		clear: func(m *oas3.Schema) { m.If = nil }},
-	{name: "then", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Then.ValueNode },
-		clear: func(m *oas3.Schema) { m.Then = nil }},
-	{name: "else", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Else.ValueNode },
-		clear: func(m *oas3.Schema) { m.Else = nil }},
-	{name: "dependentSchemas", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().DependentSchemas.ValueNode },
-		clear: func(m *oas3.Schema) { m.DependentSchemas = nil }},
-	{name: "title", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Title.ValueNode },
-		clear: func(m *oas3.Schema) { m.Title = nil }},
-	{name: "description", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Description.ValueNode },
-		clear: func(m *oas3.Schema) { m.Description = nil }},
-	{name: "default", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Default.ValueNode },
-		clear: func(m *oas3.Schema) { m.Default = nil }},
-	{name: "example", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Example.ValueNode },
-		clear: func(m *oas3.Schema) { m.Example = nil }},
-	{name: "examples", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Examples.ValueNode },
-		clear: func(m *oas3.Schema) { m.Examples = nil }},
-	{name: "deprecated", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Deprecated.ValueNode },
-		clear: func(m *oas3.Schema) { m.Deprecated = nil }},
-	{name: "readOnly", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().ReadOnly.ValueNode },
-		clear: func(m *oas3.Schema) { m.ReadOnly = nil }},
-	{name: "writeOnly", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().WriteOnly.ValueNode },
-		clear: func(m *oas3.Schema) { m.WriteOnly = nil }},
-	{name: "xml", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().XML.ValueNode },
-		clear: func(m *oas3.Schema) { m.XML = nil }},
-	{name: "externalDocs", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().ExternalDocs.ValueNode },
-		clear: func(m *oas3.Schema) { m.ExternalDocs = nil }},
-	{name: "minimum", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Minimum.ValueNode },
+	{name: "enum", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Enum.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Enum = nil }},
+	{name: "const", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Const.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Const = nil }},
+	{name: "format", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Format.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Format = nil }},
+	{name: "minLength", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().MinLength.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.MinLength = nil }},
+	{name: "maxLength", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().MaxLength.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.MaxLength = nil }},
+	{name: "pattern", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Pattern.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Pattern = nil }},
+	{name: "contentEncoding", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().ContentEncoding.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.ContentEncoding = nil }},
+	{name: "contentMediaType", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().ContentMediaType.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.ContentMediaType = nil }},
+	{name: "contentSchema", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().ContentSchema.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.ContentSchema = nil }},
+	{name: "items", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Items.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Items = nil }},
+	{name: "prefixItems", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().PrefixItems.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.PrefixItems = nil }},
+	{name: "contains", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Contains.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Contains = nil }},
+	{name: "minContains", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().MinContains.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.MinContains = nil }},
+	{name: "maxContains", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().MaxContains.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.MaxContains = nil }},
+	{name: "minItems", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().MinItems.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.MinItems = nil }},
+	{name: "maxItems", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().MaxItems.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.MaxItems = nil }},
+	{name: "uniqueItems", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().UniqueItems.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.UniqueItems = nil }},
+	{name: "unevaluatedItems", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().UnevaluatedItems.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.UnevaluatedItems = nil }},
+	{name: "properties", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Properties.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Properties = nil }},
+	{name: "patternProperties", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().PatternProperties.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.PatternProperties = nil }},
+	{name: "additionalProperties", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().AdditionalProperties.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.AdditionalProperties = nil }},
+	{name: "propertyNames", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().PropertyNames.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.PropertyNames = nil }},
+	{name: "unevaluatedProperties", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().UnevaluatedProperties.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.UnevaluatedProperties = nil }},
+	{name: "required", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Required.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Required = nil }},
+	{name: "minProperties", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().MinProperties.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.MinProperties = nil }},
+	{name: "maxProperties", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().MaxProperties.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.MaxProperties = nil }},
+	{name: "discriminator", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Discriminator.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Discriminator = nil }},
+	{name: "oneOf", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().OneOf.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.OneOf = nil }},
+	{name: "anyOf", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().AnyOf.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.AnyOf = nil }},
+	{name: "not", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Not.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Not = nil }},
+	{name: "if", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().If.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.If = nil }},
+	{name: "then", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Then.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Then = nil }},
+	{name: "else", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Else.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Else = nil }},
+	{name: "dependentSchemas", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().DependentSchemas.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.DependentSchemas = nil }},
+	{name: "title", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Title.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Title = nil }},
+	{name: "description", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Description.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Description = nil }},
+	{name: "default", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Default.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Default = nil }},
+	{name: "example", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Example.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Example = nil }},
+	{name: "examples", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Examples.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Examples = nil }},
+	{name: "deprecated", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Deprecated.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.Deprecated = nil }},
+	{name: "readOnly", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().ReadOnly.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.ReadOnly = nil }},
+	{name: "writeOnly", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().WriteOnly.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.WriteOnly = nil }},
+	{name: "xml", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().XML.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.XML = nil }},
+	{name: "externalDocs", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().ExternalDocs.ValueNode },
+		clear: func(schema *oas3.Schema) { schema.ExternalDocs = nil }},
+	{name: "minimum", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Minimum.ValueNode },
 		set: func(schema *Schema, node *yaml.Node) { schema.Number.Minimum = node }},
-	{name: "maximum", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().Maximum.ValueNode },
+	{name: "maximum", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().Maximum.ValueNode },
 		set: func(schema *Schema, node *yaml.Node) { schema.Number.Maximum = node }},
-	{name: "multipleOf", node: func(m *oas3.Schema) *yaml.Node { return m.GetCore().MultipleOf.ValueNode },
+	{name: "multipleOf", node: func(schema *oas3.Schema) *yaml.Node { return schema.GetCore().MultipleOf.ValueNode },
 		set: func(schema *Schema, node *yaml.Node) { schema.Number.MultipleOf = node }},
 	{name: "additionalItems", set: func(schema *Schema, node *yaml.Node) { schema.Array.AdditionalItems = node }},
 	{name: "dependentRequired", set: func(schema *Schema, node *yaml.Node) { schema.Object.DependentRequired = node }},
@@ -331,17 +337,17 @@ func keywordRow(name string) (fillKeyword, bool) {
 }
 
 // dropOutranked takes out of the keys of schema, a Truncated schema whose model
-// is m, each key of a keyword fill reads whose value the parser read from
-// another node: a source past nodeview.MergeDepthLimit writes the keyword too
-// and comes first, so the key lists the value that loses. A keyword the parser
-// holds no node for is kept only where schema writes it itself, as no merge
-// outranks that (docs/parser-library.md#merge-keys); one left out leaves
+// is oasSchema, each key of a keyword fill reads whose value the parser read
+// from another node: a source past nodeview.MergeDepthLimit writes the keyword
+// too and comes first, so the key lists the value passed over. A keyword the
+// parser holds no node for is kept only where schema writes it itself, as no
+// merge outranks that (docs/parser-library.md#merge-keys); one left out leaves
 // schema.Unknown too, so that no census reads it.
-func dropOutranked(schema *Schema, m *oas3.Schema) {
+func dropOutranked(schema *Schema, oasSchema *oas3.Schema) {
 	own := nodeview.WrittenChildren(schema.Node)
 	kept := make([]Key, 0, len(schema.Keys))
 	for _, key := range schema.Keys {
-		if !outranked(key, own, m) {
+		if !outranked(key, own, oasSchema) {
 			kept = append(kept, key)
 			continue
 		}
@@ -355,26 +361,26 @@ func dropOutranked(schema *Schema, m *oas3.Schema) {
 }
 
 // outranked reports whether the value the parser read for key's keyword is not
-// key's: key is no pair s writes itself, own, and the parser read the keyword
-// from another node, or holds no node to tell. A key fill does not read is
-// never outranked.
-func outranked(key Key, own map[string]*yaml.Node, m *oas3.Schema) bool {
+// key's: key is no pair the schema writes itself, own, and the parser read the
+// keyword from another node, or holds no node to tell. A key fill does not read
+// is never outranked.
+func outranked(key Key, own map[string]*yaml.Node, schema *oas3.Schema) bool {
 	fillKeyword, reads := keywordRow(key.Name)
 	if !reads || nodeview.Deref(own[key.Name]) == key.Node {
 		return false
 	}
-	return fillKeyword.node == nil || nodeview.Deref(fillKeyword.node(m)) != key.Node
+	return fillKeyword.node == nil || nodeview.Deref(fillKeyword.node(schema)) != key.Node
 }
 
-// listedOnly returns a copy of m holding no keyword schema's keys do not list:
-// schema is Truncated, so the model expands merges its keys stop short of, and
-// a schema is read from its keys or not at all, never half from each
-// (docs/parser-library.md#merge-keys). dropOutranked has left each keyword the
-// keys list only where the parser read it from that key. The model's extensions
-// and the keys it holds no field for stay, which the census of unknown keys
-// reports.
-func listedOnly(m *oas3.Schema, schema *Schema) *oas3.Schema {
-	kept := *m
+// listedOnly returns a copy of oasSchema holding no keyword schema's keys do
+// not list: schema is Truncated, so the model expands merges its keys stop
+// short of, and a schema is read from its keys or not at all, never half from
+// each (docs/parser-library.md#merge-keys). dropOutranked has left each keyword
+// the keys list only where the parser read it from that key. The model's
+// extensions and the keys it holds no field for stay, which the census of
+// unknown keys reports.
+func listedOnly(oasSchema *oas3.Schema, schema *Schema) *oas3.Schema {
+	kept := *oasSchema
 	for _, fillKeyword := range fillKeywords {
 		if i, _ := schema.find(fillKeyword.name); i < 0 && fillKeyword.clear != nil {
 			fillKeyword.clear(&kept)
@@ -383,167 +389,171 @@ func listedOnly(m *oas3.Schema, schema *Schema) *oas3.Schema {
 	return &kept
 }
 
-// kindsOf returns what m's type and nullable say, nil where it holds neither.
-func kindsOf(m *oas3.Schema) *Kinds {
-	if m.Type == nil && m.Nullable == nil {
+// kindsOf returns what schema's type and nullable say, nil where it holds
+// neither.
+func kindsOf(schema *oas3.Schema) *Kinds {
+	if schema.Type == nil && schema.Nullable == nil {
 		return nil
 	}
-	kinds := &Kinds{Nullable: m.Nullable}
-	for _, t := range m.GetType() {
+	kinds := &Kinds{Nullable: schema.Nullable}
+	for _, t := range schema.GetType() {
 		kinds.Types = append(kinds.Types, JSONSchemaTypeName(t))
 	}
 	return kinds
 }
 
-// numberOf returns the forms of m's exclusive bounds, nil where it holds
+// numberOf returns the forms of schema's exclusive bounds, nil where it holds
 // neither: the bounds themselves are the nodes their keys hold (fillNode).
-func numberOf(m *oas3.Schema) *Number {
-	if m.ExclusiveMinimum == nil && m.ExclusiveMaximum == nil {
+func numberOf(schema *oas3.Schema) *Number {
+	if schema.ExclusiveMinimum == nil && schema.ExclusiveMaximum == nil {
 		return nil
 	}
-	return &Number{ExclusiveMinimumForm: exclusiveOf(m.ExclusiveMinimum),
-		ExclusiveMaximumForm: exclusiveOf(m.ExclusiveMaximum)}
+	return &Number{ExclusiveMinimumForm: exclusiveOf(schema.ExclusiveMinimum),
+		ExclusiveMaximumForm: exclusiveOf(schema.ExclusiveMaximum)}
 }
 
-// exclusiveOf returns the arm the model read e, either exclusive bound, as.
-func exclusiveOf(e oas3.ExclusiveMinimum) Exclusive {
+// exclusiveOf returns the arm the model read exclusiveMinimum, either
+// exclusive bound, as.
+func exclusiveOf(exclusiveMinimum oas3.ExclusiveMinimum) Exclusive {
 	switch {
-	case e == nil:
+	case exclusiveMinimum == nil:
 		return NoExclusive
-	case !e.IsLeft():
+	case !exclusiveMinimum.IsLeft():
 		return ExclusiveBound
-	case e.GetLeft() != nil && *e.GetLeft():
+	case exclusiveMinimum.GetLeft() != nil && *exclusiveMinimum.GetLeft():
 		return ExclusiveTrue
 	default:
 		return ExclusiveFalse
 	}
 }
 
-// valuesOf returns what m's enum and const say, nil where it holds neither.
-func valuesOf(m *oas3.Schema) *Values {
-	if m.Enum == nil && m.Const == nil {
+// valuesOf returns what schema's enum and const say, nil where it holds
+// neither.
+func valuesOf(schema *oas3.Schema) *Values {
+	if schema.Enum == nil && schema.Const == nil {
 		return nil
 	}
-	return &Values{Enum: m.Enum, Const: m.Const}
+	return &Values{Enum: schema.Enum, Const: schema.Const}
 }
 
-// formatOf returns the format m names, nil where it names none.
-func formatOf(m *oas3.Schema) *Format {
-	if m.Format == nil {
+// formatOf returns the format schema names, nil where it names none.
+func formatOf(schema *oas3.Schema) *Format {
+	if schema.Format == nil {
 		return nil
 	}
-	return &Format{Name: *m.Format}
+	return &Format{Name: *schema.Format}
 }
 
-// textOf returns what m's keywords asserting about a string say, nil where
+// textOf returns what schema's keywords asserting about a string say, nil where
 // it holds none of them.
-func textOf(m *oas3.Schema) *Text {
-	if m.MinLength == nil && m.MaxLength == nil && m.Pattern == nil && m.ContentEncoding == nil &&
-		m.ContentMediaType == nil && m.ContentSchema == nil {
+func textOf(schema *oas3.Schema) *Text {
+	if schema.MinLength == nil && schema.MaxLength == nil && schema.Pattern == nil && schema.ContentEncoding == nil &&
+		schema.ContentMediaType == nil && schema.ContentSchema == nil {
 		return nil
 	}
-	return &Text{MinLength: m.MinLength, MaxLength: m.MaxLength, Pattern: m.GetPattern(),
-		ContentEncoding: m.GetContentEncoding(), ContentMediaType: m.GetContentMediaType(),
-		ContentSchema: Subschema{m: m.ContentSchema}}
+	return &Text{MinLength: schema.MinLength, MaxLength: schema.MaxLength, Pattern: schema.GetPattern(),
+		ContentEncoding: schema.GetContentEncoding(), ContentMediaType: schema.GetContentMediaType(),
+		ContentSchema: Subschema{m: schema.ContentSchema}}
 }
 
-// arrayOf returns what m's keywords asserting about an array say, nil where
-// it holds none of them.
-func arrayOf(m *oas3.Schema) *Array {
-	if m.Items == nil && m.PrefixItems == nil && m.Contains == nil && m.MinContains == nil &&
-		m.MaxContains == nil && m.MinItems == nil && m.MaxItems == nil && m.UniqueItems == nil &&
-		m.UnevaluatedItems == nil {
+// arrayOf returns what schema's keywords asserting about an array say, nil
+// where it holds none of them.
+func arrayOf(schema *oas3.Schema) *Array {
+	if schema.Items == nil && schema.PrefixItems == nil && schema.Contains == nil && schema.MinContains == nil &&
+		schema.MaxContains == nil && schema.MinItems == nil && schema.MaxItems == nil && schema.UniqueItems == nil &&
+		schema.UnevaluatedItems == nil {
 		return nil
 	}
-	return &Array{Items: Subschema{m: m.Items}, PrefixItems: listed(m.PrefixItems), Contains: Subschema{m: m.Contains},
-		MinContains: m.MinContains, MaxContains: m.MaxContains, MinItems: m.MinItems, MaxItems: m.MaxItems,
-		UniqueItems: m.UniqueItems, UnevaluatedItems: Subschema{m: m.UnevaluatedItems}}
+	return &Array{Items: Subschema{m: schema.Items}, PrefixItems: listed(schema.PrefixItems), Contains: Subschema{m: schema.Contains},
+		MinContains: schema.MinContains, MaxContains: schema.MaxContains, MinItems: schema.MinItems, MaxItems: schema.MaxItems,
+		UniqueItems: schema.UniqueItems, UnevaluatedItems: Subschema{m: schema.UnevaluatedItems}}
 }
 
-// objectOf returns what m's keywords asserting about an object say, m being
-// read at at, nil where it holds none of them.
-func objectOf(m *oas3.Schema, at reftable.DocumentPointer) *Object {
-	if m.Properties == nil && m.PatternProperties == nil && m.AdditionalProperties == nil &&
-		m.PropertyNames == nil && m.UnevaluatedProperties == nil && m.Required == nil &&
-		m.MinProperties == nil && m.MaxProperties == nil && m.Discriminator == nil {
+// objectOf returns what schema's keywords asserting about an object say,
+// schema being read at schemaPointer, nil where it holds none of them.
+func objectOf(schema *oas3.Schema, schemaPointer reftable.DocumentPointer) *Object {
+	if schema.Properties == nil && schema.PatternProperties == nil && schema.AdditionalProperties == nil &&
+		schema.PropertyNames == nil && schema.UnevaluatedProperties == nil && schema.Required == nil &&
+		schema.MinProperties == nil && schema.MaxProperties == nil && schema.Discriminator == nil {
 		return nil
 	}
-	return &Object{Properties: named(m.GetProperties().Len(), m.GetProperties().All()),
-		PatternProperties:    named(m.GetPatternProperties().Len(), m.GetPatternProperties().All()),
-		AdditionalProperties: Subschema{m: m.AdditionalProperties}, PropertyNames: Subschema{m: m.PropertyNames},
-		UnevaluatedProperties: Subschema{m: m.UnevaluatedProperties}, Required: m.Required,
-		MinProperties: m.MinProperties, MaxProperties: m.MaxProperties, Discriminator: discriminatorOf(m.Discriminator, at)}
+	return &Object{Properties: named(schema.GetProperties().Len(), schema.GetProperties().All()),
+		PatternProperties:    named(schema.GetPatternProperties().Len(), schema.GetPatternProperties().All()),
+		AdditionalProperties: Subschema{m: schema.AdditionalProperties}, PropertyNames: Subschema{m: schema.PropertyNames},
+		UnevaluatedProperties: Subschema{m: schema.UnevaluatedProperties}, Required: schema.Required,
+		MinProperties: schema.MinProperties, MaxProperties: schema.MaxProperties, Discriminator: discriminatorOf(schema.Discriminator, schemaPointer)}
 }
 
-// discriminatorOf returns what d says, read where the walk reads it: under
-// the schema read at at, a position the bindings know only where at is not
-// the zero one.
-func discriminatorOf(d *oas3.Discriminator, at reftable.DocumentPointer) *Discriminator {
-	if d == nil {
+// discriminatorOf returns what discriminator says, read where the walk reads
+// it: under the schema read at schemaPointer, a position the bindings know
+// only where schemaPointer is not the zero one.
+func discriminatorOf(discriminator *oas3.Discriminator, schemaPointer reftable.DocumentPointer) *Discriminator {
+	if discriminator == nil {
 		return nil
 	}
-	out := &Discriminator{PropertyName: d.GetPropertyName(), DefaultMapping: d.GetDefaultMapping(),
-		Node: nodeview.Deref(d.GetRootNode()), Unknown: d.GetCore().GetUnknownProperties(),
-		Extensions: listedExtensions(d.GetExtensions().Len(), d.GetExtensions().All())}
-	if at != (reftable.DocumentPointer{}) {
-		out.At = reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer + "/discriminator"}
+	out := &Discriminator{PropertyName: discriminator.GetPropertyName(), DefaultMapping: discriminator.GetDefaultMapping(),
+		Node: nodeview.Deref(discriminator.GetRootNode()), Unknown: discriminator.GetCore().GetUnknownProperties(),
+		Extensions: listedExtensions(discriminator.GetExtensions().Len(), discriminator.GetExtensions().All())}
+	if schemaPointer != (reftable.DocumentPointer{}) {
+		out.At = reftable.DocumentPointer{Doc: schemaPointer.Doc, Pointer: schemaPointer.Pointer + "/discriminator"}
 	}
-	if n := d.GetMapping().Len(); n > 0 {
-		out.Mapping = make([]MappingEntry, 0, n)
-		for value, target := range d.GetMapping().All() {
+	if count := discriminator.GetMapping().Len(); count > 0 {
+		out.Mapping = make([]MappingEntry, 0, count)
+		for value, target := range discriminator.GetMapping().All() {
 			out.Mapping = append(out.Mapping, MappingEntry{Value: value, Target: target})
 		}
 	}
 	return out
 }
 
-// choiceOf returns what m's oneOf and anyOf say, nil where it holds neither.
-func choiceOf(m *oas3.Schema) *Choice {
-	if m.OneOf == nil && m.AnyOf == nil {
+// choiceOf returns what schema's oneOf and anyOf say, nil where it holds
+// neither.
+func choiceOf(schema *oas3.Schema) *Choice {
+	if schema.OneOf == nil && schema.AnyOf == nil {
 		return nil
 	}
-	return &Choice{OneOf: listed(m.OneOf), AnyOf: listed(m.AnyOf)}
+	return &Choice{OneOf: listed(schema.OneOf), AnyOf: listed(schema.AnyOf)}
 }
 
-// logicOf returns what m's in-place applicators say, nil where it holds none
-// of them.
-func logicOf(m *oas3.Schema) *Logic {
-	if m.Not == nil && m.If == nil && m.Then == nil && m.Else == nil && m.DependentSchemas == nil {
+// logicOf returns what schema's in-place applicators say, nil where it holds
+// none of them.
+func logicOf(schema *oas3.Schema) *Logic {
+	if schema.Not == nil && schema.If == nil && schema.Then == nil && schema.Else == nil && schema.DependentSchemas == nil {
 		return nil
 	}
-	return &Logic{Not: Subschema{m: m.Not}, If: Subschema{m: m.If}, Then: Subschema{m: m.Then}, Else: Subschema{m: m.Else},
-		DependentSchemas: named(m.GetDependentSchemas().Len(), m.GetDependentSchemas().All())}
+	return &Logic{Not: Subschema{m: schema.Not}, If: Subschema{m: schema.If}, Then: Subschema{m: schema.Then}, Else: Subschema{m: schema.Else},
+		DependentSchemas: named(schema.GetDependentSchemas().Len(), schema.GetDependentSchemas().All())}
 }
 
-// notesOf returns what m says of itself, nil where it holds none of it.
-func notesOf(m *oas3.Schema) *Notes {
-	if m.Title == nil && m.Description == nil && m.Default == nil && m.Example == nil && m.Examples == nil &&
-		m.Deprecated == nil && m.ReadOnly == nil && m.WriteOnly == nil && m.XML == nil && m.ExternalDocs == nil {
+// notesOf returns what schema says of itself, nil where it holds none of it.
+func notesOf(schema *oas3.Schema) *Notes {
+	if schema.Title == nil && schema.Description == nil && schema.Default == nil && schema.Example == nil && schema.Examples == nil &&
+		schema.Deprecated == nil && schema.ReadOnly == nil && schema.WriteOnly == nil && schema.XML == nil && schema.ExternalDocs == nil {
 		return nil
 	}
-	return &Notes{Title: m.GetTitle(), Description: m.GetDescription(), Default: m.Default, Example: m.Example,
-		Examples: m.Examples, Deprecated: m.Deprecated, ReadOnly: m.ReadOnly, WriteOnly: m.WriteOnly,
-		XML: xmlOf(m.XML), ExternalDocs: externalDocsOf(m.ExternalDocs)}
+	return &Notes{Title: schema.GetTitle(), Description: schema.GetDescription(), Default: schema.Default, Example: schema.Example,
+		Examples: schema.Examples, Deprecated: schema.Deprecated, ReadOnly: schema.ReadOnly, WriteOnly: schema.WriteOnly,
+		XML: xmlOf(schema.XML), ExternalDocs: externalDocsOf(schema.ExternalDocs)}
 }
 
-// xmlOf returns what x says.
-func xmlOf(x *oas3.XML) *XML {
-	if x == nil {
+// xmlOf returns what xml says.
+func xmlOf(xml *oas3.XML) *XML {
+	if xml == nil {
 		return nil
 	}
-	return &XML{Name: x.Name, Namespace: x.Namespace, Prefix: x.Prefix, Attribute: x.Attribute, Wrapped: x.Wrapped,
-		Node: nodeview.Deref(x.GetRootNode()), Unknown: x.GetCore().GetUnknownProperties(),
-		Extensions: listedExtensions(x.GetExtensions().Len(), x.GetExtensions().All())}
+	return &XML{Name: xml.Name, Namespace: xml.Namespace, Prefix: xml.Prefix, Attribute: xml.Attribute, Wrapped: xml.Wrapped,
+		Node: nodeview.Deref(xml.GetRootNode()), Unknown: xml.GetCore().GetUnknownProperties(),
+		Extensions: listedExtensions(xml.GetExtensions().Len(), xml.GetExtensions().All())}
 }
 
-// externalDocsOf returns what d says.
-func externalDocsOf(d *oas3.ExternalDocumentation) *ExternalDocs {
-	if d == nil {
+// externalDocsOf returns what externalDocumentation says.
+func externalDocsOf(externalDocumentation *oas3.ExternalDocumentation) *ExternalDocs {
+	if externalDocumentation == nil {
 		return nil
 	}
-	return &ExternalDocs{Description: d.GetDescription(), URL: d.GetURL(), Node: nodeview.Deref(d.GetRootNode()),
-		Unknown:    d.GetCore().GetUnknownProperties(),
-		Extensions: listedExtensions(d.GetExtensions().Len(), d.GetExtensions().All())}
+	return &ExternalDocs{Description: externalDocumentation.GetDescription(), URL: externalDocumentation.GetURL(), Node: nodeview.Deref(externalDocumentation.GetRootNode()),
+		Unknown:    externalDocumentation.GetCore().GetUnknownProperties(),
+		Extensions: listedExtensions(externalDocumentation.GetExtensions().Len(), externalDocumentation.GetExtensions().All())}
 }
 
 // listed returns the schemas of a list keyword, each at its index.
@@ -558,27 +568,28 @@ func listed(list []*model) []Subschema {
 	return out
 }
 
-// listedExtensions returns the n extensions all yields, in its order, nil for
-// none. They are the model's past nodeview.MergeDepthLimit too, which
-// listedOnly leaves, so the list names a key merged in there, which Keys lack.
-func listedExtensions(n int, all iter.Seq2[string, *yaml.Node]) []Extension {
-	if n == 0 {
+// listedExtensions returns the extensions all yields, count of them, in its
+// order, nil for none. They are the model's past nodeview.MergeDepthLimit too,
+// which listedOnly leaves, so the list names a key merged in there, which Keys
+// lack.
+func listedExtensions(count int, all iter.Seq2[string, *yaml.Node]) []Extension {
+	if count == 0 {
 		return nil
 	}
-	out := make([]Extension, 0, n)
+	out := make([]Extension, 0, count)
 	for name, node := range all {
 		out = append(out, Extension{Name: name, Node: node})
 	}
 	return out
 }
 
-// named returns the n schemas of a mapping keyword, each under its name, in
-// source order.
-func named(n int, all iter.Seq2[string, *model]) []Subschema {
-	if n == 0 {
+// named returns the schemas of a mapping keyword all yields, count of them,
+// each under its name, in source order.
+func named(count int, all iter.Seq2[string, *model]) []Subschema {
+	if count == 0 {
 		return nil
 	}
-	out := make([]Subschema, 0, n)
+	out := make([]Subschema, 0, count)
 	for name, js := range all {
 		out = append(out, Subschema{Name: name, m: js})
 	}

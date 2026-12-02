@@ -4,6 +4,7 @@
 package e2e_test
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"testing"
@@ -31,25 +32,29 @@ var nullAloneSites = []bothKeywordsSite{
 
 // nullAlonePairs are a oneOf and an anyOf over an object body that share
 // no value, the null of one or of both being all they admit beside what the
-// body does not.
-var nullAlonePairs = []struct{ name, oneOf, anyOf string }{
-	{"an object or null beside a string or null", "[{type: object}, {type: 'null'}]", "[{type: string}, {type: 'null'}]"},
+// body does not, and whether the anyOf writes a branch keeping null out.
+var nullAlonePairs = []struct {
+	name, oneOf, anyOf string
+	anyOfKeepsNullOut  bool
+}{
+	{"an object or null beside a string or null", "[{type: object}, {type: 'null'}]", "[{type: string}, {type: 'null'}]", true},
 	{"a string or null beside objects or null", "[{type: string}, {type: 'null'}]",
-		"[{type: object, properties: {x: {type: string}}}, " + nullRef + "]"},
-	{"an array or a named null beside an object or null", "[{type: array}, " + nullRef + "]", "[{type: object}, {type: 'null'}]"},
-	{"a named null beside a union declaring no shape", "[" + nullRef + "]", "[{required: [a]}]"},
-	{"null and a named null beside a union admitting all", "[{type: 'null'}, " + nullRef + "]", "[{}]"},
-	{"a union declaring no shape beside a named null", "[{required: [a]}]", "[" + nullRef + "]"},
+		"[{type: object, properties: {x: {type: string}}}, " + nullRef + "]", true},
+	{"an array or a named null beside an object or null", "[{type: array}, " + nullRef + "]", "[{type: object}, {type: 'null'}]", true},
+	{"a named null beside a union declaring no shape", "[" + nullRef + "]", "[{required: [a]}]", false},
+	{"null and a named null beside a union admitting all", "[{type: 'null'}, " + nullRef + "]", "[{}]", false},
+	{"a union declaring no shape beside a named null", "[{required: [a]}]", "[" + nullRef + "]", false},
 }
 
-// TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning holds that a
-// oneOf and an anyOf over an object body sharing no value with it, null
-// being all either admits beside the kinds the other or the body lacks, lower
-// alike beside the body, beside its allOf, on one entry and two, in either
-// order of the entries, the branches and the components: the Model the body
-// gives keeping both unions, with one warning that no instance satisfies it,
-// as a schema draws one of the two at most (GitHub #2011).
-func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T) {
+// TestChoice_UnionsSharingNullAloneWithEachOtherDrawOneWarning holds that a
+// oneOf and an anyOf over an object body sharing no value with it, null being
+// all either admits beside what the other or the body lacks, lower alike in
+// every spelling and order: the Model the body gives keeping both unions, with
+// one warning that no instance satisfies it (GitHub #2011). Where the chosen
+// union writes an inline null branch, the nullable-inference policy lifts its
+// null, so the position is null alone, warned of at that union and at the one
+// passed over keeping null out.
+func TestChoice_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.2.0"} {
 		for _, site := range nullAloneSites {
@@ -62,6 +67,10 @@ func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T
 							if reversed {
 								one, anyOf = reversedBranches(t, one), reversedBranches(t, anyOf)
 							}
+							if strings.Contains(one, "{type: 'null'}") {
+								checkLiftedPair(t, site, version, unionPairSpellings(body, one, anyOf), pair.anyOfKeepsNullOut)
+								return
+							}
 							checkUnsatisfiedPair(t, site, version, unionPairSpellings(body, one, anyOf))
 						})
 					}
@@ -71,13 +80,41 @@ func TestElection_UnionsSharingNullAloneWithEachOtherDrawOneWarning(t *testing.T
 	}
 }
 
-// TestElection_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning holds that a
+// checkLiftedPair compiles each spelling at site as checkUnsatisfiedPair does
+// and holds the one it compares to to null alone, the closed empty Enum keeping
+// both unions, with one warning at the oneOf it chooses naming its dead
+// branches, and, where passedDead says the anyOf it passes over keeps null out
+// in a branch, one there naming that branch.
+func checkLiftedPair(t *testing.T, site bothKeywordsSite, version string, spellings map[string]string, passedDead bool) {
+	t.Helper()
+	doc, diags := compileSpellingsAlike(t, site, version, spellings)
+	var warned []jsontext.Pointer
+	for _, diagnostic := range diags {
+		if diagnostic.Severity == ir.SeverityWarning || diagnostic.Severity == ir.SeverityError {
+			warned = append(warned, diagnostic.Provenance.Pointer)
+		}
+	}
+	want := []jsontext.Pointer{site.at + "/allOf/1/oneOf"}
+	if passedDead {
+		want = append(want, site.at+"/allOf/1/anyOf")
+	}
+	assert.ElementsMatch(t, want, warned)
+	enum, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Enum)
+	require.True(t, ok, "the position is null alone")
+	assert.Empty(t, enum.Members)
+	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:oneOf"])
+	assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:anyOf"])
+}
+
+// TestChoice_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning holds that a
 // union whose every branch admits null alone, one of them naming a schema of
 // null, lowers alike beside an allOf of an object body, on an entry of it,
 // before the body or after it, one allOf deeper and beside the body's own
 // keywords: the Model the body gives keeping the union as degraded_lowering,
-// with one warning naming it.
-func TestElection_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning(t *testing.T) {
+// with one warning naming it. Where an inline branch is null, the
+// nullable-inference policy lifts its null, so the position is null alone, the
+// branch naming the schema of null warned of at the union.
+func TestChoice_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.1.0", "3.2.0"} {
 		for _, site := range nullAloneSites {
@@ -101,7 +138,7 @@ func TestElection_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning(t *testing.T) {
 func requireNullAloneUnion(t *testing.T, site bothKeywordsSite, version, keyword, u, body string) {
 	t.Helper()
 	spellings := map[string]string{
-		"one entry":        "{allOf: [" + body + ", {" + u + "}]}",
+		"Entry":            "{allOf: [" + body + ", {" + u + "}]}",
 		"before the body":  "{allOf: [{" + u + "}, " + body + "]}",
 		"beside the allOf": "{allOf: [" + body + "], " + u + "}",
 		"one allOf deeper": "{allOf: [" + body + ", {allOf: [{" + u + "}]}]}",
@@ -110,21 +147,30 @@ func requireNullAloneUnion(t *testing.T, site bothKeywordsSite, version, keyword
 		spellings["beside the keywords"] = "{type: object, " + u + ", " + inline
 	}
 	doc, diags := compileSpellingsAlike(t, site, version, spellings)
-	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.DegradedConstruct, pointer: string(site.at),
-		contains: []string{"share no value", "so no instance satisfies this schema"}}})
+	if strings.Contains(u, "{type: 'null'}") {
+		requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at) + "/allOf/1/" + keyword,
+			contains: []string{"1 of the 2 branches of this " + keyword}}})
+		enum, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Enum)
+		require.True(t, ok, "the position is null alone")
+		assert.Empty(t, enum.Members)
+		assert.Equal(t, ir.ReasonDegradedLowering, keptOn(enum)["openapi:"+keyword])
+		return
+	}
+	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at),
+		contains: []string{"no value satisfies", "; lowered as "}}})
 	model, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Model)
 	require.True(t, ok, "the position is the Model its body gives")
 	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + keyword: ir.ReasonDegradedLowering}, keptOn(model))
 }
 
-// TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere
+// TestChoice_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere
 // holds that a oneOf of an object and null and an anyOf of null alone over a
 // $ref to an object or null, which admit null alone together, lower alike
 // beside the allOf, on one entry, on two in either order and one allOf deeper,
-// in either order of the branches and the components: a use of the body
-// keeping both unions as degraded_lowering, as beside the allOf, the oneOf
-// declaring shape for the two.
-func TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere(t *testing.T) {
+// in either order of the branches and the components: the position admits
+// null alone, the closed empty Enum behind a nullable reference keeping both
+// unions as degraded_lowering, as beside the allOf (GitHub #2111, #2115).
+func TestChoice_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere(t *testing.T) {
 	t.Parallel()
 	const body = "{$ref: '#/components/schemas/TN'}"
 	sites := []bothKeywordsSite{
@@ -146,17 +192,36 @@ func TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere
 						one = reversedBranches(t, one)
 					}
 					doc, _ := compileSpellingsAlike(t, site, version, unionPairSpellings(body, one, anyOf))
-					assert.Equal(t, map[string]ir.UnmodeledReason{
-						"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
-					}, keptAtUse(t, doc, site), "the position keeps both unions")
+					requireNullAloneKeepingBoth(t, doc, site)
 				})
 			}
 		}
 	}
 }
 
+// requireNullAloneKeepingBoth holds the position at site to the closed empty
+// Enum of null alone behind a nullable reference, keeping a oneOf and an anyOf
+// as degraded_lowering.
+func requireNullAloneKeepingBoth(t *testing.T, doc *ir.Document, site bothKeywordsSite) {
+	t.Helper()
+	ref := ir.TypeRef{Target: entryPositionID(site.at)}
+	if site.name == "property" {
+		model, ok := kindNode(t, doc, componentID("C")).(*ir.Model)
+		require.True(t, ok)
+		require.Len(t, model.Properties, 1)
+		ref = model.Properties[0].Type
+	}
+	enum, ok := kindNode(t, doc, ref.Target).(*ir.Enum)
+	require.True(t, ok, "the position admits null alone")
+	assert.Empty(t, enum.Members)
+	assert.True(t, enum.Closed)
+	kept := keptOn(enum)
+	assert.Equal(t, ir.ReasonDegradedLowering, kept["openapi:oneOf"], "the Enum keeps the oneOf")
+	assert.Equal(t, ir.ReasonDegradedLowering, kept["openapi:anyOf"], "the Enum keeps the anyOf")
+}
+
 // keptAtUse is what the use of the body at site keeps by reason: the node a
-// component stands at, or the property a model's carrier holds, a use of a
+// component sits at, or the property a model's carrier holds, a use of a
 // component keeping on its carrier what no node of its own holds.
 func keptAtUse(t *testing.T, doc *ir.Document, site bothKeywordsSite) map[string]ir.UnmodeledReason {
 	t.Helper()

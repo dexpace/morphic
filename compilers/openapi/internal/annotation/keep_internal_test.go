@@ -1,0 +1,269 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package annotation
+
+import (
+	"encoding/json/jsontext"
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/ir"
+)
+
+// TestKeepInto_RecordsOnlyRealBytes pins the len check rather than a nil
+// comparison: an empty payload preserves no construct, and it fails the encoding
+// of the whole document that carries it.
+func TestKeepInto_RecordsOnlyRealBytes(t *testing.T) {
+	t.Parallel()
+	var unmodeled ir.Unmodeled
+	KeepInto(&unmodeled, "openapi:x", nil, ir.ReasonOutOfScope, sourced(0).At("/x"))
+	assert.Nil(t, unmodeled, "an absent payload allocates nothing")
+
+	KeepInto(&unmodeled, "openapi:x", ir.RawValue(""), ir.ReasonOutOfScope, sourced(0).At("/x"))
+	assert.Nil(t, unmodeled, "nor does an empty one")
+
+	KeepInto(&unmodeled, "openapi:x", ir.RawValue("1"), ir.ReasonOutOfScope, sourced(7).At("/x"))
+	assert.Equal(t, ir.Unmodeled{"openapi:x": {
+		Reason: ir.ReasonOutOfScope, Value: ir.RawValue("1"),
+		Provenance: ir.Provenance{Source: 7, Pointer: "/x"},
+	}}, unmodeled)
+}
+
+// TestKeepNodeInto_ReportsWhichOfThreeOutcomesHappened pins the bool its
+// callers gate their announcement on. An absent node must report false with no
+// diagnostic, and an unconvertible one false with the diagnostic that says
+// nothing reached the IR.
+func TestKeepNodeInto_ReportsWhichOfThreeOutcomesHappened(t *testing.T) {
+	t.Parallel()
+	var unmodeled ir.Unmodeled
+
+	kept, diags := KeepNodeInto(&unmodeled, "openapi:x", nil, ir.ReasonNoIRHome, sourced(0).At("/x"))
+	assert.False(t, kept)
+	assert.Empty(t, diags)
+	assert.Nil(t, unmodeled)
+
+	kept, diags = KeepNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, ".nan"), ir.ReasonNoIRHome, sourced(0).At("/x"))
+	assert.False(t, kept)
+	require.Len(t, diags, 1)
+	assert.Equal(t, ir.SeverityError, diags[0].Severity)
+	assert.Nil(t, unmodeled, "an unconvertible node writes no entry")
+
+	kept, diags = KeepNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, "{a: 1}"), ir.ReasonNoIRHome, sourced(0).At("/x"))
+	assert.True(t, kept)
+	assert.Empty(t, diags)
+	assert.JSONEq(t, `{"a":1}`, string(unmodeled["openapi:x"].Value))
+}
+
+// TestKeepSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword pins what the
+// function derives rather than takes: the census key, and the keyword's own
+// node beneath the schema's pointer. The overlay supplied that node and not the
+// schema, so placing the entry at the schema shows.
+func TestKeepSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword(t *testing.T) {
+	t.Parallel()
+	schema := schemaFromYAML(t, "type: string\nformat: password\n")
+	var unmodeled ir.Unmodeled
+
+	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", overlaid("/S/format"))
+
+	assert.True(t, kept)
+	assert.Empty(t, diags)
+	assert.Equal(t, ir.Unmodeled{EntryKey("", "format"): {
+		Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`"password"`),
+		Provenance: ir.Provenance{Pointer: "/S/format", WrittenBy: 1},
+	}}, unmodeled)
+}
+
+// TestKeepSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode pins the other two
+// outcomes KeepNodeInto distinguishes, as this function reaches them: an
+// absent keyword keeps and says nothing, and an unconvertible one keeps nothing
+// and is reported at the keyword's node.
+func TestKeepSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
+	t.Parallel()
+	schema := schemaFromYAML(t, "type: number\ndefault: .nan\n")
+	var unmodeled ir.Unmodeled
+
+	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", sourced(0))
+	assert.False(t, kept)
+	assert.Empty(t, diags, "an absent keyword is no construct")
+
+	kept, diags = KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "default", ir.ReasonNoIRHome, "/S", overlaid("/S/default"))
+	assert.False(t, kept)
+	assert.Nil(t, unmodeled, "an unconvertible keyword writes no entry")
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.UnpreservableConstruct, diags[0].Code)
+	assert.Equal(t, ir.Provenance{Pointer: "/S/default", WrittenBy: 1}, diags[0].Provenance)
+}
+
+// TestKeepSchemaKeyword_TheCensusLeavesItsEntryAlone holds the function to
+// the reason it derives its key and position: the census, run after it as the
+// schema lowering runs it, finds the entry it wrote and adds nothing. A key it
+// does not recognise would be kept a second time, and a position it does not
+// recognise reported as a collision.
+func TestKeepSchemaKeyword_TheCensusLeavesItsEntryAlone(t *testing.T) {
+	t.Parallel()
+	schema := schemaFromYAML(t, "type: string\nnullable: true\n")
+	var unmodeled ir.Unmodeled
+	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "nullable", ir.ReasonDegradedLowering, "/S", sourced(0))
+	require.True(t, kept)
+	require.Empty(t, diags)
+
+	censusReports := UndefinedKeywordsIn(&unmodeled, standaloneSchema(schema), []string{"nullable"}, "/S", sourced(0))
+	census := censusReports.Diagnostics()
+
+	assert.Empty(t, census, "the census announces nothing it did not keep")
+	require.Len(t, unmodeled, 1, "and keeps no second entry")
+	assert.Equal(t, ir.ReasonDegradedLowering, unmodeled[EntryKey("", "nullable")].Reason, "nor rewrites this one")
+}
+
+// TestKeepValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement pins the
+// two positions it derives: the entry at the keyword's own node, which a
+// validation emitter reports against, and the announcement at the schema that
+// wrote it. The overlay supplied the keyword and not the schema, so swapping
+// them shows.
+func TestKeepValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement(t *testing.T) {
+	t.Parallel()
+	schema := schemaFromYAML(t, "type: string\nnot: {const: x}\n")
+	var unmodeled ir.Unmodeled
+
+	kept, diags := KeepValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "not", "/S", overlaid("/S/not"))
+
+	assert.True(t, kept)
+	assert.Equal(t, ir.Unmodeled{EntryKey("", "not"): {
+		Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"const":"x"}`),
+		Provenance: ir.Provenance{Pointer: "/S/not", WrittenBy: 1},
+	}}, unmodeled)
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.ValidationOnlyKeyword, diags[0].Code)
+	assert.Equal(t, ir.Provenance{Source: 0, Pointer: "/S"}, diags[0].Provenance)
+}
+
+// TestKeepValidationOnlyKeyword_ReportsAnUnkeptKeywordAtItsNode pins that a
+// keyword which cannot be converted is reported where its entry would have
+// been, and that an absent one announces nothing.
+func TestKeepValidationOnlyKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
+	t.Parallel()
+	schema := schemaFromYAML(t, "type: object\ndependentRequired: {a: [.nan]}\n")
+	var unmodeled ir.Unmodeled
+
+	kept, absentDiags := KeepValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "not", "/S", sourced(0))
+	assert.False(t, kept)
+	assert.Empty(t, absentDiags, "an absent keyword is no construct")
+
+	kept, diags := KeepValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "dependentRequired", "/S", overlaid("/S/dependentRequired"))
+	assert.False(t, kept)
+	assert.Nil(t, unmodeled, "an unconvertible keyword writes no entry")
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.UnpreservableConstruct, diags[0].Code)
+	assert.Equal(t, ir.Provenance{Pointer: "/S/dependentRequired", WrittenBy: 1}, diags[0].Provenance)
+}
+
+// TestUnpreservableDiag_IsAnErrorNotADegradation pins the severity split: a
+// degraded lowering still describes the source in a weaker shape, while this one
+// leaves no trace at all, which is a losslessness failure.
+func TestUnpreservableDiag_IsAnErrorNotADegradation(t *testing.T) {
+	t.Parallel()
+	_, err := RawFromNode(openapitest.YAMLNode(t, ".nan"))
+	require.Error(t, err)
+
+	got := unpreservableDiag("openapi:not", sourced(2).At("/components/schemas/S/not"), err)
+
+	assert.Equal(t, ir.SeverityError, got.Severity)
+	assert.Equal(t, ir.Provenance{Source: 2, Pointer: "/components/schemas/S/not"}, got.Provenance)
+	assert.Contains(t, got.Message, "in no form at all")
+}
+
+// TestKeepValidationOnlyInto_EmptyPayloadRecordsAndAnnouncesNothing pins the
+// recorder's len check: a nil and a zero-length payload both keep no entry, so
+// neither may be announced as kept.
+func TestKeepValidationOnlyInto_EmptyPayloadRecordsAndAnnouncesNothing(t *testing.T) {
+	t.Parallel()
+	for name, raw := range map[string]ir.RawValue{"nil": nil, "empty non-nil": {}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var unmodeled ir.Unmodeled
+			diags := keepValidationOnlyInto(&unmodeled, "openapi:not", raw, sourced(0).At("/p/not"), sourced(0).At("/p"), "not")
+			assert.Nil(t, unmodeled)
+			assert.Empty(t, diags, "nothing was kept, so nothing is announced")
+		})
+	}
+}
+
+// TestMergeUnmodeled_AllocatesOnlyOnFirstWrite pins the overlay: merging nothing
+// leaves the destination exactly as it was — including nil, which must not
+// become an empty map.
+func TestMergeUnmodeled_AllocatesOnlyOnFirstWrite(t *testing.T) {
+	t.Parallel()
+	assert.Nil(t, MergeUnmodeled(nil, nil))
+	assert.Nil(t, MergeUnmodeled(nil, ir.Unmodeled{}))
+
+	src := ir.Unmodeled{"a": {Reason: ir.ReasonOutOfScope}}
+	assert.Equal(t, src, MergeUnmodeled(nil, src), "a nil destination is allocated to hold the first entry")
+
+	dst := ir.Unmodeled{"b": {Reason: ir.ReasonNoIRHome}}
+	assert.Equal(t, ir.Unmodeled{
+		"a": {Reason: ir.ReasonOutOfScope}, "b": {Reason: ir.ReasonNoIRHome},
+	}, MergeUnmodeled(dst, src))
+}
+
+// TestCopyEntriesInto_KeepsWhatTheCarrierHolds pins that a copied entry never
+// replaces one the carrier already holds: the held one stays, the copy is
+// reported missing from that carrier, and every other entry lands with bytes of
+// its own.
+func TestCopyEntriesInto_KeepsWhatTheCarrierHolds(t *testing.T) {
+	t.Parallel()
+	entry := func(value, pointer string) ir.UnmodeledEntry {
+		return ir.UnmodeledEntry{Reason: ir.ReasonOutOfScope, Value: ir.RawValue(value),
+			Provenance: ir.Provenance{Pointer: jsontext.Pointer(pointer)}}
+	}
+	held := entry(`"own"`, "/paths/~1a/get/k")
+	unmodeled := ir.Unmodeled{"openapi:k": held}
+	src := ir.Unmodeled{"openapi:k": entry(`2`, "/paths/~1a/k"), "openapi:x-a": entry(`1`, "/paths/~1a/x-a")}
+
+	diags := CopyEntriesInto(&unmodeled, src)
+
+	assert.Equal(t, held, unmodeled["openapi:k"], "the entry the carrier held stays")
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.UnknownKeyEntryAlreadyClaimed, diags[0].Code)
+	assert.Equal(t, jsontext.Pointer("/paths/~1a/k"), diags[0].Provenance.Pointer, "sited at the copy that was refused")
+	assert.Contains(t, diags[0].Message, `"/paths/~1a/get/k"`, "naming the construct that holds the entry")
+	assert.NotContains(t, diags[0].Message, "in no form", "another carrier may hold the copy, so the IR is not said to lack it")
+	unmodeled["openapi:x-a"].Value[0] = '9'
+	assert.JSONEq(t, `1`, string(src["openapi:x-a"].Value), "the copy owns its bytes")
+
+	var unset ir.Unmodeled
+	assert.Empty(t, CopyEntriesInto(&unset, src))
+	assert.Len(t, unset, 2, "a carrier holding nothing takes every entry")
+	var untouched ir.Unmodeled
+	assert.Nil(t, CopyEntriesInto(&untouched, nil))
+	assert.Nil(t, untouched, "nothing to copy allocates nothing")
+}
+
+// TestCopyEntriesInto_ReportsInKeyOrder pins that the refused entries are
+// reported in key order rather than the order a map iterates in. Go iterates a
+// map of eight or fewer entries as a rotation of the order they were written in,
+// so eight keys written sorted would let an unsorted report pass one run in
+// eight. Sixty-four, written in reverse, leave the order to the map's hash seed.
+func TestCopyEntriesInto_ReportsInKeyOrder(t *testing.T) {
+	t.Parallel()
+	const refused = 64
+	unmodeled, src, want := ir.Unmodeled{}, ir.Unmodeled{}, make([]string, refused)
+	for i := refused - 1; i >= 0; i-- {
+		key := fmt.Sprintf("openapi:k%02d", i)
+		unmodeled[key] = ir.UnmodeledEntry{Value: ir.RawValue(`1`), Provenance: ir.Provenance{Pointer: "/held"}}
+		src[key] = ir.UnmodeledEntry{Value: ir.RawValue(`2`), Provenance: ir.Provenance{Pointer: jsontext.Pointer("/" + key)}}
+		want[i] = "/" + key
+	}
+
+	diags := CopyEntriesInto(&unmodeled, src)
+	got := make([]string, 0, len(diags))
+	for _, diagnostic := range diags {
+		got = append(got, string(diagnostic.Provenance.Pointer))
+	}
+	assert.Equal(t, want, got)
+}

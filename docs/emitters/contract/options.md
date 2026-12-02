@@ -109,9 +109,10 @@ T-77 holds these rules.
 
 What an options version fixes is of three kinds, and `Defaults` holds only the first:
 
-- **Settings**, and tables whose entries stand alone, are in `Defaults`. A naming table is one: an
-  acronym a configuration adds joins the built-in ones, and one it respells replaces that entry
-  ([naming](../refine/naming.md)). Merging key by key is the right rule for them.
+- **Settings**, and tables whose entries are independent of one another, are in `Defaults`. A naming
+  table is one: an acronym a configuration adds joins the built-in ones, and one it respells
+  replaces that entry ([naming](../refine/naming.md)). Merging key by key is the right rule for
+  them.
 - **A table whose entries are replaced whole** is never in `Defaults`. Decoded over defaults, a
   user's type-table row stating a `Type` alone kept the built-in row's `Codec` and `Imports`
   (json/v2, Go 1.27.3), a type beside another type's import. So the configuration holds the user's

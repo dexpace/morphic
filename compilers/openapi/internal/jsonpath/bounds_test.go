@@ -62,11 +62,11 @@ func paths(got []jsonpath.Located) []string {
 	return out
 }
 
-// TestSelect_ReadsAnAliasAndAMergedMemberAsTheValueTheyStandFor pins what the
+// TestSelect_ReadsAnAliasAndAMergedMemberAsTheValueTheyName pins what the
 // evaluator sees of the YAML a source writes: an alias is what it names, a
 // merged member is a member of the mapping that merges it, and the merge key
 // itself is no member. Each node is returned once through each path to it.
-func TestSelect_ReadsAnAliasAndAMergedMemberAsTheValueTheyStandFor(t *testing.T) {
+func TestSelect_ReadsAnAliasAndAMergedMemberAsTheValueTheyName(t *testing.T) {
 	t.Parallel()
 	root := readTree(t, "a: &x {p: 1}\nb: *x\nc: {<<: *x, q: 2}\n")
 
@@ -207,7 +207,7 @@ func TestSelect_DescendsWithoutRecursion(t *testing.T) {
 }
 
 // TestSelect_BuildsAResultsPathsInLinearMemory pins that a result's path is a
-// link to its parent's and not a copy: allocations over a chain of 4n are
+// pointer to its parent's and not a copy: allocations over a chain of 4n are
 // about four times those over n, where copied paths would be sixteen times.
 func TestSelect_BuildsAResultsPathsInLinearMemory(t *testing.T) {
 	query, err := jsonpath.Parse("$..a")

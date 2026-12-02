@@ -184,7 +184,7 @@ ones.
 - **Rule.** Before pull requests in neighbouring areas start, the plan names one owner for each
   field, diagnostic code, option and file two of them read or write; the others build on the
   owner's branch or wait for its merge, and none copies the owner's file.
-- **Why.** Pull requests in neighbouring areas settled shared questions apart, each defect silent
+- **Why.** Pull requests in neighbouring areas settled shared questions apart, each defect hidden
   until both were built, and #1809 and #1819 each copied a file from #1813 byte for byte (#1918,
   #1809).
 - **Probe.** For each pair of the plan's open pull requests, `git diff --name-only origin/main...<head>`
@@ -212,9 +212,9 @@ ones.
 
 - **Rule.** Pull requests that read or write one fact are reviewed on their trial merge before
   either lands, or become one: reviewed apart, a defect only their merged build shows passes both.
-- **Why.** A review of eleven open pull requests found defects only their merged build showed, silent
-  in another merge order (#1809, #1810, #1813), and the merge train found more (#1840 with #1819,
-  #1846 with #1833).
+- **Why.** A review of eleven open pull requests found defects only their merged build showed,
+  hidden in another merge order (#1809, #1810, #1813), and the merge train found more (#1840 with
+  #1819, #1846 with #1833).
 - **Probe.** For each pair of the plan's open pull requests reading or writing one fact, the
   angles run on a worktree of their trial merge, confirmed by
   `.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-happened` and built by

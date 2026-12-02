@@ -56,26 +56,26 @@ var lags = map[state][]string{
 // of lags is one the model names, so a release adding one fails here.
 func TestGrammar_FieldsAreTheModels(t *testing.T) {
 	t.Parallel()
-	for model, stateValue := range modelStates {
+	for model, expected := range modelStates {
 		want := map[string]state{}
 		for f := range model.Fields() {
 			if key := f.Tag.Get("key"); key != "" && key != "extensions" && key != "$ref" {
 				want[key] = modelState(t, f.Type)
 			}
 		}
-		if state, isContainer := entries[stateValue]; isContainer {
+		if state, isContainer := entries[expected]; isContainer {
 			for key, ws := range want {
 				assert.Equal(t, class(ws), class(state), "%s.%s is read as an entry", model.Name(), key)
 			}
 			continue
 		}
-		got := maps.Clone(fields[stateValue])
+		got := maps.Clone(fields[expected])
 		delete(got, "$ref")
-		for _, lag := range lags[stateValue] {
+		for _, lag := range lags[expected] {
 			assert.NotContains(t, want, lag, "%s.%s is a field the model names", model.Name(), lag)
 			delete(got, lag)
 		}
-		if stateValue == sPathItem {
+		if expected == sPathItem {
 			for key, ks := range got {
 				if ks == sOperation {
 					assert.True(t, soa.IsStandardMethod(key), "%s is no method the model reads", key)
@@ -119,11 +119,11 @@ func TestGrammar_ReadsAnExtensionWhereTheModelDoes(t *testing.T) {
 
 // class is what a state means to a reading: a value and an object other than
 // the model's kinds are alike, since neither holds a schema or raw YAML.
-func class(stateValue state) state {
-	if stateValue == sObject || stateValue == sSecurityList {
-		return sValue
+func class(state state) state {
+	if state == sObject || state == sSecurityList {
+		return s
 	}
-	return stateValue
+	return state
 }
 
 // modelState is the state the model reads a field of type ft at.
@@ -144,7 +144,7 @@ func modelState(t *testing.T, ft reflect.Type) state {
 		if strings.Contains(name, "oas3/core.Schema") {
 			return sSchema
 		}
-		return sValue
+		return s
 	case strings.HasPrefix(name, "core.Reference["):
 		o, _ := ft.FieldByName("Object")
 		return modelState(t, o.Type)
@@ -157,7 +157,7 @@ func modelState(t *testing.T, ft reflect.Type) state {
 	case ft == reflect.TypeFor[yaml.Node]():
 		return sRaw
 	default:
-		return sValue
+		return s
 	}
 }
 
@@ -167,7 +167,7 @@ func modelContainer(in map[state]state, holds state) state {
 	if state, ok := in[holds]; ok {
 		return state
 	}
-	return sValue
+	return s
 }
 
 // loadModels holds the fields of lags the load phase models in the parser's
@@ -223,9 +223,9 @@ func TestPlace_ReadsBeneathAFieldNoModelHoldsAsRaw(t *testing.T) {
 		{encoding + "headers/H", Object, true},
 	}
 	for _, tc := range tests {
-		placeValue := place{state: sDocument}.along(strings.Split(tc.pointer, "/"))
-		assert.Equal(t, tc.role, placeValue.role(), tc.pointer)
-		assert.Equal(t, tc.held, placeValue.held(), tc.pointer)
+		place := place{state: sDocument}.along(strings.Split(tc.pointer, "/"))
+		assert.Equal(t, tc.role, place.role(), tc.pointer)
+		assert.Equal(t, tc.held, place.held(), tc.pointer)
 	}
 	past := place{state: sDocument}.along(strings.Split(encoding+"encoding/g/headers/H", "/"))
 	fresh := place{state: past.state}.along([]string{"schema"})

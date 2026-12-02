@@ -31,9 +31,9 @@ func TestUnhomedApplicator_KeptOnAListAndAnnounced(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	td := typeByName(doc, "Odd")
-	require.NotNil(t, td, "the array still lowers")
-	assert.Contains(t, td.Common().Unmodeled, "openapi:properties",
+	typeDef := typeByName(doc, "Odd")
+	require.NotNil(t, typeDef, "the array still lowers")
+	assert.Contains(t, typeDef.Common().Unmodeled, "openapi:properties",
 		"a list has no home for properties, so it is kept")
 	assert.True(t, openapitest.HasDiagAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
 		"and the position says which keywords it could not carry")
@@ -77,25 +77,22 @@ func TestUnhomedApplicator_ObjectCarriesNoItemKeyword(t *testing.T) {
 	assert.Len(t, model.Properties, 1, "and the applicators it does have a home for still land")
 }
 
-// TestUnhomedApplicator_UnpreservableKeywordIsNotAnnounced pins the pairing
-// GitHub #144 exists for, at this site: when the only unhomed keyword fails to
-// convert, the position must say nothing about keeping it. A diagnostic naming a
-// keyword that was never written is worse than silence — it sends a reader
-// looking in Unmodeled for something that is not there.
-func TestUnhomedApplicator_UnpreservableKeywordIsNotAnnounced(t *testing.T) {
+// TestUnhomedApplicator_AKeptKeywordDropsAnExtensionNoJSONHolds pins an unhomed
+// keyword whose value writes an extension that converts to no JSON: the keyword
+// is kept and reported as without the extension, which alone is dropped, with
+// its own warning where it is written, and a valid document draws no error.
+func TestUnhomedApplicator_AKeptKeywordDropsAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    Odd:
+	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpec(`    Odd:
       type: object
       properties: {p: {type: string}}
-      items: {type: string, x-t: `+unpreservableValue+`}
-`))
+      items: {type: string`+unconvertibleExtension+`}
+`), unconvertibleExtension, "/components/schemas/Odd/items")
 
 	model, ok := typeByName(doc, "Odd").(*ir.Model)
 	require.True(t, ok)
-	assert.NotContains(t, model.Unmodeled, "openapi:items", "the conversion failed, so nothing was kept")
-	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct), "the failure itself is reported")
-	assert.Empty(t, openapitest.PreservationClaims(diags),
-		"nothing was written under Unmodeled, so nothing may announce that it was")
+	require.Contains(t, model.Unmodeled, "openapi:items", "the keyword is kept")
+	assert.JSONEq(t, `{"type":"string"}`, string(model.Unmodeled["openapi:items"].Value))
 }
 
 // TestUnhomedApplicator_FormatWithNoTypeIsKept pins the one keyword the home
@@ -111,9 +108,9 @@ func TestUnhomedApplicator_FormatWithNoTypeIsKept(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Odd: {format: date-time}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	td := typeByName(doc, "Odd")
-	require.NotNil(t, td, "the position still lowers to something")
-	assert.Contains(t, td.Common().Unmodeled, "openapi:format",
+	typeDef := typeByName(doc, "Odd")
+	require.NotNil(t, typeDef, "the position still lowers to something")
+	assert.Contains(t, typeDef.Common().Unmodeled, "openapi:format",
 		"a format with no type to pair with reaches no field, so it is kept")
 	assert.True(t, openapitest.HasDiag(diags, diag.DegradedConstruct), "and the position says so")
 }
@@ -130,15 +127,15 @@ func TestUnhomedApplicator_FormatWithNoTypeIsKept(t *testing.T) {
 // Model restates it and nothing may be recorded.
 func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, body string
 		kind       ir.TypeKind
 		kept       []string
 	}{
-		// The conjuncts share only null, so no report names them and the allOf
-		// composes, as one sharing no value does.
-		{"non-object type beside allOf", "{allOf: [{type: object, nullable: true, required: [a]}], type: string, nullable: true}",
-			ir.KindModel, []string{"openapi:type"}},
+		// The conjuncts share only null, so the position is the null type, as
+		// `{type: 'null'}` is, which homes no required.
+		{"non-object type beside allOf", "{allOf: [{type: object, nullable: true}], type: string, nullable: true, required: [a]}",
+			ir.KindEnum, []string{"openapi:required"}},
 		{"object type beside allOf", "{allOf: [{$ref: '#/components/schemas/BaseObj'}], type: object}",
 			ir.KindModel, nil},
 		// The value fits the type and format, so the literal's ValueType holds both.
@@ -166,18 +163,18 @@ func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 		{"collection bounds on an array", "{type: array, items: {type: string}, minItems: 3, maxItems: 9, uniqueItems: true}",
 			ir.KindList, nil},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+tc.body+"\n"))
+			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+testCase.body+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			td := typeByName(doc, "S")
-			require.NotNil(t, td, "the position still lowers")
-			assert.Equal(t, tc.kind, td.Kind(), "and lowers to the form the election picked")
-			assert.Equal(t, tc.kept, unmodeledKeys(td.Common().Unmodeled))
+			typeDef := typeByName(doc, "S")
+			require.NotNil(t, typeDef, "the position still lowers")
+			assert.Equal(t, testCase.kind, typeDef.Kind(), "and lowers to the form the choice picked")
+			assert.Equal(t, testCase.kept, unmodeledKeys(typeDef.Common().Unmodeled))
 
 			want := 1
-			if len(tc.kept) == 0 {
+			if len(testCase.kept) == 0 {
 				want = 0
 			}
 			assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S"), want,
@@ -193,18 +190,18 @@ func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 // the field would double-record both.
 func TestUnhomedKeywords_BoundsThatLandedAreNotAlsoKept(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, body, unhomed string }{
+	for _, testCase := range []struct{ name, body, unhomed string }{
 		{"scalar", "{type: string, format: email, minLength: 3, required: [a]}", "openapi:required"},
 		{"model", "{type: object, properties: {a: {type: string}}, minProperties: 1, items: {type: string}}", "openapi:items"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+tc.body+"\n"))
+			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+testCase.body+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			td := typeByName(doc, "S")
-			require.NotNil(t, td)
-			assert.Equal(t, []string{tc.unhomed}, unmodeledKeys(td.Common().Unmodeled),
+			typeDef := typeByName(doc, "S")
+			require.NotNil(t, typeDef)
+			assert.Equal(t, []string{testCase.unhomed}, unmodeledKeys(typeDef.Common().Unmodeled),
 				"the bound reached the node's Constraints, so only the homeless keyword is kept")
 		})
 	}
@@ -267,7 +264,8 @@ func TestUnplacedDiscriminator_IsKeptAtEveryUnionSite(t *testing.T) {
 // keeps any keyword the node has no field for. Each was dropped in silence.
 // Beside a $ref to an object the discriminator is the composition's, so a
 // Model over the target holds it, at a component, a property and a parameter
-// alike, and on an entry it is kept with the entry, as on any inline entry.
+// alike, and on an allOf entry beside its $ref, which is the model's as any
+// inline entry's is (GitHub #2052).
 func TestHomelessDiscriminator_IsKeptBesideEveryOtherNode(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, homelessSpec)
@@ -293,7 +291,7 @@ func TestHomelessDiscriminator_IsKeptBesideEveryOtherNode(t *testing.T) {
 	require.True(t, ok)
 	operation := doc.Services[0].Groups[0].Operations[0]
 	require.Len(t, operation.Params, 1)
-	for _, id := range []ir.TypeID{componentID("RefD"), holder.Properties[0].Type.Target, operation.Params[0].Type.Target} {
+	for _, id := range []ir.TypeID{componentID("RefD"), componentID("Sub"), holder.Properties[0].Type.Target, operation.Params[0].Type.Target} {
 		model, isModel := doc.Types[id].(*ir.Model)
 		require.True(t, isModel, "%s is the model over the object", id)
 		require.NotNil(t, model.Discriminator, id)
@@ -301,14 +299,8 @@ func TestHomelessDiscriminator_IsKeptBesideEveryOtherNode(t *testing.T) {
 		require.NotNil(t, model.Base, id)
 		assert.Equal(t, componentID("Cat"), model.Base.Target, id)
 	}
-	// A discriminator an entry writes beside its $ref is kept on the
-	// composition under its own key, as on an entry of its own.
-	sub, ok := typeByName(doc, "Sub").(*ir.Model)
-	require.True(t, ok)
-	assertKeptDiscriminator(t, sub.Unmodeled, "/components/schemas/Sub/allOf/0")
-
 	marshaled := marshalForTest(t, doc)
-	assert.Equal(t, len(owners)+1, strings.Count(marshaled, `"openapi:discriminator"`)+
+	assert.Equal(t, len(owners), strings.Count(marshaled, `"openapi:discriminator"`)+
 		strings.Count(marshaled, `"openapi:schema/discriminator"`), "one entry per position, none duplicated")
 }
 
@@ -531,4 +523,102 @@ func namesDiscriminatorAt(diags []ir.Diagnostic, pointer string) bool {
 		return diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityInfo &&
 			string(diagnostic.Provenance.Pointer) == pointer && strings.Contains(diagnostic.Message, "discriminator")
 	})
+}
+
+// TestKeepUnreadShared_RevisitedParameterHoistsAndReportsOnce pins that a
+// shared-primitive schema carrying an unread keyword (items beside string)
+// hoists its alias and reports the kept keyword once even when two operations
+// visit the same component parameter.
+func TestKeepUnreadShared_RevisitedParameterHoistsAndReportsOnce(t *testing.T) {
+	t.Parallel()
+	spec := `openapi: 3.1.0
+info: {title: t, version: "1"}
+paths:
+  /a:
+    get:
+      operationId: getA
+      parameters: [{$ref: '#/components/parameters/P'}]
+      responses: {'200': {description: ok}}
+  /b:
+    get:
+      operationId: getB
+      parameters: [{$ref: '#/components/parameters/P'}]
+      responses: {'200': {description: ok}}
+components:
+  parameters:
+    P:
+      name: p
+      in: query
+      schema:
+        type: string
+        items: {type: integer}
+`
+	doc, diags := parseFull(t, spec)
+	openapitest.RequireNoErrorDiags(t, diags)
+	assert.Empty(t, validated(t, doc))
+
+	const id = ir.TypeID("type/anonymous/components/parameters/P/schema")
+	alias, ok := doc.Types[id].(*ir.Scalar)
+	require.True(t, ok, "revisited shared-primitive schema with unread items hoists one alias")
+	require.NotNil(t, alias.Base)
+	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), alias.Base.Target)
+	assert.Contains(t, alias.Unmodeled, "openapi:items")
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
+		"unread keyword is reported once across both visits: %+v", diags)
+}
+
+// TestParameterReusedAcrossOperations_FoldsCollectionBounds pins that a
+// component parameter whose allOf refines an array with folded collection
+// bounds and docs lowers to one list holding the folded bounds and docs when
+// visited by two operations, with nothing unmodeled and no diagnostics.
+func TestParameterReusedAcrossOperations_FoldsCollectionBounds(t *testing.T) {
+	t.Parallel()
+	spec := `openapi: 3.1.0
+info: {title: t, version: "1"}
+paths:
+  /a:
+    get:
+      parameters: [{$ref: '#/components/parameters/P'}]
+      responses: {'200': {description: ok}}
+  /b:
+    get:
+      parameters: [{$ref: '#/components/parameters/P'}]
+      responses: {'200': {description: ok}}
+components:
+  parameters:
+    P:
+      name: p
+      in: query
+      schema: {allOf: [{type: array, items: {type: string}}, {minItems: 1, description: d}, {maxItems: 3, title: t}]}
+`
+	doc, diags := parseFull(t, spec)
+	assert.Empty(t, diags)
+	assert.Empty(t, validated(t, doc))
+
+	const id = ir.TypeID("type/anonymous/components/parameters/P/schema")
+	list, ok := doc.Types[id].(*ir.List)
+	require.True(t, ok, "reused component parameter lowers to one list")
+	require.NotNil(t, list.Constraints)
+	assert.Equal(t, new(int64(1)), list.Constraints.MinItems)
+	assert.Equal(t, new(int64(3)), list.Constraints.MaxItems)
+	assert.False(t, list.Constraints.UniqueItems)
+	assert.Equal(t, "t", list.Docs.Summary)
+	assert.Equal(t, "d", list.Docs.Description)
+	assert.Empty(t, list.Unmodeled)
+}
+
+// TestUnhomedKeywords_AKeptFormatIsReportedOnTheScalarItSettlesOn holds an
+// empty format beside a string, which no primitive holds: it is kept on the
+// Scalar aliasing the string, and its report names that Scalar, the node it
+// settled on, not the primitive the type alone would reach.
+func TestUnhomedKeywords_AKeptFormatIsReportedOnTheScalarItSettlesOn(t *testing.T) {
+	t.Parallel()
+	doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: {type: string, format: \"\"}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
+	require.True(t, ok, "got %T", typeByName(doc, "S"))
+	assert.Equal(t, []string{"openapi:format"}, unmodeledKeys(scalar.Unmodeled))
+	reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/S")
+	require.Len(t, reports, 1)
+	assert.Contains(t, reports[0].Message, `a node of kind "scalar"`)
 }

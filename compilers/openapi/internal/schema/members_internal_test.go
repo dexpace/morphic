@@ -38,24 +38,24 @@ func settledUnder(t *testing.T, schemas string, limit budget.Limit) (*ir.Documen
 // number, and declaring a member of its own: a name no other model declares,
 // or, where shared, one an unrelated model declares too.
 func hierarchy(n int, wide, shared bool) string {
-	var b strings.Builder
-	b.WriteString("    A0: {type: object, properties: {x: {type: integer}}}\n")
+	var builder strings.Builder
+	builder.WriteString("    A0: {type: object, properties: {x: {type: integer}}}\n")
 	if shared {
-		b.WriteString("    U: {type: object, properties: {")
+		builder.WriteString("    U: {type: object, properties: {")
 		for i := 1; i < n; i++ {
-			fmt.Fprintf(&b, "m%d: {type: string}, ", i)
+			fmt.Fprintf(&builder, "m%d: {type: string}, ", i)
 		}
-		b.WriteString("}}\n")
+		builder.WriteString("}}\n")
 	}
 	for i := 1; i < n; i++ {
 		entries := fmt.Sprintf("{$ref: '#/components/schemas/A%d'}", i-1)
 		if wide {
 			entries += ", {$ref: '#/components/schemas/A0'}"
 		}
-		fmt.Fprintf(&b, "    A%d: {allOf: [%s, {type: object, properties: {x: {type: number}, m%d: {type: string}}}]}\n",
+		fmt.Fprintf(&builder, "    A%d: {allOf: [%s, {type: object, properties: {x: {type: number}, m%d: {type: string}}}]}\n",
 			i, entries, i)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // TestMembers_ADeclarationASettledModelHoldsKeepsWhereItsTypeIsWritten pins
@@ -150,14 +150,15 @@ func TestMembers_ReadsAPartThroughItsAliasesAndNothingElse(t *testing.T) {
 		"type/u":     &ir.Union{ID: "type/u"},
 	}
 	rec := &members{byID: map[ir.TypeID]modelFields{"type/N": {}}, settled: map[ir.TypeID]bool{},
-		tables: map[ir.TypeID]merge.RedeclaredWireNameTable{}, shared: map[string]bool{"p": true}, reads: budget.New(budget.Unbounded())}
+		tables: map[ir.TypeID]merge.RedeclaredWireNameTable{}, shared: map[string]bool{"p": true}, reads: budget.New(budget.Unbounded()),
+		aliases: ir.NewAliasChainIndex(reg.Lookup)}
 
 	got := rec.tableOf(reg, "type/alias", "type/X")
 	require.Len(t, got, 1, "q is declared once")
 	assert.Equal(t, ir.TypeID("type/M"), got["p"].Owner)
 	assert.Contains(t, rec.tables, ir.TypeID("type/M"), "a model the walks did not note is read once")
 	assert.Len(t, rec.tableOf(reg, "type/N", "type/X"), 1)
-	assert.NotContains(t, rec.tables, ir.TypeID("type/N"), "a noted model is read as it stands until settled")
+	assert.NotContains(t, rec.tables, ir.TypeID("type/N"), "a noted model is read as it is until settled")
 	for _, target := range []ir.TypeID{"type/loop", "type/bare", "type/u", "type/missing"} {
 		assert.Nil(t, rec.tableOf(reg, target, "type/X"), target)
 	}
@@ -165,7 +166,7 @@ func TestMembers_ReadsAPartThroughItsAliasesAndNothingElse(t *testing.T) {
 }
 
 // TestMembers_ReadingAModelNotSettledChargesItsComposition pins what reading a
-// model as it stands costs: its flattening walks each type its composition
+// model as it is costs: its flattening walks each type its composition
 // reaches and each entry naming one, besides the declarations it reads, so
 // the reads charge both. N composes M through an alias and M2 beside it: four
 // types, three entries, one name read with its two overridden declarations,
@@ -183,7 +184,8 @@ func TestMembers_ReadingAModelNotSettledChargesItsComposition(t *testing.T) {
 		"type/M2":    &ir.Model{ID: "type/M2", Properties: []ir.Property{property("property/M2")}},
 	}
 	rec := &members{byID: map[ir.TypeID]modelFields{"type/N": {}}, settled: map[ir.TypeID]bool{},
-		tables: map[ir.TypeID]merge.RedeclaredWireNameTable{}, shared: map[string]bool{"p": true}, reads: budget.New(budget.Unbounded())}
+		tables: map[ir.TypeID]merge.RedeclaredWireNameTable{}, shared: map[string]bool{"p": true}, reads: budget.New(budget.Unbounded()),
+		aliases: ir.NewAliasChainIndex(reg.Lookup)}
 
 	require.Len(t, rec.tableOf(reg, "type/N", "type/X"), 1)
 	assert.Equal(t, 4+3+3+1, rec.reads.Spent(), "types, entries, declarations and the table's entry")
@@ -192,22 +194,22 @@ func TestMembers_ReadingAModelNotSettledChargesItsComposition(t *testing.T) {
 // deepLeaf is Leaf, redeclaring the id Base declares through a chain of depth
 // models above Base, and M, composing Leaf and Base again.
 func deepLeaf(depth int) string {
-	var b strings.Builder
-	b.WriteString("    Base: {type: object, properties: {id: {type: integer, description: base}}}\n")
+	var builder strings.Builder
+	builder.WriteString("    Base: {type: object, properties: {id: {type: integer, description: base}}}\n")
 	below := "Base"
 	for i := 1; i <= depth; i++ {
-		fmt.Fprintf(&b, "    L%d: {allOf: [{$ref: '#/components/schemas/%s'}]}\n", i, below)
+		fmt.Fprintf(&builder, "    L%d: {allOf: [{$ref: '#/components/schemas/%s'}]}\n", i, below)
 		below = fmt.Sprintf("L%d", i)
 	}
-	fmt.Fprintf(&b, "    Leaf: {allOf: [{$ref: '#/components/schemas/%s'}, "+
+	fmt.Fprintf(&builder, "    Leaf: {allOf: [{$ref: '#/components/schemas/%s'}, "+
 		"{type: object, properties: {id: {type: integer, description: leaf, minimum: 5}}}]}\n", below)
-	b.WriteString("    M: {allOf: [{$ref: '#/components/schemas/Leaf'}, {$ref: '#/components/schemas/Base'}]}\n")
-	return b.String()
+	builder.WriteString("    M: {allOf: [{$ref: '#/components/schemas/Leaf'}, {$ref: '#/components/schemas/Base'}]}\n")
+	return builder.String()
 }
 
 // TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth pins a
 // model composing a hierarchy and its base again: the base's declaration
-// stands within the hierarchy however deep it nests, so the model declares
+// sits within the hierarchy however deep it nests, so the model declares
 // nothing, reports nothing, and its flattening takes Leaf's declaration.
 func TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth(t *testing.T) {
 	t.Parallel()
@@ -227,15 +229,15 @@ func TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth(t *testi
 	}
 }
 
-// TestMembers_ACutTellingDeclarationsApartIsReported pins the bound on telling
-// whether one part's declaration stands within another's composition: it
-// spends the run's reads, and where they run out there, in the last model to
-// settle, the cut is reported at that model.
-func TestMembers_ACutTellingDeclarationsApartIsReported(t *testing.T) {
+// TestMembers_ACutIsReportedAtTheModelReadingPastIt pins where the run's reads
+// run out: reading the tables of the models a model composes spends them, so a
+// run one read short is cut at the last model to settle, M, reading Base's
+// table after Leaf's, and reports the cut there.
+func TestMembers_ACutIsReportedAtTheModelReadingPastIt(t *testing.T) {
 	t.Parallel()
 	_, _, all := settledUnder(t, deepLeaf(200), budget.Unbounded())
 
-	_, diags, _ := settledUnder(t, deepLeaf(200), budget.AtMost(all-50))
+	_, diags, _ := settledUnder(t, deepLeaf(200), budget.AtMost(all-1))
 
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/M"}, openapitest.PointersOf(diags, diag.BudgetExceeded), "%+v", diags)
 }
@@ -243,49 +245,51 @@ func TestMembers_ACutTellingDeclarationsApartIsReported(t *testing.T) {
 // twoDeepLeaves is deepLeaf twice over, for x over BaseX and y over BaseY, and M
 // composing both hierarchies and both bases again.
 func twoDeepLeaves(depth int) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for _, name := range []string{"X", "Y"} {
-		fmt.Fprintf(&b, "    Base%s: {type: object, properties: {%s: {type: integer}}}\n", name, strings.ToLower(name))
+		fmt.Fprintf(&builder, "    Base%s: {type: object, properties: {%s: {type: integer}}}\n", name, strings.ToLower(name))
 		below := "Base" + name
 		for i := 1; i <= depth; i++ {
-			fmt.Fprintf(&b, "    L%s%d: {allOf: [{$ref: '#/components/schemas/%s'}]}\n", name, i, below)
+			fmt.Fprintf(&builder, "    L%s%d: {allOf: [{$ref: '#/components/schemas/%s'}]}\n", name, i, below)
 			below = fmt.Sprintf("L%s%d", name, i)
 		}
-		fmt.Fprintf(&b, "    Leaf%s: {allOf: [{$ref: '#/components/schemas/%s'}, "+
+		fmt.Fprintf(&builder, "    Leaf%s: {allOf: [{$ref: '#/components/schemas/%s'}, "+
 			"{type: object, properties: {%s: {type: integer, minimum: 5}}}]}\n", name, below, strings.ToLower(name))
 	}
-	b.WriteString("    M: {allOf: [{$ref: '#/components/schemas/LeafX'}, {$ref: '#/components/schemas/BaseX'}, " +
+	builder.WriteString("    M: {allOf: [{$ref: '#/components/schemas/LeafX'}, {$ref: '#/components/schemas/BaseX'}, " +
 		"{$ref: '#/components/schemas/LeafY'}, {$ref: '#/components/schemas/BaseY'}]}\n")
-	return b.String()
+	return builder.String()
 }
 
-// TestMembers_ACutTellingDeclarationsApartFallsAlikeInEveryRun pins the order
-// a settlement asks of its names: where the reads run out between two names'
-// walks, the same name is cut in every run, so the document does not follow
-// the order a map yields them in.
-func TestMembers_ACutTellingDeclarationsApartFallsAlikeInEveryRun(t *testing.T) {
+// TestMembers_ACutFallsAlikeInEveryRun pins the order a settlement reads its
+// models' tables in: where the reads run out short of the end, the same model
+// is cut, and the same names declared, in every run, so the document does not
+// follow the order a map yields them in.
+func TestMembers_ACutFallsAlikeInEveryRun(t *testing.T) {
 	t.Parallel()
 	_, _, all := settledUnder(t, twoDeepLeaves(100), budget.Unbounded())
-	declared := func() []string {
-		doc, _, _ := settledUnder(t, twoDeepLeaves(100), budget.AtMost(all-60))
+	cut := func() ([]jsontext.Pointer, []string) {
+		doc, diags, _ := settledUnder(t, twoDeepLeaves(100), budget.AtMost(all-60))
 		model, ok := doc.Types["type/openapi/components/schemas/M"].(*ir.Model)
 		require.True(t, ok)
 		wires := make([]string, 0, len(model.Properties))
 		for _, property := range model.Properties {
 			wires = append(wires, property.WireName)
 		}
-		return wires
+		return openapitest.PointersOf(diags, diag.BudgetExceeded), wires
 	}
-	first := declared()
-	require.Len(t, first, 1, "the cut walk leaves one name's candidates both in")
+	firstCut, firstWires := cut()
+	require.Len(t, firstCut, 1, "the reads run out once")
 	for range 30 {
-		assert.Equal(t, first, declared())
+		at, wires := cut()
+		assert.Equal(t, firstCut, at)
+		assert.Equal(t, firstWires, wires)
 	}
 }
 
 // clique is n models each composing every other, each declaring x.
 func clique(n int) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
 		var entries []string
 		for j := range n {
@@ -293,28 +297,29 @@ func clique(n int) string {
 				entries = append(entries, fmt.Sprintf("{$ref: '#/components/schemas/K%d'}", j))
 			}
 		}
-		fmt.Fprintf(&b, "    K%d: {allOf: [%s, {type: object, properties: {x: {type: integer}}}]}\n", i, strings.Join(entries, ", "))
+		fmt.Fprintf(&builder, "    K%d: {allOf: [%s, {type: object, properties: {x: {type: integer}}}]}\n", i, strings.Join(entries, ", "))
 	}
-	return b.String()
+	return builder.String()
 }
 
-// TestMembers_ACycleIsChargedTheCompositionsItsReadsWalk pins the bound on a
-// cycle of compositions: a model of it is read as it stands by each settled
-// before it, each read walking every entry of the cycle, so the reads grow
-// with the square of its entries, faster than the declarations they find,
-// and a cycle dense enough is cut at the bound and reported once.
-func TestMembers_ACycleIsChargedTheCompositionsItsReadsWalk(t *testing.T) {
+// TestMembers_ACycleReadsNoMemberAsItIs pins a cycle of compositions
+// settled as one unit: no model of it reads another as it is, so a clique of
+// 6 or 12 models, each composing every other, spends none of the run's reads,
+// settles under a budget of none without a cut, and gives every model one x.
+func TestMembers_ACycleReadsNoMemberAsItIs(t *testing.T) {
 	t.Parallel()
-	read := func(n int) int {
-		_, diags, reads := settledUnder(t, clique(n), budget.Unbounded())
-		openapitest.RequireNoErrorDiags(t, diags)
-		return reads
-	}
-	a, b := read(6), read(12)
-	assert.GreaterOrEqual(t, b, 12*a, "reads at 6 and 12 models: %d, %d", a, b)
+	for _, n := range []int{6, 12} {
+		doc, diags, reads := settledUnder(t, clique(n), budget.AtMost(0))
 
-	_, diags, _ := settledUnder(t, clique(12), budget.AtMost(b/2))
-	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.BudgetExceeded, ir.SeverityError), "%+v", diags)
+		openapitest.RequireNoErrorDiags(t, diags)
+		assert.Zero(t, reads, "%d models", n)
+		for i := range n {
+			model, ok := doc.Types[ir.TypeID(fmt.Sprintf("type/openapi/components/schemas/K%d", i))].(*ir.Model)
+			require.True(t, ok)
+			require.Len(t, model.Properties, 1, "%d models: K%d", n, i)
+			assert.Equal(t, "x", model.Properties[0].WireName)
+		}
+	}
 }
 
 // TestMembers_TheSettlementAsksItsContextBeforeEachModel pins where a cancel

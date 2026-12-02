@@ -4,6 +4,8 @@
 package schema_test
 
 import (
+	"encoding/json/jsontext"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,8 +53,8 @@ func disjointSpec(s, extra string) string {
 func disjointReports(diags []ir.Diagnostic) []ir.Diagnostic {
 	var out []ir.Diagnostic
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.DegradedConstruct && diagnostic.Severity == ir.SeverityWarning &&
-			strings.Contains(diagnostic.Message, "share no value") {
+		if diagnostic.Code == diag.UnsatisfiableSchema && diagnostic.Severity == ir.SeverityWarning &&
+			strings.Contains(diagnostic.Message, "no value satisfies") {
 			out = append(out, diagnostic)
 		}
 	}
@@ -67,17 +69,17 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 	t.Parallel()
 	// own counts the warnings an entry draws of itself, apart from the report.
 	own := map[string]int{
-		"an entry the enum beats that cannot be kept":   1,
-		"an entry the const beats beside a family kept": 1,
+		"an entry the enum is chosen over that cannot be kept":   1,
+		"an entry the const is chosen over beside a family kept": 1,
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, s, want string
 	}{
 		{"a type beside the allOf against a $ref",
 			`{type: object, allOf: [` + refList + `]}`, "type: object, allOf/0: array"},
 		{"two $refs",
 			`{allOf: [` + refString + `, ` + refObj + `]}`, "allOf/0: string, allOf/1: object"},
-		{"an allOf beside a $ref, which joins its conjunction",
+		{"an allOf beside a $ref, which combines its conjunction",
 			`{$ref: '#/components/schemas/Str', allOf: [` + refObj + `]}`, "$ref: string, allOf/0: object"},
 		{"an inline entry against a $ref",
 			`{allOf: [` + refObj + `, {type: string}]}`, "allOf/0: object, allOf/1: string"},
@@ -108,27 +110,25 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 			`{allOf: [{allOf: [` + refString + `, ` + refObj + `]}]}`,
 			"allOf/0/allOf/0: string, allOf/0/allOf/1: object"},
 		{"a flattened wrapper's own type",
-			`{allOf: [{type: string, allOf: [` + refObj + `]}]}`, "allOf/0/allOf/0: object, allOf/0: string"},
-		{"a null against an object",
-			`{allOf: [{type: "null"}, ` + refObj + `]}`, "allOf/0: null, allOf/1: object"},
+			`{allOf: [{type: string, allOf: [` + refObj + `]}]}`, "allOf/0: string, allOf/0/allOf/0: object"},
 		{"a nullable string against an object",
 			`{allOf: [{$ref: '#/components/schemas/NullStr'}, ` + refObj + `]}`, "allOf/0: string, allOf/1: object"},
 		{"an entry stating nothing goes unnamed",
 			`{allOf: [` + refString + `, {description: d}, ` + refObj + `]}`, "allOf/0: string, allOf/2: object"},
 		{"two nullable types beside an enum",
 			`{allOf: [{type: [string, "null"]}, {type: [object, "null"]}, {enum: [a]}]}`,
-			"allOf/0: string, allOf/1: object, allOf/2: string"},
+			`allOf/0: string, allOf/1: object, allOf/2: enum ["a"]`},
 		{"a union of a string and an integer", `{allOf: [{$ref: '#/components/schemas/U'}, {type: object}]}`,
 			"allOf/0: string or integer, allOf/1: object"},
 		{"a keyword beside a $ref", `{allOf: [{$ref: '#/components/schemas/Props', type: string}, {type: object}]}`,
 			"allOf/0: string, allOf/1: object"},
 		{"a keyword beside a $ref it contradicts", `{allOf: [{$ref: '#/components/schemas/Str', type: object}]}`,
-			"allOf/0/$ref: string, allOf/0: object"},
+			"allOf/0: object, allOf/0/$ref: string"},
 		{"a keyword and an allOf beside a $ref they contradict",
 			`{allOf: [{$ref: '#/components/schemas/Str', type: object, allOf: [{type: integer}]}]}`,
-			"allOf/0/$ref: string, allOf/0/allOf/0: integer, allOf/0: object"},
-		{"a null beside an enum", `{allOf: [{type: "null"}, {enum: [a]}]}`, "allOf/0: null, allOf/1: string"},
-		{"a null beside a const", `{allOf: [{type: "null"}, {const: 1}]}`, "allOf/0: null, allOf/1: integer"},
+			"allOf/0: object, allOf/0/$ref: string, allOf/0/allOf/0: integer"},
+		{"a null beside an enum", `{allOf: [{type: "null"}, {enum: [a]}]}`, `allOf/0: null, allOf/1: enum ["a"]`},
+		{"a null beside a const", `{allOf: [{type: "null"}, {const: 1}]}`, "allOf/0: null, allOf/1: const 1"},
 		{"a type of null beside entries stating nothing",
 			`{allOf: [{$ref: '#/components/schemas/NullComposed'}, ` + refObj + `]}`, "allOf/0: null, allOf/1: object"},
 		{"a distributed union with an inline branch",
@@ -142,42 +142,44 @@ func TestAllOf_DisjointConjunctsReportOnceAtTheSchema(t *testing.T) {
 		{"a union beside sharing no kind with a refinement", `{allOf: [` + refString + `], anyOf: [{type: integer}, {type: boolean}]}`,
 			"anyOf: integer or boolean, allOf/0: string"},
 		{"an allOf an enum passes over", `{enum: [a], allOf: [` + refString + `, ` + refObj + `]}`,
-			"enum: string, allOf/0: string, allOf/1: object"},
+			`enum: ["a"], allOf/0: string, allOf/1: object`},
 		{"an allOf a const passes over", `{type: string, const: a, allOf: [{type: integer}]}`,
-			"type: string, const: string, allOf/0: integer"},
+			`type: string, const: "a", allOf/0: integer`},
 		{"an allOf an enum passes over beside a union",
 			`{enum: [a], oneOf: [{type: string}, {type: integer}], allOf: [` + refString + `, ` + refObj + `]}`,
-			"enum: string, oneOf: string or integer, allOf/0: string, allOf/1: object"},
-		{"an entry the enum beats that cannot be kept",
+			`enum: ["a"], oneOf: string or integer, allOf/0: string, allOf/1: object`},
+		{"an entry the enum is chosen over that cannot be kept",
 			`{enum: [a], allOf: [{type: string}, {type: integer, x-v: ` + unpreservableValue + `}]}`,
-			"enum: string, allOf/0: string, allOf/1: integer"},
-		{"an entry the const beats beside a family kept",
+			`enum: ["a"], allOf/0: string, allOf/1: integer`},
+		{"an entry the const is chosen over beside a family kept",
 			`{const: a, enum: [a], allOf: [{type: string}, {type: integer, x-v: ` + unpreservableValue + `}]}`,
-			"enum: string, allOf/0: string, allOf/1: integer"},
+			`enum: ["a"], allOf/0: string, allOf/1: integer`},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, _ := parseFull(t, disjointSpec(tc.s, ""))
+			doc, _ := parseFull(t, disjointSpec(testCase.s, ""))
 
 			reports := disjointReports(doc.Diagnostics)
 			require.Len(t, reports, 1, "one report, wherever the conjuncts are written: %+v", doc.Diagnostics)
 			assert.Equal(t, "/components/schemas/S", string(reports[0].Provenance.Pointer))
-			assert.Contains(t, reports[0].Message, "share no value ("+tc.want+")")
-			assert.Equal(t, 1+own[tc.name], openapitest.CountDiagsAt(doc.Diagnostics, diag.DegradedConstruct, ir.SeverityWarning),
+			assert.Contains(t, reports[0].Message, "("+testCase.want+")")
+			assert.Equal(t, 1, openapitest.CountDiagsAt(doc.Diagnostics, diag.UnsatisfiableSchema, ir.SeverityWarning),
+				"no other unsatisfiable-schema warning in the document: %+v", doc.Diagnostics)
+			assert.Equal(t, own[testCase.name], openapitest.CountDiagsAt(doc.Diagnostics, diag.DegradedConstruct, ir.SeverityWarning),
 				"no other degraded-construct warning in the document: %+v", doc.Diagnostics)
 		})
 	}
 }
 
-// TestAllOf_DisjointReportNamesWhatThePositionLoweredAs pins the report's last
-// clause to the node it describes: a composition, or the value set an election
-// passed the allOf over for.
+// TestAllOf_DisjointReportNamesWhatThePositionLoweredAs pins the report's
+// lowered-as clause to the node it describes: the bottom its conjuncts sharing
+// no kind lower to, or the value set a choice passed the allOf over for.
 func TestAllOf_DisjointReportNamesWhatThePositionLoweredAs(t *testing.T) {
 	t.Parallel()
 	for written, shape := range map[string]string{
-		`{type: string, allOf: [{type: integer}]}`:            "which a composition cannot state",
-		`{type: string, enum: [a], allOf: [{type: integer}]}`: "which the enum it lowered as cannot state",
-		`{type: string, const: a, allOf: [{type: integer}]}`:  "which the const it lowered as cannot state",
+		`{type: string, allOf: [{type: integer}]}`:            "; lowered as the closed model with no member a false schema lowers to — ",
+		`{type: string, enum: [a], allOf: [{type: integer}]}`: "; lowered as its enum — ",
+		`{type: string, const: a, allOf: [{type: integer}]}`:  "; lowered as its const — ",
 	} {
 		doc, _ := parseFull(t, disjointSpec(written, ""))
 		reports := disjointReports(doc.Diagnostics)
@@ -186,18 +188,19 @@ func TestAllOf_DisjointReportNamesWhatThePositionLoweredAs(t *testing.T) {
 	}
 }
 
-// TestAllOf_DisjointReportStaysSilent holds the readings that must not report:
+// TestAllOf_DisjointReportDrawsNothing holds the readings that must not report:
 // a conjunct writing no type states nothing, and neither does a `true` or an
-// unresolved $ref; a conjunct admitting nothing, a `false` among them, is its
-// own to report; a null both sides admit is a value they share; a lone
+// unresolved $ref; a null both sides admit is a value they share; a lone
 // conjunct narrowing the instance types contradicts nothing; and an allOf
-// beside a $ref, which does not compose, is not read.
-func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
+// beside a $ref, which does not compose, is not read. A `false` entry, or a
+// $ref landing on one, makes the schema a bottom drawing its own warning
+// (TestAllOf_AFalseEntryMakesTheSchemaABottomOfItsOwn).
+func TestAllOf_DisjointReportDrawsNothing(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, s, extra string
 		// also is a code the case must still draw, which is what a case that
-		// stays silent about the conjuncts says about something else.
+		// reports nothing about the conjuncts says about something else.
 		also string
 	}{
 		{"an integer with a number", `{allOf: [{type: integer}, {type: number}]}`, "", ""},
@@ -210,34 +213,49 @@ func TestAllOf_DisjointReportStaysSilent(t *testing.T) {
 		{"a null with a nullable object",
 			`{allOf: [{type: "null"}, {$ref: '#/components/schemas/NullObj'}]}`, "", ""},
 		{"a type set holding the other's type", `{allOf: [{type: [string, object]}, ` + refObj + `]}`, "", ""},
-		{"a true and a false entry", `{allOf: [true, false, ` + refObj + `]}`, "", diag.FalseSchema},
 		{"a schema composing itself", `{allOf: [{$ref: '#/components/schemas/Cy'}, ` + refObj + `]}`,
 			"    Cy: {allOf: [{$ref: '#/components/schemas/Cy'}, {$ref: '#/components/schemas/Cy'}]}\n", ""},
 		{"an unresolved $ref", `{allOf: [{$ref: '#/components/schemas/Ghost'}, ` + refObj + `]}`, "", ""},
 		{"a $ref landing on a boolean", `{allOf: [{$ref: '#/components/schemas/Yes'}, ` + refObj + `]}`, "", ""},
-		{"a type no dialect defines", `{type: widget, allOf: [` + refObj + `]}`, "", ""},
 		{"a null read past its budget",
 			`{allOf: [` + strings.Repeat(`{$ref: '#/components/schemas/Props'}, `, 130) +
 				`{$ref: '#/components/schemas/NullStr'}, {$ref: '#/components/schemas/NullObj'}]}`, "", ""},
-		{"a null beside a false entry", `{allOf: [{type: "null"}, false]}`, "", diag.FalseSchema},
 		{"a null beside every other type", `{allOf: [{type: "null"}, {type: [string, number, boolean, array, object]}]}`, "", ""},
-		{"two nullable types beside a false entry",
-			`{allOf: [{type: [string, "null"]}, {type: [object, "null"]}, false]}`, "", diag.FalseSchema},
-		{"a type of null beside a false entry", `{type: "null", allOf: [false]}`, "", diag.FalseSchema},
-		{"a null beside a $ref landing on false", `{allOf: [{type: "null"}, {$ref: '#/components/schemas/No'}]}`,
-			"    No: false\n", diag.FalseSchema},
 		{"a distributed union composing nothing",
 			`{properties: {a: {type: string}}, oneOf: [` + refObj + `, ` + refList + `]}`, "", ""},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, _ := parseFull(t, disjointSpec(tc.s, tc.extra))
+			doc, _ := parseFull(t, disjointSpec(testCase.s, testCase.extra))
 
 			assert.Empty(t, disjointReports(doc.Diagnostics))
-			if tc.also != "" {
-				assert.True(t, openapitest.HasDiag(doc.Diagnostics, tc.also),
-					"the case still draws %s: %+v", tc.also, doc.Diagnostics)
+			if testCase.also != "" {
+				assert.True(t, openapitest.HasDiag(doc.Diagnostics, testCase.also),
+					"the case still draws %s: %+v", testCase.also, doc.Diagnostics)
 			}
+		})
+	}
+}
+
+// TestAllOf_AFalseEntryMakesTheSchemaABottomOfItsOwn holds an allOf writing a
+// `false` entry, beside whatever else: no instance satisfies the schema, so it
+// is a bottom, which draws its own warning at the position beside the entry's
+// report that it matches nothing.
+func TestAllOf_AFalseEntryMakesTheSchemaABottomOfItsOwn(t *testing.T) {
+	t.Parallel()
+	for name, s := range map[string]string{
+		"a true and a false entry":                `{allOf: [true, false, ` + refObj + `]}`,
+		"a null beside a false entry":             `{allOf: [{type: "null"}, false]}`,
+		"two nullable types beside a false entry": `{allOf: [{type: [string, "null"]}, {type: [object, "null"]}, false]}`,
+		"a type of null beside a false entry":     `{type: "null", allOf: [false]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc, _ := parseFull(t, disjointSpec(s, ""))
+			assert.True(t, openapitest.HasDiag(doc.Diagnostics, diag.FalseSchema), "the entry reports itself: %+v", doc.Diagnostics)
+			warnings := diagsAtPointer(doc.Diagnostics, diag.UnsatisfiableSchema, "/components/schemas/S")
+			require.Len(t, warnings, 1, "%+v", doc.Diagnostics)
+			assert.Equal(t, ir.SeverityWarning, warnings[0].Severity)
 		})
 	}
 }
@@ -255,14 +273,17 @@ func TestAllOf_AKeywordBesideARefIsReadAtEveryVersion(t *testing.T) {
 `))
 		reports := disjointReports(doc.Diagnostics)
 		require.Len(t, reports, 1, version)
-		assert.Contains(t, reports[0].Message, "share no value (allOf/0: string, allOf/1: object)", version)
+		assert.Contains(t, reports[0].Message, "(allOf/0: string, allOf/1: object)", version)
 		assert.Equal(t, version == "3.0.3", openapitest.HasDiag(doc.Diagnostics, diag.LaterVersionConstruct), version)
 	}
 }
 
 // TestAllOf_ComposingADisjointSchemaDrawsNoSecondReport holds a schema composing
-// one whose conjuncts share no value to the one report, at the schema that
-// writes them.
+// one whose conjuncts share no value to the one report of that contradiction,
+// at the schema that writes it: Outer, whose one conjunct is Mid, is Mid and
+// draws nothing. Outer2 conjoins Mid with an object, so it admits nothing
+// either, and as a bottom of its own it draws its own warning naming Mid as
+// admitting no value, so a reader of Outer2 alone learns that it is empty.
 func TestAllOf_ComposingADisjointSchemaDrawsNoSecondReport(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, disjointSpec(`{allOf: [`+refList+`]}`, `    Mid: {allOf: [`+refString+`, `+refObj+`]}
@@ -271,58 +292,102 @@ func TestAllOf_ComposingADisjointSchemaDrawsNoSecondReport(t *testing.T) {
 `))
 
 	reports := disjointReports(doc.Diagnostics)
-	require.Len(t, reports, 1, "%+v", doc.Diagnostics)
+	require.Len(t, reports, 2, "%+v", doc.Diagnostics)
 	assert.Equal(t, "/components/schemas/Mid", string(reports[0].Provenance.Pointer))
+	assert.Contains(t, reports[0].Message, "(allOf/0: string, allOf/1: object)")
+	assert.Equal(t, "/components/schemas/Outer2", string(reports[1].Provenance.Pointer))
+	assert.Contains(t, reports[1].Message, "(allOf/0: no value, allOf/1: object)")
 }
 
-// TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo holds an inline entry
-// the schema's report covers to its residue alone: an info that names what is
-// kept, each keyword under its own key, since the warning is the schema's. The
-// residue is the type and the bound the object beside the entry cannot take.
-func TestAllOf_DisjointInlineEntryReportsItsResidueAsInfo(t *testing.T) {
+// TestAllOf_ANullBesideARefIsTheIdiomOrItsOwnBottom holds a type of null
+// conjoined with one $ref, an object's or one landing on `false`. Under the
+// nullable-inference policy the null widens the reference, so the position is
+// the nullable reference to the target, with no report of its own. With the
+// policy off the two share no value: the schema draws its own warning, naming
+// a `false` target as admitting no value, whatever the target reports.
+func TestAllOf_ANullBesideARefIsTheIdiomOrItsOwnBottom(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range []struct{ target, extra, want string }{
+		{"Obj", "", "(allOf/0: null, allOf/1: object)"},
+		{"No", "    No: false\n", "(allOf/0: null, allOf/1: no value)"},
+	} {
+		spec := disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/`+testCase.target+`'}]}`, testCase.extra)
+		on, onDiags := compileNullable(t, spec, false)
+		assert.Empty(t, disjointReports(onDiags), "%s: the null widens the reference", testCase.target)
+		alias, ok := typeByName(on, "S").(*ir.Scalar)
+		require.True(t, ok, "%s: the position is the reference", testCase.target)
+		require.NotNil(t, alias.Base, testCase.target)
+		assert.Equal(t, inferred(componentID(testCase.target)), *alias.Base, testCase.target)
+		off, offDiags := compileNullable(t, spec, true)
+		require.NotNil(t, off)
+		reports := disjointReports(offDiags)
+		require.Len(t, reports, 1, "%+v", offDiags)
+		assert.Equal(t, "/components/schemas/S", string(reports[0].Provenance.Pointer))
+		assert.Contains(t, reports[0].Message, testCase.want)
+	}
+	_, diags := compileNullable(t, disjointSpec(`{allOf: [{type: "null"}, {$ref: '#/components/schemas/No'}]}`, "    No: false\n"), true)
+	assert.True(t, openapitest.HasDiag(diags, diag.FalseSchema), "the target reports itself: %+v", diags)
+}
+
+// TestAllOf_DisjointInlineEntryReportsItsUnreadKeywordsAsInfo holds an inline
+// string entry beside an object $ref, which share no kind: the position is the
+// closed bottom, which keeps the inline entry whole under its entry key and the
+// $ref under its own, and the schema's one warning is the only report, the
+// entry drawing none of its own.
+func TestAllOf_DisjointInlineEntryReportsItsUnreadKeywordsAsInfo(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, disjointSpec(`{allOf: [`+refObj+`, {type: string, maxLength: 3}]}`, ""))
-
-	var atEntry []ir.Diagnostic
 	for _, diagnostic := range doc.Diagnostics {
-		if diagnostic.Provenance.Pointer == "/components/schemas/S/allOf/1" {
-			atEntry = append(atEntry, diagnostic)
-		}
+		assert.NotEqual(t, jsontext.Pointer("/components/schemas/S/allOf/1"), diagnostic.Provenance.Pointer,
+			"the entry draws no report: %s", diagnostic.Message)
 	}
-	require.Len(t, atEntry, 1, "%+v", doc.Diagnostics)
-	assert.Equal(t, ir.SeverityInfo, atEntry[0].Severity)
-	assert.Contains(t, atEntry[0].Message, "no home for type, maxLength written on this inline entry")
-
+	require.Len(t, disjointReports(doc.Diagnostics), 1)
 	model, ok := typeByName(doc, "S").(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, []string{"openapi:maxLength", "openapi:type"}, unmodeledKeys(model.Unmodeled))
-	assert.JSONEq(t, `3`, string(model.Unmodeled["openapi:maxLength"].Value),
-		"the maxLength the object beside it cannot take")
-	assert.JSONEq(t, `"string"`, string(model.Unmodeled["openapi:type"].Value))
+	assert.Equal(t, []string{"openapi:$ref", "openapi:allOf/1"}, unmodeledKeys(model.Unmodeled))
+	assert.JSONEq(t, `{"type":"string","maxLength":3}`, string(model.Unmodeled["openapi:allOf/1"].Value), "the entry whole")
 }
 
 // TestAllOf_DisjointConjunctsFollowTheNullableReading holds the report to the
 // reading of null the nullable-inference policy selects: a schema written
-// `nullable: true` beside conjuncts that share no other value admits null while
-// the policy is on, and does not once it is off.
+// `nullable: true` beside inline conjuncts that share no other value admits
+// null while the policy is on, and does not once it is off. Beside two
+// references the policy widens nothing, reading a null as one reference or
+// null, so the report remains under either policy.
 func TestAllOf_DisjointConjunctsFollowTheNullableReading(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpecVer("3.0.3", `    Str: {type: string}
     Obj: {type: object}
     S:
+      allOf: [{type: string}, {type: object}]
+      nullable: true
+    R:
       allOf: [`+refString+`, `+refObj+`]
       nullable: true
 `)
 
 	on, onDiags := compileNullable(t, spec, false)
 	require.NotNil(t, on)
-	assert.Empty(t, disjointReports(onDiags), "the policy reads null in, which both conjuncts then share")
-	assert.True(t, openapitest.HasDiag(onDiags, diag.InferredNullable), "and says it did: %+v", onDiags)
+	assert.Equal(t, []string{"/components/schemas/R"}, reportPointers(disjointReports(onDiags)),
+		"the policy reads null in beside inline conjuncts, which both then share")
+	assert.True(t, openapitest.HasDiagCodeAt(onDiags, diag.InferredNullable, "/components/schemas/S/nullable"), "and says it did: %+v", onDiags)
+	assert.False(t, openapitest.HasDiagCodeAt(onDiags, diag.InferredNullable, "/components/schemas/R/nullable"), "beside two references it reads none in")
 
 	off, offDiags := compileNullable(t, spec, true)
 	require.NotNil(t, off)
-	assert.Len(t, disjointReports(offDiags), 1, "as 3.0 defines nullable, the string and the object share nothing")
+	assert.Equal(t, []string{"/components/schemas/R", "/components/schemas/S"}, reportPointers(disjointReports(offDiags)),
+		"as 3.0 defines nullable, the string and the object share nothing")
 	assert.False(t, openapitest.HasDiag(offDiags, diag.InferredNullable))
+}
+
+// reportPointers is where each of reports sits, sorted.
+func reportPointers(reports []ir.Diagnostic) []string {
+	out := make([]string, 0, len(reports))
+	for _, report := range reports {
+		out = append(out, string(report.Provenance.Pointer))
+	}
+	slices.Sort(out)
+	return out
 }
 
 // TestAllOf_DisjointConjunctsIgnoreDeclarationOrder holds the report to what
@@ -343,7 +408,7 @@ func TestAllOf_DisjointConjunctsIgnoreDeclarationOrder(t *testing.T) {
 
 	got, want := reported(disjointReports(before.Diagnostics)), reported(disjointReports(after.Diagnostics))
 	require.Len(t, got, 1, "%+v", before.Diagnostics)
-	assert.Contains(t, got[0], "share no value (allOf/0: array, allOf/1: object, allOf/2: string)")
+	assert.Contains(t, got[0], "(allOf/0: array, allOf/1: object, allOf/2: string)")
 	assert.Empty(t, cmp.Diff(want, got), "the report does not depend on the declaration order")
 }
 

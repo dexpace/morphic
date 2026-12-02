@@ -161,6 +161,19 @@ func TestVerify_EmptyRequiredReferenceIsAViolation(t *testing.T) {
 			path: "document.Types[type/x/Base].Discriminator.Mapping[x]",
 		},
 		{
+			name: "Discriminator.DecodeOnlyRoutes, an empty value",
+			doc: closedDoc(&ir.Model{
+				ID:   "type/x/Base",
+				Name: named("base"),
+				Discriminator: &ir.Discriminator{
+					Property:         "property/x/Base/kind",
+					DecodeOnlyRoutes: map[string]ir.TypeID{"x": ""},
+				},
+			}),
+			code: "ir/empty-type-ref",
+			path: "document.Types[type/x/Base].Discriminator.DecodeOnlyRoutes[x]",
+		},
+		{
 			name: "ResourceInfo.Lifecycle, an empty value",
 			doc: &ir.Document{Services: []ir.Service{{
 				ID:   "service/x/S",
@@ -260,12 +273,14 @@ func TestVerify_AllowedEmptyReferencesAreClean(t *testing.T) {
 			},
 		},
 		{
-			name: "empty maps: Service.Renames, Discriminator.Mapping, ResourceInfo.Lifecycle",
+			name: "empty maps: Service.Renames, Discriminator.Mapping and DecodeOnlyRoutes, ResourceInfo.Lifecycle",
 			doc: &ir.Document{
 				Types: ir.TypeRegistry{"type/x/M": &ir.Model{
-					ID:            "type/x/M",
-					Name:          named("m"),
-					Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: map[string]ir.TypeID{}},
+					ID:   "type/x/M",
+					Name: named("m"),
+					Discriminator: &ir.Discriminator{
+						PropertyName: "kind", Mapping: map[string]ir.TypeID{}, DecodeOnlyRoutes: map[string]ir.TypeID{},
+					},
 				}},
 				Services: []ir.Service{{
 					ID:      "service/x/S",

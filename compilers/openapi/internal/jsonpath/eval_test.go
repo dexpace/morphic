@@ -283,7 +283,7 @@ func TestSelect_RefusesAMergeChainWhereverItIsRead(t *testing.T) {
 }
 
 // TestSelect_SpendsNoStepPastItsBudget pins that any budget below what a query
-// needs is refused with ErrSteps, wherever the evaluation stands when it runs
+// needs is refused with ErrSteps, wherever the evaluation is when it runs
 // out, and that the need itself is enough. Scalars long enough to cost steps
 // to read and to compare are among the values.
 func TestSelect_SpendsNoStepPastItsBudget(t *testing.T) {
@@ -376,7 +376,7 @@ func TestSelect_HoldsEveryLiveNodelistToOneBound(t *testing.T) {
 }
 
 // TestSelect_ReadsAnAliasNamingNothingAsNoValue pins a tree no parse builds:
-// an alias whose anchor is missing is no node, wherever it stands.
+// an alias whose anchor is missing is no node, wherever it sits.
 func TestSelect_ReadsAnAliasNamingNothingAsNoValue(t *testing.T) {
 	t.Parallel()
 	dangling := func() *yaml.Node { return &yaml.Node{Kind: yaml.AliasNode} }

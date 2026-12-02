@@ -6,6 +6,8 @@ package reftable_test
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"math"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -32,12 +34,12 @@ func reachConfig() reftable.Config {
 
 // anchoredChain is n anchored resources, each `$ref`ing the next and each
 // writing a `$recursiveRef`.
-func anchoredChain(n int) string {
+func anchoredChain(count int) string {
 	var b strings.Builder
 	b.WriteString(head + "components:\n  schemas:\n")
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&b, "    R%d: {$schema: '%s', $id: 'https://x.test/r%d', $recursiveAnchor: true, properties: {r: {$recursiveRef: '#'}}", i, reachDraft, i)
-		if i+1 < n {
+		if i+1 < count {
 			fmt.Fprintf(&b, ", $ref: 'https://x.test/r%d'", i+1)
 		}
 		b.WriteString("}\n")
@@ -96,7 +98,7 @@ func TestBind_TheRecursiveReachGrowsLinearly(t *testing.T) {
 
 // TestRecursiveAnchor_AWalkTheBudgetCutsKnowsNothing pins every cut of the
 // reading of a chain of anchored resources: a table the budget ran out in,
-// the walk over its resources included, knows of no verdict, so every
+// the walk over its resources included, knows of no answer, so every
 // reference resting on one is kept.
 func TestRecursiveAnchor_AWalkTheBudgetCutsKnowsNothing(t *testing.T) {
 	t.Parallel()
@@ -117,7 +119,7 @@ func TestRecursiveAnchor_AWalkTheBudgetCutsKnowsNothing(t *testing.T) {
 
 // TestRecursiveAnchor_AReferenceTheMergeBoundHidesTheResourceOfKnowsNothing
 // pins that a reference site whose resource a merge past the bound may hide,
-// in another document, leaves the walk short of an edge, so no verdict it
+// in another document, leaves the walk short of an edge, so no answer it
 // gives is known, though neither the source nor the budget is cut.
 func TestRecursiveAnchor_AReferenceTheMergeBoundHidesTheResourceOfKnowsNothing(t *testing.T) {
 	t.Parallel()
@@ -175,9 +177,9 @@ const onePlacement = 6
 // document's resource `$ref`ing the second's, which `$ref`s one resource of
 // its own for each name, each declaring its name and writing a `$dynamicRef`
 // to it: a graph of resources that grows with the names.
-func dynamicNames(n int) (spec string, other string) {
+func dynamicNames(count int) (spec string, other string) {
 	var top, low, each strings.Builder
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&top, "n%d: {$dynamicAnchor: n%d}, ", i, i)
 		fmt.Fprintf(&low, "p%d: {$ref: 'https://x.test/l%d'}, ", i, i)
 		fmt.Fprintf(&each, "L%d: {$id: 'https://x.test/l%d', properties: {r: {$dynamicRef: '#n%d'}}, "+
@@ -198,10 +200,10 @@ func dynamicNames(n int) (spec string, other string) {
 // second document is reached by a resource of the first.
 func TestTable_ANameSeveralDocumentsDeclareIsWalkedOncePerName(t *testing.T) {
 	t.Parallel()
-	steps := func(n int) (*reftable.ReferenceTargetTable, int) {
-		spec, other := dynamicNames(n)
+	steps := func(count int) (*reftable.ReferenceTargetTable, int) {
+		spec, other := dynamicNames(count)
 		table := bound(t, spec, withDocuments(map[string]string{"other.yaml": other}))
-		require.False(t, table.Exhausted(), "n=%d", n)
+		require.False(t, table.Exhausted(), "n=%d", count)
 		return table, table.Steps()
 	}
 	_, s100 := steps(100)
@@ -219,6 +221,35 @@ func TestTable_ANameSeveralDocumentsDeclareIsWalkedOncePerName(t *testing.T) {
 		assert.True(t, anchor.Reached, "a resource of the first document declares %s and reaches this one", name)
 		assert.True(t, anchor.Complete, name)
 	}
+}
+
+// TestTable_TheWalksOfManyNamesAllocateWhatOneWalkDoes pins that the walk of
+// each name several documents declare empties and reuses what the walk before
+// it held: the bytes a binding allocates grow about twice with a doubling of
+// the names, where the steps, each name's walk over a graph growing with the
+// names, grow about four times, as the bytes did while each walk held its own.
+// It is not parallel, as the count is the process's, and takes the least of
+// three counts, since anything else allocating only adds to one.
+func TestTable_TheWalksOfManyNamesAllocateWhatOneWalkDoes(t *testing.T) {
+	allocated := func(count int) uint64 {
+		spec, other := dynamicNames(count)
+		cfg := withDocuments(map[string]string{"other.yaml": other})
+		var stats runtime.MemStats
+		least := uint64(math.MaxUint64)
+		for range 3 {
+			src := openapitest.YAMLDocument(t, spec)
+			runtime.ReadMemStats(&stats)
+			before := stats.TotalAlloc
+			table := reftable.Bind(t.Context(), src, cfg)
+			runtime.ReadMemStats(&stats)
+			require.False(t, table.Exhausted(), "n=%d", count)
+			least = min(least, stats.TotalAlloc-before)
+		}
+		return least
+	}
+	a100, a200, a400 := allocated(100), allocated(200), allocated(400)
+	require.Less(t, a100, a200)
+	assert.LessOrEqual(t, a400-a200, 5*(a200-a100)/2, "bytes at 100, 200, 400: %d, %d, %d", a100, a200, a400)
 }
 
 // TestTable_ANameTheBudgetCutsTheWalkOfIsNotKnown pins every cut of the
@@ -285,13 +316,13 @@ func TestBind_AReferenceToADynamicRefThatReadsAsARefEndsWhereItEnds(t *testing.T
 		assert.Equal(t, reftable.Resolved, referenceSite.Chain.Status, site)
 		assert.Equal(t, pet, referenceSite.Chain.End, site)
 	}
-	referenceSiteValue := entryAt(t, table, "/components/schemas/S")
-	assert.Equal(t, "$ref", referenceSiteValue.Keyword)
-	assert.Equal(t, pet, referenceSiteValue.Chain.End, "the chain of a $ref onto the static $dynamicRef runs through it")
-	assert.Equal(t, 2, referenceSiteValue.Chain.Hops)
+	referenceSite := entryAt(t, table, "/components/schemas/S")
+	assert.Equal(t, "$ref", referenceSite.Keyword)
+	assert.Equal(t, pet, referenceSite.Chain.End, "the chain of a $ref onto the static $dynamicRef runs through it")
+	assert.Equal(t, 2, referenceSite.Chain.Hops)
 
 	// A truly dynamic reference is no entry.
 	dyn := bound(t, head+"components:\n  schemas:\n    Pet: {$dynamicAnchor: pet}\n    D: {$dynamicRef: '#pet'}\n", self)
-	_, ok := dyn.Entry(documentPointerAt("/components/schemas/D"))
+	_, ok := dyn.ReferenceSiteAt(documentPointerAt("/components/schemas/D"))
 	assert.False(t, ok, "a reference naming a dynamic anchor is dynamic")
 }

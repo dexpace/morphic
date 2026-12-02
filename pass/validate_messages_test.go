@@ -29,8 +29,8 @@ func messageBindingDoc(channel ir.ChannelID, carried, used []ir.MessageID) *ir.D
 // TestValidate_MessageNotCarriedByChannel is the containment claim
 // docs/ir/messaging.md makes for MessageBinding.Messages: an operation may use
 // only the messages its channel carries. Both ids resolve, so the reference
-// walk is silent and a publisher for a message the channel contract forbids
-// validated clean.
+// walk reports nothing and a publisher for a message the channel contract
+// forbids validated clean.
 func TestValidate_MessageNotCarriedByChannel(t *testing.T) {
 	t.Parallel()
 	diags := validated(t, messageBindingDoc("channel/a",
@@ -52,10 +52,10 @@ func TestValidate_MessageNotCarriedIsPlacedAtItsPosition(t *testing.T) {
 		pointers(withCode(validated(t, doc), "pass/message-not-in-channel")))
 }
 
-// TestValidate_MessagesCarriedByChannelAreClean is the silent half. A binding
-// using a subset of the channel's messages, and one naming none at all, both
-// report nothing — a check that cannot stay silent is no better than one that
-// cannot fire.
+// TestValidate_MessagesCarriedByChannelAreClean is the report-nothing half. A
+// binding using a subset of the channel's messages, and one naming none at all,
+// both report nothing — a check that cannot report nothing is no better than
+// one that cannot fire.
 func TestValidate_MessagesCarriedByChannelAreClean(t *testing.T) {
 	t.Parallel()
 	carried := []ir.MessageID{"message/a", "message/b"}
@@ -114,10 +114,10 @@ func TestValidate_ReplyMessageNotCarriedByChannel(t *testing.T) {
 		"the reply's own position, not the request set's")
 }
 
-// TestValidate_ReplyMessagesCarriedAreClean is the silent half, including the
-// reply whose address is dynamic: docs/ir/messaging.md leaves such a reply's
-// channel nil, so there is no declared message set to hold it to and a check
-// that reported there would refuse legal IR.
+// TestValidate_ReplyMessagesCarriedAreClean is the report-nothing half,
+// including the reply whose address is dynamic: docs/ir/messaging.md leaves
+// such a reply's channel nil, so there is no declared message set to hold it to
+// and a check that reported there would refuse legal IR.
 func TestValidate_ReplyMessagesCarriedAreClean(t *testing.T) {
 	t.Parallel()
 	carried := []ir.MessageID{"message/a", "message/b"}

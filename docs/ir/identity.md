@@ -28,7 +28,18 @@ path as an RFC 6901 pointer, and the ID's path is that pointer without its leadi
 full name is one segment, so `acme.v1.UserId` is recorded as `/acme.v1.UserId`. A node a
 lowering *mints* rather than finds takes a namespace of its own, so no pointer a reference can spell
 ever reaches it — the general form of the rule [models](./models.md#composition-beside-a-union)
-states for distributed unions and for the union a routed subtype composes.
+states for distributed unions and for the union a routed subtype composes. A minted key's path may
+name no construct of the source: the variant a position `P` distributes from the union an inline
+entry `k` of its `allOf` writes takes `P/allOf/-/k/` and the rest of its branch's path, and `-`
+names no element of an array (RFC 6901 §4), so no pointer and no other minted key spells it. The
+OpenAPI compiler's fold of a field's declarations mints at `<schema>/allOf/properties/<name>` in the
+`composed` namespace, the schema the narrowest holding every declaration, a path no schema is written
+at, so the ID is a function of the set of declarations
+([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). The node a
+branch listing several types lowers each type to, where a body split by kind is distributed over
+them, sits at its variant's key and `/type/-/<i>` in the namespace of a node found there, as no
+pointer names a node beneath `type`, a string or a list of strings: a `$ref` to it resolves to
+nothing.
 
 ## Across documents
 
@@ -249,6 +260,6 @@ an empty reference, which names nothing, resolves to nothing, and the node filed
 
 ## Why IDs
 
-This is the direct answer to oagen's name-keyed registry (silent collision merging, string-rewrite
-ref fixing) and Kiota's name-keyed children (collision reconciliation logic), and adopts the
-intent of TCGC's `crossLanguageDefinitionId`.
+This is the direct answer to oagen's name-keyed registry (collision merging that reports nothing,
+string-rewrite ref fixing) and Kiota's name-keyed children (collision reconciliation logic), and
+adopts the intent of TCGC's `crossLanguageDefinitionId`.

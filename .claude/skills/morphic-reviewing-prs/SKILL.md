@@ -42,7 +42,7 @@ a line saying why.
    (`references/rounds.md#first-round-finds-everything`), then what moved
    (`references/later-rounds.md#later-rounds-read-what-moved`,
    `references/later-rounds.md#nit-round-checks-its-fixes`).
-4. **Standing reviews**, after the first round's angles
+4. **Posted reviews**, after the first round's angles
    (`references/rounds.md#read-standing-reviews`).
 5. **Fixes**, when the review fixes (its own PR, or asked): each designed first
    (`references/rounds.md#design-the-fix-first`) and reviewed before it leaves

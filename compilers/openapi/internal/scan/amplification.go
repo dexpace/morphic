@@ -235,11 +235,11 @@ func (w *aliasWeigher) pushChildren(stack *[]*weighFrame, node *yaml.Node) {
 // computeWeight returns node's expandedWeight, given that every node it depends
 // on (via childrenOf) already has a recorded weight. An alias node's weight is
 // exactly its target's — substituting a copy of the target, unexpanded
-// further, is what an alias stands in for. Every other node's weight is 1
+// further, is what an alias takes the place of. Every other node's weight is 1
 // (itself) plus its children's, counted against the allowance and held at the
 // first count past it, with the loop exiting the moment the total exceeds the
 // allowance, since nothing further down the same Content list can change that
-// verdict.
+// answer.
 func (w *aliasWeigher) computeWeight(node *yaml.Node) int {
 	if node.Kind == yaml.AliasNode {
 		if node.Alias == nil {

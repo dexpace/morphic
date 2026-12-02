@@ -45,26 +45,28 @@ func TestAllNullUnion_NoBranchesFalse(t *testing.T) {
 // which a reader consuming what the branches say would then drop.
 func TestBranchesSay_NoBranchesSayNothing(t *testing.T) {
 	t.Parallel()
-	js := &oas3.JSONSchema[oas3.Referenceable]{}
-	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{type: string, format: uuid, enum: [a]}"), js)
+	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
+	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{type: string, format: uuid, enum: [a]}"), jsonSchema)
 	require.NoError(t, err)
 	require.Empty(t, valErrs, "the fixture parses cleanly")
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
-	schema := StandaloneSchema(js.GetSchema())
-	assert.Empty(t, branchesSay(lowerer.Ctx, schema, schema), "no branch says a keyword the schema writes")
+	schema := StandaloneSchema(jsonSchema.GetSchema())
+	assert.Empty(t, keywordsBranchesRestate(lowerer.Ctx, schema, schema), "no branch says a keyword the schema writes")
 }
 
-// TestPreserveNullOnlyUnion_NothingToKeep covers a node whose
-// schema declares neither oneOf nor anyOf: preserveBranchSets keeps nothing,
+// TestKeepNullOnlyUnion_NothingToKeep covers a node whose
+// schema declares neither oneOf nor anyOf: keepBranchSets keeps nothing,
 // so nothing announces a keeping that never happened. lowerNullOnlyUnion never
 // reaches this — its caller always has one of the two — so only a direct call
 // drives it, the same way TestAllNullUnion_NoBranchesFalse drives its sibling
 // guard.
-func TestPreserveNullOnlyUnion_NothingToKeep(t *testing.T) {
+func TestKeepNullOnlyUnion_NothingToKeep(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
-	diags := preserveNullOnlyUnion(lowerer.Ctx, &ir.Scalar{}, StandaloneSchema(&oas3.Schema{}), "/components/schemas/S")
-	assert.Empty(t, diags, "nothing was kept, so nothing is announced")
+	var unmodeled ir.Unmodeled
+	reports := keepNullOnlyUnion(lowerer.Ctx, &unmodeled, StandaloneSchema(&oas3.Schema{}), StandaloneSchema(&oas3.Schema{}), "/components/schemas/S")
+	assert.Empty(t, reports, "nothing was kept, so nothing is announced")
+	assert.Empty(t, unmodeled)
 }
 
 // TestComposeMixin_NeedsAModel drives the state its callers cannot produce, a
@@ -76,16 +78,16 @@ func TestComposeMixin_NeedsAModel(t *testing.T) {
 	scalar := &ir.Scalar{ID: "type/anonymous/scalar"}
 
 	assert.Empty(t, composeMixin(lowerer.Ctx, lowerer.Types, 0, scalar, nil, "/p"), "no union to compose")
-	assertInternalInvariant(t, composeMixin(lowerer.Ctx, lowerer.Types, 0, scalar, &unionAt{holder: &statement.Schema{}, at: "/p"}, "/p"))
+	assertInternalInvariant(t, composeMixin(lowerer.Ctx, lowerer.Types, 0, scalar, &loweredUnionSite{holder: &statement.Schema{}, pointer: "/p"}, "/p"))
 }
 
 // TestLowerSubtypeUnion_NeedsItsAllOf drives the state a routed subtype never
 // reaches, as a discriminator routes to a schema through the allOf naming its
-// ancestor: one electing no allOf lowers, and composes no union.
+// ancestor: one choosing no allOf lowers, and composes no union.
 func TestLowerSubtypeUnion_NeedsItsAllOf(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	schema := &statement.Schema{}
-	_, diags := lowerSubtypeUnion(lowerer.Ctx, lowerer.Types, TopLevelDepth, schema, unionAt{holder: schema, at: "/components/schemas/S"}, "/components/schemas/S", nil)
+	_, diags := lowerSubtypeUnion(lowerer.Ctx, lowerer.Types, TopLevelDepth, schema, loweredUnionSite{holder: schema, pointer: "/components/schemas/S"}, "/components/schemas/S")
 	assertInternalInvariant(t, diags)
 }

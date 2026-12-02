@@ -12,16 +12,14 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// sameText reports whether a and b, both written in one document, write the
-// same JSON, read against one base where it writes a relative $ref: under an
-// $id naming another URI, the same spelling resolves elsewhere. A copy in
-// another document is read apart: its $refs resolve against that document, and
-// its dialect may differ (docs/compilers/openapi.md#openapi-versions). A schema
-// placed nowhere, a nil one among them, is written alike with none.
+// sameText reports whether a and b write the same JSON and say one thing by
+// it, each read in its own document (sameMeaning.text), so copies in two
+// documents differ where a reference they write lands apart. A schema placed
+// nowhere, a nil one among them, is written alike with none.
 func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
 	at, placed := siteOf(a.Schema)
 	bt, placedB := siteOf(b.Schema)
-	if !placed || !placedB || at.Doc != bt.Doc {
+	if !placed || !placedB {
 		return false
 	}
 	text := writtenText(loweringContext, a)
@@ -30,12 +28,7 @@ func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
 	}
 	// The texts are remembered, so comparing them first leaves a base, which
 	// walks the document, to the rare pair written alike.
-	if !annotation.WritesReference(text) {
-		return true
-	}
-	base, known := loweringContext.Bindings().Table().Base(at)
-	other, knownB := loweringContext.Bindings().Table().Base(bt)
-	return known && knownB && base == other
+	return newSameMeaning(loweringContext, noneLowered()).text(at, bt, text)
 }
 
 // textOf keys what writtenText rendered of one schema.
@@ -43,11 +36,11 @@ type textOf struct {
 	schema *statement.Statement
 }
 
-// writtenText renders js, nil where it cannot be rendered. Every position
-// restating a shared schema asks, so it is rendered once a run.
-func writtenText(loweringContext lowering.Ctx, js *statement.Statement) ir.RawValue {
-	return lowering.ReadOncePerRun(loweringContext, textOf{js}, func() ir.RawValue {
-		raw, err := annotation.RawFromNode(js.Node)
+// writtenText renders schemaStatement, nil where it cannot be rendered. Every
+// position restating a shared schema asks, so it is rendered once a run.
+func writtenText(loweringContext lowering.Ctx, schemaStatement *statement.Statement) ir.RawValue {
+	return lowering.ReadOncePerRun(loweringContext, textOf{schemaStatement}, func() ir.RawValue {
+		raw, err := annotation.RawFromNode(schemaStatement.Node)
 		if err != nil {
 			return nil
 		}

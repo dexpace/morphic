@@ -20,7 +20,7 @@ import (
 )
 
 // capUseKeywords are what a use of one target writes beside its $ref and the
-// election weighs nothing of: a note, what binds a use, a bound, a structural
+// choice weighs nothing of: a note, what binds a use, a bound, a structural
 // keyword and, where the dialect reads it so, the null the nullable-inference
 // policy reads as widening the reference.
 func capUseKeywords(version string) map[string]string {
@@ -119,12 +119,12 @@ func useLoweringOf(doc *ir.Document, diags []ir.Diagnostic) useLowering {
 }
 
 // TestCompile_AUseOfOneRefLowersAlikeWhateverItsTargetsSize holds a use of one
-// target the election weighs alone, `{$ref: T, K}`, `{allOf: [{$ref: T}], K}`
-// and `{allOf: [{$ref: T}, K]}` for K a note, a use's binding, a bound or a
+// target the choice weighs alone, `{$ref: T, K}`, `{allOf: [{$ref: T}], K}` and
+// `{allOf: [{$ref: T}, K]}` for K a note, a use's binding, a bound or a
 // structural keyword, at a component, a property, a parameter and a response,
 // over T and over a $ref to it, to what it lowers to within the caps of
 // docs/compilers/openapi.md#allof-refinement, past them and in either order:
-// the caps stop only what an election compares, and it compares nothing here.
+// the caps stop only what a choice compares, and it compares nothing here.
 func TestCompile_AUseOfOneRefLowersAlikeWhateverItsTargetsSize(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -157,8 +157,8 @@ func TestCompile_AUseOfOneRefLowersAlikeWhateverItsTargetsSize(t *testing.T) {
 // TestCompile_AUseOfATargetAdmittingNoKindLowersAlikePastTheCaps holds a use
 // of a target whose conjuncts share no kind to what it lowers to within the
 // caps, where its read finds no value, past them, where its kinds alone say
-// so: `{$ref: N, description: d}` stays the composition the conjuncts sharing
-// no value leave, and `{allOf: [{$ref: N}]}`, saying nothing more, the
+// so: `{$ref: N, description: d}` is the alias to the bottom N lowers to,
+// carrying the note, and `{allOf: [{$ref: N}]}`, saying nothing more, the
 // reference (docs/compilers/openapi.md#allof-refinement).
 func TestCompile_AUseOfATargetAdmittingNoKindLowersAlikePastTheCaps(t *testing.T) {
 	t.Parallel()
@@ -169,8 +169,11 @@ func TestCompile_AUseOfATargetAdmittingNoKindLowersAlikePastTheCaps(t *testing.T
 			"U_note: {$ref: '#/components/schemas/C', description: d}", "U_one: {allOf: [{$ref: '#/components/schemas/C'}]}"},
 			capTarget("union", n)...)
 		doc, diags := compileAnnotationSpec(t, "none", admissionSpec("3.1.0", "", schemas...))
-		_, model := typeByName(doc, "U_note").(*ir.Model)
-		assert.True(t, model, "size %d: the note's use composes", n)
+		note, ok := typeByName(doc, "U_note").(*ir.Scalar)
+		require.True(t, ok, "size %d: the note's use is an alias, got %T", n, typeByName(doc, "U_note"))
+		require.NotNil(t, note.Base)
+		assert.Equal(t, componentID("C"), note.Base.Target, "size %d: the alias to the bottom", n)
+		assert.Equal(t, "d", note.Docs.Description, "size %d: carrying the note", n)
 		one, ok := typeByName(doc, "U_one").(*ir.Scalar)
 		require.True(t, ok, "size %d: the use saying nothing more is the reference", n)
 		assert.Equal(t, componentID("C"), one.Base.Target)

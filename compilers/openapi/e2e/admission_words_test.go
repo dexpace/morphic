@@ -19,8 +19,8 @@ func TestCompile_ADisjointReportNamesAFraction(t *testing.T) {
 	for _, tc := range []struct {
 		fraction, other, fractionWords, otherWords string
 	}{
-		{"{enum: [1.5]}", "{type: integer}", "number that is no integer", "integer"},
-		{"{enum: [1.5, a]}", "{type: boolean}", "string or number that is no integer", "boolean"},
+		{"{enum: [1.5]}", "{type: integer}", "enum [1.5]", "integer"},
+		{"{enum: [1.5, a]}", "{type: boolean}", `enum [1.5, "a"]`, "boolean"},
 	} {
 		for _, version := range bothVersions {
 			for _, swapped := range []bool{false, true} {
@@ -32,7 +32,7 @@ func TestCompile_ADisjointReportNamesAFraction(t *testing.T) {
 					t.Parallel()
 					_, diags := compileAnnotationSpec(t, "words", admissionSpec(version, "", "C: {allOf: ["+entries+"]}"))
 					requireErrorsAndWarnings(t, diags, []wantFinding{{
-						code: diag.DegradedConstruct, pointer: "/components/schemas/C",
+						code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C",
 						contains: []string{named(at[0], tc.fractionWords), named(at[1], tc.otherWords)},
 					}})
 				})

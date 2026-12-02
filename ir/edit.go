@@ -56,7 +56,7 @@ type ownership struct {
 }
 
 // NewEditor starts an edit of doc. A nil doc is refused, and the edit then
-// stands for an empty document, so Finish still returns one.
+// holds an empty document, so Finish still returns one.
 func NewEditor(doc *Document) *Editor {
 	if doc == nil {
 		editor := &Editor{doc: &Document{}, out: &Document{}}
@@ -131,9 +131,9 @@ func (e *Editor) apply(method string, change func()) {
 	change()
 }
 
-// open reports whether the edit takes a write verb names, at the node at names,
+// acceptsWrite reports whether the edit takes a write verb names, at the node at names,
 // refusing one after Finish and one from inside a change.
-func (e *Editor) open(verb string, at subject) bool {
+func (e *Editor) acceptsWrite(verb string, at subject) bool {
 	switch {
 	case e.finished:
 		e.refuse("%s rejected: the edit is finished (%s)", verb, at)

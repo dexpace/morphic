@@ -1,0 +1,478 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package archtest_test
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/internal/decls"
+	"github.com/dexpace/morphic/ir/irtest"
+)
+
+// TestExportedLists_AreNotShared holds every production package to handing out
+// no list it holds (GitHub #1316), as sharedLists reads one. A list a package
+// exports is one value every importer shares, so a caller that sorts or
+// appends to it changes what every other reader sees; a package hands out a
+// predicate or a copy instead.
+func TestExportedLists_AreNotShared(t *testing.T) {
+	t.Parallel()
+	pkgs, err := productionLoad()
+	require.NoError(t, err)
+	root := irtest.RepoRoot(t)
+	var found []string
+	for _, loadedPackage := range pkgs {
+		for _, shared := range sharedLists(loadedPackage) {
+			found = append(found, relPosition(loadedPackage.Fset.Position(shared.pos), root)+": "+shared.name)
+		}
+	}
+	if len(found) > 0 {
+		t.Errorf("each of these hands out a list its package holds, which every importer then shares:\n  %s\n"+
+			"hand out a predicate that answers what callers ask of the list, or a copy of it (slices.Clone, "+
+			"maps.Clone), instead of the list itself",
+			strings.Join(found, "\n  "))
+	}
+}
+
+// plantedLists hands out a list it holds in each way sharedLists finds one,
+// above the values it does not: a copy, an array returned by value, a received
+// value, a closure's return, another package's call, a recursion with no list
+// in it, an unexported function and one declared without a body. Cycle meets
+// two locals assigned each other before the one assigned the list.
+const plantedLists = `package planted
+
+import "lib"
+
+var (
+	list    = [...]string{"a"}
+	table   = map[string]bool{"a": true}
+	lists   = map[string][]string{"a": {"b"}}
+	words   = Keywords{"a"}
+	held    = struct{ list []string }{list: []string{"a"}}
+	pointer = &table
+	channel = make(chan []string, 1)
+)
+
+type Keywords []string
+
+type Chain struct {
+	Next *Chain
+	Name string
+}
+
+type inner struct{ List []string }
+
+type wrapper struct{ inner }
+
+type Settings struct{ List []string }
+
+var (
+	settings = Settings{List: []string{"a"}}
+	arrayed  = struct{ Names [1]string }{}
+)
+
+var (
+	SliceList     = []string{"a"}
+	ArrayList     = [...]string{"a"}
+	KeywordSet    = map[string]bool{"a": true}
+	PointerToList = &list
+	Count         = len(list)
+	Planted       = struct{ List []string }{List: []string{"a"}}
+	Nested        = struct{ Inner struct{ List []string } }{}
+	Pointed       = &struct{ List []string }{}
+	Embedded      = wrapper{}
+	Arrayed       = struct{ Names [1]string }{}
+	Hidden        = struct{ list []string }{}
+	Linked        = Chain{}
+)
+
+func Sliced() []string { return list[:] }
+
+func Shared() Settings { return settings }
+
+func Table() map[string]bool { return table }
+
+func Field() []string { return held.list }
+
+func Imported() []string { return lib.Shared }
+
+func Indexed() []string { return lists["a"] }
+
+func Dereferenced() map[string]bool { return *pointer }
+
+func Address() *[1]string { return &list }
+
+func Converted() []string { return []string(words) }
+
+func Appended() []string { return append(list[:0], "c") }
+
+func ThroughCall() []string { return unexported() }
+
+func ThroughMethod() []string { return Holder{}.helper() }
+
+func Several() (int, []string) { return pair() }
+
+func ThroughLocal() []string {
+	each := list[:]
+	return each
+}
+
+func Declared() []string {
+	var each = list[:]
+	return each
+}
+
+func Named() (each []string) {
+	each = list[:]
+	return
+}
+
+func Looked() []string {
+	each, _ := lists["a"]
+	return each
+}
+
+func Taken() []string {
+	_, each := pair()
+	return each
+}
+
+func Ranged() []string {
+	for _, each := range lists {
+		return each
+	}
+	return nil
+}
+
+func Cycle() []string {
+	var each []string
+	other := each
+	each = other
+	each = list[:]
+	return each
+}
+
+type Holder struct{}
+
+func (Holder) Method() (int, []string) { return 0, list[:] }
+
+// None below is found.
+
+func (Holder) helper() []string { return list[:] }
+
+func pair() (int, []string) { return 0, list[:] }
+
+func unexported() []string { return list[:] }
+
+func Copied() []string { return append([]string(nil), list[:]...) }
+
+func Array() [1]string { return list }
+
+func Built() Settings { return Settings{List: []string{"a"}} }
+
+func ArrayInside() struct{ Names [1]string } { return arrayed }
+
+func Received() []string { return <-channel }
+
+func Inner() []string {
+	inner := func() []string { return list[:] }
+	return inner()
+}
+
+func Library() []string { return lib.Fresh() }
+
+func Recursive() []string {
+	if len(list) > 1 {
+		return Recursive()
+	}
+	return nil
+}
+
+func Ext() []string
+`
+
+// TestSharedLists_FindsEachPlant holds sharedLists to plantedLists: each way it
+// hands out a list it holds is found, and nothing else is.
+func TestSharedLists_FindsEachPlant(t *testing.T) {
+	t.Parallel()
+	fset := token.NewFileSet()
+	libraryFile := parsePlant(t, fset, "lib.go",
+		"package lib\n\nvar Shared = []string{\"a\"}\n\nfunc Fresh() []string { return []string{\"a\"} }\n", 0)
+	library := typeCheckPlant(t, fset, "lib", []*ast.File{libraryFile}, nil, nil, nil)
+	file := parsePlant(t, fset, "planted.go", plantedLists, 0)
+	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+	planted := typeCheckPlant(t, fset, "planted", []*ast.File{file}, info, map[string]*types.Package{"lib": library}, nil)
+	assert.Equal(t, []string{
+		"func Address", "func Appended", "func Converted", "func Cycle", "func Declared", "func Dereferenced",
+		"func Field", "func Holder.Method", "func Imported", "func Indexed", "func Looked", "func Named",
+		"func Ranged", "func Several", "func Shared", "func Sliced", "func Table", "func Taken",
+		"func ThroughCall", "func ThroughLocal", "func ThroughMethod",
+		"var ArrayList", "var Arrayed", "var Embedded", "var KeywordSet", "var Nested", "var Planted",
+		"var Pointed", "var PointerToList", "var SliceList",
+	}, sharedListNames(sharedLists(&decls.Package{Types: planted, Info: info, Syntax: []*ast.File{file}, Fset: fset})))
+}
+
+// sharedListNames returns the name of each of shared.
+func sharedListNames(shared []sharedList) []string {
+	names := make([]string, len(shared))
+	for i, list := range shared {
+		names[i] = list.name
+	}
+	return names
+}
+
+// sharedList is one thing a package exports that hands out a list it holds:
+// what it is ("var Name", "func Name") and where it is declared.
+type sharedList struct {
+	name string
+	pos  token.Pos
+}
+
+// sharedLists returns, sorted by name, what loadedPackage exports that hands out a list
+// it holds: each package-level variable of a list type (listType), and each
+// function or method a result of which is package-level storage
+// (sharedReader.result).
+func sharedLists(loadedPackage *decls.Package) []sharedList {
+	var found []sharedList
+	for variable := range loadedPackage.Objects[*types.Var]() {
+		if variable.Exported() && listType(variable.Type(), true) {
+			found = append(found, sharedList{"var " + variable.Name(), variable.Pos()})
+		}
+	}
+	reader := &sharedReader{info: loadedPackage.Info, declarations: map[*types.Func]*ast.FuncDecl{}, assigned: map[*types.Var][]assignment{}}
+	for _, file := range loadedPackage.Syntax {
+		for _, declaration := range file.Decls {
+			if function, ok := declaration.(*ast.FuncDecl); ok && function.Body != nil {
+				if object, ok := reader.info.Defs[function.Name].(*types.Func); ok {
+					reader.declarations[object] = function
+				}
+				reader.record(function.Body)
+			}
+		}
+	}
+	shares := func(function *types.Func) bool {
+		results := function.Signature().Results()
+		for i := range results.Len() {
+			reader.followed = map[any]bool{}
+			if listType(results.At(i).Type(), false) && reader.result(function, i) {
+				return true
+			}
+		}
+		return false
+	}
+	for function, declaration := range reader.declarations {
+		if function.Exported() && shares(function) {
+			name := declaration.Name.Name
+			if declaration.Recv != nil {
+				name = types.ExprString(declaration.Recv.List[0].Type) + "." + name
+			}
+			found = append(found, sharedList{"func " + name, declaration.Pos()})
+		}
+	}
+	slices.SortFunc(found, func(a, b sharedList) int { return strings.Compare(a.name, b.name) })
+	return found
+}
+
+// listType reports whether a value of type held shares a list it points at: a
+// slice, a map, an array where stored holds, as it does for a variable or a
+// pointee rather than a returned value, which copies one, a struct with such a
+// field another package can reach, or a pointer to any of them. A struct is
+// read once for each stored, which bounds a recursive type.
+func listType(held types.Type, stored bool) bool {
+	type read struct {
+		structure *types.Struct
+		stored    bool
+	}
+	seen := map[read]bool{}
+	var shares func(types.Type, bool) bool
+	shares = func(held types.Type, stored bool) bool {
+		if pointer, ok := held.Underlying().(*types.Pointer); ok {
+			held, stored = pointer.Elem(), true
+		}
+		switch value := held.Underlying().(type) {
+		case *types.Slice, *types.Map:
+			return true
+		case *types.Array:
+			return stored
+		case *types.Struct:
+			if seen[read{value, stored}] {
+				return false
+			}
+			seen[read{value, stored}] = true
+			for field := range value.Fields() {
+				if (field.Exported() || field.Embedded()) && shares(field.Type(), stored) {
+					return true
+				}
+			}
+			return false
+		default:
+			return false
+		}
+	}
+	return shares(held, stored)
+}
+
+// assignment is one value a local variable is assigned: value, or where value
+// is a call whose results several variables take, its result at index.
+type assignment struct {
+	value ast.Expr
+	index int
+}
+
+// resultOf is one result of a function, the one at index.
+type resultOf struct {
+	function *types.Func
+	index    int
+}
+
+// sharedReader reads whether a value is storage a package-level variable
+// holds, through the functions the package declares and the values assigned
+// each local variable. followed records each local and result read, so each is
+// read once, which bounds the walk.
+type sharedReader struct {
+	info         *types.Info
+	declarations map[*types.Func]*ast.FuncDecl
+	assigned     map[*types.Var][]assignment
+	followed     map[any]bool
+}
+
+// record records each value body assigns a variable, a closure's included: by
+// an assignment, a declaration, or a range, which assigns each element of what
+// it ranges over.
+func (r *sharedReader) record(body *ast.BlockStmt) {
+	pair := func(targets, values []ast.Expr) {
+		for i, target := range targets {
+			name, isName := target.(*ast.Ident)
+			variable, isVariable := r.info.ObjectOf(name).(*types.Var)
+			switch {
+			case !isName || !isVariable:
+			case len(values) == len(targets):
+				r.assigned[variable] = append(r.assigned[variable], assignment{values[i], 0})
+			case len(values) == 1:
+				r.assigned[variable] = append(r.assigned[variable], assignment{values[0], i})
+			}
+		}
+	}
+	ast.Inspect(body, func(node ast.Node) bool {
+		switch statement := node.(type) {
+		case *ast.AssignStmt:
+			pair(statement.Lhs, statement.Rhs)
+		case *ast.ValueSpec:
+			names := make([]ast.Expr, 0, len(statement.Names))
+			for _, name := range statement.Names {
+				names = append(names, name)
+			}
+			pair(names, statement.Values)
+		case *ast.RangeStmt:
+			pair([]ast.Expr{statement.Key, statement.Value}, []ast.Expr{statement.X, statement.X})
+		default:
+		}
+		return true
+	})
+}
+
+// result reports whether a return of function, not a closure's, gives its
+// result at index storage a package-level variable holds: a bare return its
+// named result, and a return of one call that call's result. A function the
+// package does not declare gives none.
+func (r *sharedReader) result(function *types.Func, index int) bool {
+	declaration, declared := r.declarations[function]
+	if !declared || r.followed[resultOf{function, index}] {
+		return false
+	}
+	r.followed[resultOf{function, index}] = true
+	shared := false
+	ast.Inspect(declaration.Body, func(node ast.Node) bool {
+		returned, isReturn := node.(*ast.ReturnStmt)
+		_, closure := node.(*ast.FuncLit)
+		switch {
+		case shared || closure:
+			return false
+		case !isReturn:
+		case len(returned.Results) == 0:
+			shared = r.variable(function.Signature().Results().At(index))
+		case len(returned.Results) > index:
+			shared = r.storage(returned.Results[index])
+		default:
+			shared = r.called(returned.Results[0], index)
+		}
+		return true
+	})
+	return shared
+}
+
+// storage reports whether expression is storage a package-level variable of
+// any package holds: the variable, a field, an index, a slice, an address or
+// the pointee of one, a conversion of one or a builtin's first argument, of
+// which only append's is a value, or a result of a function the package
+// declares.
+func (r *sharedReader) storage(expression ast.Expr) bool {
+	switch value := ast.Unparen(expression).(type) {
+	case *ast.Ident:
+		variable, ok := r.info.Uses[value].(*types.Var)
+		return ok && r.variable(variable)
+	case *ast.SelectorExpr:
+		return r.storage(value.Sel) || r.storage(value.X)
+	case *ast.IndexExpr:
+		return r.storage(value.X)
+	case *ast.SliceExpr:
+		return r.storage(value.X)
+	case *ast.StarExpr:
+		return r.storage(value.X)
+	case *ast.UnaryExpr:
+		return value.Op == token.AND && r.storage(value.X)
+	case *ast.CallExpr:
+		if called := r.info.Types[value.Fun]; called.IsType() || called.IsBuiltin() {
+			return r.storage(value.Args[0])
+		}
+		return r.called(value, 0)
+	default:
+		return false
+	}
+}
+
+// called reports whether expression calls, by name, a function the package
+// declares whose result at index is storage a package-level variable holds.
+func (r *sharedReader) called(expression ast.Expr, index int) bool {
+	call, isCall := ast.Unparen(expression).(*ast.CallExpr)
+	if !isCall {
+		return false
+	}
+	var name *ast.Ident
+	switch function := ast.Unparen(call.Fun).(type) {
+	case *ast.Ident:
+		name = function
+	case *ast.SelectorExpr:
+		name = function.Sel
+	default:
+		return false
+	}
+	callee, ok := r.info.Uses[name].(*types.Func)
+	return ok && r.result(callee, index)
+}
+
+// variable reports whether variable is one a package scope declares, or a
+// local one assigned storage such a variable holds.
+func (r *sharedReader) variable(variable *types.Var) bool {
+	if variable.Parent() == variable.Pkg().Scope() {
+		return true
+	}
+	if r.followed[variable] {
+		return false
+	}
+	r.followed[variable] = true
+	return slices.ContainsFunc(r.assigned[variable], func(assigned assignment) bool {
+		if assigned.index == 0 {
+			return r.storage(assigned.value)
+		}
+		return r.called(assigned.value, assigned.index)
+	})
+}

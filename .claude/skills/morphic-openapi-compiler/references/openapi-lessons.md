@@ -82,7 +82,7 @@ canary. A behaviour found that the page lacks is added there.
   resolver makes its call.
 - **Why.** Each miss of a reach check was a re-derived reading (#563). `View` and the resolver
   disagree on a duplicate key (#763, `docs/parser-library.md#duplicate-key`). #1278 widened an
-  allowlist for `yml`, no rule saying whether a wrapper should stand instead.
+  allowlist for `yml`, no rule saying whether a wrapper should be used instead.
 - **Probe.** Generate documents with percent-encoding, a second `#`, `.` and `..`, aliases and
   `<<`, and run each through the raw resolver in a bounded subprocess.
 
@@ -361,8 +361,9 @@ canary. A behaviour found that the page lacks is added there.
   it in its statement's `Schema.Ref`, outside its `Entries`, so a walk reading `Entries` alone stops
   at `R: {$ref: T}` and never reaches `T`. Until the schema cases write the chain (#2404), test it
   beside its one-hop twin (`references/lossless-and-diagnostics.md#reference-chain-beside-its-twin`).
-- **Why.** An unevaluated keyword's reach walked `Entries` alone, so `allOf: [$ref: R]`, with `R`
-  only a `$ref` to a schema writing `if`, lowered closed while its one-hop twin was kept (#2372).
+- **Why.** The walk finding the keyword scope of an unevaluated keyword read `Entries` alone, so
+  `allOf: [$ref: R]`, with `R` only a `$ref` to a schema writing `if`, lowered closed while its
+  one-hop twin was kept (#2372).
 - **Probe.** Compile #2372's `OneHop` and `TwoHop` schemas and compare their `additional` and
   `unmodeled` members.
 

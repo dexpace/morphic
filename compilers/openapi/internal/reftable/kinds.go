@@ -41,10 +41,10 @@ const (
 	KindEncoding
 )
 
-// kindOf is the Kind of a position read at stateValue.
-func kindOf(stateValue state) Kind {
-	switch stateValue {
-	case sRaw, sValue:
+// kindOf is the Kind of a position read at state.
+func kindOf(state state) Kind {
+	switch state {
+	case sRaw, s:
 		return KindRaw
 	case sComponents:
 		return KindComponents
@@ -80,7 +80,7 @@ func kindOf(stateValue state) Kind {
 // kinds, the lesser counts, so the answer depends on no reading order.
 func (t *ReferenceTargetTable) Kinds(documentPointer DocumentPointer) []Kind {
 	var out []Kind
-	statesTo(t.roots, documentPointer, func(stateValue state) { out = append(out, kindOf(stateValue)) })
+	statesTo(t.roots, documentPointer, func(state state) { out = append(out, kindOf(state)) })
 	return out
 }
 
@@ -99,7 +99,7 @@ func (t *ReferenceTargetTable) ReadingAt(documentPointer DocumentPointer) Readin
 		return Reading{}
 	}
 	var reading Reading
-	if !statesTo(t.roots, documentPointer, func(stateValue state) { reading = Reading{p: place{state: stateValue}} }) {
+	if !statesTo(t.roots, documentPointer, func(state state) { reading = Reading{p: place{state: state}} }) {
 		return Reading{}
 	}
 	return reading
@@ -116,7 +116,7 @@ func (r Reading) Below(token string) Reading { return Reading{p: r.p.below(token
 func (r Reading) Schema() bool { return r.p.role() == Schema }
 
 // Referable reports whether r reads an object the model holds that a reference
-// object can stand for, so a $ref written there names an object of that kind.
+// object can name, so a $ref written there names an object of that kind.
 func (r Reading) Referable() bool {
 	_, ok := refKinds[r.p.state]
 	return ok && r.p.held()
@@ -128,12 +128,12 @@ func (r Reading) Referable() bool {
 // read every token of documentPointer's pointer rather than stopping at
 // maxPointerTokens.
 func statesTo(roots map[DocumentPointer]state, documentPointer DocumentPointer, visit func(state)) bool {
-	stateValue := sRaw
+	state := sRaw
 	if documentPointer.Doc == Source {
-		stateValue = sDocument
+		state = sDocument
 	}
-	stateValue = rooted(roots, DocumentPointer{Doc: documentPointer.Doc}, stateValue)
-	visit(stateValue)
+	state = rooted(roots, DocumentPointer{Doc: documentPointer.Doc}, state)
+	visit(state)
 	pointer := string(documentPointer.Pointer)
 	i := 0
 	for tokens := 0; i < len(pointer) && tokens < maxPointerTokens; tokens++ {
@@ -144,22 +144,22 @@ func statesTo(roots map[DocumentPointer]state, documentPointer DocumentPointer, 
 			end += i + 1
 		}
 		token := jsontext.Pointer(pointer[i:end]).LastToken()
-		stateValue = rooted(roots, DocumentPointer{Doc: documentPointer.Doc, Pointer: jsontext.Pointer(pointer[:end])}, step(stateValue, token))
-		visit(stateValue)
+		state = rooted(roots, DocumentPointer{Doc: documentPointer.Doc, Pointer: jsontext.Pointer(pointer[:end])}, step(state, token))
+		visit(state)
 		i = end
 	}
 	return i >= len(pointer)
 }
 
-// rooted returns stateValue, the state the grammar reads at, or, where that is
+// rooted returns state, the state the grammar reads at, or, where that is
 // raw YAML, the state a reference read at as a root of its own, where roots
 // records one.
-func rooted(roots map[DocumentPointer]state, at DocumentPointer, stateValue state) state {
-	if stateValue != sRaw {
-		return stateValue
+func rooted(roots map[DocumentPointer]state, at DocumentPointer, state state) state {
+	if state != sRaw {
+		return state
 	}
 	if state, ok := roots[at]; ok {
 		return state
 	}
-	return stateValue
+	return state
 }

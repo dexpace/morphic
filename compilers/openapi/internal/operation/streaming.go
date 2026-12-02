@@ -29,27 +29,22 @@ type streamCandidate struct {
 // media type's schema applies to the whole body, which OpenAPI maps to an array
 // of its values (3.2 §4.14.3.1), so a list describes the body and its Elem one
 // frame. Any other schema has no array to read, and is the frame itself.
-func (s streamCandidate) frame(reg ir.TypeRegistry) ir.TypeRef {
+func (s streamCandidate) frame(chains *runChains) ir.TypeRef {
 	if s.item {
 		return s.events
 	}
-	if list, ok := listBehind(reg, s.events.Target); ok {
+	if list, ok := listBehind(chains, s.events.Target); ok {
 		return list.ElementType
 	}
 	return s.events
 }
 
-// listBehind returns the List id stands for, read through the alias scalars a
-// $ref with siblings hoists, and false where it stands for anything else.
-func listBehind(reg ir.TypeRegistry, id ir.TypeID) (*ir.List, bool) {
-	for range maxBodyAliasHops {
-		base, alias := ir.AliasBase(reg, id)
-		if !alias {
-			break
-		}
-		id = base
-	}
-	list, ok := reg[id].(*ir.List)
+// listBehind returns the List id names, read through the alias scalars a
+// $ref with siblings hoists however many there are, and false where it is
+// for anything else, a cycle of aliases among them (runChains.end).
+func listBehind(chains *runChains, id ir.TypeID) (*ir.List, bool) {
+	typeDef := chains.end(id).typeDef
+	list, ok := typeDef.(*ir.List)
 	return list, ok
 }
 
@@ -85,8 +80,8 @@ func applyStreaming(serviceContext service.Ctx, ts *compile.Types, operation *ir
 	if len(request) == 0 && len(response) == 0 {
 		return ""
 	}
-	operation.RequestStream = electStream(serviceContext, ts, request, declPtr+ids.Ptr("requestBody"), "request")
-	operation.ResponseStream = electStream(serviceContext, ts, response, declPtr+ids.Ptr("responses"), "response")
+	operation.RequestStream = chooseStreamElement(serviceContext, ts, request, declPtr+ids.Ptr("requestBody"), "request")
+	operation.ResponseStream = chooseStreamElement(serviceContext, ts, response, declPtr+ids.Ptr("responses"), "response")
 	operation.Streaming = streamingMode(operation.RequestStream != nil, operation.ResponseStream != nil)
 	var markers []ir.Inferred
 	for _, candidate := range slices.Concat(request, response) {
@@ -95,10 +90,10 @@ func applyStreaming(serviceContext service.Ctx, ts *compile.Types, operation *ir
 	return ir.JoinInferred(markers...)
 }
 
-// electStream returns the detail of a direction with candidates, nil for one
-// with none, and queues the election of its element. pointer and direction name
+// chooseStreamElement returns the detail of a direction with candidates, nil for one
+// with none, and queues the choice of its element. pointer and direction name
 // the direction in the report a disagreement draws.
-func electStream(serviceContext service.Ctx, ts *compile.Types, candidates []streamCandidate, pointer jsontext.Pointer, direction string) *ir.StreamDetail {
+func chooseStreamElement(serviceContext service.Ctx, ts *compile.Types, candidates []streamCandidate, pointer jsontext.Pointer, direction string) *ir.StreamDetail {
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -107,11 +102,11 @@ func electStream(serviceContext service.Ctx, ts *compile.Types, candidates []str
 	return detail
 }
 
-// streamElement elects one direction's Events once the registry is whole
+// streamElement chooses one direction's Events once the registry is whole
 // (compile.Settlement): a frame can be a node a $ref promised, not built mid-walk,
 // so reading it there would follow declaration order.
 //
-// Candidates that disagree elect nothing, and unelectedElementDiag reports it:
+// Candidates that disagree choose nothing, and unchosenElementDiag reports it:
 // StreamDetail holds one Events per direction while Payload keeps every media type,
 // so naming one would be the primary-content selection invariant 2 forbids. They are
 // compared, not counted: one frame under two media types is content negotiation. ==
@@ -126,11 +121,12 @@ type streamElement struct {
 }
 
 // Settle writes the element to the detail and no node of reg.
-func (e streamElement) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	events := e.candidates[0].frame(reg)
+func (e streamElement) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	chains := runChainsOf(e.c, reg, aliases)
+	events := e.candidates[0].frame(chains)
 	for _, candidate := range e.candidates[1:] {
-		if candidate.frame(reg) != events {
-			return []ir.Diagnostic{unelectedElementDiag(e.c, e.pointer, e.direction)}
+		if candidate.frame(chains) != events {
+			return []ir.Diagnostic{unchosenElementDiag(e.c, e.pointer, e.direction)}
 		}
 	}
 	e.detail.Events = &events
@@ -196,15 +192,15 @@ func streamingMode(request, response bool) ir.StreamingMode {
 	}
 }
 
-// unelectedElementDiag reports a direction whose element type was left unnamed
+// unchosenElementDiag reports a direction whose element type was left unnamed
 // because its streaming contents name different ones. Nothing is lost — every
 // content is still on the payload — but the IR now says less than the source
-// did, which is what makes it a degradation rather than a silent choice.
+// did, which is what makes it a degradation rather than an unreported choice.
 //
 // It names the disagreement rather than counting media types: contents that
 // agree keep their element, and one media type appearing on two responses is
 // not several media types.
-func unelectedElementDiag(serviceContext service.Ctx, pointer jsontext.Pointer, direction string) ir.Diagnostic {
+func unchosenElementDiag(serviceContext service.Ctx, pointer jsontext.Pointer, direction string) ir.Diagnostic {
 	return serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 		"the %s streams more than one element type, so it is left unnamed rather than electing one", direction)
 }

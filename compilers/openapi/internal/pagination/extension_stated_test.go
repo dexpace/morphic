@@ -154,7 +154,7 @@ func TestPromote_SaysWhichOperationsSpeakOfAPagination(t *testing.T) {
 }
 
 // keyPosition is a place a pagination key is read: the operation writing ops,
-// in which V stands for the key's value, and the components it adds, the
+// in which V names the key's value, and the components it adds, the
 // pointer the key sits at, and whether it is the expression key or a mark, and
 // one a page reads.
 type keyPosition struct {

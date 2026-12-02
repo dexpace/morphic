@@ -136,8 +136,8 @@ refine layer](../refine/pipeline.md)), so a table is tested with no plan and no 
   value is read, since an enum the target's constants cannot hold is declared over its members'
   wire forms ([enums](../refine/enums.md#a-member-on-the-wire)). A constraint on a mapped type is
   not checked by the SDK, which the server still checks, reported once per key as an info
-  `emitters/<target>/unchecked-constraint`. A row's codec goes with its type, so a declaration
-  standing over the type keeps it by naming that type again rather than defining a new one
+  `emitters/<target>/unchecked-constraint`. A row's codec goes with its type, so a declaration over
+  the type keeps it by naming that type again rather than defining a new one
   ([scalars](../refine/scalars.md)), and a type only a user's row names is taken to have methods and
   no constants.
 - **Imports and dependencies.** `ComputeImports` adds a row's `Imports` to every file that spells

@@ -15,7 +15,7 @@ import (
 
 // TestTextOf_ReadsTheFirstSourceStatingAText pins how a stream target reads
 // its sources on one node: the first to state a text wins, a later one
-// stating the same is silent and one stating another is reported, and a
+// stating the same reports nothing and one stating another is reported, and a
 // value that is no text or an empty text states nothing and is reported, as is
 // a member of a value that is no object. Each report is info, at the key, and
 // names the target it does not fill.
@@ -76,8 +76,8 @@ func TestTextOf_ReadsTheFirstSourceStatingAText(t *testing.T) {
 
 // TestStatementOf_ReadsTheFirstSourceWritten pins that a target read whole is
 // read from the first source whose key the node writes, whatever it holds: a
-// later source writing the same value is silent, and one writing another is
-// reported and not read. A source reading a member the key does not hold
+// later source writing the same value reports nothing, and one writing another
+// is reported and not read. A source reading a member the key does not hold
 // writes nothing.
 func TestStatementOf_ReadsTheFirstSourceWritten(t *testing.T) {
 	t.Parallel()

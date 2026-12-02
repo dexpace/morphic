@@ -5,6 +5,8 @@ package compile
 
 import (
 	"context"
+	"crypto/sha256"
+	"maps"
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
@@ -16,12 +18,12 @@ import (
 // whole.
 //
 // Settle may rewrite nodes already in reg. It must not remove one, which would
-// leave every reference to it dangling, and it adds one only through Register,
-// which holds a node it mints to a namespace of its own. One settling many
-// nodes asks ctx between them and returns once it is done, as Finish does
-// between settlements.
+// leave every reference to it dangling, and adds one only through Register,
+// which holds a minted node to a namespace of its own, or PrimitiveRef.
+// aliases indexes reg's alias chains, one index for every settlement. One
+// settling many nodes asks ctx between them and returns once it is done.
 type Settlement interface {
-	Settle(ctx context.Context, reg ir.TypeRegistry) []ir.Diagnostic
+	Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic
 }
 
 // Defer queues settlement for Finish to settle. A nil settlement cannot be
@@ -53,30 +55,40 @@ func (t *Types) queue(settlements *[]Settlement, verb string, settlement Settlem
 }
 
 // settle takes every Settlement once, those QueueSettlementBeforeDeferredOnes
-// queued before those Defer queued, each kind in the order queued, and returns
-// their diagnostics; Finish calls it once every promised node is built. It
-// checks ctx before each settlement and stops once it is done, leaving a
-// registry the caller must not assemble. A settlement leaving the registry any
-// size but the one its Register calls account for is refused and left standing,
-// a compiler bug, not a recovery. A swap of one node for another keeps the
-// count, so the references it leaves dangling are left to pass.Validate and
-// irverify.
+// queued first, each kind in the order queued, and returns their diagnostics,
+// then an AliasBaseRewritten error for each alias a settlement changed
+// (aliasDigests): the check that lets one alias index serve every settlement.
+// It stops once ctx is done. A settlement changing the registry's size
+// otherwise than Register and PrimitiveRef do is refused, a compiler bug; a
+// swap of one node for another leaves its dangling references to
+// pass.Validate and irverify.
 func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	t.settled = true
 	pending := slices.Concat(t.completing, t.pending)
 	t.completing, t.pending = nil, nil
 	diags := make([]ir.Diagnostic, 0, len(pending))
+	digests := aliasDigests{baseNamed: map[ir.TypeID]ir.TypeID{}, digestOf: map[ir.TypeID][sha256.Size]byte{}}
+	digests.digestAliases(t.reg, slices.Collect(maps.Keys(t.reg)))
+	aliases := ir.NewAliasChainIndex(t.reg.Lookup)
 	for _, settlement := range pending {
 		if ctx.Err() != nil {
 			return diags
 		}
 		before, minted := len(t.reg), t.minted
-		diags = append(diags, settlement.Settle(ctx, t.reg)...)
+		diags = append(diags, settlement.Settle(ctx, t.reg, aliases)...)
 		if after := len(t.reg); after != before+t.minted-minted {
 			t.refuse("settlement %T changed the registry from %d to %d nodes, having registered %d; "+
-				"a settlement rewrites nodes the registry holds, and adds one only through Register",
+				"a settlement rewrites nodes the registry holds, and adds one only through Register or PrimitiveRef",
 				settlement, before, after, t.minted-minted)
 		}
+		digests.digestAliases(t.reg, t.registered)
+		t.registered = t.registered[:0]
+	}
+	for _, alias := range digests.rewrittenAliases(t.reg) {
+		diags = append(diags, ir.NewDiagnostic(ir.SeverityError, AliasBaseRewritten,
+			"internal: a settlement rewrote the alias "+string(alias)+", or what a reading of its chain takes from "+
+				"the node its Base names, which every reader of an alias chain reads once for the settlements",
+			ir.Provenance{Source: ir.NoSource}))
 	}
 	return diags
 }

@@ -58,7 +58,7 @@ To bump the library:
    pins in `internal/archtest` name a change to what in the library resolves a reference.
 3. For each entry, measure the new behaviour, then rewrite the entry and its pin. Decide what the
    code it names still needs: a guard against a defect the library fixed can go, and code relying on
-   a behaviour the library dropped has to change. Settle each other red test where it stands: an
+   a behaviour the library dropped has to change. Settle each other red test where it lies: an
    oracle's golden or list of disagreements is regenerated with `-update` once each is read again.
 4. Set every entry's **Verified at** to the new version.
 
@@ -567,7 +567,7 @@ two share and none overriding a key the mapping writes itself; the mapping's own
 source that writes a key twice gives its first copy, where the mapping itself gives its last
 ([`duplicate-key`](#duplicate-key)). A `<<` naming anything but a mapping or a list of mappings
 merges nothing, and nothing reports it. A key merges when it is a scalar `<<` the YAML reader tags
-`!!merge`, so a quoted `"<<"` and an alias standing for `<<` name an ordinary key.
+`!!merge`, so a quoted `"<<"` and an alias for `<<` name an ordinary key.
 
 ```yaml
 x-base: &base {k: {type: string}, z: {type: string}}
@@ -649,7 +649,7 @@ components:
 The parser reads a JSON text with its YAML scanner, which refuses some JSON that RFC 8259 allows
 and misreads some it does not refuse. It refuses a character outside the Basic Multilingual Plane
 written as a pair of `\u` escapes, since YAML spells one `\U` and eight digits; a `\/` escape; a key
-whose `:` stands more than 1,024 characters past the key's start (a key of more than 1,022
+whose `:` lies more than 1,024 characters past the key's start (a key of more than 1,022
 characters written `"key":`); a raw DEL, U+FFFE, U+FFFF or a C1 control other than U+0085 in a
 string; and a tab before the root value or on a line after the one it ends on. It refuses half of a
 pair as it refuses a whole one, and every message names no position within the line. It reads a raw
@@ -708,10 +708,10 @@ width, and reads back what it wrote by each scalar's style, so the tree is YAML 
 
 The model decodes a string from a scalar the YAML decoder takes for one: a string, or a number or
 boolean, as its text. A `!!timestamp`, which any plain date is
-([`scalar-resolution`](#scalar-resolution)), a `!!merge`, which a plain `<<` is wherever it stands,
-a `!!binary` and a local tag are none of these. A string field so written reads as empty, and a
-Reference Object's `$ref` as no reference, its wrapper holding no object, and the model holds no
-`summary` or `description` beside it either. The compiler binds reference objects itself, reading
+([`scalar-resolution`](#scalar-resolution)), a `!!merge`, which a plain `<<` is wherever it is
+written, a `!!binary` and a local tag are none of these. A string field so written reads as empty,
+and a Reference Object's `$ref` as no reference, its wrapper holding no object, and the model holds
+no `summary` or `description` beside it either. The compiler binds reference objects itself, reading
 the `$ref` as its text, so the reference is followed all the same. The validator, which the compiler
 does not call, reports a type mismatch at each; the compiler's table reads any scalar as a string
 and reports neither. The core keeps the node, and what is written beside it.

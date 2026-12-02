@@ -18,6 +18,18 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+// Advice for a record line the tests refuse, named once so each says the same:
+// a line's reason is a key of Reasons, in export_test.go, which cites the open
+// issue its finding is recorded under.
+const (
+	unreasonedAdvice = "a line whose reason Reasons does not name: give it a reason key from Reasons " +
+		"(internal/harness/openapicases/export_test.go) that cites the open issue its finding is recorded under, " +
+		"or fix the finding"
+	changedAdvice = "a line whose finding changed: fix the finding, or run -update and give the line a reason " +
+		"key from Reasons (internal/harness/openapicases/export_test.go) that cites the open issue the " +
+		"changed finding is recorded under"
+)
+
 // shards returns the coordinates of every case of cases pick admits, by the
 // case's version and target.
 func shards(t *testing.T, cases harness.Cases, pick func([]int) bool) map[[2]int][][]int {
@@ -109,8 +121,8 @@ func eachCoreCaseCompilesWithNoError(t *testing.T, cases harness.Cases) {
 // version and target, as the harness's first three oracles hold a spec:
 // verified, so a broken invariant or a panic fails the run, and with no error
 // diagnostic. Each case is a valid document of its version, so a case the
-// compiler refuses is the writer's defect. An info or a warning stands: it is
-// the compiler's account of a valid construct, which the case oracles judge.
+// compiler refuses is the writer's defect. An info or a warning is allowed: it
+// is the compiler's account of a valid construct, which the case oracles judge.
 func compilesWithNoError(t *testing.T, harnessCases harness.Cases, byShard map[[2]int][][]int) {
 	t.Helper()
 	axes := harnessCases.Axes()
@@ -207,8 +219,8 @@ func eachCaseWritesADocumentOfItsOwn(t *testing.T, cases harness.Cases, minSourc
 }
 
 // TestNew_TheAxesInTheirOrder pins the axes' order and the values a later
-// version, a narrowed target, a second construct or an entry written first is
-// recorded under.
+// version, a narrowed target, a second construct, a reordered entry, or an
+// apart placement is recorded under.
 func TestNew_TheAxesInTheirOrder(t *testing.T) {
 	axes := openapicases.New().Axes()
 	names := make([]string, len(axes))
@@ -226,8 +238,13 @@ func TestNew_TheAxesInTheirOrder(t *testing.T) {
 	for _, value := range axes[3].Values[1:] {
 		assert.Equal(t, "none", value.Like, "a second construct, %s, is recorded under none", value.Name)
 	}
-	assert.Equal(t, []harness.Value{{Name: "inline"}, {Name: "beside"}, {Name: "wrap"}, {Name: "entry"},
-		{Name: "entryFirst", Like: "entry"}, {Name: "nested"}, {Name: "besideEntry"}}, axes[5].Values)
+	assert.Equal(t, []harness.Value{
+		{Name: "inline"}, {Name: "beside"}, {Name: "wrap"}, {Name: "entry"},
+		{Name: "entryFirst", Like: "entry"}, {Name: "nested"}, {Name: "besideEntry"},
+		{Name: "keywordOnEntry"}, {Name: "bothOnEntries"}, {Name: "kindOnEntry"},
+		{Name: "secondOnEntry", Like: "wrap"}, {Name: "constructOnEntry", Like: "entry"},
+		{Name: "inlineSecondOnEntry", Like: "keywordOnEntry"}, {Name: "inlineConstructOnEntry", Like: "keywordOnEntry"},
+	}, axes[5].Values)
 	assert.Equal(t, []harness.Value{{Name: "component"}, {Name: "property"}, {Name: "items"}, {Name: "additionalProperties"},
 		{Name: "branch"}, {Name: "anyOfBranch"}, {Name: "prefixItem"}, {Name: "patternProperty"}, {Name: "contentSchema"}, {Name: "parameter"}, {Name: "requestBody"}, {Name: "responseBody"},
 		{Name: "header"}}, axes[4].Values)
@@ -235,7 +252,7 @@ func TestNew_TheAxesInTheirOrder(t *testing.T) {
 
 func TestNew_WritesNothingOutsideTheProduct(t *testing.T) {
 	cases := openapicases.New()
-	for _, at := range [][]int{nil, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 6}, {0, -1, 0, 0, 0, 0}} {
+	for _, at := range [][]int{nil, {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 14}, {0, -1, 0, 0, 0, 0}} {
 		_, ok := cases.Write(at)
 		assert.False(t, ok, "%v", at)
 	}
@@ -251,7 +268,7 @@ func TestRecord_ReadsEachCaseOraclesRecord(t *testing.T) {
 		recorded, err := openapicases.Record(oracle)
 		require.NoError(t, err, oracle)
 		_, _, _, unreasoned := recorded.Judge(nil, openapicases.Reasons())
-		assert.Empty(t, unreasoned, oracle)
+		assert.Empty(t, unreasoned, "%s: %s", oracle, unreasonedAdvice)
 		every, err := openapicases.FullRecord(oracle)
 		require.NoError(t, err, oracle)
 		for name := range recorded {

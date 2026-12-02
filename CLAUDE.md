@@ -176,10 +176,16 @@ scratchstate/
              map both checkers empty between collections. Imports ONLY the stdlib.
 pathfold/    Layer 0 — the fold a file system compares paths by, and what makes a path segment
              portable. Imports golang.org/x/text only.
-ir/          Layer 0 — IR nodes, IDs, traversal, editing, JSON round-trip. Imports ONLY the stdlib.
+stronglyconnected/
+             Layer 0 — Tarjan's search for a directed graph's strongly connected components,
+             on stacks of its own. Imports ONLY the stdlib.
+rfc3339/     Layer 0 — the RFC 3339 time and date-time texts, read by their grammar. Imports
+             ONLY the stdlib.
+ir/          Layer 0 — IR nodes, IDs, traversal, editing, JSON round-trip. Imports the stdlib,
+             stronglyconnected and rfc3339 only.
   irfacts/   Layer 0 — what a Document implies and does not state (subtypes, exposed properties,
              usage, recursion, correlation keys), derived on demand and never stored. Imports
-             ir only.
+             ir and stronglyconnected only.
   irverify/  Layer 0 — structural-invariant checks over a compiled Document. Imports ir and scratchstate.
   irtest/    Layer 0 — golden-file helper (`-update` rewrites) and fixture helpers. Imports ir + go-cmp.
 compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Imports ir and barrier.
@@ -324,15 +330,24 @@ These all exist already — extend them rather than building a parallel mechanis
   separate from `ir.Diagnostic`, which reports problems in the source spec.
 - **Case oracles**: `internal/harness/openapicases` writes the OpenAPI compiler's schema cases, one
   document per case, as products of axes its `Axes` names: version, target schema, construct (each
-  keyword of the rule table at two values), a second construct (`none` at the core, outside it a
-  keyword written in one unit with the first), position and spelling, and the JSON Schema Test
-  Suite's groups written as defaults. `internal/harness`'s case
-  oracles judge each case, the first two against a neighbour: spelling (a use spelt another way
-  lowers alike, up to decorators), presence (a keyword changes what compiles, and again when its
+  keyword of the rule table at two values), a second construct (`none` at the core, outside it
+  another keyword written with the first), position and spelling, and the JSON Schema Test Suite's
+  groups written as defaults. Most spellings write a use of the target `T` with the case's keywords
+  moved as one unit, as `{$ref: T, K}` or `{allOf: [{$ref: T}, {K}]}`. The body-split spellings
+  write the target's own keywords split across `allOf` entries, and must lower as those keywords
+  written flat do.
+  The apart spellings, outside the core, put the construct and the second construct apart, one
+  beside the `allOf` and one on an entry, and must lower as the two written together do.
+  Its `spellings.go` lists them all. Leaving the construct out can leave a case of another
+  spelling, as it does for an apart spelling, and the presence oracle then compares the two
+  relocated, as the spelling oracle compares a spelling with its partner
+  (`CaseDocument.RelocateAbsent`). `internal/harness`'s case oracles judge each case,
+  the first two against a neighbour: spelling (a use spelt another way lowers alike, up to
+  decorators), presence (a keyword changes what compiles, and again when its
   value changes, unless it says why nothing carries it) and instance (the suite's valid instances
-  are admitted, except that an instance of another kind than a node the compiler marked
-  `kind-inference` is excused: that policy, on by default, narrows a schema naming no kind to one,
-  and the suite's groups compile under it). The gate checks the core cases, each axis value whose
+  are admitted; the validate pass leaves alone a value of another kind than a node a heuristic
+  shaped, at any depth, as the `kind-inference` policy, on by default, narrows a schema naming no
+  kind to one, and the suite's groups compile under it). The gate checks the core cases, each axis value whose
   `Like` is empty, in `go test ./internal/harness/openapicases`; `make cases` checks every case, as
   the nightly job does, and `go run ./cmd/morphic-harness -cases full -case-index N` reproduces one by
   index. A case is written to compile: an oracle declining one for an error diagnostic, the spelling oracle where
@@ -397,24 +412,35 @@ assertion shapes:
   alone. The sequence-order oracle beside it reverses each `allOf` and `required` sequence that
   `reverseSequences` in `internal/harness/sequence.go` may, and forgives what the order oracle does
   and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
-  report carrying a pair (`ir.RelatedKept`, `ir.RelatedDecided`) decides in each order, the two
+  report carrying a pair (`ir.RelatedChosen`, `ir.RelatedDecided`) decides in each order, the two
   places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
-  member settled from one, each node a tied member's fold mints where it stands or at a position
-  beneath it the fold builds a member at (`minted` in `canon.go`), each anonymous node present in
+  member settled from one, a model's own member overriding a tied declaration among them, as one
+  composing a tied member's model does (the tie's cascade through composition, `settledFrom` in
+  `sequenceorder.go`), each node a tied member's fold mints by its composed key, at the
+  member's pointer or at the fold's key, or at a position beneath either the fold builds a member at
+  (`minted` in `canon.go`), each anonymous node present in
   only one order that is reachable through anonymous types from a tied member (`prunedByTie` in
-  `sequenceorder.go`), and all at or beneath a report the reversal moves that carries no pair. Of a
+  `sequenceorder.go`), and a report carrying no pair, the reversal moving it or not, only where
+  it is about a member a tie decided or a model holding one, or sits at or beneath such a member's
+  pointer (`untied`): it forgives itself alone, nothing at or beneath it. Of a
   tied member it compares what its fold settles from every declaration alike: whether it is
   required or secret and where it is visible, and its deprecation, docs, name and XML hints where
-  a stated tie alone decided it (`statedAlone`). So a
-  dependence of a member settled from a tied one that the tie does not explain passes, #2099's
-  among them where it lands on such a member, though #2099's own documents are found. Of a
-  member no tie decided, a report's kept place is compared by the node its
-  declaration names, since of agreeing declarations of one node it names the one written last,
-  while copies at distinct nodes keep the declaration of the node sorting first in either order,
-  and not where the compile reads no declaration there; where the member takes a node the fold
-  minted, it is compared by that node, since of declarations that meet the later wins, so a report
-  there naming as kept a declaration the fold dropped passes. A tied member taking in each order the type
-  its report says lost is found; one taking the same type in both orders passes.
+  conflicts alone tied it (`tiedByConflictsAlone` in `ties.go`) and it overrides no declaration a
+  tie decided (`statedAlone`), since a tie any other report carrying a pair states, a
+  docs report among them, decides what the member folds over every declaration. So a
+  dependence of a member settled from a tied one that the tie does not explain passes, but for a
+  member naming in each order another of two nodes saying the same: that is found unless the
+  cascade explains it, a declaration the member overrides naming another type reversed only where
+  a tied or settled member is declared (`alikeByOrder` and `cascaded` in `ties.go`). Of a
+  member no tie decided, a report's kept place is compared as it stands, erased, since of
+  agreeing declarations it names the first written, whichever the order; where the member takes a
+  node the fold minted, it is compared by that node, since of declarations that meet the later
+  wins, so a report there naming as kept a declaration the fold dropped passes. A tied member
+  taking in each order the type its report says lost is found; one taking the same type in both
+  orders passes.
+  No report's message is read, and it alone says what the declarations disagree over, so a tie
+  over a bound and one over a type at the same places are one, and a tie over one detail decides
+  every detail a member folds (#2340).
   Both compile at the default limits, so an order dependence among a listed collection's elements,
   in any other sequence or another order of one, or in a verdict at another limit (#1519) needs its
   own two-order diff. A targeted case still earns its place when it pins one lowering, because the
@@ -478,7 +504,9 @@ departs from it, with what holds each difference.
   in the specification's words, a normative document's term even if figurative: no other
   figurative or abbreviated name, and one letter only for a loop counter, a receiver, a comparison
   pair or a standard-library convention such as `t *testing.T`
-  (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`).
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
+  defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
+  `docs/compilers/openapi.md`, keeps that one sense in code, comments and documents.
 - **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
   preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
   no unexported field or `Equal` method, never `reflect.DeepEqual`; golden files for complex

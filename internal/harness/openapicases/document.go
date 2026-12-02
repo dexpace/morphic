@@ -24,7 +24,7 @@ type member struct {
 // iteration decides a document's text.
 type object []member
 
-// raw is JSON text written as it stands, such as a construct's value.
+// raw is JSON text written as it is, such as a construct's value.
 type raw string
 
 // with returns o with each member of more set: one o names already takes its

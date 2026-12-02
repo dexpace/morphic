@@ -8,70 +8,109 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
 
-// ReportOnce returns diags, a run's settlement reports, with each conflict
-// between two declarations said once, where it is first. Every model composing
-// both draws it alike, at the declaration that lost (folding.disagree), but for
-// the member each decided (naming, deciding). One said for several models
-// names how many and no member beside its place, as it decided one at each,
-// and lists them all among what it concerns, in ascending order of their IDs,
-// so no order the models settled in shows. Every other report stays, in order.
-// It reuses diags' array.
-func ReportOnce(diags []ir.Diagnostic) []ir.Diagnostic {
-	said := map[ir.DiagnosticKey]*conflict{}
-	for _, diagnostic := range diags {
-		if diagnostic.Code != diag.ConflictingRedecl {
-			continue
-		}
-		key := unnamed(diagnostic).Key()
-		conflictValue := said[key]
-		if conflictValue == nil {
-			conflictValue = &conflict{}
-			said[key] = conflictValue
-		}
-		conflictValue.models++
-		conflictValue.decided = append(conflictValue.decided, decided(diagnostic)...)
-	}
-	if len(said) == 0 {
-		return diags
-	}
+// ReportOnce returns diags, a run's findings after pruning, with each member
+// fold report, one listing a member it decided (ir.RelatedDecided), held to
+// types, the pruned registry, and said once. A decided entry naming a member
+// no model holds goes, and so does a report left deciding none, unless an
+// error. Reports alike but for what they decided are one, where the first is,
+// naming every model holding the field and listing every member by ascending
+// ID, so no order the models settled in shows. It reuses diags' array.
+func ReportOnce(diags []ir.Diagnostic, types ir.TypeRegistry, sources []ir.SourceInfo) []ir.Diagnostic {
+	var held map[string]string
+	said := map[ir.DiagnosticKey]*foldReport{}
 	out := diags[:0]
 	for _, diagnostic := range diags {
-		if diagnostic.Code != diag.ConflictingRedecl {
+		if !slices.ContainsFunc(diagnostic.Related, isDecided) {
 			out = append(out, diagnostic)
 			continue
 		}
-		bare := unnamed(diagnostic)
-		conflict, first := said[bare.Key()]
-		if !first {
+		if held == nil {
+			held = heldMembers(types)
+		}
+		members := slices.DeleteFunc(decided(diagnostic), func(related ir.Related) bool {
+			_, isHeld := held[related.Provenance.Node]
+			return !isHeld
+		})
+		if len(members) == 0 && diagnostic.Severity != ir.SeverityError {
 			continue
 		}
-		delete(said, bare.Key())
-		if conflict.models > 1 {
-			diagnostic = bare
-			diagnostic.Message += fmt.Sprintf("; the same holds at each of %d models composing both", conflict.models)
-			slices.SortFunc(conflict.decided, func(a, b ir.Related) int { return strings.Compare(a.Provenance.Node, b.Provenance.Node) })
-			diagnostic.Related = append(diagnostic.Related, conflict.decided...)
+		bare := undecided(diagnostic)
+		if report, seen := said[bare.Key()]; seen {
+			report.decided = append(report.decided, members...)
+			continue
 		}
-		out = append(out, diagnostic)
+		said[bare.Key()] = &foldReport{at: len(out), decided: members}
+		out = append(out, bare)
+	}
+	for _, report := range said {
+		out[report.at] = report.withMembersListed(out[report.at], held, sources)
 	}
 	return out
 }
 
-// conflict is one conflict as every model composing its two declarations
-// draws it: how many did, and the member each decided.
-type conflict struct {
-	models  int
+// foldReport is one report of the member fold as every model drawing it says
+// it: where it sits in the reports kept, and each member it decided.
+type foldReport struct {
+	at      int
 	decided []ir.Related
 }
 
-// unnamed is diagnostic naming no member, beside its place or among what it
-// concerns: what every model composing the two declarations says alike.
-func unnamed(diagnostic ir.Diagnostic) ir.Diagnostic {
-	diagnostic.Provenance.Node = ""
+// withMembersListed is bare, a report deciding none, listing each member report
+// decided once, sorted by ID, and naming the field as "field %q of" each model
+// holding one. A fold report opens with the field, which the models follow;
+// one that does not, as an error keeping a declaration verbatim, follows them.
+func (report *foldReport) withMembersListed(bare ir.Diagnostic, held map[string]string, sources []ir.SourceInfo) ir.Diagnostic {
+	slices.SortFunc(report.decided, func(a, b ir.Related) int { return strings.Compare(a.Provenance.Node, b.Provenance.Node) })
+	report.decided = slices.CompactFunc(report.decided, func(a, b ir.Related) bool { return a.Provenance.Node == b.Provenance.Node })
+	if len(report.decided) > 0 {
+		subject := fmt.Sprintf("field %q", held[report.decided[0].Provenance.Node])
+		rest, opens := strings.CutPrefix(bare.Message, subject)
+		if !opens {
+			rest = ": " + bare.Message
+		}
+		bare.Message = subject + " of " + modelsNamed(report.decided, bare.Provenance.Source, sources) + rest
+	}
+	bare.Related = append(bare.Related, report.decided...)
+	return bare
+}
+
+// modelsNamed names the model each of decided says declares its member, by
+// its place, as a report written in the document in names it. Each is named
+// once, in written order, so no order the models settled in shows.
+func modelsNamed(decided []ir.Related, in int, sources []ir.SourceInfo) string {
+	places := make([]ir.Provenance, len(decided))
+	for i, related := range decided {
+		places[i] = ir.Provenance{Source: related.Provenance.Source, Pointer: related.Provenance.Pointer}
+	}
+	slices.SortFunc(places, compareSourceOrder)
+	places = slices.Compact(places)
+	names := make([]string, len(places))
+	for i, place := range places {
+		names[i] = placeName(sources, place, in)
+	}
+	return listed(names)
+}
+
+// heldMembers is the wire name of each member the models of types declare,
+// by ID.
+func heldMembers(types ir.TypeRegistry) map[string]string {
+	held := map[string]string{}
+	for _, typeDef := range types {
+		if model, isModel := typeDef.(*ir.Model); isModel && model != nil {
+			for _, property := range model.Properties {
+				held[string(property.ID)] = property.WireName
+			}
+		}
+	}
+	return held
+}
+
+// undecided is diagnostic listing no member it decided: what every model
+// drawing it says alike.
+func undecided(diagnostic ir.Diagnostic) ir.Diagnostic {
 	diagnostic.Related = slices.DeleteFunc(slices.Clone(diagnostic.Related), isDecided)
 	return diagnostic
 }

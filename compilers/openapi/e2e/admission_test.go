@@ -116,11 +116,12 @@ func comparableDocument(t *testing.T, doc *ir.Document) string {
 	return string(raw) + "\n" + strings.Join(findings, "\n")
 }
 
-// TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport holds that an allOf whose
-// conjunct admits nothing by itself draws no report of its own: the conjunct
-// that contradicts itself is reported where it is written and the allOf
-// naming it draws nothing more, in both orders of the components and of the
-// conjuncts.
+// TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport holds that a conjunct
+// admitting nothing by itself is its own schema's to report: A's contradiction
+// is reported where A writes it, and B, the allOf composing it, does not
+// repeat it. B admits nothing either, so as a bottom of its own B draws its
+// own warning, naming A as admitting no value, for a reader of B alone. Each
+// holds in both orders of the components and of the conjuncts.
 func TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport(t *testing.T) {
 	t.Parallel()
 	for _, swapped := range []bool{false, true} {
@@ -139,9 +140,10 @@ func TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport(t *testing.T) {
 			t.Parallel()
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				_, diags := compileAnnotationSpec(t, "empty", admissionSpec("3.1.0", "", schemas...))
-				requireErrorsAndWarnings(t, diags, []wantFinding{{
-					code: diag.DegradedConstruct, pointer: "/components/schemas/A", contains: []string{disjoint, "string", "object"},
-				}})
+				requireErrorsAndWarnings(t, diags, []wantFinding{
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/A", contains: []string{disjoint, "string", "object"}},
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/B", contains: []string{disjoint, ": no value", "integer"}},
+				})
 			})
 		})
 	}
@@ -149,9 +151,9 @@ func TestCompile_AnEmptyConjunctIsItsOwnSchemasToReport(t *testing.T) {
 
 // TestCompile_AnAllOfCycleBesideABoundIsReadAlikeFromEveryEntry holds that two
 // schemas each reaching the other through an allOf, one writing a bound, give
-// the same nodes for both whichever is declared first and whichever a
-// property enters the cycle through, and the same findings: a read met inside
-// an open cycle is no verdict to remember for the schema it started from.
+// the same nodes for both whichever is declared first and whichever a property
+// enters the cycle through, and the same findings: a read met inside an open
+// cycle is no answer to remember for the schema it started from.
 func TestCompile_AnAllOfCycleBesideABoundIsReadAlikeFromEveryEntry(t *testing.T) {
 	t.Parallel()
 	cycle := []string{
@@ -359,8 +361,8 @@ func TestCompile_ABoundBesideAWideAllOfOfStringsIsDecidedAtEverySize(t *testing.
 // TestCompile_AUnionConjunctSharingNoKindWithTheOtherIsReported holds that an
 // allOf of a union of a string and an array and of an object is reported once,
 // at the schema, naming what each conjunct admits, whichever order the
-// components and the conjuncts are written in: a union is read as the join of
-// its branches' kinds, not passed over.
+// components and the conjuncts are written in: a union is read as the
+// combination of its branches' kinds, not passed over.
 func TestCompile_AUnionConjunctSharingNoKindWithTheOtherIsReported(t *testing.T) {
 	t.Parallel()
 	for _, swapped := range []bool{false, true} {
@@ -378,7 +380,7 @@ func TestCompile_AUnionConjunctSharingNoKindWithTheOtherIsReported(t *testing.T)
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				_, diags := compileAnnotationSpec(t, "union", admissionSpec("3.1.0", "", schemas...))
 				requireErrorsAndWarnings(t, diags, []wantFinding{{
-					code: diag.DegradedConstruct, pointer: "/components/schemas/UnionAndObject",
+					code: diag.UnsatisfiableSchema, pointer: "/components/schemas/UnionAndObject",
 					contains: []string{disjoint, "array or string", "object"},
 				}})
 			})
@@ -401,8 +403,8 @@ func TestCompile_ANullAliasConjunctIsReadAsTheNullItAliases(t *testing.T) {
 	inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 		_, diags := compileAnnotationSpec(t, "nil", admissionSpec("3.1.0", "", schemas...))
 		requireErrorsAndWarnings(t, diags, []wantFinding{
-			{code: diag.DegradedConstruct, pointer: "/components/schemas/NullAndString", contains: []string{disjoint, "null", "string"}},
-			{code: diag.DegradedConstruct, pointer: "/components/schemas/NullAliasAndString", contains: []string{disjoint, "null", "string"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/NullAndString", contains: []string{disjoint, "null", "string"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/NullAliasAndString", contains: []string{disjoint, "null", "string"}},
 		})
 		var texts []string
 		for _, diagnostic := range diags {
@@ -424,7 +426,7 @@ func TestCompile_AnEnumAndATypeSharingNoKindAreReportedAtTheSchema(t *testing.T)
 	inBothOrders(t, []string{"E1: {allOf: [{enum: [1, 2]}, {type: string}]}"}, func(t *testing.T, schemas []string) {
 		_, diags := compileAnnotationSpec(t, "enum", admissionSpec("3.1.0", "", schemas...))
 		requireErrorsAndWarnings(t, diags, []wantFinding{{
-			code: diag.DegradedConstruct, pointer: "/components/schemas/E1", contains: []string{disjoint, "integer", "string"},
+			code: diag.UnsatisfiableSchema, pointer: "/components/schemas/E1", contains: []string{disjoint, "enum [1, 2]", "string"},
 		}})
 		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/E1/allOf/1", ""),
 			"the entry writing the type is an info")
@@ -434,7 +436,7 @@ func TestCompile_AnEnumAndATypeSharingNoKindAreReportedAtTheSchema(t *testing.T)
 		_, diags := compileAnnotationSpec(t, "enum",
 			admissionSpec("3.1.0", "", "E1: {allOf: [{type: string}, {enum: [1, 2]}]}"))
 		requireErrorsAndWarnings(t, diags, []wantFinding{{
-			code: diag.DegradedConstruct, pointer: "/components/schemas/E1", contains: []string{disjoint},
+			code: diag.UnsatisfiableSchema, pointer: "/components/schemas/E1", contains: []string{disjoint},
 		}})
 	})
 }
@@ -457,8 +459,8 @@ func TestCompile_AKeywordBesideARefIsReadByTheDisjointReportAtEveryVersion(t *te
 			inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 				_, diags := compileAnnotationSpec(t, "beside", admissionSpec(version, "", schemas...))
 				want := []wantFinding{
-					{code: diag.DegradedConstruct, pointer: "/components/schemas/S", contains: []string{disjoint}},
-					{code: diag.DegradedConstruct, pointer: "/components/schemas/T", contains: []string{disjoint}},
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/S", contains: []string{disjoint}},
+					{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/T", contains: []string{disjoint}},
 				}
 				if version == "3.0.3" {
 					want = append(want,
@@ -495,8 +497,9 @@ func redeclaredField(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, id, 
 // TestCompile_AFieldRedeclaredAsAStructureAdmittingItsKindIsNotAConflict holds
 // that a field declared integer in one allOf entry and in the other as a
 // structure over a schema stating no type, which admits every integer, keeps
-// integer with nothing reported, in both entry orders, while a structure
-// refusing only strings through a not stays reported as before.
+// integer with nothing reported, in both entry orders, and so does a structure
+// refusing only strings through a not of a type, which the read follows
+// (GitHub #1671).
 func TestCompile_AFieldRedeclaredAsAStructureAdmittingItsKindIsNotAConflict(t *testing.T) {
 	t.Parallel()
 	const (
@@ -522,7 +525,7 @@ func TestCompile_AFieldRedeclaredAsAStructureAdmittingItsKindIsNotAConflict(t *t
 				assert.Empty(t, keptEntries(t, doc, "openapi:conflicting-redeclaration/components/schemas/U/allOf/0/properties/f"))
 
 				_, conflicts = redeclaredField(t, doc, diags, "type/openapi/components/schemas/T", "f", "/components/schemas/T")
-				assert.Equal(t, 1, conflicts, "T keeps its one conflict: a not refuses what the read cannot follow")
+				assert.Zero(t, conflicts, "no conflict is reported for T: its not refuses strings alone")
 			})
 		})
 	}
@@ -633,5 +636,5 @@ const (
 	stringRef = "{$ref: '#/components/schemas/Str'}"
 	objRef    = "{$ref: '#/components/schemas/Obj'}"
 	intRef    = "{$ref: '#/components/schemas/Int'}"
-	disjoint  = "share no value"
+	disjoint  = "no value satisfies"
 )

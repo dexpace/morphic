@@ -11,15 +11,14 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/dexpace/morphic/compilers/openapi"
-	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 )
 
 // TestAttachUnmodeledTargets_MatchesEveryEntryForm pins attachUnmodeledTargets
 // across empty landings, dead landings, string entries, object/array trees,
-// discriminator routes, residue objects without the original ref, collapsed
-// allOf provenance, and non-matching payloads.
+// discriminator routes, objects kept under openapi:residue without the original
+// ref, collapsed allOf provenance, and non-matching payloads.
 func TestAttachUnmodeledTargets_MatchesEveryEntryForm(t *testing.T) {
 	t.Parallel()
 	const (
@@ -191,46 +190,4 @@ func TestSeedDiscardedLandings_SeedsDroppedProvenances(t *testing.T) {
 		droppedChild: true,
 		droppedRoot:  true,
 	}, discarded)
-}
-
-// TestRewritePrunedFoldDiagnostics_RewritesOnlyActuallyPrunedLosers pins that
-// rewritePrunedFoldDiagnostics substitutes the alternate message only when the
-// losing TypeID is absent from Document.Types (including when settlement later
-// stamps Provenance.Node for a $ref-brought fold) and leaves surviving losers
-// and unrelated diagnostics untouched.
-func TestRewritePrunedFoldDiagnostics_RewritesOnlyActuallyPrunedLosers(t *testing.T) {
-	t.Parallel()
-	const (
-		liveLoser   ir.TypeID = "type/anonymous/live-loser"
-		prunedLoser ir.TypeID = "type/anonymous/pruned-loser"
-	)
-	types := ir.TypeRegistry{liveLoser: anonModel(liveLoser)}
-	provLive := ir.Provenance{Source: 0, Pointer: "/components/schemas/A/allOf/0/properties/p"}
-	provPruned := ir.Provenance{Source: 0, Pointer: "/components/schemas/B/allOf/0/properties/p"}
-	provPrunedNamed := provPruned
-	provPrunedNamed.Node = "prop/openapi/components/schemas/B/allOf/properties/p"
-
-	diags := []ir.Diagnostic{
-		{Code: diag.ConflictingRedecl, Provenance: provLive, Message: "full live"},
-		{Code: diag.ConflictingRedecl, Provenance: provPrunedNamed, Message: "full pruned"},
-		{Code: diag.DegradedConstruct, Provenance: provPrunedNamed, Message: "unrelated"},
-	}
-
-	// Empty candidates and surviving-only candidates leave all messages untouched.
-	openapi.RewritePrunedFoldDiagnostics(diags, types, nil)
-	openapi.RewritePrunedFoldDiagnostics(diags, types, []schema.PrunedDiagnostic{
-		{Code: diag.ConflictingRedecl, Provenance: provLive, Full: "full live", Pruned: "pruned live", Loser: liveLoser},
-	})
-	assert.Equal(t, "full live", diags[0].Message)
-	assert.Equal(t, "full pruned", diags[1].Message)
-
-	// An actually pruned loser rewrites only its matching diagnostic even when
-	// Provenance.Node was populated after fold candidate recording.
-	openapi.RewritePrunedFoldDiagnostics(diags, types, []schema.PrunedDiagnostic{
-		{Code: diag.ConflictingRedecl, Provenance: provLive, Full: "full live", Pruned: "pruned live", Loser: liveLoser},
-		{Code: diag.ConflictingRedecl, Provenance: provPruned, Full: "full pruned", Pruned: "pruned msg", Loser: prunedLoser},
-	})
-	assert.Equal(t, "full live", diags[0].Message)
-	assert.Equal(t, "pruned msg", diags[1].Message)
-	assert.Equal(t, "unrelated", diags[2].Message)
 }

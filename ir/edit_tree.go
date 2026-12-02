@@ -162,19 +162,19 @@ func (e *Editor) RemoveOperation(id OperationID) {
 }
 
 // nodeAt returns the node of class the edit holds at id for a write verb
-// names. It refuses one the edit does not take (open), an id the edit holds no
-// such node at, as an edit adds none, and one it holds several at, as which to
-// write is unknown.
+// names. It refuses one the edit does not take (acceptsWrite), an id the edit
+// holds no such node at, as an edit adds none, and one it holds several at, as
+// which to write is unknown.
 func (e *Editor) nodeAt(verb string, class treeClass, id string) (*treeNode, bool) {
 	at := subjectAt(id)
-	if !e.open(verb, at) {
+	if !e.acceptsWrite(verb, at) {
 		return nil, false
 	}
-	treeNodeValue, held := e.indexed().find(class, id)
+	treeNode, held := e.indexed().find(class, id)
 	noun := string(class)
 	switch {
 	case held == 1:
-		return treeNodeValue, true
+		return treeNode, true
 	case held > 1:
 		e.refuse("%s rejected: %d %ss have the ID %s, so the edit cannot tell which to %s", verb, held, noun, at, verb)
 	case e.tree.cut:

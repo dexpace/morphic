@@ -62,14 +62,14 @@ func (b *Bindings) Site(js *schemaRef) (reftable.DocumentPointer, bool) {
 	return documentPointer, ok
 }
 
-// Entry returns the table's entry for the $ref js writes, and false for a
-// schema b does not know or one the table read no $ref at.
-func (b *Bindings) Entry(js *schemaRef) (reftable.ReferenceSite, bool) {
+// ReferenceSiteAt returns the table's reference site of the $ref js writes,
+// and false for a schema b does not know or one the table read no $ref at.
+func (b *Bindings) ReferenceSiteAt(js *schemaRef) (reftable.ReferenceSite, bool) {
 	documentPointer, ok := b.Site(js)
 	if !ok {
 		return reftable.ReferenceSite{}, false
 	}
-	return b.table.Entry(documentPointer)
+	return b.table.ReferenceSiteAt(documentPointer)
 }
 
 // RefKeyword returns the keyword js is a reference site under, which the
@@ -87,7 +87,7 @@ func (b *Bindings) RefKeyword(js *schemaRef) string {
 	if js.GetSchema().Ref != nil {
 		return "$ref"
 	}
-	if referenceSite, ok := b.Entry(js); ok && referenceSite.Keyword == "$dynamicRef" {
+	if referenceSite, ok := b.ReferenceSiteAt(js); ok && referenceSite.Keyword == "$dynamicRef" {
 		return referenceSite.Keyword
 	}
 	return ""
@@ -100,15 +100,15 @@ func (b *Bindings) RefSite(js *schemaRef) bool { return b.RefKeyword(js) != "" }
 // Declared returns the schema written where js's $ref lands, or nil where it
 // does not land on one.
 func (b *Bindings) Declared(js *schemaRef) *schemaRef {
-	s, _ := b.DeclaredAt(js)
-	return s
+	schema, _ := b.DeclaredAt(js)
+	return schema
 }
 
 // DeclaredAt returns what Declared does and the position its $ref lands at,
 // which names the document holding it; the zero position where it lands on
 // none.
 func (b *Bindings) DeclaredAt(js *schemaRef) (*schemaRef, reftable.DocumentPointer) {
-	referenceSite, ok := b.Entry(js)
+	referenceSite, ok := b.ReferenceSiteAt(js)
 	if !ok || referenceSite.Hop.Status != reftable.Resolved {
 		return nil, reftable.DocumentPointer{}
 	}
@@ -118,7 +118,7 @@ func (b *Bindings) DeclaredAt(js *schemaRef) (*schemaRef, reftable.DocumentPoint
 // End returns the schema the chain of $refs from js ends on, in whichever
 // document, or nil where it does not end on one.
 func (b *Bindings) End(js *schemaRef) *schemaRef {
-	referenceSite, ok := b.Entry(js)
+	referenceSite, ok := b.ReferenceSiteAt(js)
 	if !ok || referenceSite.Chain.Status != reftable.Resolved {
 		return nil
 	}
@@ -280,10 +280,10 @@ func (bd *Builder) Object(model any, kind reftable.RefKind, documentPointer reft
 	if model == nil || kind == 0 {
 		return
 	}
-	objectSiteValue := objectSite{at: documentPointer, kind: kind}
-	bd.b.objectSites[model] = objectSiteValue
-	if _, held := bd.b.objects[objectSiteValue]; !held {
-		bd.b.objects[objectSiteValue] = model
+	objectSite := objectSite{at: documentPointer, kind: kind}
+	bd.b.objectSites[model] = objectSite
+	if _, held := bd.b.objects[objectSite]; !held {
+		bd.b.objects[objectSite] = model
 	}
 }
 
@@ -305,7 +305,7 @@ func (bd *Builder) Walk(ctx context.Context, js *schemaRef, documentPointer reft
 		at := reftable.DocumentPointer{Doc: documentPointer.Doc, Pointer: documentPointer.Pointer + PointerOf(item.Location)}
 		// Match returns only what its matcher does, and this one never fails.
 		_ = item.Match(oas3.SchemaMatcher{
-			Schema: func(s *schemaRef) error { bd.Schema(s, at); return nil },
+			Schema: func(schemaRef *schemaRef) error { bd.Schema(schemaRef, at); return nil },
 		})
 	}
 }
@@ -317,24 +317,24 @@ func (bd *Builder) Walk(ctx context.Context, js *schemaRef, documentPointer reft
 // a time copies it at each, which costs the square of a deep schema's depth.
 func PointerOf[T any](locations walk.Locations[T]) jsontext.Pointer {
 	var out []byte
-	for _, l := range locations {
-		if l.ParentField != "" {
-			out = appendToken(out, l.ParentField)
+	for _, location := range locations {
+		if location.ParentField != "" {
+			out = appendToken(out, location.ParentField)
 		}
 		switch {
-		case l.ParentKey != nil:
-			out = appendToken(out, *l.ParentKey)
-		case l.ParentIndex != nil:
-			out = appendToken(out, strconv.Itoa(*l.ParentIndex))
+		case location.ParentKey != nil:
+			out = appendToken(out, *location.ParentKey)
+		case location.ParentIndex != nil:
+			out = appendToken(out, strconv.Itoa(*location.ParentIndex))
 		}
 	}
 	return jsontext.Pointer(out)
 }
 
-// appendToken appends token to the pointer spelled in b, escaped as
+// appendToken appends token to the pointer spelled in key, escaped as
 // jsontext.Pointer.AppendToken escapes one.
-func appendToken(b []byte, token string) []byte {
-	return append(b, jsontext.Pointer("").AppendToken(token)...)
+func appendToken(key []byte, token string) []byte {
+	return append(key, jsontext.Pointer("").AppendToken(token)...)
 }
 
 // errNothingThere is why no schema is built for a landing whose document

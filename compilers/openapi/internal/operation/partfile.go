@@ -79,8 +79,8 @@ func untypedPartFile(serviceContext service.Ctx, least fileReading) partFile {
 // but for an array branch of a union it writes, read through its elements too
 // (readPartBranch).
 func readDeclaration(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) fileReading {
-	if s := schemaOf(serviceContext.Bindings(), js); isArraySchema(s) {
-		return readElements(serviceContext, js, s)
+	if oasSchema := schemaOf(serviceContext.Bindings(), js); isArraySchema(oasSchema) {
+		return readElements(serviceContext, js, oasSchema)
 	}
 	return readSchema(serviceContext, js, branchReading{read: readPartBranch, part: true})
 }
@@ -89,29 +89,29 @@ func readDeclaration(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Refere
 // body's union branch is read (readBranch), but an array through its elements
 // (readElements), as the part repeats where the branch holds.
 func readPartBranch(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Referenceable]) fileReading {
-	if s := schemaOf(serviceContext.Bindings(), branch); isArraySchema(s) {
-		return readElements(serviceContext, branch, s)
+	if oasSchema := schemaOf(serviceContext.Bindings(), branch); isArraySchema(oasSchema) {
+		return readElements(serviceContext, branch, oasSchema)
 	}
 	return readBranch(serviceContext, branch)
 }
 
-// isArraySchema reports whether s writes the type array, alone or with null.
-func isArraySchema(s *oas3.Schema) bool {
-	return s != nil && slices.Equal(withoutNull(s.GetType()), []oas3.SchemaType{oas3.SchemaTypeArray})
+// isArraySchema reports whether oasSchema writes the type array, alone or with null.
+func isArraySchema(oasSchema *oas3.Schema) bool {
+	return oasSchema != nil && slices.Equal(withoutNull(oasSchema.GetType()), []oas3.SchemaType{oas3.SchemaTypeArray})
 }
 
-// readElements reads the elements of the array js, whose schema is s, as one:
+// readElements reads the elements of the array js, whose schema is oasSchema, as one:
 // a draft's tuple entries and the additionalItems past them
 // (schema.ListedTuple), else its prefixItems and the items following them, a
 // rest of false admitting none. An array writing no rest reads as other, as
 // one admitting no element does: what its elements past its prefix are is
 // left unsaid, not said to be anything.
-func readElements(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable], s *oas3.Schema) fileReading {
+func readElements(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable], oasSchema *oas3.Schema) fileReading {
 	elements, rest, tuple := schema.ListedTuple(serviceContext.Ctx, serviceContext.Statements().Of(js))
 	if !tuple {
-		rest = serviceContext.Statements().Of(s.GetItems())
-		for _, e := range s.GetPrefixItems() {
-			elements = append(elements, serviceContext.Statements().Of(e))
+		rest = serviceContext.Statements().Of(oasSchema.GetItems())
+		for _, item := range oasSchema.GetPrefixItems() {
+			elements = append(elements, serviceContext.Statements().Of(item))
 		}
 	}
 	if rest.Truth == statement.Unwritten {
@@ -123,8 +123,8 @@ func readElements(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Reference
 	if len(elements) == 0 {
 		return readsOther
 	}
-	return leastOf(serviceContext, elements, func(serviceContextValue service.Ctx, schemaStatement *statement.Statement) fileReading {
-		return readFile(serviceContextValue, statement.ParsedAt(schemaStatement))
+	return leastOf(serviceContext, elements, func(serviceContext service.Ctx, schemaStatement *statement.Statement) fileReading {
+		return readFile(serviceContext, statement.ParsedAt(schemaStatement))
 	})
 }
 
@@ -149,40 +149,24 @@ func partContentFile(serviceContext service.Ctx, contentTypes []string) partFile
 // rawTuple reports whether every element tuple admits is raw bytes (rawBytes):
 // each of ElementTypes and, where elements may follow them, Rest. A tuple
 // admitting no element at all is no file.
-func rawTuple(node func(ir.TypeID) (ir.TypeDef, bool), tuple *ir.Tuple) bool {
+func rawTuple(chains *runChains, tuple *ir.Tuple) bool {
 	if len(tuple.ElementTypes) == 0 && tuple.Rest == nil {
 		return false
 	}
 	for _, element := range tuple.ElementTypes {
-		if !rawBytes(node, element) {
+		if !rawBytes(chains, element) {
 			return false
 		}
 	}
-	return tuple.Rest == nil || rawBytes(node, *tuple.Rest)
+	return tuple.Rest == nil || rawBytes(chains, *tuple.Rest)
 }
 
 // rawBytes reports whether ref ends in bytes that travel raw, through the alias
 // scalars a hoisted position puts over the primitive, none of which re-encodes
-// it: a `format: byte` element is base64 text. The walk is bounded by
-// maxBodyAliasHops.
-func rawBytes(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef) bool {
-	id := ref.Target
-	for range maxBodyAliasHops {
-		td, found := node(id)
-		if !found {
-			return false
-		}
-		switch t := td.(type) {
-		case *ir.Primitive:
-			return t.PrimitiveKind == ir.PrimitiveBytes
-		case *ir.Scalar:
-			if t.Base == nil || t.Encoding != nil && t.Encoding.Name != "" {
-				return false
-			}
-			id = t.Base.Target
-		default:
-			return false
-		}
-	}
-	return false
+// it: a `format: byte` element is base64 text. A chain naming no node or
+// meeting an alias twice ends in none (runChains.end).
+func rawBytes(chains *runChains, ref ir.TypeRef) bool {
+	typeDef := chains.end(ref.Target).typeDef
+	primitive, isPrimitive := typeDef.(*ir.Primitive)
+	return isPrimitive && primitive.PrimitiveKind == ir.PrimitiveBytes && chains.firstEncoding(ref.Target) == ""
 }

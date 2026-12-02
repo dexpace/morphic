@@ -20,12 +20,12 @@ import (
 // cutWalk returns a walk of the document as Validate takes it that shows each
 // visitor at most n values, as a walk cut short by the limit does, and says it
 // stopped once a visitor would have been shown another.
-func cutWalk(n int) func(context.Context, any, string, ...ir.Visitor) (bool, error) {
+func cutWalk(count int) func(context.Context, any, string, ...ir.Visitor) (bool, error) {
 	return func(ctx context.Context, root any, path string, visitors ...ir.Visitor) (bool, error) {
 		cut := false
 		held := make([]ir.Visitor, len(visitors))
 		for i, visitor := range visitors {
-			held[i] = &cutVisitor{inner: visitor, left: n, cut: &cut}
+			held[i] = &cutVisitor{inner: visitor, valuesLeft: count, cut: &cut}
 		}
 		truncated, err := ir.WalkValuesContext(ctx, root, path, held...)
 		return truncated || cut, err
@@ -35,19 +35,19 @@ func cutWalk(n int) func(context.Context, any, string, ...ir.Visitor) (bool, err
 // cutVisitor shows inner the values a walk reaches until left runs out, and
 // then none, recording in cut that one went unshown.
 type cutVisitor struct {
-	inner ir.Visitor
-	left  int
-	cut   *bool
+	inner      ir.Visitor
+	valuesLeft int
+	cut        *bool
 }
 
 // Visit shows v to the inner visitor while the limit lasts.
-func (c *cutVisitor) Visit(v reflect.Value, at ir.WalkPath) bool {
-	if c.left == 0 {
+func (c *cutVisitor) Visit(value reflect.Value, at ir.WalkPath) bool {
+	if c.valuesLeft == 0 {
 		*c.cut = true
 		return false
 	}
-	c.left--
-	return c.inner.Visit(v, at)
+	c.valuesLeft--
+	return c.inner.Visit(value, at)
 }
 
 // shownWhole returns how many values a walk of root shows a visitor that prunes
@@ -61,8 +61,8 @@ func shownWhole(root any) int {
 // TestValidate_AStoppedWalkIsReportedOnce holds Validate to saying that part of
 // the document went unchecked once, however many of its checks read operations
 // through a walk that stopped: the document walk's stop is reported, and the
-// check of nested groups, whose own walk is cut at the same document, is silent
-// where that has been said.
+// check of nested groups, whose own walk is cut at the same document, reports
+// nothing where that has been said.
 func TestValidate_AStoppedWalkIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	oneway := ir.Operation{ID: "deep", OneWay: true, Responses: []ir.Response{{}}}

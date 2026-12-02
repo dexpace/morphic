@@ -134,28 +134,28 @@ func (w *positionWalk) note(step string) {
 }
 
 // walk records the type IDs v holds, under path.
-func (w *positionWalk) walk(v reflect.Value, path []string, excluded string) {
-	if reason, ok := w.types[v.Type()]; ok && excluded == "" {
+func (w *positionWalk) walk(value reflect.Value, path []string, excluded string) {
+	if reason, ok := w.types[value.Type()]; ok && excluded == "" {
 		excluded = reason
 	}
-	switch v.Kind() {
+	switch value.Kind() {
 	case reflect.Pointer:
-		if !v.IsNil() {
-			w.walk(v.Elem(), path, excluded)
+		if !value.IsNil() {
+			w.walk(value.Elem(), path, excluded)
 		}
 	case reflect.Slice, reflect.Array:
-		for i := range v.Len() {
-			w.walk(v.Index(i), path, excluded)
+		for i := range value.Len() {
+			w.walk(value.Index(i), path, excluded)
 		}
 	case reflect.Map:
-		for _, key := range v.MapKeys() {
+		for _, key := range value.MapKeys() {
 			w.walk(key, path, excluded)
-			w.walk(v.MapIndex(key), path, excluded)
+			w.walk(value.MapIndex(key), path, excluded)
 		}
 	case reflect.Struct:
-		w.fieldsOf(v, path, excluded)
+		w.fieldsOf(value, path, excluded)
 	case reflect.String:
-		if id := ir.TypeID(v.String()); v.Type() == typeIDReflect && id != "" {
+		if id := ir.TypeID(value.String()); value.Type() == typeIDReflect && id != "" {
 			w.out[id] = position{path: strings.Join(path, "/"), excluded: excluded}
 		}
 	default:
@@ -164,13 +164,13 @@ func (w *positionWalk) walk(v reflect.Value, path []string, excluded string) {
 }
 
 // fieldsOf walks the exported fields of the struct v.
-func (w *positionWalk) fieldsOf(v reflect.Value, path []string, excluded string) {
-	for i := range v.NumField() {
-		f := v.Type().Field(i)
+func (w *positionWalk) fieldsOf(value reflect.Value, path []string, excluded string) {
+	for i := range value.NumField() {
+		f := value.Type().Field(i)
 		if !f.IsExported() {
 			continue
 		}
-		step := v.Type().Name() + "." + f.Name
+		step := value.Type().Name() + "." + f.Name
 		fieldExcluded := excluded
 		if reason, ok := w.fields[step]; ok {
 			w.note(step)
@@ -186,7 +186,7 @@ func (w *positionWalk) fieldsOf(v reflect.Value, path []string, excluded string)
 		if !skipped && !f.Anonymous && step != "TypeRef.Target" {
 			next = append(slices.Clip(path), step)
 		}
-		w.walk(v.Field(i), next, fieldExcluded)
+		w.walk(value.Field(i), next, fieldExcluded)
 	}
 }
 
@@ -203,9 +203,9 @@ var usageSkippedSteps = map[string]bool{
 func usagePositions(
 	doc *ir.Document, notRootFields map[string]string, skip map[string]bool,
 ) (positions map[ir.TypeID]position, read map[string]bool) {
-	positionWalkValue := &positionWalk{types: usageNotRoots, fields: notRootFields, skip: skip, out: map[ir.TypeID]position{}}
-	positionWalkValue.walk(reflect.ValueOf(doc).Elem(), nil, "")
-	return positionWalkValue.out, positionWalkValue.read
+	positionWalk := &positionWalk{types: usageNotRoots, fields: notRootFields, skip: skip, out: map[ir.TypeID]position{}}
+	positionWalk.walk(reflect.ValueOf(doc).Elem(), nil, "")
+	return positionWalk.out, positionWalk.read
 }
 
 // usageFilledDocument fills every field of a document outside its registry,

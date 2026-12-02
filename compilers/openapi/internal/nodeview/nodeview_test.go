@@ -19,7 +19,7 @@ func TestIsMergeKey_IsTheLibrarysPredicate(t *testing.T) {
 	t.Parallel()
 	assert.True(t, nodeview.IsMergeKey(ynode.Merge()))
 	assert.False(t, nodeview.IsMergeKey(ynode.Scalar("<<")), "untagged, it is an ordinary key")
-	assert.False(t, nodeview.IsMergeKey(ynode.Alias(ynode.Merge())), "an alias standing for it is an ordinary key")
+	assert.False(t, nodeview.IsMergeKey(ynode.Alias(ynode.Merge())), "an alias for it is an ordinary key")
 	assert.False(t, nodeview.IsMergeKey(nil))
 }
 

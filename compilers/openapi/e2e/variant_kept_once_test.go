@@ -42,10 +42,10 @@ var keptOnceCases = []struct {
 }
 
 // TestCompile_ABranchAVariantKeepsLowersNowhereElse holds that a branch a
-// distributed variant keeps verbatim is held there alone: no node stands at
-// or under its pointer, the target of a $ref it writes stays a node of its
-// own, the variant's reference admits null where the branch and the body both
-// do, and the branch draws one info and no other finding. Every harness oracle
+// distributed variant keeps verbatim is held there alone: no node sits at or
+// under its pointer, the target of a $ref it writes stays a node of its own,
+// the variant's reference admits null where the branch and the body both do,
+// and the branch draws one info and no other finding. Every harness oracle
 // passes, and the components lower alike in either order.
 func TestCompile_ABranchAVariantKeepsLowersNowhereElse(t *testing.T) {
 	t.Parallel()

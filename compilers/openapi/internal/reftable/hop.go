@@ -110,11 +110,11 @@ func (b *binder) named(in resource, uri string) (resource, Reason, string) {
 // names as a location, key being the URI it resolves to: read against an
 // $id's or a $self's base where only those name it (readAt), else where it
 // is written (opened).
-func locatedAt(b *binder, in resource, uri, key string) (resource, Reason, string) {
+func locatedAt(binder *binder, in resource, uri, key string) (resource, Reason, string) {
 	if (in.namedByDollarID || in.based) && !fragment.Absolute(uri) {
-		return b.readAt(in, uri, key)
+		return binder.readAt(in, uri, key)
 	}
-	return b.opened(in, uri, key)
+	return binder.opened(in, uri, key)
 }
 
 // opened is the resource of the document uri, written in the resource in,
@@ -161,7 +161,7 @@ func (b *binder) readAt(in resource, uri, key string) (resource, Reason, string)
 		return resource{}, Unreadable, why
 	}
 	name := key
-	if u, err := url.Parse(key); err == nil && len(u.Scheme) > 1 {
+	if parsed, err := url.Parse(key); err == nil && len(parsed.Scheme) > 1 {
 		if located, ok := opening(b.docs, key, key); ok {
 			name = located
 		}
@@ -177,11 +177,11 @@ func (b *binder) readAt(in resource, uri, key string) (resource, Reason, string)
 const OffNetwork = "a reference in a document read over http or https reads only http and https URLs"
 
 // reachable reports whether a reference written in the resource in, of one of
-// docsValue's documents, may read the document named name: judged by the
+// docs's documents, may read the document named name: judged by the
 // location in's document was read from, never by a URI an $id gives in, so that
 // no $id moves a reference in a document read over the network onto a file.
-func reachable(docsValue *docs, in resource, name string) bool {
-	return Reachable(docsValue.name(in.root.Doc), name)
+func reachable(docs *docs, in resource, name string) bool {
+	return Reachable(docs.name(in.root.Doc), name)
 }
 
 // Reachable reports whether a reference written in the document read from
@@ -198,8 +198,8 @@ func Reachable(from, target string) bool {
 // network: an http or https URL, its scheme in any case. A file URI, a path
 // and a URL of any other scheme are not.
 func OverNetwork(location string) bool {
-	u, err := url.Parse(location)
-	return err == nil && (strings.EqualFold(u.Scheme, "http") || strings.EqualFold(u.Scheme, "https"))
+	parsed, err := url.Parse(location)
+	return err == nil && (strings.EqualFold(parsed.Scheme, "http") || strings.EqualFold(parsed.Scheme, "https"))
 }
 
 // read is the resource of the document named name, read through Config.Open as
@@ -247,11 +247,11 @@ func (b *binder) land(site DocumentPointer, path []*yaml.Node, to resource, ref 
 		reading, reason := b.readPointer(site.Doc, pointer)
 		return b.defs.definition(site, path, pointer, schema, reading, reason)
 	}
-	readingValue, reason := b.readPointer(to.root.Doc, to.root.Pointer+pointer)
+	reading, reason := b.readPointer(to.root.Doc, to.root.Pointer+pointer)
 	if reason == NoTarget && to.namedByDollarID {
 		reason, hop.Detail = NoResourceTarget, to.uri
 	}
-	return readingValue, reason
+	return reading, reason
 }
 
 // anchored reads the schema the resource to declares the plain name name in, as
@@ -288,18 +288,18 @@ func (b *binder) hop(documentPointer DocumentPointer) Hop {
 		ref, _ = dynamicRefValue(b.docs, documentPointer.Doc, path[len(path)-1])
 		b.dyn.spelled[documentPointer] = true
 	}
-	hopValue := b.resolve(documentPointer, path, ref, true)
+	hop := b.resolve(documentPointer, path, ref, true)
 	if b.work.over() {
-		hopValue = Hop{Ref: ref, Status: OverBudget}
+		hop = Hop{Ref: ref, Status: OverBudget}
 	}
-	b.hops[documentPointer] = hopValue
-	if hopValue.Status == Resolved {
-		b.find.landed(hopValue)
+	b.hops[documentPointer] = hop
+	if hop.Status == Resolved {
+		b.find.landed(hop)
 	}
-	if hopValue.Reason == PendingExternalDocumentRead {
+	if hop.Reason == PendingExternalDocumentRead {
 		b.wait.held = append(b.wait.held, documentPointer)
 	}
-	return hopValue
+	return hop
 }
 
 // DynamicFragment returns the anchor name a $dynamicRef written as ref
@@ -323,15 +323,15 @@ func DynamicFragment(ref string) (name, why string, ok bool) {
 	return name, "", true
 }
 
-// anchorNamed reports whether s is a name the anchor keyword can declare in a
+// anchorNamed reports whether text is a name the anchor keyword can declare in a
 // schema read as rule says: by the plain-name grammar for `$anchor` where the
 // dialect gives it that grammar (DialectRule.PlainNames), as 2019-09 does; by
 // 2020-12's for any other, as for `$dynamicAnchor`, which 2020-12 added, and
 // for an `$anchor` in a draft defining none, read as 2020-12 reads it. An
 // identifier's name is fragmentName's.
-func anchorNamed(rule DialectRule, keyword, s string) bool {
+func anchorNamed(rule DialectRule, keyword, text string) bool {
 	if keyword == "$anchor" && rule.PlainNames {
-		return specrules.ValidFormat(specrules.PlainName, s)
+		return specrules.ValidFormat(specrules.PlainName, text)
 	}
-	return specrules.ValidFormat(specrules.AnchorName, s)
+	return specrules.ValidFormat(specrules.AnchorName, text)
 }

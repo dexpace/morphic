@@ -15,8 +15,8 @@ import (
 // TestValidate_TheChecksOfWhatASourceSaysSkipAReferenceWithNoDeclaration holds
 // each of them to a position whose type is empty or names nothing the document
 // declares: such a reference is irverify's when empty and the dangling check's
-// otherwise, so a check that reads one stays silent and does not panic. It is
-// the row that fails if a check forgets and reads an empty ID as a type to
+// otherwise, so a check that reads one reports nothing and does not panic. It
+// is the row that fails if a check forgets and reads an empty ID as a type to
 // judge: every position holds a bound, a default, an example, a base or a
 // requirement that a declared type would make a finding.
 func TestValidate_TheChecksOfWhatASourceSaysSkipAReferenceWithNoDeclaration(t *testing.T) {

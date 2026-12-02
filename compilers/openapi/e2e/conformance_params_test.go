@@ -37,7 +37,7 @@ func assertParamStyles(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	// keyword belongs to before 3.2 — so a declaration of it, which the
 	// assertion above pins, is not the off-query case the warning reports.
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.InapplicableLocationKeyword, ir.SeverityWarning),
-		"a 3.1 query declaration of allowReserved stays silent")
+		"a 3.1 query declaration of allowReserved reports nothing")
 
 	assertAllowEmptyValueLowers(t, operation)
 
@@ -353,8 +353,8 @@ func assertQuerystringForbiddenKeywords(t *testing.T, doc *ir.Document, diags []
 // assertParamAllowReservedLocations pins diag.InapplicableLocationKeyword
 // through the whole compile: OpenAPI 3.1 applies allowReserved to in: query
 // alone, so a path, header or cookie declaration is reported at the keyword's
-// own pointer, a declared false among them, while a query declaration stays
-// silent. Every declared value still lowers as declared.
+// own pointer, a declared false among them, while a query declaration reports
+// nothing. Every declared value still lowers as declared.
 func assertParamAllowReservedLocations(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	operation, ok := operationByName(doc, "report")
 	require.True(t, ok)
@@ -389,8 +389,8 @@ func assertParamAllowReservedLocations(t *testing.T, doc *ir.Document, diags []i
 
 // assertParamRefInheritance pins the rule
 // docs/compilers/openapi.md#ref-use-site at a parameter whose schema is a $ref:
-// docs, deprecation and default come from the referent when the use site is
-// silent, and from the use site when it is not. Constraints inherit at neither
+// docs, deprecation and default come from the referent when the use site says
+// nothing, and from the use site when it is not. Constraints inherit at neither
 // carrier, so the identical property is asserted beside it (GitHub #131). The
 // bound the use site declares beside the $ref is asserted at both carriers
 // against the referent's own: use-site precedence would publish 100 as the
@@ -412,7 +412,7 @@ func assertParamRefInheritance(t *testing.T, doc *ir.Document, _ []ir.Diagnostic
 	assert.Equal(t, "Cursor for this endpoint only.", override.Docs.Description,
 		"a description beside the $ref wins over the referent's")
 	assert.Equal(t, "Cursor", override.Docs.Summary,
-		"...and a keyword the use site is silent about still inherits")
+		"...and a keyword the use site says nothing of still inherits")
 	require.NotNil(t, override.Default)
 	assert.Equal(t, "9", override.Default.String)
 	require.NotNil(t, override.Constraints, "a bound beside the $ref lands on the carrier")
@@ -509,11 +509,11 @@ func assertHeaderStyleAndExplodeLower(t *testing.T, headers []ir.Header) {
 	assert.Nil(t, plain.Explode)
 }
 
-// assertParamContentFields pins GitHub #611: electing a parameter's or header's
+// assertParamContentFields pins GitHub #611: choosing a parameter's or header's
 // `content` spelling reads the whole Media Type Object rather than only its
-// schema, so the object's examples reach the carrier and what the carrier has no
-// home for is kept verbatim under the content entry's own scope. The schema
-// spelling beside them elects no media type and records none of it.
+// schema, so the object's examples reach the carrier and what the carrier has
+// no home for is kept verbatim under the content entry's own scope. The schema
+// spelling beside them chooses no media type and records none of it.
 func assertParamContentFields(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	operation, ok := operationByName(doc, "search")
 	require.True(t, ok)
@@ -531,7 +531,7 @@ func assertParamContentFields(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 
 	plain, ok := openapitest.ParamBySource(operation, "plain")
 	require.True(t, ok)
-	assert.Empty(t, plain.Examples, "the schema spelling elects no media type to take examples from")
+	assert.Empty(t, plain.Examples, "the schema spelling chooses no media type to take examples from")
 	assert.Empty(t, plain.Unmodeled, "nor any content-scoped entry")
 
 	require.Len(t, operation.Responses, 1)

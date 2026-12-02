@@ -95,7 +95,7 @@ func TestBindings_AnswerByTheSchemaTheLoweringHolds(t *testing.T) {
 
 	assert.Nil(t, b.Declared(u))
 	assert.Nil(t, b.End(u))
-	_, ok = b.Entry(a)
+	_, ok = b.ReferenceSiteAt(a)
 	assert.False(t, ok, "a schema writing no $ref has no entry")
 	stranger := oas3.NewJSONSchemaFromReference("#/components/schemas/A")
 	_, ok = b.Site(stranger)
@@ -162,9 +162,9 @@ func TestBuilder_BuildsEachLandingOnce(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer("/x-lib/S"), built[0].Landing.At.Pointer)
 	assert.Equal(t, jsontext.Pointer("/x-lib/S/properties/x"), built[1].Landing.At.Pointer)
 	assert.Equal(t, jsontext.Pointer("/x-lib/T"), built[2].Landing.At.Pointer)
-	for _, builtValue := range built {
-		require.NoError(t, builtValue.Err)
-		assert.Same(t, builtValue.Schema, b.At(builtValue.Landing.At))
+	for _, built := range built {
+		require.NoError(t, built.Err)
+		assert.Same(t, built.Schema, b.At(built.Landing.At))
 	}
 	x, ok := built[0].Schema.GetSchema().GetProperties().Get("x")
 	require.True(t, ok)
@@ -210,18 +210,18 @@ func TestBindings_HoldsTheFirstObjectRecordedAtAPosition(t *testing.T) {
 	bd.Object(header, reftable.RefHeader, documentPointer)
 	bd.Object(nil, reftable.RefParameter, reftable.DocumentPointer{Pointer: "/x"})
 	bd.Object(&soa.ReferencedLink{}, 0, reftable.DocumentPointer{Pointer: "/y"})
-	b := bd.Bindings()
+	bindings := bd.Bindings()
 
-	assert.Same(t, first, b.ObjectAt(documentPointer, reftable.RefParameter), "the first recorded is held")
-	assert.Same(t, header, b.ObjectAt(documentPointer, reftable.RefHeader), "another kind beside it")
+	assert.Same(t, first, bindings.ObjectAt(documentPointer, reftable.RefParameter), "the first recorded is held")
+	assert.Same(t, header, bindings.ObjectAt(documentPointer, reftable.RefHeader), "another kind beside it")
 	assert.True(t, bd.HoldsObject(documentPointer, reftable.RefParameter))
 	assert.False(t, bd.HoldsObject(documentPointer, reftable.RefLink))
-	at, kind, ok := b.ObjectSite(second)
+	at, kind, ok := bindings.ObjectSite(second)
 	require.True(t, ok, "a wrapper not held is placed all the same")
 	assert.Equal(t, documentPointer, at)
 	assert.Equal(t, reftable.RefParameter, kind)
-	assert.Nil(t, b.ObjectAt(reftable.DocumentPointer{Pointer: "/x"}, reftable.RefParameter), "no wrapper, none held")
-	assert.Nil(t, b.ObjectAt(reftable.DocumentPointer{Pointer: "/y"}, 0), "no kind, none held")
+	assert.Nil(t, bindings.ObjectAt(reftable.DocumentPointer{Pointer: "/x"}, reftable.RefParameter), "no wrapper, none held")
+	assert.Nil(t, bindings.ObjectAt(reftable.DocumentPointer{Pointer: "/y"}, 0), "no kind, none held")
 }
 
 // TestBindings_ReadsTheReferenceAtAWrappersSite pins Reference: the table's
@@ -246,16 +246,16 @@ components:
 	bd.Object(q, reftable.RefParameter, reftable.DocumentPointer{Pointer: "/components/parameters/Q"})
 	other := &soa.ReferencedHeader{}
 	bd.Object(other, reftable.RefHeader, reftable.DocumentPointer{Pointer: "/components/parameters/P"})
-	b := bd.Bindings()
+	bindings := bd.Bindings()
 
-	reference, ok := b.Reference(p)
+	reference, ok := bindings.Reference(p)
 	require.True(t, ok)
 	assert.Equal(t, reftable.DocumentPointer{Pointer: "/components/parameters/Q"}, reference.Chain.End)
-	_, ok = b.Reference(q)
+	_, ok = bindings.Reference(q)
 	assert.False(t, ok, "an inline object writes no reference")
-	_, ok = b.Reference(other)
+	_, ok = bindings.Reference(other)
 	assert.False(t, ok, "read as another kind, the table read none")
-	_, ok = b.Reference(&soa.ReferencedParameter{})
+	_, ok = bindings.Reference(&soa.ReferencedParameter{})
 	assert.False(t, ok, "a wrapper never recorded")
 }
 
@@ -298,20 +298,20 @@ func TestPointerOf_CostsItsLength(t *testing.T) {
 // each time and cost four times. It is not parallel, as the count is the
 // process's.
 func TestBuild_CostsLinearInItsLandings(t *testing.T) {
-	cost := func(n int) uint64 {
+	cost := func(count int) uint64 {
 		var b strings.Builder
 		b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n")
-		for i := range n {
+		for i := range count {
 			fmt.Fprintf(&b, "    S%d: {$ref: '#/x-lib/T%d'}\n", i, i)
 		}
 		b.WriteString("x-lib:\n")
-		for i := range n {
+		for i := range count {
 			fmt.Fprintf(&b, "  T%d: {type: string}\n", i)
 		}
 		var root yaml.Node
 		require.NoError(t, yaml.Unmarshal([]byte(b.String()), &root))
 		table := reftable.Bind(t.Context(), &root, reftable.Config{Self: "spec.yaml"})
-		require.Len(t, table.Landings(), n)
+		require.Len(t, table.Landings(), count)
 		return allocated(func() { typed.NewBuilder(table).Build(t.Context()) })
 	}
 	assert.Less(t, cost(2_000), 3*cost(1_000), "twice the landings, about twice the bytes")

@@ -22,7 +22,7 @@ import (
 )
 
 // stringValue is the string value s.
-func stringValue(s string) ir.Value { return ir.Value{Kind: ir.ValueString, String: s} }
+func stringValue(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
 
 // lit is the anonymous string Literal at id holding value, as a compiler
 // lowers a const branch.
@@ -231,9 +231,24 @@ func TestConstUnions_KeepsTheValueTypeEveryBranchShares(t *testing.T) {
 	assert.Same(t, apart, collapsed(t, apart))
 }
 
+// TestConstUnions_FoldsAUnionsBoundsIntoItsEnum pins a union of strings
+// holding bounds: an Enum holds the bounds of its value kind (GitHub #2004), so
+// the union becomes its Enum as any other does, the bounds in the Enum's
+// Constraints.
+func TestConstUnions_FoldsAUnionsBoundsIntoItsEnum(t *testing.T) {
+	t.Parallel()
+	irUnion := union("type/x/U", "type/x/U/0", "type/x/U/1")
+	irUnion.Constraints = &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(3)), Pattern: "^[a-z]+$"}
+	out := collapsed(t, constDoc(irUnion, lit("type/x/U/0", "red"), lit("type/x/U/1", "green")))
+	want := enumFor(irUnion, member(irUnion.ID, "red"), member(irUnion.ID, "green"))
+	want.Constraints = &ir.Constraints{MinLength: new(int64(1)), MaxLength: new(int64(3)), Pattern: "^[a-z]+$"}
+	assert.Empty(t, cmp.Diff(want, out.Types[irUnion.ID]))
+	assert.NotContains(t, out.Types, ir.TypeID("type/x/U/0"), "the branch types go with the union")
+}
+
 // TestConstUnions_KeepsAUnionAnEnumCannotSay pins each union the pass leaves:
-// one saying what an Enum has no field for, a variant or branch saying more
-// than its value, a branch of another kind or none, values of different types
+// one holding a bound binding no string (GitHub #2004), a variant or branch
+// saying more than its value, a branch of another kind or none, values of different types
 // or a value twice, a fact two places say of one value, and a branch of
 // several values that another node, or a member of it, names, or that it or
 // its variant says something of them all. Each sits beside a union the pass
@@ -251,8 +266,8 @@ func TestConstUnions_KeepsAUnionAnEnumCannotSay(t *testing.T) {
 			union.Discriminator = &ir.Discriminator{PropertyName: "kind"}
 		}},
 		{"an input-only union", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) { union.InputOnly = true }},
-		{"a union's bounds", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) {
-			union.Constraints = &ir.Constraints{MaxLength: new(int64(3))}
+		{"a bound binding no string", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) {
+			union.Constraints = &ir.Constraints{MaxLength: new(int64(3)), Max: new(ir.BigVal("3"))}
 		}},
 		{"no variant", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) { union.Variants = nil }},
 		{"a nullable variant", func(union *ir.Union, _ *ir.Literal, _ *ir.Enum, _ ir.TypeRegistry) {
@@ -407,8 +422,8 @@ func TestConstUnions_KeepsAUnionAnEnumCannotSay(t *testing.T) {
 			doc.Types["type/x/R"], doc.Types["type/x/R/0"] = union("type/x/R", "type/x/R/0"), lit("type/x/R/0", "beside")
 			out := collapsed(t, doc)
 
-			for id, td := range kept {
-				assert.Same(t, td, out.Types[id], "%s is kept", id)
+			for id, typeDef := range kept {
+				assert.Same(t, typeDef, out.Types[id], "%s is kept", id)
 			}
 			assert.Equal(t, ir.KindEnum, out.Types["type/x/R"].Kind(), "the union beside it is read and rewritten")
 			assert.Len(t, out.Types, len(kept)+1, "only the branch of the union beside it goes")
@@ -418,9 +433,9 @@ func TestConstUnions_KeepsAUnionAnEnumCannotSay(t *testing.T) {
 
 // TestConstUnions_RewritesAUnionOfSeveralValuesItsUnionCannotTake pins a union
 // naming a union of several values it cannot take, as another node names that
-// union or it says something of all its values: the union stays, naming the
-// Enum the union it names becomes, whose branches go, and a second run finds
-// nothing left to rewrite.
+// union, it says something of all its values or it holds bounds, which only
+// its own Enum holds: the union stays, naming the Enum the union it names
+// becomes, whose branches go, and a second run finds nothing left to rewrite.
 func TestConstUnions_RewritesAUnionOfSeveralValuesItsUnionCannotTake(t *testing.T) {
 	t.Parallel()
 	for name, write := range map[string]func(doc *ir.Document, nested *ir.Union){
@@ -430,6 +445,9 @@ func TestConstUnions_RewritesAUnionOfSeveralValuesItsUnionCannotTake(t *testing.
 		"it says something of them all": func(_ *ir.Document, nested *ir.Union) {
 			nested.Docs = ir.Docs{Description: "Either way."}
 		},
+		"it holds bounds": func(_ *ir.Document, nested *ir.Union) {
+			nested.Constraints = &ir.Constraints{MaxLength: new(int64(4))}
+		},
 	} {
 		nested := anonymousUnion("type/x/U/1", "type/x/U/1/0", "type/x/U/1/1")
 		doc := constDoc(union("type/x/U", "type/x/U/0", "type/x/U/1"), lit("type/x/U/0", "left"),
@@ -438,8 +456,9 @@ func TestConstUnions_RewritesAUnionOfSeveralValuesItsUnionCannotTake(t *testing.
 		once := collapsed(t, doc)
 
 		assert.Same(t, doc.Types["type/x/U"], once.Types["type/x/U"], "%s: the union naming it stays", name)
-		assert.Empty(t, cmp.Diff(enumFor(nested, member(nested.ID, "up"), member(nested.ID, "down")),
-			once.Types[nested.ID]), name)
+		want := enumFor(nested, member(nested.ID, "up"), member(nested.ID, "down"))
+		want.Constraints = nested.Constraints
+		assert.Empty(t, cmp.Diff(want, once.Types[nested.ID]), name)
 		assert.NotContains(t, once.Types, ir.TypeID("type/x/U/1/0"), name)
 		assert.Same(t, once, collapsed(t, once), "%s: a second run rewrites nothing", name)
 	}
@@ -741,9 +760,9 @@ func TestConstUnions_IsDeterministic(t *testing.T) {
 // chain is a document of n unions, each naming the next and a value of its
 // own, the value first where valueFirst, and the last naming a value of its
 // own and the value last.
-func chain(n int, valueFirst bool) *ir.Document {
-	types := make([]ir.TypeDef, 0, 2*n+1)
-	for i := range n {
+func chain(count int, valueFirst bool) *ir.Document {
+	types := make([]ir.TypeDef, 0, 2*count+1)
+	for i := range count {
 		id, next := ir.TypeID(fmt.Sprintf("type/x/X%d", i)), ir.TypeID(fmt.Sprintf("type/x/X%d", i+1))
 		value := id + "/v"
 		irUnion := union(id, next, value)
@@ -755,15 +774,15 @@ func chain(n int, valueFirst bool) *ir.Document {
 		}
 		types = append(types, irUnion, lit(value, fmt.Sprintf("a%d", i)))
 	}
-	return constDoc(append(types, lit(ir.TypeID(fmt.Sprintf("type/x/X%d", n)), "last"))...)
+	return constDoc(append(types, lit(ir.TypeID(fmt.Sprintf("type/x/X%d", count)), "last"))...)
 }
 
-// caterpillar is chain(n, valueFirst) with each link's value a union of two
-// values, so each link takes two unions of several values, the next link the
+// caterpillar is chain(n, valueFirst) with each node's value a union of two
+// values, so each node takes two unions of several values, the next node the
 // larger.
-func caterpillar(n int, valueFirst bool) *ir.Document {
-	doc := chain(n, valueFirst)
-	for i := range n {
+func caterpillar(count int, valueFirst bool) *ir.Document {
+	doc := chain(count, valueFirst)
+	for i := range count {
 		value := ir.TypeID(fmt.Sprintf("type/x/X%d/v", i))
 		doc.Types[value] = anonymousUnion(value, value+"/0", value+"/1")
 		doc.Types[value+"/0"], doc.Types[value+"/1"] = lit(value+"/0", fmt.Sprintf("b%d", i)), lit(value+"/1", fmt.Sprintf("c%d", i))
@@ -771,11 +790,11 @@ func caterpillar(n int, valueFirst bool) *ir.Document {
 	return doc
 }
 
-// TestConstUnions_TakesEveryLinkOfAChain pins a chain of unions, each naming
+// TestConstUnions_TakesEveryNodeOfAChain pins a chain of unions, each naming
 // the next once: the first becomes the Enum of every value the chain holds, in
-// variant order, whichever side of each union the next link is on, and every
-// other link and branch goes.
-func TestConstUnions_TakesEveryLinkOfAChain(t *testing.T) {
+// variant order, whichever side of each union the next node is on, and every
+// other node and branch goes.
+func TestConstUnions_TakesEveryNodeOfAChain(t *testing.T) {
 	t.Parallel()
 	const n = 4
 	for _, valueFirst := range []bool{true, false} {
@@ -802,12 +821,12 @@ func TestConstUnions_TakesEveryLinkOfAChain(t *testing.T) {
 	}
 }
 
-// TestConstUnions_ReadsAChainInWorkLinearInItsLength holds what reading a
-// chain of unions costs to the values it holds, each link beside a value or a
-// union of two: the keys set apart and the members built grow by about as much
-// from 2n links to 4n as from n to 2n, where building each link's Enum from
-// the next, or copying the larger union's keys into the one taking them rather
-// than the smaller's, grows with the square of the chain.
+// TestConstUnions_ReadsAChainInWorkLinearInItsLength holds what reading a chain
+// of unions costs to the values it holds, each node beside a value or a union
+// of two: the keys set apart and the members built grow by about as much from
+// 2n nodes to 4n as from n to 2n, where building each node's Enum from the
+// next, or copying the larger union's keys into the one taking them rather than
+// the smaller's, grows with the square of the chain.
 func TestConstUnions_ReadsAChainInWorkLinearInItsLength(t *testing.T) {
 	t.Parallel()
 	const n = 200
@@ -837,14 +856,14 @@ func TestConstUnions_ReadsASetManyUnionsNameOnce(t *testing.T) {
 
 // fanIn is a document of n unions, each naming one Enum of n values they all
 // share and a value of its own.
-func fanIn(n int) *ir.Document {
-	values := make([]string, n)
+func fanIn(count int) *ir.Document {
+	values := make([]string, count)
 	for i := range values {
 		values[i] = fmt.Sprintf("s%d", i)
 	}
-	types := make([]ir.TypeDef, 0, 1+2*n)
+	types := make([]ir.TypeDef, 0, 1+2*count)
 	types = append(types, pinned("type/x/S", values...))
-	for i := range n {
+	for i := range count {
 		id := ir.TypeID(fmt.Sprintf("type/x/U%d", i))
 		types = append(types, union(id, "type/x/S", id+"/v"), lit(id+"/v", fmt.Sprintf("u%d", i)))
 	}

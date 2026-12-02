@@ -105,6 +105,9 @@ type Schema struct {
 	of    *Statement
 
 	Truth SchemaValueForm
+	// partial marks a schema read less some of the keys it writes
+	// (MemoizingSchemaReader.Without), which the parser's model still holds.
+	partial bool
 	// Truncated marks a schema whose `<<` merges run past
 	// nodeview.MergeDepthLimit: Keys lack what the merges past it bring, and
 	// so does every typed value (docs/parser-library.md#merge-keys).
@@ -146,16 +149,16 @@ func (s *Schema) find(name string) (place, compared int) {
 
 // Key is one key a schema object writes: its name, its value with its alias
 // followed, the slot the rows it is read with place it in and whether they
-// define it only later (specrules.SchemaRules.Slot), whether its value is null,
-// and whether the parser's model holds it. The census of unknown keywords reads
-// Schema.Unknown and not this, as a key merged in past nodeview.MergeDepthLimit
-// is no Key.
+// define it only later (specrules.SchemaRules.Slot), the form its value takes
+// (specrules.SchemaRules.FormOf), and whether the parser's model holds it. The
+// census of unknown keywords reads Schema.Unknown and not this, as a key
+// merged in past nodeview.MergeDepthLimit is no Key.
 type Key struct {
 	Name                    string
 	Node                    *yaml.Node
 	Slot                    specrules.Slot
 	DefinedOnlyInLaterMinor bool
-	Null                    bool
+	Form                    specrules.ValueForm
 	Modeled                 bool
 }
 
@@ -163,27 +166,49 @@ type Key struct {
 // they do not for an extension or a keyword of another dialect.
 func (k Key) Defined() bool { return k.Slot != specrules.SlotUnknown }
 
-// read reports whether the key's value is read: any but a null, which is
-// read only where the keyword holds an instance.
+// WritesNull reports whether the key's value is a null.
+func (k Key) WritesNull() bool { return k.Form == specrules.ValueNull }
+
+// EquatesToAbsence reports whether the key's value is the one its keyword
+// equates with its absence (specrules.SchemaRules.EquatesToAbsence).
+func (k Key) EquatesToAbsence() bool { return k.Form == specrules.ValueEquatesToAbsence }
+
+// read reports whether the key's value is read (specrules.ValueIsRead), as
+// every reader of a schema's keys reads it.
 func (k Key) read() bool {
-	return !k.Null || k.Name == "const" || k.Name == "default" || k.Name == "example"
+	return specrules.ValueIsRead(k.Name, k.Defined(), k.Form)
 }
 
-// ReadBeside reports whether a key named name, holding value, written beside a
-// reference under keyword, says something of the instance the schema applies
-// to, which makes the object the conjunction of the two
-// (MemoizingSchemaReader.Of): any key but keyword's own whose value is read
-// (docs/compilers/openapi.md#null-keywords), and none that only names the
-// schema, holds schemas a reference reaches or comments, which the lowering
-// drops (docs/compilers/openapi.md#dialect-keywords).
-func ReadBeside(name string, value *yaml.Node, keyword string) bool {
-	return name != keyword && !slices.Contains(keysThatConstrainNoInstance, name) && Key{Name: name, Null: isNull(value)}.read()
+// ReadBeside reports whether key, written beside a reference under keyword,
+// says something of the instance the schema applies to, which makes the object
+// the conjunction of the two (MemoizingSchemaReader.Of): any key but keyword's
+// own whose value is read (docs/compilers/openapi.md#null-keywords), and none
+// that only names the schema, holds schemas a reference reaches or comments,
+// which the lowering drops (docs/compilers/openapi.md#dialect-keywords).
+func ReadBeside(key Key, keyword string) bool {
+	return key.Name != keyword && !slices.Contains(keysThatConstrainNoInstance, key.Name) && key.read()
 }
 
 // keysThatConstrainNoInstance are the keys that say nothing of the instance
 // their schema applies to: a comment, an anchor, and the schemas a reference
 // reaches.
 var keysThatConstrainNoInstance = []string{"$comment", "$anchor", "$dynamicAnchor", "$recursiveAnchor", "$defs", "definitions"}
+
+// WritesOnlyIdentifierAndMetaKeywords reports whether s, a schema object,
+// writes no key but identifier and meta keywords its rows define (`$id`, `id`,
+// `$schema`, the anchors, `$vocabulary`, `$comment`, `$defs`, `definitions`),
+// a key read as left out aside: it admits every instance and states nothing a
+// kind is inferred from. A schema whose merges run past their limit may write
+// what its keys lack.
+func (s *Schema) WritesOnlyIdentifierAndMetaKeywords() bool {
+	if s == nil || s.Truth != Stated || s.Truncated || len(s.Extensions) > 0 {
+		return false
+	}
+	return !slices.ContainsFunc(s.Keys, func(key Key) bool {
+		saysNothing := key.Slot == specrules.SlotResource || key.Slot == specrules.SlotNotes && key.Name == "$comment"
+		return key.read() && !saysNothing
+	})
+}
 
 // Extension is one x- key an object writes and its value, in the order the
 // parser's model holds them: in source order, a key written twice once.

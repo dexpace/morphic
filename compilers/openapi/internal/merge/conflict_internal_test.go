@@ -45,11 +45,25 @@ func TestKindOf_CyclicBaseChainTerminates(t *testing.T) {
 	assert.False(t, ok, "a cyclic base chain terminates without resolving")
 }
 
-func TestTypeJudge_IsAnyTypeDanglingTargetIsNotAny(t *testing.T) {
+// TestKindOf_ReadsTheFirstEncodingThatEncodes pins the encoding a kind walk
+// reads a primitive under: the nearest alias's whose Encoding names a scheme
+// (ir.Encoding.Encodes), so one stating only a media type, which says what the
+// value holds and not how it is written, leaves a farther alias's format in
+// force, and the chain reads as the held format alone.
+func TestKindOf_ReadsTheFirstEncodingThatEncodes(t *testing.T) {
 	t.Parallel()
-	stubbed, _ := stubMerger(nil)
-	assert.False(t, judge(stubbed).isAnyType(ir.TypeRef{Target: "type/missing"}),
-		"an unresolvable target is not classified as the top type")
+	str := ir.TypeRef{Target: "type/primitive/string"}
+	formatted := ir.TypeRef{Target: "type/formatted"}
+	stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{
+		"type/primitive/string": &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString},
+		"type/formatted":        &ir.Scalar{ID: "type/formatted", Base: &str, Encoding: &ir.Encoding{Name: "time"}},
+		"type/media":            &ir.Scalar{ID: "type/media", Base: &formatted, Encoding: &ir.Encoding{MediaType: "text/plain"}},
+	})
+	for _, id := range []ir.TypeID{"type/formatted", "type/media"} {
+		kind, ok := judge(stubbed).kindOf(ir.TypeRef{Target: id})
+		require.True(t, ok, "%s", id)
+		assert.Equal(t, valueKind{primitive: ir.PrimitiveString, format: "time"}, kind, "%s", id)
+	}
 }
 
 func TestClassify_AnUnresolvableTargetIsUnrelated(t *testing.T) {
@@ -109,30 +123,27 @@ func TestLargerAndSmallerNumber_OrderMagnitudesAtAnyScale(t *testing.T) {
 			require.NoError(t, err, "%q is a literal a schema may write", tc.b)
 
 			for _, pair := range [][2]ir.BigVal{{a, b}, {b, a}} {
-				larger, ok := largerNumber(pair[0], pair[1])
-				require.True(t, ok, "%s and %s have an order", pair[0], pair[1])
-				assert.Equal(t, ir.BigVal(tc.larger), larger, "larger of %s and %s", pair[0], pair[1])
+				require.True(t, IntersectsWithoutDisagreement(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]}), "%s and %s have an order", pair[0], pair[1])
+				larger := Constraints(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]}).Min
+				assert.Equal(t, ir.BigVal(tc.larger), *larger, "larger of %s and %s", pair[0], pair[1])
 
-				smaller, ok := smallerNumber(pair[0], pair[1])
-				require.True(t, ok, "%s and %s have an order", pair[0], pair[1])
-				assert.Equal(t, ir.BigVal(tc.smaller), smaller, "smaller of %s and %s", pair[0], pair[1])
+				smaller := Constraints(&ir.Constraints{Max: &pair[0]}, &ir.Constraints{Max: &pair[1]}).Max
+				assert.Equal(t, ir.BigVal(tc.smaller), *smaller, "smaller of %s and %s", pair[0], pair[1])
 			}
 		})
 	}
 }
 
 // TestLargerAndSmallerNumber_KeepTheFirstSpellingOfOneNumber pins that one number
-// written twice meets to the first spelling, as a default written twice does: no
+// written twice intersects to the first spelling, as a default written twice does: no
 // magnitude is decided by which came first.
 func TestLargerAndSmallerNumber_KeepTheFirstSpellingOfOneNumber(t *testing.T) {
 	t.Parallel()
-	for _, meet := range []func(bigVal, irBigVal ir.BigVal) (ir.BigVal, bool){largerNumber, smallerNumber} {
-		got, ok := meet("10", "1e1")
-		require.True(t, ok)
-		assert.Equal(t, ir.BigVal("10"), got)
-		got, ok = meet("1e1", "10")
-		require.True(t, ok)
-		assert.Equal(t, ir.BigVal("1e1"), got)
+	for _, pair := range [][2]ir.BigVal{{"10", "1e1"}, {"1e1", "10"}} {
+		lower := Constraints(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]})
+		assert.Equal(t, pair[0], *lower.Min)
+		upper := Constraints(&ir.Constraints{Max: &pair[0]}, &ir.Constraints{Max: &pair[1]})
+		assert.Equal(t, pair[0], *upper.Max)
 	}
 }
 
@@ -228,7 +239,7 @@ func TestConstraints_AdoptsEveryUnsetKeyword(t *testing.T) {
 	t.Parallel()
 	// Every keyword ir.Constraints carries: dst leaves each one unset, so the
 	// merge must adopt all of them from src, not just the ones exercised by
-	// the spec-driven table tests in the compiler package.
+	// the spec-driven table tests in the compiler package, writing neither.
 	five, ten := int64(5), int64(10)
 	minVal, maxVal, multipleOf := ir.BigVal("1"), ir.BigVal("9"), ir.BigVal("2")
 	exclMin, exclMax := ir.BigVal("0"), ir.BigVal("10")
@@ -250,29 +261,15 @@ func TestConstraints_AdoptsEveryUnsetKeyword(t *testing.T) {
 	}
 	merged := Constraints(&ir.Constraints{}, src)
 	require.NotNil(t, merged)
-	assert.Same(t, src.Min, merged.Min)
-	assert.Same(t, src.ExclusiveMin, merged.ExclusiveMin)
-	assert.Same(t, src.Max, merged.Max)
-	assert.Same(t, src.ExclusiveMax, merged.ExclusiveMax)
-	assert.Same(t, src.MultipleOf, merged.MultipleOf)
-	assert.Same(t, src.Precision, merged.Precision)
-	assert.Same(t, src.Scale, merged.Scale)
-	assert.Same(t, src.MinLength, merged.MinLength)
-	assert.Same(t, src.MaxLength, merged.MaxLength)
-	assert.Equal(t, src.Pattern, merged.Pattern)
-	assert.Equal(t, src.PatternMessage, merged.PatternMessage)
-	assert.Same(t, src.MinItems, merged.MinItems)
-	assert.Same(t, src.MaxItems, merged.MaxItems)
-	assert.Equal(t, src.UniqueItems, merged.UniqueItems)
-	assert.Same(t, src.MinProperties, merged.MinProperties)
-	assert.Same(t, src.MaxProperties, merged.MaxProperties)
+	assert.Equal(t, src, merged, "every keyword is adopted")
+	assert.NotSame(t, src.Min, merged.Min, "an intersection shares no pointer with what it intersects")
 }
 
 func TestConstraints_ABoundTakesItsTighterValue(t *testing.T) {
 	t.Parallel()
 	// Under allOf every bound holds, so each keyword both sides set takes the
-	// value admitting fewer, whichever side wrote it. Both orders are folded,
-	// so a merge keeping one side would fail one of them.
+	// value admitting fewer, whichever side wrote it. Both orders are taken
+	// into one, so a merge keeping one side would fail one of them.
 	loose := &ir.Constraints{
 		Min: new(ir.BigVal("1")), ExclusiveMin: new(ir.BigVal("2")), Max: new(ir.BigVal("9")), ExclusiveMax: new(ir.BigVal("8")),
 		MinLength: new(int64(3)), MaxLength: new(int64(7)), MinItems: new(int64(3)), MaxItems: new(int64(7)),
@@ -297,10 +294,10 @@ func TestConstraints_AKeywordWithNoOrderKeepsTheFirst(t *testing.T) {
 	assert.Equal(t, a, Constraints(&merged, b))
 }
 
-func TestConstraints_APairWithNoMeetKeepsTheFirst(t *testing.T) {
+func TestConstraints_APairWithNoIntersectionKeepsTheFirst(t *testing.T) {
 	t.Parallel()
 	// A pair no one value states is reported by constraintsConflict, and the
-	// field keeps the first of it: a failed meet writes nothing, since what it
+	// field keeps the first of it: a failed intersect writes nothing, since what it
 	// returns is no value.
 	a := &ir.Constraints{MultipleOf: new(ir.BigVal("3")), Min: new(ir.BigVal("1"))}
 	b := &ir.Constraints{MultipleOf: new(ir.BigVal("nan")), Min: new(ir.BigVal("nan"))}
@@ -333,8 +330,9 @@ func TestConstraintsConflict_DeterministicKeywordOrder(t *testing.T) {
 
 // TestClassify_ALiteralOverlapsWhatHoldsValues pins that a literal against a
 // type with a primitive kind no held format narrows is an overlap, never
-// silent, while a literal against another of a different value, or a scalar
-// literal against a structure, conflicts, and a dangling target stays silent.
+// reported as nothing, while a literal against another of a different value, or
+// a scalar literal against a structure, conflicts, and a dangling target is
+// reported as nothing.
 func TestClassify_ALiteralOverlapsWhatHoldsValues(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(judgeRegistry())
@@ -347,13 +345,14 @@ func TestClassify_ALiteralOverlapsWhatHoldsValues(t *testing.T) {
 	assert.Equal(t, relUnrelated, judge(stubbed).relate(ref("type/primitive/string"), ref("type/absent")))
 }
 
-// TestMeets_ANoOrderPairIsNoMeet pins what Meets asks of constraintsConflict: two
-// ordered bounds always meet, and two values of a keyword with no order meet only
+// TestIntersectsWithoutDisagreement_ANoOrderPairDisagrees pins what
+// IntersectsWithoutDisagreement asks of constraintsConflict: two ordered bounds
+// always intersect, and two values of a keyword with no order intersect only
 // where they are one.
-func TestMeets_ANoOrderPairIsNoMeet(t *testing.T) {
+func TestIntersectsWithoutDisagreement_ANoOrderPairDisagrees(t *testing.T) {
 	t.Parallel()
-	assert.True(t, Meets(&ir.Constraints{MaxLength: new(int64(3))}, &ir.Constraints{MaxLength: new(int64(5))}))
-	assert.True(t, Meets(&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "a"}))
-	assert.False(t, Meets(&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "b"}))
-	assert.True(t, Meets(nil, &ir.Constraints{Pattern: "b"}), "nothing conflicts with nothing")
+	assert.True(t, IntersectsWithoutDisagreement(&ir.Constraints{MaxLength: new(int64(3))}, &ir.Constraints{MaxLength: new(int64(5))}))
+	assert.True(t, IntersectsWithoutDisagreement(&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "a"}))
+	assert.False(t, IntersectsWithoutDisagreement(&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "b"}))
+	assert.True(t, IntersectsWithoutDisagreement(nil, &ir.Constraints{Pattern: "b"}), "nothing conflicts with nothing")
 }

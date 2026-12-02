@@ -39,10 +39,10 @@ func operationCallbacks(serviceContext service.Ctx, loweringState operationLower
 	}
 	at := operationCtx.ptrs.decl + ids.Ptr("callbacks")
 	var kept ir.Unmodeled
-	written, diags := annotation.PreserveNodeInto(&kept, annotation.EntryKey("", "callbacks"),
+	written, diags := annotation.KeepNodeInto(&kept, annotation.EntryKey("", "callbacks"),
 		nodeview.Child(src.GetRootNode(), "callbacks"), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
 	if written {
-		schema.RecordReached(serviceContext.Ctx, at)
+		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"callbacks nested deeper than %d levels are not lowered; they are kept verbatim on the HTTP binding "+
 				"of the operation declaring them", maxCallbackNesting))
@@ -70,7 +70,7 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 		beside, besideDiags := service.Beside[soa.Callback](serviceContext, rcb, use, false)
 		ext = annotation.MergeUnmodeled(ext, annotation.Under(ids.Scope("callbacks", cbName), beside))
 		diags = append(diags, besideDiags...)
-		cb, serviceContextValue, cbDecl := service.Declared[soa.Callback](serviceContext, rcb, use)
+		cb, serviceContext, cbDecl := service.Declared[soa.Callback](serviceContext, rcb, use)
 		if cb == nil {
 			continue
 		}
@@ -78,12 +78,12 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 		// expression's path item, and ir.Callback holds no Unmodeled map. The HTTP
 		// binding does, and is where the callbacks themselves live, so they are kept
 		// there under the name the callback is mapped by.
-		cbExt, cbExtDiags := annotation.ExtensionsUnder(cb.GetExtensions(), serviceContextValue.Place(), cbDecl, ids.Scope("callbacks", cbName))
+		cbExt, cbExtDiags := annotation.ExtensionsUnder(cb.GetExtensions(), serviceContext.Place(), cbDecl, ids.Scope("callbacks", cbName))
 		ext = annotation.MergeUnmodeled(ext, cbExt)
 		diags = append(diags, cbExtDiags...)
 		for expr, rp := range cb.All() {
 			exprString := string(expr)
-			layers := pathItemLayers(serviceContextValue, rp, cbDecl+ids.Ptr(exprString))
+			layers := pathItemLayers(serviceContext, rp, cbDecl+ids.Ptr(exprString))
 			if layers == nil {
 				continue
 			}
@@ -92,7 +92,7 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 				key: exprString, template: exprString, inbound: ir.HTTPInboundCallback,
 				inferred: parent.inferred, nesting: parent.nesting + 1,
 			}
-			at := mountSite{ptr: mount, use: serviceContextValue, usePtr: cbDecl + ids.Ptr(exprString)}
+			at := mountSite{ptr: mount, use: serviceContext, usePtr: cbDecl + ids.Ptr(exprString)}
 			operationIDs, cbOperations, orphan, cbDiags := lowerCallbackOperations(loweringState, layers, at, route)
 			ext = annotation.MergeUnmodeled(ext, orphan)
 			diags = append(diags, cbDiags...)
@@ -115,7 +115,7 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 // parent's HTTP binding.
 func lowerCallbackOperations(loweringState operationLoweringState, layers []layer, at mountSite, route operationContext) ([]ir.OperationID, []ir.Operation, ir.Unmodeled, []ir.Diagnostic) {
 	var orphan ir.Unmodeled
-	at.residue = &orphan
+	at.orphanUnmodeled = &orphan
 	mounted, diags := mountPathItem(loweringState, layers, at, route)
 	operationIDs := make([]ir.OperationID, 0, len(mounted))
 	operations := make([]ir.Operation, 0, len(mounted))
@@ -148,7 +148,7 @@ func lowerWebhooks(ctx context.Context, serviceContext service.Ctx, loweringStat
 			continue
 		}
 		route := operationContext{key: name, inbound: ir.HTTPInboundWebhook}
-		at := mountSite{ptr: hookPtr, use: serviceContext, usePtr: hookPtr, residue: &svc.Unmodeled}
+		at := mountSite{ptr: hookPtr, use: serviceContext, usePtr: hookPtr, orphanUnmodeled: &svc.Unmodeled}
 		mounted, hookDiags := mountPathItem(loweringState, layers, at, route)
 		diags = append(diags, hookDiags...)
 		for _, mountedOperation := range mounted {

@@ -60,8 +60,8 @@ type Visitor interface {
 type VisitFunc func(v reflect.Value, at WalkPath) bool
 
 // Visit calls f.
-func (f VisitFunc) Visit(v reflect.Value, at WalkPath) bool {
-	return f != nil && f(v, at)
+func (f VisitFunc) Visit(value reflect.Value, at WalkPath) bool {
+	return f != nil && f(value, at)
 }
 
 // CycleVisitor is a [Visitor] that is also told where its walk meets a pointer,
@@ -116,12 +116,12 @@ type walkEnd struct {
 // them, showing each at most limit values, and asking ask whether to stop as
 // WalkValuesContext says, or never for a nil ask.
 func walkValues(ask func() error, limit int, root any, path string, visitors []Visitor) walkEnd {
-	v := reflect.ValueOf(root)
+	rootValue := reflect.ValueOf(root)
 	var out walkEnd
 	for group := range slices.Chunk(visitors, maxSharedVisitors) {
 		valueWalk := newValueWalk(path, group)
 		valueWalk.ask, valueWalk.limit = ask, limit
-		valueWalk.walk(v, 0, valueWalk.all)
+		valueWalk.walk(rootValue, 0, valueWalk.all)
 		out.truncated = out.truncated || valueWalk.truncated
 		if valueWalk.refusal != nil {
 			out.err = valueWalk.refusal
@@ -164,17 +164,17 @@ func (p WalkPath) String() string {
 	return string(p.AppendTo(buf[:0]))
 }
 
-// AppendTo appends the rendered path to b and returns the extended buffer, so a
-// caller can look a path up without allocating one.
-func (p WalkPath) AppendTo(b []byte) []byte {
+// AppendTo appends the rendered path to buffer and returns the extended buffer,
+// so a caller can look a path up without allocating one.
+func (p WalkPath) AppendTo(buffer []byte) []byte {
 	if p.walk == nil {
-		return b
+		return buffer
 	}
-	b = append(b, p.walk.root...)
+	buffer = append(buffer, p.walk.root...)
 	for _, pathStep := range p.walk.steps[:p.depth] {
-		b = pathStep.appendTo(b)
+		buffer = pathStep.appendTo(buffer)
 	}
-	return b
+	return buffer
 }
 
 // Field reports the struct field the path ends in, as String spells it: the
@@ -214,10 +214,10 @@ func (p WalkPath) IsMapKey() bool {
 type stepKind uint8
 
 const (
-	stepField    stepKind = iota // a struct field
-	stepElement                  // a slice or array element
-	stepMapKey                   // a map entry's key
-	stepMapValue                 // a map entry's value
+	stepField   stepKind = iota // a struct field
+	stepElement                 // a slice or array element
+	stepMapKey                  // a map entry's key
+	stepMap                     // a map entry's value
 )
 
 // pathStep is one step of a walk's path, held as what it was taken through
@@ -234,23 +234,24 @@ type pathStep struct {
 	form  keyForm
 }
 
-// appendTo renders the step onto b. A field read through an embedded struct is
-// promoted by Go and inlined by JSON, so the embedded field itself renders
-// nothing: "….TypeCommon.Examples[0]" would name a step neither encoding has.
-func (s pathStep) appendTo(b []byte) []byte {
+// appendTo renders the step onto buffer. A field read through an embedded
+// struct is promoted by Go and inlined by JSON, so the embedded field itself
+// renders nothing: "….TypeCommon.Examples[0]" would name a step neither
+// encoding has.
+func (s pathStep) appendTo(buffer []byte) []byte {
 	switch s.kind {
 	case stepField:
-		if f := s.owner.Field(int(s.n)); !f.Anonymous {
-			b = append(append(b, '.'), f.Name...)
+		if field := s.owner.Field(int(s.n)); !field.Anonymous {
+			buffer = append(append(buffer, '.'), field.Name...)
 		}
 	case stepElement:
-		b = append(strconv.AppendUint(append(b, '['), s.n, 10), ']')
+		buffer = append(strconv.AppendUint(append(buffer, '['), s.n, 10), ']')
 	case stepMapKey:
-		b = append(append(appendKey(append(b, '['), s.form, s.n, s.label), ']'), MapKeySuffix...)
-	case stepMapValue:
-		b = append(appendKey(append(b, '['), s.form, s.n, s.label), ']')
+		buffer = append(append(appendKey(append(buffer, '['), s.form, s.n, s.label), ']'), MapKeySuffix...)
+	case stepMap:
+		buffer = append(appendKey(append(buffer, '['), s.form, s.n, s.label), ']')
 	}
-	return b
+	return buffer
 }
 
 // embedded reports whether s is a step into an embedded struct, which a path
@@ -311,7 +312,7 @@ type valueWalk struct {
 // of which there are at most maxSharedVisitors. The step stack is sized up front
 // so that a walk deeper than a struct or two costs no allocation per level.
 func newValueWalk(root string, visitors []Visitor) *valueWalk {
-	valueWalkValue := &valueWalk{
+	valueWalk := &valueWalk{
 		root:     root,
 		visitors: visitors,
 		cycles:   make([]CycleVisitor, len(visitors)),
@@ -321,10 +322,10 @@ func newValueWalk(root string, visitors []Visitor) *valueWalk {
 		if visitor == nil {
 			continue
 		}
-		valueWalkValue.all |= 1 << i
-		valueWalkValue.cycles[i], _ = visitor.(CycleVisitor)
+		valueWalk.all |= 1 << i
+		valueWalk.cycles[i], _ = visitor.(CycleVisitor)
 	}
-	return valueWalkValue
+	return valueWalk
 }
 
 // here is the path to the value the walk is at.
@@ -332,13 +333,13 @@ func (w *valueWalk) here() WalkPath {
 	return WalkPath{walk: w, depth: len(w.steps)}
 }
 
-// walk shows v to the visitors in active and descends into what it holds for
-// those that ask. A visitor shown its limit is shown nothing more, which cuts
-// the walk short. The invalid zero Value — a nil root, a nil interface's
+// walk shows value to the visitors in active and descends into what it holds
+// for those that ask. A visitor shown its limit is shown nothing more, which
+// cuts the walk short. The invalid zero Value — a nil root, a nil interface's
 // dynamic value — is not shown, so no visitor has to guard against calling
 // Type() on one.
-func (w *valueWalk) walk(v reflect.Value, depth int, active visitorSet) {
-	if !v.IsValid() || w.refused() {
+func (w *valueWalk) walk(value reflect.Value, depth int, active visitorSet) {
+	if !value.IsValid() || w.refused() {
 		return
 	}
 	if active &^= w.cut; active != 0 && w.count >= w.limit {
@@ -352,7 +353,7 @@ func (w *valueWalk) walk(v reflect.Value, depth int, active visitorSet) {
 	var asking visitorSet
 	for set := active; set != 0; set &= set - 1 {
 		i := bits.TrailingZeros64(uint64(set))
-		if w.visitors[i].Visit(v, at) {
+		if w.visitors[i].Visit(value, at) {
 			asking |= 1 << i
 		}
 	}
@@ -360,7 +361,7 @@ func (w *valueWalk) walk(v reflect.Value, depth int, active visitorSet) {
 		return
 	}
 	before := w.count
-	w.children(v, depth, asking)
+	w.children(value, depth, asking)
 	if pruning := active &^ asking; pruning != 0 && w.count > before {
 		w.prune(pruning, w.count-before)
 	}
@@ -380,11 +381,11 @@ func (w *valueWalk) cutAt(active visitorSet) visitorSet {
 	return active &^ w.cut
 }
 
-// prune adds n, the values shown beneath a value the visitors in pruning were
-// shown and pruned, to what each of them was not shown.
-func (w *valueWalk) prune(pruning visitorSet, n int) {
+// prune adds count, the values shown beneath a value the visitors in pruning
+// were shown and pruned, to what each of them was not shown.
+func (w *valueWalk) prune(pruning visitorSet, count int) {
 	for set := pruning; set != 0; set &= set - 1 {
-		w.pruned[bits.TrailingZeros64(uint64(set))] += n
+		w.pruned[bits.TrailingZeros64(uint64(set))] += count
 	}
 }
 
@@ -403,9 +404,9 @@ func (w *valueWalk) refused() bool {
 	return false
 }
 
-// step descends into child, reached from its parent by pathStepValue.
-func (w *valueWalk) step(pathStepValue pathStep, child reflect.Value, depth int, active visitorSet) {
-	w.steps = append(w.steps, pathStepValue)
+// step descends into child, reached from its parent by pathStep.
+func (w *valueWalk) step(pathStep pathStep, child reflect.Value, depth int, active visitorSet) {
+	w.steps = append(w.steps, pathStep)
 	w.descend(child, depth, active)
 	w.steps = w.steps[:len(w.steps)-1]
 }
@@ -422,29 +423,29 @@ func (w *valueWalk) descend(child reflect.Value, depth int, active visitorSet) {
 	w.walk(child, depth, active)
 }
 
-// children descends into every child of v. It is where the walk's shape lives —
-// what counts as a child of a pointer, an interface, a struct, a sequence and a
-// map, and which step reaches each child. Numbers, bools, strings, funcs and
-// channels have none.
-func (w *valueWalk) children(v reflect.Value, depth int, active visitorSet) {
-	switch v.Kind() {
+// children descends into every child of value. It is where the walk's shape
+// lives — what counts as a child of a pointer, an interface, a struct, a
+// sequence and a map, and which step reaches each child. Numbers, bools,
+// strings, funcs and channels have none.
+func (w *valueWalk) children(value reflect.Value, depth int, active visitorSet) {
+	switch value.Kind() {
 	case reflect.Pointer:
-		w.pointer(v, depth, active)
+		w.pointer(value, depth, active)
 	case reflect.Interface:
-		if !v.IsNil() {
-			w.descend(v.Elem(), depth+1, active)
+		if !value.IsNil() {
+			w.descend(value.Elem(), depth+1, active)
 		}
 	case reflect.Struct:
 		// Indexed: ranging over v.Fields() puts the loop body on the heap for
 		// every struct the walk enters.
-		t := v.Type()
-		for i := range v.NumField() {
-			w.step(pathStep{kind: stepField, owner: t, n: uint64(i)}, v.Field(i), depth+1, active)
+		t := value.Type()
+		for i := range value.NumField() {
+			w.step(pathStep{kind: stepField, owner: t, n: uint64(i)}, value.Field(i), depth+1, active)
 		}
 	case reflect.Slice, reflect.Array:
-		w.sequence(v, depth, active)
+		w.sequence(value, depth, active)
 	case reflect.Map:
-		w.mapping(v, depth, active)
+		w.mapping(value, depth, active)
 	}
 }
 
@@ -452,16 +453,16 @@ func (w *valueWalk) children(v reflect.Value, depth int, active visitorSet) {
 // into a slice and a map: a value two holders share is read from each, as
 // root's encoding writes it at each. One met again while the walk is still
 // inside it closes a cycle, which closesCycle reports.
-func (w *valueWalk) pointer(v reflect.Value, depth int, active visitorSet) {
-	if v.IsNil() {
+func (w *valueWalk) pointer(value reflect.Value, depth int, active visitorSet) {
+	if value.IsNil() {
 		return
 	}
-	key := refKey{typ: v.Type(), ptr: v.Pointer()}
+	key := refKey{typ: value.Type(), ptr: value.Pointer()}
 	if w.closesCycle(key, active) {
 		return
 	}
 	w.enter(key)
-	w.descend(v.Elem(), depth+1, active)
+	w.descend(value.Elem(), depth+1, active)
 	w.leave()
 }
 
@@ -507,54 +508,54 @@ func (w *valueWalk) closesCycle(key refKey, active visitorSet) bool {
 // counting what the walk reaches can notice the skip going missing.
 //
 // A slice is a reference; an array is a value, with no address of its own.
-func (w *valueWalk) sequence(v reflect.Value, depth int, active visitorSet) {
-	if v.Type().Elem().Kind() == reflect.Uint8 || v.Len() == 0 {
+func (w *valueWalk) sequence(value reflect.Value, depth int, active visitorSet) {
+	if value.Type().Elem().Kind() == reflect.Uint8 || value.Len() == 0 {
 		return
 	}
-	if v.Kind() != reflect.Slice {
-		w.elements(v, depth, active)
+	if value.Kind() != reflect.Slice {
+		w.elements(value, depth, active)
 		return
 	}
-	key := refKey{typ: v.Type(), ptr: v.Pointer(), n: v.Len()}
+	key := refKey{typ: value.Type(), ptr: value.Pointer(), n: value.Len()}
 	if w.closesCycle(key, active) {
 		return
 	}
 	w.enter(key)
-	w.elements(v, depth, active)
+	w.elements(value, depth, active)
 	w.leave()
 }
 
 // elements descends into each element of a slice or array.
-func (w *valueWalk) elements(v reflect.Value, depth int, active visitorSet) {
-	for i := range v.Len() {
-		w.step(pathStep{kind: stepElement, n: uint64(i)}, v.Index(i), depth+1, active)
+func (w *valueWalk) elements(value reflect.Value, depth int, active visitorSet) {
+	for i := range value.Len() {
+		w.step(pathStep{kind: stepElement, n: uint64(i)}, value.Index(i), depth+1, active)
 	}
 }
 
 // mapping descends into a map's keys and values. A map is a reference.
-func (w *valueWalk) mapping(v reflect.Value, depth int, active visitorSet) {
-	if v.Len() == 0 {
+func (w *valueWalk) mapping(value reflect.Value, depth int, active visitorSet) {
+	if value.Len() == 0 {
 		return
 	}
-	key := refKey{typ: v.Type(), ptr: v.Pointer()}
+	key := refKey{typ: value.Type(), ptr: value.Pointer()}
 	if w.closesCycle(key, active) {
 		return
 	}
 	w.enter(key)
-	w.entries(v, depth, active)
+	w.entries(value, depth, active)
 	w.leave()
 }
 
 // entries descends into each key and value of a map, in rendered-key order.
 // The entries sit on one stack the walk reuses: a map nested inside an entry
 // stacks its own above them and takes them off again.
-func (w *valueWalk) entries(v reflect.Value, depth int, active visitorSet) {
-	entryFrame := w.ranging.push(v)
+func (w *valueWalk) entries(value reflect.Value, depth int, active visitorSet) {
+	entryFrame := w.ranging.push(value)
 	for i := entryFrame.base; i < entryFrame.end; i++ {
 		// Indexed afresh: a nested map can move the stack while stacking its own.
 		mapEntry := w.ranging.entries[i]
 		w.step(pathStep{kind: stepMapKey, form: mapEntry.form, n: mapEntry.number, label: mapEntry.label}, mapEntry.key, depth+1, active)
-		w.step(pathStep{kind: stepMapValue, form: mapEntry.form, n: mapEntry.number, label: mapEntry.label}, mapEntry.value, depth+1, active)
+		w.step(pathStep{kind: stepMap, form: mapEntry.form, n: mapEntry.number, label: mapEntry.label}, mapEntry.value, depth+1, active)
 	}
 	w.ranging.pop(entryFrame)
 }

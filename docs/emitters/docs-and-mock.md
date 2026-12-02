@@ -24,7 +24,7 @@ plan once: docs and mocks agree with the SDK by construction, not by re-derivati
   Its README is returned as blocks a user writes around ([write /
   integrate](write-integrate.md#a-document-the-user-writes-around)). No runtime `Policy` is
   consulted — proving the IR/policy split pays off.
-- **Mock-server emitter (`emitters/mock`).** Reuses `PrimaryResponse`, the content `Return` elects
+- **Mock-server emitter (`emitters/mock`).** Reuses `PrimaryResponse`, the content `Return` chooses
   and each response content's [example set](#one-set-of-examples) for canned responses, synthesizing
   none of its own, so with `Synthesize` off its streams and page walks hold only values the document
   declares, bar the links and totals a walk states of itself, sending the whole `Envelope.Body`
@@ -63,7 +63,7 @@ The primary response and content are an SDK's ergonomic choice: a method returns
 the docs needs every answer the API gives, so the docs emitter renders every answer the plan lists,
 `Return`, `Others` and `Errors`, the last holding the service's `CommonErrors` too
 ([responses](plan/responses.md)), the `Default` once, with the statuses it answers, wherever the
-plan places it, and every `Content` each declares, the primary response first and the elected
+plan places it, and every `Content` each declares, the primary response first and the chosen
 content first within each, and those choices order the page and decide nothing else. A type is
 rendered once for each projection its `TypePlan.Shapes` gives it
 ([ModelShape](plan/types.md#modelshape--visibility-projection)), each table holding the members
@@ -127,9 +127,9 @@ anchored in the first of the model's tables holding them. A value of the model i
 member the `Redacted` of any entry admitting it lists, an inclusive value being several of them at
 once ([a value several variants admit](refine/unions.md#a-value-several-variants-admit)), and whole
 where a variant such an entry's `Over` lists is sensitive, as a union's variant is. A model adding
-nothing to its union, which the SDK targets alias, has no table: it is shown as the union it stands
-for, linked, on its page or, where it has none, where it is referenced. One the plan composes no
-entry for otherwise, which they degrade, lists its flattening's members and names its union, linked.
+nothing to its union, which the SDK targets alias, has no table: it is shown as the union it names,
+linked, on its page or, where it has none, where it is referenced. One the plan composes no entry
+for otherwise, which they degrade, lists its flattening's members and names its union, linked.
 
 One table of the model's own members headed by its union, linked, would be shorter: 107 rows for the
 golden spec's 23 such models, where a table for each entry holds 1,671 in one shape (spec @bc6fad24,
@@ -186,7 +186,7 @@ cannot add an item to the page's own list. No table tag is listed, since a brows
 table around a description's own in ways no stack of the description's can follow, so a description
 in a schema table's cell cannot add a cell or a row to it; a description's table renders as text.
 The contract is that outcome, which T-41 checks by parsing each page as a browser does: the page's
-own elements stand as written around every description, however hostile, and every token the
+own elements remain as written around every description, however hostile, and every token the
 description holds stays visible or renders as a listed element. An HTML parser's tree-building
 fragment mode is no substitute: it drops a stray end tag and turns `<key>` into an element holding
 the rest of the text. Any other tag or comment renders as text, a custom element such as `<note>`
@@ -308,12 +308,12 @@ a way to show one entity across API versions. Each is decided by data, never by 
   alike ([the path fold](emit/rules.md)), are an error `emitters/docs/route-collision` naming both,
   never a page that overwrites another and never a page dropped. The check runs on the URLs the
   templates produce, over every route a run plans, its table's and its agent documents' together, so
-  no template can reintroduce a collision the catalog did not have. A route whose page would stand
-  at a path of the manifest's own, `morphic.manifest.json`, `morphic.manifest.pending.json` or
-  `.morphic.manifest.pending.json.tmp` at the output root, or under one, compared by the fold, is the same error, naming the entity and the
-  manifest: a template routing a page there is the options' fault, which the check of a
-  generation's paths would otherwise report as a breach of the target's, after every target ran
-  ([emit rules](emit/rules.md)).
+  no template can reintroduce a collision the catalog did not have. A route whose page would sit at
+  a path of the manifest's own, `morphic.manifest.json`, `morphic.manifest.pending.json` or
+  `.morphic.manifest.pending.json.tmp` at the output root, or under one, compared by the fold, is
+  the same error, naming the entity and the manifest: a template routing a page there is the
+  options' fault, which the check of a generation's paths would otherwise report as a breach of the
+  target's, after every target ran ([emit rules](emit/rules.md)).
 - **Links are requests.** A renderer never formats a URL. It writes a link request, an entity's ID
   with the projection it wants (a page, an anchor, a model's table in one shape, the agent document
   of one target and language), and the route plan answers it. A spec's
@@ -490,7 +490,7 @@ member, operation and message:
 - **Assembled for an operation.** An operation declaring no success scenario, one ending in no
   `Error`, takes one after those it declares, where every required input's set holds a value, built
   from the sets of its required parameters and of the optional ones whose set is declared rather
-  than synthesized, of its body, required or not, from the elected request content's, and of its
+  than synthesized, of its body, required or not, from the chosen request content's, and of its
   return content where it returns one: a call shows no optional filter the document gives no value
   for, and always the body it sends, which 231 of the golden spec's operations, sending an optional
   body with no example on it, would otherwise lack. Its `Input` is a `ScenarioInput`, the shape a
@@ -604,12 +604,13 @@ the API rightly.
   `Accept` says, since that input is what the API reads. Otherwise it asks by `Accept`: each content
   of the primary response and of the response declaring `Recv`'s takes the `q` of the most specific
   range matching it, a media type before `text/*` before `*/*` (RFC 9110 §12.5.1), compared as [one
-  election](plan/responses.md#one-election) compares, one taking `q=0` is excluded, and the mock
-  answers with the content of highest `q`, a tie going to the content `Return` elects, else to the
-  first declared, and with the content `Return` elects where none is left or `Accept` is absent,
+  choice](plan/responses.md#one-choice) compares, one taking `q=0` is excluded, and the mock
+  answers with the content of highest `q`, a tie going to the content `Return` chooses, else to the
+  first declared, and with the content `Return` chooses where none is left or `Accept` is absent,
   each with the status and headers of the response declaring it. So the value method and the stream
   method of one operation ([streaming](operations/streaming.md)) each get what they read, and
-  answering every request with the content `Return` elects would give the stream method a JSON body.
+  answering every request with the content `Return` chooses would give the stream method a JSON
+  body.
 - **What the frames hold.** A side the mock writes sends, in order, its elements; one value of the
   first variant, in source order, whose `Variant.Event.Terminal` is true, where `Element` is a union
   with one and the last element holds none; its `Terminator` as one frame's data, where it is set;
@@ -617,7 +618,7 @@ the API rightly.
   ([streams](plan/streams.md)). The elements are the content's declared examples, read through
   `ContentExamples`: each item of a list value is a frame where `Element` is the `ElementType` of
   the content's list `Type`, a string value on a side with no `Element` is the body's text and is
-  written as it stands, since the schema describes the whole body (OpenAPI 3.2 §4.14.3), closed by a
+  written as it is, since the schema describes the whole body (OpenAPI 3.2 §4.14.3), closed by a
   line feed under `json_lines` and a blank line under `sse` where it does not end with one, so a
   frame after it stays apart, and any other value `Element` admits is one frame. With none declared,
   a side has `MaxItems` frames, the k-th the k-th value of the set of `Element`, or of the content's
@@ -693,10 +694,10 @@ the API rightly.
   either way. Both are [options of the mock](#the-mocks-options).
 
 On the golden spec (spec @bc6fad24, morphic @fa253fe19) 13 operations stream. 8 the client reads: 6
-offer `json_lines` text beside JSON, 2 of them declaring a three-line example, one elects it for its
-one method beside CSV and Markdown no method asks for, and one offers `sse` frames of a model beside
-JSON. 5 the client writes: one `json_lines` text and 4 `bytes` files. None is `bidi` or sets a
-`Condition` or a `Terminator`, which no compiler fills yet (#1668). T-66 holds this section.
+offer `json_lines` text beside JSON, 2 of them declaring a three-line example, one chooses it for
+its one method beside CSV and Markdown no method asks for, and one offers `sse` frames of a model
+beside JSON. 5 the client writes: one `json_lines` text and 4 `bytes` files. None is `bidi` or sets
+a `Condition` or a `Terminator`, which no compiler fills yet (#1668). T-66 holds this section.
 
 ### A page walk on the mock
 

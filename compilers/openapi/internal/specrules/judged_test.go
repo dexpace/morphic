@@ -5,6 +5,7 @@ package specrules_test
 
 import (
 	"encoding/json/jsontext"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,22 +29,22 @@ func judge(t *testing.T, kind specrules.Kind, doc string) judgment {
 	t.Helper()
 	var parsed yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &parsed))
-	judgmentValue := judgment{referenced: map[specrules.Kind][]*yaml.Node{}}
-	judgmentValue.diags = specrules.NewChecker().Check(t.Context(), &parsed, "3.1.0", specrules.Options{
+	judgment := judgment{referenced: map[specrules.Kind][]*yaml.Node{}}
+	judgment.diags = specrules.NewChecker().Check(t.Context(), &parsed, "3.1.0", specrules.Options{
 		Start:  kind,
 		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
 		Judged: func(node *yaml.Node, refused bool) {
 			if refused {
-				judgmentValue.refused = append(judgmentValue.refused, node)
+				judgment.refused = append(judgment.refused, node)
 				return
 			}
-			judgmentValue.accepted = append(judgmentValue.accepted, node)
+			judgment.accepted = append(judgment.accepted, node)
 		},
 		Referenced: func(kind specrules.Kind, node *yaml.Node) {
-			judgmentValue.referenced[kind] = append(judgmentValue.referenced[kind], node)
+			judgment.referenced[kind] = append(judgment.referenced[kind], node)
 		},
 	})
-	return judgmentValue
+	return judgment
 }
 
 // values returns the Value of each node, for a comparison by what was written.
@@ -215,4 +216,31 @@ func TestCheck_AFindingNamesTheLeastPositionThatReadIt(t *testing.T) {
 	require.Len(t, messages, 4, "two findings in each order")
 	assert.Equal(t, messages[:2], messages[2:])
 	assert.Contains(t, messages[0], "; read at /schemas/A/type")
+}
+
+// TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber pins the order a
+// finding names the least position that read it by: an array index by its
+// number, as the document writes it (provenance.ComparePointers), so of the
+// entries at 9 and 10 mounting one node, 9 is named, where its bytes sort 10
+// first.
+func TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber(t *testing.T) {
+	t.Parallel()
+	entries := make([]string, 11)
+	for i := range entries {
+		entries[i] = "{}"
+	}
+	entries[9], entries[10] = "*m", "*m"
+	var node yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte("{schemas: {B: &m {type: 7}, A: {allOf: ["+strings.Join(entries, ", ")+"]}}}"), &node))
+
+	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{
+		Start:  specrules.Components,
+		Locate: func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: "/placed"} },
+		ReadAt: true,
+	})
+
+	require.NotEmpty(t, diags)
+	for _, diagnostic := range diags {
+		assert.Contains(t, diagnostic.Message, "; read at /schemas/A/allOf/9/")
+	}
 }

@@ -93,12 +93,12 @@ func TestForEachOperation_ChargesOperationsAndGroups(t *testing.T) {
 // taking the level below twice as arguments, so it holds 2^(depth+1)-1
 // constructors and yields as many edges.
 func constructorFork(depth int) *ir.Literal {
-	constructorValue := &ir.ConstructorValue{Scalar: "type/s"}
+	constructor := &ir.ConstructorValue{Scalar: "type/s"}
 	for range depth {
-		cv := ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}
-		constructorValue = &ir.ConstructorValue{Scalar: "type/s", Args: []ir.Value{cv, cv}}
+		cv := ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}
+		constructor = &ir.ConstructorValue{Scalar: "type/s", Args: []ir.Value{cv, cv}}
 	}
-	lit := &ir.Literal{Value: ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}}
+	lit := &ir.Literal{Value: ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}}
 	lit.ID = "type/x/L"
 	return lit
 }

@@ -140,10 +140,10 @@ func queryPlaced(placements []compileddoc.Placement) (ir.HTTPLocation, bool) {
 	return "", false
 }
 
-// sendable returns the primitive the type id stands for, read through alias
+// sendable returns the primitive the type id names, read through alias
 // scalars, when a walk can send it or count with it (sendableAs).
 func sendable(compiledDocumentView *compileddoc.CompiledDocumentView, id ir.TypeID) (ir.PrimitiveKind, bool) {
-	return sendableAs(compiledDocumentView.Stands(id))
+	return sendableAs(compiledDocumentView.ChainEndNode(id))
 }
 
 // sendableAs returns td's primitive when a walk can send it or count with it:
@@ -325,7 +325,7 @@ func places(compiledDocumentView *compileddoc.CompiledDocumentView, operation *i
 }
 
 // paramPlaces returns the places operation's query parameters name. An object
-// parameter, bound in the query or as the query string and standing for a
+// parameter, bound in the query or as the query string and naming a
 // model, is read through its members, one level down, where one of them
 // names a role, a continuation or a page size, its own name then giving it
 // none; otherwise a parameter bound in the query is read by its own name.
@@ -358,7 +358,7 @@ func paramPlaces(compiledDocumentView *compileddoc.CompiledDocumentView, operati
 }
 
 // memberPlaces returns the places the members of parameter name, where
-// parameter's type stands for a model, and none otherwise.
+// parameter's type names a model, and none otherwise.
 func memberPlaces(compiledDocumentView *compileddoc.CompiledDocumentView, parameter *ir.Parameter) (continuations, limits []place) {
 	for _, property := range compiledDocumentView.Members(parameter.Type.Target) {
 		switch roleValue := roleOf(property.Name.Canonical); {

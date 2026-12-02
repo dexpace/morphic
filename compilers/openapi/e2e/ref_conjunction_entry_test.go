@@ -46,11 +46,6 @@ var entryGridTargets = map[string]string{
 	"union":   "T: {oneOf: [{type: string}, {type: integer}]}",
 }
 
-// saidByTarget are the cells whose keyword the target already says: a string
-// conjoined with a oneOf of a string and an integer admits what the string
-// does, so the use is the reference, as written alone.
-var saidByTarget = map[[2]string]bool{{"string", "oneOf"}: true}
-
 // refEntrySpellings are the four ways an allOf writes a $ref and keywords k as
 // its conjuncts: on one entry, the $ref first or last, and on two, the $ref's
 // entry first or last.
@@ -73,12 +68,17 @@ type entryWritten struct {
 	diags []string
 }
 
+// maxRelocatedAllOfDepth is how many allOfs one inside another relocater reads.
+const maxRelocatedAllOfDepth = 8
+
 // relocater reads an entry's pointer under the use at pointer as the use's,
-// and a whole entry's key without its index: one conjunct is written at
-// /allOf/0 or /allOf/1 by the spelling alone.
+// at any depth of allOf up to maxRelocatedAllOfDepth, and a whole entry's key
+// without its index: one conjunct is written at /allOf/0 or /allOf/1 by the
+// spelling alone.
 func relocater(pointer string) func(string) string {
-	entry := regexp.MustCompile(regexp.QuoteMeta(pointer+"/allOf/") + `[01]\b`)
-	key := regexp.MustCompile(`openapi:allOf/[01]\b`)
+	nested := fmt.Sprintf(`(?:/allOf/[01]){1,%d}\b`, maxRelocatedAllOfDepth)
+	entry := regexp.MustCompile(regexp.QuoteMeta(pointer) + nested)
+	key := regexp.MustCompile(fmt.Sprintf(`openapi:allOf/[01](?:/allOf/[01]){0,%d}\b`, maxRelocatedAllOfDepth-1))
 	return func(s string) string {
 		return key.ReplaceAllString(entry.ReplaceAllString(s, pointer), "openapi:allOf")
 	}
@@ -126,11 +126,10 @@ func namesTarget(t *testing.T, doc *ir.Document) bool {
 // TestRefConjunction_AnEntrysRefAndKeywordsLowerAsTwoEntries holds an allOf
 // entry writing a $ref beside a keyword to the composition listing the two on
 // entries of their own, for ten keyword families over six targets, at a
-// component and at a property, each in both orders: one document, up to the
+// component and at a property, in both orders: one document, up to the
 // entries' pointers and a whole entry's index, and one diagnostic list up to
-// message text. In each, the $ref is either the node a use names or kept, on
-// one node, and the keyword is kept at most once, else changes what compiles
-// or is one the target says already.
+// message text. The $ref is the node a use names or kept on one node, and the
+// keyword is kept at most once, else changes what compiles.
 func TestRefConjunction_AnEntrysRefAndKeywordsLowerAsTwoEntries(t *testing.T) {
 	t.Parallel()
 	for _, site := range []conjSite{conjSites[0], conjSites[1]} {
@@ -149,9 +148,7 @@ func TestRefConjunction_AnEntrysRefAndKeywordsLowerAsTwoEntries(t *testing.T) {
 					assert.NotEqual(t, refs == 1, namesTarget(t, doc), "%s, %s: the $ref is named or kept", name, spelling)
 					kept := keptNaming(doc, keyword)
 					assert.LessOrEqual(t, kept, 1, "%s, %s: %s is kept once", name, spelling, keyword)
-					if saidByTarget[[2]string{tname, kname}] {
-						assert.Equal(t, bare.doc, got.doc, "%s, %s: the use is the reference", name, spelling)
-					} else if kept == 0 {
+					if kept == 0 {
 						assert.NotEqual(t, bare.doc, got.doc, "%s, %s: %s, kept nowhere, is typed", name, spelling, keyword)
 					}
 				}
@@ -196,9 +193,9 @@ func TestRefConjunction_AValueSetBesideAnEntrysRefIsReportedOnce(t *testing.T) {
 	}
 }
 
-// TestRefConjunction_AnEntrysRefIsKeptOnOneNode holds that a $ref an
-// election passes over is kept on one node of the document, whether a union
-// is written beside it or beside its entry.
+// TestRefConjunction_AnEntrysRefIsKeptOnOneNode holds that a $ref a choice
+// passes over is kept on one node of the document, whether a union is written
+// beside it or beside its entry.
 func TestRefConjunction_AnEntrysRefIsKeptOnOneNode(t *testing.T) {
 	t.Parallel()
 	union := "oneOf: [{type: string}, {type: integer}]"

@@ -4,6 +4,7 @@
 package specrules
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -36,7 +37,7 @@ type schemaRows struct {
 	// ignoresRefFields reports that the dialect, not the minor, ignores the
 	// keywords beside a `$ref`.
 	ignoresRefFields bool
-	// booleans reports that true and false stand as schemas: not at 3.0, nor
+	// booleans reports that true and false are schemas: not at 3.0, nor
 	// in draft 4.
 	booleans bool
 	// draft reports rows of a JSON Schema draft rather than the minor's own,
@@ -60,15 +61,15 @@ func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bo
 	if !ok {
 		return SchemaRules{}, false
 	}
-	dialectValue, unread := dialectOf(minor, dialect)
-	rows := &schemaRows{minor: minor, ignoresRefFields: dialectValue.ignoresRefFields, draft: dialectValue.keywords != nil,
+	read, unread := dialectOf(minor, dialect)
+	rows := &schemaRows{minor: minor, ignoresRefFields: read.ignoresRefFields, draft: read.keywords != nil,
 		booleans: obj.Boolean.Holds(minor)}
 	rows.object = obj
-	rows.object.Fields = definedAt(obj, minor, dialectValue)
+	rows.object.Fields = definedAt(obj, minor, read)
 	if rows.draft {
-		rows.booleans = dialectValue.booleans
-		if dialectValue.rules != nil {
-			rows.object.Rules = slices.Concat(obj.Rules, dialectValue.rules())
+		rows.booleans = read.booleans
+		if read.rules != nil {
+			rows.object.Rules = slices.Concat(obj.Rules, read.rules())
 		}
 	}
 	rows.object.Boolean = MinorVersionRange{}
@@ -89,13 +90,13 @@ func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bo
 }
 
 // definedAt returns the Schema Object's fields obj defines at minor in dialect
-// dialectValue, in table order: every one the minor defines where dialectValue
+// dialect, in table order: every one the minor defines where dialect
 // reads the minor's own keywords, else OpenAPI's own fields and then
-// dialectValue's keywords.
-func definedAt(obj Object, minor Minor, dialectValue dialect) []Field {
+// dialect's keywords.
+func definedAt(obj Object, minor Minor, dialect dialect) []Field {
 	var keywords []Field
-	if dialectValue.keywords != nil {
-		keywords = readBounds(dialectValue.keywords())
+	if dialect.keywords != nil {
+		keywords = readBounds(dialect.keywords())
 	}
 	defined := make([]Field, 0, len(obj.Fields)+len(keywords))
 	for _, field := range obj.Fields {
@@ -137,7 +138,7 @@ func laterThan(obj Object, minor Minor, draft bool, fields map[string]Field) map
 // has rows for, and whether id is an absolute URI the table has no rows for. A
 // dialect is compared without a trailing empty fragment, which draft 4's id
 // writes and 2020-12's does not, as `$schema` values spell both.
-func dialectOf(minor Minor, id string) (dialectValue dialect, unread bool) {
+func dialectOf(minor Minor, id string) (read dialect, unread bool) {
 	if id == "" || minor == V30 {
 		return dialect{}, false
 	}
@@ -155,6 +156,20 @@ func dialectOf(minor Minor, id string) (dialectValue dialect, unread bool) {
 // the JSON Schema drafts before 2019-09 do.
 func (r SchemaRules) IgnoresRefFields() bool { return r.rows != nil && r.rows.ignoresRefFields }
 
+// ReadsAlike reports whether r and other read every schema alike: rows of one
+// minor and one dialect, each defining the fields the other does, so a text
+// read by either says one thing. The zero rows read alike only with the zero
+// rows.
+func (r SchemaRules) ReadsAlike(other SchemaRules) bool {
+	if r.rows == nil || other.rows == nil {
+		return r.rows == other.rows
+	}
+	a, b := r.rows, other.rows
+	return a.minor == b.minor && a.draft == b.draft && a.ignoresRefFields == b.ignoresRefFields && a.booleans == b.booleans &&
+		slices.Equal(slices.Sorted(maps.Keys(a.fields)), slices.Sorted(maps.Keys(b.fields))) &&
+		slices.Equal(slices.Sorted(maps.Keys(a.later)), slices.Sorted(maps.Keys(b.later)))
+}
+
 // Later reports whether name is a keyword the rows do not define and the
 // dialect the compiler reads natively does, which it reads as that dialect
 // does: a keyword 2020-12 added, in a 3.0 schema or in a draft's.
@@ -166,7 +181,7 @@ func (r SchemaRules) Later(name string) bool {
 	return ok
 }
 
-// Booleans reports whether true and false stand as schemas in the rows'
+// Booleans reports whether true and false are schemas in the rows'
 // dialect, as they do from 3.1 bar in JSON Schema draft 4.
 func (r SchemaRules) Booleans() bool { return r.rows != nil && r.rows.booleans }
 
@@ -209,8 +224,8 @@ func (r SchemaRules) Takes(name string, shape Shape) bool {
 	if !ok {
 		return false
 	}
-	return field.Shape == shape || slices.ContainsFunc(field.Alts, func(a Alt) bool {
-		return a.Shape == shape && a.Span.Holds(r.rows.minor)
+	return field.Shape == shape || slices.ContainsFunc(field.Alts, func(alt Alt) bool {
+		return alt.Shape == shape && alt.Span.Holds(r.rows.minor)
 	})
 }
 
@@ -225,6 +240,18 @@ func (r SchemaRules) RequiredWhen(name, beside, value string) bool {
 		return rule.Field == name && !slices.ContainsFunc(rule.When, func(term Term) bool {
 			return term.Field != beside || !slices.Contains(term.In, value)
 		})
+	})
+}
+
+// AdmitsEmptyList reports whether the field name may hold a list with no entry
+// in the rows: no RuleCount holding at their minor requires one, as 3.0's and
+// draft 4's do of `required` and 2020-12's does not.
+func (r SchemaRules) AdmitsEmptyList(name string) bool {
+	if r.rows == nil {
+		return true
+	}
+	return !slices.ContainsFunc(r.rows.object.Rules, func(rule Rule) bool {
+		return rule.Kind == RuleCount && rule.Field == name && rule.Min > 0 && rule.Span.Holds(r.rows.minor)
 	})
 }
 

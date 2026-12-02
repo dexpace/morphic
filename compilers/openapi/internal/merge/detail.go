@@ -9,197 +9,211 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/ir"
 )
 
-// holding is which of two nodes says all the other does of one part of them:
+// subsumption is which of two nodes says all the other does of one part of them:
 // both where they say the same, neither where each says what the other lacks.
-type holding struct{ a, b bool }
+type subsumption struct{ a, b bool }
 
-// bothNodesHoldPart is the holding of a part two nodes say alike.
-var bothNodesHoldPart = holding{a: true, b: true}
+// bothSubsume is the holding of a part two nodes say alike.
+var bothSubsume = subsumption{a: true, b: true}
 
 // and is the holding of two parts together.
-func (h holding) and(holdingValue holding) holding {
-	return holding{a: h.a && holdingValue.a, b: h.b && holdingValue.b}
+func (h subsumption) and(combined subsumption) subsumption {
+	return subsumption{a: h.a && combined.a, b: h.b && combined.b}
 }
 
-// holdingOf reads a verdict on two parts as a holding: the narrower says all
-// the broader does, and two that meet each say what the other lacks. Any other
-// verdict is no holding, since nothing builds a part saying both.
-func holdingOf(rel relation) (holding, bool) {
+// subsumptionOf reads an answer on two parts as a holding: the narrower says
+// all the broader does, and two that intersect each say what the other lacks.
+// Any other answer is no holding, since nothing builds a part saying both.
+func subsumptionOf(rel relation) (subsumption, bool) {
 	switch rel {
 	case relSame:
-		return bothNodesHoldPart, true
+		return bothSubsume, true
 	case firstTypeIsNarrower:
-		return holding{a: true}, true
+		return subsumption{a: true}, true
 	case secondTypeIsNarrower:
-		return holding{b: true}, true
-	case relMeet:
-		return holding{}, true
+		return subsumption{b: true}, true
+	case relIntersect:
+		return subsumption{}, true
 	default:
-		return holding{}, false
+		return subsumption{}, false
 	}
 }
 
-// nullHolding is the holding of two references' null admission: the one
+// nullSubsumption is the holding of two references' null admission: the one
 // admitting no null the other refuses says all the other does of null.
-func nullHolding(a, b ir.TypeRef) holding {
-	return holding{a: !a.Nullable || b.Nullable, b: !b.Nullable || a.Nullable}
+func nullSubsumption(a, b ir.TypeRef) subsumption {
+	return subsumption{a: !a.Nullable || b.Nullable, b: !b.Nullable || a.Nullable}
 }
 
-// verdict judges two nodes of one kind by what they say of their values and
-// what else they say. Two saying one set of values are the same type where they
-// say the rest alike, and otherwise two types the source declared apart, which
-// overlap. Otherwise the one saying all the other does, in both, is narrower,
-// and two each saying what the other lacks meet in a node the fold builds,
-// where one can hold all they say (adoptable), and overlap where none can.
-func verdict(values, detail holding, adoptable bool) relation {
+// relationOfValues judges two nodes of one kind by what they say of their
+// values and else (nodeDetail). Two each saying what the other lacks intersect
+// where one node can hold both (adoptable); where none can, one whose values
+// the other holds overlaps it, and two neither holding the other's values, as
+// two patterns, are undecided.
+func relationOfValues(values subsumption, detail nodeDetail) relation {
 	if values.a && values.b {
-		if detail.a && detail.b {
+		if detail.besideNotes == bothSubsume {
 			return relSame
 		}
 		return relOverlap
 	}
-	holdingValue := values.and(detail)
+	combined := values.and(detail.subsumption)
 	switch {
-	case holdingValue.a:
+	case combined.a:
 		return firstTypeIsNarrower
-	case holdingValue.b:
+	case combined.b:
 		return secondTypeIsNarrower
-	case adoptable:
-		return relMeet
-	default:
+	case detail.adoptable:
+		return relIntersect
+	case values.a || values.b:
 		return relOverlap
+	default:
+		return relUndecided
 	}
 }
 
+// nodeDetail is what two nodes say beside their values, as detailOf judges it:
+// the holding of all of it, the holding of all but their notes (judgedEntries,
+// unjudged), and whether one node could say all both do.
+type nodeDetail struct {
+	subsumption subsumption
+	besideNotes subsumption
+	adoptable   bool
+}
+
 // detailOf judges what two nodes say beside their values: their encoding and
-// their TypeCommon but where each was declared (siteless). A field one sets
-// and the other leaves empty is said by the first alone, and one both set
-// differently by neither. adoptable reports whether one node could say all
-// both do: no field set differently, and no examples only one gives, since
-// nothing shows the node built of the two admits them.
-func (j typeJudge) detailOf(a, b extras) (holding, bool) {
-	holdingValue, adoptable := fieldHolding(reflect.ValueOf(a.Encoding), reflect.ValueOf(b.Encoding))
-	um, umOK := unmodeledHolding(a.Common.Unmodeled, b.Common.Unmodeled, j.sites.walk)
-	ex, exOK := fieldHolding(reflect.ValueOf(a.Common.Examples), reflect.ValueOf(b.Common.Examples))
-	holdingValue, adoptable = holdingValue.and(um).and(ex), adoptable && umOK && exOK && ex == bothNodesHoldPart
+// their TypeCommon but where each was declared (siteless). One node can say
+// all both do where no field is set differently and no examples only one
+// gives, since nothing shows the node built of the two admits them.
+func (j typeJudge) detailOf(a, b extras) nodeDetail {
+	combined, adoptable := fieldSubsumption(reflect.ValueOf(a.Encoding), reflect.ValueOf(b.Encoding))
+	um, umOK := unmodeledSubsumption(a.Common.Unmodeled, b.Common.Unmodeled, j.sites.walk)
+	judgedUm, _ := unmodeledSubsumption(judgedAgainst(a.Common.Unmodeled, b.Kinds), judgedAgainst(b.Common.Unmodeled, a.Kinds), j.sites.walk)
+	ex, exOK := fieldSubsumption(reflect.ValueOf(a.Common.Examples), reflect.ValueOf(b.Common.Examples))
+	besideNotes := combined.and(judgedUm)
+	combined, adoptable = combined.and(um).and(ex), adoptable && umOK && exOK && ex == bothSubsume
 	ac, bc := siteless(a.Common), siteless(b.Common)
 	ac.Unmodeled, bc.Unmodeled, ac.Examples, bc.Examples = nil, nil, nil, nil
 	av, bv := reflect.ValueOf(ac), reflect.ValueOf(bc)
 	for i := range av.NumField() {
-		fh, ok := fieldHolding(av.Field(i), bv.Field(i))
-		holdingValue, adoptable = holdingValue.and(fh), adoptable && ok
+		fh, ok := fieldSubsumption(av.Field(i), bv.Field(i))
+		combined, adoptable = combined.and(fh), adoptable && ok
+		if av.Type().Field(i).Name != "Docs" {
+			besideNotes = besideNotes.and(fh)
+		}
 	}
-	return holdingValue, adoptable
+	return nodeDetail{subsumption: combined, besideNotes: besideNotes, adoptable: adoptable}
 }
 
-// fieldHolding is the holding of one field two nodes may set, and false where
+// judgedEntries returns the entries of unmodeled an answer on values reads:
+// every one but a kept readOnly or writeOnly, which binds a use of the type and
+// says nothing of what it admits. It writes to no map it was given.
+func judgedEntries(unmodeled ir.Unmodeled) ir.Unmodeled {
+	readOnly, writeOnly := annotation.EntryKey("", "readOnly"), annotation.EntryKey("", "writeOnly")
+	_, hasReadOnly := unmodeled[readOnly]
+	_, hasWriteOnly := unmodeled[writeOnly]
+	if !hasReadOnly && !hasWriteOnly {
+		return unmodeled
+	}
+	out := maps.Clone(unmodeled)
+	delete(out, readOnly)
+	delete(out, writeOnly)
+	return out
+}
+
+// fieldSubsumption is the holding of one field two nodes may set, and false where
 // both set it differently.
-func fieldHolding(a, b reflect.Value) (holding, bool) {
+func fieldSubsumption(a, b reflect.Value) (subsumption, bool) {
 	switch {
 	case reflect.DeepEqual(a.Interface(), b.Interface()):
-		return bothNodesHoldPart, true
+		return bothSubsume, true
 	case b.IsZero():
-		return holding{a: true}, true
+		return subsumption{a: true}, true
 	case a.IsZero():
-		return holding{b: true}, true
+		return subsumption{b: true}, true
 	default:
-		return holding{}, false
+		return subsumption{}, false
 	}
 }
 
-// unmodeledHolding is the holding of what two nodes keep under Unmodeled, key
+// unmodeledSubsumption is the holding of what two nodes keep under Unmodeled, key
 // by key as fieldHolding reads a field, and false where both keep a key
 // differently, as sameEntry reads two entries through walk.
-func unmodeledHolding(a, b ir.Unmodeled, walk FieldDeclarationContext) (holding, bool) {
-	holdingValue := bothNodesHoldPart
+func unmodeledSubsumption(a, b ir.Unmodeled, walk FieldDeclarationContext) (subsumption, bool) {
+	combined := bothSubsume
 	for _, k := range slices.Sorted(maps.Keys(a)) {
 		other, ok := b[k]
 		if !ok {
-			holdingValue.b = false
+			combined.b = false
 			continue
 		}
 		if !sameEntry(walk, a[k], other) {
-			return holding{}, false
+			return subsumption{}, false
 		}
 	}
 	for k := range b {
 		if _, ok := a[k]; !ok {
-			holdingValue.a = false
+			combined.a = false
 		}
 	}
-	return holdingValue, true
+	return combined, true
 }
 
 // adopt returns base holding, beside all it says, each field of others that
-// base leaves empty, as a reference to each would read it: the first of others
-// to set it gives it, and differ hears of each later one setting it otherwise,
-// by its index and the name a document spells the field with. Base keeps its
-// site and its examples, which nothing adopts (detailOf).
-func adopt(base ir.TypeCommon, others []ir.TypeCommon, walk FieldDeclarationContext,
-	differ func(k int, field string),
+// base leaves empty, the first of others to set it giving it. differ hears of
+// each later one setting it otherwise, and of each setting otherwise a field
+// base sets, naming each node by its index among base and others, base at 0
+// and others[k] at k+1. Base keeps its site, its examples and its Unmodeled.
+func adopt(base ir.TypeCommon, others []ir.TypeCommon,
+	differ func(passedOver, chosen int, field string, agrees func(k int) bool),
 ) ir.TypeCommon {
 	said := func(typeCommon ir.TypeCommon) reflect.Value {
 		typeCommon = siteless(typeCommon)
 		typeCommon.Unmodeled, typeCommon.Examples = nil, nil
 		return reflect.ValueOf(typeCommon)
 	}
-	own, out := said(base), reflect.ValueOf(&base).Elem()
-	theirs := make([]reflect.Value, len(others))
-	for k, typeCommon := range others {
-		theirs[k] = said(typeCommon)
+	out := reflect.ValueOf(&base).Elem()
+	nodes := make([]reflect.Value, 0, len(others)+1)
+	nodes = append(nodes, said(base))
+	for _, typeCommon := range others {
+		nodes = append(nodes, said(typeCommon))
 	}
 	for i := range out.NumField() {
-		if !own.Field(i).IsZero() {
-			continue
-		}
-		set := false
-		for k := range others {
-			v := theirs[k].Field(i)
-			switch {
-			case v.IsZero():
-			case !set:
-				out.Field(i).Set(v)
-				set = true
-			case !reflect.DeepEqual(v.Interface(), out.Field(i).Interface()):
-				differ(k, jsonName(out.Type().Field(i)))
-			}
-		}
+		adoptField(out.Field(i), nodes, i, jsonName(out.Type().Field(i)), differ)
 	}
-	base.Unmodeled = adoptUnmodeled(base.Unmodeled, others, walk, differ)
 	return base
 }
 
-// jsonName is the name a document spells f with, its JSON member's.
-func jsonName(f reflect.StructField) string {
-	name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-	return name
-}
-
-// adoptUnmodeled returns own with each key of others' Unmodeled it lacks, the
-// first to keep one giving it, its provenance with it. differ hears of a later
-// one keeping the key otherwise. It writes to no map it was given.
-func adoptUnmodeled(own ir.Unmodeled, others []ir.TypeCommon, walk FieldDeclarationContext,
-	differ func(k int, field string),
-) ir.Unmodeled {
-	out := maps.Clone(own)
-	taken := map[string]bool{}
-	for k, typeCommon := range others {
-		for _, key := range slices.Sorted(maps.Keys(typeCommon.Unmodeled)) {
-			entry := typeCommon.Unmodeled[key]
-			kept, ok := out[key]
-			switch {
-			case !ok:
-				if out == nil {
-					out = ir.Unmodeled{}
-				}
-				out[key], taken[key] = entry, true
-			case taken[key] && !sameEntry(walk, kept, entry):
-				differ(k, key)
-			}
+// adoptField settles field i of a node built from nodes[0], which out holds,
+// from what each of nodes says, as adopt reads it: the first of them to set
+// it gives it, and differ hears of each later one setting another.
+func adoptField(out reflect.Value, nodes []reflect.Value, i int, name string,
+	differ func(passedOver, chosen int, field string, agrees func(k int) bool),
+) {
+	set, setter := false, 0
+	gives := func(k int) bool {
+		field := nodes[k].Field(i)
+		return !field.IsZero() && reflect.DeepEqual(field.Interface(), out.Interface())
+	}
+	for k := range nodes {
+		field := nodes[k].Field(i)
+		switch {
+		case field.IsZero():
+		case !set:
+			out.Set(field)
+			set, setter = true, k
+		case !reflect.DeepEqual(field.Interface(), out.Interface()):
+			differ(k, setter, name, gives)
 		}
 	}
-	return out
+}
+
+// jsonName is the name a document spells structField with, its JSON member's.
+func jsonName(structField reflect.StructField) string {
+	name, _, _ := strings.Cut(structField.Tag.Get("json"), ",")
+	return name
 }

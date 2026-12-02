@@ -17,10 +17,10 @@ const (
 )
 
 // number is the number s, as written.
-func number(s string) *ir.Value { return &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(s)} }
+func number(text string) *ir.Value { return &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(text)} }
 
 // text is the string s.
-func text(s string) *ir.Value { return &ir.Value{Kind: ir.ValueString, String: s} }
+func text(text string) *ir.Value { return &ir.Value{Kind: ir.ValueString, String: text} }
 
 // null is the value null.
 func null() *ir.Value { return &ir.Value{Kind: ir.ValueNull} }
@@ -43,22 +43,25 @@ func exampled(vs ...*ir.Value) func(*ir.Property) {
 // type of the position it sits at: its kind, an enum's members, a literal's
 // value, null where the position admits none, the whole numbers of an integer
 // and the bounds declared at the position. Each row is followed by the
-// nearest default that is admitted, and so are the positions the check leaves
-// alone: one encoded by its type or by the property, a union, and a reference
-// to a constant.
+// nearest default that is admitted, and so are a union one of whose variants
+// admits it and the positions the check leaves alone: one encoded by its type
+// or by the property, and a reference to a constant. A type whose encoding
+// names no scheme encodes nothing, so a default of it is judged.
 func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 	t.Parallel()
-	enum := &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{
+	enum := &ir.Enum{ID: "type/e", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{
 		{ID: "enum-member/red", Value: *text("red")}, {ID: "enum-member/green", Value: *text("green")},
 	}}
 	literal := &ir.Literal{ID: "type/four", Value: *number("4")}
 	list := &ir.List{ID: "type/l", ElementType: stringT}
 	decimal := &ir.Scalar{ID: "type/dec", Base: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveDecimal)}, Encoding: &ir.Encoding{Name: "string"}}
+	described := &ir.Scalar{ID: "type/described", Base: &ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveDecimal)},
+		Encoding: &ir.Encoding{MediaType: "text/plain"}}
 	union := &ir.Union{ID: "type/u", Variants: []ir.Variant{{Type: intT}, {Type: stringT}}}
 	at := func(set func(*ir.Property), typ ir.TypeRef) *ir.Document {
 		doc := modelOf(property("property/a/c", typ, set))
-		for _, td := range []ir.TypeDef{enum, literal, list, decimal, union} {
-			doc.Types[td.Common().ID] = td
+		for _, typeDef := range []ir.TypeDef{enum, literal, list, decimal, described, union} {
+			doc.Types[typeDef.Common().ID] = typeDef
 		}
 		return doc
 	}
@@ -111,6 +114,8 @@ func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 		},
 			ir.TypeRef{Target: "type/l"}), nil},
 		{"a string for an encoded decimal", at(defaulted(text("1.5")), ir.TypeRef{Target: "type/dec"}), nil},
+		{"a string for a decimal whose encoding names no scheme", at(defaulted(text("1.5")), ir.TypeRef{Target: "type/described"}),
+			want("is a string, and type/described holds a number")},
 		{"a string for an integer the property encodes", at(func(property *ir.Property) {
 			property.Default = text("5")
 			property.Encoding = &ir.Encoding{Name: "string"}
@@ -124,6 +129,61 @@ func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, tc.want, found(t, tc.doc, defaultCode))
 			assert.Empty(t, found(t, tc.doc, exampleCode), "a default is no example")
+		})
+	}
+}
+
+// TestValidate_APositionsValueIsJudgedByItsTypeAndItsOwnBounds holds a
+// default to what the value admission reader reads of its position, the type
+// and the bounds declared beside it: a fixed-width integer's range, a date's
+// grammar, a step, distinct items, a list's elements and a minimum, each
+// beside the nearest value admitted.
+func TestValidate_APositionsValueIsJudgedByItsTypeAndItsOwnBounds(t *testing.T) {
+	t.Parallel()
+	int32T := ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveInt32)}
+	dateT := ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveDate)}
+	integers := &ir.List{ID: "type/ints", ElementType: intT}
+	list := func(values ...*ir.Value) *ir.Value {
+		listed := &ir.Value{Kind: ir.ValueList}
+		for _, value := range values {
+			listed.List = append(listed.List, *value)
+		}
+		return listed
+	}
+	at := func(typ ir.TypeRef, value *ir.Value, own *ir.Constraints) *ir.Document {
+		doc := modelOf(property("property/a/c", typ, func(property *ir.Property) { property.Default, property.Constraints = value, own }))
+		for _, typeDef := range []ir.TypeDef{integers,
+			&ir.Primitive{ID: int32T.Target, PrimitiveKind: ir.PrimitiveInt32}, &ir.Primitive{ID: dateT.Target, PrimitiveKind: ir.PrimitiveDate}} {
+			doc.Types[typeDef.Common().ID] = typeDef
+		}
+		return doc
+	}
+	ints := ir.TypeRef{Target: "type/ints"}
+	want := func(message string) []finding { return []finding{{"property/a/c", "default " + message}} }
+	for _, tc := range []struct {
+		name string
+		doc  *ir.Document
+		want []finding
+	}{
+		{"an int32 past its range", at(int32T, number("3000000000"), nil), want("is no value type/primitive/int32 admits")},
+		{"an int32 at its range's end", at(int32T, number("2147483647"), nil), nil},
+		{"a value off the position's step", at(intT, number("3"), &ir.Constraints{MultipleOf: big("2")}),
+			want("lies outside the bounds declared for it")},
+		{"a value on it", at(intT, number("4"), &ir.Constraints{MultipleOf: big("2")}), nil},
+		{"a date its grammar refuses", at(dateT, text("2020-13-45"), nil), want("is no value type/primitive/date admits")},
+		{"a date it admits", at(dateT, text("2020-12-31"), nil), nil},
+		{"items the position holds distinct repeated", at(ints, list(number("1"), number("1")), &ir.Constraints{UniqueItems: true}),
+			want("lies outside the bounds declared for it")},
+		{"distinct items", at(ints, list(number("1"), number("2")), &ir.Constraints{UniqueItems: true}), nil},
+		{"an element of another kind", at(ints, list(text("a")), nil), want("is no value type/ints admits")},
+		{"an element of its kind", at(ints, list(number("1")), nil), nil},
+		{"a value below the position's minimum", at(intT, number("-1"), numeric("0", "", "", "")),
+			want("lies outside the bounds declared for it")},
+		{"a value at it", at(intT, number("0"), numeric("0", "", "", "")), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, found(t, tc.doc, defaultCode))
 		})
 	}
 }

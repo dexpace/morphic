@@ -91,8 +91,8 @@ func namedSites(t *testing.T, doc *ir.Document) []namedSite {
 
 // baseOf returns the type a scalar or a model is declared over, "" for any
 // other node.
-func baseOf(td ir.TypeDef) ir.TypeID {
-	switch n := td.(type) {
+func baseOf(typeDef ir.TypeDef) ir.TypeID {
+	switch n := typeDef.(type) {
 	case *ir.Scalar:
 		return n.Base.Target
 	case *ir.Model:
@@ -167,30 +167,30 @@ func keywordsOf(kept []keptAt) []string {
 }
 
 // assertNamedRow compiles the row and holds S and p to its facts.
-func assertNamedRow(t *testing.T, tc namedRow) {
+func assertNamedRow(t *testing.T, testCase namedRow) {
 	t.Helper()
-	version := tc.version
+	version := testCase.version
 	if version == "" {
 		version = "3.1.0"
 	}
-	doc, diags := parseFull(t, namedSpec(version, tc.schema, tc.extra, false))
+	doc, diags := parseFull(t, namedSpec(version, testCase.schema, testCase.extra, false))
 	openapitest.RequireNoErrorDiags(t, diags)
-	if tc.diags != 0 {
-		assert.Len(t, diags, tc.diags, "%+v", diags)
+	if testCase.diags != 0 {
+		assert.Len(t, diags, testCase.diags, "%+v", diags)
 	}
-	if tc.quiet {
+	if testCase.quiet {
 		assert.Empty(t, diags)
 	}
 	sites := namedSites(t, doc)
-	if tc.base != "" {
-		assert.Equal(t, tc.base, sites[0].base, "S")
+	if testCase.base != "" {
+		assert.Equal(t, testCase.base, sites[0].base, "S")
 	}
-	for _, key := range tc.keptOnS {
+	for _, key := range testCase.keptOnS {
 		assert.Contains(t, sites[0].kept, "openapi:"+key, "S")
 	}
 	for _, site := range sites {
-		assert.Equal(t, tc.held, site.held, site.at)
-		for _, keptAt := range tc.kept {
+		assert.Equal(t, testCase.held, site.held, site.at)
+		for _, keptAt := range testCase.kept {
 			entry, ok := site.kept["openapi:"+keptAt.key]
 			if !assert.True(t, ok, "%s keeps %s: got %v", site.at, keptAt.key, unmodeledKeys(site.kept)) {
 				continue
@@ -207,13 +207,13 @@ func assertNamedRow(t *testing.T, tc namedRow) {
 				assert.Regexp(t, "no home for .*"+keptAt.key, message, "%s %s", site.at, keptAt.key)
 			}
 		}
-		if len(keywordsOf(tc.kept)) > 0 {
+		if len(keywordsOf(testCase.kept)) > 0 {
 			message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, site.at)
-			for _, want := range tc.messages {
+			for _, want := range testCase.messages {
 				assert.Contains(t, message, want, site.at)
 			}
 		}
-		if tc.quiet {
+		if testCase.quiet {
 			assert.Empty(t, site.kept, site.at)
 		}
 	}
@@ -225,7 +225,7 @@ func assertNamedRow(t *testing.T, tc namedRow) {
 // reported, whichever of $ref, allOf or a union names the other schema.
 func TestConstraints_ABoundIsReadByTheTypesItsSchemaNames(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []namedRow{
+	for _, testCase := range []namedRow{
 		{
 			name: "row 1: a refinement of an array", schema: "{allOf: [" + refTo("Arr") + "], minLength: 1}",
 			kept: []keptAt{{key: "minLength"}}, base: componentID("Arr"), diags: 2,
@@ -285,9 +285,9 @@ func TestConstraints_ABoundIsReadByTheTypesItsSchemaNames(t *testing.T) {
 			held: &ir.Constraints{MinLength: new(int64(2))}, kept: []keptAt{{key: "minimum"}}, base: componentID("TextOrList"),
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			assertNamedRow(t, tc)
+			assertNamedRow(t, testCase)
 		})
 	}
 }
@@ -297,13 +297,13 @@ func TestConstraints_ABoundIsReadByTheTypesItsSchemaNames(t *testing.T) {
 // is reported as ignored beside it.
 func TestConstraints_ABoundBesideARefIn30IsKeptAsIn31(t *testing.T) {
 	t.Parallel()
-	tc := namedRow{
+	testCase := namedRow{
 		version: "3.0.3", schema: "{$ref: '#/components/schemas/Arr', minLength: 1}",
 		kept: []keptAt{{key: "minLength"}},
 	}
-	assertNamedRow(t, tc)
+	assertNamedRow(t, testCase)
 
-	_, diags := parseFull(t, namedSpec(tc.version, tc.schema, "", false))
+	_, diags := parseFull(t, namedSpec(testCase.version, testCase.schema, "", false))
 	for _, at := range []string{namedS, namedP} {
 		assert.Len(t, diagsAtPointer(diags, diag.LaterVersionConstruct, at+"/minLength"), 1, at)
 	}
@@ -315,7 +315,7 @@ func TestConstraints_ABoundBesideARefIn30IsKeptAsIn31(t *testing.T) {
 // stays held and draws no report.
 func TestConstraints_ABoundANamedTypeTakesIsRead(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []namedRow{
+	for _, testCase := range []namedRow{
 		{
 			name: "row 16: a string takes string bounds", schema: "{allOf: [" + refTo("Str") + "], minLength: 2, pattern: '^a'}",
 			held: &ir.Constraints{MinLength: new(int64(2)), Pattern: "^a"}, base: componentID("Str"), quiet: true,
@@ -329,9 +329,9 @@ func TestConstraints_ABoundANamedTypeTakesIsRead(t *testing.T) {
 			quiet: true,
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			assertNamedRow(t, tc)
+			assertNamedRow(t, testCase)
 		})
 	}
 }
@@ -363,15 +363,15 @@ func TestConstraints_ATypeBesideANamedSchemaStillNarrowsTheRead(t *testing.T) {
 func TestConstraints_AUnionIsReadByWhatItsBranchesAdmit(t *testing.T) {
 	t.Parallel()
 	const union = "type/anonymous/components/schemas/Holder/properties/p"
-	for _, tc := range []struct{ name, schema string }{
+	for _, testCase := range []struct{ name, schema string }{
 		{"row 19: an array or an object", "{anyOf: [" + refTo("Arr") + ", " + refTo("Obj") + "], minLength: 1}"},
 		{"row 20: an array or null alone", "{anyOf: [" + refTo("Arr") + ", " + refTo("Nil") + "], minLength: 1}"},
 		{"an array, an object or a null writing no type",
 			"{anyOf: [" + refTo("Arr") + ", " + refTo("Obj") + ", {enum: [null]}], minLength: 1}"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, namedSpec("3.1.0", tc.schema, "", false))
+			doc, diags := parseFull(t, namedSpec("3.1.0", testCase.schema, "", false))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			property := propertyOf(t, doc, "Holder", "p")
@@ -409,7 +409,7 @@ func TestConstraints_AUnionIsReadByWhatItsBranchesAdmit(t *testing.T) {
 // or carrier only where the position admits an array, and kept otherwise.
 func TestCollectionBound_IsReadByTheTypesItsSchemaNames(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []namedRow{
+	for _, testCase := range []namedRow{
 		{
 			name: "row 22: a $ref to a string", schema: "{$ref: '#/components/schemas/Str', minItems: 1}",
 			kept: []keptAt{{key: "minItems", value: "1"}}, messages: []string{"a use of one of its conjuncts"},
@@ -442,9 +442,9 @@ func TestCollectionBound_IsReadByTheTypesItsSchemaNames(t *testing.T) {
 			kept:   []keptAt{{key: "minLength", entry: "allOf/1", value: "1"}},
 		},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			assertNamedRow(t, tc)
+			assertNamedRow(t, testCase)
 		})
 	}
 }
@@ -544,7 +544,10 @@ func TestAllOf_ACompositionReadsBoundsByTheTypesItComposes(t *testing.T) {
 
 // TestAllOf_AnEmptyConjunctionKeepsEveryBound pins row 33: the conjuncts of
 // the named schema share no kind, so it admits none and none of the bounds is
-// read, as it would be were the named schema null alone.
+// read, as it would be were the named schema null alone. Each position that
+// admits nothing is a bottom of its own, so S and the property each draw their
+// own warning beside the one at ArrAndObj, naming the target that admits no
+// value: a reader of S alone learns that S is empty.
 func TestAllOf_AnEmptyConjunctionKeepsEveryBound(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, namedSpec("3.1.0", "{allOf: ["+refTo("ArrAndObj")+"], minLength: 1}",
@@ -557,14 +560,18 @@ func TestAllOf_AnEmptyConjunctionKeepsEveryBound(t *testing.T) {
 	assert.Contains(t, model.Unmodeled, "openapi:minLength")
 	assert.Nil(t, propertyOf(t, doc, "Holder", "p").Constraints)
 
-	var warnings []ir.Diagnostic
+	var warnings []string
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityWarning {
-			warnings = append(warnings, diagnostic)
+			assert.Equal(t, diag.UnsatisfiableSchema, diagnostic.Code, "%+v", diagnostic)
+			warnings = append(warnings, string(diagnostic.Provenance.Pointer))
 		}
 	}
-	require.Len(t, warnings, 1, "%+v", diags)
-	assert.Equal(t, "/components/schemas/ArrAndObj", string(warnings[0].Provenance.Pointer))
+	assert.ElementsMatch(t, []string{"/components/schemas/ArrAndObj", namedP, namedS}, warnings, "%+v", diags)
+	for _, at := range []string{namedS, namedP} {
+		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, at),
+			"(allOf/0: no value)", "%s names its target as admitting nothing", at)
+	}
 }
 
 // distributedSpec writes a union beside an allOf and the bounds the variants
@@ -638,19 +645,20 @@ func TestUnion_ADistributedBodyReadsBoundsByTheTypesItComposes(t *testing.T) {
 // budgetSpec writes a position naming a schema of n entries none of which
 // declares a type, beside an array, in either order.
 func budgetSpec(n int) string {
-	var b strings.Builder
-	b.WriteString("    Wide: {allOf: [" + strings.TrimSuffix(strings.Repeat(refTo("Open")+", ", n), ", ") + "]}\n")
-	b.WriteString("    Open: {description: no type}\n    Arr: {type: array, items: {type: string}}\n")
-	b.WriteString("    H:\n      type: object\n      properties:\n")
-	b.WriteString("        wideFirst: {allOf: [" + refTo("Wide") + ", " + refTo("Arr") + "], minLength: 1}\n")
-	b.WriteString("        arrFirst: {allOf: [" + refTo("Arr") + ", " + refTo("Wide") + "], minLength: 1}\n")
-	return openapitest.ComponentSpec(b.String())
+	var builder strings.Builder
+	builder.WriteString("    Wide: {allOf: [" + strings.TrimSuffix(strings.Repeat(refTo("Open")+", ", n), ", ") + "]}\n")
+	builder.WriteString("    Open: {description: no type}\n    Arr: {type: array, items: {type: string}}\n")
+	builder.WriteString("    H:\n      type: object\n      properties:\n")
+	builder.WriteString("        wideFirst: {allOf: [" + refTo("Wide") + ", " + refTo("Arr") + "], minLength: 1}\n")
+	builder.WriteString("        arrFirst: {allOf: [" + refTo("Arr") + ", " + refTo("Wide") + "], minLength: 1}\n")
+	return openapitest.ComponentSpec(builder.String())
 }
 
 // TestConstraints_AReadOfAnySizeKeepsTheBoundInEitherOrder pins that the read
-// of the named schemas is decided whatever it takes in, so no verdict turns on
-// how far it reads or on the order an allOf lists its entries in: either side
-// of 256 schemas read, both properties keep a string bound beside an array.
+// of the named schemas is decided whatever it takes in, so no answer turns on
+// the order an allOf lists its entries in: where the read is cut, the kinds,
+// read whole, are an array alone, so each property is a List keeping the
+// string bound beside it, with one report at the position.
 func TestConstraints_AReadOfAnySizeKeepsTheBoundInEitherOrder(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{254, 255} {
@@ -661,9 +669,10 @@ func TestConstraints_AReadOfAnySizeKeepsTheBoundInEitherOrder(t *testing.T) {
 			for _, wire := range []string{"wideFirst", "arrFirst"} {
 				property := propertyOf(t, doc, "H", wire)
 				assert.Nil(t, property.Constraints, wire)
-				node, ok := doc.Types[property.Type.Target].(*ir.Model)
+				node, ok := doc.Types[property.Type.Target].(*ir.List)
 				require.True(t, ok, "%s: got %T", wire, doc.Types[property.Type.Target])
 				assert.Contains(t, node.Unmodeled, "openapi:minLength", wire)
+				assert.Len(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/H/properties/"+wire), 1, wire)
 			}
 		})
 	}
@@ -696,14 +705,14 @@ func TestConstraints_AnExpandedReferenceIsNamedByItsKeyword(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, recursiveSpec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	for _, tc := range []struct{ at, has, hasNot string }{
+	for _, testCase := range []struct{ at, has, hasNot string }{
 		{"/components/schemas/Tree/items", "its $recursiveRef expands to", "$dynamicRef"},
 		{"/components/schemas/Dyn/items", "its $dynamicRef expands to", "$recursiveRef"},
 	} {
-		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, tc.at)
-		assert.Contains(t, message, tc.has, tc.at)
-		assert.NotContains(t, message, tc.hasNot, tc.at)
-		assert.Contains(t, message, "minLength", tc.at)
+		message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, testCase.at)
+		assert.Contains(t, message, testCase.has, testCase.at)
+		assert.NotContains(t, message, testCase.hasNot, testCase.at)
+		assert.Contains(t, message, "minLength", testCase.at)
 	}
 	for _, name := range []string{"Tree", "Dyn"} {
 		items, ok := doc.Types[ir.TypeID("type/anonymous/components/schemas/"+name+"/items")]
@@ -730,7 +739,7 @@ func reportedAt(diags []ir.Diagnostic) []string {
 // reached them in.
 func TestConstraints_ABoundIsReadTheSameInEitherDeclarationOrder(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, schema string }{
+	for _, testCase := range []struct{ name, schema string }{
 		{"row 1", "{allOf: [" + refTo("Arr") + "], minLength: 1}"},
 		{"row 2", "{$ref: '#/components/schemas/Arr', minLength: 1}"},
 		{"row 19", "{anyOf: [" + refTo("Arr") + ", " + refTo("Obj") + "], minLength: 1}"},
@@ -738,10 +747,10 @@ func TestConstraints_ABoundIsReadTheSameInEitherDeclarationOrder(t *testing.T) {
 		{"row 27", "{allOf: [" + refTo("Arr") + ", {minLength: 1}]}"},
 		{"row 30", "{allOf: [" + refTo("Obj") + "], minLength: 1, minimum: 2, minProperties: 3}"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			after, afterDiags := parseFull(t, namedSpec("3.1.0", tc.schema, "", false))
-			before, beforeDiags := parseFull(t, namedSpec("3.1.0", tc.schema, "", true))
+			after, afterDiags := parseFull(t, namedSpec("3.1.0", testCase.schema, "", false))
+			before, beforeDiags := parseFull(t, namedSpec("3.1.0", testCase.schema, "", true))
 			assert.Empty(t, cmp.Diff(after.Types, before.Types, orderInvariantIR()...))
 			assert.Equal(t, reportedAt(afterDiags), reportedAt(beforeDiags))
 			assert.NotEmpty(t, afterDiags, "a row that reports nothing compares nothing")
@@ -751,10 +760,10 @@ func TestConstraints_ABoundIsReadTheSameInEitherDeclarationOrder(t *testing.T) {
 
 // TestConstraints_AReferenceLandingOnAPropertyReadsItsNode pins a $ref naming a
 // property's own schema, a union's or an enum's with a bound beside it: the
-// bound is on the node the property owns, in the Union's Constraints or the
-// Enum's Unmodeled, which the property and the landing both reach through
-// their references, neither holding a copy, whichever of the two is declared
-// first (GitHub #1924, #1988).
+// bound is on the node the property owns, in the Union's or the Enum's
+// Constraints (GitHub #2004), which the property and the landing both reach
+// through their references, neither holding a copy, whichever of the two is
+// declared first (GitHub #1924, #1988).
 func TestConstraints_AReferenceLandingOnAPropertyReadsItsNode(t *testing.T) {
 	t.Parallel()
 	const holder = "    H: {type: object, properties: {u: {oneOf: [{type: string}, {type: integer}], minLength: 1}, " +
@@ -775,7 +784,8 @@ func TestConstraints_AReferenceLandingOnAPropertyReadsItsNode(t *testing.T) {
 		assert.Nil(t, propertyOf(t, doc, "H", "u").Constraints)
 		enum, ok := doc.Types["type/anonymous/components/schemas/H/properties/e"].(*ir.Enum)
 		require.True(t, ok, "got %T", doc.Types["type/anonymous/components/schemas/H/properties/e"])
-		assert.Contains(t, enum.Unmodeled, "openapi:minLength")
+		assert.Equal(t, want, enum.Constraints)
+		assert.NotContains(t, enum.Unmodeled, "openapi:minLength")
 		assert.Nil(t, propertyOf(t, doc, "H", "e").Constraints)
 		for _, name := range []string{"qu", "qe"} {
 			property := propertyOf(t, doc, "A", name)
@@ -815,7 +825,7 @@ func TestConstraints_ABoundBesideAUnionItsTypeExcludesIsKept(t *testing.T) {
 			}
 		}
 		require.Len(t, bound, 1, at)
-		assert.Contains(t, bound[0], `a node of kind "primitive"`, at)
+		assert.Contains(t, bound[0], `a node of kind "scalar"`, at)
 	}
 }
 
@@ -823,10 +833,10 @@ func TestConstraints_ABoundBesideAUnionItsTypeExcludesIsKept(t *testing.T) {
 // beside the $ref of an allOf entry: a conjunct of the position, as the same
 // bound on an entry of its own is, read by what the position lowers to. One
 // its node takes is held there; one it cannot take keeps the entry, with a
-// report at it; and no node stands at the entry.
+// report at it; and no node sits at the entry.
 func TestAllOf_ABoundBesideAnEntrysOwnRefIsThePositions(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, schema, kept string
 		held               *ir.Constraints
 	}{
@@ -837,26 +847,26 @@ func TestAllOf_ABoundBesideAnEntrysOwnRefIsThePositions(t *testing.T) {
 		{name: "a value bound the target takes", held: &ir.Constraints{MinLength: new(int64(1))},
 			schema: "{allOf: [{$ref: '#/components/schemas/Str', minLength: 1}]}"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, namedSpec("3.1.0", tc.schema, "", false))
+			doc, diags := parseFull(t, namedSpec("3.1.0", testCase.schema, "", false))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			at := namedS + "/allOf/0"
 			assert.NotContains(t, doc.Types, "type/anonymous"+ir.TypeID(at), "no node at the entry")
 			scalar, ok := doc.Types[componentID("S")].(*ir.Scalar)
 			require.True(t, ok, "got %T", doc.Types[componentID("S")])
-			assert.Equal(t, tc.held, scalar.Constraints)
-			if tc.held != nil {
+			assert.Equal(t, testCase.held, scalar.Constraints)
+			if testCase.held != nil {
 				assert.Empty(t, scalar.Unmodeled)
 				assert.Empty(t, diags)
 				return
 			}
 			// The bound the entry writes beside its $ref is kept on its own, as
 			// an inline entry's is, at the keyword, and reported at the entry.
-			assert.Equal(t, []string{"openapi:" + tc.kept}, unmodeledKeys(scalar.Unmodeled))
-			assert.Equal(t, ir.ReasonDegradedLowering, scalar.Unmodeled["openapi:"+tc.kept].Reason)
-			assert.Equal(t, at+"/"+tc.kept, string(scalar.Unmodeled["openapi:"+tc.kept].Provenance.Pointer))
+			assert.Equal(t, []string{"openapi:" + testCase.kept}, unmodeledKeys(scalar.Unmodeled))
+			assert.Equal(t, ir.ReasonDegradedLowering, scalar.Unmodeled["openapi:"+testCase.kept].Reason)
+			assert.Equal(t, at+"/"+testCase.kept, string(scalar.Unmodeled["openapi:"+testCase.kept].Provenance.Pointer))
 			reports := diagsAtPointer(diags, diag.DegradedConstruct, at)
 			require.Len(t, reports, 1)
 			assert.Equal(t, ir.SeverityInfo, reports[0].Severity)
@@ -872,15 +882,15 @@ func TestAllOf_ABoundBesideAnEntrysOwnRefIsThePositions(t *testing.T) {
 // position admits holds its own.
 func TestConstraints_ATypeListReadsWhatThePositionAdmits(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, schema, key, value, reportAt string }{
+	for _, testCase := range []struct{ name, schema, key, value, reportAt string }{
 		{name: "a bound on an entry", key: "minimum", value: "1", reportAt: "/allOf/1",
 			schema: "{type: [string, integer], allOf: [{type: [string, boolean]}, {minimum: 1}], minLength: 2}"},
 		{name: "a bound beside the allOf", key: "minimum", value: "1",
 			schema: "{type: [string, integer], allOf: [{type: [string, boolean]}], minimum: 1, minLength: 2}"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, namedSpec("3.1.0", tc.schema, "", false))
+			doc, diags := parseFull(t, namedSpec("3.1.0", testCase.schema, "", false))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			assert.Nil(t, propertyOf(t, doc, "Holder", "p").Constraints)
@@ -894,10 +904,10 @@ func TestConstraints_ATypeListReadsWhatThePositionAdmits(t *testing.T) {
 					}
 				}
 				assert.Equal(t, []*ir.Constraints{{MinLength: new(int64(2))}}, held, at)
-				entry, kept := union.Unmodeled["openapi:"+tc.key]
+				entry, kept := union.Unmodeled["openapi:"+testCase.key]
 				require.True(t, kept, "%s: got %v", at, unmodeledKeys(union.Unmodeled))
-				assert.JSONEq(t, tc.value, string(entry.Value), at)
-				assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at+tc.reportAt),
+				assert.JSONEq(t, testCase.value, string(entry.Value), at)
+				assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at+testCase.reportAt),
 					"minimum", at)
 			}
 		})
@@ -942,26 +952,27 @@ func TestConstraints_ANamedSchemasDynamicReferenceIsReadThrough(t *testing.T) {
 // TestConstraints_AnInlineEntryIsReadAtItsOwnPointer pins that an inline
 // entry is read where it is written: its dynamic reference resolves in its own
 // schema resource, so one under an identifier of its own names no anchor of the
-// document's, which makes it the $ref it spells, resolving nowhere, so the
-// position stays a model holding the property count, while one in the
-// document's resource names the array's anchor, which no entry expands, so it
-// masks no kind and the top type the position lowers to holds the count.
+// document's, which makes it the $ref it spells, resolving nowhere: it admits
+// every kind and cuts nothing, so the top type the position lowers to holds
+// the property count. One in the document's resource, the allOf's only entry,
+// is in place and expands as written at the schema, so the position is the
+// array's use keeping the property count, as the flat spelling does.
 func TestConstraints_AnInlineEntryIsReadAtItsOwnPointer(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name, entry string
 		held        *ir.Constraints
 		model       bool
 		errs        []string
 	}{
-		{name: "in the document's resource", entry: "{$dynamicRef: '#list'}", held: &ir.Constraints{MinProperties: new(int64(1))}},
+		{name: "in the document's resource", entry: "{$dynamicRef: '#list'}"},
 		{name: "in a resource of its own", entry: "{$id: 'https://example.com/inner', $dynamicRef: '#list'}",
-			held: &ir.Constraints{MinProperties: new(int64(1))}, model: true,
+			held: &ir.Constraints{MinProperties: new(int64(1))},
 			errs: []string{"openapi/unresolved-ref at /components/schemas/S/allOf/0"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+tc.entry+"], minProperties: 1}\n"+
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: ["+testCase.entry+"], minProperties: 1}\n"+
 				"    List: {$dynamicAnchor: list, type: array, items: {type: string}}\n"))
 			var errs []string
 			for _, diagnostic := range diags {
@@ -969,12 +980,12 @@ func TestConstraints_AnInlineEntryIsReadAtItsOwnPointer(t *testing.T) {
 					errs = append(errs, diagnostic.Code+" at "+string(diagnostic.Provenance.Pointer))
 				}
 			}
-			assert.Equal(t, tc.errs, errs, "%+v", diags)
-			td := typeByName(doc, "S")
-			assert.Equal(t, tc.model, td.Kind() == ir.KindModel, "got %T", td)
-			assert.Equal(t, tc.held, heldBounds(td))
-			_, kept := td.Common().Unmodeled["openapi:minProperties"]
-			assert.Equal(t, tc.held == nil, kept, "got %v", unmodeledKeys(td.Common().Unmodeled))
+			assert.Equal(t, testCase.errs, errs, "%+v", diags)
+			typeDef := typeByName(doc, "S")
+			assert.Equal(t, testCase.model, typeDef.Kind() == ir.KindModel, "got %T", typeDef)
+			assert.Equal(t, testCase.held, heldBounds(typeDef))
+			_, kept := typeDef.Common().Unmodeled["openapi:minProperties"]
+			assert.Equal(t, testCase.held == nil, kept, "got %v", unmodeledKeys(typeDef.Common().Unmodeled))
 		})
 	}
 }

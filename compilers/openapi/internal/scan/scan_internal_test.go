@@ -198,7 +198,7 @@ components:
 }
 
 // TestAliases_LegalAliasAndMergeUseIsClean pins that ordinary anchor reuse, a
-// merge key and an alias standing for a scalar are not refused.
+// merge key and an alias naming a scalar are not refused.
 func TestAliases_LegalAliasAndMergeUseIsClean(t *testing.T) {
 	t.Parallel()
 	for _, tc := range legalAliasSpecs {

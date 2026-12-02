@@ -233,7 +233,7 @@ func partIf(ok bool, part linkPart) linkPart {
 func (r *reader) linkPage(id ir.TypeID) page {
 	parts := map[linkPart][]*ir.Property{}
 	for _, property := range r.w.Members(id) {
-		part := linkPartOf(property.Name.Canonical, r.w.Stands(property.Type.Target))
+		part := linkPartOf(property.Name.Canonical, r.w.ChainEndNode(property.Type.Target))
 		if part == partOther {
 			return page{why: "is no page"}
 		}
@@ -263,7 +263,7 @@ func linkHeader(compiledDocumentView *compileddoc.CompiledDocumentView, operatio
 			return false
 		}
 		at := slices.IndexFunc(headers, func(header ir.Header) bool { return header.ID == found[0] })
-		if primitive, ok := compiledDocumentView.Stands(headers[at].Type.Target).(*ir.Primitive); !ok || primitive.PrimitiveKind != ir.PrimitiveString {
+		if primitive, ok := compiledDocumentView.ChainEndNode(headers[at].Type.Target).(*ir.Primitive); !ok || primitive.PrimitiveKind != ir.PrimitiveString {
 			return false
 		}
 		declared = true

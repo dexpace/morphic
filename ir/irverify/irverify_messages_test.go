@@ -21,8 +21,8 @@ const illFormed = "caf\xe9"
 // typesDoc returns a document holding types, keyed by their own IDs.
 func typesDoc(types ...ir.TypeDef) *ir.Document {
 	doc := &ir.Document{IRVersion: ir.IRVersion, Types: ir.TypeRegistry{}}
-	for _, td := range types {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range types {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return doc
 }
@@ -291,16 +291,45 @@ func messageCases() []messageCase {
 			return typesDoc(model)
 		}, "ir/value-missing-payload", `value of kind "number" leaves Number empty, which is no value of that kind`},
 		{"cyclic structure", func() *ir.Document {
-			constructorValue := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
-			constructorValue.Args = []ir.Value{constructorValueOf(constructorValue)}
+			constructor := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
+			constructor.Args = []ir.Value{constructorValueOf(constructor)}
 			model := namedModel(ir.TypeID("type/x/" + illFormed))
-			model.Examples = []ir.Example{{Value: new(constructorValueOf(constructorValue))}}
+			model.Examples = []ir.Example{{Value: new(constructorValueOf(constructor))}}
 			return typesDoc(model,
 				&ir.Scalar{ID: "type/x/S", Name: named("s"), Base: &ir.TypeRef{Target: "type/primitive/string"}},
 				&ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString})
 		}, "ir/cyclic-structure", fmt.Sprintf(
 			"document reaches the *ir.ConstructorValue it is already inside (entered at %q), so it cannot be encoded",
 			"document.Types[type/x/"+illFormed+"].Examples[0].Value.Constructor")},
+		{"discriminator route repeated", func() *ir.Document {
+			model := namedModel("type/x/A")
+			model.Discriminator = &ir.Discriminator{
+				Property:         "property/x/A/kind",
+				Mapping:          map[string]ir.TypeID{illFormed: "type/x/A"},
+				DecodeOnlyRoutes: map[string]ir.TypeID{illFormed: "type/x/A"},
+			}
+			return typesDoc(model)
+		}, "ir/discriminator-route-duplicate", fmt.Sprintf(
+			"discriminator routes the tag %q in DecodeOnlyRoutes, a second spelling of the route Mapping gives it", illFormed)},
+		{"discriminator route repeated by a type name", func() *ir.Document {
+			leafType := namedModel("type/x/Leaf")
+			leafType.Name = ir.Naming{Source: illFormed, Canonical: "leaf"}
+			union := &ir.Union{ID: "type/x/U", Name: named("u"), WireTagged: true,
+				Variants:      []ir.Variant{{Type: ir.TypeRef{Target: "type/x/Leaf"}}},
+				Discriminator: &ir.Discriminator{PropertyName: "kind", DecodeOnlyRoutes: map[string]ir.TypeID{illFormed: "type/x/Leaf"}},
+			}
+			return typesDoc(leafType, union)
+		}, "ir/discriminator-route-duplicate", fmt.Sprintf(
+			"discriminator routes the tag %q in DecodeOnlyRoutes, a second spelling of the route a variant's type name "+
+				"gives it beside an empty Mapping", illFormed)},
+		{"related decided unresolved", func() *ir.Document {
+			doc := typesDoc(namedModel("type/x/A"))
+			finding := ir.NewDiagnostic(ir.SeverityInfo, "x/finding", "m", ir.Provenance{Source: ir.NoSource})
+			finding.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/" + illFormed}}}
+			doc.Diagnostics = []ir.Diagnostic{finding}
+			return doc
+		}, "ir/dangling-decided-node", fmt.Sprintf(
+			"diagnostic says it decided node %q, which the document does not hold", "property/x/"+illFormed)},
 		{"irVersion", func() *ir.Document {
 			doc := typesDoc(namedModel("type/x/A"))
 			doc.IRVersion = illFormed

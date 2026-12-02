@@ -165,10 +165,10 @@ type walked struct {
 // read in its union's place, and reads off it the unions the composition
 // narrows and whether no distribution ends it.
 func narrowedWalk(types TypeRegistry, root TypeID, over []substitution) walked {
-	flattenerValue := flattener{types: types, narrow: &narrowState{over: over}}
-	flat := flattenerValue.flatten(root)
-	narrowed := flattenerValue.narrowed()
-	return walked{flat: flat, narrowed: narrowed, unending: flattenerValue.narrow.unending, steps: flattenerValue.steps}
+	flattener := flattener{types: types, narrow: &narrowState{over: over}}
+	flat := flattener.flatten(root)
+	narrowed := flattener.narrowed()
+	return walked{flat: flat, narrowed: narrowed, unending: flattener.narrow.unending, steps: flattener.steps}
 }
 
 // narrowState is what a [NarrowedShapes] walk reads beside the flattening.
@@ -181,14 +181,14 @@ type narrowState struct {
 	over []substitution
 	at   map[TypeID]int
 	// ends holds, at each union's place in over, what the chain of variants
-	// read from that union ends at, so the walk reads a chain once however
-	// many entries stand for its unions.
+	// read from that union ends at, so the walk reads a chain once however many
+	// entries name its unions.
 	ends []variantEnd
 	// unions are the unions the walk met that over reads no variant of, read
 	// through alias scalars, once each in the order it met them.
 	unions []metUnion
 	seen   map[TypeID]bool
-	// placed are the models a variant read in a union's place stands for.
+	// placed are the models a variant read in a union's place names.
 	placed map[TypeID]bool
 	// unending reports that no distribution ends the composition: a chain of
 	// variants read in unions' places reached a union twice, or a placed model
@@ -197,8 +197,8 @@ type narrowState struct {
 }
 
 // variantEnd is what a chain of variants read in unions' places ends at: the
-// last variant as its union writes it and the type that one stands for
-// through alias scalars, both "" until the walk reads the chain.
+// last variant as its union writes it and the type that one names through alias
+// scalars, both "" until the walk reads the chain.
 type variantEnd struct {
 	target, id TypeID
 	read       bool
@@ -210,13 +210,13 @@ type metUnion struct {
 	union *Union
 }
 
-// substitute returns what stands where an entry writes target, which stands
-// for id: the two themselves unless id is a union the walk reads a variant of,
-// else that variant as its union writes it and the type it stands for through
-// alias scalars, and so on along a chain of them. Each meeting reads the
-// variant, a step, and the walk reads a chain once, as it does an alias chain,
-// each variant along it a step. One longer than over has reached a union
-// twice, so the walk substitutes nothing more. A model it ends at is placed.
+// substitute returns what is where an entry writes target, which names id: the
+// two themselves unless id is a union the walk reads a variant of, else that
+// variant as its union writes it and the type it names through alias scalars,
+// and so on along a chain of them. Each meeting reads the variant, a step, and
+// the walk reads a chain once, as it does an alias chain, each variant along it
+// a step. One longer than over has reached a union twice, so the walk
+// substitutes nothing more. A model it ends at is placed.
 func (f *flattener) substitute(target, id TypeID) (TypeID, TypeID) {
 	narrowState := f.narrow
 	if len(narrowState.over) == 0 || narrowState.unending {
@@ -260,9 +260,8 @@ func (f *flattener) substitute(target, id TypeID) (TypeID, TypeID) {
 	return target, id
 }
 
-// meet records id, a type an entry stands for that names no model, as a union
-// the walk met that it reads no variant of, unless it is no union or met
-// already.
+// meet records id, a type an entry names that names no model, as a union the
+// walk met that it reads no variant of, unless it is no union or met already.
 func (n *narrowState) meet(types TypeRegistry, id TypeID) {
 	union, ok := types[id].(*Union)
 	if !ok || union == nil || n.seen[id] {
@@ -301,8 +300,8 @@ func (f *flattener) narrowed() []metUnion {
 	return out
 }
 
-// lists reports whether the union union has a variant standing for the walk's
-// root, read through alias scalars, each variant it reads a step.
+// lists reports whether the union union has a variant naming the walk's root,
+// read through alias scalars, each variant it reads a step.
 func (f *flattener) lists(union *Union) bool {
 	for _, variant := range union.Variants {
 		f.steps++

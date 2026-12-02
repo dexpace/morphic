@@ -14,11 +14,12 @@ import (
 )
 
 // dynamicRefs is what a pass reads of the $dynamicRefs schemas write beside no
-// $ref, which is that schema's entry where it writes one. JSON Schema 2020-12 §8.2.3.2 resolves one as a $ref, and
-// reads it as dynamic only where that lands on a fragment a $dynamicAnchor
-// created: named holds each verdict known so far, true for such a one, and
-// spelled each position whose hop read one (ReferenceSite.Keyword). waiting is each
-// site settled as a $ref while its verdict waits for a document (resettle).
+// $ref, which is that schema's entry where it writes one. JSON Schema 2020-12
+// §8.2.3.2 resolves one as a $ref, and reads it as dynamic only where that
+// lands on a fragment a $dynamicAnchor created: named holds each answer known
+// so far, true for such a one, and spelled each position whose hop read one
+// (ReferenceSite.Keyword). waiting is each site settled as a $ref while its
+// answer waits for a document (resettle).
 type dynamicRefs struct {
 	named   map[DocumentPointer]bool
 	spelled map[DocumentPointer]bool
@@ -32,11 +33,11 @@ func newDynamicRefs() *dynamicRefs {
 
 // dynamicRefValue is the $dynamicRef the schema node of document id writes,
 // read as refOf reads a $ref, and whether it writes a string one.
-func dynamicRefValue(docsValue *docs, id DocID, node *yaml.Node) (string, bool) {
+func dynamicRefValue(docs *docs, id DocID, node *yaml.Node) (string, bool) {
 	if node = nodeview.Deref(node); node == nil || node.Kind != yaml.MappingNode {
 		return "", false
 	}
-	dynamicRefNode := nodeview.Deref(docsValue.list[id].view.ChildByToken(node, "$dynamicRef"))
+	dynamicRefNode := nodeview.Deref(docs.list[id].view.ChildByToken(node, "$dynamicRef"))
 	if dynamicRefNode == nil || dynamicRefNode.Kind != yaml.ScalarNode || dynamicRefNode.Tag == "!!null" {
 		return "", false
 	}
@@ -52,29 +53,29 @@ func dynamicRefValue(docsValue *docs, id DocID, node *yaml.Node) (string, bool) 
 // the anchor: the lowering keeps those (docs/compilers/openapi.md#dynamic-ref).
 // known is false, and nothing kept, while its hop waits for a document not yet
 // read.
-func namesDynamic(b *binder, documentPointer DocumentPointer, path []*yaml.Node, value string) (dynamic, known bool) {
-	if v, ok := b.dyn.named[documentPointer]; ok {
-		return v, true
+func namesDynamic(binder *binder, documentPointer DocumentPointer, path []*yaml.Node, value string) (dynamic, known bool) {
+	if named, ok := binder.dyn.named[documentPointer]; ok {
+		return named, true
 	}
 	name := string(fragment.Pointer(value))
 	if name == "" || strings.HasPrefix(name, "/") {
-		b.dyn.named[documentPointer] = false
+		binder.dyn.named[documentPointer] = false
 		return false, true
 	}
-	hop := b.resolve(documentPointer, path, value, true)
+	hop := binder.resolve(documentPointer, path, value, true)
 	switch {
 	case hop.Reason == PendingExternalDocumentRead:
 		return false, false
-	case b.work.over():
+	case binder.work.over():
 		return true, true
 	case hop.Status == Resolved:
-		dynamic = slices.Contains(b.ids.dynamic[dynamicKey{doc: hop.Target.Doc, name: name}], hop.Target)
+		dynamic = slices.Contains(binder.ids.dynamic[dynamicKey{doc: hop.Target.Doc, name: name}], hop.Target)
 	case hop.Reason == DuplicateAnchor:
-		dynamic = duplicateDynamic(b, documentPointer, path, value, name)
+		dynamic = duplicateDynamic(binder, documentPointer, path, value, name)
 	default:
 		dynamic = hop.Reason == MergeBound
 	}
-	b.dyn.named[documentPointer] = dynamic
+	binder.dyn.named[documentPointer] = dynamic
 	return dynamic, true
 }
 
@@ -84,12 +85,12 @@ func namesDynamic(b *binder, documentPointer DocumentPointer, path []*yaml.Node,
 // resource's own, as resolve read them, and no other resource's of its
 // document. A resource it cannot name again, which resolve named, reads as
 // dynamic.
-func duplicateDynamic(b *binder, documentPointer DocumentPointer, path []*yaml.Node, value, name string) bool {
-	in, known := b.resources.holding(documentPointer, path, true, b.ids.readsDialects(documentPointer.Doc))
+func duplicateDynamic(binder *binder, documentPointer DocumentPointer, path []*yaml.Node, value, name string) bool {
+	in, known := binder.resources.holding(documentPointer, path, true, binder.ids.readsDialects(documentPointer.Doc))
 	uri, _, _ := strings.Cut(value, "#")
-	to, reason, _ := b.named(in, uri)
-	dynamic := b.ids.dynamic[dynamicKey{doc: to.root.Doc, name: name}]
-	return !known || reason != NoReason || slices.ContainsFunc(b.ids.anchors[anchorKey{root: to.root, name: name}],
+	to, reason, _ := binder.named(in, uri)
+	dynamic := binder.ids.dynamic[dynamicKey{doc: to.root.Doc, name: name}]
+	return !known || reason != NoReason || slices.ContainsFunc(binder.ids.anchors[anchorKey{root: to.root, name: name}],
 		func(at DocumentPointer) bool { return slices.Contains(dynamic, at) })
 }
 
@@ -98,56 +99,56 @@ func duplicateDynamic(b *binder, documentPointer DocumentPointer, path []*yaml.N
 // read, among the sites to settle, as a $ref written there would be. The
 // dynamic ones, and those beside a $ref, are left to land (landDynamic). A
 // binding its context stopped reads none further.
-func staticSites(b *binder) {
-	dynamic := b.find.freshDynamic[:0]
-	for _, dynamicSite := range b.find.freshDynamic {
-		if b.work.cancelled() {
+func staticSites(binder *binder) {
+	dynamic := binder.find.freshDynamic[:0]
+	for _, dynamicSite := range binder.find.freshDynamic {
+		if binder.work.cancelled() {
 			break
 		}
 		if dynamicSite.beside {
 			dynamic = append(dynamic, dynamicSite)
 			continue
 		}
-		path, _ := b.docs.path(dynamicSite.at)
-		named, known := namesDynamic(b, dynamicSite.at, path, dynamicSite.value)
+		path, _ := binder.docs.path(dynamicSite.at)
+		named, known := namesDynamic(binder, dynamicSite.at, path, dynamicSite.value)
 		if named {
 			dynamic = append(dynamic, dynamicSite)
 			continue
 		}
 		if !known {
-			b.dyn.waiting[dynamicSite.at] = dynamicSite.value
+			binder.dyn.waiting[dynamicSite.at] = dynamicSite.value
 		}
-		if !b.find.sites[dynamicSite.at] {
-			b.find.sites[dynamicSite.at] = true
-			b.find.fresh = append(b.find.fresh, dynamicSite.at)
+		if !binder.find.sites[dynamicSite.at] {
+			binder.find.sites[dynamicSite.at] = true
+			binder.find.fresh = append(binder.find.fresh, dynamicSite.at)
 		}
 	}
-	b.find.freshDynamic = dynamic
+	binder.find.freshDynamic = dynamic
 }
 
 // resettle reports whether site, settled as a $ref while its $dynamicRef's
-// verdict waited for a document, is dynamic now that verdict is known, and
+// answer waited for a document, is dynamic now that answer is known, and
 // leaves it to land (landDynamic) where it is: it has no entry.
-func resettle(b *binder, site DocumentPointer) bool {
-	value, waited := b.dyn.waiting[site]
+func resettle(binder *binder, site DocumentPointer) bool {
+	value, waited := binder.dyn.waiting[site]
 	if !waited {
 		return false
 	}
-	path, _ := b.docs.path(site)
-	named, known := namesDynamic(b, site, path, value)
+	path, _ := binder.docs.path(site)
+	named, known := namesDynamic(binder, site, path, value)
 	if known {
-		delete(b.dyn.waiting, site)
+		delete(binder.dyn.waiting, site)
 	}
 	if named {
-		b.find.freshDynamic = append(b.find.freshDynamic, dynamicSite{at: site, value: value})
+		binder.find.freshDynamic = append(binder.find.freshDynamic, dynamicSite{at: site, value: value})
 	}
 	return named
 }
 
 // keywordAt is the keyword the reference whose hop the pass read at
 // documentPointer is written under.
-func keywordAt(b *binder, documentPointer DocumentPointer) string {
-	if b.dyn.spelled[documentPointer] {
+func keywordAt(binder *binder, documentPointer DocumentPointer) string {
+	if binder.dyn.spelled[documentPointer] {
 		return "$dynamicRef"
 	}
 	return "$ref"

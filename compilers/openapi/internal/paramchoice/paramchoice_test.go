@@ -58,8 +58,8 @@ func compile(t *testing.T, src string) (ir.Operation, map[string]string) {
 	return openapitest.FindOperation(t, doc, "getR"), found
 }
 
-// TestPromote_ReadsEachChoiceWholeOrNotAtAll pins each way a choice is
-// refused, one report at the coordinate that says why, the others standing.
+// TestPromote_ReadsEachChoiceWholeOrNotAtAll pins each way a choice is refused,
+// one report at the coordinate that says why, the others left in place.
 func TestPromote_ReadsEachChoiceWholeOrNotAtAll(t *testing.T) {
 	t.Parallel()
 	const good = "        good:\n          optional: true\n          variants: {x: [a], y: [b]}\n"
@@ -88,7 +88,7 @@ func TestPromote_ReadsEachChoiceWholeOrNotAtAll(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			operation, found := compile(t, spec(tc.choice+good))
-			require.Len(t, operation.ParamChoices, 1, "the readable choice stands")
+			require.Len(t, operation.ParamChoices, 1, "the readable choice remains")
 			assert.Equal(t, "good", operation.ParamChoices[0].Name.Source)
 			assert.Equal(t, map[string]string{key + tc.at: found[key+tc.at]}, found)
 			assert.Contains(t, found[key+tc.at], tc.why)

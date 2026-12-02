@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+
+	gocmp "github.com/google/go-cmp/cmp"
 )
 
 // The What of each finding the presence oracle makes, which a record lists.
@@ -17,13 +19,13 @@ const (
 )
 
 // present is the presence oracle: it holds a case writing a construct to the
-// case leaving it out and, for a construct the format carries, to the case
-// writing its other value. A carried construct changes the compiled document
-// when written and again when its value changes; one nothing carries changes
-// nothing, and Reason says why. Documents compare less their diagnostics, which
-// a dropped construct can still draw, and their source table, whose hash
-// differs with any text. A construct replacing a member its target writes has
-// no case leaving it out, so its two values are compared alone.
+// case leaving it out and, for a carried construct, to the case writing its
+// other value. A carried construct changes the document when written and
+// again with its value; one nothing carries changes nothing, and Reason says
+// why. Documents compare less their diagnostics, which a dropped construct can
+// still draw, and their source table, which any text changes, relocated where
+// RelocateAbsent says. A construct replacing a member its target writes is
+// held to its other value alone, which it differs from only where carried.
 func present(ctx context.Context, shardValue *shard, at []int, doc CaseDocument) Verdict {
 	if doc.Absent == nil {
 		return declined(OraclePresence, DeclineNoConstruct)
@@ -31,15 +33,18 @@ func present(ctx context.Context, shardValue *shard, at []int, doc CaseDocument)
 	if !doc.Carried && doc.Reason == "" {
 		panic(fmt.Sprintf("harness: case %v is carried by nothing and says not why", at))
 	}
-	if doc.Replaces && (!doc.Carried || doc.Other == nil) {
+	if doc.Replaces && doc.Other == nil {
 		panic(fmt.Sprintf("harness: case %v replaces a member of its target and names no other value", at))
+	}
+	if doc.RelocateAbsent && (doc.Replaces || doc.Equal == nil) {
+		panic(fmt.Sprintf("harness: case %v relocates a neighbour it does not compare, or names no relocation", at))
 	}
 
 	neighbours := [][]int{at}
 	if !doc.Replaces {
 		neighbours = append(neighbours, doc.Absent)
 	}
-	if doc.Carried && doc.Other != nil {
+	if doc.Other != nil && (doc.Carried || doc.Replaces) {
 		neighbours = append(neighbours, doc.Other)
 	}
 	texts := make([]string, len(neighbours))
@@ -50,28 +55,61 @@ func present(ctx context.Context, shardValue *shard, at []int, doc CaseDocument)
 		}
 		texts[i] = text
 	}
-	return judgePresence(shardValue.axes, doc, texts)
+	alike := func(i, j int) bool { return texts[i] == texts[j] }
+	if doc.RelocateAbsent {
+		trees, why := relocatedTrees(texts, doc.Equal.Relocate)
+		if why != "" {
+			return declined(OraclePresence, why)
+		}
+		alike = func(i, j int) bool { return gocmp.Equal(trees[i], trees[j]) }
+	}
+	return judgePresence(shardValue.axes, doc, len(texts), alike)
 }
 
-// judgePresence is the verdict of a case whose documents compiled to texts:
-// the case's, then the case leaving its construct out unless doc replaces a
-// member, then the case writing its other value, when it names one.
-func judgePresence(axes []Axis, doc CaseDocument, texts []string) Verdict {
+// relocatedTrees returns each of texts, an encoded document, read with every
+// string relocated as the spelling oracle relocates a spelling's
+// (relocatedSide), so documents compiled in two spellings compare by what they
+// say, not where; and why one cannot be read so. A text that is no JSON is the
+// harness's mistake, and a panic.
+func relocatedTrees(texts []string, relocate func(string) string) ([]any, Decline) {
+	out := make([]any, len(texts))
+	for i, text := range texts {
+		tree, why, err := relocatedSide([]byte(text), relocate)
+		if err != nil {
+			panic(fmt.Sprintf("harness: an encoded document does not read back: %v", err))
+		}
+		if why != "" {
+			return nil, why
+		}
+		out[i] = tree
+	}
+	return out, ""
+}
+
+// judgePresence is the verdict of a case whose count documents compiled alike
+// where alike says, by index: the case's, then the case leaving its construct
+// out unless doc replaces a member, then the case writing its other value,
+// when it names one and the construct is carried or replaces a member.
+func judgePresence(axes []Axis, doc CaseDocument, count int, alike func(i, j int) bool) Verdict {
 	if doc.Replaces {
-		if texts[0] == texts[1] {
-			return found(OraclePresence, whatDiscarded+"\nequal to "+caseName(axes, doc.Other))
+		other := caseName(axes, doc.Other)
+		switch {
+		case !doc.Carried && !alike(0, 1):
+			return found(OraclePresence, whatCarried+"\n"+doc.Reason+"\ndiffers from "+other)
+		case doc.Carried && alike(0, 1):
+			return found(OraclePresence, whatDiscarded+"\nequal to "+other)
 		}
 		return passed(OraclePresence)
 	}
 	absent := caseName(axes, doc.Absent)
 	switch {
-	case !doc.Carried && texts[0] != texts[1]:
+	case !doc.Carried && !alike(0, 1):
 		return found(OraclePresence, whatCarried+"\n"+doc.Reason+"\ndiffers from "+absent)
 	case !doc.Carried:
 		return passed(OraclePresence)
-	case texts[0] == texts[1]:
+	case alike(0, 1):
 		return found(OraclePresence, whatChangesNothing+"\nequal to "+absent)
-	case len(texts) == 3 && texts[0] == texts[2]:
+	case count == 3 && alike(0, 2):
 		return found(OraclePresence, whatDiscarded+"\nequal to "+caseName(axes, doc.Other))
 	}
 	return passed(OraclePresence)

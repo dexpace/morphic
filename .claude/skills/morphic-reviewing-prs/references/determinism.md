@@ -78,7 +78,7 @@ The matrix is each construct and fact by order and limit, with the diff each pro
   model's mixins or a union's variants, a two-order fixture gives that sequence at least two
   elements, ordered differently in the inputs, and the probe reads the result's order in both
   declaration orders.
-- **Why.** #1656 builds the enum two meeting enums share, in the order the winner lists its
+- **Why.** #1656 builds the enum two intersecting enums share, in the order the chosen one lists its
   members. Its two-order checks met `[a, b]` beside `[b, c]`, which give `[b]` either way, so
   `[a, b, c]` beside `[c, b, d]` giving `[b, c]` or `[c, b]` by branch order passed those checks
   and the order oracle, which then reversed mappings only (#1666, #1674).

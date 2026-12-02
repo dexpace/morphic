@@ -18,8 +18,7 @@ import (
 func TestKeepUnreadAcross_NeedsAUnion(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
-	var kept finished
-	keep := keepUnreadAcross(lowerer.Ctx, lowerer.Types, StandaloneSchema(&oas3.Schema{}), distributedShape, 0, "/p", stand{}, &kept, nil)
-	keep(&ir.Scalar{ID: "type/anonymous/scalar"}, 0, nil)
-	assertInternalInvariant(t, kept.diags)
+	built := builtPosition{node: &ir.Scalar{ID: "type/anonymous/scalar"}, id: "type/anonymous/scalar"}
+	diags := keepUnreadAcross(lowerer.Ctx, StandaloneSchema(&oas3.Schema{}), distributedShape, 0, "/p", nodePlacement{}, &built)
+	assertInternalInvariant(t, diags)
 }

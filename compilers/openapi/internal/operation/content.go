@@ -53,7 +53,7 @@ func lowerPayload(serviceContext service.Ctx, loweringState operationLoweringSta
 	return payload, diags
 }
 
-// mediaDecl is the Media Type Object a content entry stands for, with the
+// mediaDecl is the Media Type Object a content entry names, with the
 // context and pointer declaring it: the entry itself, or what the chain of the
 // $ref the entry is written as, use, ends on. entryCtx and entryPtr are where
 // the entry itself is written.
@@ -67,7 +67,7 @@ type mediaDecl struct {
 }
 
 // declaredMedia returns what the content entry media, written at mediaPtr in
-// serviceContext's document, stands for (mediaDecl), and false for one written
+// serviceContext's document, names (mediaDecl), and false for one written
 // as a $ref resolving to nothing, which lowers nothing, as any reference object
 // does (docs/compilers/openapi.md#references), where the load phase reported
 // why. The keys beside each $ref of use's chain are the Content's
@@ -90,19 +90,19 @@ func declaredMedia(serviceContext service.Ctx, media *soa.MediaType, mediaPtr js
 	return mediaDecl{ctx: dc, media: obj, pointer: decl, use: use, entryCtx: serviceContext, entryPtr: mediaPtr}, true
 }
 
-// mediaTypeDocs returns the docs of the media type mediaDeclValue declares: its
+// mediaTypeDocs returns the docs of the media type mediaDecl declares: its
 // own description, which OpenAPI 3.2 adds and the parser's model names no field
-// for, with the summary and description beside each $ref of mediaDeclValue's
+// for, with the summary and description beside each $ref of mediaDecl's
 // use folded over it (docs/compilers/openapi.md#reference-object-siblings), and
 // the keys it read for the census to leave alone. It reads the description at
 // every version, as load reports the key below 3.2
 // (diag.LaterVersionConstruct).
-func mediaTypeDocs(mediaDeclValue mediaDecl, unmodeled *ir.Unmodeled) (ir.Docs, []string, []ir.Diagnostic) {
-	description, read, diags := annotation.TakeString(unmodeled, mediaDeclValue.media.GetRootNode(), "description", nil,
-		mediaDeclValue.ctx.Place(), mediaDeclValue.pointer, "")
+func mediaTypeDocs(mediaDecl mediaDecl, unmodeled *ir.Unmodeled) (ir.Docs, []string, []ir.Diagnostic) {
+	description, read, diags := annotation.TakeString(unmodeled, mediaDecl.media.GetRootNode(), "description", nil,
+		mediaDecl.ctx.Place(), mediaDecl.pointer, "")
 	docs := ir.Docs{Description: description}
-	if mediaDeclValue.use != nil {
-		docs = componentlookup.UseDocs[soa.MediaType](mediaDeclValue.entryCtx.Bindings(), mediaDeclValue.use, docs)
+	if mediaDecl.use != nil {
+		docs = componentlookup.UseDocs[soa.MediaType](mediaDecl.entryCtx.Bindings(), mediaDecl.use, docs)
 	}
 	if !read {
 		return docs, nil, diags
@@ -112,11 +112,11 @@ func mediaTypeDocs(mediaDeclValue mediaDecl, unmodeled *ir.Unmodeled) (ir.Docs, 
 
 // lowerContent lowers one media-type view: its type graph, examples, binary/
 // form specialization, sequential-media shape, whether it streams, docs and
-// extensions, as mediaDeclValue declares them, under mt, the key it is written
+// extensions, as mediaDecl declares them, under mt, the key it is written
 // under.
-func lowerContent(mediaDeclValue mediaDecl, loweringState operationLoweringState, mt string) (ir.Content, []ir.Diagnostic) {
-	serviceContext, media, mediaPtr := mediaDeclValue.ctx, mediaDeclValue.media, mediaDeclValue.pointer
-	mediaType, diags := schema.Ref(serviceContext.Ctx, loweringState.types, schema.TopLevelDepth, mediaDeclValue.ctx.Statements().Of(media.GetSchema()), mediaPtr+ids.Ptr("schema"))
+func lowerContent(mediaDecl mediaDecl, loweringState operationLoweringState, mt string) (ir.Content, []ir.Diagnostic) {
+	serviceContext, media, mediaPtr := mediaDecl.ctx, mediaDecl.media, mediaDecl.pointer
+	mediaType, diags := schema.Ref(serviceContext.Ctx, loweringState.types, schema.TopLevelDepth, mediaDecl.ctx.Statements().Of(media.GetSchema()), mediaPtr+ids.Ptr("schema"))
 	content := ir.Content{
 		MediaType: mt,
 		Type:      mediaType,
@@ -149,13 +149,13 @@ func lowerContent(mediaDeclValue mediaDecl, loweringState operationLoweringState
 	if len(ext) > 0 {
 		content.Unmodeled = annotation.MergeUnmodeled(content.Unmodeled, ext)
 	}
-	docs, taken, docDiags := mediaTypeDocs(mediaDeclValue, &content.Unmodeled)
+	docs, taken, docDiags := mediaTypeDocs(mediaDecl, &content.Unmodeled)
 	content.Docs = docs
 	diags = append(diags, docDiags...)
-	if mediaDeclValue.use != nil {
+	if mediaDecl.use != nil {
 		// What the entry's chain writes beside each $ref rides on the Content the
 		// use lowers to, its summary and description folded into Docs above.
-		beside, besideDiags := service.Beside[soa.MediaType](mediaDeclValue.entryCtx, mediaDeclValue.use, mediaDeclValue.entryPtr, true)
+		beside, besideDiags := service.Beside[soa.MediaType](mediaDecl.entryCtx, mediaDecl.use, mediaDecl.entryPtr, true)
 		content.Unmodeled = annotation.MergeUnmodeled(content.Unmodeled, beside)
 		diags = append(diags, besideDiags...)
 	}
@@ -210,13 +210,13 @@ func schemaOf(refs *typed.Bindings, js *oas3.JSONSchema[oas3.Referenceable]) *oa
 	if js == nil || !js.IsSchema() {
 		return nil
 	}
-	s := js.GetSchema()
+	oasSchema := js.GetSchema()
 	if refs.RefSite(js) {
 		if end := refs.End(js); end != nil {
 			return end.GetSchema()
 		}
 	}
-	return s
+	return oasSchema
 }
 
 // statementOf is schemaOf read as a statement: the schema whose object

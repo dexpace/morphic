@@ -212,10 +212,10 @@ func TestIDReader_ReadsEachStructTypeOnce(t *testing.T) {
 	doc.Services[0].Groups[0].Operations = append(doc.Services[0].Groups[0].Operations,
 		ir.Operation{ID: "operation/y"}, ir.Operation{ID: "operation/z"})
 	structs, types := 0, map[reflect.Type]bool{}
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
-		if v.Kind() == reflect.Struct {
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+		if value.Kind() == reflect.Struct {
 			structs++
-			types[v.Type()] = true
+			types[value.Type()] = true
 		}
 		return true
 	}))
@@ -224,8 +224,8 @@ func TestIDReader_ReadsEachStructTypeOnce(t *testing.T) {
 	reads := 0
 	idReader := ir.CountingIDReader(&reads)
 	var operations []string
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
-		if class, id, _ := idReader.DeclaredIDOf(v); class == reflect.TypeFor[ir.OperationID]() {
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+		if class, id, _ := idReader.DeclaredIDOf(value); class == reflect.TypeFor[ir.OperationID]() {
 			operations = append(operations, id)
 		}
 		return true
@@ -291,8 +291,8 @@ func TestIDDeclarations_GrowsTheListGeometrically(t *testing.T) {
 	recording := testing.AllocsPerRun(3, func() {
 		var ids ir.IDReader
 		var log ir.PathLog
-		ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-			if _, id, declares := ids.DeclaredIDOf(v); declares && id != "" {
+		ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+			if _, id, declares := ids.DeclaredIDOf(value); declares && id != "" {
 				log.Record(at)
 			}
 			return true

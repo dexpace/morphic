@@ -50,6 +50,8 @@ func viewRegistry() map[ir.TypeID]ir.TypeDef {
 	alias("type/C-docs", "type/C", described("near"), nil)
 	alias("type/C-max", "type/C", ir.TypeCommon{}, &ir.Constraints{MaxLength: new(int64(3))})
 	alias("type/C-cut", "type/C", ir.TypeCommon{}, &ir.Constraints{MaxLength: new(int64(2))})
+	alias("type/C-pattern", "type/C", ir.TypeCommon{}, &ir.Constraints{Pattern: "^(?=a)"})
+	alias("type/C-pattern-met", "type/C", ir.TypeCommon{}, &ir.Constraints{Pattern: "^a"})
 	alias("type/S-min", "type/S", ir.TypeCommon{}, &ir.Constraints{MinLength: new(int64(2))})
 	alias("type/S-pattern", "type/S", ir.TypeCommon{}, &ir.Constraints{Pattern: "^a"})
 	alias("type/S-pattern-b", "type/S-pattern", ir.TypeCommon{}, &ir.Constraints{Pattern: "^b"})
@@ -67,18 +69,18 @@ func viewRegistry() map[ir.TypeID]ir.TypeDef {
 	return reg
 }
 
-// TestView_ReadsAnAliasAsTheNodeItStandsFor pins what the judgment reads an
+// TestView_ReadsAnAliasAsTheNodeItRepresents pins what the judgment reads an
 // alias chain as: the node it ends in, holding the bounds the chain and the node
 // say together and, field by field, the detail the nearest node sets, at the
 // first alias's site but for the ID, the end's, beneath which an enum's members
-// are named. A chain the view cannot read so stands for itself.
-func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
+// are named. A chain the view cannot read so represents itself.
+func TestView_ReadsAnAliasAsTheNodeItRepresents(t *testing.T) {
 	t.Parallel()
-	registryValue := registry{resolve: stubResolve(viewRegistry())}
+	registry := registryReader{resolve: stubResolve(viewRegistry())}
 	read := func(id ir.TypeID) ir.TypeDef {
-		td, ok := registryValue.resolve(id)
+		typeDef, ok := registry.resolve(id)
 		require.True(t, ok, id)
-		return registryValue.view(td, "")
+		return registry.view(typeDef, "")
 	}
 
 	enum, ok := read("type/E-docs").(*ir.Enum)
@@ -106,20 +108,23 @@ func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
 	assert.True(t, ok, "an open enum's alias bounding nothing reads as the enum")
 
 	_, ok = read("type/E-max").(*ir.Enum)
-	assert.True(t, ok, "bounds every member meets say nothing of an enum")
+	assert.True(t, ok, "bounds every member intersects say nothing of an enum")
 	lit, ok := read("type/C-max").(*ir.Literal)
-	require.True(t, ok, "nor of a const its value meets")
+	require.True(t, ok, "nor of a const its value intersects")
+	assert.Equal(t, stringValue("abc"), lit.Value)
+	lit, ok = read("type/C-pattern-met").(*ir.Literal)
+	require.True(t, ok, "nor does a pattern its value intersects")
 	assert.Equal(t, stringValue("abc"), lit.Value)
 	assert.Equal(t, "near", read("type/C-docs").Common().Docs.Description)
 
 	scalar, ok := read("type/S-min").(*ir.Scalar)
 	require.True(t, ok)
-	assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(5))}, scalar.Constraints, "bounds meet")
+	assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(5))}, scalar.Constraints, "bounds intersect")
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/string"}, *scalar.Base, "an alias of a scalar reads as the scalar over its kind")
 	list, ok := read("type/L-max-docs").(*ir.List)
 	require.True(t, ok)
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(2)), MaxItems: new(int64(3))}, list.Constraints,
-		"bounds meet down the chain")
+		"bounds intersect down the chain")
 	assert.Equal(t, "near", list.Docs.Description)
 	assert.Equal(t, ir.Unmodeled{"openapi:x-k": {Value: ir.RawValue("1")}}, read("type/L-kept").Common().Unmodeled,
 		"a key only the alias keeps")
@@ -131,11 +136,11 @@ func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
 	assert.Nil(t, tuple.Constraints, "a chain bounding nothing adds no bounds")
 
 	for _, id := range []ir.TypeID{
-		"type/E-cut", "type/E-pattern", "type/OE-max", "type/C-cut", "type/S-pattern-b", "type/L-encoded", "type/L-ref", "type/Ref-docs",
+		"type/E-cut", "type/E-pattern", "type/OE-max", "type/C-cut", "type/C-pattern", "type/S-pattern-b", "type/L-encoded", "type/L-ref", "type/Ref-docs",
 		"type/Model-docs", "type/gone", "type/gone-deep", "type/S", "type/E", "type/primitive/string",
 	} {
-		td, _ := registryValue.resolve(id)
-		assert.Same(t, td, read(id), "%s stands for itself", id)
+		typeDef, _ := registry.resolve(id)
+		assert.Same(t, typeDef, read(id), "%s represents itself", id)
 	}
 }
 
@@ -143,25 +148,25 @@ func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
 // an alias naming it is the node, and a chain past it reads to its own end.
 func TestView_StopsAtTheNodeTheChainsShare(t *testing.T) {
 	t.Parallel()
-	registryValue := registry{resolve: stubResolve(viewRegistry())}
-	maxDocs, _ := registryValue.resolve("type/L-max-docs")
-	maxOnly, _ := registryValue.resolve("type/L-max")
+	registry := registryReader{resolve: stubResolve(viewRegistry())}
+	maxDocs, _ := registry.resolve("type/L-max-docs")
+	maxOnly, _ := registry.resolve("type/L-max")
 
-	assert.Same(t, maxOnly, registryValue.view(maxOnly, "type/L"), "an alias naming the stop is the node")
-	scalar, ok := registryValue.view(maxDocs, "type/L").(*ir.Scalar)
+	assert.Same(t, maxOnly, registry.view(maxOnly, "type/L"), "an alias naming the stop is the node")
+	scalar, ok := registry.view(maxDocs, "type/L").(*ir.Scalar)
 	require.True(t, ok, "a chain read down to the stop is an alias of it")
 	assert.Equal(t, ir.TypeRef{Target: "type/L"}, *scalar.Base)
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(2)), MaxItems: new(int64(3))}, scalar.Constraints)
 	assert.Equal(t, "near", scalar.Docs.Description)
 }
 
-// TestSharedLink_NamesTheFirstNodeEveryChainNames pins where aliases stop being
+// TestSharedAlias_NamesTheFirstNodeEveryChainNames pins where aliases stop being
 // read through: at the first node every chain names, and nowhere where one names
 // none, or no node all of them name.
-func TestSharedLink_NamesTheFirstNodeEveryChainNames(t *testing.T) {
+func TestSharedAlias_NamesTheFirstNodeEveryChainNames(t *testing.T) {
 	t.Parallel()
-	registryValue := registry{resolve: stubResolve(viewRegistry())}
-	node := func(id ir.TypeID) ir.TypeDef { td, _ := registryValue.resolve(id); return td }
+	registry := registryReader{resolve: stubResolve(viewRegistry())}
+	node := func(id ir.TypeID) ir.TypeDef { typeDef, _ := registry.resolve(id); return typeDef }
 	for _, tc := range []struct {
 		name string
 		ids  []ir.TypeID
@@ -169,7 +174,7 @@ func TestSharedLink_NamesTheFirstNodeEveryChainNames(t *testing.T) {
 	}{
 		{"two aliases of one list", []ir.TypeID{"type/L-max", "type/L-ref"}, "type/L"},
 		{"a chain and an alias of its end", []ir.TypeID{"type/L-max-docs", "type/L-ref"}, "type/L"},
-		{"a chain and an alias of its link", []ir.TypeID{"type/L-max-docs", "type/L-max-docs"}, "type/L-max"},
+		{"a chain and an alias of its alias", []ir.TypeID{"type/L-max-docs", "type/L-max-docs"}, "type/L-max"},
 		{"three aliases of one enum", []ir.TypeID{"type/E-docs", "type/E-max", "type/E-over-docs"}, "type/E"},
 		{"one alias among three of another node", []ir.TypeID{"type/E-docs", "type/E-max", "type/L-max"}, ""},
 		{"aliases of two nodes", []ir.TypeID{"type/E-docs", "type/L-max"}, ""},
@@ -180,72 +185,67 @@ func TestSharedLink_NamesTheFirstNodeEveryChainNames(t *testing.T) {
 		for k, id := range tc.ids {
 			tds[k] = node(id)
 		}
-		assert.Equal(t, tc.want, registryValue.sharedLink(tds...), tc.name)
+		assert.Equal(t, tc.want, registry.sharedAlias(tds...), tc.name)
 	}
 }
 
-// TestAliasedNode_ReadsAChainUpToItsBound pins maxTypeResolveDepth on the view:
-// a chain of that many aliases is read to the node it ends in, and one more
-// reads as no chain, so the alias stands for itself.
-func TestAliasedNode_ReadsAChainUpToItsBound(t *testing.T) {
+// TestAliasedNode_ReadsAChainToItsEnd pins the view and relateAliasChainTo on a long
+// chain: one of any length is read to the node it ends in, past the 64
+// aliases a walk once stopped at, where one more read as no chain.
+func TestAliasedNode_ReadsAChainToItsEnd(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name    string
-		aliases int
-		read    bool
-	}{
-		{"at the bound", maxTypeResolveDepth, true},
-		{"past the bound", maxTypeResolveDepth + 1, false},
-	} {
+	for _, aliases := range []int{64, 65, 200} {
 		reg := viewRegistry()
 		next := ir.TypeID("type/L")
-		for i := range tc.aliases {
+		for i := range aliases {
 			id := ir.TypeID(fmt.Sprintf("type/link-%d", i))
 			reg[id] = &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: next}}
 			next = id
 		}
-		registryValue := registry{resolve: stubResolve(reg)}
+		registry := registryReader{resolve: stubResolve(reg)}
 
-		_, isList := registryValue.view(reg[next], "").(*ir.List)
+		_, isList := registry.view(reg[next], "").(*ir.List)
 
-		assert.Equal(t, tc.read, isList, tc.name)
-		assert.Equal(t, tc.read, registryValue.standsFor(reg[next], "type/L") == firstTypeIsNarrower, "%s: standsFor reads as far", tc.name)
+		assert.True(t, isList, "%d aliases", aliases)
+		assert.Equal(t, firstTypeIsNarrower, registry.relateAliasChainTo(reg[next], "type/L", false), "%d aliases: relateAliasChainTo reads as far", aliases)
 	}
 }
 
-// TestStandsFor_ReadsOnlyAnAliasChain pins which types an alias stands for: each
-// node its chain names, within it, but through a link admitting null, which
-// adds null to it alone or more, docs counted; and nothing for a node that is
-// no alias, a chain naming nothing the registry holds, or a type the chain does
-// not name.
-func TestStandsFor_ReadsOnlyAnAliasChain(t *testing.T) {
+// TestRepresents_ReadsOnlyAnAliasChain pins which types an alias represents:
+// each node its chain names, within it, but through an alias admitting null a
+// use admitting null names, which adds null to it alone or more, docs counted;
+// a alias's null going no further than the use's bit
+// (docs/ir/scalars.md#aliases); and nothing for a node that is no alias, a
+// chain naming nothing the registry holds, or a type the chain does not name.
+func TestRepresents_ReadsOnlyAnAliasChain(t *testing.T) {
 	t.Parallel()
 	reg := nullableAliases(viewRegistry())
-	registryValue := registry{resolve: stubResolve(reg)}
+	registry := registryReader{resolve: stubResolve(reg)}
 	for _, tc := range []struct {
-		td   ir.TypeID
-		id   ir.TypeID
-		want relation
+		typeDef     ir.TypeID
+		id          ir.TypeID
+		useNullable bool
+		want        relation
 	}{
-		{"type/L-max-docs", "type/L-max", firstTypeIsNarrower},
-		{"type/L-max-docs", "type/L", firstTypeIsNarrower},
-		{"type/L-max", "type/L-max-docs", relUnrelated},
-		{"type/L", "type/L", relUnrelated},
-		{"type/gone", "type/L", relUnrelated},
-		{"type/S", "type/primitive/string", firstTypeIsNarrower},
-		{"type/L-null", "type/L", secondTypeIsNarrower},
-		{"type/L-null-docs", "type/L", relUnrelated},
-		{"type/L-null-max", "type/L", relUnrelated},
-		{"type/L-over-null", "type/L", relUnrelated},
-		{"type/L-over-null", "type/L-null", firstTypeIsNarrower},
-		{"type/L-over-null-docs", "type/L", relUnrelated},
-		{"type/L-over-null-bare", "type/L", secondTypeIsNarrower},
+		{"type/L-max-docs", "type/L-max", true, firstTypeIsNarrower},
+		{"type/L-max-docs", "type/L", true, firstTypeIsNarrower},
+		{"type/L-max", "type/L-max-docs", true, relUnrelated},
+		{"type/L", "type/L", true, relUnrelated},
+		{"type/gone", "type/L", true, relUnrelated},
+		{"type/S", "type/primitive/string", true, firstTypeIsNarrower},
+		{"type/L-null", "type/L", true, secondTypeIsNarrower},
+		{"type/L-null-docs", "type/L", true, relUnrelated},
+		{"type/L-null-max", "type/L", true, relUnrelated},
+		{"type/L-over-null", "type/L", true, relUnrelated},
+		{"type/L-over-null", "type/L-null", true, firstTypeIsNarrower},
+		{"type/L-over-null-docs", "type/L", true, relUnrelated},
+		{"type/L-over-null-bare", "type/L", true, secondTypeIsNarrower},
+		{"type/L-null", "type/L", false, firstTypeIsNarrower},
+		{"type/L-null-docs", "type/L", false, firstTypeIsNarrower},
+		{"type/L-over-null-bare", "type/L", false, firstTypeIsNarrower},
 	} {
-		assert.Equal(t, tc.want, registryValue.standsFor(reg[tc.td], tc.id), "%s for %s", tc.td, tc.id)
+		assert.Equal(t, tc.want, registry.relateAliasChainTo(reg[tc.typeDef], tc.id, tc.useNullable), "%s for %s, use nullable %t", tc.typeDef, tc.id, tc.useNullable)
 	}
-	assert.True(t, registryValue.nullThroughChain(reg["type/L-over-null"]), "a link past the first admits null")
-	assert.False(t, registryValue.nullThroughChain(reg["type/L-max-docs"]))
-	assert.False(t, registryValue.nullThroughChain(reg["type/L"]), "no alias")
 	assert.Empty(t, cmp.Diff(nullableAliases(viewRegistry()), reg), "reading writes to no node")
 }
 

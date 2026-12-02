@@ -5,11 +5,11 @@ package ir
 
 // MemberReader reads single members of the flattenings of one registry's
 // models, for a reader asking a model for a name or two rather than for its
-// whole shape. It runs the walk [FlattenedProperties] runs, so the two take
-// the same declaration, but reads each model's own properties through an
-// index of them by wire name, made at the model's first read and kept. A read
-// costs the root's composition, and each model's properties once per reader.
-// Like a [Flattening], it describes the registry as it stood when it read it.
+// whole shape. It runs the walk [FlattenedProperties] runs, so the two take the
+// same declaration, but reads each model's own properties through an index of
+// them by wire name, made at the model's first read and kept. A read costs the
+// root's composition, and each model's properties once per reader. Like a
+// [Flattening], it describes the registry as it was when it read it.
 type MemberReader struct {
 	types TypeRegistry
 	// own places, for each model read, each wire name among its own
@@ -30,14 +30,14 @@ func NewMemberReader(types TypeRegistry) *MemberReader {
 // names no model, read through alias scalars, or none it composes declares
 // the name.
 func (r *MemberReader) Member(root TypeID, wire string) (PropertyDecl, bool) {
-	memberQueryValue := memberQuery{reader: r, wire: wire}
-	flattenerValue := flattener{types: r.types, query: &memberQueryValue}
-	flattenerValue.read(root)
-	r.steps += flattenerValue.steps
-	if len(memberQueryValue.reads) == 0 {
+	memberQuery := memberQuery{reader: r, wire: wire}
+	flattener := flattener{types: r.types, query: &memberQuery}
+	flattener.read(root)
+	r.steps += flattener.steps
+	if len(memberQuery.reads) == 0 {
 		return PropertyDecl{}, false
 	}
-	return taken(memberQueryValue.reads), true
+	return taken(memberQuery.reads), true
 }
 
 // memberQuery is the one wire name a MemberReader's walk reads, and the

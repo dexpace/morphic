@@ -129,7 +129,7 @@ func TestObjectTargets(t *testing.T) {
 }
 
 // TestObjectKinds_NamesTheRuleTablesKindOfEach pins that every kind of object a
-// reference object can stand for is held to the rule table as that kind.
+// reference object can name is held to the rule table as that kind.
 func TestObjectKinds_NamesTheRuleTablesKindOfEach(t *testing.T) {
 	t.Parallel()
 	want := map[reftable.RefKind]specrules.Kind{
@@ -222,13 +222,14 @@ func TestReached_CheckAllStopsOnceTheContextIsDone(t *testing.T) {
 	assert.NotEmpty(t, live.seen)
 }
 
-// comparePositionsForTest orders positions by document, then pointer, as a
-// table orders positions of one document.
+// comparePositionsForTest orders positions by document, then pointer as it is
+// written (provenance.ComparePointers), as a table orders positions of one
+// document.
 func comparePositionsForTest(documentPointer, reftableDocumentPointer reftable.DocumentPointer) int {
 	if c := cmp.Compare(documentPointer.Doc, reftableDocumentPointer.Doc); c != 0 {
 		return c
 	}
-	return cmp.Compare(documentPointer.Pointer, reftableDocumentPointer.Pointer)
+	return provenance.ComparePointers(documentPointer.Pointer, reftableDocumentPointer.Pointer)
 }
 
 // TestReached_ASchemaTheSourceWritesUnmodelledIsJudgedInItsRows pins a value

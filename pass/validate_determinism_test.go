@@ -187,6 +187,13 @@ var twoFindings = []twoFinding{
 				return &ir.List{ID: id, ElementType: stringT, Constraints: &ir.Constraints{MinItems: new(int64(2)), MaxItems: new(int64(1))}}
 			}, "type/z", "type/b")
 		}},
+	{family: "checkMembersOutsideBounds", code: memberBoundsCode, want: []string{"type/b", "type/z"},
+		doc: func() *ir.Document {
+			return typesOf(func(id ir.TypeID) ir.TypeDef {
+				return &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Closed: true, Constraints: &ir.Constraints{MaxLength: new(int64(1))},
+					Members: []ir.EnumMember{{Value: *text("a")}, {Value: *text("bb")}}}
+			}, "type/z", "type/b")
+		}},
 	{family: "checkValues", code: exampleCode, want: []string{"type/b", "type/z"},
 		doc: func() *ir.Document {
 			return typesOf(func(id ir.TypeID) ir.TypeDef {
@@ -271,7 +278,7 @@ func TestReadRepeatedly_ReadsATwoFindingDocumentUntilItHasSaidSoEveryTime(t *tes
 
 	t.Run("a reading that differs", func(t *testing.T) {
 		t.Parallel()
-		reads, failuresValue := 0, &failures{}
+		reads, failures := 0, &failures{}
 		flip := func() []ir.Diagnostic {
 			reads++
 			if reads == determinismRuns {
@@ -280,8 +287,8 @@ func TestReadRepeatedly_ReadsATwoFindingDocumentUntilItHasSaidSoEveryTime(t *tes
 			return []ir.Diagnostic{finding("a"), finding("b")}
 		}
 
-		assert.PanicsWithValue(t, failuresValue, func() { readRepeatedly(failuresValue, flip) })
+		assert.PanicsWithValue(t, failures, func() { readRepeatedly(failures, flip) })
 		assert.Equal(t, determinismRuns, reads, "the last reading is the one that differs")
-		assert.Len(t, failuresValue.told, 1)
+		assert.Len(t, failures.told, 1)
 	})
 }

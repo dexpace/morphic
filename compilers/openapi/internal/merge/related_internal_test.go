@@ -44,14 +44,15 @@ func ownAt(wire string, target ir.TypeID, n string) func(idx *ModelPropertyDecla
 	}
 }
 
-// TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided holds the order
+// TestReportOnce_AConflictListsWhatItChoseAndThenWhatItDecided holds the order
 // this compiler gives a conflict report's related entries, which the IR leaves
-// to the producer (docs/ir/provenance.md#related-places): exactly one kept
-// place, first, then every member the report decided, ascending by ID, however
-// the declarations meet: two or three, a $ref chain, a model's own declaration
-// against an entry's, one model or five settled out of order, two members of
-// one pair, and a model composing one that settled the pair.
-func TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided(t *testing.T) {
+// to the producer (docs/ir/provenance.md#related-places): exactly one chosen
+// place, first, then every member the report decided, ascending by ID, each at
+// the place of the model declaring it, however the declarations intersect: two or
+// three, a $ref chain, a model's own declaration against an entry's, one model
+// or five settled out of order, two members of one pair, and a model composing
+// one that settled the pair.
+func TestReportOnce_AConflictListsWhatItChoseAndThenWhatItDecided(t *testing.T) {
 	t.Parallel()
 	registry := func() ir.TypeRegistry {
 		reg := membersRegistry()
@@ -112,19 +113,23 @@ func TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided(t *testing.T) {
 			reports: 2, decided: []int{1, 1},
 		},
 	} {
-		got := ReportOnce(tc.settle(registry()))
+		reg := registry()
+		got := ReportOnce(tc.settle(reg), reg, nil)
 
 		var counts []int
 		for _, diagnostic := range got {
 			require.Equal(t, diag.ConflictingRedecl, diagnostic.Code, name)
 			require.NotEmpty(t, diagnostic.Related, name)
-			assert.Equal(t, ir.RelatedKept, diagnostic.Related[0].Role, "%s: the kept place comes first", name)
+			assert.Equal(t, ir.RelatedChosen, diagnostic.Related[0].Role, "%s: the kept place comes first", name)
 			assert.NotEmpty(t, diagnostic.Related[0].Provenance.Pointer, "%s: the kept place is a declaration's", name)
 			decided := diagnostic.Related[1:]
 			nodes := make([]string, len(decided))
 			for i, related := range decided {
 				assert.Equal(t, ir.RelatedDecided, related.Role, "%s: one kept place, then the members decided", name)
-				assert.Equal(t, ir.Provenance{Source: ir.NoSource, Node: related.Provenance.Node}, related.Provenance, name)
+				model := declaringModel(reg, related.Provenance.Node)
+				require.NotNil(t, model, "%s: %s is a member a model declares", name, related.Provenance.Node)
+				assert.Equal(t, ir.Provenance{Source: model.Provenance.Source, Pointer: model.Provenance.Pointer, Node: related.Provenance.Node},
+					related.Provenance, name)
 				nodes[i] = related.Provenance.Node
 			}
 			assert.True(t, slices.IsSorted(nodes), "%s: the members ascend by ID: %v", name, nodes)
@@ -134,4 +139,15 @@ func TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided(t *testing.T) {
 		assert.Len(t, got, tc.reports, name)
 		assert.Equal(t, tc.decided, counts, name)
 	}
+}
+
+// declaringModel is the model of reg declaring the member node names, or nil.
+func declaringModel(reg ir.TypeRegistry, node string) *ir.Model {
+	for _, typeDef := range reg {
+		model, isModel := typeDef.(*ir.Model)
+		if isModel && slices.ContainsFunc(model.Properties, func(property ir.Property) bool { return string(property.ID) == node }) {
+			return model
+		}
+	}
+	return nil
 }

@@ -18,7 +18,7 @@ import (
 // verifyOnlyBase is a small document with a model, an enum and one operation
 // bound once, which the cases below plant a value irverify refuses on.
 func verifyOnlyBase() *ir.Document {
-	name := func(s string) ir.Naming { return ir.Naming{Source: s, Canonical: s} }
+	name := func(text string) ir.Naming { return ir.Naming{Source: text, Canonical: text} }
 	primitive := &ir.Primitive{ID: "type/primitive/string", Name: name("string"), PrimitiveKind: ir.PrimitiveString}
 	primitive.Provenance = ir.Provenance{Source: ir.NoSource}
 	return &ir.Document{
@@ -62,11 +62,11 @@ func validateCodes(t *testing.T, doc *ir.Document) []string {
 	return codes
 }
 
-// TestValidate_StaysSilentOnWhatIrverifyHolds drives each document irverify
-// refuses under a code of its own through pass.Validate beside the nearest valid
-// document: the two draw the same diagnostics, so each defect has one reporter,
-// and the code is irverify's.
-func TestValidate_StaysSilentOnWhatIrverifyHolds(t *testing.T) {
+// TestValidate_ReportsNothingOnWhatIrverifyHolds drives each document irverify
+// refuses under a code of its own through pass.Validate beside the nearest
+// valid document: the two draw the same diagnostics, so each defect has one
+// reporter, and the code is irverify's.
+func TestValidate_ReportsNothingOnWhatIrverifyHolds(t *testing.T) {
 	t.Parallel()
 	model := func(document *ir.Document) *ir.Model { return document.Types["type/x/M"].(*ir.Model) }
 	operation := func(document *ir.Document) *ir.Operation { return &document.Services[0].Groups[0].Operations[0] }

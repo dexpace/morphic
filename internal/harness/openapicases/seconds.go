@@ -11,7 +11,8 @@ import (
 // secondSchema is the component the secondRef second construct names.
 const secondSchema = "S"
 
-// second is a keyword a case writes beside its construct, in the same unit.
+// second is a keyword a case writes beside its construct, in the same unit, or
+// apart under an apart spelling.
 // One named as a construct row writes that row's first value, said of the
 // row's targets and written at its versions and spellings, so the case
 // writing it beside no construct is the row's own case and writes nothing.
@@ -89,17 +90,18 @@ func secondRef(targetValue target, _ version) (written, bool) {
 
 // written is what a second writes beside a construct, or a case in one unit:
 // its members, the components they name, the index of the construct row whose
-// first value it is, -1 for a second of no row, and where that row is written.
+// first value it is, -1 for a second of no row, how many members a case's
+// construct writes before its second's, and where that row is written.
 // entries are allOf entries naming schemas by $ref, which every spelling
-// writes right after the target's reference: moved with the members, an entry
-// written first would also move them before that reference, reordering the
-// composition's mixins, which the order written decides
-// (docs/compilers/openapi.md#allof-classification), so the two spellings would
-// differ by more than the spelling.
+// writes right after the target's reference: written first, they would reorder
+// the composition's mixins, which the order written decides
+// (docs/compilers/openapi.md#allof-classification), so two spellings would
+// differ by more than their spelling.
 type written struct {
 	members, components object
 	entries             []any
 	row                 int
+	firstCount          int
 	stays               stays
 }
 
@@ -146,9 +148,11 @@ func (c cases) secondAt(j int, versionValue version, targetValue target) (writte
 
 // fits reports whether the case at can write sec, its second, beside first, its
 // construct's members, on targetValue: not beside a construct the second
-// excludes, nor writing a keyword first writes; and at inline neither restating
-// targetValue's body nor, as a row's value, replacing a member of it, so that
-// the merged document would no longer say which keyword is the second.
+// excludes, nor writing a keyword first writes, nor writing the document the
+// case swapping the two writes (duplicatesSwapped); and at a spelling writing
+// the body neither restating targetValue's body nor, as a row's value,
+// replacing a member of it, so the merged document still says which keyword is
+// the second.
 func (c cases) fits(at []int, sec written, first object, targetValue target) bool {
 	if at[2] > 0 {
 		if _, excluded := c.seconds[at[3]].excludes[c.constructs[(at[2]-1)/2].keyword]; excluded {
@@ -158,11 +162,43 @@ func (c cases) fits(at []int, sec written, first object, targetValue target) boo
 	if slices.ContainsFunc(sec.names(), func(name string) bool { return slices.ContainsFunc(first, named(name)) }) {
 		return false
 	}
-	if c.spellings[at[5]] != inline {
+	s := c.spellings[at[5]]
+	if c.duplicatesSwapped(at, s, sec, first, targetValue) {
+		return false
+	}
+	if !isBodySpelling(s) {
 		return true
 	}
 	replaces := slices.ContainsFunc(sec.members, func(memberValue member) bool { return slices.ContainsFunc(targetValue.body, sameName(memberValue)) })
 	return !c.seconds[at[3]].restates && (sec.row < 0 || !replaces)
+}
+
+// duplicatesSwapped reports whether the case at would write the same document
+// as the case swapping construct and second: in constructOnEntry and
+// inlineConstructOnEntry where both are row seconds at first value (unless
+// inline's replacement filter excludes the swapped case), and in 3.0
+// kindOnEntry where nullable moves into the entry beside type.
+func (c cases) duplicatesSwapped(at []int, spelling string, secondWritten written, firstMembers object, targetValue target) bool {
+	if at[2] == 0 || (at[2]-1)%2 != 0 || secondWritten.row < 0 {
+		return false
+	}
+	keyword := c.constructs[(at[2]-1)/2].keyword
+	if spelling == kindOnEntry && keyword == "nullable" {
+		return true
+	}
+	if spelling != constructOnEntry && spelling != inlineConstructOnEntry {
+		return false
+	}
+	isRowSecond := slices.ContainsFunc(c.seconds, func(other second) bool { return other.own == nil && other.name == keyword })
+	if !isRowSecond {
+		return false
+	}
+	if spelling == inlineConstructOnEntry && slices.ContainsFunc(firstMembers, func(memberValue member) bool {
+		return slices.ContainsFunc(targetValue.body, sameName(memberValue))
+	}) {
+		return false
+	}
+	return true
 }
 
 // rowOf returns the index in c.constructs of the row the second at index j

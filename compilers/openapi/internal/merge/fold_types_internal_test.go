@@ -14,14 +14,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestFold_AConflictingTypeTakesNothingWithIt pins that a
-// discarded declaration is discarded whole. The type conflict is diagnosed and
-// the loser's type kept under Unmodeled, but the fold below it used to run to
-// completion regardless, adopting the loser's default, constraints and examples
-// onto the winner. That leaves the document asserting two contradictory things
-// about one field — an integer carrying a string default — and nothing in
-// pass/validate or irverify compares a Value's kind to its property's type, so
-// an emitter renders it into non-compiling code.
+// TestFold_AConflictingTypeTakesNothingWithIt pins that a discarded declaration
+// is discarded whole. The type conflict is diagnosed and the passed-over
+// declaration's type kept under Unmodeled, but the fold below it used to run to
+// completion regardless, adopting the passed-over declaration's default,
+// constraints and examples onto the chosen declaration. That leaves the
+// document asserting two contradictory things about one field — an integer
+// carrying a string default — and nothing in pass/validate or irverify compares
+// a Value's kind to its property's type, so an emitter renders it into
+// non-compiling code.
 func TestFold_AConflictingTypeTakesNothingWithIt(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(map[ir.TypeID]ir.TypeDef{
@@ -82,15 +83,15 @@ func TestFold_NullabilityIntersectsWhenTargetsAgree(t *testing.T) {
 	}
 }
 
-// TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict pins the
-// gap between what the merge drops and what it calls a conflict. The judgment
-// does not guess about two composites of one kind or an opaque scalar, but the
-// fold keeps the winner's type regardless, so the losing declaration once
-// vanished with neither a diagnostic nor an entry: #424's own failure, a
-// consumer diffing two versions seeing no change. It is kept, and reported as a
-// pair the merge does not compare, an info rather than a conflict: the field
-// keeps the later declaration's type, which follows declaration order, and only
-// the report says so.
+// TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict pins the gap between
+// what the merge drops and what it calls a conflict. The judgment does not
+// guess about two composites of one kind or an opaque scalar, but the fold
+// keeps the chosen declaration's type regardless, so the passed-over
+// declaration once vanished with neither a diagnostic nor an entry: #424's own
+// failure, a consumer diffing two versions seeing no change. It is kept, and
+// reported as a pair the merge does not compare, an info rather than a
+// conflict: the field keeps the later declaration's type, which follows
+// declaration order, and only the report says so.
 func TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict(t *testing.T) {
 	t.Parallel()
 	reg := map[ir.TypeID]ir.TypeDef{
@@ -126,7 +127,7 @@ func TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict(t *testing.T) {
 			assert.Equal(t, ir.SeverityInfo, (*recorded)[0].Severity, "a drop not called a conflict is no warning")
 			assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
 			assert.Contains(t, (*recorded)[0].Message, "that the merge does not compare")
-			entry, ok := dst.Unmodeled[losingDeclarationKey+"/p/allOf/0/properties/id"]
+			entry, ok := dst.Unmodeled[passedOverDeclarationKey+"/p/allOf/0/properties/id"]
 			require.True(t, ok, "the dropped declaration is kept; got %v", dst.Unmodeled)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 		})
@@ -134,12 +135,13 @@ func TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict(t *testing.T) {
 }
 
 // TestFold_ADroppedTypeTakesNothingWithItEvenUnjudged is
-// TestFold_AConflictingTypeTakesNothingWithIt for the drops
-// the judgment declines to classify. The skip was keyed on the conflict
-// diagnostic rather than on the drop, so a pair never called a conflict still
-// folded the loser's default and constraints onto a winner whose type could
-// not hold them, beside an entry saying that type was dropped: the
-// contradiction the skip exists to prevent, on the one path it did not cover.
+// TestFold_AConflictingTypeTakesNothingWithIt for the drops the judgment
+// declines to classify. The skip was keyed on the conflict diagnostic rather
+// than on the drop, so a pair never called a conflict still folded the
+// passed-over declaration's default and constraints onto a chosen declaration
+// whose type could not hold them, beside an entry saying that type was dropped:
+// the contradiction the skip exists to prevent, on the one path it did not
+// cover.
 func TestFold_ADroppedTypeTakesNothingWithItEvenUnjudged(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(map[ir.TypeID]ir.TypeDef{
@@ -163,15 +165,16 @@ func TestFold_ADroppedTypeTakesNothingWithItEvenUnjudged(t *testing.T) {
 	assert.Nil(t, dst.Default, "the default describes the shape that was dropped")
 	assert.Nil(t, dst.Constraints, "so does minProperties")
 	assert.Empty(t, dst.Examples, "and so do the examples")
-	assert.Contains(t, dst.Unmodeled, losingDeclarationKey+"/allOf/0/properties/x", "the whole declaration is kept instead")
+	assert.Contains(t, dst.Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x", "the whole declaration is kept instead")
 }
 
-// TestFold_TheJudgmentsVerdictIsWhatIsReported pins the three
+// TestFold_TheJudgmentsAnswerIsWhatIsReported pins the three
 // paths of the fold: a disjoint pair warns, an overlapping pair draws an info,
-// and one target declared twice judges null alone and adopts a default.
-func TestFold_TheJudgmentsVerdictIsWhatIsReported(t *testing.T) {
+// and one target declared twice judges null alone and adopts a default its type
+// admits.
+func TestFold_TheJudgmentsAnswerIsWhatIsReported(t *testing.T) {
 	t.Parallel()
-	value := stringValue("x")
+	value := number("1")
 	for _, tc := range []struct {
 		name      string
 		a, b      ir.TypeID
@@ -201,13 +204,66 @@ func TestFold_TheJudgmentsVerdictIsWhatIsReported(t *testing.T) {
 				require.Len(t, *recorded, 1, "%s (order %d)", tc.name, i)
 				assert.Equal(t, tc.severity, (*recorded)[0].Severity, "%s (order %d)", tc.name, i)
 				assert.Equal(t, tc.code, (*recorded)[0].Code, "%s (order %d)", tc.name, i)
-				assert.Contains(t, dst.Unmodeled, losingDeclarationKey+"/allOf/0/properties/x",
+				assert.Contains(t, dst.Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x",
 					"the earlier declaration is kept: %s (order %d)", tc.name, i)
 				continue
 			}
 			assert.Empty(t, *recorded, "%s (order %d)", tc.name, i)
 			assert.Equal(t, tc.dflt, dst.Default, "the default is adopted (%s, order %d)", tc.name, i)
 			assert.Empty(t, dst.Unmodeled, "%s (order %d)", tc.name, i)
+		}
+	}
+}
+
+// TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes holds the fold's
+// adoption of a default to the value admission reader's answer for the
+// field's type, on the types where a reading of merge's own once parted from
+// it, in both orders: beside a declaration of the top type, which the field
+// takes the type's node over, and beside one of the same type, except where
+// that type refuses its own declaration's value, which the fold leaves to
+// that declaration.
+func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
+	t.Parallel()
+	reg := judgeRegistry()
+	reg["type/enum-capped"] = &ir.Enum{ID: "type/enum-capped", ValueType: ir.PrimitiveInteger, Closed: true,
+		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}, Constraints: &ir.Constraints{Max: new(ir.BigVal("1"))}}
+	reg["type/enum-open"] = &ir.Enum{ID: "type/enum-open", ValueType: ir.PrimitiveInteger,
+		Members: []ir.EnumMember{{Value: number("1")}, {Value: number("2")}}}
+	reg["type/tuple-i32"] = &ir.Tuple{ID: "type/tuple-i32", ElementTypes: []ir.TypeRef{primitiveRef(ir.PrimitiveInt32)}}
+	reg["type/union-i32-string"] = &ir.Union{ID: "type/union-i32-string", Closed: true,
+		Variants: []ir.Variant{{Type: primitiveRef(ir.PrimitiveInt32)}, {Type: primitiveRef(ir.PrimitiveString)}}}
+	top := ir.TypeID("type/primitive/any")
+	for _, tc := range []struct {
+		name    string
+		typ     ir.TypeID
+		value   ir.Value
+		want    ir.Admission
+		besides []ir.TypeID
+	}{
+		{"a closed enum's member its bound refuses", "type/enum-capped", number("2"), ir.AdmitsNo, []ir.TypeID{top}},
+		{"a value an open enum does not list", "type/enum-open", number("3"), ir.AdmitsYes, []ir.TypeID{top, "type/enum-open"}},
+		{"null at a degraded top type", "type/any", ir.Value{Kind: ir.ValueNull}, ir.AdmitsYes, []ir.TypeID{"type/any"}},
+		{"a tuple's one position", "type/tuple-i32", ir.Value{Kind: ir.ValueList, List: []ir.Value{number("1")}}, ir.AdmitsYes,
+			[]ir.TypeID{top, "type/tuple-i32"}},
+		{"a union's second variant", "type/union-i32-string", stringValue("a"), ir.AdmitsYes, []ir.TypeID{top, "type/union-i32-string"}},
+	} {
+		stubbed, _ := stubMerger(reg)
+		require.Equal(t, tc.want, stubbed.ValueAdmissionReader.Admits(ref(tc.typ), tc.value), tc.name)
+		for _, beside := range tc.besides {
+			for order := range 2 {
+				stubbed, _ := stubMerger(reg)
+				typed := ir.Property{WireName: "x", Type: ref(tc.typ), Provenance: ptrAt("/allOf/0/properties/x")}
+				valued := ir.Property{WireName: "x", Type: ref(beside), Default: &tc.value, Provenance: ptrAt("/allOf/1/properties/x")}
+				if order == 1 {
+					typed.Provenance, valued.Provenance = valued.Provenance, typed.Provenance
+					typed, valued = valued, typed
+				}
+
+				dst := foldTwo(stubbed, typed, valued, written(`{"type":"x"}`))
+
+				assert.Equal(t, ref(tc.typ).Target, dst.Type.Target, "%s beside %s, order %d", tc.name, beside, order)
+				assert.Equal(t, tc.want == ir.AdmitsYes, dst.Default != nil, "%s beside %s, order %d", tc.name, beside, order)
+			}
 		}
 	}
 }
@@ -250,7 +306,7 @@ func TestFold_OverlappingKindsAreKeptAndReportedAsInfo(t *testing.T) {
 				require.Len(t, diags[i], 1, "exactly one diagnostic (order %d)", i)
 				assert.Equal(t, diag.DegradedConstruct, diags[i][0].Code, "order %d", i)
 				assert.Equal(t, ir.SeverityInfo, diags[i][0].Severity, "order %d", i)
-				assert.Contains(t, dsts[i].Unmodeled, losingDeclarationKey+"/allOf/0/properties/x",
+				assert.Contains(t, dsts[i].Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x",
 					"the earlier declaration is kept (order %d)", i)
 			}
 		})
@@ -278,15 +334,15 @@ func TestFold_DisjointKindsStillWarn(t *testing.T) {
 				require.Len(t, diags[i], 1, "exactly one diagnostic (order %d)", i)
 				assert.Equal(t, diag.ConflictingRedecl, diags[i][0].Code, "order %d", i)
 				assert.Equal(t, ir.SeverityWarning, diags[i][0].Severity, "order %d", i)
-				assert.Contains(t, dsts[i].Unmodeled, losingDeclarationKey+"/allOf/0/properties/x", "order %d", i)
+				assert.Contains(t, dsts[i].Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x", "order %d", i)
 			}
 		})
 	}
 }
 
-// enumRegistry adds two integer enums and two string enums to narrowingRegistry,
-// each with a member the pairs below judge, and the uuid and bytes Scalar nodes
-// that stand for a kind the same way a bare reference does.
+// enumRegistry adds two integer enums and two string enums to
+// narrowingRegistry, each with a member the pairs below judge, and the uuid and
+// bytes Scalar nodes that represent a kind the same way a bare reference does.
 func enumRegistry() map[ir.TypeID]ir.TypeDef {
 	reg := narrowingRegistry()
 	reg["type/enum/a"] = &ir.Enum{ID: "type/enum/a", ValueType: ir.PrimitiveString, Members: []ir.EnumMember{{Value: stringValue("a")}}}
@@ -312,7 +368,7 @@ func TestFold_EnumPairsAreJudgedByKind(t *testing.T) {
 		name   string
 		a, b   ir.TypeRef
 		want   ir.Severity // "" = none
-		winner ir.TypeID   // "" = the later declaration's
+		chosen ir.TypeID   // "" = the later declaration's
 	}{
 		{"enum of string and uuid", enum("type/enum/a"), primitiveRef(ir.PrimitiveUUID), ir.SeverityWarning, ""},
 		{"enum of integer and int32", enum("type/enum/big"), primitiveRef(ir.PrimitiveInt32), ir.SeverityWarning, ""},
@@ -336,8 +392,8 @@ func TestFold_EnumPairsAreJudgedByKind(t *testing.T) {
 				dst = foldTwo(stubbed, dst, src, written(`{"type":"x"}`))
 
 				wantTarget := order[1].Target
-				if tc.winner != "" {
-					wantTarget = tc.winner
+				if tc.chosen != "" {
+					wantTarget = tc.chosen
 				}
 				assert.Equal(t, wantTarget, dst.Type.Target, "the winning target (order %d)", i)
 				if tc.want == "" {
@@ -346,7 +402,7 @@ func TestFold_EnumPairsAreJudgedByKind(t *testing.T) {
 				}
 				require.Len(t, *recorded, 1, "exactly one diagnostic (order %d)", i)
 				assert.Equal(t, tc.want, (*recorded)[0].Severity, "order %d", i)
-				assert.Contains(t, dst.Unmodeled, losingDeclarationKey+"/allOf/0/properties/x",
+				assert.Contains(t, dst.Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x",
 					"the earlier declaration is kept (order %d)", i)
 			}
 		})
@@ -397,10 +453,10 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 	reg["type/hex/1"] = &ir.Scalar{ID: "type/hex/1", Base: &stringType}
 	reg["type/hex/2"] = &ir.Scalar{ID: "type/hex/2", Base: &stringType}
 	reg["type/hex/min"] = &ir.Scalar{ID: "type/hex/min", Base: &stringType, Constraints: &ir.Constraints{MinLength: &minLen}}
-	for _, td := range reg {
-		switch td.(type) {
+	for _, typeDef := range reg {
+		switch typeDef.(type) {
 		case *ir.Enum, *ir.Literal, *ir.Scalar:
-			td.Common().Anonymous = true
+			typeDef.Common().Anonymous = true
 		}
 	}
 	reg["type/enum/x-named"] = enum("type/enum/x-named", members("xn/", "a", "b"), "")
@@ -409,27 +465,29 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 }
 
 // TestFold_IdenticalNodesAreOneType pins, in both orders, that two
-// hoisted Enum, Literal or Scalar nodes equal but for what names their site are
-// one type, the one whose ID sorts first standing for both: no diagnostic and
-// nothing kept aside. A named node wins over a hoisted copy of itself, and two
-// named ones, or a pair that differs in a field, member order included, are an
-// overlap reported as info, the later kept.
+// hoisted Enum, Literal or Scalar nodes equal but for what names their site and
+// their notes are one type, the one written first representing both, each
+// hoisted at its own declaration, or the one holding every note: no diagnostic
+// and nothing kept aside (GitHub #1889). A
+// named node wins over a hoisted copy of itself, and two named ones, or a pair
+// that differs in a field, member order included, are an overlap reported as
+// info, the later kept.
 func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		a, b ir.TypeID
-		same bool
-		win  ir.TypeID // the type that stands in both orders, or "" for the rule's
+		name       string
+		a, b       ir.TypeID
+		same       bool
+		chosenType ir.TypeID // the type chosen in both orders, or "" for the rule's
 	}{
 		{"two identical enums", "type/enum/x1", "type/enum/x2", true, ""},
 		{"two identical literals", "type/lit/1", "type/lit/2", true, ""},
 		{"two identical scalars", "type/hex/1", "type/hex/2", true, ""},
 		{"enums that differ in the provenance of an extension", "type/enum/x-ext1", "type/enum/x-ext2", true, ""},
 		{"a named enum against a hoisted copy", "type/enum/x-named", "type/enum/x1", true, "type/enum/x-named"},
-		{"two named enums declared alike", "type/enum/x-named", "type/enum/x-named2", false, ""},
+		{"two named enums declared alike", "type/enum/x-named", "type/enum/x-named2", false, "type/enum/x-named"},
 		{"enums that differ in an extension's value", "type/enum/x-ext1", "type/enum/x-ext-valued", false, ""},
-		{"enums that differ in a description", "type/enum/x1", "type/enum/x-described", false, ""},
+		{"enums that differ in a description", "type/enum/x1", "type/enum/x-described", true, "type/enum/x-described"},
 		{"enums that differ in member order", "type/enum/x1", "type/enum/x-reordered", false, ""},
 		{"scalars that differ in a constraint", "type/hex/1", "type/hex/min", true, "type/hex/min"},
 	} {
@@ -448,15 +506,15 @@ func TestFold_IdenticalNodesAreOneType(t *testing.T) {
 
 				dst = foldTwo(stubbed, dst, src, written(`{"type":"x"}`))
 
-				want := tc.win
+				want := tc.chosenType
 				switch {
 				case want != "":
 				case tc.same:
-					want = min(tc.a, tc.b)
+					want = order[0]
 				default:
 					want = order[1]
 				}
-				assert.Equal(t, want, dst.Type.Target, "the type that stands (order %d)", i)
+				assert.Equal(t, want, dst.Type.Target, "the type chosen (order %d)", i)
 				if tc.same {
 					assert.Empty(t, *recorded, "no diagnostic (order %d)", i)
 					assert.Empty(t, dst.Unmodeled, "nothing is kept (order %d)", i)

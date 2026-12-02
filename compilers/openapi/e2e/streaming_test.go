@@ -131,11 +131,11 @@ func assertStreamingMedia30(t *testing.T, doc *ir.Document, _ []ir.Diagnostic) {
 	assert.Equal(t, ir.Inferred("streaming-inference"), operation.Provenance.Inferred)
 }
 
-// assertStreamingMedia31 is the corpus row for what assertStreamingMedia30 leaves
-// out, which a 3.0 document lowers alike: a request that streams beside its
-// response, one that streams alone, a response whose two streaming contents name
-// different element types, where none is elected, one whose two name the same,
-// where it is, and a plain body beside a stream (assertTailMetrics).
+// assertStreamingMedia31 is the corpus row for what assertStreamingMedia30
+// leaves out, which a 3.0 document lowers alike: a request that streams beside
+// its response, one that streams alone, a response whose two streaming contents
+// name different element types, where none is chosen, one whose two name the
+// same, where it is, and a plain body beside a stream (assertTailMetrics).
 //
 // The two responses streaming twice say what the refusal is for. Refusing on
 // the count alone would pass the first and fail the second, and content
@@ -165,7 +165,7 @@ func assertStreamingMedia31(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	require.True(t, ok)
 	assert.Equal(t, ir.StreamingServer, either.Streaming)
 	require.NotNil(t, either.ResponseStream)
-	assert.Nil(t, either.ResponseStream.Events, "two streaming contents elect no element type")
+	assert.Nil(t, either.ResponseStream.Events, "two streaming contents choose no element type")
 	require.NotNil(t, either.Responses[0].Payload)
 	assert.Len(t, either.Responses[0].Payload.Contents, 2, "both contents are still kept")
 	assert.True(t, openapitest.HasDiag(diags, "openapi/degraded-construct"),
@@ -185,7 +185,7 @@ func assertStreamingMedia31(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 	assert.Equal(t, ir.StreamingServer, negotiated.Streaming)
 	require.NotNil(t, negotiated.ResponseStream)
 	require.NotNil(t, negotiated.ResponseStream.Events,
-		"two contents naming one element type elect it: there is nothing to choose between")
+		"two contents naming one element type choose it: there is nothing to choose between")
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Frame"),
 		negotiated.ResponseStream.Events.Target)
 	require.NotNil(t, negotiated.Responses[0].Payload)
@@ -226,6 +226,6 @@ func assertTailMetrics(t *testing.T, doc *ir.Document) {
 	assert.Equal(t, guessed, failure.Contents[0].Stream, "an error's content streams too")
 	assert.Equal(t, ir.StreamingServer, metrics.Streaming)
 	require.NotNil(t, metrics.ResponseStream)
-	require.NotNil(t, metrics.ResponseStream.Events, "only the success response's stream is elected from")
+	require.NotNil(t, metrics.ResponseStream.Events, "only the success response's stream is chosen from")
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Frame"), metrics.ResponseStream.Events.Target)
 }

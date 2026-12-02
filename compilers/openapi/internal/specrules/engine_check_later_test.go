@@ -124,7 +124,7 @@ func laterKeywordValue(fld specrules.Field) string {
 // TestCheck_AKeywordALaterDialectAddsIsWarnedOf pins each keyword the Schema
 // Object defines from 3.1 and not at 3.0, written in a 3.0 schema: warned of
 // once, at the key, as a later minor's construct, and judged as 3.1 judges
-// it, so a boolean schema stands where 3.1's admits one. A `$schema` there is
+// it, so a boolean schema sits where 3.1's admits one. A `$schema` there is
 // worded as choosing nothing. A key beside a 3.0 $ref draws the warning every
 // key there draws, alone.
 func TestCheck_AKeywordALaterDialectAddsIsWarnedOf(t *testing.T) {
@@ -174,7 +174,7 @@ func TestCheck_AKeywordALaterDialectAddsIsWarnedOf(t *testing.T) {
 }
 
 // schemaRefSiblings writes keys beside a schema's $ref at each kind of position
-// a schema stands at, one $ref with nothing beside it, and a $ref beside which
+// a schema sits at, one $ref with nothing beside it, and a $ref beside which
 // a schema is written that has a $ref of its own.
 const schemaRefSiblings = `info: {title: T, version: "1"}
 paths:

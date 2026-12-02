@@ -66,12 +66,12 @@ func (ConstUnions) Run(ctx context.Context, doc *ir.Document) (*ir.Document, []i
 // several values only where refs shows the union naming it is its one
 // reference, and none where refs is nil.
 func readingOf(doc *ir.Document, refs *typeRefs) *unionReading {
-	unionReadingValue := &unionReading{types: doc.Types, spaces: doc.IDSpaces[ir.IDKindEnumMember], refs: refs,
+	unionReading := &unionReading{types: doc.Types, spaces: doc.IDSpaces[ir.IDKindEnumMember], refs: refs,
 		values: map[ir.TypeID]*unionValues{}, opened: map[ir.TypeID]bool{}, read: map[ir.TypeID]bool{}}
 	for id := range doc.Types {
-		unionReadingValue.settle(id)
+		unionReading.settle(id)
 	}
-	return unionReadingValue
+	return unionReading
 }
 
 // unionReading reads each union of a registry as valuesOf does, after the

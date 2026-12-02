@@ -24,9 +24,9 @@ func binderOver(t *testing.T, src string) *binder {
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(src), &root))
 	cfg := Config{Self: "spec.yaml"}
-	workValue := &work{ctx: t.Context(), steps: budget.New(budget.AtMost(MaxSteps))}
-	docs := newDocs(&root, cfg, workValue)
-	return newBinder(cfg, docs, workValue, newIdentifiers(resources{docs}.document(Source)), newReads())
+	work := &work{ctx: t.Context(), steps: budget.New(budget.AtMost(MaxSteps))}
+	docs := newDocs(&root, cfg, work)
+	return newBinder(cfg, docs, work, newIdentifiers(resources{docs}.document(Source)), newReads())
 }
 
 // TestBinder_ReadPointerCostsItsPointersLength pins that a read spells the position it

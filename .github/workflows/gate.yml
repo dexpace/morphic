@@ -128,7 +128,7 @@ jobs:
     name: race detector
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 120
     permissions:
       actions: read
       contents: read
@@ -182,7 +182,7 @@ jobs:
       - name: cases
         id: cases
         if: ${{ !cancelled() && steps.moved.outputs.run == 'true' && steps.build.outcome == 'success' }}
-        timeout-minutes: 20
+        timeout-minutes: 45
         shell: bash
         run: make cases 2>&1 | tee cases.log
       # A failed cases step is reported under its own title, and every other

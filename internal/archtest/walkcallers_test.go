@@ -57,7 +57,7 @@ var walkCallers = map[string]walkCaller{
 			"pass.Visit", "pass.dangling"},
 	},
 	"pass.Run":                     {answer: "reads the stop, as before"},
-	"pass.checkGroupWalkTruncated": {answer: "reads the stop through the facts' Partial, silent where the reference walk reported", optional: true},
+	"pass.checkGroupWalkTruncated": {answer: "reads the stop through the facts' Partial, reporting nothing where the reference walk reported", optional: true},
 	"pass.forEachPayload":          {answer: validateReports},
 	"pass.checkIdempotency":        {answer: validateReports},
 	"pass.checkResponseIndices":    {answer: validateReports},
@@ -98,6 +98,12 @@ var walkCallers = map[string]walkCaller{
 	},
 	"compilers/openapi.pruneUnreferencedTypes": {
 		answer: "a stopped walk removes no type, so no live anonymous type is dropped",
+	},
+	"compilers/openapi/internal/schema.nodePairs": {
+		answer: "a stopped walk leaves the IDs past it in the encodings compared, so two nodes naming others there read apart and none shows alike falsely",
+	},
+	"compilers/openapi/internal/schema.annotationsOf": {
+		answer: "one node lies far within the walk's bounds, its values nesting no deeper than the compiler's own limit, so no walk of one stops",
 	},
 }
 

@@ -31,7 +31,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 `limitation-names-a-filed-issue`
 
 - **Rule.** Each issue a stated limitation names is `#` and digits, filed before the push. A
-  placeholder standing for one still to file is filed first, and its number replaces it in the
+  placeholder for one still to file is filed first, and its number replaces it in the
   comment, the rule and the body.
 - **Why.** #1498 named `#NEW-CATCHALL` in a doc comment, a normative Status line and its body, and
   six days on no such issue existed, every check green: `TestDocuments_LinksResolve` reads no `#`
@@ -142,9 +142,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 ## Hold a commit body when it is pushed and the landing body at merge
 `body-lands-at-merge`
 
-- **Rule.** A commit body could stand on `main` when it is pushed. A later commit making it stale is
-  no finding, as a pushed branch is never rewritten and the body that lands is the one set at merge.
-  A merge keeping the default paste edits a stale body out.
+- **Rule.** A commit body could land on `main` as written when it is pushed. A later commit making
+  it stale is no finding, as a pushed branch is never rewritten and the body that lands is the one
+  set at merge. A merge keeping the default paste edits a stale body out.
 - **Why.** The repository's setting pastes every branch body while merges set their own, and a
   pushed body cannot change: `1b22933d` on #1233 went stale, and a review had to work out whether to
   report it.
@@ -217,7 +217,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Rule.** When a change's own new check or invariant forces a recorded decision to flip, and the
   record asks for no change of its own, the reversal stays in that change, not in a prerequisite
   PR, cited at the line it changes, in the PR body and, for the IR, in its version-history entry,
-  each with a reason that stands on its own. Any other departure takes
+  each with a reason that holds on its own. Any other departure takes
   `references/commits-and-prs.md#follow-recorded-decisions`.
 - **Why.** #2149's new reachability check forced it to move a schema keyed `""` out of the anonymous
   namespace #405 had recorded; a review asked for that reversal as a prerequisite PR, and the
@@ -312,7 +312,8 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 
 - **Rule.** A body sentence saying what a named commit's tree does under a named plant, as a Test
   plan's before and after does to show a test bites, holds of the head as a fact about that commit
-  and stands. One naming no commit, as "before X" does, names it or says what the head's tree shows.
+  and remains true. One naming no commit, as "before X" does, names it or says what the head's tree
+  shows.
 - **Why.** "Before the severity assertion both stayed green" left a review to rank it or pass it,
   and 6 of the last 60 merged bodies held the form (#1514, #1595).
 - **Probe.** For each such sentence, its plant rerun at the commit it names.
