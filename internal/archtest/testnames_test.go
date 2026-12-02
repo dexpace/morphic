@@ -92,8 +92,8 @@ func testNameProblems(root string, declared map[string]map[string]bool) ([]strin
 		if err != nil {
 			return err
 		}
-		found, n := documentTestProblems(rel, string(text), declared)
-		problems, named = append(problems, found...), named+n
+		found, read := documentTestProblems(rel, string(text), declared)
+		problems, named = append(problems, found...), named+read
 		return nil
 	}
 	if err := walkDocumentTrees(root, visit); err != nil {
@@ -133,15 +133,15 @@ func documentTestProblems(rel, text string, declared map[string]map[string]bool)
 // pattern that is one. A subtest's pattern, past a slash, is not read, nor is
 // an alternative wider than a name, which names no one test.
 func spanTests(span string) []namedTest {
-	if m := testNameSpan.FindStringSubmatch(span); m != nil {
-		return []namedTest{{pkg: m[1], name: m[2]}}
+	if nameMatch := testNameSpan.FindStringSubmatch(span); nameMatch != nil {
+		return []namedTest{{pkg: nameMatch[1], name: nameMatch[2]}}
 	}
 	var tests []namedTest
-	for _, m := range runPattern.FindAllStringSubmatch(span, -1) {
-		top, _, _ := strings.Cut(strings.Trim(m[1], `'"`), "/")
-		for alternative := range strings.SplitSeq(top, "|") {
-			if a := runAlternative.FindStringSubmatch(alternative); a != nil {
-				tests = append(tests, namedTest{name: a[1]})
+	for _, command := range runPattern.FindAllStringSubmatch(span, -1) {
+		topLevel, _, _ := strings.Cut(strings.Trim(command[1], `'"`), "/")
+		for alternative := range strings.SplitSeq(topLevel, "|") {
+			if alternativeMatch := runAlternative.FindStringSubmatch(alternative); alternativeMatch != nil {
+				tests = append(tests, namedTest{name: alternativeMatch[1]})
 			}
 		}
 	}
