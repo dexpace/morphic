@@ -260,7 +260,8 @@ func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statem
 ) (builtPosition, []ir.Diagnostic) {
 	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, target, st)
 	built := internAliasHolding(loweringContext, ts, cons, st.pointer(pointer), target)
-	return built, claimBuilt(loweringContext, st, &built.claims, pointer, kept, reports)
+	diags := claimBuilt(loweringContext, st, &built.claims, pointer, kept, reports)
+	return built, diags
 }
 
 // aliasBounds returns what the alias internAlias hoists holds of the bounds
