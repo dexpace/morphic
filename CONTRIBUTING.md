@@ -253,7 +253,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    reading for itself:
 
    - **What a node keeps.** Record each keyword the rule keeps as a pending keep on the node's
-     `annotation.KeptKeywordClaims`, through `schema`'s `claims.go`. Where each is kept is decided
+     `annotation.KeptKeywordClaims`, through `schema`'s `pendingkeeps.go`. Where each is kept is decided
      once, when the node settles. Never write a node's `Unmodeled` yourself: a keyword two writers
      keep would then be kept twice, or under the wrong writer's key.
      *Fails if missed:* `schema.TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce`, for a keyword its
