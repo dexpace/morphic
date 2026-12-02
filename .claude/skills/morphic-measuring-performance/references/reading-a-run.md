@@ -159,4 +159,5 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
 - **Why.** Over six alternating golden-spec runs at load 40 to 100, the resident set fell from 4.9
   to 0.8 GB as instructions rose from 106.9 to 124.7 G; earlier runs, at 5.2 to 6.7 GB, stayed
   within 1.3% (#2368).
-- **Probe.** Each kept run's maximum resident set beside its instruction count: the sets agree.
+- **Probe.** Each kept run's maximum resident set beside its instruction count: the sets agree
+  with each other and a quiet machine's run.
