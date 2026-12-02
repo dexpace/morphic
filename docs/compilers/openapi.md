@@ -4108,7 +4108,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestSameMeaning_AnAliasAndACopyOfItsModelFoldAlikeInEveryOrder`,
   `schema.TestSameMeaning_TextKeptVerbatimReadsAsWritten`,
   `schema.TestFold_ACopyAnnotatedApartLosesNothing`,
-  `schema.TestAnnotationsOf_ReadsWhatTheEncodingDocuments`,
+  `schema.TestAnnotationsOf_ReadsEachDocsMemberAndDeprecation`,
   `merge.TestFold_ACopyAnnotatedApartIsKeptVerbatim`,
   `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
   `merge.TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps`,

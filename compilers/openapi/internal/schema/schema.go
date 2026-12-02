@@ -363,7 +363,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	}
 	built, bodyDiags, afterDiags := lower(loweringContext, ts, depth, schema, pointer, st)
 	if st.of == nil {
-		bodyDiags = append(bodyDiags, keepLiftedNulls(loweringContext, schema, pointer, built)...)
+		bodyDiags = append(bodyDiags, keepLiftedNulls(loweringContext, schema, pointer, st, &built)...)
 	}
 	if st.of == nil && built.node != nil && !decisionOf(loweringContext, schema).refines {
 		// A refinement keeps them as it keeps what its conjuncts leave (keptUnion).
@@ -587,8 +587,8 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 // allOf is the bottom, the allOf (composing). It is what lower lowers schema
 // by where no entry of the allOf decides the position (dispatchAt), so a
 // reader asking ahead of the build what those keywords build asks it too
-// (buildsModel). The caller reads bottom once, before it (bottomAt), and hands
-// it to every reader of the dispatch.
+// (boundsHeldAt, lowersTypeArray). The caller reads bottom once, before it
+// (bottomAt), and hands it to every reader of the dispatch.
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
 	switch {
@@ -749,7 +749,7 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 		// (boundKinds): one an object does not take is kept.
 		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundKinds(loweringContext, schema))
 	case typingValue.by == byShape:
-		built, diags = lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), homes)
+		built, diags = lowerArray(loweringContext, ts, depth, schema, pointer, st, st.foldedEntries(loweringContext, schema, pointer), homes)
 	default:
 		built, shared, diags = lowerTyped(loweringContext, ts, depth, schema, pointer, typingValue.types[0], homes, st)
 	}
@@ -771,7 +771,7 @@ func lowerTyped(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, kindObject)
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st.pointer(pointer), st.foldedEntries(loweringContext, schema, pointer), homes)
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st, st.foldedEntries(loweringContext, schema, pointer), homes)
 		return built, 0, diags
 	default:
 		return scalarTypeID(loweringContext, ts, depth, schema, kind, pointer, homes, st)
@@ -884,16 +884,16 @@ func dispatchOf(schema *statement.Schema) dispatch {
 // (docs/ir/boundaries.md#deliberate-exclusions), so only one family can be the
 // value, the loser kept beside it (docs/compilers/openapi.md#competing-keywords).
 //
-// It reports what it stored (keepConjuncts), never what it was handed, so the
-// message cannot claim a keyword that failed to convert. An allOf whose
-// conjuncts share no value draws its warning, stored or not.
+// It reports what it stored (keepConjuncts), never what it was handed, each
+// report paired with its family's key, the first stored's for all. An allOf
+// whose conjuncts share no value draws its warning, stored or not.
 func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, dispatchValue dispatch,
 	pointer jsontext.Pointer,
-) []ir.Diagnostic {
+) annotation.KeptReports {
 	if len(dispatchValue.skipped) == 0 {
 		return nil
 	}
-	var diags []ir.Diagnostic
+	var reports annotation.KeptReports
 	written := make([]string, 0, len(dispatchValue.skipped))
 	named := make([]string, 0, len(dispatchValue.skipped))
 	apart := dispatchValue.won == "const" && emptySetNode(td) && setsApartAt(loweringContext, schema)
@@ -903,18 +903,18 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 			continue
 		}
 		if apart && keyword == "enum" {
-			diags = append(diags, keepSetApart(loweringContext, td, unmodeled, schema, pointer)...)
+			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keepSetApart(loweringContext, td, unmodeled, schema, pointer)...)...)
 			continue
 		}
 		if keyword == "allOf" {
 			conjuncts, as, keptDiags := keepConjuncts(loweringContext, unmodeled, schema, pointer)
-			diags = append(diags, keptDiags...)
+			reports = append(reports, annotation.ReportsOf("", keptDiags...)...)
 			written, named = append(written, conjuncts...), append(named, as...)
 			continue
 		}
 		stored, storedDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword,
 			ir.ReasonDegradedLowering, pointer)
-		diags = append(diags, storedDiags...)
+		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), storedDiags...)...)
 		if stored {
 			written, named = append(written, keyword), append(named, keyword)
 		}
@@ -922,18 +922,18 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 	// The bottom, which keeps every keyword, reports them in its one warning
 	// (composeBottom).
 	if len(written) > 0 && (dispatchValue.won != "allOf" || !bottomAt(loweringContext, schema)) {
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
+		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", written[0]), loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
 			"this position declares %s beside its %s, and JSON Schema conjoins them where only "+
 				"one can be the value; it lowered as the %s, with %s kept verbatim under Unmodeled",
-			strings.Join(written, " and "), dispatchValue.won, dispatchValue.won, strings.Join(named, " and ")))
+			strings.Join(written, " and "), dispatchValue.won, dispatchValue.won, strings.Join(named, " and ")))...)
 	}
 	if !slices.Contains(dispatchValue.skipped, "allOf") {
-		return diags
+		return reports
 	}
 	// An allOf that refines is no rival of the value set (lower), so one passed
 	// over composes, and its conjuncts may share no value, as they are read where
 	// it wins (lowerAllOf), whether or not the allOf could be kept.
-	return append(diags, diagDisjointConjuncts(loweringContext, readAllOf(loweringContext, schema, pointer), "the "+dispatchValue.won+" it lowered as")...)
+	return append(reports, annotation.ReportsOf("", diagDisjointConjuncts(loweringContext, readAllOf(loweringContext, schema, pointer), "the "+dispatchValue.won+" it lowered as")...)...)
 }
 
 // setsApartAt reports whether the const and the enum schema writes share no

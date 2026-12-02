@@ -171,8 +171,9 @@ func promiseKeptTargets(loweringContext lowering.Ctx, ts *compile.Types, tracker
 // validation-only entries of kept hold (KeepDiscriminatorsWithin): within the
 // keyword an entry is kept at, or within each keyword an entry combining
 // several, kept at the schema writing them, holds
-// (annotation.ValidationOnlyKeywordsOf).
-func keepValidationOnlyDiscriminators(loweringContext lowering.Ctx, kept ir.Unmodeled) []ir.Diagnostic {
+// (annotation.ValidationOnlyKeywordsOf). Its reports are of the discriminator,
+// no keeping of the entry, and paired with no key.
+func keepValidationOnlyDiscriminators(loweringContext lowering.Ctx, kept ir.Unmodeled) annotation.KeptReports {
 	var keys []string
 	for key, entry := range kept {
 		if entry.Reason == ir.ReasonValidationOnly {
@@ -180,17 +181,17 @@ func keepValidationOnlyDiscriminators(loweringContext lowering.Ctx, kept ir.Unmo
 		}
 	}
 	slices.Sort(keys)
-	var diags []ir.Diagnostic
+	var reports annotation.KeptReports
 	for _, key := range keys {
 		entry := kept[key]
 		keywords := annotation.ValidationOnlyKeywordsOf(key)
-		if len(keywords) == 1 {
-			diags = append(diags, KeepDiscriminatorsWithin(loweringContext, nil, entry.Provenance.Pointer)...)
+		if len(keywords) <= 1 {
+			reports = append(reports, annotation.ReportsOf("", KeepDiscriminatorsWithin(loweringContext, nil, entry.Provenance.Pointer)...)...)
 			continue
 		}
 		for _, keyword := range keywords {
-			diags = append(diags, KeepDiscriminatorsWithin(loweringContext, nil, entry.Provenance.Pointer+ids.Ptr(keyword))...)
+			reports = append(reports, annotation.ReportsOf("", KeepDiscriminatorsWithin(loweringContext, nil, entry.Provenance.Pointer+ids.Ptr(keyword))...)...)
 		}
 	}
-	return diags
+	return reports
 }

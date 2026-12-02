@@ -147,7 +147,7 @@ func conjoinedRefBody(loweringContext lowering.Ctx, schema *statement.Schema) (r
 // keeps where each is written (conjoinedUnionRoot). It returns what it read of
 // reader, the position or the inline principal standing for it.
 func refBodyBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, reader, position *statement.Schema, at jsontext.Pointer, ref refBody,
-) (*ir.Constraints, keySet, []ir.Diagnostic) {
+) (*ir.Constraints, keySet, annotation.KeptReports) {
 	var entries []annotation.FoldedAllOfEntry
 	for _, entry := range loweringContext.Statements().Read(position).Entries {
 		if entry.Ref == nil && stated(entry.Schema) {
@@ -157,12 +157,13 @@ func refBodyBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, reader
 	takes := kindOfType(ref.root.jsonType)
 	root, _ := conjoinedUnionRoot(loweringContext, position)
 	homes := boundHomes{value: takes}.heldOver(root, takes)
-	cons, diags := ConstraintsOf(loweringContext, unmodeled, position, entries, at, homes.value)
-	diags = append(diags, keepTextBounds(loweringContext, unmodeled, position, writtenKept(position, homes.heldText), at, root)...)
+	cons, kept, reports := boundsKept(loweringContext, *unmodeled, position, entries, at, homes.value)
+	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
+	reports = append(reports, textBoundsKept(loweringContext, unmodeled, position, writtenKept(position, homes.heldText), at, root)...)
 	for _, entry := range entries {
-		diags = append(diags, keepTextBounds(loweringContext, unmodeled, entry.Node, writtenKept(entry.Node, homes.heldText), entry.At, root)...)
+		reports = append(reports, textBoundsKept(loweringContext, unmodeled, entry.Node, writtenKept(entry.Node, homes.heldText), entry.At, root)...)
 	}
-	return cons, nodeBoundsRead(reader, homes.value, cons, *unmodeled), diags
+	return cons, nodeBoundsRead(reader, homes.value, cons, *unmodeled), reports
 }
 
 // conjoinedEntry reports whether entry, of schema's allOf, is a conjunct of

@@ -223,8 +223,8 @@ func (f modelFields) lowered() loweredNodes {
 // kind, as the run reads its statement (admissionOf), a variant read with every
 // schema holding it (variantHolders), by kindAdmission. A site place does not
 // place, one holding no schema object, and a read cut short or meeting a
-// keyword it does not follow that could refuse a kind (looseIn) are not exact,
-// which keeps the verdict a structure had before its source was read.
+// keyword it does not follow that could refuse a kind (logicKinds) are not
+// exact, which keeps the verdict a structure had before its source was read.
 func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKind) (admits merge.KindAdmission, exact bool) {
 	in, at, placed := f.place(provenance)
 	if !placed {

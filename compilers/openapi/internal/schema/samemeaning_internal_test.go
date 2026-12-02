@@ -5,6 +5,8 @@ package schema
 
 import (
 	"encoding/json/jsontext"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -127,4 +129,24 @@ func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testi
 	twin := stray
 	reg["type/stray"], reg["type/twin"] = &stray, &twin
 	assert.False(t, newSameMeaning(fields.c, found).admitAlike([][2]ir.TypeID{{"type/stray", "type/twin"}}), "an entry kept where no document places it")
+}
+
+// TestBareAliasChain_EndsAtItsEndOrAtTheBound pins the chain of bare aliases a
+// judgment reads: from a node, each alias adding nothing to the node it names,
+// up to the first node that adds something, and of a chain longer than the
+// judgment's bound, the nodes the bound's steps reach.
+func TestBareAliasChain_EndsAtItsEndOrAtTheBound(t *testing.T) {
+	t.Parallel()
+	reg := ir.TypeRegistry{"type/end": &ir.Scalar{ID: "type/end", Base: &ir.TypeRef{Target: "type/primitive/string", Nullable: true}}}
+	chainID := func(step int) ir.TypeID { return ir.TypeID("type/alias/" + strconv.Itoa(step)) }
+	for step := range maxMeaningPairs + 2 {
+		reg[chainID(step)] = &ir.Scalar{ID: chainID(step), Base: &ir.TypeRef{Target: chainID(step + 1)}}
+	}
+	reg["type/short"] = &ir.Scalar{ID: "type/short", Base: &ir.TypeRef{Target: "type/end"}}
+	judgment := &sameMeaning{nodes: loweredNodes{node: registryLookup(reg)}}
+
+	assert.Equal(t, []ir.TypeID{"type/short", "type/end"}, slices.Collect(judgment.bareAliasChain("type/short")))
+	assert.Equal(t, ir.TypeID("type/end"), judgment.throughBareAliases("type/short"))
+	assert.Len(t, slices.Collect(judgment.bareAliasChain(chainID(0))), maxMeaningPairs+1, "a chain past the bound")
+	assert.Equal(t, chainID(maxMeaningPairs), judgment.throughBareAliases(chainID(0)), "a chain past the bound")
 }

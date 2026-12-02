@@ -109,7 +109,8 @@ func TestValidationOnlyOf_KeepsWhatTheResidueNames(t *testing.T) {
 	t.Parallel()
 	schema := standaloneSchema(schemaFromYAML(t, "type: array\nnot: {type: string}\nif: {minItems: 1}\nthen: {maxItems: 3}\n"+
 		"contains: {type: string, x-t: .nan}\nminContains: 1\nunevaluatedItems: false\n"))
-	kept, unpreserved, diags := ValidationOnlyOf(schema, []string{"not", "minContains", "unevaluatedItems"}, "/S", sourced(0), Dialect{})
+	kept, unpreserved, diagsReports := ValidationOnlyOf(schema, []string{"not", "minContains", "unevaluatedItems"}, "/S", sourced(0), Dialect{})
+	diags := diagsReports.Diagnostics()
 
 	assert.Equal(t, map[string]string{
 		"openapi:not":         `{"type":"string"}`,
@@ -138,7 +139,8 @@ func stringsOfKept(kept ir.Unmodeled) map[string]string {
 }
 
 // TestValidationOnlyKeywordsOf_NamesTheKeywordsAnEntryCombines holds each
-// validation-only entry key to the keywords it holds.
+// validation-only entry key to the keywords it holds, and an allOf entry kept
+// whole to none.
 func TestValidationOnlyKeywordsOf_NamesTheKeywordsAnEntryCombines(t *testing.T) {
 	t.Parallel()
 	for key, want := range map[string][]string{
@@ -146,8 +148,36 @@ func TestValidationOnlyKeywordsOf_NamesTheKeywordsAnEntryCombines(t *testing.T) 
 		"openapi:contains":     {"contains", "minContains", "maxContains"},
 		"openapi:unevaluated":  {"unevaluatedProperties", "unevaluatedItems"},
 		"openapi:not":          {"not"},
+		"openapi:allOf/1":      nil,
 	} {
 		assert.Equal(t, want, ValidationOnlyKeywordsOf(key), key)
+	}
+}
+
+// TestEntryKeyword_NamesTheKeywordAKeyIsKeptFor holds the one reader of an
+// Unmodeled key to the schema keyword its entry is kept for: its own key's,
+// past an allOf entry's path, and the keyword a sub-object's key is written
+// under, unescaped; and to none for an entry kept whole or another reader's key.
+func TestEntryKeyword_NamesTheKeywordAKeyIsKeptFor(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]string{
+		"openapi:not":                     "not",
+		"openapi:if-then-else":            "if-then-else",
+		"openapi:allOf/0/maxLength":       "maxLength",
+		"openapi:allOf/1/allOf/0/minimum": "minimum",
+		"openapi:discriminator/x-k":       "discriminator",
+		"openapi:$ref/1":                  "$ref",
+		"openapi:a~1b":                    "a/b",
+		"openapi:allOf/x":                 "allOf",
+		"openapi:allOf":                   "allOf",
+		"openapi:allOf/1":                 "",
+		"openapi:allOf/0/allOf/2":         "",
+		"openapi:":                        "",
+		"vendor:not":                      "",
+	} {
+		got, named := EntryKeyword(key)
+		assert.Equal(t, want, got, key)
+		assert.Equal(t, want != "", named, key)
 	}
 }
 
@@ -159,10 +189,11 @@ func TestRead_AFoldedEntryReadsAsAVoiceOfItsOwn(t *testing.T) {
 	t.Parallel()
 	node := standaloneSchema(schemaFromYAML(t, "description: D\n"))
 	entry := standaloneSchema(schemaFromYAML(t, "xml: {name: Q}\nexample: 3\nnot: {type: string}\nif: {const: .nan}\nthen: {minLength: 1}\n"))
-	got, diags := Read(SchemaPositionAnnotationSources{
+	got, diagsReports := Read(SchemaPositionAnnotationSources{
 		Kind: Declaration, Node: node,
 		FoldedAllOfEntries: []FoldedAllOfEntry{{Node: entry, At: "/components/schemas/S/allOf/0"}},
 	}, "/components/schemas/S", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	assert.Equal(t, "D", got.Docs.Description)
 	require.NotNil(t, got.XML, "the entry's xml where the position writes none")

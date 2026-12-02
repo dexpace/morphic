@@ -10,6 +10,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
@@ -249,8 +250,12 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 	}
 	var keptDiags []ir.Diagnostic
 	if built.node != nil {
+		// What the build claimed of the node follows what its readers claim,
+		// as the settlement orders them.
+		buildClaims := built.claims
+		built.claims = annotation.KeptKeywordClaims{}
 		keptDiags = keepUnread(loweringContext, bs, allOfEntryValue.pointer, &built, dispatch, st)
-		builtDiags = holdBuiltAround(loweringContext, st, &built, allOfEntryValue.pointer, builtDiags)
+		built.claims.AddAll(buildClaims)
 		// The position's own keywords type the value set as a conjunct does, and
 		// it keeps unread what they leave before the principal keeps its own. A
 		// value set of the other keyword the position writes is one the
@@ -265,7 +270,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 			case apart || refinementValue.emptyEnumType != "":
 				// Sets sharing no member are each kept, the position's as its
 				// node holds none of their members, and none passed over.
-				ownDiags = append(ownDiags, keepElectedSet(loweringContext, &built.node.Common().Unmodeled, standingValueSet(schema, pointer, stand{}), rival)...)
+				ownDiags = append(ownDiags, keepElectedSet(loweringContext, builtKeeps{}, &built.node.Common().Unmodeled, standingValueSet(schema, pointer, stand{}), rival)...)
 				ownBuilt.read |= keyBit(rival)
 			case rival != dispatch.won && dispatch.won != "":
 				ownDispatch.won, ownDispatch.skipped = dispatch.won, append(ownDispatch.skipped, rival)

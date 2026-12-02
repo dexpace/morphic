@@ -41,30 +41,51 @@ func (r SchemaRules) EquatesToAbsence(name string, value *yaml.Node) bool {
 	}
 }
 
+// ValueForm is the form of a key's value that decides, with the keyword it is
+// written under, whether the value is read (ValueIsRead).
+type ValueForm uint8
+
+const (
+	// ValueStated is a value neither null nor the one its keyword equates
+	// with its absence.
+	ValueStated ValueForm = iota
+	// ValueNull is a null, which no keyword equates with its absence.
+	ValueNull
+	// ValueEquatesToAbsence is the value its keyword equates with its
+	// absence (SchemaRules.EquatesToAbsence).
+	ValueEquatesToAbsence
+)
+
 // ReadsValue reports whether value, written under the keyword name in a schema
 // r reads, says something of the instance as a key's value does
-// (ValueIsRead), r saying whether it defines the keyword and whether its
-// value equates with its absence.
+// (ValueIsRead), r saying whether it defines the keyword and what form the
+// value takes.
 func (r SchemaRules) ReadsValue(name string, value *yaml.Node) bool {
 	slot, _ := r.Slot(name)
-	return ValueIsRead(name, slot != SlotUnknown, WritesNull(value), r.EquatesToAbsence(name, value))
+	form := ValueStated
+	switch {
+	case r.EquatesToAbsence(name, value):
+		form = ValueEquatesToAbsence
+	case WritesNull(value):
+		form = ValueNull
+	}
+	return ValueIsRead(name, slot != SlotUnknown, form)
 }
 
 // ValueIsRead reports whether the value of a key named name is read, given
-// whether the rows define the keyword, whether the value is null and whether
-// it equates with the keyword's absence: none so equated, which says nothing,
-// and any other but a null, which is read only where the keyword holds an
-// instance, as const, default and example do, or where the rows define no
-// keyword of that name, whose null is a value
-// (docs/compilers/openapi.md#null-keywords).
-func ValueIsRead(name string, defined, null, equatesToAbsence bool) bool {
-	switch {
-	case equatesToAbsence:
+// whether the rows define the keyword and the value's form: none equated with
+// the keyword's absence, which says nothing, and any other but a null, which
+// is read only where the keyword holds an instance, as const, default and
+// example do, or where the rows define no keyword of that name, whose null is
+// a value (docs/compilers/openapi.md#null-keywords).
+func ValueIsRead(name string, defined bool, form ValueForm) bool {
+	switch form {
+	case ValueEquatesToAbsence:
 		return false
-	case !null, !defined:
+	case ValueNull:
+		return !defined || name == "const" || name == "default" || name == "example"
+	default: // ValueStated
 		return true
-	default:
-		return name == "const" || name == "default" || name == "example"
 	}
 }
 

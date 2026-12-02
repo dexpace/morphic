@@ -1385,3 +1385,39 @@ func TestCompile_OverlayWritingAnIDTwiceIsAConflictNotARemount(t *testing.T) {
 		})
 	}
 }
+
+// TestCompile_AnExtensionAnOverlayAddsIsCreditedAsWhatHoldsIt holds the
+// warning of an extension no JSON holds, which an overlay adds into a schema
+// the source writes, to one placement and one writer whichever keeping drops
+// it: the keyword kept flat beside a type, and the entry of an allOf whose
+// conjuncts disagree on it, kept whole. The overlay only added into what holds
+// the extension, so the warning is credited as that is, to the source.
+func TestCompile_AnExtensionAnOverlayAddsIsCreditedAsWhatHoldsIt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ schema, target, at string }{
+		"kept flat": {
+			schema: "      type: object\n      not: {type: string}\n",
+			target: "$.components.schemas.S.not", at: "/components/schemas/S/not",
+		},
+		"kept whole": {
+			schema: "      allOf:\n        - {type: object, not: {type: string}}\n        - {type: object, not: {type: integer}}\n",
+			target: "$.components.schemas.S.allOf[0].not", at: "/components/schemas/S/allOf/0/not",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			spec := "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S:\n" + tc.schema
+			patch := "overlay: 1.0.0\ninfo: {title: p, version: '1'}\nactions:\n  - target: " + tc.target + "\n    update: {x-bad: .nan}\n"
+			_, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: "spec.yaml", Data: []byte(spec)}},
+				compilers.Options{FormatOptions: openapi.Options{Overlay: &openapi.Overlay{Path: "patch.yaml", Data: []byte(patch)}}})
+			require.NoError(t, err)
+			var warned []ir.Provenance
+			for _, diagnostic := range diags {
+				if diagnostic.Message == `extension "x-bad" could not be serialized` {
+					warned = append(warned, diagnostic.Provenance)
+				}
+			}
+			assert.Equal(t, []ir.Provenance{{Pointer: jsontext.Pointer(tc.at)}}, warned, "one warning, the source's: %+v", diags)
+		})
+	}
+}
