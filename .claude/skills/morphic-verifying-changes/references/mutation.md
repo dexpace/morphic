@@ -18,7 +18,7 @@ yourself. These rules are the ways that reading still lies.
 - **Probe.** `git status --short` in your own tree lists only your changes, and
   `git worktree list` no longer names the throwaway.
 
-## Plant in an unpacked copy where the repository must stay unwritten
+## Plant in an unpacked copy where the repository must stay unwritten and no overlay reaches
 `plant-in-an-unpacked-copy`
 
 - **Rule.** `git worktree add` writes metadata into the repository. Where that is ruled out and

@@ -136,16 +136,16 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 - **Probe.** Each such function's probe from `cd <dir>` and from `cd <link to dir>`, both spellings
   of the path.
 
-## Revert each rewritten site to find redundant guards
+## Revert each rewritten site, and delete a guard no outcome needs
 `redundant-guard`
 
 - **Rule.** When a PR adds one predicate at many sites, revert each site to `main`'s spelling alone.
   For any guard whose revert or mutant survives
   (`references/testing.md#guard-only-a-cost-test-notices`), or that
   `references/testing.md#guard-only-unit-tests-reach` finds, ask whether removing it changes an
-  outcome, the reader it falls through to included. Where one changes, even if only in the
-  function's result before a later stage masks it, keep the guard and pin it directly. Where none
-  can, a second reader already makes the check: delete the guard, bar one
+  outcome, the reader it falls through to included. Where one changes, even in the function's
+  result before a later stage masks it, keep the guard, pinned directly. Where none can, a second
+  reader already makes the check: delete the guard, bar one
   `references/testing.md#guard-no-input-observes` keeps, and let a test reaching the branch fail if
   that reader changes.
 - **Why.** A choke point covered five survivors in #1066, and the function's own grammar one in
