@@ -38,10 +38,7 @@ type aliasesSay struct {
 
 // newAliasChains returns the run's readings of doc's alias chains.
 func newAliasChains(doc *ir.Document) *aliasChains {
-	return newAliasChainsOver(doc.Types, func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, held := doc.Types[id]
-		return td, held
-	})
+	return newAliasChainsOver(doc.Types, doc.Types.Lookup)
 }
 
 // newAliasChainsOver returns the readings of the alias chains of types, which
@@ -64,39 +61,52 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 		judgments: maxValueJudgments, propertyCounts: ir.NewPropertyCountBounds(lookup, index), counted: counted}
 }
 
+// chainReading is what the chain of alias scalars from one type to its end
+// says of a value of it: the node the chain ends at, nil where it meets nothing
+// declared or repeats a scalar; the bound sets of every alias from the type
+// and of the end; the shape a value of it is; and whether a scalar or list on
+// the way holds an encoding.
+type chainReading struct {
+	end     ir.TypeDef
+	bounds  boundSets
+	shape   shape
+	encoded bool
+}
+
 // settle reads the chain of alias scalars from target to its end, however
-// long, and returns the shape a value of it is, the type the chain ends at,
-// whether a scalar or list on the way holds an encoding, and the bound sets of
-// every alias from target and of the end. The type is nil, and the shape
-// shapeNotChecked, where the chain meets nothing declared or repeats a
-// scalar.
-func (chains *aliasChains) settle(target ir.TypeID) (shape, ir.TypeDef, bool, boundSets) {
+// long. The shape is shapeNotChecked where the chain meets nothing declared or
+// repeats a scalar.
+func (chains *aliasChains) settle(target ir.TypeID) chainReading {
 	said, held := chains.aliases.AnswerFor(target)
 	if !held {
-		return shapeNotChecked, nil, false, boundSets{}
+		return chainReading{}
 	}
-	end, _ := chains.index.End(target)
-	td := chains.types[end]
-	switch t := td.(type) {
+	endID := chains.end(target)
+	end := chains.types[endID]
+	reading := chainReading{end: end, bounds: said.bounds, encoded: said.encoded}
+	switch t := end.(type) {
 	case *ir.Scalar:
-		return shapeNotChecked, td, said.encoded, said.bounds.then(boundSetsOf(t.Constraints))
+		reading.bounds = said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Primitive:
-		return primitiveShape(t.PrimitiveKind), td, said.encoded, said.bounds
+		reading.shape = primitiveShape(t.PrimitiveKind)
 	case *ir.List:
-		return shapeList, td, said.encoded || t.Encoding != nil, said.bounds.then(boundSetsOf(t.Constraints))
+		reading.shape, reading.encoded = shapeList, said.encoded || t.Encoding != nil
+		reading.bounds = said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Tuple:
-		return shapeList, td, said.encoded, said.bounds.then(boundSetsOf(t.Constraints))
+		reading.shape, reading.bounds = shapeList, said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Model:
-		return shapeObject, td, said.encoded, said.bounds.then(boundSetsOf(chains.memberCounts(end, t)))
+		reading.shape, reading.bounds = shapeObject, said.bounds.then(boundSetsOf(chains.memberCounts(endID, t)))
 	case *ir.MapT:
-		return shapeObject, td, said.encoded, said.bounds.then(boundSetsOf(t.Constraints))
+		reading.shape, reading.bounds = shapeObject, said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Enum:
-		return shapeNotChecked, td, said.encoded, said.bounds.then(boundSetsOf(t.Constraints))
+		reading.bounds = said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Any:
-		return shapeAnything, td, said.encoded, said.bounds
+		reading.shape = shapeAnything
 	default:
-		return shapeNotChecked, td, said.encoded, said.bounds
+		// any other node is a shape the checks read no further, bound by the
+		// chain's aliases alone
 	}
+	return reading
 }
 
 // end returns the type id's chain of alias scalars stands for, id where it
@@ -106,12 +116,18 @@ func (chains *aliasChains) end(id ir.TypeID) ir.TypeID {
 	return end
 }
 
+// unionAt returns the union id stands for, read through its chain of alias
+// scalars however long, and nil where it stands for none: a cyclic chain ends
+// at one of its scalars.
+func (chains *aliasChains) unionAt(id ir.TypeID) *ir.Union {
+	union, _ := chains.types[chains.end(id)].(*ir.Union)
+	return union
+}
+
 // leadsToUnion reports whether id is a union, or an alias scalar whose chain
-// ends at one, however long; a cycle of them reaches none.
+// ends at one (unionAt).
 func (chains *aliasChains) leadsToUnion(id ir.TypeID) bool {
-	end, cyclic := chains.index.End(id)
-	_, union := chains.types[end].(*ir.Union)
-	return union && !cyclic
+	return chains.unionAt(id) != nil
 }
 
 // boundSets is the sets of bounds a value is held to, met as

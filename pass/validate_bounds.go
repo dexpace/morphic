@@ -181,7 +181,8 @@ func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, 
 	var chain boundSets
 	shapeValue := self
 	if shapeValue == shapeNotChecked {
-		shapeValue, _, _, chain = chains.settle(target)
+		reading := chains.settle(target)
+		shapeValue, chain = reading.shape, reading.bounds
 	}
 	if alone := chain.bounds(); alone.empty(shapeValue) {
 		return ""
@@ -268,12 +269,12 @@ func (chains *aliasChains) modelUnsatisfiable(id ir.TypeID, model *ir.Model) str
 // partCounts returns the member counts an instance of the model part names,
 // through alias scalars, meets, nil where it names none.
 func (chains *aliasChains) partCounts(part ir.TypeID) *ir.Constraints {
-	_, td, _, sets := chains.settle(part)
-	model, isModel := td.(*ir.Model)
+	reading := chains.settle(part)
+	model, isModel := reading.end.(*ir.Model)
 	if !isModel || model == nil {
 		return nil
 	}
-	b := sets.bounds()
+	b := reading.bounds.bounds()
 	return &ir.Constraints{MinProperties: b.minProperties, MaxProperties: b.maxProperties}
 }
 
