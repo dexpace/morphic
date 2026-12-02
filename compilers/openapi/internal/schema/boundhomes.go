@@ -466,8 +466,8 @@ func typingHomes(writers contentWriting, typingValue typing, takes kindSet) boun
 		return boundHomes{value: takes}
 	}
 	var homes boundHomes
-	for _, st := range typingValue.types {
-		typeHomes := typeHome(writers, st, typingValue.types, takes)
+	for _, typeName := range typingValue.types {
+		typeHomes := typeHome(writers, typeName, typingValue.types, takes)
 		homes.value |= typeHomes.value
 		homes.collection = homes.collection || typeHomes.collection
 		homes.otherText |= typeHomes.otherText
@@ -479,11 +479,12 @@ func typingHomes(writers contentWriting, typingValue typing, takes kindSet) boun
 	return homes
 }
 
-// typeHome returns the boundHomes for one declared or inferred type st among
-// types, writers writing the format and the contentEncoding the node takes,
-// whichever conjunct writes each, where the enclosing position admits takes.
-func typeHome(writers contentWriting, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName, takes kindSet) boundHomes {
-	switch st {
+// typeHome returns the boundHomes for one declared or inferred type typeName
+// among types, writers writing the format and the contentEncoding the node
+// takes, whichever conjunct writes each, where the enclosing position admits
+// takes.
+func typeHome(writers contentWriting, typeName statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName, takes kindSet) boundHomes {
+	switch typeName {
 	case statement.KindObject:
 		return boundHomes{value: modelTakes(takes)}
 	case statement.KindArray:
@@ -492,13 +493,13 @@ func typeHome(writers contentWriting, st statement.JSONSchemaTypeName, types []s
 		// A type list's variant takes the format only where no other listed
 		// type pairs with it (variantFormat), as lowerTypeVariant builds it.
 		content := writers.encoding.Node
-		root := shapeBoundRoot(content, st, scalarShapeOf(content, st, variantFormat(writtenFormat(writers.format.Node), st, types)))
+		root := shapeBoundRoot(content, typeName, scalarShapeOf(content, typeName, variantFormat(writtenFormat(writers.format.Node), typeName, types)))
 		if root == rootIsValue {
-			return boundHomes{value: takes & typeKinds(st), format: true, content: takesContent(typeKinds(st))}
+			return boundHomes{value: takes & kindsOfTypeNameOrAny(typeName), format: true, content: takesContent(kindsOfTypeNameOrAny(typeName))}
 		}
 		// Its instances are written as a value of another kind, whose bounds
 		// it keeps; a number written as text takes no content vocabulary.
-		return boundHomes{otherText: root.ownKept(), root: root, value: root.heldTakes(takes & typeKinds(st)), format: true,
-			content: root&rootTextOfNumber == 0 && takesContent(typeKinds(st))}
+		return boundHomes{otherText: root.ownKept(), root: root, value: root.heldTakes(takes & kindsOfTypeNameOrAny(typeName)), format: true,
+			content: root&rootTextOfNumber == 0 && takesContent(kindsOfTypeNameOrAny(typeName))}
 	}
 }

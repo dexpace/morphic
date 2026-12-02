@@ -390,7 +390,7 @@ func splitsOff(loweringContext lowering.Ctx, b *statement.Statement) bool {
 	}
 	kinds, inferred := lowersTo(loweringContext, b)
 	kinds &^= kindNull
-	return !inferred && kinds != 0 && kinds&kindObject == 0 && kinds != anyInstance
+	return !inferred && kinds != 0 && kinds&kindObject == 0 && kinds != everyKindButNull
 }
 
 // listsTypes reports whether b is an inline branch lowering as a list of
@@ -505,7 +505,7 @@ func kindVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, bod
 	kind statement.JSONSchemaTypeName, own ir.TypeRef, common ir.TypeCommon,
 ) (ir.TypeRef, bool, []ir.Diagnostic) {
 	if kind != statement.KindObject {
-		ref, diags := kindScalar(loweringContext, ts, body, ir.TypeRef{Target: own.Target}, kindOfType(kind), common)
+		ref, diags := kindScalar(loweringContext, ts, body, ir.TypeRef{Target: own.Target}, kindsOfTypeName(kind), common)
 		return ref, false, diags
 	}
 	def, diags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, own.Target, common)

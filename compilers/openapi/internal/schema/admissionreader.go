@@ -304,16 +304,17 @@ func (w *admissionReader) written(schema *statement.Schema, nullable bool) admit
 // writtenKinds reads a schema's `type`, with the null a `nullable: true` adds
 // to it, beside a $ref as anywhere, where the dialect defines the keyword, as
 // nullable says, each word as a schema writing it alone lowers it
-// (loweredTypeKinds). A schema writing none, a null `type` among them (writesType),
-// admits every kind, whatever shape keywords it writes: each passes an
-// instance of another kind (docs/compilers/openapi.md#shape-applicator).
+// (kindsOfTypeNameOrString). A schema writing none, a null `type` among them
+// (writesType), admits every kind, whatever shape keywords it writes: each
+// passes an instance of another kind
+// (docs/compilers/openapi.md#shape-applicator).
 func writtenKinds(schema *statement.Schema, nullable bool) kindSet {
 	if !writesType(schema) {
 		return kindAny
 	}
 	var out kindSet
 	for _, jsonSchemaTypeName := range schema.Types() {
-		out |= loweredTypeKinds(jsonSchemaTypeName)
+		out |= kindsOfTypeNameOrString(jsonSchemaTypeName)
 	}
 	if nullable && nullableTrue(schema) {
 		out |= kindNull
@@ -373,7 +374,7 @@ func memberSetOf(loweringContext lowering.Ctx, key valueSetOf, members []*yaml.N
 // aside: every kind where it writes neither, or one no reading converts, which
 // is no conjunct of the reading (valueSet).
 func valueKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
-	kinds := anyInstance
+	kinds := everyKindButNull
 	if set := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum()); enumWritten(schema) && !set.unread {
 		kinds &= set.kinds
 	}

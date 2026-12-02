@@ -335,7 +335,7 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	// A union distributed over a body holds null on its variants, each as its
 	// branch does, so it refuses none on the reference.
 	out.refusesNull = loweredUnion.keyword.Exclusive() && !out.besideRest.holdsNullOnVariants() && !out.nullTwice &&
-		rest.kinds&kindNull != 0 && rest.kinds&^kindNull != anyInstance && len(oneOfLeavesNullTwice(loweringContext, loweredUnion.branches(), out.dead)) > 1
+		rest.kinds&kindNull != 0 && rest.kinds&^kindNull != everyKindButNull && len(oneOfLeavesNullTwice(loweringContext, loweredUnion.branches(), out.dead)) > 1
 	return judgeReferencedUnions(loweringContext, schema, c, judgeSetMembers(loweringContext, schema, c, loweredUnion, rest, out))
 }
 
@@ -501,7 +501,7 @@ func (f *branchOverlapTally) note(loweringContext lowering.Ctx, b *statement.Sta
 	case branchSharesKind:
 		f.sharesKind = true
 		kinds, inferred := lowersTo(loweringContext, b)
-		if kinds&^kindNull == anyInstance || inferred && kinds&rest.kinds&^kindNull == 0 {
+		if kinds&^kindNull == everyKindButNull || inferred && kinds&rest.kinds&^kindNull == 0 {
 			// A branch admitting every kind declares none, nor does one the
 			// policy alone reads as a kind the rest admits none of: it takes
 			// the body whole.
@@ -541,8 +541,8 @@ func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.
 		branchKinds, _ := lowersTo(loweringContext, loweringContext.Statements().Subschema(b))
 		liveKinds |= branchKinds
 	}
-	namesNone := inferred || kinds&^kindNull == anyInstance
-	if kinds&^kindNull == anyInstance {
+	namesNone := inferred || kinds&^kindNull == everyKindButNull
+	if kinds&^kindNull == everyKindButNull {
 		// A body naming no kind lowers to what the live branches admit
 		// (docs/compilers/openapi.md#shape-applicator).
 		kinds = liveKinds
@@ -576,7 +576,7 @@ func bodyKeywordsApplyTo(loweringContext lowering.Ctx, schema *statement.Schema,
 	return bodyWrites(loweringContext, schema, func(written *statement.Schema) bool {
 		return slices.ContainsFunc(written.Keys, func(key statement.Key) bool {
 			applies := keywordAppliesTo(key.Name, nil)
-			return applies&^kindNull != anyInstance && applies&kinds != 0
+			return applies&^kindNull != everyKindButNull && applies&kinds != 0
 		})
 	})
 }
@@ -615,7 +615,7 @@ func bodyKind(loweringContext lowering.Ctx, schema *statement.Schema) (statement
 		}
 	}
 	for _, kind := range []statement.JSONSchemaTypeName{statement.KindString, statement.KindNumber, statement.KindInteger, statement.KindBoolean} {
-		if declared&^kindNull == kindOfType(kind) {
+		if declared&^kindNull == kindsOfTypeName(kind) {
 			return kind, true
 		}
 	}

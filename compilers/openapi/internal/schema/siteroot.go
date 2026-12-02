@@ -216,8 +216,8 @@ func conjoinedVariantRoot(loweringContext lowering.Ctx, b *statement.Statement, 
 	case !stated(b.Schema) || b.Ref != nil:
 		return admissionOf(loweringContext, b).admitted.root
 	}
-	if kinds, _ := lowersTo(loweringContext, b); kinds&^kindNull&^kindOfType(kind) == 0 {
+	if kinds, _ := lowersTo(loweringContext, b); kinds&^kindNull&^kindsOfTypeName(kind) == 0 {
 		return admissionOf(loweringContext, b).admitted.root
 	}
-	return formRoot(b.Schema, writtenFormat(b.Schema), kindOfType(kind))
+	return formRoot(b.Schema, writtenFormat(b.Schema), kindsOfTypeName(kind))
 }

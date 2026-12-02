@@ -348,14 +348,14 @@ func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries
 }
 
 // typesAdmit reports whether irValue is a value of one of types, read by the
-// JSON kinds the admission reading gives a type and a value (loweredTypeKinds,
-// kindOfValue): a type no schema defines, which validation reports, admits the
-// string its scalar lowers over. An empty list declares no type, and admits
-// irValue.
+// JSON kinds the admission reading gives a type and a value
+// (kindsOfTypeNameOrString, kindOfValue): a type no schema defines, which
+// validation reports, admits the string its scalar lowers over. An empty list
+// declares no type, and admits irValue.
 func typesAdmit(types []statement.JSONSchemaTypeName, irValue ir.Value) bool {
 	var admitted kindSet
 	for _, jsonSchemaTypeName := range types {
-		admitted |= loweredTypeKinds(jsonSchemaTypeName)
+		admitted |= kindsOfTypeNameOrString(jsonSchemaTypeName)
 	}
 	return len(types) == 0 || kindOfValue(irValue)&admitted != 0
 }
@@ -814,10 +814,10 @@ func writtenMembersTyped(types []statement.JSONSchemaTypeName, admitsNull bool, 
 	})
 }
 
-// structural reports whether st names an object or an array, which no
+// structural reports whether typeName names an object or an array, which no
 // primitive types.
-func structural(st statement.JSONSchemaTypeName) bool {
-	return st == statement.KindObject || st == statement.KindArray
+func structural(typeName statement.JSONSchemaTypeName) bool {
+	return typeName == statement.KindObject || typeName == statement.KindArray
 }
 
 // literalTyped reports whether lit holds the type schema declares: its

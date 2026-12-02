@@ -394,7 +394,7 @@ func loweredKinds(t *testing.T, doc *ir.Document, id ir.TypeID) kindSet {
 			require.NotNil(t, td.Base, "%s is an alias", id)
 			id = td.Base.Target
 		case *ir.Primitive:
-			return map[ir.PrimitiveKind]kindSet{ir.PrimitiveString: kindString, ir.PrimitiveAny: anyInstance}[td.PrimitiveKind]
+			return map[ir.PrimitiveKind]kindSet{ir.PrimitiveString: kindString, ir.PrimitiveAny: everyKindButNull}[td.PrimitiveKind]
 		case *ir.List:
 			return kindArray
 		case *ir.Model:

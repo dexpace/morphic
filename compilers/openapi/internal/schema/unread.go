@@ -153,7 +153,7 @@ func besideBoundsUntaken(loweringContext lowering.Ctx, placement nodePlacement, 
 		return false
 	}
 	untaken := func(writer *statement.Schema) bool {
-		return declaresBound(writer) && boundsRead(writer, anyInstance, nil)&^homes.valueReads(writer) != 0
+		return declaresBound(writer) && boundsRead(writer, everyKindButNull, nil)&^homes.valueReads(writer) != 0
 	}
 	if untaken(placement.position) {
 		return true

@@ -42,9 +42,9 @@ func kindCount(kinds kindSet) int {
 	return count
 }
 
-// kindOfType returns the kinds a `type` member admits, and none for a spelling
-// no schema defines.
-func kindOfType(jsonSchemaTypeName statement.JSONSchemaTypeName) kindSet {
+// kindsOfTypeName returns the kinds a `type` member admits, and none for a
+// spelling no schema defines.
+func kindsOfTypeName(jsonSchemaTypeName statement.JSONSchemaTypeName) kindSet {
 	switch jsonSchemaTypeName {
 	case statement.KindString:
 		return kindString
@@ -65,12 +65,12 @@ func kindOfType(jsonSchemaTypeName statement.JSONSchemaTypeName) kindSet {
 	}
 }
 
-// loweredTypeKinds returns the kinds a schema writing the `type` word st alone
-// lowers to: those st names, and for a word no dialect defines the string its
-// scalar lowers over (baseForType), so a conjunct writing it admits what the
-// same schema written alone does.
-func loweredTypeKinds(st statement.JSONSchemaTypeName) kindSet {
-	if kinds := kindOfType(st); kinds != 0 {
+// kindsOfTypeNameOrString returns the kinds a schema writing the `type` word
+// typeName alone lowers to: those typeName names, and for a word no dialect
+// defines the string its scalar lowers over (baseForType), so a conjunct
+// writing it admits what the same schema written alone does.
+func kindsOfTypeNameOrString(typeName statement.JSONSchemaTypeName) kindSet {
+	if kinds := kindsOfTypeName(typeName); kinds != 0 {
 		return kinds
 	}
 	return kindString
@@ -93,10 +93,10 @@ func kindOfValue(value ir.Value) kindSet {
 	}
 }
 
-// anyInstance is what a schema writing no `type` admits, null aside: nulls is
-// the one reading of null, so a set here holds no kindNull, and its zero is a
-// schema writing `type: "null"`.
-const anyInstance = kindAny &^ kindNull
+// everyKindButNull is what a schema writing no `type` admits, null aside: nulls
+// is the one reading of null, so a set here holds no kindNull, and its zero is
+// a schema writing `type: "null"`.
+const everyKindButNull = kindAny &^ kindNull
 
 // kindWords spells the members of a kindSet in the order a diagnostic lists
 // them. A number holds an integer and a number with a fraction, so it is
@@ -134,29 +134,29 @@ func instanceWords(kindSetValue kindSet) string {
 // writing none excludes nothing, whatever else it writes: `properties` alone
 // constrains objects and admits a string. A word no dialect defines, which load
 // reports, excludes nothing in this reading; the kinds a conjunction admits
-// read it as its scalar lowers (loweredTypeKinds).
+// read it as its scalar lowers (kindsOfTypeNameOrString).
 func declaredInstanceTypes(schema *statement.Schema) kindSet {
 	declared := schema.Types()
 	if len(declared) == 0 {
-		return anyInstance
+		return everyKindButNull
 	}
 	var out kindSet
-	for _, st := range declared {
-		kinds := kindOfType(st)
+	for _, typeName := range declared {
+		kinds := kindsOfTypeName(typeName)
 		if kinds == 0 {
-			kinds = anyInstance
+			kinds = everyKindButNull
 		}
 		out |= kinds &^ kindNull
 	}
 	return out
 }
 
-// typeKinds returns the kinds st, one type a type array lists, admits, and every
-// kind but null for a spelling no dialect defines, as declaredInstanceTypes
-// reads one.
-func typeKinds(st statement.JSONSchemaTypeName) kindSet {
-	if kinds := kindOfType(st) &^ kindNull; kinds != 0 {
+// kindsOfTypeNameOrAny returns the kinds typeName, one type a type array lists,
+// admits, and every kind but null for a spelling no dialect defines, as
+// declaredInstanceTypes reads one.
+func kindsOfTypeNameOrAny(typeName statement.JSONSchemaTypeName) kindSet {
+	if kinds := kindsOfTypeName(typeName) &^ kindNull; kinds != 0 {
 		return kinds
 	}
-	return anyInstance
+	return everyKindButNull
 }

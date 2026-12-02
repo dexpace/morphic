@@ -116,7 +116,7 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	kinds &= sharedKinds(decision.r.admittedTogether) &^ kindNull
-	named := decision.r.kindsNamed && kinds != anyInstance
+	named := decision.r.kindsNamed && kinds != everyKindButNull
 	if kinds == 0 || !named && (kinds&^primitiveKinds != 0 || inferred) {
 		return nil
 	}

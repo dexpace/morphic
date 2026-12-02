@@ -582,12 +582,12 @@ func rootOfShape(schema *statement.Schema, jsonType statement.JSONSchemaTypeName
 func rootOfWriters(content *statement.Schema, format string, media *statement.Schema, jsonType statement.JSONSchemaTypeName) scalarRoot {
 	shape := scalarShapeOf(content, jsonType, format)
 	root := scalarRoot{jsonType: jsonType, root: shape.base, carries: !shape.shared}
-	if media != nil && takesContent(typeKinds(jsonType)) {
+	if media != nil && takesContent(kindsOfTypeNameOrAny(jsonType)) {
 		root.media = media
 	}
 	if root.carries {
 		root.encoding = shape.format
-		if encoding := content.TextKeywords().ContentEncoding; encoding != "" && takesContent(typeKinds(jsonType)) {
+		if encoding := content.TextKeywords().ContentEncoding; encoding != "" && takesContent(kindsOfTypeNameOrAny(jsonType)) {
 			root.encoding = encoding
 		}
 	}
@@ -651,7 +651,7 @@ func refKeptReasonBesideWriter(read keywordBesideRef) refKeptReason {
 // its flat twin does: the kinds of the target's JSON type, null as it reads
 // it, held to the format the twin's primitive is where it writes one.
 func twinRead(read admitted, besideRefValue keywordBesideRef) admitted {
-	read.kinds &= kindOfType(besideRefValue.jsonType) | kindNull
+	read.kinds &= kindsOfTypeName(besideRefValue.jsonType) | kindNull
 	format := writtenFormat(besideRefValue.writer)
 	if format == "" {
 		return read
@@ -692,7 +692,7 @@ func restrictionEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth 
 	if read.outcome != besideRefRestricts {
 		return nil, nil
 	}
-	if !takesContent(typeKinds(read.jsonType)) {
+	if !takesContent(kindsOfTypeNameOrAny(read.jsonType)) {
 		return &ir.Encoding{Name: read.twin.format}, nil
 	}
 	enc := &ir.Encoding{Name: restrictionName(read)}

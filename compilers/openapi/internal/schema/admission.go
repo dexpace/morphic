@@ -74,12 +74,12 @@ func (r *admission) conjoinKinds(child *admission) {
 // one, inferred, else every kind.
 func (r *admission) settleKinds() {
 	switch {
-	case r.firm != anyInstance:
+	case r.firm != everyKindButNull:
 		r.kinds, r.inferred = r.firm, false
-	case r.claims != 0 && r.claims != anyInstance:
+	case r.claims != 0 && r.claims != everyKindButNull:
 		r.kinds, r.inferred = r.claims, true
 	default:
-		r.kinds, r.inferred = anyInstance, false
+		r.kinds, r.inferred = everyKindButNull, false
 	}
 }
 
@@ -123,8 +123,8 @@ func (r *admission) past(child *admission) {
 // starts: every kind, which a loop admits there, so the reading is the
 // greatest fixpoint (settleCycle).
 func cycleSeed() *admission {
-	return &admission{admitted: admitted{kinds: kindAny}, admits: anyInstance, words: anyInstance, kinds: anyInstance,
-		firm: anyInstance, reads: 1}
+	return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, words: everyKindButNull, kinds: everyKindButNull,
+		firm: everyKindButNull, reads: 1}
 }
 
 // kindBits is the number of JSON instance kinds a kindSet tells apart.
@@ -335,8 +335,8 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 		if st.Truth.ReadsFalse() {
 			return &admission{reads: 1}
 		}
-		return &admission{admitted: admitted{kinds: kindAny}, admits: anyInstance, words: anyInstance, kinds: anyInstance,
-			firm: anyInstance, reads: 1}
+		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, words: everyKindButNull, kinds: everyKindButNull,
+			firm: everyKindButNull, reads: 1}
 	}
 	admissionValue := readOwnAdmission(w.c, st, condition)
 	choice := st.ChoiceKeywords()
@@ -520,7 +520,7 @@ func narrowedWithin(memoizingSchemaReader *statement.MemoizingSchemaReader, sche
 		}
 		switch key.Slot {
 		case specrules.SlotValues:
-			out |= anyInstance
+			out |= everyKindButNull
 		case specrules.SlotFormat:
 			if _, ok := formOf(schema); ok {
 				out |= kindString | kindNumber
@@ -589,13 +589,13 @@ func refusesNothing(memoizingSchemaReader *statement.MemoizingSchemaReader, sche
 // written null is the keyword left out (docs/compilers/openapi.md#null-schema).
 func logicKinds(loweringContext lowering.Ctx, schema *statement.Schema, condition conditionKinds) (kinds, partial kindSet, exact bool) {
 	if schema.Logic == nil {
-		return anyInstance, 0, true
+		return everyKindButNull, 0, true
 	}
 	logic := schema.Logic
 	if slices.ContainsFunc(logic.DependentSchemas, written) {
-		return anyInstance, 0, false
+		return everyKindButNull, 0, false
 	}
-	kinds, exact = anyInstance, true
+	kinds, exact = everyKindButNull, true
 	if written(logic.Not) {
 		refused, typed := typeOnlyKinds(loweringContext, logic.Not)
 		kinds, exact = kinds&^refused, typed
@@ -618,7 +618,7 @@ type conditionKinds struct {
 // unreadCondition is an `if` the read does not follow: one admitting some
 // instances of each kind, so each goes to either branch.
 func unreadCondition() conditionKinds {
-	return conditionKinds{admitted: anyInstance}
+	return conditionKinds{admitted: everyKindButNull}
 }
 
 // conditionRead returns what the walk's read of condition, the statement of an
@@ -644,7 +644,7 @@ func (w *admissionWalk) conditionRead(condition *statement.Statement) conditionK
 // either, so admitted only in part.
 func (c conditionKinds) leaves(then, otherwise kindSet) (kinds, partial kindSet) {
 	partial = (c.admitted &^ c.whole) & (then | otherwise)
-	return (c.whole & then) | ((anyInstance &^ c.admitted) & otherwise) | partial, partial
+	return (c.whole & then) | ((everyKindButNull &^ c.admitted) & otherwise) | partial, partial
 }
 
 // branchKinds returns what an `if`'s branch, sub, admits: every kind where it
@@ -653,7 +653,7 @@ func (c conditionKinds) leaves(then, otherwise kindSet) (kinds, partial kindSet)
 func branchKinds(loweringContext lowering.Ctx, sub statement.Subschema) (kindSet, bool) {
 	switch {
 	case !written(sub), sub.SchemaValueForm() == statement.Anything:
-		return anyInstance, true
+		return everyKindButNull, true
 	case sub.SchemaValueForm() == statement.Nothing:
 		return 0, true
 	default:

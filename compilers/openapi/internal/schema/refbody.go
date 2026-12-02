@@ -151,7 +151,7 @@ func refBodyBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, reader
 			entries = append(entries, foldedEntryAt(loweringContext, entry.Schema, at+entry.Rel))
 		}
 	}
-	takes := kindOfType(ref.root.jsonType)
+	takes := kindsOfTypeName(ref.root.jsonType)
 	root, _ := conjoinedUnionRoot(loweringContext, position)
 	homes := boundHomes{value: takes}.heldOver(root, takes)
 	cons, kept, reports := boundsKept(loweringContext, *unmodeled, position, entries, at, homes.value)

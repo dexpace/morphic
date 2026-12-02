@@ -49,7 +49,7 @@ func TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo(t *testing.T) {
 		kinds := keywordAppliesTo(keyword, nil)
 		read, _, _ := annotation.Constraints(StandaloneSchema(s), boundsFor(kinds), false, "/p", provenance.Doc{})
 		assert.NotNil(t, read, keyword)
-		unread, _, _ := annotation.Constraints(StandaloneSchema(s), boundsFor(anyInstance&^kinds), false, "/p", provenance.Doc{})
+		unread, _, _ := annotation.Constraints(StandaloneSchema(s), boundsFor(everyKindButNull&^kinds), false, "/p", provenance.Doc{})
 		assert.Nil(t, unread, keyword)
 	}
 }
@@ -61,10 +61,10 @@ func TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo(t *testing.T) {
 func TestDeclaredInstanceTypes_ReadsTheTypesASchemaDeclares(t *testing.T) {
 	t.Parallel()
 	for body, want := range map[string]kindSet{
-		"description: d\n":                 anyInstance,
+		"description: d\n":                 everyKindButNull,
 		"type: 'null'\n":                   0,
 		"type: ['null']\n":                 0,
-		"type: strin\n":                    anyInstance,
+		"type: strin\n":                    everyKindButNull,
 		"type: [string, 'null']\n":         kindString,
 		"type: [integer, object]\n":        kindInteger | kindObject,
 		"type: [number, array, boolean]\n": kindNumber | kindArray | kindBoolean,
@@ -78,9 +78,9 @@ func TestDeclaredInstanceTypes_ReadsTheTypesASchemaDeclares(t *testing.T) {
 // every kind but null for a spelling no dialect defines.
 func TestTypeKinds_ReadsOneListedType(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, kindString, typeKinds("string"))
-	assert.Equal(t, kindNumber, typeKinds("number"))
-	assert.Equal(t, anyInstance, typeKinds("strin"))
+	assert.Equal(t, kindString, kindsOfTypeNameOrAny("string"))
+	assert.Equal(t, kindNumber, kindsOfTypeNameOrAny("number"))
+	assert.Equal(t, everyKindButNull, kindsOfTypeNameOrAny("strin"))
 }
 
 // TestTaken_AKeywordTheTableDoesNotListAppliesToEveryKind pins the default of
@@ -132,8 +132,8 @@ func TestBoundKinds_ReadsEachShapeWhole(t *testing.T) {
 	t.Parallel()
 	serviceContext := servicetest.Context(t, openapitest.ComponentSpecVer("3.1.0", budgetShapes(1000)), service.Policy{})
 	for name, want := range map[string]kindSet{
-		"AllOf": kindString, "AnyOf": kindString, "Nulls": kindString, "Trues": anyInstance, "D0": kindString,
-		"Deep": kindString, "Dangling": anyInstance, "Mixed": kindString, "All": kindString,
+		"AllOf": kindString, "AnyOf": kindString, "Nulls": kindString, "Trues": everyKindButNull, "D0": kindString,
+		"Deep": kindString, "Dangling": everyKindButNull, "Mixed": kindString, "All": kindString,
 	} {
 		admission := admissionOf(serviceContext.Ctx, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
 		assert.Equal(t, want, admission.kinds, name)
@@ -186,7 +186,7 @@ func TestBoundKinds_ACycleLeavesTheOwnTypeToDecide(t *testing.T) {
     R: {allOf: [{$ref: '#/components/schemas/R'}], type: integer, minLength: 1}
     Dangling: {allOf: [{$ref: '#/components/schemas/Nowhere'}], minLength: 1}
 `), service.Policy{})
-	for name, want := range map[string]kindSet{"A": anyInstance, "R": kindInteger, "Dangling": anyInstance} {
+	for name, want := range map[string]kindSet{"A": everyKindButNull, "R": kindInteger, "Dangling": everyKindButNull} {
 		st := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
 		assert.Equal(t, want, boundKinds(serviceContext.Ctx, st.Schema), name)
 	}

@@ -371,8 +371,8 @@ func undecidedKinds(loweringContext lowering.Ctx, refinementValue refinement, sc
 		return 0
 	}
 	var kinds kindSet
-	for _, st := range typingValue.types {
-		kinds |= typeKinds(st)
+	for _, typeName := range typingValue.types {
+		kinds |= kindsOfTypeNameOrAny(typeName)
 	}
 	return kinds
 }

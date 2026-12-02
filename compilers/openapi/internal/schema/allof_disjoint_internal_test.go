@@ -80,12 +80,12 @@ func TestInstanceWords_NamesEverySetOfKinds(t *testing.T) {
 		{kindInteger, "integer"},
 		{kindFraction | kindString, "string or number that is no integer"},
 		{kindInteger | kindBoolean, "integer or boolean"},
-		{anyInstance, "object or array or string or number or boolean"},
+		{everyKindButNull, "object or array or string or number or boolean"},
 	} {
 		assert.Equal(t, tc.words, instanceWords(tc.kinds), "%07b", tc.kinds)
 	}
-	for kinds := kindSet(1); kinds <= anyInstance; kinds++ {
-		if kinds&^anyInstance != 0 {
+	for kinds := kindSet(1); kinds <= everyKindButNull; kinds++ {
+		if kinds&^everyKindButNull != 0 {
 			continue
 		}
 		for word := range strings.SplitSeq(instanceWords(kinds), " or ") {

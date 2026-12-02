@@ -378,7 +378,7 @@ func bindsUseOnly(loweringContext lowering.Ctx, schema *statement.Schema, beside
 func typeNamesOnly(schema *statement.Schema, kinds kindSet) bool {
 	var named kindSet
 	for _, typeName := range schema.Types() {
-		kind := kindOfType(typeName)
+		kind := kindsOfTypeName(typeName)
 		if kind == 0 {
 			return false
 		}
@@ -542,7 +542,7 @@ func positionKinds(loweringContext lowering.Ctx, schema *statement.Schema, admit
 	if _, lowersUnion := readConjunction(loweringContext, schema).loweredUnion(); !lowersUnion {
 		return kinds, inferred
 	}
-	if rest := readConjunctionRest(loweringContext, schema); rest.ownKinds&^kindNull != anyInstance || kinds&^kindNull == 0 {
+	if rest := readConjunctionRest(loweringContext, schema); rest.ownKinds&^kindNull != everyKindButNull || kinds&^kindNull == 0 {
 		return rest.ownKinds, rest.ownInferred
 	}
 	return kinds, inferred
@@ -684,13 +684,13 @@ func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, ad
 	if !slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.neutral != 0 }) {
 		return kinds, inferred
 	}
-	if declared := admittedTogether.kinds &^ kindNull; declared != anyInstance {
+	if declared := admittedTogether.kinds &^ kindNull; declared != everyKindButNull {
 		return declared, false
 	}
-	if kinds != anyInstance {
+	if kinds != everyKindButNull {
 		return kinds, inferred
 	}
-	if rest := readConjunctionRest(loweringContext, schema); rest.ownKinds != anyInstance {
+	if rest := readConjunctionRest(loweringContext, schema); rest.ownKinds != everyKindButNull {
 		return rest.ownKinds, rest.ownInferred
 	}
 	return kinds, inferred
@@ -1071,7 +1071,7 @@ func restKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet,
 // beside the allOf among them. A $ref admitting every kind beside other
 // conjuncts stands as refConjunct read it.
 func refKeptReasonsOf(loweringContext lowering.Ctx, conjuncts []conjunct, kinds kindSet, inferred bool, entries int) ([]refKeptReason, []*conjunct) {
-	says := !inferred && kinds != anyInstance || slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.says })
+	says := !inferred && kinds != everyKindButNull || slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.says })
 	refKeptReasons := make([]refKeptReason, entries)
 	var possiblePrincipals []*conjunct
 	for i := range conjuncts {
@@ -1101,7 +1101,7 @@ func refKeptReasonOf(loweringContext lowering.Ctx, kinds kindSet, says bool, ref
 	switch {
 	case targetInferred && (kinds&^kindNull&^target != 0 || kinds&target == 0):
 		return refInferredApart
-	case !targetInferred && target == anyInstance && says:
+	case !targetInferred && target == everyKindButNull && says:
 		return refAdmitsEvery
 	default:
 		return refMayBePrincipal
@@ -1204,7 +1204,7 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 			principal = len(out)
 			read := inlineConjunct(w, bs)
 			if kind := readLoweredUnion(w.c, schema).kind; kind != "" {
-				read = read.and(admitted{kinds: kindOfType(kind)})
+				read = read.and(admitted{kinds: kindsOfTypeName(kind)})
 			}
 			out = append(out, conjunct{entry: entry, at: at, read: read, schema: bs, says: true})
 		case !lowersUnion:

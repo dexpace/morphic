@@ -245,12 +245,12 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	if b.Ref != nil {
 		return Ref(loweringContext, ts, depth, b, vptr)
 	}
-	if kinds, _ := lowersTo(loweringContext, b); kinds&^kindNull&^kindOfType(kind) == 0 {
+	if kinds, _ := lowersTo(loweringContext, b); kinds&^kindNull&^kindsOfTypeName(kind) == 0 {
 		return Ref(loweringContext, ts, depth, b, vptr)
 	}
 	shape := scalarShapeOf(b.Schema, kind, writtenFormat(b.Schema))
 	root := shapeBoundRoot(b.Schema, kind, shape)
-	takes := root.heldTakes(kindOfType(kind))
+	takes := root.heldTakes(kindsOfTypeName(kind))
 	if shape.shared && len(unreadKeys(b.Schema, scalarTypeRead(b.Schema)|shape.read|readElsewhere(b.Schema))) == 0 &&
 		!declaresPositionScoped(loweringContext, b.Schema, vptr) {
 		return ts.PrimitiveRef(shape.base), nil

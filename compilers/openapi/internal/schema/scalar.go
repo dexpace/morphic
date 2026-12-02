@@ -37,7 +37,7 @@ func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 		// The type and the format beside it selected the shared primitive.
 		return builtPosition{id: ts.PrimitiveID(shape.base)}, scalarTypeRead(schema) | shape.read, nil
 	}
-	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(kind)), homes, voices, pointer, placement)
+	built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(kind)), homes, voices, pointer, placement)
 	if scalar, ok := built.node.(*ir.Scalar); ok {
 		// The restriction stands for the position's schema, where a type list's
 		// variant stands for one kind of it, which admits no null of its own.
@@ -47,9 +47,9 @@ func scalarTypeID(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 }
 
 // voicesContent reports whether a voice writes the content vocabulary a
-// Scalar of type st takes, so the Scalar is hoisted to hold its Encoding.
-func voicesContent(st statement.JSONSchemaTypeName, voices []annotation.FoldedAllOfEntry) bool {
-	return takesContent(typeKinds(st)) && slices.ContainsFunc(voices, func(voice annotation.FoldedAllOfEntry) bool {
+// Scalar of type typeName takes, so the Scalar is hoisted to hold its Encoding.
+func voicesContent(typeName statement.JSONSchemaTypeName, voices []annotation.FoldedAllOfEntry) bool {
+	return takesContent(kindsOfTypeNameOrAny(typeName)) && slices.ContainsFunc(voices, func(voice annotation.FoldedAllOfEntry) bool {
 		return declaresContentVocabulary(voice.Node)
 	})
 }
@@ -108,7 +108,7 @@ type scalarShape struct {
 	read keySet
 }
 
-// scalarShapeOf returns what a scalar of type st, with format, lowers to,
+// scalarShapeOf returns what a scalar of type typeName, with format, lowers to,
 // schema writing the contentEncoding beside it, whichever conjunct writes the
 // format: a pairing typeformat.LookupEncoded knows, such as byte, a Scalar over
 // the primitive it names with its encoding and wire type; a pairing neither
@@ -116,14 +116,14 @@ type scalarShape struct {
 // name; and a pairing typeformat.Lookup lists the primitive it selects, shared
 // unless schema writes the content vocabulary for a type that takes it, a
 // string's (keywordAppliesTo).
-func scalarShapeOf(schema *statement.Schema, st statement.JSONSchemaTypeName, format string) scalarShape {
-	key := string(st)
+func scalarShapeOf(schema *statement.Schema, typeName statement.JSONSchemaTypeName, format string) scalarShape {
+	key := string(typeName)
 	var read keySet
 	if format != "" {
 		key += "/" + format
 		read = keyBit("format")
 	}
-	if st == statement.KindString && encodedText(schema, format) {
+	if typeName == statement.KindString && encodedText(schema, format) {
 		// The string is the encoded text, which the format does not describe:
 		// the base stays the text, and encodingName keeps the format.
 		return scalarShape{base: ir.PrimitiveString, format: format, read: read}
@@ -133,12 +133,12 @@ func scalarShapeOf(schema *statement.Schema, st statement.JSONSchemaTypeName, fo
 	}
 	primitive, known := typeformat.Lookup(key)
 	if !known {
-		if number, carried := numberAsText(schema, st, format); carried {
+		if number, carried := numberAsText(schema, typeName, format); carried {
 			return scalarShape{base: number, format: numberTextEncoding, wire: new(ir.PrimitiveString), read: read}
 		}
-		return scalarShape{base: baseForType(st), format: format, read: read}
+		return scalarShape{base: baseForType(typeName), format: format, read: read}
 	}
-	return scalarShape{base: primitive, shared: !takesContent(typeKinds(st)) || !declaresContentVocabulary(schema), read: read}
+	return scalarShape{base: primitive, shared: !takesContent(kindsOfTypeNameOrAny(typeName)) || !declaresContentVocabulary(schema), read: read}
 }
 
 // encodedText reports whether format, written on a string, reads its value
@@ -188,8 +188,8 @@ const numberTextEncoding = "string"
 // number's readers hold may travel. A contentEncoding naming another encoding
 // says the string is that encoding's text instead, so the format, which
 // encodingName then keeps verbatim, selects nothing.
-func numberAsText(schema *statement.Schema, st statement.JSONSchemaTypeName, format string) (ir.PrimitiveKind, bool) {
-	if st != statement.KindString || format == "" || contentOverridesFormat(schema, numberTextEncoding) {
+func numberAsText(schema *statement.Schema, typeName statement.JSONSchemaTypeName, format string) (ir.PrimitiveKind, bool) {
+	if typeName != statement.KindString || format == "" || contentOverridesFormat(schema, numberTextEncoding) {
 		return "", false
 	}
 	return typeformat.Lookup(string(statement.KindNumber) + "/" + format)
@@ -205,9 +205,10 @@ func formatPrimitive(schema *statement.Schema) (ir.PrimitiveKind, bool) {
 	return typeformat.Lookup(string(types[0]) + "/" + schema.FormatName())
 }
 
-// baseForType returns the base primitive for an unknown-format scalar of type st.
-func baseForType(st statement.JSONSchemaTypeName) ir.PrimitiveKind {
-	switch st {
+// baseForType returns the base primitive for an unknown-format scalar of type
+// typeName.
+func baseForType(typeName statement.JSONSchemaTypeName) ir.PrimitiveKind {
+	switch typeName {
 	case statement.KindInteger:
 		return ir.PrimitiveInteger
 	case statement.KindNumber:

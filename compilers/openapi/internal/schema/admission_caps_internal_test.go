@@ -30,7 +30,7 @@ func TestAdmission_ACapStopsTheElectionsSummaryAlone(t *testing.T) {
 		cut, within, admitsEvery bool
 		kinds                    kindSet
 	}{
-		"Str": {within: true, kinds: kindString}, "Cyc": {within: true, admitsEvery: true, kinds: anyInstance},
+		"Str": {within: true, kinds: kindString}, "Cyc": {within: true, admitsEvery: true, kinds: everyKindButNull},
 		"AtReads": {within: true, kinds: kindString}, "PastReads": {kinds: kindString},
 		"AtMembers": {within: true, kinds: kindString}, "PastMembers": {kinds: kindString},
 		"AtMembersSummed": {within: true, kinds: kindString}, "PastMembersSummed": {kinds: kindString},

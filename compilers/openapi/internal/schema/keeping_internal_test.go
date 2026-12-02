@@ -116,6 +116,6 @@ func TestPreserveValidationOnlyKeyword_RecordsWhatItCannotKeep(t *testing.T) {
 func TestLoweredTypeKinds_ReadsAWordAsItsScalarLowers(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, ir.PrimitiveString, baseForType("file"))
-	assert.Equal(t, kindString, loweredTypeKinds("file"))
-	assert.Equal(t, kindObject, loweredTypeKinds(statement.KindObject))
+	assert.Equal(t, kindString, kindsOfTypeNameOrString("file"))
+	assert.Equal(t, kindObject, kindsOfTypeNameOrString(statement.KindObject))
 }

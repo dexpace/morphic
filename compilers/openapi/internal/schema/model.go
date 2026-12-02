@@ -245,7 +245,7 @@ func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKin
 	if st.Truth != statement.Stated {
 		return merge.AdmitsSomeOfKind, false
 	}
-	kinds, partial, inexact := anyInstance, kindSet(0), false
+	kinds, partial, inexact := everyKindButNull, kindSet(0), false
 	for _, read := range variantHolders(in, at, st) {
 		admission := admissionOf(in, read)
 		kinds, partial, inexact = kinds&admission.admits, partial|admission.partial, inexact || admission.loose

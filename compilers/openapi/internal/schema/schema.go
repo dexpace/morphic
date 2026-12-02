@@ -729,7 +729,7 @@ func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
 	if kinds == 0 {
 		return typing{types: undecidedTypes(loweringContext, schema), by: byConjuncts}
 	}
-	types := slices.DeleteFunc(slices.Clone(inferredKinds), func(st statement.JSONSchemaTypeName) bool { return typeKinds(st)&kinds == 0 })
+	types := slices.DeleteFunc(slices.Clone(inferredKinds), func(typeName statement.JSONSchemaTypeName) bool { return kindsOfTypeNameOrAny(typeName)&kinds == 0 })
 	return typing{types: types, by: byShape, inferred: inferred}
 }
 

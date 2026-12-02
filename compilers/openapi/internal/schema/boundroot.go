@@ -60,21 +60,21 @@ func boundKeysOf(kinds kindSet) keySet {
 	return out
 }
 
-// shapeBoundRoot returns the boundRoot of a Scalar of type st over shape,
+// shapeBoundRoot returns the boundRoot of a Scalar of type typeName over shape,
 // content writing the contentEncoding beside it. A string is text where its
 // base is a string and no WireType names another, or bytes no encoding writes,
 // whose length counts octets; a number written as its text; and for any other
 // root a value written as text. A number is a value of another kind where a
 // WireType carries it, an instant's seconds, and a type of neither kind is its
 // value.
-func shapeBoundRoot(content *statement.Schema, st statement.JSONSchemaTypeName, shape scalarShape) boundRoot {
+func shapeBoundRoot(content *statement.Schema, typeName statement.JSONSchemaTypeName, shape scalarShape) boundRoot {
 	switch {
-	case st == statement.KindInteger || st == statement.KindNumber:
+	case typeName == statement.KindInteger || typeName == statement.KindNumber:
 		if shape.wire != nil {
 			return rootNumberOfValue
 		}
 		return rootIsValue
-	case st != statement.KindString:
+	case typeName != statement.KindString:
 		return rootIsValue
 	case shape.wire == nil && shape.base == ir.PrimitiveString,
 		shape.wire == nil && shape.base == ir.PrimitiveBytes && shape.format == "" && content.TextKeywords().ContentEncoding == "":
@@ -124,8 +124,8 @@ func (a admitted) settledFormat() string {
 func formRoot(content *statement.Schema, format string, kinds kindSet) boundRoot {
 	types := scalarTypesOf(kinds)
 	var out boundRoot
-	for _, st := range types {
-		out |= shapeBoundRoot(content, st, scalarShapeOf(content, st, variantFormat(format, st, types)))
+	for _, typeName := range types {
+		out |= shapeBoundRoot(content, typeName, scalarShapeOf(content, typeName, variantFormat(format, typeName, types)))
 	}
 	return out
 }
@@ -154,7 +154,7 @@ func writtenTypes(schema *statement.Schema) (bool, kindSet) {
 	}
 	var out kindSet
 	for _, jsonSchemaTypeName := range effectiveTypes(schema) {
-		out |= kindOfType(jsonSchemaTypeName)
+		out |= kindsOfTypeName(jsonSchemaTypeName)
 	}
 	return true, out
 }

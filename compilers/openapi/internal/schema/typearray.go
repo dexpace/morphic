@@ -132,23 +132,23 @@ func typeVariantAt(at jsontext.Pointer, i int) jsontext.Pointer {
 	return at + ids.Ptr("type", strconv.Itoa(i))
 }
 
-// lowerTypeVariant lowers the variant of schema's type array that st names,
-// standing at at, reading schema where it is written, at pointer, as
-// lowerTyped lowers st alone, but for what applies to another listed type
+// lowerTypeVariant lowers the variant of schema's type array that typeName
+// names, standing at at, reading schema where it is written, at pointer, as
+// lowerTyped lowers typeName alone, but for what applies to another listed type
 // (docs/compilers/openapi.md#type-arrays). An object variant holds no
 // discriminator, which no $ref or mapping can name it by. A variant reads, of
-// schema and list's folded entries, the value bounds of the kinds of st the
-// position admits (boundKinds), an array one the collection bounds. A scalar
-// one holding them, the format or the content vocabulary is a Scalar,
+// schema and list's folded entries, the value bounds of the kinds of typeName
+// the position admits (boundKinds), an array one the collection bounds. A
+// scalar one holding them, the format or the content vocabulary is a Scalar,
 // else the shared primitive, returning what it read.
-func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, st statement.JSONSchemaTypeName,
+func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, typeName statement.JSONSchemaTypeName,
 	list typeArray,
 ) (builtPosition, keySet, []ir.Diagnostic) {
-	takes := typeKinds(st) & boundKinds(loweringContext, schema)
+	takes := kindsOfTypeNameOrAny(typeName) & boundKinds(loweringContext, schema)
 	writers := contentWriters(schema, pointer, list.foldedEntries)
 	content := writers.encoding.Node
-	variantHomes := typeHome(writers, st, list.types, takes)
-	switch st {
+	variantHomes := typeHome(writers, typeName, list.types, takes)
+	switch typeName {
 	case statement.KindObject:
 		built, diags := lowerModelAt(loweringContext, ts, depth, schema, pointer, at, leavesDiscriminator, takes, list.foldedEntries, list.writers)
 		if list.inferred && built.node != nil {
@@ -162,8 +162,8 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		}
 		return built, 0, diags
 	default:
-		shape := scalarShapeOf(content, st, variantFormat(voicedFormat(schema, list.foldedEntries), st, list.types))
-		shape.shared = shape.shared && !voicesContent(st, list.foldedEntries)
+		shape := scalarShapeOf(content, typeName, variantFormat(voicedFormat(schema, list.foldedEntries), typeName, list.types))
+		shape.shared = shape.shared && !voicesContent(typeName, list.foldedEntries)
 		if shape.shared && !statesBounds(loweringContext, schema, list.foldedEntries, pointer, variantHomes) {
 			return builtPosition{id: ts.PrimitiveID(shape.base)}, shape.read, nil
 		}
@@ -172,7 +172,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 			text = textVoiceBounds(loweringContext, schema, list.foldedEntries, variantHomes.otherText)
 			variantHomes.textYields = text.yields
 		}
-		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(typeKinds(st)), variantHomes, list.foldedEntries, pointer, nodePlacement{positionPointer: at, keptWholeByPosition: list.keptWholeByPosition})
+		built, diags := hoistScalar(loweringContext, ts, depth, schema, shape, takesContent(kindsOfTypeNameOrAny(typeName)), variantHomes, list.foldedEntries, pointer, nodePlacement{positionPointer: at, keptWholeByPosition: list.keptWholeByPosition})
 		if built.node != nil {
 			// A variant carrying text of another kind keeps the value its list and
 			// voices meet in, as one written flat keeps the list's own.
@@ -183,12 +183,13 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 }
 
 // variantFormat returns format, the one a type array's node takes, for its
-// variant of type st among types: the format where it pairs with st, or with
-// no listed type, since nothing then says which type it describes, and a format
-// validates only the instances of the types it is defined for (JSON Schema
-// Validation 2020-12 §7.1); none where it pairs with another listed type.
-func variantFormat(format string, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName) string {
-	if format == "" || pairs(st, format) {
+// variant of type typeName among types: the format where it pairs with
+// typeName, or with no listed type, since nothing then says which type it
+// describes, and a format validates only the instances of the types it is
+// defined for (JSON Schema Validation 2020-12 §7.1); none where it pairs with
+// another listed type.
+func variantFormat(format string, typeName statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName) string {
+	if format == "" || pairs(typeName, format) {
 		return format
 	}
 	if slices.ContainsFunc(types, func(jsonSchemaTypeName statement.JSONSchemaTypeName) bool { return pairs(jsonSchemaTypeName, format) }) {
@@ -197,10 +198,10 @@ func variantFormat(format string, st statement.JSONSchemaTypeName, types []state
 	return format
 }
 
-// pairs reports whether format pairs with st: typeformat.Lookup lists the
+// pairs reports whether format pairs with typeName: typeformat.Lookup lists the
 // pairing, or typeformat.LookupEncoded does, as it does byte beside a string.
-func pairs(st statement.JSONSchemaTypeName, format string) bool {
-	key := string(st) + "/" + format
+func pairs(typeName statement.JSONSchemaTypeName, format string) bool {
+	key := string(typeName) + "/" + format
 	_, listed := typeformat.Lookup(key)
 	_, encoded := typeformat.LookupEncoded(key)
 	return listed || encoded

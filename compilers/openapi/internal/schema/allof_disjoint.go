@@ -149,11 +149,11 @@ func readWords(read admitted) string {
 	}
 	kinds := read.kinds &^ kindNull
 	switch {
-	case len(formats) == 0 && kinds == anyInstance:
+	case len(formats) == 0 && kinds == everyKindButNull:
 		return ""
 	case len(formats) == 0:
 		return instanceWords(kinds)
-	case kinds == anyInstance:
+	case kinds == everyKindButNull:
 		return "format " + strings.Join(formats, ", ")
 	default:
 		return instanceWords(kinds) + " of format " + strings.Join(formats, ", ")
@@ -175,7 +175,7 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 	if chosenSet := chosenSetKeyword(refinementValue, schema); chosenSet != "" {
 		return "its " + chosenSet
 	}
-	if kinds := declaredInstanceTypes(schema); kinds != anyInstance {
+	if kinds := declaredInstanceTypes(schema); kinds != everyKindButNull {
 		return "the " + instanceWords(kinds) + " its type names"
 	}
 	return "the top type"
@@ -206,7 +206,7 @@ func builtShape(positionNode ir.TypeDef, target ir.TypeID) string {
 // conjunct contradicts nothing, so a lone `type: "null"` beside what takes its
 // null away draws nil too, but one admitting nothing by itself is named.
 func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms []conjunctAtom) []string {
-	kindsTogether := anyInstance
+	kindsTogether := everyKindButNull
 	for _, a := range atoms {
 		if a.cut {
 			return nil
@@ -228,7 +228,7 @@ func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms
 	for _, a := range atoms {
 		switch {
 		case !empty(loweringContext, a):
-			if a.admits != anyInstance {
+			if a.admits != everyKindButNull {
 				names = append(names, a.name+": "+atomWords(loweringContext, a))
 			}
 		case !bottom && a.written != nil && toldWhereWritten(loweringContext, a.written):
@@ -369,7 +369,7 @@ func toldWhereWritten(loweringContext lowering.Ctx, st *statement.Statement) boo
 // nothing.
 func conjunctsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, _ := siteOf(schema)
-	kindsTogether := anyInstance
+	kindsTogether := everyKindButNull
 	for _, a := range conjunctAtoms(loweringContext, schema, allOfEntries(loweringContext, schema, at.Pointer)) {
 		kindsTogether &= a.admits
 	}

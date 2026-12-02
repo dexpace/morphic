@@ -45,7 +45,7 @@ func TestConjunction_ACutRestReadsWhatItsEntriesDeclare(t *testing.T) {
 	position := conjunctionSchema(t, lowerer, "S")
 	for _, bodyAdmitsNull := range []bool{false, true} {
 		rest := cutRest(lowerer.Ctx, position, bodyAdmitsNull, false)
-		want := kindOfType(statement.KindString)
+		want := kindsOfTypeName(statement.KindString)
 		if bodyAdmitsNull {
 			want |= kindNull
 		}
