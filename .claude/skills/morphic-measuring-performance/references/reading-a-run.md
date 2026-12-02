@@ -8,14 +8,14 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
 
 - **Rule.** For a cost claim on a loaded machine, compare instructions retired in the process doing
   the work (`references/reading-a-run.md#count-stops-at-the-timed-process`), base and head run
-  alternately, and report each side's median and spread, quoting a gap only as
-  `references/reading-a-run.md#count-holds-across-rounds` allows. Quote allocations beside them,
-  never in their place, since an allocation-free path can cost more. Run nothing else of your own
+  alternately, and report each side's median, spread and load at both ends, quoting a gap only
+  as `references/reading-a-run.md#count-holds-across-rounds` allows. Quote allocations beside them,
+  never in their place, since an allocation-free path can cost more. Run nothing else yourself
   while measuring.
 - **Why.** Replacing `FieldByName` with an allocation-free field scan made `Verify` slower (#1133);
   runs alternating with the author's test runs showed a gap quiet runs did not (#1140).
-- **Probe.** Build `./cmd/morphic` with `go build -o <bin>` at the merge base and the head, and run
-  the two alternately (`references/reading-a-run.md#count-on-one-thread`) under `/usr/bin/time -l`
+- **Probe.** Build `./cmd/morphic` with `go build -o <bin>` at the merge base and head, and run
+  them alternately (`references/reading-a-run.md#count-on-one-thread`) under `/usr/bin/time -l`
   on macOS or `perf stat -e instructions:u` on Linux. A run that exits non-zero measured a failure.
   With neither tool, take `references/reading-a-run.md#cpu-time-without-a-counter`.
 
