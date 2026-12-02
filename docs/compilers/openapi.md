@@ -2250,10 +2250,12 @@ nothing. The one reference may be a dynamic reference the position expands. A `t
 then that nullable reference, the keyword said by it and kept nowhere, where what the reference
 lands on admits no null; beside a target admitting null it narrows the target to null, as written,
 and the position is the null type keeping the reference. A `nullable: true` beside a
-reference the policy widens nothing by, which then admits no null, is reported as an info
-`openapi/unwidened-nullable` at the keyword, and says nothing of the instance, as `nullable:
-false` does ([`null-keywords`](#null-keywords)), so an `allOf` of one `$ref` beside it is the
-`$ref` alone ([`allof-classification`](#allof-classification)). Where the conjunction holds no reference, a
+reference the policy widens nothing by, which then admits no null, is reported as a warning
+`openapi/unwidened-nullable` at the keyword, since the null its author wrote reaches no reference,
+naming by its path from the position each conjunct keeping null out, a `$ref` with the target it
+names and any other by the keyword that keeps it out, and the reference left without a null. It says
+nothing of the instance, as `nullable: false` does ([`null-keywords`](#null-keywords)), so an
+`allOf` of one `$ref` beside it is the `$ref` alone ([`allof-classification`](#allof-classification)). Where the conjunction holds no reference, a
 `nullable: true` any object of it writes, the schema itself or an inline `allOf` entry, admits null
 for the whole conjunction, whatever else it says, a union none of whose branches admits null among
 it, as the flat spelling writing them in one object does
