@@ -116,9 +116,12 @@ type stubWalk struct {
 	interned   []jsontext.Pointer
 	hierarchy  []jsontext.Pointer
 	apart      bool
-	alike      map[[2]ir.TypeID]bool
-	minted     int
-	brought    map[ir.TypeID][]jsontext.Pointer
+	// apartAt lists the places a declaration is written apart from every
+	// other, as apart does everywhere.
+	apartAt []jsontext.Pointer
+	alike   map[[2]ir.TypeID]bool
+	minted  int
+	brought map[ir.TypeID][]jsontext.Pointer
 }
 
 // Mint is FieldDeclarationContext.Mint.
@@ -183,8 +186,11 @@ func (w *stubWalk) IsComposedOf(id, target ir.TypeID) bool {
 	return false
 }
 
-// Alike is FieldDeclarationContext.Alike.
-func (w *stubWalk) Alike(ir.Provenance, ir.Provenance) bool { return !w.apart }
+// Alike is FieldDeclarationContext.Alike: everywhere but where apart or apartAt
+// says otherwise.
+func (w *stubWalk) Alike(a, b ir.Provenance) bool {
+	return !w.apart && !slices.Contains(w.apartAt, a.Pointer) && !slices.Contains(w.apartAt, b.Pointer)
+}
 
 // AdmitsAlike is FieldDeclarationContext.AdmitsAlike: two nodes reg holds
 // encoded alike but for their sites (siteless), or a pair alike lists.
