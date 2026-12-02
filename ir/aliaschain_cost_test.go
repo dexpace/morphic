@@ -52,7 +52,7 @@ func TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 		index := ir.NewAliasChainIndex(countingLookupOf(manyUsesOfOneChain(n), &reads[k]))
 		for i := range n {
 			use := ir.TypeID(fmt.Sprintf("type/use%d", i))
-			end, _, _ := index.ChainEnd(use)
+			end, _ := index.End(use)
 			require.Equal(t, integerID, end)
 			require.True(t, index.ChainReaches(use, linkAt(0)))
 			_, shared := index.NearestSharedLink(use, linkAt(n-1))

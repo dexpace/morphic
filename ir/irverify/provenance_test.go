@@ -378,9 +378,9 @@ func TestVerify_ADecidedEntryNamesANodeTheDocumentHolds(t *testing.T) {
 	got := verifyDeclared(doc)
 
 	assert.Equal(t, []string{"document.Diagnostics[0].Related[2].Provenance", "document.Diagnostics[1].Related[1].Provenance"},
-		violationPaths(got, "ir/related-decided-unresolved"))
+		violationPaths(got, "ir/dangling-decided-node"))
 	for _, violation := range got {
-		if violation.Code == "ir/related-decided-unresolved" {
+		if violation.Code == "ir/dangling-decided-node" {
 			assert.Contains(t, violation.Message, `"property/x/Gone/a"`)
 			break
 		}

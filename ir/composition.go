@@ -79,11 +79,11 @@ func AliasBase(types TypeRegistry, id TypeID) (TypeID, bool) {
 	return scalar.Base.Target, true
 }
 
-// ComposedOf returns the composition edges of typeDef, the one definition every
-// reader of a composition takes them from: a model's Base and then its Mixins,
-// in order, and an alias scalar's Base. Implements is none, since conforming to
-// an interface composes none of its values. Any other node, and a typed nil,
-// composes nothing.
+// ComposedOf returns the composition edges of typeDef: a model's Base and then
+// its Mixins, in order, and an alias scalar's Base. Implements is none, since
+// conforming to an interface composes none of its values. Any other node, and
+// a typed nil, composes nothing. pass's knot check reads the same edges into
+// a sink of its own (edgeSink), so it makes no list per type.
 func ComposedOf(typeDef TypeDef) []TypeID {
 	var parts []TypeID
 	switch node := typeDef.(type) {
@@ -114,7 +114,7 @@ func ComposedOf(typeDef TypeDef) []TypeID {
 // ID. It reports false when *left ran out first.
 func aliasTarget(doc *Document, id TypeID, left *int) (TypeID, bool) {
 	end := id
-	for typeID, scalar := range aliasChain(registryLookup(doc.Types), id) {
+	for typeID, scalar := range aliasChain(doc.Types.Lookup, id) {
 		if scalar == nil {
 			return typeID, true
 		}
@@ -154,14 +154,6 @@ func aliasChain(node func(TypeID) (TypeDef, bool), id TypeID) iter.Seq2[TypeID, 
 			seen[id] = true
 			id = scalar.Base.Target
 		}
-	}
-}
-
-// registryLookup is the lookup of types, as aliasChain reads a registry.
-func registryLookup(types TypeRegistry) func(TypeID) (TypeDef, bool) {
-	return func(id TypeID) (TypeDef, bool) {
-		typeDef, held := types[id]
-		return typeDef, held
 	}
 }
 

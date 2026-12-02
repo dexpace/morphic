@@ -127,7 +127,7 @@ protocols give related information, was weighed too: a consumer would key on pro
 does, names a place or a node, whatever its role (`ir/empty-related`: on `NoSource`, where no
 pointer or position stands, a node), and one saying `decided` names a node
 (`ir/related-names-no-node`) the document holds, a type of its registry or a property one of its
-models declares (`ir/related-decided-unresolved`): a consumer listing what a finding decided finds
+models declares (`ir/dangling-decided-node`): a consumer listing what a finding decided finds
 each. The entries' order is their producer's convention, never the order a map was read in, and no
 check of the IR holds it: the OpenAPI compiler's member fold reports, the ones filling the list so
 far, give their one `kept` place, where a report is about two declarations, and then each member

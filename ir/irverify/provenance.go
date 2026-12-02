@@ -105,7 +105,7 @@ func checkDecidedNodes(doc *ir.Document) []Violation {
 				continue
 			}
 			vs = append(vs, Violation{
-				Code:    "ir/related-decided-unresolved",
+				Code:    "ir/dangling-decided-node",
 				Message: "diagnostic says it decided node " + strconv.Quote(node) + ", which the document does not hold",
 				Path:    ir.DocumentPath + ".Diagnostics[" + strconv.Itoa(i) + "].Related[" + strconv.Itoa(j) + "].Provenance",
 			})

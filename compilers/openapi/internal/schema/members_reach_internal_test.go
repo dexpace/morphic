@@ -79,9 +79,8 @@ func TestRunAliasChainIndex_IsOneIndexPerRun(t *testing.T) {
 	require.NotNil(t, index)
 	assert.Same(t, index, RunAliasChainIndex(first.Ctx, reg), "one index per run")
 	assert.NotSame(t, index, RunAliasChainIndex(second.Ctx, reg), "another run's")
-	end, nullable, cyclic := index.ChainEnd("type/a")
+	end, cyclic := index.End("type/a")
 	assert.Equal(t, ir.TypeID("type/b"), end)
-	assert.False(t, nullable)
 	assert.False(t, cyclic)
 }
 

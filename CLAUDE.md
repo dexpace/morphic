@@ -176,10 +176,16 @@ scratchstate/
              map both checkers empty between collections. Imports ONLY the stdlib.
 pathfold/    Layer 0 — the fold a file system compares paths by, and what makes a path segment
              portable. Imports golang.org/x/text only.
-ir/          Layer 0 — IR nodes, IDs, traversal, editing, JSON round-trip. Imports ONLY the stdlib.
+stronglyconnected/
+             Layer 0 — Tarjan's search for a directed graph's strongly connected components,
+             on stacks of its own. Imports ONLY the stdlib.
+rfc3339/     Layer 0 — the RFC 3339 time and date-time texts, read by their grammar. Imports
+             ONLY the stdlib.
+ir/          Layer 0 — IR nodes, IDs, traversal, editing, JSON round-trip. Imports the stdlib,
+             stronglyconnected and rfc3339 only.
   irfacts/   Layer 0 — what a Document implies and does not state (subtypes, exposed properties,
              usage, recursion, correlation keys), derived on demand and never stored. Imports
-             ir only.
+             ir and stronglyconnected only.
   irverify/  Layer 0 — structural-invariant checks over a compiled Document. Imports ir and scratchstate.
   irtest/    Layer 0 — golden-file helper (`-update` rewrites) and fixture helpers. Imports ir + go-cmp.
 compilers/   Layer 1 — the Compiler contract and the format-keyed registry. Imports ir and barrier.

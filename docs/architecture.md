@@ -598,6 +598,8 @@ morphic/
 ├── barrier/                # Layer 0 — turns a panic in code the caller does not own into an error.
 ├── scratchstate/           # Layer 0 — scratch state both checkers read collection after collection.
 ├── pathfold/               # Layer 0 — the path fold, and what makes a path segment portable.
+├── stronglyconnected/      # Layer 0 — Tarjan's search for a directed graph's strongly connected components.
+├── rfc3339/                # Layer 0 — the RFC 3339 time and date-time texts, read by their grammar.
 ├── ir/                     # Layer 0 — IR node types, IDs, shared traversals, editing, JSON round-trip.
 │   ├── irfacts/            #           Derived facts of a document, never stored (docs/ir/derived-facts.md).
 │   ├── irtest/             #           Golden-snapshot and fixture helpers for IR documents.
@@ -653,7 +655,12 @@ git ls-files '*/*.go' | xargs -n1 dirname | sort -u
 
 Dependency rules, enforced by an architecture test as in oagen:
 
-- `ir` imports only the standard library. It contains no parsing, no generation, no I/O.
+- `ir` imports only the standard library, `stronglyconnected` and `rfc3339`. It contains no
+  parsing, no generation, no I/O.
+- `stronglyconnected` and `rfc3339` import only the standard library: Tarjan's search for the
+  strongly connected components of a directed graph, and the RFC 3339 time texts read by their
+  grammar, no morphic concept in either, so they sit below `ir`, and every package that condenses
+  a graph or reads such a text shares one copy of each.
 - `barrier` imports only the standard library, and sits below the packages that run code they do not
   own behind it: `compilers`, which runs a compiler, `engine`, which runs a pass, and the OpenAPI
   compiler's `diag`, behind which that compiler runs its parser, the JSONPath evaluator it applies

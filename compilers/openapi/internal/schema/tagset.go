@@ -116,7 +116,7 @@ func leaf(td ir.TypeDef) tagSet {
 // link's null is no value a use of id admits: the use's reference says it
 // (docs/ir/scalars.md#aliases). A loop stops on an alias, which bounds no tag.
 func throughAliases(aliases *ir.AliasChainIndex, id ir.TypeID) ir.TypeID {
-	end, _, _ := aliases.ChainEnd(id)
+	end, _ := aliases.End(id)
 	return end
 }
 

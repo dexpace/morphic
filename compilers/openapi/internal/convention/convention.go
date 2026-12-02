@@ -151,7 +151,7 @@ func newChainReadings(promoter promotion.Promoter, compiledDocumentView *compile
 		if !next.ok {
 			return next
 		}
-		next.encoded = next.encoded || scalar.Encoding != nil && scalar.Encoding.Name != ""
+		next.encoded = next.encoded || scalar.Encoding.Encodes()
 		next.sensitive = next.sensitive || scalar.Sensitive
 		next.spoken = next.spoken || promoter.Writes(scalar.Unmodeled, promotion.TargetRedaction)
 		return next

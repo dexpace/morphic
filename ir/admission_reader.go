@@ -77,7 +77,7 @@ func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (verdic
 	if !held {
 		return undecided(), true
 	}
-	end, _, _ := reader.aliasChains.ChainEnd(ref.Target)
+	end, _ := reader.aliasChains.End(ref.Target)
 	node := reader.nodeAt(end)
 	if node == nil {
 		return verdict{}, false
@@ -168,6 +168,6 @@ func (call *admissionCall) throughChain(ref TypeRef, value *Value, depth int) (v
 	if !held {
 		return undecided(), "", false
 	}
-	end, _, _ := call.reader.aliasChains.ChainEnd(ref.Target)
+	end, _ := call.reader.aliasChains.End(ref.Target)
 	return facts.judge(call.reader.sourceFormats, value, depth), end, true
 }
