@@ -480,7 +480,7 @@ class Linter:
                     self.report(f, i, f"{path} declares no {name}")
             for m in SECTION.finditer(joined):
                 if m.start() >= len(line):
-                    break  # it starts on the next line, which reports it
+                    break
                 doc, num = m.groups()
                 if not self.has(doc, r"^#{2,6} +" + re.escape(num) + r"([. ]|$)"):
                     self.report(f, i, f"docs/{doc}.md has no section {num}")
