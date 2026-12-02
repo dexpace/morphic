@@ -2870,8 +2870,9 @@ too: beside the one `$ref` of `{allOf: [{$ref: Obj}, {type: object, properties: 
 `Obj`'s, the entry says nothing, and the position lowers as `{allOf: [{$ref: Obj}, {type:
 object}]}` does, the reference where a dry run finds its Model holding nothing beside its Base
 ([`ref-use-site`](#ref-use-site)), and so do the same `properties` beside the `allOf`, wherever
-every writer of them restates the referent's, the referent is no schema naming itself, and no
-union beside it is distributed; one property
+every writer of them restates the referent's, the referent is no schema naming itself nor one
+composing the position in turn, on one cycle of compositions with it, whose models fold every
+declaration of a name as one unit, and no union beside it is distributed; one property
 written otherwise, by a note too, composes. Two schemas written alike say the same where each,
 read in its own document, reads alike: both documents read schemas by one minor and one dialect, and
 every relative `$ref` in them lands on one target from both, as it does wherever the two read it
@@ -2942,6 +2943,7 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 - Codes: `openapi/degraded-construct`, `openapi/validation-only-keyword`, `openapi/budget-exceeded`,
   `openapi/unsatisfiable-schema`
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
+  `e2e.TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations`,
   `schema.TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike`,
   `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,
   `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,

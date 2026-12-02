@@ -26,6 +26,10 @@ type ancestorsOfRun struct{}
 type ancestorIndex struct {
 	answers map[*statement.Schema]ancestorAnswer
 	parents map[*statement.Schema][]*statement.Schema
+	// components numbers the strongly connected component of the composition
+	// edges each answered schema lies in, so two schemas on one cycle of
+	// compositions share a number (onOneCompositionCycle).
+	components map[*statement.Schema]int
 }
 
 // ancestorAnswer is one schema's discriminated ancestors: each with its least
@@ -45,7 +49,8 @@ type ancestorAt struct {
 // ancestorIndexOf returns the run's ancestorIndex.
 func ancestorIndexOf(loweringContext lowering.Ctx) *ancestorIndex {
 	return lowering.ReadOncePerRun(loweringContext, ancestorsOfRun{}, func() *ancestorIndex {
-		return &ancestorIndex{answers: map[*statement.Schema]ancestorAnswer{}, parents: map[*statement.Schema][]*statement.Schema{}}
+		return &ancestorIndex{answers: map[*statement.Schema]ancestorAnswer{}, parents: map[*statement.Schema][]*statement.Schema{},
+			components: map[*statement.Schema]int{}}
 	})
 }
 
@@ -60,6 +65,21 @@ func ancestorLevels(loweringContext lowering.Ctx, schema *statement.Schema) [][]
 	}
 	index.solve(loweringContext, schema)
 	return index.answers[schema].levels
+}
+
+// onOneCompositionCycle reports whether a and b, two schemas, lie on one cycle
+// of composition edges (parentsOf): each composes the other, at any depth.
+func onOneCompositionCycle(loweringContext lowering.Ctx, a, b *statement.Schema) bool {
+	if a == nil || b == nil || a == b {
+		return false
+	}
+	index := ancestorIndexOf(loweringContext)
+	for _, schema := range [...]*statement.Schema{a, b} {
+		if _, solved := index.answers[schema]; !solved {
+			index.solve(loweringContext, schema)
+		}
+	}
+	return index.components[a] == index.components[b]
 }
 
 // parentsOf returns the schemas schema's composition edges land on, in source
@@ -197,6 +217,7 @@ func (x *ancestorIndex) answerComponent(loweringContext lowering.Ctx, members []
 			outside = x.through(loweringContext, outside, parent)
 		}
 	}
+	component := len(x.components)
 	found := make(map[*statement.Schema][]ancestorAt, len(members))
 	for _, discriminated := range members {
 		if discriminates(loweringContext, discriminated) {
@@ -209,6 +230,7 @@ func (x *ancestorIndex) answerComponent(loweringContext lowering.Ctx, members []
 		inside := found[member]
 		slices.SortFunc(inside, func(a, b ancestorAt) int { return compareSchemaPlaces(a.schema, b.schema) })
 		x.answers[member] = groupedAnswer(slices.Concat(outside, inside))
+		x.components[member] = component
 	}
 }
 

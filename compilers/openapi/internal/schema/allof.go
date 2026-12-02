@@ -461,10 +461,15 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 // inline entries write all restate those of the referent of comp's one $ref
 // (restatesReferentProperties), beside no union the composition distributes:
 // they say nothing the Base does not, wherever written, so no member folds
-// from them (docs/compilers/openapi.md#allof-refinement).
+// from them (docs/compilers/openapi.md#allof-refinement). A referent on one
+// cycle of compositions with position restates none: the cycle folds every
+// model's own declarations as one unit, so each declaration counts there.
 func propertiesRestated(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition) bool {
 	ref := oneQuietRef(comp)
 	if ref == nil || position == nil || declaresUnion(position) {
+		return false
+	}
+	if referent, _ := declaredOf(loweringContext, ref); referent != nil && onOneCompositionCycle(loweringContext, position, referent.Schema) {
 		return false
 	}
 	writers := []*statement.Schema{position}

@@ -113,8 +113,10 @@ func assertCycleFoldsFlat(t *testing.T, declarations []string) {
 // declarations a model's allOf writes: the member's type, what it keeps
 // verbatim and each report, in every order the cycle is written in. The rings
 // are written by hand, where a later declaration beats what an earlier one
-// beat and where the field meets a declaration a later one beat, and every set
-// of three, and of four, the pools below hold.
+// beat, where the field meets a declaration a later one beat, and where a
+// member restates the declaration of the member it composes, and every set of
+// three, and of four, the pools below hold, and every three of the first pool
+// repeating one.
 func TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations(t *testing.T) {
 	t.Parallel()
 	rings := [][]string{
@@ -124,13 +126,16 @@ func TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations(t *testing.T) {
 		{"{type: string, pattern: '^a'}", "{type: string, pattern: '^b'}", "{type: string, pattern: '^c'}"},
 		{"{type: string, description: a}", "{type: string, description: b}", "{type: string, description: c}"},
 		{"{type: integer}", "{type: string, enum: [b, c]}", "{type: string, enum: [c, d]}"},
+		{"{type: integer}", "{type: integer}", "{type: string}"},
+		{"{type: integer}", "{type: string}", "{type: integer}", "{type: string}"},
+		{"{type: string}", "{type: integer}", "{type: integer}", "{type: integer}"},
 	}
 	threes := []string{
 		"{type: string}", "{type: integer}", "{type: number}", "{type: boolean}", "{type: string, maxLength: 3}",
 		"{type: string, pattern: '^a'}", "{type: string, enum: [a, b]}", "{type: object, properties: {a: {type: string}}}",
 	}
 	fours := []string{"{type: string}", "{type: integer}", "{type: number}", "{type: boolean}", "{type: string, minLength: 2}", "{type: integer, maximum: 5}"}
-	sets := slices.Concat(rings, subsetsOf(threes, 3), subsetsOf(fours, 4))
+	sets := slices.Concat(rings, subsetsOf(threes, 3), subsetsOf(fours, 4), repeatingOne(threes[:5], 3))
 	for _, declarations := range sets {
 		t.Run(strings.Join(declarations, " "), func(t *testing.T) {
 			t.Parallel()
@@ -147,6 +152,33 @@ func subsetsOf(pool []string, size int) [][]string {
 	var out [][]string
 	for i := range len(pool) - size + 1 {
 		for _, rest := range subsetsOf(pool[i+1:], size-1) {
+			out = append(out, slices.Concat([]string{pool[i]}, rest))
+		}
+	}
+	return out
+}
+
+// repeatingOne returns every multiset of size items of pool holding one item
+// more than once, each in pool's order.
+func repeatingOne(pool []string, size int) [][]string {
+	var out [][]string
+	for _, multiset := range multisetsOf(pool, size) {
+		if len(slices.Compact(slices.Clone(multiset))) < size {
+			out = append(out, multiset)
+		}
+	}
+	return out
+}
+
+// multisetsOf returns every multiset of size items of pool, each in pool's
+// order.
+func multisetsOf(pool []string, size int) [][]string {
+	if size == 0 {
+		return [][]string{{}}
+	}
+	var out [][]string
+	for i := range pool {
+		for _, rest := range multisetsOf(pool[i:], size-1) {
 			out = append(out, slices.Concat([]string{pool[i]}, rest))
 		}
 	}
