@@ -35,9 +35,11 @@ thing fold into it. `references/design-rules.md` holds the other design rules.
 `fold-the-whole-set`
 
 - **Rule.** A merge of several declarations of one thing chooses from all of them at once, never
-  folding each into what the ones before it left; refuses values the result cannot admit before any
-  first-wins tiebreak; reports every drop; and bounds any pairwise judgement it makes. Sweep it with
-  three declarations in all six orders, as pairs cannot show a chain's order dependence.
+  folding each into what the ones before it left (where it cannot, it folds in steps by
+  `references/deciding-once.md#stage-a-stepwise-fold`); refuses values the result cannot admit
+  before any first-wins tiebreak; reports every drop; and bounds any pairwise judgement it makes.
+  Sweep it with three declarations in all six orders, as pairs cannot show a chain's order
+  dependence.
 - **Why.** #1000's allOf merge first folded a field's declarations as a chain, so
   `int32, uint32, uint16` reported an overlap and kept `uint32` verbatim while
   `uint16, int32, uint32` reported nothing; a 741-pair sweep was clean, and only triples showed it
