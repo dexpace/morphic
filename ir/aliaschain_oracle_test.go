@@ -16,22 +16,22 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// walkedChain is the reference reading of id's chain, apart from the index:
-// the links its walk names, each alias's Base target in turn, until a type that
-// is no alias or the first ID met twice, and whether it met one twice.
-func walkedChain(types ir.TypeRegistry, id ir.TypeID) (aliases, links []ir.TypeID, cyclic bool) {
+// walkedChain is the reference reading of id's chain, apart from the index: the
+// Base targets its walk names, each alias's Base target in turn, until a type
+// that is no alias or the first ID met twice, and whether it met one twice.
+func walkedChain(types ir.TypeRegistry, id ir.TypeID) (aliases, bases []ir.TypeID, cyclic bool) {
 	seen := map[ir.TypeID]bool{}
 	for {
 		base, alias := ir.AliasBase(types, id)
 		if !alias {
-			return aliases, links, false
+			return aliases, bases, false
 		}
 		if seen[id] {
-			return aliases, links, true
+			return aliases, bases, true
 		}
 		seen[id] = true
 		aliases = append(aliases, id)
-		links = append(links, base)
+		bases = append(bases, base)
 		id = base
 	}
 }
@@ -67,10 +67,9 @@ func randomAliasForest(rng *rand.Rand) (ir.TypeRegistry, []ir.TypeID) {
 }
 
 // TestAliasChainIndex_AnswersAsTheReferenceWalkDoes holds the index's depths
-// and links at a distance to a walk of each chain on random forests of
-// aliases, branching at every depth, with cycles, dangling Bases and every
-// kind of end, each question asked of a fresh index and of one asked
-// everything before.
+// and nodes at a distance to a walk of each chain on random forests of aliases,
+// branching at every depth, with cycles, dangling Bases and every kind of end,
+// each question asked of a fresh index and of one asked everything before.
 func TestAliasChainIndex_AnswersAsTheReferenceWalkDoes(t *testing.T) {
 	t.Parallel()
 	deep := 0
@@ -101,7 +100,7 @@ func TestAliasChainIndex_AnswersAsTheReferenceWalkDoes(t *testing.T) {
 			}
 		}
 	}
-	require.Greater(t, deep, 4, "no chain was deep enough to read a jump link past the first")
+	require.Greater(t, deep, 4, "no chain was deep enough to read a jump past the first")
 }
 
 // TestComposedOf_ATypedNilComposesNothing pins a typed nil, which a registry

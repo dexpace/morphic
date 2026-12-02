@@ -5,13 +5,12 @@ package irfacts
 
 import "github.com/dexpace/morphic/ir"
 
-// aliasTargets answers, for each alias scalar of a registry, the type it
-// stands for, as ir.Supertypes reads a reference: along ir.AliasBase to a type
-// that is no alias, or on a cyclic chain to the first type the walk meets
-// twice. It reads every chain once, through an ir.AliasChainIndex: one
-// newAliasTargets builds settles every alias, so reading it writes nothing and
-// is safe for concurrent use, and one lazyAliasTargets builds settles each as
-// it is asked.
+// aliasTargets answers, for each alias scalar of a registry, the type it names,
+// as ir.Supertypes reads a reference: along ir.AliasBase to a type that is no
+// alias, or on a cyclic chain to the first type the walk meets twice. It reads
+// every chain once, through an ir.AliasChainIndex: one newAliasTargets builds
+// settles every alias, so reading it writes nothing and is safe for concurrent
+// use, and one lazyAliasTargets builds settles each as it is asked.
 type aliasTargets struct {
 	types ir.TypeRegistry
 	index *ir.AliasChainIndex
@@ -35,9 +34,9 @@ func lazyAliasTargets(types ir.TypeRegistry) aliasTargets {
 	return aliasTargets{types: types, index: ir.NewAliasChainIndex(types.Lookup)}
 }
 
-// target returns the type id stands for, which is id itself when it names no
-// alias scalar, answered without reading the index, which settled the
-// registry's aliases alone.
+// target returns the type id names, which is id itself when it names no alias
+// scalar, answered without reading the index, which settled the registry's
+// aliases alone.
 func (a aliasTargets) target(id ir.TypeID) ir.TypeID {
 	if _, alias := ir.AliasBase(a.types, id); !alias {
 		return id

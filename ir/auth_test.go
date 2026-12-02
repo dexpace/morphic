@@ -57,7 +57,7 @@ func TestAuthScheme_JSONContract(t *testing.T) {
 
 // TestAuthKind_Constants pins the on-disk spelling of every AuthKind value.
 // AuthKind strings are the wire format compilers write into Document.Auth; a
-// typo fix later would be a silent breaking change to every golden IR
+// typo fix later would be an unannounced breaking change to every golden IR
 // snapshot, exactly like the PrimitiveKind/PresenceKind constants in types.go.
 func TestAuthKind_Constants(t *testing.T) {
 	t.Parallel()

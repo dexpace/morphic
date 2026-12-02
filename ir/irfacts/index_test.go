@@ -163,8 +163,8 @@ func factsRandomAliases(rng *rand.Rand) (*ir.Document, []ir.TypeID) {
 }
 
 // aliasRead returns what ir.Supertypes reads the reference id as, by asking it
-// of a model whose Base is id: the type id's alias scalars stand for, or ""
-// when that names no type.
+// of a model whose Base is id: the type id's alias scalars name, or "" when
+// that names no type.
 func aliasRead(doc *ir.Document, id ir.TypeID) ir.TypeID {
 	const probe = "probe/model"
 	doc.Types[probe] = irtest.ModelOf(probe, func(model *ir.Model) { model.Base = &ir.TypeRef{Target: id} })

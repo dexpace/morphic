@@ -142,8 +142,8 @@ func scanPattern(pattern string) (size int, alike bool) {
 	return scan.total, scan.alike
 }
 
-// step reads the item the scan stands at, and marks the pattern not read
-// alike where that item is outside the subset.
+// step reads the item the scan is at, and marks the pattern not read alike
+// where that item is outside the subset.
 func (scan *patternScan) step() {
 	switch scan.rest[0] {
 	case '\\':
@@ -172,8 +172,8 @@ func (scan *patternScan) step() {
 	}
 }
 
-// read moves past an item width bytes long, adding it to the size of the
-// group it stands in.
+// read moves past an item width bytes long, adding it to the size of the group
+// it is in.
 func (scan *patternScan) read(width int, last patternItem) {
 	scan.rest = scan.rest[width:]
 	scan.grow(width)
@@ -225,7 +225,7 @@ func (scan *patternScan) openGroup() {
 }
 
 // closeGroup reads a group's closing, which some opening must match, the
-// group's size, its closing included, adding to the group it stands in.
+// group's size, its closing included, adding to the group it is in.
 func (scan *patternScan) closeGroup() {
 	if len(scan.sizes) == 1 {
 		scan.alike = false

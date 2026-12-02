@@ -433,8 +433,8 @@ func TestFlattenedProperties_ReadsThroughAliasScalars(t *testing.T) {
 	)
 	flattening := ir.FlattenedProperties(doc.Types, "root")
 	assert.Equal(t, []string{"m.a@m < b.a@b", "b.b@b"}, flatLines(flattening),
-		"a root, a Base and a Mixin naming an alias scalar each read the model it stands for")
-	assert.Empty(t, flattening.Unflattened, "an alias read a second time still stands for its model")
+		"a root, a Base and a Mixin naming an alias scalar each read the model it names")
+	assert.Empty(t, flattening.Unflattened, "an alias read a second time still names its model")
 }
 
 func TestFlattenedProperties_Unflattened(t *testing.T) {
@@ -625,11 +625,11 @@ func TestFlattenedProperties_StepsCountEachTypeARedactionReads(t *testing.T) {
 	assert.Equal(t, steps("missing")+10, steps(scalarAt(0)), "each scalar a redaction reads through is a step")
 }
 
-// TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce holds FlattenSteps
-// to a step for each alias scalar an entry is read through, each once a walk:
-// a Base at the head of n aliases costs n steps more than one naming the end,
-// and a second entry naming the head again costs what one naming the end
-// does, past the 64 links a walk once read.
+// TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce holds
+// FlattenSteps to a step for each alias scalar an entry is read through, each
+// once a walk: a Base at the head of n aliases costs n steps more than one
+// naming the end, and a second entry naming the head again costs what one
+// naming the end does, past the 64 hops a walk once read.
 func TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce(t *testing.T) {
 	t.Parallel()
 	steps := func(count int, entries ...ir.TypeID) int {

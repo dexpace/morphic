@@ -31,7 +31,7 @@ func (x *DocumentFacts) WalkStepsLeft() (subtype, exposure int64) {
 }
 
 // AliasTargetsOf exposes the registry-wide alias index to the external tests:
-// what each alias scalar of types stands for.
+// what each alias scalar of types names.
 func AliasTargetsOf(types ir.TypeRegistry) map[ir.TypeID]ir.TypeID {
 	targets := newAliasTargets(types)
 	out := map[ir.TypeID]ir.TypeID{}

@@ -44,7 +44,7 @@ func walkEveryKind(t *testing.T, roles, notFields map[string]string) (*readKeys,
 // TestStaleEntries_AreNamedByTheirTable plants, one at a time, a key no
 // position reads in each hand-kept table of the type graph and of usage: the
 // walk of the real IR leaves it unread, and the check names the table and the
-// key. The tables as they stand, beside it, report nothing.
+// key. The tables as they are, beside it, report nothing.
 func TestStaleEntries_AreNamedByTheirTable(t *testing.T) {
 	t.Parallel()
 	t.Run("partRoles", func(t *testing.T) {

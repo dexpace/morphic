@@ -56,7 +56,7 @@ type ownership struct {
 }
 
 // NewEditor starts an edit of doc. A nil doc is refused, and the edit then
-// stands for an empty document, so Finish still returns one.
+// holds an empty document, so Finish still returns one.
 func NewEditor(doc *Document) *Editor {
 	if doc == nil {
 		editor := &Editor{doc: &Document{}, out: &Document{}}

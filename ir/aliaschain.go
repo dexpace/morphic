@@ -6,12 +6,12 @@ package ir
 import "slices"
 
 // AliasChainIndex answers, for every alias a run reads, what its chain gives:
-// the type it stands for, how deep the alias sits above it, and each link
-// above it at a distance. A link is a Base target on the chain, so an alias
-// is no link of its own. It reads each type once, through its lookup, and
-// settles each alias once, by path settling, keeping jump links to its
-// ancestors at powers of two: a chain end costs O(1), and a link at a
-// distance O(log n). It is not safe for concurrent use.
+// the type it names, how deep the alias sits above it, and each node above it
+// at a distance. A node on the chain is a Base target, so an alias is no node
+// of its own. It reads each type once, through its lookup, and settles each
+// alias once, by path settling, keeping jumps to its ancestors at powers of
+// two: a chain end costs O(1), and a node at a distance O(log n). It is not
+// safe for concurrent use.
 type AliasChainIndex struct {
 	node func(TypeID) (TypeDef, bool)
 	// at places each type read in entries.
@@ -28,11 +28,11 @@ type aliasChainEntry struct {
 	// typeDef is a type that is no alias, nil where the registry holds no node
 	// at id, a typed nil among them.
 	typeDef TypeDef
-	// jumps holds, for a settled alias on no cycle, the entry 2^k links up its
+	// jumps holds, for a settled alias on no cycle, the entry 2^k hops up its
 	// chain at k: its Base target at 0, and nothing past the chain's end.
 	jumps []int
-	// end is, for a settled alias, the entry of the type its chain stands for,
-	// or on a cyclic chain the first one its walk meets twice.
+	// end is, for a settled alias, the entry of the type its chain names, or on
+	// a cyclic chain the first one its walk meets twice.
 	end int
 	// depth is how many aliases a settled alias on no cycle is above its end:
 	// 1 for one whose Base names the end. It is 0 for a type that is no alias.
@@ -61,9 +61,9 @@ func NewAliasChainIndex(node func(TypeID) (TypeDef, bool)) *AliasChainIndex {
 	return &AliasChainIndex{node: node, at: map[TypeID]int{}}
 }
 
-// End returns the type id's chain stands for: id itself where id names no
-// alias, else its chain end, which a Base naming a type the registry does not
-// hold ends at that ID. A cyclic chain has no end: cyclic is true, and the ID
+// End returns the type id's chain names: id itself where id names no alias,
+// else its chain end, which a Base naming a type the registry does not hold
+// ends at that ID. A cyclic chain has no end: cyclic is true, and the ID
 // returned is the first its walk from id meets twice.
 func (index *AliasChainIndex) End(id TypeID) (end TypeID, cyclic bool) {
 	entry := &index.entries[index.settled(id)]
@@ -81,10 +81,10 @@ func (index *AliasChainIndex) Depth(id TypeID) (int, bool) {
 	return entry.depth, !entry.cyclic
 }
 
-// Ancestor returns the link distance Bases up id's chain: id itself at 0, its
+// Ancestor returns the node distance Bases up id's chain: id itself at 0, its
 // Base target at 1, its chain's end at its depth (Depth). It is false where
 // distance is negative or past the depth, or the chain is cyclic. It follows
-// one jump link per bit of distance, so a power of two costs one step.
+// one jump per bit of distance, so a power of two costs one step.
 func (index *AliasChainIndex) Ancestor(id TypeID, distance int) (TypeID, bool) {
 	at := index.settled(id)
 	entry := &index.entries[at]
@@ -94,7 +94,7 @@ func (index *AliasChainIndex) Ancestor(id TypeID, distance int) (TypeID, bool) {
 	return index.entries[index.ancestor(at, distance)].id, true
 }
 
-// ancestor returns the entry distance links up the chain of the acyclic entry
+// ancestor returns the entry distance hops up the chain of the acyclic entry
 // at, distance at most its depth.
 func (index *AliasChainIndex) ancestor(at, distance int) int {
 	for k := 0; distance > 0; k++ {
@@ -153,7 +153,7 @@ func (index *AliasChainIndex) settled(id TypeID) int {
 
 // settleCycle settles the aliases of path from closing, which path holds and
 // the last of path names again, to path's end: each is the first ID its own
-// walk meets twice, so it stands for itself. It returns the aliases before the
+// walk meets twice, so it names itself. It returns the aliases before the
 // cycle, left for settleAbove.
 func (index *AliasChainIndex) settleCycle(path []int, closing int) []int {
 	first := len(path) - 1

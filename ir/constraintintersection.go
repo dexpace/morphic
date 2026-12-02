@@ -39,12 +39,11 @@ func ConstraintIntersectionOf(constraints *Constraints) ConstraintIntersection {
 }
 
 // Intersect is the intersection of intersection and other, modifying neither:
-// associative, and commutative but for the value a disagreeing keyword keeps,
+// associative, and commutative but for the value a disagreeing keyword takes,
 // which is the receiver's. Two values of a keyword intersect to the largest
 // minimum, the smallest maximum, a length or a count the same way, the common
 // multiple of two steps (stepIntersection), and one value of a keyword with no
-// order;
-// uniqueItems holds where either side holds it.
+// order; uniqueItems holds where either side holds it.
 func (intersection ConstraintIntersection) Intersect(other ConstraintIntersection) ConstraintIntersection {
 	disagreeing := intersection.disagreeing | other.disagreeing
 	switch {

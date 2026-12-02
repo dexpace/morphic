@@ -25,13 +25,13 @@ type countedComponents struct {
 	node    func(TypeID) (TypeDef, bool)
 	aliases *AliasChainIndex
 	// of holds, for each model whose component has closed, that component's
-	// place in met and in agreed.
+	// place in intersections and in agreed.
 	of map[TypeID]int
-	// met holds each closed component's intersection, and agreed what it holds
-	// an instance to (ConstraintIntersection.AgreedConstraints): nil where no
-	// model it brings writes a count.
-	met    []ConstraintIntersection
-	agreed []*Constraints
+	// intersections holds each closed component's intersection, and agreed what
+	// it holds an instance to (ConstraintIntersection.AgreedConstraints): nil
+	// where no model it brings writes a count.
+	intersections []ConstraintIntersection
+	agreed        []*Constraints
 }
 
 // NewPropertyCountBounds returns a reader of the models node finds, reading
@@ -57,13 +57,13 @@ func (bounds *PropertyCountBounds) Of(root TypeID, over ...TypeID) *Constraints 
 	if len(over) == 0 {
 		return bounds.components.agreed[component]
 	}
-	met := bounds.components.met[component]
+	intersection := bounds.components.intersections[component]
 	for _, variant := range over {
 		if variantComponent, variantIsModel := bounds.componentOf(variant); variantIsModel {
-			met = met.Intersect(bounds.components.met[variantComponent])
+			intersection = intersection.Intersect(bounds.components.intersections[variantComponent])
 		}
 	}
-	return met.AgreedConstraints()
+	return intersection.AgreedConstraints()
 }
 
 // componentOf returns the place of the component of the model id names, read
@@ -113,14 +113,14 @@ func (*countedComponents) LeaveVertex(frame) {}
 // write and the intersection of each component a part of theirs names, which
 // has closed before it, the component's own aside.
 func (components *countedComponents) CloseComponent(members []frame) {
-	component := len(components.met)
+	component := len(components.intersections)
 	for _, member := range members {
 		components.of[member.id] = component
 	}
-	var met ConstraintIntersection
+	var intersection ConstraintIntersection
 	for _, member := range members {
 		if own := member.m.Constraints; own != nil {
-			met = met.Intersect(ConstraintIntersectionOf(&Constraints{
+			intersection = intersection.Intersect(ConstraintIntersectionOf(&Constraints{
 				MinProperties: own.MinProperties, MaxProperties: own.MaxProperties,
 			}))
 		}
@@ -131,10 +131,10 @@ func (components *countedComponents) CloseComponent(members []frame) {
 			}
 			reached, isModel := components.modelAt(target)
 			if other, closed := components.of[reached.id]; isModel && closed && other != component {
-				met = met.Intersect(components.met[other])
+				intersection = intersection.Intersect(components.intersections[other])
 			}
 		}
 	}
-	components.met = append(components.met, met)
-	components.agreed = append(components.agreed, met.AgreedConstraints())
+	components.intersections = append(components.intersections, intersection)
+	components.agreed = append(components.agreed, intersection.AgreedConstraints())
 }

@@ -12,8 +12,8 @@ import "math"
 type SourceFormatAdmissions interface {
 	// AdmitsUnderEncoding judges value against an encoding ir does not read.
 	AdmitsUnderEncoding(encoding *Encoding, value Value) Admission
-	// AdmitsUnderUnmodeledEntry judges value against a no_ir_home entry a node
-	// keeps.
+	// AdmitsUnderUnmodeledEntry judges value against a no_ir_home Unmodeled
+	// entry a node keeps.
 	AdmitsUnderUnmodeledEntry(key string, entry UnmodeledEntry, value Value) Admission
 }
 

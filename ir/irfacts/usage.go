@@ -27,8 +27,8 @@ const (
 	// UsageError marks a type reached from the payload or headers of an error.
 	UsageError
 	// UsageMultipart marks the type of a multipart body itself, and the types
-	// its alias scalars stand for. The types nested in it travel as ordinary
-	// encoded parts and are not marked.
+	// its alias scalars name. The types nested in it travel as ordinary encoded
+	// parts and are not marked.
 	UsageMultipart
 )
 
@@ -98,9 +98,9 @@ func newUsage(doc *ir.Document, typeGraph *typeGraph) map[ir.TypeID]UsageFlags {
 	return usage
 }
 
-// markMultipart marks id, and each type its alias scalars stand for, as the
-// type of a multipart body. It stops at a type already marked, so a chain named
-// by many bodies is followed once, and a cycle ends.
+// markMultipart marks id, and each type its alias scalars name, as the type of
+// a multipart body. It stops at a type already marked, so a chain named by many
+// bodies is followed once, and a cycle ends.
 func markMultipart(types ir.TypeRegistry, usage map[ir.TypeID]UsageFlags, id ir.TypeID) {
 	for {
 		if _, declared := types[id]; !declared || usage[id]&UsageMultipart != 0 {

@@ -10,10 +10,10 @@ import (
 )
 
 // Supertypes returns the immediate supertypes of the model id names: its Base,
-// then each Implements entry, each read through the alias scalars standing in
-// for it, since a $ref carrying siblings composes the branch's own alias node,
-// not the schema it points at (docs/ir/models.md#composition-entries). Mixins
-// are absent on purpose: a mixin contributes members without making the model a
+// then each Implements entry, each read through the alias scalars naming it,
+// since a $ref carrying siblings composes the branch's own alias node, not the
+// schema it points at (docs/ir/models.md#composition-entries). Mixins are
+// absent on purpose: a mixin contributes members without making the model a
 // member of anything, so it belongs to [ExposedProperties], not to subtype
 // identity. An id naming no live model yields nil, and an unset reference is
 // skipped.
@@ -47,7 +47,7 @@ func supertypes(dst []TypeID, doc *Document, id TypeID, stepsLeft *int) ([]TypeI
 	return dst, true
 }
 
-// appendSupertype appends the type target stands for, read through its alias
+// appendSupertype appends the type target names, read through its alias
 // scalars, unless that is no type at all. It reports false when *left ran out
 // first.
 func appendSupertype(dst []TypeID, doc *Document, target TypeID, stepsLeft *int) ([]TypeID, bool) {
@@ -68,9 +68,8 @@ func take(stepsLeft *int) bool {
 }
 
 // AliasBase returns the type the alias scalar id names, and false when id names
-// no alias scalar: no Scalar, a typed nil, or one with no Base. An alias stands
-// for its Base, and a chain of them for the type at its end
-// (docs/ir/scalars.md).
+// no alias scalar: no Scalar, a typed nil, or one with no Base. An alias names
+// its Base, and a chain of them for the type at its end (docs/ir/scalars.md).
 func AliasBase(types TypeRegistry, id TypeID) (TypeID, bool) {
 	scalar, ok := types[id].(*Scalar)
 	if !ok || scalar == nil || scalar.Base == nil {
@@ -123,11 +122,11 @@ func composedPart(model *Model, index int) (TypeID, bool) {
 	return "", false
 }
 
-// aliasTarget follows a chain of alias scalars to the type it stands for
+// aliasTarget follows a chain of alias scalars to the type it names
 // (aliasChain), returning id unchanged when it names no alias, and taking a
 // step from *left for each scalar it reads through. A chain ending before an ID
-// the registry lacks, or before the first type it meets twice, stands for that
-// ID. It reports false when *left ran out first.
+// the registry lacks, or before the first type it meets twice, names that ID.
+// It reports false when *left ran out first.
 func aliasTarget(doc *Document, id TypeID, stepsLeft *int) (TypeID, bool) {
 	end := id
 	for typeID, scalar := range aliasChain(doc.Types.Lookup, id) {
@@ -233,9 +232,9 @@ func isSubtype(doc *Document, target, base TypeID, stepsLeft *int) (sub, ok bool
 // ExposedProperties returns the property IDs the type root names exposes: its
 // own plus those it composes in through Base, Implements and Mixins
 // (docs/ir/models.md), the flat set an emitter renders. A root naming an alias
-// scalar exposes the parts of the model the alias stands for, and one naming
-// neither that nor a live model exposes none. A visited set ends the walk on a
-// cyclic hierarchy.
+// scalar exposes the parts of the model the alias names, and one naming neither
+// that nor a live model exposes none. A visited set ends the walk on a cyclic
+// hierarchy.
 //
 // It is the relation's definition, walked afresh for one root. A caller asking
 // many of one document asks irfacts.DocumentFacts, which is held to it.
@@ -324,7 +323,7 @@ func partSources(dst []TypeID, typeDef TypeDef, stepsLeft *int, visit func(Prope
 		return dst, false, true
 	case *Scalar:
 		if t.Base == nil {
-			return dst, false, true // an opaque scalar stands for nothing.
+			return dst, false, true // an opaque scalar names nothing.
 		}
 		return append(dst, t.Base.Target), false, true
 	default:

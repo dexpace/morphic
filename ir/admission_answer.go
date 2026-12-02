@@ -64,9 +64,9 @@ func (judged admissionAnswer) yesToUnknown() admissionAnswer {
 
 // keptEntryAnswer judges value against the entries unmodeled keeps, in key
 // order: an entry validating what the IR does not model, or a degraded one,
-// makes a yes unknown; a no_ir_home entry is sourceFormats' to judge; any other
-// asserts nothing of a value. A node keeping none, as most do, costs no
-// allocation.
+// makes a yes unknown; a no_ir_home Unmodeled entry is sourceFormats' to judge;
+// any other asserts nothing of a value. A node keeping none, as most do, costs
+// no allocation.
 func keptEntryAnswer(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions, value *Value) admissionAnswer {
 	judged := admitted()
 	if len(unmodeled) == 0 {

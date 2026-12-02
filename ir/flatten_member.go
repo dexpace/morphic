@@ -5,11 +5,11 @@ package ir
 
 // MemberReader reads single members of the flattenings of one registry's
 // models, for a reader asking a model for a name or two rather than for its
-// whole shape. It runs the walk [FlattenedProperties] runs, so the two take
-// the same declaration, but reads each model's own properties through an
-// index of them by wire name, made at the model's first read and kept. A read
-// costs the root's composition, and each model's properties once per reader.
-// Like a [Flattening], it describes the registry as it stood when it read it.
+// whole shape. It runs the walk [FlattenedProperties] runs, so the two take the
+// same declaration, but reads each model's own properties through an index of
+// them by wire name, made at the model's first read and kept. A read costs the
+// root's composition, and each model's properties once per reader. Like a
+// [Flattening], it describes the registry as it was when it read it.
 type MemberReader struct {
 	types TypeRegistry
 	// own places, for each model read, each wire name among its own

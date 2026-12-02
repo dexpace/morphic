@@ -29,8 +29,8 @@ type encodingLink struct {
 	next     *encodingLink
 }
 
-// keptEntryLink is one no_ir_home entry an alias chain keeps, and the ones
-// beyond it.
+// keptEntryLink is one no_ir_home Unmodeled entry an alias chain keeps, and the
+// ones beyond it.
 type keptEntryLink struct {
 	key   string
 	entry UnmodeledEntry
@@ -63,11 +63,11 @@ func addAliasFacts(scalar *Scalar, next *aliasChainFacts) *aliasChainFacts {
 	return facts
 }
 
-// judge is what the facts decide of value as reader judges it: its bounds,
-// each encoding and kept entry as the reader's source format judges it, and a
-// yes unknown where an alias keeps an entry ir cannot read. Where an encoding
-// writes another type on the wire, the value is not one the types below read,
-// so only a no stands.
+// judge is what the facts decide of value as reader judges it: its bounds, each
+// encoding and kept Unmodeled entry as the reader's source format judges it,
+// and a yes unknown where an alias keeps an entry ir cannot read. Where an
+// encoding writes another type on the wire, the value is not one the types
+// below read, so only a no remains.
 func (facts *aliasChainFacts) judge(reader *ValueAdmissionReader, value *Value, depth int) admissionAnswer {
 	sourceFormats := reader.sourceFormats
 	judged := intersectionAnswer(facts.bounds, value, depth, reader.patterns)

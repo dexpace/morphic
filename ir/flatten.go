@@ -8,10 +8,10 @@ import "github.com/dexpace/morphic/stronglyconnected"
 // Flattening is the shape of a model across its composition, as
 // [FlattenedProperties] computes it (docs/ir/models.md#the-flattening), and
 // [NarrowedShapes] for each shape over a union: its properties, and which of
-// them are required, redacted or deprecated, while each model's catch-all
-// stays its own. It points into the registry it was computed from and copies
-// no property, so it describes that registry as it stood; a caller that
-// changes the registry flattens again.
+// them are required, redacted or deprecated, while each model's catch-all stays
+// its own. It points into the registry it was computed from and copies no
+// property, so it describes that registry as it was; a caller that changes the
+// registry flattens again.
 type Flattening struct {
 	// Properties are the members, one per wire name, each at the place the walk
 	// first reads its wire name.
@@ -239,9 +239,9 @@ func entry(model *Model, i int) (TypeID, bool) {
 // parent returns the model an entry naming target composes in, read through
 // alias scalars and, in a [NarrowedShapes] walk, through the variant it reads
 // in a union's place, and false where it names none. An entry naming no model
-// is recorded as unflattened, as written or as the variant standing in its
-// place writes it, the first time the walk reads it, and an unset one names
-// nothing at all.
+// is recorded as unflattened, as written or as the variant taking its place
+// writes it, the first time the walk reads it, and an unset one names nothing
+// at all.
 func (f *flattener) parent(target TypeID) (TypeID, *Model, bool) {
 	if target == "" {
 		return "", nil, false
@@ -264,12 +264,12 @@ func (f *flattener) parent(target TypeID) (TypeID, *Model, bool) {
 	return id, model, true
 }
 
-// resolve returns the type id stands for: id itself unless it names an alias
-// scalar, else the type at the end of its chain, or on a cyclic chain one of
-// the cycle's scalars, which is no model either way. A walk of a registry reads
+// resolve returns the type id names: id itself unless it names an alias scalar,
+// else the type at the end of its chain, or on a cyclic chain one of the
+// cycle's scalars, which is no model either way. A walk of a registry reads
 // each scalar once, through an index of its own, and takes a step for each
 // alias that index reads beside the one for id, as a walk reading each chain
-// one link at a time, and each once, would.
+// one hop at a time, and each once, would.
 func (f *flattener) resolve(id TypeID) TypeID {
 	f.steps++
 	if f.node != nil {
