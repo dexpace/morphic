@@ -33,7 +33,7 @@ type Diagnostic struct {
 }
 
 type Related struct {
-    Role       RelatedRole // kept | decided; irverify reports another (ir/unknown-related-role)
+    Role       RelatedRole // chosen | decided; irverify reports another (ir/unknown-related-role)
     Provenance Provenance
 }
 ```
@@ -119,7 +119,7 @@ protocols give related information, was weighed too: a consumer would key on pro
 
 | Role | The entry's `Provenance` |
 |---|---|
-| `kept` | the place whose say the finding kept over the one it sits at: a source location, as the finding's own is |
+| `chosen` | the place whose say the finding chose over the one it sits at: a source location, as the finding's own is |
 | `decided` | a node the finding decided, by its ID in `Node`: on `NoSource`, as an IR pass names one, or, from the OpenAPI member fold, at the source and pointer of the model declaring the member; every such node is listed, one or many |
 
 `Role` is a closed set a consumer switches on, so a new role is a change of the IR's version
@@ -130,10 +130,10 @@ pointer or position stands, a node), and one saying `decided` names a node
 models declares (`ir/dangling-decided-node`): a consumer listing what a finding decided finds
 each. The entries' order is their producer's convention, never the order a map was read in, and no
 check of the IR holds it: the OpenAPI compiler's member fold reports, the ones filling the list so
-far, give their one `kept` place, where a report is about two declarations, and then each member
+far, give their one `chosen` place, where a report is about two declarations, and then each member
 they decided by ascending ID
 ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)), which
-`merge.TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided` holds. An empty list and an
+`merge.TestReportOnce_AConflictListsWhatItChoseAndThenWhatItDecided` holds. An empty list and an
 absent one say the same, that the finding concerns its own place alone, so the member is left out
 when empty.
 

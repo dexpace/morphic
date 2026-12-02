@@ -26,7 +26,7 @@ import (
 func conflictAt(seqs sequences, lost string, kept []string, members ...string) report {
 	irDiagnostic := diagnostic(ir.SeverityWarning, "x/conflict", lost, "")
 	for _, at := range kept {
-		irDiagnostic.Related = append(irDiagnostic.Related, ir.Related{Role: ir.RelatedKept, Provenance: ir.Provenance{Pointer: jsontext.Pointer(at)}})
+		irDiagnostic.Related = append(irDiagnostic.Related, ir.Related{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: jsontext.Pointer(at)}})
 	}
 	for _, member := range members {
 		irDiagnostic.Related = append(irDiagnostic.Related, ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: member}})
@@ -92,7 +92,7 @@ func TestSayingOf_ReadsWhatAReportSaysBesideItsPlaces(t *testing.T) {
 	want := sayingOf(base, member, seqs)
 
 	moved := diagnostic(ir.SeverityWarning, "x/conflict", "/B/p", "property/N/p")
-	moved.Related = []ir.Related{{Role: ir.RelatedKept, Provenance: ir.Provenance{Pointer: "/A/p"}}}
+	moved.Related = []ir.Related{{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: "/A/p"}}}
 	assert.Equal(t, want, sayingOf(moved, ir.Provenance{Source: ir.NoSource, Node: "property/N/p"}, seqs), "places and the member are not read")
 	assert.Equal(t, sayingOf(base, ir.Provenance{Source: ir.NoSource, Pointer: "/M/allOf/0"}, seqs),
 		sayingOf(base, ir.Provenance{Source: ir.NoSource, Pointer: "/M/allOf/1"}, seqs), "an index of a reversed sequence is erased")
@@ -722,7 +722,7 @@ func TestDiagnosticKey_ReadsWhatElseADiagnosticConcerns(t *testing.T) {
 	base := func() ir.Diagnostic {
 		irDiagnostic := diagnostic(ir.SeverityWarning, "x/conflict", "/A/p", "")
 		irDiagnostic.Related = []ir.Related{
-			{Role: ir.RelatedKept, Provenance: ir.Provenance{Pointer: "/B/p"}},
+			{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: "/B/p"}},
 			{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/M/p"}},
 		}
 		return irDiagnostic

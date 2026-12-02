@@ -28,7 +28,7 @@ type decision struct{ member, lost, kept, says string }
 // erased, which tell two entries of one allOf apart, and keptBy, what an
 // untied member's fact is compared by beside its lost place (keptPlaces). A
 // member fold's report about two declarations is such a report
-// (ir.RelatedKept, ir.RelatedDecided), said once for every model composing
+// (ir.RelatedChosen, ir.RelatedDecided), said once for every model composing
 // them, so it states a fact per member it lists.
 type fact struct {
 	decision
@@ -58,21 +58,21 @@ func factsOf(rs []report, written sequences) (facts []fact, rest []report) {
 }
 
 // concerns reads what r concerns besides its place, as rebased: the places it
-// says were kept, the entries listing the nodes it says it decided, and
+// says were chosen, the entries listing the nodes it says it decided, and
 // whether it names nothing of another role.
-func (r report) concerns() (kept, decided []ir.Provenance, known bool) {
+func (r report) concerns() (chosen, decided []ir.Provenance, known bool) {
 	known = true
 	for _, related := range r.rebased.Related {
 		switch related.Role {
-		case ir.RelatedKept:
-			kept = append(kept, related.Provenance)
+		case ir.RelatedChosen:
+			chosen = append(chosen, related.Provenance)
 		case ir.RelatedDecided:
 			decided = append(decided, related.Provenance)
 		default:
 			known = false
 		}
 	}
-	return kept, decided, known
+	return chosen, decided, known
 }
 
 // placeOf is where provenance locates a declaration, as one string: its

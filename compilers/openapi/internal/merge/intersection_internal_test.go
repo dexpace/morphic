@@ -274,7 +274,7 @@ func TestFold_ADetailTwoMeetingDeclarationsGiveDifferentlyIsKept(t *testing.T) {
 			require.Len(t, *recorded, 1, name)
 			assert.Equal(t, other, (*recorded)[0].Provenance.Pointer, name)
 			kept := declaredAt(first)
-			assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(kept)}}, (*recorded)[0].Related, name)
+			assert.Equal(t, []ir.Related{{Role: ir.RelatedChosen, Provenance: ptrAt(kept)}}, (*recorded)[0].Related, name)
 			assert.Contains(t, (*recorded)[0].Message, "give the docs of a type", "the detail is named as a document spells it: %s", name)
 			assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(other), name)
 		}

@@ -1024,7 +1024,7 @@
       },
       "related": [
         {
-          "role": "kept",
+          "role": "chosen",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/FileList/properties/file"

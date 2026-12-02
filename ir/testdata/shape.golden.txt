@@ -747,8 +747,8 @@ type Related struct
 	"role" RelatedRole
 
 type RelatedRole string
+	const "chosen"
 	const "decided"
-	const "kept"
 
 type Reply struct
 	"address" *PropertyPath omitzero

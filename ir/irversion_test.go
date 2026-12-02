@@ -189,7 +189,7 @@ var generations = []generation{
 		names: "5cb6b5124f5093bf15f2026e532b1bd8a469ca64b4dd5649af02999fbfa474fb"},
 	{version: "0.73.0", format: 1, shape: "d568f0c9e05d7537efea8bc519c912e2133c97607e263d9ff0480540ef07feff",
 		names: "03158da13271f5f4eec495eba7d55adc8443bb7824386df57fb00c9a200902cc"},
-	{version: "0.74.0", format: 1, shape: "714b77f8a612b54838790291bb30366069433dd9ce86af4b8a4ce4c4b2eb908a",
+	{version: "0.74.0", format: 1, shape: "8b7059b97018283cf44ecb82f52468584c7760b5fb85e10ab5ff08720a4cdb52",
 		names: "03158da13271f5f4eec495eba7d55adc8443bb7824386df57fb00c9a200902cc"},
 }
 

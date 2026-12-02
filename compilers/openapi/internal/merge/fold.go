@@ -398,7 +398,7 @@ type note struct {
 	// (fieldPlace).
 	at ir.Provenance
 	// chosenAt is, for a note about a pair, where the declaration whose say the
-	// field took is written (ir.RelatedKept), and nil on one about a single
+	// field took is written (ir.RelatedChosen), and nil on one about a single
 	// declaration.
 	chosenAt *ir.Provenance
 }
@@ -1156,13 +1156,13 @@ func (f *fieldFold) keepLost(i declarationIndex) []ir.Diagnostic {
 }
 
 // appendNoteDiagnostics appends to diags what notes say, each where it sits
-// (note.at), naming where the declaration it kept is written where it is about
-// a pair (ir.RelatedKept).
+// (note.at), naming where the declaration it chose is written where it is
+// about a pair (ir.RelatedChosen).
 func appendNoteDiagnostics(diags []ir.Diagnostic, notes ...note) []ir.Diagnostic {
 	for _, note := range notes {
 		diagnostic := diag.Newf(note.sev, note.code, note.at, "%s", note.message)
 		if note.chosenAt != nil {
-			diagnostic.Related = []ir.Related{{Role: ir.RelatedKept, Provenance: *note.chosenAt}}
+			diagnostic.Related = []ir.Related{{Role: ir.RelatedChosen, Provenance: *note.chosenAt}}
 		}
 		diags = append(diags, diagnostic)
 	}

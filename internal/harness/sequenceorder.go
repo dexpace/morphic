@@ -238,13 +238,13 @@ func reportsOf(diags []ir.Diagnostic, from, written sequences) []report {
 }
 
 // byMember is diagnostic as each member it is about draws it: a member fold's
-// report about one declaration, naming no node and no kept place, is a report
+// report about one declaration, naming no node and no chosen place, is a report
 // per member it decided (ir.RelatedDecided), listing that member alone, since
 // each model composing the declaration drew it of its own member and the run
 // said them once. Any other diagnostic is itself.
 func byMember(diagnostic ir.Diagnostic) []ir.Diagnostic {
 	others := slices.DeleteFunc(slices.Clone(diagnostic.Related), isDecided)
-	if diagnostic.Provenance.Node != "" || slices.ContainsFunc(others, isKept) || len(diagnostic.Related)-len(others) < 2 {
+	if diagnostic.Provenance.Node != "" || slices.ContainsFunc(others, isChosen) || len(diagnostic.Related)-len(others) < 2 {
 		return []ir.Diagnostic{diagnostic}
 	}
 	var out []ir.Diagnostic
@@ -259,10 +259,10 @@ func byMember(diagnostic ir.Diagnostic) []ir.Diagnostic {
 }
 
 // memberOf is the node diagnostic, a report byMember gave, is about: the one
-// its place names (ir.Provenance's Node), or else, where it names no kept
+// its place names (ir.Provenance's Node), or else, where it names no chosen
 // place, the member it lists as decided, or none.
 func memberOf(diagnostic ir.Diagnostic) string {
-	if diagnostic.Provenance.Node != "" || slices.ContainsFunc(diagnostic.Related, isKept) {
+	if diagnostic.Provenance.Node != "" || slices.ContainsFunc(diagnostic.Related, isChosen) {
 		return diagnostic.Provenance.Node
 	}
 	if i := slices.IndexFunc(diagnostic.Related, isDecided); i >= 0 {
@@ -271,8 +271,9 @@ func memberOf(diagnostic ir.Diagnostic) string {
 	return ""
 }
 
-// isKept reports whether related names a place a report kept (ir.RelatedKept).
-func isKept(related ir.Related) bool { return related.Role == ir.RelatedKept }
+// isChosen reports whether related names a place a report chose
+// (ir.RelatedChosen).
+func isChosen(related ir.Related) bool { return related.Role == ir.RelatedChosen }
 
 // isDecided reports whether related names a node a report decided
 // (ir.RelatedDecided).

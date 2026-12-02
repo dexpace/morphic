@@ -158,7 +158,7 @@ adds that line after the report, the report staying the first line, whatever sta
 refused document leaves a run its findings failed at `1`, as [Exit codes](#exit-codes) says.
 
 ```json
-{"version": 2, "failed": false,
+{"version": 3, "failed": false,
  "sources": [{"format": "openapi@3.1", "path": "openapi.yaml", "hash": "…"}],
  "findings": [{"diagnostic": {"severity": "error", "code": "openapi/unresolved-security-scheme",
                               "message": "…", "provenance": {"source": 0, "pointer": "/security/0/key"}},
@@ -170,7 +170,7 @@ refused document leaves a run its findings failed at `1`, as [Exit codes](#exit-
 
 | Member | Holds |
 |---|---|
-| `version` | the report's schema version, `2` |
+| `version` | the report's schema version, `3` |
 | `failed` | the verdict, the one the exit status reads |
 | `sources` | the files each `provenance.source` indexes, as an IR document's `sources` |
 | `findings` | every finding, in the order reported: `diagnostic` as its stage reported it, an IR diagnostic, its `related` list naming what else the finding concerns ([provenance](ir/provenance.md#related-places)), `severity` as it is rated, `accepted` when a rule accepted it, and `rule`, the rule it met |

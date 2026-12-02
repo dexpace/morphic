@@ -376,7 +376,7 @@ func TestReportsOf_ReadsAReportAboutOneDeclarationPerMember(t *testing.T) {
 	refusal := diagnostic(ir.SeverityInfo, "x/refused", "/D/properties/p", "")
 	refusal.Related = []ir.Related{decided("property/M/allOf/1/properties/p"), decided("property/N/allOf/0/properties/p")}
 	pair := refusal
-	pair.Related = append([]ir.Related{{Role: ir.RelatedKept, Provenance: ir.Provenance{Pointer: "/K/properties/p"}}}, refusal.Related...)
+	pair.Related = append([]ir.Related{{Role: ir.RelatedChosen, Provenance: ir.Provenance{Pointer: "/K/properties/p"}}}, refusal.Related...)
 	named := diagnostic(ir.SeverityWarning, "x/node", "/a", "type/M/allOf/1")
 	seqs := sequences{"/M/allOf": 2}
 

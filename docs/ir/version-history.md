@@ -1278,8 +1278,9 @@ it sees. Changes made together in one bump are listed together under it.
   `Document.Types` (`ir/unreferenced-anonymous-type`,
   [type-graph](./type-graph.md#reachability-of-anonymous-types)). A consumer pinned to 0.72.0
   refuses the document on the new `targets` member.
-- **0.74.0** — two members, and the values and IDs the OpenAPI compiler writes change with them. A
-  consumer pinned to 0.73.0 refuses a document carrying either member. Each count is of the 301
+- **0.74.0** — two members and one role's spelling, and the values and IDs the OpenAPI compiler
+  writes change with them. A consumer pinned to 0.73.0 refuses a document carrying either member or
+  the role. Each count is of the 301
   documents compiled from `testdata` (corpus) or of the golden spec (cloudflare/api-schemas
   @904c5434, which @fc15c3b6 counts alike), compiled by morphic @4a7a384c9 and @0c457e650 with types
   paired by source pointer and kind. By what a consumer does about it:
@@ -1293,6 +1294,12 @@ it sees. Changes made together in one bump are listed together under it.
       its `ValueType` holds, closed or open ([enums](./enums.md#bounds)). A closed enum's bound can
       refuse a member it lists, which is kept and reported by `pass/enum-member-outside-bounds`, a
       warning (`{type: string, enum: [a, abcd], maxLength: 3}`).
+    - `RelatedRole`'s `kept` is spelled `chosen` (`ir.RelatedChosen`), the place whose say a finding
+      chose over the one it sits at ([provenance](./provenance.md#related-places)), since *kept*
+      means written verbatim into an Unmodeled entry ([words](./README.md#words)). A consumer
+      switching on the role reads `chosen` where it read `kept`, and the JSON report moves to
+      `version` 3 with it ([cli](../cli.md#json-report)). Golden spec: 394 entries; the committed
+      goldens: 11, in 3 conformance documents.
   - **Meaning**, at an unchanged shape:
     - A model's discriminator holds its whole route table: `Mapping` the model's own name and each
       subtype it routes, `DecodeOnlyRoutes` each other route. `Model.DiscriminatorValue` keeps its

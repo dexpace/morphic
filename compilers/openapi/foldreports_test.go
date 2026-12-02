@@ -46,7 +46,7 @@ func foldReportsOf(t *testing.T, src string) []foldReport {
 		if diagnostic.Code != "openapi/degraded-construct" && diagnostic.Code != "openapi/conflicting-redeclaration" {
 			continue
 		}
-		if !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedKept }) {
+		if !slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedChosen }) {
 			continue
 		}
 		report := foldReport{Severity: diagnostic.Severity, Code: diagnostic.Code, At: string(diagnostic.Provenance.Pointer),
@@ -105,7 +105,7 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 	t.Parallel()
 	describedOnce := func(models ...string) foldReport {
 		report := foldReport{Severity: ir.SeverityInfo, Code: "openapi/degraded-construct", At: "/components/schemas/Base/properties/id",
-			Related: []string{"kept /components/schemas/Other/properties/id"},
+			Related: []string{"chosen /components/schemas/Other/properties/id"},
 			Message: `field "id" of ` + modelsAt(models...) + `: ` +
 				`/components/schemas/Other/properties/id and /components/schemas/Base/properties/id give its description ` +
 				`differently; kept the one the first gives, and the second stays declared on its model`}
@@ -116,7 +116,7 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 	}
 	conflictP := func(kept string) []foldReport {
 		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: "/components/schemas/B/properties/p",
-			Related: []string{"kept " + kept, "decided /components/schemas/W " + composedID("W", "p")},
+			Related: []string{"chosen " + kept, "decided /components/schemas/W " + composedID("W", "p")},
 			Message: `field "p" of /components/schemas/W: ` + kept +
 				` and /components/schemas/B/properties/p disagree: incompatible types string and integer; kept what the first says, ` +
 				`and the second stays declared on its model`}}
@@ -142,7 +142,7 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 	conflictInline := func(lost, kept, member string) []foldReport {
 		const at = "/components/schemas/W/allOf/"
 		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: at + lost + "/properties/p",
-			Related: []string{"kept " + at + kept + "/properties/p", "decided /components/schemas/W property/openapi/components/schemas/W/allOf/" + member + "/properties/p"},
+			Related: []string{"chosen " + at + kept + "/properties/p", "decided /components/schemas/W property/openapi/components/schemas/W/allOf/" + member + "/properties/p"},
 			Message: `field "p" of /components/schemas/W: ` + at + kept + `/properties/p and ` + at + lost + `/properties/p disagree: ` +
 				`incompatible types string and integer; kept what the first says, and the second is kept verbatim under Unmodeled`}}
 	}
@@ -163,7 +163,7 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 	stepConflict := func(lost, kept int) []foldReport {
 		at := func(n int) string { return "/components/schemas/D" + strconv.Itoa(n) + "/properties/f" }
 		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: at(lost),
-			Related: []string{"kept " + at(kept), "decided /components/schemas/M " + composedID("M", "f")},
+			Related: []string{"chosen " + at(kept), "decided /components/schemas/M " + composedID("M", "f")},
 			Message: `field "f" of /components/schemas/M: ` + at(kept) + ` and ` +
 				at(lost) + ` disagree: conflicting multipleOf (` + stepOf[kept] + " and " + stepOf[lost] + "); kept what the first says, " +
 				`and the second stays declared on its model`}}
@@ -178,14 +178,14 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 			src: foldSpec("C: "+foldAB, "B: "+foldAB, "A: "+foldAB, foldOther, foldBase)},
 		{name: "one model composing them the other way round", src: foldSpec(foldBase, foldOther, "A: "+foldAB, "B: "+foldBA, "C: "+foldAB),
 			want: []foldReport{describedOnce("A", "C"), {Severity: ir.SeverityInfo, Code: "openapi/degraded-construct",
-				At: "/components/schemas/Other/properties/id", Related: []string{"kept /components/schemas/Base/properties/id",
+				At: "/components/schemas/Other/properties/id", Related: []string{"chosen /components/schemas/Base/properties/id",
 					"decided /components/schemas/B " + composedID("B", "id")},
 				Message: `field "id" of /components/schemas/B: ` +
 					`/components/schemas/Base/properties/id and /components/schemas/Other/properties/id give its description ` +
 					`differently; kept the one the first gives, and the second stays declared on its model`}}},
 		{name: "a member a part's composition settled, at the part", want: []foldReport{{Severity: ir.SeverityWarning,
 			Code: "openapi/conflicting-redeclaration", At: "/components/schemas/W",
-			Related: []string{"kept /components/schemas/R/properties/id", "decided /components/schemas/V1 " + composedID("V1", "id"),
+			Related: []string{"chosen /components/schemas/R/properties/id", "decided /components/schemas/V1 " + composedID("V1", "id"),
 				"decided /components/schemas/V2 " + composedID("V2", "id")},
 			Message: `field "id" of /components/schemas/V1 and /components/schemas/V2: ` +
 				`/components/schemas/R/properties/id and /components/schemas/W disagree: incompatible types ` +
@@ -199,7 +199,7 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 			"Alias: {$ref: '#/components/schemas/B'}", "M1: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}",
 			"M2: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/Alias'}]}"),
 			want: []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: "/components/schemas/A/properties/p",
-				Related: []string{"kept /components/schemas/B/properties/p", "decided /components/schemas/M1 " + composedID("M1", "p"),
+				Related: []string{"chosen /components/schemas/B/properties/p", "decided /components/schemas/M1 " + composedID("M1", "p"),
 					"decided /components/schemas/M2 " + composedID("M2", "p")},
 				Message: `field "p" of /components/schemas/M1 and /components/schemas/M2: /components/schemas/B/properties/p and ` +
 					`/components/schemas/A/properties/p disagree: incompatible types integer and string; kept what the first says, and the ` +
@@ -358,7 +358,7 @@ func TestFoldReports_AStepNamesOneDeclarationInEitherOrder(t *testing.T) {
 		step     ir.BigVal
 	}{
 		{name: "a step met after the conflict", entries: []string{"D0", "D1", "D2"}, at: "/components/schemas/D1/properties/f",
-			kept: "kept /components/schemas/D0/properties/f", says: "conflicting multipleOf (10 and " + tooLong + ")", step: "10",
+			kept: "chosen /components/schemas/D0/properties/f", says: "conflicting multipleOf (10 and " + tooLong + ")", step: "10",
 			schemas: []string{stepSchema("D0", "5"), stepSchema("D1", tooLong), stepSchema("D2", "2")}},
 		{name: "one long step spelled two ways", entries: []string{"D1", "D2"}, step: ir.BigVal(long),
 			schemas: []string{stepSchema("D1", long), stepSchema("D2", long+".0")}},
@@ -669,8 +669,8 @@ func TestFoldReports_AReportSitsWhereTheLostValueIsDeclared(t *testing.T) {
 				assert.Contains(t, report.Message, " and "+report.At+" give", "the report names where it sits as the place losing")
 				assert.True(t, writesDescription(report.At), "%s writes no description", report.At)
 				for _, related := range report.Related {
-					if kept, isKept := strings.CutPrefix(related, "kept "); isKept {
-						assert.True(t, writesDescription(kept), "the kept place %s writes no description", kept)
+					if chosen, isChosen := strings.CutPrefix(related, "chosen "); isChosen {
+						assert.True(t, writesDescription(chosen), "the chosen place %s writes no description", chosen)
 					}
 				}
 			}
@@ -823,7 +823,7 @@ func TestFoldReports_AMemberWrittenNowhereIsNamedWhereItsFieldIsWritten(t *testi
 			}
 			assert.False(t, namesPlace(report.Message, "/components/schemas/W"), "the report names W, which writes none: %s", report.Message)
 			for _, related := range report.Related {
-				if related.Role == ir.RelatedKept {
+				if related.Role == ir.RelatedChosen {
 					assert.True(t, writes(string(related.Provenance.Pointer), tc.writes...), "the kept place writes none of %v", tc.writes)
 				}
 			}

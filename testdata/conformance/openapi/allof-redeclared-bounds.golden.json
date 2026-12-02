@@ -1605,7 +1605,7 @@
       },
       "related": [
         {
-          "role": "kept",
+          "role": "chosen",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/PatternsAThenB/allOf/1/properties/p"
@@ -1631,7 +1631,7 @@
       },
       "related": [
         {
-          "role": "kept",
+          "role": "chosen",
           "provenance": {
             "source": 0,
             "pointer": "/components/schemas/PatternsBThenA/allOf/1/properties/p"

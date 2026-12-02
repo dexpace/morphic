@@ -90,7 +90,7 @@ the rules use that opens the [OpenAPI compiler's rules](../compilers/openapi.md)
 | chain end | The first node on an alias chain that is no such `Scalar`: the type the chain names. |
 | Unmodeled entry | One key of an `Unmodeled` map, with the value written verbatim under it, its reason and its provenance ([unmodeled](./unmodeled.md#what-an-entry-carries)). It is always written in full: in a compiler's rules, an *entry* alone is an `allOf` element. |
 | holds, home | A field holds a fact, and that field is the fact's home. A fact the IR has no field for is *unhomed*, and is kept under `no_ir_home`. |
-| chosen, decided | Where declarations disagree, a finding names the one taken over the others, the *chosen* one, under the role `kept` (`ir.RelatedKept`), and each node whose outcome it fixed under the role `decided` (`ir.RelatedDecided`). |
+| chosen, decided | Where declarations disagree, a finding names the one taken over the others, the *chosen* one, under the role `chosen` (`ir.RelatedChosen`), and each node whose outcome it fixed under the role `decided` (`ir.RelatedDecided`). |
 | intersection | Constraints holding together, as JSON Schema's `allOf` conjoins them. The IR has no intersection node ([boundaries](./boundaries.md#deliberate-exclusions)). |
 
 ## Design rules

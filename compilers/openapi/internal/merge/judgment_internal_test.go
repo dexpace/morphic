@@ -152,7 +152,7 @@ func TestFold_ACopyTheModelHoldsAloneGivesItsNotes(t *testing.T) {
 			assert.Equal(t, targets[0], got.Type.Target, name)
 			require.Len(t, *recorded, 1, name)
 			assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer, name)
-			assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(declaredAt(0))}}, (*recorded)[0].Related,
+			assert.Equal(t, []ir.Related{{Role: ir.RelatedChosen, Provenance: ptrAt(declaredAt(0))}}, (*recorded)[0].Related,
 				"%s: the first written agreeing with the node is named kept", name)
 			assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(1)), name)
 		}
