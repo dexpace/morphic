@@ -131,7 +131,9 @@ header, a `bytes` position under `base64`, was weighed and not taken: the header
 type of its own where it binds the string shape every other use names, and only the position's own
 `Encoding`, overriding the shape's, says how it travels there. `MediaType` and
 `Schema` sit beside it because they answer the same question one level in: what the encoded value
-*is*. `Schema` is a `TypeRef` like any other schema position — the decoded shape is hoisted into
+*is*. So a value is encoded where an `Encoding` on it, or on an alias of its chain, names a scheme
+(`Name`): one stating only a `MediaType` or a `Schema` says what the value holds, not how it is
+written, and encodes nothing (`ir.Encoding.Encodes`). `Schema` is a `TypeRef` like any other schema position — the decoded shape is hoisted into
 the registry at its own source pointer, never carried here as a raw payload. Encoding attaches
 at the scalar definition and overrides at the property field by field: a field the property sets
 replaces the scalar's, and one it leaves unset, an empty string or a nil reference, takes the

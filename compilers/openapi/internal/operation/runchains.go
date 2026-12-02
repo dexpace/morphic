@@ -31,7 +31,7 @@ type runChains struct {
 func newRunChains(reg ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex) *runChains {
 	encodings := ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) string { return "" },
 		func(scalar *ir.Scalar, next string) string {
-			if scalar.Encoding != nil && scalar.Encoding.Name != "" {
+			if scalar.Encoding.Encodes() {
 				return scalar.Encoding.Name
 			}
 			return next
