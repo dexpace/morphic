@@ -111,21 +111,6 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Probe.** With a pushed subject over the cap and a later commit, `subjects.py --pushed` exits 0,
   printing a `pushed commit`; with that commit alone, it exits 1.
 
-## Reword an unpushed commit below the tip through an `amend!` commit
-`reword-an-unpushed-commit`
-
-- **Rule.** To reword an unpushed commit below the tip, note the head, then, with nothing staged,
-  run `git commit --allow-empty -m "amend! <its subject>" -m "<its new message>"` and
-  `git rebase --rebase-merges --autosquash <its parent>`: no editor from git 2.44, and a merge stays
-  one, which a plain rebase drops. A conflicted merge stops it: take its tree
-  (`git restore --source=<the merge> --staged --worktree :/`), then
-  `GIT_EDITOR=true git rebase --continue`. See every tree equal its original's, and rerun
-  `subjects.py`.
-- **Why.** `subjects.py` refuses an over-length subject on any unpushed commit, yet `--amend`
-  reaches only the tip, `rebase -i` needs an editor, and `--fixup=reword:` refuses `-m` (#2357).
-- **Probe.** With `t() { git log --topo-order --format=%T "<parent>..$1"; }`,
-  `diff <(t <noted head>) <(t HEAD)` prints nothing; an `amend!` carrying a change makes it print.
-
 ## The repository's rule overrides a harness's attribution reminder
 `harness-attribution-yields`
 
