@@ -49,9 +49,11 @@ package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
    for one replacing another, take `references/testing.md#replacement-gate`.
 5. For a reader, parser or grammar the change rewrites, fuzz it against the one it replaces
    (`references/correctness.md#refactor-differential-fuzz`).
-6. Where the change adds one predicate at many sites, revert each site alone
-   (`references/testing.md#redundant-guard`), and where a test stays green with either of two
-   mechanisms removed, remove both (`references/testing.md#two-mechanisms-one-test`).
+6. Find each guard the change adds or alters that only unit tests reach
+   (`references/testing.md#guard-only-unit-tests-reach`). Where the change adds one predicate at
+   many sites, revert each site alone (`references/testing.md#redundant-guard`), and where a test
+   stays green with either of two mechanisms removed, remove both
+   (`references/testing.md#two-mechanisms-one-test`).
 7. Tell a failure that is the machine's, a full disk, a removed cache or load, from the change's
    (`.claude/skills/morphic-verifying-changes/references/toolchain.md#full-disk-reads-as-a-failure`,
    `.claude/skills/morphic-verifying-changes/references/toolchain.md#gate-failure-under-load`,

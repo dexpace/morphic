@@ -10,7 +10,9 @@ is not behaviour held.
   keeps, break it (`cond || true` for a guard with no else, a looser condition, an early return) and
   require a test in the owning package to redden. Coverage proves reachability, not holding, and
   cannot see an untaken guard. A guard pinned in one check does not pin its siblings. If no fixture
-  can reach a guard, say so beside it.
+  can reach a guard, as
+  `.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-unit-tests-reach` finds,
+  say so beside it.
 - **Why.** The ir package read 100% while `omitempty` on `Required` passed and a decoder guard
   loosened to `len(data) == 4` passed; no test took a `CutLast` guard's false side; a pure filter
   survived "always true" (#92, #264, #524, #566).
