@@ -168,19 +168,18 @@ var callShapeBaseline = map[string]map[string]int{
 		// readings among them: designed seams (GitHub #1478). And the fold's
 		// ir.SourceFormatAdmissions, which the reader asks what ir
 		// cannot read: an immediate callback (GitHub #2208).
-		"compilers/openapi":                      2,
-		"compilers/openapi/internal/compileddoc": 1,
-		"compilers/openapi/internal/convention":  2,
-		"compilers/openapi/internal/merge":       16,
-		"compilers/openapi/internal/operation":   2,
-		"compilers/openapi/internal/promotion":   1,
-		"compilers/openapi/internal/schema":      4,
-		"engine/report":                          1,
-		"internal/census":                        1,
-		"internal/harness":                       1,
-		"ir/irfacts":                             5,
-		"ir/irverify":                            2,
-		"pass":                                   22,
+		"compilers/openapi":                     2,
+		"compilers/openapi/internal/convention": 2,
+		"compilers/openapi/internal/merge":      16,
+		"compilers/openapi/internal/operation":  2,
+		"compilers/openapi/internal/promotion":  1,
+		"compilers/openapi/internal/schema":     4,
+		"engine/report":                         1,
+		"internal/census":                       1,
+		"internal/harness":                      1,
+		"ir/irfacts":                            4,
+		"ir/irverify":                           2,
+		"pass":                                  22,
 	},
 }
 
