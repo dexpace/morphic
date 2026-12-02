@@ -295,10 +295,8 @@ func holderOf(loweringContext lowering.Ctx, at reftable.DocumentPointer, st *sta
 	holder := loweringContext.Statements().At(reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer.Parent().Parent()})
 	var entries []statement.Subschema
 	switch keyword {
-	case "oneOf":
-		entries = holder.ChoiceKeywords().OneOf
-	case "anyOf":
-		entries = holder.ChoiceKeywords().AnyOf
+	case string(oneOfKeyword), string(anyOfKeyword):
+		entries = unionKeyword(keyword).branchesOf(holder.Schema)
 	case "allOf":
 		entries = holder.AllOf
 	default:

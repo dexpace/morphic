@@ -6,7 +6,6 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
@@ -35,7 +34,7 @@ func nullBranch(loweringContext lowering.Ctx, js *statement.Statement) bool {
 func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) nullReading {
 	st := loweringContext.Statements().Read(body)
 	nullVerdictOf(loweringContext, st)
-	_, keyword, _ := unionBranches(loweringContext, body, holder)
+	keyword := loweredKeyword(loweringContext, body, holder)
 	return readNull(loweringContext, st, nullSkip{schema: holder, keyword: keyword}, nullVerdictStore(loweringContext).settled).verdict()
 }
 
@@ -85,15 +84,15 @@ type liftedNull struct {
 // liftedNulls returns the null branches of the union unionBranches elects of
 // schema at position, schema written at pointer, in source order.
 func liftedNulls(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []liftedNull {
-	branches, key, _ := unionBranches(loweringContext, position, schema)
+	key := loweredKeyword(loweringContext, position, schema)
+	branches := key.branchesOf(schema)
 	var out []liftedNull
 	for i, b := range branches {
 		st := loweringContext.Statements().Subschema(b)
 		if !nullBranch(loweringContext, st) {
 			continue
 		}
-		index := strconv.Itoa(i)
-		out = append(out, liftedNull{schema: st.Schema, at: pointer + ids.Ptr(key, index), key: "openapi:" + key + "/" + index})
+		out = append(out, liftedNull{schema: st.Schema, at: key.branchAt(pointer, i), key: "openapi:" + key.branchPath(i)})
 	}
 	return out
 }

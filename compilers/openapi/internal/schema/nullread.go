@@ -4,6 +4,8 @@
 package schema
 
 import (
+	"slices"
+
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
@@ -50,12 +52,12 @@ func (r nullConjunctionRead) verdict() nullReading {
 // body read outside them does, and none for the zero nullSkip.
 type nullSkip struct {
 	schema  *statement.Schema
-	keyword string
+	keyword unionKeyword
 	every   bool
 }
 
 // skips reports whether s leaves out the union schema writes under keyword.
-func (s nullSkip) skips(schema *statement.Schema, keyword string) bool {
+func (s nullSkip) skips(schema *statement.Schema, keyword unionKeyword) bool {
 	return s.every || s.schema != nil && s.schema == schema && s.keyword == keyword
 }
 
@@ -142,14 +144,10 @@ func writtenNull(loweringContext lowering.Ctx, schema *statement.Schema) nullRea
 // ownUnionsNull is what the unions schema writes but the one skip names say of
 // null, conjoined (branchesNull).
 func ownUnionsNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, verdictOf func(*statement.Statement) nullReading) nullReading {
-	choice := schema.ChoiceKeywords()
 	out := nullReadingAlike(nullSilent)
-	for _, union := range []struct {
-		keyword  string
-		branches []statement.Subschema
-	}{{"oneOf", choice.OneOf}, {"anyOf", choice.AnyOf}} {
-		if len(union.branches) > 0 && !skip.skips(schema, union.keyword) {
-			out = out.conjoin(branchesNull(loweringContext, union.branches, verdictOf))
+	for _, union := range unionKeywords {
+		if branches := union.branchesOf(schema); len(branches) > 0 && !skip.skips(schema, union) {
+			out = out.conjoin(branchesNull(loweringContext, branches, verdictOf))
 		}
 	}
 	return out
@@ -157,8 +155,9 @@ func ownUnionsNull(loweringContext lowering.Ctx, schema *statement.Schema, skip 
 
 // writesUnionBut reports whether schema writes a union but the one skip names.
 func writesUnionBut(schema *statement.Schema, skip nullSkip) bool {
-	choice := schema.ChoiceKeywords()
-	return len(choice.OneOf) > 0 && !skip.skips(schema, "oneOf") || len(choice.AnyOf) > 0 && !skip.skips(schema, "anyOf")
+	return slices.ContainsFunc(unionKeywords, func(union unionKeyword) bool {
+		return len(union.branchesOf(schema)) > 0 && !skip.skips(schema, union)
+	})
 }
 
 // writesStructure reports whether schema writes a keyword that applies to the

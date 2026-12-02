@@ -5,11 +5,9 @@ package schema
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -60,11 +58,12 @@ func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read n
 		return nil
 	}
 	reading := readElectedUnion(loweringContext, st.Schema)
-	if reading.standing == unionMeetsBody {
+	index, lifted := reading.liftedBranch()
+	if reading.standing == unionMeetsBody || !lifted {
 		return nil
 	}
 	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
-	at := site.at + elected.rel + ids.Ptr(elected.keyword, strconv.Itoa(reading.lifted))
+	at := elected.writtenUnder().branchAt(site.at+elected.rel, index)
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", liftedBranchFinding)}
 }
 
@@ -172,19 +171,20 @@ func keywordsExcludingNull(loweringContext lowering.Ctx, conjunctValue statement
 	verdictOf func(*statement.Statement) nullReading,
 ) []string {
 	schema := conjunctValue.Schema
-	choice := schema.ChoiceKeywords()
 	excludes := map[string]bool{
 		"type":  !nullableTrue(schema) && typeNullVerdict(schema) == nullForbidden,
 		"const": constNullVerdict(schema) == nullForbidden,
 		"enum":  enumNullVerdict(schema) == nullForbidden,
-		"oneOf": len(choice.OneOf) > 0 && branchesNull(loweringContext, choice.OneOf, verdictOf).lenient == nullForbidden,
-		"anyOf": len(choice.AnyOf) > 0 && branchesNull(loweringContext, choice.AnyOf, verdictOf).lenient == nullForbidden,
 		"allOf": conjunctValue.Capped && slices.ContainsFunc(conjunctValue.AllOf, func(entry statement.Subschema) bool {
 			return verdictOf(loweringContext.Statements().Subschema(entry)).lenient == nullForbidden
 		}),
 	}
+	for _, union := range unionKeywords {
+		branches := union.branchesOf(schema)
+		excludes[string(union)] = len(branches) > 0 && branchesNull(loweringContext, branches, verdictOf).lenient == nullForbidden
+	}
 	var out []string
-	for _, keyword := range []string{"type", "const", "enum", "oneOf", "anyOf", "allOf"} {
+	for _, keyword := range []string{"type", "const", "enum", string(oneOfKeyword), string(anyOfKeyword), "allOf"} {
 		if excludes[keyword] {
 			out = append(out, joinedPath(path, keyword))
 		}
@@ -250,7 +250,7 @@ func (w nullWhy) why() string {
 			"nullable does not override it"
 	}
 	if keyword, ok := w.unionExcludingNull(); ok {
-		return "this schema's " + keyword + " admits null in none of its branches, and OpenAPI 3.0's nullable does not override it"
+		return "this schema's " + string(keyword) + " admits null in none of its branches, and OpenAPI 3.0's nullable does not override it"
 	}
 	return w.conjoinedWhy()
 }
@@ -258,16 +258,14 @@ func (w nullWhy) why() string {
 // unionExcludingNull returns the keyword of a union the conjunct writes none of
 // whose branches admits null under the declared reading, and false where it
 // writes none.
-func (w nullWhy) unionExcludingNull() (string, bool) {
-	choice := w.conjunct.ChoiceKeywords()
-	switch {
-	case len(choice.OneOf) > 0 && branchesNull(w.c, choice.OneOf, w.verdictOf).declared == nullForbidden:
-		return "oneOf", true
-	case len(choice.AnyOf) > 0 && branchesNull(w.c, choice.AnyOf, w.verdictOf).declared == nullForbidden:
-		return "anyOf", true
-	default:
-		return "", false
+func (w nullWhy) unionExcludingNull() (unionKeyword, bool) {
+	for _, union := range unionKeywords {
+		branches := union.branchesOf(w.conjunct.Schema)
+		if len(branches) > 0 && branchesNull(w.c, branches, w.verdictOf).declared == nullForbidden {
+			return union, true
+		}
 	}
+	return "", false
 }
 
 // conjoinedWhy names the conjunct beside the `nullable: true` of the

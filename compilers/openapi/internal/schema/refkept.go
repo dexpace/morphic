@@ -266,7 +266,7 @@ func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refin
 	switch {
 	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
 		return foldedUnionWhy(loweringContext, schema, keptEntryValue.entry.schema.Schema)
-	case pair || !slices.ContainsFunc(keptEntryValue.own, unionKeyword), !isSet || set.pointer != keptEntryValue.entry.pointer:
+	case pair || !slices.ContainsFunc(keptEntryValue.own, isUnionKeyword), !isSet || set.pointer != keptEntryValue.entry.pointer:
 		return ""
 	default:
 		return "the body is not a model, so it carries no composition to distribute into"
@@ -325,22 +325,22 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 		switch {
 		case readUnionResidue(loweringContext, schema, bs, position.homes, key) != unionResidueByElection:
 			return readUnionResidue(loweringContext, schema, bs, position.homes, key) == unionResidueRead
-		case key == "allOf" && entry.wrapper, speaks(key) && folds(loweringContext, bs, key, position.homes), collapsed && unionKeyword(key):
+		case key == "allOf" && entry.wrapper, speaks(key) && folds(loweringContext, bs, key, position.homes), collapsed && isUnionKeyword(key):
 			return true
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, bs),
 			listComposesMembers(loweringContext, refinementValue, schema, key):
 			return true
-		case unionKeyword(key) && unionSaid(readElectedUnion(loweringContext, schema).standing):
+		case isUnionKeyword(key) && unionSaid(readElectedUnion(loweringContext, schema).standing):
 			// A union the rest's members all satisfy says nothing, whichever
 			// conjunct writes it.
 			return true
-		case standsHere && unionKeyword(key):
+		case standsHere && isUnionKeyword(key):
 			return !set
-		case unionKeyword(key) && readElectedUnion(loweringContext, schema).membersPastBudget > 0:
+		case isUnionKeyword(key) && readElectedUnion(loweringContext, schema).membersPastBudget > 0:
 			// One listing more members than the enum budget admits is refused
 			// whole, as an enum past it is (lowerMeetPastBudget).
 			return true
-		case unionKeyword(key):
+		case isUnionKeyword(key):
 			// A union the position does not lower from is kept, as the
 			// union reading decides it (keptUnionReason), whatever the
 			// principal says.
@@ -452,8 +452,8 @@ func collapsedPrincipal(loweringContext lowering.Ctx, refinementValue refinement
 	return shape == collapsedShape
 }
 
-// unionKeyword reports whether keyword is oneOf or anyOf.
-func unionKeyword(keyword string) bool { return specrules.SlotOf(keyword) == specrules.SlotChoice }
+// isUnionKeyword reports whether keyword is oneOf or anyOf.
+func isUnionKeyword(keyword string) bool { return specrules.SlotOf(keyword) == specrules.SlotChoice }
 
 // isAdditionalProperties reports whether keyword is additionalProperties: the
 // closure no use of a conjunct types, which reads the keywords beside it.
@@ -557,7 +557,8 @@ func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded
 	if elected, ok := readConjunction(loweringContext, schema).electedUnion(); ok && elected.holder == schema {
 		return nil, nil
 	}
-	for _, key := range []string{"oneOf", "anyOf"} {
+	for _, union := range unionKeywords {
+		key := string(union)
 		switch {
 		case !hasKey(schema, key):
 		case keptUnionReason(loweringContext, schema, conjunctionUnion{holder: schema, keyword: key}) == ir.ReasonValidationOnly:

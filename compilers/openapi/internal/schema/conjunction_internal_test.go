@@ -30,7 +30,7 @@ func conjunctionSchema(t *testing.T, lowerer *Lowerer, name string) *statement.S
 // one: no union passed over, and none written.
 func TestConjunction_ReadersOfNoUnionReadNothing(t *testing.T) {
 	t.Parallel()
-	none := conjunction{elected: -1}
+	none := conjunction{}
 	assert.Nil(t, none.passed())
 	assert.Nil(t, unionsOf(nil, ""))
 }

@@ -29,7 +29,7 @@ func deadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema) 
 	if elected, ok := readConjunction(loweringContext, body).electedUnion(); ok && elected.holder == holder {
 		return readElectedUnion(loweringContext, body).dead
 	}
-	branches, _, _ := unionBranches(loweringContext, body, holder)
+	branches := loweredKeyword(loweringContext, body, holder).branchesOf(holder)
 	return make([]bool, len(branches))
 }
 
@@ -41,11 +41,12 @@ type deadBranchAt struct {
 
 // deadOf returns the branches of unionAtValue that dead marks, in branch order.
 func deadOf(loweringContext lowering.Ctx, unionAtValue unionAt, dead []bool) []deadBranchAt {
-	branches, key, _ := unionAtValue.branches(loweringContext)
+	key := unionAtValue.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionAtValue.holder)
 	var out []deadBranchAt
 	for i, b := range branches {
 		if dead[i] {
-			out = append(out, deadBranchAt{st: loweringContext.Statements().Subschema(b), at: unionAtValue.at + ids.Ptr(key, strconv.Itoa(i))})
+			out = append(out, deadBranchAt{st: loweringContext.Statements().Subschema(b), at: key.branchAt(unionAtValue.at, i)})
 		}
 	}
 	return out
@@ -88,7 +89,8 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 	}
 	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls,
 		admits: readElectedUnion(loweringContext, body).restKinds &^ kindNull}
-	deadReportValue.branches, deadReportValue.key, _ = unionAtValue.branches(loweringContext)
+	deadReportValue.key = unionAtValue.loweredKeyword(loweringContext)
+	deadReportValue.branches = deadReportValue.key.branchesOf(unionAtValue.holder)
 	if unionAtValue.entry {
 		deadReportValue.on = pathFrom(pointer, unionAtValue.at)
 	}
@@ -109,7 +111,8 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 // entry it is written on, empty for a union beside the body.
 type deadReport struct {
 	branches []statement.Subschema
-	key, on  string
+	key      unionKeyword
+	on       string
 	listed   string
 	routes   string
 	dead     int
@@ -128,9 +131,9 @@ func (r deadReport) subject(forbids bool) (opening, neither string) {
 		admits, none = "only an instance of type "+instanceWords(r.admits), "none of them"
 	}
 	if forbids {
-		return "the body beside this " + r.key + " admits " + admits + ", and", none
+		return "the body beside this " + string(r.key) + " admits " + admits + ", and", none
 	}
-	return "the body beside this " + r.key + " admits " + admits + ", null aside, and", none + " and no null"
+	return "the body beside this " + string(r.key) + " admits " + admits + ", null aside, and", none + " and no null"
 }
 
 // some is the report of dead branches beside live ones: they are no variants,
@@ -207,7 +210,8 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionAtValue unionAt) []deadRout
 	if unionAtValue.disc == nil || !slices.Contains(unionAtValue.dead, true) {
 		return nil
 	}
-	branches, key, _ := unionAtValue.branches(loweringContext)
+	key := unionAtValue.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionAtValue.holder)
 	branchIndex := newBranchIndex(nil)
 	named := map[string][]int{}
 	for n, b := range branches {
@@ -215,7 +219,7 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionAtValue unionAt) []deadRout
 		if nullBranch(loweringContext, st) {
 			continue
 		}
-		branchIndex.key(loweringContext, st, unionAtValue.at+ids.Ptr(key, strconv.Itoa(n)), n)
+		branchIndex.key(loweringContext, st, key.branchAt(unionAtValue.at, n), n)
 		if name, _, ok := componentNamed(loweringContext.RefScope(), referenceOf(loweringContext, st)); ok {
 			named[name] = append(named[name], n)
 		}
@@ -309,7 +313,7 @@ func routesClause(unionAtValue unionAt, pronoun string) string {
 // hasLiveBranch reports whether some branch of unionAtValue is neither dead nor
 // null.
 func hasLiveBranch(loweringContext lowering.Ctx, unionAtValue unionAt, dead []bool) bool {
-	branches, _, _ := unionAtValue.branches(loweringContext)
+	branches := unionAtValue.branches(loweringContext)
 	for i, b := range branches {
 		if !dead[i] && !nullBranch(loweringContext, loweringContext.Statements().Subschema(b)) {
 			return true

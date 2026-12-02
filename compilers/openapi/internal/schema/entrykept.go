@@ -127,7 +127,7 @@ func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		out[i].folded = allOfEntryFoldingValue.entryFoldsIntoPosition != nil && allOfEntryFoldingValue.entryFoldsIntoPosition[i]
 		out[i].own, out[i].unionWhy = kept, foldedUnionWhy(loweringContext, schema, comp.entries[i].schema.Schema)
 		for _, key := range kept {
-			if (key == "oneOf" || key == "anyOf") && comp.entries[i].schema.Ref == nil &&
+			if isUnionKeyword(key) && comp.entries[i].schema.Ref == nil &&
 				keptUnionReason(loweringContext, schema, conjunctionUnion{holder: comp.entries[i].schema.Schema, keyword: key}) == ir.ReasonValidationOnly {
 				out[i].validation = append(out[i].validation, key)
 			}
@@ -522,7 +522,7 @@ func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodel
 		*reports = append(*reports, annotation.ReportsOf(ownKey, keepContentKeyword(loweringContext, kept, bs, key, at, noEncodingField)...)...)
 	case slices.Contains(k.validation, key):
 		*reports = append(*reports, annotation.ReportsOf(ownKey, preserveValidationOnlyKeyword(loweringContext, kept, bs, key, at)...)...)
-	case unionKeyword(key) && k.unionWhy != "":
+	case isUnionKeyword(key) && k.unionWhy != "":
 		*reports = append(*reports, annotation.ReportsOf(ownKey, keepEntryUnion(loweringContext, kept, bs, key, at, k.unionWhy)...)...)
 	case key == "$dynamicRef" || key == "$recursiveRef":
 		*reports = append(*reports, annotation.ReportsOf(ownKey, keepEntryDynamicRef(loweringContext, kept, bs, key, at)...)...)

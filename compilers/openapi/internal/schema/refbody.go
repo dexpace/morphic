@@ -97,7 +97,7 @@ func writesOnlyBound(schema *statement.Schema, kind statement.JSONSchemaTypeName
 // (keySaysNothing), a discriminator, an allOf or a union, which the
 // position's own node keeps.
 func bodyKeyword(schema *statement.Schema, key statement.Key) bool {
-	return !slices.Contains([]string{"oneOf", "anyOf", "allOf", "discriminator"}, key.Name) && !keySaysNothing(schema, key)
+	return !isUnionKeyword(key.Name) && key.Name != "allOf" && key.Name != "discriminator" && !keySaysNothing(schema, key)
 }
 
 // writesBesideUnion reports whether schema writes a keyword beside its

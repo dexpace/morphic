@@ -126,7 +126,7 @@ func diagDistributedClosure(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 ) []ir.Diagnostic {
 	distributedMembers := func() composedMembers {
 		members := membersOfConjunction(loweringContext, schema)
-		branches, _, _ := unionAtValue.branches(loweringContext)
+		branches := unionAtValue.branches(loweringContext)
 		seen := map[*statement.Schema]bool{}
 		for i, b := range branches {
 			if unionAtValue.dead == nil || !unionAtValue.dead[i] {
@@ -187,11 +187,11 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 // unionAtValue would be, keeping every union the subtype, written at pointer,
 // passes over (keepMixinPassedUnions).
 func mintUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, unionAtValue unionAt, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
-	_, key, _ := unionAtValue.branches(loweringContext)
-	at := unionAtValue.at + ids.Ptr(key)
+	key := unionAtValue.loweredKeyword(loweringContext)
+	at := key.keywordAt(unionAtValue.at)
 	id := loweringContext.IDs().ComposedType(at)
 	common := commonFor(loweringContext, id, at)
-	common.Name = compile.NamingHint(compile.SubHint(lowering.NameAt(loweringContext, unionAtValue.at), key))
+	common.Name = compile.NamingHint(compile.SubHint(lowering.NameAt(loweringContext, unionAtValue.at), string(key)))
 	var diags []ir.Diagnostic
 	node, unionDiags := buildUnion(loweringContext, ts, unionAtValue, common, func(b *statement.Statement, vptr jsontext.Pointer) ir.TypeRef {
 		ref, refDiags := Ref(loweringContext, ts, depth, b, vptr)
@@ -212,7 +212,7 @@ func mintUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, union
 // (mixinPassedUnions, docs/compilers/openapi.md#union-beside-structure).
 func keepMixinPassedUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, unionAtValue unionAt, pointer jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	_, elected, _ := unionAtValue.branches(loweringContext)
+	elected := unionAtValue.loweredKeyword(loweringContext)
 	for _, passed := range readConjunction(loweringContext, unionAtValue.schema).passed() {
 		if passed.holder == unionAtValue.holder {
 			continue
@@ -409,7 +409,7 @@ func splitKinds(loweringContext lowering.Ctx, body composedBody) kindSet {
 		return 0
 	}
 	var out kindSet
-	branches, _, _ := body.union.branches(loweringContext)
+	branches := body.union.branches(loweringContext)
 	for _, b := range branches {
 		st := loweringContext.Statements().Subschema(b)
 		if splitsOff(loweringContext, st) {

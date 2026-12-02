@@ -809,11 +809,11 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 }
 
 // givenToTheUnion reports whether keyword is one an entry whose union the
-// position lowers gives up to that union: the union itself (unionKeyword), and
+// position lowers gives up to that union: the union itself (isUnionKeyword), and
 // the discriminator, read with the conjunction's union wherever it is written
 // (electedUnionAt).
 func givenToTheUnion(keyword string) bool {
-	return unionKeyword(keyword) || keyword == "discriminator"
+	return isUnionKeyword(keyword) || keyword == "discriminator"
 }
 
 // entryExcludesObject reports whether the entry declares a type set with no

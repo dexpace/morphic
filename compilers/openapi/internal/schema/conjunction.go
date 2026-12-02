@@ -15,19 +15,20 @@ import (
 // conjunctionUnion is one union a position's conjunction writes: the oneOf or
 // anyOf keyword holder writes, holder being the position's schema or an
 // inline entry of its flattened allOf, written rel below the position.
+// keyword is a unionKeyword's spelling, which the value-set readers take as
+// written.
 type conjunctionUnion struct {
 	holder  *statement.Schema
 	rel     jsontext.Pointer
 	keyword string
 }
 
+// writtenUnder is the keyword u is written under.
+func (u conjunctionUnion) writtenUnder() unionKeyword { return unionKeyword(u.keyword) }
+
 // branches returns the branches u's keyword lists.
 func (u conjunctionUnion) branches() []statement.Subschema {
-	choice := u.holder.ChoiceKeywords()
-	if u.keyword == "oneOf" {
-		return choice.OneOf
-	}
-	return choice.AnyOf
+	return u.writtenUnder().branchesOf(u.holder)
 }
 
 // conjunctionOf keys what readConjunction read of one schema.
@@ -38,29 +39,26 @@ type conjunctionOf struct {
 // conjunction is what one position's schema says beside its unions, read once
 // per run (docs/compilers/openapi.md#union-beside-structure): the unions its
 // conjuncts write that readConjunction lists, in the order the statement lists
-// them, the position's own first, and the index of the one electUnion elects
-// among them, -1 where it elects none: where none is listed, or several are and
-// they are not one oneOf beside anyOfs, which no rule ranks.
+// them, the position's own first; where lowersUnion says electUnion elects one,
+// lowered, the one the position lowers, and keptBeside, the others in order,
+// which the position keeps beside it. Where it elects none, the unions are
+// kept as written.
 type conjunction struct {
-	unions  []conjunctionUnion
-	elected int
+	unions      []conjunctionUnion
+	keptBeside  []conjunctionUnion
+	lowered     conjunctionUnion
+	lowersUnion bool
 }
 
 // electedUnion returns the union c elects, and false where it elects none.
 func (c conjunction) electedUnion() (conjunctionUnion, bool) {
-	if c.elected < 0 {
-		return conjunctionUnion{}, false
-	}
-	return c.unions[c.elected], true
+	return c.lowered, c.lowersUnion
 }
 
 // passed returns the unions c's election passes over, in order: none where it
 // elects none.
 func (c conjunction) passed() []conjunctionUnion {
-	if c.elected < 0 {
-		return nil
-	}
-	return slices.Delete(slices.Clone(c.unions), c.elected, c.elected+1)
+	return c.keptBeside
 }
 
 // readConjunction is schema's conjunction, read once a run as every reader
@@ -73,7 +71,7 @@ func (c conjunction) passed() []conjunctionUnion {
 // unions its own.
 func readConjunction(loweringContext lowering.Ctx, schema *statement.Schema) conjunction {
 	return lowering.ReadOncePerRun(loweringContext, conjunctionOf{schema}, func() conjunction {
-		c := conjunction{unions: unionsOf(schema, ""), elected: -1}
+		c := conjunction{unions: unionsOf(schema, "")}
 		var holders []*statement.Statement
 		for _, entry := range loweringContext.Statements().Read(schema).Entries {
 			if entry.Ref != nil || entry.Capped || !stated(entry.Schema) || writesUnevaluated(entry.Schema) || !declaresUnion(entry.Schema) {
@@ -86,7 +84,10 @@ func readConjunction(loweringContext lowering.Ctx, schema *statement.Schema) con
 			holders = append(holders, st)
 			c.unions = append(c.unions, unionsOf(entry.Schema, entry.Rel)...)
 		}
-		c.elected = electUnion(loweringContext, schema, c.unions)
+		if at, elects := electUnion(loweringContext, schema, c.unions); elects {
+			c.lowered, c.lowersUnion = c.unions[at], true
+			c.keptBeside = slices.Delete(slices.Clone(c.unions), at, at+1)
+		}
 		return c
 	})
 }
@@ -99,10 +100,10 @@ func unionsOf(holder *statement.Schema, rel jsontext.Pointer) []conjunctionUnion
 	choice := holder.ChoiceKeywords()
 	var out []conjunctionUnion
 	if len(choice.OneOf) > 0 {
-		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: "oneOf"})
+		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: string(oneOfKeyword)})
 	}
 	if len(choice.AnyOf) > 0 {
-		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: "anyOf"})
+		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: string(anyOfKeyword)})
 	}
 	return out
 }
@@ -113,17 +114,18 @@ func writesUnevaluated(schema *statement.Schema) bool {
 	return hasKey(schema, "unevaluatedProperties") || hasKey(schema, "unevaluatedItems")
 }
 
-// electUnion returns the index of the union of unions the position schema
-// writes is: the one there is; of a oneOf and an anyOf, wherever each is
-// written, the oneOf, unless only the anyOf's branches declare shape against
-// the position's body, so the oneOf narrows what it declares and types
-// nothing (docs/compilers/openapi.md#competing-keywords); the one oneOf beside
-// several anyOfs; and -1 for none, for several oneOfs, or for several anyOfs
-// and no oneOf.
-func electUnion(loweringContext lowering.Ctx, schema *statement.Schema, unions []conjunctionUnion) int {
-	oneOf, anyOf, oneOfs := -1, -1, 0
+// electUnion returns the index among unions, those the position schema's
+// conjunction writes, of the one the position lowers: the one there is; of a
+// oneOf and an anyOf, wherever each is written, the oneOf, unless only the
+// anyOf's branches declare shape against the position's body, so the oneOf
+// narrows what it declares and types nothing
+// (docs/compilers/openapi.md#competing-keywords); and the one oneOf beside
+// several anyOfs. It is the one election: false for none, several oneOfs, or
+// several anyOfs and no oneOf, which no rule ranks.
+func electUnion(loweringContext lowering.Ctx, schema *statement.Schema, unions []conjunctionUnion) (int, bool) {
+	var oneOf, anyOf, oneOfs int
 	for i, u := range unions {
-		if u.keyword == "oneOf" {
+		if u.writtenUnder() == oneOfKeyword {
 			oneOf, oneOfs = i, oneOfs+1
 		} else {
 			anyOf = i
@@ -131,16 +133,16 @@ func electUnion(loweringContext lowering.Ctx, schema *statement.Schema, unions [
 	}
 	switch {
 	case len(unions) == 1:
-		return 0
+		return 0, true
 	case oneOfs != 1:
-		return -1
+		return 0, false
 	case len(unions) > 2:
-		return oneOf
+		return oneOf, true
 	}
 	if !setsDeclareShape(loweringContext, schema, unions[oneOf].branches()) && setsDeclareShape(loweringContext, schema, unions[anyOf].branches()) {
-		return anyOf
+		return anyOf, true
 	}
-	return oneOf
+	return oneOf, true
 }
 
 // conjunctionUnionAt is the union u of the conjunction of schema, written at
@@ -280,7 +282,7 @@ type unionReading struct {
 	// admitting null while no branch lives (conjunctionRest.widened, or a
 	// lifted null branch): the position is null alone, its dead branches
 	// reported at the union. lifted is the index of the null branch whose null
-	// the policy lifts, -1 for none.
+	// the policy lifts, -1 for none, which liftedBranch reads.
 	widened bool
 	lifted  int
 	// setMeet is what the rest's value set and a union of value sets share,
@@ -300,6 +302,13 @@ type unionReading struct {
 	// membersPastBudget is how many members such a union's branches write
 	// where the enum budget admits fewer, none read, and zero otherwise.
 	membersPastBudget int
+}
+
+// liftedBranch returns the index of the null branch whose null the
+// nullable-inference policy lifts for the whole position, where it reads the
+// conjunction as admitting null (widened), and false where it lifts none.
+func (r unionReading) liftedBranch() (int, bool) {
+	return r.lifted, r.widened && r.lifted >= 0
 }
 
 // readElectedUnion is schema's unionReading, read once a run.
@@ -335,7 +344,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 			}
 		}
 		out.widened = !fates.live && !alone && (rest.widened || fates.lifted)
-		out.standing, out.nullTwice = deadStanding(fates, out, elected.keyword, alone, rest)
+		out.standing, out.nullTwice = deadStanding(fates, out, elected.writtenUnder(), alone, rest)
 		switch {
 		case out.standing != unionNoneElected:
 		case alone || !bodySaysMore(loweringContext, schema, c, elected):
@@ -346,7 +355,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		out.widened = out.widened && takesWidenedNull(out.standing)
 		// A union distributed over a body holds null on its variants, each
 		// as its branch does, so it refuses none on the reference.
-		out.refusesNull = elected.keyword == "oneOf" && !holdsNullOnVariants(out.standing) && !out.nullTwice &&
+		out.refusesNull = elected.writtenUnder().Exclusive() && !holdsNullOnVariants(out.standing) && !out.nullTwice &&
 			rest.kinds&kindNull != 0 && rest.kinds&^kindNull != anyInstance && len(oneOfLeavesNullTwice(loweringContext, elected.branches(), out.dead)) > 1
 		return judgeReferencedUnions(loweringContext, schema, c, judgeSetMembers(loweringContext, schema, c, elected, rest, out))
 	})
@@ -394,7 +403,7 @@ func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Sub
 // policy widens to admit null, and one leaving null alone, is the null type,
 // but for one of null branches alone, which lifts onto the body; a null two
 // branches of a oneOf admit matches both, so the oneOf refuses it.
-func deadStanding(fates branchFates, out unionReading, keyword string, alone bool, rest conjunctionRest) (unionStanding, bool) {
+func deadStanding(fates branchFates, out unionReading, keyword unionKeyword, alone bool, rest conjunctionRest) (unionStanding, bool) {
 	switch {
 	case fates.live:
 		return unionNoneElected, false
@@ -406,7 +415,7 @@ func deadStanding(fates branchFates, out unionReading, keyword string, alone boo
 		// The policy reads the whole conjunction or null, so no live branch
 		// leaves that null alone, a oneOf's too.
 		return unionLeavesNullAlone, false
-	case fates.nullOnly && (fates.nulls == 1 || keyword == "anyOf" || alone):
+	case fates.nullOnly && (fates.nulls == 1 || !keyword.Exclusive() || alone):
 		return unionLeavesNullAlone, false
 	case fates.nullOnly:
 		return unionLeavesNoBranch, true

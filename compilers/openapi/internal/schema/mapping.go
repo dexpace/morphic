@@ -182,7 +182,8 @@ func newBranchIndex(variants []ir.Variant) *branchIndex {
 // branches and the variants' IDs, never the registry, so no lowering order
 // reaches an answer. A branch's chain is read as a value's is (follow).
 func indexBranches(loweringContext lowering.Ctx, unionAtValue unionAt, variants []ir.Variant) *branchIndex {
-	branches, key, _ := unionAtValue.branches(loweringContext)
+	key := unionAtValue.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionAtValue.holder)
 	branchIndexValue := newBranchIndex(variants)
 	branchIndexValue.dead = unionAtValue.deadRoutes
 	for n, b := range branches {
@@ -193,7 +194,7 @@ func indexBranches(loweringContext lowering.Ctx, unionAtValue unionAt, variants 
 		if !unionAtValue.variantBranch(loweringContext, n, st) || i == len(variants) {
 			continue
 		}
-		vptr := unionAtValue.at + ids.Ptr(key, strconv.Itoa(n))
+		vptr := key.branchAt(unionAtValue.at, n)
 		branchIndexValue.pointers = append(branchIndexValue.pointers, vptr)
 		keepFirst(branchIndexValue.is, variants[i].Type.Target, i)
 		branchIndexValue.key(loweringContext, st, vptr, i)
