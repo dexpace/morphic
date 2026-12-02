@@ -50,67 +50,59 @@ func PrimitiveAdmits(primitiveKind PrimitiveKind, value Value) Admission {
 	case PrimitiveAny:
 		return AdmitsYes
 	case PrimitiveBool:
-		return admissionOf(value.Kind == ValueBool)
+		return AdmissionOf(value.Kind == ValueBool)
 	case PrimitiveString:
-		return admissionOf(value.Kind == ValueString)
+		return AdmissionOf(value.Kind == ValueString)
 	case PrimitiveInt8:
-		return admissionOf(inRange(value, int8Min, int8Max))
+		return AdmissionOf(inRange(value, int8Min, int8Max))
 	case PrimitiveInt16:
-		return admissionOf(inRange(value, int16Min, int16Max))
+		return AdmissionOf(inRange(value, int16Min, int16Max))
 	case PrimitiveInt32:
-		return admissionOf(inRange(value, int32Min, int32Max))
+		return AdmissionOf(inRange(value, int32Min, int32Max))
 	case PrimitiveInt64:
-		return admissionOf(inRange(value, int64Min, int64Max))
+		return AdmissionOf(inRange(value, int64Min, int64Max))
 	case PrimitiveUint8:
-		return admissionOf(inRange(value, "0", uint8Max))
+		return AdmissionOf(inRange(value, "0", uint8Max))
 	case PrimitiveUint16:
-		return admissionOf(inRange(value, "0", uint16Max))
+		return AdmissionOf(inRange(value, "0", uint16Max))
 	case PrimitiveUint32:
-		return admissionOf(inRange(value, "0", uint32Max))
+		return AdmissionOf(inRange(value, "0", uint32Max))
 	case PrimitiveUint64:
-		return admissionOf(inRange(value, "0", uint64Max))
+		return AdmissionOf(inRange(value, "0", uint64Max))
 	case PrimitiveInteger:
 		decimal, ok := decimalOf(value)
-		return admissionOf(ok && decimal.IsInt())
+		return AdmissionOf(ok && decimal.IsInt())
 	case PrimitiveNumber, PrimitiveDecimal:
 		_, ok := decimalOf(value)
-		return admissionOf(ok)
+		return AdmissionOf(ok)
 	case PrimitiveFloat:
 		_, ok := decimalOf(value)
-		return admissionOf(ok || isNonFinite(value.Kind))
+		return AdmissionOf(ok || isNonFinite(value.Kind))
 	case PrimitiveDecimal128:
-		return admissionOf(admitsDecimal128(value))
+		return AdmissionOf(admitsDecimal128(value))
 	case PrimitiveFloat32:
-		return admissionOf(admitsFloat(value, float32Bits))
+		return AdmissionOf(admitsFloat(value, float32Bits))
 	case PrimitiveFloat64:
-		return admissionOf(admitsFloat(value, float64Bits))
+		return AdmissionOf(admitsFloat(value, float64Bits))
 	case PrimitiveDate:
-		return admissionOf(value.Kind == ValueString && parses("2006-01-02", value.String))
+		return AdmissionOf(value.Kind == ValueString && parses("2006-01-02", value.String))
 	case PrimitiveTime:
-		return admissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.PartialTime))
+		return AdmissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.PartialTime))
 	case PrimitiveDatetime:
-		return admissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.LocalDateTime))
+		return AdmissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.LocalDateTime))
 	case PrimitiveDatetimeOffset:
-		return admissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.DateTime))
+		return AdmissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.DateTime))
 	case PrimitiveUUID:
-		return admissionOf(value.Kind == ValueString && isUUID(value.String))
+		return AdmissionOf(value.Kind == ValueString && isUUID(value.String))
 	case PrimitiveURL:
-		return admissionOf(value.Kind == ValueString && isAbsoluteURI(value.String))
+		return AdmissionOf(value.Kind == ValueString && isAbsoluteURI(value.String))
 	case PrimitiveDuration:
-		return admissionOf(value.Kind == ValueString && isDuration(value.String))
+		return AdmissionOf(value.Kind == ValueString && isDuration(value.String))
 	case PrimitiveBytes:
 		return AdmitsUnknown
 	default:
 		return AdmitsUnknown
 	}
-}
-
-// admissionOf is a judged answer: yes where holds, no otherwise.
-func admissionOf(holds bool) Admission {
-	if holds {
-		return AdmitsYes
-	}
-	return AdmitsNo
 }
 
 // decimalOf reads value as a number, reporting false for any other kind of

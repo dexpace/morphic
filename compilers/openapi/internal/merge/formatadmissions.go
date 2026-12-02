@@ -50,7 +50,7 @@ func (sourceFormatAdmissions) AdmitsUnderEncoding(encoding *ir.Encoding, value i
 		return ir.AdmitsUnknown
 	}
 	admits, _ := admitsFormat(format, value)
-	return admissionOf(admits)
+	return ir.AdmissionOf(admits)
 }
 
 // AdmitsUnderUnmodeledEntry judges value against the keyword entry keeps, by the
@@ -148,9 +148,9 @@ func lengthAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Adm
 	}
 	length := int64(utf8.RuneCountInString(value.String))
 	if keyword == "minLength" {
-		return admissionOf(length >= count)
+		return ir.AdmissionOf(length >= count)
 	}
-	return admissionOf(length <= count)
+	return ir.AdmissionOf(length <= count)
 }
 
 // numberAdmission judges value, a number, against a kept numeric bound or
@@ -167,22 +167,14 @@ func numberAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Adm
 	order := number.Cmp(bound)
 	switch keyword {
 	case "minimum":
-		return admissionOf(order >= 0)
+		return ir.AdmissionOf(order >= 0)
 	case "maximum":
-		return admissionOf(order <= 0)
+		return ir.AdmissionOf(order <= 0)
 	case "exclusiveMinimum":
-		return admissionOf(order > 0)
+		return ir.AdmissionOf(order > 0)
 	case "exclusiveMaximum":
-		return admissionOf(order < 0)
+		return ir.AdmissionOf(order < 0)
 	default:
 		return ir.MultipleOfAdmits(bound, number)
 	}
-}
-
-// admissionOf is a judged answer: yes where admits, no otherwise.
-func admissionOf(admits bool) ir.Admission {
-	if admits {
-		return ir.AdmitsYes
-	}
-	return ir.AdmitsNo
 }

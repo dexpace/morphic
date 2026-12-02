@@ -1228,7 +1228,7 @@ func (k valueKind) admits(value ir.Value) ir.Admission {
 		return ir.PrimitiveAdmits(k.primitive, value)
 	default:
 		inFormat, _ := admitsFormat(k.format, value)
-		return admissionOf(inFormat)
+		return ir.AdmissionOf(inFormat)
 	}
 }
 

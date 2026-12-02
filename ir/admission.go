@@ -21,6 +21,14 @@ const (
 	AdmitsNo
 )
 
+// AdmissionOf is a judged answer: yes where holds, no otherwise.
+func AdmissionOf(holds bool) Admission {
+	if holds {
+		return AdmitsYes
+	}
+	return AdmitsNo
+}
+
 // String names the answer: yes, no or unknown, and admission(n) for a value
 // n no constant names.
 func (admission Admission) String() string {

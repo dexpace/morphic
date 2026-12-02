@@ -26,10 +26,7 @@ func undecided() admissionAnswer { return admissionAnswer{admission: AdmitsUnkno
 
 // answerOf is a yes or a no as ok says.
 func answerOf(ok bool) admissionAnswer {
-	if ok {
-		return admitted()
-	}
-	return refused()
+	return admissionAnswer{admission: AdmissionOf(ok)}
 }
 
 // and is both judgments at once: no where either refuses, resting only on
