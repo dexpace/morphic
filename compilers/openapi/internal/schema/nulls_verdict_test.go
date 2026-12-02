@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -114,35 +116,61 @@ func TestNullableInference_AnEntryWritingPropertiesWidensTheAllOf(t *testing.T) 
 }
 
 // TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported pins
-// the info at a `nullable: true` the policy widens nothing by, beside a $ref
+// the warning at a `nullable: true` the policy widens nothing by, beside a $ref
 // and a union, structure, a second reference or a conjunct excluding null, an
 // enum beside it in its own object among them, which it does not override: it
-// admits no null there, and says so at the keyword; beside a reference the
-// policy widens, and beside one admitting null, it says nothing of the kind.
+// admits no null there, and the warning names each conjunct keeping null out,
+// by its path from the position, and the reference left without one; beside a
+// reference the policy widens, and beside one admitting null, it says nothing
+// of the kind.
 func TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported(t *testing.T) {
 	t.Parallel()
 	const rest = "    X: {type: object, properties: {a: {type: string}}}\n    Y: {type: object}\n    N: {type: [object, 'null']}\n" +
 		"    S: {type: string}\n"
+	// An entry nested past the flattening depth is named by the allOf the
+	// last conjunct read whole writes.
+	deep := "{type: object}"
+	for range statement.MaxFlattenDepth + 1 {
+		deep = "{allOf: [" + deep + "]}"
+	}
+	capped := "allOf/1" + strings.Repeat("/allOf/0", statement.MaxFlattenDepth) + "/allOf"
+	const own, entry = "a reference to this schema", "a reference to the schema writing this allOf"
 	for _, tc := range []struct {
-		p, at    string
-		reported bool
+		p, at, excluded, holder string
 	}{
-		{"{$ref: '#/components/schemas/X', nullable: true, oneOf: [{required: [a]}, {required: [b]}]}", "/nullable", true},
-		{"{$ref: '#/components/schemas/X', nullable: true, properties: {b: {type: string}}}", "/nullable", true},
-		{"{allOf: [{$ref: '#/components/schemas/X'}, {$ref: '#/components/schemas/Y'}], nullable: true}", "/nullable", true},
-		{"{allOf: [{$ref: '#/components/schemas/X'}, {type: object}], nullable: true}", "/nullable", true},
-		{"{allOf: [{$ref: '#/components/schemas/X'}, {nullable: true, properties: {b: {}}}]}", "/allOf/1/nullable", true},
-		{"{$ref: '#/components/schemas/S', nullable: true, enum: [a]}", "/nullable", true},
-		{"{allOf: [{$ref: '#/components/schemas/S'}, {nullable: true}], enum: [a]}", "/allOf/1/nullable", true},
-		{"{$ref: '#/components/schemas/X', nullable: true}", "/nullable", false},
-		{"{$ref: '#/components/schemas/N', nullable: true, properties: {b: {type: string}}}", "/nullable", false},
+		{"{$ref: '#/components/schemas/X', nullable: true, oneOf: [{required: [a]}, {required: [b]}]}", "/nullable",
+			"$ref (#/components/schemas/X) excludes", own},
+		{"{$ref: '#/components/schemas/X', nullable: true, oneOf: [{type: string}, {type: integer}]}", "/nullable",
+			"oneOf and $ref (#/components/schemas/X) exclude", own},
+		{"{$ref: '#/components/schemas/X', nullable: true, properties: {b: {type: string}}}", "/nullable",
+			"$ref (#/components/schemas/X) excludes", own},
+		{"{allOf: [{$ref: '#/components/schemas/X'}, {$ref: '#/components/schemas/Y'}], nullable: true}", "/nullable",
+			"allOf/0/$ref (#/components/schemas/X) and allOf/1/$ref (#/components/schemas/Y) exclude", own},
+		{"{allOf: [{$ref: '#/components/schemas/X'}, {type: object}], nullable: true}", "/nullable",
+			"allOf/0/$ref (#/components/schemas/X) and allOf/1/type exclude", own},
+		{"{allOf: [{$ref: '#/components/schemas/X'}, {nullable: true, properties: {b: {}}}]}", "/allOf/1/nullable",
+			"allOf/0/$ref (#/components/schemas/X) excludes", entry},
+		{"{allOf: [{$ref: '#/components/schemas/X'}, {nullable: true, properties: {b: {}}}], type: object}", "/allOf/1/nullable",
+			"type and allOf/0/$ref (#/components/schemas/X) exclude", entry},
+		{"{$ref: '#/components/schemas/S', nullable: true, enum: [a]}", "/nullable",
+			"enum and $ref (#/components/schemas/S) exclude", own},
+		{"{$ref: '#/components/schemas/S', nullable: true, const: a, properties: {b: {}}}", "/nullable",
+			"const and $ref (#/components/schemas/S) exclude", own},
+		{"{allOf: [{$ref: '#/components/schemas/S'}, {nullable: true}], enum: [a]}", "/allOf/1/nullable",
+			"enum and allOf/0/$ref (#/components/schemas/S) exclude", entry},
+		{"{allOf: [{$ref: '#/components/schemas/X'}, " + deep + "], nullable: true}", "/nullable",
+			"allOf/0/$ref (#/components/schemas/X) and " + capped + " exclude", own},
+		{"{$ref: '#/components/schemas/X', nullable: true}", "/nullable", "", ""},
+		{"{$ref: '#/components/schemas/N', nullable: true, properties: {b: {type: string}}}", "/nullable", "", ""},
 	} {
 		doc, diags := compileNullable(t, openapitest.HolderSpec("3.1.0", tc.p, rest), false)
 		at := "/components/schemas/Holder/properties/p" + tc.at
-		assert.Equal(t, tc.reported, openapitest.HasDiagCodeAt(diags, diag.UnwidenedNullable, at), tc.p)
-		if tc.reported {
+		assert.Equal(t, tc.excluded != "", openapitest.HasDiagCodeAt(diags, diag.UnwidenedNullable, at), tc.p)
+		if tc.excluded != "" {
 			assert.False(t, holderP(t, doc).Nullable, tc.p)
-			assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityInfo, at), "admits no null here", tc.p)
+			assert.Equal(t, "nullable: true makes nothing nullable here: "+tc.excluded+" null, so "+tc.holder+
+				" is not nullable; the nullable-inference policy widens only a $ref standing alone",
+				openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityWarning, at), tc.p)
 		}
 		_, offDiags := compileNullable(t, openapitest.HolderSpec("3.1.0", tc.p, rest), true)
 		assert.Empty(t, withCode(offDiags, diag.UnwidenedNullable), "policy off: %s", tc.p)

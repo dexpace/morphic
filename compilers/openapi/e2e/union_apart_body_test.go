@@ -55,7 +55,7 @@ func TestElection_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody(t *te
 								}
 							}
 							require.Len(t, warned, 1)
-							assert.Contains(t, warned[0], "share no value")
+							assert.Contains(t, warned[0], "no value satisfies")
 						})
 					}
 				}

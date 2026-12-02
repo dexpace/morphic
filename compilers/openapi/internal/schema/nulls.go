@@ -57,19 +57,23 @@ func conjoinNullVerdicts(a, b nullVerdict) nullVerdict {
 // version of the document holding it defines its keywords, and lenient, as the
 // nullable-inference policy reads them, a null `nullable: true` or a keyword
 // beside a $ref states widening what it is written on. The lenient reading
-// admits wherever the declared one does.
+// admits wherever the declared one does. held is the declared reading where
+// the policy's lowering holds it: a union the policy collapses to the
+// reference to its one non-null branch holds that branch's null on the
+// reference (branchesNull).
 type nullReading struct {
-	declared, lenient nullVerdict
+	declared, lenient, held nullVerdict
 }
 
 // nullReadingAlike is the reading of what reads the same under both policies.
 func nullReadingAlike(verdict nullVerdict) nullReading {
-	return nullReading{declared: verdict, lenient: verdict}
+	return nullReading{declared: verdict, lenient: verdict, held: verdict}
 }
 
 // conjoin is r and other read as conjuncts, each reading on its own.
 func (r nullReading) conjoin(other nullReading) nullReading {
-	return nullReading{declared: conjoinNullVerdicts(r.declared, other.declared), lenient: conjoinNullVerdicts(r.lenient, other.lenient)}
+	return nullReading{declared: conjoinNullVerdicts(r.declared, other.declared), lenient: conjoinNullVerdicts(r.lenient, other.lenient),
+		held: conjoinNullVerdicts(r.held, other.held)}
 }
 
 // selected is the verdict of the reading loweringContext's policy selects:
@@ -102,7 +106,18 @@ func (r nullReading) forbids(loweringContext lowering.Ctx) bool {
 // ref returns a reference to target that holds a null as loweringContext's
 // policy reads it (nullRef).
 func (r nullReading) ref(loweringContext lowering.Ctx, target ir.TypeID) ir.TypeRef {
-	return nullRef(loweringContext, target, r.declared == nullAdmittedByReference, r.lenient == nullAdmittedByReference)
+	return nullRef(loweringContext, target, r.declaredOnReference(loweringContext), r.lenient == nullAdmittedByReference)
+}
+
+// declaredOnReference reports whether the reference naming the schema holds a
+// null the declared reading admits: with the policy off, as that reading
+// places it; with it on, as the policy's lowering does (held), so a null only
+// the policy reads in, and no other, marks the reference inferred.
+func (r nullReading) declaredOnReference(loweringContext lowering.Ctx) bool {
+	if loweringContext.NullableInference.Honours() {
+		return r.held == nullAdmittedByReference
+	}
+	return r.declared == nullAdmittedByReference
 }
 
 // nullRef returns a reference to target that admits null where the reading
@@ -201,10 +216,8 @@ func definesNullableFor(loweringContext lowering.Ctx, schema *statement.Schema) 
 // as written, as the policy's widening is read apart (ownNull).
 func typedNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReading {
 	constant, enum := constNullVerdict(schema), enumNullVerdict(schema)
-	return nullReading{
-		declared: foldNullVerdicts(declaredTypeVerdict(schema, definesNullableFor(loweringContext, schema)), constant, enum),
-		lenient:  foldNullVerdicts(typeNullVerdict(schema), constant, enum),
-	}
+	declared := foldNullVerdicts(declaredTypeVerdict(schema, definesNullableFor(loweringContext, schema)), constant, enum)
+	return nullReading{declared: declared, lenient: foldNullVerdicts(typeNullVerdict(schema), constant, enum), held: declared}
 }
 
 // declaredTypeVerdict is typeNullVerdict as a dialect defining nullable where

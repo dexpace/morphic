@@ -253,13 +253,6 @@ func finishEntryKeeps(position refinedPosition, entries []keptEntry) {
 	}
 }
 
-// conjoinsOwnUnion reports whether position writes the union its conjunction
-// elects and lowers it as the Union of its live branches conjoined with the
-// body's kind (unionConjoined).
-func conjoinsOwnUnion(loweringContext lowering.Ctx, position *statement.Schema) bool {
-	return ownsElectedUnion(loweringContext, position) && readElectedUnion(loweringContext, position).standing == unionConjoined
-}
-
 // entryUnionWhy says why a union keptEntryValue, an entry of the
 // allOf schema writes, keeps is no variant's, where the entry is the value set
 // refinementValue lowers to: the same union written beside the allOf with
@@ -267,14 +260,14 @@ func conjoinsOwnUnion(loweringContext lowering.Ctx, position *statement.Schema) 
 // "" where the entry is no such set, its union kept as any keyword its node has
 // no home for, as written beside the allOf, or where a pair's election passes
 // it over (pair), which is reported as what the position lowered to
-// (refinedShape).
+// (refinedShape); where no branch of the elected union lives, foldedUnionWhy.
 func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, keptEntryValue keptEntry, pair bool) string {
 	set, isSet := valueSetPrincipal(refinementValue)
 	switch {
+	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
+		return foldedUnionWhy(loweringContext, schema, keptEntryValue.entry.schema.Schema)
 	case pair || !slices.ContainsFunc(keptEntryValue.own, unionKeyword), !isSet || set.pointer != keptEntryValue.entry.pointer:
 		return ""
-	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
-		return "none of its branches shares a kind with the allOf beside it, so no instance satisfies them together"
 	default:
 		return "the body is not a model, so it carries no composition to distribute into"
 	}
@@ -330,10 +323,8 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 	_, set := valueSetPrincipal(refinementValue)
 	return func(key string) bool {
 		switch {
-		case (key == "format" || slices.Contains(contentKeywords, key)) && conjoinsOwnUnion(loweringContext, schema):
-			// The Union of the conjoined branches holds no format or
-			// encoding of the body, which it keeps as written flat.
-			return false
+		case readUnionResidue(loweringContext, schema, bs, position.homes, key) != unionResidueByElection:
+			return readUnionResidue(loweringContext, schema, bs, position.homes, key) == unionResidueRead
 		case key == "allOf" && entry.wrapper, speaks(key) && folds(loweringContext, bs, key, position.homes), collapsed && unionKeyword(key):
 			return true
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, bs),
@@ -510,7 +501,8 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	admissionReader := newAdmissionReader(loweringContext)
 	var held keySet
 	for _, key := range nodeKeywords {
-		if said(&admissionReader, refinementValue, typed, schema, schema, key) {
+		if residue := readUnionResidue(loweringContext, schema, schema, homes, key); residue == unionResidueRead ||
+			residue == unionResidueByElection && said(&admissionReader, refinementValue, typed, schema, schema, key) {
 			held |= keyBit(key)
 		}
 	}
@@ -527,7 +519,7 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 			held |= keyBit(key)
 		}
 	}
-	if principal := refinementValue.principal; principal.schema.Ref == nil {
+	if principal := refinementValue.principal; principal.schema.Ref == nil && !collapsedPrincipal(loweringContext, refinementValue, schema) {
 		if homes.format && writesNone(principal.schema.Schema, "format") {
 			held |= keyBit("format")
 		}

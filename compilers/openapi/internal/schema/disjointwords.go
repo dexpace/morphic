@@ -1,0 +1,155 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"strconv"
+	"strings"
+
+	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/value"
+	"github.com/dexpace/morphic/ir"
+)
+
+// maxNamedMembers bounds the members a report names of one value set; it
+// counts the rest.
+const maxNamedMembers = 5
+
+// writtenSet returns the members of the value set st writes, its enum where it
+// writes one and else its const, read through the $refs it lands on, up to
+// maxAdmissionReads hops, with the keyword writing them; false where none of
+// them writes one.
+func writtenSet(loweringContext lowering.Ctx, st *statement.Statement) (string, []*yaml.Node, bool) {
+	for hops := 0; st != nil && st.Truth == statement.Stated && hops < maxAdmissionReads; hops++ {
+		if enumWritten(st.Schema) {
+			return "enum", st.Enum(), true
+		}
+		if constant := st.Const(); constant != nil {
+			return "const", []*yaml.Node{constant}, true
+		}
+		st, _ = declaredOf(loweringContext, st)
+	}
+	return "", nil, false
+}
+
+// setWords spells a value set written under keyword with members, for a
+// conjunct named otherwise: the keyword, then the members (membersWords).
+func setWords(keyword string, members []*yaml.Node) string {
+	return keyword + " " + membersWords(keyword, members)
+}
+
+// membersWords spells the members of a value set written under keyword: a
+// const by its value, an enum by its first maxNamedMembers members in brackets,
+// counting the rest.
+func membersWords(keyword string, members []*yaml.Node) string {
+	if keyword == "const" {
+		return memberText(members[0])
+	}
+	shown := members[:min(len(members), maxNamedMembers)]
+	texts := make([]string, 0, len(shown)+1)
+	for _, member := range shown {
+		texts = append(texts, memberText(member))
+	}
+	if rest := len(members) - len(shown); rest > 0 {
+		texts = append(texts, "… "+strconv.Itoa(rest)+" more")
+	}
+	return "[" + strings.Join(texts, ", ") + "]"
+}
+
+// memberText spells one member of a value set: a list or an object by its
+// brackets alone, and a scalar as an enum member's finding names it
+// (describeEntry), a string quoted.
+func memberText(node *yaml.Node) string {
+	member, err := value.FromNode(node)
+	switch {
+	case err == nil && member.Kind == ir.ValueList:
+		return "[…]"
+	case err == nil && member.Kind == ir.ValueObject:
+		return "{…}"
+	default:
+		return describeEntry(enumEntry{node: node, err: err, val: member})
+	}
+}
+
+// fixedWords spells a value set read as read that st, a conjunct of a
+// disjoint report, holds: the one st writes, read through its $refs
+// (writtenSet), as setWords spells it, and else, where it is held another way,
+// as by an allOf of sets, by its size. A union of sets on an entry is the
+// union's to report (readElectedUnion), so none is read here.
+func fixedWords(loweringContext lowering.Ctx, st *statement.Statement, read admitted) string {
+	if keyword, members, ok := writtenSet(loweringContext, st); ok {
+		return setWords(keyword, members)
+	}
+	return "a value set of size " + strconv.Itoa(read.size())
+}
+
+// branchSetWords spells the members of the value sets branches, those of one
+// union, each write (writtenSet), in branch order, as one of them, and false
+// where some branch writes none, or there is none.
+func branchSetWords(loweringContext lowering.Ctx, branches []statement.Subschema) (string, bool) {
+	var members []*yaml.Node
+	for _, branch := range branches {
+		_, set, ok := writtenSet(loweringContext, loweringContext.Statements().Subschema(branch))
+		if !ok {
+			return "", false
+		}
+		members = append(members, set...)
+	}
+	return "one of " + membersWords("enum", members), len(members) > 0
+}
+
+// atomWords spells what a, a conjunct of a disjoint report admitting some
+// value, states: a value set by its members, the keywords beside the allOf
+// writing one being named by its keyword already (valueSetAtom), any other
+// conjunct writing one, read through its $refs, as setWords spells it, and
+// else the kinds a admits.
+func atomWords(loweringContext lowering.Ctx, a conjunctAtom) string {
+	switch {
+	case a.st == nil && a.written != nil && a.words != nil:
+		_, keyword := splitConjunctName(a.name)
+		if keyword == "const" {
+			return membersWords(keyword, []*yaml.Node{a.words.Const()})
+		}
+		return membersWords("enum", a.words.Enum())
+	case a.st != nil:
+		if keyword, members, ok := writtenSet(loweringContext, a.st); ok {
+			return setWords(keyword, members)
+		}
+	}
+	return instanceWords(a.admits)
+}
+
+// unionWords spells what a union of branches, read as read, admits for a
+// disjoint report: the value sets its branches write, by their members
+// (branchSetWords), else what readWords spells.
+func unionWords(loweringContext lowering.Ctx, branches []statement.Subschema, read admitted) string {
+	if read.fixed {
+		if words, ok := branchSetWords(loweringContext, branches); ok {
+			return words
+		}
+		return "a value set of size " + strconv.Itoa(read.size())
+	}
+	return readWords(read)
+}
+
+// deadBranchWords spells what st, a branch a report names dead, admits: the
+// value set it writes, read through its $refs, by its members (setWords),
+// else the kinds it lowers to, else null where it admits null alone, and else
+// no value.
+func deadBranchWords(loweringContext lowering.Ctx, st *statement.Statement) string {
+	if keyword, members, ok := writtenSet(loweringContext, st); ok {
+		return setWords(keyword, members)
+	}
+	switch kinds, _ := lowersTo(loweringContext, st); {
+	case kinds != 0:
+		return instanceWords(kinds)
+	case nullVerdictOf(loweringContext, st).mayAdmit(loweringContext):
+		return "null"
+	default:
+		return noValue
+	}
+}

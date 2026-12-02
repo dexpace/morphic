@@ -487,7 +487,7 @@ func TestAllOfEntryFolding_ADisagreementIsReportedAsOne(t *testing.T) {
 
 	_, diags = parseFull(t, openapitest.ComponentSpec("    Obj: {type: object}\n"+
 		"    T: {allOf: [{$ref: '#/components/schemas/Obj'}, {nullable: true, properties: {a: {type: string}}}]}\n"))
-	got = openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityInfo, "/components/schemas/T/allOf/1/nullable")
+	got = openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityWarning, "/components/schemas/T/allOf/1/nullable")
 	assert.NotContains(t, got, disagreed, "an entry's nullable the policy reads, disagreed on by nothing, folds and says what it admits")
 
 	deep := "{description: deep, allOf: [{type: object}]}"

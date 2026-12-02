@@ -76,7 +76,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	}
 	if electsOneOfPair(loweringContext, schema) {
 		// The union passed over conjoins, so the elected one collapses no more
-		// than one schema writing both does (pairedPrincipal).
+		// than one schema writing both does (passesOverAnother).
 		if _, ok := standing.(*ir.Union); ok {
 			_, key, _ := unionBranches(loweringContext, schema, principal.schema.Schema)
 			return "the Union of its " + key

@@ -10,9 +10,10 @@ import (
 )
 
 // disjointNamesAnywhere matches what a disjoint report names, each conjunct by
-// where it is written, which the spellings and orders of a case part on, and
-// which the cases assert apart (entryWarnings).
-var disjointNamesAnywhere = regexp.MustCompile(`share no value \([^)]*\)`)
+// where it is written, and the one of them it asks to correct, which the
+// spellings and orders of a case part on, and which the cases assert apart
+// (entryWarnings).
+var disjointNamesAnywhere = regexp.MustCompile(`no value satisfies [^;]*;|remove or correct one (entry|of them)`)
 
 // entryWarnings is the one warning each position draws whose value set shares
 // no member with its target's, that its conjuncts share no value, and none
@@ -24,7 +25,7 @@ func entryWarnings(vs entryValueSet) []wantFinding {
 	out := make([]wantFinding, 0, len(conjunctionPositions))
 	for _, at := range conjunctionPositions {
 		out = append(out, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(at),
-			contains: []string{"share no value (", ": 1 value", ": 2 values", "the enum it lowered as"}})
+			contains: []string{"no value satisfies ", ": enum [", "; lowered as "}})
 	}
 	return out
 }

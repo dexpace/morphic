@@ -121,7 +121,26 @@ func TestConjunction_ReportsAskedOfNoSuchUnionSayNothing(t *testing.T) {
 `))
 	plain, kept := conjunctionSchema(t, lowerer, "Plain"), conjunctionSchema(t, lowerer, "Kept")
 	assert.Empty(t, diagDeadBesideBody(lowerer.Ctx, plain, "/components/schemas/Plain"))
-	assert.Empty(t, diagRefusedBranches(lowerer.Ctx, kept, "/components/schemas/Kept"))
-	assert.Empty(t, diagUnionApartFromBody(lowerer.Ctx, conjunctionSchema(t, lowerer, "Composed"), "/components/schemas/Composed"))
+	assert.Empty(t, diagRefusedBranches(lowerer.Ctx, kept, "/components/schemas/Kept", "a node"))
+	assert.Empty(t, diagUnionApartFromBody(lowerer.Ctx, conjunctionSchema(t, lowerer, "Composed"), "/components/schemas/Composed", "a node"))
 	assert.Empty(t, keptEntryUnion(lowerer.Ctx, kept, "/components/schemas/Kept", builtPosition{}))
+}
+
+// TestKeptUnionsWhy_SaysWhatTheUnionIntersectsWith pins the opening of the
+// info a union kept beside a schema's body draws: the structural keywords
+// beside it where the schema writes one, and the rest of the schema where it
+// writes none, as a oneOf and an anyOf alone do, and none where no why is
+// given (docs/compilers/openapi.md#union-beside-structure).
+func TestKeptUnionsWhy_SaysWhatTheUnionIntersectsWith(t *testing.T) {
+	t.Parallel()
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    Bare: {description: d, oneOf: [{type: string}], anyOf: [{type: integer}]}
+    Bodied: {type: string, oneOf: [{type: integer}]}
+`))
+	for name, opening := range map[string]string{
+		"Bare":   "oneOf/anyOf written here intersects with the rest of the schema, and ",
+		"Bodied": "oneOf/anyOf co-declared with structural keywords intersects with them, and ",
+	} {
+		assert.Equal(t, opening+"why", keptUnionsWhy(conjunctionSchema(t, lowerer, name), "why"), name)
+		assert.Empty(t, keptUnionsWhy(conjunctionSchema(t, lowerer, name), ""), name)
+	}
 }

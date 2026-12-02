@@ -204,7 +204,7 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	assert.Nil(t, bottom.Base, "I composes nothing")
 	assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:allOf/0"}, slices.Collect(maps.Keys(bottom.Unmodeled)))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
-		"/components/schemas/I"), "share no value")
+		"/components/schemas/I"), "no value satisfies")
 	for name, key := range map[string]string{"G": "openapi:oneOf", "H": "openapi:anyOf"} {
 		model, ok := doc.Types[componentID(name)].(*ir.Model)
 		require.True(t, ok, name)
@@ -214,7 +214,7 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 		assert.Len(t, model.Unmodeled, 1, "%s keeps what shares no value once", name)
 		assert.Contains(t,
 			openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning, "/components/schemas/"+name),
-			"share no value", name)
+			"no value satisfies", name)
 	}
 	// At a property the conjunction is a node of the use's own over Base,
 	// keeping the oneOf there, once.
@@ -230,7 +230,7 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	assert.Empty(t, property.Unmodeled, "the property keeps nothing the node holds")
 	assert.Contains(t,
 		openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
-			"/components/schemas/Carrier/properties/p"), "share no value")
+			"/components/schemas/Carrier/properties/p"), "no value satisfies")
 }
 
 // assertPickedLoweringKeywords pins the keywords the *winning* family's
@@ -800,7 +800,8 @@ func assertAllOfRefBranchSiblings(t *testing.T, doc *ir.Document, diags []ir.Dia
 // are conjuncts of the composition, as an inline entry's are: here they share
 // no value with Base, so the composition warns that no instance satisfies it,
 // still composes Base, and keeps what Base cannot hold, once, under its own
-// key, as an inline entry's keyword is kept.
+// key, as an inline entry's keyword is kept, which the warning says, the
+// entry drawing no info of its own.
 func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	t.Helper()
 	for name, want := range map[string]struct{ key, raw, at string }{
@@ -816,9 +817,8 @@ func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		assert.Len(t, model.Unmodeled, 1, name)
 		assert.Contains(t,
 			openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
-				"/components/schemas/"+name), "share no value", name)
-		assert.Equal(t, []ir.Severity{ir.SeverityInfo},
-			diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+want.at), name)
+				"/components/schemas/"+name), "its allOf/0/oneOf kept verbatim under Unmodeled", name)
+		assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+want.at), name)
 	}
 	// A string nested beside the entry's $ref to an object shares no kind with
 	// it: the closed bottom keeps its own type and properties under their plain
@@ -1412,10 +1412,10 @@ func assertCoDeclaredKeywords(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 			"%s announces the keyword it passed over", at)
 	}
 	// No string or null is a number or a boolean, so no instance satisfies the
-	// two unions together, which the position warns of beside the announcement.
-	assert.Equal(t, []ir.Severity{ir.SeverityInfo},
-		diagsAt(diags, "openapi/degraded-construct", "/components/schemas/NullableWithCombinators"),
-		"NullableWithCombinators announces the keyword it passed over")
+	// two unions together, which the position's one warning says, with what it
+	// keeps of them, and no announcement beside it.
+	assert.Empty(t, diagsAt(diags, "openapi/degraded-construct", "/components/schemas/NullableWithCombinators"),
+		"NullableWithCombinators's warning says what it keeps")
 	assert.Equal(t, []ir.Severity{ir.SeverityWarning},
 		diagsAt(diags, "openapi/unsatisfiable-schema", "/components/schemas/NullableWithCombinators"),
 		"NullableWithCombinators says its unions share no value")

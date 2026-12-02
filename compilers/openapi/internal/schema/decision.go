@@ -63,6 +63,9 @@ type refinement struct {
 	// other: the node is the Enum of what they share, as a flat enum of
 	// those members lowers, every set kept (setsMeet).
 	meet bool
+	// unionPrincipal marks a principal writing the union the position is
+	// (unionPrincipal), which no value set it writes beside it decides.
+	unionPrincipal bool
 }
 
 // principalIs reports whether e is the entry the position lowers from: its
@@ -211,6 +214,7 @@ func refinementOf(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	if i, isEntry := namedEntry(decision.ref()); isEntry {
 		refinementValue.ref = &refinementValue.comp.entries[i]
 	}
+	refinementValue.unionPrincipal = refinementValue.principal != nil && refinementValue.principal.schema.Schema == unionPrincipal(loweringContext, schema)
 	return refinementValue, true
 }
 
@@ -495,7 +499,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	apart := contradicts && joint.fixed && joint.kinds&^kindNull != 0 && kinds != kindObject
 	var names []string
 	if contradicts {
-		names = apartNames(schema, comp, conjuncts, joint, emptySetApart(joint, conjuncts))
+		names = apartNames(loweringContext, schema, comp, conjuncts, joint, emptySetApart(joint, conjuncts))
 	}
 	read := electionRead{schema: schema, comp: comp, conjuncts: conjuncts, joint: joint, kinds: kinds, inferred: inferred,
 		one: one, contradicts: contradicts, apart: apart, names: names, emptyEnumType: emptyEnumType}
@@ -563,7 +567,7 @@ func nullJointDecision(loweringContext lowering.Ctx, conjuncts []conjunct, joint
 func (read electionRead) composing(loweringContext lowering.Ctx, admissionReaderValue *admissionReader) (*conjunct, decision, bool) {
 	emptySet := statesEmptySet(read.conjuncts)
 	if read.contradicts && !emptySet && (setsTypeNoEnum(read.joint) || pairsBottom(loweringContext, read.conjuncts)) {
-		return nil, decision{apart: apartNames(read.schema, read.comp, read.conjuncts, read.joint, true), bottom: true}, true
+		return nil, decision{apart: apartNames(loweringContext, read.schema, read.comp, read.conjuncts, read.joint, true), bottom: true}, true
 	}
 	principal := setElected(admissionReaderValue, read.schema, read.conjuncts)
 	if principal != nil || read.apart {
