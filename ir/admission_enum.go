@@ -9,26 +9,24 @@ import (
 )
 
 // enumMembers is an enum's members read once, so a value is looked up among
-// them rather than compared with each as sameValueAnswer compares two: a
-// scalar by its value, a number by its Decimal, and a list or an object by
-// its canonical spelling, beside what makes a comparison unknown.
+// them rather than compared with each as sameValueAnswer compares two.
 type enumMembers struct {
 	strings map[string]bool
 	numbers map[Decimal]bool
 	// composite holds each list and object member by its canonical spelling.
 	// A value spelled alike is spelled at the same depths, so one spelled at
 	// the depth judged finds it. shallowest is the least depth a composite
-	// member is spelled at (spelledTo), math.MaxInt where none is: one past it
-	// answers unknown.
+	// member is spelled to (spelledTo), math.MaxInt where none is: past it a
+	// lookup answers unknown.
 	composite  map[string]bool
 	shallowest int
 	count      int
 	null       bool
 	holdsFalse bool
 	holdsTrue  bool
-	// foreign reports a member spelled at no depth, which every comparison
-	// answers unknown for, and unparsed a number no Decimal holds, which a
-	// number or a value spelled only canonically answers unknown for.
+	// foreign reports a member spelled at no depth, which makes every miss
+	// unknown, and unparsed a number no Decimal holds, which makes a number's
+	// or a spelled value's miss unknown.
 	foreign  bool
 	unparsed bool
 }
@@ -75,7 +73,7 @@ func (read *enumMembers) add(value *Value) {
 	}
 }
 
-// spelledTo is the greatest depth canonicalValue spells value at, which
+// spelledTo is the greatest depth canonicalValue spells value at, given it
 // spells it at depth 0: it spells it at every depth up to that one and at
 // none past it.
 func spelledTo(value *Value) int {
@@ -86,9 +84,7 @@ func spelledTo(value *Value) int {
 }
 
 // judge is whether value, depth levels into the value judged, is a member,
-// as sameValueAnswer compares it with each: yes where one is the same value,
-// and otherwise unknown where a comparison cannot tell, and no where every
-// one says no.
+// answering as comparing it with each by sameValueAnswer would.
 func (read *enumMembers) judge(value *Value, depth int) admissionAnswer {
 	if read.count == 0 {
 		return refused()
@@ -114,8 +110,7 @@ func (read *enumMembers) judge(value *Value, depth int) admissionAnswer {
 	}
 }
 
-// foundSpelled is judge for a value no scalar comparison reads, which only its
-// canonical spelling compares: unknown where it has none.
+// foundSpelled is judge for a value only its canonical spelling compares.
 func (read *enumMembers) foundSpelled(value *Value, depth int) admissionAnswer {
 	spelled, ok := canonicalValue(value, depth)
 	if !ok {
@@ -124,10 +119,9 @@ func (read *enumMembers) foundSpelled(value *Value, depth int) admissionAnswer {
 	return read.found(read.composite[spelled], read.unparsed, depth)
 }
 
-// found is judge once the value's own lookup has answered listed: yes where it
-// is listed, else unknown where a member cannot be compared with it, one
-// spelled at no depth, one spelled short of depth, or, as unknownBesides
-// says, another, and else no.
+// found is judge once the value's own lookup has answered listed: unknown
+// rather than no where a member cannot be compared with it, which
+// unknownBesides reports beside the members read.
 func (read *enumMembers) found(listed, unknownBesides bool, depth int) admissionAnswer {
 	switch {
 	case listed:

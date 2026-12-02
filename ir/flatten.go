@@ -129,8 +129,7 @@ type member struct {
 	reads []PropertyDecl
 }
 
-// frame is a model the walk has met, a vertex of the composition it searches:
-// the model's ID and its node.
+// frame is a model the walk has met, a vertex of the composition it searches.
 type frame struct {
 	id TypeID
 	m  *Model
@@ -170,12 +169,11 @@ func (f *flattener) typeAt(id TypeID) TypeDef {
 }
 
 // walk reads the model id names and every model it composes in layout order.
-// It finds the composition's strongly connected components with a
-// stronglyconnected.Search, the flattener its visitor, and reads each as it
-// closes, so a model is read after every model it composes, unless that one
-// composes it too; the models of one component are read in the order the walk
-// left them. Each model is met once, so the walk follows at most every entry
-// of the models it meets.
+// It reads each strongly connected component of the composition as it closes,
+// so a model is read after every model it composes, unless that one composes
+// it too; the models of one component are read in the order the walk left
+// them. Each model is met once, so the walk follows at most every entry of the
+// models it meets.
 func (f *flattener) walk(id TypeID, model *Model) {
 	f.met = map[TypeID]bool{}
 	f.index = map[string]int{}

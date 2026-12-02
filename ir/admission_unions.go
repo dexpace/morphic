@@ -6,8 +6,7 @@ package ir
 import "slices"
 
 // unionEdges returns the edges to the variants of union, the node at id, read
-// once for the reader's life: each variant's reference, what it keeps beside
-// it, and what the model its alias chain ends on requires (requiredBy).
+// once for the reader's life.
 func (reader *ValueAdmissionReader) unionEdges(id TypeID, union *Union) []admissionEdge {
 	if edges, read := reader.unions[id]; read {
 		return edges
@@ -23,13 +22,10 @@ func (reader *ValueAdmissionReader) unionEdges(id TypeID, union *Union) []admiss
 }
 
 // requiredBy returns what the model the alias chain from target ends on
-// requires, where that model has no edges of its own, no unflattened
-// composition entry: an object lacking a member it requires is refused there
-// whatever else holds. A model composing nothing is returned alone, its
-// members read at each judgment (lacksOwnRequired) rather than flattened, and
-// any other model's flattening lists them. Only an alias scalar is read
-// through its chain. Both are nil for any other type and for a model
-// requiring none.
+// requires, where that model has no unflattened composition entry, so an
+// object lacking a member it requires is refused there whatever else holds.
+// A model composing nothing is returned alone, read at each judgment
+// (lacksOwnRequired) rather than flattened. Both are nil otherwise.
 func (reader *ValueAdmissionReader) requiredBy(target TypeID) (requires []string, alone *Model) {
 	end := target
 	typeDef := reader.read(target)
@@ -55,9 +51,8 @@ func (reader *ValueAdmissionReader) requiredBy(target TypeID) (requires []string
 }
 
 // lacksOwnRequired reports whether an object, whose members are members, lacks
-// a member a model composing nothing requires, as its flattening reads them
-// (modelFacts.required): a property a declaration of it requires, or a name
-// its Requires lists.
+// a member a model composing nothing requires, read as its flattening reads
+// them (modelFacts.required).
 func lacksOwnRequired(model *Model, members *objectMembers) bool {
 	for i := range model.Properties {
 		if model.Properties[i].Required && !members.holds(model.Properties[i].EffectiveWireName()) {

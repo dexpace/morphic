@@ -5,12 +5,10 @@ package ir
 
 // ConstraintIntersection is the intersection of sets of [Constraints]: each
 // keyword's intersection where its values agree, and the keywords whose values
-// disagree, which no one value of the keyword states and which stay
-// disagreeing whatever is intersected after, each keeping the receiver's
-// value. It is a value: intersecting writes to neither side,
-// and its zero value says nothing. Every reader that intersects two sets of
-// bounds does so through it, so the same sets intersect alike in every
-// grouping, through an alias chain or written flat.
+// disagree, which stay disagreeing whatever is intersected after and keep the
+// receiver's value. Intersecting writes to neither side, and the zero value
+// says nothing. Every intersection of bounds goes through it, so the same sets
+// intersect alike in every grouping, through an alias chain or written flat.
 type ConstraintIntersection struct {
 	// constraints holds the keywords intersected so far, nil where none. It is
 	// never written through once built, so intersections share its pointers.
@@ -25,9 +23,7 @@ type ConstraintIntersection struct {
 // bit.
 const _ uint16 = 1 << (ConstraintKeywordPatternMessage - ConstraintKeywordMin)
 
-// disagreementBit is keyword's bit in a ConstraintIntersection's disagreeing:
-// the bit of its position in ConstraintKeywords, the first keyword's the
-// lowest.
+// disagreementBit is keyword's bit in a ConstraintIntersection's disagreeing.
 func disagreementBit(keyword ConstraintKeyword) uint16 {
 	return uint16(1) << (keyword - ConstraintKeywordMin)
 }
@@ -40,10 +36,9 @@ func ConstraintIntersectionOf(constraints *Constraints) ConstraintIntersection {
 
 // Intersect is the intersection of intersection and other, modifying neither:
 // associative, and commutative but for the value a disagreeing keyword takes,
-// which is the receiver's. Two values of a keyword intersect to the largest
-// minimum, the smallest maximum, a length or a count the same way, the common
-// multiple of two steps (stepIntersection), and one value of a keyword with no
-// order; uniqueItems holds where either side holds it.
+// which is the receiver's. A bound intersects to the tighter of two, a step to
+// their common multiple (stepIntersection), and a keyword with no order to one
+// value; uniqueItems holds where either side holds it.
 func (intersection ConstraintIntersection) Intersect(other ConstraintIntersection) ConstraintIntersection {
 	disagreeing := intersection.disagreeing | other.disagreeing
 	switch {
@@ -80,9 +75,8 @@ func (intersection ConstraintIntersection) AgreedConstraints() *Constraints {
 }
 
 // ConstraintsKeepingReceiverOnDisagreement is a new value holding every
-// keyword, a disagreeing one at the receiver's value, which no other set
-// agrees on, and nil where it holds none: what a node keeping the receiver's
-// value of each disagreeing keyword holds. A value is held to
+// keyword, a disagreeing one at the receiver's value, and nil where it holds
+// none: what a node keeping the receiver's value holds. A value is held to
 // AgreedConstraints instead.
 func (intersection ConstraintIntersection) ConstraintsKeepingReceiverOnDisagreement() *Constraints {
 	if intersection.constraints.holdsNothing() {

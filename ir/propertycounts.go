@@ -7,13 +7,11 @@ import "github.com/dexpace/morphic/stronglyconnected"
 
 // PropertyCountBounds reads the property counts an instance of a model is held
 // to (docs/ir/models.md#the-flattening): the intersection of the MinProperties
-// and MaxProperties of the model and of every model it composes along Base and
-// Mixins ([ComposedOf]), at any distance, each entry read through alias
-// scalars. It reads the composition's strongly connected components as they
-// close, each once for its life, every model of one sharing one intersection,
-// so reading every model of a registry costs time linear in its models and
-// entries. It reads each node as its lookup first finds it, and is not safe for
-// concurrent use.
+// and MaxProperties of the model and of every model it composes ([ComposedOf])
+// at any distance, through alias scalars. It reads each strongly connected
+// component of the composition once, so reading every model of a registry
+// costs time linear in its models and entries. It reads each node as its
+// lookup first finds it, and is not safe for concurrent use.
 type PropertyCountBounds struct {
 	components *countedComponents
 	search     *stronglyconnected.Search[frame]

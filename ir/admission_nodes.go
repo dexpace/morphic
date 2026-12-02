@@ -9,9 +9,7 @@ import (
 )
 
 // aliasChainFacts is what an alias chain adds to the type it ends on, nearest
-// alias first: the intersection of its bounds, the encodings and no_ir_home
-// entries its aliases keep, whether one keeps an entry validating what the IR
-// does not model, and whether one's encoding writes another type on the wire.
+// alias first.
 type aliasChainFacts struct {
 	bounds    ConstraintIntersection
 	encodings *encodingLink
@@ -63,11 +61,9 @@ func addAliasFacts(scalar *Scalar, next *aliasChainFacts) *aliasChainFacts {
 	return facts
 }
 
-// judge is what the facts decide of value as reader judges it: its bounds, each
-// encoding and kept Unmodeled entry as the reader's source format judges it,
-// and a yes unknown where an alias keeps an entry ir cannot read. Where an
-// encoding writes another type on the wire, the value is not one the types
-// below read, so only a no remains.
+// judge is what the facts decide of value as reader judges it. A yes is
+// unknown where an alias keeps an entry ir cannot read or an encoding writes
+// another type on the wire, as the value is then not one the types below read.
 func (facts *aliasChainFacts) judge(reader *ValueAdmissionReader, value *Value, depth int) admissionAnswer {
 	sourceFormats := reader.sourceFormats
 	judged := intersectionAnswer(facts.bounds, value, depth, reader.patterns)
@@ -115,9 +111,7 @@ func (call *admissionCall) localAnswer(id TypeID, node TypeDef, value *Value, de
 }
 
 // leafAnswer is what node decides of value where it is a leaf, a node no
-// other type is judged through: a primitive, the top type, an enum or a
-// literal, each beside the entries it keeps. It reports false for any other
-// node.
+// other type is judged through, and false for any other node.
 func (reader *ValueAdmissionReader) leafAnswer(node TypeDef, value *Value, depth int) (admissionAnswer, bool) {
 	var local admissionAnswer
 	switch typed := node.(type) {
@@ -135,9 +129,8 @@ func (reader *ValueAdmissionReader) leafAnswer(node TypeDef, value *Value, depth
 	return keptEntryAnswer(node.Common().Unmodeled, reader.sourceFormats, value).and(local), true
 }
 
-// primitiveAnswer judges value against a primitive kind: null only for the
-// top type, and any other value as PrimitiveAdmits judges it, unknown where it
-// holds no judge of the kind.
+// primitiveAnswer judges value against a primitive kind as PrimitiveAdmits
+// does, null admitted only by the top type.
 func primitiveAnswer(kind PrimitiveKind, value *Value) admissionAnswer {
 	switch {
 	case kind == PrimitiveAny:
@@ -149,11 +142,9 @@ func primitiveAnswer(kind PrimitiveKind, value *Value) admissionAnswer {
 	}
 }
 
-// enumAnswer judges value against an enum: a listed member admits it and its
-// bounds judge it; a closed enum refuses any other, a flags enum may combine
-// members and so answers unknown, and an open enum judges another by its value
-// kind and its bounds. The members are read once for the reader's life
-// (enumMembers), and a value is looked up among them.
+// enumAnswer judges value against an enum and its bounds. A flags enum may
+// combine members, so a value it does not list is unknown, and an open enum
+// judges one by its value kind.
 func (reader *ValueAdmissionReader) enumAnswer(enum *Enum, value *Value, depth int) admissionAnswer {
 	bounds := constraintsAnswer(enum.Constraints, value, depth, reader.patterns)
 	members, read := reader.enums[enum]
@@ -174,8 +165,7 @@ func (reader *ValueAdmissionReader) enumAnswer(enum *Enum, value *Value, depth i
 	}
 }
 
-// listAnswer judges value against a list: a list value whose elements its
-// element type admits, held to its bounds and its encoding.
+// listAnswer judges value against a list.
 func (call *admissionCall) listAnswer(list *List, value *Value, depth int) admissionAnswer {
 	if value.Kind != ValueList {
 		return kindRefused(list)
@@ -190,9 +180,7 @@ func (call *admissionCall) listAnswer(list *List, value *Value, depth int) admis
 	return judged
 }
 
-// tupleAnswer judges value against a tuple: a list value whose elements its
-// positions type, those past them Rest, which refuses any where it is nil,
-// held to its bounds.
+// tupleAnswer judges value against a tuple.
 func (call *admissionCall) tupleAnswer(tuple *Tuple, value *Value, depth int) admissionAnswer {
 	if value.Kind != ValueList {
 		return kindRefused(tuple)
@@ -211,9 +199,7 @@ func (call *admissionCall) tupleAnswer(tuple *Tuple, value *Value, depth int) ad
 	return judged
 }
 
-// mapAnswer judges value against a map: an object value whose keys its key
-// type admits, a string key where it has none, and whose members its value
-// type admits, held to its bounds.
+// mapAnswer judges value against a map.
 func (call *admissionCall) mapAnswer(mapType *MapT, value *Value, depth int) admissionAnswer {
 	if value.Kind != ValueObject {
 		return kindRefused(mapType)

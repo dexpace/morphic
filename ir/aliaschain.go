@@ -5,13 +5,11 @@ package ir
 
 import "slices"
 
-// AliasChainIndex answers, for every alias a run reads, what its chain gives:
-// the type it names, how deep the alias sits above it, and each node above it
-// at a distance. A node on the chain is a Base target, so an alias is no node
-// of its own. It reads each type once, through its lookup, and settles each
-// alias once, by path settling, keeping jumps to its ancestors at powers of
-// two: a chain end costs O(1), and a node at a distance O(log n). It is not
-// safe for concurrent use.
+// AliasChainIndex answers, for every alias a run reads, the type its chain
+// names, how deep the alias sits above it, and the node at a distance up it.
+// It reads each type once and settles each alias once, keeping jumps to its
+// ancestors at powers of two: a chain end costs O(1), and a node at a
+// distance O(log n). It is not safe for concurrent use.
 type AliasChainIndex struct {
 	node func(TypeID) (TypeDef, bool)
 	// at places each type read in entries.
@@ -167,7 +165,8 @@ func (index *AliasChainIndex) settleCycle(path []int, closing int) []int {
 	return path[:first]
 }
 
-// settleAbove settles the alias at from the settled entry its Base names.
+// settleAbove settles the alias at from next, the settled entry its Base
+// names.
 func (index *AliasChainIndex) settleAbove(at, next int) {
 	entry, below := &index.entries[at], index.entries[next]
 	entry.state = chainSettled
@@ -186,7 +185,7 @@ func (index *AliasChainIndex) settleAbove(at, next int) {
 	}
 }
 
-// bitLength returns how many binary digits n takes, n positive.
+// bitLength returns how many binary digits value takes, value positive.
 func bitLength(value int) int {
 	length := 0
 	for ; value > 0; value >>= 1 {

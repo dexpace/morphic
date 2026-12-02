@@ -273,10 +273,10 @@ type Model struct {
 	ExtensionRanges []WireIDRange `json:"extensionRanges,omitempty"`
 	// Discriminator is set on the polymorphic base.
 	Discriminator *Discriminator `json:"discriminator,omitzero"`
-	// DiscriminatorValue is set on each subtype one tag names. It routes
-	// nothing. It names the key that a discriminator on one of the subtype's
-	// ancestors routes it by, so it is what an encoder writes only through
-	// that discriminator (docs/ir/models.md#discriminator).
+	// DiscriminatorValue is set on each subtype one tag names: the key a
+	// discriminator on one of its ancestors routes it by, which an encoder
+	// writes only through that discriminator. It routes nothing itself
+	// (docs/ir/models.md#discriminator).
 	DiscriminatorValue string `json:"discriminatorValue,omitempty"`
 	// InputOnly marks GraphQL input types, which have distinct identity from
 	// output types.
