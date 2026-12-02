@@ -135,16 +135,10 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	return diags
 }
 
-// inWrittenOrder returns decls in the order their places are written
-// (compareSourceOrder), one written before another first.
+// inWrittenOrder returns decls in the order they are written (writtenOrder).
 func inWrittenOrder(merger *Merger, decls []declaration) []declaration {
-	places, order := make([]ir.Provenance, len(decls)), make([]int, len(decls))
-	for i := range decls {
-		places[i], order[i] = declarationPlace(merger, decls[i]), i
-	}
-	slices.SortStableFunc(order, func(a, b int) int { return compareSourceOrder(places[a], places[b]) })
 	out := make([]declaration, len(decls))
-	for i, at := range order {
+	for i, at := range writtenOrder(merger, decls) {
 		out[i] = decls[at]
 	}
 	return out

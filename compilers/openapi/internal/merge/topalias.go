@@ -48,14 +48,14 @@ func topAliasAgainstKindNode(j typeJudge, at ir.TypeDef, ak valueKind, aSites []
 // replacedLosesNothing reports whether a type replacing scalar, an alias of the
 // top type whose source admits every value of that type, loses nothing it says:
 // it holds nothing but its base and where it was declared, and, where carried,
-// what a reference carries down to its use (aliasAddsNothingBeyondBase). What
+// what a reference carries down to its use (aliasAddsNothingBeyondItsUse). What
 // a node declared apart keeps verbatim, which the walk read whole, it keeps
 // where it stands.
 func replacedLosesNothing(scalar *ir.Scalar, carried bool) bool {
-	if scalar.Anonymous {
-		return aliasAddsNothingBeyondBase(scalar, carried)
+	if !scalar.Anonymous {
+		bare := *scalar
+		bare.Unmodeled = nil
+		scalar = &bare
 	}
-	bare := *scalar
-	bare.Unmodeled = nil
-	return aliasAddsNothingBeyondBase(&bare, carried)
+	return aliasAddsNothingBeyondBase(scalar) || carried && aliasAddsNothingBeyondItsUse(scalar)
 }

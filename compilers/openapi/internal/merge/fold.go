@@ -106,7 +106,7 @@ type FieldDeclarationContext interface {
 	// every annotation other's give: each title, description, external link
 	// and deprecation, at the same place, or for one an alias says, anywhere
 	// on the chain. A field taking kept for other drops what it does not.
-	AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool)
+	AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage
 	// Admits reports what the schema written at a node's provenance, read in
 	// its own document and dialect, admits of the instances of kind: every
 	// one, as `properties` alone admits a string
@@ -117,6 +117,23 @@ type FieldDeclarationContext interface {
 	// could refuse a value of some kind, is not, and decides nothing.
 	Admits(at ir.Provenance, kind JSONInstanceKind) (admits KindAdmission, exact bool)
 }
+
+// AnnotationCarriage is what a type kept for another carries of it
+// (FieldDeclarationContext.AnnotationsCarried).
+type AnnotationCarriage uint8
+
+// What a type kept for another carries of it.
+const (
+	// TypesAdmitApart is two types not shown to admit alike, whose
+	// annotations are read for nothing.
+	TypesAdmitApart AnnotationCarriage = iota
+	// AlikeAnnotatedApart is two types admitting alike, the kept one's nodes
+	// dropping an annotation the other's give.
+	AlikeAnnotatedApart
+	// AlikeAnnotationsCarried is two types admitting alike, the kept one's
+	// nodes giving every annotation the other's give.
+	AlikeAnnotationsCarried
+)
 
 // KindAdmission is what a schema's source admits of the instances of one
 // kind (FieldDeclarationContext.Admits).
@@ -287,12 +304,7 @@ func judgedFirst(g *Merger, decls []declaration) (judged, past []declaration) {
 	if len(decls) <= maxFoldDeclarations {
 		return decls, nil
 	}
-	places := make([]ir.Provenance, len(decls))
-	order := make([]int, len(decls))
-	for i, declarationValue := range decls {
-		places[i], order[i] = declarationPlace(g, declarationValue), i
-	}
-	slices.SortStableFunc(order, func(a, b int) int { return compareSourceOrder(places[a], places[b]) })
+	order := writtenOrder(g, decls)
 	cut := make([]bool, len(decls))
 	for _, i := range order[maxFoldDeclarations:] {
 		cut[i] = true
@@ -553,12 +565,14 @@ func annotatedApart(f *folding, i int) (int, bool) {
 		if target == other {
 			return keeper, false
 		}
-		alike, carried := f.g.Walk.AnnotationsCarried(target, other)
-		if alike && carried {
+		switch f.g.Walk.AnnotationsCarried(target, other) {
+		case AlikeAnnotationsCarried:
 			return keeper, false
-		}
-		if alike && !apart {
-			found, apart = keeper, true
+		case AlikeAnnotatedApart:
+			if !apart {
+				found, apart = keeper, true
+			}
+		default: // TypesAdmitApart: no copy of other.
 		}
 	}
 	return found, apart

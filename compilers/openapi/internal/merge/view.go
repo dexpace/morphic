@@ -323,7 +323,7 @@ func (r registry) standsFor(td ir.TypeDef, id ir.TypeID, useNullable bool) relat
 	if !alias || scalar.Base == nil {
 		return relUnrelated
 	}
-	null, says := useNullable && scalar.Base.Nullable, !aliasAddsNothingBeyondBase(scalar, false)
+	null, says := useNullable && scalar.Base.Nullable, !aliasAddsNothingBeyondBase(scalar)
 	if scalar.Base.Target == id {
 		return addsNull(null, says)
 	}

@@ -417,7 +417,8 @@ func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, de
 		return relUndecided
 	}
 	own, exact := sourceAdmission(j.sites.walk, scalar.Provenance, other)
-	return instanceRelation(own, exact, below, below.saysNothing && aliasAddsNothingBeyondBase(scalar, carried), otherWhole)
+	addsNothing := aliasAddsNothingBeyondBase(scalar) || carried && aliasAddsNothingBeyondItsUse(scalar)
+	return instanceRelation(own, exact, below, below.saysNothing && addsNothing, otherWhole)
 }
 
 // instanceRelation is the other type's verdict against a source admitting own
@@ -905,7 +906,7 @@ func (r registry) topAt(td ir.TypeDef, depth int) bool {
 	if !alias {
 		return isTop(td)
 	}
-	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar, depth == 0) {
+	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar) && (depth != 0 || !aliasAddsNothingBeyondItsUse(scalar)) {
 		return false
 	}
 	top, read := r.chainReadings(nil).top.AnswerFor(scalar.Base.Target)
@@ -913,15 +914,27 @@ func (r registry) topAt(td ir.TypeDef, depth int) bool {
 }
 
 // aliasAddsNothingBeyondBase reports whether the alias scalar holds nothing but
-// its base and where it was declared, and, where carried, what a reference
-// carries down to its use.
-func aliasAddsNothingBeyondBase(scalar *ir.Scalar, carried bool) bool {
+// its base and where it was declared.
+func aliasAddsNothingBeyondBase(scalar *ir.Scalar) bool {
+	return reflect.DeepEqual(bareAlias(scalar), ir.Scalar{})
+}
+
+// aliasAddsNothingBeyondItsUse reports whether the alias scalar holds nothing
+// but its base, where it was declared, and what a reference carries down to
+// the use naming it, its docs, deprecation and redaction
+// (docs/ir/annotations.md#what-a-reference-carries-down): an alias that is a
+// field's own type adds nothing a type replacing it there loses.
+func aliasAddsNothingBeyondItsUse(scalar *ir.Scalar) bool {
+	bare := bareAlias(scalar)
+	bare.Docs, bare.Deprecation, bare.Sensitive = ir.Docs{}, nil, false
+	return reflect.DeepEqual(bare, ir.Scalar{})
+}
+
+// bareAlias is a copy of scalar with no Base, and siteless.
+func bareAlias(scalar *ir.Scalar) ir.Scalar {
 	bare := *scalar
 	bare.TypeCommon, bare.Base = siteless(scalar.TypeCommon), nil
-	if carried {
-		bare.Docs, bare.Deprecation, bare.Sensitive = ir.Docs{}, nil, false
-	}
-	return reflect.DeepEqual(bare, ir.Scalar{})
+	return bare
 }
 
 // isDegraded reports whether td is an Any node. This compiler mints one only

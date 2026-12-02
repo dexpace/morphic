@@ -321,7 +321,7 @@ func (w *countingWalk) AdmitsAlike(a, b ir.TypeID) bool {
 	return w.stubWalk.AdmitsAlike(a, b)
 }
 
-func (w *countingWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+func (w *countingWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage {
 	w.asked++
 	return w.stubWalk.AnnotationsCarried(kept, other)
 }

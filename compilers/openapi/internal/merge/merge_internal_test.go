@@ -197,7 +197,7 @@ func (w *stubWalk) AdmitsAlike(a, b ir.TypeID) bool {
 // AnnotationsCarried is FieldDeclarationContext.AnnotationsCarried: kept and
 // other admit alike (AdmitsAlike), and other's own docs and deprecation say
 // nothing or what kept's say.
-func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage {
 	type annotations struct {
 		docs        ir.Docs
 		deprecation *ir.Deprecation
@@ -209,8 +209,15 @@ func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) (alike, carried boo
 		}
 		return annotations{node.Common().Docs, node.Common().Deprecation}
 	}
-	alike, others := w.AdmitsAlike(kept, other), of(other)
-	return alike, alike && (reflect.DeepEqual(others, annotations{}) || reflect.DeepEqual(of(kept), others))
+	others := of(other)
+	switch {
+	case !w.AdmitsAlike(kept, other):
+		return TypesAdmitApart
+	case reflect.DeepEqual(others, annotations{}) || reflect.DeepEqual(of(kept), others):
+		return AlikeAnnotationsCarried
+	default:
+		return AlikeAnnotatedApart
+	}
 }
 
 // sitelessNode is a copy of node with its TypeCommon siteless.

@@ -153,10 +153,10 @@ func WritesKeywordLeftOut(schema *statement.Schema, key string) bool {
 		return true
 	}
 	statementKey, read := schema.Key(key)
-	if statementKey.EquatesToAbsence {
+	if statementKey.EquatesToAbsence() {
 		return true
 	}
-	if !statementKey.Null || read {
+	if !statementKey.WritesNull() || read {
 		return false
 	}
 	keys, _ := unknownSchemaKeys(schema)
@@ -177,7 +177,7 @@ func unknownSchemaKeys(schema *statement.Schema) ([]string, *yaml.Node) {
 	}
 	return slices.DeleteFunc(slices.Clone(schema.Unknown), func(key string) bool {
 		statementKey, _ := schema.Key(key)
-		return DecidedKeyword(key) || slices.Contains(modellessKeywords, key) && statementKey.Null ||
+		return DecidedKeyword(key) || slices.Contains(modellessKeywords, key) && statementKey.WritesNull() ||
 			WritesEmptyDependencyMap(schema, key)
 	}), schema.Node
 }

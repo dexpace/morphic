@@ -149,18 +149,16 @@ func (s *Schema) find(name string) (place, compared int) {
 
 // Key is one key a schema object writes: its name, its value with its alias
 // followed, the slot the rows it is read with place it in and whether they
-// define it only later (specrules.SchemaRules.Slot), whether its value is null,
-// whether that value is the one its keyword equates with its absence
-// (specrules.SchemaRules.EquatesToAbsence), and whether the parser's model
-// holds it. The census of unknown keywords reads Schema.Unknown and not this,
-// as a key merged in past nodeview.MergeDepthLimit is no Key.
+// define it only later (specrules.SchemaRules.Slot), the form its value takes
+// (specrules.SchemaRules.FormOf), and whether the parser's model holds it. The
+// census of unknown keywords reads Schema.Unknown and not this, as a key
+// merged in past nodeview.MergeDepthLimit is no Key.
 type Key struct {
 	Name                    string
 	Node                    *yaml.Node
 	Slot                    specrules.Slot
 	DefinedOnlyInLaterMinor bool
-	Null                    bool
-	EquatesToAbsence        bool
+	Form                    specrules.ValueForm
 	Modeled                 bool
 }
 
@@ -168,23 +166,17 @@ type Key struct {
 // they do not for an extension or a keyword of another dialect.
 func (k Key) Defined() bool { return k.Slot != specrules.SlotUnknown }
 
+// WritesNull reports whether the key's value is a null.
+func (k Key) WritesNull() bool { return k.Form == specrules.ValueNull }
+
+// EquatesToAbsence reports whether the key's value is the one its keyword
+// equates with its absence (specrules.SchemaRules.EquatesToAbsence).
+func (k Key) EquatesToAbsence() bool { return k.Form == specrules.ValueEquatesToAbsence }
+
 // read reports whether the key's value is read (specrules.ValueIsRead), as
 // every reader of a schema's keys reads it.
 func (k Key) read() bool {
-	return specrules.ValueIsRead(k.Name, k.Defined(), k.valueForm())
-}
-
-// valueForm is the form of the key's value that Null and EquatesToAbsence
-// say (specrules.ValueForm).
-func (k Key) valueForm() specrules.ValueForm {
-	switch {
-	case k.EquatesToAbsence:
-		return specrules.ValueEquatesToAbsence
-	case k.Null:
-		return specrules.ValueNull
-	default:
-		return specrules.ValueStated
-	}
+	return specrules.ValueIsRead(k.Name, k.Defined(), k.Form)
 }
 
 // ReadBeside reports whether key, written beside a reference under keyword,

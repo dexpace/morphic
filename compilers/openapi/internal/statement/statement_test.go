@@ -59,7 +59,7 @@ func TestSchema_KeyReadsANullKeywordAsLeftOut(t *testing.T) {
 	for _, keyword := range []string{"maxLength", "format", "$id"} {
 		key, read := a.Key(keyword)
 		assert.False(t, read, keyword)
-		assert.True(t, key.Null, "%s is written", keyword)
+		assert.True(t, key.WritesNull(), "%s is written", keyword)
 	}
 	for _, keyword := range []string{"const", "default", "example"} {
 		key, read := a.Key(keyword)
@@ -108,13 +108,13 @@ func TestSchema_KeyTellsAValueEquatingToAbsence(t *testing.T) {
 			key, read := a.Key(keyword)
 			assert.False(t, read, "%s %s: %s is read as left out", tc.version, tc.named, keyword)
 			assert.Equal(t, keyword, key.Name, "%s %s: %s is written", tc.version, tc.named, keyword)
-			assert.True(t, key.EquatesToAbsence, "%s %s: %s says nothing", tc.version, tc.named, keyword)
+			assert.True(t, key.EquatesToAbsence(), "%s %s: %s says nothing", tc.version, tc.named, keyword)
 			assert.False(t, statement.ReadBeside(key, "$ref"), "%s %s: %s says nothing beside a $ref", tc.version, tc.named, keyword)
 		}
 		for _, keyword := range tc.read {
 			key, read := a.Key(keyword)
 			assert.True(t, read, "%s %s: %s is read", tc.version, tc.named, keyword)
-			assert.False(t, key.EquatesToAbsence, "%s %s: %s", tc.version, tc.named, keyword)
+			assert.False(t, key.EquatesToAbsence(), "%s %s: %s", tc.version, tc.named, keyword)
 			assert.True(t, statement.ReadBeside(key, "$ref"), "%s %s: %s says something beside a $ref", tc.version, tc.named, keyword)
 		}
 	}

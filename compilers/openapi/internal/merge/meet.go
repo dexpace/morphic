@@ -76,7 +76,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 	if reused, ok := reusedNode(built, all, nodes, written); ok {
 		return reused
 	}
-	if scalar, alias := built.(*ir.Scalar); alias && scalar.Base != nil && aliasAddsNothingBeyondBase(scalar, false) {
+	if scalar, alias := built.(*ir.Scalar); alias && scalar.Base != nil && aliasAddsNothingBeyondBase(scalar) {
 		return scalar.Base.Target
 	}
 	if enum, ok := built.(*ir.Enum); ok && len(enum.Members) == 0 {

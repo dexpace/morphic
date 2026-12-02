@@ -44,7 +44,7 @@ type AliasChainReadings struct {
 func NewAliasChainReadings(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex, walk FieldDeclarationContext) *AliasChainReadings {
 	readings := &AliasChainReadings{node: node, index: index, walk: walk}
 	readings.top = ir.NewAliasChainAnswers(index, func(_ ir.TypeID, typeDef ir.TypeDef) bool { return isTop(typeDef) },
-		func(scalar *ir.Scalar, next bool) bool { return next && aliasAddsNothingBeyondBase(scalar, false) })
+		func(scalar *ir.Scalar, next bool) bool { return next && aliasAddsNothingBeyondBase(scalar) })
 	readings.bounded = ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) typeformat.JSONInstanceKinds { return 0 },
 		func(scalar *ir.Scalar, next typeformat.JSONInstanceKinds) typeformat.JSONInstanceKinds {
 			return next | boundKinds(scalar.Constraints)
@@ -66,7 +66,7 @@ type aliasAdds struct {
 
 // linkAdds is what scalar alone adds.
 func linkAdds(scalar *ir.Scalar) aliasAdds {
-	return aliasAdds{null: scalar.Base.Nullable, says: !aliasAddsNothingBeyondBase(scalar, false)}
+	return aliasAdds{null: scalar.Base.Nullable, says: !aliasAddsNothingBeyondBase(scalar)}
 }
 
 // joinAdds is what two adjacent runs add together.
@@ -100,7 +100,7 @@ func (readings *AliasChainReadings) admissionOf(kind JSONInstanceKind) *ir.Alias
 			admission, _ := sourceAdmission(readings.walk, scalar.Provenance, kind)
 			out := instanceAdmission{none: next.none || admission == AdmitsNoneOfKind}
 			if next.admits && admission == AdmitsEveryOfKind {
-				out.admits, out.saysNothing = true, next.saysNothing && aliasAddsNothingBeyondBase(scalar, false)
+				out.admits, out.saysNothing = true, next.saysNothing && aliasAddsNothingBeyondBase(scalar)
 			}
 			return out
 		})

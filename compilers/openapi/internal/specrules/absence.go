@@ -59,17 +59,24 @@ const (
 // ReadsValue reports whether value, written under the keyword name in a schema
 // r reads, says something of the instance as a key's value does
 // (ValueIsRead), r saying whether it defines the keyword and what form the
-// value takes.
+// value takes (FormOf).
 func (r SchemaRules) ReadsValue(name string, value *yaml.Node) bool {
 	slot, _ := r.Slot(name)
-	form := ValueStated
+	return ValueIsRead(name, slot != SlotUnknown, r.FormOf(name, value))
+}
+
+// FormOf returns the form of value, written under the keyword name in a
+// schema r reads: the one the keyword equates with its absence
+// (EquatesToAbsence), a null (WritesNull), or a value stated.
+func (r SchemaRules) FormOf(name string, value *yaml.Node) ValueForm {
 	switch {
 	case r.EquatesToAbsence(name, value):
-		form = ValueEquatesToAbsence
+		return ValueEquatesToAbsence
 	case WritesNull(value):
-		form = ValueNull
+		return ValueNull
+	default:
+		return ValueStated
 	}
-	return ValueIsRead(name, slot != SlotUnknown, form)
 }
 
 // ValueIsRead reports whether the value of a key named name is read, given

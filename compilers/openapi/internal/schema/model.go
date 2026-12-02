@@ -208,7 +208,7 @@ func (f modelFields) AdmitsAlike(a, b ir.TypeID) bool {
 
 // AnnotationsCarried is merge.FieldDeclarationContext.AnnotationsCarried,
 // judged on the nodes the settlement's registry holds (sameMeaning).
-func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) (alike, carried bool) {
+func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) merge.AnnotationCarriage {
 	return newSameMeaning(f.c, f.lowered()).annotationsCarried(kept, other)
 }
 
