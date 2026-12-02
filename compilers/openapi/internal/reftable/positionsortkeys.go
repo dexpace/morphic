@@ -57,10 +57,10 @@ func (keys positionSortKeyWriter) append(key []byte, documentPointer DocumentPoi
 	return append(provenance.AppendPointerSortKey(key, documentPointer.Pointer), 0)
 }
 
-// appendObject appends to key the key of the reference object of kind at at:
+// appendObject appends to key the key of the reference object of kind at site:
 // its position's, then its kind's, as reference objects sort.
-func (keys positionSortKeyWriter) appendObject(key []byte, at DocumentPointer, kind RefKind) []byte {
-	return append(keys.append(key, at), byte(kind))
+func (keys positionSortKeyWriter) appendObject(key []byte, site DocumentPointer, kind RefKind) []byte {
+	return append(keys.append(key, site), byte(kind))
 }
 
 // appendReference appends to key the key of reference's object (appendObject).

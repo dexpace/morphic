@@ -319,11 +319,11 @@ func cascaded(written, reversed held, members []string, seqs sequences) bool {
 	return differs
 }
 
-// atMemberOf reports whether the declaration at at, a pointer as written, is a
+// atMemberOf reports whether the declaration at pointer, as written, is a
 // member a tie decided or settled, by its pointer erased in seqs (members,
 // sorted).
-func atMemberOf(members []string, at string, seqs sequences) bool {
-	_, found := slices.BinarySearch(members, erase(at, seqs))
+func atMemberOf(members []string, pointer string, seqs sequences) bool {
+	_, found := slices.BinarySearch(members, erase(pointer, seqs))
 	return found
 }
 

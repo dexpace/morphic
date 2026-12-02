@@ -246,7 +246,7 @@ func nearerCommon(near, far ir.TypeCommon) ir.TypeCommon {
 	return out
 }
 
-// viewCommon returns joined, what a reference to first reads, at first's site
+// viewCommon returns combined, what a reference to first reads, at first's site
 // but for the ID, id, the node's beneath which an enum's members are named,
 // holding a map of its own, as it writes to no node.
 func viewCommon(combined ir.TypeCommon, first *ir.Scalar, id ir.TypeID) ir.TypeCommon {

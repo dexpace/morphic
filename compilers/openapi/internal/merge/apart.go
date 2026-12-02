@@ -84,10 +84,10 @@ func keepApart(fieldFold *fieldFold) {
 }
 
 // chosenDeclarationKey is the Unmodeled key a fold keeps the declaration written
-// at at under: its pointer below the schema fieldPointer,
+// at declarationPointer under: its pointer below the schema fieldPointer,
 // <schema>/allOf/properties/<name>, names, so no two declarations of the field
 // share one.
-func chosenDeclarationKey(fieldPointer, at jsontext.Pointer) string {
+func chosenDeclarationKey(fieldPointer, declarationPointer jsontext.Pointer) string {
 	schema := fieldPointer.Parent().Parent().Parent()
-	return annotation.EntryKey("", "") + strings.TrimPrefix(strings.TrimPrefix(string(at), string(schema)), "/")
+	return annotation.EntryKey("", "") + strings.TrimPrefix(strings.TrimPrefix(string(declarationPointer), string(schema)), "/")
 }

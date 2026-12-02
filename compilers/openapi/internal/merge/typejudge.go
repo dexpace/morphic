@@ -457,12 +457,12 @@ func (r registryReader) chainAnswerMemos(walk FieldDeclarationContext) *AliasCha
 	return NewAliasChainAnswerMemos(r.resolve, ir.NewAliasChainIndex(r.resolve), walk)
 }
 
-// sourceAdmission is what the source written at at admits of the instances of
-// kind, by a read of walk's (FieldDeclarationContext.Admits), and whether that
-// read follows all the source writes: one that does not decides nothing, read
-// as admitting some.
-func sourceAdmission(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) (admission KindAdmission, exact bool) {
-	admission, exact = walk.Admits(at, kind)
+// sourceAdmission is what the source written at place admits of the instances
+// of kind, by a read of walk's (FieldDeclarationContext.Admits), and whether
+// that read follows all the source writes: one that does not decides nothing,
+// read as admitting some.
+func sourceAdmission(walk FieldDeclarationContext, place ir.Provenance, kind JSONInstanceKind) (admission KindAdmission, exact bool) {
+	admission, exact = walk.Admits(place, kind)
 	if !exact {
 		return AdmitsSomeOfKind, false
 	}

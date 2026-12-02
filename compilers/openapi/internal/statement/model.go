@@ -470,8 +470,8 @@ func arrayOf(schema *oas3.Schema) *Array {
 }
 
 // objectOf returns what schema's keywords asserting about an object say,
-// schema being read at at, nil where it holds none of them.
-func objectOf(schema *oas3.Schema, at reftable.DocumentPointer) *Object {
+// schema being read at schemaPointer, nil where it holds none of them.
+func objectOf(schema *oas3.Schema, schemaPointer reftable.DocumentPointer) *Object {
 	if schema.Properties == nil && schema.PatternProperties == nil && schema.AdditionalProperties == nil &&
 		schema.PropertyNames == nil && schema.UnevaluatedProperties == nil && schema.Required == nil &&
 		schema.MinProperties == nil && schema.MaxProperties == nil && schema.Discriminator == nil {
@@ -481,21 +481,21 @@ func objectOf(schema *oas3.Schema, at reftable.DocumentPointer) *Object {
 		PatternProperties:    named(schema.GetPatternProperties().Len(), schema.GetPatternProperties().All()),
 		AdditionalProperties: Subschema{m: schema.AdditionalProperties}, PropertyNames: Subschema{m: schema.PropertyNames},
 		UnevaluatedProperties: Subschema{m: schema.UnevaluatedProperties}, Required: schema.Required,
-		MinProperties: schema.MinProperties, MaxProperties: schema.MaxProperties, Discriminator: discriminatorOf(schema.Discriminator, at)}
+		MinProperties: schema.MinProperties, MaxProperties: schema.MaxProperties, Discriminator: discriminatorOf(schema.Discriminator, schemaPointer)}
 }
 
 // discriminatorOf returns what discriminator says, read where the walk reads
-// it: under the schema read at at, a position the bindings know only where at
-// is not the zero one.
-func discriminatorOf(discriminator *oas3.Discriminator, at reftable.DocumentPointer) *Discriminator {
+// it: under the schema read at schemaPointer, a position the bindings know
+// only where schemaPointer is not the zero one.
+func discriminatorOf(discriminator *oas3.Discriminator, schemaPointer reftable.DocumentPointer) *Discriminator {
 	if discriminator == nil {
 		return nil
 	}
 	out := &Discriminator{PropertyName: discriminator.GetPropertyName(), DefaultMapping: discriminator.GetDefaultMapping(),
 		Node: nodeview.Deref(discriminator.GetRootNode()), Unknown: discriminator.GetCore().GetUnknownProperties(),
 		Extensions: listedExtensions(discriminator.GetExtensions().Len(), discriminator.GetExtensions().All())}
-	if at != (reftable.DocumentPointer{}) {
-		out.At = reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer + "/discriminator"}
+	if schemaPointer != (reftable.DocumentPointer{}) {
+		out.At = reftable.DocumentPointer{Doc: schemaPointer.Doc, Pointer: schemaPointer.Pointer + "/discriminator"}
 	}
 	if count := discriminator.GetMapping().Len(); count > 0 {
 		out.Mapping = make([]MappingEntry, 0, count)

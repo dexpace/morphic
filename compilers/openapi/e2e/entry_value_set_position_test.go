@@ -248,33 +248,33 @@ func entryVersions(vs entryValueSet) []string {
 }
 
 // requireEntryNodeAt holds what a position writing a value set over a $ref
-// lowers to, where its schema is written at at: the one node the carrier names
-// sits at the position, holds the value set, and holds the $ref the set narrows
-// under openapi:$ref, which no other node holds and one info reports at the
-// entry writing it. A value set sharing no member with its target's is kept
-// too, under its keyword (entryKeptFor).
-func requireEntryNodeAt(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, at jsontext.Pointer, vs entryValueSet, ref int) {
+// lowers to, where its schema is written at positionPointer: the one node the
+// carrier names sits at the position, holds the value set, and holds the $ref
+// the set narrows under openapi:$ref, which no other node holds and one info
+// reports at the entry writing it. A value set sharing no member with its
+// target's is kept too, under its keyword (entryKeptFor).
+func requireEntryNodeAt(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, positionPointer jsontext.Pointer, vs entryValueSet, ref int) {
 	t.Helper()
-	id := usedAt(t, doc, at)
-	require.Equal(t, entryPositionID(at), id, "the node the position names sits at the position")
+	id := usedAt(t, doc, positionPointer)
+	require.Equal(t, entryPositionID(positionPointer), id, "the node the position names sits at the position")
 	node := kindNode(t, doc, id)
-	assert.Equal(t, vs.kind, node.Kind(), at)
-	assert.Equal(t, at, node.Common().Provenance.Pointer, "the node is lowered from the position")
+	assert.Equal(t, vs.kind, node.Kind(), positionPointer)
+	assert.Equal(t, positionPointer, node.Common().Provenance.Pointer, "the node is lowered from the position")
 	vs.check(t, doc, node)
 
 	want := entryKeptFor(vs)
-	assert.Equal(t, want, keptOn(node), "what the node keeps at %s", at)
+	assert.Equal(t, want, keptOn(node), "what the node keeps at %s", positionPointer)
 	entry, held := node.Common().Unmodeled["openapi:$ref"]
-	require.True(t, held, at)
+	require.True(t, held, positionPointer)
 	assert.JSONEq(t, `"#/components/schemas/T"`, string(entry.Value), "the reference's text")
-	assert.Len(t, entryKeptUnder(doc, at), len(want), "no other node holds what the position keeps at %s", at)
+	assert.Len(t, entryKeptUnder(doc, positionPointer), len(want), "no other node holds what the position keeps at %s", positionPointer)
 	if ref < 0 {
 		return
 	}
-	refAt := at + jsontext.Pointer(fmt.Sprintf("/allOf/%d", ref))
+	refAt := positionPointer + jsontext.Pointer(fmt.Sprintf("/allOf/%d", ref))
 	assert.Equal(t, refAt, entry.Provenance.Pointer, "the entry kept is the one writing the $ref")
 	n := 0
-	for _, pointer := range degradedUnder(diags, at) {
+	for _, pointer := range degradedUnder(diags, positionPointer) {
 		if pointer == refAt {
 			n++
 		}
@@ -284,7 +284,7 @@ func requireEntryNodeAt(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, a
 		// Sets sharing no member draw the one warning, and no entry's info.
 		infos = 0
 	}
-	assert.Equal(t, infos, n, "the infos at the $ref the value set narrows, at %s", at)
+	assert.Equal(t, infos, n, "the infos at the $ref the value set narrows, at %s", positionPointer)
 }
 
 // TestEntryValueSet_TheNodeIsAtThePositionInEverySpelling holds that where a

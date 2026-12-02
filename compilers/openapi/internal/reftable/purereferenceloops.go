@@ -183,11 +183,12 @@ func pureReferenceConjuncts(binder *binder, referenceTargetTable *ReferenceTarge
 	return conjuncts, len(conjuncts) > 0
 }
 
-// writesOnlyKeysSayingNothingBeside reports whether the mapping node at at writes
-// nothing beside its reference keyword but keys saying nothing.
-func writesOnlyKeysSayingNothingBeside(binder *binder, at DocumentPointer, node *yaml.Node, keyword string) bool {
-	for _, pair := range binder.docs.list[at.Doc].view.MappingPairs(node) {
-		if pair.Key != keyword && !saysNothingAt(binder, at, pair) {
+// writesOnlyKeysSayingNothingBeside reports whether the mapping node at
+// schemaPointer writes nothing beside its reference keyword but keys saying
+// nothing.
+func writesOnlyKeysSayingNothingBeside(binder *binder, schemaPointer DocumentPointer, node *yaml.Node, keyword string) bool {
+	for _, pair := range binder.docs.list[schemaPointer.Doc].view.MappingPairs(node) {
+		if pair.Key != keyword && !saysNothingAt(binder, schemaPointer, pair) {
 			return false
 		}
 	}
@@ -201,11 +202,12 @@ type saysNothingCandidate struct {
 	node *yaml.Node
 }
 
-// schemaSaysNothingAt reports whether the schema node at at says nothing of the
-// instance: `true`, or a mapping writing only keys saying nothing and an allOf
-// every entry of which says nothing, each node read a step of the work.
-func schemaSaysNothingAt(binder *binder, at DocumentPointer, node *yaml.Node) bool {
-	stack := []saysNothingCandidate{{at: at, node: node}}
+// schemaSaysNothingAt reports whether the schema node at schemaPointer says
+// nothing of the instance: `true`, or a mapping writing only keys saying
+// nothing and an allOf every entry of which says nothing, each node read a
+// step of the work.
+func schemaSaysNothingAt(binder *binder, schemaPointer DocumentPointer, node *yaml.Node) bool {
+	stack := []saysNothingCandidate{{at: schemaPointer, node: node}}
 	for len(stack) > 0 {
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -257,14 +259,14 @@ func allOfEntryAt(holder DocumentPointer, i int) DocumentPointer {
 	return DocumentPointer{Doc: holder.Doc, Pointer: holder.Pointer.AppendToken("allOf").AppendToken(strconv.Itoa(i))}
 }
 
-// saysNothingAt reports whether pair, written in the schema at at, says nothing
-// of the instance: a key saysNothingOfAPureReference admits, or one whose
-// value at's dialect does not read.
-func saysNothingAt(binder *binder, at DocumentPointer, pair nodeview.Pair) bool {
+// saysNothingAt reports whether pair, written in the schema at schemaPointer,
+// says nothing of the instance: a key saysNothingOfAPureReference admits, or
+// one whose value schemaPointer's dialect does not read.
+func saysNothingAt(binder *binder, schemaPointer DocumentPointer, pair nodeview.Pair) bool {
 	if saysNothingOfAPureReference(pair.Key) {
 		return true
 	}
-	return !dialectRule(binder.docs, at.Doc, dialectAbove(binder.docs, binder.ids, at)).Schema.ReadsValue(pair.Key, pair.Val)
+	return !dialectRule(binder.docs, schemaPointer.Doc, dialectAbove(binder.docs, binder.ids, schemaPointer)).Schema.ReadsValue(pair.Key, pair.Val)
 }
 
 // saysNothingOfAPureReference reports whether key, beside a pure reference's

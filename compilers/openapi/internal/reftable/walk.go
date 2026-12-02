@@ -284,15 +284,16 @@ func (w *finder) landOn(from DocumentPointer, hop Hop) {
 	w.expansions = append(w.expansions, expansion{from: from, to: hop.Target})
 }
 
-// mappingsOf notes the discriminator the schema at at, holding node, writes
-// (noteDiscriminator), and each value of it that names no schema component of
-// the source (Config.Components): a URI reference, with a fragment or without,
-// as OpenAPI reads a value naming no schema. The parser reads none
-// (docs/parser-library.md#mapping-unresolved), so each is bound here.
-func (w *finder) mappingsOf(node *yaml.Node, at DocumentPointer) {
-	disc := DocumentPointer{Doc: at.Doc, Pointer: at.Pointer.AppendToken("discriminator")}
-	w.noteDiscriminator(w.docs.list[at.Doc].view, node, at)
-	for _, mapping := range mappingValues(w.docs.list[at.Doc].view, node) {
+// mappingsOf notes the discriminator the schema at schemaPointer, holding
+// node, writes (noteDiscriminator), and each value of it that names no schema
+// component of the source (Config.Components): a URI reference, with a
+// fragment or without, as OpenAPI reads a value naming no schema. The parser
+// reads none (docs/parser-library.md#mapping-unresolved), so each is bound
+// here.
+func (w *finder) mappingsOf(node *yaml.Node, schemaPointer DocumentPointer) {
+	disc := DocumentPointer{Doc: schemaPointer.Doc, Pointer: schemaPointer.Pointer.AppendToken("discriminator")}
+	w.noteDiscriminator(w.docs.list[schemaPointer.Doc].view, node, schemaPointer)
+	for _, mapping := range mappingValues(w.docs.list[schemaPointer.Doc].view, node) {
 		if w.docs.components[mapping.Value] {
 			continue
 		}

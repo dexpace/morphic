@@ -16,7 +16,7 @@ import (
 )
 
 // intersectionEntries returns what the node built from nodes keeps under
-// Unmodeled, own standing for nodes[0]'s, as one position keeps what its
+// Unmodeled, own in place of nodes[0]'s, as one position keeps what its
 // allOf's entries keep (docs/compilers/openapi.md#allof-redeclared-property):
 // a key every holder keeps alike once, and otherwise each declaration's value
 // under a key of its own (keepApart), but the narrowest length under its key

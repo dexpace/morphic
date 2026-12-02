@@ -126,10 +126,10 @@ func (e *EmptyReferences) record(refField refField, path string, locator bool) {
 	e.found = append(e.found, EmptyReference{Class: refField.class, Path: path, locator: locator})
 }
 
-// fieldPath spells the field refField of the struct at at, as the walk
-// spells it.
-func fieldPath(at WalkPath, refField refField) string {
-	return at.String() + "." + refField.name
+// fieldPath spells the field refField of the struct at structPath, as the
+// walk spells it.
+func fieldPath(structPath WalkPath, refField refField) string {
+	return structPath.String() + "." + refField.name
 }
 
 // emptyAllowed reports whether an empty scalar at a position under rule is the
