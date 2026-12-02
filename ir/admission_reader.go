@@ -24,11 +24,11 @@ const maxAdmitsDepth = 64
 
 // ValueAdmissionReader judges values against the types one lookup finds, each
 // answer an [Admission] (docs/ir/values.md#admission-verdicts). It reads each
-// node, alias chain, model composition and enum's members once for its life,
-// so what it reads must not change while it is in use: a caller whose models
-// change between calls judges each span of them through its own (Fresh). It
-// is not safe for concurrent use, nor are two readers Fresh relates, as an
-// [AliasChainIndex] is not.
+// node, alias chain, model composition, union's variants and enum's members
+// once for its life, so a change to one it has read goes unread: a caller
+// whose types change between calls judges each span of them through its own
+// (Fresh). It is not safe for concurrent use, nor are two readers Fresh
+// relates, as an [AliasChainIndex] is not.
 type ValueAdmissionReader struct {
 	node          func(TypeID) (TypeDef, bool)
 	aliasChains   *AliasChainIndex
@@ -36,9 +36,11 @@ type ValueAdmissionReader struct {
 	// chains holds what each alias chain adds to the type it ends on.
 	chains *AliasChainAnswers[*aliasChainFacts]
 	// nodes holds each node the reader has read, nil where the lookup found
-	// none, and models what each model judged reads of its composition.
+	// none, models what each model judged reads of its composition, and
+	// unions the edges to each union's variants (unionEdges).
 	nodes  map[TypeID]TypeDef
 	models map[TypeID]*modelFacts
+	unions map[TypeID][]admissionEdge
 	// enums holds each enum's members as a value is looked up among them, by
 	// node: a caller changes no enum's members once it is built.
 	enums map[*Enum]*enumMembers
@@ -51,7 +53,8 @@ type ValueAdmissionReader struct {
 func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *AliasChainIndex,
 	sourceFormats SourceFormatAdmissions) *ValueAdmissionReader {
 	reader := &ValueAdmissionReader{node: node, aliasChains: aliasChains, sourceFormats: sourceFormats,
-		nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{}, enums: map[*Enum]*enumMembers{}}
+		nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{}, unions: map[TypeID][]admissionEdge{},
+		enums: map[*Enum]*enumMembers{}}
 	reader.chains = NewAliasChainAnswers(aliasChains,
 		func(TypeID, TypeDef) *aliasChainFacts { return &aliasChainFacts{} }, addAliasFacts)
 	return reader
@@ -64,7 +67,8 @@ func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *Ali
 // changes.
 func (reader *ValueAdmissionReader) Fresh() *ValueAdmissionReader {
 	return &ValueAdmissionReader{node: reader.node, aliasChains: reader.aliasChains, sourceFormats: reader.sourceFormats,
-		chains: reader.chains, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{}, enums: reader.enums}
+		chains: reader.chains, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{},
+		unions: map[TypeID][]admissionEdge{}, enums: reader.enums}
 }
 
 // Admits judges value against the type ref names. Null is read from ref and

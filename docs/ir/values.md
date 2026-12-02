@@ -66,11 +66,15 @@ Whether a type admits a value is answered by one value admission reader
   depth bound, or a fact the source format holds. Unknown is neither: a consumer acting on a yes or
   on a no does nothing on an unknown.
 
-One reader reads each node, alias chain, model composition and enum's members once for its life,
-so a caller whose models change between calls, as the OpenAPI fold's do while a settlement places
-their members, judges each span of calls through a reader of its own
-(`ir.ValueAdmissionReader.Fresh`, one a fold). Every judgment of one type against one node of a value
-is counted, and `AdmitsAtPositionWithin` stops at a limit, unknown.
+One reader reads each node, alias chain, model composition, union's variants and enum's members once
+for its life, so a change to one it has read goes unread. `pass.Validate` asks one for its run, and
+the OpenAPI compiler's folds one for theirs, which reads a model a later settlement places members in
+as it first read it. A caller whose types change between calls judges each span of them through a
+reader of its own (`ir.ValueAdmissionReader.Fresh`), as the discriminator route settlement does for
+each model's table. A variant whose model requires a member an object lacks, and composes no entry
+the flattening leaves unflattened, is refused without that model opened, as opening it would refuse
+it. Every judgment of one type against one node of a value is counted, and `AdmitsAtPositionWithin`
+stops at a limit, unknown.
 
 The same three verdicts say whether a primitive kind admits a value (`ir.PrimitiveAdmits`, the
 one judge of a kind's grammar) and whether a value is a multiple of a `MultipleOf`

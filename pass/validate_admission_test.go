@@ -5,6 +5,7 @@ package pass_test
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
 	"slices"
 	"strconv"
 	"testing"
@@ -342,4 +343,33 @@ func TestValidate_ValuesPastTheJudgmentBudgetGoUnjudged(t *testing.T) {
 	}
 	assert.Equal(t, []string{"property/a/1", "property/a/2", "property/a/3"}, slices.Compact(slices.Clone(ranOut)),
 		"each budget runs out at a value no earlier than a smaller one does: %v", ranOut)
+}
+
+// TestValidate_ManyDefaultsOverAOneOfOfManyModelsStayWithinTheBudget holds
+// the run's value judgments to a bound valid documents do not meet: 1,000
+// defaults, each typed by a oneOf of 2,000 models, each model requiring a
+// member of its own and each default holding one, are judged whole, every one
+// admitted and none past the budget.
+func TestValidate_ManyDefaultsOverAOneOfOfManyModelsStayWithinTheBudget(t *testing.T) {
+	t.Parallel()
+	const models, defaults = 2000, 1000
+	union := &ir.Union{ID: "type/U", Exclusive: true, Closed: true, Provenance: provAt("type/U")}
+	properties := make([]ir.Property, 0, defaults)
+	for j := range defaults {
+		member := fmt.Sprintf("k%d", j%models)
+		properties = append(properties, property(fmt.Sprintf("property/a/p%d", j), ir.TypeRef{Target: union.ID},
+			defaulted(object(member, text("x")))))
+	}
+	doc := modelOf(properties...)
+	doc.Types[ir.PrimitiveTypeID(ir.PrimitiveString)] = &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString}
+	for i := range models {
+		id := ir.TypeID(fmt.Sprintf("type/M%d", i))
+		name := fmt.Sprintf("k%d", i)
+		doc.Types[id] = &ir.Model{ID: id, Provenance: provAt(string(id)), Properties: []ir.Property{{
+			ID: ir.PropertyID("property/M" + strconv.Itoa(i) + "/" + name), WireName: name, Type: stringT, Required: true,
+			Provenance: provAt("property/M" + strconv.Itoa(i) + "/" + name)}}}
+		union.Variants = append(union.Variants, ir.Variant{Type: ir.TypeRef{Target: id}})
+	}
+	doc.Types[union.ID] = union
+	assert.Empty(t, pass.ValueFindingsWithin(doc, pass.MaxValueJudgments))
 }

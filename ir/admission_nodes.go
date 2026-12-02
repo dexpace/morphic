@@ -104,11 +104,7 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 	case *MapT:
 		return kept.and(call.mapVerdict(typed, value, depth)), nil
 	case *Union:
-		edges := make([]admissionEdge, len(typed.Variants))
-		for i := range typed.Variants {
-			edges[i] = admissionEdge{ref: typed.Variants[i].Type, unmodeled: typed.Variants[i].Unmodeled}
-		}
-		return kept.and(constraintsVerdict(typed.Constraints, value, depth)), edges
+		return kept.and(constraintsVerdict(typed.Constraints, value, depth)), call.reader.unionEdges(id, typed)
 	default:
 		// An opaque scalar or an external type: no alias chain ends on an
 		// alias but a cyclic one, which is never judged.

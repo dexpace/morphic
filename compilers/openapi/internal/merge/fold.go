@@ -301,7 +301,7 @@ func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled [
 // (folding.finish).
 func (g *Merger) folded(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (*folding, []declaration) {
 	judged, past := judgedFirst(g, decls)
-	folding := newFolding(g.withFoldReader(), judged, field)
+	folding := newFolding(g, judged, field)
 	folding.assembled = assembled
 	folding.foldType()
 	keepAnnotatedCopies(folding)

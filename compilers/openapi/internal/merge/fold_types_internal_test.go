@@ -5,6 +5,7 @@ package merge
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -266,44 +267,40 @@ func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
 	}
 }
 
-// TestFold_ReadsAModelAsItStandsAtEachFold pins each fold's value admission
-// reader of its own (withFoldReader): a model a required member was placed on
-// since an earlier fold read it is read as it stands, so the default that fold
-// adopted is not adopted again.
-func TestFold_ReadsAModelAsItStandsAtEachFold(t *testing.T) {
+// TestFold_ReadsEachVariantOnceForTheRun pins the run's one value admission
+// reader across folds: folds of a default against a oneOf of models read the
+// registry no more for 40 folds than for 10, each variant read once for the
+// run, where a reader of each fold's own would read every variant again.
+func TestFold_ReadsEachVariantOnceForTheRun(t *testing.T) {
 	t.Parallel()
-	reg := judgeRegistry()
-	model := &ir.Model{ID: "type/settling", Properties: []ir.Property{
-		{ID: "property/settling/a", WireName: "a", Type: primitiveRef(ir.PrimitiveString)}}}
-	reg[model.ID] = model
-	stubbed, _ := stubMerger(reg)
-	value := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: stringValue("x")}}}
-	fold := func() *ir.Value {
-		typed := ir.Property{WireName: "x", Type: ref(model.ID), Provenance: ptrAt("/allOf/0/properties/x")}
-		valued := ir.Property{WireName: "x", Type: ref(model.ID), Default: &value, Provenance: ptrAt("/allOf/1/properties/x")}
-		return foldTwo(stubbed, typed, valued, written(`{"type":"x"}`)).Default
+	const variants = 20
+	var costs [3]int
+	for i, folds := range []int{10, 20, 40} {
+		reg := judgeRegistry()
+		union := &ir.Union{ID: "type/variants", Exclusive: true, Closed: true}
+		for v := range variants {
+			id := ir.TypeID(fmt.Sprintf("type/V%d", v))
+			reg[id] = &ir.Model{ID: id, Properties: []ir.Property{{ID: ir.PropertyID(fmt.Sprintf("property/V%d/k%d", v, v)),
+				WireName: fmt.Sprintf("k%d", v), Type: primitiveRef(ir.PrimitiveString), Required: true}}}
+			union.Variants = append(union.Variants, ir.Variant{Type: ref(id)})
+		}
+		reg[union.ID] = union
+		stubbed, _ := stubMergerOver(reg, func(id ir.TypeID) (ir.TypeDef, bool) {
+			costs[i]++
+			typeDef, ok := reg[id]
+			return typeDef, ok
+		})
+		for f := range folds {
+			value := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: fmt.Sprintf("k%d", f%variants), Value: stringValue("x")}}}
+			at := func(entry int) ir.Provenance {
+				return ptrAt(jsontext.Pointer(fmt.Sprintf("/W%d/allOf/%d/properties/x", f, entry)))
+			}
+			typed := ir.Property{WireName: "x", Type: ref(union.ID), Provenance: at(0)}
+			valued := ir.Property{WireName: "x", Type: ref(union.ID), Default: &value, Provenance: at(1)}
+			require.NotNil(t, foldTwo(stubbed, typed, valued, written(`{"type":"x"}`)).Default, "fold %d adopts the default one variant admits", f)
+		}
 	}
-	require.NotNil(t, fold(), "the model admits the default")
-
-	model.Properties = append(model.Properties,
-		ir.Property{ID: "property/settling/b", WireName: "b", Type: primitiveRef(ir.PrimitiveString), Required: true})
-	assert.Nil(t, fold(), "a member required since")
-}
-
-// TestMerger_WithFoldReaderLeavesTheRunsReader pins withFoldReader: a fold
-// reads through a reader of its own, leaving the Merger's as it was, and a
-// Merger holding none folds through one a judgment builds (valueAdmission).
-func TestMerger_WithFoldReaderLeavesTheRunsReader(t *testing.T) {
-	t.Parallel()
-	stubbed, _ := stubMerger(judgeRegistry())
-	run := stubbed.ValueAdmissionReader
-	fold := stubbed.withFoldReader()
-	require.NotNil(t, fold.ValueAdmissionReader)
-	assert.NotSame(t, run, fold.ValueAdmissionReader, "a fold reads through its own")
-	assert.Same(t, run, stubbed.ValueAdmissionReader, "the Merger keeps the run's")
-
-	bare := &Merger{}
-	assert.Same(t, bare, bare.withFoldReader(), "a Merger holding none is left as it is")
+	assert.Equal(t, costs[0], costs[2], "lookups for 10, 20 and 40 folds: %v", costs)
 }
 
 // reconcileBothOrders reconciles kinds a and b in both declaration orders and

@@ -30,15 +30,21 @@ type admissionFrame struct {
 type admissionEdge struct {
 	ref       TypeRef
 	unmodeled Unmodeled
+	// requires lists the members the model the edge's alias chain ends on
+	// requires, where that model has no edges of its own, nil where the edge
+	// reads none (requiredBy).
+	requires []string
 }
 
 // admissionSearch is the state of one value node's walk: Tarjan's search over
 // the types its edges reach, each answer committed once its component closes.
 type admissionSearch struct {
-	call   *admissionCall
-	value  *Value
-	depth  int
-	frames []admissionFrame
+	call  *admissionCall
+	value *Value
+	// members answers which members value holds, where it is an object.
+	members objectMembers
+	depth   int
+	frames  []admissionFrame
 	// open holds the discovery number of each type on the component stack,
 	// and components that stack.
 	open       map[TypeID]int
@@ -60,7 +66,7 @@ func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) verdict
 	if !call.take() {
 		return undecided()
 	}
-	search := admissionSearch{call: call, value: value, depth: depth, open: map[TypeID]int{}}
+	search := admissionSearch{call: call, value: value, members: objectMembers{value: value}, depth: depth, open: map[TypeID]int{}}
 	search.push(id)
 	for len(search.frames) > 0 {
 		search.step()
@@ -73,7 +79,8 @@ func (search *admissionSearch) push(id TypeID) {
 	node := search.call.reader.nodeOf(id)
 	local, edges := search.call.localVerdict(id, node, search.value, search.depth)
 	search.frames = append(search.frames, admissionFrame{
-		id: id, node: node, edges: edges, local: local, discovery: search.found, low: search.found,
+		id: id, node: node, edges: edges, edgeVerdicts: make([]verdict, 0, len(edges)), local: local,
+		discovery: search.found, low: search.found,
 	})
 	search.open[id] = search.found
 	search.components = append(search.components, id)
@@ -88,8 +95,13 @@ func (search *admissionSearch) step() {
 		search.finish()
 		return
 	}
-	edge := top.edges[top.next]
+	edge := &top.edges[top.next]
 	top.next++
+	if search.lacksRequired(edge) {
+		search.call.take() // spent as opening the model would; a call past its limit answers unknown
+		top.edgeVerdicts = append(top.edgeVerdicts, refused())
+		return
+	}
 	judged, end, open := search.call.throughChain(edge.ref, search.value, search.depth)
 	if edge.unmodeled != nil {
 		judged = judged.and(keptEntryVerdict(edge.unmodeled, search.call.reader.sourceFormats, search.value))
@@ -114,6 +126,18 @@ func (search *admissionSearch) step() {
 	}
 	top.waiting = judged
 	search.push(end)
+}
+
+// lacksRequired reports whether the value, an object, lacks a member edge
+// requires: opening the model the edge ends on would judge it no whatever else
+// holds, its required members unmet and no edge of its own able to place it
+// in a cycle, so the edge's verdict is a plain no. A frame is open only within
+// the depth a walk judges at (throughChain).
+func (search *admissionSearch) lacksRequired(edge *admissionEdge) bool {
+	if edge.requires == nil || search.value.Kind != ValueObject {
+		return false
+	}
+	return requiredVerdict(edge.requires, &search.members).admission == AdmitsNo
 }
 
 // finish closes the innermost frame: it hands its low link to the frame that

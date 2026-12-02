@@ -150,6 +150,7 @@ var idPositions = map[string]idRule{
 	// named, never an empty one.
 	"ValueAdmissionReader.nodes":  idRequired,
 	"ValueAdmissionReader.models": idRequired,
+	"ValueAdmissionReader.unions": idRequired,
 	"modelFacts.composition":      idRequired,
 	"admissionKey.id":             idRequired,
 	"admissionFrame.id":           idRequired,

@@ -550,6 +550,68 @@ func TestValueAdmissionReader_ReadsEachModelOnceForManyValues(t *testing.T) {
 	assert.Equal(t, costs[0], costs[2], "lookups for 50, 100 and 200 values over 50 models: %v", costs)
 }
 
+// TestValueAdmissionReader_RefusesAVariantLackingARequiredMemberAsItsModelWould
+// pins a union's variant refused for a required member an object lacks
+// (requiredBy) to the answer opening its model gives: the variant matching
+// admits, an object lacking both is refused, a model whose composition holds
+// an unflattened entry closing a cycle answers unknown, a model a heuristic
+// shaped answers a string unknown, and a cyclic alias chain beside a refused
+// variant leaves the union unknown; an object of more members than a scan
+// reads is read alike.
+func TestValueAdmissionReader_RefusesAVariantLackingARequiredMemberAsItsModelWould(t *testing.T) {
+	t.Parallel()
+	requiring := func(id ir.TypeID, member string) *ir.Model {
+		return &ir.Model{ID: id, Properties: []ir.Property{propertyOf(id, member, primitiveRef(ir.PrimitiveString), true)}}
+	}
+	cyclic := requiring("type/cyclic", "a")
+	cyclic.Mixins = []ir.TypeRef{refTo("type/through-cycle")}
+	inferred := requiring("type/inferred", "a")
+	inferred.Provenance.Inferred = "kind-inference"
+	assertAdmissions(t, admissionTypes(
+		requiring("type/A", "a"), requiring("type/B", "b"),
+		admissionUnion("type/A-or-B", true, refTo("type/A"), refTo("type/B")),
+		cyclic, admissionUnion("type/through-cycle", false, refTo("type/cyclic")),
+		inferred, admissionUnion("type/of-inferred", true, refTo("type/inferred")),
+		aliasOf("type/loop-a", refTo("type/loop-b"), nil), aliasOf("type/loop-b", refTo("type/loop-a"), nil),
+		admissionUnion("type/loop-or-A", true, refTo("type/loop-a"), refTo("type/A")),
+	), []admissionRow{
+		{"the variant whose member the object holds", refTo("type/A-or-B"), objectOf("a", textValue("x")), ir.AdmitsYes},
+		{"an object lacking both", refTo("type/A-or-B"), objectOf(), ir.AdmitsNo},
+		{"a model closing a cycle", refTo("type/through-cycle"), objectOf(), ir.AdmitsUnknown},
+		{"a string, at a model a heuristic shaped", refTo("type/of-inferred"), textValue("x"), ir.AdmitsUnknown},
+		{"an object A refuses, beside a cyclic chain", refTo("type/loop-or-A"), objectOf(), ir.AdmitsUnknown},
+		{"a larger object holding a", refTo("type/A-or-B"), manyMembers("a"), ir.AdmitsYes},
+		{"a larger object holding neither", refTo("type/A-or-B"), manyMembers("z"), ir.AdmitsNo},
+	})
+}
+
+// manyMembers is an object of more members than an object's scan reads,
+// named m0 to m8, and name, each a string.
+func manyMembers(name string) ir.Value {
+	value := objectOf(name, textValue("x"))
+	for i := range 9 {
+		value.Object = append(value.Object, ir.Field{Name: fmt.Sprintf("m%d", i), Value: textValue("x")})
+	}
+	return value
+}
+
+// TestValueAdmissionReader_JudgesAOneOfOfModelsInAllocationsItsVariantsDoNotGrow
+// pins a variant refused for a required member an object lacks without its
+// model opened: judging an object against a oneOf of 64 models, each requiring
+// a member of its own, allocates no more than against one of 2, where opening
+// each model grows the walk's state with the variants. It is not run in
+// parallel: AllocsPerRun measures the process.
+func TestValueAdmissionReader_JudgesAOneOfOfModelsInAllocationsItsVariantsDoNotGrow(t *testing.T) {
+	var allocations [2]float64
+	for i, models := range []int{2, 64} {
+		reader := readerOver(unionOfModels(models), nil)
+		value := objectOf("k1", textValue("x"))
+		require.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/U"), value))
+		allocations[i] = testing.AllocsPerRun(20, func() { reader.Admits(refTo("type/U"), value) })
+	}
+	assert.Equal(t, allocations[0], allocations[1], "allocations against 2 and 64 variants")
+}
+
 // TestValueAdmissionReader_TakesAJudgmentForEachTypeAndValueNode pins what
 // AdmitsAtPositionWithin counts: one judgment for a leaf, three for a oneOf
 // of two primitives, the union and each variant, and three for a list of two

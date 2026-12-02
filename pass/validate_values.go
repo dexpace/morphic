@@ -67,7 +67,7 @@ func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 // node of a value (ir.ValueAdmissionReader.AdmitsAtPositionWithin), as a
 // union of many models judged for many values costs their product
 // (styleguide bounded-everything rule).
-const maxValueJudgments = 1 << 18
+const maxValueJudgments = 1 << 22
 
 // finding is the warning a value of the site draws.
 func (s *valueSite) finding(code, message string) ir.Diagnostic {

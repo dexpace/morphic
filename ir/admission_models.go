@@ -3,6 +3,8 @@
 
 package ir
 
+import "slices"
+
 // modelFacts is what a [ValueAdmissionReader] reads of a model's composition,
 // once for its life: its flattening, its members by wire name,
 // and the models it composes along Base and Mixins through alias scalars, the
@@ -10,6 +12,9 @@ package ir
 type modelFacts struct {
 	flat     Flattening
 	declared map[string]*FlatProperty
+	// required lists the members the flattening requires, a name only a
+	// Requires lists among them.
+	required []string
 	// composition holds the model and every model it composes, each once.
 	composition []TypeID
 	// aliases holds what each alias chain between them adds.
@@ -32,7 +37,11 @@ func (reader *ValueAdmissionReader) modelFactsOf(id TypeID) *modelFacts {
 	for i := range facts.flat.Properties {
 		member := &facts.flat.Properties[i]
 		facts.declared[member.Property.EffectiveWireName()] = member
+		if member.Required {
+			facts.required = append(facts.required, member.Property.EffectiveWireName())
+		}
 	}
+	facts.required = append(facts.required, facts.flat.Undeclared...)
 	seen := map[TypeID]bool{id: true}
 	for queue := []TypeID{id}; len(queue) > 0; queue = queue[1:] {
 		facts.composition = append(facts.composition, queue[0])
@@ -82,7 +91,7 @@ func (call *admissionCall) modelVerdict(id TypeID, value *Value, depth int) (ver
 	for _, chain := range facts.aliases {
 		judged = judged.and(chain.judge(reader.sourceFormats, value, depth))
 	}
-	judged = judged.and(requiredVerdict(facts.flat, value))
+	judged = judged.and(requiredVerdict(facts.required, &objectMembers{value: value}))
 	for i := range value.Object {
 		judged = judged.and(call.memberVerdict(facts, &value.Object[i], depth))
 	}
@@ -93,24 +102,41 @@ func (call *admissionCall) modelVerdict(id TypeID, value *Value, depth int) (ver
 	return judged, edges
 }
 
-// requiredVerdict refuses an object missing a member the flattening requires,
-// a name only a Requires lists among them.
-func requiredVerdict(flat Flattening, value *Value) verdict {
-	held := make(map[string]bool, len(value.Object))
-	for _, field := range value.Object {
-		held[field.Name] = true
-	}
-	for i := range flat.Properties {
-		if flat.Properties[i].Required && !held[flat.Properties[i].Property.EffectiveWireName()] {
-			return refused()
-		}
-	}
-	for _, name := range flat.Undeclared {
-		if !held[name] {
+// requiredVerdict refuses an object, whose members are members, missing one
+// of required.
+func requiredVerdict(required []string, members *objectMembers) verdict {
+	for _, name := range required {
+		if !members.holds(name) {
 			return refused()
 		}
 	}
 	return admitted()
+}
+
+// smallObject is the most members an objectMembers scans for a name before
+// it reads them into a set.
+const smallObject = 8
+
+// objectMembers answers whether an object value holds a member of a name: a
+// small object by a scan of its members, a larger one by a set of their names
+// read at its first question.
+type objectMembers struct {
+	value *Value
+	names map[string]bool
+}
+
+// holds reports whether the object holds a member named name.
+func (members *objectMembers) holds(name string) bool {
+	if len(members.value.Object) <= smallObject {
+		return slices.ContainsFunc(members.value.Object, func(field Field) bool { return field.Name == name })
+	}
+	if members.names == nil {
+		members.names = make(map[string]bool, len(members.value.Object))
+		for i := range members.value.Object {
+			members.names[members.value.Object[i].Name] = true
+		}
+	}
+	return members.names[name]
 }
 
 // memberVerdict judges one member of an object a model judges: against every
