@@ -27,8 +27,8 @@ import (
 // typeSpelling is how a parameter or header stated its type: the schema node,
 // the context and pointer it is declared at, the media type serializing it,
 // empty for the `schema` spelling, the examples a content-style entry
-// declares, and what the elected entry writes beyond its type and the spelling
-// the election passed over, for the carrier to merge onto its Unmodeled. A
+// declares, and what the chosen entry writes beyond its type and the spelling
+// the choice passed over, for the carrier to merge onto its Unmodeled. A
 // content entry written as a $ref declares its schema where the chain ends
 // (declaredMedia), in that document's context. carries is the scopes the
 // carrier keeps what the spelling's objects write under, nearest first
@@ -47,7 +47,7 @@ type typeSpelling struct {
 // writes under, the last of carries.
 func (s typeSpelling) schemaScope() string { return s.carries[len(s.carries)-1] }
 
-// electTypeSpelling picks the spelling a parameter or header states its type
+// chooseTypeSpelling picks the spelling a parameter or header states its type
 // with, keeping the other verbatim where the document writes both.
 //
 // OpenAPI forbids both `schema` and `content`, and neither position can lower
@@ -57,9 +57,9 @@ func (s typeSpelling) schemaScope() string { return s.carries[len(s.carries)-1] 
 // `content` wins: its entry carries a schema and the media type serializing it,
 // both with IR homes here (HTTPParamBinding.ContentType,
 // Property.Encoding.MediaType), where `schema` would push the media type into
-// Unmodeled. The specification gives no precedence. The election is
+// Unmodeled. The specification gives no precedence. The choice is
 // unconditional, even where the entry names no schema (GitHub #320).
-func electTypeSpelling(serviceContext service.Ctx, loweringState operationLoweringState, js *oas3.JSONSchema[oas3.Referenceable],
+func chooseTypeSpelling(serviceContext service.Ctx, loweringState operationLoweringState, js *oas3.JSONSchema[oas3.Referenceable],
 	content *sequencedmap.Map[string, *soa.MediaType], root *yaml.Node, at jsontext.Pointer,
 	carrier, home string,
 ) (typeSpelling, []ir.Diagnostic) {
@@ -72,26 +72,26 @@ func electTypeSpelling(serviceContext service.Ctx, loweringState operationLoweri
 	mt, media, ok := chooseSingleContentEntry(content)
 	if ok {
 		mediaPtr := at + ids.Ptr("content", mt)
-		elected, electedDiags := contentSpelling(serviceContext, media, mt, mediaPtr, carrier, home)
-		diags = append(diags, electedDiags...)
+		chosen, chosenDiags := contentSpelling(serviceContext, media, mt, mediaPtr, carrier, home)
+		diags = append(diags, chosenDiags...)
 		diags = append(diags, loweringState.kept.once(serviceContext.IDs().Coordinate(at), func() (ir.Unmodeled, []ir.Diagnostic) {
 			return passedOverEntries(serviceContext, nodeview.Pairs(nodeview.Child(root, "content")), mt, at)
 		})...)
-		diags = append(diags, passedOverSpelling(serviceContext, &elected.unmodeled, root, "schema", "content", at)...)
-		return elected, diags
+		diags = append(diags, passedOverSpelling(serviceContext, &chosen.unmodeled, root, "schema", "content", at)...)
+		return chosen, diags
 	}
-	elected := typeSpelling{ctx: serviceContext, js: js, pointer: at + ids.Ptr("schema"), carries: promotion.CarrierScopes("")}
+	chosen := typeSpelling{ctx: serviceContext, js: js, pointer: at + ids.Ptr("schema"), carries: promotion.CarrierScopes("")}
 	if js == nil {
 		// Neither spelling states a type — a header carrying only a description,
 		// or a `content` map naming no usable entry — so there is no winner, and
 		// nothing was passed over for one.
-		return elected, diags
+		return chosen, diags
 	}
-	diags = append(diags, passedOverSpelling(serviceContext, &elected.unmodeled, root, "content", "schema", at)...)
-	return elected, diags
+	diags = append(diags, passedOverSpelling(serviceContext, &chosen.unmodeled, root, "content", "schema", at)...)
+	return chosen, diags
 }
 
-// contentSpelling is the typeSpelling of media, the elected entry of a
+// contentSpelling is the typeSpelling of media, the chosen entry of a
 // parameter's or header's content map, written under mt at mediaPtr: its
 // schema, examples and residue as it declares them (declaredMedia). One
 // written as a $ref that resolves to nothing states no type, as one naming no
@@ -99,11 +99,11 @@ func electTypeSpelling(serviceContext service.Ctx, loweringState operationLoweri
 func contentSpelling(serviceContext service.Ctx, media *soa.MediaType, mt string, mediaPtr jsontext.Pointer,
 	carrier, home string,
 ) (typeSpelling, []ir.Diagnostic) {
-	elected := typeSpelling{ctx: serviceContext, pointer: mediaPtr + ids.Ptr("schema"), mediaType: mt,
+	chosen := typeSpelling{ctx: serviceContext, pointer: mediaPtr + ids.Ptr("schema"), mediaType: mt,
 		carries: promotion.CarrierScopes(mt)}
 	mediaDecl, found := declaredMedia(serviceContext, media, mediaPtr)
 	if !found {
-		return elected, nil
+		return chosen, nil
 	}
 	scope := ids.Scope("content", mt)
 	examples, residue, diags := contentEntryFields(mediaDecl, scope, carrier, home)
@@ -114,21 +114,21 @@ func contentSpelling(serviceContext service.Ctx, media *soa.MediaType, mt string
 		residue = annotation.MergeUnmodeled(residue, annotation.Under(scope, beside))
 		diags = append(diags, besideDiags...)
 	}
-	elected.ctx, elected.js, elected.pointer = mediaDecl.ctx, mediaDecl.media.GetSchema(), mediaDecl.pointer+ids.Ptr("schema")
-	elected.unmodeled, elected.examples = residue, examples
-	return elected, diags
+	chosen.ctx, chosen.js, chosen.pointer = mediaDecl.ctx, mediaDecl.media.GetSchema(), mediaDecl.pointer+ids.Ptr("schema")
+	chosen.unmodeled, chosen.examples = residue, examples
+	return chosen, diags
 }
 
-// passedOverSpelling keeps verbatim the spelling the election passed over and
-// reports it once, naming both. A document that wrote only the elected one
+// passedOverSpelling keeps verbatim the spelling the choice passed over and
+// reports it once, naming both. A document that wrote only the chosen one
 // records nothing and says nothing.
 //
 // The reason is ReasonDegradedLowering, as schema.recordSkippedFamilies uses for
 // the keyword families its own dispatch passes over. The severity is warning,
 // not the info announcing a conjunction JSON Schema allows, because OpenAPI
 // forbids this one; it matches passedOverEntries'. It is not an error: the
-// document lowers as well as an election can make it.
-func passedOverSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, root *yaml.Node, passed, elected string, at jsontext.Pointer) []ir.Diagnostic {
+// document lowers as well as an choice can make it.
+func passedOverSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, root *yaml.Node, passed, chosen string, at jsontext.Pointer) []ir.Diagnostic {
 	pointer := at + ids.Ptr(passed)
 	kept, diags := annotation.PreserveNodeInto(unmodeled, "openapi:"+passed,
 		nodeview.Child(root, passed), ir.ReasonDegradedLowering, serviceContext.Place().At(pointer))
@@ -138,7 +138,7 @@ func passedOverSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, roo
 	diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, pointer)...)
 	return append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, pointer,
 		"a parameter or header declares either schema or content, not both; this one declares "+
-			"both, so it lowered as its %s, with %s kept verbatim under Unmodeled", elected, passed))
+			"both, so it lowered as its %s, with %s kept verbatim under Unmodeled", chosen, passed))
 }
 
 // chooseSingleContentEntry returns the one entry a content-style header or
@@ -146,22 +146,22 @@ func passedOverSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, roo
 //
 // OpenAPI requires exactly one entry at both positions, and ir.Property and
 // ir.Parameter each hold a single type, so a document declaring more needs an
-// election. It takes the lowest key as written, which no declaration order can
+// choice. It takes the lowest key as written, which no declaration order can
 // change: the specification ranks none, and the entry a run lowers must not
 // follow the order of a map.
 func chooseSingleContentEntry(content *sequencedmap.Map[string, *soa.MediaType]) (string, *soa.MediaType, bool) {
-	var elected string
+	var chosenMediaType string
 	var chosen *soa.MediaType
 	for mt, media := range content.All() {
-		if media != nil && (chosen == nil || mt < elected) {
-			elected, chosen = mt, media
+		if media != nil && (chosen == nil || mt < chosenMediaType) {
+			chosenMediaType, chosen = mt, media
 		}
 	}
-	return elected, chosen, chosen != nil
+	return chosenMediaType, chosen, chosen != nil
 }
 
 // passedOverEntries returns each entry of written, a content map's pairs, but
-// elected, kept verbatim under openapi:<its coordinate>, and reports them once at
+// chosen, kept verbatim under openapi:<its coordinate>, and reports them once at
 // the map, sorted, so the report follows no declaration order.
 //
 // They are the Document's rather than the carrier's (keptOnce): a carrier
@@ -171,9 +171,9 @@ func chooseSingleContentEntry(content *sequencedmap.Map[string, *soa.MediaType])
 //
 // The reason and severity are passedOverSpelling's. An entry interns no node, and
 // --explain does not read Unmodeled (GitHub #693), so only the warning names it.
-func passedOverEntries(serviceContext service.Ctx, written []nodeview.Pair, elected string, at jsontext.Pointer) (ir.Unmodeled, []ir.Diagnostic) {
+func passedOverEntries(serviceContext service.Ctx, written []nodeview.Pair, chosen string, at jsontext.Pointer) (ir.Unmodeled, []ir.Diagnostic) {
 	passed := slices.DeleteFunc(slices.SortedFunc(slices.Values(written), byKey),
-		func(entry nodeview.Pair) bool { return entry.Key == elected })
+		func(entry nodeview.Pair) bool { return entry.Key == chosen })
 	var entries ir.Unmodeled
 	var diags []ir.Diagnostic
 	var kept []string
@@ -192,7 +192,7 @@ func passedOverEntries(serviceContext service.Ctx, written []nodeview.Pair, elec
 	}
 	return entries, append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at+ids.Ptr("content"),
 		"a content-style header or parameter must declare exactly one media type; "+
-			"%q is lowered and %s kept verbatim under the document's Unmodeled", elected, namedEntries(kept)))
+			"%q is lowered and %s kept verbatim under the document's Unmodeled", chosen, namedEntries(kept)))
 }
 
 // namedEntries lists keys for one warning: each quoted, so a key cannot break the
@@ -215,7 +215,7 @@ func namedEntries(keys []string) string {
 func byKey(a, b nodeview.Pair) int { return strings.Compare(a.Key, b.Key) }
 
 // contentEntryFields returns everything the Media Type Object mediaDeclValue
-// declares at a parameter's or header's elected `content` position beyond the
+// declares at a parameter's or header's chosen `content` position beyond the
 // one type that position lowers: its example/examples, its x-* and undeclared
 // keys, and the fields contentOnlyFields names, none of which may vanish
 // without a diagnostic (GitHub #611).

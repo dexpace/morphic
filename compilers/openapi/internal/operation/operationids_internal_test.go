@@ -77,12 +77,12 @@ func TestDeclare_ReadsWhereADeclarationIsWritten(t *testing.T) {
 	root, operation := writtenOperation(t)
 	for _, tc := range []struct {
 		name   string
-		claims []operationIDClaim
+		claims []operationIDUse
 		want   declaration
 	}{
 		{
 			name: "an alias site sorting first",
-			claims: []operationIDClaim{
+			claims: []operationIDUse{
 				{node: operation, ptrs: operationPointers{mount: "/paths/~1a/get", decl: "/paths/~1a/get"}},
 				{node: operation, ptrs: operationPointers{mount: "/paths/~1z/get", decl: "/paths/~1z/get"}},
 			},
@@ -90,7 +90,7 @@ func TestDeclare_ReadsWhereADeclarationIsWritten(t *testing.T) {
 		},
 		{
 			name: "a ref sorting first",
-			claims: []operationIDClaim{
+			claims: []operationIDUse{
 				{node: operation, ptrs: operationPointers{mount: "/paths/~1r/get", decl: "/paths/~1z/get"}},
 				{node: operation, ptrs: operationPointers{mount: "/paths/~1z/get", decl: "/paths/~1z/get"}},
 			},
@@ -98,7 +98,7 @@ func TestDeclare_ReadsWhereADeclarationIsWritten(t *testing.T) {
 		},
 		{
 			name: "written where no claim is mounted",
-			claims: []operationIDClaim{
+			claims: []operationIDUse{
 				{node: operation, ptrs: operationPointers{mount: "/paths/~1y/get", decl: "/paths/~1z/get"}},
 				{node: operation, ptrs: operationPointers{mount: "/paths/~1x/get", decl: "/paths/~1z/get"}},
 			},
@@ -106,7 +106,7 @@ func TestDeclare_ReadsWhereADeclarationIsWritten(t *testing.T) {
 		},
 		{
 			name: "written nowhere the tree holds",
-			claims: []operationIDClaim{
+			claims: []operationIDUse{
 				{node: operation, ptrs: operationPointers{mount: "/paths/~1y/get", decl: "/paths/~1y/get"}},
 				{node: operation, ptrs: operationPointers{mount: "/paths/~1x/get", decl: "/paths/~1x/get"}},
 			},
@@ -117,7 +117,7 @@ func TestDeclare_ReadsWhereADeclarationIsWritten(t *testing.T) {
 			t.Parallel()
 			reversed := slices.Clone(tc.claims)
 			slices.Reverse(reversed)
-			for _, claims := range [][]operationIDClaim{tc.claims, reversed} {
+			for _, claims := range [][]operationIDUse{tc.claims, reversed} {
 				got := declare(claims, newWrittenTree(root))
 				assert.Empty(t, cmp.Diff(tc.want, got, cmp.AllowUnexported(declaration{})))
 			}
@@ -134,13 +134,13 @@ func TestDeclare_ReadsWhereADeclarationIsWritten(t *testing.T) {
 func TestByDeclaration_GroupsByNodeOrDeclarationPointer(t *testing.T) {
 	t.Parallel()
 	shared, copied, other := &yaml.Node{}, &yaml.Node{}, &yaml.Node{}
-	a := operationIDClaim{node: shared, ptrs: operationPointers{mount: "/paths/~1a/get", decl: "/paths/~1a/get"}}
-	b := operationIDClaim{node: shared, ptrs: operationPointers{mount: "/paths/~1b/get", decl: "/components/pathItems/S/get"}}
-	operationIDClaimValue := operationIDClaim{node: copied, ptrs: operationPointers{mount: "/paths/~1c/get", decl: "/components/pathItems/S/get"}}
-	otherOperationIDClaim := operationIDClaim{node: other, ptrs: operationPointers{mount: "/paths/~1d/get", decl: "/paths/~1d/get"}}
+	a := operationIDUse{node: shared, ptrs: operationPointers{mount: "/paths/~1a/get", decl: "/paths/~1a/get"}}
+	b := operationIDUse{node: shared, ptrs: operationPointers{mount: "/paths/~1b/get", decl: "/components/pathItems/S/get"}}
+	operationIDUseValue := operationIDUse{node: copied, ptrs: operationPointers{mount: "/paths/~1c/get", decl: "/components/pathItems/S/get"}}
+	otherOperationIDUse := operationIDUse{node: other, ptrs: operationPointers{mount: "/paths/~1d/get", decl: "/paths/~1d/get"}}
 	want := [][]jsontext.Pointer{{"/paths/~1a/get", "/paths/~1b/get", "/paths/~1c/get"}, {"/paths/~1d/get"}}
 
-	for _, claims := range [][]operationIDClaim{{a, b, operationIDClaimValue, otherOperationIDClaim}, {operationIDClaimValue, a, otherOperationIDClaim, b}, {otherOperationIDClaim, operationIDClaimValue, b, a}} {
+	for _, claims := range [][]operationIDUse{{a, b, operationIDUseValue, otherOperationIDUse}, {operationIDUseValue, a, otherOperationIDUse, b}, {otherOperationIDUse, operationIDUseValue, b, a}} {
 		var got [][]jsontext.Pointer
 		for _, group := range byDeclaration(claims) {
 			var mounts []jsontext.Pointer
@@ -162,13 +162,13 @@ func TestByDeclaration_GroupsByNodeOrDeclarationPointer(t *testing.T) {
 // at one declaration pointer, never through the missing node they share.
 func TestByDeclaration_ANilNodeGroupsByDeclarationPointerAlone(t *testing.T) {
 	t.Parallel()
-	apart := byDeclaration([]operationIDClaim{
+	apart := byDeclaration([]operationIDUse{
 		{ptrs: operationPointers{mount: "/paths/~1a/get", decl: "/paths/~1a/get"}},
 		{ptrs: operationPointers{mount: "/paths/~1b/get", decl: "/paths/~1b/get"}},
 	})
 	assert.Len(t, apart, 2, "two claims with no node are two declarations")
 
-	together := byDeclaration([]operationIDClaim{
+	together := byDeclaration([]operationIDUse{
 		{ptrs: operationPointers{mount: "/paths/~1a/get", decl: "/components/pathItems/S/get"}},
 		{ptrs: operationPointers{mount: "/paths/~1b/get", decl: "/components/pathItems/S/get"}},
 	})
@@ -220,7 +220,7 @@ func TestDeclaringNode_FollowsAnAliasOneHop(t *testing.T) {
 // declared.
 func TestOperationIDClaims_AddSkipsAnEmptyOperationID(t *testing.T) {
 	t.Parallel()
-	claims := newOperationIDClaims()
+	claims := newOperationIDUses()
 	claims.add(&soa.Operation{}, operationPointers{mount: "/paths/~1a/get", decl: "/paths/~1a/get"})
 
 	assert.Empty(t, claims.names, "nothing was claimed, so nothing is queued to report")

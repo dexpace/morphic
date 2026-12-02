@@ -41,7 +41,7 @@ components:
 `
 
 // TestParameter_SchemaEntriesAreScoped holds what a parameter's schema writes to
-// openapi:schema/, what an elected content entry's schema writes to
+// openapi:schema/, what an chosen content entry's schema writes to
 // openapi:content/<mt>/schema/, and the parameter's own keys to no scope, with
 // the redaction either states filling the parameter and marking it.
 func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
