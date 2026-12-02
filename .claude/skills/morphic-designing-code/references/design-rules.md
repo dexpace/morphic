@@ -54,7 +54,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (#2408 splits `schema`). Probe each grown package, marking each phase by a parameter (`schema`'s
   builds take `*compile.Types`, its reads `*statement.Schema` without it); a listed file mixes
   phases where something besides its build calls a read.
-  `TestRegistryFreeFiles_NameNoRegistry` holds listed `schema` files free of `compile.Types`; a
+  `TestRegistryFreeFiles_NameNoRegistry` holds its `schema` files free of `compile.Types`; a
   cross-package measure waits for a proxy omitting a build's reads of its own source.
 - **Why.** `schema` reached 755 free functions, 21 of its 55 files mixing phases, under the method
   cap, growing #2083's copied build decisions and #2077's disagreeing phases (#2398).
