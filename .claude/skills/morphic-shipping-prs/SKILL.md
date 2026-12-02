@@ -23,7 +23,7 @@ never rewritten.
 
 ## Before each push
 
-Run this from the repository root, with no `origin` fetching by
+Run this from the repository root; with no `origin`, fetch by
 `.claude/skills/morphic-reviewing-prs/references/rounds.md#review-without-origin` instead. N is the
 PR's number, or before it exists one past
 `gh api 'repos/dexpace/morphic/issues?state=all&per_page=1' --jq '.[0].number'`. `<base>` is the
