@@ -194,13 +194,6 @@ func finishEntryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, re
 	}
 }
 
-// conjoinsOwnUnion reports whether position writes the union its conjunction
-// elects and lowers it as the Union of its live branches conjoined with the
-// body's kind (unionConjoined).
-func conjoinsOwnUnion(loweringContext lowering.Ctx, position *statement.Schema) bool {
-	return ownsElectedUnion(loweringContext, position) && readElectedUnion(loweringContext, position).standing == unionConjoined
-}
-
 // passingOverEnum is read, a reader of what an entry writes, but reading no
 // enum where passed says a const elected elsewhere passes it over, so it is
 // kept as the same enum written beside the const is.
@@ -264,10 +257,8 @@ func residueRead(loweringContext lowering.Ctx, admissionReaderValue *admissionRe
 	_, set := valueSetPrincipal(refinementValue)
 	return func(key string) bool {
 		switch {
-		case (key == "format" || slices.Contains(contentKeywords, key)) && conjoinsOwnUnion(loweringContext, position):
-			// The Union of the conjoined branches holds no format or
-			// encoding of the body, which it keeps as written flat.
-			return false
+		case readUnionResidue(loweringContext, position, bs, homes, key) != unionResidueByElection:
+			return readUnionResidue(loweringContext, position, bs, homes, key) == unionResidueRead
 		case key == "allOf" && allOfEntryValue.wrapper, speaks(key) && folds(loweringContext, bs, key, homes), collapsed && unionKeyword(key):
 			return true
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, position, bs),
@@ -461,7 +452,8 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	admissionReader := newAdmissionReader(loweringContext)
 	var held keySet
 	for _, key := range nodeKeywords {
-		if said(&admissionReader, refinementValue, typed, schema, schema, key) {
+		if residue := readUnionResidue(loweringContext, schema, schema, homes, key); residue == unionResidueRead ||
+			residue == unionResidueByElection && said(&admissionReader, refinementValue, typed, schema, schema, key) {
 			held |= keyBit(key)
 		}
 	}
@@ -478,7 +470,7 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 			held |= keyBit(key)
 		}
 	}
-	if principal := refinementValue.principal; principal.schema.Ref == nil {
+	if principal := refinementValue.principal; principal.schema.Ref == nil && !collapsedPrincipal(loweringContext, refinementValue, schema) {
 		if homes.format && writesNone(principal.schema.Schema, "format") {
 			held |= keyBit("format")
 		}

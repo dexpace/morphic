@@ -3187,7 +3187,15 @@ against the position, reported by an `openapi/validation-only-keyword` at the en
 ([`union-beside-structure`](#union-beside-structure)). The union of an inline principal that
 lowered to the nullable reference to its one non-null branch is no residue: the reference says it,
 as it says the same union written at the position, and a null branch writing more than its null is
-kept whole as [`union-null-variant`](#union-null-variant) keeps one there. A value bound where the
+kept whole as [`union-null-variant`](#union-null-variant) keeps one there. What an entry writes
+beside the union the position is, or the position beside an entry's, lowers as the same keywords
+written flat beside that union: beside one collapsing to that nullable reference, a keyword no branch
+says and the reference has no home for is kept, so
+`{allOf: [{type: [string, 'null'], enum: [a, null]}], anyOf: [{type: 'null'}, {format: uuid}]}` keeps
+its `type` and its `enum`; beside one leaving null alone, a value set is read, as the closed empty
+`Enum` reads one; and beside one the position writes itself, a value set no branch says is kept, as
+`{allOf: [{type: string, enum: [a, b]}], oneOf: [{format: uuid}, {format: date}]}` keeps its `enum`.
+A value bound where the
 position's own node carries a number as text is `no_ir_home`, reported at the keyword, as one
 beside it is ([`string-formats`](#string-formats)). An `unevaluatedProperties` or
 `unevaluatedItems` keeps its entry whole (below), its slot `validation_only` as beside the `allOf`
@@ -3335,6 +3343,7 @@ one drawn at the position for entries keeping a value alike (above).
   `openapi/unknown-schema-keyword`, `openapi/unresolved-ref`, `openapi/cyclic-ref`,
   `openapi/unpreservable-construct`
 - Tests: `schema.TestAllOfEntryFolding_AFalseFlagAgreesWithATrue`,
+  `e2e.TestUnionBesideBody_AValueSetBesideThePositionsUnionLowersAsFlat`,
   `schema.TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy`,
   `e2e.TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother`,
   `e2e.TestKeywordReach_ACommentStaysInItsOwnObject`,
@@ -5220,7 +5229,7 @@ judged as one whose branches declare shape.
   `schema.TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
-  `e2e.TestUnionBesideBody_AnEntryWritingAValueSetAndThePositionsUnionLowersAsFlat`,
+  `e2e.TestUnionBesideBody_AValueSetBesideThePositionsUnionLowersAsFlat`,
   `schema.TestUnion_ThePolicyLeavesNullAloneWhereNoBranchLives`,
   `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,
   `schema.TestCollapsedUnion_APassedBranchSayingNothingOfNullSharesIt`,
