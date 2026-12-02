@@ -21,11 +21,11 @@ func hoisted[T ir.TypeDef](count int, node T) T {
 	return node
 }
 
-// TestFold_TwoUnionsAlikeMeetTheirBoundsWhereTheirVariantsAreOne pins the
+// TestFold_TwoUnionsAlikeIntersectTheirBoundsWhereTheirVariantsAreOne pins the
 // union pair the fold intersects: untagged, of one exclusiveness, variants the
 // same type in any order, each holding a bound the other lacks, intersect in a
 // union holding both; a tagged one, or one whose variants differ, does not.
-func TestFold_TwoUnionsAlikeMeetTheirBoundsWhereTheirVariantsAreOne(t *testing.T) {
+func TestFold_TwoUnionsAlikeIntersectTheirBoundsWhereTheirVariantsAreOne(t *testing.T) {
 	t.Parallel()
 	union := func(id ir.TypeID, count int, constraints *ir.Constraints, variants ...ir.PrimitiveKind) *ir.Union {
 		node := &ir.Union{ID: id, Exclusive: true, Closed: true, Constraints: constraints}
@@ -46,9 +46,9 @@ func TestFold_TwoUnionsAlikeMeetTheirBoundsWhereTheirVariantsAreOne(t *testing.T
 
 	got := stubbed.fold(declsOf("type/u-min", "type/u-max"))
 
-	met, ok := reg[got.Type.Target].(*ir.Union)
-	require.True(t, ok, "the meet is a union")
-	assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(8))}, met.Constraints)
+	intersected, ok := reg[got.Type.Target].(*ir.Union)
+	require.True(t, ok, "the intersection is a union")
+	assert.Equal(t, &ir.Constraints{MinLength: new(int64(2)), MaxLength: new(int64(8))}, intersected.Constraints)
 	assert.Empty(t, *recorded)
 	for _, other := range []ir.TypeID{"type/u-other", "type/u-tagged"} {
 		assert.NotEqual(t, relSame, judge(stubbed).relate(ref("type/u-min"), ref(other)), "%s is no copy", other)
@@ -81,13 +81,13 @@ func TestTypeJudge_NullAloneIsJudgedByWhatTheOtherAdmits(t *testing.T) {
 	}
 }
 
-// TestFold_ValueSetsSharingNullAloneMeetAtNull pins two enums sharing no
+// TestFold_ValueSetsSharingNullAloneIntersectAtNull pins two enums sharing no
 // member, both admitting null: they intersect in a closed enum of no member behind a
 // nullable reference, keeping the set each declaration the model holds alone
 // gives verbatim, with one info each, and one another model brings not at all;
 // a source that will not render is reported. Two kinds sharing no value but
 // null stay disjoint.
-func TestFold_ValueSetsSharingNullAloneMeetAtNull(t *testing.T) {
+func TestFold_ValueSetsSharingNullAloneIntersectAtNull(t *testing.T) {
 	t.Parallel()
 	enum := func(id ir.TypeID, count int, values ...string) *ir.Enum {
 		node := &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Closed: true}
@@ -110,11 +110,11 @@ func TestFold_ValueSetsSharingNullAloneMeetAtNull(t *testing.T) {
 
 	assert.Equal(t, composedAt(foldKey), got.Type.Target)
 	assert.True(t, got.Type.Nullable)
-	met, ok := reg[got.Type.Target].(*ir.Enum)
+	intersected, ok := reg[got.Type.Target].(*ir.Enum)
 	require.True(t, ok)
-	assert.Empty(t, met.Members)
-	assert.Contains(t, met.Unmodeled, "openapi:allOf/0/properties/data", "the set the model holds alone is kept")
-	assert.NotContains(t, met.Unmodeled, "openapi:allOf/2/properties/data", "a set another model brings stays there")
+	assert.Empty(t, intersected.Members)
+	assert.Contains(t, intersected.Unmodeled, "openapi:allOf/0/properties/data", "the set the model holds alone is kept")
+	assert.NotContains(t, intersected.Unmodeled, "openapi:allOf/2/properties/data", "a set another model brings stays there")
 	codes := map[string]int{}
 	for _, diagnostic := range *recorded {
 		codes[diagnostic.Code]++

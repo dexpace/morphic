@@ -576,11 +576,11 @@ func withoutKeptReferences(unmodeled ir.Unmodeled) ir.Unmodeled {
 	return out
 }
 
-// acrossInstances joins the answers againstOtherInstance gives two structures
-// of different instance types, a's against b and b's against a, each from its
-// own side. Where both admit every value of the other's type they share every
-// value of a third, so they overlap; where neither answer shows a shared value
-// or none, nothing does.
+// acrossInstances combines the answers againstOtherInstance gives two
+// structures of different instance types, a's against b and b's against a, each
+// from its own side. Where both admit every value of the other's type they
+// share every value of a third, so they overlap; where neither answer shows a
+// shared value or none, nothing does.
 func acrossInstances(a, b relation) relation {
 	switch {
 	case a == relDisjoint && b == relDisjoint:
@@ -965,7 +965,7 @@ func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, typeDef ir.TypeDef, sites []i
 	if rel == relSame {
 		return firstTypeIsNarrower
 	}
-	if _, met := formatIntersectionKind(j.registryReader, typeDef, bareKind); met {
+	if _, intersects := formatIntersectionKind(j.registryReader, typeDef, bareKind); intersects {
 		return relIntersect
 	}
 	if rel, read := topAliasAgainstKind(j, typeDef, kind, sites, depth, primitiveInstance(bareKind), wholeInstanceKind(bareKind)); read {
@@ -1022,11 +1022,12 @@ func enumMisses(typeDef ir.TypeDef, kind valueKind, nullable bool) bool {
 	return isEnum && noMemberMeets(en, kind, nullable)
 }
 
-// extras is what a list, map or tuple node holds beyond its members: its bounds,
-// its encoding, and its TypeCommon, which detailOf reads but where it was
-// declared. A node kept for two then loses nothing either holds, a deprecation
-// or XML hints included. Kinds is the JSON instance kinds the node's values
-// are, beside which what the other node keeps may be inert (judgedAgainst).
+// extras is what a list, map or tuple node holds beyond its members: its
+// bounds, its encoding, and its TypeCommon, which detailOf reads but where it
+// was declared. A node chosen for two then loses nothing either holds, a
+// deprecation or XML hints included. Kinds is the JSON instance kinds the
+// node's values are, beside which what the other node keeps may say nothing
+// (judgedAgainst).
 type extras struct {
 	Constraints *ir.Constraints
 	Encoding    *ir.Encoding
@@ -1287,15 +1288,15 @@ func formatAgainst(format string, valueKind valueKind) relation {
 // (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber literal
 // spans integer, number, float and decimal.
 func (r registryReader) kindOf(ref ir.TypeRef) (valueKind, bool) {
-	link := r.chainAnswerMemos(nil).kindAt(ref.Target)
-	end := kindWalkEndAtEnd(r.resolve, link.end)
+	walkEnd := r.chainAnswerMemos(nil).kindAt(ref.Target)
+	end := kindWalkEndAtEnd(r.resolve, walkEnd.end)
 	switch {
 	case !end.read:
 		return valueKind{}, false
 	case end.isEnum:
 		return valueKind{primitive: end.primitive}, true
 	default:
-		return kindUnder(link.encoding, end.primitive), true
+		return kindUnder(walkEnd.encoding, end.primitive), true
 	}
 }
 

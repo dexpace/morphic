@@ -106,12 +106,12 @@ func TestFold_NodesKeepingAKeywordApartKeepItUnderEachDeclaration(t *testing.T) 
 	}
 }
 
-// TestMeetEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole pins the
+// TestIntersectionEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole pins the
 // keyword a declaration another model brings keeps apart, which stays on its
 // own node, the enum of no member, which keeps each declaration whole and so
 // only what is kept alike, and an entry no object can hold, which fails the
 // build.
-func TestMeetEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole(t *testing.T) {
+func TestIntersectionEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	node := func(count int, minimum string) ir.TypeDef {
@@ -139,12 +139,12 @@ func TestMeetEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole(t *testin
 	assert.True(t, b.failed, "an entry no object holds fails the build")
 }
 
-// TestFold_KeptTextBoundsMeetByKeyword pins lengths declarations keep
+// TestFold_KeptTextBoundsIntersectByKeyword pins lengths declarations keep
 // verbatim with no IR home, as a text bound over a text of another kind is:
 // the declarations intersect, the narrowest under the plain key, the least maximum
 // and the greatest minimum, as the first written giving it keeps it, and each
 // other declaration's under its own key, with one info, in both orders.
-func TestFold_KeptTextBoundsMeetByKeyword(t *testing.T) {
+func TestFold_KeptTextBoundsIntersectByKeyword(t *testing.T) {
 	t.Parallel()
 	uuid := primitiveRef(ir.PrimitiveUUID)
 	for _, tc := range []struct {
@@ -213,9 +213,10 @@ func TestKeptLength_ReadsALengthKeptAsACount(t *testing.T) {
 }
 
 // TestTypeJudge_KeptLengthsAreReadAsBounds pins two nodes of a text kind
-// keeping lengths: apart, they intersect; one keeping a length the other does not
-// is narrower; alike, they are one type; a length that is no count is read as
-// any kept entry, and one kept on an integer, inert, decides nothing.
+// keeping lengths: apart, they intersect; one keeping a length the other does
+// not is narrower; alike, they are one type; a length that is no count is read
+// as any kept entry, and one kept on an integer, saying nothing, decides
+// nothing.
 func TestTypeJudge_KeptLengthsAreReadAsBounds(t *testing.T) {
 	t.Parallel()
 	uuid, integer := primitiveRef(ir.PrimitiveUUID), primitiveRef(ir.PrimitiveInteger)
@@ -250,10 +251,10 @@ func TestTypeJudge_KeptLengthsAreReadAsBounds(t *testing.T) {
 	}
 }
 
-// TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart pins a
+// TestIntersectionEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart pins a
 // length two nodes keep apart where one keeps it as no count: no narrowest is
 // read, and each declaration keeps its own under its key.
-func TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart(t *testing.T) {
+func TestIntersectionEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart(t *testing.T) {
 	t.Parallel()
 	uuid := primitiveRef(ir.PrimitiveUUID)
 	node := func(count int, value string) ir.TypeDef {
@@ -268,10 +269,10 @@ func TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart(t *testing.T)
 	assert.Equal(t, []string{"openapi:allOf/0/properties/data", "openapi:allOf/1/properties/data"}, slices.Sorted(maps.Keys(got)))
 }
 
-// TestFold_InertLengthsAreKeptUnderEachDeclaration pins lengths two integer
+// TestFold_LengthsSayingNothingAreKeptUnderEachDeclaration pins lengths two integer
 // declarations keep apart: saying nothing beside an integer's values, they are no
 // bound, so each is kept under its declaration's key and none under its own.
-func TestFold_InertLengthsAreKeptUnderEachDeclaration(t *testing.T) {
+func TestFold_LengthsSayingNothingAreKeptUnderEachDeclaration(t *testing.T) {
 	t.Parallel()
 	integer := primitiveRef(ir.PrimitiveInteger)
 	reg := narrowingRegistry()

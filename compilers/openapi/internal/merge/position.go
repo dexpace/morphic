@@ -72,10 +72,10 @@ func (p position) subsumes(i, j int) bool {
 // those holding as many, the one representing its type (represents), and of
 // different types the last, where a spec writes the specialization. A type
 // within every other is the intersection and wins whatever the order; types
-// that intersect each hold the other, and the chosen member's node takes what each adds
-// (builder). Otherwise the type losing the fewest members is kept, each loss
-// reported. Of the chosen member's copies the least wins (leastOfItsCopies), so no
-// order of them decides which node the field names.
+// that intersect each hold the other, and the chosen member's node takes what
+// each adds (builder). Otherwise the type losing the fewest members is chosen,
+// each loss reported. Of the chosen member's copies the least wins
+// (leastOfItsCopies), so no order of them decides which node the field names.
 func (p position) widestCone() int {
 	best, widest := 0, 0
 	for i := range p.members {

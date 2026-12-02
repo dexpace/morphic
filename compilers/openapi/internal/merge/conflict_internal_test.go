@@ -262,14 +262,14 @@ func TestConstraints_AdoptsEveryUnsetKeyword(t *testing.T) {
 	merged := Constraints(&ir.Constraints{}, src)
 	require.NotNil(t, merged)
 	assert.Equal(t, src, merged, "every keyword is adopted")
-	assert.NotSame(t, src.Min, merged.Min, "a meet shares no pointer with what it meets")
+	assert.NotSame(t, src.Min, merged.Min, "an intersection shares no pointer with what it intersects")
 }
 
 func TestConstraints_ABoundTakesItsTighterValue(t *testing.T) {
 	t.Parallel()
 	// Under allOf every bound holds, so each keyword both sides set takes the
-	// value admitting fewer, whichever side wrote it. Both orders are folded,
-	// so a merge keeping one side would fail one of them.
+	// value admitting fewer, whichever side wrote it. Both orders are taken
+	// into one, so a merge keeping one side would fail one of them.
 	loose := &ir.Constraints{
 		Min: new(ir.BigVal("1")), ExclusiveMin: new(ir.BigVal("2")), Max: new(ir.BigVal("9")), ExclusiveMax: new(ir.BigVal("8")),
 		MinLength: new(int64(3)), MaxLength: new(int64(7)), MinItems: new(int64(3)), MaxItems: new(int64(7)),
@@ -294,7 +294,7 @@ func TestConstraints_AKeywordWithNoOrderKeepsTheFirst(t *testing.T) {
 	assert.Equal(t, a, Constraints(&merged, b))
 }
 
-func TestConstraints_APairWithNoMeetKeepsTheFirst(t *testing.T) {
+func TestConstraints_APairWithNoIntersectionKeepsTheFirst(t *testing.T) {
 	t.Parallel()
 	// A pair no one value states is reported by constraintsConflict, and the
 	// field keeps the first of it: a failed intersect writes nothing, since what it
@@ -330,8 +330,9 @@ func TestConstraintsConflict_DeterministicKeywordOrder(t *testing.T) {
 
 // TestClassify_ALiteralOverlapsWhatHoldsValues pins that a literal against a
 // type with a primitive kind no held format narrows is an overlap, never
-// silent, while a literal against another of a different value, or a scalar
-// literal against a structure, conflicts, and a dangling target stays silent.
+// reported as nothing, while a literal against another of a different value, or
+// a scalar literal against a structure, conflicts, and a dangling target is
+// reported as nothing.
 func TestClassify_ALiteralOverlapsWhatHoldsValues(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(judgeRegistry())

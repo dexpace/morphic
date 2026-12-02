@@ -84,9 +84,9 @@ type instanceAdmission struct {
 	admits, saysNothing, none bool
 }
 
-// admissionOf returns the memos' answers for an instance of kind, read from
-// one link through the aliases of its chain, built on first use. A chain's end
-// answers as admitting and saying nothing here: its own answer is read when
+// admissionOf returns the memos' answers for an instance of kind, read from one
+// node on its chain through the aliases after it, built on first use. A chain's
+// end answers as admitting and saying nothing here: its own answer is read when
 // asked (admissionThrough), since a settlement may rewrite what a model end
 // holds.
 func (memos *AliasChainAnswerMemos) admissionOf(kind JSONInstanceKind) *ir.AliasChainAnswers[instanceAdmission] {
@@ -156,19 +156,19 @@ func (memos *AliasChainAnswerMemos) endOf(scalar *ir.Scalar) ir.TypeDef {
 
 // kindWalkEnd is where the kind walk from one type ends (registry.kindOf): the
 // type it ends on, none where it ends in no kind, and the first Encoding it
-// meets on the way, which decides how a primitive's values are read. What the
-// end is, a primitive or an enum, is read when asked (kindWalkEndAtEnd).
+// encounters on the way, which decides how a primitive's values are read. What
+// the end is, a primitive or an enum, is read when asked (kindWalkEndAtEnd).
 type kindWalkEnd struct {
 	end      ir.TypeID
 	encoding *ir.Encoding
 }
 
 // kindAt returns where the kind walk from id ends (kindWalkEndFrom), each alias
-// it passes answered once for the run. A walk meeting a type it passed
+// it passes answered once for the run. A walk reaching a type it passed
 // already, a Scalar with no Base, or a type the registry lacks, ends on none.
 func (memos *AliasChainAnswerMemos) kindAt(id ir.TypeID) kindWalkEnd {
-	link, _ := memos.kindWalkEnds.AnswerFor(id)
-	return link
+	walkEnd, _ := memos.kindWalkEnds.AnswerFor(id)
+	return walkEnd
 }
 
 // kindWalkEndAtChainEnd is where the kind walk from typeDef, the type id names
@@ -183,9 +183,8 @@ func kindWalkEndAtChainEnd(id ir.TypeID, typeDef ir.TypeDef) kindWalkEnd {
 
 // kindWalkEndFrom is where the kind walk from the alias scalar ends, next where
 // it ends from scalar's Base: next, or, where scalar's values travel as the
-// type its Encoding's WireType names (travelsAs), that type; scalar's
-// Encoding, where it encodes, is the first met on the way to a type the walk
-// ends on.
+// type its Encoding's WireType names (travelsAs), that type; scalar's Encoding,
+// where it encodes, is the first met on the way to a type the walk ends on.
 func kindWalkEndFrom(node func(ir.TypeID) (ir.TypeDef, bool), scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
 	if travels := travelsAs(node, scalar); travels != scalar.Base.Target {
 		next = kindWalkEnd{end: travels}

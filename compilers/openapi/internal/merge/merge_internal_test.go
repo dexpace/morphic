@@ -26,11 +26,11 @@ func ptrAt(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointe
 
 // unread is the source of a redeclaration the merge has no reason to keep: it
 // fails the test if rendered, which is how a case asserts that nothing of the
-// redeclaration was lost.
+// redeclaration was passed over.
 func unread(t *testing.T) func() (ir.RawValue, error) {
 	return func() (ir.RawValue, error) {
 		t.Helper()
-		t.Fatal("the redeclaration's source was rendered, so the merge believes it lost something")
+		t.Fatal("the redeclaration's source was rendered, so the merge believes it passed something over")
 		return nil, nil
 	}
 }
@@ -310,7 +310,7 @@ func TestPropertyIndex_ARedeclarationFoldsOnceTheRegistryIsWhole(t *testing.T) {
 	assert.Equal(t, []bool{false, false, true, false, false}, firsts,
 		"one settlement per model, at its first redeclaration, however many fields are redeclared")
 	require.Len(t, model.Properties, 2, "a redeclaration adds no property")
-	assert.Equal(t, ir.TypeID("type/str"), model.Properties[0].Type.Target, "nothing is folded before the settlement runs")
+	assert.Equal(t, ir.TypeID("type/str"), model.Properties[0].Type.Target, "nothing is taken into one before the settlement runs")
 	assert.Empty(t, model.Properties[0].Unmodeled)
 
 	reg["type/uri"] = &ir.Primitive{ID: "type/uri", PrimitiveKind: ir.PrimitiveURL}
@@ -324,7 +324,7 @@ func TestPropertyIndex_ARedeclarationFoldsOnceTheRegistryIsWhole(t *testing.T) {
 	assert.Equal(t, diag.ConflictingRedecl, settled[0].Code)
 	assert.Equal(t, ptrAt("/allOf/2/properties/v").Pointer, settled[0].Provenance.Pointer)
 	assert.Equal(t, []string{passedOverDeclarationKey + "/allOf/2/properties/v"}, slices.Sorted(maps.Keys(model.Properties[0].Unmodeled)),
-		"the losing declaration is kept, and only it")
+		"the passed-over declaration is kept, and only it")
 	assert.Equal(t, ir.TypeID("type/str"), model.Properties[1].Type.Target, "a field declared once is left as declared")
 }
 
@@ -359,8 +359,8 @@ func TestWireNameIndex_KeysEveryPropertyByItsWireName(t *testing.T) {
 
 // TestMergeProperty_AppendsThenFolds pins the two outcomes the entry point
 // chooses between: a wire name not yet present is appended and indexed, and one
-// already present is folded into the property that holds it rather than
-// appended beside it.
+// already present is taken into the property that holds it rather than appended
+// beside it.
 func TestMergeProperty_AppendsThenFolds(t *testing.T) {
 	t.Parallel()
 	stubbed, recorded := stubMerger(nil)

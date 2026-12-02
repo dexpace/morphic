@@ -11,16 +11,17 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// aboutPair is the message of a report at decls[lost], written at lostAt,
-// about a field it and the declaration written at keptAt give otherwise: the
-// field, the two places, the kept one's first, what they give (gives), what
-// the field kept of the first (keptWhat), and what becomes of the second
-// (declaration.keptAs). It names no model: every model composing the two
-// draws it alike, and the run names them as it says it once (ReportOnce).
-func aboutPair(fieldFold *fieldFold, lost declarationIndex, lostAt, chosenPlace ir.Provenance, gives, chosenWhat string) string {
+// aboutPair is the message of a report at decls[passedOver], written at
+// passedOverAt, about a field it and the declaration written at chosenPlace
+// give otherwise: the field, the two places, the chosen one's first, what they
+// give (gives), what the field took of the first (chosenWhat), and what becomes
+// of the second (declaration.keptAs). It names no model: every model composing
+// the two draws it alike, and the run names them as it says it once
+// (ReportOnce).
+func aboutPair(fieldFold *fieldFold, passedOver declarationIndex, passedOverAt, chosenPlace ir.Provenance, gives, chosenWhat string) string {
 	return fmt.Sprintf("field %q: %s and %s %s; kept %s, and the second %s", fieldFold.merged.WireName,
-		placeName(fieldFold.g.Sources, chosenPlace, lostAt.Source), placeName(fieldFold.g.Sources, lostAt, lostAt.Source), gives, chosenWhat,
-		fieldFold.decls[lost].keptAs())
+		placeName(fieldFold.g.Sources, chosenPlace, passedOverAt.Source), placeName(fieldFold.g.Sources, passedOverAt, passedOverAt.Source), gives, chosenWhat,
+		fieldFold.decls[passedOver].keptAs())
 }
 
 // listed joins names as a sentence lists them: "A", "A and B", "A, B and C".

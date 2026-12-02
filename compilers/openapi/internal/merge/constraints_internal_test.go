@@ -69,7 +69,7 @@ func TestConstraintsConflict_ComparesByMagnitude(t *testing.T) {
 //
 // The rows past a rational's range carry the test, since math/big will not
 // build 1e1000001. A pair outside the decimal grammar is judged by its text
-// alone: identical text is one literal, and differing text is never folded into
+// alone: identical text is one literal, and differing text is never taken into
 // one value. Both directions are asserted, so an answer right one way round is
 // not mistaken for a comparison.
 func TestSameNumber_SeparatesOneValueFromTwo(t *testing.T) {
@@ -81,7 +81,7 @@ func TestSameNumber_SeparatesOneValueFromTwo(t *testing.T) {
 		want    bool
 	}{
 		{name: "one literal against itself", a: "1e1000001", b: "1e1000001", want: true},
-		{name: "an exponent against the digits it stands for", a: "1e2", b: "100", want: true},
+		{name: "an exponent against the digits it spells", a: "1e2", b: "100", want: true},
 		{name: "a digit the exponent moved, past a rational", a: "1e1000001", b: "10e1000000", want: true},
 		{name: "a magnitude too small for a rational", a: "1e-1000001", b: "10e-1000002", want: true},
 		{name: "zero however it is written", a: "0", b: "-0.0", want: true},

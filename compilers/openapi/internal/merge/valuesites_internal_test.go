@@ -41,7 +41,7 @@ func TestFold_RecordsWhereAFieldsOneSourceWritesIt(t *testing.T) {
 
 // TestFold_PlacesAFieldWhereItsOneSourceWritesIt pins where a report about a
 // field of a member written nowhere sits: where the declaration it took that
-// field from writes it, and, for a field it records no place of, a joint one,
+// field from writes it, and, for a field it records no place of, a shared one,
 // as any report about the member sits.
 func TestFold_PlacesAFieldWhereItsOneSourceWritesIt(t *testing.T) {
 	t.Parallel()

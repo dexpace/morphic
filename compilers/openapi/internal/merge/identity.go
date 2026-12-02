@@ -73,7 +73,7 @@ func withoutAllOfIndices(pointer jsontext.Pointer) string {
 }
 
 // identify gives merged the identity of the declaration identityDeclaration
-// elects, or one of its own, named and placed at key, where a node sits
+// chooses, or one of its own, named and placed at key, where a node sits
 // between that declaration and schema, which holds every declaration
 // (fieldSpan): a model holding it without the others would otherwise share it,
 // as a $ref to an allOf entry makes one. That is a minted identity, so it takes

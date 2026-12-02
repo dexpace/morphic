@@ -178,7 +178,7 @@ func unmodeledSubsumption(a, b ir.Unmodeled, walk FieldDeclarationContext) (subs
 // field with, and which of others give that value. Base keeps its site, its
 // examples (detailOf) and its Unmodeled (builder.intersectionEntries).
 func adopt(base ir.TypeCommon, others []ir.TypeCommon,
-	differ func(lost, kept int, field string, agrees func(k int) bool),
+	differ func(passedOver, chosen int, field string, agrees func(k int) bool),
 ) ir.TypeCommon {
 	said := func(typeCommon ir.TypeCommon) reflect.Value {
 		typeCommon = siteless(typeCommon)
@@ -200,7 +200,7 @@ func adopt(base ir.TypeCommon, others []ir.TypeCommon,
 // is own, into out from theirs, as adopt reads it: own where base sets it,
 // else the first of theirs to set it, differ hearing of each setting another.
 func adoptField(own, out reflect.Value, theirs []reflect.Value, i int, name string,
-	differ func(lost, kept int, field string, agrees func(k int) bool),
+	differ func(passedOver, chosen int, field string, agrees func(k int) bool),
 ) {
 	set, setter := !own.IsZero(), -1
 	gives := func(k int) bool {

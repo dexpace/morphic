@@ -19,12 +19,12 @@ import (
 // integerPrimitive is the primitive the chains of these tests end on.
 var integerPrimitive = ir.PrimitiveTypeID(ir.PrimitiveInteger)
 
-// linkChain returns a registry holding the integer primitive and the aliases
+// aliasChainRegistry returns a registry holding the integer primitive and the aliases
 // I0 to I(n-1), each over the one below it and I0 over integer, and the model
 // type/m, the opaque scalar type/opaque, the cycle type/A ⇄ type/B entered from
 // type/X, the self-naming type/self, type/dangling naming no type, and the
 // scalars type/P and type/Q over type/m.
-func linkChain(count int) ir.TypeRegistry {
+func aliasChainRegistry(count int) ir.TypeRegistry {
 	types := irtest.DocOf(
 		&ir.Primitive{ID: integerPrimitive, PrimitiveKind: ir.PrimitiveInteger},
 		irtest.ModelOf("type/m", nil),
@@ -36,8 +36,8 @@ func linkChain(count int) ir.TypeRegistry {
 	).Types
 	below := integerPrimitive
 	for i := range count {
-		types[chainLink(i)] = irtest.ScalarOf(chainLink(i), below)
-		below = chainLink(i)
+		types[chainAlias(i)] = irtest.ScalarOf(chainAlias(i), below)
+		below = chainAlias(i)
 	}
 	return types
 }
@@ -47,28 +47,28 @@ func linkChain(count int) ir.TypeRegistry {
 // asked not on its own chain, and a cyclic chain contains nothing.
 func TestChainContains_ContainsItsAliasesAlone(t *testing.T) {
 	t.Parallel()
-	index := ir.NewAliasChainIndex(linkChain(200).Lookup)
+	index := ir.NewAliasChainIndex(aliasChainRegistry(200).Lookup)
 	for _, tc := range []struct {
 		from, to ir.TypeID
 		want     bool
 	}{
-		{chainLink(5), chainLink(4), true},
-		{chainLink(5), chainLink(3), true},
-		{chainLink(5), chainLink(0), true},
-		{chainLink(5), integerPrimitive, true},
-		{chainLink(199), chainLink(0), true},
-		{chainLink(199), chainLink(198), true},
-		{chainLink(5), chainLink(5), false},
-		{chainLink(3), chainLink(5), false},
-		{chainLink(5), "type/m", false},
+		{chainAlias(5), chainAlias(4), true},
+		{chainAlias(5), chainAlias(3), true},
+		{chainAlias(5), chainAlias(0), true},
+		{chainAlias(5), integerPrimitive, true},
+		{chainAlias(199), chainAlias(0), true},
+		{chainAlias(199), chainAlias(198), true},
+		{chainAlias(5), chainAlias(5), false},
+		{chainAlias(3), chainAlias(5), false},
+		{chainAlias(5), "type/m", false},
 		{"type/P", "type/m", true},
 		{"type/m", "type/m", false},
-		{"type/m", chainLink(0), false},
+		{"type/m", chainAlias(0), false},
 		{"type/dangling", "type/ghost", true},
 		{"type/A", "type/B", false},
 		{"type/X", "type/A", false},
 		{"type/self", "type/self", false},
-		{"type/never", chainLink(0), false},
+		{"type/never", chainAlias(0), false},
 	} {
 		assert.Equal(t, tc.want, chainContains(index, tc.from, tc.to), "%s to %s", tc.from, tc.to)
 	}
@@ -80,28 +80,28 @@ func TestChainContains_ContainsItsAliasesAlone(t *testing.T) {
 // directly over integer, a type that is no alias, or a cyclic chain.
 func TestSharedAliasBelow_CountsNoPrimitiveEnd(t *testing.T) {
 	t.Parallel()
-	types := linkChain(200)
-	types["type/branch"] = irtest.ScalarOf("type/branch", chainLink(3))
+	types := aliasChainRegistry(200)
+	types["type/branch"] = irtest.ScalarOf("type/branch", chainAlias(3))
 	types["type/overInteger"] = irtest.ScalarOf("type/overInteger", integerPrimitive)
 	index := ir.NewAliasChainIndex(types.Lookup)
 	for _, tc := range []struct {
 		a, b ir.TypeID
 		want ir.TypeID // "" where they share none
 	}{
-		{chainLink(5), chainLink(3), chainLink(2)},
-		{chainLink(3), chainLink(5), chainLink(2)},
-		{chainLink(5), chainLink(5), chainLink(4)},
-		{chainLink(199), chainLink(1), chainLink(0)},
-		{"type/branch", chainLink(5), chainLink(3)},
-		{chainLink(5), "type/branch", chainLink(3)},
+		{chainAlias(5), chainAlias(3), chainAlias(2)},
+		{chainAlias(3), chainAlias(5), chainAlias(2)},
+		{chainAlias(5), chainAlias(5), chainAlias(4)},
+		{chainAlias(199), chainAlias(1), chainAlias(0)},
+		{"type/branch", chainAlias(5), chainAlias(3)},
+		{chainAlias(5), "type/branch", chainAlias(3)},
 		{"type/P", "type/Q", "type/m"},
-		{chainLink(0), "type/overInteger", ""},
-		{chainLink(1), chainLink(0), ""},
-		{"type/m", chainLink(5), ""},
-		{chainLink(5), "type/m", ""},
+		{chainAlias(0), "type/overInteger", ""},
+		{chainAlias(1), chainAlias(0), ""},
+		{"type/m", chainAlias(5), ""},
+		{chainAlias(5), "type/m", ""},
 		{"type/A", "type/B", ""},
 		{"type/X", "type/A", ""},
-		{"type/never", chainLink(5), ""},
+		{"type/never", chainAlias(5), ""},
 	} {
 		got, shared := sharedAliasBelow(index, types.Lookup, tc.a, tc.b)
 		assert.Equal(t, tc.want != "", shared, "%s and %s", tc.a, tc.b)
@@ -109,9 +109,9 @@ func TestSharedAliasBelow_CountsNoPrimitiveEnd(t *testing.T) {
 	}
 }
 
-// listedJoins is segment joins over index that list the aliases they join,
-// nearest first.
-func listedJoins(index *ir.AliasChainIndex, types ir.TypeRegistry) *aliasRunSummaries[[]ir.TypeID] {
+// listedSummaries is segment summaries over index that list the aliases they
+// cover, nearest first.
+func listedSummaries(index *ir.AliasChainIndex, types ir.TypeRegistry) *aliasRunSummaries[[]ir.TypeID] {
 	return newAliasRunSummaries(index, types.Lookup,
 		func(scalar *ir.Scalar) []ir.TypeID { return []ir.TypeID{scalar.ID} },
 		func(near, far []ir.TypeID) []ir.TypeID { return slices.Concat(near, far) })
@@ -123,51 +123,51 @@ func listedJoins(index *ir.AliasChainIndex, types ir.TypeRegistry) *aliasRunSumm
 // chain, the alias itself among them, or the chain is cyclic.
 func TestSummaryBetween_CombinesTheAliasesBetweenTwo(t *testing.T) {
 	t.Parallel()
-	types := linkChain(200)
-	joins := listedJoins(ir.NewAliasChainIndex(types.Lookup), types)
+	types := aliasChainRegistry(200)
+	runSummaries := listedSummaries(ir.NewAliasChainIndex(types.Lookup), types)
 
 	for _, tc := range []struct {
 		from, to ir.TypeID
 		want     []ir.TypeID
 	}{
-		{chainLink(5), chainLink(4), []ir.TypeID{chainLink(5)}},
-		{chainLink(5), chainLink(3), []ir.TypeID{chainLink(5), chainLink(4)}},
-		{chainLink(5), integerPrimitive, []ir.TypeID{chainLink(5), chainLink(4), chainLink(3), chainLink(2), chainLink(1), chainLink(0)}},
+		{chainAlias(5), chainAlias(4), []ir.TypeID{chainAlias(5)}},
+		{chainAlias(5), chainAlias(3), []ir.TypeID{chainAlias(5), chainAlias(4)}},
+		{chainAlias(5), integerPrimitive, []ir.TypeID{chainAlias(5), chainAlias(4), chainAlias(3), chainAlias(2), chainAlias(1), chainAlias(0)}},
 		{"type/P", "type/m", []ir.TypeID{"type/P"}},
 	} {
-		got, ok := joins.summaryBetween(tc.from, tc.to)
+		got, ok := runSummaries.summaryBetween(tc.from, tc.to)
 		assert.True(t, ok, "%s to %s", tc.from, tc.to)
 		assert.Equal(t, tc.want, got, "%s to %s", tc.from, tc.to)
 	}
 
-	deep, ok := joins.summaryBetween(chainLink(199), chainLink(0))
+	deep, ok := runSummaries.summaryBetween(chainAlias(199), chainAlias(0))
 	require.True(t, ok)
 	want := make([]ir.TypeID, 0, 199)
 	for i := 199; i >= 1; i-- {
-		want = append(want, chainLink(i))
+		want = append(want, chainAlias(i))
 	}
-	assert.Equal(t, want, deep, "199 aliases, nearest first, whatever jump links group them")
+	assert.Equal(t, want, deep, "199 aliases, nearest first, whatever jump aliases group them")
 
 	for _, tc := range [][2]ir.TypeID{
-		{chainLink(5), chainLink(5)}, {chainLink(3), chainLink(5)}, {chainLink(5), "type/m"},
-		{"type/m", chainLink(0)}, {"type/A", "type/B"}, {"type/X", "type/A"}, {"type/self", "type/self"},
+		{chainAlias(5), chainAlias(5)}, {chainAlias(3), chainAlias(5)}, {chainAlias(5), "type/m"},
+		{"type/m", chainAlias(0)}, {"type/A", "type/B"}, {"type/X", "type/A"}, {"type/self", "type/self"},
 	} {
-		_, ok := joins.summaryBetween(tc[0], tc[1])
+		_, ok := runSummaries.summaryBetween(tc[0], tc[1])
 		assert.False(t, ok, "%s to %s", tc[0], tc[1])
 	}
 }
 
-// patternChain is linkChain(n) with every alias writing a pattern of its own,
+// patternChain is aliasChainRegistry(n) with every alias writing a pattern of its own,
 // the far one a maxLength of 2 beside it.
 func patternChain(t *testing.T, count int) ir.TypeRegistry {
 	t.Helper()
-	types := linkChain(count)
+	types := aliasChainRegistry(count)
 	for i := range count {
-		scalar, ok := types[chainLink(i)].(*ir.Scalar)
+		scalar, ok := types[chainAlias(i)].(*ir.Scalar)
 		require.True(t, ok)
 		scalar.Constraints = &ir.Constraints{Pattern: fmt.Sprintf("^p%d", i)}
 	}
-	far, ok := types[chainLink(0)].(*ir.Scalar)
+	far, ok := types[chainAlias(0)].(*ir.Scalar)
 	require.True(t, ok)
 	far.Constraints.MaxLength = new(int64(2))
 	return types
@@ -180,29 +180,29 @@ func patternChain(t *testing.T, count int) ir.TypeRegistry {
 func TestSummaryBetween_IntersectsAChainOfDistinctPatternsToOneDisagreement(t *testing.T) {
 	t.Parallel()
 	types := patternChain(t, 120)
-	joins := newAliasRunSummaries(ir.NewAliasChainIndex(types.Lookup), types.Lookup,
+	runSummaries := newAliasRunSummaries(ir.NewAliasChainIndex(types.Lookup), types.Lookup,
 		func(scalar *ir.Scalar) ir.ConstraintIntersection {
 			return ir.ConstraintIntersectionOf(scalar.Constraints)
 		},
 		ir.ConstraintIntersection.Intersect)
 
-	joined, ok := joins.summaryBetween(chainLink(119), integerPrimitive)
+	combined, ok := runSummaries.summaryBetween(chainAlias(119), integerPrimitive)
 
 	require.True(t, ok)
-	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, joined.DisagreeingKeywords())
-	constraints := joined.ConstraintsKeepingReceiverOnDisagreement()
+	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, combined.DisagreeingKeywords())
+	constraints := combined.ConstraintsKeepingReceiverOnDisagreement()
 	require.NotNil(t, constraints)
 	assert.Equal(t, "^p119", constraints.Pattern, "the nearest alias's")
-	assert.Equal(t, new(int64(2)), constraints.MaxLength, "the far alias's bound joins beside")
+	assert.Equal(t, new(int64(2)), constraints.MaxLength, "the far alias's bound combines beside")
 }
 
-// usesOfLinkChain is linkChain(n) with n uses of its head: an alias over each
-// link, as the fields of many models typed by one chain read it.
-func usesOfLinkChain(count int) ir.TypeRegistry {
-	types := linkChain(count)
+// usesOfAliasChain is aliasChainRegistry(n) with n uses of its head: an alias
+// over each alias, as the fields of many models typed by one chain read it.
+func usesOfAliasChain(count int) ir.TypeRegistry {
+	types := aliasChainRegistry(count)
 	for i := range count {
 		use := ir.TypeID(fmt.Sprintf("type/use%d", i))
-		types[use] = irtest.ScalarOf(use, chainLink(i))
+		types[use] = irtest.ScalarOf(use, chainAlias(i))
 	}
 	return types
 }
@@ -224,60 +224,60 @@ func countedLookup(types ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.TypeDe
 // registry linearly.
 func TestSummaryBetween_CombinationsGrowAsTheLogarithmPerQuestion(t *testing.T) {
 	t.Parallel()
-	var reads, summaries, joined [3]int
+	var reads, summaries, combinations [3]int
 	for k, n := range chainSizes {
-		types := usesOfLinkChain(n)
+		types := usesOfAliasChain(n)
 		lookup := countedLookup(types, &reads[k])
 		index := ir.NewAliasChainIndex(lookup)
-		joins := newAliasRunSummaries(index, lookup,
+		runSummaries := newAliasRunSummaries(index, lookup,
 			func(*ir.Scalar) int { summaries[k]++; return 1 },
-			func(near, far int) int { joined[k]++; return near + far })
+			func(near, far int) int { combinations[k]++; return near + far })
 		for i := range n {
 			use := ir.TypeID(fmt.Sprintf("type/use%d", i))
-			count, ok := joins.summaryBetween(use, integerPrimitive)
+			count, ok := runSummaries.summaryBetween(use, integerPrimitive)
 			require.True(t, ok)
 			require.Equal(t, i+2, count, "the use and every alias below it")
-			_, shared := sharedAliasBelow(index, lookup, use, chainLink(n-1))
-			require.True(t, shared, "use%d shares a link with the head", i)
+			_, shared := sharedAliasBelow(index, lookup, use, chainAlias(n-1))
+			require.True(t, shared, "use%d shares an alias with the head", i)
 		}
 		assert.LessOrEqual(t, summaries[k], 2*n, "each of the %d aliases is summarized once", 2*n)
 	}
 	assertMarginalGrowth(t, reads, "the lookups")
-	assertMarginalGrowth(t, joined, "the joins")
+	assertMarginalGrowth(t, combinations, "the combinations")
 }
 
-// walkedLinks is the reference reading of id's chain, apart from the index:
-// the aliases it walks and the links they name, each alias's Base target in
-// turn, until a type that is no alias or the first ID met twice, and whether
-// it met one twice.
-func walkedLinks(types ir.TypeRegistry, id ir.TypeID) (aliases, links []ir.TypeID, cyclic bool) {
+// walkedBases is the reference reading of id's chain, apart from the index: the
+// aliases it walks and the bases they name, each alias's Base target in turn,
+// until a type that is no alias or the first ID met twice, and whether it met
+// one twice.
+func walkedBases(types ir.TypeRegistry, id ir.TypeID) (aliases, bases []ir.TypeID, cyclic bool) {
 	seen := map[ir.TypeID]bool{}
 	for {
 		base, alias := ir.AliasBase(types, id)
 		if !alias {
-			return aliases, links, false
+			return aliases, bases, false
 		}
 		if seen[id] {
-			return aliases, links, true
+			return aliases, bases, true
 		}
 		seen[id] = true
 		aliases = append(aliases, id)
-		links = append(links, base)
+		bases = append(bases, base)
 		id = base
 	}
 }
 
-// walkedSharedLink is the reference sharedAliasBelow: the first link of a's
+// walkedSharedAlias is the reference sharedAliasBelow: the first alias of a's
 // chain that b's chain names too, no primitive counted.
-func walkedSharedLink(types ir.TypeRegistry, a, b ir.TypeID) (ir.TypeID, bool) {
-	_, linksA, cyclicA := walkedLinks(types, a)
-	_, linksB, cyclicB := walkedLinks(types, b)
+func walkedSharedAlias(types ir.TypeRegistry, a, b ir.TypeID) (ir.TypeID, bool) {
+	_, basesA, cyclicA := walkedBases(types, a)
+	_, basesB, cyclicB := walkedBases(types, b)
 	if cyclicA || cyclicB {
 		return "", false
 	}
-	for _, link := range linksA {
-		if _, primitive := types[link].(*ir.Primitive); !primitive && slices.Contains(linksB, link) {
-			return link, true
+	for _, base := range basesA {
+		if _, primitive := types[base].(*ir.Primitive); !primitive && slices.Contains(basesB, base) {
+			return base, true
 		}
 	}
 	return "", false
@@ -324,32 +324,32 @@ func TestChainAliases_AnswerAsTheReferenceWalkDoes(t *testing.T) {
 	for seed := range uint64(200) {
 		types, ids := aliasForest(rand.New(rand.NewPCG(seed, seed+7)))
 		warm := ir.NewAliasChainIndex(types.Lookup)
-		joins := listedJoins(warm, types)
+		runSummaries := listedSummaries(warm, types)
 		for _, a := range ids {
-			aliases, links, cyclic := walkedLinks(types, a)
+			aliases, bases, cyclic := walkedBases(types, a)
 			for _, b := range ids {
 				at := fmt.Sprintf("seed %d: %s and %s", seed, a, b)
 				for _, index := range []*ir.AliasChainIndex{warm, ir.NewAliasChainIndex(types.Lookup)} {
-					want, wantShared := walkedSharedLink(types, a, b)
+					want, wantShared := walkedSharedAlias(types, a, b)
 					got, gotShared := sharedAliasBelow(index, types.Lookup, a, b)
 					require.Equal(t, wantShared, gotShared, at)
 					require.Equal(t, want, got, at)
-					reaches := !cyclic && slices.Contains(links, b)
+					reaches := !cyclic && slices.Contains(bases, b)
 					require.Equal(t, reaches, chainContains(index, a, b), at)
-					if gotShared && len(links) > 1 && !slices.Contains(links, b) && got != links[0] {
+					if gotShared && len(bases) > 1 && !slices.Contains(bases, b) && got != bases[0] {
 						branched++
 					}
 					shared += len(want)
 				}
-				joined, ok := joins.summaryBetween(a, b)
-				reaches := !cyclic && slices.Contains(links, b)
+				combined, ok := runSummaries.summaryBetween(a, b)
+				reaches := !cyclic && slices.Contains(bases, b)
 				require.Equal(t, reaches, ok, at)
 				if reaches {
-					require.Equal(t, aliases[:slices.Index(links, b)+1], joined, at)
+					require.Equal(t, aliases[:slices.Index(bases, b)+1], combined, at)
 				}
 			}
 		}
 	}
-	require.Positive(t, shared, "no pair shared a link, so sharedAliasBelow was never asked a real question")
+	require.Positive(t, shared, "no pair shared an alias, so sharedAliasBelow was never asked a real question")
 	require.Positive(t, branched, "no pair met below two branches")
 }

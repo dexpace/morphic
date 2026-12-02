@@ -139,13 +139,13 @@ func bareJSONType(primitiveKind ir.PrimitiveKind) (string, bool) {
 // then held by that primitive and no longer kept. The field's reference says
 // what null it admits. It is false where the two intersect at none.
 func (b *builder) formatIntersection(alias *ir.Scalar, bare *ir.Primitive) (ir.TypeDef, bool) {
-	met, ok := formatIntersectionKind(b.f.g.registryReader(), alias, bare.PrimitiveKind)
+	intersected, ok := formatIntersectionKind(b.f.g.registryReader(), alias, bare.PrimitiveKind)
 	if !ok {
 		return nil, false
 	}
-	target := ir.PrimitiveTypeID(met)
+	target := ir.PrimitiveTypeID(intersected)
 	if !b.dry {
-		target = b.f.g.Walk.Primitive(met)
+		target = b.f.g.Walk.Primitive(intersected)
 	}
 	out := *alias
 	out.Base = &ir.TypeRef{Target: target}
