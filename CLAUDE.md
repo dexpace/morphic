@@ -473,7 +473,7 @@ departs from it, with what holds each difference.
 - **Concurrency:** prefer synchronous APIs — the caller adds concurrency; `ctx context.Context`
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
-- **Naming:** MixedCaps; scope-proportional length; no `Get` prefix on getters; initialisms in
+- **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in
   one consistent case; package names short lowercase nouns; never shadow builtins or imports.
   Names are long, literal and plain, in the specification's words, a normative document's term
   even if figurative: no other figurative or abbreviated name, and one letter only for a loop
