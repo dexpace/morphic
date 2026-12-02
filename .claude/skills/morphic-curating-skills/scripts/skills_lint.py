@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 import traceback
+from collections.abc import Iterator
 from pathlib import Path
 
 MAX_BODY_WORDS = 500
@@ -206,6 +207,14 @@ def declares(source: str, name: str) -> bool:
     if re.search(rf"^(?:func (?:\([^)]*\) )?|type |const |var ){n}\b", source, re.M):
         return True
     return any(re.search(rf"^\t{n}\b", body, re.M) for body in GO_BLOCK.findall(source))
+
+
+def starting_on(pattern: re.Pattern[str], line: str, following: str) -> Iterator[re.Match[str]]:
+    """Return each match of pattern that starts on line, read on into following, the next line,
+    as a Go name placed in a file and a section citation wrap at their spaces. A match starting on
+    following is that line's to report."""
+    joined = line + " " + following.lstrip()
+    return itertools.takewhile(lambda m: m.start() < len(line), pattern.finditer(joined))
 
 
 def cites_alone(key: str) -> str:
@@ -468,19 +477,13 @@ class Linter:
                     self.report(f, i, why)
             for key in PROSE_CITE.findall(prose) if i > prose_from else ():
                 self.report(f, i, cites_alone(key))
-            # A Go name placed in a file and a section citation wrap at their spaces, so read on
-            # into the next line; a match starting there is that line's to report.
-            joined = line + " " + (lines[i].lstrip() if i < len(lines) else "")
-            for m in NAME_IN_FILE.finditer(joined):
-                if m.start() >= len(line):
-                    break
+            following = lines[i] if i < len(lines) else ""
+            for m in starting_on(NAME_IN_FILE, line, following):
                 name, path = m.groups()
                 held = self.root / path
                 if held.is_file() and not declares(held.read_text(errors="replace"), name):
                     self.report(f, i, f"{path} declares no {name}")
-            for m in SECTION.finditer(joined):
-                if m.start() >= len(line):
-                    break
+            for m in starting_on(SECTION, line, following):
                 doc, num = m.groups()
                 if not self.has(doc, r"^#{2,6} +" + re.escape(num) + r"([. ]|$)"):
                     self.report(f, i, f"docs/{doc}.md has no section {num}")
