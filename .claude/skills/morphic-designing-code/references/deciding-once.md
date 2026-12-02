@@ -75,9 +75,8 @@ and how several declarations of one thing fold into it.
 - **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
   the first caller's dialect across documents (#2093).
 - **Probe.** List what the reading and its callees read off the context
-  (`git grep -nE '(loweringContext|serviceContext|[^[:alnum:]_]c)\.'`, the names most
-  lowerings give a `lowering.Ctx` or `service.Ctx`); each that can differ between callers sits in
-  the key.
+  (`references/deciding-once.md#context-reads-listed-by-type`); each that can differ between
+  callers sits in the key.
 
 ## Key a remembered reading on what a function or interface it is handed answers by
 `handed-in-answers-join-the-key`
@@ -92,3 +91,19 @@ and how several declarations of one thing fold into it.
   lists each caller handed a function or interface, `error` and `any` among them. A closure is
   listed under its own parameters, not its enclosing function's, and a struct parameter's fields
   are read at its type.
+
+## List a remembered reading's context reads by type
+`context-reads-listed-by-type`
+
+- **Rule.** List what a reading and its callees read off a `lowering.Ctx` or `service.Ctx` by type
+  (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-a-typed-mechanism-by-type`):
+  each call to a method of a type those packages declare, by `callgraph -algo cha`, as
+  `-algo static` skips a closure passed as a value, a reading's own body included; and each read
+  of their exported fields by name, other types' fields of that name included, so each line is
+  read.
+- **Why.** A grep by the names most lowerings give a context missed `there.Rules()` and calls
+  through `dc`, `use`, `in` and `entryCtx` (#2379).
+- **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{.Filename}}:{{.Line}} {{.Callee}}' ./compilers/... | grep -E '/(lowering|service)\.[[:alnum:]_]+\)\.'`
+  lists `compilers/openapi/internal/schema/twin.go:49`; with
+  `f=$(for p in ./compilers/openapi/internal/lowering ./compilers/openapi/internal/service; do go doc $p Ctx; done | awk '/^\t[A-Z]/ {print $1}' | paste -sd'|' -)`,
+  `grep -rnE "\.($f)([^[:alnum:]_]|$)" --include='*.go' compilers` lists the field reads.
