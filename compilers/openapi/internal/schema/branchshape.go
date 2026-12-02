@@ -31,10 +31,11 @@ var shapelessKeywords = slices.Concat(
 
 // bodyReading is what a union's branches are judged against: what the body's
 // own keywords and its allOf admit, its unions apart, and what it declares of
-// its properties and elements, read once a branch nests a claim. One admissionReader
-// reads all of it, so a body's branches share one budget, and each place they
-// restate is read once, so repeating a restatement reads no more of the body.
-// What each branch writes is still read within it, an enum's members included.
+// its properties and elements, read once a branch nests a restated schema. One
+// admissionReader reads all of it, so a body's branches share one budget, and
+// each place they restate is read once, so repeating a restatement reads no
+// more of the body. What each branch writes is still read within it, an enum's
+// members included.
 type bodyReading struct {
 	w          admissionReader
 	body       *statement.Schema
@@ -86,9 +87,9 @@ func readOwnBody(loweringContext lowering.Ctx, schema *statement.Schema) *bodyRe
 	return bodyReadingValue
 }
 
-// declared returns what the body declares of its properties and elements,
-// read the first time a branch nests a claim, so a verdict needing none spends
-// none of the budget on them.
+// declared returns what the body declares of its properties and elements, read
+// the first time a branch nests a restated schema, so a verdict needing none
+// spends none of the budget on them.
 func (r *bodyReading) declared() declarationSet {
 	if r.decls == nil {
 		declarationSet := newDeclarationSet()
@@ -184,7 +185,7 @@ func branchDeclaresShape(loweringContext lowering.Ctx, body func() *bodyReading,
 		return false
 	}
 	bodyReadingValue := body()
-	return !bodyReadingValue.restates(claim{written: b, bodyAdmits: bodyReadingValue.bodyAdmits})
+	return !bodyReadingValue.restates(restatedSchema{written: b, bodyAdmits: bodyReadingValue.bodyAdmits})
 }
 
 // judged reports whether schema's key is judged against what the body says: it
@@ -194,21 +195,21 @@ func judged(loweringContext lowering.Ctx, schema *statement.Schema, key string) 
 	return !shapeless(loweringContext, schema, key) && (key != "type" || len(effectiveTypes(schema)) > 0)
 }
 
-// claim is a schema a branch writes, for itself, a property or an element, or
-// as an allOf conjunct of one, with what the body admits there and the place
-// the body declares it, nil for the branch itself, which restates the body
-// whole.
-type claim struct {
+// restatedSchema is a schema a branch writes, for itself, a property or an
+// element, or as an allOf conjunct of one, with what the body admits there and
+// the place the body declares it, nil for the branch itself, which restates the
+// body whole.
+type restatedSchema struct {
 	written    *statement.Statement
 	bodyAdmits admitted
-	at         *place
+	bodyPlace  *place
 }
 
-// nested is a property or an element a claim writes, and the place the body
-// declares it, nil where the body declares none.
-type nested struct {
-	written *statement.Statement
-	at      *place
+// nestedSchema is a property or an element a restated schema writes, and the
+// place the body declares it, nil where the body declares none.
+type nestedSchema struct {
+	written   *statement.Statement
+	bodyPlace *place
 }
 
 // restates reports whether top, and each conjunct, property and element it
@@ -218,25 +219,25 @@ type nested struct {
 // (docs/compilers/openapi.md#source-budgets), while what each restates is read
 // within the admissionReader's budget. Comparing a nested schema's text renders it again
 // at each level, so restating one d levels deep renders about d squared nodes.
-func (r *bodyReading) restates(top claim) bool {
-	claims := []claim{top}
-	for len(claims) > 0 {
-		claimValue := claims[len(claims)-1]
-		claims = claims[:len(claims)-1]
-		conjuncts, inner, ok := r.keysRestate(claimValue)
+func (r *bodyReading) restates(top restatedSchema) bool {
+	restatedSchemas := []restatedSchema{top}
+	for len(restatedSchemas) > 0 {
+		restated := restatedSchemas[len(restatedSchemas)-1]
+		restatedSchemas = restatedSchemas[:len(restatedSchemas)-1]
+		conjuncts, inner, ok := r.keysRestate(restated)
 		if !ok {
 			return false
 		}
 		for _, subschema := range conjuncts {
-			claims = append(claims, claim{written: r.w.c.Statements().Subschema(subschema), bodyAdmits: claimValue.bodyAdmits, at: claimValue.at})
+			restatedSchemas = append(restatedSchemas, restatedSchema{written: r.w.c.Statements().Subschema(subschema), bodyAdmits: restated.bodyAdmits, bodyPlace: restated.bodyPlace})
 		}
 		for _, nested := range inner {
-			sub, restatement := r.claimOf(nested)
+			restatedInner, restatement := r.checkNested(nested)
 			switch restatement {
 			case nestedNewShape:
 				return false
 			case nestedOpen:
-				claims = append(claims, sub)
+				restatedSchemas = append(restatedSchemas, restatedInner)
 			case nestedSaysNothing:
 			}
 		}
@@ -244,60 +245,60 @@ func (r *bodyReading) restates(top claim) bool {
 	return true
 }
 
-// keysRestate reports whether each key claimValue writes says nothing of shape
+// keysRestate reports whether each key restated writes says nothing of shape
 // the body does not, and returns the allOf conjuncts, which restate what
-// claimValue does, and the properties and element it writes, for restates to
+// restated does, and the properties and element it writes, for restates to
 // judge. A key declares none where it is not judged, a `$ref` landing where
-// claimValue's declarations compose, or a `type`, `format`, `enum` or `const`
+// restated's declarations compose, or a `type`, `format`, `enum` or `const`
 // every value c.bodyAdmits admits holds to. A boolean conjunct says nothing or
 // only forbids. Keys are the statement's, which hold the keywords the model has
 // no field for (docs/parser-library.md#unmodeled-keywords).
-func (r *bodyReading) keysRestate(claimValue claim) ([]statement.Subschema, []nested, bool) {
-	if !stated(claimValue.written.Schema) {
+func (r *bodyReading) keysRestate(restated restatedSchema) ([]statement.Subschema, []nestedSchema, bool) {
+	if !stated(restated.written.Schema) {
 		return nil, nil, true
 	}
 	memoizingSchemaReader := r.w.c.Statements()
-	var inner []nested
+	var inner []nestedSchema
 	var conjuncts []statement.Subschema
-	for _, key := range claimValue.written.Keys {
+	for _, key := range restated.written.Keys {
 		switch {
-		case !judged(r.w.c, claimValue.written.Schema, key.Name):
+		case !judged(r.w.c, restated.written.Schema, key.Name):
 		case key.Name == "allOf":
-			conjuncts = claimValue.written.AllOf
+			conjuncts = restated.written.AllOf
 		case key.Name == "properties":
-			decls := r.declarationsAt(claimValue)
-			for _, subschema := range claimValue.written.ObjectKeywords().Properties {
-				inner = append(inner, nested{written: memoizingSchemaReader.Subschema(subschema), at: decls.property(memoizingSchemaReader, subschema.Name)})
+			decls := r.declarationsAt(restated)
+			for _, subschema := range restated.written.ObjectKeywords().Properties {
+				inner = append(inner, nestedSchema{written: memoizingSchemaReader.Subschema(subschema), bodyPlace: decls.property(memoizingSchemaReader, subschema.Name)})
 			}
 		case key.Name == "items":
-			if _, listed := listedItems(claimValue.written.Schema); listed {
+			if _, listed := listedItems(restated.written.Schema); listed {
 				// A tuple, or a malformed list, which no element the body declares restates.
 				return nil, nil, false
 			}
-			inner = append(inner, nested{written: memoizingSchemaReader.Subschema(claimValue.written.ArrayKeywords().Items), at: r.declarationsAt(claimValue).items})
-		case key.Name == refKeyword(claimValue.written):
-			if !r.lands(claimValue) {
+			inner = append(inner, nestedSchema{written: memoizingSchemaReader.Subschema(restated.written.ArrayKeywords().Items), bodyPlace: r.declarationsAt(restated).items})
+		case key.Name == refKeyword(restated.written):
+			if !r.lands(restated) {
 				return nil, nil, false
 			}
-		case !r.w.holds(claimValue.bodyAdmits, claimValue.written.Schema, key.Name):
+		case !r.w.holds(restated.bodyAdmits, restated.written.Schema, key.Name):
 			return nil, nil, false
 		}
 	}
 	return conjuncts, inner, true
 }
 
-// declarationsAt returns what the body declares of what claimValue nests: its
-// own declarations for the branch itself, and what claimValue's place declares
-// otherwise, each read the first time a claim nests something.
-func (r *bodyReading) declarationsAt(claimValue claim) declarationSet {
-	if claimValue.at == nil {
+// declarationsAt returns what the body declares of what restated nests: its
+// own declarations for the branch itself, and what restated's place declares
+// otherwise, each read the first time a restated schema nests something.
+func (r *bodyReading) declarationsAt(restated restatedSchema) declarationSet {
+	if restated.bodyPlace == nil {
 		return r.declared()
 	}
-	return claimValue.at.declares(&r.w)
+	return restated.bodyPlace.declares(&r.w)
 }
 
-// nestedRestatement is what a property or an element a claim writes says of
-// shape against what the body declares there (claimOf).
+// nestedRestatement is what a property or an element a restated schema writes
+// says of shape against what the body declares there (checkNested).
 type nestedRestatement uint8
 
 const (
@@ -305,46 +306,47 @@ const (
 	nestedNewShape nestedRestatement = iota
 	// nestedSaysNothing marks one saying nothing whatever its keys.
 	nestedSaysNothing
-	// nestedOpen marks one whose own claim is judged in turn.
+	// nestedOpen marks one whose own restated schema is judged in turn.
 	nestedOpen
 )
 
-// claimOf returns the claim nestedValue makes and what it says
-// (nestedRestatement): new shape where the body declares nothing there;
-// nothing whatever its keys where a boolean says nothing or only forbids what
-// it is written for, a declaration written alike against one base says the
-// same, or declarations admitting nothing together leave nothing to say; else
-// its claim, open. What nestedValue restates is what its declarations say
+// checkNested returns the restated schema nested makes and what it says
+// (nestedRestatement): new shape where the body declares nothing there; nothing
+// whatever its keys where a boolean says nothing or only forbids what it is
+// written for, a declaration written alike against one base says the same, or
+// declarations admitting nothing together leave nothing to say; else its
+// restated schema, open. What nested restates is what its declarations say
 // together, each read as an admissionReader reads it, the keywords beside a
-// $ref conjoining with it at every version (docs/compilers/openapi.md#ref-use-site).
-func (r *bodyReading) claimOf(nestedValue nested) (claim, nestedRestatement) {
-	if nestedValue.at == nil {
-		return claim{}, nestedNewShape
+// $ref conjoining with it at every version
+// (docs/compilers/openapi.md#ref-use-site).
+func (r *bodyReading) checkNested(nested nestedSchema) (restatedSchema, nestedRestatement) {
+	if nested.bodyPlace == nil {
+		return restatedSchema{}, nestedNewShape
 	}
 	alike := func(schemaStatement *statement.Statement) bool {
-		return sameText(r.w.c, schemaStatement, nestedValue.written)
+		return sameText(r.w.c, schemaStatement, nested.written)
 	}
-	if nestedValue.written.Truth != statement.Stated || slices.ContainsFunc(nestedValue.at.decls, alike) {
-		return claim{}, nestedSaysNothing
+	if nested.written.Truth != statement.Stated || slices.ContainsFunc(nested.bodyPlace.decls, alike) {
+		return restatedSchema{}, nestedSaysNothing
 	}
-	bodyAdmits := nestedValue.at.admits(&r.w)
+	bodyAdmits := nested.bodyPlace.admits(&r.w)
 	if !bodyAdmits.reachable() {
-		return claim{}, nestedSaysNothing
+		return restatedSchema{}, nestedSaysNothing
 	}
-	return claim{written: nestedValue.written, bodyAdmits: bodyAdmits, at: nestedValue.at}, nestedOpen
+	return restatedSchema{written: nested.written, bodyAdmits: bodyAdmits, bodyPlace: nested.bodyPlace}, nestedOpen
 }
 
-// lands reports whether the $ref claimValue writes lands on a schema
-// claimValue's declarations compose, through allOf conjuncts and $refs, so it
+// lands reports whether the $ref restated writes lands on a schema
+// restated's declarations compose, through allOf conjuncts and $refs, so it
 // names what they already imply. The branch itself restates no declaration:
 // unionBranchesDeclareShape settles a $ref branch, and a $ref conjunct of one
 // declares shape as it does.
-func (r *bodyReading) lands(claimValue claim) bool {
-	if claimValue.at == nil {
+func (r *bodyReading) lands(restated restatedSchema) bool {
+	if restated.bodyPlace == nil {
 		return false
 	}
-	at, _ := declaredOf(r.w.c, claimValue.written)
-	return at != nil && slices.Contains(claimValue.at.declares(&r.w).composed, at)
+	at, _ := declaredOf(r.w.c, restated.written)
+	return at != nil && slices.Contains(restated.bodyPlace.declares(&r.w).composed, at)
 }
 
 // shapeless reports whether schema's keyword key declares no shape whatever it
