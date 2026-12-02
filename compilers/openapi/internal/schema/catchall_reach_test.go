@@ -15,15 +15,17 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestClosureReach_WhatItRefusesOfComposedMembersIsSaid holds a closure over
-// the members a composition brings (docs/compilers/openapi.md#additional-properties):
-// a typed catch-all refusing a required member's type, or false refusing a
-// required member, admits no instance, warned at the keyword; one refusing a member no conjunct requires draws the
-// info; a closure refusing a name only an entry requires, declared nowhere
-// and matching no pattern, warns too; a pattern is kept where a composed member matches it and is
-// silent where none does; and a closed model a $ref brings, declaring no
-// member another entry requires, draws one warning at the position.
-func TestClosureReach_WhatItRefusesOfComposedMembersIsSaid(t *testing.T) {
+// TestCatchAllReach_WhatItRefusesOfComposedMembersIsSaid holds a closure over
+// the members a composition brings
+// (docs/compilers/openapi.md#additional-properties): a typed catch-all refusing
+// a required member's type, or false refusing a required member, admits no
+// instance, warned at the keyword; one refusing a member no conjunct requires
+// draws the info; a closure refusing a name only an entry requires, declared
+// nowhere and matching no pattern, warns too; a pattern is kept where a
+// composed member matches it and is silent where none does; and a closed model
+// a $ref brings, declaring no member another entry requires, draws one warning
+// at the position.
+func TestCatchAllReach_WhatItRefusesOfComposedMembersIsSaid(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    N: {type: object, properties: {n: {type: integer}}}
     Shut: {type: object, properties: {s: {type: string}}, additionalProperties: false}
@@ -156,12 +158,12 @@ func TestUnionByKind_NoSourcePointerNamesATypesNode(t *testing.T) {
 		"no reference reaches the split's node")
 }
 
-// TestClosureReach_EveryBranchRefusedLeavesTheModel holds a union every
+// TestCatchAllReach_EveryBranchRefusedLeavesTheModel holds a union every
 // branch of which requires a member the closure beside it refuses, beside the
 // object or beside an allOf of it: the position is the closed model keeping
 // the union, with one warning naming each branch and the members it requires
 // (docs/compilers/openapi.md#union-beside-structure).
-func TestClosureReach_EveryBranchRefusedLeavesTheModel(t *testing.T) {
+func TestCatchAllReach_EveryBranchRefusedLeavesTheModel(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Flat: {type: object, properties: {a: {type: string}}, additionalProperties: false, oneOf: [{required: [z]}, {required: [y]}]}
     Beside: {allOf: [{type: object, properties: {a: {type: string}}}], additionalProperties: false, oneOf: [{required: [z]}, {required: [y]}]}

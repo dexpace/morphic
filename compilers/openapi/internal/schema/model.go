@@ -73,7 +73,7 @@ func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 		diags = append(diags, fillAdditional(loweringContext, ts, depth, model, schema, pointer)...)
 		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, pointer)...)
 		// Patterns matching a member the object declares apply to it too.
-		diags = append(diags, diagClosureReach(loweringContext, &model.Unmodeled, closure{schema: schema, at: pointer, own: true},
+		diags = append(diags, diagCatchAllReach(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true},
 			func() composedMembers { return membersOfConjunction(loweringContext, schema) })...)
 		if discriminator == lowersDiscriminator {
 			lowered, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)

@@ -78,50 +78,50 @@ func membersOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema
 	return out
 }
 
-// closureReach is what a closure reads of the members a model holds: those
-// its own object does not declare and none of its patterns matches, which it
-// applies to as well, sorted, and those of them another conjunct requires that
-// it refuses.
-type closureReach struct {
-	unread, refused []string
+// catchAllReach is what a catch-all source reads of the members a model holds:
+// those its own object does not declare and none of its patterns matches, which
+// it applies to as well, sorted, and those of them another conjunct requires
+// that it refuses.
+type catchAllReach struct {
+	appliesTo, rejected []string
 }
 
-// reachOf returns closure's reach over members, the members the model it types
-// holds: the additionalProperties of closure's object applies to every member
+// reachOf returns catchAll's reach over members, the members the model it types
+// holds: the additionalProperties of catchAll's object applies to every member
 // its properties and patternProperties leave (JSON Schema 2020-12 §10.3.2.3),
 // refusing a required one where it is false, or where the member's
 // declarations share no kind with what it admits.
-func reachOf(loweringContext lowering.Ctx, closure closure, members composedMembers) closureReach {
-	object := closure.schema.ObjectKeywords()
+func reachOf(loweringContext lowering.Ctx, catchAll catchAllSource, members composedMembers) catchAllReach {
+	object := catchAll.schema.ObjectKeywords()
 	own := map[string]bool{}
 	for _, property := range object.Properties {
 		own[property.Name] = true
 	}
 	patterns := compiledPatterns(object.PatternProperties)
 	ap := loweringContext.Statements().Subschema(object.AdditionalProperties)
-	var out closureReach
+	var out catchAllReach
 	for _, name := range slices.Sorted(maps.Keys(members.declared)) {
 		if own[name] || slices.ContainsFunc(patterns, func(pattern *regexp.Regexp) bool { return pattern.MatchString(name) }) {
 			continue
 		}
-		out.unread = append(out.unread, name)
-		if members.required[name] && refuses(loweringContext, ap, members.declared[name]) {
-			out.refused = append(out.refused, name)
+		out.appliesTo = append(out.appliesTo, name)
+		if members.required[name] && rejects(loweringContext, ap, members.declared[name]) {
+			out.rejected = append(out.rejected, name)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(members.required)) {
 		if _, declared := members.declared[name]; !declared && !own[name] && ap.Truth.ReadsFalse() &&
 			!slices.ContainsFunc(patterns, func(pattern *regexp.Regexp) bool { return pattern.MatchString(name) }) {
-			out.refused = append(out.refused, name)
+			out.rejected = append(out.rejected, name)
 		}
 	}
 	return out
 }
 
-// refuses reports whether ap, an additionalProperties, refuses a member whose
-// declarations are decls: false refuses every one, and a schema one whose
+// rejects reports whether ap, an additionalProperties, rejects a member whose
+// declarations are decls: false rejects every one, and a schema one whose
 // declarations share no kind with what it admits.
-func refuses(loweringContext lowering.Ctx, ap *statement.Statement, decls []*statement.Statement) bool {
+func rejects(loweringContext lowering.Ctx, ap *statement.Statement, decls []*statement.Statement) bool {
 	if ap.Truth.ReadsFalse() {
 		return true
 	}
@@ -147,7 +147,7 @@ func compiledPatterns(patternProperties []statement.Subschema) []*regexp.Regexp 
 	return out
 }
 
-// diagClosureReach is what closure keeps and says of its reach over the
+// diagCatchAllReach is what catchAll keeps and says of its reach over the
 // members the model it types holds
 // (docs/compilers/openapi.md#additional-properties): the model is the closed
 // subtype its author means, so the keyword is also kept verbatim, degraded,
@@ -155,40 +155,40 @@ func compiledPatterns(patternProperties []statement.Subschema) []*regexp.Regexp 
 // a required member, one unsatisfiable-schema warning in place of the info. A
 // patternProperties is kept where a declared member matches one of its
 // patterns, and an additionalProperties refusing nothing says nothing.
-// membersOf is asked only where closure reads members (readsMembers), as it
+// membersOf is asked only where catchAll reads members (readsMembers), as it
 // reads the whole composition below the model.
-func diagClosureReach(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, closure closure, membersOf func() composedMembers) []ir.Diagnostic {
-	if !readsMembers(loweringContext, closure) {
+func diagCatchAllReach(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, membersOf func() composedMembers) []ir.Diagnostic {
+	if !readsMembers(loweringContext, catchAll) {
 		return nil
 	}
 	members := membersOf()
 	var diags []ir.Diagnostic
-	ap := loweringContext.Statements().Subschema(closure.schema.ObjectKeywords().AdditionalProperties)
-	if typesClosure(ap) {
-		reach := reachOf(loweringContext, closure, members)
-		diags = append(diags, keepClosureKeyword(loweringContext, unmodeled, closure, "additionalProperties", reach)...)
+	ap := loweringContext.Statements().Subschema(catchAll.schema.ObjectKeywords().AdditionalProperties)
+	if additionalPropertiesRejects(ap) {
+		reach := reachOf(loweringContext, catchAll, members)
+		diags = append(diags, keepCatchAllKeyword(loweringContext, unmodeled, catchAll, "additionalProperties", reach)...)
 	}
-	if matched := patternMatched(closure.schema, members); len(matched) > 0 {
-		diags = append(diags, keepClosureKeyword(loweringContext, unmodeled, closure, "patternProperties", closureReach{unread: matched})...)
+	if matched := patternMatched(catchAll.schema, members); len(matched) > 0 {
+		diags = append(diags, keepCatchAllKeyword(loweringContext, unmodeled, catchAll, "patternProperties", catchAllReach{appliesTo: matched})...)
 	}
 	return diags
 }
 
-// readsMembers reports whether closure reads the members its model holds: its
-// schema writes an additionalProperties refusing one (typesClosure) or a
-// patternProperties.
-func readsMembers(loweringContext lowering.Ctx, closure closure) bool {
-	if closure.schema == nil {
+// readsMembers reports whether catchAll reads the members its model holds: its
+// schema writes an additionalProperties refusing one
+// (additionalPropertiesRejects) or a patternProperties.
+func readsMembers(loweringContext lowering.Ctx, catchAll catchAllSource) bool {
+	if catchAll.schema == nil {
 		return false
 	}
-	object := closure.schema.ObjectKeywords()
-	return typesClosure(loweringContext.Statements().Subschema(object.AdditionalProperties)) || len(object.PatternProperties) > 0
+	object := catchAll.schema.ObjectKeywords()
+	return additionalPropertiesRejects(loweringContext.Statements().Subschema(object.AdditionalProperties)) || len(object.PatternProperties) > 0
 }
 
-// typesClosure reports whether ap, an additionalProperties, refuses a member:
-// false, or a schema typing the instances it applies to; true and {} refuse
-// none.
-func typesClosure(ap *statement.Statement) bool {
+// additionalPropertiesRejects reports whether ap, an additionalProperties,
+// refuses a member: false, or a schema typing the instances it applies to; true
+// and {} refuse none.
+func additionalPropertiesRejects(ap *statement.Statement) bool {
 	return ap.Truth.ReadsFalse() || ap.Truth == statement.Stated && !ap.WritesOnlyIdentifierAndMetaKeywords()
 }
 
@@ -212,25 +212,25 @@ func patternMatched(schema *statement.Schema, members composedMembers) []string 
 	return out
 }
 
-// keepClosureKeyword keeps keyword, written by closure, verbatim on unmodeled
+// keepCatchAllKeyword keeps keyword, written by catchAll, verbatim on unmodeled
 // where reach names a member it reads beside its own object's, and reports it
 // once at the keyword: unsatisfiable where it refuses a required member, an
 // info naming the members otherwise.
-func keepClosureKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, closure closure, keyword string, reach closureReach,
+func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, keyword string, reach catchAllReach,
 ) []ir.Diagnostic {
-	if len(reach.unread) == 0 && len(reach.refused) == 0 {
+	if len(reach.appliesTo) == 0 && len(reach.rejected) == 0 {
 		return nil
 	}
-	at := closure.at + ids.Ptr(keyword)
-	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, closure.schema, keyword, ir.ReasonDegradedLowering, closure.at)
-	if len(reach.refused) > 0 {
+	at := catchAll.at + ids.Ptr(keyword)
+	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, catchAll.schema, keyword, ir.ReasonDegradedLowering, catchAll.at)
+	if len(reach.rejected) > 0 {
 		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
 			"%s refuses %s, which another conjunct requires, so no instance satisfies this schema; the model "+
-				"closes as written, and the keyword is kept verbatim under Unmodeled", keyword, strings.Join(reach.refused, ", ")))
+				"closes as written, and the keyword is kept verbatim under Unmodeled", keyword, strings.Join(reach.rejected, ", ")))
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 		"%s also applies to %s, which the composition brings and its own object does not declare; the model "+
-			"takes it as the closed subtype written, and it is kept verbatim under Unmodeled", keyword, strings.Join(reach.unread, ", ")))
+			"takes it as the closed subtype written, and it is kept verbatim under Unmodeled", keyword, strings.Join(reach.appliesTo, ", ")))
 }
 
 // diagClosedTargets is the one warning the composition of schema, written at

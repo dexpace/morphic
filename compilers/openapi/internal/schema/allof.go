@@ -127,7 +127,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	requireMembers(model, compositionRequired(schema.ObjectKeywords().Required, comp))
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
 	diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, comp.pointer)...)
-	diags = append(diags, diagComposedClosure(loweringContext, model, schema, comp)...)
+	diags = append(diags, diagComposedCatchAll(loweringContext, model, schema, comp)...)
 	claimFalseEntries(loweringContext, claims, comp)
 	diags = append(diags, applyFalseEntries(loweringContext, model, comp)...)
 	if discriminated {
@@ -263,9 +263,9 @@ type allOfComposition struct {
 	// the keeping of its entries' residue (folds) and the variants it composes
 	// (composedBody), so an entry's bound folds where they take it.
 	homes boundHomes
-	// closer names the schema object whose additionalProperties and
-	// patternProperties the Model composing the entries types (closerOf).
-	closer closure
+	// catchAll names the schema object whose additionalProperties and
+	// patternProperties the Model composing the entries types (catchAllSourceOf).
+	catchAll catchAllSource
 	// kept is what each inline entry keeps verbatim beside the Model
 	// composing them, by index (entryKeeps).
 	kept []keptEntry
@@ -325,7 +325,7 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	comp := allOfEntries(loweringContext, schema, pointer)
 	comp.disjoint = disjointNames(loweringContext, schema, comp)
 	comp.homes = boundHomes{value: modelTakes(boundKinds(loweringContext, schema))}
-	comp.closer = closerOf(schema, comp)
+	comp.catchAll = catchAllSourceOf(schema, comp)
 	if allOfDecides(loweringContext, schema) {
 		allOfEntryFolding := allOfEntryFoldingOf(loweringContext, schema)
 		comp.entryFoldsIntoPosition, comp.rebased, comp.apart = allOfEntryFolding.entryFoldsIntoPosition, allOfEntryFolding.rebased, allOfEntryFolding.apart
@@ -425,7 +425,7 @@ func compositionRequired(own []string, comp allOfComposition) []string {
 //
 // An inline entry merges in place: its `properties` and `required`
 // (requireMembers) merge, its catch-all keywords where it closes the model
-// (closerOf), what it writes for the position folds there
+// (catchAllSourceOf), what it writes for the position folds there
 // (foldingAllOfEntries), and the rest stays verbatim beside the model
 // (preserveUnmergedEntry, GitHub
 // #123).
@@ -631,10 +631,10 @@ func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOf
 		model.Additional = ir.AdditionalClosed
 	}
 	var diags []ir.Diagnostic
-	closer := comp.closer
-	if closer.schema != nil && model.Additional == ir.AdditionalClosed && model.AdditionalProperties != nil && model.AdditionalProperties.Value != nil {
-		_, keptDiags := preserveSchemaKeyword(loweringContext, &model.Unmodeled, closer.schema, "additionalProperties",
-			ir.ReasonDegradedLowering, closer.at)
+	catchAll := comp.catchAll
+	if catchAll.schema != nil && model.Additional == ir.AdditionalClosed && model.AdditionalProperties != nil && model.AdditionalProperties.Value != nil {
+		_, keptDiags := preserveSchemaKeyword(loweringContext, &model.Unmodeled, catchAll.schema, "additionalProperties",
+			ir.ReasonDegradedLowering, catchAll.at)
 		diags = append(diags, keptDiags...)
 	}
 	forbidRest(loweringContext, model)
@@ -678,7 +678,7 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 	speaks := folding.entryFoldsIntoPosition != nil && folding.entryFoldsIntoPosition[i]
 	conjoined := comp.conjoins != "" && entry.pointer == comp.conjoins
 	liftedAt, lifted := liftedEntryUnion(loweringContext, position, comp.pointer)
-	closes := comp.closer.entryAt(entry.pointer)
+	closes := comp.catchAll.entryAt(entry.pointer)
 	taken := comp.discriminatorWriter == entry.schema.Schema
 	homes := comp.homes
 	homes.value |= splitTakes(loweringContext, position)

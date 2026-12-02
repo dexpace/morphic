@@ -569,7 +569,7 @@ func diagNoLiveBeside(loweringContext lowering.Ctx, schema *statement.Schema, po
 // diagRefusedBranches is the one warning schema, written at pointer and
 // lowered as shape, draws where every branch of the union its conjunction
 // elects requires a member the closure the position takes refuses
-// (closureRefuses), each named by its path from the position with the
+// (catchAllRejects), each named by its path from the position with the
 // members refused.
 func diagRefusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	names, key, _ := refusedBranches(loweringContext, schema, pointer)
@@ -588,8 +588,8 @@ func diagRefusedBranches(loweringContext lowering.Ctx, schema *statement.Schema,
 // where it is written; none where no closure stands beside it.
 func refusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]string, unionKeyword, jsontext.Pointer) {
 	unionAtValue, ok := loweredUnionAt(loweringContext, schema, pointer)
-	closer := closerOf(schema, allOfEntries(loweringContext, schema, pointer))
-	if !ok || closer.schema == nil {
+	catchAll := catchAllSourceOf(schema, allOfEntries(loweringContext, schema, pointer))
+	if !ok || catchAll.schema == nil {
 		return nil, "", ""
 	}
 	key := unionAtValue.loweredKeyword(loweringContext)
@@ -598,7 +598,7 @@ func refusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, poi
 	for i, b := range branches {
 		members := newComposedMembers()
 		members.add(loweringContext, loweringContext.Statements().Subschema(b), map[*statement.Schema]bool{})
-		if refused := reachOf(loweringContext, closer, members).refused; len(refused) > 0 {
+		if refused := reachOf(loweringContext, catchAll, members).rejected; len(refused) > 0 {
 			names = append(names, pathFrom(pointer, key.branchAt(unionAtValue.at, i))+": "+strings.Join(refused, ", "))
 		}
 	}

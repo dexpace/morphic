@@ -347,11 +347,11 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 func readBranchOverlaps(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest, alone bool,
 ) (unionReading, branchOverlapTally) {
 	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), restKinds: rest.kinds}
-	closer := closerOf(schema, allOfEntries(loweringContext, schema, ""))
+	catchAll := catchAllSourceOf(schema, allOfEntries(loweringContext, schema, ""))
 	var overlaps branchOverlapTally
 	for i, b := range loweredUnion.branches() {
 		st := loweringContext.Statements().Subschema(b)
-		overlap, refused := loweredUnionBranchOverlap(loweringContext, schema, st, rest, alone, closer)
+		overlap, refused := loweredUnionBranchOverlap(loweringContext, schema, st, rest, alone, catchAll)
 		out.refused = out.refused || refused
 		overlaps.note(loweringContext, st, overlap, rest)
 		out.dead[i] = overlap == branchDisjoint
@@ -454,14 +454,14 @@ func noLiveBranchBesideRest(overlaps branchOverlapTally, out unionReading, keywo
 }
 
 // loweredUnionBranchOverlap is the overlap of st, a branch of the union
-// schema's conjunction elects, read against rest, and whether the closure
-// closer refuses it. Of a union lowered alone, a null branch shares its null,
-// as does one admitting null alone beside a type naming null; another such
-// branch, a union or a $ref of it the reference does not lift, stays a variant.
-// A rest admitting no value is reported as its conjuncts sharing none, and
-// kills no branch for its own sake.
+// schema's conjunction elects, read against rest, and whether the catch-all
+// source catchAll rejects it. Of a union lowered alone, a null branch shares
+// its null, as does one admitting null alone beside a type naming null; another
+// such branch, a union or a $ref of it the reference does not lift, stays a
+// variant. A rest admitting no value is reported as its conjuncts sharing none,
+// and kills no branch for its own sake.
 func loweredUnionBranchOverlap(loweringContext lowering.Ctx, schema *statement.Schema, st *statement.Statement, rest conjunctionRest, alone bool,
-	closer closure,
+	catchAll catchAllSource,
 ) (branchOverlap, bool) {
 	overlap := branchOverlapOf(loweringContext, st, rest)
 	switch {
@@ -469,7 +469,7 @@ func loweredUnionBranchOverlap(loweringContext lowering.Ctx, schema *statement.S
 		return branchSharesOnlyNull, false
 	case alone || rest.bodyKinds == 0:
 		return branchSharesKind, false
-	case overlap != branchDisjoint && closureRefuses(loweringContext, closer, st):
+	case overlap != branchDisjoint && catchAllRejects(loweringContext, catchAll, st):
 		return branchDisjoint, true
 	case overlap == branchNullForPolicy && !loweringContext.NullableInference.Honours():
 		// Only the policy lifts a null the body keeps out; read as written,
@@ -855,17 +855,17 @@ func splitTakes(loweringContext lowering.Ctx, schema *statement.Schema) kindSet 
 	return out
 }
 
-// closureRefuses reports whether closer, the closure the model of a position
-// takes, refuses a member the branch b requires, b's own or a $ref target's:
-// no instance satisfies the two, so b is dead
+// catchAllRejects reports whether catchAll, the catch-all source the model of a
+// position takes, rejects a member the branch b requires, b's own or a $ref
+// target's: no instance satisfies the two, so b is dead
 // (docs/compilers/openapi.md#additional-properties).
-func closureRefuses(loweringContext lowering.Ctx, closer closure, b *statement.Statement) bool {
-	if closer.schema == nil {
+func catchAllRejects(loweringContext lowering.Ctx, catchAll catchAllSource, b *statement.Statement) bool {
+	if catchAll.schema == nil {
 		return false
 	}
 	members := newComposedMembers()
 	members.add(loweringContext, b, map[*statement.Schema]bool{})
-	return len(reachOf(loweringContext, closer, members).refused) > 0
+	return len(reachOf(loweringContext, catchAll, members).rejected) > 0
 }
 
 // typesNull reports whether schema or an inline entry of its allOf writes a

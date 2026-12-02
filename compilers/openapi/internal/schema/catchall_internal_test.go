@@ -17,10 +17,11 @@ import (
 )
 
 // TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel pins which schema object
-// of a composition closerOf names: the position where it writes a catch-all
-// keyword, else the one inline entry writing one, whatever members the other
-// conjuncts declare, which it also applies to, else none (GitHub #2047). "own"
-// names the position, "" none, and any other want the entry's path from it.
+// of a composition catchAllSourceOf names: the position where it writes a
+// catch-all keyword, else the one inline entry writing one, whatever members
+// the other conjuncts declare, which it also applies to, else none (GitHub
+// #2047). "own" names the position, "" none, and any other want the entry's
+// path from it.
 func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/U'}"
@@ -54,7 +55,7 @@ func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 			require.True(t, ok)
 			schema := lowerer.Ctx.Statements().Of(decl).Schema
 			const at = jsontext.Pointer("/components/schemas/M")
-			got := closerOf(schema, allOfEntries(lowerer.Ctx, schema, at))
+			got := catchAllSourceOf(schema, allOfEntries(lowerer.Ctx, schema, at))
 			switch tc.want {
 			case "own":
 				assert.True(t, got.own)
@@ -137,11 +138,11 @@ func TestKeepUnclosing_AClosureNoJSONHoldsReportsItselfAlone(t *testing.T) {
 	}
 }
 
-// TestClosureRefuses_APatternClosureRefusesNoBranchsMember pins a closure
+// TestCatchAllRejects_APatternCatchAllRejectsNoBranchsMember pins a closure
 // written as patternProperties alone beside a union of branches each
 // requiring a member no pattern matches: no additionalProperties refuses the
 // member, so every branch lives and nothing warns.
-func TestClosureRefuses_APatternClosureRefusesNoBranchsMember(t *testing.T) {
+func TestCatchAllRejects_APatternCatchAllRejectsNoBranchsMember(t *testing.T) {
 	t.Parallel()
 	doc, diags := LowerSpec(t, openapitest.ComponentSpec("    C: {type: object, patternProperties: {'^x': {type: string}}, "+
 		"oneOf: [{required: [a], properties: {a: {type: string}}}, {required: [b], properties: {b: {type: integer}}}]}\n"))
@@ -174,14 +175,14 @@ func TestDiagClosureReach_AsksForTheMembersOnlyWhereTheClosureReadsThem(t *testi
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", "    M: {type: object}\n    C: "+cmp.Or(tc.m, "{}")+"\n"))
-			var reached closure
+			var reached catchAllSource
 			if tc.m != "" {
 				decl, ok := lowerer.Doc.Components.Schemas.Get("C")
 				require.True(t, ok)
-				reached = closure{schema: lowerer.Ctx.Statements().Of(decl).Schema, at: "/components/schemas/C", own: true}
+				reached = catchAllSource{schema: lowerer.Ctx.Statements().Of(decl).Schema, at: "/components/schemas/C", own: true}
 			}
 			asks := 0
-			diagClosureReach(lowerer.Ctx, &ir.Unmodeled{}, reached, func() composedMembers {
+			diagCatchAllReach(lowerer.Ctx, &ir.Unmodeled{}, reached, func() composedMembers {
 				asks++
 				return newComposedMembers()
 			})

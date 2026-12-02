@@ -52,7 +52,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		diags = append(diags, diagDisjointConjuncts(loweringContext, schema, body.comp, distributedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer).Diagnostics()...)
 		diags = append(diags, keepEntryResidue(loweringContext, &claims, schema, comp)...)
-		diags = append(diags, diagDistributedClosure(loweringContext, &common.Unmodeled, schema, comp, unionAtValue)...)
+		diags = append(diags, diagDistributedCatchAll(loweringContext, &common.Unmodeled, schema, comp, unionAtValue)...)
 		body.comp.kept = unkept(comp)
 		def, unionDiags := buildUnion(loweringContext, ts, unionAtValue, common,
 			func(b *statement.Statement, vptr jsontext.Pointer) ir.TypeRef {
@@ -117,12 +117,12 @@ func keepEntryResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywo
 	return diags
 }
 
-// diagDistributedClosure keeps and says once, on unmodeled, the Union's, what
+// diagDistributedCatchAll keeps and says once, on unmodeled, the Union's, what
 // the closure each variant takes reads of the members the composition comp of
-// schema and the live branches of unionAtValue bring (diagClosureReach), and
+// schema and the live branches of unionAtValue bring (diagCatchAllReach), and
 // reports a model a $ref entry brings closed by its own closure
 // (diagClosedTargets).
-func diagDistributedClosure(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, comp allOfComposition, unionAtValue unionAt,
+func diagDistributedCatchAll(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, comp allOfComposition, unionAtValue unionAt,
 ) []ir.Diagnostic {
 	distributedMembers := func() composedMembers {
 		members := membersOfConjunction(loweringContext, schema)
@@ -135,7 +135,7 @@ func diagDistributedClosure(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 		}
 		return members
 	}
-	return append(diagClosedTargets(loweringContext, schema, comp), diagClosureReach(loweringContext, unmodeled, comp.closer, distributedMembers)...)
+	return append(diagClosedTargets(loweringContext, schema, comp), diagCatchAllReach(loweringContext, unmodeled, comp.catchAll, distributedMembers)...)
 }
 
 // unkept is what comp's entries keep where another node keeps their residue:
