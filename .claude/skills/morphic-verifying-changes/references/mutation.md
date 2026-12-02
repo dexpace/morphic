@@ -180,12 +180,10 @@ yourself. These rules are the ways that reading still lies.
 `find-what-only-excluded-callers-reach`
 
 - **Rule.** For `references/mutation.md#plant-past-the-included-callers`, profile the included set's
-  run over the packages it plants in, and list the blocks it leaves uncovered, merging the copy
-  each test package writes, as
+  run over the packages it plants in and list the blocks it leaves uncovered, as
   `.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-unit-tests-reach` does
-  for the end-to-end suite: `go run ./cmd/morphic-covergate -all <f>`. As each package's own tests
-  cover all of it, each is one only the excluded callers reach. A candidate is no result until its
-  plant is measured both ways.
+  for the end-to-end suite. As each package's own tests cover all of it, each is one only the
+  excluded callers reach. A candidate is no result until its plant is measured both ways.
 - **Why.** On a change excluding tests from the race run, a listed statement's plant drew race
   reports in every run of the excluded test alone and none under the exclusion, and another's drew
   none either way (#1311, #1551).
