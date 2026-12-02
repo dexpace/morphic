@@ -66,7 +66,7 @@ func TestUnevaluated_ATypedReachIsLoweredAsItsTwin(t *testing.T) {
 		doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
 		for _, name := range []string{"Pair", "Empty", "PairS", "ListS", "OwnS", "OwnPS", "InlinePS"} {
 			assert.NotContains(t, keptKeywordsOf(doc, name), "openapi:unevaluated", "%s keeps nothing", name)
-			assert.Empty(t, codesOfUnder(diags, diag.ValidationOnlyKeyword, "/components/schemas/"+name), "%s reports nothing kept", name)
+			assert.Empty(t, byCode(diagsBeneath(diags, "/components/schemas/"+name), diag.ValidationOnlyKeyword), "%s reports nothing kept", name)
 		}
 		pair := requireTupleOf(t, doc, "Pair")
 		assert.Equal(t, []ir.TypeID{ir.PrimitiveTypeID(ir.PrimitiveString), ir.PrimitiveTypeID(ir.PrimitiveInteger)}, targetsOf(pair.ElementTypes))
@@ -171,7 +171,7 @@ func TestUnevaluated_AnInertOrComposedReachIsKeptAsAtTheBase(t *testing.T) {
 		for _, name := range []string{"ItemsBeside", "ItemsEntry", "CatchEntry", "RefItems", "RefPrefix", "X", "CS", "RefUnionS", "BranchCatchAll"} {
 			assert.Equal(t, []ir.UnmodeledReason{ir.ReasonValidationOnly}, keptReasonsOf(doc, name, "openapi:unevaluated"),
 				"%s keeps the keyword once", name)
-			assert.Len(t, codesOfUnder(diags, diag.ValidationOnlyKeyword, "/components/schemas/"+name), 1, "%s reports it once", name)
+			assert.Len(t, byCode(diagsBeneath(diags, "/components/schemas/"+name), diag.ValidationOnlyKeyword), 1, "%s reports it once", name)
 		}
 		for name, elem := range map[string]ir.TypeID{"ItemsBeside": "type/primitive/string", "ItemsEntry": "type/primitive/string"} {
 			list, ok := kindNode(t, doc, componentID(name)).(*ir.List)
@@ -236,17 +236,5 @@ func closedAfterCompositionUnder(doc *ir.Document, name string) []ir.TypeID {
 		}
 	}
 	slices.Sort(out)
-	return out
-}
-
-// codesOfUnder lists the findings of code at or under pointer, by pointer.
-func codesOfUnder(diags []ir.Diagnostic, code, pointer string) []string {
-	var out []string
-	for _, diagnostic := range diags {
-		at := string(diagnostic.Provenance.Pointer)
-		if diagnostic.Code == code && (at == pointer || strings.HasPrefix(at, pointer+"/")) {
-			out = append(out, at)
-		}
-	}
 	return out
 }

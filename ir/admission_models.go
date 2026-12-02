@@ -3,13 +3,18 @@
 
 package ir
 
+import "slices"
+
 // modelFacts is what a [ValueAdmissionReader] reads of a model's composition,
-// once an Admits call: its flattening, its members by wire name,
+// once for its life: its flattening, its members by wire name,
 // and the models it composes along Base and Mixins through alias scalars, the
 // model first, with what those and the aliases between them keep.
 type modelFacts struct {
 	flat     Flattening
 	declared map[string]*FlatProperty
+	// required lists the members the flattening requires, a name only a
+	// Requires lists among them.
+	required []string
 	// composition holds the model and every model it composes, each once.
 	composition []TypeID
 	// aliases holds what each alias chain between them adds.
@@ -22,28 +27,32 @@ type modelFacts struct {
 	holdsMap bool
 }
 
-// modelFactsOf returns the facts of the model at id, read once a call.
-func (call *admissionCall) modelFactsOf(id TypeID) *modelFacts {
-	if facts, read := call.models[id]; read {
+// modelFactsOf returns the facts of the model at id, read once for the
+// reader's life.
+func (reader *ValueAdmissionReader) modelFactsOf(id TypeID) *modelFacts {
+	if facts, read := reader.models[id]; read {
 		return facts
 	}
-	reader := call.reader
-	facts := &modelFacts{flat: flattenedPropertiesOver(call.lookup, reader.aliasChains, id), declared: map[string]*FlatProperty{}}
+	facts := &modelFacts{flat: flattenedPropertiesOver(reader.lookup, reader.aliasChains, id), declared: map[string]*FlatProperty{}}
 	for i := range facts.flat.Properties {
 		member := &facts.flat.Properties[i]
 		facts.declared[member.Property.EffectiveWireName()] = member
+		if member.Required {
+			facts.required = append(facts.required, member.Property.EffectiveWireName())
+		}
 	}
+	facts.required = append(facts.required, facts.flat.Undeclared...)
 	seen := map[TypeID]bool{id: true}
 	for queue := []TypeID{id}; len(queue) > 0; queue = queue[1:] {
 		facts.composition = append(facts.composition, queue[0])
-		model, _ := call.nodeOf(queue[0]).(*Model)
+		model, _ := reader.nodeOf(queue[0]).(*Model)
 		for _, part := range ComposedOf(model) {
 			chain, held := reader.chains.AnswerFor(part)
-			end, _, _ := reader.aliasChains.ChainEnd(part)
+			end, _ := reader.aliasChains.End(part)
 			if held && end != part {
 				facts.aliases = append(facts.aliases, chain)
 			}
-			switch call.nodeOf(end).(type) {
+			switch reader.nodeOf(end).(type) {
 			case *Model:
 				if !seen[end] {
 					seen[end] = true
@@ -57,7 +66,7 @@ func (call *admissionCall) modelFactsOf(id TypeID) *modelFacts {
 			}
 		}
 	}
-	call.models[id] = facts
+	reader.models[id] = facts
 	return facts
 }
 
@@ -71,18 +80,18 @@ func (call *admissionCall) modelFactsOf(id TypeID) *modelFacts {
 // read.
 func (call *admissionCall) modelVerdict(id TypeID, value *Value, depth int) (verdict, []admissionEdge) {
 	if value.Kind != ValueObject {
-		return kindRefused(call.nodeOf(id)), nil
+		return kindRefused(call.reader.nodeOf(id)), nil
 	}
 	reader := call.reader
-	facts := call.modelFactsOf(id)
+	facts := reader.modelFactsOf(id)
 	judged := constraintsVerdict(facts.flat.MemberCountBounds, value, depth)
 	for _, model := range facts.composition {
-		judged = judged.and(keptEntryVerdict(call.nodeOf(model).Common().Unmodeled, reader.sourceFormats, value))
+		judged = judged.and(keptEntryVerdict(reader.nodeOf(model).Common().Unmodeled, reader.sourceFormats, value))
 	}
 	for _, chain := range facts.aliases {
 		judged = judged.and(chain.judge(reader.sourceFormats, value, depth))
 	}
-	judged = judged.and(requiredVerdict(facts.flat, value))
+	judged = judged.and(requiredVerdict(facts.required, &objectMembers{value: value}))
 	for i := range value.Object {
 		judged = judged.and(call.memberVerdict(facts, &value.Object[i], depth))
 	}
@@ -93,24 +102,41 @@ func (call *admissionCall) modelVerdict(id TypeID, value *Value, depth int) (ver
 	return judged, edges
 }
 
-// requiredVerdict refuses an object missing a member the flattening requires,
-// a name only a Requires lists among them.
-func requiredVerdict(flat Flattening, value *Value) verdict {
-	held := make(map[string]bool, len(value.Object))
-	for _, field := range value.Object {
-		held[field.Name] = true
-	}
-	for i := range flat.Properties {
-		if flat.Properties[i].Required && !held[flat.Properties[i].Property.EffectiveWireName()] {
-			return refused()
-		}
-	}
-	for _, name := range flat.Undeclared {
-		if !held[name] {
+// requiredVerdict refuses an object, whose members are members, missing one
+// of required.
+func requiredVerdict(required []string, members *objectMembers) verdict {
+	for _, name := range required {
+		if !members.holds(name) {
 			return refused()
 		}
 	}
 	return admitted()
+}
+
+// smallObject is the most members an objectMembers scans for a name before
+// it reads them into a set.
+const smallObject = 8
+
+// objectMembers answers whether an object value holds a member of a name: a
+// small object by a scan of its members, a larger one by a set of their names
+// read at its first question.
+type objectMembers struct {
+	value *Value
+	names map[string]bool
+}
+
+// holds reports whether the object holds a member named name.
+func (members *objectMembers) holds(name string) bool {
+	if len(members.value.Object) <= smallObject {
+		return slices.ContainsFunc(members.value.Object, func(field Field) bool { return field.Name == name })
+	}
+	if members.names == nil {
+		members.names = make(map[string]bool, len(members.value.Object))
+		for i := range members.value.Object {
+			members.names[members.value.Object[i].Name] = true
+		}
+	}
+	return members.names[name]
 }
 
 // memberVerdict judges one member of an object a model judges: against every
@@ -125,7 +151,7 @@ func (call *admissionCall) memberVerdict(facts *modelFacts, field *Field, depth 
 		}
 	}
 	for _, model := range facts.composition {
-		own := call.modelFactsOf(model)
+		own := call.reader.modelFactsOf(model)
 		if _, declared := own.declared[field.Name]; !declared {
 			judged = judged.and(call.closureVerdict(model, own, field, depth))
 		}
@@ -151,7 +177,7 @@ func (call *admissionCall) declarationVerdict(property *Property, value *Value, 
 // model is open, none where it is closed, and where it is closed after
 // composition, one some model of its own composition evaluates.
 func (call *admissionCall) closureVerdict(id TypeID, own *modelFacts, field *Field, depth int) verdict {
-	model, _ := call.nodeOf(id).(*Model)
+	model, _ := call.reader.nodeOf(id).(*Model)
 	catchAll := model.AdditionalProperties
 	switch {
 	case catchAll != nil && len(catchAll.Patterns) > 0:
@@ -185,7 +211,7 @@ func (call *admissionCall) evaluatedVerdict(own *modelFacts) verdict {
 	}
 	judged := refused()
 	for _, id := range own.composition {
-		model, _ := call.nodeOf(id).(*Model)
+		model, _ := call.reader.nodeOf(id).(*Model)
 		if keepsUnreadAssertion(model.Unmodeled) {
 			judged = undecided()
 		}

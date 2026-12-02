@@ -1069,8 +1069,11 @@ func TestUnionBeside_DeadAndConjoinedBranchesAreKeptAndNamed(t *testing.T) {
 
 // TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive holds a branch
 // writing a format and a bound beside a string: its variant is a Scalar of the
-// primitive the format selects, holding the bound and no Encoding where the
-// format names none (docs/compilers/openapi.md#union-beside-structure).
+// primitive the format selects, with no Encoding where the format names none,
+// keeping a length of the date's text verbatim as the branch written with the
+// string does, since a length binds no date
+// (docs/compilers/openapi.md#union-beside-structure,
+// docs/compilers/openapi.md#constraints).
 func TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Dates: {type: string, oneOf: [{format: date, maxLength: 10}, {format: uuid}]}
@@ -1084,8 +1087,9 @@ func TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive(t *testing.T) {
 	require.NotNil(t, bounded.Base)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveDate), bounded.Base.Target)
 	assert.Nil(t, bounded.Encoding)
-	require.NotNil(t, bounded.Constraints)
-	assert.Equal(t, int64(10), *bounded.Constraints.MaxLength)
+	assert.Nil(t, bounded.Constraints)
+	assert.Equal(t, ir.ReasonNoIRHome, bounded.Unmodeled["openapi:maxLength"].Reason)
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo))
 }
 
 // TestUnionBeside_AConjoinedBranchKeepsWhatItDeclares holds a branch conjoined
@@ -1247,17 +1251,6 @@ func TestUnion_SeveralOneOfsReadEachAgainstTheRest(t *testing.T) {
 	assert.False(t, strings.HasSuffix(string(warned[0].Provenance.Pointer), "/oneOf"), warned[0].Message)
 }
 
-// twinSpellings writes a union beside body flat, the union on an entry, the
-// body on an entry and both on entries, keyed by spelling.
-func twinSpellings(body, union string) map[string]string {
-	return map[string]string{
-		"Flat":          "{" + body + ", " + union + "}",
-		"UnionOnEntry":  "{" + body + ", allOf: [{" + union + "}]}",
-		"BodyOnEntry":   "{allOf: [{" + body + "}], " + union + "}",
-		"BothOnEntries": "{allOf: [{" + body + "}, {" + union + "}]}",
-	}
-}
-
 // TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin holds a body's
 // type and format, beside a union its node keeps or conjoins, to what the flat
 // spelling makes of them in every spelling, the type alone on an entry among
@@ -1267,9 +1260,9 @@ func twinSpellings(body, union string) map[string]string {
 func TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
-		arrays := twinSpellings("type: array, items: {type: integer}", "oneOf: [{type: array, maxItems: 5}, {type: boolean}]")
+		arrays := openapitest.Spellings("type: array, items: {type: integer}", "oneOf: [{type: array, maxItems: 5}, {type: boolean}]")
 		arrays["KindOnEntry"] = "{items: {type: integer}, oneOf: [{type: array, maxItems: 5}, {type: boolean}], allOf: [{type: array}]}"
-		formats := twinSpellings("type: string, format: date-time", "oneOf: [{format: uuid}, {format: date}]")
+		formats := openapitest.Spellings("type: string, format: date-time", "oneOf: [{format: uuid}, {format: date}]")
 		var written strings.Builder
 		for name, spelled := range arrays {
 			written.WriteString("    A" + name + ": " + spelled + "\n")

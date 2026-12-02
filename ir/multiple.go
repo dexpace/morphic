@@ -10,9 +10,9 @@ import (
 
 // maxMultipleDigits bounds the digits the multipleOf arithmetic reads
 // (styleguide bounded-everything rule): the significant digits of a value and
-// a step between them in [MultipleOfAdmits], and the numerator in lowest terms of
-// each step and of their common multiple in a step meet. Its cost grows with
-// the square of them, and no step a document means has this many.
+// a step between them in [MultipleOfAdmits], and the numerator in lowest terms
+// of each step and of their common multiple in a step intersection. Its cost
+// grows with the square of them, and no step a document means has this many.
 const maxMultipleDigits = 1024
 
 // stepFactorsPerDigit bounds the powers of two and of five in a step's
@@ -23,13 +23,13 @@ const stepFactorsPerDigit = 4
 // carries beyond its numerator in lowest terms, as 2^-1500, written
 // 5^1500e-1500, carries 5^1500. A common multiple carries no more of either
 // than one of its steps, so this bound, like the numerator's, keeps a step
-// meet associative.
+// intersection associative.
 const maxStrippedExponent = stepFactorsPerDigit * maxMultipleDigits
 
-// maxStepCoefficientDigits bounds the coefficient a step meet reads before any
-// big-integer arithmetic. A numerator within maxMultipleDigits times a power
-// of two or five within maxStrippedExponent has fewer digits, so a longer
-// coefficient passes one of those bounds and is refused unread.
+// maxStepCoefficientDigits bounds the coefficient a step intersection reads
+// before any big-integer arithmetic. A numerator within maxMultipleDigits
+// times a power of two or five within maxStrippedExponent has fewer digits, so
+// a longer coefficient passes one of those bounds and is refused unread.
 const maxStepCoefficientDigits = stepFactorsPerDigit * maxMultipleDigits
 
 // MultipleOfAdmits judges value against a multipleOf of step, exactly: yes
@@ -69,12 +69,13 @@ func isMultipleOf(decimal, step Decimal) bool {
 }
 
 // stepMeet returns the step whose multiples are exactly the multiples of both
-// x and y, the multipleOf two declarations meet to: one magnitude written
-// twice, whatever its length, or whichever of them is a multiple of the other,
-// as written, or else their least common multiple, a number neither wrote. It
-// returns false where no step is read: a literal no Decimal holds, a step that
-// is not positive, or a step or common multiple stepBound refuses, a bound
-// every step a meet folds in meets too, so the meet is associative.
+// x and y, the multipleOf two multipleOf values intersect to: one magnitude
+// written twice, whatever its length, or whichever of them is a multiple of
+// the other, as written, or else their least common multiple, a number
+// neither wrote. It returns false where no step is read: a literal no Decimal
+// holds, a step that is not positive, or a step or common multiple stepBound
+// refuses, a bound each step an intersection takes in is held to as well, so
+// the intersection is associative.
 func stepMeet(x, y BigVal) (BigVal, bool) {
 	if x == y {
 		return x, true
@@ -101,8 +102,8 @@ func stepMeet(x, y BigVal) (BigVal, bool) {
 	return lcm, true
 }
 
-// stepPassesBound reports whether a step meet refuses the positive decimal
-// unread (stepBound).
+// stepPassesBound reports whether a step intersection refuses the positive
+// decimal unread (stepBound).
 func stepPassesBound(decimal Decimal) bool {
 	passes, _ := stepBound(decimal)
 	return passes

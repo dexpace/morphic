@@ -43,7 +43,7 @@ func (j typeJudge) models(a ir.TypeRef, am *ir.Model, b ir.TypeRef, bm *ir.Model
 		return relUnrelated
 	}
 	outer := j.sites.copies(a, am, b, bm)
-	holds := func(rel relation) bool { return rel == relSame || rel == outer && outer != relOverlap }
+	holds := func(rel relation) bool { return rel == relSame || rel == outer && outer != relUndecided }
 	for i := range as.refs {
 		if !holds(j.relateAt(as.refs[i], bs.refs[i], depth+1)) {
 			return relUnrelated

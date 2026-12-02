@@ -309,7 +309,7 @@ func messageCases() []messageCase {
 				DecodeOnlyRoutes: map[string]ir.TypeID{illFormed: "type/x/A"},
 			}
 			return typesDoc(model)
-		}, "ir/discriminator-route-repeated", fmt.Sprintf(
+		}, "ir/discriminator-route-duplicate", fmt.Sprintf(
 			"discriminator routes the tag %q in DecodeOnlyRoutes, a second spelling of the route Mapping gives it", illFormed)},
 		{"discriminator route repeated by a type name", func() *ir.Document {
 			leafType := namedModel("type/x/Leaf")
@@ -319,7 +319,7 @@ func messageCases() []messageCase {
 				Discriminator: &ir.Discriminator{PropertyName: "kind", DecodeOnlyRoutes: map[string]ir.TypeID{illFormed: "type/x/Leaf"}},
 			}
 			return typesDoc(leafType, union)
-		}, "ir/discriminator-route-repeated", fmt.Sprintf(
+		}, "ir/discriminator-route-duplicate", fmt.Sprintf(
 			"discriminator routes the tag %q in DecodeOnlyRoutes, a second spelling of the route a variant's type name "+
 				"gives it beside an empty Mapping", illFormed)},
 		{"related decided unresolved", func() *ir.Document {
@@ -328,7 +328,7 @@ func messageCases() []messageCase {
 			finding.Related = []ir.Related{{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: "property/x/" + illFormed}}}
 			doc.Diagnostics = []ir.Diagnostic{finding}
 			return doc
-		}, "ir/related-decided-unresolved", fmt.Sprintf(
+		}, "ir/dangling-decided-node", fmt.Sprintf(
 			"diagnostic says it decided node %q, which the document does not hold", "property/x/"+illFormed)},
 		{"irVersion", func() *ir.Document {
 			doc := typesDoc(namedModel("type/x/A"))

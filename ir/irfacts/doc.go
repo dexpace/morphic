@@ -10,5 +10,6 @@
 //
 // The relations it indexes are defined in ir: [DocumentFacts.IsSubtype] and
 // [DocumentFacts.Exposes] answer what ir.IsSubtype and ir.ExposedProperties
-// answer, for many questions at once. It imports only ir.
+// answer, for many questions at once. It imports only ir and
+// stronglyconnected.
 package irfacts

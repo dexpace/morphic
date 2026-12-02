@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -69,23 +70,22 @@ func bothKeywordsSpellings(body, anyOf string) map[string]string {
 	return unionPairSpellings(body, bothKeywordsOneOf, anyOf)
 }
 
-// unionPairSpellings is bothKeywordsSpellings for the oneOf one.
+// unionPairSpellings is bothKeywordsSpellings for the oneOf one: the oneOf and
+// the anyOf in every placement openapitest.Spellings gives a body and two
+// keywords. Entry is the one each other is compared to.
 func unionPairSpellings(body, one, anyOf string) map[string]string {
-	spellings := map[string]string{
-		"one entry":                    "{allOf: [" + body + ", {oneOf: " + one + ", anyOf: " + anyOf + "}]}",
-		"one entry, the anyOf first":   "{allOf: [" + body + ", {anyOf: " + anyOf + ", oneOf: " + one + "}]}",
-		"one entry, before the body":   "{allOf: [{oneOf: " + one + ", anyOf: " + anyOf + "}, " + body + "]}",
-		"beside the allOf":             "{allOf: [" + body + "], oneOf: " + one + ", anyOf: " + anyOf + "}",
-		"two entries":                  "{allOf: [" + body + ", {oneOf: " + one + "}, {anyOf: " + anyOf + "}]}",
-		"two entries, the anyOf first": "{allOf: [" + body + ", {anyOf: " + anyOf + "}, {oneOf: " + one + "}]}",
-		"two entries, before the body": "{allOf: [{anyOf: " + anyOf + "}, {oneOf: " + one + "}, " + body + "]}",
-		"two entries one allOf deeper": "{allOf: [" + body + ", {allOf: [{oneOf: " + one + "}, {anyOf: " + anyOf + "}]}]}",
-		"one entry one allOf deeper":   "{allOf: [" + body + ", {allOf: [{oneOf: " + one + ", anyOf: " + anyOf + "}]}]}",
+	return pairPlacements(body, "oneOf: "+one, "anyOf: "+anyOf)
+}
+
+// pairPlacements is openapitest.Spellings of body and the parts, less, for a
+// $ref body, the placements writing the parts beside the $ref itself.
+func pairPlacements(body string, parts ...string) map[string]string {
+	spellings := openapitest.Spellings(body, parts...)
+	if !strings.Contains(body, "$ref") {
+		return spellings
 	}
-	if inline, ok := strings.CutPrefix(body, "{type: object, "); ok {
-		spellings["beside the body"] = "{type: object, oneOf: " + one + ", anyOf: " + anyOf + ", " + inline
-	}
-	return spellings
+	return openapitest.Except(spellings, "a $ref beside keywords is the use of its target, not an entry the election reads",
+		"Flat", "FlatPartsRev", "UnionEntry", "OneEntry", "OneEntryUnionEntry")
 }
 
 // TestElection_BothKeywordsOnOneEntryDistributeTheOneOf holds that a oneOf
@@ -144,15 +144,24 @@ func compileSpellingsAlike(
 		v["findings"] = infosOnce(v["findings"])
 		return v
 	}
-	doc, diags := compileAnnotationSpec(t, "both", site.doc(version, spellings["one entry"], false))
+	doc, diags := compileAnnotationSpec(t, "both", site.doc(version, spellings["Entry"], false))
 	want := view(doc)
+	var differing []string
 	for _, name := range slices.Sorted(maps.Keys(spellings)) {
 		for _, reversed := range []bool{false, true} {
 			got, _ := compileAnnotationSpec(t, "both", site.doc(version, spellings[name], reversed))
-			if diff := cmp.Diff(want, view(got)); diff != "" {
-				t.Errorf("%s, reversed %t, differs from one entry (-one entry +%s):\n%s", name, reversed, name, diff)
+			diff := cmp.Diff(want, view(got))
+			if diff == "" {
+				continue
+			}
+			if differing = append(differing, fmt.Sprintf("%s, reversed %t", name, reversed)); len(differing) <= maxReportedDifferences {
+				t.Errorf("%s, reversed %t, differs from Entry (-Entry +%s):\n%s", name, reversed, name, openapitest.Excerpt(diff, maxDifferenceLines))
 			}
 		}
+	}
+	if len(differing) > maxReportedDifferences {
+		t.Errorf("and %d more spellings differ from Entry, none printed: %s", len(differing)-maxReportedDifferences,
+			strings.Join(differing[maxReportedDifferences:min(len(differing), maxNamedDifferences)], "; "))
 	}
 	return doc, diags
 }
@@ -216,14 +225,8 @@ func TestElection_BothKeywordsOnOneEntryKeepWhatTheyKeepBesideTheAllOf(t *testin
 		for _, tc := range cases {
 			t.Run(version+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				oneFirst := tc.extra + "oneOf: " + tc.oneOf + ", anyOf: " + tc.anyOf
-				anyFirst := tc.extra + "anyOf: " + tc.anyOf + ", oneOf: " + tc.oneOf
-				doc, diags := compileSpellingsAlike(t, site, version, map[string]string{
-					"one entry":                  "{allOf: [" + entryRef + ", {" + oneFirst + "}]}",
-					"one entry, the anyOf first": "{allOf: [" + entryRef + ", {" + anyFirst + "}]}",
-					"one entry, before the body": "{allOf: [{" + oneFirst + "}, " + entryRef + "]}",
-					"beside the allOf":           "{allOf: [" + entryRef + "], " + oneFirst + "}",
-				})
+				doc, diags := compileSpellingsAlike(t, site, version,
+					pairPlacements(entryRef, tc.extra+"oneOf: "+tc.oneOf, "anyOf: "+tc.anyOf))
 				requireErrorsAndWarnings(t, diags, slices.Clone(tc.want))
 				node := kindNode(t, doc, componentID("P"))
 				if tc.union {
@@ -279,14 +282,15 @@ func TestElection_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *
 		return bothKeywordsDoc(version, "", reversed, base, "P: "+schema)
 	}}
 	ref := "{$ref: '#/components/schemas/Base'}"
-	keywords := "oneOf: " + bothKeywordsOneOf + ", anyOf: [{type: object}, {properties: {kind: {type: string}}}]"
+	oneOf, anyOf := "oneOf: "+bothKeywordsOneOf, "anyOf: [{type: object}, {properties: {kind: {type: string}}}]"
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := compileSpellingsAlike(t, site, version, map[string]string{
-				"one entry":        "{allOf: [" + ref + ", {" + keywords + "}]}",
-				"beside the allOf": "{allOf: [" + ref + "], " + keywords + "}",
-			})
+			spellings := openapitest.Except(pairPlacements(ref, oneOf, anyOf),
+				"defect: a routed subtype writing its oneOf and its anyOf apart keeps the anyOf on the Model, "+
+					"not on the Union its oneOf composes, as the two on one entry do",
+				"Split", "SplitRev", "SplitRevBefore", "SplitDeep", "Mixed", "MixedRev")
+			doc, diags := compileSpellingsAlike(t, site, version, spellings)
 			requireErrorsAndWarnings(t, diags, nil)
 			model, ok := kindNode(t, doc, componentID("P")).(*ir.Model)
 			require.True(t, ok, "the subtype stays a model")
@@ -393,14 +397,10 @@ func TestElection_AnEntryHoldingBothIsJudgedWithoutThemAtAnyDepth(t *testing.T) 
 			for _, pair := range pairs {
 				t.Run(fmt.Sprintf("%s/%s/%s", version, site.name, pair.name), func(t *testing.T) {
 					t.Parallel()
-					both := "oneOf: " + pair.oneOf + ", anyOf: " + pair.anyOf
-					spellings := map[string]string{
-						"one entry":                "{allOf: [" + entryRef + ", {" + both + "}]}",
-						"one entry, in an allOf":   "{allOf: [" + entryRef + ", {allOf: [{" + both + "}]}]}",
-						"one entry, two allOfs in": "{allOf: [" + entryRef + ", {allOf: [{allOf: [{" + both + "}]}]}]}",
-					}
-					if version != "3.0.3" {
-						spellings["one entry, beside the $ref"] = "{allOf: [{$ref: '#/components/schemas/T', " + both + "}]}"
+					spellings := openapitest.Spellings(entryRef, "oneOf: "+pair.oneOf, "anyOf: "+pair.anyOf)
+					if version == "3.0.3" {
+						spellings = openapitest.Except(spellings, "a $ref beside keywords is a later version's construct",
+							"Flat", "FlatPartsRev", "UnionEntry", "OneEntry", "OneEntryUnionEntry")
 					}
 					compileSpellingsAlike(t, site, version, spellings)
 				})

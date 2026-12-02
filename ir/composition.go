@@ -115,7 +115,7 @@ func ComposedOf(typeDef TypeDef) []TypeID {
 // ID. It reports false when *left ran out first.
 func aliasTarget(doc *Document, id TypeID, left *int) (TypeID, bool) {
 	end := id
-	for typeID, scalar := range aliasChain(registryLookup(doc.Types), id) {
+	for typeID, scalar := range aliasChain(doc.Types.Lookup, id) {
 		if scalar == nil {
 			return typeID, true
 		}
@@ -155,14 +155,6 @@ func aliasChain(node func(TypeID) (TypeDef, bool), id TypeID) iter.Seq2[TypeID, 
 			seen[id] = true
 			id = scalar.Base.Target
 		}
-	}
-}
-
-// registryLookup is the lookup of types, as aliasChain reads a registry.
-func registryLookup(types TypeRegistry) func(TypeID) (TypeDef, bool) {
-	return func(id TypeID) (TypeDef, bool) {
-		typeDef, held := types[id]
-		return typeDef, held
 	}
 }
 

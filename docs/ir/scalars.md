@@ -38,7 +38,6 @@ whatever its bit, the top type admitting every value
 ([type graph](./type-graph.md#type-references)).
 
 No pass and no emitter reads `Base.Nullable` yet. Its one reader is the OpenAPI compiler's fold
-(`compilers/openapi/internal/merge`), which keeps the null a conjunction admits.
-`ir.AliasChainIndex.ChainEnd` also reports whether a `Base` on a chain admits null, and no caller
-takes that result (`git grep -n 'Base\.Nullable' -- pass emitters` is empty, and each `ChainEnd`
-call outside tests discards it). An emitter reads a use's null from its reference, as above.
+(`compilers/openapi/internal/merge`), which keeps the null a conjunction admits
+(`git grep -n 'Base\.Nullable' -- ':!*_test.go' ':!docs'` names only that package). An emitter reads
+a use's null from its reference, as above.

@@ -308,10 +308,11 @@ func TestPartnerOf_EachSplitSpellingNamesItsPartner(t *testing.T) {
 	}
 }
 
-// TestSpellings_AKeywordReadWithItsObjectIsNotSplit holds own-object keywords
-// and group-anchored keywords to their split rules: own-object keywords write
-// no split; a dependent parted from its body anchor writes kindOnEntry alone,
-// leaving the body's anchor beside it; and 3.0 nullable moves with type.
+// TestSpellings_AKeywordReadWithItsObjectIsNotSplit holds the keywords the
+// constructs table keeps beside the use, a discriminator among them, to write
+// no split, and one it moves, $vocabulary among them, to write each; a
+// dependent parted from its body anchor writes kindOnEntry alone, leaving the
+// body's anchor beside it; and 3.0 nullable moves with type.
 func TestSpellings_AKeywordReadWithItsObjectIsNotSplit(t *testing.T) {
 	casesValue, ok := New().(cases)
 	require.True(t, ok)
@@ -326,7 +327,15 @@ func TestSpellings_AKeywordReadWithItsObjectIsNotSplit(t *testing.T) {
 		{"3.1.0/array/unevaluatedItems/none/component/bothOnEntries", ""},
 		{"3.1.0/array/unevaluatedItems/none/component/kindOnEntry", ""},
 		{"3.1.0/string/$comment/none/component/keywordOnEntry", ""},
-		{"3.1.0/string/$vocabulary/none/component/keywordOnEntry", ""},
+		{"3.1.0/string/$vocabulary/none/component/keywordOnEntry",
+			`{"type":"string","allOf":[{"$vocabulary":{"https://json-schema.org/draft/2020-12/vocab/core":true}}]}`},
+		{"3.1.0/string/$vocabulary/none/component/bothOnEntries",
+			`{"allOf":[{"type":"string"},{"$vocabulary":{"https://json-schema.org/draft/2020-12/vocab/core":true}}]}`},
+		{"3.1.0/string/$vocabulary/none/component/kindOnEntry",
+			`{"$vocabulary":{"https://json-schema.org/draft/2020-12/vocab/core":true},"allOf":[{"type":"string"}]}`},
+		{"3.1.0/object/discriminator/none/component/keywordOnEntry", ""},
+		{"3.1.0/object/discriminator/none/component/bothOnEntries", ""},
+		{"3.1.0/object/discriminator/none/component/kindOnEntry", ""},
 		{"3.1.0/object/additionalProperties/none/component/keywordOnEntry", ""},
 		{"3.1.0/object/additionalProperties/none/component/bothOnEntries", ""},
 		{"3.1.0/object/additionalProperties/none/component/kindOnEntry",

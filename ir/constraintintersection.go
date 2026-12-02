@@ -3,20 +3,30 @@
 
 package ir
 
-// ConstraintIntersection is the allOf intersection of [Constraints]: each
+// ConstraintIntersection is the intersection of sets of [Constraints]: each
 // keyword's intersection where its values agree, and the keywords no one value
 // holds, which stay conflicting whatever is intersected after, each keeping
 // the receiver's value. It is a value: intersecting writes to neither side,
-// and its zero value says nothing. Every reader that meets two sets of bounds
-// meets them through it, so one set of declarations meets alike in every
+// and its zero value says nothing. Every reader that intersects two sets of
+// bounds does so through it, so the same sets intersect alike in every
 // grouping, through an alias chain or written flat.
 type ConstraintIntersection struct {
-	// constraints holds the keywords met so far, nil where none. It is never
-	// written through once built, so intersections share its pointers.
+	// constraints holds the keywords intersected so far, nil where none. It is
+	// never written through once built, so intersections share its pointers.
 	constraints *Constraints
-	// conflicting has bit k set for each ConstraintKeyword k no one value
+	// conflicting holds the conflictBit of each ConstraintKeyword no one value
 	// holds.
 	conflicting uint16
+}
+
+// The last keyword's conflictBit is a constant, so a keyword past the sixteen
+// that conflicting holds fails to compile here rather than losing its bit.
+const _ uint16 = 1 << (ConstraintKeywordPatternMessage - ConstraintKeywordMin)
+
+// conflictBit is keyword's bit in a ConstraintIntersection's conflicting: the
+// bit of its position in ConstraintKeywords, the first keyword's the lowest.
+func conflictBit(keyword ConstraintKeyword) uint16 {
+	return uint16(1) << (keyword - ConstraintKeywordMin)
 }
 
 // ConstraintIntersectionOf is constraints as an intersection of one; nil says
@@ -27,10 +37,10 @@ func ConstraintIntersectionOf(constraints *Constraints) ConstraintIntersection {
 
 // Intersect is the intersection of intersection and other, modifying neither:
 // associative, and commutative but for the value a conflicting keyword keeps,
-// which is the receiver's. Each keyword meets as the fold's base meet does:
-// the largest minimum, the smallest maximum, a length or a count the same
-// way, the common multiple of two steps (stepMeet), one value of a keyword
-// with no order, and uniqueItems where either side holds it.
+// which is the receiver's. Two values of a keyword intersect to the largest
+// minimum, the smallest maximum, a length or a count the same way, the common
+// multiple of two steps (stepMeet), and one value of a keyword with no order;
+// uniqueItems holds where either side holds it.
 func (intersection ConstraintIntersection) Intersect(other ConstraintIntersection) ConstraintIntersection {
 	conflicting := intersection.conflicting | other.conflicting
 	switch {
@@ -40,8 +50,8 @@ func (intersection ConstraintIntersection) Intersect(other ConstraintIntersectio
 		return ConstraintIntersection{constraints: other.constraints, conflicting: conflicting}
 	}
 	met := *intersection.constraints
-	for keyword := range ConstraintKeyword(constraintKeywordCount) {
-		bit := uint16(1) << keyword
+	for keyword := range ConstraintKeywords() {
+		bit := conflictBit(keyword)
 		mine, theirs := met.slotOf(keyword), other.constraints.slotOf(keyword)
 		switch {
 		case !theirs.set():
@@ -68,8 +78,8 @@ func (intersection ConstraintIntersection) AgreedConstraints() *Constraints {
 
 // ConstraintsKeepingReceiverOnConflict is a new value holding every keyword, a
 // conflicting one at the receiver's value, which no other set agrees on, and
-// nil where it holds none: what a fold keeping the receiver's declaration
-// writes. A value is held to AgreedConstraints instead.
+// nil where it holds none: what a node keeping the receiver's value of each
+// conflicting keyword holds. A value is held to AgreedConstraints instead.
 func (intersection ConstraintIntersection) ConstraintsKeepingReceiverOnConflict() *Constraints {
 	if intersection.constraints.holdsNothing() {
 		return nil
@@ -81,8 +91,8 @@ func (intersection ConstraintIntersection) ConstraintsKeepingReceiverOnConflict(
 // order, and nil where there are none.
 func (intersection ConstraintIntersection) ConflictingKeywords() []ConstraintKeyword {
 	var keywords []ConstraintKeyword
-	for keyword := range ConstraintKeyword(constraintKeywordCount) {
-		if intersection.conflicting&(uint16(1)<<keyword) != 0 {
+	for keyword := range ConstraintKeywords() {
+		if intersection.conflicting&conflictBit(keyword) != 0 {
 			keywords = append(keywords, keyword)
 		}
 	}
@@ -139,8 +149,8 @@ func smallerNumber(x, y *BigVal) (*BigVal, bool) {
 	return x, ordered
 }
 
-// commonStep returns the step two multipleOf keywords meet to (stepMeet), and
-// false, with the first, where they meet to none.
+// commonStep returns the step two multipleOf values intersect to (stepMeet),
+// and false, with the first, where they intersect to none.
 func commonStep(x, y *BigVal) (*BigVal, bool) {
 	step, met := stepMeet(*x, *y)
 	switch {

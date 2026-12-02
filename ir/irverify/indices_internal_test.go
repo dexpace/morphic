@@ -166,17 +166,12 @@ var integerFields = map[string]string{
 	"entryFrame.end":       "where a map's entries end on the traversal's own stack, not a position in any IR slice",
 	"entryFrame.slot":      "the first of a map's slots in the traversal's own copy storage, not a position in any IR slice",
 	"entryStore.used":      "how many slots of the traversal's own copy storage are in use, not a position in any IR slice",
-	"flattener.met":        "the order a flattening met each model in, or a mark, not a position in any IR slice",
 	"flattener.index":      "where a wire name sits among a flattening's own members, not a position in any IR slice",
 	"flattener.aliasReads": "how many alias scalars a flattening's own alias index has read, a count",
 	"flattener.steps":      "how much a flattening has read, not a position",
 	"MemberReader.own": "where each declaration of a wire name sits in a model's own Properties, read off " +
 		"that slice by the reader, not IR data",
 	"MemberReader.steps": "how much a member reader's walks have read, not a position",
-	"frame.next":         "the next composition entry a flattening follows, counted across Base, Implements and Mixins",
-	"frame.number":       "the order a flattening met a model in, not a position in any IR slice",
-	"frame.low":          "Tarjan's low-link of a model a flattening met, not a position in any IR slice",
-	"frame.since":        "how many models a flattening had finished, a length of its own list, not a position",
 	"narrowState.at":     "where a union sits in a narrowing walk's own list of variants to read, not a position in any IR slice",
 	"walked.steps":       "how much a narrowing walk has read, not a position",
 	"loggedPath.shared":  "how many steps a kept path shares with the one kept before it, not a position in any IR slice",
@@ -202,6 +197,9 @@ var integerFields = map[string]string{
 	"admissionSearch.found":    "how many types a value node's walk has opened, a count",
 	"admissionSearch.open":     "the order a value node's walk opened each type on its stack in, not a position in any IR slice",
 	"verdict.admission":        "a reader's answer, an enumeration, not a position",
+	"admissionCall.left":       "how many judgments an Admits call may still take, a count",
+	"enumMembers.shallowest":   "the least depth a list or object member is spelled at, a count of levels",
+	"enumMembers.count":        "how many members an enum lists, a count",
 
 	// An ir.Editor's own state, which is no part of a document either.
 	"serviceTree.work": "how many nodes an edit has stepped through, and elements it has built, in the service tree, a count",

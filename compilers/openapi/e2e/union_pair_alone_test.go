@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -67,20 +68,11 @@ var unionPairsAlone = []struct {
 }
 
 // unionPairAloneSpellings are the ways to write the oneOf one and the anyOf
-// with nothing beside them: on one schema, on one inline allOf entry and on
-// two, each in either order, and one allOf deeper. The one-entry spelling is
-// the one each other is compared to.
+// with nothing beside them: every placement of two keywords with no body
+// (openapitest.Spellings). Entry, the oneOf and the anyOf on one entry, is the
+// one each other is compared to.
 func unionPairAloneSpellings(one, anyOf string) map[string]string {
-	return map[string]string{
-		"one entry":                    "{allOf: [{oneOf: " + one + ", anyOf: " + anyOf + "}]}",
-		"one entry, the anyOf first":   "{allOf: [{anyOf: " + anyOf + ", oneOf: " + one + "}]}",
-		"one schema":                   "{oneOf: " + one + ", anyOf: " + anyOf + "}",
-		"one schema, the anyOf first":  "{anyOf: " + anyOf + ", oneOf: " + one + "}",
-		"two entries":                  "{allOf: [{oneOf: " + one + "}, {anyOf: " + anyOf + "}]}",
-		"two entries, the anyOf first": "{allOf: [{anyOf: " + anyOf + "}, {oneOf: " + one + "}]}",
-		"two entries one allOf deeper": "{allOf: [{allOf: [{oneOf: " + one + "}, {anyOf: " + anyOf + "}]}]}",
-		"one entry one allOf deeper":   "{allOf: [{allOf: [{oneOf: " + one + ", anyOf: " + anyOf + "}]}]}",
-	}
+	return openapitest.Spellings("", "oneOf: "+one, "anyOf: "+anyOf)
 }
 
 // reversedBranches is the branch list written as a YAML flow sequence of

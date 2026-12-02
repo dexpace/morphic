@@ -83,7 +83,9 @@ both where it is `any`, and none where it holds booleans. An enum of a value wri
 instant or a `uuid`, holds none of a length or a pattern, which bounds the text and not the value,
 and a compiler keeps one verbatim with `ReasonNoIRHome`. A closed enum's bound can refuse a member it lists, as `maxLength: 2` refuses
 `abc` of `[ab, abc]`, so the members alone do not say what it says, and an open enum's bounds the
-values it does not list too. A bound of another kind, as a `maxItems` beside an enum of strings,
+values it does not list too. The enum keeps such a member as written, and `pass.Validate` names it
+(`pass/enum-member-outside-bounds`, [values](./values.md#values-held-to-their-type)), unless the
+bounds refuse every member, which its compiler reports as the position admitting no value. A bound of another kind, as a `maxItems` beside an enum of strings,
 bounds no value the enum holds, so a compiler keeps it verbatim
 ([degraded constructs](./boundaries.md#degraded-constructs)) and `irverify` reports one on the node
 (`ir/bound-of-another-kind`). A value set mixing kinds lowers to a `Union` of literals, whose

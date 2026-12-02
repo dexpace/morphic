@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -251,4 +252,273 @@ func keptWithNoHome(unmodeled ir.Unmodeled) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// placementGroup is documents spelling one bound beside one format otherwise:
+// the first is the flat spelling each other is held to, and at names the node
+// holding the bounds below the components.
+type placementGroup struct {
+	name, at  string
+	spellings [][]string
+}
+
+// spelledAs returns, for each spelling of spellings (openapitest.Spellings) in
+// name order, the components written: the schema in place of %s in each of
+// components, the rest written as they are.
+func spelledAs(spellings map[string]string, components ...string) [][]string {
+	out := make([][]string, 0, len(spellings))
+	for _, name := range slices.Sorted(maps.Keys(spellings)) {
+		written := make([]string, len(components))
+		for i, component := range components {
+			written[i] = strings.ReplaceAll(component, "%s", spellings[name])
+		}
+		out = append(out, written)
+	}
+	return out
+}
+
+// requireGroupsAlike holds every spelling of each of groups, in both
+// declaration orders, to the placement of its first.
+func requireGroupsAlike(t *testing.T, groups []placementGroup) {
+	t.Helper()
+	for _, group := range groups {
+		t.Run(group.name, func(t *testing.T) {
+			t.Parallel()
+			want := placementOf(t, group.spellings[0], group.at)
+			for _, spelling := range group.spellings {
+				reversed := slices.Clone(spelling)
+				slices.Reverse(reversed)
+				for _, written := range [][]string{spelling, reversed} {
+					assert.Equal(t, want, placementOf(t, written, group.at), "%s", strings.Join(written, "; "))
+				}
+			}
+		})
+	}
+}
+
+// refU and useU write a reference to U and one through an allOf over it, each
+// with %s beside it.
+const (
+	refU = "P: {$ref: '#/components/schemas/U', %s}"
+	useU = "P: {allOf: [{$ref: '#/components/schemas/U'}], %s}"
+)
+
+// besideReferences returns the spellings of a reference to U, spelt each way
+// openapitest.Spellings writes body and parts, with bound beside the
+// reference and beside an allOf over it.
+func besideReferences(bound, body string, parts ...string) [][]string {
+	referents := openapitest.Spellings(body, parts...)
+	return slices.Concat(spelledAs(referents, "U: %s", strings.Replace(refU, "%s", bound, 1)),
+		spelledAs(referents, "U: %s", strings.Replace(useU, "%s", bound, 1)))
+}
+
+// settledGroups write one bound beside one format, the type, the format, the
+// contentEncoding and the bound each on the schema, another conjunct, a $ref's
+// target, a union's branch or a property, as openapitest.Spellings places
+// them.
+func settledGroups() []placementGroup {
+	at := func(name, at string, flat []string, rest ...[][]string) placementGroup {
+		return placementGroup{name: name, at: at, spellings: slices.Concat(append([][][]string{{flat}}, rest...)...)}
+	}
+	return []placementGroup{
+		at("seconds", "P", []string{"P: {type: integer, format: unixtime, minimum: 0}"},
+			spelledAs(openapitest.Spellings("type: integer", "format: unixtime", "minimum: 0"), "P: %s"),
+			besideReferences("minimum: 0", "type: integer", "format: unixtime"),
+			[][]string{{"P: {type: integer, oneOf: [{format: unixtime}], minimum: 0}"}}),
+		at("instant", "P", []string{"P: {type: string, format: date-time, maxLength: 30}"},
+			spelledAs(openapitest.Spellings("type: string", "format: date-time", "maxLength: 30"), "P: %s"),
+			besideReferences("maxLength: 30", "type: string", "format: date-time")),
+		at("number as text", "P", []string{"P: {type: string, format: int64, maxLength: 3, minimum: 0}"},
+			spelledAs(openapitest.Spellings("type: string", "format: int64", "maxLength: 3, minimum: 0"), "P: %s"),
+			besideReferences("maxLength: 3, minimum: 0", "type: string", "format: int64")),
+		at("encoded bytes", "P", []string{"P: {type: string, format: binary, contentEncoding: base64, maxLength: 3}"},
+			spelledAs(openapitest.Spellings("type: string", "format: binary", "contentEncoding: base64", "maxLength: 3"), "P: %s"),
+			besideReferences("maxLength: 3", "type: string", "format: binary", "contentEncoding: base64")),
+		at("encoded instant", "P", []string{"P: {type: string, format: date-time, contentEncoding: base64, maxLength: 3}"},
+			besideReferences("maxLength: 3", "type: string", "format: date-time", "contentEncoding: base64")),
+		at("cyclic referent", "P", []string{"P: {type: integer, format: unixtime, minimum: 0}"},
+			[][]string{{"U: {type: integer, format: unixtime, allOf: [{$ref: '#/components/schemas/U'}]}", strings.Replace(refU, "%s", "minimum: 0", 1)}}),
+		at("format beside a union", "P", []string{"P: {oneOf: [{type: integer}], minimum: 0}"},
+			[][]string{
+				{"P: {format: unixtime, oneOf: [{type: integer}], minimum: 0}"},
+				{"U: {format: unixtime, oneOf: [{type: integer}]}", strings.Replace(refU, "%s", "minimum: 0", 1)},
+				{"U: {format: unixtime, oneOf: [{type: integer}, {type: string}]}", strings.Replace(refU, "%s", "minimum: 0", 1)},
+			}),
+		at("union branch", "P", []string{"P: {oneOf: [{type: integer, format: unixtime}, {type: string}], minimum: 0}"},
+			spelledAs(openapitest.Spellings("type: integer", "format: unixtime"), "P: {oneOf: [%s, {type: string}], minimum: 0}")),
+		at("type list variant", "P/type/0", []string{"P: {type: [integer, string], format: unixtime, minimum: 0}"},
+			spelledAs(openapitest.Spellings("type: [integer, string]", "format: unixtime", "minimum: 0"), "P: %s")),
+		at("conjoined branch", "P/oneOf/0", []string{"P: {oneOf: [{type: integer, format: unixtime, minimum: 1}, {type: integer, format: int32}]}"},
+			[][]string{{"P: {type: integer, oneOf: [{format: unixtime, minimum: 1}, {format: int32}]}"}}),
+		at("conjoined text branch", "P/oneOf/0", []string{"P: {oneOf: [{type: string, format: date-time, maxLength: 9}, {type: string, format: uuid}]}"},
+			[][]string{{"P: {type: string, oneOf: [{format: date-time, maxLength: 9}, {format: uuid}]}"}}),
+		at("property", "P/properties/a", []string{"P: {type: object, properties: {a: {type: integer, format: unixtime, minimum: 0}}}"},
+			spelledAs(openapitest.Spellings("type: integer", "format: unixtime", "minimum: 0"), "P: {type: object, properties: {a: %s}}")),
+	}
+}
+
+// TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes pins that a bound
+// binds the settled node's root, whichever conjunct, $ref target or branch
+// writes the type, the format or the contentEncoding that root is read from:
+// each spelling of a group lowers to the node its flat one does, holds the
+// bounds it holds, and keeps the rest as it keeps them, each with one info, in
+// both declaration orders (docs/compilers/openapi.md#numeric-formats).
+func TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes(t *testing.T) {
+	t.Parallel()
+	requireGroupsAlike(t, settledGroups())
+}
+
+// placement is where the bounds of one position land: what its chain ends on,
+// the bounds it holds, each value bound it keeps by keyword with its value and
+// reason, and the keyword of each unhomed-construct info.
+type placement struct {
+	node  string
+	held  []string
+	kept  map[string]string
+	infos []string
+}
+
+// placementOf compiles the components schemas write and returns the placement
+// of the node standing at at below them.
+func placementOf(t *testing.T, schemas []string, at string) placement {
+	t.Helper()
+	doc, diags := parseFull(t, openapitest.ComponentSpec("    "+strings.Join(schemas, "\n    ")+"\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	node := typeByName(doc, at)
+	for _, namespace := range []string{"anonymous", "composed"} {
+		if node == nil {
+			node = doc.Types[ir.TypeID("type/"+namespace+"/components/schemas/"+at)]
+		}
+	}
+	require.NotNil(t, node, at)
+	out := placement{node: chainEnd(doc, node), held: heldFields(boundsHeldBy(node)), kept: map[string]string{}}
+	for key, entry := range node.Common().Unmodeled {
+		if keyword := key[strings.LastIndexAny(key, ":/")+1:]; isValueBound(keyword) {
+			out.kept[keyword] = string(entry.Value) + " " + string(entry.Reason)
+		}
+	}
+	for _, d := range diags {
+		if keyword := d.Provenance.Pointer.LastToken(); d.Code == diag.UnhomedConstruct && isValueBound(keyword) {
+			out.infos = append(out.infos, keyword)
+		}
+	}
+	slices.Sort(out.infos)
+	return out
+}
+
+// isValueBound reports whether keyword is a bound of a string's or a number's
+// value.
+func isValueBound(keyword string) bool {
+	return slices.Contains([]string{"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "pattern"}, keyword)
+}
+
+// chainEnd describes what node's chain of Scalars ends on: the kind of a node
+// no Scalar is, else the primitive it is rooted at and the nearest Encoding's
+// name and WireType.
+func chainEnd(doc *ir.Document, node ir.TypeDef) string {
+	var encoding *ir.Encoding
+	for range 8 {
+		scalar, ok := node.(*ir.Scalar)
+		if !ok {
+			break
+		}
+		if encoding == nil {
+			encoding = scalar.Encoding
+		}
+		node = doc.Types[scalar.Base.Target]
+	}
+	primitive, ok := node.(*ir.Primitive)
+	if !ok {
+		return string(node.Kind())
+	}
+	if encoding == nil {
+		return string(primitive.PrimitiveKind)
+	}
+	wire := ir.TypeID("")
+	if encoding.WireType != nil {
+		wire = encoding.WireType.Target
+	}
+	return string(primitive.PrimitiveKind) + " as " + encoding.Name + " over " + string(wire)
+}
+
+// referencedSetGroups spell a value set with a format, the first with the
+// set flat, the rest reaching it through a $ref, a union's branch or both,
+// the set spelt each way openapitest.Spellings writes its type, members and
+// format, and the bound beside the reference. A const's first is a
+// reference, as a Literal holds no bound. Members that are no instant are a
+// control.
+func referencedSetGroups() []placementGroup {
+	const instant = "'2020-01-01T00:00:00Z'"
+	union := "T: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}]}"
+	return []placementGroup{
+		{name: "enum of instants", at: "P", spellings: slices.Concat(
+			[][]string{{"P: {type: string, enum: [" + instant + "], format: date-time, maxLength: 30}"}},
+			besideReferences("maxLength: 30", "type: string", "enum: ["+instant+"]", "format: date-time"),
+			[][]string{{"U: {allOf: [{type: string, enum: [" + instant + "]}, {format: date-time}]}",
+				"V: {$ref: '#/components/schemas/U'}", "P: {$ref: '#/components/schemas/V', maxLength: 30}"}})},
+		{name: "const instant", at: "P", spellings: besideReferences("maxLength: 30", "type: string", "const: "+instant, "format: date-time")},
+		{name: "enum of text", at: "P", spellings: slices.Concat(
+			[][]string{{"P: {type: string, enum: [abc], format: date-time, maxLength: 3}"}},
+			besideReferences("maxLength: 3", "type: string", "enum: [abc]", "format: date-time"))},
+		{name: "union branch", at: "P", spellings: spelledAs(openapitest.Spellings("type: string", "enum: ["+instant+"]", "format: date-time"),
+			"U: %s", "P: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}], maxLength: 30}")},
+		{name: "reference to a union branch", at: "P", spellings: spelledAs(openapitest.Spellings("type: string", "enum: ["+instant+"]", "format: date-time"),
+			"U: %s", union, "P: {$ref: '#/components/schemas/T', maxLength: 30}")},
+	}
+}
+
+// TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite pins that a
+// bound beside a reference to a value set, or a union holding one, binds the
+// kind the set's node's ValueType is, as every conjunct of the set narrows it,
+// whichever writes the format: each spelling places the bound as the flat set
+// does, in both declaration orders
+// (docs/compilers/openapi.md#constraints).
+func TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite(t *testing.T) {
+	t.Parallel()
+	requireGroupsAlike(t, referencedSetGroups())
+}
+
+// unionGroups write a bound beside a union of branches of one kind, the first
+// with each branch's type written on it, the rest with the type, the union and
+// the bound placed each way openapitest.Spellings writes them, behind a $ref
+// the branches are conjoined with, or the union behind a reference. One
+// branch an instant keeps the bound; branches all of their own values hold it.
+func unionGroups() []placementGroup {
+	beside := func(name, flat, kind, branches, bound string) placementGroup {
+		ref := "T: {type: " + kind + "}"
+		return placementGroup{name: name, at: "P", spellings: slices.Concat(
+			[][]string{{"P: " + flat}},
+			spelledAs(openapitest.Spellings("type: "+kind, "oneOf: "+branches, bound), "P: %s"),
+			spelledAs(openapitest.Except(openapitest.Spellings("$ref: '#/components/schemas/T'", "oneOf: "+branches, bound),
+				"defect: a union beside a $ref body on an entry it shares with the bound or the $ref, or an allOf deeper, "+
+					"is kept on the $ref's use and no Union is made",
+				"Entry", "EntryRev", "EntryPartsRev", "Deep", "DeepTwice", "SplitDeep", "OneEntry", "OneEntryUnionEntry", "UnionEntry"), ref, "P: %s"),
+			besideReferences(bound, "type: "+kind, "oneOf: "+branches))}
+	}
+	return []placementGroup{
+		beside("a variant of seconds", "{oneOf: [{type: integer, format: unixtime}, {type: integer, format: int32}], minimum: 0}",
+			"integer", "[{format: unixtime}, {format: int32}]", "minimum: 0"),
+		beside("variants of widths", "{oneOf: [{type: integer, format: int64}, {type: integer, format: int32}], minimum: 0}",
+			"integer", "[{format: int64}, {format: int32}]", "minimum: 0"),
+		beside("variants of instants' text", "{oneOf: [{type: string, format: date-time}, {type: string, format: uuid}], maxLength: 9}",
+			"string", "[{format: date-time}, {format: uuid}]", "maxLength: 9"),
+		{name: "typed variants beside a body", at: "P", spellings: slices.Concat(
+			[][]string{{"P: {oneOf: [{type: string, format: uuid}, {type: string, format: email}], maxLength: 9}"}},
+			spelledAs(openapitest.Spellings("type: string", "oneOf: [{type: string, format: uuid}, {type: string, format: email}]", "maxLength: 9"), "P: %s"))},
+		{name: "one live variant", at: "P", spellings: [][]string{
+			{"P: {type: string, format: uuid, maxLength: 9}"},
+			{"P: {type: string, maxLength: 9, oneOf: [{type: integer}, {format: uuid}]}"},
+		}},
+	}
+}
+
+// TestBoundRoot_ABoundBesideAUnionBindsEachVariantsRoot pins that a bound
+// beside a union reaches its Constraints only where every variant of the
+// bound's kind is a value of that kind, read per variant whichever schema
+// writes the type a branch is conjoined with, and is kept verbatim with one
+// info otherwise: each spelling places it as the union of typed branches
+// does, in both declaration orders (docs/compilers/openapi.md#constraints).
+func TestBoundRoot_ABoundBesideAUnionBindsEachVariantsRoot(t *testing.T) {
+	t.Parallel()
+	requireGroupsAlike(t, unionGroups())
 }

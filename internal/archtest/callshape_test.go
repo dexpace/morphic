@@ -137,6 +137,12 @@ var callShapeBaseline = map[string]map[string]int{
 		"compilers/openapi":                    1,
 		"compilers/openapi/internal/operation": 1,
 	},
+	"stronglyconnected": {
+		// What a Search asks of the graph its Visitor reads and tells of each
+		// vertex it leaves and each component it closes, ir's composition walk
+		// the visitor: traversal callbacks.
+		"ir": 3,
+	},
 	"engine/internal/atomicfile": {
 		// Replace calls the fill it is handed before it returns: an immediate
 		// callback.
@@ -162,19 +168,18 @@ var callShapeBaseline = map[string]map[string]int{
 		// readings among them: designed seams (GitHub #1478). And the fold's
 		// ir.SourceFormatAdmissions, which the reader asks what ir
 		// cannot read: an immediate callback (GitHub #2208).
-		"compilers/openapi":                      2,
-		"compilers/openapi/internal/compileddoc": 1,
-		"compilers/openapi/internal/convention":  2,
-		"compilers/openapi/internal/merge":       16,
-		"compilers/openapi/internal/operation":   2,
-		"compilers/openapi/internal/promotion":   1,
-		"compilers/openapi/internal/schema":      4,
-		"engine/report":                          1,
-		"internal/census":                        1,
-		"internal/harness":                       1,
-		"ir/irfacts":                             5,
-		"ir/irverify":                            2,
-		"pass":                                   22,
+		"compilers/openapi":                     2,
+		"compilers/openapi/internal/convention": 2,
+		"compilers/openapi/internal/merge":      16,
+		"compilers/openapi/internal/operation":  2,
+		"compilers/openapi/internal/promotion":  1,
+		"compilers/openapi/internal/schema":     4,
+		"engine/report":                         1,
+		"internal/census":                       1,
+		"internal/harness":                      1,
+		"ir/irfacts":                            4,
+		"ir/irverify":                           2,
+		"pass":                                  22,
 	},
 }
 
@@ -412,17 +417,9 @@ func plantedPackages(t *testing.T, srcs ...plantedPackage) program {
 	programValue := program{ssa: prog, own: map[*ssa.Package]string{}}
 	built := map[string]*types.Package{}
 	for _, src := range srcs {
-		f, err := parser.ParseFile(fset, src.path+".go", src.src, parser.SkipObjectResolution)
-		require.NoError(t, err)
+		f := parsePlant(t, fset, src.path+".go", src.src, parser.SkipObjectResolution)
 		files, info := []*ast.File{f}, newInfo()
-		conf := types.Config{Importer: importerFunc(func(path string) (*types.Package, error) {
-			if imported, ok := built[path]; ok {
-				return imported, nil
-			}
-			return nil, fmt.Errorf("%s imports %s, which is not planted before it", src.path, path)
-		})}
-		checked, err := conf.Check(src.path, fset, files, info)
-		require.NoError(t, err, "the plant must type-check, or it proves nothing")
+		checked := typeCheckPlant(t, fset, src.path, files, info, built, nil)
 		built[src.path] = checked
 		programValue.own[prog.CreatePackage(checked, files, info, true /* importable */)] = src.path
 		funcs, err := declaredFuncs(prog, src.path, files, info)

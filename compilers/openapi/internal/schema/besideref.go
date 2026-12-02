@@ -654,7 +654,7 @@ func twinRead(read admitted, besideRefValue keywordBesideRef) admitted {
 		return read
 	}
 	primitive, listed := typeformat.Lookup(string(besideRefValue.jsonType) + "/" + format)
-	read.forms = []scalarForm{{spelled: format, primitive: primitive, listed: listed}}
+	read.forms = []scalarForm{{writer: besideRefValue.writer, spelled: format, primitive: primitive, listed: listed}}
 	return read
 }
 

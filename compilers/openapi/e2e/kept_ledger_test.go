@@ -44,7 +44,7 @@ func keptValuesOf(t *testing.T, unmodeled ir.Unmodeled, keyword string) []string
 func reportsNaming(diags []ir.Diagnostic, at jsontext.Pointer, keyword string) []ir.Diagnostic {
 	var out []ir.Diagnostic
 	for _, d := range diags {
-		under := d.Provenance.Pointer == at || strings.HasPrefix(string(d.Provenance.Pointer), string(at)+"/")
+		under := underPointer(string(d.Provenance.Pointer), string(at))
 		if under && slices.Contains(strings.FieldsFunc(d.Message, func(r rune) bool {
 			return !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-$", r)
 		}), keyword) {

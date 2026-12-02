@@ -293,7 +293,9 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 
 // runValueAdmissionReader returns the run's value admission reader every
 // fold asks (merge.NewFoldValueAdmissionReader), built at first use over reg
-// and the run's alias index, so a chain many folds' values read is read once.
+// and the run's alias index, so a chain, a model, a union or an enum many
+// folds' values read is read once. A model a later settlement places members
+// in is read as the reader first read it.
 func runValueAdmissionReader(rec *members, reg ir.TypeRegistry) *ir.ValueAdmissionReader {
 	if rec.valueAdmission == nil {
 		rec.valueAdmission = merge.NewFoldValueAdmissionReader(registryLookup(reg), rec.aliases)
@@ -354,7 +356,7 @@ func (rec *members) composed(id ir.TypeID) []ir.TypeID {
 	var out []ir.TypeID
 	for _, part := range ir.ComposedOf(rec.byID[id].m) {
 		if _, noted := rec.byID[part]; !noted {
-			part, _, _ = rec.aliases.ChainEnd(part)
+			part, _ = rec.aliases.End(part)
 		}
 		if _, noted := rec.byID[part]; noted {
 			out = append(out, part)
@@ -415,7 +417,7 @@ func (rec *members) cutAt(from ir.TypeID) {
 // modelOf returns the model target names through alias scalars, read through
 // the run's index however long the chain, and false where it names none.
 func (rec *members) modelOf(reg ir.TypeRegistry, target ir.TypeID) (ir.TypeID, bool) {
-	end, _, _ := rec.aliases.ChainEnd(target)
+	end, _ := rec.aliases.End(target)
 	_, isModel := reg[end].(*ir.Model)
 	return end, isModel
 }

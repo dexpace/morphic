@@ -16,17 +16,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// valueSetUnionSpellings writes union, a union of value sets, beside set
-// flat, beside an allOf of the set, on an entry before and after it, and with
-// it on one entry beside a string.
+// valueSetUnionSpellings writes union, a union of value sets, beside set in
+// every placement openapitest.Spellings gives, and with it on one entry beside
+// a string.
 func valueSetUnionSpellings(union, set string) map[string]string {
-	return map[string]string{
-		"Flat":      "{" + union + ", " + set + "}",
-		"Beside":    "{allOf: [{" + set + "}], " + union + "}",
-		"Entry":     "{allOf: [{" + union + "}, {" + set + "}]}",
-		"EntryRev":  "{allOf: [{" + set + "}, {" + union + "}]}",
-		"EntryBoth": "{allOf: [{type: string}, {" + set + ", " + union + "}]}",
-	}
+	spellings := openapitest.Spellings(set, union)
+	spellings["EntryBoth"] = "{allOf: [{type: string}, {" + set + ", " + union + "}]}"
+	return spellings
 }
 
 // enumStrings returns the string members of the Enum td is, failing where td
@@ -46,7 +42,8 @@ func enumStrings(t *testing.T, td ir.TypeDef, label string) []string {
 // branches are value sets beside a value set, flat, beside an allOf and on an
 // entry in either order, to one set conjunct, its branches' members, a oneOf's
 // those one branch alone holds: every member of the set within the union,
-// the union says nothing and is neither kept nor reported; some, the Enum of
+// the union says nothing and is neither kept nor reported, but where a branch
+// writes a note or an extension, which keeps it; some, the Enum of
 // those, the union kept with its branches sharing none named dead at it; none,
 // the closed empty Enum (docs/compilers/openapi.md#allof-refinement).
 func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
@@ -62,6 +59,9 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 		"OneDead":    {"oneOf: [{enum: [a]}, {const: b}, {enum: [c]}]", "enum: [a, z]", []string{"a"}, true, true},
 		"OneTwice":   {"oneOf: [{enum: [a, b]}, {enum: [b, c]}]", "enum: [b, c]", []string{"c"}, true, false},
 		"NestedSays": {"anyOf: [{enum: [s1, s2]}, {anyOf: [{enum: [p]}, {const: s1}]}]", "enum: [s1, p]", []string{"s1", "p"}, false, false},
+		"EveryNoted": {"anyOf: [{enum: [a, b], description: d}, {enum: [b, c]}]", "enum: [b, a]", []string{"b", "a"}, true, false},
+		"NestedExtended": {"anyOf: [{enum: [s1, s2]}, {anyOf: [{enum: [p], x-n: 1}, {const: s1}]}]", "enum: [s1, p]",
+			[]string{"s1", "p"}, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -77,7 +77,7 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 				td := typeByName(doc, spelling)
 				assert.Equal(t, tc.want, enumStrings(t, td, spelling), spelling)
 				_, kept := td.Common().Unmodeled["openapi:"+keyword]
-				if strings.HasPrefix(spelling, "Entry") {
+				if strings.HasPrefix(spelling, "Entry") || openapitest.PartsOnEntry(spelling) {
 					_, kept = keptUnder(td.Common().Unmodeled, keyword)
 				}
 				assert.Equal(t, tc.kept, kept, "%s: the union is kept where it says something", spelling)
@@ -92,6 +92,28 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestValueSetUnion_AMeetOfSeveralKindsKeepsTheSet holds that a union of
+// value sets sharing members of several kinds with the enum beside it lowers
+// to the Union of the literals of those, keeping the enum, as the Enum of a
+// meet of one kind keeps it, so the member left out stays in the IR.
+func TestValueSetUnion_AMeetOfSeveralKindsKeepsTheSet(t *testing.T) {
+	t.Parallel()
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+		"    Mixed: {enum: [a, 1, true], anyOf: [{enum: [a, 1]}, {enum: [x]}]}\n"))
+	openapitest.RequireNoErrorDiags(t, diags)
+	union, ok := typeByName(doc, "Mixed").(*ir.Union)
+	require.True(t, ok, "got %T", typeByName(doc, "Mixed"))
+	values := make([]string, 0, len(union.Variants))
+	for _, variant := range union.Variants {
+		literal, isLiteral := doc.Types[variant.Type.Target].(*ir.Literal)
+		require.True(t, isLiteral, "%s", variant.Type.Target)
+		values = append(values, literal.Value.String+string(literal.Value.Number))
+	}
+	assert.Equal(t, []string{"a", "1"}, values)
+	assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:enum"].Reason)
+	assert.Equal(t, ir.ReasonDegradedLowering, union.Unmodeled["openapi:anyOf"].Reason)
 }
 
 // keptUnder reports whether unmodeled keeps keyword under its own key or

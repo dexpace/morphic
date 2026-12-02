@@ -152,29 +152,20 @@ func (P) String() string { return "" }
 // type-check.
 func checkPlanted(t *testing.T, base *decls.Package, planted, src string) *decls.Package {
 	t.Helper()
-	f, err := parser.ParseFile(base.Fset, planted, src, parser.SkipObjectResolution)
-	require.NoError(t, err)
+	f := parsePlant(t, base.Fset, planted, src, parser.SkipObjectResolution)
 	files := append(slices.Clone(base.Syntax), f)
 
 	imports := map[string]*types.Package{}
 	for _, imp := range base.Types.Imports() {
 		imports[imp.Path()] = imp
 	}
-	conf := types.Config{Importer: importerFunc(func(path string) (*types.Package, error) {
-		imp, ok := imports[path]
-		if !ok {
-			return nil, fmt.Errorf("%s does not import %s", base.Types.Path(), path)
-		}
-		return imp, nil
-	})}
 	// TypeOf's documentation asks for all three.
 	info := &types.Info{
 		Types: map[ast.Expr]types.TypeAndValue{},
 		Defs:  map[*ast.Ident]types.Object{},
 		Uses:  map[*ast.Ident]types.Object{},
 	}
-	pkg, err := conf.Check(base.Types.Path(), base.Fset, files, info)
-	require.NoError(t, err, "the plant must type-check, or it proves nothing")
+	pkg := typeCheckPlant(t, base.Fset, base.Types.Path(), files, info, imports, nil)
 	return &decls.Package{Types: pkg, Info: info, Syntax: files, Fset: base.Fset}
 }
 

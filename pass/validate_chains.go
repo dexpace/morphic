@@ -15,8 +15,12 @@ type aliasChains struct {
 	index   *ir.AliasChainIndex
 	aliases *ir.AliasChainAnswers[aliasesSay]
 	// admission judges a value against a type over the same index, asking no
-	// source format: pass holds none.
+	// source format: pass holds none. judgments is what it may still take for
+	// the run's values, and unjudged the finding at the first value it had
+	// none left for, nil until one comes (valueSite.admitted).
 	admission *ir.ValueAdmissionReader
+	judgments int
+	unjudged  *ir.Diagnostic
 	// joined holds the member counts of each model's composition read
 	// (memberCounts), by the type naming the model; counted says a model of
 	// types writes a member count, where none doing so leaves every join its
@@ -57,7 +61,7 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 		}
 	}
 	return &aliasChains{types: types, index: index, aliases: aliases, admission: ir.NewValueAdmissionReader(lookup, index, nil),
-		joined: map[ir.TypeID]*ir.Constraints{}, counted: counted}
+		judgments: maxValueJudgments, joined: map[ir.TypeID]*ir.Constraints{}, counted: counted}
 }
 
 // settle reads the chain of alias scalars from target to its end, however
@@ -71,7 +75,7 @@ func (chains *aliasChains) settle(target ir.TypeID) (shape, ir.TypeDef, bool, bo
 	if !held {
 		return shapeNotChecked, nil, false, boundSets{}
 	}
-	end, _, _ := chains.index.ChainEnd(target)
+	end, _ := chains.index.End(target)
 	td := chains.types[end]
 	switch t := td.(type) {
 	case *ir.Scalar:
@@ -96,16 +100,16 @@ func (chains *aliasChains) settle(target ir.TypeID) (shape, ir.TypeDef, bool, bo
 }
 
 // end returns the type id's chain of alias scalars stands for, id where it
-// names no alias (ir.AliasChainIndex.ChainEnd).
+// names no alias (ir.AliasChainIndex.End).
 func (chains *aliasChains) end(id ir.TypeID) ir.TypeID {
-	end, _, _ := chains.index.ChainEnd(id)
+	end, _ := chains.index.End(id)
 	return end
 }
 
 // leadsToUnion reports whether id is a union, or an alias scalar whose chain
 // ends at one, however long; a cycle of them reaches none.
 func (chains *aliasChains) leadsToUnion(id ir.TypeID) bool {
-	end, _, cyclic := chains.index.ChainEnd(id)
+	end, cyclic := chains.index.End(id)
 	_, union := chains.types[end].(*ir.Union)
 	return union && !cyclic
 }

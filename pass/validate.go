@@ -153,6 +153,7 @@ func families(doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []fun
 		func() []ir.Diagnostic { return checkDefaultResponses(doc) },
 		func() []ir.Diagnostic { return checkArgsOutsideGraphQL(doc, live) },
 		func() []ir.Diagnostic { return checkBounds(doc, chains, live) },
+		func() []ir.Diagnostic { return checkMembersOutsideBounds(doc, chains, live) },
 		func() []ir.Diagnostic { return checkValues(doc, chains, live) },
 		func() []ir.Diagnostic { return checkCompositionCyclesAndInfiniteTypes(doc, chains, live) },
 	}

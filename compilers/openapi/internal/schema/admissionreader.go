@@ -279,14 +279,18 @@ func (w *admissionReader) written(schema *statement.Schema, nullable bool) admit
 		out.items = items
 	}
 	if form, ok := formOf(schema); ok {
-		out.forms, out.root = []scalarForm{form}, formBoundRoot(schema)
+		out.forms = []scalarForm{form}
 		if form.listed && form.primitive.StrictlyWithin(ir.PrimitiveInteger) {
 			out.kinds &= kindInteger | kindNull
 		}
 	}
+	out.typed, out.types = writtenTypes(schema)
+	if schema.TextKeywords().ContentEncoding != "" {
+		out.content = schema
+	}
 	if root, set := writtenSetRoot(w.c, schema); set {
 		// A value set's members are what its node's ValueType types them.
-		out.root = root
+		out.marks = root
 	}
 	if enumWritten(schema) {
 		out = out.and(w.valueSet(valueSetOf{schema, "enum"}, schema.Enum()))
@@ -325,7 +329,7 @@ func formOf(schema *statement.Schema) (scalarForm, bool) {
 		return scalarForm{}, false
 	}
 	primitive, listed := formatPrimitive(schema)
-	return scalarForm{spelled: format, primitive: primitive, listed: listed}, true
+	return scalarForm{writer: schema, spelled: format, primitive: primitive, listed: listed}, true
 }
 
 // valueSetOf keys the members one keyword of one schema writes.

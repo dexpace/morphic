@@ -50,9 +50,18 @@ var rules = map[string][]string{
 	// The path fold and a portable segment, which name no morphic concept, so
 	// it sits beside barrier and below the engine, naming and the manifest,
 	// which compare by it.
-	"pathfold":    {"golang.org/x/text/cases", "golang.org/x/text/unicode/norm"},
-	"ir":          {},
-	"ir/irfacts":  {module + "/ir"},
+	"pathfold": {"golang.org/x/text/cases", "golang.org/x/text/unicode/norm"},
+	// Tarjan's search for the strongly connected components of a directed
+	// graph, which names no morphic concept, so ir and every package above it
+	// that condenses a graph share one copy of it from below ir.
+	"stronglyconnected": {},
+	// The RFC 3339 time and date-time texts, read by their grammar, which name
+	// no morphic concept, so ir's time primitives and the compiler's time
+	// format share one reading of them from below ir.
+	"rfc3339": {},
+	// The IR reaches the standard library and the two packages below it alone.
+	"ir":          {module + "/rfc3339", module + "/stronglyconnected"},
+	"ir/irfacts":  {module + "/ir", module + "/stronglyconnected"},
 	"ir/irtest":   {module + "/ir", "github.com/google/go-cmp" + subtreeSuffix},
 	"ir/irverify": {module + "/ir", module + "/scratchstate"},
 	"compilers":   {module + "/barrier", module + "/ir"},
@@ -137,12 +146,12 @@ var rules = map[string][]string{
 	// into a table over the decoded trees, never through the library's resolver
 	// (GitHub #558). It reads a tree through nodeview, a fragment through
 	// fragment and each object's fields off specrules' rule table, counts its
-	// work through budget, and reaches nothing of the library's model or of
-	// what loads or lowers.
+	// work through budget, condenses a loop of links through stronglyconnected,
+	// and reaches nothing of the library's model or of what loads or lowers.
 	"compilers/openapi/internal/reftable": {module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/fragment", module + "/compilers/openapi/internal/provenance",
 		module + "/compilers/openapi/internal/nodeview", module + "/compilers/openapi/internal/specrules",
-		"go.yaml.in/yaml/v3"},
+		module + "/stronglyconnected", "go.yaml.in/yaml/v3"},
 	// The typed side of a reftable.ReferenceTargetTable: each schema of the
 	// parsed model known by the position it was read at, located through the
 	// library's walk, and one the library's decoder builds from raw YAML where
@@ -314,8 +323,9 @@ var rules = map[string][]string{
 	// allOf property reconciliation. It reaches annotation for the one field a
 	// redeclaration unions rather than intersects, budget for the model pairs a
 	// judgment compares, diag for what a fold reports, ids for the identity a
-	// field takes of its own, provenance to place what it reports, and
-	// typeformat for how two primitive kinds relate. The registry and the walk
+	// field takes of its own, provenance to place what it reports, typeformat
+	// for how two primitive kinds relate, and rfc3339 for the time format's
+	// text, which no primitive kind holds. The registry and the walk
 	// that declared the field reach it as values, which is what keeps the
 	// conflict lattice drivable without a walk.
 	"compilers/openapi/internal/merge": {module + "/ir",
@@ -324,7 +334,7 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/typeformat"},
+		module + "/compilers/openapi/internal/typeformat", module + "/rfc3339"},
 	// The table that maps a (type, format) pair to a primitive kind, and the
 	// relation between two kinds that table and ir's value domains give. It is its
 	// own package because merge reads the relation and may not import schema,
@@ -567,6 +577,7 @@ var rules = map[string][]string{
 		"github.com/speakeasy-api/openapi/marshaller",
 		"github.com/speakeasy-api/openapi/openapi",
 		"github.com/speakeasy-api/openapi/references",
+		"github.com/google/go-cmp" + subtreeSuffix,
 		"github.com/speakeasy-api/openapi/sequencedmap",
 		"github.com/stretchr/testify/assert",
 		"github.com/stretchr/testify/require", "go.yaml.in/yaml/v3"},

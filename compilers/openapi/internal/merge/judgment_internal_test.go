@@ -269,7 +269,7 @@ func TestTypeJudge_RelatesCopiesAndTheirKin(t *testing.T) {
 	assert.Equal(t, relSame, copies.relate(ref("type/u0"), ref("type/u1")), "unions alike")
 	assert.Equal(t, relUnrelated, judge(stubbed).scalars(reg["type/s-plain"].(*ir.Scalar), reg["type/s-deprecated"].(*ir.Scalar)))
 	assert.Equal(t, relOverlap, judge(stubbed).relate(ref("type/o0"), ref("type/o1")), "object literals")
-	assert.Equal(t, relOverlap, judge(stubbed).relate(ref("type/lit-noon"), ref("type/scalar-time-patterned")), "a pattern unread")
+	assert.Equal(t, relUndecided, judge(stubbed).relate(ref("type/lit-noon"), ref("type/scalar-time-patterned")), "a pattern unread")
 }
 
 // TestFold_ACopyAnotherModelBringsGivesNothing pins a copy another model's

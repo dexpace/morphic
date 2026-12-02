@@ -1279,9 +1279,9 @@ it sees. Changes made together in one bump are listed together under it.
   [type-graph](./type-graph.md#reachability-of-anonymous-types)). A consumer pinned to 0.72.0
   refuses the document on the new `targets` member.
 - **0.74.0** — two members, and the values and IDs the OpenAPI compiler writes change with them. A
-  consumer pinned to 0.73.0 refuses a document carrying either member. Each count is of the 300
+  consumer pinned to 0.73.0 refuses a document carrying either member. Each count is of the 301
   documents compiled from `testdata` (corpus) or of the golden spec (cloudflare/api-schemas
-  @904c5434, which @fc15c3b6 counts alike), compiled by morphic @4a7a384c9 and @37416a3e9 with types
+  @904c5434, which @fc15c3b6 counts alike), compiled by morphic @4a7a384c9 and @97b71d9c1 with types
   paired by source pointer and kind. By what a consumer does about it:
   - **Shape**, to decode:
     - `Discriminator.DecodeOnlyRoutes` (`decodeOnlyRoutes`, omitted when empty) maps a wire value to
@@ -1291,7 +1291,8 @@ it sees. Changes made together in one bump are listed together under it.
       `Mapping` of the discriminator it writes for.
     - `Enum.Constraints` (`constraints`, omitted when nil) holds the bounds of the kinds of value
       its `ValueType` holds, closed or open ([enums](./enums.md#bounds)). A closed enum's bound can
-      refuse a member it lists, which is kept (`{type: string, enum: [a, abcd], maxLength: 3}`).
+      refuse a member it lists, which is kept and reported by `pass/enum-member-outside-bounds`, a
+      warning (`{type: string, enum: [a, abcd], maxLength: 3}`).
   - **Meaning**, at an unchanged shape:
     - A model's discriminator holds its whole route table: `Mapping` the model's own name and each
       subtype it routes, `DecodeOnlyRoutes` each other route. `Model.DiscriminatorValue` keeps its
@@ -1361,9 +1362,9 @@ it sees. Changes made together in one bump are listed together under it.
       `type/anonymous/.../Vehicle/type/0` to `type/composed/.../Vehicle/oneOf/0`
       (`discriminated-union-beside-model`). A split body's object stands at `.../type/-/<index>`,
       which a `$ref` cannot name ([`type-arrays`](../compilers/openapi.md#type-arrays)); the
-      committed corpus holds none, so the witness is `{properties: {a: {type: string}}, minLength: 3,
-      oneOf: [{type: [object, string]}, {type: integer}]}`, a `Scalar` at 4a7a384c9 and a `Union`
-      whose first variant holds that object at 37416a3e9.
+      committed corpus holds none, so the witness is `{properties: {a: {type: string}}, minLength:
+      3, oneOf: [{type: [object, string]}, {type: integer}]}`, a `Scalar` at 4a7a384c9 and a `Union`
+      whose first variant holds that object at 97b71d9c1.
     - A node minted at a key naming no construct takes the key's path as `Provenance.Pointer`.
       Golden spec: 169 `Model`s, 3 `List`s and 45 properties.
   - **Codes**, to rekey what is keyed by a diagnostic code. At one pointer:
@@ -1372,27 +1373,34 @@ it sees. Changes made together in one bump are listed together under it.
     - `openapi/degraded-construct` becomes `openapi/conflicting-redeclaration` where a fold's
       declarations disagree (golden spec: 5), and two become one `openapi/composition-lowering`
       (corpus: 1).
+    - `openapi/degraded-construct`, a bound kept beside an enum, becomes
+      `pass/enum-member-outside-bounds` where the bound refuses a member (golden spec: 1; corpus:
+      1).
+    - `pass/default-outside-type` becomes `openapi/degraded-construct` where a default the fold
+      refuses is kept at its declaration (corpus: 1).
     - `openapi/validation-only-keyword` becomes `openapi/degraded-construct` (corpus: 1).
     - `openapi/degraded-construct` is an info where it was a warning, at 3 corpus pointers
       (`allof-inline-residue`, `codeclared-keywords`, `merge-depth-bound`).
-  - **Codes**, appearing, with no counterpart at the pointer, as base to head:
+  - **Codes**, by count, base to head:
     - Golden spec: `openapi/conflicting-redeclaration` 20 to 202, `openapi/unsatisfiable-schema` 0
       to 28, `openapi/unhomed-construct` 0 to 51, `openapi/unwidened-nullable` 0 to 2,
-      `openapi/inferred-nullable` 212 to 222, `pass/default-outside-type` 1 to 34,
-      `pass/example-outside-type` 2,159 to 2,186, `openapi/degraded-construct` 1,766 to 1,227.
-    - Corpus: `openapi/unsatisfiable-schema` 0 to 28, `openapi/unhomed-construct` 4 to 17,
-      `pass/discriminator-unrouted-variant` 0 to 14, `openapi/degraded-construct` 323 to 291.
+      `openapi/inferred-nullable` 212 to 222, `pass/enum-member-outside-bounds` 0 to 1,
+      `pass/default-outside-type` 1 to 34, `pass/example-outside-type` 2,159 to 2,186,
+      `openapi/degraded-construct` 1,766 to 1,227.
+    - Corpus: `openapi/unsatisfiable-schema` 0 to 31, `openapi/unhomed-construct` 4 to 17,
+      `pass/discriminator-unrouted-variant` 0 to 14, `pass/enum-member-outside-bounds` 0 to 1,
+      `pass/default-outside-type` 3 to 1, `openapi/degraded-construct` 327 to 297.
     - `openapi/unsatisfiable-schema`, `openapi/unwidened-nullable`,
-      `pass/discriminator-unrouted-variant`, `pass/discriminator-variant-refuses-tag`,
-      `ir/discriminator-route-repeated` and `ir/related-decided-unresolved` are new codes. The last
-      three draw nowhere in the corpus or the golden spec, and each is held by its own test; the last
-      two are `irverify` violations, not findings of a compile. A
-      fold's reports sit at, and name, a place writing what they speak of and carry the places they
-      decided in `Related` ([provenance](./provenance.md#related-places)).
+      `pass/enum-member-outside-bounds`, `pass/discriminator-unrouted-variant`,
+      `pass/discriminator-variant-refuses-tag`, `ir/discriminator-route-duplicate` and
+      `ir/dangling-decided-node` are new codes. The last three draw nowhere in the corpus or the
+      golden spec, and each is held by its own test; the last two are `irverify` violations, not
+      findings of a compile. A fold's reports sit at, and name, a place writing what they speak of
+      and carry the places they decided in `Related` ([provenance](./provenance.md#related-places)).
   - **Codes**, disappearing:
     - `pass/discriminator-missing-variant` for a route to a type that is no variant: corpus 3 to 0,
       the route kept verbatim as above.
     - `pass/name-collision` between a union's variant and an earlier one naming the same type: the
       repeated-variant finding reports the pair ([unions](./unions.md#a-type-listed-twice),
       [naming](./naming.md#names-one-scope-shares)). Probe: `oneOf: [{$ref: A}, {$ref: A}, {type:
-      string}]` draws it at 4a7a384c9 and not at 37416a3e9.
+      string}]` draws it at 4a7a384c9 and not at 97b71d9c1.

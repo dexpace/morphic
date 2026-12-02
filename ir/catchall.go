@@ -47,7 +47,7 @@ func CatchAllHolders(types TypeRegistry, root TypeID) []TypeID {
 // a cyclic chain or one another entry's walk read.
 func throughAliases(types TypeRegistry, id TypeID, seen map[TypeID]bool) TypeID {
 	end := id
-	for typeID, scalar := range aliasChain(registryLookup(types), id) {
+	for typeID, scalar := range aliasChain(types.Lookup, id) {
 		if seen[typeID] || scalar == nil {
 			return typeID
 		}

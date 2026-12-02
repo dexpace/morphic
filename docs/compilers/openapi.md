@@ -2725,7 +2725,10 @@ value, a note, an extension, an anchor, an identifier or a comment among what sa
 conjunct, the members of its branches, a `oneOf`'s those one branch alone holds, beside an `enum` or
 `const` in every spelling: where every member of the rest's set lies within it, it says nothing and
 is neither kept nor reported, so `{allOf: [{anyOf: [{enum: [s1, s2]}, {enum: [p]}]}, {enum: [s1,
-p]}]}` is the `Enum` of `s1` and `p`; where some do, the position is the `Enum` of those, the union
+p]}]}` is the `Enum` of `s1` and `p`, but where a branch, or a union it nests, writes a note or an
+extension, which keeps the union beside the set as written
+([`union-beside-structure`](#union-beside-structure)); where some do, the position is the `Enum` of those, or the
+`Union` of their literals where they are of several kinds, keeping the rest's `enum`, the union
 kept once and each branch holding none of them named dead at the union keyword, as beside a body that
 is no object ([`union-beside-structure`](#union-beside-structure)), so `{allOf: [{anyOf: [{enum: [a,
 b]}, {enum: [b, c]}]}, {enum: [b, x]}]}` is the `Enum` of `b`; where none does, the closed empty
@@ -3769,13 +3772,15 @@ length counted in code points, an item or property count and `uniqueItems`, whil
 which nothing here evaluates, leaves it unknown, so no value beside one is taken. A keyword another
 declaration keeps verbatim with no IR home is read by its keyword. Every
 declaration's value is held by the same checks to each bound the field keeps that another
-declaration brought, on the property or on a node. A value is its declaration's own to answer for
-against a bound it states itself at the value the field keeps on the property, so a default its own
-bound there refuses stays. Against its own type, where that is the field's but for bounds, a value
-is refused only where the value admission reader says that type refuses it, a bound the type's node
-holds included, and taken where the reader cannot tell, as beside a `pattern`; a node the merge
-builds can hold members or values the declaration's own does not, so a value written beside it is
-judged against that node. No declaration's type is a composed field's own, so a composed field takes a
+declaration brought, on the property or on a node, and to the bounds its own declaration states on
+the property, which bind it as the same bounds on its type's node do: `{$ref: T, minLength: 8}`
+refuses a shorter default as a `T` holding `minLength: 8` does, whether an `allOf` entry or a part's
+member writes it. A bound of its own refuses a value only where it says no, so its own `pattern`
+refuses none, whichever type the field keeps. Against its own type, where that is the field's but
+for bounds, a value is refused only where the value admission reader, judging it at its position,
+says no, and taken where it cannot tell, as beside a `pattern` on the node or on the property. A
+node the merge builds can hold members or values the declaration's own does not, so a value written
+beside it is judged against that node. No declaration's type is a composed field's own, so a composed field takes a
 value every model it composes admits. A value the field does not take is reported in an info
 `openapi/degraded-construct` at
 each declaration that wrote it, which is kept verbatim beside the field. Of the values it takes, the
@@ -3846,19 +3851,24 @@ whose say the field kept. A dropped declaration is reported against the winner a
 `openapi/conflicting-redeclaration`
 warning where their types are incompatible — disjoint kinds (`string` against `integer`, `uuid`
 against `date-time`, `time` against `time-local`), an enum none of whose members the other kind
-admits, two `const`s of different values, two enums sharing no value, a scalar against a
+admits, two `const`s of different values, a `const` against a node ending in a kind that the value
+admission reader says refuses its value, two enums sharing no value, a scalar against a
 structure stating its instance type or admitting the scalar's kind only in part, two structures of different instance types each stating
 theirs, or two lists or maps whose members share no
 value where one is never empty. Types that share values but that the merge does not narrow to one
 (`int32` against `uint32`, an enum of `integer` against an `int32` that admits one of its members,
-a `const` against a kind with no judge, against a node that ends in a kind, but for the `time` node
+a `const` against a node that ends in a kind admitting its value, but for the `time` node
 above, or against a `const` of its value saying more, two `Scalar`s of different encodings, such as
 `format: hex` against `format: byte`, which no one node holds, two nodes saying one set of values
 differently, two enums listing the values they share in different orders, two enums of value types
 neither within the other sharing a value, two nodes giving one
 detail differently or examples only one gives, or two lists or maps whose members share only null
 or share nothing while both admit the empty one) are named in an info `openapi/degraded-construct`,
-and so are two types the judgment does not compare (a list and a tuple, a map or a union with no
+and so are two types the merge cannot show to share a value or to share none, saying only that (a
+`const` against a kind with no judge or a node whose value the value admission reader cannot judge,
+an alias of the top type whose source the read does not follow, as `{if: {minimum: 0}, then: false,
+else: {type: string}}` beside `integer`, or two nodes alike but for references not shown to land
+alike), lowered as an overlap, and two types the judgment does not compare (a list and a tuple, a map or a union with no
 model to compose with, an opaque scalar, a node a degraded lowering minted, or models beside a type
 that keeps them from composing), since which of them the field keeps then follows declaration
 order. No declaration is dropped without a
@@ -4154,6 +4164,10 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes`,
   `e2e.TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted`,
   `e2e.TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted`,
+  `e2e.TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes`,
+  `e2e.TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue`,
+  `e2e.TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished`,
+  `e2e.TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants`,
   `ir.TestMultipleOfAdmits_JudgesExactly`,
   `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
@@ -4206,7 +4220,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `merge.TestFold_ANodeHoldingEveryBoundIsNotMinted`,
   `merge.TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner`,
   `merge.TestFold_AliasesOfOneModelComposeThoughTheirBoundsMeet`,
-  `merge.TestFold_AValueIsHeldToTheBoundsOthersBring`,
+  `merge.TestFold_AValueIsHeldToEveryBoundAtItsPosition`,
   `merge.TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind`,
   `merge.TestFold_AValueOfABroaderMemberIsJudgedByTheField`,
   `merge.TestFold_AValueOnAListInAnotherDocumentIsJudgedAsItsOwn`,
@@ -5000,24 +5014,45 @@ where the rest of the conjunction admits no null and no second union is passed o
 branch of which is no value set ([`allof-refinement`](#allof-refinement)), whether the body would
 keep it or conjoin its branches with the body's kind (above), is judged member by member: the value
 reader judges each member against a `Union` of the branches, as the IR judges a value against a
-type, exclusive for a `oneOf`, so a member satisfies a `oneOf` where exactly one branch admits it
-and every other refuses it, and an `anyOf` where one admits it. A branch is read through its `$ref`s
-to the schema object whose `type`, value set and bounds it writes; a `pattern` or a `format` there,
-a keyword it does not read, such as `not`, an `allOf` or keywords beside a `$ref`, or kinds the
-kind-inference policy read, leave a member unknown. Where every member satisfies the union, it says
+type, exclusive for a `oneOf`, each branch saying yes, no or unknown of it: a `oneOf` admits a member
+exactly one branch admits and every other refuses, and refuses one two branches admit or every one
+refuses, and an `anyOf` admits a member one admits and refuses one every one refuses, whatever
+another leaves unknown; any other member is unknown. A branch is read through its `$ref`s to the
+schema object whose `type`, value set and bounds it writes; a `pattern` or a `format` there, a
+keyword it does not read, such as `not`, an `allOf` or keywords beside a `$ref`, or kinds the
+kind-inference policy read, leave it unknown of a member. An unknown member is no refusal: it stays.
+So `{enum: [ab, abcd], oneOf: [{maxLength: 3}, {maxLength: 4}, {pattern: '^a'}]}` refuses `ab`,
+which two branches admit, and keeps `abcd`, which one admits and the pattern leaves unknown. The
+members are judged whatever kinds of value they are, and against a union a `$ref` the position
+conjoins names, beside it or as an `allOf` entry, as against one written beside it, a member that
+union refuses left out and reported alike: `{$ref: U, enum: [1, 1.5]}`, `U` being `{oneOf: [{type:
+integer}, {type: number}]}`, is the `Enum` of `1.5`, as its flat twin is. There the `$ref` is kept,
+as beside any value set narrowing it, and a refusal by several unions names each. Where every member satisfies the union, it says
 nothing: it is neither kept nor reported, nor are its dead branches, and the position is the value
 set, in every spelling, written flat, bare, beside an `allOf` or on its entry: `{type: string, enum:
 [a, b], oneOf: [{type: string}, {type: integer}]}` is the `Enum` of `a` and `b` keeping nothing.
-Where only some do, the `Enum` the value set lowers to holds those, and where none does, it is the
-closed `Enum` with no member, keeping, either way, the union once, as beside any body that is no
-object, and the `enum` or the `const` as `validation_only`, which holds the members refused; each
-member refused draws one `openapi/unsatisfiable-schema` warning where it is written: `{enum: [a, b],
-oneOf: [{type: string}, {enum: [a]}]}` is the `Enum` of `b`, `a` satisfying two branches, and
-`{const: a, anyOf: [{type: string, minLength: 2}, {type: integer}]}` the closed `Enum` with no
-member. Where a member is unknown, those satisfying the union are of several kinds, or none does
-and the members are, which no one `Enum` types, a member is written by no such value set, or the
-judgments, a member against a branch each, pass 4096, the union stands as its branches' kinds read
-it.
+That holds only where every key each branch writes says nothing the set does not: a kind, a value
+set, a bound, a `$ref` or a union, which the judgment reads, or a key saying nothing of an instance
+that is no note and no extension. A note, an example among them, or an extension on a branch keeps
+the union once, as where it refuses a member, its dead branches reported, the position still the
+value set: `{enum: [a, b], oneOf: [{type: string, description: d}, {type: integer}]}` is the `Enum`
+of `a` and `b` keeping the `oneOf`.
+Where the union refuses some, the position is what a flat `enum` of the others lowers to, the `Enum`
+of them, or the `Union` of their literals where they are of several kinds
+([`enum-const`](#enum-const)). Where it refuses every one, the position is the closed `Enum` with
+no member, typed as the value set types it, by no primitive where its members are of several kinds.
+Either way the members refused draw one `openapi/unsatisfiable-schema` warning, at the position,
+however the set and the union are written, flat, over `allOf` entries or behind a `$ref`, naming
+each, how many of the refusing union's branches it satisfies and, where several refuse, that union;
+none is drawn where a member is written, so where the report sits turns on no order of entries, as
+for value sets sharing no member. Either way the union is kept once, as beside any body
+that is no object, and the `enum` or the `const` as `validation_only`, which holds the members
+refused: `{enum: [a, b], oneOf: [{type: string}, {enum: [a]}]}` is the `Enum` of `b`, `a`
+satisfying two branches, `{enum: [a, 1, true], anyOf: [{type: string}, {type: integer}]}` the
+`Union` of the literals `a` and `1`, and `{const: a, anyOf: [{type: string, minLength: 2}, {type:
+integer}]}` the closed `Enum` with no member. Where the union refuses no member and leaves one
+unknown, a member is written by no such value set, or the judgments, a member against a branch
+each, pass 4096, the union stands as its branches' kinds read it.
 
 A schema a `discriminator` on an `allOf` ancestor routes to, by a `mapping` key or by its name as a
 component ([`discriminator-value`](#discriminator-value)), is not distributed either: the route names
@@ -5149,11 +5184,15 @@ judged as one whose branches declare shape.
 - Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
   `e2e.TestUnionBesideValueSet_TypedBranchesEveryMemberSatisfiesSayNothing`,
   `e2e.TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing`,
+  `e2e.TestUnionBesideValueSet_ABranchSayingMoreThanTheSetIsKept`,
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum`,
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingEveryMemberLeaveNoValue`,
   `e2e.TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue`,
   `e2e.TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion`,
-  `e2e.TestUnionBesideValueSet_AMixedSetNoMemberSatisfiesLeavesTheUnion`,
+  `e2e.TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember`,
+  `e2e.TestUnionBesideValueSet_EachBranchIsCountedThreeWays`,
+  `e2e.TestUnionBesideValueSet_AUnionARefNamesNarrowsAlike`,
+  `e2e.TestUnionBesideValueSet_ARefusalIsReportedOnceAtThePosition`,
   `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
   `e2e.TestUnionBesideBody_OneLiveBranchIsThePosition`,
   `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,
@@ -5810,7 +5849,14 @@ kept verbatim under `openapi:type` (`degraded_lowering`) with the info at the sc
 contradicts itself, as unquoted numbers under `type: string` do, and keeping either side alone would
 guess which statement it means, where keeping both loses nothing. A `type` of `null` alone decides
 over its `enum` instead ([`null-alone`](#null-alone)). A `type` beside an `Enum` with no member types
-no value, and draws nothing. An enumeration an `Enum` cannot hold — a list or object
+no value, and draws nothing. A bound of the members' kind beside the `enum`, written flat, on an
+`allOf` entry or beside the `allOf`, is held in the `Enum`'s `Constraints`
+([`constraints`](#constraints)), which keep every member as written, one the bound refuses among
+them: `pass` names such a member ([enums](../ir/enums.md#bounds)). Where the bounds refuse every
+member the `Enum` lists, as `ir.ConstraintsAdmit` reads them, no instance satisfies the schema, which
+is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
+at the position, and `pass` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
+A `pattern`, which ir does not evaluate, refuses no member. An enumeration an `Enum` cannot hold — a list or object
 member, or members of different kinds — lowers to a `Union` of `Literal`s over its entries but
 `null` instead, reported as an info `openapi/degraded-construct` at the schema, and a member whose
 value cannot convert makes the enumeration such a union, its own variant the top type, reported as
@@ -5877,6 +5923,8 @@ lowered first.
   `schema.TestEnum_NullAgreesWithTheOneOfSpelling`,
   `schema.TestEnum_ValueTypeReadsTheFormatItsMembersFit`,
   `schema.TestEnum_AMemberNoTypeAdmitsIsReportedAndKept`,
+  `schema.TestEnum_BoundsRefusingEveryMemberDrawOneReport`,
+  `e2e.TestEnumMemberBounds_OneDefectDrawsOneFinding`,
   `schema.TestLiteral_ValueTypeReadsTheTypeAndFormatItsValueFits`,
   `schema.TestConst_NullLowersAsAnEnumOfNullAlone`,
   `schema.TestEnum_ReportsWhyAFormatStayedVerbatim`,
@@ -6431,7 +6479,9 @@ info `openapi/unhomed-construct` at it, on the node or carrier that wrote it, as
 [`string-formats`](#string-formats) keeps a length beside an instant written as text: on the
 `Scalar` the format hoists, on an alias over a reference to one, decided from the referent's
 schema, on a carrier over such a reference, on a type list's variant and on a `Union` a branch of
-which is such seconds. Beside a type array, a format the table pairs with a
+which is such seconds. The `type` and the `format` may be written on different conjuncts, the
+referent's among them, and the bound on either or beside them, and each spelling keeps it as the
+flat one does ([`constraints`](#constraints)). Beside a type array, a format the table pairs with a
 listed number is that variant's alone, so a width beside `integer` and `number` is both variants'
 ([`type-arrays`](#type-arrays)).
 
@@ -6441,6 +6491,7 @@ listed number is that variant's alone, so a width beside `integer` and `number` 
   `schema.TestScalar_EncodedFormatPairings`,
   `schema.TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt`,
   `schema.TestBoundRoot_ANumericBoundBesideAnInstantsSecondsIsKept`,
+  `schema.TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes`,
   `schema.TestContentVocabulary_KeptWhereNoEncodingHolds`,
   `schema.TestContentVocabulary_ANumberTakesNone`,
   `schema.TestLower_ATypeArraysFormatIsTheVariantsItPairsWith`
@@ -6698,11 +6749,21 @@ written as its text, a length and a `pattern`, beside a number written as text a
 and beside a number whose value is of another kind, an instant's seconds, a numeric bound, reach no
 `Constraints`, each kept verbatim under `openapi:<keyword>` (`no_ir_home`) with an info
 `openapi/unhomed-construct` on the node or carrier that wrote it ([`string-formats`](#string-formats),
-[`numeric-formats`](#numeric-formats)). An `Enum`'s root is its `ValueType`, and a `Union` of
+[`numeric-formats`](#numeric-formats)). What the value is, is the settled node's, whichever
+conjunct, `$ref` target or union branch writes the `type`, the `format` or the `contentEncoding` it
+is read from, so every spelling places a bound as its flat one does:
+`{allOf: [{type: integer, minimum: 0}, {format: unixtime}]}`, and `{$ref: U, minimum: 0}` where `U`
+writes `{allOf: [{type: integer}, {format: unixtime}]}`, each keep the `minimum` as
+`{type: integer, format: unixtime, minimum: 0}` does. A `Union` reads it per variant, each as it is
+built, the branches a type beside the union conjoins with among them: beside
+`{type: integer, oneOf: [{format: unixtime}, {format: int32}]}`, one variant of which is seconds, a
+`minimum` is kept as beside the union of `{type: integer, format: unixtime}` and
+`{type: integer, format: int32}`, and beside widths alone it is held. An `Enum`'s root is its `ValueType`, and a `Union` of
 literals' each `Literal`'s, so what its members are, not the `format` beside them, decides:
 `{type: string, format: date-time, enum: [abc], maxLength: 3}`, whose member is no instant, is an
 `Enum` of `string` holding the length, a reference to it holds one beside it, and an enum an `allOf`
-entry's `format` alone types as instants keeps one. The types a position admits are those its node lowers from: the kinds its own
+entry's `format` alone types as instants keeps one, as does a reference to it or a union branch
+naming it, each read as the set's own node is. The types a position admits are those its node lowers from: the kinds its own
 `type` declares and the members of its `enum` or `const` have, that every schema it names admits
 too: what its `$ref` lands on, the keywords beside each `$ref` of the chain read with it, each
 `allOf` entry, a `oneOf` or `anyOf`, which admits what any of its branches does, a branch of null
@@ -6791,6 +6852,9 @@ bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
   `openapi/degraded-construct`, `openapi/unhomed-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,
+  `schema.TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes`,
+  `schema.TestBoundRoot_ABoundBesideAUnionBindsEachVariantsRoot`,
+  `schema.TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite`,
   `schema.TestBoundRoot_AnEnumsRootIsItsValueType`,
   `schema.TestBoundRoot_AReferencedValueSetIsReadByItsNodesType`,
   `e2e.TestValueAdmission_AValueSetsTextBoundJudgesItsTextMembers`,
