@@ -43,15 +43,18 @@ func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotatio
 	return annotation.WritingSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
 }
 
-// claimKeeping claims each keyword keepingValue keeps of schema, written at
-// site, the node it renders from, to be kept by keepingValue's keeper with the
-// others it settles plain, where a vendor extension no JSON holds is left out
-// and a value no JSON holds otherwise refused, as written flat.
+// claimKeeping records on claims, as site's, a pending keep of each of
+// keepingValue's keys that schema writes, by the YAML node it is written as,
+// which the node renders when it settles. A key schema does not write is
+// skipped, so keepingValue never keeps it. The keys that settle under their own key
+// are handed to keepingValue's keep together, or to its keepAtPosition, where
+// it has one and the node reports them at its position
+// (annotation.KeptKeywordKeeping).
 func claimKeeping(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
 	keepingValue keeping,
-) []ir.Diagnostic {
+) {
 	if len(keepingValue.keys) == 0 {
-		return nil
+		return
 	}
 	keeper := &annotation.KeptKeywordKeeping{Keep: keepingValue.keep, KeepAtPosition: keepingValue.keepAtPosition}
 	for _, keyword := range keepingValue.keys {
@@ -63,7 +66,6 @@ func claimKeeping(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 		claim.Written, claim.Modifies = node, boundModifiedBy(keyword, node)
 		claims.Add(claim)
 	}
-	return nil
 }
 
 // claimOf is the claim of what site keeps of keyword under key, kept by keeper,

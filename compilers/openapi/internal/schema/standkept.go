@@ -42,7 +42,8 @@ func keepAround(loweringContext lowering.Ctx, st stand, built *builtPosition, sc
 	if len(keepingValue.keys) == 0 {
 		return nil
 	}
-	return claimKeeping(loweringContext, &built.claims, principalSite(loweringContext, st, &built.claims, pointer), schema, keepingValue)
+	claimKeeping(loweringContext, &built.claims, principalSite(loweringContext, st, &built.claims, pointer), schema, keepingValue)
+	return nil
 }
 
 // principalSite is the writing site of the inline principal written at
