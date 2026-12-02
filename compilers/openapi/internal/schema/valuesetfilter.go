@@ -86,12 +86,8 @@ func notNull(member unionMember) bool {
 // admits less than every value, null aside, rest being what the body admits.
 func writesBody(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) bool {
 	set := rest.set
-	if set.kinds&^kindNull != kindAny&^kindNull || set.fixed || len(set.forms) > 0 || set.items != nil || writesBesideUnion(schema) {
-		return true
-	}
-	return slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
-		return entry.Ref == nil && stated(entry.Schema) && writesBesideUnion(entry.Schema)
-	})
+	return set.kinds&^kindNull != kindAny&^kindNull || set.fixed || len(set.forms) > 0 || set.items != nil ||
+		slices.ContainsFunc(inlineConjuncts(loweringContext, schema), writesBesideUnion)
 }
 
 // unionValueSets returns the schemas of each branch of loweredUnion, a union of
@@ -205,13 +201,7 @@ type restMemberFilter struct {
 func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) restMemberFilter {
 	filter := restMemberFilter{kinds: rest.kinds}
 	at, _ := siteOf(schema)
-	conjunctList := []*statement.Schema{schema}
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil && stated(entry.Schema) {
-			conjunctList = append(conjunctList, entry.Schema)
-		}
-	}
-	for _, conjunctSchema := range slices.Concat(conjunctList, referredOf(loweringContext, schema).conjunctList) {
+	for _, conjunctSchema := range slices.Concat(inlineConjuncts(loweringContext, schema), referredOf(loweringContext, schema).conjunctList) {
 		var scratch ir.Unmodeled
 		cons, _ := ConstraintsOf(loweringContext, &scratch, conjunctSchema, nil, at.Pointer, kindString|kindNumber)
 		if cons != nil {
@@ -321,11 +311,9 @@ func filteredMembersBoundKinds(loweringContext lowering.Ctx, schema *statement.S
 // writing it (valueSetReads), and the bounds it holds, the entries' folded into
 // its own.
 func filteredMembersRead(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, homes boundHomes, read keySet) keySet {
-	read |= valueSetReads(loweringContext, schema, typeDef) | valueSetBoundsRead(schema, typeDef, homes)
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil && stated(entry.Schema) {
-			read |= valueSetBoundsRead(entry.Schema, typeDef, homes)
-		}
+	read |= valueSetReads(loweringContext, schema, typeDef)
+	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {
+		read |= valueSetBoundsRead(conjunctSchema, typeDef, homes)
 	}
 	return read
 }

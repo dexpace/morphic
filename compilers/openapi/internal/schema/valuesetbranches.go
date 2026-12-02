@@ -158,16 +158,10 @@ func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest
 // inline allOf entries write, in that order.
 func valueSetConjuncts(loweringContext lowering.Ctx, schema *statement.Schema) []*yaml.Node {
 	var out []*yaml.Node
-	add := func(conjunctSchema *statement.Schema) {
+	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {
 		out = append(out, conjunctSchema.Enum()...)
 		if constant := conjunctSchema.Const(); constant != nil {
 			out = append(out, constant)
-		}
-	}
-	add(schema)
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil && stated(entry.Schema) {
-			add(entry.Schema)
 		}
 	}
 	return out
@@ -547,11 +541,8 @@ type landedUnion struct {
 // a report names refusing a member does not turn on the order of the $refs.
 func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []landedUnion {
 	var out []landedUnion
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil || entry.Capped {
-			continue
-		}
-		at, landed, ok := branchLanding(loweringContext, loweringContext.Statements().Read(entry.Schema))
+	for ref := range allOfRefEntries(loweringContext, schema) {
+		at, landed, ok := branchLanding(loweringContext, ref)
 		if !ok || landed.Truth != statement.Stated {
 			continue
 		}
