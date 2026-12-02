@@ -5,7 +5,6 @@ package merge
 
 import (
 	"fmt"
-	"iter"
 	"strconv"
 
 	"github.com/dexpace/morphic/ir"
@@ -75,20 +74,6 @@ func keywordDifference(keyword ir.ConstraintKeyword, a, b *ir.Constraints) strin
 		return fmt.Sprintf("conflicting %s (%q and %q)", name, x, y)
 	}
 	return fmt.Sprintf("conflicting %s (%s and %s)", name, x, y)
-}
-
-// constraintKeywords yields every keyword ir.Constraints holds, in the order
-// an intersection tries them, ir.ConstraintKeywordMin to
-// ir.ConstraintKeywordPatternMessage: TestConstraintKeywords_AreEveryKeywordIRDeclares
-// holds that range to what ir declares.
-func constraintKeywords() iter.Seq[ir.ConstraintKeyword] {
-	return func(yield func(ir.ConstraintKeyword) bool) {
-		for keyword := ir.ConstraintKeywordMin; keyword <= ir.ConstraintKeywordPatternMessage; keyword++ {
-			if !yield(keyword) {
-				return
-			}
-		}
-	}
 }
 
 // keywordValue returns the name a report gives keyword, the JSON Schema

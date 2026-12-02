@@ -50,7 +50,7 @@ func sameBounds(a, b *ir.Constraints) bool {
 	if a.UniqueItems != b.UniqueItems {
 		return false
 	}
-	for keyword := range constraintKeywords() {
+	for keyword := range ir.ConstraintKeywords() {
 		if !ir.SameKeywordValue(a, b, keyword) {
 			return false
 		}
@@ -63,7 +63,7 @@ func sameBounds(a, b *ir.Constraints) bool {
 // neither.
 func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 	var said []ir.ConstraintKeyword
-	for keyword := range constraintKeywords() {
+	for keyword := range ir.ConstraintKeywords() {
 		if ir.SameKeywordValue(constraints, own, keyword) {
 			said = append(said, keyword)
 		}
@@ -141,7 +141,7 @@ func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagre
 		if keyword, detail, conflict := constraintsConflict(kept, constraints); conflict {
 			conflicts = append(conflicts, constraintConflict{lost: i, keyword: keyword, detail: detail})
 		}
-		for keyword := range constraintKeywords() {
+		for keyword := range ir.ConstraintKeywords() {
 			if constraints.SetsKeyword(keyword) && !kept.SetsKeyword(keyword) {
 				setBy[keyword] = i
 			}
@@ -194,7 +194,7 @@ func spellAsWrittenFirst(met *ir.Constraints, sets []*ir.Constraints, before fun
 	if met == nil {
 		return nil
 	}
-	for keyword := range constraintKeywords() {
+	for keyword := range ir.ConstraintKeywords() {
 		first, found := 0, false
 		for j, constraints := range sets {
 			if constraints.SetsKeyword(keyword) && ir.SameKeywordValue(constraints, met, keyword) && (!found || before(j, first)) {
@@ -212,7 +212,7 @@ func spellAsWrittenFirst(met *ir.Constraints, sets []*ir.Constraints, before fun
 // uniqueItems: a new value, nil for a nil set.
 func onlyKeyword(constraints *ir.Constraints, keyword ir.ConstraintKeyword) *ir.Constraints {
 	var others []ir.ConstraintKeyword
-	for other := range constraintKeywords() {
+	for other := range ir.ConstraintKeywords() {
 		if other != keyword {
 			others = append(others, other)
 		}

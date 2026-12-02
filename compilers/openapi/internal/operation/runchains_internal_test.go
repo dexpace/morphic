@@ -18,7 +18,7 @@ import (
 // chainsOver is the readings of reg's alias chains a test reads, reading reg
 // through its own lookup.
 func chainsOver(reg ir.TypeRegistry) *runChains {
-	return chainsThrough(reg, lookupOf(reg))
+	return chainsThrough(reg, reg.Lookup)
 }
 
 // chainsThrough is the readings of reg's alias chains a test reads, reading

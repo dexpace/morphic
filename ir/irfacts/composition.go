@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/stronglyconnected"
 )
 
 // CompositionReaches reports whether from's composition reaches to: a path of
@@ -139,25 +140,25 @@ func (s *frontier) step(adjacency [][]int, other map[int]bool, onPath func(int) 
 
 // CompositionStronglyConnectedComponents returns the strongly connected
 // components of the composition among ids, each in Tarjan's order: a component
-// after every one its edges reach. An edge of a type in ids is one ir.ComposedOf
-// returns, read through the alias scalars ids leave out to the first type ids
-// holds, and leads nowhere where it reaches none first: through a type outside
-// ids that is no alias, or a cycle of aliases.
+// after every one its edges reach. An edge of a type in ids is one
+// ir.ComposedOf returns, read to the type it stands for (aliasTargets): itself
+// where it names no alias, else its chain end, or on a cycle of aliases one of
+// them. It leads nowhere where that type is not among ids.
 func CompositionStronglyConnectedComponents(types ir.TypeRegistry, ids []ir.TypeID) [][]ir.TypeID {
 	vertex := make(map[ir.TypeID]int, len(ids))
 	for i, id := range ids {
 		vertex[id] = i
 	}
-	through := aliasesOutside{types: types, vertex: vertex, reached: map[ir.TypeID]int{}}
+	aliases := lazyAliasTargets(types)
 	edges := make([][]int, len(ids))
 	for i, id := range ids {
 		for _, part := range ir.ComposedOf(types[id]) {
-			if to, among := through.vertexReached(part); among {
+			if to, among := vertex[aliases.target(part)]; among {
 				edges[i] = append(edges[i], to)
 			}
 		}
 	}
-	components := newTarjan(edges).run()
+	components := stronglyconnected.Components(edges)
 	out := make([][]ir.TypeID, len(components))
 	for c, members := range components {
 		out[c] = make([]ir.TypeID, len(members))
@@ -166,46 +167,4 @@ func CompositionStronglyConnectedComponents(types ir.TypeRegistry, ids []ir.Type
 		}
 	}
 	return out
-}
-
-// noVertex is what aliasesOutside holds for an alias whose chain reaches no
-// type among the IDs, and for one on the chain being read.
-const noVertex = -1
-
-// aliasesOutside reads a composition edge through the alias scalars outside a
-// set of vertices, settling each alias once.
-type aliasesOutside struct {
-	types   ir.TypeRegistry
-	vertex  map[ir.TypeID]int
-	reached map[ir.TypeID]int
-}
-
-// vertexReached returns the vertex of the first type among the IDs that part
-// is or its alias chain reaches, and false where it reaches none. Every alias
-// it reads through is settled to that answer, so a chain many edges name is
-// read once.
-func (a aliasesOutside) vertexReached(part ir.TypeID) (int, bool) {
-	var path []ir.TypeID
-	answer := noVertex
-	for cursor := part; ; {
-		if v, among := a.vertex[cursor]; among {
-			answer = v
-			break
-		}
-		if v, settled := a.reached[cursor]; settled {
-			answer = v
-			break
-		}
-		base, alias := ir.AliasBase(a.types, cursor)
-		if !alias {
-			break
-		}
-		a.reached[cursor] = noVertex
-		path = append(path, cursor)
-		cursor = base
-	}
-	for _, id := range path {
-		a.reached[id] = answer
-	}
-	return answer, answer != noVertex
 }

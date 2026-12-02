@@ -116,7 +116,7 @@ then `Default`, a union's empty `Mapping` routing each variant by its type's nam
 the tag from the `Mapping` of the discriminator it writes for, as an example and `irfacts`' variant
 keys read `Mapping` alone. Each tag has one route, so
 `irverify` reports a decode-only key `Mapping` holds, or, beside a union's empty `Mapping`, one that
-is a variant's type name (`ir/discriminator-route-repeated`). A mark inside `Mapping` was rejected:
+is a variant's type name (`ir/discriminator-route-duplicate`). A mark inside `Mapping` was rejected:
 a consumer ignoring the mark writes the name, where one ignoring the second map only decodes less.
 
 A variant or subtype no route reaches, no `Mapping` entry, decode-only route or `Default` naming its

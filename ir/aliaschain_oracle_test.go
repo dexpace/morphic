@@ -91,7 +91,7 @@ func TestAliasChainIndex_AnswersAsTheReferenceWalkDoes(t *testing.T) {
 	var shared, branched int
 	for seed := range uint64(200) {
 		types, ids := randomAliasForest(rand.New(rand.NewPCG(seed, seed+7)))
-		warm := ir.NewAliasChainIndex(lookupOf(types))
+		warm := ir.NewAliasChainIndex(types.Lookup)
 		joins := ir.NewAliasChainSegmentJoins(warm,
 			func(scalar *ir.Scalar) []ir.TypeID { return []ir.TypeID{scalar.ID} },
 			func(near, far []ir.TypeID) []ir.TypeID { return slices.Concat(near, far) })
@@ -99,7 +99,7 @@ func TestAliasChainIndex_AnswersAsTheReferenceWalkDoes(t *testing.T) {
 			aliases, links, cyclic := walkedChain(types, a)
 			for _, b := range ids {
 				at := fmt.Sprintf("seed %d: %s and %s", seed, a, b)
-				for _, index := range []*ir.AliasChainIndex{warm, ir.NewAliasChainIndex(lookupOf(types))} {
+				for _, index := range []*ir.AliasChainIndex{warm, ir.NewAliasChainIndex(types.Lookup)} {
 					want, wantShared := walkedSharedLink(types, a, b)
 					got, gotShared := index.NearestSharedLink(a, b)
 					require.Equal(t, wantShared, gotShared, at)
