@@ -87,13 +87,11 @@ func (t *titles) at(position reftable.DocumentPointer, tokens []string, readingV
 	return words
 }
 
-// prefixEnds returns pointer spelt as pointerOf spells tokens, its tokens, and
-// where the first k of them end in that spelling, ends[k], so the pointer to
-// each position on the way to pointer is a slice of one spelling rather than
-// joined anew at every step, which copies the prefix at every token. A valid
-// pointer is that spelling already, escaping '~' and '/' alone and only as
-// "~0" and "~1", so each '/' in it begins a token; one that is not valid is
-// spelt anew.
+// prefixEnds returns pointer, whose tokens are tokens, spelt as pointerOf
+// spells them, and ends[k], where its first k tokens end, so the pointer to
+// each position on the way is a slice of one spelling rather than joined anew
+// at every step. A valid pointer is that spelling already, as each '/' in it
+// begins a token; one that is not is spelt anew.
 func prefixEnds(pointer jsontext.Pointer, tokens []string) (spelled jsontext.Pointer, ends []int) {
 	spelled = pointer
 	if !spelled.IsValid() {

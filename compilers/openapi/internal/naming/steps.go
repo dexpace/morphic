@@ -56,9 +56,8 @@ func (t titler) at(consumed int, union bool) string {
 // chain is a hint being composed: base, then each part compile.SubHint would
 // append to it, joined once (compile.SubHints) rather than at every step, so a
 // position n roles deep costs n parts rather than n² bytes. A chain starting at
-// a composition branch holds the branch's index rather than its name, which
-// baseName builds when the chain is joined, so a branch a walk passes, or a
-// title renames, builds none.
+// a composition branch holds its index, and baseName builds the name only when
+// joined, so a branch a walk passes, or a title renames, builds none.
 type chain struct {
 	base   string
 	branch string
