@@ -51,14 +51,19 @@ type namedTest struct {
 	exact     bool
 }
 
-// declaredIn reports whether declared holds the test: an exact one by its name
-// alone, any other as declaresTest reads a name.
+// declaredIn reports whether declared holds the test's name, or, unless the
+// test is exact, a test in the family the name prefixes, in the test's package,
+// or in any package where it has none.
 func (t namedTest) declaredIn(declared map[string]map[string]bool) bool {
-	if t.exact {
-		_, found := declared[t.name]
-		return found
+	for name, pkgs := range declared {
+		if name != t.name && (t.exact || !strings.HasPrefix(name, t.name+"_")) {
+			continue
+		}
+		if t.pkg == "" || pkgs[t.pkg] {
+			return true
+		}
 	}
-	return declaresTest(declared, t.pkg, t.name)
+	return false
 }
 
 // String returns the test as a document writes it, pkg.TestName or TestName.
@@ -161,20 +166,6 @@ func spanTests(span string) []namedTest {
 		}
 	}
 	return tests
-}
-
-// declaresTest reports whether declared holds name, or a test in the family
-// name prefixes, in package pkg, or in any package when pkg is empty.
-func declaresTest(declared map[string]map[string]bool, pkg, name string) bool {
-	for d, pkgs := range declared {
-		if d != name && !strings.HasPrefix(d, name+"_") {
-			continue
-		}
-		if pkg == "" || pkgs[pkg] {
-			return true
-		}
-	}
-	return false
 }
 
 // declaredTests returns the name of every test function the test files under
