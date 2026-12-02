@@ -1,7 +1,7 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-package ir
+package rfc3339
 
 import (
 	"testing"
@@ -10,9 +10,9 @@ import (
 )
 
 // TestIsOffset_ReadsTheGrammar pins the offset grammar on its own terms. A
-// time format reaches it only through ParsesRFC3339, whose time.Parse also
-// refuses a non-digit offset, so no format test fails when isOffset reads a
-// byte that is no digit as a number.
+// text reaches it only through Parses, whose time.Parse also refuses a
+// non-digit offset, so no test of Parses fails when isOffset reads a byte that
+// is no digit as a number.
 func TestIsOffset_ReadsTheGrammar(t *testing.T) {
 	t.Parallel()
 	for offset, want := range map[string]bool{

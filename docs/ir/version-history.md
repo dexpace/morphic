@@ -1287,7 +1287,7 @@ it sees. Changes made together in one bump are listed together under it.
   an encoder writes only through that discriminator. `irverify` reports a tag one discriminator
   routes by two spellings, a key both `Mapping` and `DecodeOnlyRoutes` hold or, beside a union's
   empty `Mapping`, a decode-only key that is a variant's type name
-  (`ir/discriminator-route-repeated`), and validation reports a variant or subtype no route reaches
+  (`ir/discriminator-route-duplicate`), and validation reports a variant or subtype no route reaches
   (`pass/discriminator-unrouted-variant`). `Enum.Constraints` (`constraints`, omitted when
   nil) holds the bounds an enum's schema writes of the kinds of value its `ValueType` holds, closed
   or open ([enums](./enums.md#bounds)), and `ir/bound-of-another-kind` holds an enum to them. A
@@ -1340,7 +1340,7 @@ it sees. Changes made together in one bump are listed together under it.
   goes, unless it is an error
   ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). `irverify`
   reports a `decided` entry naming no type or property the document holds
-  (`ir/related-decided-unresolved`, [provenance](./provenance.md#related-places)).
+  (`ir/dangling-decided-node`, [provenance](./provenance.md#related-places)).
   A keyword written at the value its dialect
   equates with its absence is read as left out wherever it is written: a position writing one hoists
   no node for it and keeps and reports nothing of it, and a count floor of `0` or a `false`

@@ -44,15 +44,7 @@ func aliasChain(n int) ir.TypeRegistry {
 	return types
 }
 
-// lookupOf is the lookup an index is built over, reading types.
-func lookupOf(types ir.TypeRegistry) func(ir.TypeID) (ir.TypeDef, bool) {
-	return func(id ir.TypeID) (ir.TypeDef, bool) {
-		typeDef, ok := types[id]
-		return typeDef, ok
-	}
-}
-
-// countingLookupOf is lookupOf, counting each read in reads.
+// countingLookupOf is types.Lookup, counting each read in reads.
 func countingLookupOf(types ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.TypeDef, bool) {
 	return func(id ir.TypeID) (ir.TypeDef, bool) {
 		*reads++
@@ -61,24 +53,24 @@ func countingLookupOf(types ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.Typ
 	}
 }
 
-// chainEnd is one ChainEnd answer.
+// chainEnd is one End answer.
 type chainEnd struct {
-	end              ir.TypeID
-	nullable, cyclic bool
+	end    ir.TypeID
+	cyclic bool
 }
 
-// TestAliasChainIndex_ChainEndIsWhatAChainStandsFor pins ChainEnd: a type that
+// TestAliasChainIndex_EndIsWhatAChainStandsFor pins End: a type that
 // is no alias stands for itself; a chain for the type it ends on, however long;
 // one stopping on an alias for that link's Base target, the first type met
 // twice on a cycle and the ID a Base names where the registry holds nothing.
-func TestAliasChainIndex_ChainEndIsWhatAChainStandsFor(t *testing.T) {
+func TestAliasChainIndex_EndIsWhatAChainStandsFor(t *testing.T) {
 	t.Parallel()
 	types := aliasChain(200)
 	nilScalar := (*ir.Scalar)(nil)
 	types["type/nil"] = nilScalar
 	types["type/overNil"] = irtest.ScalarOf("type/overNil", "type/nil")
 	types["type/overOpaque"] = irtest.ScalarOf("type/overOpaque", "type/opaque")
-	index := ir.NewAliasChainIndex(lookupOf(types))
+	index := ir.NewAliasChainIndex(types.Lookup)
 
 	for id, want := range map[ir.TypeID]chainEnd{
 		"type/m":          {end: "type/m"},
@@ -96,27 +88,8 @@ func TestAliasChainIndex_ChainEndIsWhatAChainStandsFor(t *testing.T) {
 		"type/X":          {end: "type/A", cyclic: true},
 		"type/self":       {end: "type/self", cyclic: true},
 	} {
-		end, nullable, cyclic := index.ChainEnd(id)
-		assert.Equal(t, want, chainEnd{end, nullable, cyclic}, "%s", id)
-	}
-}
-
-// TestAliasChainIndex_ChainEndIsNullableWhereABaseOnTheWayAdmitsNull pins the
-// nullable bit: a chain is nullable from any alias above a Base admitting null,
-// and not below it, whichever of the chain's aliases is asked first.
-func TestAliasChainIndex_ChainEndIsNullableWhereABaseOnTheWayAdmitsNull(t *testing.T) {
-	t.Parallel()
-	for name, order := range map[string][]int{"from the top": {9, 2, 3, 1}, "from the bottom": {1, 3, 2, 9}} {
-		types := aliasChain(10)
-		scalar, ok := types[linkAt(3)].(*ir.Scalar)
-		require.True(t, ok)
-		scalar.Base.Nullable = true
-		index := ir.NewAliasChainIndex(lookupOf(types))
-
-		for _, i := range order {
-			end, nullable, cyclic := index.ChainEnd(linkAt(i))
-			assert.Equal(t, chainEnd{end: integerID, nullable: i >= 3}, chainEnd{end, nullable, cyclic}, "%s: I%d", name, i)
-		}
+		end, cyclic := index.End(id)
+		assert.Equal(t, want, chainEnd{end, cyclic}, "%s", id)
 	}
 }
 
@@ -125,7 +98,7 @@ func TestAliasChainIndex_ChainEndIsNullableWhereABaseOnTheWayAdmitsNull(t *testi
 // link of its own chain, and a cyclic chain reaches nothing.
 func TestAliasChainIndex_ChainReachesItsLinksAlone(t *testing.T) {
 	t.Parallel()
-	index := ir.NewAliasChainIndex(lookupOf(aliasChain(200)))
+	index := ir.NewAliasChainIndex(aliasChain(200).Lookup)
 	for _, tc := range []struct {
 		from, to ir.TypeID
 		want     bool
@@ -161,7 +134,7 @@ func TestAliasChainIndex_NearestSharedLinkCountsNoPrimitiveEnd(t *testing.T) {
 	types := aliasChain(200)
 	types["type/branch"] = irtest.ScalarOf("type/branch", linkAt(3))
 	types["type/overInteger"] = irtest.ScalarOf("type/overInteger", integerID)
-	index := ir.NewAliasChainIndex(lookupOf(types))
+	index := ir.NewAliasChainIndex(types.Lookup)
 	for _, tc := range []struct {
 		a, b ir.TypeID
 		want ir.TypeID // "" where they share none
@@ -195,7 +168,7 @@ func TestAliasChainAnswers_StepsFromTheNextLinksAnswer(t *testing.T) {
 	t.Parallel()
 	types := aliasChain(300)
 	types["type/branch"] = irtest.ScalarOf("type/branch", linkAt(3))
-	index := ir.NewAliasChainIndex(lookupOf(types))
+	index := ir.NewAliasChainIndex(types.Lookup)
 	var ends []ir.TypeID
 	answers := ir.NewAliasChainAnswers(index,
 		func(id ir.TypeID, typeDef ir.TypeDef) []ir.TypeID {
@@ -240,7 +213,7 @@ func TestAliasChainAnswers_ReadsEachAliasOncePerQuestion(t *testing.T) {
 		"from the bottom": ascending,
 	} {
 		const n = 150
-		index := ir.NewAliasChainIndex(lookupOf(aliasChain(n)))
+		index := ir.NewAliasChainIndex(aliasChain(n).Lookup)
 		steps, ends := map[ir.TypeID]int{}, 0
 		answers := ir.NewAliasChainAnswers(index,
 			func(ir.TypeID, ir.TypeDef) int { ends++; return 0 },
@@ -285,7 +258,7 @@ func descending(n int) []int {
 func TestAliasChainSegmentJoins_JoinsTheAliasesBetweenTwo(t *testing.T) {
 	t.Parallel()
 	types := aliasChain(200)
-	index := ir.NewAliasChainIndex(lookupOf(types))
+	index := ir.NewAliasChainIndex(types.Lookup)
 	joins := ir.NewAliasChainSegmentJoins(index,
 		func(scalar *ir.Scalar) []ir.TypeID { return []ir.TypeID{scalar.ID} },
 		func(near, far []ir.TypeID) []ir.TypeID { return slices.Concat(near, far) })
@@ -336,7 +309,7 @@ func TestAliasChainSegmentJoins_IntersectsAChainOfDistinctPatternsToOneConflict(
 	farAlias, ok := types[linkAt(0)].(*ir.Scalar)
 	require.True(t, ok)
 	farAlias.Constraints.MaxLength = new(int64(2))
-	joins := ir.NewAliasChainSegmentJoins(ir.NewAliasChainIndex(lookupOf(types)),
+	joins := ir.NewAliasChainSegmentJoins(ir.NewAliasChainIndex(types.Lookup),
 		func(scalar *ir.Scalar) ir.ConstraintIntersection {
 			return ir.ConstraintIntersectionOf(scalar.Constraints)
 		},

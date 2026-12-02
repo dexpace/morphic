@@ -6,8 +6,7 @@ package ir
 import "slices"
 
 // AliasChainIndex answers, for every alias a run reads, what its chain gives:
-// the type it stands for, whether a Base on the way admits null, and the links
-// it shares with another chain. A link is a Base target on the chain, so an
+// the type it stands for and the links it shares with another chain. A link is a Base target on the chain, so an
 // alias is no link of its own. It reads each type once, through its lookup,
 // and settles each alias once, by path settling, keeping jump links to its
 // ancestors at powers of two: a chain end costs O(1), and a question between
@@ -38,8 +37,6 @@ type aliasChainEntry struct {
 	// 1 for one whose Base names the end. It is 0 for a type that is no alias.
 	depth int
 	state aliasChainState
-	// nullable reports that a Base on a settled alias's chain admits null.
-	nullable bool
 	// cyclic reports that a settled alias's chain meets one ID twice.
 	cyclic bool
 }
@@ -63,17 +60,16 @@ func NewAliasChainIndex(node func(TypeID) (TypeDef, bool)) *AliasChainIndex {
 	return &AliasChainIndex{node: node, at: map[TypeID]int{}}
 }
 
-// ChainEnd is the type id's chain stands for, from the settled index: id itself
-// where it names no alias, else the type at the end of its chain, nullable
-// where a Base on the way admits null, and cyclic where an ID repeated. A
-// chain stopping on an alias stands for that link's Base target: on a cycle
-// the first ID met twice, past a Base naming nothing that ID.
-func (index *AliasChainIndex) ChainEnd(id TypeID) (end TypeID, nullable bool, cyclic bool) {
+// End returns the type id's chain stands for: id itself where id names no
+// alias, else its chain end, which a Base naming a type the registry does not
+// hold ends at that ID. A cyclic chain has no end: cyclic is true, and the ID
+// returned is the first its walk from id meets twice.
+func (index *AliasChainIndex) End(id TypeID) (end TypeID, cyclic bool) {
 	entry := &index.entries[index.settled(id)]
 	if entry.scalar == nil {
-		return id, false, false
+		return id, false
 	}
-	return index.entries[entry.end].id, entry.nullable, entry.cyclic
+	return index.entries[entry.end].id, entry.cyclic
 }
 
 // ChainReaches reports whether to is a link of from's chain: a Base target on
@@ -195,21 +191,16 @@ func (index *AliasChainIndex) settled(id TypeID) int {
 
 // settleCycle settles the aliases of path from closing, which path holds and
 // the last of path names again, to path's end: each is the first ID its own
-// walk meets twice, so it stands for itself, its chain nullable where a Base
-// on the cycle admits null. It returns the aliases before the cycle, left for
-// settleAbove.
+// walk meets twice, so it stands for itself. It returns the aliases before the
+// cycle, left for settleAbove.
 func (index *AliasChainIndex) settleCycle(path []int, closing int) []int {
 	first := len(path) - 1
 	for path[first] != closing {
 		first--
 	}
-	nullable := false
-	for _, at := range path[first:] {
-		nullable = nullable || index.entries[at].scalar.Base.Nullable
-	}
 	for _, at := range path[first:] {
 		entry := &index.entries[at]
-		entry.state, entry.end, entry.nullable, entry.cyclic = chainSettled, at, nullable, true
+		entry.state, entry.end, entry.cyclic = chainSettled, at, true
 	}
 	return path[:first]
 }
@@ -218,7 +209,6 @@ func (index *AliasChainIndex) settleCycle(path []int, closing int) []int {
 func (index *AliasChainIndex) settleAbove(at, next int) {
 	entry, below := &index.entries[at], index.entries[next]
 	entry.state = chainSettled
-	entry.nullable = entry.scalar.Base.Nullable || below.nullable
 	if below.scalar == nil {
 		entry.end, entry.depth, entry.jumps = next, 1, []int{next}
 		return

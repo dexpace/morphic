@@ -3,7 +3,10 @@
 
 package merge
 
-import "github.com/dexpace/morphic/ir"
+import (
+	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/rfc3339"
+)
 
 // admitsFormat reports whether value is a value of the string format named
 // format, and whether the compiler holds that format's grammar at all, which
@@ -14,7 +17,7 @@ import "github.com/dexpace/morphic/ir"
 func admitsFormat(format string, value ir.Value) (admits, held bool) {
 	switch format {
 	case "time":
-		return value.Kind == ir.ValueString && ir.ParsesRFC3339(value.String, ir.RFC3339FullTime), true
+		return value.Kind == ir.ValueString && rfc3339.Parses(value.String, rfc3339.FullTime), true
 	default:
 		return false, false
 	}

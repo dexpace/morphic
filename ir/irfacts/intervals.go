@@ -3,6 +3,8 @@
 
 package irfacts
 
+import "github.com/dexpace/morphic/stronglyconnected"
+
 // intervals indexes what each vertex of a directed graph reaches, a vertex
 // lying below every one it reaches. The strongly connected components are
 // numbered in post-order, searching down from each component that reaches no
@@ -30,7 +32,7 @@ func newIntervals(edges [][]int) *intervals {
 // cycle, and returns each component's child components, the ones with an edge
 // to it, a child once for each such edge.
 func (r *intervals) condense(edges [][]int) [][]int {
-	comps := newTarjan(edges).run()
+	comps := stronglyconnected.Components(edges)
 	r.comp = make([]int, len(edges))
 	for c, members := range comps {
 		for _, v := range members {
@@ -98,6 +100,13 @@ func (r *intervals) number(kids [][]int) {
 			next++
 		}
 	}
+}
+
+// frame is one vertex on a depth-first path and the next of its edges to
+// follow.
+type frame struct {
+	vertex int
+	next   int
 }
 
 // close numbers component c, whose kids are all numbered already: the
