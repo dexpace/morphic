@@ -52,7 +52,7 @@ func TestDropContained_AsksEachEntryOfItsAncestorsOnly(t *testing.T) {
 }
 
 // TestDropContained_DropsWhatAnyEntryHolds pins the drop to the plain reading
-// of its definition, each entry asked of every other as the set stood, over
+// of its definition, each entry asked of every other as the set was, over
 // entries that nest in a chain, lie in other sources, differ in value, and
 // sit at one pointer: what a dropped entry held is dropped with it, so the
 // order the entries are visited in changes nothing.
