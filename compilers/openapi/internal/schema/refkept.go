@@ -336,7 +336,7 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 			return true
 		case standsHere && isUnionKeyword(key):
 			return !set
-		case isUnionKeyword(key) && readElectedUnion(loweringContext, schema).membersPastBudget > 0:
+		case isUnionKeyword(key) && readElectedUnion(loweringContext, schema).membersPastBudget() > 0:
 			// One listing more members than the enum budget admits is refused
 			// whole, as an enum past it is (lowerMeetPastBudget).
 			return true
@@ -561,7 +561,7 @@ func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded
 		key := string(union)
 		switch {
 		case !hasKey(schema, key):
-		case keptUnionReason(loweringContext, schema, conjunctionUnion{holder: schema, keyword: key}) == ir.ReasonValidationOnly:
+		case keptUnionReason(loweringContext, schema, conjunctionUnion{holder: schema, keyword: union}) == ir.ReasonValidationOnly:
 			validation = append(validation, key)
 		default:
 			degraded = append(degraded, key)
@@ -598,13 +598,14 @@ func said(admissionReaderValue *admissionReader, refinementValue refinement, typ
 	if restatedByReferent(admissionReaderValue.c, refinementValue, schema, key) || restatesReferentKinds(admissionReaderValue.c, refinementValue, schema, key) {
 		return true
 	}
-	if !typed.ok || key != "format" {
+	primitive, typesSet := typed.valueType()
+	if !typesSet || key != "format" {
 		return false
 	}
-	if paired, ok := typelessFormatPrimitive(schema, func(ir.PrimitiveKind) bool { return true }); ok && narrowsOrIs(typed.primitive, paired) {
+	if paired, ok := typelessFormatPrimitive(schema, func(ir.PrimitiveKind) bool { return true }); ok && narrowsOrIs(primitive, paired) {
 		return true
 	}
-	return annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(typed.primitive, schema)
+	return annotation.DeclaresRedaction(schema) || valueTypeHoldsFormat(primitive, schema)
 }
 
 // saysTheIdiomsNull reports whether key, a value keyword schema writes in the

@@ -254,7 +254,7 @@ func keptDeadUnions(loweringContext lowering.Ctx, schema *statement.Schema) stri
 	switch {
 	case c.lowersUnion && readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
 		for _, union := range c.unions {
-			paths = append(paths, strings.TrimPrefix(string(union.rel)+"/"+union.keyword, "/"))
+			paths = append(paths, strings.TrimPrefix(string(union.rel)+"/"+string(union.keyword), "/"))
 		}
 	case bottomAt(loweringContext, schema):
 		for _, union := range unionKeywords {
@@ -358,7 +358,7 @@ func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 		if !hasKey(schema, key) {
 			continue
 		}
-		if keptUnionReason(loweringContext, schema, conjunctionUnion{holder: schema, keyword: key}) == ir.ReasonValidationOnly {
+		if keptUnionReason(loweringContext, schema, conjunctionUnion{holder: schema, keyword: union}) == ir.ReasonValidationOnly {
 			diags = append(diags, keepValidationOnlyUnion(loweringContext, unmodeled, schema, key, pointer)...)
 			continue
 		}
@@ -404,8 +404,8 @@ func diagWidenedDead(loweringContext lowering.Ctx, schema *statement.Schema, poi
 	}
 	for _, passed := range readConjunction(loweringContext, schema).passed() {
 		branches := passed.branches()
-		out = append(out, diagDeadBranchesAt(loweringContext, branches, passedDead(loweringContext, branches), passed.writtenUnder(),
-			passed.writtenUnder().keywordAt(pointer+passed.rel))...)
+		out = append(out, diagDeadBranchesAt(loweringContext, branches, passedDead(loweringContext, branches), passed.keyword,
+			passed.keyword.keywordAt(pointer+passed.rel))...)
 	}
 	return out
 }
@@ -495,7 +495,7 @@ func diagUnelectedDead(loweringContext lowering.Ctx, schema *statement.Schema, p
 			}
 		}
 		dead := deadAgainst(loweringContext, u.branches(), rest)
-		diags = append(diags, diagDeadBranchesAt(loweringContext, u.branches(), dead, u.writtenUnder(), u.writtenUnder().keywordAt(pointer+u.rel))...)
+		diags = append(diags, diagDeadBranchesAt(loweringContext, u.branches(), dead, u.keyword, u.keyword.keywordAt(pointer+u.rel))...)
 	}
 	return diags
 }

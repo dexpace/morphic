@@ -219,10 +219,10 @@ func keepMixinPassedUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 		}
 		at := pointer + passed.rel
 		if keptUnionReason(loweringContext, unionAtValue.schema, passed) == ir.ReasonValidationOnly {
-			diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, passed.holder, passed.keyword, at)...)
+			diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, passed.holder, string(passed.keyword), at)...)
 			continue
 		}
-		kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, passed.holder, passed.keyword, ir.ReasonDegradedLowering, at)
+		kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, passed.holder, string(passed.keyword), ir.ReasonDegradedLowering, at)
 		diags = append(diags, keptDiags...)
 		if kept {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,

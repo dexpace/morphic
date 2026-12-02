@@ -175,10 +175,10 @@ func keepEntryUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, sche
 		}
 		at := pointer + passed.rel
 		if keptUnionReason(loweringContext, schema, passed) == ir.ReasonValidationOnly {
-			diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, passed.holder, passed.keyword, at)...)
+			diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, passed.holder, string(passed.keyword), at)...)
 			continue
 		}
-		kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, passed.holder, passed.keyword, ir.ReasonDegradedLowering, at)
+		kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, passed.holder, string(passed.keyword), ir.ReasonDegradedLowering, at)
 		diags = append(diags, keptDiags...)
 		if kept {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
@@ -548,11 +548,11 @@ type unionElectionOf struct {
 func anyOfElected(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
 	return lowering.ReadOncePerRun(loweringContext, unionElectionOf{position, holder}, func() bool {
 		if elected, ok := readConjunction(loweringContext, position).electedUnion(); ok && elected.holder == holder {
-			return elected.writtenUnder() == anyOfKeyword
+			return elected.keyword == anyOfKeyword
 		}
 		unions := unionsOf(holder, "")
 		at, elects := electUnion(loweringContext, position, unions)
-		return elects && unions[at].writtenUnder() == anyOfKeyword
+		return elects && unions[at].keyword == anyOfKeyword
 	})
 }
 

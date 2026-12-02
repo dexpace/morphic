@@ -15,20 +15,15 @@ import (
 // conjunctionUnion is one union a position's conjunction writes: the oneOf or
 // anyOf keyword holder writes, holder being the position's schema or an
 // inline entry of its flattened allOf, written rel below the position.
-// keyword is a unionKeyword's spelling, which the value-set readers take as
-// written.
 type conjunctionUnion struct {
 	holder  *statement.Schema
 	rel     jsontext.Pointer
-	keyword string
+	keyword unionKeyword
 }
-
-// writtenUnder is the keyword u is written under.
-func (u conjunctionUnion) writtenUnder() unionKeyword { return unionKeyword(u.keyword) }
 
 // branches returns the branches u's keyword lists.
 func (u conjunctionUnion) branches() []statement.Subschema {
-	return u.writtenUnder().branchesOf(u.holder)
+	return u.keyword.branchesOf(u.holder)
 }
 
 // conjunctionOf keys what readConjunction read of one schema.
@@ -44,8 +39,12 @@ type conjunctionOf struct {
 // which the position keeps beside it. Where it elects none, the unions are
 // kept as written.
 type conjunction struct {
-	unions      []conjunctionUnion
-	keptBeside  []conjunctionUnion
+	unions     []conjunctionUnion
+	keptBeside []conjunctionUnion
+	// written are the schemas the conjunction writes in place: the
+	// position's own and each inline entry of its flattened allOf stating a
+	// schema, in order, the conjuncts its body writes itself.
+	written     []*statement.Schema
 	lowered     conjunctionUnion
 	lowersUnion bool
 }
@@ -71,9 +70,12 @@ func (c conjunction) passed() []conjunctionUnion {
 // unions its own.
 func readConjunction(loweringContext lowering.Ctx, schema *statement.Schema) conjunction {
 	return lowering.ReadOncePerRun(loweringContext, conjunctionOf{schema}, func() conjunction {
-		c := conjunction{unions: unionsOf(schema, "")}
+		c := conjunction{unions: unionsOf(schema, ""), written: []*statement.Schema{schema}}
 		var holders []*statement.Statement
 		for _, entry := range loweringContext.Statements().Read(schema).Entries {
+			if entry.Ref == nil && stated(entry.Schema) {
+				c.written = append(c.written, entry.Schema)
+			}
 			if entry.Ref != nil || entry.Capped || !stated(entry.Schema) || writesUnevaluated(entry.Schema) || !declaresUnion(entry.Schema) {
 				continue
 			}
@@ -100,10 +102,10 @@ func unionsOf(holder *statement.Schema, rel jsontext.Pointer) []conjunctionUnion
 	choice := holder.ChoiceKeywords()
 	var out []conjunctionUnion
 	if len(choice.OneOf) > 0 {
-		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: string(oneOfKeyword)})
+		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: oneOfKeyword})
 	}
 	if len(choice.AnyOf) > 0 {
-		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: string(anyOfKeyword)})
+		out = append(out, conjunctionUnion{holder: holder, rel: rel, keyword: anyOfKeyword})
 	}
 	return out
 }
@@ -125,7 +127,7 @@ func writesUnevaluated(schema *statement.Schema) bool {
 func electUnion(loweringContext lowering.Ctx, schema *statement.Schema, unions []conjunctionUnion) (int, bool) {
 	var oneOf, anyOf, oneOfs int
 	for i, u := range unions {
-		if u.writtenUnder() == oneOfKeyword {
+		if u.keyword == oneOfKeyword {
 			oneOf, oneOfs = i, oneOfs+1
 		} else {
 			anyOf = i
@@ -234,34 +236,53 @@ type unionReading struct {
 	// widened marks a conjunction the nullable-inference policy reads as
 	// admitting null while no branch lives (conjunctionRest.widened, or a
 	// lifted null branch): the position is null alone, its dead branches
-	// reported at the union. lifted is the index of the null branch whose null
-	// the policy lifts, -1 for none, which liftedBranch reads.
+	// reported at the union. lifted is the index of the first null branch the
+	// policy lifts, where lifts marks one, which liftedBranch reads.
 	widened bool
+	lifts   bool
 	lifted  int
-	// setMeet is what the rest's value set and a union of value sets share,
-	// where meets marks it the members the body's node holds
-	// (readValueSetUnion).
-	setMeet admitted
-	meets   bool
-	// meetMembers are the members of a union of value sets beside a body
-	// stating none that the body admits, and refusedMembers those it refuses
-	// (readValueSetMeet).
-	meetMembers    []unionMember
-	refusedMembers []unionMember
-	// refusedSetMembers are the members of the rest's value set a union of
-	// typed branches beside it refuses, where setMeet holds those it admits
-	// (judgeSetMembers).
-	refusedSetMembers []refusedMember
-	// membersPastBudget is how many members such a union's branches write
-	// where the enum budget admits fewer, none read, and zero otherwise.
-	membersPastBudget int
+	// setMeet is what the rest's value set and the union share, the members
+	// the body's node holds, and nil where the node holds the set whole.
+	setMeet *unionSetMeet
+	// memberMeet is what a union of value sets meets a body stating none in,
+	// for unionMeetsBody alone, and nil for every other standing.
+	memberMeet *unionMemberMeet
+}
+
+// unionSetMeet is what a union beside a rest stating a value set shares with
+// it (readValueSetUnion, judgeSetMembers, judgeReferencedUnions): members,
+// those of the set the body's node holds, and refused, those a union of typed
+// branches beside it or a $ref names refuses.
+type unionSetMeet struct {
+	members admitted
+	refused []refusedMember
+}
+
+// unionMemberMeet is what a union of value sets beside a body stating none
+// meets it in (readValueSetMeet): members, those of its branches the body
+// admits, refused, those it refuses, and pastBudget, how many its branches
+// write where the enum budget admits fewer, none read, and zero otherwise.
+type unionMemberMeet struct {
+	members    []unionMember
+	refused    []unionMember
+	pastBudget int
 }
 
 // liftedBranch returns the index of the null branch whose null the
 // nullable-inference policy lifts for the whole position, where it reads the
 // conjunction as admitting null (widened), and false where it lifts none.
 func (r unionReading) liftedBranch() (int, bool) {
-	return r.lifted, r.widened && r.lifted >= 0
+	return r.lifted, r.widened && r.lifts
+}
+
+// membersPastBudget is how many members a union of value sets beside a body
+// stating none writes where the enum budget admits fewer (unionMemberMeet),
+// and zero for any other union.
+func (r unionReading) membersPastBudget() int {
+	if r.memberMeet == nil {
+		return 0
+	}
+	return r.memberMeet.pastBudget
 }
 
 // readElectedUnion is schema's unionReading, read once a run: how the union
@@ -281,7 +302,7 @@ func readStanding(loweringContext lowering.Ctx, schema *statement.Schema) unionR
 	if !ok {
 		return judgeReferencedUnions(loweringContext, schema, c, unionReading{})
 	}
-	rest := restOfConjunction(loweringContext, schema, c)
+	rest := readConjunctionRest(loweringContext, schema)
 	if reading, ok := readValueSetUnion(loweringContext, schema, c, elected, rest); ok {
 		return judgeReferencedUnions(loweringContext, schema, c, reading)
 	}
@@ -293,18 +314,18 @@ func readStanding(loweringContext lowering.Ctx, schema *statement.Schema) unionR
 			return nullBranch(loweringContext, loweringContext.Statements().Subschema(b))
 		}))
 	out, fates := readFates(loweringContext, schema, elected, rest, alone)
-	out.standing, out.nullTwice = deadStanding(fates, out, elected.writtenUnder(), alone, rest)
+	out.standing, out.nullTwice = deadStanding(fates, out, elected.keyword, alone, rest)
 	switch {
 	case out.standing != unionNoneElected:
 	case alone || !saysMore:
 		out.standing = unionStandsAlone
 	default:
-		out.standing, out.kind = bodyStanding(loweringContext, schema, elected, fates, out.dead)
+		out.standing, out.kind = bodyStanding(loweringContext, schema, elected, rest, fates, out.dead)
 	}
 	out.widened = out.widened && out.standing.takesWidenedNull()
 	// A union distributed over a body holds null on its variants, each as its
 	// branch does, so it refuses none on the reference.
-	out.refusesNull = elected.writtenUnder().Exclusive() && !out.standing.holdsNullOnVariants() && !out.nullTwice &&
+	out.refusesNull = elected.keyword.Exclusive() && !out.standing.holdsNullOnVariants() && !out.nullTwice &&
 		rest.kinds&kindNull != 0 && rest.kinds&^kindNull != anyInstance && len(oneOfLeavesNullTwice(loweringContext, elected.branches(), out.dead)) > 1
 	return judgeReferencedUnions(loweringContext, schema, c, judgeSetMembers(loweringContext, schema, c, elected, rest, out))
 }
@@ -316,7 +337,7 @@ func readStanding(loweringContext lowering.Ctx, schema *statement.Schema) unionR
 // fates together.
 func readFates(loweringContext lowering.Ctx, schema *statement.Schema, elected conjunctionUnion, rest conjunctionRest, alone bool,
 ) (unionReading, branchFates) {
-	out := unionReading{dead: make([]bool, len(elected.branches())), restKinds: rest.kinds, lifted: -1}
+	out := unionReading{dead: make([]bool, len(elected.branches())), restKinds: rest.kinds}
 	closer := closerOf(schema, allOfEntries(loweringContext, schema, ""))
 	var fates branchFates
 	for i, b := range elected.branches() {
@@ -325,8 +346,8 @@ func readFates(loweringContext lowering.Ctx, schema *statement.Schema, elected c
 		out.refused = out.refused || refused
 		fates.note(loweringContext, st, fate, rest)
 		out.dead[i] = fate == branchIsDead
-		if fate == branchLifted && out.lifted < 0 {
-			out.lifted = i
+		if fate == branchLifted && !out.lifts {
+			out.lifted, out.lifts = i, true
 		}
 	}
 	out.widened = !fates.live && !alone && (rest.widened || fates.lifted)
@@ -493,7 +514,8 @@ func (f *branchFates) note(loweringContext lowering.Ctx, b *statement.Statement,
 // admit objects alone, null aside, and no value set, and a live branch admits
 // objects or every kind; conjoined with the body's one kind where it declares
 // one, no object, and a live branch declares shape; else kept by the body.
-func bodyStanding(loweringContext lowering.Ctx, schema *statement.Schema, elected conjunctionUnion, fates branchFates, dead []bool,
+func bodyStanding(loweringContext lowering.Ctx, schema *statement.Schema, elected conjunctionUnion, rest conjunctionRest, fates branchFates,
+	dead []bool,
 ) (unionStanding, statement.JSONSchemaTypeName) {
 	var live []statement.Subschema
 	for i, b := range elected.branches() {
@@ -501,7 +523,7 @@ func bodyStanding(loweringContext lowering.Ctx, schema *statement.Schema, electe
 			live = append(live, b)
 		}
 	}
-	kinds, inferred := restKinds(loweringContext, schema, allOfEntries(loweringContext, schema, ""))
+	kinds, inferred := rest.ownKinds, rest.ownInferred
 	var liveKinds kindSet
 	for _, b := range live {
 		branchKinds, _ := lowersTo(loweringContext, loweringContext.Statements().Subschema(b))
@@ -548,11 +570,10 @@ func bodyKeywordsApplyTo(loweringContext lowering.Ctx, schema *statement.Schema,
 }
 
 // bodyWrites reports whether writes holds of schema or of an inline entry of
-// its flattened allOf: the conjuncts a body writes itself, its $refs aside.
+// its flattened allOf: the conjuncts a body writes itself, its $refs aside
+// (conjunction.written).
 func bodyWrites(loweringContext lowering.Ctx, schema *statement.Schema, writes func(*statement.Schema) bool) bool {
-	return writes(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
-		return entry.Ref == nil && stated(entry.Schema) && writes(entry.Schema)
-	})
+	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, writes)
 }
 
 // severalKinds reports whether kinds, null aside, hold more than one of an
@@ -623,6 +644,27 @@ type conjunctionRest struct {
 	// set is what the rest admits outside every union, a value set where it
 	// states one (readValueSetUnion).
 	set admitted
+	// ownKinds is what the conjunction's own keywords and entries declare,
+	// every union it writes left out, and ownInferred whether the
+	// kind-inference policy read them (restKinds).
+	ownKinds    kindSet
+	ownInferred bool
+}
+
+// conjunctionRestOf keys what readConjunctionRest read of one schema.
+type conjunctionRestOf struct {
+	schema *statement.Schema
+}
+
+// readConjunctionRest is the rest of schema's conjunction, read once a run as
+// every reader of its union asks: what it admits (restOfConjunction) and what
+// it declares (restKinds).
+func readConjunctionRest(loweringContext lowering.Ctx, schema *statement.Schema) conjunctionRest {
+	return lowering.ReadOncePerRun(loweringContext, conjunctionRestOf{schema}, func() conjunctionRest {
+		rest := restOfConjunction(loweringContext, schema, readConjunction(loweringContext, schema))
+		rest.ownKinds, rest.ownInferred = restKinds(loweringContext, schema)
+		return rest
+	})
 }
 
 // restOfConjunction is what the conjunction c of schema admits outside the
@@ -844,23 +886,19 @@ func bodySaysMore(loweringContext lowering.Ctx, schema *statement.Schema, c conj
 		// their base, whatever they say.
 		return writesSiblingKeyword(schema)
 	}
-	writers := []*statement.Schema{schema}
-	wrote := false
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		switch {
-		case !stated(entry.Schema):
-		case entry.Ref != nil:
-			// A target is read as an inline writer is: by its shape keywords,
-			// notes and bounds alone naming no body.
-			target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(entry.Schema))
-			if target == nil || !stated(target.Schema) || writesSiblingKeyword(target.Schema) || declaresUnion(target.Schema) {
-				return true
-			}
-		default:
-			writers = append(writers, entry.Schema)
+		if entry.Ref == nil || !stated(entry.Schema) {
+			continue
+		}
+		// A target is read as an inline conjunct is: by its shape keywords,
+		// notes and bounds alone naming no body.
+		target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(entry.Schema))
+		if target == nil || !stated(target.Schema) || writesSiblingKeyword(target.Schema) || declaresUnion(target.Schema) {
+			return true
 		}
 	}
-	for _, writer := range writers {
+	wrote := false
+	for _, writer := range c.written {
 		siblings := slices.DeleteFunc(siblingKeywords(writer), func(keyword string) bool { return keyword == "allOf" })
 		if writesType(writer) && !slices.Contains(siblings, "type") {
 			// A type naming null alone is a body keeping every other kind out.

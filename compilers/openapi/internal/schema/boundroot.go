@@ -230,8 +230,8 @@ func valueSetNodeRoot(loweringContext lowering.Ctx, site valueSetSite, td ir.Typ
 // (refinedValueType), and otherwise each member's as its set's own keywords
 // type it (writtenSetRoot), as a union of literals' Literals are.
 func valueSetRootAt(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, pointer jsontext.Pointer) boundRoot {
-	if typed := refinedValueType(loweringContext, refinementValue, schema, pointer); typed.ok {
-		return primitiveRoot(typed.primitive)
+	if primitive, typed := refinedValueType(loweringContext, refinementValue, schema, pointer).valueType(); typed {
+		return primitiveRoot(primitive)
 	}
 	set := schema
 	if entry, ok := valueSetPrincipal(refinementValue); ok {

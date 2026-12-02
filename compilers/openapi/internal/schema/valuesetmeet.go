@@ -47,27 +47,28 @@ func readValueSetMeet(loweringContext lowering.Ctx, schema *statement.Schema, el
 	sets, written := unionValueSets(loweringContext, elected)
 	if !loweringContext.Limits.MaxEnumMembers.Admits(written) {
 		// No member is converted or judged: the budget bounds that cost.
-		return unionReading{dead: make([]bool, len(elected.branches())), lifted: -1, standing: unionMeetsBody, membersPastBudget: written}, true
+		return unionReading{dead: make([]bool, len(elected.branches())), standing: unionMeetsBody, memberMeet: &unionMemberMeet{pastBudget: written}}, true
 	}
 	members, read := unionMembersOf(elected.keyword, sets)
 	if !read {
 		return unionReading{}, false
 	}
 	judge := bodyJudgeOf(loweringContext, schema, rest)
-	out := unionReading{dead: make([]bool, len(elected.branches())), lifted: -1, standing: unionMeetsBody}
+	meet := &unionMemberMeet{}
+	out := unionReading{dead: make([]bool, len(elected.branches())), standing: unionMeetsBody, memberMeet: meet}
 	live := make([]bool, len(out.dead))
 	for _, member := range members {
 		if judge.refuses(member) {
-			out.refusedMembers = append(out.refusedMembers, member)
+			meet.refused = append(meet.refused, member)
 			continue
 		}
-		out.meetMembers = append(out.meetMembers, member)
+		meet.members = append(meet.members, member)
 		live[member.branch] = true
 	}
 	for i := range out.dead {
 		out.dead[i] = !live[i]
 	}
-	if len(out.meetMembers) > 0 && !slices.ContainsFunc(out.meetMembers, notNull) {
+	if len(meet.members) > 0 && !slices.ContainsFunc(meet.members, notNull) {
 		return unionReading{}, false
 	}
 	return out, true
@@ -99,7 +100,7 @@ func unionValueSets(loweringContext lowering.Ctx, elected conjunctionUnion) ([][
 	sets := make([][]valueSetSchema, 0, len(elected.branches()))
 	written := 0
 	for i, b := range elected.branches() {
-		rel := elected.rel + ids.Ptr(elected.keyword, strconv.Itoa(i))
+		rel := elected.keyword.branchAt(elected.rel, i)
 		branch := branchSchemas(loweringContext, loweringContext.Statements().Subschema(b), rel)
 		for _, set := range branch {
 			written += len(set.st.Enum())
@@ -117,7 +118,7 @@ func unionValueSets(loweringContext lowering.Ctx, elected conjunctionUnion) ([][
 // order they write them, each once, JSON equality judging two alike
 // (memberOf): an anyOf's every one, a oneOf's those one branch alone holds.
 // It returns false where a member converts to no value.
-func unionMembersOf(keyword string, sets [][]valueSetSchema) ([]unionMember, bool) {
+func unionMembersOf(keyword unionKeyword, sets [][]valueSetSchema) ([]unionMember, bool) {
 	var all []unionMember
 	holders := map[string]map[int]bool{}
 	for i, branch := range sets {
@@ -133,7 +134,7 @@ func unionMembersOf(keyword string, sets [][]valueSetSchema) ([]unionMember, boo
 			holders[member.key][i] = true
 		}
 	}
-	if keyword == "oneOf" {
+	if keyword.Exclusive() {
 		all = slices.DeleteFunc(all, func(member unionMember) bool { return len(holders[member.key]) > 1 })
 	}
 	return all, true
@@ -153,12 +154,10 @@ func branchSchemas(loweringContext lowering.Ctx, st *statement.Statement, rel js
 	out := []valueSetSchema{{st: st, rel: rel}}
 	for read := 0; read < len(out) && len(out) < maxValueSetSchemas; read++ {
 		next := out[read]
-		choice := next.st.ChoiceKeywords()
-		for i, b := range choice.OneOf {
-			out = append(out, valueSetSchema{st: loweringContext.Statements().Subschema(b), rel: next.rel + ids.Ptr("oneOf", strconv.Itoa(i))})
-		}
-		for i, b := range choice.AnyOf {
-			out = append(out, valueSetSchema{st: loweringContext.Statements().Subschema(b), rel: next.rel + ids.Ptr("anyOf", strconv.Itoa(i))})
+		for _, union := range unionKeywords {
+			for i, b := range union.branchesOf(next.st.Schema) {
+				out = append(out, valueSetSchema{st: loweringContext.Statements().Subschema(b), rel: union.branchAt(next.rel, i)})
+			}
 		}
 	}
 	return out[:min(len(out), maxValueSetSchemas)]
@@ -248,14 +247,15 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 ) (builtPosition, []ir.Diagnostic) {
 	reading := readElectedUnion(loweringContext, schema)
 	elected, _ := readConjunction(loweringContext, schema).electedUnion()
-	if reading.membersPastBudget > 0 {
-		return lowerMeetPastBudget(loweringContext, ts, schema, pointer, st, elected.keyword, reading.membersPastBudget)
+	meet := reading.memberMeet
+	if meet.pastBudget > 0 {
+		return lowerMeetPastBudget(loweringContext, ts, schema, pointer, st, elected.keyword, meet.pastBudget)
 	}
 	site := standingValueSet(schema, pointer, st)
 	site.unionMembers = true
-	takes := meetBoundKinds(loweringContext, schema, reading.meetMembers)
-	entries := make([]enumEntry, 0, len(reading.meetMembers))
-	for i, member := range reading.meetMembers {
+	takes := meetBoundKinds(loweringContext, schema, meet.members)
+	entries := make([]enumEntry, 0, len(meet.members))
+	for i, member := range meet.members {
 		entries = append(entries, enumEntry{node: member.node, val: member.value, at: pointer + member.rel, index: i})
 	}
 	var diags []ir.Diagnostic
@@ -267,14 +267,14 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 			enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, homes, diags, builtKeeps{})
 		}
 		diags = append(diags, keepMeetUnion(loweringContext, &td.Common().Unmodeled, pointer, elected, reading)...)
-		return td, meetRead(loweringContext, schema, td, homes, keyBit("type")|keyBit(elected.keyword))
+		return td, meetRead(loweringContext, schema, td, homes, keyBit("type")|keyBit(string(elected.keyword)))
 	})
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, st, built, 0)
 	diags = append(diags, unreadDiags...)
 	if built.node != nil {
 		diags = append(diags, keepEntriesUnread(loweringContext, built.node, schema, pointer, built.read)...)
 	}
-	return built, append(diags, refusedMembers(loweringContext, pointer, reading.refusedMembers)...)
+	return built, append(diags, refusedMembers(loweringContext, pointer, meet.refused)...)
 }
 
 // lowerMeetPastBudget lowers schema, written at pointer, whose conjunction's
@@ -283,11 +283,11 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 // top type, reported, the union read and kept nowhere, since keeping it
 // verbatim costs what the budget refuses.
 func lowerMeetPastBudget(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, st stand,
-	keyword string, written int,
+	keyword unionKeyword, written int,
 ) (builtPosition, []ir.Diagnostic) {
 	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		top := &ir.Any{TypeCommon: common}
-		return top, valueSetReads(loweringContext, schema, top) | keyBit(keyword)
+		return top, valueSetReads(loweringContext, schema, top) | keyBit(string(keyword))
 	})
 	built, diags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, st, built, 0)
 	if built.node != nil {
@@ -335,9 +335,9 @@ func keepMeetUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pointe
 ) []ir.Diagnostic {
 	at := pointer + elected.rel
 	if !slices.Contains(reading.dead, true) {
-		return preserveValidationOnlyKeyword(loweringContext, unmodeled, elected.holder, elected.keyword, at)
+		return preserveValidationOnlyKeyword(loweringContext, unmodeled, elected.holder, string(elected.keyword), at)
 	}
-	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, elected.holder, elected.keyword, ir.ReasonDegradedLowering, at)
+	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, elected.holder, string(elected.keyword), ir.ReasonDegradedLowering, at)
 	if kept {
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 			"a branch of this %s holds no member of the enum this position lowers to, each refused by the rest of the schema "+

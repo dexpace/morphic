@@ -503,7 +503,7 @@ const bottomShape = "the closed model with no member a false schema lowers to"
 // by its path from the position.
 func unionShape(loweringContext lowering.Ctx, schema *statement.Schema) string {
 	elected, _ := readConjunction(loweringContext, schema).electedUnion()
-	return "its " + strings.TrimPrefix(string(elected.rel)+"/"+elected.keyword, "/")
+	return "its " + strings.TrimPrefix(string(elected.rel)+"/"+string(elected.keyword), "/")
 }
 
 // diagUnionsShareNothing is the warning schema, written at pointer and writing

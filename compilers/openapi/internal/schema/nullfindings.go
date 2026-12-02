@@ -64,7 +64,7 @@ func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read n
 		return nil
 	}
 	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
-	at := elected.writtenUnder().branchAt(pointer+elected.rel, index)
+	at := elected.keyword.branchAt(pointer+elected.rel, index)
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", liftedBranchFinding)}
 }
 

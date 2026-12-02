@@ -175,7 +175,7 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdicts, st *stat
 	_, liftsBranch := union.liftedBranch()
 	switch {
 	case union.standing == unionMeetsBody:
-		verdict = meetNull(loweringContext, st, union.meetMembers, store.settled)
+		verdict = meetNull(loweringContext, st, union.memberMeet.members, store.settled)
 	case lifts && liftsBranch:
 		verdict.lenient = nullAdmittedByReference
 	case refuses && union.refusesNull:
@@ -194,7 +194,7 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdicts, st *stat
 // widens that enum's schema (nullConjunctionRead.verdict).
 func meetNull(loweringContext lowering.Ctx, st *statement.Statement, members []unionMember, verdictOf func(*statement.Statement) nullReading) nullReading {
 	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
-	read := readNull(loweringContext, st, nullSkip{schema: elected.holder, keyword: elected.writtenUnder()}, verdictOf)
+	read := readNull(loweringContext, st, nullSkip{schema: elected.holder, keyword: elected.keyword}, verdictOf)
 	listed := nullReadingAlike(membersNull(members))
 	read.total, read.own = read.total.conjoin(listed), read.own.conjoin(listed)
 	return read.verdict()

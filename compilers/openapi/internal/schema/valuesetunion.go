@@ -32,14 +32,14 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 	}
 	admissionReaderValue := newAdmissionReader(loweringContext)
 	union := admissionReaderValue.union(elected.branches())
-	if elected.keyword == "oneOf" {
+	if elected.keyword.Exclusive() {
 		union = admissionReaderValue.matchedOnce(elected.branches(), union)
 	}
 	if admissionReaderValue.incomplete() {
 		// A read past the admission's bounds weighs the branches by kind.
 		return unionReading{}, false
 	}
-	out := unionReading{dead: make([]bool, len(elected.branches())), lifted: -1}
+	out := unionReading{dead: make([]bool, len(elected.branches()))}
 	within := admissionReaderValue.setWithin(rest.set, union)
 	if within && branchesSayNothingBeside(loweringContext, elected.branches()) {
 		out.standing = unionSaysNothing
@@ -54,7 +54,7 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 		// the set stands whole.
 		return out, true
 	}
-	out.setMeet, out.meets = rest.set.and(union), true
+	out.setMeet = &unionSetMeet{members: rest.set.and(union)}
 	return out, true
 }
 
@@ -87,7 +87,7 @@ func writesValueSetOnly(schema *statement.Schema) bool {
 	sets := false
 	for _, key := range schema.Keys {
 		switch {
-		case key.Name == "enum", key.Name == "const", key.Name == "oneOf", key.Name == "anyOf":
+		case key.Name == "enum", key.Name == "const", isUnionKeyword(key.Name):
 			sets = true
 		case keySaysNothing(schema, key):
 		default:

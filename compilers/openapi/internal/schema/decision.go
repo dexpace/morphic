@@ -481,7 +481,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	for _, cj := range conjuncts[1:] {
 		joint = joint.and(cj.read)
 	}
-	kinds, inferred := positionKinds(loweringContext, schema, comp, joint, conjuncts)
+	kinds, inferred := positionKinds(loweringContext, schema, joint, conjuncts)
 	// A use of one target (usesOneRef), or a union no branch of which lives,
 	// which the reading puts aside, decides otherwise.
 	if !one && readElectedUnion(loweringContext, schema).standing != unionLeavesNoBranch && nullJoint(schema, joint, conjuncts) {
@@ -511,18 +511,17 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	return read.elect(loweringContext, &admissionReader, principal)
 }
 
-// positionKinds is the kinds the position of schema, its allOf comp, lowers
-// to, as its conjuncts admit them together (joint): beside a union its
-// conjunction elects, the body's, outside the unions, as written beside the
-// union, and the union's where the body names none.
-func positionKinds(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, joint admitted, conjuncts []conjunct,
-) (kindSet, bool) {
+// positionKinds is the kinds the position of schema lowers to, as its
+// conjuncts admit them together (joint): beside a union its conjunction
+// elects, the body's, outside the unions, as written beside the union
+// (conjunctionRest.ownKinds), and the union's where the body names none.
+func positionKinds(loweringContext lowering.Ctx, schema *statement.Schema, joint admitted, conjuncts []conjunct) (kindSet, bool) {
 	kinds, inferred := conjunctionKinds(loweringContext, schema, joint, conjuncts)
 	if _, elects := readConjunction(loweringContext, schema).electedUnion(); !elects {
 		return kinds, inferred
 	}
-	if rest, restInferred := restKinds(loweringContext, schema, comp); rest&^kindNull != anyInstance || kinds&^kindNull == 0 {
-		return rest, restInferred
+	if rest := readConjunctionRest(loweringContext, schema); rest.ownKinds&^kindNull != anyInstance || kinds&^kindNull == 0 {
+		return rest.ownKinds, rest.ownInferred
 	}
 	return kinds, inferred
 }
@@ -655,8 +654,8 @@ func nullAloneConjunct(conjuncts []conjunct, joint admitted) (*conjunct, bool) {
 // round a loop of references or naming nothing admits every kind
 // (refConjunct), so beside one the kinds are those joint, what the other
 // conjuncts admit together, declares, else what the policy reads off them
-// (restKinds), as for the same schema without it. What the policy reads off
-// schema's own keywords lowersTo already gives.
+// (conjunctionRest.ownKinds), as for the same schema without it. What the
+// policy reads off schema's own keywords lowersTo already gives.
 func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, joint admitted, conjuncts []conjunct) (kindSet, bool) {
 	st := loweringContext.Statements().Read(schema)
 	kinds, inferred := lowersTo(loweringContext, st)
@@ -669,8 +668,8 @@ func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, jo
 	if kinds != anyInstance {
 		return kinds, inferred
 	}
-	if rest, restInferred := restKinds(loweringContext, schema, allOfEntries(loweringContext, schema, "")); rest != anyInstance {
-		return rest, restInferred
+	if rest := readConjunctionRest(loweringContext, schema); rest.ownKinds != anyInstance {
+		return rest.ownKinds, rest.ownInferred
 	}
 	return kinds, inferred
 }
@@ -1017,15 +1016,16 @@ func competingSet(admissionReaderValue *admissionReader, schema *statement.Schem
 	return admissionReaderValue.valueSet(valueSetOf{schema, "enum"}, schema.Enum())
 }
 
-// restKinds returns the kinds s lowers to with every union its conjunction
-// writes left out, and whether the kind-inference policy read them: what its
-// own keywords (ownKinds) and comp's entries declare, else claim, as the run's
-// admission settles a statement's (settleKinds). No build computes the kinds
-// of a schema less its unions, so none can return them.
-func restKinds(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) (kindSet, bool) {
+// restKinds returns the kinds schema lowers to with every union its
+// conjunction writes left out, and whether the kind-inference policy read
+// them: what its own keywords (ownKinds) and its flattened entries declare,
+// else claim, as the run's admission settles a statement's (settleKinds). No
+// build computes the kinds of a schema less its unions, so none can return
+// them; the rest of its conjunction holds them (readConjunctionRest).
+func restKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet, bool) {
 	var rest admission
 	rest.firm, rest.claims = ownKinds(loweringContext, schema)
-	for _, entry := range comp.entries {
+	for _, entry := range allOfEntries(loweringContext, schema, "").entries {
 		bs := entry.schema.Schema
 		if entry.schema.Ref == nil && (declaresUnion(bs) || entry.wrapper) {
 			// An entry's union is the one left out, as s's own, and a

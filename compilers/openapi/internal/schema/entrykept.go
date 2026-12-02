@@ -128,7 +128,7 @@ func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		out[i].own, out[i].unionWhy = kept, foldedUnionWhy(loweringContext, schema, comp.entries[i].schema.Schema)
 		for _, key := range kept {
 			if isUnionKeyword(key) && comp.entries[i].schema.Ref == nil &&
-				keptUnionReason(loweringContext, schema, conjunctionUnion{holder: comp.entries[i].schema.Schema, keyword: key}) == ir.ReasonValidationOnly {
+				keptUnionReason(loweringContext, schema, conjunctionUnion{holder: comp.entries[i].schema.Schema, keyword: unionKeyword(key)}) == ir.ReasonValidationOnly {
 				out[i].validation = append(out[i].validation, key)
 			}
 		}

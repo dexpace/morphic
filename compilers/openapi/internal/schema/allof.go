@@ -692,7 +692,7 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 // keyword is one the Union a routed subtype composes as a mixin keeps
 // (allOfComposition.mixinKeeps).
 func (a allOfComposition) keptOnMixin(holder *statement.Schema, keyword string) bool {
-	return slices.ContainsFunc(a.mixinKeeps, func(u conjunctionUnion) bool { return u.holder == holder && u.keyword == keyword })
+	return slices.ContainsFunc(a.mixinKeeps, func(u conjunctionUnion) bool { return u.holder == holder && string(u.keyword) == keyword })
 }
 
 // liftedEntryUnion returns where the union position's conjunction elects is
@@ -704,7 +704,7 @@ func liftedEntryUnion(loweringContext lowering.Ctx, position *statement.Schema, 
 	if !ok || elected.holder == position || readElectedUnion(loweringContext, position).standing != unionLiftsNull {
 		return "", ""
 	}
-	return pointer + elected.rel + ids.Ptr(elected.keyword), elected.keyword
+	return elected.keyword.keywordAt(pointer + elected.rel), string(elected.keyword)
 }
 
 // diagUnmergedEntry builds the diagnostic announcing the entry k keeps whole,
