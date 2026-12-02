@@ -32,16 +32,16 @@ func (reader *ValueAdmissionReader) unionEdges(id TypeID, union *Union) []admiss
 // requiring none.
 func (reader *ValueAdmissionReader) requiredBy(target TypeID) (requires []string, alone *Model) {
 	end := target
-	typeDef, held := reader.node(target)
+	typeDef := reader.read(target)
 	if _, alias := typeDef.(*Scalar); alias {
 		if _, read := reader.chains.AnswerFor(target); !read {
 			return nil, nil
 		}
 		end, _ = reader.aliasChains.End(target)
-		typeDef, held = reader.node(end)
+		typeDef = reader.read(end)
 	}
 	model, isModel := typeDef.(*Model)
-	if !held || !isModel || model == nil {
+	if !isModel {
 		return nil, nil
 	}
 	if len(ComposedOf(model)) == 0 {

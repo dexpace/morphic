@@ -145,11 +145,14 @@ func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
 		return Property{ID: PropertyID("property/m/" + wire), WireName: wire, Required: required,
 			Type: TypeRef{Target: PrimitiveTypeID(PrimitiveString)}}
 	}
-	objects := []Value{{Kind: ValueObject}}
-	for _, name := range []string{"a", "b", "z"} {
-		objects = append(objects, Value{Kind: ValueObject, Object: []Field{{Name: name, Value: Value{Kind: ValueNull}}}})
+	holding := func(names ...string) Value {
+		object := Value{Kind: ValueObject}
+		for _, name := range names {
+			object.Object = append(object.Object, Field{Name: name, Value: Value{Kind: ValueNull}})
+		}
+		return object
 	}
-	objects = append(objects, Value{Kind: ValueObject, Object: []Field{{Name: "a"}, {Name: "z"}}})
+	objects := []Value{holding(), holding("a"), holding("b"), holding("z"), holding("a", "z")}
 	for _, model := range []*Model{
 		{ID: "type/m"},
 		{ID: "type/m", Properties: []Property{property("a", true), property("b", false)}},

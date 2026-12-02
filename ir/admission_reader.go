@@ -146,11 +146,18 @@ func (reader *ValueAdmissionReader) nodeOf(id TypeID) TypeDef {
 	if typeDef, read := reader.nodes[id]; read {
 		return typeDef
 	}
+	typeDef := reader.read(id)
+	reader.nodes[id] = typeDef
+	return typeDef
+}
+
+// read returns the node the lookup finds at id, nil where there is none,
+// holding it nowhere.
+func (reader *ValueAdmissionReader) read(id TypeID) TypeDef {
 	typeDef, held := reader.node(id)
 	if !held || IsNilTypeDef(typeDef) {
-		typeDef = nil
+		return nil
 	}
-	reader.nodes[id] = typeDef
 	return typeDef
 }
 
