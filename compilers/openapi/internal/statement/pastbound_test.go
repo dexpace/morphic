@@ -333,7 +333,7 @@ func TestRead_PastTheMergeBoundEachReaderReadsNeither(t *testing.T) {
 			"allOf: [{$ref: '#/components/schemas/L'}]", "L: {type: object, properties: {a: {type: string}}}"}},
 		{"schema.keepUnread", keywordSample{"3.1.0", "{required: [a], additionalProperties: false}",
 			"properties: {a: {type: string}}", ""}},
-		{"schema.branchesSay", keywordSample{"3.1.0", "{oneOf: [{type: string}, {type: integer}]}",
+		{"schema.keywordsBranchesRestate", keywordSample{"3.1.0", "{oneOf: [{type: string}, {type: integer}]}",
 			"type: [string, integer]", ""}},
 		{"schema.nullableTrue, 3.0 true", keywordSample{"3.0.3", "{nullable: true}", "type: string", ""}},
 		{"schema.nullableTrue, 3.0 a word", keywordSample{"3.0.3", "{nullable: 'yes'}", "type: string", ""}},

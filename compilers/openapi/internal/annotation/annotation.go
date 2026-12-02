@@ -326,7 +326,7 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 // pointer, and what each voice writes at its own (Set.Voices), each keeping
 // what its schema writes as written flat, for the node's ledger to settle with
 // the other writers of the node (KeptKeywordClaims). A voice's unevaluated
-// keywords fold nowhere (schema.foldEntry): its entry, kept whole, is their one
+// keywords fold nowhere (schema.foldKey): its entry, kept whole, is their one
 // record.
 //
 // This is the one place the site-versus-referent choice is made, so no
