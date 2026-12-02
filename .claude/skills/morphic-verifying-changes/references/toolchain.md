@@ -37,13 +37,13 @@
 - **Rule.** A change to any package the schema cases compile through
   (`go list -deps ./internal/harness/openapicases`), such as `pass`, `ir` or `engine` as well as
   `compilers/openapi` and `internal/harness`, runs `make cases` at its final head before it is
-  called done, and its review runs it again on the merged tree as a cell of its own: a pull
-  request's run reaches the core cases alone, and the nightly `make cases` meets a moved finding
-  only after the merge.
+  called done, and its review runs it again on the merged tree as its own cell: a pull request's
+  run reaches the core cases alone, and the nightly `make cases` meets a moved finding only after
+  the merge.
 - **Why.** A run of the full cases at a head whose CI was green found 115 stale records, and only
   the full cases caught a lowering's spelling asymmetry, whose fix moved no core record (#2363).
-- **Probe.** `grep -n 'make cases' .github/workflows/gate.yml` names only the nightly job's step;
-  `make cases` at the head passes.
+- **Probe.** `awk '/^  [[:alnum:]_-]+:$/{j=$1;c=""} /^    if:/{c=$0} /make cases|-full/{print j c}' .github/workflows/gate.yml`
+  prints the nightly `race:` alone; `make cases` at the head passes.
 
 ## Run long commands in the background with output in a file
 `run-long-commands-in-the-background`
