@@ -239,10 +239,11 @@ func takesTestingT(fn *ast.FuncDecl, testingNames []string) bool {
 // test declares, a family prefix, a subtest, a placeholder, a name inside a
 // longer span or another command's -run, and names nothing declares, in a
 // document, a skill and under testdata, each bare, qualified by its package,
-// the wrong one and one no file has, and in -run patterns of each form, among
-// them a family's prefix anchored at its end and a table row's escaped pipe,
-// held to what go test -list lists. A test file imports testing under another
-// name, and one imports a package that only shares testing's name.
+// the wrong one and one no file has, and in -run patterns of each form: a
+// family's prefix anchored at its end, a span's second command, and an escaped
+// pipe in a table row and an indented code block. A test file imports testing
+// under another name, and one imports a package that only shares testing's
+// name.
 func TestTestNameProblems_ReportsANameNoTestDeclares(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -276,7 +277,10 @@ func TestImpostor(t *testing.T) {}
 		"`go test ./x -run '^TestName$'`, `go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
 		"`go test ./a | grep -run TestGone`.\n"+
 		"   | A row | `go test ./a -run 'TestGone\\|TestReal'` |\n"+
-		"Outside a table `go test ./a -run 'TestGone\\|TestReal'` escapes a pipe.\n")
+		"Outside a table `go test ./a -run 'TestGone\\|TestReal'` escapes a pipe.\n"+
+		"`cargo test -run TestGone`, `go tests -run TestGone` and `go test ./dry-run TestGone` take no -run.\n"+
+		"`go test ./a -run TestReal && go test ./b -run TestGone` runs two commands.\n"+
+		"\n    | `go test ./a -run 'TestGone\\|TestReal'` | indents a code block, not a table.\n")
 	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
 		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`, `TestGone/sub`.\n")
 	writeDocFile(t, filepath.Join(root, "x", "testdata", "fixture.md"), "`TestUnread`\n")
@@ -295,7 +299,7 @@ func TestImpostor(t *testing.T) {}
 
 	problems, named, err := testNameProblems(root, declared)
 	require.NoError(t, err)
-	assert.Equal(t, 31, named, "each name read is counted once")
+	assert.Equal(t, 34, named, "each name read is counted once")
 	assert.Equal(t, []string{
 		`GUIDE.md:3 names "TestGone", which no test file declares`,
 		`GUIDE.md:3 names "TestHelper", which no test file declares`,
@@ -307,6 +311,7 @@ func TestImpostor(t *testing.T) {}
 		`GUIDE.md:8 names "^TestGone$", which no test file declares`,
 		`GUIDE.md:9 names "TestHelper", which no test file declares`,
 		`GUIDE.md:11 names "TestGone", which no test file declares`,
+		`GUIDE.md:14 names "TestGone", which no test file declares`,
 		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
 		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
 		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone/sub", which no test file declares`,
