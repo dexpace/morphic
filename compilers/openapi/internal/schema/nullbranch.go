@@ -97,12 +97,12 @@ func liftedNulls(loweringContext lowering.Ctx, position, schema *statement.Schem
 	return out
 }
 
-// saysTheNull reports whether key, written on the null branch b, says only
-// the null the reference to its union holds: a type, an enum or a const, and a
-// nullable where it is read, by the dialect defining it or by the
+// declaresOnlyTheNull reports whether key, written on the null branch b, says
+// only the null the reference to its union holds: a type, an enum or a const,
+// and a nullable where it is read, by the dialect defining it or by the
 // nullable-inference policy (docs/compilers/openapi.md#nullable). A nullable
 // neither reads is a keyword its dialect does not define, kept as one is.
-func saysTheNull(loweringContext lowering.Ctx, b liftedNull, key string) bool {
+func declaresOnlyTheNull(loweringContext lowering.Ctx, b liftedNull, key string) bool {
 	switch key {
 	case "type", "const":
 		return true
@@ -123,9 +123,9 @@ type keptNullBranch struct {
 }
 
 // nullBranchKeeps returns the null branches of schema's union, written at
-// pointer, that write a key beside those saying the null (saysTheNull): an
-// annotation, an extension or any other keyword, but a `null` written for one,
-// which is that keyword left out (annotation.WritesKeywordLeftOut), and an
+// pointer, that write a key beside those saying the null (declaresOnlyTheNull):
+// an annotation, an extension or any other keyword, but a `null` written for
+// one, which is that keyword left out (annotation.WritesKeywordLeftOut), and an
 // extension no JSON holds, which the branch's reading reports dropped
 // (liftedNullFindings). A branch is no variant, so nothing else keeps what it
 // says.
@@ -134,7 +134,7 @@ func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.S
 	for _, b := range liftedNulls(loweringContext, position, schema, pointer) {
 		var written []string
 		for _, key := range b.schema.Keys {
-			if !saysTheNull(loweringContext, b, key.Name) && !annotation.WritesKeywordLeftOut(b.schema, key.Name) &&
+			if !declaresOnlyTheNull(loweringContext, b, key.Name) && !annotation.WritesKeywordLeftOut(b.schema, key.Name) &&
 				!annotation.ExtensionNoJSONHolds(b.schema, key.Name) {
 				written = append(written, key.Name)
 			}

@@ -161,7 +161,7 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 	dispatch := dispatchOf(schema)
 	dispatch.mixin = &unionSite
 	if unionSite.discriminator != nil && unionSite.discriminatorPointer == pointer && tagLocated(unionSite.discriminator, nil) {
-		dispatch.said = append(dispatch.said, "discriminator")
+		dispatch.restated = append(dispatch.restated, "discriminator")
 	}
 	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, nodePlacement{}, registeredAtBuild)
 	if dispatch.lowered != "allOf" {

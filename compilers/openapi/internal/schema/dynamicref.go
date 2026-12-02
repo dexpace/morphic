@@ -94,7 +94,7 @@ func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, po
 // (nullIdiomConsumes): they then narrow the expansion to null, which no
 // expansion carries.
 func narrowsExpansionToNull(loweringContext lowering.Ctx, schema *statement.Schema, at reftable.DocumentPointer) bool {
-	if !saysNullAlone(loweringContext, schema) {
+	if !declaresNullAlone(loweringContext, schema) {
 		return false
 	}
 	target := loweringContext.Statements().At(at)
@@ -236,11 +236,11 @@ func recursiveScope(loweringContext lowering.Ctx, root reftable.DocumentPointer)
 }
 
 // nullKeywordsAlone reports whether what schema writes beside its dynamic
-// reference is value keywords saying null alone (saysNullAlone), which the
+// reference is value keywords saying null alone (declaresNullAlone), which the
 // expansion reads as the nullable-inference policy's idiom or as narrowing it
 // to null (narrowsExpansionToNull).
 func nullKeywordsAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return saysNullAlone(loweringContext, schema) && !refWritten(schema) && !declaresUnion(schema) &&
+	return declaresNullAlone(loweringContext, schema) && !refWritten(schema) && !declaresUnion(schema) &&
 		!writesSiblingKeyword(schema, "type", "const", "enum")
 }
 

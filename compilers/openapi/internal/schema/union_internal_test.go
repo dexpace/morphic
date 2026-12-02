@@ -51,7 +51,7 @@ func TestBranchesSay_NoBranchesSayNothing(t *testing.T) {
 	require.Empty(t, valErrs, "the fixture parses cleanly")
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	schema := StandaloneSchema(js.GetSchema())
-	assert.Empty(t, branchesSay(lowerer.Ctx, schema, schema), "no branch says a keyword the schema writes")
+	assert.Empty(t, keywordsBranchesRestate(lowerer.Ctx, schema, schema), "no branch says a keyword the schema writes")
 }
 
 // TestPreserveNullOnlyUnion_NothingToKeep covers a node whose

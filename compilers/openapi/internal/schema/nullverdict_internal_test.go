@@ -64,8 +64,8 @@ func TestSchemaAdmitsNull_ReadsANullAtAnyDepth(t *testing.T) {
 func TestNulls_AnEntryWithNoSchemaSaysNothing(t *testing.T) {
 	t.Parallel()
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
-	assert.Equal(t, nullVerdictReadingsAlike(nullSilent), nullVerdictReadingsOf(loweringContext, nil))
-	assert.Equal(t, nullVerdictReadingsAlike(nullSilent), nullVerdictReadingsOf(loweringContext, Standalone(openapitest.EmptyEitherSchema())),
+	assert.Equal(t, nullVerdictReadingsAlike(nullSaysNothing), nullVerdictReadingsOf(loweringContext, nil))
+	assert.Equal(t, nullVerdictReadingsAlike(nullSaysNothing), nullVerdictReadingsOf(loweringContext, Standalone(openapitest.EmptyEitherSchema())),
 		"an entry whose either-value holds neither schema nor bool says nothing either")
 }
 

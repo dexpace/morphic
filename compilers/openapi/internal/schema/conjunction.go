@@ -315,10 +315,10 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	if reading, ok := readValueSetUnion(loweringContext, schema, c, loweredUnion, rest); ok {
 		return judgeReferencedUnions(loweringContext, schema, c, reading)
 	}
-	saysMore := bodySaysMore(loweringContext, schema, c, loweredUnion)
+	restAddsToBranches := restAddsToBranches(loweringContext, schema, c, loweredUnion)
 	// A union nothing conjoins with is read against no rest: each branch is a
 	// variant, a null one its null.
-	alone := len(c.passed()) == 0 && !saysMore &&
+	alone := len(c.passed()) == 0 && !restAddsToBranches &&
 		(rest.kinds&kindNull != 0 || !slices.ContainsFunc(loweredUnion.branches(), func(b statement.Subschema) bool {
 			return nullBranch(loweringContext, loweringContext.Statements().Subschema(b))
 		}))
@@ -326,7 +326,7 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	out.besideRest, out.nullTwice = noLiveBranchBesideRest(overlaps, out, loweredUnion.keyword, alone, rest)
 	switch {
 	case out.besideRest != unionNoneLowered:
-	case alone || !saysMore:
+	case alone || !restAddsToBranches:
 		out.besideRest = unionAlone
 	default:
 		out.besideRest, out.kind = besideRestAddingToBranches(loweringContext, schema, loweredUnion, rest, overlaps, out.dead)
@@ -874,14 +874,15 @@ func typesNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return bodyWrites(loweringContext, schema, func(written *statement.Schema) bool { return slices.Contains(written.Types(), statement.KindNull) })
 }
 
-// bodySaysMore reports whether the body of schema's conjunction c, outside
-// every union, writes what a variant would carry that a branch of the union
-// loweredUnion, or one passed over, does not say (branchesSay): a sibling
-// keyword of schema or of an inline entry, or a $ref entry to a schema writing
-// one or a union. A body every branch says all of is no body, where the elected
-// union's branches declare shape against it; one declaring none narrows it
+// restAddsToBranches reports whether the body of schema's conjunction c,
+// outside every union, writes what a variant would carry that a branch of the
+// union loweredUnion, or one passed over, does not say
+// (keywordsBranchesRestate): a sibling keyword of schema or of an inline entry,
+// or a $ref entry to a schema writing one or a union. A body every branch says
+// all of is no body, where the elected union's branches declare shape against
+// it; one declaring none narrows it
 // (docs/compilers/openapi.md#union-beside-structure).
-func bodySaysMore(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, loweredUnion conjunctionUnion) bool {
+func restAddsToBranches(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, loweredUnion conjunctionUnion) bool {
 	if composedByBranch(loweringContext, schema, loweredUnionSite{holder: loweredUnion.holder, schema: schema}) {
 		// A discriminator routing to branches composing the body keeps it,
 		// their base, whatever they say.
@@ -910,8 +911,8 @@ func bodySaysMore(loweringContext lowering.Ctx, schema *statement.Schema, c conj
 		}
 		wrote = true
 		for _, u := range c.unions {
-			said := branchesSay(loweringContext, u.holder, writer)
-			if slices.ContainsFunc(siblings, func(keyword string) bool { return !slices.Contains(said, keyword) }) {
+			restated := keywordsBranchesRestate(loweringContext, u.holder, writer)
+			if slices.ContainsFunc(siblings, func(keyword string) bool { return !slices.Contains(restated, keyword) }) {
 				return true
 			}
 		}

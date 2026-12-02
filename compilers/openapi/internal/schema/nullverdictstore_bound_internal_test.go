@@ -45,7 +45,7 @@ func TestNullCycle_TheFixpointHoldsToItsBound(t *testing.T) {
 
 	cycle := newNullCycle(serviceContext.Ctx, members)
 	assert.Equal(t, len(members)+nullVerdictReadingsHeight*2, cycle.fixpointReadLimit(), "of the three, A alone reads the others itself; B and C read theirs through their branches")
-	cycle.fixpoint(serviceContext.Ctx, store, 0, func(int) nullVerdictReadings { return nullVerdictReadingsAlike(nullSilent) }, keepingForbidden)
+	cycle.fixpoint(serviceContext.Ctx, store, 0, func(int) nullVerdictReadings { return nullVerdictReadingsAlike(nullSaysNothing) }, keepingForbidden)
 	for _, st := range members {
 		assert.True(t, store.overran[st])
 	}

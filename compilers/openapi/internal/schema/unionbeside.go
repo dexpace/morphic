@@ -36,23 +36,23 @@ func unionLoweredAlone(loweringContext lowering.Ctx, position, holder *statement
 // in full, read as an admissionReader reads what a schema admits.
 var restatableKeywords = []string{"type", "format", "enum", "const", "items"}
 
-// branchesSayOf keys what branchesSay read of one union and the schema
-// writing keywords beside it.
-type branchesSayOf struct {
+// keywordsBranchesRestateKey keys what keywordsBranchesRestate read of one
+// union and the schema writing keywords beside it.
+type keywordsBranchesRestateKey struct {
 	union, beside *statement.Schema
 }
 
-// branchesSay returns the keywords of restatableKeywords beside writes that
-// every branch of union's oneOf and anyOf already says: a `type` naming each
-// kind a branch admits, null included, and a `format`, an `enum`, a `const` or
-// an `items` each branch is held to (admissionReader.holds). Such a keyword adds
-// nothing to the union, as if it were not written
+// keywordsBranchesRestate returns the keywords of restatableKeywords beside
+// writes that every branch of union's oneOf and anyOf already says: a `type`
+// naming each kind a branch admits, null included, and a `format`, an `enum`, a
+// `const` or an `items` each branch is held to (admissionReader.holds). Such a
+// keyword adds nothing to the union, as if it were not written
 // (docs/compilers/openapi.md#union-beside-structure); beside is union, or a
 // conjunct of the allOf holding it. A read cut short says none, as does a union
 // of no branch, which every keyword would pass. Every reader asks, so it is
 // read once a run.
-func branchesSay(loweringContext lowering.Ctx, union, beside *statement.Schema) []string {
-	return lowering.ReadOncePerRun(loweringContext, branchesSayOf{union, beside}, func() []string {
+func keywordsBranchesRestate(loweringContext lowering.Ctx, union, beside *statement.Schema) []string {
+	return lowering.ReadOncePerRun(loweringContext, keywordsBranchesRestateKey{union, beside}, func() []string {
 		choice := union.ChoiceKeywords()
 		branches := slices.Concat(choice.OneOf, choice.AnyOf)
 		if len(branches) == 0 {
@@ -71,7 +71,9 @@ func branchesSay(loweringContext lowering.Ctx, union, beside *statement.Schema) 
 			if !hasKey(beside, key) {
 				continue
 			}
-			if !slices.ContainsFunc(reads, func(admittedValue admitted) bool { return !branchSays(&admissionReader, admittedValue, beside, key) }) {
+			if !slices.ContainsFunc(reads, func(admittedValue admitted) bool {
+				return !branchRestates(&admissionReader, admittedValue, beside, key)
+			}) {
 				out = append(out, key)
 			}
 		}
@@ -79,13 +81,13 @@ func branchesSay(loweringContext lowering.Ctx, union, beside *statement.Schema) 
 	})
 }
 
-// branchSays reports whether a branch admitting branch, as admissionReaderValue
-// reads it, says all that schema's keyword key does. A `type` is compared with
-// null in it, which admissionReader.holds leaves to the nulls reader: a union
-// lowered alone lifts a null branch onto the position, so a `type` leaving null
-// out says more than a branch admitting it. An `items` list says what no single
-// schema does.
-func branchSays(admissionReaderValue *admissionReader, branch admitted, schema *statement.Schema, key string) bool {
+// branchRestates reports whether a branch admitting branch, as
+// admissionReaderValue reads it, says all that schema's keyword key does. A
+// `type` is compared with null in it, which admissionReader.holds leaves to the
+// nulls reader: a union lowered alone lifts a null branch onto the position, so
+// a `type` leaving null out says more than a branch admitting it. An `items`
+// list says what no single schema does.
+func branchRestates(admissionReaderValue *admissionReader, branch admitted, schema *statement.Schema, key string) bool {
 	switch key {
 	case "type":
 		return branch.kinds&^writtenKinds(schema, admissionReaderValue.nullable) == 0

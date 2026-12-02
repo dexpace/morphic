@@ -153,8 +153,8 @@ func TestCensus_AnAbsentValueBesideAKeptKeywordIsNoSecondWriting(t *testing.T) {
 	const targets = "    Str: {type: string}\n"
 	written, writtenDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", targets+
 		"    S: {allOf: [{$ref: '#/components/schemas/Str'}, {uniqueItems: true}], uniqueItems: false}\n"))
-	silent, silentDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", targets+
+	sayingNothing, diagsSayingNothing := parseFull(t, openapitest.ComponentSpecVer("3.1.0", targets+
 		"    S: {allOf: [{$ref: '#/components/schemas/Str'}, {uniqueItems: true}]}\n"))
-	assert.Equal(t, typeByName(silent, "S").Common().Unmodeled, typeByName(written, "S").Common().Unmodeled)
-	assert.Equal(t, openapitest.PointersOf(silentDiags, diag.DegradedConstruct), openapitest.PointersOf(writtenDiags, diag.DegradedConstruct))
+	assert.Equal(t, typeByName(sayingNothing, "S").Common().Unmodeled, typeByName(written, "S").Common().Unmodeled)
+	assert.Equal(t, openapitest.PointersOf(diagsSayingNothing, diag.DegradedConstruct), openapitest.PointersOf(writtenDiags, diag.DegradedConstruct))
 }

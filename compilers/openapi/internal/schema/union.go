@@ -56,11 +56,11 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		buildDiags = append(buildDiags, defDiags...)
 		return def, read
 	})
-	said := branchesSay(loweringContext, schema, schema)
+	restated := keywordsBranchesRestate(loweringContext, schema, schema)
 	if conjoined != "" {
-		said = append(said, "type")
+		restated = append(restated, "type")
 	}
-	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{said: said}, placement, built, 0)
+	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{restated: restated}, placement, built, 0)
 	// What the build kept on a principal's node is claimed after what its
 	// readers keep, as the settlement orders them.
 	built.claims.AddAll(claims)

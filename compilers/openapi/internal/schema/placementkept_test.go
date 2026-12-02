@@ -685,7 +685,7 @@ func TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
 	obj := func(m string) string { return `{"minimum":` + m + `} [degraded_lowering]` }
 	cases := []struct {
 		keptCase
-		silent []int // levels that report nothing: their value is kept by another's writing
+		sayingNothing []int // levels that report nothing: their value is kept by another's writing
 	}{
 		{keptCase{name: "Two", schema: wrap(wrap(stringSchema("802"), "802"), "801"),
 			kept: map[string]string{"openapi:minimum": n("801"), "openapi:allOf/0": obj("802")}, atEntry: 1, atSelf: 1}, []int{2}},
@@ -720,7 +720,7 @@ func TestPrincipalKept_ALevelAlikeWithOneAroundItIsKeptOnce(t *testing.T) {
 	}
 	diags := assertKept(t, keptCases)
 	for _, tc := range cases {
-		for _, level := range tc.silent {
+		for _, level := range tc.sayingNothing {
 			where := "/components/schemas/" + tc.name + at(level)
 			assert.Empty(t, reportsAt(diags, where), "%s: level %d keeps nothing of its own", tc.name, level)
 		}

@@ -14,10 +14,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// silentKeys are keys that say nothing of an instance: identifiers and meta
-// keywords in each spelling, an anchor, a comment and a keyword written as
+// keysSayingNothing are keys that say nothing of an instance: identifiers and
+// meta keywords in each spelling, an anchor, a comment and a keyword written as
 // left out.
-var silentKeys = []string{
+var keysSayingNothing = []string{
 	"$id: 'https://example.com/e'", "id: e", "$schema: 'https://json-schema.org/draft/2020-12/schema'", "$anchor: e",
 	"$comment: e", "enum: null",
 }
@@ -49,7 +49,7 @@ func saysNothingRows() map[string]string {
 func TestKeysSayingNothing_LowerAsWithout(t *testing.T) {
 	t.Parallel()
 	for name, row := range saysNothingRows() {
-		for _, key := range silentKeys {
+		for _, key := range keysSayingNothing {
 			if name == "Body" && strings.HasPrefix(key, "$id") {
 				continue
 			}
@@ -58,16 +58,16 @@ func TestKeysSayingNothing_LowerAsWithout(t *testing.T) {
 				"    Marked: " + strings.Replace(row, "%s", key, 1) + "\n"
 			doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", src))
 			label := name + " with " + key
-			assert.Equal(t, silentView(typeByName(doc, "Plain")), silentView(typeByName(doc, "Marked")), label)
+			assert.Equal(t, viewSayingNothing(typeByName(doc, "Plain")), viewSayingNothing(typeByName(doc, "Marked")), label)
 			assert.Equal(t, withoutIdentifiers(findingsBeneath(diags, "/components/schemas/Plain")),
 				withoutIdentifiers(findingsBeneath(diags, "/components/schemas/Marked")), label)
 		}
 	}
 }
 
-// silentView is valueSetView of node with its kind's facts beside, the keys
-// it keeps for an identifier aside.
-func silentView(node ir.TypeDef) map[string]any {
+// viewSayingNothing is valueSetView of node with its kind's facts beside, the
+// keys it keeps for an identifier aside.
+func viewSayingNothing(node ir.TypeDef) map[string]any {
 	view := valueSetView(node)
 	kept := view["kept"].(map[string]ir.UnmodeledReason)
 	for key := range kept {
@@ -106,7 +106,7 @@ func withoutIdentifiers(findings []string) []string {
 // saying nothing: an anchor, a comment and a key written as left out.
 func TestKeysSayingNothing_ReadAlikeOnALinkAndAReferent(t *testing.T) {
 	t.Parallel()
-	for _, key := range silentKeys {
+	for _, key := range keysSayingNothing {
 		src := "    LoopPlain: {allOf: [{$ref: '#/components/schemas/LoopPlain'}, {}]}\n" +
 			"    RefPlain: {type: array, items: {type: string}}\n" +
 			"    RefMarked: {type: array, items: {type: string, " + key + "}}\n" +
@@ -118,11 +118,11 @@ func TestKeysSayingNothing_ReadAlikeOnALinkAndAReferent(t *testing.T) {
 		}
 		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", src))
 		if loop {
-			assert.Equal(t, silentView(typeByName(doc, "LoopPlain")), silentView(typeByName(doc, "LoopMarked")), "loop with %s", key)
+			assert.Equal(t, viewSayingNothing(typeByName(doc, "LoopPlain")), viewSayingNothing(typeByName(doc, "LoopMarked")), "loop with %s", key)
 			assert.Equal(t, withoutIdentifiers(findingsBeneath(diags, "/components/schemas/LoopPlain")),
 				withoutIdentifiers(findingsBeneath(diags, "/components/schemas/LoopMarked")), "loop with %s", key)
 		}
-		plain, marked := silentView(typeByName(doc, "RestatesPlain")), silentView(typeByName(doc, "RestatesMarked"))
+		plain, marked := viewSayingNothing(typeByName(doc, "RestatesPlain")), viewSayingNothing(typeByName(doc, "RestatesMarked"))
 		delete(plain, "base")
 		delete(marked, "base")
 		assert.Equal(t, plain, marked, "restating items beside %s", key)

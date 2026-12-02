@@ -41,7 +41,7 @@ func readUnionResidue(loweringContext lowering.Ctx, position, bs *statement.Sche
 	collapses := unionLoweredAlone(loweringContext, position, loweredUnion.holder) && unionCollapses(loweringContext, position, loweredUnion.holder)
 	switch {
 	case collapses && keyBit(key) != 0:
-		return residueOf(keySetOf(branchesSay(loweringContext, loweredUnion.holder, bs)...)|readElsewhere(bs)|referenceReads(bs, homes), key)
+		return residueOf(keySetOf(keywordsBranchesRestate(loweringContext, loweredUnion.holder, bs)...)|readElsewhere(bs)|referenceReads(bs, homes), key)
 	case besideRest == unionLeavesNullAlone && (key == "enum" || key == "const"):
 		return unionResidueRead
 	case !collapses && loweredUnion.holder == position && bs != position && (besideRest == unionAlone || besideRest == unionConjoined):
@@ -64,7 +64,7 @@ func residueBesideOwnUnion(loweringContext lowering.Ctx, position, bs *statement
 	case keyBit(key) == 0, slices.Contains(valueConstraintKeywords, key):
 		return unionResidueByRefinement
 	}
-	read := keySetOf(branchesSay(loweringContext, position, bs)...) | readElsewhere(bs)
+	read := keySetOf(keywordsBranchesRestate(loweringContext, position, bs)...) | readElsewhere(bs)
 	if conjoinedKind(loweringContext, position, position) != "" {
 		read |= keyBit("type")
 	}

@@ -52,7 +52,7 @@ func nullVerdictStore(loweringContext lowering.Ctx) *nullVerdictCache {
 // (settleUnionNull). A nil st says nothing.
 func nullVerdictReadingsOf(loweringContext lowering.Ctx, st *statement.Statement) nullVerdictReadings {
 	if st == nil {
-		return nullVerdictReadingsAlike(nullSilent)
+		return nullVerdictReadingsAlike(nullSaysNothing)
 	}
 	store := nullVerdictStore(loweringContext)
 	if verdict, ok := store.of[st]; ok {
@@ -113,7 +113,7 @@ func nullReadsOf(loweringContext lowering.Ctx, st *statement.Statement) []*state
 	var out []*statement.Statement
 	readNull(loweringContext, st, nullSkip{}, func(read *statement.Statement) nullVerdictReadings {
 		out = append(out, read)
-		return nullVerdictReadingsAlike(nullSilent)
+		return nullVerdictReadingsAlike(nullSaysNothing)
 	})
 	return out
 }
@@ -191,7 +191,7 @@ func filteredMembersNull(loweringContext lowering.Ctx, st *statement.Statement, 
 func membersNull(members []unionMember) nullVerdict {
 	switch {
 	case len(members) == 0:
-		return nullSilent
+		return nullSaysNothing
 	case slices.ContainsFunc(members, func(member unionMember) bool { return member.value.Kind == ir.ValueNull }):
 		return nullAdmittedByReference
 	default:
@@ -269,7 +269,7 @@ func readNullCounted(loweringContext lowering.Ctx, store *nullVerdictCache, st *
 func settleNullCycle(loweringContext lowering.Ctx, store *nullVerdictCache, members []*statement.Statement) {
 	cycle := newNullCycle(loweringContext, members)
 	limit := cycle.fixpointReadLimit()
-	forbidden := cycle.fixpoint(loweringContext, store, limit, func(int) nullVerdictReadings { return nullVerdictReadingsAlike(nullSilent) }, keepingForbidden)
+	forbidden := cycle.fixpoint(loweringContext, store, limit, func(int) nullVerdictReadings { return nullVerdictReadingsAlike(nullSaysNothing) }, keepingForbidden)
 	admitted := cycle.fixpoint(loweringContext, store, limit, func(i int) nullVerdictReadings { return keepingForbidden(forbidden[i]) },
 		func(read nullVerdictReadings) nullVerdictReadings { return read })
 	for i, st := range members {
@@ -330,7 +330,7 @@ func keepForbidden(verdict nullVerdict) nullVerdict {
 	if verdict == nullForbidden {
 		return nullForbidden
 	}
-	return nullSilent
+	return nullSaysNothing
 }
 
 // fixpoint returns the members' least fixpoint of answer over readNull,

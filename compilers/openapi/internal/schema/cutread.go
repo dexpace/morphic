@@ -44,7 +44,7 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts []conjunct, entries int, bound string) refinementDecision {
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	whole := admitted{kinds: kinds}
-	left := saying(conjuncts)
+	left := declaringPastKinds(conjuncts)
 	if set := soleValueSet(loweringContext, conjuncts); set != nil {
 		left = []*conjunct{set}
 		admissionReader := newAdmissionReader(loweringContext)
@@ -88,12 +88,12 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	return out
 }
 
-// saying returns the conjuncts that write something past their kinds, which
-// a cut read cannot weigh: each $ref, and each inline conjunct or the keywords
-// beside the allOf writing a keyword the reading reads (statement.ReadBeside)
-// other than a type, a nullable, a note or an extension. Those writing
-// nothing past their kinds say nothing the kinds do not.
-func saying(conjuncts []conjunct) []*conjunct {
+// declaringPastKinds returns the conjuncts that write something past their
+// kinds, which a cut read cannot weigh: each $ref, and each inline conjunct or
+// the keywords beside the allOf writing a keyword the reading reads
+// (statement.ReadBeside) other than a type, a nullable, a note or an extension.
+// Those writing nothing past their kinds say nothing the kinds do not.
+func declaringPastKinds(conjuncts []conjunct) []*conjunct {
 	var out []*conjunct
 	for i := range conjuncts {
 		conjunct := &conjuncts[i]

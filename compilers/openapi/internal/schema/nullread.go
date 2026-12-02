@@ -140,7 +140,7 @@ func writtenNull(loweringContext lowering.Ctx, schema *statement.Schema) nullVer
 // ownUnionsNull is what the unions schema writes but the one skip names say of
 // null, conjoined (branchesNull).
 func ownUnionsNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, verdictOf func(*statement.Statement) nullVerdictReadings) nullVerdictReadings {
-	out := nullVerdictReadingsAlike(nullSilent)
+	out := nullVerdictReadingsAlike(nullSaysNothing)
 	for _, union := range unionKeywords {
 		if branches := union.branchesOf(schema); len(branches) > 0 && !skip.skips(schema, union) {
 			out = out.conjoin(branchesNull(loweringContext, branches, verdictOf))
@@ -224,6 +224,6 @@ func (r branchesRead) verdict() nullVerdict {
 	case r.admits:
 		return nullAdmittedByVariants
 	default:
-		return nullSilent
+		return nullSaysNothing
 	}
 }

@@ -26,8 +26,8 @@ import (
 type nullVerdict uint8
 
 const (
-	// nullSilent is a schema saying nothing of null, which forbids nothing.
-	nullSilent nullVerdict = iota
+	// nullSaysNothing is a schema saying nothing of null, which forbids nothing.
+	nullSaysNothing nullVerdict = iota
 	// nullForbidden is a schema null is no value of.
 	nullForbidden
 	// nullAdmittedByVariants is a schema admitting null that only a variant
@@ -225,7 +225,7 @@ func declaredTypeVerdict(schema *statement.Schema, nullable bool) nullVerdict {
 // no keyword speaks for stays silent, which is not the same answer as
 // forbidding, since a silent conjunct must not veto a sibling that admits.
 func foldNullVerdicts(verdicts ...nullVerdict) nullVerdict {
-	out := nullSilent
+	out := nullSaysNothing
 	for _, verdict := range verdicts {
 		out = conjoinNullVerdicts(out, verdict)
 	}
@@ -236,7 +236,7 @@ func foldNullVerdicts(verdicts ...nullVerdict) nullVerdict {
 // instance kind at all, so it is silent rather than forbidding.
 func typeNullVerdict(schema *statement.Schema) nullVerdict {
 	if !writesType(schema) {
-		return nullSilent
+		return nullSaysNothing
 	}
 	if slices.Contains(schema.Types(), statement.KindNull) {
 		return nullAdmittedByReference
@@ -248,7 +248,7 @@ func typeNullVerdict(schema *statement.Schema) nullVerdict {
 func constNullVerdict(schema *statement.Schema) nullVerdict {
 	node := schema.Const()
 	if node == nil {
-		return nullSilent
+		return nullSaysNothing
 	}
 	if isNullValue(node) {
 		return nullAdmittedByReference
@@ -266,7 +266,7 @@ func constNullVerdict(schema *statement.Schema) nullVerdict {
 func enumNullVerdict(schema *statement.Schema) nullVerdict {
 	nodes := schema.Enum()
 	if len(nodes) == 0 {
-		return nullSilent
+		return nullSaysNothing
 	}
 	if slices.ContainsFunc(nodes, isNullValue) {
 		return nullAdmittedByReference

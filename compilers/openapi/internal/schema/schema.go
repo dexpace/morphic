@@ -658,7 +658,7 @@ func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	case "enum":
 		built, diags = lowerEnum(loweringContext, ts, placedValueSet(schema, pointer, placement))
 	case "allOf":
-		built, diags = lowerAllOf(loweringContext, ts, depth, schema, pointer, !slices.Contains(dispatchValue.said, "discriminator"), dispatchValue.mixin, when)
+		built, diags = lowerAllOf(loweringContext, ts, depth, schema, pointer, !slices.Contains(dispatchValue.restated, "discriminator"), dispatchValue.mixin, when)
 	default:
 		// lowered is "": the schema declares no family, or only an allOf that
 		// refines with no entry deciding what the position is, so its types
@@ -835,12 +835,13 @@ func enumWritten(schema *statement.Schema) bool {
 // dispatch records how lower() resolved a schema's competing keyword families:
 // the one it lowered, and the ones it passed over. lowered is "" when the
 // schema declares none of them and the type set decides the lowering instead.
-// said names the keywords a union's branches all say already (branchesSay),
-// which the position consumes though its node has no field for them.
+// restated names the keywords a union's branches all restate
+// (keywordsBranchesRestate), which the position consumes though its node has no
+// field for them.
 type dispatch struct {
-	lowered string
-	skipped []string
-	said    []string
+	lowered  string
+	skipped  []string
+	restated []string
 	// mixin is the union a routed subtype composes (lowerSubtypeUnion), which
 	// the build of its model mints, nil where the position composes none.
 	mixin *loweredUnionSite
@@ -850,7 +851,7 @@ type dispatch struct {
 // families it passed over, which recordSkippedFamilies keeps, and the keywords
 // the branches say.
 func (d dispatch) handled() keySet {
-	return keySetOf(d.skipped...) | keySetOf(d.said...)
+	return keySetOf(d.skipped...) | keySetOf(d.restated...)
 }
 
 // besideAllOf returns the dispatch lower() makes of the keywords beside s's

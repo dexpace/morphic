@@ -77,7 +77,7 @@ func referenceOutcome(loweringContext lowering.Ctx, schema *statement.Schema, po
 		leavesDead(loweringContext, schema, schema) {
 		return "", 0
 	}
-	return collapsedShape, keySetOf(branchesSay(loweringContext, schema, schema)...)
+	return collapsedShape, keySetOf(keywordsBranchesRestate(loweringContext, schema, schema)...)
 }
 
 // idiomsNullKeys is the value keywords schema writes beside the dynamic
