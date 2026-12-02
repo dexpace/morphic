@@ -31,8 +31,8 @@ var (
 	// bare, before any shell operator ends the command.
 	runPattern = regexp.MustCompile(`\bgo test\b[^;&|]*?\s--?run[= ]('[^']*'|"[^"]*"|[^\s'"]+)`)
 	// runAlternative is an alternative of a -run pattern that is a test's name
-	// alone, anchored or not.
-	runAlternative = regexp.MustCompile(`^\^?(Test[A-Za-z0-9_]*)\$?$`)
+	// alone, anchored or not, with the $ that anchors it at its end.
+	runAlternative = regexp.MustCompile(`^\^?(Test[A-Za-z0-9_]*)(\$?)$`)
 )
 
 // testNamePlaceholders are the names written as a test's that stand for no
@@ -44,8 +44,22 @@ var testNamePlaceholders = map[string]string{
 }
 
 // namedTest is a test a document names, with the package qualifying it, empty
-// where nothing does.
-type namedTest struct{ pkg, name string }
+// where nothing does. exact marks a -run alternative anchored at its end,
+// which runs the test of that name alone and none of its family.
+type namedTest struct {
+	pkg, name string
+	exact     bool
+}
+
+// declaredIn reports whether declared holds the test: an exact one by its name
+// alone, any other as declaresTest reads a name.
+func (t namedTest) declaredIn(declared map[string]map[string]bool) bool {
+	if t.exact {
+		_, found := declared[t.name]
+		return found
+	}
+	return declaresTest(declared, t.pkg, t.name)
+}
 
 // String returns the test as a document writes it, pkg.TestName or TestName.
 func (t namedTest) String() string {
@@ -79,7 +93,8 @@ func TestDocuments_NameOnlyTestsThatExist(t *testing.T) {
 // testNameProblems reports each test a Markdown document in the
 // documentTrees under root names that declared lacks, and counts the names it
 // read. A span naming a family by its prefix, `TestLoweringSpec` for the
-// TestLoweringSpec_ tests, names a test when one is declared in that family.
+// TestLoweringSpec_ tests, names a test when one is declared in that family,
+// bar a -run alternative anchored at its end, which names only its own name.
 func testNameProblems(root string, declared map[string]map[string]bool) ([]string, int, error) {
 	var problems []string
 	named := 0
@@ -114,7 +129,7 @@ func documentTestProblems(rel, text string, declared map[string]map[string]bool)
 					continue
 				}
 				named++
-				if declaresTest(declared, test.pkg, test.name) {
+				if test.declaredIn(declared) {
 					continue
 				}
 				which := "no test file"
@@ -141,7 +156,7 @@ func spanTests(span string) []namedTest {
 		topLevel, _, _ := strings.Cut(strings.Trim(command[1], `'"`), "/")
 		for alternative := range strings.SplitSeq(topLevel, "|") {
 			if alternativeMatch := runAlternative.FindStringSubmatch(alternative); alternativeMatch != nil {
-				tests = append(tests, namedTest{name: alternativeMatch[1]})
+				tests = append(tests, namedTest{name: alternativeMatch[1], exact: alternativeMatch[2] != ""})
 			}
 		}
 	}
@@ -210,8 +225,9 @@ func takesTestingT(fn *ast.FuncDecl, testingNames []string) bool {
 // longer span or another command's -run, and names nothing declares, in a
 // document, a skill and under testdata, each bare, qualified by its package,
 // the wrong one and one no file has, and in a go test command's -run pattern
-// of each form. A test file imports testing under another name, and one
-// imports a package that only shares testing's name.
+// of each form, a family's prefix anchored at its end among them. A test file
+// imports testing under another name, and one imports a package that only
+// shares testing's name.
 func TestTestNameProblems_ReportsANameNoTestDeclares(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -239,6 +255,7 @@ func TestImpostor(t *testing.T) {}
 		"`a.TestReal`, `a.TestFamily`, `b.TestOther/sub` and `package.TestName`.\n"+
 		"`b.TestReal` and `c.TestReal`.\n"+
 		"`go test ./a -run TestReal`, `go test -run=TestFamily/Sub ./a`, `go test -v --run '^TestOther$'`,\n"+
+		"`go test ./a -run '^TestFamily$'` and `go test ./a -run '^TestFamily_One$|^TestFamily'`.\n"+
 		"`go test ./a -run 'TestReal|TestRea|Test.*Wide' -update`, `go test -run \"TestAliased|^TestGone$/^row$\"`,\n"+
 		"`go test ./x -run TestName`, `go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
 		"`go test ./a | grep -run TestGone`.\n")
@@ -259,16 +276,17 @@ func TestImpostor(t *testing.T) {}
 
 	problems, named, err := testNameProblems(root, declared)
 	require.NoError(t, err)
-	assert.Equal(t, 23, named, "each name read is counted once")
+	assert.Equal(t, 26, named, "each name read is counted once")
 	assert.Equal(t, []string{
 		`GUIDE.md:3 names "TestGone", which no test file declares`,
 		`GUIDE.md:3 names "TestHelper", which no test file declares`,
 		`GUIDE.md:3 names "TestNotATest", which no test file declares`,
 		`GUIDE.md:5 names "b.TestReal", which no test file of package b declares`,
 		`GUIDE.md:5 names "c.TestReal", which no test file of package c declares`,
-		`GUIDE.md:7 names "TestRea", which no test file declares`,
-		`GUIDE.md:7 names "TestGone", which no test file declares`,
-		`GUIDE.md:8 names "TestHelper", which no test file declares`,
+		`GUIDE.md:7 names "TestFamily", which no test file declares`,
+		`GUIDE.md:8 names "TestRea", which no test file declares`,
+		`GUIDE.md:8 names "TestGone", which no test file declares`,
+		`GUIDE.md:9 names "TestHelper", which no test file declares`,
 		skillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
 		skillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
 	}, problems)
