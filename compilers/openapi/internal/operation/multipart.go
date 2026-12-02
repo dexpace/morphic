@@ -412,11 +412,11 @@ type bodyPart struct {
 }
 
 // maxPartRefHops bounds how many $ref targets and union branches bodyParts
-// enters down a composition. Inline allOf wrappers are not counted:
-// schema.FlattenedAllOf reads them, with the cap the lowering uses. A target is
-// entered again only when a shorter path reaches it, so an allOf cycle (GitHub
-// #642) costs one visit, and the bound is reported only for a target no path
-// reaches within it.
+// enters down a composition. Inline allOf wrappers are not counted: the
+// statement flattens them (statement.Statement.Entries), with the cap the
+// lowering uses. A target is entered again only when a shorter path reaches it,
+// so an allOf cycle (GitHub #642) costs one visit, and the bound is reported
+// only for a target no path reaches within it.
 const maxPartRefHops = 16
 
 // partWalk is what bodyParts found, which bound cut it short, and what keeps
@@ -504,7 +504,7 @@ func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refere
 // the schema or an inline allOf entry. A name declared more than once is one
 // part, at its first declaration's place, with every declaration kept
 // (dedupeParts). The allOf entries are the lowering's own
-// (schema.FlattenedAllOf); a $ref branch and a union branch are followed here,
+// (statement.Statement.Entries); a $ref branch and a union branch are followed here,
 // up to maxPartRefHops. partVisits records the fewest hops each target was entered at,
 // so one met again by no shorter path yields no parts, and the bounds that cut
 // the walk.
@@ -523,13 +523,15 @@ func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisits par
 	partVisits.note(js, oasSchema)
 	partWalk := partWalk{parts: propertyParts(oasSchema)}
 	branches := []*oas3.Schema{oasSchema}
-	for _, br := range schema.FlattenedAllOf(partVisits.c, statementOf(partVisits.c, js)) {
-		if br.Ref {
-			partWalk.parts = append(partWalk.parts, bodyParts(statement.ParsedAt(br.Schema), hops+1, partVisits).parts...)
+	statements := partVisits.c.Statements()
+	for _, br := range statements.Read(statementOf(partVisits.c, js)).Entries {
+		entry := statement.ParsedAt(statements.Read(br.Schema))
+		if br.Ref != nil {
+			partWalk.parts = append(partWalk.parts, bodyParts(entry, hops+1, partVisits).parts...)
 			continue
 		}
-		bs := schemaOf(partVisits.c.Bindings(), statement.ParsedAt(br.Schema))
-		partVisits.note(statement.ParsedAt(br.Schema), bs)
+		bs := schemaOf(partVisits.c.Bindings(), entry)
+		partVisits.note(entry, bs)
 		partWalk.parts = append(partWalk.parts, propertyParts(bs)...)
 		branches = append(branches, bs)
 		if br.Capped {

@@ -354,33 +354,6 @@ func allOfRefEntries(loweringContext lowering.Ctx, schema *statement.Schema) ite
 	}
 }
 
-// FlatEntry is one entry of the allOf FlattenedAllOf reads.
-type FlatEntry struct {
-	// Schema is the entry as written, or the wrapper a run of its own entries
-	// ended with.
-	Schema *statement.Statement
-	// Ref marks an entry that names its schema by $ref, which the reader follows
-	// itself and bounds on its own.
-	Ref bool
-	// Capped marks an inline entry whose own allOf sits past
-	// statement.MaxFlattenDepth and was not flattened, so the reader has not reached
-	// what it declares.
-	Capped bool
-}
-
-// FlattenedAllOf returns s's allOf as the lowering reads it, so a reader outside
-// this package takes the same flattening and the same cap, in the same order
-// (docs/compilers/openapi.md#allof-classification). It reads the entries
-// allOfEntries does.
-func FlattenedAllOf(loweringContext lowering.Ctx, schema *statement.Schema) []FlatEntry {
-	entries := loweringContext.Statements().Read(schema).Entries
-	out := make([]FlatEntry, 0, len(entries))
-	for _, allOfConjunct := range entries {
-		out = append(out, FlatEntry{Schema: loweringContext.Statements().Read(allOfConjunct.Schema), Ref: allOfConjunct.Ref != nil, Capped: allOfConjunct.Capped})
-	}
-	return out
-}
-
 // entryKey is the Unmodeled key an allOf entry at bptr is kept under: "openapi:"
 // and its path from the composed schema. The path's tokens are `allOf` and
 // decimal indices, so trimming the prefix is exact.

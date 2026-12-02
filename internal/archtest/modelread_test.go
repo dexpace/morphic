@@ -58,7 +58,7 @@ var modelReadBaseline = map[string]map[string]int{
 		"GetType":                  6,
 		"GetUnevaluatedProperties": 2,
 		"IsSchema":                 2,
-		"statement.Parsed":         12,
+		"statement.Parsed":         10,
 	},
 }
 
