@@ -22,10 +22,9 @@ import (
 
 // keptEntry is what one inline allOf entry keeps verbatim beside what its
 // position lowered to (docs/compilers/openapi.md#allof-inline-residue): each
-// keyword nothing read, added as a pending keep under the key and reason it has
-// beside the allOf, the entry whole where a keyword of it is read against the
-// rest of it, and the node's pending keeps settling what another conjunct
-// writes alike or otherwise (annotation.PendingKeeps).
+// keyword nothing read, under the key and reason it has beside the allOf, or
+// the entry whole where a keyword of it is read against the rest of it. The
+// node's pending keeps settle what another conjunct writes alike or otherwise.
 type keptEntry struct {
 	entry allOfEntry
 	// unreadKeywords is what the entry writes that nothing read, in the order
@@ -109,12 +108,10 @@ const (
 )
 
 // entryKeeps decides what each inline entry of comp, the allOf schema writes,
-// keeps of what unionKeyOutcomeOf says it left unread, by index: nothing where
-// that is nothing a rule does not consume, else each keyword, the entry whole
-// where wholeCauseOf names a cause, closure naming a keyword the position types
-// no closure from. allOfEntryFoldingValue is schema's folding, nil where its
-// allOf does not decide. What another conjunct of the node writes otherwise the
-// node's pending keeps settle (annotation.PendingKeeps).
+// keeps of what unreadKeywordsOf says it left unread, by index. closure names
+// a keyword the position types no closure from, and allOfEntryFoldingValue is
+// schema's folding, nil where its allOf does not decide. What another conjunct
+// of the node writes otherwise the node's pending keeps settle.
 func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, unreadKeywordsOf func(int) []string,
 	allOfEntryFoldingValue allOfEntryFolding, closure func(string) bool,
 ) []keptEntry {
@@ -174,10 +171,9 @@ func keptOf(loweringContext lowering.Ctx, keptEntryValue keptEntry) []string {
 
 // consumedByRule reports whether key, a key entrySchema writes at pointer, is
 // one the dialect reads as a target or drops, beside an allOf and on its entry
-// alike: one scoped to its own object (specrules.KeywordScopeOf) that says
-// nothing of the instance (statement.ReadBeside), a comment, an anchor or the
-// schemas a reference reaches, but where the dialect entrySchema is read in
-// defines no such keyword (docs/compilers/openapi.md#dialect-keywords).
+// alike: one scoped to its own object that says nothing of the instance, as a
+// comment or an anchor, where the dialect entrySchema is read in defines it
+// (docs/compilers/openapi.md#dialect-keywords).
 func consumedByRule(loweringContext lowering.Ctx, entrySchema *statement.Schema, key string, pointer jsontext.Pointer) bool {
 	written, ok := entrySchema.Key(key)
 	if !ok || rulesOf(loweringContext, entrySchema).KeywordScopeOf(key) != specrules.KeywordScopeOwnObject || statement.ReadBeside(written, "") {
@@ -215,11 +211,11 @@ func failedRef(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) bool {
 	return allOfEntryValue.schema.Ref != nil && !namesReferent(loweringContext, allOfEntryValue.schema)
 }
 
-// failedRefUnreadKeywords is what the $ref entry e writes that nothing reads,
-// in the order written, where its reference names nothing, else nil: every
-// keyword beside the reference but `required`, which the composition's members
-// read (compositionRequired). Where the reference resolves, its target's alias
-// homes the keywords beside it (fillRefEntry).
+// failedRefUnreadKeywords is what the $ref entry allOfEntryValue writes that
+// nothing reads, in the order written, where its reference names nothing, else
+// nil: every keyword beside the reference but `required`, which the
+// composition's members read (compositionRequired). Where the reference
+// resolves, its target's alias homes the keywords beside it (fillRefEntry).
 func failedRefUnreadKeywords(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) []string {
 	if !failedRef(loweringContext, allOfEntryValue) {
 		return nil
@@ -265,10 +261,8 @@ func readsElsewhere(loweringContext lowering.Ctx, comp allOfComposition, allOfEn
 // that a node keeps verbatim, is kept under, as one written beside the allOf
 // would be (docs/compilers/openapi.md#union-beside-structure): where the union
 // the conjunction chooses is kept beside its body, every union is kept as that
-// one is (loweredUnionKeptReason); otherwise a union passed over, or of a
-// conjunction choosing none, is validation logic where its branches declare no
-// shape against the body, and degraded where they do
-// (docs/compilers/openapi.md#competing-keywords).
+// one is; otherwise degraded where its branches declare a shape against the
+// body (docs/compilers/openapi.md#competing-keywords).
 func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, union conjunctionUnion) ir.UnmodeledReason {
 	if reason, kept := loweredUnionKeptReason(loweringContext, schema); kept {
 		return reason
@@ -281,8 +275,7 @@ func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, uni
 
 // loweredUnionKeptReason returns the reason the union schema's conjunction
 // chooses is kept under beside its body, and false where it is not kept but
-// lowered: validation logic where its branches declare no shape against the
-// body and none is dead, else degraded.
+// lowered.
 func loweredUnionKeptReason(loweringContext lowering.Ctx, schema *statement.Schema) (ir.UnmodeledReason, bool) {
 	switch readLoweredUnion(loweringContext, schema).besideRest {
 	case unionLeavesNoBranch, unionLeavesNullAlone, unionKeptByRest, unionKeptWithDeadBranch, unionUnresolvedBranch, unionHierarchyBase:
@@ -295,11 +288,10 @@ func loweredUnionKeptReason(loweringContext lowering.Ctx, schema *statement.Sche
 }
 
 // addKeptEntryPendingKeeps adds as pending keeps what keptEntryValue, an inline
-// entry of comp written as role says it relates to the position, keeps beside
-// what the allOf lowered to, shape: the entry, kept whole where its cause or
-// the node's pending keeps say, reported by report, and each keyword it keeps,
-// as written flat (addOwnKeywordPendingKeeps), warn turning the report of what
-// has no home into a warning.
+// entry of comp related to the position as role says, keeps beside shape, what
+// the allOf lowered to: the entry, reported by report where kept whole, and
+// each keyword it keeps as written flat, warn turning the report of what has
+// no home into a warning.
 func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition,
 	keptEntryValue keptEntry, role annotation.ConjunctRole, shape string, warn bool, report func(keptEntry) ir.Diagnostic,
 ) []ir.Diagnostic {
@@ -316,10 +308,8 @@ func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annota
 }
 
 // keptEntrySite is the entry keptEntryValue of comp, written at site, as the
-// node's pending keeps hold it: the entry as written, no entry where no JSON
-// holds it, the extensions that leaves out, which no reading of the entry
-// reports, and the reports of what its key holds, whole (report, naming every
-// keyword it holds) or apart (otherwiseReport).
+// node's pending keeps hold it, with the reports of what its key holds, whole
+// (report) or apart (otherwiseReport).
 func keptEntrySite(loweringContext lowering.Ctx, comp allOfComposition, keptEntryValue keptEntry, site annotation.ConjunctSite,
 	report func(keptEntry) ir.Diagnostic,
 ) annotation.KeptAllOfEntry {
@@ -388,9 +378,7 @@ func keyIndex(schema *statement.Schema, keyword string) int {
 // otherwiseReport reports the keywords apart, which an inline entry of comp
 // the position lowers from, written at pointer, writes otherwise than another
 // conjunct keeps them, kept under its entry's key, which every carrier's key
-// ends in, so the report names the entry's path. It names those conjuncts as
-// written: the keywords beside the allOf, where they write one, else its
-// other entries.
+// ends in, so the report names the entry's path.
 func otherwiseReport(loweringContext lowering.Ctx, comp allOfComposition, apart []string, pointer jsontext.Pointer) ir.Diagnostic {
 	position, entry := heldAt(loweringContext, comp.pointer).Schema, heldAt(loweringContext, pointer).Schema
 	written := func(key string) bool { return hasKey(position, boundFoldKey(entry, key)) }
@@ -422,12 +410,9 @@ func boundFoldKey(schema *statement.Schema, key string) string {
 	return key
 }
 
-// addOwnKeywordPendingKeeps adds a pending keep of each keyword of k.own,
-// written at site, under its own key and the reason its slot gives, reported as
-// beside the allOf: an unknown, content, dialect, unread or dynamic reference
-// keyword at the keyword, a vendor extension in no finding, validation logic as
-// the validation-only reader keeps it, and the rest in one finding at the entry
-// (recordEntryUnhomed).
+// addOwnKeywordPendingKeeps adds a pending keep of each keyword of
+// keptEntryValue.own, written at site, under its own key and the reason its
+// slot gives, reported as the same keyword written beside the allOf is.
 func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite,
 	keptEntryValue keptEntry, shape string, warn bool,
 ) []ir.Diagnostic {
@@ -482,13 +467,11 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 	return diags
 }
 
-// addPendingKeepElsewhere keeps on kept what key, a keyword k keeps, is
-// kept as by a keeper of its own, its reports, paired with key's, appended to
-// reports: content vocabulary, an enum its own choice passes over, a union
-// of validation logic and a dynamic reference. The reports of an enum a const
-// chosen elsewhere passes over are the position's, drawn there, and paired
-// with no key. It returns key where no such keeper keeps it, for the report of
-// what has no home.
+// addPendingKeepElsewhere keeps on kept key, a keyword k keeps, where a keeper
+// of its own keeps it, appending its reports, paired with key, to reports, and
+// returns key where none does, for the report of what has no home. An enum a
+// const chosen elsewhere passes over is reported at that position, paired with
+// no key.
 func (k keptEntry) addPendingKeepElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodeled, reports *annotation.KeptReports, key string) []string {
 	entrySchema, at, ownKey := k.entry.schema.Schema, k.entry.pointer, annotation.EntryKey("", key)
 	switch {
@@ -563,8 +546,8 @@ func besideRef(allOfEntryValue allOfEntry) bool {
 // where a keyword it keeps is written (where).
 type entryNames struct{ lead, this, kept, where string }
 
-// namesOf returns how a report names e: as an inline entry, or as the
-// conjunct written beside its $ref where it is one (besideRef), which holds
+// namesOf returns how a report names allOfEntryValue: as an inline entry, or as
+// the conjunct written beside its $ref where it is one (besideRef), which holds
 // every keyword an entry writes beside a $ref, one naming nothing included.
 func namesOf(allOfEntryValue allOfEntry) entryNames {
 	if besideRef(allOfEntryValue) {
@@ -621,13 +604,12 @@ func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entryS
 	return append(reports, annotation.UndefinedKeywordsIn(unmodeled, entrySchema, undefined, pointer, loweringContext.Place())...)
 }
 
-// recordEntryUnhomed keeps each of unhomed, keywords the entry e writes that
-// no home the position lowered to, shape, holds, as degraded_lowering
-// (keepUnreadKeys), and reports them in one finding at the entry, where says how
-// they are written: a warning where warn says e declares a type no object is,
-// which the composed model asserts it is. A where of "" words them as written
-// beside the allOf (recordUnread), for keywords several entries keep alike,
-// which the node reports at its position.
+// recordEntryUnhomed keeps each of unhomed, keywords allOfEntryValue writes
+// that no home the position lowered to, shape, holds, as degraded_lowering, and
+// reports them in one finding at the entry, where saying how they are written:
+// a warning where warn says the entry declares a type no object is, which the
+// composed model asserts it is. A where of "" words them as written beside the
+// allOf, for keywords several entries keep alike.
 func recordEntryUnhomed(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, allOfEntryValue allOfEntry, unhomed []string,
 	shape, where string, warn bool,
 ) []ir.Diagnostic {
@@ -679,9 +661,9 @@ func wholeCode(keptEntryValue keptEntry) string {
 	return diag.DegradedConstruct
 }
 
-// keepFailedRefs keeps beside the composed model m what the $ref entries of
-// comp at the indices failed, each reference of which names nothing, write
-// beside the reference: each keyword as an inline entry's is kept
+// keepFailedRefs adds to pendingKeeps, the composed model's, what the $ref
+// entries of comp at the indices failed, each reference of which names nothing,
+// write beside the reference: each keyword as an inline entry's is kept
 // (entryKeeps), or the entry whole where one is. It returns the entries kept
 // apart, whose references keepUncomposedRefs keeps. The failure itself is
 // reported where the reference is written (fillRefEntry), so nothing here
