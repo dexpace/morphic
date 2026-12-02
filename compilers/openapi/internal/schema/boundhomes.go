@@ -144,8 +144,8 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		root |= referentRoot(loweringContext, entry.schema)
 		flattenedEntries := nodePlacement{position: schema, positionPointer: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
 		writers := contentWriters(entry.schema.Schema, entry.pointer, flattenedEntries)
-		if twin := refinement.besideRef.twinOf(entry.schema.Schema); twin != "" {
-			return typingHomes(writers, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)
+		if flatSpellingType := refinement.besideRef.flatSpellingTypeOf(entry.schema.Schema); flatSpellingType != "" {
+			return typingHomes(writers, typingOfFlatSpelling(typingOf(loweringContext, entry.schema.Schema), flatSpellingType), takes)
 		}
 		principal := principalDispatch(*entry)
 		homes := nodeHomes(loweringContext, entry.schema.Schema, writers, principal, takes, heldRoot(loweringContext, refinement, schema, pointer, principal, root))

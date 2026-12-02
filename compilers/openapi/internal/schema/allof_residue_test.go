@@ -342,7 +342,7 @@ func requireKeptWithoutExtension(
 	require.Equal(t, len(at), strings.Count(spec, extension), "the spec writes the extension once at each site")
 	name, _, _ := strings.Cut(strings.TrimPrefix(extension, ", "), ":")
 	doc, diags := compile(t, spec)
-	twin, twinDiags := compile(t, strings.ReplaceAll(spec, extension, ""))
+	withoutExtension, withoutExtensionDiags := compile(t, strings.ReplaceAll(spec, extension, ""))
 
 	openapitest.RequireNoErrorDiags(t, diags)
 	for _, pointer := range at {
@@ -352,8 +352,8 @@ func requireKeptWithoutExtension(
 	others := slices.DeleteFunc(slices.Clone(diags), func(d ir.Diagnostic) bool {
 		return d.Severity == ir.SeverityWarning && strings.Contains(d.Message, "could not be serialized")
 	})
-	assert.Empty(t, cmp.Diff(twinDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension")
-	assert.Empty(t, cmp.Diff(twin.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension")
+	assert.Empty(t, cmp.Diff(withoutExtensionDiags, others, cmpopts.EquateEmpty()), "what holds it is reported as without the extension")
+	assert.Empty(t, cmp.Diff(withoutExtension.Types, doc.Types, cmpopts.EquateEmpty()), "what holds it is kept as without the extension")
 	for _, claim := range openapitest.PreservationClaims(diags) {
 		assert.NotContains(t, claim, name, "nothing claims the extension was kept")
 	}

@@ -200,9 +200,9 @@ func TestEntryKept_AFailedRefLowersAsItsEntryWithoutIt(t *testing.T) {
 		for _, ref := range []string{ghost, "$ref: '#/components/schemas/A', ", "$ref: '#/components/schemas/A'", "$ref: '#/components/schemas/B'"} {
 			twinSchema = strings.ReplaceAll(twinSchema, ref, "")
 		}
-		twin, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", obj+"    S: "+twinSchema+"\n"))
+		equivalent, equivalentDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", obj+"    S: "+twinSchema+"\n"))
 		got, refs := loweringWithoutRefs(t, doc, diags, "S")
-		want, _ := loweringWithoutRefs(t, twin, twinDiags, "S")
+		want, _ := loweringWithoutRefs(t, equivalent, equivalentDiags, "S")
 		assert.Equal(t, want, got, "%s lowers as %s", name, twinSchema)
 		assert.Equal(t, tc.refs, refs, "%s keeps each reference once", name)
 		if model, isModel := typeByName(doc, "S").(*ir.Model); isModel && name == "each keyword beside it" {

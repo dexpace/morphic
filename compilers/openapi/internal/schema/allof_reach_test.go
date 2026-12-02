@@ -372,10 +372,10 @@ func TestAllOf_AGhostRefEntryKeepingAKeyLowersAsWithoutIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Y: "+schema+"\n"))
-			twin, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Y: "+strings.Replace(schema, ghost, "", 1)+"\n"))
-			assert.Equal(t, keptWithoutRefs(t, typeByName(twin, "Y")), keptWithoutRefs(t, typeByName(doc, "Y")))
-			assert.Equal(t, typeByName(twin, "Y").Kind(), typeByName(doc, "Y").Kind())
-			assert.Equal(t, findingSites(twinDiags), findingSites(withoutCode(diags, diag.UnresolvedRef)), "no other report")
+			equivalent, equivalentDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Y: "+strings.Replace(schema, ghost, "", 1)+"\n"))
+			assert.Equal(t, keptWithoutRefs(t, typeByName(equivalent, "Y")), keptWithoutRefs(t, typeByName(doc, "Y")))
+			assert.Equal(t, typeByName(equivalent, "Y").Kind(), typeByName(doc, "Y").Kind())
+			assert.Equal(t, findingSites(equivalentDiags), findingSites(withoutCode(diags, diag.UnresolvedRef)), "no other report")
 			assert.Len(t, withCode(diags, diag.UnresolvedRef), 1)
 			if strings.Contains(schema, "$recursiveAnchor: false") {
 				assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/Y/allOf/0"),

@@ -27,10 +27,10 @@ var oneRefRestBranches = []string{
 	"{contentEncoding: base64}", "{format: email, contentEncoding: base64}", "{type: string}",
 }
 
-// twinSpec writes, beside B, U and C, the position P, the body written with
-// a union of oneRefRestBranches, and Twin<i>, the allOf of twin, the body less
-// its own bounds, and branch i.
-func twinSpec(body, twin string) string {
+// equivalentSpec writes, beside B, U and C, the position P, the body written
+// with a union of oneRefRestBranches, and Twin<i>, the allOf of equivalent, the
+// body less its own bounds, and branch i.
+func equivalentSpec(body, equivalent string) string {
 	src := `    B: {type: string, maxLength: 40}
     U: {type: string, format: uuid}
     C: {type: string, pattern: '^c'}
@@ -43,7 +43,7 @@ func twinSpec(body, twin string) string {
 	}
 	src += "]}\n"
 	for i, branch := range oneRefRestBranches {
-		src += "    Twin" + string(rune('0'+i)) + ": {allOf: [{" + twin + "}, " + branch + "]}\n"
+		src += "    Twin" + string(rune('0'+i)) + ": {allOf: [{" + equivalent + "}, " + branch + "]}\n"
 	}
 	return src
 }
@@ -86,8 +86,8 @@ func nodeView(t *testing.T, node ir.TypeDef) map[string]any {
 
 // useOf returns the target twin, a component's node, aliases where it holds
 // nothing beside it, as a component's allOf naming one target lowers.
-func useOf(twin ir.TypeDef) (ir.TypeID, bool) {
-	alias, isScalar := twin.(*ir.Scalar)
+func useOf(equivalent ir.TypeDef) (ir.TypeID, bool) {
+	alias, isScalar := equivalent.(*ir.Scalar)
 	if !isScalar || alias.Base == nil || alias.Constraints != nil || alias.Encoding != nil || len(alias.Unmodeled) > 0 {
 		return "", false
 	}
@@ -105,30 +105,30 @@ func useOf(twin ir.TypeDef) (ir.TypeID, bool) {
 func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const ref = "$ref: '#/components/schemas/B'"
-	for _, row := range []struct{ body, twin string }{
+	for _, row := range []struct{ body, equivalent string }{
 		{"allOf: [{" + ref + "}]", "allOf: [{" + ref + "}]"},
 		{"allOf: [{" + ref + "}, {maxLength: 9}]", "allOf: [{" + ref + "}]"},
 		{"allOf: [{" + ref + "}], type: string", "allOf: [{" + ref + "}], type: string"},
 		{ref + ", maxLength: 9", ref},
 	} {
-		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", twinSpec(row.body, row.twin)))
+		doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", equivalentSpec(row.body, row.equivalent)))
 		openapitest.RequireNoErrorDiags(t, diags)
 		union, ok := typeByName(doc, "P").(*ir.Union)
 		require.True(t, ok, "%s: P is a Union of its conjoined branches; got %T", row.body, typeByName(doc, "P"))
 		require.Len(t, union.Variants, len(oneRefRestBranches), row.body)
 		assert.Nil(t, union.Constraints, "%s: neither B's bound nor the body's is the Union's", row.body)
-		if row.body != row.twin {
+		if row.body != row.equivalent {
 			kept := union.Unmodeled["openapi:maxLength"]
 			assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, "%s: the body's length is kept", row.body)
 			assert.JSONEq(t, "9", string(kept.Value), row.body)
 		}
 		for i, variant := range union.Variants {
-			twin := typeByName(doc, "Twin"+string(rune('0'+i)))
-			if use, isUse := useOf(twin); isUse {
+			equivalent := typeByName(doc, "Twin"+string(rune('0'+i)))
+			if use, isUse := useOf(equivalent); isUse {
 				assert.Equal(t, use, variant.Type.Target, "%s: branch %d is the target its allOf uses", row.body, i)
 				continue
 			}
-			assert.Equal(t, nodeView(t, twin), nodeView(t, doc.Types[variant.Type.Target]), "%s: branch %d lowers as its allOf", row.body, i)
+			assert.Equal(t, nodeView(t, equivalent), nodeView(t, doc.Types[variant.Type.Target]), "%s: branch %d lowers as its allOf", row.body, i)
 		}
 	}
 }

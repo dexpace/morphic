@@ -30,8 +30,8 @@ type emptyBeside struct{ at, key, kept string }
 // where it is written (docs/compilers/openapi.md#enum-const).
 func TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues(t *testing.T) {
 	t.Parallel()
-	twin, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string, enum: []}\n"))
-	want, ok := typeByName(twin, "S").(*ir.Enum)
+	equivalent, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {type: string, enum: []}\n"))
+	want, ok := typeByName(equivalent, "S").(*ir.Enum)
 	require.True(t, ok)
 	for schema, tc := range map[string]emptyBeside{
 		"{enum: [], const: a}":                              {"", "openapi:const", `"a"`},
@@ -107,7 +107,7 @@ func TestEmptyEnum_BesideSetsSharingNoneStaysApart(t *testing.T) {
 
 // emptyEnumTargets are the schemas an empty enum beside a $ref to them lies within,
 // by name, each with the flat twin typing the closed empty Enum alike.
-var emptyEnumTargets = map[string]struct{ body, twin string }{
+var emptyEnumTargets = map[string]struct{ body, equivalent string }{
 	"S":  {"{type: string}", "{type: string, enum: []}"},
 	"SE": {"{type: string, enum: [a, b]}", "{type: string, enum: []}"},
 	"O":  {"{type: object, properties: {a: {type: string}}}", "{type: object, enum: []}"},
@@ -124,8 +124,8 @@ func TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget(t *testing.T) {
 	t.Parallel()
 	for name, target := range emptyEnumTargets {
 		ref := "{$ref: '#/components/schemas/" + name + "'}"
-		twin, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+target.twin+"\n"))
-		want, ok := typeByName(twin, "S").(*ir.Enum)
+		equivalent, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+target.equivalent+"\n"))
+		want, ok := typeByName(equivalent, "S").(*ir.Enum)
 		require.True(t, ok, name)
 		for schema, at := range map[string]string{
 			"{allOf: [" + ref + ", {enum: []}]}":                    "/allOf/1",

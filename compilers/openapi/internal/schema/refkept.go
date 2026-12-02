@@ -151,7 +151,7 @@ func entryResidues(position refinedPosition) (residues [][]string, refEntries []
 		// entry written as the principal is says nothing it does not. An inline
 		// principal standing at the position had its unread keywords kept on
 		// the node, which keeps the rest as any conjunct's.
-		if refinement.principalIs(entry) && entry.schema.Ref != nil || principalTwin(position.admissionReader, refinement, entry) {
+		if refinement.principalIs(entry) && entry.schema.Ref != nil || principalWrittenTwice(position.admissionReader, refinement, entry) {
 			continue
 		}
 		switch {
@@ -460,10 +460,10 @@ func isUnionKeyword(keyword string) bool { return specrules.SlotOf(keyword) == s
 // closure no use of a conjunct types, which reads the keywords beside it.
 func isAdditionalProperties(keyword string) bool { return keyword == "additionalProperties" }
 
-// principalTwin reports whether e, an entry of r other than its principal, is
-// written as the principal is (sameText): one schema written twice,
-// whose first copy the election takes for both.
-func principalTwin(admissionReaderValue *admissionReader, refinementValue refinement, allOfEntryValue allOfEntry) bool {
+// principalWrittenTwice reports whether e, an entry of r other than its
+// principal, is written as the principal is (sameText): one schema written
+// twice, whose first copy the election takes for both.
+func principalWrittenTwice(admissionReaderValue *admissionReader, refinementValue refinement, allOfEntryValue allOfEntry) bool {
 	return refinementValue.principal != nil && !refinementValue.principalIs(allOfEntryValue) && sameText(admissionReaderValue.loweringContext, refinementValue.principal.schema, allOfEntryValue.schema)
 }
 
@@ -1099,7 +1099,7 @@ func formatNarrowsWhy(loweringContext lowering.Ctx, schema *statement.Schema, co
 	read := besideRefOf(loweringContext, schema)
 	target, _ := scalarChainOf(loweringContext, refEntry.entry.schema)
 	keyword, text := refSpelling(refEntry.entry.schema)
-	lowered := primitiveNoun(read.twin.base)
+	lowered := primitiveNoun(read.flatShape.base)
 	return "format: " + writtenFormat(read.writer) + " " + writtenOn(comp, read.writerAt, keyword) + " makes " + comp.subject() + " " +
 		lowered + ", while the " + keyword + " target " + strconv.Quote(text) + " is " + rootNoun(target.root) + "; lowered as " +
 		lowered + " with the " + keyword + " kept under Unmodeled"

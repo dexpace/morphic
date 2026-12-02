@@ -41,14 +41,14 @@ func foldEntry(loweringContext lowering.Ctx, schema *statement.Schema, keyword s
 	if reach := rules.KeywordReachOf(keyword); reach != specrules.KeywordReachAnyConjunct && reach != specrules.KeywordReachWithGroup {
 		return keyword, false
 	}
-	twin := TwinKeyword(loweringContext, schema, keyword)
+	canonicalKeyword := TwinKeyword(loweringContext, schema, keyword)
 	switch {
-	case readApart(twin):
+	case readApart(canonicalKeyword):
 		return keyword, false
-	case slices.Contains(collectionBoundKeywords, twin):
+	case slices.Contains(collectionBoundKeywords, canonicalKeyword):
 		// A collection bound ir.Constraints cannot state keeps its entry whole.
 		return keyword, referenceHolds(schema, keyword)
-	case twin == "example":
+	case canonicalKeyword == "example":
 		return "examples", true
 	}
 	return foldGroup(rules, keyword), true

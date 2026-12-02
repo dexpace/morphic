@@ -55,7 +55,7 @@ type keywordBesideRef struct {
 	media      *statement.Schema
 	chainMedia *statement.Schema
 	jsonType   statement.JSONSchemaTypeName
-	twin       scalarShape
+	flatShape  scalarShape
 	writerAt   annotation.ConjunctIndex
 	mediaAt    annotation.ConjunctIndex
 	refAt      annotation.ConjunctIndex
@@ -314,31 +314,32 @@ func (l linkConjuncts) read(target scalarRoot) keywordBesideRef {
 		out.media, out.mediaAt = l.media, l.mediaAt
 	}
 	if target.enum {
-		out.twin = scalarShape{base: target.root, format: writtenFormat(writer)}
+		out.flatShape = scalarShape{base: target.root, format: writtenFormat(writer)}
 		out.outcome = enumOutcome(target, writer, scalarShapeOf(writer, target.jsonType, writtenFormat(writer)))
 		return out
 	}
-	out.twin = scalarShapeOf(writer, target.jsonType, writtenFormat(writer))
+	out.flatShape = scalarShapeOf(writer, target.jsonType, writtenFormat(writer))
 	if l.format == nil {
 		out.outcome = contentOutcome(target, l.encodingName())
 		return out
 	}
-	out.outcome = formatOutcome(target, out.twin)
+	out.outcome = formatOutcome(target, out.flatShape)
 	return out
 }
 
 // enumOutcome is how the keyword writer writes reads beside a $ref to target,
-// an enum, whose flat twin lowers to twin: a format selecting no primitive of
-// its own restricts the reference with an Encoding naming it, as it restricts
-// one to a scalar, so the enum's members stay the target's alone, unless a link
-// nearer the enum carries an Encoding, which one of the same name restates and
-// one of another keeps beside it. A format selecting a primitive no use of the
-// enum is rooted at is kept, as is the content vocabulary, as at any use.
-func enumOutcome(target scalarRoot, writer *statement.Schema, twin scalarShape) besideRefOutcome {
+// an enum, whose flat twin lowers to flatShape: a format selecting no primitive
+// of its own restricts the reference with an Encoding naming it, as it
+// restricts one to a scalar, so the enum's members stay the target's alone,
+// unless a link nearer the enum carries an Encoding, which one of the same name
+// restates and one of another keeps beside it. A format selecting a primitive
+// no use of the enum is rooted at is kept, as is the content vocabulary, as at
+// any use.
+func enumOutcome(target scalarRoot, writer *statement.Schema, flatShape scalarShape) besideRefOutcome {
 	switch {
 	case declaresContentVocabulary(writer):
 		return besideRefNone
-	case !twin.selectsNoPrimitive(target.jsonType):
+	case !flatShape.selectsNoPrimitive(target.jsonType):
 		return besideRefKept
 	case !target.carries:
 		return besideRefRestricts
@@ -387,28 +388,28 @@ func (s scalarShape) selectsNoPrimitive(jsonType statement.JSONSchemaTypeName) b
 	return s.base == baseForType(jsonType) && s.wire == nil
 }
 
-// formatOutcome is how a format whose flat twin lowers to twin reads beside a
-// $ref to target (docs/compilers/openapi.md#allof-refinement): selecting no
-// primitive of its own, it restricts the reference where target carries no
-// Encoding, restates the one of its own name and is kept beside another;
-// selecting the target's root, or one wider than a format root, it says
-// nothing; one narrower, or another over a plain root, is elected; any other
-// is kept.
-func formatOutcome(target scalarRoot, twin scalarShape) besideRefOutcome {
+// formatOutcome is how a format whose flat twin lowers to flatShape reads
+// beside a $ref to target (docs/compilers/openapi.md#allof-refinement):
+// selecting no primitive of its own, it restricts the reference where target
+// carries no Encoding, restates the one of its own name and is kept beside
+// another; selecting the target's root, or one wider than a format root, it
+// says nothing; one narrower, or another over a plain root, is elected; any
+// other is kept.
+func formatOutcome(target scalarRoot, flatShape scalarShape) besideRefOutcome {
 	plain := baseForType(target.jsonType)
 	switch {
-	case twin.selectsNoPrimitive(target.jsonType) && target.carries:
-		if target.encoding == twin.format {
+	case flatShape.selectsNoPrimitive(target.jsonType) && target.carries:
+		if target.encoding == flatShape.format {
 			return besideRefRestates
 		}
 		return besideRefKept
-	case twin.selectsNoPrimitive(target.jsonType):
+	case flatShape.selectsNoPrimitive(target.jsonType):
 		return besideRefRestricts
-	case twin.base == target.root:
+	case flatShape.base == target.root:
 		return besideRefRestates
-	case target.root == plain, typeformat.Relate(twin.base, target.root) == typeformat.ANarrower:
+	case target.root == plain, typeformat.Relate(flatShape.base, target.root) == typeformat.ANarrower:
 		return besideRefWriterIsPrincipal
-	case typeformat.Relate(target.root, twin.base) == typeformat.ANarrower:
+	case typeformat.Relate(target.root, flatShape.base) == typeformat.ANarrower:
 		return besideRefRestates
 	default:
 		return besideRefKept
@@ -507,7 +508,7 @@ func linkOver(link linkConjuncts, read chainedRoot) chainedRoot {
 			read.root.media = over.mediaWriter()
 			break
 		}
-		read.root.root, read.root.encoding, read.root.carries = over.twin.base, over.twin.format, !over.twin.shared
+		read.root.root, read.root.encoding, read.root.carries = over.flatShape.base, over.flatShape.format, !over.flatShape.shared
 	default:
 	}
 	return read
@@ -540,7 +541,7 @@ func restrictionName(read keywordBesideRef) string {
 	if content := read.writer.TextKeywords().ContentEncoding; content != "" {
 		return content
 	}
-	return read.twin.format
+	return read.flatShape.format
 }
 
 // scalarRootOf returns the scalar schema, ending a chain of $refs, lowers to:
@@ -625,7 +626,7 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	refKeptReasons := make([]refKeptReason, len(comp.entries))
 	if read.outcome == besideRefWriterIsPrincipal {
 		refKeptReasons[read.refAt] = refKeptReasonBesideWriter(read)
-		conjuncts[at].read = twinRead(conjuncts[at].read, read)
+		conjuncts[at].read = flatSpellingRead(conjuncts[at].read, read)
 	}
 	admittedTogether := conjuncts[0].read
 	for _, conjunct := range conjuncts[1:] {
@@ -647,10 +648,10 @@ func refKeptReasonBesideWriter(read keywordBesideRef) refKeptReason {
 	return refFormatNarrows
 }
 
-// twinRead is what an elected writer's conjunct, read as admitted, admits as
-// its flat twin does: the kinds of the target's JSON type, null as it reads
-// it, held to the format the twin's primitive is where it writes one.
-func twinRead(read admitted, besideRefValue keywordBesideRef) admitted {
+// flatSpellingRead is what an elected writer's conjunct, read as admitted,
+// admits as its flat twin does: the kinds of the target's JSON type, null as it
+// reads it, held to the format the twin's primitive is where it writes one.
+func flatSpellingRead(read admitted, besideRefValue keywordBesideRef) admitted {
 	read.kinds &= kindsOfTypeName(besideRefValue.jsonType) | kindNull
 	format := writtenFormat(besideRefValue.writer)
 	if format == "" {
@@ -661,23 +662,24 @@ func twinRead(read admitted, besideRefValue keywordBesideRef) admitted {
 	return read
 }
 
-// twinOf returns the type schema, the principal, lowers by as its flat twin:
-// the target's JSON type where schema is the elected format's writer writing
-// no type, and "" for any other.
-func (r keywordBesideRef) twinOf(schema *statement.Schema) statement.JSONSchemaTypeName {
+// flatSpellingTypeOf returns the type schema, the principal, lowers by as its
+// flat twin: the target's JSON type where schema is the elected format's writer
+// writing no type, and "" for any other.
+func (r keywordBesideRef) flatSpellingTypeOf(schema *statement.Schema) statement.JSONSchemaTypeName {
 	if r.outcome != besideRefWriterIsPrincipal || schema != r.writer || writesType(schema) {
 		return ""
 	}
 	return r.jsonType
 }
 
-// twinTyping returns typingValue, a schema's own typing, or, where it names no
-// type and twin does, the twin's (nodePlacement.twin).
-func twinTyping(typingValue typing, twin statement.JSONSchemaTypeName) typing {
-	if twin == "" || !typingValue.top() {
+// typingOfFlatSpelling returns typingValue, a schema's own typing, or, where it
+// names no type and flatSpellingType does, the type it names
+// (nodePlacement.flatSpellingType).
+func typingOfFlatSpelling(typingValue typing, flatSpellingType statement.JSONSchemaTypeName) typing {
+	if flatSpellingType == "" || !typingValue.top() {
 		return typingValue
 	}
-	return typing{types: []statement.JSONSchemaTypeName{twin}}
+	return typing{types: []statement.JSONSchemaTypeName{flatSpellingType}}
 }
 
 // restrictionEncoding returns the Encoding schema, written at pointer,
@@ -693,7 +695,7 @@ func restrictionEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth 
 		return nil, nil
 	}
 	if !takesContent(kindsOfTypeNameOrAny(read.jsonType)) {
-		return &ir.Encoding{Name: read.twin.format}, nil
+		return &ir.Encoding{Name: read.flatShape.format}, nil
 	}
 	enc := &ir.Encoding{Name: restrictionName(read)}
 	media := read.mediaWriter()

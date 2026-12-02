@@ -29,7 +29,7 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		ref, diags := schemaRefHomed(loweringContext, ts, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
 		return builtPosition{id: ref.Target}, diags
 	}
-	placement := nodePlacement{position: schema, positionPointer: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), twin: refinementValue.besideRef.twinOf(entry.schema.Schema)}
+	placement := nodePlacement{position: schema, positionPointer: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), flatSpellingType: refinementValue.besideRef.flatSpellingTypeOf(entry.schema.Schema)}
 	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, ts, depth, entry.schema.Schema, entry.pointer, placement)
 	diags := slices.Concat(bodyDiags, afterDiags)
 	if built.node != nil {

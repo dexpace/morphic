@@ -14,9 +14,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullTwin is the twin of conjuncts admitting null alone together, at a
-// component and at a property, in a document of version 3.1.
-const nullTwin = `    S: {type: 'null'}
+// nullTypeEquivalent is the twin of conjuncts admitting null alone together, at
+// a component and at a property, in a document of version 3.1.
+const nullTypeEquivalent = `    S: {type: 'null'}
     H: {type: object, properties: {p: {type: 'null'}}}
 `
 
@@ -27,7 +27,7 @@ const nullTwin = `    S: {type: 'null'}
 // the twin (docs/compilers/openapi.md#allof-refinement).
 func TestNullIntersection_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T) {
 	t.Parallel()
-	twin, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", nullTwin))
+	equivalent, equivalentDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", nullTypeEquivalent))
 	for name, tc := range map[string]struct{ version, schema string }{
 		"3.1 entries":          {"3.1.0", "{allOf: [{type: [string, 'null']}, {type: [integer, 'null']}]}"},
 		"3.1 entries reversed": {"3.1.0", "{allOf: [{type: [integer, 'null']}, {type: [string, 'null']}]}"},
@@ -45,8 +45,8 @@ func TestNullIntersection_ConjunctsSharingOnlyNullLowerAsTheirTwin(t *testing.T)
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer(tc.version,
 				"    S: "+tc.schema+"\n    H: {type: object, properties: {p: "+tc.schema+"}}\n"))
-			assert.Empty(t, cmp.Diff(twin.Types, doc.Types), "the IR of the twin")
-			assert.Equal(t, twinDiags, diags, "the twin's reports, which are none")
+			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "the IR of the twin")
+			assert.Equal(t, equivalentDiags, diags, "the twin's reports, which are none")
 		})
 	}
 }
@@ -87,9 +87,9 @@ func TestNullIntersection_ARefSharingOnlyNullIsKept(t *testing.T) {
 func TestNullIntersection_A30NullEntryLowersAsItsTwin(t *testing.T) {
 	t.Parallel()
 	const null = "{enum: [null], nullable: true}"
-	twin, _ := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    S: "+null+"\n"))
-	want, ok := typeByName(twin, "S").(*ir.Enum)
-	if !assert.True(t, ok, "got %T", typeByName(twin, "S")) {
+	equivalent, _ := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    S: "+null+"\n"))
+	want, ok := typeByName(equivalent, "S").(*ir.Enum)
+	if !assert.True(t, ok, "got %T", typeByName(equivalent, "S")) {
 		return
 	}
 	for _, schema := range []string{

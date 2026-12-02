@@ -436,10 +436,10 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 	logical := validationOnlyKeys(loweringContext, bs, at, dialect)
 	for _, key := range keptEntryValue.own {
 		ownKey := annotation.EntryKey("", key)
-		switch twin := TwinKeyword(loweringContext, bs, key); {
+		switch canonicalKeyword := TwinKeyword(loweringContext, bs, key); {
 		case keptEntryValue.text.has(key):
 			text = append(text, key)
-		case annotation.DialectKeyword(twin):
+		case annotation.DialectKeyword(canonicalKeyword):
 			reports = append(reports, annotation.ReportsOf(ownKey, annotation.KeepDialectKeyword(&kept, bs, key, at, loweringContext.Place(), dialect)...)...)
 		case strings.HasPrefix(key, "x-"):
 			_, keptDiags := preserveSchemaKeyword(loweringContext, &kept, bs, key, ir.ReasonVendorExtension, at)

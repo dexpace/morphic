@@ -667,7 +667,7 @@ func lowerDispatched(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		if placement.position == nil {
 			homes = boundsHeldAt(loweringContext, schema, pointer)
 		}
-		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, twinTyping(typingOf(loweringContext, schema), placement.twin), homes, placement)
+		return lowerTyping(loweringContext, ts, depth, schema, pointer, dispatchValue, typingOfFlatSpelling(typingOf(loweringContext, schema), placement.flatSpellingType), homes, placement)
 	}
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatchValue, placement, built, 0)
 	return built, slices.Concat(diags, unreadDiags)

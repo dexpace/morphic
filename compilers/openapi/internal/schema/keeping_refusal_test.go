@@ -50,10 +50,10 @@ func TestKeeping_AValueNoJSONHoldsIsRefusedWhereItIsWritten(t *testing.T) {
 			t.Parallel()
 			require.Equal(t, 1, strings.Count(tc.spec, tc.bad), "the value is written once")
 			_, diags := parseFull(t, tc.spec)
-			_, twinDiags := parseFull(t, strings.ReplaceAll(tc.spec, tc.bad, ""))
+			_, equivalentDiags := parseFull(t, strings.ReplaceAll(tc.spec, tc.bad, ""))
 
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, tc.at), "refused where written: %+v", diags)
-			claims, twinClaims := openapitest.PreservationClaims(diags), openapitest.PreservationClaims(twinDiags)
+			claims, twinClaims := openapitest.PreservationClaims(diags), openapitest.PreservationClaims(equivalentDiags)
 			for _, claim := range claims {
 				assert.Contains(t, twinClaims, claim, "what is claimed is claimed of the twin too")
 			}

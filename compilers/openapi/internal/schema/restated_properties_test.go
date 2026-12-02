@@ -54,13 +54,13 @@ func TestRestatedProperties_AnEntryRestatingTheReferentsSaysNothing(t *testing.T
 			"{type: object, readOnly: true, properties: {a: {type: string}, b: {type: integer}}}",
 		},
 	} {
-		twin, twinDiags := restatedAt(t, twinEntry)
-		property := propertyOf(t, twin, "H", "p")
+		equivalent, equivalentDiags := restatedAt(t, twinEntry)
+		property := propertyOf(t, equivalent, "H", "p")
 		assert.Equal(t, componentID("Obj"), property.Type.Target, "%s: the twin's property is the reference", twinEntry)
 		for _, entry := range entries {
 			doc, diags := restatedAt(t, entry)
-			assert.Empty(t, cmp.Diff(twin.Types, doc.Types), entry)
-			assert.Equal(t, twinDiags, diags, entry)
+			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), entry)
+			assert.Equal(t, equivalentDiags, diags, entry)
 		}
 	}
 }
@@ -73,15 +73,15 @@ func TestRestatedProperties_AnEntryRestatingTheReferentsSaysNothing(t *testing.T
 func TestRestatedProperties_PropertiesBesideTheAllOfSayNothingToo(t *testing.T) {
 	t.Parallel()
 	const props = "properties: {a: {type: string}, b: {type: integer}}"
-	twin, twinDiags := restatedAs(t, "{allOf: [{$ref: '#/components/schemas/Obj'}], type: object}")
+	equivalent, equivalentDiags := restatedAs(t, "{allOf: [{$ref: '#/components/schemas/Obj'}], type: object}")
 	for _, schema := range []string{
 		"{allOf: [{$ref: '#/components/schemas/Obj'}], type: object, " + props + "}",
 		"{type: object, " + props + ", allOf: [{$ref: '#/components/schemas/Obj'}]}",
 		"{type: object, " + props + ", allOf: [{$ref: '#/components/schemas/Obj'}, {" + props + "}]}",
 	} {
 		doc, diags := restatedAs(t, schema)
-		assert.Empty(t, cmp.Diff(twin.Types, doc.Types), schema)
-		assert.Equal(t, twinDiags, diags, schema)
+		assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), schema)
+		assert.Equal(t, equivalentDiags, diags, schema)
 	}
 }
 

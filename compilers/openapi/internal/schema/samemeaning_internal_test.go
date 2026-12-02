@@ -126,8 +126,8 @@ func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testi
 	stray := *reg[q3].(*ir.Scalar)
 	stray.Unmodeled = ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"$ref":"#/x"}`),
 		Provenance: ir.Provenance{Source: 99, Pointer: "/x"}}}
-	twin := stray
-	reg["type/stray"], reg["type/twin"] = &stray, &twin
+	equivalent := stray
+	reg["type/stray"], reg["type/twin"] = &stray, &equivalent
 	assert.False(t, newSameMeaning(fields.loweringContext, found).admitAlike([][2]ir.TypeID{{"type/stray", "type/twin"}}), "an entry kept where no document places it")
 }
 

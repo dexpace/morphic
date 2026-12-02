@@ -872,7 +872,7 @@ func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 func TestRefinement_AKeywordSayingNothingLowersAsLeftOut(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Names'}"
-	twin := compiledText(t, positionsDoc(refinementTargets, "{allOf: ["+ref+", {}]}"))
+	equivalent := compiledText(t, positionsDoc(refinementTargets, "{allOf: ["+ref+", {}]}"))
 	for _, keyword := range []string{
 		"nullable: false", "readOnly: false", "writeOnly: false", "deprecated: false", "uniqueItems: false",
 		"minLength: 0", "minItems: 0", "minProperties: 0", "exclusiveMinimum: false", "exclusiveMaximum: false",
@@ -880,7 +880,7 @@ func TestRefinement_AKeywordSayingNothingLowersAsLeftOut(t *testing.T) {
 	} {
 		t.Run(keyword, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, twin, compiledText(t, positionsDoc(refinementTargets, "{allOf: ["+ref+", {"+keyword+"}]}")))
+			assert.Equal(t, equivalent, compiledText(t, positionsDoc(refinementTargets, "{allOf: ["+ref+", {"+keyword+"}]}")))
 		})
 	}
 }
@@ -1818,20 +1818,20 @@ func TestRefinement_TwinsTheRefSpelling(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			const ref = "$ref: '#/components/schemas/Str'"
-			twin, twinDiags := parseFull(t, strings.Replace(positionsDoc(refinementTargets, "{"+ref+", "+keyword+"}"),
+			equivalent, equivalentDiags := parseFull(t, strings.Replace(positionsDoc(refinementTargets, "{"+ref+", "+keyword+"}"),
 				"openapi: 3.0.3", "openapi: 3.1.0", 1))
 			for spelling, written := range map[string]string{
 				"beside":   "{allOf: [{" + ref + "}], " + keyword + "}",
 				"an entry": "{allOf: [{" + ref + "}, {" + keyword + "}]}",
 			} {
 				doc, diags := parseFull(t, positionsDoc(refinementTargets, written))
-				if diff := cmp.Diff(twin.Types, doc.Types, options...); diff != "" {
+				if diff := cmp.Diff(equivalent.Types, doc.Types, options...); diff != "" {
 					t.Errorf("%s: the types differ from the $ref's (-ref +allOf):\n%s", spelling, diff)
 				}
-				if diff := cmp.Diff(twin.Services, doc.Services, options...); diff != "" {
+				if diff := cmp.Diff(equivalent.Services, doc.Services, options...); diff != "" {
 					t.Errorf("%s: the services differ from the $ref's (-ref +allOf):\n%s", spelling, diff)
 				}
-				assert.Len(t, withCode(diags, diag.DegradedConstruct), len(withCode(twinDiags, diag.DegradedConstruct)), spelling)
+				assert.Len(t, withCode(diags, diag.DegradedConstruct), len(withCode(equivalentDiags, diag.DegradedConstruct)), spelling)
 			}
 		})
 	}
@@ -2063,7 +2063,7 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	}
 	lowersAsItsTwin := func(t *testing.T, doc *ir.Document) {
 		t.Helper()
-		assertLowersAsItsTwin(t, doc, "F", "FTwin")
+		assertLowersAsItsEquivalent(t, doc, "F", "FTwin")
 	}
 	for name, tc := range map[string]struct {
 		within, past, target string
@@ -2094,19 +2094,19 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 	}
 }
 
-// assertLowersAsItsTwin holds the component name to the node its flat twin
-// lowers to: a Scalar over what the twin's is over, keeping its format where
-// the twin does.
-func assertLowersAsItsTwin(t *testing.T, doc *ir.Document, name, twin string) {
+// assertLowersAsItsEquivalent holds the component name to the node its flat
+// twin lowers to: a Scalar over what the twin's is over, keeping its format
+// where the twin does.
+func assertLowersAsItsEquivalent(t *testing.T, doc *ir.Document, name, equivalent string) {
 	t.Helper()
 	got, ok := typeByName(doc, name).(*ir.Scalar)
 	require.True(t, ok, "%s is a Scalar: got %T", name, typeByName(doc, name))
-	want, ok := typeByName(doc, twin).(*ir.Scalar)
-	require.True(t, ok, "%s is a Scalar: got %T", twin, typeByName(doc, twin))
-	assert.Equal(t, want.Base, got.Base, "%s is over what %s is", name, twin)
+	want, ok := typeByName(doc, equivalent).(*ir.Scalar)
+	require.True(t, ok, "%s is a Scalar: got %T", equivalent, typeByName(doc, equivalent))
+	assert.Equal(t, want.Base, got.Base, "%s is over what %s is", name, equivalent)
 	_, keeps := want.Unmodeled["openapi:format"]
 	_, kept := got.Unmodeled["openapi:format"]
-	assert.Equal(t, keeps, kept, "%s keeps its format where %s does", name, twin)
+	assert.Equal(t, keeps, kept, "%s keeps its format where %s does", name, equivalent)
 }
 
 // TestRefinement_PastItsConjunctBoundTheConjunctsDecide pins the bound on the

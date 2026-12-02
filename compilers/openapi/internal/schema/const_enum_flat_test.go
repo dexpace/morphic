@@ -176,9 +176,9 @@ func TestAllOf_AnEntryNotAnObjectBesideAModelAndAUnionIsWarnedByKeyword(t *testi
 		"declares a type that is not an object, which the composed model asserts it is; type, maxLength, written on it, kept verbatim")
 }
 
-// twinSites is diags as severity, code and pointer, sorted, without the
+// diagSites is diags as severity, code and pointer, sorted, without the
 // reports the nullable-inference policy draws where it reads a null.
-func twinSites(diags []ir.Diagnostic) []string {
+func diagSites(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
 		if diagnostic.Code != diag.InferredNullable {
@@ -203,7 +203,7 @@ func TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone(t *testing.T) {
 		"{type: object, properties: {b: {type: string}}}]}\n"
 	policy, policyDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: string, nullable: true}, {type: integer, nullable: true}"+rest))
-	twinDoc, twinDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
+	equivalentDoc, equivalentDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    S: {allOf: [{type: [string, 'null']}, {type: [integer, 'null']}"+rest))
 
 	enum, ok := typeByName(policy, "S").(*ir.Enum)
@@ -212,10 +212,10 @@ func TestNullable_AUnionBesideAPolicyNullPairLeavesThatNullAlone(t *testing.T) {
 	assert.Empty(t, enum.Members)
 	assert.Equal(t, []string{"openapi:oneOf"}, unmodeledKeys(enum.Unmodeled))
 	assert.Equal(t, []string{"info " + diag.DegradedConstruct + " /components/schemas/S",
-		"warning " + diag.UnsatisfiableSchema + " /components/schemas/S/oneOf"}, twinSites(policyDiags),
+		"warning " + diag.UnsatisfiableSchema + " /components/schemas/S/oneOf"}, diagSites(policyDiags),
 		"the dead branches are reported at the union, the position admitting the policy's null")
-	twin, ok := typeByName(twinDoc, "S").(*ir.Union)
-	require.True(t, ok, "the twin is its value set; got %T", typeByName(twinDoc, "S"))
-	assert.Contains(t, twinSites(twinDiags), "warning "+diag.UnsatisfiableSchema+" /components/schemas/S/enum/1", "the twin keeps its null member out")
-	assert.NotEmpty(t, twin.Variants)
+	equivalent, ok := typeByName(equivalentDoc, "S").(*ir.Union)
+	require.True(t, ok, "the twin is its value set; got %T", typeByName(equivalentDoc, "S"))
+	assert.Contains(t, diagSites(equivalentDiags), "warning "+diag.UnsatisfiableSchema+" /components/schemas/S/enum/1", "the twin keeps its null member out")
+	assert.NotEmpty(t, equivalent.Variants)
 }

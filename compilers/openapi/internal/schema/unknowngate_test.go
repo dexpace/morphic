@@ -368,16 +368,16 @@ func TestAliasGate_AnEmptyXMLIsAHintHeld(t *testing.T) {
 }
 
 // holdFindingAlone compiles src, which writes at the position at a value kept
-// nowhere, beside twin, src with what a node keeps of that value alone, often
-// nothing. src compiles as twin does, building no node twin does not, and
-// draws each finding beyond twin's once and within the position, some where
-// reported holds.
-func holdFindingAlone(t *testing.T, src, twin string, at jsontext.Pointer, reported bool) {
+// nowhere, beside equivalent, src with what a node keeps of that value alone,
+// often nothing. src compiles as equivalent does, building no node equivalent
+// does not, and draws each finding beyond equivalent's once and within the
+// position, some where reported holds.
+func holdFindingAlone(t *testing.T, src, equivalent string, at jsontext.Pointer, reported bool) {
 	t.Helper()
 	doc, diags := parseFull(t, src)
-	twinDoc, twinDiags := parseFull(t, twin)
-	assert.Empty(t, cmp.Diff(twinDoc.Types, doc.Types), "the position compiles as it does without what is kept nowhere")
-	findings := findingsBeyond(diags, twinDiags)
+	equivalentDoc, equivalentDiags := parseFull(t, equivalent)
+	assert.Empty(t, cmp.Diff(equivalentDoc.Types, doc.Types), "the position compiles as it does without what is kept nowhere")
+	findings := findingsBeyond(diags, equivalentDiags)
 	assert.Equal(t, reported, len(findings) > 0, "what no JSON renders is reported, and what says nothing is not")
 	for found, count := range findings {
 		assert.Equal(t, 1, count, "%+v stands once", found)

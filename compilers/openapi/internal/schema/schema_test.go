@@ -461,18 +461,18 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 	t.Parallel()
 	top := ir.TypeRef{Target: "type/primitive/any"}
 	type nullRow struct {
-		name    string
-		version string // the OpenAPI version, 3.1.0 where empty
-		null    string // the schemas, with a null written
-		twin    string // the same, as the reading above states it
-		shape   nullShape
-		kept    map[string]string // what A keeps under Unmodeled, by key, as JSON
+		name       string
+		version    string // the OpenAPI version, 3.1.0 where empty
+		null       string // the schemas, with a null written
+		equivalent string // the same, as the reading above states it
+		shape      nullShape
+		kept       map[string]string // what A keeps under Unmodeled, by key, as JSON
 	}
 	tests := []nullRow{
 		{
-			name: "a property",
-			null: "    A:\n      type: object\n      properties:\n        p: null\n",
-			twin: "    A:\n      type: object\n      properties:\n        p: {}\n",
+			name:       "a property",
+			null:       "    A:\n      type: object\n      properties:\n        p: null\n",
+			equivalent: "    A:\n      type: object\n      properties:\n        p: {}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				model := asKind[*ir.Model](t, td)
 				require.Len(t, model.Properties, 1)
@@ -480,9 +480,9 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
-			name: "an allOf entry",
-			null: "    A:\n      allOf:\n        - null\n        - {type: object, properties: {q: {type: string}}}\n",
-			twin: "    A:\n      allOf:\n        - true\n        - {type: object, properties: {q: {type: string}}}\n",
+			name:       "an allOf entry",
+			null:       "    A:\n      allOf:\n        - null\n        - {type: object, properties: {q: {type: string}}}\n",
+			equivalent: "    A:\n      allOf:\n        - true\n        - {type: object, properties: {q: {type: string}}}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				model := asKind[*ir.Model](t, td)
 				assert.Empty(t, model.Additional, "the composed model is not closed")
@@ -491,9 +491,9 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
-			name: "a oneOf branch",
-			null: "    A:\n      oneOf:\n        - null\n        - {type: string}\n",
-			twin: "    A:\n      oneOf:\n        - {}\n        - {type: string}\n",
+			name:       "a oneOf branch",
+			null:       "    A:\n      oneOf:\n        - null\n        - {type: string}\n",
+			equivalent: "    A:\n      oneOf:\n        - {}\n        - {type: string}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				union := asKind[*ir.Union](t, td)
 				require.Len(t, union.Variants, 2)
@@ -501,26 +501,26 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
-			name: "a component",
-			null: "    A: null\n",
-			twin: "    A: {}\n",
+			name:       "a component",
+			null:       "    A: null\n",
+			equivalent: "    A: {}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				scalar := asKind[*ir.Scalar](t, td)
 				assert.Equal(t, &top, scalar.Base, "a scalar alias over the top type")
 			},
 		},
 		{
-			name: "items",
-			null: "    A:\n      type: array\n      items: null\n",
-			twin: "    A:\n      type: array\n",
+			name:       "items",
+			null:       "    A:\n      type: array\n      items: null\n",
+			equivalent: "    A:\n      type: array\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				assert.Equal(t, top, asKind[*ir.List](t, td).ElementType, "as an absent items")
 			},
 		},
 		{
-			name: "a prefixItems entry",
-			null: "    A:\n      type: array\n      prefixItems: [{type: string}, null]\n",
-			twin: "    A:\n      type: array\n      prefixItems: [{type: string}, {}]\n",
+			name:       "a prefixItems entry",
+			null:       "    A:\n      type: array\n      prefixItems: [{type: string}, null]\n",
+			equivalent: "    A:\n      type: array\n      prefixItems: [{type: string}, {}]\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				tup := asKind[*ir.Tuple](t, td)
 				require.Len(t, tup.ElementTypes, 2)
@@ -528,9 +528,9 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
-			name: "the rest of a tuple, written as items",
-			null: "    A:\n      type: array\n      prefixItems: [{type: string}]\n      items: null\n",
-			twin: "    A:\n      type: array\n      prefixItems: [{type: string}]\n",
+			name:       "the rest of a tuple, written as items",
+			null:       "    A:\n      type: array\n      prefixItems: [{type: string}]\n      items: null\n",
+			equivalent: "    A:\n      type: array\n      prefixItems: [{type: string}]\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				tup := asKind[*ir.Tuple](t, td)
 				assert.Equal(t, &top, tup.Rest, "an absent items admits anything after; false would admit nothing")
@@ -540,7 +540,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			name: "additionalProperties",
 			null: "    A:\n      type: object\n      properties: {a: {type: string}}\n" +
 				"      additionalProperties: null\n",
-			twin: "    A:\n      type: object\n      properties: {a: {type: string}}\n",
+			equivalent: "    A:\n      type: object\n      properties: {a: {type: string}}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				model := asKind[*ir.Model](t, td)
 				assert.Empty(t, model.Additional, "the model stays open")
@@ -548,9 +548,9 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
-			name: "a patternProperties value",
-			null: "    A:\n      type: object\n      patternProperties:\n        '^x': null\n",
-			twin: "    A:\n      type: object\n      patternProperties:\n        '^x': {}\n",
+			name:       "a patternProperties value",
+			null:       "    A:\n      type: object\n      patternProperties:\n        '^x': null\n",
+			equivalent: "    A:\n      type: object\n      patternProperties:\n        '^x': {}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				model := asKind[*ir.Model](t, td)
 				require.NotNil(t, model.AdditionalProperties)
@@ -559,9 +559,9 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
-			name: "contentSchema",
-			null: "    A:\n      type: string\n      contentMediaType: application/json\n      contentSchema: null\n",
-			twin: "    A:\n      type: string\n      contentMediaType: application/json\n",
+			name:       "contentSchema",
+			null:       "    A:\n      type: string\n      contentMediaType: application/json\n      contentSchema: null\n",
+			equivalent: "    A:\n      type: string\n      contentMediaType: application/json\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				scalar := asKind[*ir.Scalar](t, td)
 				require.NotNil(t, scalar.Encoding, "the media type is still written")
@@ -570,71 +570,71 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
-			name: "unevaluatedProperties",
-			null: "    A:\n      type: object\n      unevaluatedProperties: null\n",
-			twin: "    A:\n      type: object\n",
+			name:       "unevaluatedProperties",
+			null:       "    A:\n      type: object\n      unevaluatedProperties: null\n",
+			equivalent: "    A:\n      type: object\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				assert.Empty(t, asKind[*ir.Model](t, td).Additional, "the model stays open")
 			},
 		},
 		{
-			name: "unevaluatedItems",
-			null: "    A:\n      type: array\n      unevaluatedItems: null\n",
-			twin: "    A:\n      type: array\n",
+			name:       "unevaluatedItems",
+			null:       "    A:\n      type: array\n      unevaluatedItems: null\n",
+			equivalent: "    A:\n      type: array\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				assert.Equal(t, top, asKind[*ir.List](t, td).ElementType)
 			},
 		},
 		{
 			// The live keyword types the elements (GitHub #1883).
-			name: "items beside an unevaluatedItems, which it leaves live",
-			null: "    A:\n      type: array\n      items: null\n      unevaluatedItems: {type: string}\n",
-			twin: "    A:\n      type: array\n      unevaluatedItems: {type: string}\n",
+			name:       "items beside an unevaluatedItems, which it leaves live",
+			null:       "    A:\n      type: array\n      items: null\n      unevaluatedItems: {type: string}\n",
+			equivalent: "    A:\n      type: array\n      unevaluatedItems: {type: string}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), asKind[*ir.List](t, td).ElementType.Target)
 			},
 		},
 		{
-			name: "not",
-			null: "    A:\n      type: string\n      not: null\n",
-			twin: "    A:\n      type: string\n",
+			name:       "not",
+			null:       "    A:\n      type: string\n      not: null\n",
+			equivalent: "    A:\n      type: string\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				assert.Equal(t, &ir.TypeRef{Target: "type/primitive/string"}, asKind[*ir.Scalar](t, td).Base)
 			},
 		},
 		{
-			name: "propertyNames",
-			null: "    A:\n      type: object\n      propertyNames: null\n",
-			twin: "    A:\n      type: object\n",
+			name:       "propertyNames",
+			null:       "    A:\n      type: object\n      propertyNames: null\n",
+			equivalent: "    A:\n      type: object\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				assert.Empty(t, asKind[*ir.Model](t, td).Additional)
 			},
 		},
 		{
-			name:  "an if beside a then",
-			null:  "    A:\n      type: string\n      if: null\n      then: {minLength: 2}\n",
-			twin:  "    A:\n      type: string\n      then: {minLength: 2}\n",
-			shape: func(*testing.T, ir.TypeDef) {},
-			kept:  map[string]string{"openapi:if-then-else": `{"then":{"minLength":2}}`},
+			name:       "an if beside a then",
+			null:       "    A:\n      type: string\n      if: null\n      then: {minLength: 2}\n",
+			equivalent: "    A:\n      type: string\n      then: {minLength: 2}\n",
+			shape:      func(*testing.T, ir.TypeDef) {},
+			kept:       map[string]string{"openapi:if-then-else": `{"then":{"minLength":2}}`},
 		},
 		{
-			name:  "a then beside a real if and else, which alone are kept",
-			null:  "    A:\n      type: string\n      if: {minLength: 2}\n      then: null\n      else: {maxLength: 9}\n",
-			twin:  "    A:\n      type: string\n      if: {minLength: 2}\n      else: {maxLength: 9}\n",
-			shape: func(*testing.T, ir.TypeDef) {},
-			kept:  map[string]string{"openapi:if-then-else": `{"if":{"minLength":2},"else":{"maxLength":9}}`},
+			name:       "a then beside a real if and else, which alone are kept",
+			null:       "    A:\n      type: string\n      if: {minLength: 2}\n      then: null\n      else: {maxLength: 9}\n",
+			equivalent: "    A:\n      type: string\n      if: {minLength: 2}\n      else: {maxLength: 9}\n",
+			shape:      func(*testing.T, ir.TypeDef) {},
+			kept:       map[string]string{"openapi:if-then-else": `{"if":{"minLength":2},"else":{"maxLength":9}}`},
 		},
 		{
-			name:  "an else beside an if",
-			null:  "    A:\n      type: string\n      if: {minLength: 2}\n      else: null\n",
-			twin:  "    A:\n      type: string\n      if: {minLength: 2}\n",
-			shape: func(*testing.T, ir.TypeDef) {},
-			kept:  map[string]string{"openapi:if-then-else": `{"if":{"minLength":2}}`},
+			name:       "an else beside an if",
+			null:       "    A:\n      type: string\n      if: {minLength: 2}\n      else: null\n",
+			equivalent: "    A:\n      type: string\n      if: {minLength: 2}\n",
+			shape:      func(*testing.T, ir.TypeDef) {},
+			kept:       map[string]string{"openapi:if-then-else": `{"if":{"minLength":2}}`},
 		},
 		{
-			name: "contains beside minContains, which alone is kept",
-			null: "    A:\n      type: array\n      contains: null\n      minContains: 2\n",
-			twin: "    A:\n      type: array\n      minContains: 2\n",
+			name:       "contains beside minContains, which alone is kept",
+			null:       "    A:\n      type: array\n      contains: null\n      minContains: 2\n",
+			equivalent: "    A:\n      type: array\n      minContains: 2\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				assert.Equal(t, top, asKind[*ir.List](t, td).ElementType)
 			},
@@ -644,7 +644,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			name: "an allOf entry beside one admitting null",
 			null: "    A:\n      type: object\n      properties:\n        p:\n          allOf:\n" +
 				"            - null\n            - {type: [string, 'null']}\n",
-			twin: "    A:\n      type: object\n      properties:\n        p:\n          allOf:\n" +
+			equivalent: "    A:\n      type: object\n      properties:\n        p:\n          allOf:\n" +
 				"            - true\n            - {type: [string, 'null']}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				model := asKind[*ir.Model](t, td)
@@ -656,7 +656,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			name: "a conjunct whose $ref lands on a null component, beside one admitting null",
 			null: "    N: null\n    A:\n      type: object\n      properties:\n        p:\n          allOf:\n" +
 				"            - {$ref: '#/components/schemas/N'}\n            - {type: [string, 'null']}\n",
-			twin: "    N: {}\n    A:\n      type: object\n      properties:\n        p:\n          allOf:\n" +
+			equivalent: "    N: {}\n    A:\n      type: object\n      properties:\n        p:\n          allOf:\n" +
 				"            - {$ref: '#/components/schemas/N'}\n            - {type: [string, 'null']}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				model := asKind[*ir.Model](t, td)
@@ -665,10 +665,10 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			},
 		},
 		{
-			name:    "items on an array of 3.0, which still warns that it has none",
-			version: "3.0.3",
-			null:    "    A:\n      type: array\n      items: null\n",
-			twin:    "    A:\n      type: array\n",
+			name:       "items on an array of 3.0, which still warns that it has none",
+			version:    "3.0.3",
+			null:       "    A:\n      type: array\n      items: null\n",
+			equivalent: "    A:\n      type: array\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				assert.Equal(t, top, asKind[*ir.List](t, td).ElementType)
 			},
@@ -682,9 +682,9 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 	for _, keyword := range keywords {
 		const target = "    B: {type: string}\n    A:\n      type: object\n      properties:\n        p: "
 		besideRef = append(besideRef, nullRow{
-			name: "a " + keyword + " beside a $ref",
-			null: target + "{$ref: '#/components/schemas/B', " + keyword + ": null}\n",
-			twin: target + "{$ref: '#/components/schemas/B'}\n",
+			name:       "a " + keyword + " beside a $ref",
+			null:       target + "{$ref: '#/components/schemas/B', " + keyword + ": null}\n",
+			equivalent: target + "{$ref: '#/components/schemas/B'}\n",
 			shape: func(t *testing.T, td ir.TypeDef) {
 				model := asKind[*ir.Model](t, td)
 				require.Len(t, model.Properties, 1)
@@ -702,7 +702,7 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 				version = "3.1.0"
 			}
 			doc, diags := lowerSpecOnly(t, openapitest.ComponentSpecVer(version, tc.null))
-			twin, twinDiags := lowerSpecOnly(t, openapitest.ComponentSpecVer(version, tc.twin))
+			equivalent, equivalentDiags := lowerSpecOnly(t, openapitest.ComponentSpecVer(version, tc.equivalent))
 			assert.False(t, openapitest.HasDiag(diags, diag.FalseSchema), "a null is no false schema: %+v", diags)
 
 			a := typeByName(doc, "A")
@@ -713,15 +713,15 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 				assert.JSONEq(t, raw, string(kept[key].Value), key)
 			}
 
-			assert.Empty(t, cmp.Diff(twin.Types, doc.Types), "lowers as its twin does")
-			assert.Empty(t, cmp.Diff(twinDiags, diags, cmpopts.EquateEmpty()), "and reports what its twin does")
+			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "lowers as its twin does")
+			assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()), "and reports what its twin does")
 		})
 	}
 
 	// Where nothing reads a null keyword, or only a predicate asking whether
 	// the position wrote one, it is as if left out: the position lowers as its
 	// twin does.
-	type twinRow struct{ name, null, twin string }
+	type twinRow struct{ name, null, equivalent string }
 	const union = "    A:\n      oneOf: [{type: string}, {type: integer}]\n"
 	const list = "    B: {type: string}\n    A:\n      type: array\n      items: "
 	alone := []twinRow{
@@ -745,10 +745,10 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := lowerSpecOnly(t, openapitest.ComponentSpec(tc.null))
-			twin, twinDiags := lowerSpecOnly(t, openapitest.ComponentSpec(tc.twin))
+			equivalent, equivalentDiags := lowerSpecOnly(t, openapitest.ComponentSpec(tc.equivalent))
 
-			assert.Empty(t, cmp.Diff(twin.Types, doc.Types), "lowers as it does with the keyword left out")
-			assert.Empty(t, cmp.Diff(twinDiags, diags, cmpopts.EquateEmpty()), "and reports what that does")
+			assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types), "lowers as it does with the keyword left out")
+			assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()), "and reports what that does")
 		})
 	}
 
@@ -762,14 +762,14 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 			"        - {type: object, properties: {p: {type: string}}}\n" +
 			"        - {type: object, properties: {p: %s}}\n"
 		doc, diags := lowerSpecOnly(t, openapitest.ComponentSpec(fmt.Sprintf(spec, "null")))
-		twin, twinDiags := lowerSpecOnly(t, openapitest.ComponentSpec(fmt.Sprintf(spec, "{}")))
+		equivalent, equivalentDiags := lowerSpecOnly(t, openapitest.ComponentSpec(fmt.Sprintf(spec, "{}")))
 
 		model := asKind[*ir.Model](t, typeByName(doc, "A"))
 		require.Len(t, model.Properties, 1)
 		assert.Equal(t, ir.TypeRef{Target: "type/primitive/string"}, model.Properties[0].Type)
 		assert.Empty(t, model.Properties[0].Unmodeled, "the top type says nothing the string loses")
-		assert.Empty(t, cmp.Diff(twin.Types, doc.Types))
-		assert.Empty(t, cmp.Diff(twinDiags, diags, cmpopts.EquateEmpty()))
+		assert.Empty(t, cmp.Diff(equivalent.Types, doc.Types))
+		assert.Empty(t, cmp.Diff(equivalentDiags, diags, cmpopts.EquateEmpty()))
 	})
 
 	t.Run("a property redeclared as a null keeps the losing declaration as a null", func(t *testing.T) {
