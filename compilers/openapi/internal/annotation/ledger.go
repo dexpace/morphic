@@ -335,33 +335,6 @@ func (claims *KeptKeywordClaims) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []s
 	return out
 }
 
-// OnlyAt reports whether every claim claims holds is the position's, written at
-// pointer, and no entry writes to the node: no writer stands beside another,
-// so each claim is kept as claimed.
-func (claims *KeptKeywordClaims) OnlyAt(pointer jsontext.Pointer) bool {
-	return len(claims.entries) == 0 && !slices.ContainsFunc(claims.claims, func(claim KeptKeywordClaim) bool {
-		return claim.WrittenBy.Pointer != pointer || claim.Source.Kind() == KindConsumedIntoNode
-	})
-}
-
-// writeAsClaimed keeps each claim under its key, as its keeper keeps it, the
-// one writer of the node, in the order claimed.
-func (claims *KeptKeywordClaims) writeAsClaimed() (ir.Unmodeled, []ir.Diagnostic) {
-	out := ir.Unmodeled{}
-	pending := map[pendingKeeping][]string{}
-	for _, claim := range claims.claims {
-		if claim.KeptBy != nil {
-			key := pendingKeeping{keeping: claim.KeptBy}
-			pending[key] = appendNew(pending[key], claim.Keyword)
-		}
-	}
-	diags := make([]ir.Diagnostic, 0, len(claims.claims))
-	for _, claim := range claims.claims {
-		diags = append(diags, keepPlain(&out, claim, pending, nil)...)
-	}
-	return out, diags
-}
-
 // keepPlain keeps claim under its key, as claimed, or by its keeping with
 // the others it keeps, which pending holds until kept, and returns the
 // reports drawn: at position where it is not nil, as the node reports there a
@@ -411,9 +384,6 @@ func (claims *KeptKeywordClaims) Empty() bool {
 func (claims *KeptKeywordClaims) Settle(position ir.Provenance) (ir.Unmodeled, []ir.Diagnostic) {
 	if claims.Empty() {
 		return nil, nil
-	}
-	if claims.OnlyAt(position.Pointer) {
-		return claims.writeAsClaimed()
 	}
 	ledger := newSettlement(claims, position)
 	ledger.markWhole()

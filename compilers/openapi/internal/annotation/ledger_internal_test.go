@@ -298,37 +298,6 @@ func TestKeywords_EachKeptKeywordOnceInTheOrderFirstClaimed(t *testing.T) {
 	assert.Equal(t, []string{"minimum", "title"}, ledger.Keywords())
 }
 
-// TestOnlyAt_HoldsWhereThePositionAloneKeepsWhatItClaims pins OnlyAt: it holds
-// where every claim is the position's and no entry writes to the node, and
-// not where another writer claims, an entry is recorded, or the position
-// reads a value into the node, which is kept nowhere rather than as claimed.
-func TestOnlyAt_HoldsWhereThePositionAloneKeepsWhatItClaims(t *testing.T) {
-	t.Parallel()
-	position, beside := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesBeside, 0)
-	title := ledgerClaim(position, "title", `"A"`)
-	for name, tc := range map[string]struct {
-		entries []KeptEntry
-		claims  []KeptKeywordClaim
-		only    bool
-	}{
-		// No writer stands beside another in a ledger holding nothing.
-		"an empty ledger": {only: true},
-		// Every claim the position's is kept as claimed.
-		"every claim the position's": {claims: []KeptKeywordClaim{title, ledgerClaim(position, "minimum", "1")}, only: true},
-		// A claim another writer makes stands beside the position's.
-		"a claim of another writer": {claims: []KeptKeywordClaim{title, ledgerClaim(beside, "minimum", "1")}},
-		// A value read into the node is written nowhere, so not as claimed.
-		"a claim read into the node": {claims: []KeptKeywordClaim{ledgerRead(position, "title", `"A"`)}},
-		// An entry writes to the node.
-		"an entry recorded": {entries: []KeptEntry{ledgerEntry(beside, `{}`)}, claims: []KeptKeywordClaim{title}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tc.only, ledgerOf(tc.entries, tc.claims...).OnlyAt(ledgerPositionPointer))
-		})
-	}
-}
-
 // TestAddAll_TheOtherLedgersClaimsFollowAndItsEntriesWriteToTheNode pins
 // AddAll: the other ledger's claims follow those held already, and its
 // entries write to the node, one kept whole holding what its claim keeps.
@@ -1440,4 +1409,14 @@ func TestSettle_AnEntryKeptWholeWarnsOfTheExtensionsItLeavesOut(t *testing.T) {
 				[]ir.Diagnostic{ledgerWholeReport(beside, []string{"title"}, ir.ReasonDegradedLowering), warning})
 		})
 	}
+}
+
+// TestAppendNew_AppendsAKeywordOnce pins appendNew, through which the
+// settlement lists the keywords a keeping or an entry names: a keyword the
+// list holds already leaves it as it is, and another is appended last.
+func TestAppendNew_AppendsAKeywordOnce(t *testing.T) {
+	t.Parallel()
+	keywords := []string{"minimum", "maximum"}
+	assert.Equal(t, []string{"minimum", "maximum"}, appendNew(keywords, "minimum"), "a keyword held already")
+	assert.Equal(t, []string{"minimum", "maximum", "title"}, appendNew(keywords, "title"), "a keyword not held")
 }
