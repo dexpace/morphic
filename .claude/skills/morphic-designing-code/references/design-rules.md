@@ -231,10 +231,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** `internal/archtest` counts a function's callers, not what they pass, so a parameter
   production hands nil passes it (#2359).
 - **Probe.** `git grep -nE '(^|[^[:alnum:]_])<function>(\[[^]]*\])?\(([^()]*[ ,])?(nil|func\(\) *\{ *\})[,)]' -- '*.go' ':!*_test.go'`
-  lists each production call passing nil or a no-op, the parameter refused where it lists them all,
-  and `git grep -nE '(^|[^[:alnum:]_])<Option> *(:|=[^=])' -- '*.go' ':!*_test.go'` each
-  production setting of an option, nothing where tests alone set it. The first misses a wrapped
-  call or one nesting a call before the argument.
+  lists each production call passing nil or a no-op, the parameter refused where it lists every
+  production call, and `git grep -nE '(^|[^[:alnum:]_])<Option> *(:|=[^=])' -- '*.go' ':!*_test.go'`
+  each production setting of an option, nothing where tests alone set it. The first misses a
+  wrapped call or one nesting a call before the argument.
 
 ## Weigh a maintained tool's feature before a hand-rolled mechanism
 `maintained-mechanism-first`
