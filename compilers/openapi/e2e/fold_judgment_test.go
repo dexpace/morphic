@@ -846,7 +846,7 @@ func TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes(t *testing.T)
 		assert.Len(t, componentFindings(diags, "TokenPart"), 1, "as it is where a part's member declares it")
 		onNodePart := componentFindings(diags, "LongTokenPart")
 		for i, finding := range onNodePart {
-			onNodePart[i] = strings.ReplaceAll(finding, "/components/schemas/PartOnNode ", "/components/schemas/PartOnProperty ")
+			onNodePart[i] = strings.ReplaceAll(finding, "/components/schemas/PartOnNode:", "/components/schemas/PartOnProperty:")
 		}
 		assert.Equal(t, onNodePart, componentFindings(diags, "TokenPart"), "alike but for the model each part's report names")
 		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))

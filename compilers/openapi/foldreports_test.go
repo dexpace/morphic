@@ -106,7 +106,7 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 	describedOnce := func(models ...string) foldReport {
 		report := foldReport{Severity: ir.SeverityInfo, Code: "openapi/degraded-construct", At: "/components/schemas/Base/properties/id",
 			Related: []string{"kept /components/schemas/Other/properties/id"},
-			Message: `field "id" of ` + modelsAt(models...) + ` (composing /components/schemas/Other and /components/schemas/Base): ` +
+			Message: `field "id" of ` + modelsAt(models...) + `: ` +
 				`/components/schemas/Other/properties/id and /components/schemas/Base/properties/id give its description ` +
 				`differently; kept the one the first gives, and the second stays declared on its model`}
 		for _, model := range models {
@@ -114,10 +114,10 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 		}
 		return report
 	}
-	conflictP := func(kept, part string) []foldReport {
+	conflictP := func(kept string) []foldReport {
 		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: "/components/schemas/B/properties/p",
 			Related: []string{"kept " + kept, "decided /components/schemas/W " + composedID("W", "p")},
-			Message: `field "p" of /components/schemas/W (composing ` + part + ` and /components/schemas/B): ` + kept +
+			Message: `field "p" of /components/schemas/W: ` + kept +
 				` and /components/schemas/B/properties/p disagree: incompatible types string and integer; kept what the first says, ` +
 				`and the second stays declared on its model`}}
 	}
@@ -162,10 +162,9 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 	// stepConflict is the report at the step schema Dlost, naming Dkept.
 	stepConflict := func(lost, kept int) []foldReport {
 		at := func(n int) string { return "/components/schemas/D" + strconv.Itoa(n) + "/properties/f" }
-		part := func(n int) string { return "/components/schemas/D" + strconv.Itoa(n) }
 		return []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: at(lost),
 			Related: []string{"kept " + at(kept), "decided /components/schemas/M " + composedID("M", "f")},
-			Message: `field "f" of /components/schemas/M (composing ` + part(kept) + ` and ` + part(lost) + `): ` + at(kept) + ` and ` +
+			Message: `field "f" of /components/schemas/M: ` + at(kept) + ` and ` +
 				at(lost) + ` disagree: conflicting multipleOf (` + stepOf[kept] + " and " + stepOf[lost] + "); kept what the first says, " +
 				`and the second stays declared on its model`}}
 	}
@@ -181,25 +180,34 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 			want: []foldReport{describedOnce("A", "C"), {Severity: ir.SeverityInfo, Code: "openapi/degraded-construct",
 				At: "/components/schemas/Other/properties/id", Related: []string{"kept /components/schemas/Base/properties/id",
 					"decided /components/schemas/B " + composedID("B", "id")},
-				Message: `field "id" of /components/schemas/B (composing /components/schemas/Base and /components/schemas/Other): ` +
+				Message: `field "id" of /components/schemas/B: ` +
 					`/components/schemas/Base/properties/id and /components/schemas/Other/properties/id give its description ` +
 					`differently; kept the one the first gives, and the second stays declared on its model`}}},
 		{name: "a member a part's composition settled, at the part", want: []foldReport{{Severity: ir.SeverityWarning,
 			Code: "openapi/conflicting-redeclaration", At: "/components/schemas/W",
 			Related: []string{"kept /components/schemas/R/properties/id", "decided /components/schemas/V1 " + composedID("V1", "id"),
 				"decided /components/schemas/V2 " + composedID("V2", "id")},
-			Message: `field "id" of /components/schemas/V1 and /components/schemas/V2 (composing /components/schemas/R and ` +
-				`/components/schemas/W): /components/schemas/R/properties/id and /components/schemas/W disagree: incompatible types ` +
+			Message: `field "id" of /components/schemas/V1 and /components/schemas/V2: ` +
+				`/components/schemas/R/properties/id and /components/schemas/W disagree: incompatible types ` +
 				`integer and string; kept what the first says, and the second stays declared on its model`}},
 			src: foldSpec("P: {type: object, properties: {id: {type: string}}}", "Q: {type: object, properties: {id: {type: string}}}",
 				"R: {type: object, properties: {id: {type: integer}}}",
 				"W: {allOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]}",
 				"V1: {allOf: [{$ref: '#/components/schemas/W'}, {$ref: '#/components/schemas/R'}]}",
 				"V2: {allOf: [{$ref: '#/components/schemas/W'}, {$ref: '#/components/schemas/R'}]}")},
-		{name: "the kept declaration is the first written of those agreeing", want: conflictP("/components/schemas/A/properties/p", "/components/schemas/A"),
+		{name: "two models composing one part through an alias", src: foldSpec("A: "+stringP, "B: "+integerP,
+			"Alias: {$ref: '#/components/schemas/B'}", "M1: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}",
+			"M2: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/Alias'}]}"),
+			want: []foldReport{{Severity: ir.SeverityWarning, Code: "openapi/conflicting-redeclaration", At: "/components/schemas/A/properties/p",
+				Related: []string{"kept /components/schemas/B/properties/p", "decided /components/schemas/M1 " + composedID("M1", "p"),
+					"decided /components/schemas/M2 " + composedID("M2", "p")},
+				Message: `field "p" of /components/schemas/M1 and /components/schemas/M2: /components/schemas/B/properties/p and ` +
+					`/components/schemas/A/properties/p disagree: incompatible types integer and string; kept what the first says, and the ` +
+					`second stays declared on its model`}}},
+		{name: "the kept declaration is the first written of those agreeing", want: conflictP("/components/schemas/A/properties/p"),
 			src: foldSpec("A: "+stringP, "B: "+integerP, "C: "+stringP,
 				"W: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/C'}]}")},
-		{name: "the same with the agreeing entries reversed", want: conflictP("/components/schemas/A/properties/p", "/components/schemas/A"),
+		{name: "the same with the agreeing entries reversed", want: conflictP("/components/schemas/A/properties/p"),
 			src: foldSpec("A: "+stringP, "B: "+integerP, "C: "+stringP,
 				"W: {allOf: [{$ref: '#/components/schemas/C'}, {$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}")},
 		{name: "a step the kept one is a multiple of gives another", want: stepConflict(1, 2),
@@ -230,11 +238,10 @@ func TestFoldReports_SitAtTheDeclarationAndAreSaidOnce(t *testing.T) {
 // TestFoldReports_NameWhatTheAuthorWrote pins each kind of report the member
 // fold makes, on M1 and M2 composing B and C, one naming a component where the
 // other writes its type inline: the field, the models holding it by pointer,
-// the parts composing it, the declarations, the kept one first, and what they
-// give, a type by its source's name, a primitive by its kind and any other by
-// its kind in words, never by an ID. Two copies giving a type's detail
-// differently are reported only among a model's own declarations, so that row
-// composes one model's.
+// the declarations, the kept one first, and what they give, a type by its
+// source's name, a primitive by its kind and any other by its kind in words,
+// never by an ID. Two copies giving a type's detail differently are reported
+// only among a model's own declarations, so that row composes one model's.
 func TestFoldReports_NameWhatTheAuthorWrote(t *testing.T) {
 	t.Parallel()
 	const (
@@ -247,8 +254,8 @@ func TestFoldReports_NameWhatTheAuthorWrote(t *testing.T) {
 		return []string{"B: {type: object, properties: {x: " + inB + "}}", "C: {type: object, properties: {x: " + inC + "}}", parts, twice}
 	}
 	pair := func(code, kept, lost, gives, keptWhat, fate string) string {
-		return code + " " + s + lost + `/properties/x: field "x" of ` + s + "M1 and " + s + "M2 (composing " + s + kept + " and " + s + lost +
-			"): " + s + kept + "/properties/x and " + s + lost + "/properties/x " + gives + "; kept " + keptWhat + ", and the second " + fate
+		return code + " " + s + lost + `/properties/x: field "x" of ` + s + "M1 and " + s + "M2: " + s + kept + "/properties/x and " + s +
+			lost + "/properties/x " + gives + "; kept " + keptWhat + ", and the second " + fate
 	}
 	const (
 		conflict = "openapi/conflicting-redeclaration"
@@ -289,13 +296,13 @@ func TestFoldReports_NameWhatTheAuthorWrote(t *testing.T) {
 			want: []string{pair(degraded, "C", "B", "give its openapi:x-note differently", oneGiven, stays)}},
 		{name: "a refused value", schemas: append(held("{$ref: '#/components/schemas/Name', default: b}", "{type: string, enum: [a]}"),
 			"Name: {type: string, enum: [a, b]}"),
-			want: []string{degraded + " " + s + `B/properties/x: field "x" of ` + s + "M1 and " + s + "M2 (composing " + s + "B): the merge " +
+			want: []string{degraded + " " + s + `B/properties/x: field "x" of ` + s + "M1 and " + s + "M2: the merge " +
 				"cannot show that the type its declarations merge to admits the default " + s + "B/properties/x gives; not adopted, and that " +
 				"declaration " + stays}},
 		{name: "disjoint lifecycles", schemas: append(held("{$ref: '#/components/schemas/Name', readOnly: true}",
 			"{type: string, enum: [a, b], writeOnly: true}"), "Name: {type: string, enum: [a, b]}"),
-			want: []string{"openapi/disjoint-visibility " + s + `B/properties/x: field "x" of ` + s + "M1 and " + s + "M2 (composing " + s +
-				"B and " + s + "C): its declarations restrict it to disjoint lifecycles, " + s + "B/properties/x (read, delete and query) and " +
+			want: []string{"openapi/disjoint-visibility " + s + `B/properties/x: field "x" of ` + s + "M1 and " + s + "M2: its " +
+				"declarations restrict it to disjoint lifecycles, " + s + "B/properties/x (read, delete and query) and " +
 				s + "C/properties/x (create and update); the merged field is visible in none"}},
 		{name: "a detail of a type it holds, among one model's own", schemas: []string{"S: {allOf: [" +
 			"{type: object, properties: {x: {type: array, items: {type: integer}, minItems: 1}}}, " +
@@ -687,7 +694,7 @@ func TestFoldReports_ARefusalSitsWhereEachValueIsWritten(t *testing.T) {
 		suffix  = ` gives; not adopted, and that declaration stays declared on its model`
 	)
 	refused := func(what, at string) string {
-		return at + `: field "id" of /components/schemas/M (composing /components/schemas/P)` + refusal + what + " " + at + suffix
+		return at + `: field "id" of /components/schemas/M` + refusal + what + " " + at + suffix
 	}
 	for _, tc := range []struct {
 		name    string

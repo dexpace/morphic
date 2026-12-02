@@ -3946,11 +3946,12 @@ The declarations are read in the order the source writes them, a `$ref` entry's 
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
 is not kept verbatim. A report names a declaration in a document other than the one it stands in
-with that document's name, and one in its own by its pointer alone. It opens with the field, names
-the parts entries bring the declarations it is about from, `field "x" (composing B and C)`, then
-the declarations, the one whose say the field kept first, and what becomes of the other, and names
+with that document's name, and one in its own by its pointer alone. It opens with the field, then
+names the declarations, the one whose say the field kept first, and what becomes of the other, and
 a type as an author wrote it: by the name its source gives it, a primitive by its kind, and any
-other by its kind in words, `an object` or `a list`, never by an ID. A report about a field sits at,
+other by its kind in words, `an object` or `a list`, never by an ID. The fold names no model in it,
+so every model composing the declarations draws it alike, and the run names them as it says it
+once. A report about a field sits at,
 and names, the place that writes the value it speaks of: where a declaration is written, a `$ref`
 property at the property whatever its value comes through, and, for a member a part settled, where
 the declaration it took that field from writes it, for a field it took from one declaration, its

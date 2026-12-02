@@ -83,7 +83,7 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 		return fmt.Sprintf("/components/schemas/M%d property/composed/components/schemas/M%d/allOf/properties/%s", model, model, field)
 	}
 	const (
-		commonFailure = " (composing /components/schemas/Failure and /components/schemas/Common): " + failure + " and " + common
+		commonFailure = ": " + failure + " and " + common
 		stays         = "; kept what the first says, and the second stays declared on its model"
 	)
 	for name, tc := range map[string]struct {
@@ -117,8 +117,8 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 				},
 				{
 					at: common + "success", kept: "/components/schemas/Other/properties/success",
-					says: `field "success" of /components/schemas/M1 and /components/schemas/M3 (composing /components/schemas/Other and ` +
-						"/components/schemas/Common): /components/schemas/Other/properties/success and " + common + "success disagree",
+					says: `field "success" of /components/schemas/M1 and /components/schemas/M3: ` +
+						"/components/schemas/Other/properties/success and " + common + "success disagree",
 					decided: []string{member(1, "success"), member(3, "success")},
 				},
 			},
@@ -145,8 +145,8 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 				},
 				{
 					at: failure, kept: common + "success",
-					says: `field "success" of /components/schemas/M1 (composing /components/schemas/Common and /components/schemas/Failure): ` +
-						common + "success and " + failure + " disagree", decided: []string{member(1, "success")},
+					says:    `field "success" of /components/schemas/M1: ` + common + "success and " + failure + " disagree",
+					decided: []string{member(1, "success")},
 				},
 			},
 		},
@@ -238,7 +238,7 @@ func TestConflictOnce_InlineCompositionsAtOperationsAreOneReport(t *testing.T) {
 	schema := func(path string) string {
 		return "/paths/~1" + path + "/get/responses/400/content/application~1json/schema"
 	}
-	assert.True(t, strings.HasPrefix(got[0].Message, `field "success" of `+schema("a")+", "+schema("b")+" and "+schema("c")+" (composing "),
+	assert.True(t, strings.HasPrefix(got[0].Message, `field "success" of `+schema("a")+", "+schema("b")+" and "+schema("c")+": "),
 		got[0].Message)
 
 	for name, swapped := range map[string]string{

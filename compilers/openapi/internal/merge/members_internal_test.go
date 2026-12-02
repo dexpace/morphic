@@ -386,7 +386,7 @@ func TestFold_NamesADeclarationAnotherDocumentHolds(t *testing.T) {
 	_, diags := stubbed.foldAt(decls, "/M/allOf/1/properties/p", nil)
 
 	require.Len(t, diags, 1)
-	assert.Contains(t, diags[0].Message, `field "p" (composing /B in root.yaml): /M/allOf/1/properties/p in root.yaml and /B/p disagree:`)
+	assert.Contains(t, diags[0].Message, `field "p": /M/allOf/1/properties/p in root.yaml and /B/p disagree:`)
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/B/p", WrittenBy: 2}, diags[0].Provenance)
 }
 

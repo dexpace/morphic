@@ -52,7 +52,7 @@ func TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps(t *testing.T
 	t.Parallel()
 	pattern := func(text string) *ir.Constraints { return &ir.Constraints{Pattern: text} }
 	disagree := func(detail, kept, lost string) string {
-		return `field "id" (composing /A): /` + kept + "/properties/id and /" + lost + "/properties/id disagree: " + detail +
+		return `field "id": /` + kept + "/properties/id and /" + lost + "/properties/id disagree: " + detail +
 			"; kept what the first says, and the second is kept verbatim under Unmodeled"
 	}
 	for name, tc := range map[string]struct {
@@ -153,7 +153,7 @@ func TestSettleCompositionCycle_PastTheBoundAMetLossIsSaidAsItsStepSaidIt(t *tes
 	diags, _ := settleCycle(reg, cycleOf(reg, pastTheBound(metRing()...)...))
 
 	disagree := func(detail, kept, lost string) string {
-		return `field "id" (composing /A): /` + kept + "/properties/id and /" + lost + "/properties/id disagree: " + detail +
+		return `field "id": /` + kept + "/properties/id and /" + lost + "/properties/id disagree: " + detail +
 			"; kept what the first says, and the second is kept verbatim under Unmodeled"
 	}
 	assert.Equal(t, map[string]string{

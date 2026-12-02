@@ -5,7 +5,6 @@ package merge
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -13,40 +12,15 @@ import (
 )
 
 // aboutPair is the message of a report at decls[lost], written at lostAt,
-// about a field it and decls[kept], written at keptAt, give otherwise: the
-// field, the parts composing the two (composing), the two places, kept's
-// first, what they give (gives), what the field kept of the first (keptWhat),
-// and what becomes of the second (declaration.keptAs).
-func aboutPair(f *folding, lost, kept int, lostAt, keptAt ir.Provenance, gives, keptWhat string) string {
-	return fmt.Sprintf("field %q%s: %s and %s %s; kept %s, and the second %s", f.merged.WireName,
-		composing(f, lostAt.Source, kept, lost), placeName(f.g.Sources, keptAt, lostAt.Source), placeName(f.g.Sources, lostAt, lostAt.Source),
-		gives, keptWhat, f.decls[lost].keptAs())
-}
-
-// composing is what a report standing in the document in says of the parts
-// the declarations decls index were composed from: " (composing B and C)",
-// naming by its place each part an entry brings one of them from
-// (composedEntry.target), once each in the order decls lists them. A
-// declaration the model writes itself names none, and where none is brought,
-// it is empty.
-func composing(f *folding, in int, decls ...int) string {
-	var parts []string
-	for _, i := range decls {
-		if f.decls[i].via == nil {
-			continue
-		}
-		td, held := f.g.resolve(f.decls[i].via.target)
-		if !held || ir.IsNilTypeDef(td) {
-			continue
-		}
-		if name := placeName(f.g.Sources, td.Common().Provenance, in); !slices.Contains(parts, name) {
-			parts = append(parts, name)
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return " (composing " + listed(parts) + ")"
+// about a field it and the declaration written at keptAt give otherwise: the
+// field, the two places, the kept one's first, what they give (gives), what
+// the field kept of the first (keptWhat), and what becomes of the second
+// (declaration.keptAs). It names no model: every model composing the two
+// draws it alike, and the run names them as it says it once (ReportOnce).
+func aboutPair(f *folding, lost int, lostAt, keptAt ir.Provenance, gives, keptWhat string) string {
+	return fmt.Sprintf("field %q: %s and %s %s; kept %s, and the second %s", f.merged.WireName,
+		placeName(f.g.Sources, keptAt, lostAt.Source), placeName(f.g.Sources, lostAt, lostAt.Source), gives, keptWhat,
+		f.decls[lost].keptAs())
 }
 
 // listed joins names as a sentence lists them: "A", "A and B", "A, B and C".

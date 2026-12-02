@@ -595,7 +595,7 @@ func reportLoss(fold *folding, i, keeper int, kept, loser ir.TypeID, relation st
 	registry := fold.g.registry()
 	gives := fmt.Sprintf("give types %s and %s %s", typeNamed(registry, kept), typeNamed(registry, loser), relation)
 	fold.notes[i] = append(fold.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-		message: aboutPair(fold, i, keptBy, lostAt, keptAt, gives, "the type the first gives")})
+		message: aboutPair(fold, i, lostAt, keptAt, gives, "the type the first gives")})
 }
 
 // disagree notes the conflicting-redeclaration warning at decls[i], which says
@@ -614,7 +614,7 @@ func (f *folding) disagree(i, kept int, field, detail string, agrees func(j int)
 	keptBy := keptDeclaration(f, kept, agrees, field)
 	lostAt, keptAt := fieldPlace(f.g, f.decls[i], field), fieldPlace(f.g, f.decls[keptBy], field)
 	f.notes[i] = append(f.notes[i], note{sev: ir.SeverityWarning, code: diag.ConflictingRedecl, detail: detail, at: lostAt, kept: &keptAt,
-		message: aboutPair(f, i, keptBy, lostAt, keptAt, "disagree: "+detail, "what the first says")})
+		message: aboutPair(f, i, lostAt, keptAt, "disagree: "+detail, "what the first says")})
 }
 
 // fieldPlace is where declarationValue writes field, the field a report about
@@ -824,9 +824,9 @@ func (f *folding) refuse(i int, what []string) {
 func noteRefusal(f *folding, i int, what []string) {
 	at := fieldPlace(f.g, f.decls[i], what[0])
 	f.notes[i] = append(f.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: at, message: fmt.Sprintf(
-		"field %q%s: the merge cannot show that the type its declarations merge to admits the %s %s gives; not adopted, "+
-			"and that declaration %s", f.merged.WireName, composing(f, at.Source, i), strings.Join(what, " and "),
-		placeName(f.g.Sources, at, at.Source), f.decls[i].keptAs())})
+		"field %q: the merge cannot show that the type its declarations merge to admits the %s %s gives; not adopted, "+
+			"and that declaration %s", f.merged.WireName, strings.Join(what, " and "), placeName(f.g.Sources, at, at.Source),
+		f.decls[i].keptAs())})
 }
 
 // sameExamples reports whether two example lists say the same, each example's
@@ -940,8 +940,8 @@ func reportDisjointVisibility(f *folding) {
 		named[k] = placeName(f.g.Sources, places[i], places[first].Source) + " (" + listed(f.decls[i].property.Visibility.Only) + ")"
 	}
 	f.note(first, ir.SeverityWarning, diag.DisjointVisibility,
-		"field %q%s: its declarations restrict it to disjoint lifecycles, %s; the merged field is visible in none",
-		f.merged.WireName, composing(f, places[first].Source, restricting...), listed(slices.Compact(named)))
+		"field %q: its declarations restrict it to disjoint lifecycles, %s; the merged field is visible in none",
+		f.merged.WireName, listed(slices.Compact(named)))
 }
 
 // foldDocs settles the field's title, description and external links, each the
@@ -1016,7 +1016,7 @@ func lastWritten[T any](foldingValue *folding, detail string, of func(i int, pro
 			keptBy := keptDeclaration(foldingValue, at, givesKept, detail)
 			lostAt, keptAt := fieldPlace(foldingValue.g, foldingValue.decls[i], detail), fieldPlace(foldingValue.g, foldingValue.decls[keptBy], detail)
 			foldingValue.notes[i] = append(foldingValue.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-				message: aboutPair(foldingValue, i, keptBy, lostAt, keptAt, "give its "+detail+" differently", "the one the first gives")})
+				message: aboutPair(foldingValue, i, lostAt, keptAt, "give its "+detail+" differently", "the one the first gives")})
 		}
 	}
 	if found {
@@ -1078,7 +1078,7 @@ func (f *folding) foldUnmodeled() {
 				keptBy := keptDeclaration(f, at, keepsEntry(f, merged, key), key)
 				lostAt, keptAt := fieldPlace(f.g, f.decls[i], key), fieldPlace(f.g, f.decls[keptBy], key)
 				f.notes[i] = append(f.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-					message: aboutPair(f, i, keptBy, lostAt, keptAt, "give its "+key+" differently", "the one the first gives")})
+					message: aboutPair(f, i, lostAt, keptAt, "give its "+key+" differently", "the one the first gives")})
 			}
 		}
 	}

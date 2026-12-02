@@ -32,7 +32,7 @@ var mintedID = regexp.MustCompile(`type/composed/[^\s;,()"]*`)
 
 // holdingModels matches the models a report said once names after the field
 // it opens with, which a cycle's members and one model name apart.
-var holdingModels = regexp.MustCompile(`^(field "[^"]*") of .*?(: | \(composing )`)
+var holdingModels = regexp.MustCompile(`^(field "[^"]*") of .*?(: )`)
 
 // cycleDeclarationNames is the name of each of n ring members, written in that
 // order.
