@@ -622,9 +622,9 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	if at < 0 {
 		return decision{}, false
 	}
-	votes := make([]refCandidacy, len(comp.entries))
+	refKeptReasons := make([]refKeptReason, len(comp.entries))
 	if read.outcome == besideRefElects {
-		votes[read.refAt] = electedOver(read)
+		refKeptReasons[read.refAt] = refKeptReasonBesideWriter(read)
 		conjuncts[at].read = twinRead(conjuncts[at].read, read)
 	}
 	joint := conjuncts[0].read
@@ -632,15 +632,15 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 		joint = joint.and(cj.read)
 	}
 	principal := &conjuncts[at]
-	refinementValue := refinement{votes: votes, joint: joint, held: heldBy(loweringContext, schema, principal), besideRef: read}
+	refinementValue := refinement{refKeptReasons: refKeptReasons, joint: joint, held: heldBy(loweringContext, schema, principal), besideRef: read}
 	refAt, readsThrough := readThrough(conjuncts, principal)
 	return decision{r: refinementValue, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, elects: true, readsThrough: readsThrough}, true
 }
 
-// electedOver returns how the $ref an elected writer beat stood: beside a
-// format narrowing its target's root, or beside a contentEncoding making the
-// string the text its root is read from.
-func electedOver(read keywordBesideRef) refCandidacy {
+// refKeptReasonBesideWriter returns how the $ref an elected writer beat stood:
+// beside a format narrowing its target's root, or beside a contentEncoding
+// making the string the text its root is read from.
+func refKeptReasonBesideWriter(read keywordBesideRef) refKeptReason {
 	if declaresContentVocabulary(read.writer) {
 		return refContentEncodesText
 	}

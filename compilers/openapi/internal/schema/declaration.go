@@ -328,7 +328,7 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 		// lowers to reads the enum's, as the enum would, and only that one: one
 		// fact read through two targets would let either override the other.
 		openness := promotion.UnionOpenness
-		if dispatchOf(schema).won == "enum" {
+		if dispatchOf(schema).lowered == "enum" {
 			openness = promotion.EnumOpenness
 		}
 		diags = append(diags, openness(loweringContext.Promoter(), common.Unmodeled, &n.Closed, &common.Provenance)...)

@@ -491,9 +491,9 @@ func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodel
 	switch {
 	case key == "enum" && passesOverEnum(bs):
 		*reports = append(*reports, annotation.ReportsOf(ownKey,
-			recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at).Diagnostics()...)...)
+			recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{lowered: "const", skipped: []string{"enum"}}, at).Diagnostics()...)...)
 	case key == "enum" && k.passedOverAt != "":
-		passedOver := recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{won: "const", skipped: []string{"enum"}}, at).Diagnostics()
+		passedOver := recordSkippedFamilies(loweringContext, nil, kept, bs, dispatch{lowered: "const", skipped: []string{"enum"}}, at).Diagnostics()
 		for i := range passedOver {
 			if passedOver[i].Provenance.Pointer == at {
 				passedOver[i].Provenance = loweringContext.Place().At(k.passedOverAt)

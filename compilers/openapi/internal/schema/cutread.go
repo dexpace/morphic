@@ -24,7 +24,7 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		return decision{}
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.capped }):
 		return decision{outcome: decisionRefinesKeepingAllOfWhole,
-			r: refinement{votes: make([]refCandidacy, len(comp.entries)), joint: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
+			r: refinement{refKeptReasons: make([]refKeptReason, len(comp.entries)), joint: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
 	admissionReader.nullable = definesNullableFor(loweringContext, schema)
@@ -60,7 +60,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		}
 		return composed
 	}
-	refinementValue := refinement{votes: make([]refCandidacy, entries), joint: whole, held: whole}
+	refinementValue := refinement{refKeptReasons: make([]refKeptReason, entries), joint: whole, held: whole}
 	out := decision{outcome: decisionRefines}
 	switch {
 	case len(left) == 1:
@@ -81,7 +81,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		} else if !electsEntry {
 			// A principal the keywords beside the allOf are elects no entry,
 			// as no principal does: each $ref is kept as the cut read leaves it.
-			refinementValue.votes[cj.at] = refCut
+			refinementValue.refKeptReasons[cj.at] = refCut
 		}
 	}
 	out.r = refinementValue

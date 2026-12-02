@@ -197,7 +197,7 @@ func valueSetPrincipal(refinementValue refinement) (allOfEntry, bool) {
 	if allOfEntryValue == nil || allOfEntryValue.schema.Ref != nil || refinementValue.unionPrincipal {
 		return allOfEntry{}, false
 	}
-	if won := principalDispatch(*allOfEntryValue).won; won == "const" || won == "enum" || won == "" && typeOfNullAlone(allOfEntryValue.schema.Schema) {
+	if lowered := principalDispatch(*allOfEntryValue).lowered; lowered == "const" || lowered == "enum" || lowered == "" && typeOfNullAlone(allOfEntryValue.schema.Schema) {
 		return *allOfEntryValue, true
 	}
 	return allOfEntry{}, false
@@ -209,9 +209,9 @@ func valueSetPrincipal(refinementValue refinement) (allOfEntry, bool) {
 // way (setElected).
 func electedSet(refinementValue refinement, schema *statement.Schema) string {
 	if entry, ok := valueSetPrincipal(refinementValue); ok {
-		return principalDispatch(entry).won
+		return principalDispatch(entry).lowered
 	}
-	return dispatchOf(schema).besideAllOf().won
+	return dispatchOf(schema).besideAllOf().lowered
 }
 
 // principalDispatch is the dispatch of the inline principal e's own keywords:
@@ -240,7 +240,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 	placement := nodePlacement{position: schema, positionPointer: pointer}
 	site := valueSetSite{schema: bs, pointer: allOfEntryValue.pointer, placement: placement}
 	var builtDiags []ir.Diagnostic
-	switch dispatch.won {
+	switch dispatch.lowered {
 	case "const":
 		built, builtDiags = lowerConst(loweringContext, ts, site)
 	case "enum":
@@ -272,8 +272,8 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 				// node holds none of their members, and none passed over.
 				ownDiags = append(ownDiags, keepElectedSet(loweringContext, builtKeeps{}, &built.node.Common().Unmodeled, placedValueSet(schema, pointer, nodePlacement{}), rival)...)
 				ownBuilt.read |= keyBit(rival)
-			case rival != dispatch.won && dispatch.won != "":
-				ownDispatch.won, ownDispatch.skipped = dispatch.won, append(ownDispatch.skipped, rival)
+			case rival != dispatch.lowered && dispatch.lowered != "":
+				ownDispatch.lowered, ownDispatch.skipped = dispatch.lowered, append(ownDispatch.skipped, rival)
 				ownBuilt.read &^= keyBit(rival)
 			}
 		}
@@ -311,7 +311,7 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 	} else if refinementValue.principal != nil {
 		return setType{}
 	}
-	switch dispatch.won {
+	switch dispatch.lowered {
 	case "enum":
 		return enumSetType(loweringContext, site)
 	case "const":

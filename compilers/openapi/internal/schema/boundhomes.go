@@ -136,7 +136,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if refined && refinement.principal != nil {
 		entry := refinement.principal
-		if _, set := valueSetPrincipal(refinement); set && principalDispatch(*entry).won != "enum" || entry.schema.Ref != nil {
+		if _, set := valueSetPrincipal(refinement); set && principalDispatch(*entry).lowered != "enum" || entry.schema.Ref != nil {
 			return boundHomes{}
 		}
 		root |= referentRoot(loweringContext, entry.schema)
@@ -150,7 +150,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		return unionHomes(loweringContext, schema, withTextMet(loweringContext, homes, entry.schema.Schema, voices), takes)
 	}
 	dispatch, _ := dispatchAt(loweringContext, schema, pointer)
-	if refined && refinement.sharesNoMember && dispatch.won == "" {
+	if refined && refinement.sharesNoMember && dispatch.lowered == "" {
 		return boundHomes{} // the closed empty Enum of $ref sets (lowerRefSets)
 	}
 	voices := positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{})
@@ -180,7 +180,7 @@ func unionHomes(loweringContext lowering.Ctx, schema *statement.Schema, homes bo
 func heldRoot(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, pointer jsontext.Pointer,
 	dispatchValue dispatch, root boundRoot,
 ) boundRoot {
-	if dispatchValue.won == "enum" {
+	if dispatchValue.lowered == "enum" {
 		return valueSetRootAt(loweringContext, refinementValue, schema, pointer)
 	}
 	return root
@@ -444,7 +444,7 @@ func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword st
 // (hasUnionSiblings); and an object's property counts. An enum or a union
 // holds none of a kind root marks (heldOver), an enum's root its ValueType's.
 func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, writers contentWriting, dispatchValue dispatch, takes kindSet, root boundRoot) boundHomes {
-	switch dispatchValue.won {
+	switch dispatchValue.lowered {
 	case "const":
 		return boundHomes{}
 	case "enum":

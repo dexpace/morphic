@@ -65,10 +65,10 @@ type outcomeKeeps struct {
 }
 
 // wholeRefEntry is one $ref entry of an allOf a refinement keeps whole, the
-// position having lost it, and how it stood in the election (voteOf).
+// position having lost it, and how it stood in the election (refKeptReasonOf).
 type wholeRefEntry struct {
-	entry allOfEntry
-	vote  refCandidacy
+	entry      allOfEntry
+	keptReason refKeptReason
 }
 
 // holdsAny reports whether k keeps anything.
@@ -140,7 +140,7 @@ func refinedKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refine
 // entryResidues returns, by index, what each inline entry of position's
 // refinement writes that is read nowhere it lowered (residueRead), and the
 // $ref entries it keeps whole (keepsRef), each with how it was weighed as a
-// candidate for the principal (refCandidacy).
+// candidate for the principal (refKeptReason).
 func entryResidues(position refinedPosition) (residues [][]string, refEntries []wholeRefEntry) {
 	loweringContext, schema, refinement := position.loweringContext, position.schema, position.refinement
 	loopLink := linksALoopAlone(loweringContext, schema, refinement.comp)
@@ -158,7 +158,7 @@ func entryResidues(position refinedPosition) (residues [][]string, refEntries []
 		case conjoinedEntry(loweringContext, schema, entry):
 			// Each variant of the union conjoins it, as an allOf of the two.
 		case keepsRef(refinement, entry, loopLink):
-			refEntries = append(refEntries, wholeRefEntry{entry: entry, vote: refinement.votes[i]})
+			refEntries = append(refEntries, wholeRefEntry{entry: entry, keptReason: refinement.refKeptReasons[i]})
 		case entry.schema.Ref != nil:
 			// The empty enum within its target is the one fact: the target says
 			// its own (emptyEnumBeside).
@@ -381,7 +381,7 @@ func undecidedKinds(loweringContext lowering.Ctx, refinementValue refinement, sc
 // passes over the enum it writes beside it (recordSkippedFamilies).
 func passesOverEnum(schema *statement.Schema) bool {
 	dispatchValue := dispatchOf(schema)
-	return dispatchValue.won == "const" && slices.Contains(dispatchValue.skipped, "enum")
+	return dispatchValue.lowered == "const" && slices.Contains(dispatchValue.skipped, "enum")
 }
 
 // lowersFrom reports whether allOfEntryValue is an entry the position lowers
@@ -854,7 +854,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 	for _, b := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,
 		// and one a cut read kept once at the position (reportCut).
-		if refKept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut && b.vote != refApart && !k.setsApart {
+		if refKept[b.entry.pointer] && b.keptReason != refNamesNothing && b.keptReason != refCut && b.keptReason != refApart && !k.setsApart {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s",
 				keptWhy(loweringContext, schema, k.comp, b, alone)))
 		}
@@ -1051,11 +1051,11 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 // $ref saying nothing more (usesOneRef).
 func keptWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, b wholeRefEntry, alone bool) string {
 	of := comp.subject()
-	if b.vote == refAround && alone {
+	if b.keptReason == refAround && alone {
 		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, and " +
 			"nothing beside it says more, so the position is the top type; the $ref is kept verbatim under Unmodeled"
 	}
-	switch b.vote {
+	switch b.keptReason {
 	case refInferredApart:
 		return "the kind-inference policy reads this $ref's target as kinds leaving out one the rest of " + of +
 			" admits, so the $ref is kept verbatim under Unmodeled"

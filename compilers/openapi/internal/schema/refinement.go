@@ -24,7 +24,7 @@ import (
 func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refinementValue refinement,
 ) (builtPosition, []ir.Diagnostic) {
 	entry := refinementValue.principal
-	resolveBeaten(loweringContext, ts, refinementValue)
+	resolvePassedOverRefs(loweringContext, ts, refinementValue)
 	if entry.schema.Ref != nil {
 		ref, diags := schemaRefHomed(loweringContext, ts, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
 		return builtPosition{id: ref.Target}, diags
@@ -43,9 +43,9 @@ func lowerPrincipal(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 	return built, diags
 }
 
-// resolveBeaten resolves each $ref of refinementValue but its principal:
-// nothing else may lower what a $ref the principal beat names.
-func resolveBeaten(loweringContext lowering.Ctx, ts *compile.Types, refinementValue refinement) {
+// resolvePassedOverRefs resolves each $ref of refinementValue but its
+// principal: nothing else may lower what a $ref the principal beat names.
+func resolvePassedOverRefs(loweringContext lowering.Ctx, ts *compile.Types, refinementValue refinement) {
 	for _, entry := range refinementValue.comp.entries {
 		if entry.schema.Ref != nil && !refinementValue.principalIs(entry) {
 			resolveSchemaRef(loweringContext, ts, entry.schema)

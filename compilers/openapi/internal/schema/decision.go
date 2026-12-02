@@ -31,9 +31,9 @@ type refinement struct {
 	// ref is the $ref entry a use reads on through: the principal where it is
 	// one, else the one $ref written, nil where none or several are.
 	ref *allOfEntry
-	// votes is how each entry of comp stood in the election, by index: a
+	// refKeptReasons is how each entry of comp stood in the election, by index: a
 	// $ref the position's kinds outvoted, or one another conjunct beat.
-	votes []refCandidacy
+	refKeptReasons []refKeptReason
 	// joint is what the conjuncts admit together.
 	joint admitted
 	// held is what the position lowers to admits, which decides what a keyword
@@ -74,13 +74,13 @@ func (r refinement) principalIs(allOfEntryValue allOfEntry) bool {
 	return r.principal != nil && r.principal.pointer == allOfEntryValue.pointer && r.principal.schema == allOfEntryValue.schema
 }
 
-// refCandidacy is how a $ref conjunct stood in the election of a principal.
-type refCandidacy uint8
+// refKeptReason is how a $ref conjunct stood in the election of a principal.
+type refKeptReason uint8
 
 const (
-	// refCandidateForDecidingConjunct marks a $ref that could be the principal,
+	// refMayBePrincipal marks a $ref that could be the principal,
 	// and is, or lost to a value set.
-	refCandidateForDecidingConjunct refCandidacy = iota
+	refMayBePrincipal refKeptReason = iota
 	// refNarrowed marks one another $ref beat, lying within more conjuncts.
 	refNarrowed
 	// refInferredApart marks one whose target the kind-inference policy reads
@@ -133,7 +133,7 @@ type conjunct struct {
 	// neutral is how a $ref conjunct admitting every kind stands, a $ref
 	// naming nothing or leading round a loop of references, and zero for any
 	// other conjunct (refConjunct).
-	neutral refCandidacy
+	neutral refKeptReason
 }
 
 // writesRef reports whether cj is a $ref entry of the allOf.
@@ -568,11 +568,11 @@ func nullJoint(schema *statement.Schema, joint admitted, conjuncts []conjunct) b
 // together, so each conjunct's type says nothing the position does not, which
 // lowers to the node of null alone (lowerNullJoint).
 func nullJointDecision(loweringContext lowering.Ctx, conjuncts []conjunct, joint admitted, kinds kindSet, inferred bool, entries int) decision {
-	votes, electable := voteRefs(loweringContext, conjuncts, kinds, inferred, entries)
-	for _, cj := range electable {
-		votes[cj.at] = refNullJoint
+	refKeptReasons, possiblePrincipals := refKeptReasonsOf(loweringContext, conjuncts, kinds, inferred, entries)
+	for _, cj := range possiblePrincipals {
+		refKeptReasons[cj.at] = refNullJoint
 	}
-	return decision{r: refinement{votes: votes, joint: joint, held: joint}, outcome: decisionRefinesNullJoint}
+	return decision{r: refinement{refKeptReasons: refKeptReasons, joint: joint, held: joint}, outcome: decisionRefinesNullJoint}
 }
 
 // composing returns the conjunct read elects where its conjuncts would
@@ -618,7 +618,7 @@ type electionRead struct {
 // (cutRead).
 func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *admissionReader, principal *conjunct) decision {
 	conjuncts := read.conjuncts
-	votes, electable := voteRefs(loweringContext, conjuncts, read.kinds, read.inferred, len(read.comp.entries))
+	refKeptReasons, possiblePrincipals := refKeptReasonsOf(loweringContext, conjuncts, read.kinds, read.inferred, len(read.comp.entries))
 	undecided, empty := principal == nil && read.apart, read.contradicts && (sharesNoMember(read.joint) || emptySetApart(read.joint, conjuncts))
 	switch {
 	case undecided && empty && leastSet(conjuncts) != nil:
@@ -630,7 +630,7 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 		// is, whatever a $ref beside it admits besides.
 		var nullAlone bool
 		if principal, nullAlone = nullAloneConjunct(conjuncts, read.joint); !nullAlone {
-			principal = admissionReader.chooseConjunctToLowerFrom(conjuncts, electable)
+			principal = admissionReader.chooseConjunctToLowerFrom(conjuncts, possiblePrincipals)
 		}
 	}
 	meet := !read.contradicts && setsMeet(admissionReader, conjuncts, read.joint, principal)
@@ -639,7 +639,7 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 		// writes, so no order of the conjuncts decides it.
 		principal = leastSet(conjuncts)
 	}
-	refinementValue := refinement{votes: votes, joint: read.joint, held: heldBy(loweringContext, read.schema, principal),
+	refinementValue := refinement{refKeptReasons: refKeptReasons, joint: read.joint, held: heldBy(loweringContext, read.schema, principal),
 		contradicts: read.contradicts, sharesNoMember: empty, emptyEnumType: read.emptyEnumType, meet: meet}
 	refAt, readsThrough := readThrough(conjuncts, principal)
 	agreement := conjunctsAgree
@@ -649,8 +649,8 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 	case read.contradicts:
 		agreement = conjunctsContradict
 	}
-	markBeaten(admissionReader, refinementValue.votes, electable, principal, agreement)
-	markNullAlone(admissionReader.c, read.schema, refinementValue.votes, electable, principal)
+	markOutranked(admissionReader, refinementValue.refKeptReasons, possiblePrincipals, principal, agreement)
+	markNullAlone(admissionReader.c, read.schema, refinementValue.refKeptReasons, possiblePrincipals, principal)
 	if admissionReader.incomplete() && !read.one && !pastAlone(loweringContext, conjuncts) {
 		return cutRead(loweringContext, read.schema, conjuncts, len(read.comp.entries), budgetCut(admissionReader))
 	}
@@ -916,7 +916,7 @@ func soleRef(conjuncts []conjunct) *conjunct {
 }
 
 // conjunctAgreement is how the conjuncts an election weighs stand with one
-// another, for marking the $refs its principal beat (markBeaten).
+// another, for marking the $refs its principal beat (markOutranked).
 type conjunctAgreement uint8
 
 const (
@@ -930,19 +930,19 @@ const (
 	conjunctsUndecided
 )
 
-// markBeaten marks in votes how each $ref of electable stood once principal
-// was elected, the conjuncts standing as agreement says: apart where no
-// conjunct is the principal, beaten by a $ref principal, or outside the value
-// set elected for conjuncts that contradict one another.
-func markBeaten(admissionReaderValue *admissionReader, votes []refCandidacy, electable []*conjunct, principal *conjunct, agreement conjunctAgreement) {
-	for _, cj := range electable {
+// markOutranked marks in refKeptReasons how each $ref of possiblePrincipals
+// stood once principal was elected, the conjuncts standing as agreement says:
+// apart where no conjunct is the principal, beaten by a $ref principal, or
+// outside the value set elected for conjuncts that contradict one another.
+func markOutranked(admissionReaderValue *admissionReader, refKeptReasons []refKeptReason, possiblePrincipals []*conjunct, principal *conjunct, agreement conjunctAgreement) {
+	for _, cj := range possiblePrincipals {
 		switch {
 		case agreement == conjunctsUndecided:
-			votes[cj.at] = refApart
+			refKeptReasons[cj.at] = refApart
 		case cj != principal && principal.writesRef():
-			votes[cj.at] = refNarrowed
+			refKeptReasons[cj.at] = refNarrowed
 		case agreement == conjunctsContradict && !admissionReaderValue.within(principal.read, cj.read):
-			votes[cj.at] = refOutsideSet
+			refKeptReasons[cj.at] = refOutsideSet
 		}
 	}
 }
@@ -971,17 +971,17 @@ func setsMeet(admissionReaderValue *admissionReader, conjuncts []conjunct, joint
 	})
 }
 
-// markNullAlone marks each of electable, the $ref conjuncts of schema, as of
-// conjuncts admitting null alone together where principal is the entry
+// markNullAlone marks each of possiblePrincipals, the $ref conjuncts of schema,
+// as of conjuncts admitting null alone together where principal is the entry
 // writing the union schema's conjunction leaves null alone
 // (unionLeavesNullAlone): the position is the null type, a use of no target.
-func markNullAlone(loweringContext lowering.Ctx, schema *statement.Schema, votes []refCandidacy, electable []*conjunct, principal *conjunct) {
+func markNullAlone(loweringContext lowering.Ctx, schema *statement.Schema, refKeptReasons []refKeptReason, possiblePrincipals []*conjunct, principal *conjunct) {
 	if principal.entry == nil || principal.schema != unionPrincipal(loweringContext, schema) ||
 		readElectedUnion(loweringContext, schema).besideRest != unionLeavesNullAlone {
 		return
 	}
-	for _, cj := range electable {
-		votes[cj.at] = refNullJoint
+	for _, cj := range possiblePrincipals {
+		refKeptReasons[cj.at] = refNullJoint
 	}
 }
 
@@ -1064,39 +1064,39 @@ func restKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet,
 	return rest.kinds, rest.inferred
 }
 
-// voteRefs returns how each $ref conjunct stands where the position lowers to
-// kinds, declared unless inferred, indexed by entry, and the conjuncts of
-// those that may be the principal. The position says what it is where those
-// kinds are declared, or where a conjunct names a kind, a union beside the
-// allOf among them. A $ref admitting every kind beside other conjuncts stands
-// as refConjunct read it.
-func voteRefs(loweringContext lowering.Ctx, conjuncts []conjunct, kinds kindSet, inferred bool, entries int) ([]refCandidacy, []*conjunct) {
+// refKeptReasonsOf returns how each $ref conjunct stands where the position
+// lowers to kinds, declared unless inferred, indexed by entry, and the
+// conjuncts of those that may be the principal. The position says what it is
+// where those kinds are declared, or where a conjunct names a kind, a union
+// beside the allOf among them. A $ref admitting every kind beside other
+// conjuncts stands as refConjunct read it.
+func refKeptReasonsOf(loweringContext lowering.Ctx, conjuncts []conjunct, kinds kindSet, inferred bool, entries int) ([]refKeptReason, []*conjunct) {
 	says := !inferred && kinds != anyInstance || slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.says })
-	votes := make([]refCandidacy, entries)
-	var electable []*conjunct
+	refKeptReasons := make([]refKeptReason, entries)
+	var possiblePrincipals []*conjunct
 	for i := range conjuncts {
 		cj := &conjuncts[i]
 		if !cj.writesRef() {
 			continue
 		}
-		votes[cj.at] = cj.neutral
+		refKeptReasons[cj.at] = cj.neutral
 		if cj.neutral == 0 {
-			votes[cj.at] = voteOf(loweringContext, kinds, says, cj)
+			refKeptReasons[cj.at] = refKeptReasonOf(loweringContext, kinds, says, cj)
 		}
-		if votes[cj.at] == refCandidateForDecidingConjunct {
-			electable = append(electable, cj)
+		if refKeptReasons[cj.at] == refMayBePrincipal {
+			possiblePrincipals = append(possiblePrincipals, cj)
 		}
 	}
-	return votes, electable
+	return refKeptReasons, possiblePrincipals
 }
 
-// voteOf returns how the $ref conjunct ref stands where the position lowers
-// to kinds and says, or not, what it is. What the document declares decides
-// first (docs/compilers/openapi.md#policies): before a kind the policy reads
-// off the target's shape keywords where kinds hold one, null aside, that it
-// leaves out, as the target then admits that kind whole, and before a target
+// refKeptReasonOf returns how the $ref conjunct ref stands where the position
+// lowers to kinds and says, or not, what it is. What the document declares
+// decides first (docs/compilers/openapi.md#policies): before a kind the policy
+// reads off the target's shape keywords where kinds hold one, null aside, that
+// it leaves out, as the target then admits that kind whole, and before a target
 // admitting every kind, which says nothing of what the position is.
-func voteOf(loweringContext lowering.Ctx, kinds kindSet, says bool, ref *conjunct) refCandidacy {
+func refKeptReasonOf(loweringContext lowering.Ctx, kinds kindSet, says bool, ref *conjunct) refKeptReason {
 	target, targetInferred := lowersTo(loweringContext, ref.entry.schema)
 	switch {
 	case targetInferred && (kinds&^kindNull&^target != 0 || kinds&target == 0):
@@ -1104,7 +1104,7 @@ func voteOf(loweringContext lowering.Ctx, kinds kindSet, says bool, ref *conjunc
 	case !targetInferred && target == anyInstance && says:
 		return refAdmitsEvery
 	default:
-		return refCandidateForDecidingConjunct
+		return refMayBePrincipal
 	}
 }
 
@@ -1273,7 +1273,7 @@ func inlineConjunct(admissionReaderValue *admissionReader, bs *statement.Schema)
 // conjuncts, alone being false, names nothing: such a $ref cuts nothing, so
 // the rest decides (docs/compilers/openapi.md#allof-refinement). The second
 // result is how such a $ref stands, and zero for any other.
-func (w *admissionReader) refConjunct(position *statement.Schema, st *statement.Statement, alone bool) (admitted, refCandidacy) {
+func (w *admissionReader) refConjunct(position *statement.Schema, st *statement.Statement, alone bool) (admitted, refKeptReason) {
 	switch {
 	case !namesReferent(w.c, st):
 		if !alone {

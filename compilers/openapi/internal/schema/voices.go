@@ -153,7 +153,7 @@ func allOfDecides(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	if !writesConjuncts(schema) {
 		return false
 	}
-	if dispatchOf(schema).won == "allOf" {
+	if dispatchOf(schema).lowered == "allOf" {
 		return true
 	}
 	return decisionOf(loweringContext, schema).refines()

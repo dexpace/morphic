@@ -172,8 +172,8 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 		// The set elected lowers to the closed empty Enum, a const among them.
 		return "a closed enum with no member"
 	}
-	if won := electedSet(refinementValue, schema); won != "" {
-		return "its " + won
+	if chosenSet := electedSet(refinementValue, schema); chosenSet != "" {
+		return "its " + chosenSet
 	}
 	if kinds := declaredInstanceTypes(schema); kinds != anyInstance {
 		return "the " + instanceWords(kinds) + " its type names"

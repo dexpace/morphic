@@ -606,18 +606,18 @@ func restKeepsNull(loweringContext lowering.Ctx, unionAtValue unionAt) func() bo
 // its branches declare no shape against the schema at the position, an entry
 // holding both as much as one written beside the allOf, and beside a body the
 // union distributes across as anywhere: the Union keeps it once.
-func preserveUnusedCombinator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, unionAtValue unionAt, won unionKeyword) annotation.KeptReports {
+func preserveUnusedCombinator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, unionAtValue unionAt, chosen unionKeyword) annotation.KeptReports {
 	choice := unionAtValue.holder.ChoiceKeywords()
 	if len(choice.OneOf) == 0 || len(choice.AnyOf) == 0 {
 		return nil
 	}
-	unused := won.other()
-	return annotation.ReportsOf(annotation.EntryKey("", string(unused)), keepUnusedCombinator(loweringContext, unmodeled, unionAtValue, won, unused)...)
+	unused := chosen.other()
+	return annotation.ReportsOf(annotation.EntryKey("", string(unused)), keepUnusedCombinator(loweringContext, unmodeled, unionAtValue, chosen, unused)...)
 }
 
 // keepUnusedCombinator is preserveUnusedCombinator's keeping of unused, the
-// combinator the union unionAtValue writes beside won, its elected one.
-func keepUnusedCombinator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, unionAtValue unionAt, won, unused unionKeyword) []ir.Diagnostic {
+// combinator the union unionAtValue writes beside chosen, its lowered one.
+func keepUnusedCombinator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, unionAtValue unionAt, chosen, unused unionKeyword) []ir.Diagnostic {
 	if !setsDeclareShape(loweringContext, unionAtValue.schema, unused.branchesOf(unionAtValue.holder)) {
 		// Branches narrowing only what the position declares are validation
 		// logic, as the same union on an entry of its own is (keptUnionReason).
@@ -630,7 +630,7 @@ func keepUnusedCombinator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled,
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, unionAtValue.at,
 		"oneOf and anyOf are both declared here and conjoin, and one Union carries one "+
 			"branch set; this position lowered as its %s, with %s kept verbatim under Unmodeled",
-		won, unused))
+		chosen, unused))
 }
 
 // variantTypeFunc lowers one union branch to the type its variant refers to. It

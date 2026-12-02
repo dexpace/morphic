@@ -209,5 +209,5 @@ func TestBesideRefDecision_AnElectedContentEncodingReadsNoForm(t *testing.T) {
 		spelled = append(spelled, form.spelled)
 	}
 	assert.Equal(t, []string{"date-time"}, spelled)
-	assert.Equal(t, refContentEncodesText, decided.r.votes[0], "the beaten $ref stood beside the encoding")
+	assert.Equal(t, refContentEncodesText, decided.r.refKeptReasons[0], "the beaten $ref stood beside the encoding")
 }

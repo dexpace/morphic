@@ -164,7 +164,7 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 		dispatch.said = append(dispatch.said, "discriminator")
 	}
 	built, diags := lowerDispatched(loweringContext, ts, depth, schema, pointer, dispatch, nodePlacement{}, registeredAtBuild)
-	if dispatch.won != "allOf" {
+	if dispatch.lowered != "allOf" {
 		// A discriminator routes to schema through the allOf naming its
 		// ancestor (subtypeDiscriminatorValue), so no other election composes
 		// it.
@@ -398,7 +398,7 @@ func splitsOff(loweringContext lowering.Ctx, b *statement.Statement) bool {
 // and no keyword family its dispatch elects over the list.
 func listsTypes(b *statement.Statement) bool {
 	return b.Ref == nil && stated(b.Schema) && len(effectiveTypes(b.Schema)) > 1 && !writesConjuncts(b.Schema) &&
-		dispatchOf(b.Schema).won == ""
+		dispatchOf(b.Schema).lowered == ""
 }
 
 // splitKinds is the kinds of the branches of the union body is split by kind
