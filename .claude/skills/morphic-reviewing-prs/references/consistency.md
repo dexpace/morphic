@@ -10,9 +10,11 @@ tiebreaker: matching the code around it never defends what is unclear or wrong t
    charge, a test, a doc comment), find how the nearest code writes the same thing, in its package
    first, and hold the change to that idiom (`references/consistency.md#match-the-codebase`).
 2. Hold each name to the one its package, `docs/ir` and `docs/compilers` give the same concept (a
-   second name is a finding), and hold each rule a change writes into `docs/ir`, `docs/compilers`
-   or `docs/emitters` to every statement of the same rule elsewhere under `docs/`, found by the
-   construct's vocabulary (`git grep -n '<construct>' -- docs/`); a disagreement is an `issue:`.
+   second name is a finding), and to its near-synonyms and the names bound to the same function
+   type in every package (`references/consistency.md#one-shape-one-name`). Hold each rule a change
+   writes into `docs/ir`, `docs/compilers` or `docs/emitters` to every statement of the same rule
+   elsewhere under `docs/`, found by the construct's vocabulary
+   (`git grep -n '<construct>' -- docs/`); a disagreement is an `issue:`.
 3. Hold each meaning to the codebase's: what nil, empty and absent say, what a severity does to a
    run, which tag a field takes, how an ID is derived.
 4. Sweep every name the change renames or deletes (`references/consistency.md#renamed-names-leave-no-trace`,
@@ -31,6 +33,38 @@ The matrix is each construct and name the change writes, with the example it was
 - **Why.** Names first chosen for #562 broke the grammar their neighbours set, among them a bool
   field named as a verb where the package's bools are adjectives or predicates (#562).
 - **Probe.** For each new name, grep the package's names of the same kind and compare their form.
+
+## Give one shape one name across packages, and a recurring function type a named type
+`one-shape-one-name`
+
+- **Rule.** For each function type a change writes, list the names the module binds it to, and
+  read each name the change declares against its near-synonyms in every package
+  (`references/consistency.md#list-a-shapes-names`). One shape under several names is a finding,
+  unless its sites mean different things
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#share-only-what-means-the-same`):
+  the shape takes one name, and a function type written out at several sites takes a named type.
+  Existing sites the change does not need are filed, not renamed in it.
+- **Why.** `func(ir.TypeID) (ir.TypeDef, bool)` was written out 25 times in production, bound as
+  `node` and `resolve` and declared as `Node`, `resolve` and `Type`. Later work added five more
+  names for it, each new only in its own package, and every check stayed green (#2396).
+- **Probe.** `references/consistency.md#list-a-shapes-names`'s commands, over the change's function
+  types and names.
+
+## List a function type's names and a name's near-synonyms
+`list-a-shapes-names`
+
+- **Rule.** Rank the function types written out most often:
+  `git grep -h -o -E 'func\([^()]*\) (\([^()]*\)|[][*A-Za-z0-9_.]+)' -- '*.go' ':!*_test.go' | grep -v -E 'func\([a-z][A-Za-z0-9_]* ' | sort | uniq -c | sort -rn | head`.
+  With `p` and `r` matching one's parameters and results, list its names (`return` marks a
+  returned closure):
+  `git grep -h -o -E "[A-Za-z_][A-Za-z0-9_]*(( +| *[:=]+ *)func\(([a-z][A-Za-z0-9_]* )?|\([a-z][A-Za-z0-9_]* )$p\) $r" -- '*.go' | grep -o -E '^[A-Za-z_][A-Za-z0-9_]*' | sort | uniq -c`.
+  A name's near-synonyms are functions taking the same parameters, named with a word of its
+  family (`lookup|resolve|find|node|registered|get`, `read|reading|reader`, `keep|kept|keeper`):
+  `git grep -n -i -E '^func (\([^)]*\) )?[A-Za-z]*(<family>)' -- '*.go'`.
+- **Why.** These found the type lookup's 25 production spellings and its names across packages
+  (#2396).
+- **Probe.** With `p='(ir\.)?TypeID'` and `r='\((ir\.)?TypeDef, bool\)'`, the second prints
+  `node`, `Node`, `resolve`, `return` and `Type`.
 
 ## Sweep every renamed or deleted name from the code, not from memory
 `renamed-names-leave-no-trace`
