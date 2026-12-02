@@ -13,6 +13,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
+	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -110,7 +111,7 @@ func claimBuilt(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClai
 func claimKept(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
 	diags []ir.Diagnostic,
 ) []ir.Diagnostic {
-	return claimKeptAs(loweringContext, claims, site, kept, diags, keptByWriter)
+	return claimKeptAs(loweringContext, claims, site, kept, diags, keptByWriter, nil)
 }
 
 // keptAs is how a writer keeps what it claims: as the position's own, as what
@@ -129,14 +130,19 @@ const (
 	keptByFold
 )
 
-// claimKeptAs is claimKept, as saying how site keeps kept.
+// claimKeptAs is claimKept, as saying how site keeps kept, written, where it
+// is not nil, the schema site writes, whose keyword an entry kept at that
+// keyword's node renders from (annotation.KeptKeywordClaim.Written).
 func claimKeptAs(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
-	diags []ir.Diagnostic, as keptAs,
+	diags []ir.Diagnostic, as keptAs, written *statement.Schema,
 ) []ir.Diagnostic {
 	reports, rest := reportsByKey(kept, diags)
 	for _, key := range reportOrder(kept, reports, len(diags)) {
 		entry := kept[key]
 		claim := claimOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		if written != nil && entry.Provenance.Pointer == site.Pointer+ids.Ptr(claim.Keyword) {
+			claim.Written = keyNode(written, claim.Keyword)
+		}
 		for _, i := range reports[key] {
 			claim.Report = append(claim.Report, diags[i])
 		}

@@ -305,7 +305,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 		keepKeyword("not")
 	}
 	if ite, iteKeys, iteDropped, iteErr := combineKept(schema, true, "if", "then", "else"); ite != nil || iteErr != nil {
-		diags = append(diags, droppedExtensionDiags(doc.At(pointer), iteDropped)...)
+		diags = append(diags, DroppedExtensionDiags(doc.At(pointer), iteDropped)...)
 		diags = append(diags, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
 			"openapi:if-then-else", ite, iteErr, validationOnlyMessage("if/then/else"), iteKeys...)...)
 	}
@@ -330,7 +330,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 		keepKeyword("propertyNames")
 	}
 	if craw, cKeys, cDropped, cErr := containsKept(schema); craw != nil || cErr != nil {
-		diags = append(diags, droppedExtensionDiags(doc.At(pointer), cDropped)...)
+		diags = append(diags, DroppedExtensionDiags(doc.At(pointer), cDropped)...)
 		diags = append(diags, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
 			"openapi:contains", craw, cErr, validationOnlyMessage("contains"), cKeys...)...)
 	}
@@ -339,7 +339,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	}
 	kept := unevaluatedKept(schema, typed, dialect)
 	if u, uKeys, uDropped, uErr := unevaluatedRaw(schema, kept); u != nil || uErr != nil {
-		diags = append(diags, droppedExtensionDiags(doc.At(pointer), uDropped)...)
+		diags = append(diags, DroppedExtensionDiags(doc.At(pointer), uDropped)...)
 		diags = append(diags, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
 			"openapi:unevaluated", u, uErr, unevaluatedNote(kept), uKeys...)...)
 	}

@@ -17,6 +17,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/ynode"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -1366,4 +1367,56 @@ func TestSettle_AnEntryKeptWholeNamesWhatItsWriterReads(t *testing.T) {
 	ledger := ledgerOf([]KeptEntry{entry}, ledgerClaim(first, "x-k", "1"), ledgerRead(first, "enum", `["a"]`))
 	assertLedgerSettles(t, ledger, ir.Unmodeled{"openapi:allOf/0": ledgerKeptWhole(entry, ir.ReasonDegradedLowering)},
 		[]ir.Diagnostic{ledgerWholeReport(first, []string{"x-k", "enum"}, ir.ReasonDegradedLowering)})
+}
+
+// TestSettle_AValueKeptApartWarnsOfTheExtensionsItLeavesOut holds a keyword
+// kept apart, whose node writes a vendor extension no JSON holds, to the
+// extension's own warning, at the keyword its writer writes and credited as
+// the entry it settled under is, beside the entry's report: kept as the
+// keeper's value with the node it renders from or as the node alone.
+func TestSettle_AValueKeptApartWarnsOfTheExtensionsItLeavesOut(t *testing.T) {
+	t.Parallel()
+	position, principal := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesLoweredFrom, 0)
+	apart := ledgerEntry(principal, `{"foo":{"a":1},"type":"string"}`)
+	apart.Provenance.WrittenBy = 1
+	node := ynode.Map(ynode.Scalar("a"), ynode.Scalar("1"), ynode.Scalar("x-bad"), nanNode())
+	own := ledgerClaim(position, "foo", `{"a":2}`)
+	warning := ExtensionDroppedDiag(ir.Provenance{Pointer: ledgerKeywordPointer(principal, "foo") + "/x-bad", WrittenBy: 1})
+	kept := ir.Unmodeled{"openapi:foo": ledgerKeptPlain(own), "openapi:allOf/0": ledgerKeptAt(apart, `{"foo":{"a":1}}`, ir.ReasonDegradedLowering)}
+	withValue := ledgerClaim(principal, "foo", `{"a":1}`)
+	withValue.Written = node
+	asNode := withValue
+	asNode.Value = nil
+	runLedgerSettleRows(t, map[string]ledgerSettleRow{
+		"a value with the node it renders from": {
+			entries: []KeptEntry{apart}, claims: []KeptKeywordClaim{own, withValue}, want: kept,
+			reports: []ir.Diagnostic{own.Report[0], warning, ledgerApartReport(principal, []string{"foo"})},
+		},
+		"the node alone": {
+			entries: []KeptEntry{apart}, claims: []KeptKeywordClaim{own, asNode}, want: kept,
+			reports: []ir.Diagnostic{own.Report[0], warning, ledgerApartReport(principal, []string{"foo"})},
+		},
+	})
+}
+
+// TestSettle_AnEntryKeptWholeWarnsOfTheExtensionsItLeavesOut holds an entry
+// kept whole that leaves out a vendor extension no JSON holds to the
+// extension's warning, after the entry's report, credited as the entry is,
+// whichever record of the entry names it.
+func TestSettle_AnEntryKeptWholeWarnsOfTheExtensionsItLeavesOut(t *testing.T) {
+	t.Parallel()
+	beside := ledgerEntrySite("allOf/1", WritesBeside, 1)
+	first := ledgerEntry(beside, `{"title":"A","unevaluatedProperties":false}`)
+	first.KeptWhole, first.Provenance.WrittenBy = true, 1
+	later := first
+	later.Dropped = []jsontext.Pointer{"/x-bad"}
+	warning := ExtensionDroppedDiag(ir.Provenance{Pointer: beside.Pointer + "/x-bad", WrittenBy: 1})
+	for name, entries := range map[string][]KeptEntry{"one record": {later}, "a later record": {first, later}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assertLedgerSettles(t, ledgerOf(entries, ledgerClaim(beside, "title", `"A"`)),
+				ir.Unmodeled{"openapi:allOf/1": ledgerKeptWhole(later, ir.ReasonDegradedLowering)},
+				[]ir.Diagnostic{ledgerWholeReport(beside, []string{"title"}, ir.ReasonDegradedLowering), warning})
+		})
+	}
 }

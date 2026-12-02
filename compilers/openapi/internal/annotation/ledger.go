@@ -80,9 +80,10 @@ type pendingKeeping struct {
 
 // KeptKeywordClaim is what one writer of a node keeps of one key, until the
 // node settles: the value under Key as the writer keeps it written flat, the
-// keyword it is written under (Keyword), or the node it renders from where its
-// keeping writes it (Written), rendered only where another writer meets it,
-// its reason and provenance, and the
+// keyword it is written under (Keyword), and the node it renders from
+// (Written), where known: rendered only where another writer meets it, absent
+// a value, and each vendor extension it leaves out warned of where the claim
+// is kept apart. Then its reason and provenance, and the
 // keeper's own reports, which stand wherever it is kept where
 // ReportedWhereKept says so, or the keeping that writes and reports it with
 // others (KeptBy). A boolean exclusive flag names its bound's key in Modifies,
@@ -132,10 +133,13 @@ func (claims *KeptKeywordClaims) AsOneReading() {
 // nil where no JSON holds it), kept whole under its site's key where KeptWhole
 // says a cause read before lowering does or a keyword it keeps collides with
 // another writer's, only one another writer keeps where AgainstKept says so,
-// and the reports of what its key holds, whole or apart.
+// and the reports of what its key holds, whole or apart. Dropped lists the
+// vendor extensions Whole leaves out that no reading of the entry reports,
+// pointers from it, each warned of where the entry is kept whole.
 type KeptEntry struct {
 	Site        WritingSite
 	Whole       jsontext.Value
+	Dropped     []jsontext.Pointer
 	Provenance  ir.Provenance
 	KeptWhole   bool
 	AgainstKept bool
@@ -176,6 +180,9 @@ func completeEntry(held, entry KeptEntry) KeptEntry {
 	held.AgainstKept = held.AgainstKept || entry.AgainstKept
 	if len(held.Whole) == 0 {
 		held.Whole = entry.Whole
+	}
+	if len(entry.Dropped) > 0 {
+		held.Dropped = entry.Dropped
 	}
 	if entry.ReportWhole != nil {
 		held.ReportWhole = entry.ReportWhole
@@ -358,9 +365,11 @@ type settlement struct {
 // claimSettlement is what one claim settled as: its placement, the pointer
 // of the entry whose key holds it where placed apart, whether its reports are
 // drawn at the position (reportAtPosition) and its entry placed there
-// (relocate), and whether no JSON holds its value.
+// (relocate), whether no JSON holds its value, and the vendor extensions its
+// value, rendered from the node it is written as, leaves out.
 type claimSettlement struct {
 	apartAt    jsontext.Pointer
+	dropped    []jsontext.Pointer
 	placed     placement
 	atPosition bool
 	relocated  bool
@@ -439,11 +448,14 @@ func newSettlement(claims *KeptKeywordClaims, position ir.Provenance) *settlemen
 		ledger.units[at] = append(ledger.units[at], w)
 	}
 	for i, claim := range ledger.claims {
-		if len(claim.Value) > 0 {
+		if claim.Written == nil {
 			continue
 		}
-		raw, _, err := RenderDroppingExtensions(claim.Written)
-		ledger.claims[i].Value, ledger.settled[i].unrendered = raw, err != nil || len(raw) == 0
+		raw, dropped, err := RenderDroppingExtensions(claim.Written)
+		ledger.settled[i].dropped = dropped
+		if len(claim.Value) == 0 {
+			ledger.claims[i].Value, ledger.settled[i].unrendered = raw, err != nil || len(raw) == 0
+		}
 	}
 	for _, unit := range ledger.units {
 		for _, w := range unit {
@@ -880,10 +892,11 @@ func (ledger *settlement) writeEntry(out *ir.Unmodeled, site WritingSite) []ir.D
 		_, held, reason := ledger.keywordsOf(site, placedWhole)
 		held = append(held, readAt(ledger.claims, ledger.bySite[site.Pointer], held)...)
 		PreserveInto(out, site.EntryKey, entry.Whole, reason, entry.Provenance)
-		if entry.ReportWhole == nil {
-			return nil
+		var diags []ir.Diagnostic
+		if entry.ReportWhole != nil {
+			diags = unmuted(entry.ReportWhole(orderedBy(held, entry.Whole), reason), entry.muted)
 		}
-		return unmuted(entry.ReportWhole(orderedBy(held, entry.Whole), reason), entry.muted)
+		return append(diags, DroppedExtensionDiags(entry.Provenance, entry.Dropped)...)
 	}
 	apart, _, reason := ledger.keywordsOf(site, placedApart)
 	members, err := ledger.apartObject(site, apart, entry.Whole)
@@ -891,14 +904,33 @@ func (ledger *settlement) writeEntry(out *ir.Unmodeled, site WritingSite) []ir.D
 		return []ir.Diagnostic{unpreservableDiag(site.EntryKey, entry.Provenance, err)}
 	}
 	PreserveInto(out, site.EntryKey, members, reason, entry.Provenance)
+	diags := droppedApart(ledger, site, entry.Provenance)
 	if entry.ReportApart == nil {
-		return nil
+		return diags
 	}
-	var diags []ir.Diagnostic
+	var reports []ir.Diagnostic
 	for _, keys := range ledger.apartReadings(site) {
-		diags = append(diags, entry.ReportApart(orderedBy(keys, entry.Whole))...)
+		reports = append(reports, entry.ReportApart(orderedBy(keys, entry.Whole))...)
 	}
-	return unmuted(diags, entry.muted)
+	return append(diags, unmuted(reports, entry.muted)...)
+}
+
+// droppedApart warns of each vendor extension that a claim ledger keeps apart
+// under site's key leaves out of the value written (claimSettlement.dropped),
+// at the keyword its writer writes, credited as the entry kept at held, the
+// entry it settled under, is.
+func droppedApart(ledger *settlement, site WritingSite, held ir.Provenance) []ir.Diagnostic {
+	var diags []ir.Diagnostic
+	for _, i := range ledger.claimsAt(site, placedApart) {
+		claim := ledger.claims[i]
+		if ledger.settled[i].placed != placedApart {
+			continue
+		}
+		at := held
+		at.Pointer = claim.WrittenBy.Pointer + ids.Ptr(claim.Keyword)
+		diags = append(diags, DroppedExtensionDiags(at, ledger.settled[i].dropped)...)
+	}
+	return diags
 }
 
 // apartReadings returns the keywords site keeps apart that no keeper reported

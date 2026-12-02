@@ -189,7 +189,7 @@ func preserveNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, b
 	}
 	annotation.PreserveInto(unmodeled, b.key, whole, reason, loweringContext.Place().At(b.at))
 	deeper := slices.DeleteFunc(dropped, func(at jsontext.Pointer) bool { return at.Parent() == "" })
-	return true, droppedOf(loweringContext, b.at, deeper)
+	return true, annotation.DroppedExtensionDiags(loweringContext.Place().At(b.at), deeper)
 }
 
 // liftedNullFindings returns what reading each null branch of schema's union,

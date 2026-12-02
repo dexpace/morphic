@@ -388,6 +388,21 @@ func TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	}
 }
 
+// TestAllOf_AKeywordKeptApartIsKeptWithoutAnExtensionNoJSONHolds holds a
+// keyword the inline principal keeps apart, under its entry's key, as the
+// keywords beside the allOf write it otherwise, whose value writes an
+// extension no JSON holds: the keyword is kept without the extension, which
+// draws its own warning where written, as the same keyword written flat does.
+func TestAllOf_AKeywordKeptApartIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
+	t.Parallel()
+	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpecVer("3.1.0",
+		"    S: {foo: {a: 2}, allOf: [{type: string, foo: {a: 1"+unconvertibleExtension+"}}]}\n"),
+		unconvertibleExtension, "/components/schemas/S/allOf/0/foo")
+	unmodeled := typeByName(doc, "S").Common().Unmodeled
+	require.Contains(t, unmodeled, "openapi:allOf/0", "the principal's keyword is kept apart")
+	assert.JSONEq(t, `{"foo":{"a":1}}`, string(unmodeled["openapi:allOf/0"].Value))
+}
+
 // TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced pins an entry writing
 // beside a $ref to a string an extension no JSON holds, beside an object: the
 // two share no kind, so the position is the bottom. The extension alone is

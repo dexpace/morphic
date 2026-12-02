@@ -333,15 +333,16 @@ func claimKeptEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeyword
 
 // keptEntrySite is the entry keptEntryValue of comp, written at site, as the
 // node's ledger holds it: the entry as written, no entry where no JSON holds
-// it, and the reports of what its key holds, whole (report, naming every
-// keyword it holds) or apart (otherwiseReport).
+// it, the extensions that leaves out, which no reading of the entry reports,
+// and the reports of what its key holds, whole (report, naming every keyword
+// it holds) or apart (otherwiseReport).
 func keptEntrySite(loweringContext lowering.Ctx, comp allOfComposition, keptEntryValue keptEntry, site annotation.WritingSite,
 	report func(keptEntry) ir.Diagnostic,
 ) annotation.KeptEntry {
 	entry := keptEntryValue.entry
 	whole, dropped := renderedWhole(entry.schema.Node)
 	return annotation.KeptEntry{
-		Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer), KeptWhole: keptEntryValue.keptWhole(),
+		Site: site, Whole: whole, Dropped: dropped, Provenance: loweringContext.Place().At(entry.pointer), KeptWhole: keptEntryValue.keptWhole(),
 		AgainstKept: failedRef(loweringContext, entry),
 		ReportWhole: func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic {
 			told := keptEntryValue
@@ -351,13 +352,12 @@ func keptEntrySite(loweringContext lowering.Ctx, comp allOfComposition, keptEntr
 			if !told.keptWhole() {
 				if keptEntryValue.setsApart {
 					// What collides is a value set, which the one warning reports.
-					return droppedOf(loweringContext, entry.pointer, dropped)
+					return nil
 				}
 				told.whole = keptWholeBecauseKeywordCannotShareEntry
 			}
 			told.reason = reason
-			diags := append([]ir.Diagnostic{report(told)}, KeepDiscriminatorsWithin(loweringContext, nil, entry.pointer)...)
-			return append(diags, droppedOf(loweringContext, entry.pointer, dropped)...)
+			return append([]ir.Diagnostic{report(told)}, KeepDiscriminatorsWithin(loweringContext, nil, entry.pointer)...)
 		},
 		ReportApart: func(apart []string) []ir.Diagnostic {
 			return append([]ir.Diagnostic{otherwiseReport(loweringContext, comp, apart, entry.pointer)},
@@ -375,16 +375,6 @@ func renderedWhole(node *yaml.Node) (ir.RawValue, []jsontext.Pointer) {
 		return nil, dropped
 	}
 	return whole, dropped
-}
-
-// droppedOf reports each vendor extension of dropped, pointers from the entry
-// written at pointer, left out of it (annotation.ExtensionDroppedDiag).
-func droppedOf(loweringContext lowering.Ctx, pointer jsontext.Pointer, dropped []jsontext.Pointer) []ir.Diagnostic {
-	diags := make([]ir.Diagnostic, 0, len(dropped))
-	for _, at := range dropped {
-		diags = append(diags, annotation.ExtensionDroppedDiag(loweringContext.Place().At(pointer+at)))
-	}
-	return diags
 }
 
 // heldOf returns the keywords an entry kept whole holds, what keptEntryValue
@@ -487,7 +477,7 @@ func claimOwnKeywords(loweringContext lowering.Ctx, claims *annotation.KeptKeywo
 	}
 	diags = append(diags, keepUnknownOf(loweringContext, &kept, bs, unknown, at)...)
 	diags = append(diags, keepValidationOnly(loweringContext, &kept, bs, logic, at, dialect)...)
-	diags = claimKeptAs(loweringContext, claims, site, kept, diags, keptAsResidue)
+	diags = claimKeptAs(loweringContext, claims, site, kept, diags, keptAsResidue, bs)
 	diags = append(diags, claimKeeping(loweringContext, claims, site, bs, keeping{keys: text, reason: ir.ReasonNoIRHome,
 		keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			return keepTextBounds(loweringContext, unmodeled, bs, keys, at, keptEntryValue.root)

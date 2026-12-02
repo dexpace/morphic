@@ -179,7 +179,7 @@ func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allO
 				node = heldAt(loweringContext, entry.pointer).Node
 			}
 			_, keptDiags := preserveNode(loweringContext, &model.Unmodeled, comp.entryKey(entry.pointer),
-				withoutUnconvertibleExtensions(node), ir.ReasonDegradedLowering, entry.pointer)
+				node, ir.ReasonDegradedLowering, entry.pointer)
 			diags = append(diags, keptDiags...)
 		}
 	}

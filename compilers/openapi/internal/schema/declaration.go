@@ -350,7 +350,7 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 		if len(voice.Unmodeled) > 0 {
 			recordFoldedEntry(loweringContext, claims, comp, site)
 		}
-		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Diags, keptByFold)...)
+		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Diags, keptByFold, nil)...)
 	}
 	return diags
 }
