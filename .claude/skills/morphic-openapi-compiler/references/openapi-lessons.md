@@ -82,7 +82,7 @@ canary. A behaviour found that the page lacks is added there.
   resolver makes its call.
 - **Why.** Each miss of a reach check was a re-derived reading (#563). `View` and the resolver
   disagree on a duplicate key (#763, `docs/parser-library.md#duplicate-key`). #1278 widened an
-  allowlist for `yml`, no rule saying whether a wrapper should stand instead.
+  allowlist for `yml`, no rule saying whether a wrapper should be used instead.
 - **Probe.** Generate documents with percent-encoding, a second `#`, `.` and `..`, aliases and
   `<<`, and run each through the raw resolver in a bounded subprocess.
 
