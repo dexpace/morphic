@@ -55,12 +55,12 @@ func withoutPositions(tree any) any {
 	}
 }
 
-// electionView is doc as the comparison of two entry orders reads it: its
+// choiceView is doc as the comparison of two entry orders reads it: its
 // JSON, renamed by rename into the first order's coordinates, with
 // no sources table and no position, and its findings as a sorted multiset of
 // severity, code and pointer, which leaves out the words of a message. The
 // findings sit beside the document under "findings".
-func electionView(t *testing.T, doc *ir.Document, rename func(string) string) any {
+func choiceView(t *testing.T, doc *ir.Document, rename func(string) string) any {
 	t.Helper()
 	raw, err := json.Marshal(doc)
 	require.NoError(t, err)
@@ -137,7 +137,7 @@ func compileInEveryOrderRenamed(
 			}
 			name := fmt.Sprintf("swapped-%t-reversed-%t", swapped, reversed)
 			got, found := compileAnnotationSpec(t, "choice", admissionSpec(version, "", schemas...))
-			view := electionView(t, got, func(text string) string { return rename(text, swapped) })
+			view := choiceView(t, got, func(text string) string { return rename(text, swapped) })
 			if first == nil {
 				first, doc, diags, anchor = view, got, found, name
 				continue

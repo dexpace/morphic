@@ -103,10 +103,10 @@ func TestKeywordScope_EntriesAgreeingOnAKeywordFoldItApartFromAnother(t *testing
 	}
 }
 
-// silentNodeShape is what a test of an applicator saying nothing compares of a
+// saysNothingNodeShape is what a test of an applicator saying nothing compares of a
 // node: its kind and base, what it keeps, under which reason, and the heuristic
 // that chose its kind, if any.
-type silentNodeShape struct {
+type saysNothingNodeShape struct {
 	Kind     ir.TypeKind
 	Base     ir.TypeID
 	Kept     map[string]ir.UnmodeledReason
@@ -114,12 +114,12 @@ type silentNodeShape struct {
 	Diags    []string
 }
 
-// silentShapeOf compiles schema as the component Use and reads its node.
-func silentShapeOf(t *testing.T, schema string) silentNodeShape {
+// saysNothingShapeOf compiles schema as the component Use and reads its node.
+func saysNothingShapeOf(t *testing.T, schema string) saysNothingNodeShape {
 	t.Helper()
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", "Use: "+schema))
 	td := kindNode(t, doc, componentID("Use"))
-	shape := silentNodeShape{Kind: td.Kind(), Kept: keptOn(td), Inferred: td.Common().Provenance.Inferred}
+	shape := saysNothingNodeShape{Kind: td.Kind(), Kept: keptOn(td), Inferred: td.Common().Provenance.Inferred}
 	if scalar, ok := td.(*ir.Scalar); ok && scalar.Base != nil {
 		shape.Base = scalar.Base.Target
 	}
@@ -147,7 +147,7 @@ func TestKeywordScope_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T
 		"{allOf: [{items: {$comment: c}}]}":               "{allOf: [{items: {}}]}",
 		"{allOf: [{additionalProperties: {$anchor: a}}]}": "{allOf: [{additionalProperties: {}}]}",
 	} {
-		assert.Equal(t, silentShapeOf(t, empty), silentShapeOf(t, saysNothing), "%s lowers as %s", saysNothing, empty)
+		assert.Equal(t, saysNothingShapeOf(t, empty), saysNothingShapeOf(t, saysNothing), "%s lowers as %s", saysNothing, empty)
 	}
 	for _, typed := range []string{
 		"{items: {description: d}}",
@@ -156,7 +156,7 @@ func TestKeywordScope_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T
 		"{items: {unevaluatedProperties: false}}",
 		"{items: {$comment: c, description: d}}",
 	} {
-		assert.Equal(t, ir.KindList, silentShapeOf(t, typed).Kind, "%s stays a list", typed)
+		assert.Equal(t, ir.KindList, saysNothingShapeOf(t, typed).Kind, "%s stays a list", typed)
 	}
 }
 

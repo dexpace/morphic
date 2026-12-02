@@ -139,7 +139,7 @@ func compileSpellingsAlike(
 	t.Helper()
 	noEntry := func(text string) string { return entryNodes.ReplaceAllString(text, "") }
 	view := func(doc *ir.Document) any {
-		v, ok := electionView(t, doc, noEntry).(map[string]any)
+		v, ok := choiceView(t, doc, noEntry).(map[string]any)
 		require.True(t, ok)
 		v["findings"] = infosOnce(v["findings"])
 		return v

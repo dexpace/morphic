@@ -151,7 +151,7 @@ func TestChoice_BothKeywordsChooseTheOneOfWhicheverIsWrittenFirst(t *testing.T) 
 			requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 				pointer: "/components/schemas/OneAny/allOf/1/oneOf", contains: []string{"oneOf/0: string"}}})
 
-			union := electedUnion(doc, "OneAny")
+			union := chosenUnion(doc, "OneAny")
 			require.NotNil(t, union, "the oneOf is chosen, though the anyOf is written first")
 			assert.True(t, union.Exclusive)
 			assert.Equal(t, []ir.TypeID{primitive(ir.PrimitiveInteger)}, variantTargets(union))
@@ -188,7 +188,7 @@ func TestChoice_TwoUnionsOfOneKeywordChooseNeither(t *testing.T) {
 				})
 
 				assert.Empty(t, unionsUnder(doc, tc.name), "neither union is the position's")
-				assert.Nil(t, electedUnion(doc, tc.name))
+				assert.Nil(t, chosenUnion(doc, tc.name))
 				requireKeptEntries(t, kindNode(t, doc, componentID(tc.name)), "both entries", 0, 1)
 				requireOneInfoAtEach(t, diags, tc.name, "both entries", 0, 1)
 			})
@@ -284,10 +284,10 @@ func TestChoice_TwoInlineEntriesThatDisagreeOnItemsChooseNeither(t *testing.T) {
 	}
 }
 
-// electedUnion returns the union the component named is a use of, or is: the
+// chosenUnion returns the union the component named is a use of, or is: the
 // node itself where it is a union, the node it names as its Base where it is a
 // scalar over one, and nil for anything else.
-func electedUnion(doc *ir.Document, name string) *ir.Union {
+func chosenUnion(doc *ir.Document, name string) *ir.Union {
 	td := doc.Types[componentID(name)]
 	if union, ok := td.(*ir.Union); ok {
 		return union

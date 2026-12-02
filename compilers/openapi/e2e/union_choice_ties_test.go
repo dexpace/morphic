@@ -75,7 +75,7 @@ func TestChoice_ASchemaWrittenTwiceIsOneConjunct(t *testing.T) {
 				return pairSchemas(swapped, "Unions", oneStringInt, oneStringInt, "")
 			})
 			requireErrorsAndWarnings(t, diags, nil)
-			union := electedUnion(doc, "Unions")
+			union := chosenUnion(doc, "Unions")
 			require.NotNil(t, union, "the union is the position's")
 			assert.Empty(t, keptOn(kindNode(t, doc, componentID("Unions"))))
 			assert.Zero(t, degradedInfosAt(diags, "Unions"))

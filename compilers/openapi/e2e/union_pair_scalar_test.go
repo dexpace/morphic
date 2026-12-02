@@ -135,7 +135,7 @@ func TestChoice_TwoUnionEntriesChooseByCompetingKeywords(t *testing.T) {
 // an anyOf restating the body leaves null alone.
 func TestChoice_AnEntryWritingBothChoosesAgainstThePosition(t *testing.T) {
 	t.Parallel()
-	anyOfElected := func(t *testing.T, td ir.TypeDef) {
+	anyOfChosen := func(t *testing.T, td ir.TypeDef) {
 		t.Helper()
 		scalar, ok := td.(*ir.Scalar)
 		require.True(t, ok, "the body's node sits at the position")
@@ -148,9 +148,9 @@ func TestChoice_AnEntryWritingBothChoosesAgainstThePosition(t *testing.T) {
 		want               func(*testing.T, ir.TypeDef)
 	}{
 		{"an anyOf declaring shape", "[{type: string}]", "[{type: object, properties: {x: {type: string}}}, {type: string}]",
-			anyOfElected},
+			anyOfChosen},
 		{"a oneOf with a null branch saying more", "[{type: 'null', title: n}, {type: string}]",
-			"[{type: object, properties: {x: {type: string}}}, {type: string}]", anyOfElected},
+			"[{type: object, properties: {x: {type: string}}}, {type: string}]", anyOfChosen},
 		{"a oneOf of null alone", "[{type: 'null'}]", "[{type: 'null'}, {type: string}]", func(t *testing.T, td ir.TypeDef) {
 			t.Helper()
 			_, ok := td.(*ir.Enum)

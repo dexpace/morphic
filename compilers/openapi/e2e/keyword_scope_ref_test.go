@@ -40,7 +40,7 @@ type besideRefOutcome int
 
 const (
 	restrictsTheReference besideRefOutcome = iota
-	electsTheKeyword
+	choosesTheKeyword
 	saysNothing
 	keepsTheKeyword
 )
@@ -92,7 +92,7 @@ func assertBesideRefOutcome(t *testing.T, tc besideRefCase, use, twin *ir.Scalar
 		assert.Equal(t, twinEncodingAt(twin.Encoding, "Use"), use.Encoding, "%s: carrying the Encoding the keyword reads as flat", tc.name)
 		assert.Empty(t, keptOn(use), tc.name)
 		assert.Empty(t, under, tc.name)
-	case electsTheKeyword:
+	case choosesTheKeyword:
 		assert.Equal(t, twin.Base.Target, use.Base.Target, "%s: rooted at the primitive the keyword selects", tc.name)
 		assert.Equal(t, twin.Encoding, use.Encoding, tc.name)
 		assert.Equal(t, degradedKept("openapi:$ref"), keptOn(use), "%s: the reference kept as a beaten conjunct", tc.name)
@@ -163,12 +163,12 @@ func TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T)
 		{"an encoding name over an integer", entry("I", "uuid"), "{type: integer, format: uuid}", "I", restrictsTheReference, ""},
 		{"an unknown format over a string", entry("S", "x-fmt"), "{type: string, format: x-fmt}", "S", restrictsTheReference, ""},
 		{"an encoding of another name", entry("SX", "x-fmt"), "{type: string, format: x-fmt}", "SX", keepsTheKeyword, at(1)},
-		{"uuid over a string", entry("S", "uuid"), "{type: string, format: uuid}", "S", electsTheKeyword, at(0)},
-		{"uuid over a string, the $ref last", first("S", "uuid"), "{type: string, format: uuid}", "S", electsTheKeyword, at(1)},
-		{"int32 over an integer", entry("I", "int32"), "{type: integer, format: int32}", "I", electsTheKeyword, at(0)},
-		{"an int64 as text over a string", entry("S", "int64"), "{type: string, format: int64}", "S", electsTheKeyword, at(0)},
+		{"uuid over a string", entry("S", "uuid"), "{type: string, format: uuid}", "S", choosesTheKeyword, at(0)},
+		{"uuid over a string, the $ref last", first("S", "uuid"), "{type: string, format: uuid}", "S", choosesTheKeyword, at(1)},
+		{"int32 over an integer", entry("I", "int32"), "{type: integer, format: int32}", "I", choosesTheKeyword, at(0)},
+		{"an int64 as text over a string", entry("S", "int64"), "{type: string, format: int64}", "S", choosesTheKeyword, at(0)},
 		{"a restated primitive", entry("SU", "uuid"), "{type: string, format: uuid}", "SU", saysNothing, ""},
-		{"a narrower format primitive", entry("I64", "int32"), "{type: integer, format: int32}", "I64", electsTheKeyword, at(0)},
+		{"a narrower format primitive", entry("I64", "int32"), "{type: integer, format: int32}", "I64", choosesTheKeyword, at(0)},
 		{"a wider format primitive", entry("I32", "int64"), "{type: integer, format: int64}", "I32", saysNothing, ""},
 		{"a format primitive neither within nor wider", entry("D", "date-time"), "{type: string, format: date-time}", "D",
 			keepsTheKeyword, at(1)},
@@ -186,7 +186,7 @@ func TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T)
 		}
 		assertBesideRef(t, "3.1.0", []besideRefCase{
 			{"an encoding name over an integer", beside("I", "uuid"), "{type: integer, format: uuid}", "I", restrictsTheReference, ""},
-			{"uuid over a string", beside("S", "uuid"), "{type: string, format: uuid}", "S", electsTheKeyword,
+			{"uuid over a string", beside("S", "uuid"), "{type: string, format: uuid}", "S", choosesTheKeyword,
 				"/components/schemas/Use"},
 		})
 	})
