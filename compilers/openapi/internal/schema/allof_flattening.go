@@ -484,7 +484,7 @@ func declaresScoped(loweringContext lowering.Ctx, foldedEntries []annotation.Fla
 
 // recordFlattenedEntryKeeps adds a pending keep of what binds a use that
 // foldedEntries, the flattened entries of schema written at pointer, write
-// (recordResidue), each reported at the keyword it wrote, each entry its own
+// (recordUseBound), each reported at the keyword it wrote, each entry its own
 // conjunct of the node, so the pending keeps keep one writing of what several
 // write alike at the nearest.
 func recordFlattenedEntryKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
@@ -497,7 +497,7 @@ func recordFlattenedEntryKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 	diags := make([]ir.Diagnostic, 0, len(foldedEntries))
 	for _, foldedAllOfEntry := range foldedEntries {
 		site := flattenedEntrySite(loweringContext, schema, comp, foldedAllOfEntry.At)
-		diags = append(diags, addResiduePendingKeeps(loweringContext, pendingKeeps, site, foldedAllOfEntry.Node, foldedAllOfEntry.At)...)
+		diags = append(diags, addUseBoundPendingKeeps(loweringContext, pendingKeeps, site, foldedAllOfEntry.Node, foldedAllOfEntry.At)...)
 	}
 	return diags
 }

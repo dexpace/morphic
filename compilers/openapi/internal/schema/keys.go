@@ -34,7 +34,7 @@ func hasKey(schema *statement.Schema, key string) bool {
 
 // hasAnyKey reports whether schema writes any of keys (hasKey). It reads the
 // keys as written rather than the model's fields because the recorders reading
-// the same keyword lists read them there (recordResidue, declaredConstraints
+// the same keyword lists read them there (recordUseBound, declaredConstraints
 // and annotation's dialectAt), and a predicate consulting a different source
 // could disagree with them in either direction.
 func hasAnyKey(schema *statement.Schema, keys []string) bool {

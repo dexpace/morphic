@@ -821,7 +821,7 @@ func (keepSettlement *settlement) renderedWhole(pointer jsontext.Pointer) string
 }
 
 // useBinding reports whether keyword binds a use, kept at the nearest entry
-// writing it where several write it alike: a residue keyword, and the xml a
+// writing it where several write it alike: a use-bound keyword, and the xml a
 // parameter, which holds no XML field, keeps beside it.
 func useBinding(keyword string) bool {
 	return keyword == "default" || keyword == "readOnly" || keyword == "writeOnly" || keyword == "xml"

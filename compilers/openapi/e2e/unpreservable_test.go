@@ -74,7 +74,7 @@ func TestUnpreservable_AnnouncementNeverOutrunsTheEntry(t *testing.T) {
 			at: "/paths/~1x/get/responses/200/links/l",
 		},
 		{
-			name: "residue keyword on a declaration",
+			name: "use-bound keyword on a declaration",
 			spec: openapitest.ComponentSpec("    R:\n      type: object\n" +
 				"      default: " + unpreservableValue + "\n" +
 				"      properties: {a: {type: string}}\n"),

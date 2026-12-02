@@ -116,7 +116,7 @@ func TestEntryKeptOnce_APromotedKeyStaysBesideTheEntryKeptWhole(t *testing.T) {
 
 // keptOnceShapes are the entries the grid test below draws from: two vendor
 // extensions apart, a closure and an unevaluated keyword that keep their entry
-// whole, and a validation-only keyword with a residue keyword. Each key one
+// whole, and a validation-only keyword with a use-bound keyword. Each key one
 // writes is a member of the entry.
 var keptOnceShapes = []string{
 	"{x-a: 1}",
@@ -133,7 +133,7 @@ var keptOnceKeys = []string{"x-a", "not", "readOnly"}
 // keptOnceShapes after a $ref to a string and to an object, and holds each
 // member an entry writes to one record: inside its entry where that is kept
 // whole, else at its keyword where no other entry kept apart writes it, else
-// at the position, but readOnly, a residue keyword, at the nearest writer's
+// at the position, but readOnly, a use-bound keyword, at the nearest writer's
 // (recordFlattenedEntryKeeps).
 func TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce(t *testing.T) {
 	t.Parallel()

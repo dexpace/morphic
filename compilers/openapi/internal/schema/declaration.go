@@ -64,7 +64,7 @@ func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target
 // declaration schema, written at pointer and lowered to target, keeps there:
 // its annotations (attachDeclaredAnnotations), and where that node is its home,
 // what binds a use, its folded entries' with its own (recordFlattenedEntryKeeps,
-// addResiduePendingKeeps). A carrier keeps the latter itself. The frame owning
+// addUseBoundPendingKeeps). A carrier keeps the latter itself. The frame owning
 // the node settles the claims (settleNode).
 func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
 	built *builtPosition,
@@ -78,7 +78,7 @@ func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, targe
 		return diags
 	}
 	diags = append(diags, recordFlattenedEntryKeeps(loweringContext, &built.pendingKeeps, schema, pointer, positionFoldedEntries(loweringContext, schema, pointer, target))...)
-	return append(diags, addResiduePendingKeeps(loweringContext, &built.pendingKeeps, positionSite(pointer), schema, pointer)...)
+	return append(diags, addUseBoundPendingKeeps(loweringContext, &built.pendingKeeps, positionSite(pointer), schema, pointer)...)
 }
 
 // settleNode settles what the writers of built.node, the node schema, written
@@ -188,7 +188,7 @@ func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Sche
 	dialect := dialectIn(loweringContext.Rules().At(loweringContext.Position(pointer)), schema)
 	return annotation.ReadKeeps(schema, dialect) || // attachDeclaredAnnotations
 		declaresBound(schema) || // scratchAlias
-		hasAnyKey(schema, residueKeywords) || // recordResidue
+		hasAnyKey(schema, useBoundKeywords) || // recordUseBound
 		declaresContentVocabulary(schema) || // recordUnplacedContent
 		besideRefOf(loweringContext, schema).outcome == besideRefRestricts || // scratchAlias
 		keepsUnexpandedDynamicRef(loweringContext, schema, pointer) ||
@@ -377,37 +377,37 @@ func flattenedEntrySite(loweringContext lowering.Ctx, schema *statement.Schema, 
 	return entrySiteAt(comp, at, role)
 }
 
-// residueKeywords are the keywords a schema can write that bind a *use* of the
+// useBoundKeywords are the keywords a schema can write that bind a *use* of the
 // type rather than the type itself, so no type node has a field to hold them:
 // `default` (Property/Parameter.Default is its only home) and
 // readOnly/writeOnly (Property.Visibility is theirs).
 //
 // One list, read by both the predicate that hoists a node for them
 // (declaresPositionScoped, via hasAnyKey) and the recorder that
-// fills it (recordResidue), so the two can never drift into either half of
+// fills it (recordUseBound), so the two can never drift into either half of
 // declaresPositionScoped's trap.
-var residueKeywords = []string{"default", "readOnly", "writeOnly"}
+var useBoundKeywords = []string{"default", "readOnly", "writeOnly"}
 
-// ResidueKeywords returns that list, for the carrier lowerings outside this
-// package that preserve the same set at their own positions.
+// UseBoundKeywords returns that list, for the carrier lowerings outside this
+// package that keep the same set at their own positions.
 //
 // It hands back a copy rather than the slice. Being one list is the whole point
-// — a keyword added here has to reach every position that preserves one — and an
+// — a keyword added here has to reach every position that keeps one — and an
 // exported slice is a mutable global: any importer could rewrite what every
-// schema position in the process preserves, silently and for good.
-func ResidueKeywords() []string { return slices.Clone(residueKeywords) }
+// schema position in the process keeps, unreported and for good.
+func UseBoundKeywords() []string { return slices.Clone(useBoundKeywords) }
 
-// addResiduePendingKeeps adds a pending keep of each residue keyword schema,
+// addUseBoundPendingKeeps adds a pending keep of each use-bound keyword schema,
 // written at pointer by site, declares, kept verbatim and reported at the
-// keyword's own pointer (recordResidue).
-func addResiduePendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
+// keyword's own pointer (recordUseBound).
+func addUseBoundPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var kept ir.Unmodeled
-	return addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, recordResidue(loweringContext, &kept, schema, pointer), annotation.KeptByReader{}, nil, false)
+	return addPendingKeepsKeptAs(loweringContext, pendingKeeps, site, kept, recordUseBound(loweringContext, &kept, schema, pointer), annotation.KeptByReader{}, nil, false)
 }
 
-// recordResidue keeps each declared residue keyword verbatim in unmodeled and
+// recordUseBound keeps each declared use-bound keyword verbatim in unmodeled and
 // reports it at the keyword's own pointer.
 //
 // The message says the keyword is applied wherever a carrier has a field for
@@ -415,31 +415,31 @@ func addResiduePendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 // but not at a parameter, which has no Visibility field. So a $ref'd
 // declaration's readOnly reaches a referencing parameter only here, on the
 // declaration's own node. A default no ir.Value holds reaches no carrier
-// (residueReach).
-func recordResidue(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
-	reports := make(annotation.KeptReports, 0, len(residueKeywords))
-	for _, keyword := range residueKeywords {
-		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), recordResidueKeyword(loweringContext, unmodeled, schema, keyword, pointer)...)...)
+// (useBoundReach).
+func recordUseBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
+	reports := make(annotation.KeptReports, 0, len(useBoundKeywords))
+	for _, keyword := range useBoundKeywords {
+		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), recordUseBoundKeyword(loweringContext, unmodeled, schema, keyword, pointer)...)...)
 	}
 	return reports
 }
 
-// recordResidueKeyword keeps keyword, a residue keyword schema writes at
-// pointer, as recordResidue keeps each.
-func recordResidueKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
+// recordUseBoundKeyword keeps keyword, a use-bound keyword schema writes at
+// pointer, as recordUseBound keeps each.
+func recordUseBoundKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
 	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
 	if !kept {
 		return diags
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
 		"%s on a type declaration binds a use of the type, not the type; it is kept "+
-			"verbatim under Unmodeled and %s", keyword, residueReach(schema, keyword)))
+			"verbatim under Unmodeled and %s", keyword, useBoundReach(schema, keyword)))
 }
 
-// residueReach says where the residue keyword schema writes reaches: each
+// useBoundReach says where the use-bound keyword schema writes reaches: each
 // referencing carrier with a field for it, but for a default no ir.Value
 // holds, which no carrier takes (Use.Default, which reports it).
-func residueReach(schema *statement.Schema, keyword string) string {
+func useBoundReach(schema *statement.Schema, keyword string) string {
 	if keyword == "default" {
 		if _, err := value.FromNode(schema.Default()); err != nil {
 			return "applied to no carrier, as no IR value holds it"

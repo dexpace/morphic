@@ -429,7 +429,7 @@ func TestInlinePosition_OutsideRefDoesNotMoveTheHome(t *testing.T) {
 // TestInlinePosition_HoistGateFollowsWhatIsKept walks every keyword that only a
 // node of its own can hold, one at a time, and requires each to give the
 // position that node. The gate and the three things that fill it —
-// attachDeclaredAnnotations, internAlias and recordResidue — have to
+// attachDeclaredAnnotations, internAlias and recordUseBound — have to
 // agree keyword for
 // keyword: one listed here but stored nowhere hoists an empty node, and one
 // stored but missing here is still dropped.
@@ -608,14 +608,14 @@ func TestDialectKeywords_KeptOutOfScope(t *testing.T) {
 		"2020-12 §8.3 forbids presenting $comment, so it is dropped rather than kept")
 }
 
-// TestResidueKeywords_HandsBackACopy pins the reason this is a function and not
+// TestUseBoundKeywords_HandsBackACopy pins the reason this is a function and not
 // the slice. One list is the whole point — a keyword added to it has to reach
 // every position that preserves one — so the list itself must not be reachable
 // from outside. An exported slice would let any importer rewrite what every
 // schema position in the process preserves, for the life of the process.
-func TestResidueKeywords_HandsBackACopy(t *testing.T) {
+func TestUseBoundKeywords_HandsBackACopy(t *testing.T) {
 	t.Parallel()
-	first := schema.ResidueKeywords()
+	first := schema.UseBoundKeywords()
 	require.NotEmpty(t, first, "an empty list would make this pass vacuously")
 
 	clobbered := slices.Clone(first)
@@ -623,7 +623,7 @@ func TestResidueKeywords_HandsBackACopy(t *testing.T) {
 		first[i] = "clobbered"
 	}
 
-	assert.Equal(t, clobbered, schema.ResidueKeywords(),
+	assert.Equal(t, clobbered, schema.UseBoundKeywords(),
 		"writing through one caller's slice must not change what the next one reads")
 }
 
@@ -680,7 +680,7 @@ func stolenPositions() []stolenPosition {
 	}
 }
 
-// assertResidueKeptAndAnnounced checks one residue keyword's entry and its
+// assertResidueKeptAndAnnounced checks one use-bound keyword's entry and its
 // diagnostic together. The end-to-end tests' assertResidueKept and
 // assertResidueDiag (compilers/openapi/e2e) do the same job in two calls; this
 // package cannot import them, so the pairing lives here under a name that is

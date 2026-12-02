@@ -245,7 +245,7 @@ func keepParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSc
 	return diags
 }
 
-// keepParamVisibility keeps the residue keywords a parameter schema writes
+// keepParamVisibility keeps the use-bound keywords a parameter schema writes
 // that ir.Parameter has no field for. The rule
 // docs/compilers/openapi.md#use-bound-annotations lowers readOnly/writeOnly to
 // a Visibility, which only ir.Property has (ir/operation.go) — so at a
@@ -258,7 +258,7 @@ func keepParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSc
 // carrier.
 func keepParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
 	var reports annotation.KeptReports
-	for _, keyword := range schema.ResidueKeywords() {
+	for _, keyword := range schema.UseBoundKeywords() {
 		if paramHoldsResidue(keyword) {
 			continue
 		}

@@ -416,7 +416,7 @@ paths:
       responses: {"200": {description: ok}}
 `
 
-// TestParams_SchemaVisibilityKeptUnderUnmodeled covers the residue keywords a
+// TestParams_SchemaVisibilityKeptUnderUnmodeled covers the use-bound keywords a
 // parameter has no field for. The rule
 // docs/compilers/openapi.md#use-bound-annotations lowers readOnly/writeOnly to
 // a Visibility, which only ir.Property carries, so at a parameter both reached
@@ -484,7 +484,7 @@ components:
 }
 
 // TestParams_SchemaDefaultIsNotAlsoKeptVerbatim is the other side of that list:
-// `default` is a residue keyword too, but Parameter.Default is a real home for
+// `default` is a use-bound keyword too, but Parameter.Default is a real home for
 // it, so a verbatim copy beside it would give one declaration two homes.
 func TestParams_SchemaDefaultIsNotAlsoKeptVerbatim(t *testing.T) {
 	t.Parallel()

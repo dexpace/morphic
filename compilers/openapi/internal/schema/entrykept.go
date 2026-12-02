@@ -448,8 +448,8 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 			logic = append(logic, key)
 		case keptEntryValue.carried[key] != nil:
 			reports = append(reports, annotation.ReportsOf(ownKey, keptEntryValue.carried[key](&kept, entrySchema, at)...)...)
-		case slices.Contains(residueKeywords, key):
-			reports = append(reports, annotation.ReportsOf(ownKey, recordResidueKeyword(loweringContext, &kept, entrySchema, key, at)...)...)
+		case slices.Contains(useBoundKeywords, key):
+			reports = append(reports, annotation.ReportsOf(ownKey, recordUseBoundKeyword(loweringContext, &kept, entrySchema, key, at)...)...)
 		case keptEntryValue.setsApart && (key == "enum" || key == "const"):
 			_, keptDiags := keepSchemaKeyword(loweringContext, &kept, entrySchema, key, ir.ReasonDegradedLowering, at)
 			reports = append(reports, annotation.ReportsOf(ownKey, keptDiags...)...)

@@ -360,14 +360,14 @@ func (b besideOneRef) declaresBeside(schema *statement.Schema, key statement.Key
 
 // bindsUseOnly reports whether every key schema writes that says something of
 // the instance beside the $ref, as beside reads it, binds a use of the type
-// rather than the type: one of residueKeywords, or a `nullable: true` the
+// rather than the type: one of useBoundKeywords, or a `nullable: true` the
 // nullable-inference policy reads as widening the reference
 // (docs/compilers/openapi.md#nullable), each of which a carrier holds and a
 // node cannot (docs/compilers/openapi.md#use-bound-annotations).
 func bindsUseOnly(loweringContext lowering.Ctx, schema *statement.Schema, beside besideOneRef) bool {
 	beside.nullableDeclares = !loweringContext.NullableInference.Honours() || !nullableTrue(schema)
 	return schema.Truth == statement.Stated && !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
-		return !slices.Contains(residueKeywords, key.Name) && beside.declaresBeside(schema, key)
+		return !slices.Contains(useBoundKeywords, key.Name) && beside.declaresBeside(schema, key)
 	})
 }
 
