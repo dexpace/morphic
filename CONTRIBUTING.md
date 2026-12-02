@@ -319,7 +319,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    ```
 
    A line the diff adds is a finding the change made, written as `unclassified`, which fails until
-   the compiler is fixed or the line is given the reason, a key of `Reasons`, of the issue it stands
+   the compiler is fixed or the line is given the reason, a key of `Reasons`, of the issue it sits
    under, which every key of `Reasons` cites. A line whose finding changed keeps its reason, so
    check the reason still holds.
 
