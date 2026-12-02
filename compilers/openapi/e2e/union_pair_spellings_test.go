@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -78,41 +79,16 @@ func pairUnion(names string, reversed bool) string {
 	return "[" + strings.Join(branches, ", ") + "]"
 }
 
-// pairSpellings writes a oneOf and an anyOf beside body in the flat spelling,
-// beside an allOf of the body, on one entry and on two in either order, and
-// each one allOf deeper; reversed reverses the entries and the keywords.
+// pairSpellings writes a oneOf and an anyOf beside body in every placement
+// openapitest.Spellings gives, or, where reversed, in the order openapitest.Reversed does:
+// the entries and the keywords the other way about.
 func pairSpellings(body, oneOf, anyOf string, reversed bool) map[string]string {
-	unions := []string{"oneOf: " + oneOf, "anyOf: " + anyOf}
+	spellings := openapitest.Spellings(body, "oneOf: "+oneOf, "anyOf: "+anyOf)
 	if reversed {
-		slices.Reverse(unions)
+		spellings = openapitest.Reversed(body, "oneOf: "+oneOf, "anyOf: "+anyOf)
 	}
-	both := strings.Join(unions, ", ")
-	order := func(entries ...string) string {
-		if reversed {
-			slices.Reverse(entries)
-		}
-		return "{allOf: [" + strings.Join(entries, ", ") + "]}"
-	}
-	withBody := func(entries ...string) string {
-		if body == "" {
-			return order(entries...)
-		}
-		return order(append([]string{"{" + body + "}"}, entries...)...)
-	}
-	spellings := map[string]string{
-		"one":    withBody("{" + both + "}"),
-		"nest":   withBody("{allOf: [{" + both + "}]}"),
-		"two":    withBody("{oneOf: "+oneOf+"}", "{anyOf: "+anyOf+"}"),
-		"tworev": withBody("{anyOf: "+anyOf+"}", "{oneOf: "+oneOf+"}"),
-		"deep":   withBody(order("{oneOf: "+oneOf+"}", "{anyOf: "+anyOf+"}")),
-	}
-	if body == "" {
-		spellings["flat"] = "{" + both + "}"
-		return spellings
-	}
-	spellings["flat"] = "{" + body + ", " + both + "}"
-	spellings["beside"] = "{allOf: [{" + body + "}], " + both + "}"
-	return spellings
+	return openapitest.Except(spellings,
+		"the anyOf beside the allOf, with the oneOf on an entry, admits null on a reference where the rest do not", "MixedRev")
 }
 
 // pairView is what a spelling's position is held to: its node's kind, each
@@ -254,15 +230,20 @@ func pairGroupsAlike(t *testing.T, body string, reversed bool) {
 	}
 	doc, diags := compileAnnotationSpec(t, "pairs", bothKeywordsDoc("3.1.0", "", reversed, schemas...))
 	for i, pair := range unionPairs {
-		apart := map[string]string{}
+		var apart []string
+		firstDiff := ""
 		for _, spelling := range slices.Sorted(maps.Keys(pairSpellings(body, "[]", "[]", false))) {
-			flat := viewOfPair(doc, diags, fmt.Sprintf("P%dflat", i))
+			flat := viewOfPair(doc, diags, fmt.Sprintf("P%dFlat", i))
 			if diff := cmp.Diff(flat, viewOfPair(doc, diags, fmt.Sprintf("P%d%s", i, spelling))); diff != "" {
-				apart[spelling] = diff
+				if len(apart) == 0 {
+					firstDiff = diff
+				}
+				apart = append(apart, spelling)
 			}
 		}
 		if len(apart) > 0 {
-			t.Errorf("%s, reversed %t: spellings differ from the flat (-flat +spelling): %v", pair.name, reversed, apart)
+			t.Errorf("%s, reversed %t: %d spellings differ from the flat, %s; the first (-flat +spelling):\n%s",
+				pair.name, reversed, len(apart), strings.Join(apart, ", "), openapitest.Excerpt(firstDiff, maxDifferenceLines))
 		}
 	}
 }

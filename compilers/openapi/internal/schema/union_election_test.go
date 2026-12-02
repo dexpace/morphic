@@ -4,6 +4,8 @@
 package schema_test
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -661,12 +663,8 @@ func TestUnion_AConstNullPairBesideARefWarnsOnceWhereverWritten(t *testing.T) {
 	t.Parallel()
 	const one = "oneOf: [{const: null}]"
 	const anyOf = "anyOf: [{type: integer}, {type: object, properties: {p: {type: string}}, required: [p]}]"
-	_, diags := schema.LowerSpec(t, openapitest.ComponentSpec(`    T: {type: object, properties: {a: {type: string}}}
-    Flat: {$ref: '#/components/schemas/T', `+one+`, `+anyOf+`}
-    Beside: {allOf: [{$ref: '#/components/schemas/T'}], `+one+`, `+anyOf+`}
-    OneEntry: {allOf: [{$ref: '#/components/schemas/T'}, {`+one+`, `+anyOf+`}]}
-    TwoEntries: {allOf: [{$ref: '#/components/schemas/T'}, {`+one+`}, {`+anyOf+`}]}
-`))
+	spellings := openapitest.Spellings("$ref: '#/components/schemas/T'", one, anyOf)
+	_, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    T: {type: object, properties: {a: {type: string}}}\n"+componentBlock(spellings)))
 	warned := map[string][]string{}
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityWarning {
@@ -674,28 +672,34 @@ func TestUnion_AConstNullPairBesideARefWarnsOnceWhereverWritten(t *testing.T) {
 			warned[name] = append(warned[name], diagnostic.Message)
 		}
 	}
-	for _, name := range []string{"Flat", "Beside", "OneEntry", "TwoEntries"} {
+	for name := range spellings {
 		require.Len(t, warned[name], 1, name)
 		assert.Contains(t, warned[name][0], "share no value", name)
 	}
 }
 
+// componentBlock writes each spelling as a component of its name, in the order
+// of the names.
+func componentBlock(spellings map[string]string) string {
+	var block strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(spellings)) {
+		block.WriteString("    " + name + ": " + spellings[name] + "\n")
+	}
+	return block.String()
+}
+
 // nullableBodySpellings writes a oneOf and an anyOf beside an object admitting
-// null flat, beside an allOf of it, on one entry and on two.
-func nullableBodySpellings(oneOf, anyOf string) string {
-	const body = "type: [object, 'null'], properties: {a: {type: string}}"
-	return `    Flat: {` + body + `, ` + oneOf + `, ` + anyOf + `}
-    Beside: {allOf: [{` + body + `}], ` + oneOf + `, ` + anyOf + `}
-    OneEntry: {allOf: [{` + body + `}, {` + oneOf + `, ` + anyOf + `}]}
-    TwoEntries: {allOf: [{` + body + `}, {` + oneOf + `}, {` + anyOf + `}]}
-`
+// null in every placement openapitest.Spellings gives.
+func nullableBodySpellings(oneOf, anyOf string) map[string]string {
+	return openapitest.Spellings("type: [object, 'null'], properties: {a: {type: string}}", oneOf, anyOf)
 }
 
 // keepsBothOnItsModel asserts that each spelling nullableBodySpellings writes
 // is the body's Model keeping both unions, and returns its warnings by name.
 func keepsBothOnItsModel(t *testing.T, oneOf, anyOf string) map[string][]string {
 	t.Helper()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(nullableBodySpellings(oneOf, anyOf)))
+	spellings := nullableBodySpellings(oneOf, anyOf)
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(componentBlock(spellings)))
 	warned := map[string][]string{}
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityWarning {
@@ -703,7 +707,7 @@ func keepsBothOnItsModel(t *testing.T, oneOf, anyOf string) map[string][]string 
 			warned[name] = append(warned[name], diagnostic.Message)
 		}
 	}
-	for _, name := range []string{"Flat", "Beside", "OneEntry", "TwoEntries"} {
+	for name := range spellings {
 		model, ok := typeByName(doc, name).(*ir.Model)
 		require.True(t, ok, "%s is the body's Model", name)
 		assert.Contains(t, model.Unmodeled, "openapi:oneOf", name)
@@ -718,9 +722,9 @@ func keepsBothOnItsModel(t *testing.T, oneOf, anyOf string) map[string][]string 
 // position is the body keeping both, with one warning in each spelling.
 func TestUnion_AUnionPassedOverLeavingTheBodyNullAloneIsApartWhereverWritten(t *testing.T) {
 	t.Parallel()
-	warned := keepsBothOnItsModel(t, "oneOf: [{oneOf: [{type: string}, {type: integer}]}]",
-		"anyOf: [{type: string}, {type: 'null'}]")
-	for _, name := range []string{"Flat", "Beside", "OneEntry", "TwoEntries"} {
+	const oneOf, anyOf = "oneOf: [{oneOf: [{type: string}, {type: integer}]}]", "anyOf: [{type: string}, {type: 'null'}]"
+	warned := keepsBothOnItsModel(t, oneOf, anyOf)
+	for name := range nullableBodySpellings(oneOf, anyOf) {
 		require.Len(t, warned[name], 1, name)
 		assert.Contains(t, warned[name][0], "share no value", name)
 	}
@@ -734,15 +738,16 @@ func TestUnion_AUnionPassedOverLeavingTheBodyNullAloneIsApartWhereverWritten(t *
 // branch, which the rest leaves dead.
 func TestUnion_APairSharingNullAloneWithANullableBodyIsNullAloneWhereverWritten(t *testing.T) {
 	t.Parallel()
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(nullableBodySpellings(
-		"oneOf: [{type: object, properties: {x: {type: string}}}, {type: 'null'}]", "anyOf: [{type: string}, {type: 'null'}]")))
+	spellings := nullableBodySpellings(
+		"oneOf: [{type: object, properties: {x: {type: string}}}, {type: 'null'}]", "anyOf: [{type: string}, {type: 'null'}]")
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(componentBlock(spellings)))
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityWarning {
 			assert.True(t, strings.HasSuffix(string(diagnostic.Provenance.Pointer), "/oneOf"), "%s: %s", diagnostic.Provenance.Pointer, diagnostic.Message)
 			assert.Contains(t, diagnostic.Message, "oneOf/0: object")
 		}
 	}
-	for _, name := range []string{"Flat", "Beside", "OneEntry", "TwoEntries"} {
+	for name := range spellings {
 		enum, ok := typeByName(doc, name).(*ir.Enum)
 		require.True(t, ok, "%s admits null alone", name)
 		assert.Empty(t, enum.Members, name)

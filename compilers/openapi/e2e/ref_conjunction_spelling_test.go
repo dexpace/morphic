@@ -30,10 +30,10 @@ func TestRefConjunction_AUnionBesideARefToTheTopTypeStandsAtThePosition(t *testi
 func TestRefConjunction_AValueSetBesideAFailedRefLowersAsBesideItsRef(t *testing.T) {
 	t.Parallel()
 	const target, k = "Other: {type: string}", "enum: [a]"
-	spellings := fourSpellings(k)
+	spellings := besideRefSpellings(k)
 	for _, site := range conjSites {
-		want := writtenAnyway(t, site, target, spellings["beside the $ref"])
-		for _, name := range []string{"beside an allOf", "on an entry next"} {
+		want := writtenAnyway(t, site, target, spellings["Flat"])
+		for _, name := range []string{"Beside", "Entry"} {
 			got := writtenAnyway(t, site, target, spellings[name])
 			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})), "%s, %s", site.name, name)
 		}

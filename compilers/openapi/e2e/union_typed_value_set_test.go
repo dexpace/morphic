@@ -16,13 +16,16 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
 // typedSetSpellings writes the value set set beside the union union in the
 // spellings a value set and a union of typed branches have: flat beside a
 // string type, bare, beside an allOf of a $ref to a string, and on an entry of
-// that allOf.
+// that allOf. They are spellings of a body, a string written three ways, where
+// openapitest.Spellings writes one body in many places, and each is held to the
+// result its row says, not to the first, so they stay apart from it.
 func typedSetSpellings(set, union string) map[string]string {
 	return map[string]string{
 		"Flat":   "{type: string, " + set + ", " + union + "}",
@@ -43,10 +46,10 @@ func typedSetEntry(spelling string) string {
 
 // typedSetRows writes each named value set and union in every spelling
 // typedSetSpellings gives.
-func typedSetRows(cases map[string][2]string) []spellingRow {
-	rows := make([]spellingRow, 0, len(cases))
+func typedSetRows(cases map[string][2]string) []openapitest.Row {
+	rows := make([]openapitest.Row, 0, len(cases))
 	for _, name := range slices.Sorted(maps.Keys(cases)) {
-		rows = append(rows, spellingRow{name, typedSetSpellings(cases[name][0], cases[name][1])})
+		rows = append(rows, openapitest.Row{Name: name, Spellings: typedSetSpellings(cases[name][0], cases[name][1])})
 	}
 	return rows
 }
@@ -78,16 +81,16 @@ func TestUnionBesideValueSet_TypedBranchesEveryMemberSatisfiesSayNothing(t *test
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			readings := compileSpellingRowsWith(t, openapi.Options{}, version, []string{"T: {type: string}"}, rows)
-			requireOrderFree(t, readings, rows)
+			openapitest.RequireRowsAlike(t, readings, rows, "")
 			for _, row := range rows {
 				want := stringMembers("a", "b")
-				if row.name == "OneOfByBounds" {
+				if row.Name == "OneOfByBounds" {
 					want = stringMembers("a", "bb")
 				}
-				for spelling := range row.spellings {
+				for spelling := range row.Spellings {
 					for _, position := range []string{"component", "property"} {
-						at := readings[false][row.name][spelling][position]
-						label := fmt.Sprintf("%s %s at the %s", row.name, spelling, position)
+						at := readings[false][row.Name][spelling][position]
+						label := fmt.Sprintf("%s %s at the %s", row.Name, spelling, position)
 						require.Equal(t, ir.KindEnum, at.View.Kind, label)
 						assert.Equal(t, want, at.View.Members, label)
 						assert.NotContains(t, at.View.Kept, "openapi:oneOf", label)
@@ -111,11 +114,11 @@ func TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing(t *testing.T) {
 		"AnyOf": {"const: a", "anyOf: [{type: string}, {const: a}]"},
 	})
 	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", []string{"T: {type: string}"}, rows)
-	requireOrderFree(t, readings, rows)
+	openapitest.RequireRowsAlike(t, readings, rows, "")
 	for _, row := range rows {
-		for spelling := range row.spellings {
-			at := readings[false][row.name][spelling]["component"]
-			label := row.name + " " + spelling
+		for spelling := range row.Spellings {
+			at := readings[false][row.Name][spelling]["component"]
+			label := row.Name + " " + spelling
 			require.Equal(t, ir.KindLiteral, at.View.Kind, label)
 			assert.NotContains(t, at.View.Kept, "openapi:oneOf", label)
 			assert.NotContains(t, at.View.Kept, "openapi:anyOf", label)
@@ -146,26 +149,26 @@ func TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum(t *te
 		"Bounds": {"enum: [a, bb, ccc]", "oneOf: [{type: string, maxLength: 1}, {type: string, minLength: 3}]",
 			stringMembers("a", "ccc"), ir.ReasonValidationOnly, "/enum/1"},
 	}
-	rows := make([]spellingRow, 0, len(cases))
+	rows := make([]openapitest.Row, 0, len(cases))
 	for _, name := range slices.Sorted(maps.Keys(cases)) {
-		rows = append(rows, spellingRow{name, typedSetSpellings(cases[name].set, cases[name].union)})
+		rows = append(rows, openapitest.Row{Name: name, Spellings: typedSetSpellings(cases[name].set, cases[name].union)})
 	}
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			readings := compileSpellingRowsWith(t, openapi.Options{}, version, []string{"T: {type: string}"}, rows)
-			requireOrderFree(t, readings, rows)
+			openapitest.RequireRowsAlike(t, readings, rows, "")
 			diags := compileTypedSetRows(t, version, rows)
 			for _, row := range rows {
-				expected := cases[row.name]
+				expected := cases[row.Name]
 				keyword, _, _ := strings.Cut(expected.union, ":")
-				for spelling := range row.spellings {
+				for spelling := range row.Spellings {
 					for position, prefix := range map[string]string{
-						"component": "/components/schemas/" + row.name + "_" + spelling,
-						"property":  "/components/schemas/Props/properties/" + row.name + "_" + spelling,
+						"component": "/components/schemas/" + row.Name + "_" + spelling,
+						"property":  "/components/schemas/Props/properties/" + row.Name + "_" + spelling,
 					} {
-						at := readings[false][row.name][spelling][position]
-						label := fmt.Sprintf("%s %s at the %s", row.name, spelling, position)
+						at := readings[false][row.Name][spelling][position]
+						label := fmt.Sprintf("%s %s at the %s", row.Name, spelling, position)
 						require.Equal(t, ir.KindEnum, at.View.Kind, label)
 						assert.Equal(t, expected.members, at.View.Members, label)
 						assert.Equal(t, expected.kept, at.View.Kept["openapi:"+keyword], label)
@@ -196,16 +199,16 @@ func TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion(t *testin
 		"Sibling":  {"enum: [a, b]", "anyOf: [{$ref: '#/components/schemas/Int', maxLength: 1}, {type: string, maxLength: 0}]"},
 	})
 	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", []string{"T: {type: string}", "Int: {type: integer}"}, rows)
-	requireOrderFree(t, readings, rows)
+	openapitest.RequireRowsAlike(t, readings, rows, "")
 	diags := compileTypedSetRows(t, "3.1.0", rows)
 	for _, row := range rows {
 		keyword := "openapi:oneOf"
-		if row.name == "Format" || row.name == "Sibling" {
+		if row.Name == "Format" || row.Name == "Sibling" {
 			keyword = "openapi:anyOf"
 		}
-		for spelling := range row.spellings {
-			at := readings[false][row.name][spelling]["component"]
-			label := row.name + " " + spelling
+		for spelling := range row.Spellings {
+			at := readings[false][row.Name][spelling]["component"]
+			label := row.Name + " " + spelling
 			_, unionKept := at.View.Kept[keyword]
 			_, enumKept := at.View.Kept["openapi:enum"]
 			assert.True(t, unionKept || at.View.Kind == ir.KindUnion, "%s holds or keeps the union", label)
@@ -215,7 +218,7 @@ func TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion(t *testin
 			}
 			for _, member := range []string{"/enum/0", "/enum/1"} {
 				assert.Zero(t, unsatisfiableAt(diags,
-					"/components/schemas/"+row.name+"_"+spelling+typedSetEntry(spelling)+member), "%s %s", label, member)
+					"/components/schemas/"+row.Name+"_"+spelling+typedSetEntry(spelling)+member), "%s %s", label, member)
 			}
 		}
 	}
@@ -239,26 +242,26 @@ func TestUnionBesideValueSet_TypedBranchesRefusingEveryMemberLeaveNoValue(t *tes
 		"TwoBranches": {"enum: [a, b]", "oneOf: [{type: string}, {maxLength: 3}]", ir.ReasonValidationOnly},
 		"Bounds":      {"enum: [aaaa, bbbb]", "anyOf: [{type: string, maxLength: 3}, {type: integer}]", ir.ReasonDegradedLowering},
 	}
-	rows := make([]spellingRow, 0, len(cases))
+	rows := make([]openapitest.Row, 0, len(cases))
 	for _, name := range slices.Sorted(maps.Keys(cases)) {
-		rows = append(rows, spellingRow{name, typedSetSpellings(cases[name].set, cases[name].union)})
+		rows = append(rows, openapitest.Row{Name: name, Spellings: typedSetSpellings(cases[name].set, cases[name].union)})
 	}
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			readings := compileSpellingRowsWith(t, openapi.Options{}, version, []string{"T: {type: string}"}, rows)
-			requireOrderFree(t, readings, rows)
+			openapitest.RequireRowsAlike(t, readings, rows, "")
 			diags := compileTypedSetRows(t, version, rows)
 			for _, row := range rows {
-				expected := cases[row.name]
+				expected := cases[row.Name]
 				keyword, _, _ := strings.Cut(expected.union, ":")
-				for spelling := range row.spellings {
+				for spelling := range row.Spellings {
 					for position, prefix := range map[string]string{
-						"component": "/components/schemas/" + row.name + "_" + spelling,
-						"property":  "/components/schemas/Props/properties/" + row.name + "_" + spelling,
+						"component": "/components/schemas/" + row.Name + "_" + spelling,
+						"property":  "/components/schemas/Props/properties/" + row.Name + "_" + spelling,
 					} {
-						at := readings[false][row.name][spelling][position]
-						label := fmt.Sprintf("%s %s at the %s", row.name, spelling, position)
+						at := readings[false][row.Name][spelling][position]
+						label := fmt.Sprintf("%s %s at the %s", row.Name, spelling, position)
 						require.Equal(t, ir.KindEnum, at.View.Kind, label)
 						assert.Empty(t, at.View.Members, label)
 						assert.True(t, at.View.Closed, label)
@@ -287,19 +290,19 @@ func TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue(t *testin
 	}
 	rows := typedSetRows(cases)
 	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", []string{"T: {type: string}"}, rows)
-	requireOrderFree(t, readings, rows)
+	openapitest.RequireRowsAlike(t, readings, rows, "")
 	diags := compileTypedSetRows(t, "3.1.0", rows)
 	for _, row := range rows {
-		keyword, _, _ := strings.Cut(cases[row.name][1], ":")
-		for spelling := range row.spellings {
-			at := readings[false][row.name][spelling]["component"]
-			label := row.name + " " + spelling
+		keyword, _, _ := strings.Cut(cases[row.Name][1], ":")
+		for spelling := range row.Spellings {
+			at := readings[false][row.Name][spelling]["component"]
+			label := row.Name + " " + spelling
 			require.Equal(t, ir.KindEnum, at.View.Kind, label)
 			assert.Empty(t, at.View.Members, label)
 			assert.Equal(t, ir.ReasonValidationOnly, at.View.Kept["openapi:const"], label)
 			assert.Equal(t, ir.ReasonDegradedLowering, at.View.Kept["openapi:"+keyword], label)
 			assert.Equal(t, 1, unsatisfiableAt(diags,
-				"/components/schemas/"+row.name+"_"+spelling+typedSetEntry(spelling)+"/const"), label)
+				"/components/schemas/"+row.Name+"_"+spelling+typedSetEntry(spelling)+"/const"), label)
 		}
 	}
 }
@@ -310,11 +313,11 @@ func TestUnionBesideValueSet_TypedBranchesRefusingTheConstLeaveNoValue(t *testin
 // literals, keeping the union, with no member reported.
 func TestUnionBesideValueSet_AMixedSetNoMemberSatisfiesLeavesTheUnion(t *testing.T) {
 	t.Parallel()
-	rows := []spellingRow{{"Mixed", map[string]string{
+	rows := []openapitest.Row{{Name: "Mixed", Spellings: map[string]string{
 		"Bare": "{enum: [a, 1], oneOf: [{type: string, minLength: 2}, {type: integer, minimum: 5}]}",
 	}}}
 	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", nil, rows)
-	requireOrderFree(t, readings, rows)
+	openapitest.RequireRowsAlike(t, readings, rows, "")
 	diags := compileTypedSetRows(t, "3.1.0", rows)
 	at := readings[false]["Mixed"]["Bare"]["component"]
 	require.Equal(t, ir.KindUnion, at.View.Kind)
@@ -324,30 +327,16 @@ func TestUnionBesideValueSet_AMixedSetNoMemberSatisfiesLeavesTheUnion(t *testing
 	}
 }
 
-// requireOrderFree holds every spelling of rows at each position to read
-// alike with the components declared in either order.
-func requireOrderFree(t *testing.T, readings map[bool]map[string]map[string]map[string]spelledPosition, rows []spellingRow) {
-	t.Helper()
-	for _, row := range rows {
-		for spelling := range row.spellings {
-			for _, position := range []string{"component", "property"} {
-				assert.Equal(t, readings[false][row.name][spelling][position], readings[true][row.name][spelling][position],
-					"%s %s at the %s, components reversed", row.name, spelling, position)
-			}
-		}
-	}
-}
-
 // compileTypedSetRows compiles rows at version beside a string T, as
 // compileSpellingRowsWith writes them, and returns the diagnostics.
-func compileTypedSetRows(t *testing.T, version string, rows []spellingRow) []ir.Diagnostic {
+func compileTypedSetRows(t *testing.T, version string, rows []openapitest.Row) []ir.Diagnostic {
 	t.Helper()
 	schemas := []string{"T: {type: string}", "Int: {type: integer}"}
 	var properties []string
 	for _, row := range rows {
-		for _, spelling := range slices.Sorted(maps.Keys(row.spellings)) {
-			schemas = append(schemas, row.name+"_"+spelling+": "+row.spellings[spelling])
-			properties = append(properties, row.name+"_"+spelling+": "+row.spellings[spelling])
+		for _, spelling := range slices.Sorted(maps.Keys(row.Spellings)) {
+			schemas = append(schemas, row.Name+"_"+spelling+": "+row.Spellings[spelling])
+			properties = append(properties, row.Name+"_"+spelling+": "+row.Spellings[spelling])
 		}
 	}
 	schemas = append(schemas, "Props: {type: object, properties: {"+strings.Join(properties, ", ")+"}}")
