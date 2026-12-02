@@ -73,6 +73,9 @@ var placements = []placement{
 	{name: "SplitRevBefore", needsPair: true, partOnEntry: true, write: func(w writing) string {
 		return w.allOf(append(w.reversed().entries(), w.bodyThen()...)...)
 	}},
+	{name: "DeepTwice", partOnEntry: true, at: "/allOf/1/allOf/0/allOf/0", write: func(w writing) string {
+		return w.allOf(w.bodyThen("{allOf: [{allOf: [" + braced(w.unit()) + "]}]}")...)
+	}},
 	{name: "SplitDeep", needsPair: true, partOnEntry: true, write: func(w writing) string {
 		return w.allOf(w.bodyThen(w.allOf(w.entries()...))...)
 	}},
