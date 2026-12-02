@@ -23,9 +23,9 @@ import (
 // to the flat one: where the bounds refuse some members,
 // pass/enum-member-outside-bounds at the enum names each with the bound
 // refusing it; where they refuse every member, one openapi/unsatisfiable-schema
-// at the position and nothing from pass; and a member only a pattern may
-// refuse draws nothing, as ir evaluates no pattern. The Enum keeps every member
-// and its bounds as written.
+// at the position and nothing from pass, a pattern ir reads alike; and a
+// member only a pattern ir does not read may refuse draws nothing. The Enum
+// keeps every member and its bounds as written.
 func TestEnumMemberBounds_OneDefectDrawsOneFinding(t *testing.T) {
 	t.Parallel()
 	rows := []openapitest.Row{
@@ -33,12 +33,15 @@ func TestEnumMemberBounds_OneDefectDrawsOneFinding(t *testing.T) {
 		{Name: "All", Spellings: openapitest.Spellings("type: string, enum: [abcd, abcde]", "maxLength: 3")},
 		{Name: "Unknown", Spellings: openapitest.Spellings("type: string, enum: [a, b]", "pattern: '^(?!b)'")},
 		{Name: "UnknownAll", Spellings: openapitest.Spellings("type: string, enum: [b, bb]", "pattern: '^(?!b)'")},
+		{Name: "Pattern", Spellings: openapitest.Spellings("type: string, enum: [a, b]", "pattern: '^a'")},
+		{Name: "PatternAll", Spellings: openapitest.Spellings("type: string, enum: [b, bb]", "pattern: '^a'")},
 	}
 	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", nil, rows)
 	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for name, members := range map[string][]string{
 		"One": stringMembers("a", "abcd"), "All": stringMembers("abcd", "abcde"),
 		"Unknown": stringMembers("a", "b"), "UnknownAll": stringMembers("b", "bb"),
+		"Pattern": stringMembers("a", "b"), "PatternAll": stringMembers("b", "bb"),
 	} {
 		at := readings[false][name]["Flat"]["component"]
 		require.Equal(t, ir.KindEnum, at.View.Kind, name)
@@ -56,7 +59,10 @@ func TestEnumMemberBounds_OneDefectDrawsOneFinding(t *testing.T) {
 			case "One":
 				want = append(want, wantFinding{code: "pass/enum-member-outside-bounds", pointer: at + name,
 					contains: []string{`"abcd" by its maxLength`}})
-			case "All":
+			case "Pattern":
+				want = append(want, wantFinding{code: "pass/enum-member-outside-bounds", pointer: at + name,
+					contains: []string{`"b" by its pattern`}})
+			case "All", "PatternAll":
 				want = append(want, wantFinding{code: "openapi/unsatisfiable-schema", pointer: at + name,
 					contains: []string{"each member lying outside the bounds"}})
 			}

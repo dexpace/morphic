@@ -240,8 +240,9 @@ func TestTypeJudge_ModelsComposingOneSetOfPartsAreCopies(t *testing.T) {
 // the copy rule's first reading: two hoisted lists whose elements are copies at
 // two nodes, and two hoisted unions alike, are one type; two scalars alike but
 // for a deprecation are unrelated; two object literals of one value, one
-// keeping what validates it, overlap; and a literal of a held format against a
-// scalar of it whose pattern the reader cannot read overlaps.
+// keeping what validates it, overlap; and a literal of a held format lies
+// within a scalar of it whose pattern it matches, and is undecided against one
+// whose pattern the reader cannot read.
 func TestTypeJudge_RelatesCopiesAndTheirKin(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
@@ -262,6 +263,9 @@ func TestTypeJudge_RelatesCopiesAndTheirKin(t *testing.T) {
 	timePatterned := *reg["type/scalar-time"].(*ir.Scalar)
 	timePatterned.ID, timePatterned.Constraints = "type/scalar-time-patterned", &ir.Constraints{Pattern: "^1"}
 	reg["type/scalar-time-patterned"] = &timePatterned
+	timeUnread := timePatterned
+	timeUnread.ID, timeUnread.Constraints = "type/scalar-time-unread", &ir.Constraints{Pattern: "^(?=1)"}
+	reg["type/scalar-time-unread"] = &timeUnread
 	stubbed, _ := stubMerger(reg)
 	sites := declarationSites{walk: stubbed.walk, written: [2][]ir.Provenance{{ptrAt(declaredAt(0))}, {ptrAt(declaredAt(1))}}}
 	copies := typeJudge{resolve: stubbed.resolve, sites: sites}
@@ -269,7 +273,8 @@ func TestTypeJudge_RelatesCopiesAndTheirKin(t *testing.T) {
 	assert.Equal(t, relSame, copies.relate(ref("type/u0"), ref("type/u1")), "unions alike")
 	assert.Equal(t, relUnrelated, judge(stubbed).scalars(reg["type/s-plain"].(*ir.Scalar), reg["type/s-deprecated"].(*ir.Scalar)))
 	assert.Equal(t, relOverlap, judge(stubbed).relate(ref("type/o0"), ref("type/o1")), "object literals")
-	assert.Equal(t, relUndecided, judge(stubbed).relate(ref("type/lit-noon"), ref("type/scalar-time-patterned")), "a pattern unread")
+	assert.Equal(t, firstTypeIsNarrower, judge(stubbed).relate(ref("type/lit-noon"), ref("type/scalar-time-patterned")), "a pattern matched")
+	assert.Equal(t, relUndecided, judge(stubbed).relate(ref("type/lit-noon"), ref("type/scalar-time-unread")), "a pattern unread")
 }
 
 // TestFold_ACopyAnotherModelBringsGivesNothing pins a copy another model's
