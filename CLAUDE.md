@@ -412,7 +412,7 @@ assertion shapes:
   alone. The sequence-order oracle beside it reverses each `allOf` and `required` sequence that
   `reverseSequences` in `internal/harness/sequence.go` may, and forgives what the order oracle does
   and what `canonicalForm` in `canon.go` lists, and a tie the compiler states: a member that a
-  report carrying a pair (`ir.RelatedKept`, `ir.RelatedDecided`) decides in each order, the two
+  report carrying a pair (`ir.RelatedChosen`, `ir.RelatedDecided`) decides in each order, the two
   places the other way round and the two reports alike but for them (`tiedBy` in `ties.go`), each
   member settled from one, a model's own member overriding a tied declaration among them, as one
   composing a tied member's model does (the tie's cascade through composition, `settledFrom` in
