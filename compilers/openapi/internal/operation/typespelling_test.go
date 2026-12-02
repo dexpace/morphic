@@ -139,7 +139,7 @@ components:
 	}
 }
 
-// TestPassedOverEntries_KeepsEntriesAMergeKeyWrote holds the keeper to the map
+// TestPassedOverEntries_KeepsEntriesAMergeKeyWrote holds the keep to the map
 // the choice read: a `content` written through `<<` is the parser's, and a
 // read of the raw mapping that missed it would keep nothing.
 func TestPassedOverEntries_KeepsEntriesAMergeKeyWrote(t *testing.T) {
@@ -275,12 +275,12 @@ func TestPassedOverEntries_KeepsEveryEntryAndNamesTheLowest(t *testing.T) {
 	}
 }
 
-// TestPassedOverEntries_KeepsOneCopyPerDeclaration lowers a parameter and a header
-// through several references. What they pass over belongs to the declaration, so
-// the Document holds it once and no reference copies it, and the walk reads it
-// once, its warning standing once in the walk's own report rather than left to
-// compile.Diags to drop: the work grows with the source, not with its product with
-// the references (GitHub #1240).
+// TestPassedOverEntries_KeepsOneCopyPerDeclaration lowers a parameter and a
+// header through several references. What they pass over belongs to the
+// declaration, so the Document holds it once and no reference copies it, and
+// the walk reads it once, its warning appearing once in the walk's own report
+// rather than left to compile.Diags to drop: the work grows with the source,
+// not with its product with the references (GitHub #1240).
 func TestPassedOverEntries_KeepsOneCopyPerDeclaration(t *testing.T) {
 	t.Parallel()
 	const (
@@ -416,10 +416,10 @@ webhooks:
 	assert.Equal(t, contentMaps, openapitest.PointersOf(reported, diag.DegradedConstruct), "%+v", reported)
 }
 
-// TestChooseSingleContentEntry_OneEntryIsSilent is the control: the legal
+// TestChooseSingleContentEntry_OneEntryReportsNothing is the control: the legal
 // one-entry spelling must not warn, or every content-style header and parameter
 // would.
-func TestChooseSingleContentEntry_OneEntryIsSilent(t *testing.T) {
+func TestChooseSingleContentEntry_OneEntryReportsNothing(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.PathsSpec("  /x:\n    get:\n      responses:\n"+
 		"        \"200\":\n          description: ok\n          headers:\n"+
@@ -429,10 +429,10 @@ func TestChooseSingleContentEntry_OneEntryIsSilent(t *testing.T) {
 		"one media type is the legal spelling: %+v", diags)
 }
 
-// TestElectTypeSpelling_NeitherSpelling covers a header that declares no type at
-// all. It is legal — a header may carry only a description — and must lower to
-// the top type without reporting a loss, since nothing was written to lose.
-func TestElectTypeSpelling_NeitherSpelling(t *testing.T) {
+// TestChooseTypeSpelling_NeitherSpelling covers a header that declares no type
+// at all. It is legal — a header may carry only a description — and must lower
+// to the top type without reporting a loss, since nothing was written to lose.
+func TestChooseTypeSpelling_NeitherSpelling(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.PathsSpec("  /x:\n    get:\n      operationId: untypedHeader\n      responses:\n"+
 		"        \"200\":\n          description: ok\n          headers:\n"+
@@ -447,14 +447,14 @@ func TestElectTypeSpelling_NeitherSpelling(t *testing.T) {
 	assert.Equal(t, "untyped", headers[0].Docs.Description)
 }
 
-// TestElectTypeSpelling_CoDeclaredSpellingsElectContent covers the invalid
+// TestChooseTypeSpelling_CoDeclaredSpellingsChooseContent covers the invalid
 // document OpenAPI forbids at the two positions one rule governs: a parameter,
 // and a header which follows the parameter rules, declaring `schema` and
 // `content` together. The table reports the rule broken, and each position
 // holds one type, so one spelling is chosen and the other kept verbatim beside
 // it — where both positions used to take one in silence, and in opposite
 // directions (GitHub #320).
-func TestElectTypeSpelling_CoDeclaredSpellingsElectContent(t *testing.T) {
+func TestChooseTypeSpelling_CoDeclaredSpellingsChooseContent(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
@@ -517,17 +517,17 @@ func TestElectTypeSpelling_CoDeclaredSpellingsElectContent(t *testing.T) {
 				"located at the keyword itself, not at the object that carried it")
 
 			message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, tc.at+"/schema")
-			assert.Contains(t, message, "lowered as its content", "the message names the elected spelling")
+			assert.Contains(t, message, "lowered as its content", "the message names the chosen spelling")
 			assert.Contains(t, message, "with schema kept verbatim", "and the one it passed over")
 		})
 	}
 }
 
-// TestElectTypeSpelling_SoleSpellingReportsNothing is the control. A position
+// TestChooseTypeSpelling_SoleSpellingReportsNothing is the control. A position
 // that writes one spelling has no choice to make, so it must keep nothing and
 // say nothing — otherwise every well-formed parameter and header in every
-// document would carry a residue entry and a warning.
-func TestElectTypeSpelling_SoleSpellingReportsNothing(t *testing.T) {
+// document would carry an Unmodeled entry and a warning.
+func TestChooseTypeSpelling_SoleSpellingReportsNothing(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.PathsSpec(`  /x:
     get:
@@ -551,7 +551,7 @@ func TestElectTypeSpelling_SoleSpellingReportsNothing(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Equal(t, 0, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning),
-		"one spelling is the legal form, so there is no election to announce: %+v", diags)
+		"one spelling is the legal form, so there is no choice to announce: %+v", diags)
 
 	operation := openapitest.FindOperation(t, doc, "getX")
 	require.Len(t, operation.Params, 2)
@@ -565,16 +565,16 @@ func TestElectTypeSpelling_SoleSpellingReportsNothing(t *testing.T) {
 	}
 }
 
-// TestElectTypeSpelling_ElectedContentWithoutASchemaStillWins pins the edge the
+// TestChooseTypeSpelling_ChosenContentWithoutASchemaStillWins pins the edge the
 // choice's rationale is stated against: `content` is chosen because it is the
-// more expressive spelling, and the rule holds even at the one shape where it is
-// not — an entry naming a media type but no schema.
+// more expressive spelling, and the rule holds even at the one shape where it
+// is not — an entry naming a media type but no schema.
 //
 // The type is `any` and the declared integer sits beside it, rather than the
-// other way round. Electing per entry would recover this case and lose what the
+// other way round. Choosing per entry would recover this case and lose what the
 // choice is for: two documents alike but for whether an entry names a schema
 // would then choose different spellings, which is the disagreement being fixed.
-func TestElectTypeSpelling_ElectedContentWithoutASchemaStillWins(t *testing.T) {
+func TestChooseTypeSpelling_ChosenContentWithoutASchemaStillWins(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.PathsSpec(`  /x:
     get:
@@ -590,7 +590,7 @@ func TestElectTypeSpelling_ElectedContentWithoutASchemaStillWins(t *testing.T) {
 	operation := openapitest.FindOperation(t, doc, "getX")
 	require.Len(t, operation.Params, 1)
 	assert.Equal(t, ir.TypeID("type/primitive/any"), operation.Params[0].Type.Target,
-		"the elected content states no schema, so the position states no type")
+		"the chosen content states no schema, so the position states no type")
 	require.Len(t, operation.Bindings.HTTP, 1)
 	require.Len(t, operation.Bindings.HTTP[0].ParamBindings, 1)
 	assert.Equal(t, "application/json", operation.Bindings.HTTP[0].ParamBindings[0].ContentType,
@@ -604,18 +604,19 @@ func TestElectTypeSpelling_ElectedContentWithoutASchemaStillWins(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer(at), entry.Provenance.Pointer)
 
 	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, at)
-	assert.Contains(t, message, "lowered as its content", "the message names the elected spelling")
+	assert.Contains(t, message, "lowered as its content", "the message names the chosen spelling")
 }
 
-// TestElectTypeSpelling_UnusableContentElectsSchemaAndKeepsIt covers the other
-// direction. A `content` map yielding no entry states no type, so the schema is
-// chosen instead — but the document declared both spellings either way, and the
-// one passed over is kept and named exactly as it is when content wins.
+// TestChooseTypeSpelling_UnusableContentChoosesSchemaAndKeepsIt covers the
+// other direction. A `content` map yielding no entry states no type, so the
+// schema is chosen instead — but the document declared both spellings either
+// way, and the one passed over is kept and named exactly as it is when content
+// wins.
 //
 // The library's validator reports the empty map beside this, which is the same
 // invalidity seen from its angle rather than a second finding: Compile lowers the
 // whole document rather than stopping at it, so the assertions below are reached.
-func TestElectTypeSpelling_UnusableContentElectsSchemaAndKeepsIt(t *testing.T) {
+func TestChooseTypeSpelling_UnusableContentChoosesSchemaAndKeepsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.PathsSpec(`  /x:
     get:
@@ -644,7 +645,7 @@ func TestElectTypeSpelling_UnusableContentElectsSchemaAndKeepsIt(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer(at), entry.Provenance.Pointer)
 
 	message := openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning, at)
-	assert.Contains(t, message, "lowered as its schema", "the message names the elected spelling")
+	assert.Contains(t, message, "lowered as its schema", "the message names the chosen spelling")
 	assert.Contains(t, message, "with content kept verbatim", "and the one it passed over")
 }
 
@@ -675,7 +676,7 @@ func TestParamContent_MergedFieldIsKept(t *testing.T) {
 }
 
 // TestParamContent_MediaTypeFieldsReachTheParameter pins GitHub #611 at the
-// parameter position: electing a `content` entry used to read only the media
+// parameter position: choosing a `content` entry used to read only the media
 // type's schema, so the object's example/examples, its x-*, its undeclared keys
 // and the parser-modelled fields no ir.Parameter holds vanished with no field,
 // no Unmodeled entry and no diagnostic.
@@ -780,7 +781,7 @@ func TestParamAndHeaderSchema_NeverRecordContentFields(t *testing.T) {
 	operation := openapitest.FirstOperation(t, svc)
 	require.Len(t, operation.Params, 1)
 	for key := range operation.Params[0].Unmodeled {
-		assert.NotContains(t, key, "openapi:content/", "the schema spelling elects no media type")
+		assert.NotContains(t, key, "openapi:content/", "the schema spelling chooses no media type")
 	}
 	assert.Empty(t, operation.Params[0].Examples)
 	require.Len(t, operation.Responses[0].Headers, 1)

@@ -318,7 +318,7 @@ func invalidStatusKeyDiag(serviceContext service.Ctx, code string, entry jsontex
 // to one status range.
 //
 // A warning, and every response is kept: no key is wrong on its own, and
-// dropping one would choose a winner on declaration order. The caller is told
+// dropping one would choose one on declaration order. The caller is told
 // the entries answer to one status and cannot be told apart by name or
 // condition. It is sited at the map and names all the keys, so the report reads
 // the same from either spelling of the map.

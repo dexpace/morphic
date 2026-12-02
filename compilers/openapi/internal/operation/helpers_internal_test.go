@@ -48,9 +48,10 @@ func lowererOver(ctx service.Ctx) *lowerer {
 	}
 }
 
-// serviceWalk stands in for the walk LowerService hands the lowerings beneath it:
-// l's registry, and a kept set and links of its own. It holds no operationId
-// claims, servers or schemes: no lowering a test here hands it to reads them.
+// serviceWalk takes the place of the walk LowerService hands the lowerings
+// beneath it: l's registry, and a kept set and links of its own. It holds no
+// operationId claims, servers or schemes: no lowering a test here hands it to
+// reads them.
 func (l *lowerer) serviceWalk() operationLoweringState {
 	return operationLoweringState{types: l.types, kept: newKeptOnce(), links: &Links{}}
 }

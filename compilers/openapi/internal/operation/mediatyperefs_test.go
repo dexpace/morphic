@@ -315,7 +315,7 @@ components:
 
 // TestMediaTypeRef_AnUnsetSiblingLeavesTheDeclarationsDocs pins a description
 // written empty or null beside a content entry's $ref: it reads as unset, as
-// the fold reads it, so the declaration's own description stands, in a body's
+// the fold reads it, so the declaration's own description remains, in a body's
 // Content.Docs and in what a parameter keeps alike.
 func TestMediaTypeRef_AnUnsetSiblingLeavesTheDeclarationsDocs(t *testing.T) {
 	t.Parallel()

@@ -115,7 +115,7 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 // parent's HTTP binding.
 func lowerCallbackOperations(loweringState operationLoweringState, layers []layer, at mountSite, route operationContext) ([]ir.OperationID, []ir.Operation, ir.Unmodeled, []ir.Diagnostic) {
 	var orphan ir.Unmodeled
-	at.residue = &orphan
+	at.orphanUnmodeled = &orphan
 	mounted, diags := mountPathItem(loweringState, layers, at, route)
 	operationIDs := make([]ir.OperationID, 0, len(mounted))
 	operations := make([]ir.Operation, 0, len(mounted))
@@ -148,7 +148,7 @@ func lowerWebhooks(ctx context.Context, serviceContext service.Ctx, loweringStat
 			continue
 		}
 		route := operationContext{key: name, inbound: ir.HTTPInboundWebhook}
-		at := mountSite{ptr: hookPtr, use: serviceContext, usePtr: hookPtr, residue: &svc.Unmodeled}
+		at := mountSite{ptr: hookPtr, use: serviceContext, usePtr: hookPtr, orphanUnmodeled: &svc.Unmodeled}
 		mounted, hookDiags := mountPathItem(loweringState, layers, at, route)
 		diags = append(diags, hookDiags...)
 		for _, mountedOperation := range mounted {

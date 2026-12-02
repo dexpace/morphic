@@ -39,8 +39,8 @@ func (s streamCandidate) frame(chains *runChains) ir.TypeRef {
 	return s.events
 }
 
-// listBehind returns the List id stands for, read through the alias scalars a
-// $ref with siblings hoists however many there are, and false where it stands
+// listBehind returns the List id names, read through the alias scalars a
+// $ref with siblings hoists however many there are, and false where it is
 // for anything else, a cycle of aliases among them (runChains.end).
 func listBehind(chains *runChains, id ir.TypeID) (*ir.List, bool) {
 	typeDef := chains.end(id).typeDef
@@ -195,12 +195,12 @@ func streamingMode(request, response bool) ir.StreamingMode {
 // unchosenElementDiag reports a direction whose element type was left unnamed
 // because its streaming contents name different ones. Nothing is lost — every
 // content is still on the payload — but the IR now says less than the source
-// did, which is what makes it a degradation rather than a silent choice.
+// did, which is what makes it a degradation rather than an unreported choice.
 //
 // It names the disagreement rather than counting media types: contents that
 // agree keep their element, and one media type appearing on two responses is
 // not several media types.
 func unchosenElementDiag(serviceContext service.Ctx, pointer jsontext.Pointer, direction string) ir.Diagnostic {
 	return serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
-		"the %s streams more than one element type, so it is left unnamed rather than electing one", direction)
+		"the %s streams more than one element type, so it is left unnamed rather than choosing one", direction)
 }

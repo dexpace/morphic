@@ -274,7 +274,7 @@ paths:
 
 // TestParams_SchemaXMLHintsKeptUnderUnmodeled covers the one annotation
 // ir.Parameter has no field for (GitHub #124), which used to be dropped with no
-// diagnostic at all. It is not inert here: the content-style case binds
+// diagnostic at all. It has an effect here: the content-style case binds
 // application/xml, the media type OpenAPI §4.8.26 conditions xml on, and the
 // binding records that content type.
 func TestParams_SchemaXMLHintsKeptUnderUnmodeled(t *testing.T) {
@@ -420,8 +420,8 @@ paths:
 // parameter has no field for. The rule
 // docs/compilers/openapi.md#use-bound-annotations lowers readOnly/writeOnly to
 // a Visibility, which only ir.Property carries, so at a parameter both reached
-// no field and were dropped with no diagnostic at all — the silent loss this
-// compiler exists to make impossible.
+// no field and were dropped with no diagnostic at all — the unreported loss
+// this compiler exists to make impossible.
 func TestParams_SchemaVisibilityKeptUnderUnmodeled(t *testing.T) {
 	t.Parallel()
 	_, svc, diags := compileService(t, paramVisibilitySpec)
@@ -449,10 +449,10 @@ func TestParams_SchemaVisibilityKeptUnderUnmodeled(t *testing.T) {
 	}
 }
 
-// TestParams_KeepWhatAnyCarrierKeeps pins the keepers a parameter shares with a
+// TestParams_KeepWhatAnyCarrierKeeps pins the keeps a parameter shares with a
 // property. A parameter whose schema owns no node once kept neither the content
 // vocabulary nor a $dynamicRef that did not expand, and reported neither, which
-// is the silent loss a property never had, as it called them itself.
+// is the unreported loss a property never had, as it called them itself.
 func TestParams_KeepWhatAnyCarrierKeeps(t *testing.T) {
 	t.Parallel()
 	_, svc, diags := compileService(t, `openapi: 3.1.0
@@ -523,7 +523,7 @@ func TestParams_OwnAnnotationsWinOverTheSchema(t *testing.T) {
 // TestParams_SchemaVisibilityKeptWhenTheSchemaOwnsANode pins the half of the
 // parameter-visibility rescue that the own-node guard used to swallow. A
 // parameter whose schema is an object, an enum or an array hoists a node, and
-// neither home held the keywords: the residue a declaration keeps skips the
+// neither home held the keywords: the keywords a declaration keeps skips the
 // position because a parameter is an annotation.HomeCarrier, and ir.Parameter
 // has no Visibility field, so they were dropped for exactly the shapes that own
 // a node.
@@ -767,9 +767,9 @@ components:
 	}
 }
 
-// TestParameter_AnEntrySeveralWriteIsTheNearest pins what a parameter keeps of one
-// keyword written twice, as a node's residue does: the schema written at the
-// position over its entries, and the first entry over a later one.
+// TestParameter_AnEntrySeveralWriteIsTheNearest pins what a parameter keeps of
+// one keyword written twice, as a node's kept keywords do: the schema written
+// at the position over its entries, and the first entry over a later one.
 func TestParameter_AnEntrySeveralWriteIsTheNearest(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.PathsSpec(`  /p:

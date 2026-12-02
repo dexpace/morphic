@@ -297,9 +297,9 @@ components:
 }
 
 // TestContent_ARefinedBinaryBodyIsAFile pins that wrapping a binary body in an
-// allOf changes what a body is no more than a $ref does: a refinement is a use of
-// the schema it names, in either spelling, of the narrower of two it names, or
-// the value set of the entry an enum beside it narrows to, standing at the
+// allOf changes what a body is no more than a $ref does: a refinement is a use
+// of the schema it names, in either spelling, of the narrower of two it names,
+// or the value set of the entry an enum beside it narrows to, sitting at the
 // position, and one over no binary schema is a plain body.
 func TestContent_ARefinedBinaryBodyIsAFile(t *testing.T) {
 	t.Parallel()
@@ -469,7 +469,7 @@ func TestContent_OctetAndErrorMulti(t *testing.T) {
 	require.Len(t, raw.Errors, 1)
 	payload := raw.Errors[0].Payload
 	require.NotNil(t, payload)
-	require.Len(t, payload.Contents, 2, "neither media type is elected over the other")
+	require.Len(t, payload.Contents, 2, "neither media type is chosen over the other")
 	assert.Equal(t, []string{"application/json", "application/problem+json"},
 		[]string{payload.Contents[0].MediaType, payload.Contents[1].MediaType})
 	assert.Empty(t, raw.Errors[0].Unmodeled, "nothing is kept verbatim beside the typed payload")

@@ -180,26 +180,27 @@ func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Pa
 // win where both are set. Docs, deprecation and redaction read what use falls
 // back to (docs/compilers/openapi.md#ref-use-site); examples, xml and the
 // visibility keywords stay with the position, which they describe, and its
-// folded entries, each claimed on claims, the parameter's ledger, by its writer.
+// flattened entries, each added to pendingKeeps by its conjunct.
 func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter, pendingKeeps *annotation.PendingKeeps,
 	statementSchema *statement.Schema, use schema.Use, pointer jsontext.Pointer,
 ) []ir.Diagnostic {
-	// Visibility is kept before the own-node guard, not after it. The guard exists
-	// so an annotation with a home on the node is not also copied to the carrier,
-	// but readOnly/writeOnly have no home on either: the residue a declaration
-	// keeps on its node skips this position because a parameter is an
-	// annotation.HomeCarrier, and ir.Parameter has no Visibility field. Keeping
-	// them after the guard would drop them for exactly the parameters whose
-	// schema owns a node — an object, an enum, an array.
-	entriesKept := make([]annotation.FlattenedEntryKept, 0, len(use.FlattenedAllOfEntries))
-	for _, foldedAllOfEntry := range use.FlattenedAllOfEntries {
+	// Visibility is kept before the own-node guard, not after it. The guard
+	// exists so an annotation with a home on the node is not also copied to the
+	// carrier, but readOnly/writeOnly have no home on either: the use-bound
+	// keywords a declaration keeps on its node skip this position because a
+	// parameter is an annotation.HomeCarrier, and ir.Parameter has no
+	// Visibility field. Keeping them after the guard would drop them for
+	// exactly the parameters whose schema owns a node — an object, an enum, an
+	// array.
+	flattenedEntryKeeps := make([]annotation.FlattenedEntryKept, 0, len(use.FlattenedAllOfEntries))
+	for _, flattenedEntry := range use.FlattenedAllOfEntries {
 		var kept ir.Unmodeled
-		keptReports := keepParamVisibility(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
-		entriesKept = append(entriesKept, annotation.FlattenedEntryKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: keptReports})
+		keptReports := keepParamVisibility(serviceContext, &kept, flattenedEntry.Node, flattenedEntry.At)
+		flattenedEntryKeeps = append(flattenedEntryKeeps, annotation.FlattenedEntryKept{At: flattenedEntry.At, Unmodeled: kept, Reports: keptReports})
 	}
 	var own ir.Unmodeled
 	ownReports := keepParamVisibility(serviceContext, &own, statementSchema, pointer)
-	diags := schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, own, entriesKept, ownReports)
+	diags := schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, own, flattenedEntryKeeps, ownReports)
 	if schema.LoweredToOwnNode(serviceContext.Ctx, pointer, param.Type) {
 		return diags
 	}
@@ -216,10 +217,10 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 	if len(annotations.Examples) > 0 {
 		param.Examples = annotations.Examples
 	}
-	for _, foldedAllOfEntry := range use.FlattenedAllOfEntries {
+	for _, flattenedEntry := range use.FlattenedAllOfEntries {
 		var kept ir.Unmodeled
-		keptDiags := keepParamXML(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
-		annotations.FlattenedEntries = append(annotations.FlattenedEntries, annotation.FlattenedEntryKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: annotation.ReportsOf(xmlKey, keptDiags...)})
+		keptDiags := keepParamXML(serviceContext, &kept, flattenedEntry.Node, flattenedEntry.At)
+		annotations.FlattenedEntries = append(annotations.FlattenedEntries, annotation.FlattenedEntryKept{At: flattenedEntry.At, Unmodeled: kept, Reports: annotation.ReportsOf(xmlKey, keptDiags...)})
 	}
 	kept := annotations.Unmodeled
 	readReports = append(readReports, annotation.ReportsOf(xmlKey, keepParamXML(serviceContext, &kept, statementSchema, pointer)...)...)
@@ -231,7 +232,7 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 
 // keepParamXML keeps a parameter schema's xml hints instead of dropping
 // them: ir.Parameter is the one annotation carrier with no XML field, and the
-// hint is not inert at this position — a content-style parameter can bind
+// hint has an effect at this position — a content-style parameter can bind
 // application/xml, the media type OpenAPI §4.8.26 conditions xml on, and the
 // binding records that content type. ReasonNoIRHome, since the IR can close the
 // gap by adding the field (GitHub #124).
@@ -259,7 +260,7 @@ func keepParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSc
 func keepParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
 	var reports annotation.KeptReports
 	for _, keyword := range schema.UseBoundKeywords() {
-		if paramHoldsResidue(keyword) {
+		if paramHoldsUseBoundKeyword(keyword) {
 			continue
 		}
 		at, key := pointer+ids.Ptr(keyword), annotation.EntryKey("", keyword)
@@ -274,10 +275,11 @@ func keepParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, stat
 	return reports
 }
 
-// paramHoldsResidue reports whether ir.Parameter has a field for a residue
-// keyword. Only `default` does — Parameter.Default, which fillParamSchema
-// fills — so recording it verbatim as well would give one declaration two homes.
-func paramHoldsResidue(keyword string) bool {
+// paramHoldsUseBoundKeyword reports whether ir.Parameter has a field for a
+// use-bound keyword. Only `default` does — Parameter.Default, which
+// fillParamSchema fills — so recording it verbatim as well would give one
+// declaration two homes.
+func paramHoldsUseBoundKeyword(keyword string) bool {
 	return keyword == "default"
 }
 
@@ -483,7 +485,8 @@ type paramSpelling struct {
 	name, in string
 }
 
-// newParameterNumbering returns a ledger for the operation mounted at mount.
+// newParameterNumbering returns an empty numbering for the operation mounted at
+// mount.
 func newParameterNumbering(mount jsontext.Pointer) *parameterNumbering {
 	return &parameterNumbering{mount: mount, seen: map[paramSpelling]int{}}
 }

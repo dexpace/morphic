@@ -140,7 +140,7 @@ func lowerPathItem(serviceContext service.Ctx, loweringState operationLoweringSt
 	template, fragment, fragmented := pathRoute(path)
 	route := operationContext{key: path, template: template, groups: groups}
 	ptr := ids.Ptr("paths", path)
-	mounted, diags := mountPathItem(loweringState, layers, mountSite{ptr: ptr, use: serviceContext, usePtr: ptr, residue: &svc.Unmodeled}, route)
+	mounted, diags := mountPathItem(loweringState, layers, mountSite{ptr: ptr, use: serviceContext, usePtr: ptr, orphanUnmodeled: &svc.Unmodeled}, route)
 	for _, mountedOperation := range mounted {
 		if fragmented {
 			diags = append(diags, keepFragment(serviceContext, &mountedOperation.operation, ptr, fragment)...)
@@ -182,21 +182,21 @@ type mountedOperation struct {
 // webhook's use site is the mount; a callback expression's is where its
 // Callback Object writes it, which a mount below a $ref'd one does not address.
 type mountSite struct {
-	ptr     jsontext.Pointer
-	use     service.Ctx
-	usePtr  jsontext.Pointer
-	residue *ir.Unmodeled
+	ptr             jsontext.Pointer
+	use             service.Ctx
+	usePtr          jsontext.Pointer
+	orphanUnmodeled *ir.Unmodeled
 }
 
 // mountPathItem lowers every operation the layers of one path item mount, below
 // at.ptr, the one way a path, a webhook and a callback expression lower them.
 // Each lowers from the nearest layer declaring it, in that layer's context and
 // below its declaration pointer, in mountedOperations' order; it takes every
-// layer's item parameters merged into its own, the mount's servers where it names
-// none (itemServers), and what the layers keep (keepOn). A mount lowering none
-// keeps what its layers declare in at.residue instead (keepUnmounted).
-// route holds what the route sets on every operation; each brings its own
-// method, pointers and parameters.
+// layer's item parameters merged into its own, the mount's servers where it
+// names none (itemServers), and what the layers keep (keepOn). A mount lowering
+// none keeps what its layers declare in at.orphanUnmodeled instead
+// (keepUnmounted). route holds what the route sets on every operation; each
+// brings its own method, pointers and parameters.
 func mountPathItem(loweringState operationLoweringState, layers []layer, at mountSite, route operationContext) ([]mountedOperation, []ir.Diagnostic) {
 	mount := at.ptr
 	operations := mountedOperations(layers)
@@ -345,7 +345,7 @@ func onNearestNode(unmodeled *ir.Unmodeled, mountPtr jsontext.Pointer) carrier {
 // nodeview.Child, so a model predicate would claim a preservation that did not
 // happen.
 func keepUnmounted(layers []layer, owner owners, named []ir.ServerID, at mountSite) []ir.Diagnostic {
-	into := onNearestNode(at.residue, at.ptr)
+	into := onNearestNode(at.orphanUnmodeled, at.ptr)
 	before := len(*into.unmodeled)
 	var diags []ir.Diagnostic
 	for i, layer := range layers {
@@ -435,7 +435,7 @@ var pathItemDocKeywords = []string{"summary", "description"}
 
 // applyPathItemDocs writes a path item's summary and description into the
 // PathDocs into holds, less what cedes says another layer of the mount writes,
-// so a $ref site's summary stands in front of its target's. Nothing is
+// so a $ref site's summary sits in front of its target's. Nothing is
 // reported: the pair reaches a field. An item mounting none keeps the pair
 // verbatim beside what else it keeps on the nearest node, which
 // preserveUnmountedPathItem announces (GitHub #383).

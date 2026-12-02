@@ -841,7 +841,7 @@ func TestGrouping_ByExtensionMintsAGroupForEachAlias(t *testing.T) {
 	assert.Equal(t, []string{"info at /paths/~1bad/get/x-aliases"}, found)
 	listQueries := svc.Groups[2].Operations[0]
 	require.Equal(t, ir.OperationID("operation/openapi/paths/~1queries/get"), listQueries.ID)
-	assert.Empty(t, listQueries.Provenance.Inferred, "an alias moves no filing, so the fallback's marker stands")
+	assert.Empty(t, listQueries.Provenance.Inferred, "an alias moves no filing, so the fallback's marker remains")
 	assert.JSONEq(t, `[{"x-group":"o11y.queries"}]`, string(listQueries.Unmodeled["openapi:x-aliases"].Value),
 		"the aliases stay kept whole")
 }

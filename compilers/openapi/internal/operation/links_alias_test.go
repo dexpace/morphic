@@ -17,7 +17,7 @@ import (
 // aliasLinkSpec is a document whose operation listPets answers with the schema
 // body, and carries a link whose cursor reads the body's next_cursor member.
 // The schemas are written as schemas, so a test can put an alias before or
-// after the model it stands for.
+// after the model it names.
 func aliasLinkSpec(body, schemas string) string {
 	return `openapi: 3.1.0
 info: {title: T, version: "1"}

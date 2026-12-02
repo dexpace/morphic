@@ -439,7 +439,7 @@ func TestErrorCase_EveryMediaTypeIsAContent(t *testing.T) {
 
 	multi := errs[400]
 	require.NotNil(t, multi.Payload)
-	require.Len(t, multi.Payload.Contents, 2, "every media type is kept, none elected")
+	require.Len(t, multi.Payload.Contents, 2, "every media type is kept, none chosen")
 	assert.Equal(t, []string{"application/json", "application/problem+json"},
 		[]string{multi.Payload.Contents[0].MediaType, multi.Payload.Contents[1].MediaType})
 	assert.NotEqual(t, multi.Payload.Contents[0].Type.Target, multi.Payload.Contents[1].Type.Target,

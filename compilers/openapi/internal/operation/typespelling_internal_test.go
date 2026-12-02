@@ -29,9 +29,9 @@ func TestChooseSingleContentEntry_SkipsANilEntry(t *testing.T) {
 	}
 }
 
-// TestChooseSingleContentEntry_NoEntryElectsNothing is the other way an
+// TestChooseSingleContentEntry_NoEntryChoosesNothing is the other way an
 // choice ends: no map, or one that holds nothing that can lower.
-func TestChooseSingleContentEntry_NoEntryElectsNothing(t *testing.T) {
+func TestChooseSingleContentEntry_NoEntryChoosesNothing(t *testing.T) {
 	t.Parallel()
 	for name, content := range map[string]*sequencedmap.Map[string, *soa.MediaType]{
 		"no map":    nil,
