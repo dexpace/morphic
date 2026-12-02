@@ -30,6 +30,18 @@ const (
 	kindAny    = typeformat.EveryInstanceKind
 )
 
+// kindCount counts the kinds of kinds, null aside, a number one kind whether
+// integer or not: an object, an array, a string, a number and a boolean.
+func kindCount(kinds kindSet) int {
+	count := 0
+	for _, kind := range []kindSet{kindObject, kindArray, kindString, kindNumber, kindBoolean} {
+		if kinds&kind != 0 {
+			count++
+		}
+	}
+	return count
+}
+
 // kindOfType returns the kinds a `type` member admits, and none for a spelling
 // no schema defines.
 func kindOfType(jsonSchemaTypeName statement.JSONSchemaTypeName) kindSet {

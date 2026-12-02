@@ -74,19 +74,15 @@ func readNull(loweringContext lowering.Ctx, st *statement.Statement, skip nullSk
 		}
 		return read
 	}
-	conjuncts := nullConjuncts(st)
-	expansion := nullExpansionOf(loweringContext, st)
-	for _, conjunctValue := range conjuncts {
+	for _, conjunctValue := range nullConjuncts(st) {
 		if conjunctValue.Ref != nil {
 			read.references++
 		}
-	}
-	if expansion != nil {
-		read.references++
-		read.total = verdictOf(expansion)
-	}
-	for _, conjunctValue := range conjuncts {
 		read.add(loweringContext, conjunctValue, skip, verdictOf)
+	}
+	if expansion := nullExpansionOf(loweringContext, st); expansion != nil {
+		read.references++
+		read.total = read.total.conjoin(verdictOf(expansion))
 	}
 	return read
 }

@@ -197,6 +197,13 @@ func sameDiscriminator(loweringContext lowering.Ctx, a, b *statement.Discriminat
 	return text != nil && bytes.Equal(text, other) && readAlikeAt(loweringContext, a.At, b.At, text)
 }
 
+// electedHeldBy reports whether holder, position's schema or an inline entry
+// of its flattened allOf, writes the union position's conjunction elects.
+func electedHeldBy(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
+	elected, ok := readConjunction(loweringContext, position).electedUnion()
+	return ok && elected.holder == holder
+}
+
 // electedUnionAt is the union the conjunction of schema, written at pointer,
 // elects, as conjunctionUnionAt reads it, and false where it elects none.
 func electedUnionAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (unionAt, bool) {
@@ -539,7 +546,7 @@ func bodyStanding(loweringContext lowering.Ctx, schema *statement.Schema, electe
 	switch {
 	case fates.object && (fates.other || !model):
 		return unionSplitByKind, ""
-	case namesNone && !fates.object && !fates.every && liveKinds&kindObject == 0 && severalKinds(liveKinds) &&
+	case namesNone && !fates.object && !fates.every && liveKinds&kindObject == 0 && kindCount(liveKinds) > 1 &&
 		bodyKeywordsApplyTo(loweringContext, schema, liveKinds&primitiveKinds):
 		// Beside branches of several kinds and no object, a body naming none
 		// and writing a bound a scalar one of them takes goes to each by the
@@ -574,18 +581,6 @@ func bodyKeywordsApplyTo(loweringContext lowering.Ctx, schema *statement.Schema,
 // (conjunction.written).
 func bodyWrites(loweringContext lowering.Ctx, schema *statement.Schema, writes func(*statement.Schema) bool) bool {
 	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, writes)
-}
-
-// severalKinds reports whether kinds, null aside, hold more than one of an
-// object, an array, a string, a number and a boolean.
-func severalKinds(kinds kindSet) bool {
-	count := 0
-	for _, kind := range []kindSet{kindObject, kindArray, kindString, kindNumber, kindBoolean} {
-		if kinds&kind != 0 {
-			count++
-		}
-	}
-	return count > 1
 }
 
 // bodyWritesValueSet reports whether schema or an inline entry of its

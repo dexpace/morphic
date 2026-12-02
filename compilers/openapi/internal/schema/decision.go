@@ -5,7 +5,6 @@ package schema
 
 import (
 	"encoding/json/jsontext"
-	"math/bits"
 	"slices"
 
 	yaml "go.yaml.in/yaml/v3"
@@ -836,7 +835,7 @@ func pairsBottom(loweringContext lowering.Ctx, conjuncts []conjunct) bool {
 func sharesNoMember(joint admitted) bool {
 	kinds := joint.kinds &^ kindNull
 	return joint.fixed && len(joint.values) == 0 && len(joint.joined) == 0 && kinds&(kindArray|kindObject) == 0 &&
-		(bits.OnesCount8(uint8(kinds)) == 1 || kinds == kindNumber)
+		kindCount(kinds) == 1
 }
 
 // setsTypeNoEnum reports whether joint, what the conjuncts admit together, is
@@ -1231,13 +1230,8 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 // itself, which then lowers it beside its allOf
 // (docs/compilers/openapi.md#union-beside-structure).
 func unionPrincipal(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Schema {
-	switch readElectedUnion(loweringContext, schema).standing {
-	case unionStandsAlone, unionLeavesNullAlone, unionConjoined:
-	default:
-		return nil
-	}
-	elected, _ := readConjunction(loweringContext, schema).electedUnion()
-	if elected.holder == schema {
+	elected, ok := readConjunction(loweringContext, schema).electedUnion()
+	if !ok || elected.holder == schema || !unionLoweredAlone(loweringContext, schema, elected.holder) {
 		return nil
 	}
 	return elected.holder
@@ -1404,31 +1398,33 @@ func nullIdiomConjunction(loweringContext lowering.Ctx, schema *statement.Schema
 }
 
 // idiomWidens reports whether the policy, on, reads st's conjunction as one
-// reference or null: it holds one reference, its $refs and the expansion
-// expands says it holds, no union or structure, and its other conjuncts'
-// value keywords admit null together (writtenNull), each read from itself.
-// It asks no verdict.
+// reference or null by the verdict's rule (nullConjunctionRead.widens), read
+// from the schemas alone: its references are its $refs and the expansion
+// expands says it holds, and its other conjuncts' own null their value
+// keywords (writtenNull), each read from itself, a `false` keeping null out
+// and an allOf nested past the flattening depth stopping it. It asks no
+// verdict.
 func idiomWidens(loweringContext lowering.Ctx, st *statement.Statement, expands bool) bool {
 	if !loweringContext.NullableInference.Honours() {
 		return false
 	}
-	references, own := 0, nullReadingAlike(nullSilent)
+	read := nullConjunctionRead{own: nullReadingAlike(nullSilent)}
 	if expands {
-		references++
+		read.references++
 	}
 	for _, conjunctValue := range nullConjuncts(st) {
 		switch {
 		case conjunctValue.Ref != nil:
-			references++
-		case conjunctValue.Truth.ReadsFalse() || stated(conjunctValue.Schema) &&
-			(conjunctValue.Capped || declaresUnion(conjunctValue.Schema) || writesStructure(conjunctValue.Schema)):
-			// A `false` conjunct keeps null out; a union or structure stops it.
+			read.references++
+		case conjunctValue.Truth.ReadsFalse() || stated(conjunctValue.Schema) && conjunctValue.Capped:
 			return false
 		case stated(conjunctValue.Schema):
-			own = own.conjoin(writtenNull(loweringContext, conjunctValue.Schema))
+			read.own = read.own.conjoin(writtenNull(loweringContext, conjunctValue.Schema))
+			read.union = read.union || declaresUnion(conjunctValue.Schema)
+			read.structure = read.structure || writesStructure(conjunctValue.Schema)
 		}
 	}
-	return references == 1 && own.lenient == nullAdmittedByReference
+	return read.widens()
 }
 
 // nullIdiomConsumes reports whether the value keywords schema, a conjunct of
@@ -1455,25 +1451,12 @@ func idiomTargetForbidsNull(loweringContext lowering.Ctx, st *statement.Statemen
 }
 
 // saysNullAlone reports whether schema's own value keywords admit null and no
-// other value, as the policy reads them: a type naming null alone, which
-// decides over an enum beside it, a const of null, or an enum listing null and
-// nothing else. In a conjunction the policy reads as one reference or null
-// (nullIdiomConjunction), such a schema says nothing but that null.
+// other value, as the policy reads them (writesNullAlone). In a conjunction
+// the policy reads as one reference or null (nullIdiomConjunction), such a
+// schema says nothing but that null.
 func saysNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	if !stated(schema) || typedNull(loweringContext, schema).lenient != nullAdmittedByReference && !nullableTrue(schema) {
-		return false
-	}
-	members := schema.Enum()
-	switch {
-	case enumWritten(schema) && len(members) == 0:
-		return false
-	case typeOfNullAlone(schema):
-		return true
-	case enumWritten(schema):
-		return !slices.ContainsFunc(members, func(node *yaml.Node) bool { return !isNullValue(node) })
-	default:
-		return schema.Const() != nil && isNullValue(schema.Const())
-	}
+	return stated(schema) && (typedNull(loweringContext, schema).lenient == nullAdmittedByReference || nullableTrue(schema)) &&
+		writesNullAlone(loweringContext, schema)
 }
 
 // saysKind reports whether schema writes what kind of value it admits.

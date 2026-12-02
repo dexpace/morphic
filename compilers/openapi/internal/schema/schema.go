@@ -410,7 +410,7 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		built, ref, diags = lowerOneOfAnyOf(loweringContext, ts, depth, schema, pointer, st)
 		return built, ref, diags, nil, true
 	}
-	if declaresUnion(schema) && (st.of != nil || ownsElectedUnion(loweringContext, schema)) {
+	if declaresUnion(schema) && (st.of != nil || electedHeldBy(loweringContext, schema, schema)) {
 		built, diags = lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, st)
 		ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, pointer)
 		return built, ref, diags, afterDiags, true
@@ -431,13 +431,6 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	}
 	ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, pointer)
 	return built, ref, diags, afterDiags, true
-}
-
-// ownsElectedUnion reports whether schema writes the union its conjunction
-// elects.
-func ownsElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	elected, ok := readConjunction(loweringContext, schema).electedUnion()
-	return ok && elected.holder == schema
 }
 
 // keepsEntryUnion reports whether an inline entry of schema's allOf writes the

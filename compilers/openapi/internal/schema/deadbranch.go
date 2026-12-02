@@ -26,7 +26,7 @@ import (
 // (readElectedUnion) where holder writes the union that conjunction elects, read
 // against everything else in it; none for any other union.
 func deadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema) []bool {
-	if elected, ok := readConjunction(loweringContext, body).electedUnion(); ok && elected.holder == holder {
+	if electedHeldBy(loweringContext, body, holder) {
 		return readElectedUnion(loweringContext, body).dead
 	}
 	branches := loweredKeyword(loweringContext, body, holder).branchesOf(holder)

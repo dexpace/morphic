@@ -554,7 +554,7 @@ func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded
 	if !declaresUnion(schema) {
 		return nil, nil
 	}
-	if elected, ok := readConjunction(loweringContext, schema).electedUnion(); ok && elected.holder == schema {
+	if electedHeldBy(loweringContext, schema, schema) {
 		return nil, nil
 	}
 	for _, union := range unionKeywords {

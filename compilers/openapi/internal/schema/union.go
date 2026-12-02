@@ -196,16 +196,14 @@ func leavesNullAlone(loweringContext lowering.Ctx, position, schema *statement.S
 	if allNullUnion(loweringContext, position, schema) {
 		return true
 	}
-	elected, ok := readConjunction(loweringContext, position).electedUnion()
-	return ok && elected.holder == schema && readElectedUnion(loweringContext, position).standing == unionLeavesNullAlone
+	return electedHeldBy(loweringContext, position, schema) && readElectedUnion(loweringContext, position).standing == unionLeavesNullAlone
 }
 
 // leavesDead reports whether schema writes the union position's conjunction
 // elects and some branch of it is dead (readElectedUnion): its null is then no
 // branch to lift onto a reference.
 func leavesDead(loweringContext lowering.Ctx, position, schema *statement.Schema) bool {
-	elected, ok := readConjunction(loweringContext, position).electedUnion()
-	return ok && elected.holder == schema && slices.Contains(readElectedUnion(loweringContext, position).dead, true)
+	return electedHeldBy(loweringContext, position, schema) && slices.Contains(readElectedUnion(loweringContext, position).dead, true)
 }
 
 // conjoinedKind returns the kind the live branches of the union schema writes
@@ -213,15 +211,13 @@ func leavesDead(loweringContext lowering.Ctx, position, schema *statement.Schema
 // the Union of its live branches conjoined with the body's one kind
 // (unionConjoined), and "" for none.
 func conjoinedKind(loweringContext lowering.Ctx, position, schema *statement.Schema) statement.JSONSchemaTypeName {
-	elected, ok := readConjunction(loweringContext, position).electedUnion()
-	if !ok || elected.holder != schema {
+	if !electedHeldBy(loweringContext, position, schema) {
 		return ""
 	}
-	reading := readElectedUnion(loweringContext, position)
-	if reading.standing != unionConjoined {
-		return ""
+	if reading := readElectedUnion(loweringContext, position); reading.standing == unionConjoined {
+		return reading.kind
 	}
-	return reading.kind
+	return ""
 }
 
 // conjoinedVariant is the type the variant over b, a live branch written at

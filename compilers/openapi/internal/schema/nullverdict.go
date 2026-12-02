@@ -100,36 +100,19 @@ func nullExpansionOf(loweringContext lowering.Ctx, st *statement.Statement) *sta
 	return loweringContext.Statements().At(at)
 }
 
-// nullReadsOf returns the statements st's verdict reads, in the order
-// readNull reads them: each reference's target, each union branch and each
+// nullReadsOf returns the statements st's verdict reads, as readNull asks
+// them, in that order: each reference's target, each union branch and each
 // allOf entry a conjunct writes past the flattening depth, by conjunct, and
-// the target of a dynamic reference st expands.
+// the target of a dynamic reference st expands. The walk's edges are the
+// reading's own, so the union reading that lifts a verdict
+// (settleUnionNull), which reads st's conjunction and the branches of its
+// union, finds each settled.
 func nullReadsOf(loweringContext lowering.Ctx, st *statement.Statement) []*statement.Statement {
-	if st.Truth != statement.Stated {
-		return nil
-	}
 	var out []*statement.Statement
-	for _, conjunctValue := range nullConjuncts(st) {
-		switch {
-		case conjunctValue.Ref != nil:
-			if target := nullTargetOf(loweringContext, conjunctValue.Schema); target != nil {
-				out = append(out, target)
-			}
-		case stated(conjunctValue.Schema):
-			choice := conjunctValue.ChoiceKeywords()
-			for _, branch := range slices.Concat(choice.OneOf, choice.AnyOf) {
-				out = append(out, loweringContext.Statements().Subschema(branch))
-			}
-			if conjunctValue.Capped {
-				for _, entry := range conjunctValue.AllOf {
-					out = append(out, loweringContext.Statements().Subschema(entry))
-				}
-			}
-		}
-	}
-	if expansion := nullExpansionOf(loweringContext, st); expansion != nil {
-		out = append(out, expansion)
-	}
+	readNull(loweringContext, st, nullSkip{}, func(read *statement.Statement) nullReading {
+		out = append(out, read)
+		return nullReadingAlike(nullSilent)
+	})
 	return out
 }
 

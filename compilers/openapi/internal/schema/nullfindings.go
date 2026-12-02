@@ -26,9 +26,8 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, pointer
 	if !loweringContext.NullableInference.Honours() || st.Truth != statement.Stated {
 		return nil
 	}
-	nullVerdictOf(loweringContext, st)
+	read := settledNullRead(loweringContext, st, nullSkip{})
 	store := nullVerdictStore(loweringContext)
-	read := readNull(loweringContext, st, nullSkip{}, store.settled)
 	// A oneOf refusing the null its branches share takes it out of the
 	// declared reading too (settleUnionNull).
 	read.total.declared = store.of[st].declared

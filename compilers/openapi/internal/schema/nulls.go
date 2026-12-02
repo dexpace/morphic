@@ -293,16 +293,19 @@ func NullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 
 // leavesOnlyNull reports whether the keywords schema itself writes leave it no
 // value but null, whether or not they admit that one: it writes no $ref,
-// allOf, oneOf, anyOf or $dynamicRef, which admit what other schemas do, and no
-// empty enum, which lowers as one does (GitHub #278); and it writes a type
-// naming null alone (typeOfNullAlone), which decides over an enum beside it,
-// an enum listing null and nothing else, within the member budget an enum past
-// which lowers to the top type (lowerEnum), or a const, which the null reading
-// holds to null.
+// allOf, oneOf, anyOf or $dynamicRef, which admit what other schemas do, and
+// its value keywords leave null alone (writesNullAlone).
 func leavesOnlyNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	if !stated(schema) || refWritten(schema) || writesConjuncts(schema) || declaresUnion(schema) || declaresDynamicRef(schema) {
-		return false
-	}
+	return stated(schema) && !refWritten(schema) && !writesConjuncts(schema) && !declaresUnion(schema) && !declaresDynamicRef(schema) &&
+		writesNullAlone(loweringContext, schema)
+}
+
+// writesNullAlone reports whether schema's type, enum and const leave it no
+// value but null: a type naming null alone (typeOfNullAlone), which decides
+// over an enum beside it, an enum listing null and nothing else, within the
+// member budget an enum past which lowers to the top type (lowerEnum), or a
+// const of null; no empty enum, which lowers as one does (GitHub #278).
+func writesNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	members := schema.Enum()
 	switch {
 	case enumWritten(schema) && len(members) == 0:
@@ -313,7 +316,7 @@ func leavesOnlyNull(loweringContext lowering.Ctx, schema *statement.Schema) bool
 		return loweringContext.Limits.MaxEnumMembers.Admits(len(members)) &&
 			!slices.ContainsFunc(members, func(node *yaml.Node) bool { return !isNullValue(node) })
 	default:
-		return schema.Const() != nil
+		return schema.Const() != nil && isNullValue(schema.Const())
 	}
 }
 

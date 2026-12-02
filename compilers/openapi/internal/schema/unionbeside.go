@@ -29,8 +29,7 @@ func hasUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schema) bo
 // is holder's and the position: standing alone, leaving null alone, or a
 // Union of its live branches conjoined with the body's kind (readElectedUnion).
 func unionLoweredAlone(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
-	elected, ok := readConjunction(loweringContext, position).electedUnion()
-	return ok && elected.holder == holder && readElectedUnion(loweringContext, position).standing.loweredAlone()
+	return electedHeldBy(loweringContext, position, holder) && readElectedUnion(loweringContext, position).standing.loweredAlone()
 }
 
 // restatableKeywords are the keywords beside a union that its branches can say
@@ -348,7 +347,7 @@ const noLiveBranchWhy = "none of its branches shares a kind with the rest of thi
 // lower, the union it elects being an entry's or none: as the union reading
 // keeps it (keptUnionReason), and reports those kept degraded once.
 func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	if !declaresUnion(schema) || ownsElectedUnion(loweringContext, schema) {
+	if !declaresUnion(schema) || electedHeldBy(loweringContext, schema, schema) {
 		return nil
 	}
 	var diags []ir.Diagnostic

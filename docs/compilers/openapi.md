@@ -2225,7 +2225,13 @@ where another branch admits it, which a union collapsing to that one variant hol
 (declared where the variant declares it). Each schema has one such verdict, read once a run from its own
 keywords, in the dialect of the document holding it, and the verdicts of the schemas it reads, in
 dependency order, a cycle settled whole as the null it admits, and no depth cuts it, so a chain of
-`allOf`s to null admits null at every link. Whether a property must be present
+`allOf`s to null admits null at every link. That is its first stage. In the second, once it is
+settled, what the union its conjunction elects says of null beyond its branches is read into it, from
+verdicts the first stage settled alone: a null branch the policy lifts for the whole schema, a `oneOf`
+refusing a null two of its branches leave in ([`union-null-only`](#union-null-only)), and a union of
+value sets the body meets as the flat `enum` of its members does
+([`union-beside-structure`](#union-beside-structure)), so the verdict is the same whichever schema
+asks first. Whether a property must be present
 is `Property.Required`, apart from this ([properties](../ir/properties.md)), so required and
 nullable make four distinct lowerings. A union of one branch and `null` collapses to a nullable
 reference ([`union-null-variant`](#union-null-variant)).

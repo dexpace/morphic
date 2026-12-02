@@ -32,22 +32,17 @@ func nullBranch(loweringContext lowering.Ctx, js *statement.Statement) bool {
 // passes over among it is a conjunct of that rest wherever it is written
 // (docs/compilers/openapi.md#union-beside-structure).
 func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) nullReading {
-	st := loweringContext.Statements().Read(body)
-	nullVerdictOf(loweringContext, st)
 	keyword := loweredKeyword(loweringContext, body, holder)
-	return readNull(loweringContext, st, nullSkip{schema: holder, keyword: keyword}, nullVerdictStore(loweringContext).settled).verdict()
+	return settledNullRead(loweringContext, loweringContext.Statements().Read(body), nullSkip{schema: holder, keyword: keyword}).verdict()
 }
 
 // bodyNull is what schema says of null outside every union its conjunction
 // holds: its other conjuncts conjoined, each reference what it lands on, and
-// widened where the policy widens the whole conjunction, which a union in it
-// stops (nullConjunctionRead.widens). No depth cuts it.
+// widened where the policy widens the whole conjunction (policyWidens). No
+// depth cuts it.
 func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReading {
-	st := loweringContext.Statements().Read(schema)
-	nullVerdictOf(loweringContext, st)
-	settled := nullVerdictStore(loweringContext).settled
-	out := readNull(loweringContext, st, nullSkip{every: true}, settled).total
-	if readNull(loweringContext, st, nullSkip{}, settled).widens() {
+	out := settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{every: true}).total
+	if policyWidens(loweringContext, schema) {
 		out.lenient = nullAdmittedByReference
 	}
 	return out
@@ -58,12 +53,17 @@ func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReadin
 // they conjoin to (nullConjunctionRead.widens), so each of its unions shares
 // that null.
 func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	if !loweringContext.NullableInference.Honours() {
-		return false
-	}
-	st := loweringContext.Statements().Read(schema)
+	return loweringContext.NullableInference.Honours() &&
+		settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{}).widens()
+}
+
+// settledNullRead is readNull of st over the run's settled verdicts, a view
+// it only reads: st's own verdict is settled first (nullVerdictOf), which
+// settles every verdict its reading asks (nullReadsOf), so the reading settles
+// nothing itself.
+func settledNullRead(loweringContext lowering.Ctx, st *statement.Statement, skip nullSkip) nullConjunctionRead {
 	nullVerdictOf(loweringContext, st)
-	return readNull(loweringContext, st, nullSkip{}, nullVerdictStore(loweringContext).settled).widens()
+	return readNull(loweringContext, st, skip, nullVerdictStore(loweringContext).settled)
 }
 
 // inlineBranch reports whether js is a schema written in place: no boolean,
