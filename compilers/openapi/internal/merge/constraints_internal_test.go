@@ -122,7 +122,6 @@ func TestKeywordName_NamesEachKeywordByTheOneItLowersFrom(t *testing.T) {
 		"minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "pattern", "patternMessage",
 	}, names)
 	assert.Equal(t, "keyword 0", keywordName(0), "the zero value, which names no keyword")
-	assert.Equal(t, writtenKeyword{}, keywordValue(&ir.Constraints{}, 0), "and sets it to nothing")
 }
 
 // TestSameConstraints_SaysOneThingOfEveryKeyword pins SameConstraints: two

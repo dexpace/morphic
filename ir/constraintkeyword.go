@@ -182,6 +182,26 @@ func (constraints *Constraints) SetsKeyword(keyword ConstraintKeyword) bool {
 	return constraints != nil && constraints.slotOf(keyword).holdsValue()
 }
 
+// KeywordText returns the value constraints sets keyword to as written, a
+// count in decimal, "" where it sets none, and whether keyword holds a text
+// rather than a number or a count. A nil set sets none.
+func (constraints *Constraints) KeywordText(keyword ConstraintKeyword) (written string, isText bool) {
+	if constraints == nil {
+		constraints = &Constraints{}
+	}
+	slot := constraints.slotOf(keyword)
+	switch {
+	case slot.text != nil:
+		return *slot.text, true
+	case !slot.holdsValue():
+		return "", false
+	case slot.number != nil:
+		return string(**slot.number), false
+	default:
+		return strconv.FormatInt(**slot.count, 10), false
+	}
+}
+
 // SameKeywordValue reports whether a and b say one thing of keyword: neither
 // sets it, or both set one value, one magnitude spelled two ways (10, 1e1)
 // included. A literal no Decimal holds is the same as another only by its
