@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -139,19 +140,39 @@ func longCycle(n int, prefix, first string) (string, []string) {
 	return componentsSpec(b.String()), names
 }
 
-// TestComposition_ALongCycleGivesOneMemberOnEveryModel pins a 250-model cycle
-// under two namings, the second sorting its first model last: every model
-// holds {min 248, max 751}, where one or two models were left short.
-func TestComposition_ALongCycleGivesOneMemberOnEveryModel(t *testing.T) {
+// TestComposition_ALongCycleFoldsAsAModelsFoldPastTheBound pins a 250-model
+// cycle under two namings, the second sorting its first model last: the cycle
+// folds as a model's fold does, judging the 64 declarations written first and
+// reporting once that the rest are unjudged, so every model holds the bounds
+// those 64 meet to, the largest minimum and the smallest maximum among them.
+func TestComposition_ALongCycleFoldsAsAModelsFoldPastTheBound(t *testing.T) {
 	t.Parallel()
+	const judged = 64
 	for _, naming := range [][2]string{{"C", ""}, {"Z", "ZZ0"}} {
 		spec, names := longCycle(250, naming[0], naming[1])
 		doc, diags := parseVerified(t, spec)
 
-		assertNoErrorDiags(t, diags)
+		var budget []ir.Diagnostic
+		for _, diagnostic := range diags {
+			if diagnostic.Code == "openapi/budget-exceeded" {
+				budget = append(budget, diagnostic)
+			}
+		}
+		require.Len(t, budget, 1, "named %v: %+v", naming, budget)
+		written := slices.Sorted(slices.Values(names))
+		minimum, maximum := 0, 1000
+		for _, name := range written[:judged] {
+			i := slices.Index(names, name)
+			if i%2 == 0 {
+				minimum = max(minimum, i)
+			} else {
+				maximum = min(maximum, 1000-i)
+			}
+		}
+		assert.Equal(t, "/components/schemas/"+written[judged]+"/properties/id", string(budget[0].Provenance.Pointer), "named %v", naming)
 		var short []string
 		for _, name := range names {
-			if id := memberOf(t, modelNamed(t, doc, name), "id"); !holdsBounds(id, "248", "751") {
+			if id := memberOf(t, modelNamed(t, doc, name), "id"); !holdsBounds(id, fmt.Sprint(minimum), fmt.Sprint(maximum)) {
 				short = append(short, name)
 			}
 		}

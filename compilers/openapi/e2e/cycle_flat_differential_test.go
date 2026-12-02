@@ -115,7 +115,7 @@ func assertCycleFoldsFlat(t *testing.T, declarations []string) {
 // are written by hand, where a later declaration beats what an earlier one
 // beat, where the field meets a declaration a later one beat, and where a
 // member restates the declaration of the member it composes, and every set of
-// three, and of four, the pools below hold, and every three of the first pool
+// three, and of four, the pools below hold, and every three of one pool
 // repeating one.
 func TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations(t *testing.T) {
 	t.Parallel()

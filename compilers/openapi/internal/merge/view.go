@@ -24,7 +24,7 @@ func (r registry) view(td ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 	if !alias || scalar.Base == nil {
 		return td
 	}
-	readings := r.chainsFrom(scalar.Base.Target)
+	readings := r.chainReadings()
 	if stop != "" {
 		if out, read := readings.viewDownTo(scalar, stop); read {
 			return out
@@ -178,13 +178,7 @@ func (r registry) sharedLink(tds ...ir.TypeDef) ir.TypeID {
 	if !alias || first.Base == nil {
 		return ""
 	}
-	starts := make([]ir.TypeID, 0, len(tds))
-	for _, td := range tds {
-		if scalar, alias := td.(*ir.Scalar); alias && scalar.Base != nil {
-			starts = append(starts, scalar.Base.Target)
-		}
-	}
-	readings := r.chainsFrom(starts...)
+	readings := r.chainReadings()
 	var shared ir.TypeID
 	for k, td := range tds[1:] {
 		scalar, alias := td.(*ir.Scalar)
@@ -333,7 +327,7 @@ func (r registry) standsFor(td ir.TypeDef, id ir.TypeID, useNullable bool) relat
 	if scalar.Base.Target == id {
 		return addsNull(null, says)
 	}
-	below, reaches := r.chainsFrom(scalar.Base.Target).adds.JoinBetween(scalar.Base.Target, id)
+	below, reaches := r.chainReadings().adds.JoinBetween(scalar.Base.Target, id)
 	if !reaches {
 		return relUnrelated
 	}

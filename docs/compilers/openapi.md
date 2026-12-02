@@ -3932,18 +3932,12 @@ are declared in decides nothing, nor their names. The models of a cycle of compo
 unit: each name's declarations, every model's own and those parts outside the cycle bring, fold
 together, every model taking the result at an identity of its own, and each report is said once,
 deciding every model's member; a node the fold mints stands at `<model>/allOf/properties/<name>`
-for the model of least ID. Declarations that fit one fold's bound of 64 fold in one fold, as a model's
-own do, so the cycle keeps and reports what that fold keeps and reports: a declaration the field
-meets, as a number meets an integer, is met, whichever declarations are written between them. More
-fold as a chain of pairwise folds in the order they are written, every model taking the last. What
-each pairwise fold mints is a working value the next reads, so every fold mints at those keys and the
-registry holds only the last fold's nodes. A fold composing a model an earlier fold composed takes
-that model's parts in its place, at any depth, in the order their declarations are written and each
-once, so a ring of models redeclaring a member as objects gives every model one model composing each
-declaration. A later fold of the chain can overrule what an earlier one kept, so each declaration the
-chain loses something of is reported as a fold of it and the last fold reports it, where it is
-written, naming the declaration whose say the field keeps and that say. Where that fold reports
-nothing of it, the field's say meeting its own, the report its own fold made stands.
+for the model of least ID. The declarations fold in one fold, as a model's own do, in the order they
+are written, so the cycle keeps and reports what that fold keeps and reports: a declaration the field
+meets, as a number meets an integer, is met, whichever declarations are written between them, and a
+ring of models redeclaring a member as objects gives every model one model composing each
+declaration. Past the fold's bound of 64 the cycle is cut as a model's fold is: the 64 written first
+are judged, the rest kept unjudged with the one `openapi/budget-exceeded` error at the first of them.
 The declarations are read in the order the source writes them, a `$ref` entry's where the entry is
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
@@ -4108,9 +4102,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestAnnotationsOf_ReadsEachDocsMemberAndDeprecation`,
   `merge.TestFold_ACopyAnnotatedApartIsKeptVerbatim`,
   `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
-  `merge.TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps`,
-  `merge.TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost`,
-  `merge.TestSettleCompositionCycle_PastTheBoundAMetLossIsSaidAsItsStepSaidIt`,
+  `merge.TestSettleCompositionCycle_ALongCycleFoldsAsAModelsFoldPastTheBound`,
+  `e2e.TestComposition_ALongCycleFoldsAsAModelsFoldPastTheBound`,
   `e2e.TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations`,
   `merge.TestSettle_LeavesOutADeclarationAnotherPartComposesAtAnyDepth`,
   `schema.TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart`,

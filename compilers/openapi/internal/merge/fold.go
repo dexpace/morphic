@@ -62,10 +62,6 @@ type Merger struct {
 	// takes from one declaration is written (singleSource), for the member a
 	// settlement folds, whose reports a fold composing it sites there.
 	valueSites map[string]ir.Provenance
-	// staged, when non-nil, holds the nodes the steps of a cycle's fold have
-	// minted, which no registry holds (stagedMints), and is read before the
-	// registry.
-	staged *stagedMints
 }
 
 // FieldDeclarationContext is what a fold asks of the walk that declared the
@@ -81,12 +77,6 @@ type FieldDeclarationContext interface {
 	// what a node no schema is written at is assembled from
 	// (folding.assembled); each is nil otherwise.
 	Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID
-	// Stage places node as Mint would, filling its TypeCommon and an enum's
-	// member IDs, and returns the ID Mint registers it under, registering and
-	// noting nothing: the working value of a step of a cycle's fold
-	// (SettleCompositionCycle). Mint of a node Stage placed at pointer places
-	// it alike.
-	Stage(pointer jsontext.Pointer, node ir.TypeDef, assembled []jsontext.Pointer) ir.TypeID
 	// Primitive returns the ID of the primitive of kind, registering it where
 	// no lowering has: a node the fold builds may name a primitive no
 	// declaration's type names, as a format a meet gives a bare kind does.
@@ -163,26 +153,10 @@ const (
 	InstanceNull
 )
 
-// resolve looks the type id names up in the registry, or, for a step of a
-// cycle's fold, among the nodes the steps staged first (stagedMints.lookup).
+// resolve looks the type id names up in the registry.
 func (g *Merger) resolve(id ir.TypeID) (ir.TypeDef, bool) {
-	if g.staged != nil {
-		return g.staged.lookup(id)
-	}
 	td, ok := g.Reg[id]
 	return td, ok
-}
-
-// registryLookup is the lookup g's registry is read through: the one the
-// run's readings read, or for a Merger naming none its own over Reg.
-func (g *Merger) registryLookup() func(ir.TypeID) (ir.TypeDef, bool) {
-	if g.AliasChainReadings != nil {
-		return g.AliasChainReadings.node
-	}
-	return func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, ok := g.Reg[id]
-		return td, ok
-	}
 }
 
 // judgeAt is the judgment over g's registry of two declarations whose types
@@ -192,14 +166,7 @@ func (g *Merger) judgeAt(a, b []ir.Provenance) typeJudge {
 }
 
 // registry is what g's judgments read of the registry and its alias chains.
-// A step of a cycle's fold asks the run's readings of a chain from a
-// registered type alone (registry.chainsFrom), and judges values through a
-// reader of its own (valueAdmission): a node it staged at one ID is replaced
-// by the next step's, which no reading held for the run may read.
 func (g *Merger) registry() registry {
-	if g.staged != nil {
-		return registry{resolve: g.resolve, readings: g.AliasChainReadings, staged: g.staged}
-	}
 	return registry{resolve: g.resolve, readings: g.AliasChainReadings, admission: g.ValueAdmissionReader}
 }
 
@@ -227,11 +194,6 @@ type declaration struct {
 	// each field its fold took from one declaration is written
 	// (Declared.ValueAt), by the field's name in a report.
 	valueAt map[string]ir.Provenance
-	// carries holds, for what the chain of a cycle's fold has folded so far
-	// (foldedSoFar), the own declarations of the component's members whose
-	// say it carries, which a step it loses keeps verbatim
-	// (SettleCompositionCycle).
-	carries []declaration
 }
 
 // sites is where the nodes of d's type may be written, which tells one
@@ -259,10 +221,9 @@ func (d declaration) assemblyPointer() jsontext.Pointer {
 
 // keptAs says what becomes of d where the field does not carry all it says:
 // kept verbatim beside the field, or left declared on the model holding it,
-// which the flattening still reads. What a cycle's chain folded so far stands
-// for its members' own declarations, which are kept verbatim.
+// which the flattening still reads.
 func (d declaration) keptAs() string {
-	if d.via != nil && len(d.carries) == 0 {
+	if d.via != nil {
 		return "stays declared on its model"
 	}
 	return "is kept verbatim under Unmodeled"

@@ -341,23 +341,6 @@ func instanceKinds(kind merge.JSONInstanceKind) kindSet {
 // schema is written is placed by the positions it is assembled from
 // (assembled).
 func (f modelFields) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
-	id := f.Stage(pointer, node, assembled)
-	f.ts.Register(id, node)
-	membersOf(f.c).mint(id)
-	if model, ok := node.(*ir.Model); ok {
-		minted := newModelFields(f.c, f.ts, model)
-		for i, part := range ir.ComposedOf(model) {
-			minted.compose(part, brought[i])
-		}
-	}
-	return id
-}
-
-// Stage places node as Mint does, at the ID of a node no schema occupies
-// (ids.ComposedType), and returns that ID, registering and noting nothing
-// (merge.FieldDeclarationContext.Stage). A node it placed at pointer already is
-// placed alike: its members are beneath that ID.
-func (f modelFields) Stage(pointer jsontext.Pointer, node ir.TypeDef, assembled []jsontext.Pointer) ir.TypeID {
 	id := f.c.IDs().ComposedType(pointer)
 	site, common := commonFor(f.c, id, pointer), node.Common()
 	site.Provenance = f.c.Place().At(pointer, assembled...)
@@ -367,6 +350,14 @@ func (f modelFields) Stage(pointer jsontext.Pointer, node ir.TypeDef, assembled 
 		enum.Members = membersBeneath(enum.Members, from, func(tail string) ir.EnumMemberID {
 			return f.c.IDs().ComposedMember(pointer, tail)
 		})
+	}
+	f.ts.Register(id, node)
+	membersOf(f.c).mint(id)
+	if model, ok := node.(*ir.Model); ok {
+		minted := newModelFields(f.c, f.ts, model)
+		for i, part := range ir.ComposedOf(model) {
+			minted.compose(part, brought[i])
+		}
 	}
 	return id
 }

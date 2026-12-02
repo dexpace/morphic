@@ -81,17 +81,16 @@ var callShapeBaseline = map[string]map[string]int{
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
-		// merge.FieldDeclarationContext: IsComposedOf five times, Alike three
-		// times, Mint twice, and Stage, Admits, AdmitsAlike, AnnotationsCarried,
-		// Interned, InDiscriminatorHierarchy and Primitive, which interns the
-		// primitive a format meets a kind at, once each, a cycle's staged walk
-		// forwarding three of them.
+		// merge.FieldDeclarationContext: IsComposedOf three times, Alike three
+		// times, and Mint, Admits, AdmitsAlike, AnnotationsCarried, Interned,
+		// InDiscriminatorHierarchy and Primitive, which interns the primitive a
+		// format meets a kind at, once each.
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration
 		// nobody may keep. The predicate SelectBase calls before it returns, an
 		// immediate callback. And the run's lookup, which merge.AliasChainReadings
-		// and a cycle's staged nodes read types through, at ten sites. Each is a
-		// designed seam (GitHub #1478).
-		"compilers/openapi/internal/schema": 29,
+		// reads types through, at eight sites. Each is a designed seam (GitHub
+		// #1478).
+		"compilers/openapi/internal/schema": 23,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal
