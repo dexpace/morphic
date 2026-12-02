@@ -365,7 +365,8 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 func voiceSite(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, at jsontext.Pointer) annotation.WritingSite {
 	role := annotation.WritesBeside
 	if refinement, refined := refinementOf(loweringContext, schema, comp.pointer); refined {
-		if i := slices.IndexFunc(comp.entries, func(entry allOfEntry) bool { return entry.pointer == at }); i >= 0 && lowersFrom(refinement.principal, comp.entries[i]) {
+		principal, inline := inlinePrincipal(refinement.principal)
+		if i := slices.IndexFunc(comp.entries, func(entry allOfEntry) bool { return entry.pointer == at }); inline && i >= 0 && lowersFrom(principal, comp.entries[i]) {
 			role = annotation.WritesLoweredFrom
 		}
 	}
