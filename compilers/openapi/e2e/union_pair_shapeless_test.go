@@ -33,7 +33,7 @@ func TestElection_TwoShapelessUnionsSharingNoValueWarnBesideTheirBody(t *testing
 					t.Parallel()
 					_, diags := compileAnnotationSpec(t, "shapeless", bothKeywordsSites[0].doc("3.1.0", schema, reversed))
 					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P",
-						contains: []string{"share no value", "so no instance satisfies this schema"}}})
+						contains: []string{"no value satisfies", "; lowered as "}}})
 				})
 			}
 		}

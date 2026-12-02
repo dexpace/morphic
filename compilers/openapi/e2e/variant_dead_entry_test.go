@@ -39,7 +39,7 @@ func TestCompile_AnEntryUnionNoBranchOfWhichLivesIsKeptOnTheEntry(t *testing.T) 
 					require.Equal(t, harness.OutcomeOK, res.Outcome, res.Detail)
 					doc, diags := compileAnnotationSpec(t, "entry", spec)
 					requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
-						pointer: "/components/schemas/P", contains: []string{"share no value"}}})
+						pointer: "/components/schemas/P", contains: []string{"no value satisfies"}}})
 					model, ok := typeByName(doc, "P").(*ir.Model)
 					require.True(t, ok, "the schema is the Model its other entry gives")
 					require.NotNil(t, model.Base)
@@ -111,8 +111,8 @@ func TestCompile_AnEntryUnionBesideARestAdmittingNullIsKeptAndWarns(t *testing.T
 						doc, diags := compileAnnotationSpec(t, "entry-null", spec)
 						requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema,
 							pointer: "/components/schemas/P", contains: []string{
-								"the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string or boolean)",
-								"so no instance satisfies this schema"}}})
+								"no value satisfies every allOf entry (allOf/0: object, allOf/1: string or boolean)",
+								"; lowered as "}}})
 						model, ok := typeByName(doc, "P").(*ir.Model)
 						require.True(t, ok, "the schema is the Model the rest of its allOf gives")
 						require.NotNil(t, model.Base)
@@ -169,6 +169,6 @@ func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets(t *testi
 		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Refuses/allOf/1/oneOf", contains: []string{
 			"1 of the 2 branches of this oneOf shares no value with the rest of the schema (oneOf/1: string)"}},
 		{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/Unknown", contains: []string{
-			"the conjuncts of this allOf share no value (allOf/0: object, allOf/2: string)"}},
+			"no value satisfies every allOf entry (allOf/0: object, allOf/2: string)"}},
 	})
 }

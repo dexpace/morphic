@@ -355,7 +355,7 @@ func TestElection_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
 			func(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, at jsontext.Pointer) {
 				t.Helper()
 				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(at),
-					contains: []string{"share no value", "string or integer"}}})
+					contains: []string{"no value satisfies", "string or integer"}}})
 				model, ok := kindNode(t, doc, entryPositionID(at)).(*ir.Model)
 				require.True(t, ok, "no instance satisfies the two, so the position is the Model its body gives")
 				assert.Equal(t, map[string]ir.UnmodeledReason{

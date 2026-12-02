@@ -1589,7 +1589,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this allOf share no value (type: object, allOf/0: no value), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies both the type and every allOf entry (type: object, allOf/0: no value); lowered as a node of kind \"model\" — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/ClosedByABranch"

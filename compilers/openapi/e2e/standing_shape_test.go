@@ -114,14 +114,15 @@ func TestStandingShape_ConjunctsSharingNoValueNameWhatThePositionLoweredTo(t *te
 		"    L: {allOf: [{type: array, items: {type: string}}], "+union+"}\n"+
 		"    R: {allOf: [{$ref: '#/components/schemas/S'}], "+union+"}\n"))
 	want := map[string]string{
-		"/components/schemas/L": `which a node of kind "list" cannot state`,
-		"/components/schemas/R": "which a use of one of its allOf conjuncts cannot state",
+		"/components/schemas/L": `a node of kind "list", its oneOf kept verbatim under Unmodeled`,
+		"/components/schemas/R": "a use of one of its allOf conjuncts, its oneOf kept verbatim under Unmodeled",
 	}
 	got := map[string]string{}
 	for _, diagnostic := range diags {
-		if diagnostic.Code == diag.UnsatisfiableSchema && strings.Contains(diagnostic.Message, "share no value") {
-			_, tail, _ := strings.Cut(diagnostic.Message, "so no instance satisfies this schema, ")
-			got[string(diagnostic.Provenance.Pointer)] = tail
+		if diagnostic.Code == diag.UnsatisfiableSchema && strings.Contains(diagnostic.Message, "no value satisfies") {
+			_, tail, _ := strings.Cut(diagnostic.Message, "; lowered as ")
+			shape, _, _ := strings.Cut(tail, " — ")
+			got[string(diagnostic.Provenance.Pointer)] = shape
 		}
 	}
 	assert.Equal(t, want, got)

@@ -2251,10 +2251,12 @@ nothing. The one reference may be a dynamic reference the position expands. A `t
 then that nullable reference, the keyword said by it and kept nowhere, where what the reference
 lands on admits no null; beside a target admitting null it narrows the target to null, as written,
 and the position is the null type keeping the reference. A `nullable: true` beside a
-reference the policy widens nothing by, which then admits no null, is reported as an info
-`openapi/unwidened-nullable` at the keyword, and says nothing of the instance, as `nullable:
-false` does ([`null-keywords`](#null-keywords)), so an `allOf` of one `$ref` beside it is the
-`$ref` alone ([`allof-classification`](#allof-classification)). Where the conjunction holds no reference, a
+reference the policy widens nothing by, which then admits no null, is reported as a warning
+`openapi/unwidened-nullable` at the keyword, since the null its author wrote reaches no reference,
+naming by its path from the position each conjunct keeping null out, a `$ref` with the target it
+names and any other by the keyword that keeps it out, and the reference left without a null. It says
+nothing of the instance, as `nullable: false` does ([`null-keywords`](#null-keywords)), so an
+`allOf` of one `$ref` beside it is the `$ref` alone ([`allof-classification`](#allof-classification)). Where the conjunction holds no reference, a
 `nullable: true` any object of it writes, the schema itself or an inline `allOf` entry, admits null
 for the whole conjunction, whatever else it says, a union none of whose branches admits null among
 it, as the flat spelling writing them in one object does
@@ -4369,8 +4371,16 @@ An `allOf` whose conjuncts share no value admits no instance, as
 over a string and an object. Such a schema lowers as any composition does
 ([`allof-classification`](#allof-classification)), a distributed one included
 ([`union-beside-structure`](#union-beside-structure)), and draws one `openapi/unsatisfiable-schema`
-warning at the composing schema, naming each conjunct that narrows the instance types and what it
-states. An inline entry that [`allof-inline-residue`](#allof-inline-residue) would warn about
+warning at the composing schema, saying no value satisfies its conjuncts together, naming each one
+that narrows the instance types by its path from the schema, with what it states, saying what the
+schema lowered as, with the unions it keeps verbatim where no branch of the union its conjunction
+elects lives ([`union-beside-structure`](#union-beside-structure) shape 4), and asking for one of them to be
+removed or corrected. It lists the keywords
+beside the `allOf` first, the `type`, the value set, the `$ref`, the `oneOf` and the `anyOf`, then
+each entry in pointer order, an entry before its own keywords; a value set is named by its members,
+read through each `$ref` it is written behind, an `enum` by its first five and a count of the rest, a
+string quoted and a list or an object by its brackets alone, and a union of value sets by the members
+its branches write. An inline entry that [`allof-inline-residue`](#allof-inline-residue) would warn about
 reports its residue as an info there, so the contradiction is reported once however it is spelled.
 
 The reading is of the source, since a `Model` cannot say whether its source wrote `type: object`,
@@ -4452,11 +4462,12 @@ Where the kinds the conjuncts admit share one but the election of
 [`allof-refinement`](#allof-refinement) reads them sharing no value, the null included, as value
 sets sharing no member do, or a set none of whose members a `format` it reads as narrowing a number
 to an integer admits, the same warning is drawn, read by that election, and names each value set
-by its member count and each other conjunct by the kinds and formats it admits, one admitting every
-kind left out, listed by what each states and then by name, so no order written orders them:
-`{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` draws `allOf/0: 2 values, allOf/1: 2 values`, and
+by its members and each other conjunct by the kinds and formats it admits, one admitting every
+kind left out, in the order above: `{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` draws
+`allOf/0: enum ["a", "b"], allOf/1: enum ["c", "d"]`, and
 `{allOf: [{type: number, format: int32}, {type: number, enum: [1.5]}]}` draws
-`allOf/1: 1 value, allOf/0: integer of format int32`, the format read as
+`allOf/0: integer of format int32, allOf/1: enum [1.5]`, a set no conjunct writes as one value set,
+as an `allOf` of sets holds one, being named by its size, the format read as
 [`numeric-formats`](#numeric-formats) reads it, where JSON Schema asserts none by default. A null
 every conjunct admits, a conjunct admitting no value by itself and a read cut short draw it nowhere,
 as above.
@@ -4491,7 +4502,7 @@ as above.
   `e2e.TestCompile_AnEmptyConjunctIsReportedWhereNothingElseSaysSo`,
   `schema.TestToldWhereWritten_ReadsWhatSaysASchemaAdmitsNothing`,
   `e2e.TestCompile_ADisjointReportNamesAFraction`,
-  `schema.TestInstanceWords_NamesEverySetOfKinds`
+  `schema.TestInstanceWords_NamesEverySetOfKinds`, `schema.TestAllOf_AValueSetIsNamedByWhatWritesIt`
 
 ### `union`
 
@@ -5023,7 +5034,12 @@ Distribution cannot reach these shapes:
 In each, whatever structural body the schema declares is lowered — `properties` or a declared
 `type` yields a `Model` or typed node — and the union branches are kept verbatim in
 `Unmodeled["openapi:oneOf"]` / `["openapi:anyOf"]` (`degraded_lowering`), reported as an info
-`openapi/degraded-construct` at the schema naming which applied; in case 2 the broken
+`openapi/degraded-construct` at the schema naming which applied, the union said to intersect with the
+structural keywords beside it, or with the rest of the schema where it writes none. In case 4, where the
+schema draws the warning that no value satisfies it, that one warning says instead what it lowered as
+and each union of its conjunction it keeps verbatim, by its path from the schema, and no union draws
+an info of its own, beside the body or on an entry, so one defect draws one finding in every
+spelling. In case 2 the broken
 reference is reported as well, as an `openapi/unresolved-ref` error, or, on a loop the compiler
 reads, by the loop's one `openapi/cyclic-ref` ([`reference-cycles`](#reference-cycles)). Case 1's
 body-less sibling leaves nothing to build: it reduces to `any`, and the sibling itself is kept by
@@ -5212,7 +5228,8 @@ judged as one whose branches declare shape.
   `union-inline-branches`, `allof-union-branch`
 - Codes: `openapi/composition-lowering`, `openapi/degraded-construct`, `openapi/unsatisfiable-schema`,
   `openapi/unresolved-ref`, `openapi/validation-only-keyword`
-- Tests: `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
+- Tests: `schema.TestUnion_NoLiveBranchDrawsOneFindingSayingWhatItKeeps`, `schema.TestKeptUnionsWhy_SaysWhatTheUnionIntersectsWith`,
+  `e2e.TestElection_ANullBranchIsDeadWhereTheUnionPassedOverKeepsNullOut`,
   `e2e.TestUnionBesideValueSet_TypedBranchesEveryMemberSatisfiesSayNothing`,
   `e2e.TestUnionBesideValueSet_AConstSatisfyingTheUnionSaysNothing`,
   `e2e.TestUnionBesideValueSet_ABranchSayingMoreThanTheSetIsKept`,
@@ -5406,7 +5423,8 @@ once, beside the info, whether or not it writes an `allOf`, and lowers as it wou
 do two sharing only a null that the body beside them keeps out, which leaves them no value with it.
 Whether they share a value is read once for the position, as the election reads its conjuncts,
 value sets included, so `oneOf: [{type: string, enum: [a]}]` and `anyOf: [{type: string, enum: [b]}]`
-share none, and each is named by what it admits, `oneOf: 1 value`. The elected union's branches
+share none, and each is named by what it admits, `oneOf: one of ["a"]`, the members its branches'
+value sets write, or the size of a set some branch holds otherwise. The elected union's branches
 are read against the one passed over and the body, as
 [`union-beside-structure`](#union-beside-structure) reads dead branches: one sharing no kind with
 them is dead, where every branch is the position lowers as its other conjuncts say, keeping both,

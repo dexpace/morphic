@@ -407,7 +407,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this allOf share no value (type: object, allOf/0: array), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies both the type and every allOf entry (type: object, allOf/0: array); lowered as the closed model with no member a false schema lowers to — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/OwnType"
@@ -416,7 +416,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this allOf share no value (allOf/0: string, allOf/1: object), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies every allOf entry (allOf/0: string, allOf/1: object); lowered as the closed model with no member a false schema lowers to — remove or correct one entry",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/TwoRefs"
@@ -425,7 +425,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies every allOf entry (allOf/0: object, allOf/1: string); lowered as the closed model with no member a false schema lowers to — remove or correct one entry",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Inline"

@@ -69,7 +69,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	if st.of == nil && !leavesDead(loweringContext, at, schema) {
 		// A pair sharing no value, value sets read, with no branch dead by kind.
-		diags = append(diags, diagUnionsShareNothing(loweringContext, at, pointer, unionShape)...)
+		diags = append(diags, diagUnionsShareNothing(loweringContext, at, pointer, unionShape(loweringContext, at))...)
 	}
 	return built, ref, slices.Concat(diags, nullDiags, liftedNullFindings(loweringContext, at, schema, pointer))
 }
@@ -510,7 +510,7 @@ func preserveNullOnlyUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 // (annotation.PreserveSchemaKeyword) and returns the keywords kept, so a caller
 // with a message of its own knows what to name.
 //
-// preserveUnionSiblingsAt and preserveNullOnlyUnion share this loop: they keep
+// preserveBranchSets callers and preserveNullOnlyUnion share this loop: they keep
 // the same keywords because the node they attach to has no branch set of its
 // own, and differ only in the sentence that explains why.
 func preserveBranchSets(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, reason ir.UnmodeledReason, pointer jsontext.Pointer,
@@ -539,7 +539,7 @@ func preserveBranchSets(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, s
 // position (anyOfElected), so every caller owns the set it passed over:
 // buildUnion keeps it on the Union (preserveUnusedCombinator), nullUnionCollapse
 // declines to collapse past it, and the verbatim lowering keeps both keywords
-// (preserveUnionSiblingsAt). Reading the preference as one only that last
+// (lowerBesideUnmodeledUnion). Reading the preference as one only that last
 // lowering could reach is what dropped the anyOf in silence (GitHub #35).
 func unionBranches(loweringContext lowering.Ctx, position, holder *statement.Schema) ([]statement.Subschema, string, bool) {
 	choice := holder.ChoiceKeywords()

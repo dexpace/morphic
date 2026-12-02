@@ -426,7 +426,7 @@ func TestCompile_AnEnumAndATypeSharingNoKindAreReportedAtTheSchema(t *testing.T)
 	inBothOrders(t, []string{"E1: {allOf: [{enum: [1, 2]}, {type: string}]}"}, func(t *testing.T, schemas []string) {
 		_, diags := compileAnnotationSpec(t, "enum", admissionSpec("3.1.0", "", schemas...))
 		requireErrorsAndWarnings(t, diags, []wantFinding{{
-			code: diag.UnsatisfiableSchema, pointer: "/components/schemas/E1", contains: []string{disjoint, "integer", "string"},
+			code: diag.UnsatisfiableSchema, pointer: "/components/schemas/E1", contains: []string{disjoint, "enum [1, 2]", "string"},
 		}})
 		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/E1/allOf/1", ""),
 			"the entry writing the type is an info")
@@ -636,5 +636,5 @@ const (
 	stringRef = "{$ref: '#/components/schemas/Str'}"
 	objRef    = "{$ref: '#/components/schemas/Obj'}"
 	intRef    = "{$ref: '#/components/schemas/Int'}"
-	disjoint  = "share no value"
+	disjoint  = "no value satisfies"
 )

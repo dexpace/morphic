@@ -4,7 +4,9 @@
 package schema
 
 import (
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
@@ -42,7 +44,7 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", reader.besideReferenceFinding()))
 		}
 		if code, message, ok := reader.nullableFinding(); ok {
-			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, code, nullableAt(at), "%s", message))
+			out = append(out, loweringContext.DiagAt(nullableSeverity(code), code, nullableAt(at), "%s", message))
 		}
 	}
 	return append(out, liftedFinding(loweringContext, st, read, site)...)
@@ -104,7 +106,7 @@ func (w nullWhy) nullableFinding() (string, string, bool) {
 	case !nullableTrue(schema):
 		return "", "", false
 	case w.read.references > 0 && !w.read.widens():
-		return diag.UnwidenedNullable, unwidenedFinding, w.read.total.lenient != nullAdmittedByReference
+		return diag.UnwidenedNullable, w.unwidenedFinding(), w.read.total.lenient != nullAdmittedByReference
 	case w.read.total.declared == nullAdmittedByReference && (w.own() || w.read.references > 0):
 		return "", "", false
 	case w.own(), ownNull(w.c, schema, nullSkip{}, w.verdictOf).declared != nullAdmittedByReference:
@@ -114,11 +116,90 @@ func (w nullWhy) nullableFinding() (string, string, bool) {
 	}
 }
 
+// nullableSeverity is the severity of a finding at a `nullable: true`: a
+// warning where it widens nothing, since the null its author wrote is then on
+// no reference, and an info where the policy reads it in.
+func nullableSeverity(code string) ir.Severity {
+	if code == diag.UnwidenedNullable {
+		return ir.SeverityWarning
+	}
+	return ir.SeverityInfo
+}
+
 // unwidenedFinding is the message of a `nullable: true` beside a reference the
-// nullable-inference policy widens nothing by, which admits no null.
-const unwidenedFinding = "nullable: true admits no null here: a conjunct beside it excludes null, and the " +
-	"nullable-inference policy reads it as widening only a lone reference, beside which no conjunct excludes " +
-	"null or writes a union or structure"
+// nullable-inference policy widens nothing by: it names each conjunct keeping
+// null out (nullExcluders) and the reference left without a null.
+func (w nullWhy) unwidenedFinding() string {
+	excluders := nullExcluders(w.c, w.st, w.verdictOf)
+	verb := "excludes"
+	if len(excluders) > 1 {
+		verb = "exclude"
+	}
+	holder := "this schema"
+	if !w.own() {
+		holder = "the schema writing this allOf"
+	}
+	return "nullable: true makes nothing nullable here: " + strings.Join(excluders, " and ") + " " + verb +
+		" null, so a reference to " + holder + " is not nullable; the nullable-inference policy widens only a $ref standing alone"
+}
+
+// nullExcluders names, by its path from st's position, each conjunct of st's
+// conjunction that keeps null out under the lenient reading, as readNull
+// conjoins them: a reference with the target it names, and each keyword of
+// another conjunct that keeps null out. A $dynamicRef st expands stands beside
+// keywords saying null alone, which the policy widens it by, so it is none.
+func nullExcluders(loweringContext lowering.Ctx, st *statement.Statement, verdictOf func(*statement.Statement) nullReading) []string {
+	var out []string
+	for _, conjunctValue := range nullConjuncts(st) {
+		path := strings.TrimPrefix(string(conjunctValue.Rel), "/")
+		switch {
+		case conjunctValue.Ref != nil:
+			if target := nullTargetOf(loweringContext, conjunctValue.Schema); target != nil && verdictOf(target).lenient == nullForbidden {
+				out = append(out, joinedPath(path, "$ref")+" ("+conjunctValue.Ref.Text+")")
+			}
+		case stated(conjunctValue.Schema):
+			out = append(out, keywordsExcludingNull(loweringContext, conjunctValue, path, verdictOf)...)
+		}
+	}
+	return out
+}
+
+// keywordsExcludingNull names, below path, each keyword conjunctValue writes
+// that keeps null out under the lenient reading (ownNull): a type a `nullable:
+// true` beside it does not widen, a const, an enum, a union none of whose
+// branches admits null, and the allOf it writes past the flattening depth.
+func keywordsExcludingNull(loweringContext lowering.Ctx, conjunctValue statement.AllOfConjunct, path string,
+	verdictOf func(*statement.Statement) nullReading,
+) []string {
+	schema := conjunctValue.Schema
+	choice := schema.ChoiceKeywords()
+	excludes := map[string]bool{
+		"type":  !nullableTrue(schema) && typeNullVerdict(schema) == nullForbidden,
+		"const": constNullVerdict(schema) == nullForbidden,
+		"enum":  enumNullVerdict(schema) == nullForbidden,
+		"oneOf": len(choice.OneOf) > 0 && branchesNull(loweringContext, choice.OneOf, verdictOf).lenient == nullForbidden,
+		"anyOf": len(choice.AnyOf) > 0 && branchesNull(loweringContext, choice.AnyOf, verdictOf).lenient == nullForbidden,
+		"allOf": conjunctValue.Capped && slices.ContainsFunc(conjunctValue.AllOf, func(entry statement.Subschema) bool {
+			return verdictOf(loweringContext.Statements().Subschema(entry)).lenient == nullForbidden
+		}),
+	}
+	var out []string
+	for _, keyword := range []string{"type", "const", "enum", "oneOf", "anyOf", "allOf"} {
+		if excludes[keyword] {
+			out = append(out, joinedPath(path, keyword))
+		}
+	}
+	return out
+}
+
+// joinedPath is keyword below path, a path from a position, empty for the
+// position itself.
+func joinedPath(path, keyword string) string {
+	if path == "" {
+		return keyword
+	}
+	return path + "/" + keyword
+}
 
 // anotherConjunctFinding is the message of a `nullable: true` on an allOf
 // entry whose own keywords admit null, read in for the whole conjunction

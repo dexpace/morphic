@@ -152,7 +152,7 @@ func entryTree(t *testing.T, doc *ir.Document) string {
 	var findings []string
 	if list, ok := tree["diagnostics"].([]any); ok {
 		for _, d := range list {
-			findings = append(findings, disjointNamesAnywhere.ReplaceAllString(fmt.Sprint(entryIndexless(d)), "share no value"))
+			findings = append(findings, disjointNamesAnywhere.ReplaceAllString(fmt.Sprint(entryIndexless(d)), "named apart"))
 		}
 	}
 	slices.Sort(findings)

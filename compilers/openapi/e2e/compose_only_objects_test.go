@@ -743,7 +743,7 @@ func TestAllOfUnion_AUnionSharingNoKindWithTheRestIsKeptNotDistributed(t *testin
 				integer := requireScalarOver(t, doc, "IntExcl", componentID("Int"))
 				assert.Equal(t, degradedKept("openapi:anyOf"), keptOn(integer))
 				for _, name := range []string{"WrapDisj", "StrExcl", "IntExcl"} {
-					assert.Equal(t, 1, degradedInfosAt(diags, name), name)
+					assert.Zero(t, degradedInfosAt(diags, name), "%s: its one warning says what it keeps", name)
 				}
 			})
 		})
