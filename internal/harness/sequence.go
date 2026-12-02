@@ -235,8 +235,8 @@ func (w *sequenceWalk) held(pointer string) bool {
 	return false
 }
 
-// keyText is a mapping key as the parser reads it: an alias stands for the
-// node it names.
+// keyText is a mapping key as the parser reads it: an alias reads as the node
+// it names.
 func keyText(key *yaml.Node) string {
 	if key.Kind == yaml.AliasNode {
 		return key.Alias.Value

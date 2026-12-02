@@ -27,8 +27,8 @@ import (
 // read.
 var testNameSpan = regexp.MustCompile(`^(?:([a-z][a-z0-9]*)\.)?(Test[A-Za-z0-9_]*)(?:/\S*)?$`)
 
-// testNamePlaceholders are the spans written as a test's name that stand for
-// no test, each with the reason.
+// testNamePlaceholders are the spans written as a test's name that refer to no
+// test, each with the reason.
 var testNamePlaceholders = map[string]string{
 	"TestFunc_Scenario": "the root guidance's naming convention, spelled as a shape",
 	"package.TestName":  "the lowering specification's citation form, spelled as a shape",

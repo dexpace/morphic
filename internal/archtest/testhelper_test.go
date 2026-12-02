@@ -260,12 +260,12 @@ func use(t *testing.T) { check(t) }
 	}
 }
 
-// TestTestHelperViolations_ReadsTheModulesTestingInterfaces plants helpers
-// that take a type the module declares in place of a testing type, as
-// openapitest.TB stands in for *testing.T, or a type parameter constrained by
-// either. Each that takes a module type is planted beside one it must not be
-// taken for, and a name is read in the scope that declares it: a type
-// parameter's, or a package's beside its external test package.
+// TestTestHelperViolations_ReadsTheModulesTestingInterfaces plants helpers that
+// take a type the module declares in place of a testing type, as openapitest.TB
+// takes the place of *testing.T, or a type parameter constrained by either.
+// Each that takes a module type is planted beside one it must not be taken for,
+// and a name is read in the scope that declares it: a type parameter's, or a
+// package's beside its external test package.
 func TestTestHelperViolations_ReadsTheModulesTestingInterfaces(t *testing.T) {
 	t.Parallel()
 	const tb = `package a
@@ -631,11 +631,11 @@ func isEntryPoint(name string) bool {
 }
 
 // testingTypes returns, keyed by declKey, each type a file under root declares
-// at top level that a helper can take in place of *testing.T, as
-// openapitest.TB stands in for it: one isTesting reads as a testing type, such
-// as an interface naming Helper or an alias or definition of testing.TB. One
-// declared through a module type, by embedding it or as its alias or
-// definition, is not read, as one walk reads them all.
+// at top level that a helper can take in place of *testing.T, as openapitest.TB
+// takes the place of it: one isTesting reads as a testing type, such as an
+// interface naming Helper or an alias or definition of testing.TB. One declared
+// through a module type, by embedding it or as its alias or definition, is not
+// read, as one walk reads them all.
 func testingTypes(root string) (map[string]bool, error) {
 	out := map[string]bool{}
 	err := walkGoFiles(root, func(rel string, _ *token.FileSet, f *ast.File) {

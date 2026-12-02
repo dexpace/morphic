@@ -18,8 +18,8 @@ var namingType = reflect.TypeFor[ir.Naming]()
 
 // nameField is the field through which a node holds the ir.Naming that names
 // it. A node in nameOptional renamed out of this spelling stops matching, which
-// reports a violation on a document that has none rather than going silent —
-// TestVerify_OptionalNameOwnersAreClean is what reddens.
+// reports a violation on a document that has none rather than reporting nothing
+// — TestVerify_OptionalNameOwnersAreClean is what reddens.
 //
 // Only the exemptions are addressed this way. The rule itself holds every
 // ir.Naming the walk reaches, including the ones no Name field owns, such as the
@@ -32,7 +32,7 @@ const nameField = "Name"
 // ir.Primitive is the only one, exempt by design: its PrimitiveKind identifies
 // it, so there is no source name to record. An entry added for a gap a compiler
 // has yet to fill hides every genuinely nameless node of that type while it
-// stands, so it belongs on a tracked issue too.
+// remains, so it belongs on a tracked issue too.
 //
 // Keyed by node type rather than path so a new node type is held to the rule at
 // once.

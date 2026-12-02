@@ -449,9 +449,9 @@ func nameOf(axes []harness.Axis, at []int) string {
 	return strings.Join(names, "/")
 }
 
-// said is what a document says, read for TestWrite_TwoSpellingsDifferInTheUseAlone:
-// everything but the case's schema as it stands, and that schema as the
-// conjuncts it says.
+// said is what a document says, read for
+// TestWrite_TwoSpellingsDifferInTheUseAlone: everything but the case's schema
+// as it is, and that schema as the conjuncts it says.
 type said struct {
 	Rest       any
 	Refs, Unit []string

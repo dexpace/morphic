@@ -40,9 +40,9 @@ func TestConstraintIntersection_HoldsUniqueItemsAlone(t *testing.T) {
 }
 
 // TestConstraintIntersection_RefusesLiteralsNoDecimalHolds pins a bound or a
-// step no Decimal reads: two of them meet only where they are one text, and
-// otherwise conflict, keeping the receiver's, since reading one as zero would
-// meet two bounds into one the source never wrote.
+// step no Decimal reads: two of them intersect only where they are one text,
+// and otherwise conflict, keeping the receiver's, since reading one as zero
+// would intersect two bounds into one the source never wrote.
 func TestConstraintIntersection_RefusesLiteralsNoDecimalHolds(t *testing.T) {
 	t.Parallel()
 	unread, other := ir.BigVal("1p4"), ir.BigVal("2")
@@ -59,9 +59,9 @@ func TestConstraintIntersection_RefusesLiteralsNoDecimalHolds(t *testing.T) {
 		assert.True(t, ir.SameKeywordValue(set(unread), set(unread), keyword), "%s written twice", name)
 		assert.False(t, ir.SameKeywordValue(set(unread), set(other), keyword), name)
 		for _, pair := range [][2]ir.BigVal{{unread, other}, {other, unread}} {
-			met := intersectionOf(set(pair[0]), set(pair[1]))
-			assert.Equal(t, []ir.ConstraintKeyword{keyword}, met.DisagreeingKeywords(), "%s: %s and %s", name, pair[0], pair[1])
-			assert.True(t, ir.SameKeywordValue(set(pair[0]), met.ConstraintsKeepingReceiverOnDisagreement(), keyword), "%s: the receiver's kept", name)
+			intersected := intersectionOf(set(pair[0]), set(pair[1]))
+			assert.Equal(t, []ir.ConstraintKeyword{keyword}, intersected.DisagreeingKeywords(), "%s: %s and %s", name, pair[0], pair[1])
+			assert.True(t, ir.SameKeywordValue(set(pair[0]), intersected.ConstraintsKeepingReceiverOnDisagreement(), keyword), "%s: the receiver's is chosen", name)
 		}
 	}
 }
@@ -69,8 +69,9 @@ func TestConstraintIntersection_RefusesLiteralsNoDecimalHolds(t *testing.T) {
 // TestConstraintIntersection_ReadsAStepsNumeratorInLowestTerms pins a step of
 // more significant digits than the bound reads: its numerator in lowest terms,
 // not its coefficient, is held to 1,024 digits, so a coefficient of 1,049
-// digits standing for 2^-1500 meets a unit, as does 2^4000 over 10^1300 to
-// 2^2700, and one of 1,026 digits whose numerator keeps them all meets none.
+// digits naming 2^-1500 intersects a unit, as does 2^4000 over 10^1300 to
+// 2^2700, and one of 1,026 digits whose numerator keeps them all intersects
+// none.
 func TestConstraintIntersection_ReadsAStepsNumeratorInLowestTerms(t *testing.T) {
 	t.Parallel()
 	fivesOverTen := new(big.Int).Exp(big.NewInt(5), big.NewInt(1500), nil).String() + "e-1500"
@@ -85,18 +86,18 @@ func TestConstraintIntersection_ReadsAStepsNumeratorInLowestTerms(t *testing.T) 
 		"a power of two over a power of ten it outweighs":    {twosOverTen, "1", twos},
 		"a long numerator": {long, "2", ""},
 	} {
-		got, met := intersectSteps(t, tc.x, tc.y)
-		require.Equal(t, tc.want != "", met, name)
-		if met {
+		got, intersects := intersectSteps(t, tc.x, tc.y)
+		require.Equal(t, tc.want != "", intersects, name)
+		if intersects {
 			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.want)}, got,
 				ir.ConstraintKeywordMultipleOf), name)
 		}
 	}
 }
 
-// TestConstraintIntersection_RefusesALongCoefficientInBoundedWork pins the
-// work a step meet reads, counted in coefficient digits made integers and
-// divisions by five: a step far below a unit spelled in one digit meets
+// TestConstraintIntersection_RefusesALongCoefficientInBoundedWork pins the work
+// a step intersection reads, counted in coefficient digits made integers and
+// divisions by five: a step far below a unit spelled in one digit intersects
 // another reading nothing; a coefficient of 100,000 digits is refused unread;
 // and 2^-5000, spelled 5^5000e-5000, carries a power of five past the 4,096th
 // and is refused after at most that many divisions, where stripping every five
@@ -120,7 +121,7 @@ func TestConstraintIntersection_RefusesALongCoefficientInBoundedWork(t *testing.
 		require.NoError(t, err, name)
 		assert.Equal(t, tc.refused, refused, name)
 		assert.LessOrEqual(t, work, mostWork, "%s: the work a refusal reads", name)
-		_, met := intersectSteps(t, tc.step, tc.beside)
-		assert.Equal(t, !tc.refused, met, "%s: whether it meets %s", name, tc.beside)
+		_, intersects := intersectSteps(t, tc.step, tc.beside)
+		assert.Equal(t, !tc.refused, intersects, "%s: whether it intersects %s", name, tc.beside)
 	}
 }

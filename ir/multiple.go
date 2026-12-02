@@ -95,8 +95,8 @@ func stepIntersection(x, y BigVal) (BigVal, bool) {
 		return y, true
 	}
 	lcm, err := NewBigVal(leastCommonMultiple(a, b))
-	met, errMet := lcm.Decimal()
-	if err != nil || errMet != nil || stepExceedsBound(met) {
+	leastCommonMultipleDecimal, errLeastCommonMultipleDecimal := lcm.Decimal()
+	if err != nil || errLeastCommonMultipleDecimal != nil || stepExceedsBound(leastCommonMultipleDecimal) {
 		return "", false
 	}
 	return lcm, true

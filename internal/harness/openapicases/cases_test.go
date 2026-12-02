@@ -20,14 +20,14 @@ import (
 
 // Advice for a record line the tests refuse, named once so each says the same:
 // a line's reason is a key of Reasons, in export_test.go, which cites the open
-// issue its finding stands under.
+// issue its finding is recorded under.
 const (
 	unreasonedAdvice = "a line whose reason Reasons does not name: give it a reason key from Reasons " +
-		"(internal/harness/openapicases/export_test.go) that cites the open issue its finding stands under, " +
+		"(internal/harness/openapicases/export_test.go) that cites the open issue its finding is recorded under, " +
 		"or fix the finding"
 	changedAdvice = "a line whose finding changed: fix the finding, or run -update and give the line a reason " +
 		"key from Reasons (internal/harness/openapicases/export_test.go) that cites the open issue the " +
-		"changed finding stands under"
+		"changed finding is recorded under"
 )
 
 // shards returns the coordinates of every case of cases pick admits, by the
@@ -121,8 +121,8 @@ func eachCoreCaseCompilesWithNoError(t *testing.T, cases harness.Cases) {
 // version and target, as the harness's first three oracles hold a spec:
 // verified, so a broken invariant or a panic fails the run, and with no error
 // diagnostic. Each case is a valid document of its version, so a case the
-// compiler refuses is the writer's defect. An info or a warning stands: it is
-// the compiler's account of a valid construct, which the case oracles judge.
+// compiler refuses is the writer's defect. An info or a warning is allowed: it
+// is the compiler's account of a valid construct, which the case oracles judge.
 func compilesWithNoError(t *testing.T, harnessCases harness.Cases, byShard map[[2]int][][]int) {
 	t.Helper()
 	axes := harnessCases.Axes()

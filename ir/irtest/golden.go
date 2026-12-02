@@ -42,9 +42,9 @@ func encodeGolden(doc *ir.Document) ([]byte, error) {
 	return append(raw, '\n'), nil
 }
 
-// stampError reports a document a golden cannot stand for: one not stamped
-// with ir.IRVersion. A golden leaves the stamp out, so this check is what
-// still asserts it.
+// stampError reports a document a golden cannot hold: one not stamped with
+// ir.IRVersion. A golden leaves the stamp out, so this check is what still
+// asserts it.
 func stampError(doc *ir.Document) error {
 	if doc.IRVersion != ir.IRVersion {
 		return fmt.Errorf("document stamped irVersion %q, not ir.IRVersion %s", doc.IRVersion, ir.IRVersion)
@@ -166,10 +166,10 @@ func compareBytes(testingT testingT, path string, got []byte) {
 	}
 }
 
-// ReadGolden decodes the golden at path into the document it stands for,
-// stamped with ir.IRVersion, which the golden leaves out. The Document decoder
-// reads the result, so a golden that stores a stamp of its own is refused as
-// a duplicate member, like anything else that decoder refuses.
+// ReadGolden decodes the golden at path into the document it holds, stamped
+// with ir.IRVersion, which the golden leaves out. The Document decoder reads
+// the result, so a golden that stores a stamp of its own is refused as a
+// duplicate member, like anything else that decoder refuses.
 func ReadGolden(path string) (*ir.Document, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

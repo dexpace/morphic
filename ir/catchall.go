@@ -42,9 +42,9 @@ func CatchAllHolders(types TypeRegistry, root TypeID) []TypeID {
 	return holders
 }
 
-// throughAliases returns the type the alias scalars from id stand for
-// (aliasChain), marking each in seen, and stops at one seen already, which ends
-// a cyclic chain or one another entry's walk read.
+// throughAliases returns the type the alias scalars from id name (aliasChain),
+// marking each in seen, and stops at one seen already, which ends a cyclic
+// chain or one another entry's walk read.
 func throughAliases(types TypeRegistry, id TypeID, seen map[TypeID]bool) TypeID {
 	end := id
 	for typeID, scalar := range aliasChain(types.Lookup, id) {

@@ -159,8 +159,8 @@ func (call *admissionCall) memberAnswer(facts *modelFacts, field *Field, depth i
 	return judged
 }
 
-// declarationAnswer judges a member's value against one declaration of it:
-// its type, and its own bounds, encoding and kept entries.
+// declarationAnswer judges a member's value against one declaration of it: its
+// type, and its own bounds, encoding and kept Unmodeled entries.
 func (call *admissionCall) declarationAnswer(property *Property, value *Value, depth int) admissionAnswer {
 	sourceFormats := call.reader.sourceFormats
 	judged := call.judgeRef(property.Type, value, depth+1)
@@ -232,8 +232,9 @@ func (call *admissionCall) evaluatedAnswer(own *modelFacts) admissionAnswer {
 	return judged
 }
 
-// keepsUnreadAssertion reports whether unmodeled keeps an entry validating what
-// the IR does not model, or a degraded one, which ir reads no further.
+// keepsUnreadAssertion reports whether unmodeled keeps an Unmodeled entry
+// validating what the IR does not model, or a degraded one, which ir reads no
+// further.
 func keepsUnreadAssertion(unmodeled Unmodeled) bool {
 	for _, entry := range unmodeled {
 		if entry.Reason == ReasonValidationOnly || entry.Reason == ReasonDegradedLowering {

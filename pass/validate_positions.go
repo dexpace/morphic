@@ -56,7 +56,7 @@ func eachPosition(doc *ir.Document, live []ir.TypeID, keys *[]ir.PropertyID, vis
 }
 
 // propertyPosition fills positionValue from pr, a property of owner, which
-// stands in for the property's own ID where that is empty.
+// takes the place of the property's own ID where that is empty.
 func propertyPosition(parent *position, pr *ir.Property, owner string) *position {
 	node := string(pr.ID)
 	if node == "" {

@@ -65,17 +65,17 @@ var callShapeBaseline = map[string]map[string]int{
 		"engine/reader": 6,
 	},
 	"compilers/openapi/internal/annotation": {
-		// A node's ledger settles what its writers claim and calls back each
-		// claimant's keeping of what it keeps plain, as written or for the
-		// position to report, and each entry's report of what its key holds,
-		// whole or apart: designed seams, one kind.
+		// A node settles its pending keeps and calls back each conjunct's
+		// keeping of what it keeps plain, as written or for the position to
+		// report, and each entry's report of what its key holds, whole or
+		// apart: designed seams, one kind.
 		"compilers/openapi/internal/schema": 16,
 	},
 	"compilers/openapi/internal/lowering": {
-		// ReadOncePerRun and Settled each call the function they are handed before
-		// they return: immediate callbacks. operation's are a union's file
-		// reading, the store of what parts read of unions, and the store of the
-		// run's readings of its alias chains.
+		// ReadOncePerRun and Settled each call the function they are handed
+		// before they return: immediate callbacks. operation's are a union's
+		// file reading, the store of what parts read of unions, and the store
+		// of the run's memo of its alias chains.
 		"compilers/openapi/internal/operation": 3,
 		"compilers/openapi/internal/schema":    35,
 	},
@@ -163,10 +163,9 @@ var callShapeBaseline = map[string]map[string]int{
 		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
 		// ir.AliasChainIndex and an ir.ValueAdmissionReader read their types
 		// through, and the steps an ir.AliasChainAnswers is built of,
-		// operation's and pass's run readings among them: designed seams
-		// (GitHub #1478). And the fold's
-		// ir.SourceFormatAdmissions, which the reader asks what ir
-		// cannot read: an immediate callback (GitHub #2208).
+		// operation's and pass's run memos among them: designed seams (GitHub
+		// #1478). And the fold's ir.SourceFormatAdmissions, which the reader
+		// asks what ir cannot read: an immediate callback (GitHub #2208).
 		"compilers/openapi":                     2,
 		"compilers/openapi/internal/convention": 2,
 		"compilers/openapi/internal/merge":      12,

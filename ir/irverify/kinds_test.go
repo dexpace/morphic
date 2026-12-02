@@ -84,7 +84,7 @@ func TestVerify_NilTypeBesideAPrimitiveDoesNotPanic(t *testing.T) {
 }
 
 // TestVerify_DeclaredPrimitiveKindIsClean is the other half of the proof: a
-// check that cannot stay silent is no better than one that cannot fire. The
+// check that cannot report nothing is no better than one that cannot fire. The
 // documents differ from the ones above only in the kind, so nothing but the
 // kind can be what the check reads.
 func TestVerify_DeclaredPrimitiveKindIsClean(t *testing.T) {
@@ -163,8 +163,9 @@ func TestVerify_UndeclaredStreamingModeIsAViolation(t *testing.T) {
 	}
 }
 
-// TestVerify_DeclaredStreamingModesAreClean is the silent half: every declared
-// mode verifies, the empty one included, since most operations do not stream.
+// TestVerify_DeclaredStreamingModesAreClean is the report-nothing half: every
+// declared mode verifies, the empty one included, since most operations do not
+// stream.
 func TestVerify_DeclaredStreamingModesAreClean(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []ir.StreamingMode{ir.StreamingNone, ir.StreamingClient, ir.StreamingServer, ir.StreamingBidirectional} {
@@ -172,8 +173,8 @@ func TestVerify_DeclaredStreamingModesAreClean(t *testing.T) {
 	}
 }
 
-// TestVerify_DeclaredAuthKindIsClean holds the silent half: the same document
-// with a mechanism ir declares must yield nothing.
+// TestVerify_DeclaredAuthKindIsClean holds the report-nothing half: the same
+// document with a mechanism ir declares must yield nothing.
 func TestVerify_DeclaredAuthKindIsClean(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []ir.AuthKind{ir.AuthKindOAuth2, ir.AuthKindAPIKey, ir.AuthKindX509, ir.AuthKindCustom} {

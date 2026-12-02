@@ -30,20 +30,20 @@ func assertMarginalGrowth(t *testing.T, counts [3]int, what string) {
 }
 
 // manyUsesOfOneChain is aliasChain(n) with n uses of its head: an alias over
-// each link, as the fields of many models typed by one chain read it.
+// each node, as the fields of many models typed by one chain read it.
 func manyUsesOfOneChain(count int) ir.TypeRegistry {
 	types := aliasChain(count)
 	for i := range count {
 		use := ir.TypeID(fmt.Sprintf("type/use%d", i))
-		types[use] = irtest.ScalarOf(use, linkAt(i))
+		types[use] = irtest.ScalarOf(use, aliasAbove(i))
 	}
 	return types
 }
 
-// TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked pins the index's
-// cost: asking every use of one chain its end, its depth and the link above
-// its end reads each alias a bounded number of times, so the reads grow
-// linearly where a walk per question would read n²/2.
+// TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked pins the index's cost:
+// asking every use of one chain its end, its depth and the node above its end
+// reads each alias a bounded number of times, so the reads grow linearly where
+// a walk per question would read n²/2.
 func TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 	t.Parallel()
 	var reads [3]int
@@ -57,7 +57,7 @@ func TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 			require.True(t, acyclic)
 			far, ok := index.Ancestor(use, depth-1)
 			require.True(t, ok)
-			require.Equal(t, linkAt(0), far, "use%d reaches the far alias", i)
+			require.Equal(t, aliasAbove(0), far, "use%d reaches the far alias", i)
 		}
 	}
 	assertMarginalGrowth(t, reads, "the lookups")

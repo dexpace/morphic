@@ -101,7 +101,7 @@ func TestTypeDef_EverySealedImplementationHasAKind(t *testing.T) {
 
 // TestTypeDef_HandWrittenConcreteListIsComplete guards allConcreteTypeDefs
 // (typedef_test.go), the one hand-written list naming the sum's members as
-// concrete types. The kind lists below cannot stand in for it: a variant absent
+// concrete types. The kind lists below cannot take its place: a variant absent
 // from every list is absent from nothing they compare against each other.
 func TestTypeDef_HandWrittenConcreteListIsComplete(t *testing.T) {
 	t.Parallel()

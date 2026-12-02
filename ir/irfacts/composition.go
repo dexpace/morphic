@@ -141,9 +141,9 @@ func (s *frontier) step(adjacency [][]int, other map[int]bool, onPath func(int) 
 // CompositionStronglyConnectedComponents returns the strongly connected
 // components of the composition among ids, each in Tarjan's order: a component
 // after every one its edges reach. An edge of a type in ids is one
-// ir.ComposedOf returns, read to the type it stands for (aliasTargets): itself
-// where it names no alias, else its chain end, or on a cycle of aliases one of
-// them. It leads nowhere where that type is not among ids.
+// ir.ComposedOf returns, read to the type it names (aliasTargets): itself where
+// it names no alias, else its chain end, or on a cycle of aliases one of them.
+// It leads nowhere where that type is not among ids.
 func CompositionStronglyConnectedComponents(types ir.TypeRegistry, ids []ir.TypeID) [][]ir.TypeID {
 	vertex := make(map[ir.TypeID]int, len(ids))
 	for i, id := range ids {

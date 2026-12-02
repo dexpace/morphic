@@ -5,11 +5,11 @@ package ir
 
 import "slices"
 
-// AliasChainAnswers holds a per-alias answer defined from the next link's,
-// settled once per alias over an [AliasChainIndex]: an alias's answer is a
-// step from its own scalar and its Base target's answer, and the type a chain
-// ends on answers for itself. Each alias steps once, and each end answers
-// once, however many questions reach them. Like its index, it is not safe for
+// AliasChainAnswers holds a per-alias answer defined from the next alias's,
+// settled once per alias over an [AliasChainIndex]: an alias's answer is a step
+// from its own scalar and its Base target's answer, and the type a chain ends
+// on answers for itself. Each alias steps once, and each end answers once,
+// however many questions reach them. Like its index, it is not safe for
 // concurrent use.
 type AliasChainAnswers[T any] struct {
 	index          *AliasChainIndex

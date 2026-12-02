@@ -358,7 +358,7 @@ func unreached(programValue program, roots, spared map[string]string) []string {
 }
 
 // reachedFrom returns where each function roots reach is declared. A position
-// stands for the function, so an instance of a generic one counts for it.
+// names the function, so an instance of a generic one counts for it.
 func reachedFrom(fset *token.FileSet, roots []*ssa.Function) map[token.Position]bool {
 	out := map[token.Position]bool{}
 	for fn := range rta.Analyze(roots, false).Reachable {

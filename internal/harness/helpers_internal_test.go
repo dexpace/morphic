@@ -32,7 +32,7 @@ func tables() ([]ir.SourceInfo, []ir.Service, map[string][]string) {
 var stubFormat = compilers.SourceFormat{Name: "stub", Version: "1.0"}
 
 // stubCompiler is a compiler the engine does not register. It takes any source
-// that mentions its marker, and lower stands for its lowering.
+// that mentions its marker, and lower names its lowering.
 type stubCompiler struct {
 	lower func(sources []compilers.Source) (*ir.Document, []ir.Diagnostic, error)
 }

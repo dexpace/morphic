@@ -13,11 +13,10 @@ import (
 )
 
 // checkDiscriminators reports discriminator mappings whose target either does
-// not exist or is not a legal variant/subtype, a model discriminator whose
-// tag property the model does not expose, a union variant no payload carrying
-// its tag can be, and a variant or subtype no route reaches. facts indexes
-// doc, live is its sorted live types, and chains the run's readings of its
-// alias chains.
+// not exist or is not a legal variant/subtype, a model discriminator whose tag
+// property the model does not expose, a union variant no payload carrying its
+// tag can be, and a variant or subtype no route reaches. facts indexes doc,
+// live is its sorted live types, and chains the run's memo of its alias chains.
 func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.DocumentFacts, chains *aliasChains) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var read discriminatorReads

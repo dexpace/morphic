@@ -18,8 +18,8 @@ import (
 // integerID is the primitive an alias chain of these tests ends on.
 var integerID = ir.PrimitiveTypeID(ir.PrimitiveInteger)
 
-// linkAt is the ID of the alias i links above a chain's far end.
-func linkAt(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/I%d", i)) }
+// aliasAbove is the ID of the alias i hops above a chain's far end.
+func aliasAbove(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/I%d", i)) }
 
 // aliasChain returns a registry holding the integer primitive and the aliases
 // I0 to I(n-1), each over the one below it and I0 over integer, and the model
@@ -38,8 +38,8 @@ func aliasChain(count int) ir.TypeRegistry {
 	).Types
 	below := integerID
 	for i := range count {
-		types[linkAt(i)] = irtest.ScalarOf(linkAt(i), below)
-		below = linkAt(i)
+		types[aliasAbove(i)] = irtest.ScalarOf(aliasAbove(i), below)
+		below = aliasAbove(i)
 	}
 	return types
 }
@@ -59,11 +59,11 @@ type chainEnd struct {
 	cyclic bool
 }
 
-// TestAliasChainIndex_EndIsWhatAChainStandsFor pins End: a type that
-// is no alias stands for itself; a chain for the type it ends on, however long;
-// one stopping on an alias for that link's Base target, the first type met
-// twice on a cycle and the ID a Base names where the registry holds nothing.
-func TestAliasChainIndex_EndIsWhatAChainStandsFor(t *testing.T) {
+// TestAliasChainIndex_EndIsWhatAChainNames pins End: a type that is no alias
+// names itself; a chain for the type it ends on, however long; one stopping on
+// an alias for that alias's Base target, the first type met twice on a cycle
+// and the ID a Base names where the registry holds nothing.
+func TestAliasChainIndex_EndIsWhatAChainNames(t *testing.T) {
 	t.Parallel()
 	types := aliasChain(200)
 	nilScalar := (*ir.Scalar)(nil)
@@ -76,9 +76,9 @@ func TestAliasChainIndex_EndIsWhatAChainStandsFor(t *testing.T) {
 		"type/m":          {end: "type/m"},
 		"type/opaque":     {end: "type/opaque"},
 		integerID:         {end: integerID},
-		linkAt(0):         {end: integerID},
-		linkAt(5):         {end: integerID},
-		linkAt(199):       {end: integerID},
+		aliasAbove(0):     {end: integerID},
+		aliasAbove(5):     {end: integerID},
+		aliasAbove(199):   {end: integerID},
 		"type/P":          {end: "type/m"},
 		"type/overOpaque": {end: "type/opaque"},
 		"type/overNil":    {end: "type/nil"},
@@ -93,12 +93,12 @@ func TestAliasChainIndex_EndIsWhatAChainStandsFor(t *testing.T) {
 	}
 }
 
-// TestAliasChainIndex_DepthAndAncestorReadTheChainsLinks pins Depth and
-// Ancestor: an alias's depth counts the aliases down to its end, the link at a
+// TestAliasChainIndex_DepthAndAncestorReadTheChainsNodes pins Depth and
+// Ancestor: an alias's depth counts the aliases down to its end, the node at a
 // distance is that many Bases up, the alias itself at 0 and its end at its
-// depth, past 64 links; a type that is no alias is at depth 0, its own
-// ancestor alone; a cyclic chain has neither.
-func TestAliasChainIndex_DepthAndAncestorReadTheChainsLinks(t *testing.T) {
+// depth, past 64 hops; a type that is no alias is at depth 0, its own ancestor
+// alone; a cyclic chain has neither.
+func TestAliasChainIndex_DepthAndAncestorReadTheChainsNodes(t *testing.T) {
 	t.Parallel()
 	index := ir.NewAliasChainIndex(aliasChain(200).Lookup)
 	for _, tc := range []struct {
@@ -108,14 +108,14 @@ func TestAliasChainIndex_DepthAndAncestorReadTheChainsLinks(t *testing.T) {
 		distance int
 		ancestor ir.TypeID // "" where there is none at distance
 	}{
-		{linkAt(5), 6, true, 0, linkAt(5)},
-		{linkAt(5), 6, true, 1, linkAt(4)},
-		{linkAt(5), 6, true, 3, linkAt(2)},
-		{linkAt(5), 6, true, 6, integerID},
-		{linkAt(5), 6, true, 7, ""},
-		{linkAt(5), 6, true, -1, ""},
-		{linkAt(199), 200, true, 199, linkAt(0)},
-		{linkAt(199), 200, true, 128, linkAt(71)},
+		{aliasAbove(5), 6, true, 0, aliasAbove(5)},
+		{aliasAbove(5), 6, true, 1, aliasAbove(4)},
+		{aliasAbove(5), 6, true, 3, aliasAbove(2)},
+		{aliasAbove(5), 6, true, 6, integerID},
+		{aliasAbove(5), 6, true, 7, ""},
+		{aliasAbove(5), 6, true, -1, ""},
+		{aliasAbove(199), 200, true, 199, aliasAbove(0)},
+		{aliasAbove(199), 200, true, 128, aliasAbove(71)},
 		{"type/P", 1, true, 1, "type/m"},
 		{"type/m", 0, true, 0, "type/m"},
 		{"type/m", 0, true, 1, ""},
@@ -134,14 +134,14 @@ func TestAliasChainIndex_DepthAndAncestorReadTheChainsLinks(t *testing.T) {
 	}
 }
 
-// TestAliasChainAnswers_StepsFromTheNextLinksAnswer pins the per-alias answer:
+// TestAliasChainAnswers_StepsFromTheNextNodesAnswer pins the per-alias answer:
 // the end's answer for the type a chain ends on, and each alias's from its own
-// scalar and its Base target's answer, read past 64 links; none for a cyclic
+// scalar and its Base target's answer, read past 64 hops; none for a cyclic
 // chain or one naming a type the registry does not hold.
-func TestAliasChainAnswers_StepsFromTheNextLinksAnswer(t *testing.T) {
+func TestAliasChainAnswers_StepsFromTheNextNodesAnswer(t *testing.T) {
 	t.Parallel()
 	types := aliasChain(300)
-	types["type/branch"] = irtest.ScalarOf("type/branch", linkAt(3))
+	types["type/branch"] = irtest.ScalarOf("type/branch", aliasAbove(3))
 	index := ir.NewAliasChainIndex(types.Lookup)
 	var ends []ir.TypeID
 	answers := ir.NewAliasChainAnswers(index,
@@ -157,19 +157,19 @@ func TestAliasChainAnswers_StepsFromTheNextLinksAnswer(t *testing.T) {
 	for id, want := range map[ir.TypeID][]ir.TypeID{
 		integerID:     {integerID},
 		"type/m":      {"type/m"},
-		linkAt(0):     {integerID, linkAt(0)},
-		linkAt(2):     {integerID, linkAt(0), linkAt(1), linkAt(2)},
-		"type/branch": {integerID, linkAt(0), linkAt(1), linkAt(2), linkAt(3), "type/branch"},
+		aliasAbove(0): {integerID, aliasAbove(0)},
+		aliasAbove(2): {integerID, aliasAbove(0), aliasAbove(1), aliasAbove(2)},
+		"type/branch": {integerID, aliasAbove(0), aliasAbove(1), aliasAbove(2), aliasAbove(3), "type/branch"},
 		"type/P":      {"type/m", "type/P"},
 	} {
 		got, ok := answers.AnswerFor(id)
 		assert.True(t, ok, "%s", id)
 		assert.Equal(t, want, got, "%s", id)
 	}
-	deep, ok := answers.AnswerFor(linkAt(299))
+	deep, ok := answers.AnswerFor(aliasAbove(299))
 	require.True(t, ok)
-	assert.Len(t, deep, 301, "every alias of a 300-link chain and its end")
-	assert.Equal(t, linkAt(299), deep[300])
+	assert.Len(t, deep, 301, "every alias of a 300-alias chain and its end")
+	assert.Equal(t, aliasAbove(299), deep[300])
 
 	for _, id := range []ir.TypeID{"type/A", "type/B", "type/X", "type/self", "type/dangling", "type/ghost"} {
 		_, ok := answers.AnswerFor(id)
@@ -195,7 +195,7 @@ func TestAliasChainAnswers_ReadsEachAliasOncePerQuestion(t *testing.T) {
 
 		for range 2 {
 			for _, i := range order(n) {
-				got, ok := answers.AnswerFor(linkAt(i))
+				got, ok := answers.AnswerFor(aliasAbove(i))
 				require.True(t, ok)
 				assert.Equal(t, i+1, got, "%s: I%d", name, i)
 			}

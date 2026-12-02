@@ -113,10 +113,10 @@ func admissionDocOf(properties ...ir.Property) *ir.Document {
 }
 
 // TestValidate_ADefaultIsJudgedByTheOneValueAdmissionReader holds a default to
-// what the one value admission reader says of its type, reported where it
-// says no: a union by its variants, a Model by its composition, a list's
-// elements, a map's members and a step, and nothing where a fact it cannot
-// read, a validation-only entry on a composed model among them, leaves it
+// what the one value admission reader says of its type, reported where it says
+// no: a union by its variants, a Model by its composition, a list's elements, a
+// map's members and a step, and nothing where a fact it cannot read, a
+// validation-only Unmodeled entry on a composed model among them, leaves it
 // unknown. The message is the reader's to word; the row holds where.
 func TestValidate_ADefaultIsJudgedByTheOneValueAdmissionReader(t *testing.T) {
 	t.Parallel()

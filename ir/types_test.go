@@ -334,7 +334,7 @@ var primitiveKindSpellings = map[ir.PrimitiveKind]string{
 
 // TestPrimitiveKind_Constants pins the on-disk spelling of every PrimitiveKind
 // value. These strings are the primitive-scalar vocabulary written into every
-// golden IR snapshot; a typo fix later would be a silent breaking change.
+// golden IR snapshot; a typo fix later would be an unannounced breaking change.
 func TestPrimitiveKind_Constants(t *testing.T) {
 	t.Parallel()
 	assertConstantSpellings(t, primitiveKindSpellings, "unspecified")

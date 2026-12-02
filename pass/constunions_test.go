@@ -777,8 +777,8 @@ func chain(count int, valueFirst bool) *ir.Document {
 	return constDoc(append(types, lit(ir.TypeID(fmt.Sprintf("type/x/X%d", count)), "last"))...)
 }
 
-// caterpillar is chain(n, valueFirst) with each link's value a union of two
-// values, so each link takes two unions of several values, the next link the
+// caterpillar is chain(n, valueFirst) with each node's value a union of two
+// values, so each node takes two unions of several values, the next node the
 // larger.
 func caterpillar(count int, valueFirst bool) *ir.Document {
 	doc := chain(count, valueFirst)
@@ -790,11 +790,11 @@ func caterpillar(count int, valueFirst bool) *ir.Document {
 	return doc
 }
 
-// TestConstUnions_TakesEveryLinkOfAChain pins a chain of unions, each naming
+// TestConstUnions_TakesEveryNodeOfAChain pins a chain of unions, each naming
 // the next once: the first becomes the Enum of every value the chain holds, in
-// variant order, whichever side of each union the next link is on, and every
-// other link and branch goes.
-func TestConstUnions_TakesEveryLinkOfAChain(t *testing.T) {
+// variant order, whichever side of each union the next node is on, and every
+// other node and branch goes.
+func TestConstUnions_TakesEveryNodeOfAChain(t *testing.T) {
 	t.Parallel()
 	const n = 4
 	for _, valueFirst := range []bool{true, false} {
@@ -821,12 +821,12 @@ func TestConstUnions_TakesEveryLinkOfAChain(t *testing.T) {
 	}
 }
 
-// TestConstUnions_ReadsAChainInWorkLinearInItsLength holds what reading a
-// chain of unions costs to the values it holds, each link beside a value or a
-// union of two: the keys set apart and the members built grow by about as much
-// from 2n links to 4n as from n to 2n, where building each link's Enum from
-// the next, or copying the larger union's keys into the one taking them rather
-// than the smaller's, grows with the square of the chain.
+// TestConstUnions_ReadsAChainInWorkLinearInItsLength holds what reading a chain
+// of unions costs to the values it holds, each node beside a value or a union
+// of two: the keys set apart and the members built grow by about as much from
+// 2n nodes to 4n as from n to 2n, where building each node's Enum from the
+// next, or copying the larger union's keys into the one taking them rather than
+// the smaller's, grows with the square of the chain.
 func TestConstUnions_ReadsAChainInWorkLinearInItsLength(t *testing.T) {
 	t.Parallel()
 	const n = 200

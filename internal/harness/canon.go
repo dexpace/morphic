@@ -42,7 +42,7 @@ var errCycle = errors.New("canonical form meets a cycle of digests")
 // unorderedMark names the one member of the object markedArray writes.
 const unorderedMark = "\x00unordered"
 
-// markedArray writes elements as they stand, inside an object marking them as a
+// markedArray writes elements as they are, inside an object marking them as a
 // collection whose order the comparison forgives, so the rewrite sorts them
 // once it has rewritten them. No member of the IR is so named.
 func markedArray(elements [][]byte) []byte {
@@ -100,7 +100,7 @@ func newRewriter(doc *ir.Document, seqs sequences, ties tieSites) (*rewriter, er
 	return rewriterValue, nil
 }
 
-// number is a JSON number's text, which the rewrite writes as it stands.
+// number is a JSON number's text, which the rewrite writes as it is.
 type number string
 
 // rawNumber decodes a JSON number as its text, which no Go number type holds
@@ -418,9 +418,9 @@ func (r *rewriter) leftOut(name string, v any, placeValue place) bool {
 }
 
 // tied returns how a tie reads o, and whether one decided it: o's pointer
-// erased where o is a node a tied member's fold minted (minted), or a tie
-// names o where a tied member stands, and its ID erased where a tie names it
-// anywhere else.
+// erased where o is a node a tied member's fold minted (minted), or a tie names
+// o where a tied member sits, and its ID erased where a tie names it anywhere
+// else.
 func (r *rewriter) tied(o map[string]any) (string, bool) {
 	erased := erase(provenancePointer(o), r.seqs)
 	id, hasID := o["id"].(string)
@@ -436,7 +436,7 @@ func (r *rewriter) tied(o map[string]any) (string, bool) {
 }
 
 // atMember reports whether erased, an erased pointer, is where a tied member
-// stands.
+// sits.
 func (r *rewriter) atMember(erased string) bool {
 	_, at := slices.BinarySearch(r.members, erased)
 	return at
@@ -450,7 +450,7 @@ func (r *rewriter) tiedNode(id ir.TypeID, td ir.TypeDef) bool {
 }
 
 // minted reports whether the node or member id, at erased, an erased pointer,
-// is one the fold of a tied member, standing at one of members, minted: in the
+// is one the fold of a tied member, sitting at one of members, minted: in the
 // composed namespace, at the member's pointer or beneath it, or at the fold's
 // key, <schema>/allOf/properties/<name> for a schema holding the member, or
 // beneath that, at a position the fold builds a member at
@@ -469,7 +469,7 @@ func minted(members []string, id, erased string) bool {
 	})
 }
 
-// atFoldKey reports whether erased stands at the key the fold of the member at
+// atFoldKey reports whether erased is at the key the fold of the member at
 // member mints under, or beneath it at a position the fold builds a member at:
 // a schema holding the member, then allOf, properties and the member's name.
 func atFoldKey(member, erased string) bool {

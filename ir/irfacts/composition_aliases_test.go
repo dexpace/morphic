@@ -16,7 +16,7 @@ import (
 // TestCompositionStronglyConnectedComponents_ReadsAChainManyEdgesNameOnce pins
 // the aliases outside the IDs given: a chain two models name leads both to the
 // model at its end, however it is first entered, and a cycle of aliases leads
-// nowhere, so the model composing it stands alone.
+// nowhere, so the model composing it is alone.
 func TestCompositionStronglyConnectedComponents_ReadsAChainManyEdgesNameOnce(t *testing.T) {
 	t.Parallel()
 	doc := irtest.DocOf(

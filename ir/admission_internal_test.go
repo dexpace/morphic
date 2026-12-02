@@ -13,8 +13,8 @@ import (
 
 // TestConstraintKeyword_BindsTheKindsOfItsTable pins which values each keyword
 // bounds, the arms no conflict reaches among them, since a length or a count
-// meets any other: a conflicting one would cap only a value of its own kind.
-// Every keyword has a row, and a value no constant names has none.
+// intersects any other: a conflicting one would cap only a value of its own
+// kind. Every keyword has a row, and a value no constant names has none.
 func TestConstraintKeyword_BindsTheKindsOfItsTable(t *testing.T) {
 	t.Parallel()
 	numbers := []ValueKind{ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN}

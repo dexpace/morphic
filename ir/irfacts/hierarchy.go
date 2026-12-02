@@ -17,7 +17,7 @@ type hierarchy struct {
 	vertex   map[ir.TypeID]int // declared types in sorted order, then supertypes the registry lacks
 	reach    *intervals        // what each vertex is a subtype of
 	children [][]ir.TypeID     // by vertex, the declared models naming it among their supertypes
-	aliases  aliasTargets      // what each alias scalar stands for
+	aliases  aliasTargets      // what each alias scalar names
 }
 
 // newHierarchy indexes the subtype relation of the models in types.

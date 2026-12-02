@@ -17,12 +17,12 @@ import (
 )
 
 // folded returns doc with its decorators (ir.Decorated) left out of Types, and
-// the marshalers that write each reference to one as a reference to the type
-// it stands for, what the chain holds beside it, and at a carrier what
-// carried.write merges. Two spellings of one use then encode alike. An ID
-// naming a decorator is written as the type's alone and a decorator nothing
-// names is left out, so what one holds is compared only where a reference
-// names it. It is a second implementation of the emitter's collapse
+// the marshalers that write each reference to one as a reference to the type it
+// names, what the chain holds beside it, and at a carrier what carried.write
+// merges. Two spellings of one use then encode alike. An ID naming a decorator
+// is written as the type's alone and a decorator nothing names is left out, so
+// what one holds is compared only where a reference names it. It is a second
+// implementation of the emitter's collapse
 // (docs/emitters/refine/decorators.md), until emitters/refine holds that one,
 // which replaces it.
 func folded(doc *ir.Document) (*ir.Document, *json.Marshalers) {
@@ -85,8 +85,8 @@ func withoutTypes(doc *ir.Document, ids []ir.TypeID) *ir.Document {
 	return own
 }
 
-// use is what a decorator stands for: the first type along its Base chain that
-// is no decorator, the chain's annotations, merged nearest first, and
+// use is what a decorator names: the first type along its Base chain that is no
+// decorator, the chain's annotations, merged nearest first, and
 // fallbackAnnotations, the Docs and Deprecation of that type, which a property,
 // parameter or header takes after the chain's, as a reference to the type lends
 // them (docs/ir/annotations.md#what-a-reference-carries-down).
@@ -96,9 +96,9 @@ type use struct {
 	fallbackAnnotations annotations
 }
 
-// decoratorUses returns, for each decorator of types, what it stands for. A
-// chain that returns to a decorator it passed collapses nowhere, so it is left
-// out and its nodes kept.
+// decoratorUses returns, for each decorator of types, what it names. A chain
+// that returns to a decorator it passed collapses nowhere, so it is left out
+// and its nodes kept.
 func decoratorUses(types ir.TypeRegistry) map[ir.TypeID]use {
 	uses := map[ir.TypeID]use{}
 	for id, td := range types {

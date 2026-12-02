@@ -56,10 +56,10 @@ func TestVerify_AContentDeclaringAnItemStreams(t *testing.T) {
 }
 
 // TestVerify_AStreamingContentHasItsSidesDetail pins
-// ir/content-stream-without-detail on each side apart: a request's or a
-// success response's content that streams needs that side's StreamDetail, the
-// other side's standing for nothing. An error's or the default's content
-// streams with none, and a side may stream with no content that does.
+// ir/content-stream-without-detail on each side apart: a request's or a success
+// response's content that streams needs that side's StreamDetail, the other
+// side's naming nothing. An error's or the default's content streams with none,
+// and a side may stream with no content that does.
 func TestVerify_AStreamingContentHasItsSidesDetail(t *testing.T) {
 	t.Parallel()
 	const operationPath = "document.Services[0].Groups[0].Operations[0]"

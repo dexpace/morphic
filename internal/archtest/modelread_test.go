@@ -126,9 +126,8 @@ func bridgeUses(loadedPackage *decls.Package) []token.Position {
 	return out
 }
 
-// schemaModel names the parser library's schema types: a package and the
-// names it declares them by, a generic one standing for each of its
-// instances.
+// schemaModel names the parser library's schema types: a package and the names
+// it declares them by, a generic one naming each of its instances.
 type schemaModel struct {
 	pkg   string
 	names []string

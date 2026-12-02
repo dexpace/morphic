@@ -223,12 +223,12 @@ func carrierSlots(doc *ir.Document, kind string) slots {
 	}
 }
 
-// TestFolded_ACarrierTakesTheDocsOfWhatItsDecoratorStandsFor pins the last
-// step of the merge: a property, parameter or header takes the Docs and
-// Deprecation of the type its decorator stands for where the carrier and the
-// decorator set none, as a reference naming that type is lent them, and never
-// its Examples. A union variant takes none of them.
-func TestFolded_ACarrierTakesTheDocsOfWhatItsDecoratorStandsFor(t *testing.T) {
+// TestFolded_ACarrierTakesTheDocsOfWhatItsDecoratorNames pins the last step of
+// the merge: a property, parameter or header takes the Docs and Deprecation of
+// the type its decorator names where the carrier and the decorator set none, as
+// a reference naming that type is lent them, and never its Examples. A union
+// variant takes none of them.
+func TestFolded_ACarrierTakesTheDocsOfWhatItsDecoratorNames(t *testing.T) {
 	for _, c := range []struct {
 		kind          string
 		takesFallback bool
@@ -271,8 +271,8 @@ func TestMergeDocs_TakesEveryField(t *testing.T) {
 }
 
 // TestMergeDeprecation_TakesEveryField holds mergeDeprecation to
-// ir.Deprecation's fields: each is taken from the second where the first
-// leaves it empty, and either stands where the other is nil.
+// ir.Deprecation's fields: each is taken from the second where the first leaves
+// it empty, and either is taken where the other is nil.
 func TestMergeDeprecation_TakesEveryField(t *testing.T) {
 	fields := reflect.VisibleFields(reflect.TypeFor[ir.Deprecation]())
 	names := make([]string, 0, len(fields))
@@ -328,12 +328,12 @@ func TestDecoratorUses_FollowsAChainAndLeavesACycle(t *testing.T) {
 	_, more := folded(&ir.Document{Types: types})
 	b, err := json.Marshal(types["type/x/a"], json.WithMarshalers(more))
 	require.NoError(t, err)
-	assert.Contains(t, string(b), `"target":"type/x/b"`, "a cycle's reference is written as it stands")
+	assert.Contains(t, string(b), `"target":"type/x/b"`, "a cycle's reference is written as it is")
 }
 
-// TestFolded_AnIDNamingADecoratorNamesWhatItStandsFor pins the TypeID
-// marshaler: a discriminator's mapping naming a decorator names its target.
-func TestFolded_AnIDNamingADecoratorNamesWhatItStandsFor(t *testing.T) {
+// TestFolded_AnIDNamingADecoratorNamesWhatItNames pins the TypeID marshaler: a
+// discriminator's mapping naming a decorator names its target.
+func TestFolded_AnIDNamingADecoratorNamesWhatItNames(t *testing.T) {
 	doc := listOf(&ir.Scalar{TypeCommon: annotated(decID, "d"), Base: &ir.TypeRef{Target: objID}})
 	doc.Types["type/x/U"] = &ir.Union{ID: "type/x/U",
 		Discriminator: &ir.Discriminator{Mapping: map[string]ir.TypeID{"a": decID}}}
@@ -382,10 +382,10 @@ func TestFolded_ADocumentOfNoDecoratorIsItself(t *testing.T) {
 	assert.Nil(t, more)
 }
 
-// TestFolded_WhatNamesNoDecoratorIsWrittenAsItStands pins the fold's reach: a
-// carrier naming no decorator is written as it stands beside one that does,
-// and a use of a decorator holding nothing is a bare reference.
-func TestFolded_WhatNamesNoDecoratorIsWrittenAsItStands(t *testing.T) {
+// TestFolded_WhatNamesNoDecoratorIsWrittenAsItIs pins the fold's reach: a
+// carrier naming no decorator is written as it is beside one that does, and a
+// use of a decorator holding nothing is a bare reference.
+func TestFolded_WhatNamesNoDecoratorIsWrittenAsItIs(t *testing.T) {
 	plain := carrying("property", false)
 	holder := func(text string) any {
 		var doc struct {
@@ -400,7 +400,7 @@ func TestFolded_WhatNamesNoDecoratorIsWrittenAsItStands(t *testing.T) {
 
 	got := foldedText(t, plain)
 
-	assert.Empty(t, cmp.Diff(want, holder(got)), "the carrier is written as it stands")
+	assert.Empty(t, cmp.Diff(want, holder(got)), "the carrier is written as it is")
 	assert.NotContains(t, got, `"use"`, "a use of a decorator holding nothing is a bare reference")
 	assert.Contains(t, got, `"elementType": {`+"\n"+`        "target": "type/x/Obj",`+"\n"+`        "nullable": false`+"\n"+`      }`)
 }

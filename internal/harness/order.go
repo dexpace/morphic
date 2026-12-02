@@ -88,9 +88,9 @@ func comparePermuted(ctx context.Context, oracle Oracle, spec string, baseline, 
 //
 // IDs derive from pointers, so a permutation leaves every ID and registry key
 // unchanged, while an interning collision shows as a difference: a node minted
-// at the wrong pointer, a hint kept from whichever lowering came first, a body
-// that lost what a second declaration wrote. What the permutation reorders by
-// design is compared regardless of order (canonicalJSON).
+// at the wrong pointer, a hint chosen from whichever lowering came first, a
+// body that dropped what a second declaration wrote. What the permutation
+// reorders by design is compared regardless of order (canonicalJSON).
 func diffOrderInvariants(first *ir.Document, firstDiags []ir.Diagnostic, second *ir.Document, secondDiags []ir.Diagnostic) (string, bool) {
 	if refused := oneRefusal(first, second); refused != "" {
 		return refused, false
@@ -221,8 +221,8 @@ func comparableOptions(arrange func(elements [][]byte) []byte, more *json.Marsha
 
 // orderFree writes the collections a mapping's entry order decides, each one
 // the corpus's two orders tell apart by design, as arrange writes their
-// elements' own encodings: sorted, or as they stand for a later rewrite to
-// sort. Sorting needs no key, so elements carrying none unique compare as the
+// elements' own encodings: sorted, or as they are, for a later rewrite to sort.
+// Sorting needs no key, so elements carrying none unique compare as the
 // multiset they are: an element's encoding sorts its own collections first, so
 // two whose members the permutation reversed still pair up (#683). Examples
 // alone hold both a mapping's entries and a sequence's elements
@@ -303,7 +303,7 @@ func sortedArray(elements [][]byte) []byte {
 	return array(elements)
 }
 
-// array is an array of elements as they stand.
+// array is an array of elements as they are.
 func array(elements [][]byte) []byte {
 	return append(append([]byte{'['}, bytes.Join(elements, []byte{','})...), ']')
 }
@@ -538,12 +538,13 @@ func reversedPairs(content []*yaml.Node) []*yaml.Node {
 }
 
 // duplicateKeys reports whether a mapping declares one key twice, each key read
-// as the parser reads it: an alias stands for the node it names, whose Value is
-// empty when that is no scalar (docs/parser-library.md#non-scalar-key). Reversing
-// such a mapping changes which declaration wins (#95), so the two compiles would
-// differ for a reason that is not a defect. It compares text alone, so a `<<`
-// merge key beside a quoted or aliased `<<`, which the parser reads apart, is
-// declined too, leaving that source unchecked rather than misjudged.
+// as the parser reads it: an alias reads as the node it names, whose Value is
+// empty when that is no scalar (docs/parser-library.md#non-scalar-key).
+// Reversing such a mapping changes which declaration wins (#95), so the two
+// compiles would differ for a reason that is not a defect. It compares text
+// alone, so a `<<` merge key beside a quoted or aliased `<<`, which the parser
+// reads apart, is declined too, leaving that source unchecked rather than
+// misjudged.
 func duplicateKeys(node *yaml.Node) bool {
 	seen := make(map[string]bool, len(node.Content)/2)
 	for i := 0; i+1 < len(node.Content); i += 2 {

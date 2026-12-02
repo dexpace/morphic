@@ -717,11 +717,11 @@ func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 	assert.True(t, marginalGrowthHolds(costs), "lookups at depths 4, 8 and 16: %v", costs)
 }
 
-// TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh pins what one
-// reader holds between calls: a model as it first read it, so a member
-// required since goes unread by the next call, while a Fresh reader reads it
-// as it stands, as it does an entry kept on the model since and a model
-// registered in its place since.
+// TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh pins what one reader
+// holds between calls: a model as it first read it, so a member required since
+// goes unread by the next call, while a Fresh reader reads it as it is, as it
+// does an Unmodeled entry kept on the model since and a model registered in its
+// place since.
 func TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh(t *testing.T) {
 	t.Parallel()
 	model := &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "a", primitiveRef(ir.PrimitiveString), false)}}

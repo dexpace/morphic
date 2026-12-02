@@ -130,14 +130,14 @@ const (
 	kindM = "property/openapi/components/schemas/O/properties/m"
 )
 
-// TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingStands holds
-// the verdict on a property of C defaulting to def under its schema: a value
-// of another kind than a node marked kind-inference, the default or one at any
-// depth below it, draws nothing from the validate pass, and every other
-// finding stands, among them one of a member, an element or a bound of a
-// marked node, one beside a member of another kind, and any of an unmarked
-// node. A row asking what the pass may not judge has the finding drawn.
-func TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingStands(t *testing.T) {
+// TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingRemains holds
+// the verdict on a property of C defaulting to def under its schema: a value of
+// another kind than a node marked kind-inference, the default or one at any
+// depth below it, draws nothing from the validate pass, and every other finding
+// remains, among them one of a member, an element or a bound of a marked node,
+// one beside a member of another kind, and any of an unmarked node. A row
+// asking what the pass may not judge has the finding drawn.
+func TestAdmitted_AnInferredKindRefusesNothingAndEveryOtherFindingRemains(t *testing.T) {
 	const (
 		model  = `"M": {"properties": {"a": {"type": "string"}}, "required": ["a"], "maxProperties": 1}`
 		list   = `"L": {"items": {"type": "string"}, "maxItems": 1}`

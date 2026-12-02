@@ -82,8 +82,8 @@ func operationKey(operation *ir.Operation, routes map[string]int) string {
 }
 
 // routeKey is operation's method and route, each variable written {}, a
-// webhook's event name standing for the route, and "" when no HTTP binding
-// places operation.
+// webhook's event name naming the route, and "" when no HTTP binding places
+// operation.
 func routeKey(operation *ir.Operation) string {
 	if len(operation.Bindings.HTTP) == 0 {
 		return ""

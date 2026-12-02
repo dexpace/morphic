@@ -12,8 +12,8 @@ import "reflect"
 // ready to use.
 //
 // A caller ranges with MapRange and reads each entry through what heldFor
-// returns: no closure stands between them, so nothing escapes however the
-// build inlines.
+// returns: no closure sits between them, so nothing escapes however the build
+// inlines.
 type entryReader struct {
 	held map[reflect.Type]heldEntry
 }

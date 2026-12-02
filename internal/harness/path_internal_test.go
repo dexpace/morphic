@@ -47,9 +47,9 @@ func TestListDir_WalkErrorPropagates(t *testing.T) {
 }
 
 func TestCheckPath_UnreadableSpecInADirectoryErrors(t *testing.T) {
-	// A broken symlink cannot be read to decide whether a compiler takes it. The
-	// sweep aborts with that error rather than a silent skip, since a file it
-	// passed over would be one it never checked.
+	// A broken symlink cannot be read to decide whether a compiler takes it.
+	// The sweep aborts with that error rather than an unreported skip, since a
+	// file it passed over would be one it never checked.
 	dir := t.TempDir()
 	link := filepath.Join(dir, "spec.yaml")
 	require.NoError(t, os.Symlink(filepath.Join(dir, "no-such-target"), link))

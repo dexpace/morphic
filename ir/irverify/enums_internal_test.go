@@ -44,7 +44,7 @@ func declaredEnums(t *testing.T) []string {
 }
 
 // tableKeys returns the keys of table, a map keyed by a type name or by a
-// reflect.Type, as the names of the types they stand for.
+// reflect.Type, as the names of the types they name.
 func tableKeys(t *testing.T, table any) map[string]bool {
 	t.Helper()
 	v := reflect.ValueOf(table)

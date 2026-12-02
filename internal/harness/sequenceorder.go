@@ -77,7 +77,7 @@ func diffSequenceInvariants(first *ir.Document, firstDiags []ir.Diagnostic, seco
 		}
 	}
 	written, reversed := heldBy(first, perm.written, nil), heldBy(second, perm.moved, perm.moved)
-	onlyStated, onlyRestated := unpairedFacts(keptPlaces(stated, written), keptPlaces(restated, reversed), ties.nodes)
+	onlyStated, onlyRestated := unpairedFacts(chosenPlaces(stated, written), chosenPlaces(restated, reversed), ties.nodes)
 	var found []string
 	if unpaired := renderUnpaired(append(left, onlyStated...), append(right, onlyRestated...)); unpaired != "" {
 		found = append(found, "diagnostics depend on sequence order (-as-written +reversed):\n"+unpaired)
@@ -193,7 +193,7 @@ func nodeKey(reportValue report, identify func(string) (string, bool)) string {
 	return diagnosticKey(diagnostic)
 }
 
-// formDecline is the decline a canonical form's error stands for, if any.
+// formDecline is the decline a canonical form's error names, if any.
 func formDecline(err error) Decline {
 	switch {
 	case errors.Is(err, errTooDeep):
@@ -435,13 +435,13 @@ func inferenceTied(doc *ir.Document, union *ir.Union, isTied func(ir.PropertyDec
 	return false
 }
 
-// prunedByTie returns ties with each anonymous type node present in only one
-// of first and second that is reachable from a tied property in the document
+// prunedByTie returns ties with each anonymous type node present in only one of
+// first and second that is reachable from a tied property in the document
 // holding it: when a tie trades which declaration wins, seeded pruning removes
-// the losing declaration's unreferenced anonymous node and its unreachable
+// the passed-over declaration's unreferenced anonymous node and its unreachable
 // descendants, so those nodes exist only in the order where that declaration
-// won. Nodes present at the same rebased ID in both documents, and any node
-// not reachable from a tied property, stay compared.
+// won. Nodes present at the same rebased ID in both documents, and any node not
+// reachable from a tied property, stay compared.
 func prunedByTie(ties tieSites, first, second *ir.Document, perm permutation) tieSites {
 	if first == nil || second == nil || len(ties.nodes) == 0 {
 		return ties
@@ -508,11 +508,11 @@ func appendPruned(dst []string, doc *ir.Document, rebaseFrom, eraseSeqs sequence
 	return dst
 }
 
-// difference returns the reports of a that b does not hold and those of b
-// that a does not, as multisets of their keys, each sorted by key. A key holds
-// no message, which alone says what a fold report's declarations disagree
-// over, so two reports of one place, kept place and member, one over a type
-// and one over a bound, are one here (GitHub #2340).
+// difference returns the reports of a that b does not hold and those of b that
+// a does not, as multisets of their keys, each sorted by key. A key holds no
+// message, which alone says what a fold report's declarations disagree over, so
+// two reports of one place, chosen place and member, one over a type and one
+// over a bound, are one here (GitHub #2340).
 func difference(a, b []report) (onlyA, onlyB []report) {
 	return without(a, b), without(b, a)
 }

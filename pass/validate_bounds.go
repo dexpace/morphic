@@ -52,8 +52,8 @@ func primitiveShape(primitiveKind ir.PrimitiveKind) shape {
 	}
 }
 
-// bounds is what one set of bounds holds a value to, the set every set the
-// value is held to meets in (boundSets.bounds), read off source. The numeric
+// bounds is what one set of bounds holds a value to, the intersection of every
+// set the value is held to (boundSets.bounds), read off source. The numeric
 // ends are held as numbers and as written, for a message to quote; the counts
 // and the step point at the set's own fields, so holding them allocates
 // nothing.
@@ -248,10 +248,10 @@ func (chains *aliasChains) memberCounts(id ir.TypeID, model *ir.Model) *ir.Const
 }
 
 // modelUnsatisfiable returns what the member counts an instance of model, the
-// type id names, meets (memberCounts) leave no object of, or "" where they
-// leave one, or where a model it composes, read through alias scalars, already
-// leaves none, which that model tells, as a chain's first part is left to the
-// type holding it.
+// type id names, intersects to (memberCounts) leave no object of, or "" where
+// they leave one, or where a model it composes, read through alias scalars,
+// already leaves none, which that model tells, as a chain's first part is left
+// to the type holding it.
 func (chains *aliasChains) modelUnsatisfiable(id ir.TypeID, model *ir.Model) string {
 	bounds := boundsOf(chains.memberCounts(id, model))
 	if !bounds.empty(shapeObject) {
@@ -267,7 +267,7 @@ func (chains *aliasChains) modelUnsatisfiable(id ir.TypeID, model *ir.Model) str
 }
 
 // partCounts returns the member counts an instance of the model part names,
-// through alias scalars, meets, nil where it names none.
+// through alias scalars, intersects to, nil where it names none.
 func (chains *aliasChains) partCounts(part ir.TypeID) *ir.Constraints {
 	reading := chains.settle(part)
 	model, isModel := reading.end.(*ir.Model)
@@ -284,8 +284,8 @@ func (chains *aliasChains) partCounts(part ir.TypeID) *ir.Constraints {
 var unionShapes = [...]shape{shapeNumber, shapeText, shapeList, shapeObject}
 
 // unionUnsatisfiable returns what own, a union's bounds, which no alias chain
-// joins, leave no value of, for the first kind in unionShapes they admit none
-// of, or "" where they admit a value of each kind.
+// intersects with, leave no value of, for the first kind in unionShapes they
+// admit none of, or "" where they admit a value of each kind.
 func unionUnsatisfiable(own *ir.Constraints) string {
 	if own == nil {
 		return ""

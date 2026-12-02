@@ -266,8 +266,8 @@ func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targe
 	}
 	doc.Absent[5] = c.absentSpelling(c.spellings[at[5]], at[3], row, versionValue, targetValue)
 	reason := construct.reason
-	if reason == "" && construct.inertIn != nil {
-		reason = construct.inertIn(targetValue, unit, c.spellings[at[5]])
+	if reason == "" && construct.saysNothingIn != nil {
+		reason = construct.saysNothingIn(targetValue, unit, c.spellings[at[5]])
 	}
 	doc.Carried, doc.Reason = reason == "", reason
 	doc.Replaces = slices.ContainsFunc(targetValue.body, func(memberValue member) bool { return memberValue.name == construct.keyword })

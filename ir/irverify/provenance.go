@@ -57,11 +57,11 @@ func checkProvenance(doc *ir.Document) walkCheck {
 
 // appendRelatedViolations reports a related entry whose Provenance names
 // nothing, whatever its role: no node, on ir.NoSource, where no pointer or
-// position may stand either, so the finding concerns no other place at all;
+// position may be set either, so the finding concerns no other place at all;
 // and one of role ir.RelatedDecided naming no node, wherever it points, since
 // the role says the finding decided one, and a consumer listing what a finding
-// decided reads the node and nothing else. An entry of that role naming
-// neither draws both.
+// decided reads the node and nothing else. An entry of that role naming neither
+// draws both.
 func appendRelatedViolations(vs []Violation, related reflect.Value, at ir.WalkPath) []Violation {
 	prov := related.FieldByName("Provenance")
 	named := prov.FieldByName("Node").String() != ""
