@@ -186,7 +186,7 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 		return rootIsValue, nil, false
 	}
 	var ref *statement.Statement
-	if _, refBodied := refBodyOf(loweringContext, position); refBodied {
+	if _, refBodied := oneRefRestOf(loweringContext, position); refBodied {
 		ref, _ = oneRefEntry(loweringContext, position)
 	}
 	var out boundRoot

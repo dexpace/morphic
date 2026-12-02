@@ -17,32 +17,32 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// refBodyBranches are the branches the $ref-body rows write beside a body
+// oneRefRestBranches are the branches the $ref-body rows write beside a body
 // holding one $ref to B, a string: formats electing a narrower primitive or
 // none, bounds, the content vocabulary, $refs, one writing beside its $ref,
 // and a branch restating B.
-var refBodyBranches = []string{
+var oneRefRestBranches = []string{
 	"{format: uuid, minLength: 2}", "{format: foo}", "{$ref: '#/components/schemas/U'}", "{$ref: '#/components/schemas/C'}",
 	"{$ref: '#/components/schemas/C', description: c}", "{$ref: '#/components/schemas/U', maxLength: 3}", "{format: byte}",
 	"{contentEncoding: base64}", "{format: email, contentEncoding: base64}", "{type: string}",
 }
 
 // twinSpec writes, beside B, U and C, the position P, the body written with
-// a union of refBodyBranches, and Twin<i>, the allOf of twin, the body less
+// a union of oneRefRestBranches, and Twin<i>, the allOf of twin, the body less
 // its own bounds, and branch i.
 func twinSpec(body, twin string) string {
 	src := `    B: {type: string, maxLength: 40}
     U: {type: string, format: uuid}
     C: {type: string, pattern: '^c'}
     P: {` + body + `, oneOf: [`
-	for i, branch := range refBodyBranches {
+	for i, branch := range oneRefRestBranches {
 		if i > 0 {
 			src += ", "
 		}
 		src += branch
 	}
 	src += "]}\n"
-	for i, branch := range refBodyBranches {
+	for i, branch := range oneRefRestBranches {
 		src += "    Twin" + string(rune('0'+i)) + ": {allOf: [{" + twin + "}, " + branch + "]}\n"
 	}
 	return src
@@ -115,7 +115,7 @@ func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 		openapitest.RequireNoErrorDiags(t, diags)
 		union, ok := typeByName(doc, "P").(*ir.Union)
 		require.True(t, ok, "%s: P is a Union of its conjoined branches; got %T", row.body, typeByName(doc, "P"))
-		require.Len(t, union.Variants, len(refBodyBranches), row.body)
+		require.Len(t, union.Variants, len(oneRefRestBranches), row.body)
 		assert.Nil(t, union.Constraints, "%s: neither B's bound nor the body's is the Union's", row.body)
 		if row.body != row.twin {
 			kept := union.Unmodeled["openapi:maxLength"]

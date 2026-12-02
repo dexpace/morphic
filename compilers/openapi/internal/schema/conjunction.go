@@ -595,14 +595,14 @@ func bodyWritesValueSet(loweringContext lowering.Ctx, schema *statement.Schema) 
 }
 
 // bodyKind returns the one kind, null aside, the body of schema's conjunction
-// declares where it declares one a primitive is: the type of the scalar its
-// one $ref names, where it is that $ref (refBodyOf), else the types schema and
-// its inline entries write, together, and false where they write none,
-// several, an object or an array, or a $ref entry writes the body beside
-// them. A branch is conjoined with that kind (conjoinedVariant).
+// declares where it declares one a primitive is: the type of the scalar its one
+// $ref names, where it is that $ref (oneRefRestOf), else the types schema and
+// its inline entries write, together, and false where they write none, several,
+// an object or an array, or a $ref entry writes the body beside them. A branch
+// is conjoined with that kind (conjoinedVariant).
 func bodyKind(loweringContext lowering.Ctx, schema *statement.Schema) (statement.JSONSchemaTypeName, bool) {
-	if ref, isRef := refBodyOf(loweringContext, schema); isRef {
-		return ref.root.jsonType, true
+	if rest, isRef := oneRefRestOf(loweringContext, schema); isRef {
+		return rest.root.jsonType, true
 	}
 	declared := declaredInstanceTypes(schema)
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {

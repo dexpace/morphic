@@ -147,8 +147,8 @@ func keepBesidePlacedUnion(loweringContext lowering.Ctx, schema *statement.Schem
 // read and the reports of each kept bound, paired with its key.
 func placedUnionBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 ) (*ir.Constraints, keySet, annotation.KeptReports) {
-	if ref, conjoined := conjoinedRefBody(loweringContext, placement.positionOrSchema(schema)); conjoined {
-		return refBodyBounds(loweringContext, unmodeled, schema, placement.positionOrSchema(schema), placement.pointer(pointer), ref)
+	if rest, conjoined := conjoinedOneRefRest(loweringContext, placement.positionOrSchema(schema)); conjoined {
+		return oneRefRestBounds(loweringContext, unmodeled, schema, placement.positionOrSchema(schema), placement.pointer(pointer), rest)
 	}
 	foldedEntries := placement.foldedEntries(loweringContext, schema, pointer)
 	cons, kept, reports := boundsKept(loweringContext, *unmodeled, schema, foldedEntries, pointer, placement.homes.value)
@@ -239,8 +239,8 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	if kind == "" || !stated(b.Schema) {
 		return Ref(loweringContext, ts, depth, b, vptr)
 	}
-	if ref, isRef := refBodyOf(loweringContext, body.schema); isRef {
-		return refConjoinedVariant(loweringContext, ts, depth, b, vptr, body, ref)
+	if rest, isRef := oneRefRestOf(loweringContext, body.schema); isRef {
+		return refConjoinedVariant(loweringContext, ts, depth, b, vptr, body, rest)
 	}
 	if b.Ref != nil {
 		return Ref(loweringContext, ts, depth, b, vptr)
