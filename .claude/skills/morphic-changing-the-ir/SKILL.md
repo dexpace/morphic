@@ -5,9 +5,9 @@ description: Use when changing anything under ir/ or pass/ (types, codecs, walks
 
 # Changing the IR
 
-The IR is the ABI (`CLAUDE.md`, invariant 1): a change to it changes every stage reading it.
-`docs/ir/README.md` leads to what is normative for its shapes, `CLAUDE.md` gives the Go
-representation they take, and architecture §2.5 says how a change lands.
+The IR is the ABI (`CLAUDE.md`, invariant 1). `docs/ir/README.md` leads to what is normative for
+its shapes, `CLAUDE.md` gives the Go representation they take, and architecture §2.5 says how a
+change lands.
 
 ## Before writing it
 
@@ -44,10 +44,8 @@ Passes: architecture §2.2.
   (`references/ir-lessons.md#mention-is-no-use`).
 - **Hand lists.** A new field, ID class or sum kind meets classification tests in `ir` and
   `ir/irverify`; `references/ir-lessons.md` says which list each meets.
-- **Census.** Run `go test ./cmd/morphic-census -update` when a case sets a fact listed in
-  `testdata/unwitnessed.golden.txt`.
-- **Goldens.** A version bump rewrites none, but a new namespace in a compiler's `Namespaces`
-  rewrites the `idSpaces` of every one (`references/ir-lessons.md#new-id-namespace`).
+- **Goldens.** A new namespace in a compiler's `Namespaces` rewrites the `idSpaces` of every golden
+  (`references/ir-lessons.md#new-id-namespace`).
 - **Values.** A lowering writing a value a field never held, one a consumer switches on, or
   withdrawing one, changes no shape, so no test sees it: bump for its meaning
   (`references/ir-lessons.md#widened-field-values`).
@@ -55,7 +53,6 @@ Passes: architecture §2.2.
   node changing kind at its ID bumps (`references/ir-lessons.md#kind-change-at-an-id-bumps`).
 - **Old wording.** Amending a rule sweeps the sentences that stated it, code blocks included
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-prose-a-meaning-change-falsifies`).
-- **Emitters.** Once an emitter reads the field, architecture §2.5 says the change lands whole.
 - **Breaking.** A version bump's title takes `!`, and its commit and PR bodies say what an older
   consumer sees (`docs/ir/ir-version.md`, `morphic-shipping-prs`).
 
