@@ -3523,8 +3523,10 @@ one type, the alias, in every order the three are written. Admitting alike, two 
 apart. Where the type the field takes, or the part of its composition holding a copy, does not give
 each title, description, external link and deprecation that copy's nodes give, at the same place,
 or, for one an alias on its chain says, anywhere on the chain, that declaration is kept verbatim, as
-a losing one is (below), with an info `openapi/degraded-construct` at it naming the type kept; one
-giving nothing the kept type lacks is dropped unreported. Docs written on the declaration itself, as
+a losing one is (below), with an info `openapi/degraded-construct` at it naming the type kept, and
+the docs or deprecation of a type it holds that it gives apart, which that one info says, the meet
+of the field's type then reporting none of its own there; one giving nothing the kept type lacks is
+dropped unreported. Docs written on the declaration itself, as
 beside a `$ref`, fold by the field's own rule (below).
 Two `const`s of different values share none, so they are disjoint. Two enums of one closedness,
 bit-flag reading and fallback, whose members holding one value say the same of it, are judged by
@@ -4131,6 +4133,8 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestSameMeaning_AnAliasAndACopyOfItsModelFoldAlikeInEveryOrder`,
   `schema.TestSameMeaning_TextKeptVerbatimReadsAsWritten`,
   `schema.TestFold_ACopyAnnotatedApartLosesNothing`,
+  `schema.TestFold_ACopyAnnotatedApartInAHeldTypeIsReportedOnce`,
+  `merge.TestAnnotationsHeldApart_TakesTheNotesOnAHeldTypesAnnotations`,
   `schema.TestAnnotationsOf_ReadsEachDocsMemberAndDeprecation`,
   `merge.TestFold_ACopyAnnotatedApartIsKeptVerbatim`,
   `e2e.TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps`,
