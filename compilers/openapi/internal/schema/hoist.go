@@ -17,13 +17,11 @@ import (
 )
 
 // builtPosition is what one lowering visit made at its position: the ID it
-// lowered to, and, where this visit built the node there, that node in hand,
-// what an inline principal's readers and build add of it as pending keeps for
-// the frame owning the node to settle, how its builder names it (shape), what
-// the build read of the schema, whether it holds unevaluatedProperties:false as
-// a closure (a Model closed after composition, or a union one of whose own
-// variants is), and whether the node is registered nowhere yet, which
-// schemaBody does once it is finished (registeredWhenFinished).
+// lowered to and, where this visit built the node there, that node in hand,
+// the pending keeps its readers and build add for the frame owning it to
+// settle, its builder's name for it (shape), what the build read, whether it
+// holds unevaluatedProperties:false as a closure, and whether it is registered
+// nowhere yet (registeredWhenFinished).
 type builtPosition struct {
 	node                   ir.TypeDef // nil: found built, a shared primitive, or a reference
 	pendingKeeps           annotation.PendingKeeps
@@ -37,8 +35,7 @@ type builtPosition struct {
 // internNode derives pointer's stable TypeID and TypeCommon once, then interns
 // build's result under that ID. It returns a builtPosition whose node is set
 // only on the visit that built it, so outer frames finish the node as the
-// stack unwinds and revisits write nothing. build receives the shared
-// TypeCommon and returns what it read of the schema it builds from.
+// stack unwinds and revisits write nothing.
 //
 // A $ref promises the node rather than building it (resolvePointer), so every
 // lowering reaching pointer does so in its own position's context, and the
@@ -145,12 +142,9 @@ func buildOwnNode(loweringContext lowering.Ctx, types *compile.Types, schemaStat
 }
 
 // composeExpansion builds of common the Model composing the object at, which
-// the expanded dynamic reference schema writes at pointer names, itself or on
-// the one entry its allOf holds in place (dynamicRefConjunct), as its $ref twin
-// is composed: the reference is its one entry (statement's Expansion), and
-// every keyword beside it is read as the twin's are, so no Scalar sits over a
-// model and the Model homes what the twin's does, its conjuncts adding what
-// they keep as pending keeps, for the frame owning it to settle.
+// the expanded dynamic reference schema writes at pointer names, as its $ref
+// twin is composed: the reference is its one entry, and every keyword beside
+// it is read as the twin's are, so no Scalar sits over a model.
 func composeExpansion(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, at reftable.DocumentPointer,
 	common ir.TypeCommon, pendingKeeps *annotation.PendingKeeps,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
@@ -172,12 +166,9 @@ func ownAlias(loweringContext lowering.Ctx, schema *statement.Schema, pointer js
 }
 
 // nodeHolds reports whether typeDef, a node a dry run built to sit at a
-// position over what the position uses, holds anything beside that use: what
-// its TypeCommon holds of the source (commonHolds), or a field of its kind's
-// own but the Base a Scalar or a Model holds that use by. A node of another
-// kind is a shape of its own. A position a dry run decides hoists only a node
-// holding something, and what its keepers reported sits at the position
-// either way.
+// position over what the position uses, holds anything beside that use. A node
+// of a kind other than a Scalar or a Model is a shape of its own. A position a
+// dry run decides hoists only a node holding something.
 func nodeHolds(typeDef ir.TypeDef) bool {
 	if commonHolds(typeDef.Common()) {
 		return true
@@ -190,10 +181,8 @@ func nodeHolds(typeDef ir.TypeDef) bool {
 }
 
 // commonHolds reports whether common holds anything the source wrote beside
-// the node's identity, name and place: docs, a namespace, tags, a redaction, an
-// access, a deprecation, an availability, wire names, a media type, XML hints,
-// an empty set of them among them as the IR records one, examples, an
-// instantiation or an Unmodeled entry.
+// the node's identity, name and place, an empty set of XML hints among them as
+// the IR records one.
 func commonHolds(common *ir.TypeCommon) bool {
 	docs := common.Docs
 	if docs.Summary != "" || docs.Description != "" || len(docs.Refs) > 0 || len(docs.ExternalDocs) > 0 {
@@ -216,11 +205,9 @@ func modelHolds(model *ir.Model) bool {
 
 // hoistHolding registers typeDef, the node a dry run built and finished to
 // sit at pointer over ref, where it holds anything (nodeHolds), and returns
-// what the visit built and the reference the position resolves to: ref
-// retargeted to typeDef, or ref itself where typeDef holds nothing. findings
-// are what typeDef's build and keepers reported, which sit at the position
-// either way, but on a revisit finding a node registered there, whose first
-// visit reported them.
+// what the visit built and the reference the position resolves to. findings,
+// what typeDef's build and keepers reported, sit at the position either way,
+// but on a revisit, whose first visit reported them.
 func hoistHolding(loweringContext lowering.Ctx, types *compile.Types, pointer jsontext.Pointer, ref ir.TypeRef, typeDef ir.TypeDef,
 	findings []ir.Diagnostic,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
@@ -241,8 +228,7 @@ func hoistHolding(loweringContext lowering.Ctx, types *compile.Types, pointer js
 }
 
 // forgetDiscarded drops what the run recorded of typeDef, a node a dry run
-// built and registered nowhere: the members a Model's build noted
-// (members.forget).
+// built and registered nowhere.
 func forgetDiscarded(loweringContext lowering.Ctx, typeDef ir.TypeDef) {
 	if model, isModel := typeDef.(*ir.Model); isModel {
 		membersOf(loweringContext).forget(model)
@@ -254,10 +240,9 @@ func forgetDiscarded(loweringContext lowering.Ctx, typeDef ir.TypeDef) {
 // (or a sibling-carrying schema) whose body lowered to a shared or referenced
 // target still owns a resolvable node at its own TypeID. It carries the value
 // constraints schema writes of the kinds its position's homes take
-// (aliasHomes), and adds to its pending keeps the exclusive modifier no
-// Constraints field holds, for the reason hoistScalar records
-// (addBuiltPendingKeeps). A revisit builds no node, so no frame settles what it
-// adds: its first visit kept and reported it.
+// (aliasHomes), and adds what no Constraints field holds to its pending keeps.
+// A revisit builds no node, so no frame settles what it adds: its first visit
+// kept and reported it.
 func internAlias(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
@@ -282,9 +267,8 @@ func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 	return cons, annotation.MergeUnmodeled(kept, text), append(reports, textReports...)
 }
 
-// scalarBase is the Base of the Scalar a schema's position builds over target,
-// that position placed where placement says: target admitting null where the
-// position's own schema does, as every Scalar's Base says
+// scalarBase is the Base of the Scalar a schema's position builds over target:
+// target admitting null where the position's own schema does
 // (docs/ir/scalars.md#aliases), so an alias keeping a keyword beside its body,
 // or a restriction its format names, says of null what an alias keeping
 // nothing does.
@@ -312,9 +296,7 @@ func internAliasHolding(loweringContext lowering.Ctx, types *compile.Types, cons
 	})
 }
 
-// aliasHolding returns the alias over target of common, holding cons: what no
-// field holds of the bounds its caller read is added to the alias's pending
-// keeps.
+// aliasHolding returns the alias over target of common, holding cons.
 func aliasHolding(common ir.TypeCommon, cons *ir.Constraints, target ir.TypeRef) *ir.Scalar {
 	return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: cons}
 }

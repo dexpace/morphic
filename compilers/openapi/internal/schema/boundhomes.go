@@ -15,21 +15,18 @@ import (
 )
 
 // boundHomes says which bounds the position an allOf is written at has a field
-// for, so that an entry writing one folds there: the value bounds that apply to
-// a value of the kinds value (typeformat.InstanceKindsKeywordAppliesTo), and the collection bounds;
+// for, so that an entry writing one folds there: the value bounds of the kinds
+// value (typeformat.InstanceKindsKeywordAppliesTo) and the collection bounds;
 // those a value of text of another kind keeps verbatim (boundRoot); and what
-// its builder reads off whichever conjunct writes it: the `items` group a List
-// or a Tuple reads (elementConjunct), the format a Scalar takes
-// (formatConjunct), and the content vocabulary one over a string
-// takes.
+// its builder reads off whichever conjunct writes it: the `items` group, the
+// format and the content vocabulary.
 type boundHomes struct {
 	value      kindSet
 	collection bool
 	// otherText is the value bounds the Scalar built for the position keeps
-	// verbatim, its value text of another kind (boundRoot.ownKept), as its build
-	// and the keepers of its flattened entries keep them; heldText those the node
-	// or carrier holding the position's bounds over such a value keeps itself
-	// (heldTextKept), which it reads; root what that text is of.
+	// verbatim, its value text of another kind (boundRoot.ownKept); heldText
+	// those the node or carrier holding the position's bounds over such a value
+	// keeps itself, which it reads; root what that text is of.
 	otherText, heldText keySet
 	root                boundRoot
 	// textKeeps is the value bounds a type list's variant carrying text of another
@@ -49,10 +46,7 @@ type boundHomes struct {
 }
 
 // reads returns the bounds schema writes that a node holding what homes says
-// reads, schema being the position's own schema or a flattened entry of it: the
-// value bounds (valueReads), and where homes.collection holds, the collection
-// bounds a field states, uniqueItems only where it holds it, true
-// (referenceHolds).
+// reads, schema being the position's own schema or a flattened entry of it.
 func (homes boundHomes) reads(schema *statement.Schema) keySet {
 	out := homes.valueReads(schema)
 	if homes.collection {
@@ -68,9 +62,9 @@ func (homes boundHomes) valueReads(schema *statement.Schema) keySet {
 	return boundsRead(schema, homes.value, nil) | keySetOf(writtenKept(schema, homes.heldText)...)
 }
 
-// heldOver returns homes holding, of the bounds of the kinds it holds, none of
-// a kind root, what the value is, marks as written as another value, and
-// keeping those itself (heldText), admits the kinds the position admits.
+// heldOver returns homes holding none of the bounds of a kind root marks as
+// written as another value, keeping those itself (heldText), where admits is
+// what the position admits.
 func (homes boundHomes) heldOver(root boundRoot, admits kindSet) boundHomes {
 	homes.root, homes.heldText = root, root.heldKept(admits)
 	homes.value = root.heldTakes(homes.value)
@@ -87,15 +81,11 @@ func heldCollectionReads(schema *statement.Schema) keySet {
 	return out
 }
 
-// homesAt returns which bounds the position s, lowered to target, holds for its
-// flattened entries, as the keeping of unread keywords beside its allOf asks. A
-// carrier or an alias holds the value bounds the types it admits take
-// (boundKinds), and collection bounds where it uses a $ref principal
-// (referenceReads) and they admit an array; a shared primitive no $ref
-// principal names, of a Scalar's kinds, the format selecting it. The alias a
-// union kept beside a $ref principal needs (lowerBesideUnmodeledUnion) holds
-// the value bounds alone; another owned node, what its lowering folds
-// (boundsHeldAt).
+// homesAt returns which bounds the position schema, written at pointer and
+// lowered to target, holds for its flattened entries, as the keeping of unread
+// keywords beside its allOf asks. The alias a union kept beside a $ref
+// principal needs (lowerBesideUnmodeledUnion) holds the value bounds alone;
+// any other node the position owns, what its lowering folds (boundsHeldAt).
 func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer) boundHomes {
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	refPrincipal := refined && refinement.principal != nil && refinement.principal.schema.Ref != nil
@@ -163,9 +153,8 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 
 // unionHomes returns homes, those of the node the position schema lowers to,
 // where that node is the Union its conjunction chooses (unionNodeRoot),
-// whichever schema of the conjunction is its principal: of the kinds
-// takes names, the value bounds of those no variant's root marks, keeping the
-// rest (heldOver), the one-position rule read per variant.
+// whichever schema is its principal: the value bounds of the kinds takes names
+// that no variant's root marks (heldOver).
 func unionHomes(loweringContext lowering.Ctx, schema *statement.Schema, homes boundHomes, takes kindSet) boundHomes {
 	root, union := unionNodeRoot(loweringContext, schema)
 	if !union {
@@ -175,10 +164,9 @@ func unionHomes(loweringContext lowering.Ctx, schema *statement.Schema, homes bo
 	return homes.heldOver(root, takes)
 }
 
-// heldRoot returns the boundRoot of the node the position schema, written at
-// pointer and refined as refinementValue says, builds by dispatchValue: an
-// enum's, its ValueType's (valueSetRootAt), as its build reads it
-// (valueSetSite.homesOf), and any other's root, what its schemas read say.
+// heldRoot returns the boundRoot of the node the position schema builds by
+// dispatchValue: an enum's ValueType's, as its build reads it
+// (valueSetSite.homesOf), and any other's root.
 func heldRoot(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, pointer jsontext.Pointer,
 	dispatchValue dispatch, root boundRoot,
 ) boundRoot {
@@ -189,12 +177,9 @@ func heldRoot(loweringContext lowering.Ctx, refinementValue refinement, schema *
 }
 
 // withTextIntersection returns homes, those of the node principal builds,
-// holding what it takes of flattenedEntries, the conjuncts it is read beside,
-// where it carries text of another kind (intersectTextBounds): a type list's
-// variant every bound they intersect in, which it keeps itself, and a Scalar
-// the intersection of each bound, each conjunct the intersected value says more
-// than consumed, the one writing it kept where it is read. A node carrying none
-// takes nothing here.
+// holding what it takes of the bounds flattenedEntries write where it carries
+// text of another kind (intersectTextBounds): a type list's variant every bound
+// they intersect in, which it keeps itself, and a Scalar the intersection.
 func withTextIntersection(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry) boundHomes {
 	if homes.otherText == 0 {
 		return homes
@@ -272,9 +257,8 @@ const (
 	noConjunct boundConjunct = -2
 )
 
-// flattenedEntryIndex returns the index among the flattened entries of the
-// flattened entry conjunct is, and false
-// where conjunct is listConjunct or noConjunct.
+// flattenedEntryIndex returns the index of the flattened entry owner is, and
+// false where owner is listConjunct or noConjunct.
 func (owner boundConjunct) flattenedEntryIndex() (int, bool) {
 	return int(owner), owner >= 0
 }
@@ -289,13 +273,12 @@ type intersectionWriting struct {
 }
 
 // intersectTextBounds returns what a node carrying text of another kind takes
-// of the value bounds of keys, those it keeps (boundRoot.ownKept), list and
-// flattenedEntries, the conjuncts list is read beside, write (#2117). The
-// conjuncts of each bound intersect as any bound's do (boundReading), and the
-// node keeps the writing of the value they intersect in, the list's before a
-// flattened entry's and of flattenedEntries the first, or that value where none
-// writes it, as two steps intersect in their common multiple. Conjuncts
-// intersecting in none, two patterns, give none, and the position keeps them.
+// of the value bounds of keys that list and flattenedEntries write (#2117).
+// The conjuncts of each bound intersect as any bound's do (boundReading), and
+// the node keeps the writing of the value they intersect in, or that value
+// where none writes it, as two steps intersect in their common multiple.
+// Conjuncts intersecting in none, two patterns, give none, and the position
+// keeps them.
 func intersectTextBounds(loweringContext lowering.Ctx, list *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, keys keySet) textBoundIntersection {
 	out := textBoundIntersection{kept: map[string]int{}, values: map[string]ir.RawValue{}, consumed: map[string][]*statement.Schema{}}
 	listBounds := writtenBounds(loweringContext, list)
@@ -334,13 +317,12 @@ func intersectTextBounds(loweringContext lowering.Ctx, list *statement.Schema, f
 	return out
 }
 
-// intersectionConjunct returns the writing of keyword that list, whose bounds
-// are listBounds, and flattenedEntries, whose bounds are flattenedEntryBounds,
-// intersect in: the list's, the first flattened entry's writing the value they
-// intersect in, one flattened entry writing it alone being kept as it writes
-// it, or that value where none writes it; and false where no flattened entry
-// writes it or no one value holds what they write. A conjunct stating no value,
-// one the reading refused, intersects none and is consumed by none.
+// intersectionConjunct returns the writing of keyword that list and
+// flattenedEntries intersect in: the first writing the value they intersect
+// in, the list's before a flattened entry's, or that value where none writes
+// it; false where no flattened entry writes keyword or no one value holds what
+// they write. A conjunct stating no value, one the reading refused, intersects
+// none and is consumed by none.
 func intersectionConjunct(loweringContext lowering.Ctx, keyword string, list *statement.Schema, listBounds *ir.Constraints,
 	flattenedEntries []annotation.FlattenedAllOfEntry, flattenedEntryBounds []*ir.Constraints,
 ) (intersectionWriting, bool) {
@@ -417,13 +399,9 @@ func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword st
 }
 
 // nodeHomes returns which bounds the node schema lowers to by dispatchValue
-// holds, takes the kinds its position admits: none of a const's; an enum's of
-// the kinds it lists (listedKinds); those the Scalar built for each type
-// typingOf names takes, over the format and contentEncoding conjuncts name; a
-// List's or a Tuple's collection bounds, a type list's variant's among them; a
-// union's value bounds where it is the node, none beside it
-// (hasUnionSiblings); and an object's property counts. An enum or a union
-// holds none of a kind root marks (heldOver), an enum's root its ValueType's.
+// holds, takes being the kinds its position admits. A union holds the value
+// bounds where it is the node, none beside it (hasUnionSiblings), and an enum
+// or a union holds none of a kind root marks (heldOver).
 func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, contentConjuncts contentWriting, dispatchValue dispatch, takes kindSet, root boundRoot) boundHomes {
 	switch dispatchValue.lowered {
 	case "const":
