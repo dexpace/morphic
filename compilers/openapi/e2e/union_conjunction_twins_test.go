@@ -304,17 +304,18 @@ func compileRefTwins(t *testing.T, version string) *ir.Document {
 // or of those one branch of a oneOf alone holds, JSON equality making 2 and
 // 2.0 one, that the body admits, typed by them, holding the body's bounds. A
 // member the body refuses is dropped and reported; a pattern the value reader
-// reads none of leaves the member in, the bound kept. The union is kept once,
-// as validation logic but beside a branch holding no member, which degrades it.
+// does not read leaves the member in, the bound kept. The union is kept once, as validation logic but beside a branch
+// holding no member, which degrades it.
 func TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits(t *testing.T) {
 	t.Parallel()
 	rows := openapitest.Rows(map[string][2]string{
-		"AnyOfStrings": {"type: string", "anyOf: [{enum: [a, b]}, {enum: [b, c]}]"},
-		"OneOfStrings": {"type: string", "oneOf: [{enum: [a, b]}, {enum: [b]}]"},
-		"Numbers":      {"type: number", "oneOf: [{enum: [1, 2]}, {enum: [2.0, 3]}]"},
-		"Refused":      {"type: string, maxLength: 1", "oneOf: [{enum: [a]}, {enum: [bb]}]"},
-		"Bounded":      {"type: number, minimum: 2", "anyOf: [{const: 1}, {enum: [2, 3]}]"},
-		"Pattern":      {"type: string, pattern: '^a'", "anyOf: [{enum: [ab]}, {enum: [b]}]"},
+		"AnyOfStrings":  {"type: string", "anyOf: [{enum: [a, b]}, {enum: [b, c]}]"},
+		"OneOfStrings":  {"type: string", "oneOf: [{enum: [a, b]}, {enum: [b]}]"},
+		"Numbers":       {"type: number", "oneOf: [{enum: [1, 2]}, {enum: [2.0, 3]}]"},
+		"Refused":       {"type: string, maxLength: 1", "oneOf: [{enum: [a]}, {enum: [bb]}]"},
+		"Bounded":       {"type: number, minimum: 2", "anyOf: [{const: 1}, {enum: [2, 3]}]"},
+		"Pattern":       {"type: string, pattern: '^a'", "anyOf: [{enum: [ab]}, {enum: [b]}]"},
+		"PatternUnread": {"type: string, pattern: '^(?=a)'", "anyOf: [{enum: [ab]}, {enum: [b]}]"},
 	})
 	text := func(values ...string) []string {
 		out := make([]string, 0, len(values))
@@ -336,12 +337,13 @@ func TestUnionBesideBody_AUnionOfValueSetsIsTheEnumTheBodyAdmits(t *testing.T) {
 		kept        ir.UnmodeledReason
 		refused     bool
 	}{
-		"AnyOfStrings": {text("a", "b", "c"), "", ir.ReasonValidationOnly, false},
-		"OneOfStrings": {text("a"), "", ir.ReasonDegradedLowering, false},
-		"Numbers":      {numbers("1", "3"), "", ir.ReasonValidationOnly, false},
-		"Refused":      {text("a"), `{"maxLength":1,"uniqueItems":false}`, ir.ReasonDegradedLowering, true},
-		"Bounded":      {numbers("2", "3"), `{"min":"2","uniqueItems":false}`, ir.ReasonDegradedLowering, true},
-		"Pattern":      {text("ab", "b"), `{"pattern":"^a","uniqueItems":false}`, ir.ReasonValidationOnly, false},
+		"AnyOfStrings":  {text("a", "b", "c"), "", ir.ReasonValidationOnly, false},
+		"OneOfStrings":  {text("a"), "", ir.ReasonDegradedLowering, false},
+		"Numbers":       {numbers("1", "3"), "", ir.ReasonValidationOnly, false},
+		"Refused":       {text("a"), `{"maxLength":1,"uniqueItems":false}`, ir.ReasonDegradedLowering, true},
+		"Bounded":       {numbers("2", "3"), `{"min":"2","uniqueItems":false}`, ir.ReasonDegradedLowering, true},
+		"Pattern":       {text("ab"), `{"pattern":"^a","uniqueItems":false}`, ir.ReasonDegradedLowering, true},
+		"PatternUnread": {text("ab", "b"), `{"pattern":"^(?=a)","uniqueItems":false}`, ir.ReasonValidationOnly, false},
 	}
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {

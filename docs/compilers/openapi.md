@@ -2738,7 +2738,8 @@ b]}, {enum: [b, c]}]}, {enum: [b, x]}]}` is the `Enum` of `b`; where none does, 
 `Enum`. Beside a body stating no value set but saying anything else, a `type` or a bound, it is one
 so too: JSON equality judges its members alike, so `2` is `2.0`, and the body's keywords judge each
 through the value reader, its kinds and the bounds the reader reads, a member one refuses dropped and
-reported, a pattern the reader reads none of leaving it in. The position is what a flat `enum` of
+reported, a pattern outside the subset the reader reads ([patterns](../ir/values.md#patterns))
+leaving it in. The position is what a flat `enum` of
 the members left lowers to beside the body ([`enum-const`](#enum-const)), the union kept once, as
 `validation_only`, or `degraded_lowering` where a branch holds none of them: `{type: string, oneOf:
 [{enum: [a, b]}, {enum: [b]}]}` is the `Enum` of `a`, and `{type: string, maxLength: 1, oneOf: [{enum:
@@ -3551,7 +3552,8 @@ and an `allOf` of `E` alone each meet an enum beside them as `E` would, holding 
 a title over an alias holding a description keeps both. Two aliases of one node are read only down
 to it, so they are judged as two `Scalar`s of one base are, and meet in an alias of it. A chain
 giving an encoding, bounds no one value states, bounds that a value an enum or a `const` lists fails
-or that nothing here judges, such as a `pattern` on one, any bound on an open enum, which bounds the
+or that nothing here judges, such as a `pattern` outside the subset the value admission reader reads
+([patterns](../ir/values.md#patterns)) on one, any bound on an open enum, which bounds the
 values it does not list too, or keeping a relative `$ref` under `Unmodeled` is judged as it is
 written. Whatever the arm, a type admitting null through its alias chain is narrower than no type
 whose reference refuses null, since a field holding it would admit null all the same: the two
@@ -3625,10 +3627,13 @@ holding a schema saying more than a type or an `if` whose `then` or `else` does,
 `$ref`, a cycle of conjuncts or a `$ref` landing on no schema, the structure reads as stating its
 type; a `not` of a schema stating only a type refuses that type's instances alone, and a `not` or an
 `if` written `null` is the keyword left out ([`null-schema`](#null-schema)) and refuses nothing. An
-`if` whose `then` and `else` each state only a type, or are left out, is read per kind by that same
+`if` whose `then` and `else` each state only a type, are `true` or `false`, which admit every kind
+and none, or are left out, is read per kind by that same
 read of its `if` schema: a kind whose every instance the `if` admits meets its `then` alone, a kind
 it admits no instance of its `else` alone, and any other kind either branch, admitted only in part.
-So `{if: {required: [k]}, then: {type: object}, else: {type: integer}}` admits no integer, as
+So `{if: {minimum: 0}, then: false, else: {type: string}}` admits nothing, no number meeting either
+branch and every other instance the `then` alone, and
+`{if: {required: [k]}, then: {type: object}, else: {type: integer}}` admits no integer, as
 `required` holds for every instance that is no object, and `{if: {minimum: 3}, then: {type: object},
 else: {type: integer}}` some integers. An `if` schema the read does not settle, one leading back to
 the schema writing it or one written down an `allOf` entry whose dynamic reference is read
@@ -3780,24 +3785,23 @@ disjoint from one it says does not, and unrelated where it cannot tell; two valu
 member but null meet at null alone, the closed `Enum` of no member at the fold's key behind a
 nullable reference, which keeps each set a declaration the model holds alone gives verbatim under
 the key its pointer below that schema names, with an info `openapi/degraded-construct` each. A
-`default` or `examples` a broader declaration gives is taken only where the run's value admission
-reader says the field's type admits it, judged per keyword and all or nothing: a union by its
-variants, a model by its composition, a kind by its grammar, the `full-time` grammar where a
-`Scalar` is hoisted for `time`, and the constraints a node carries, each bound, `multipleOf`, a
-length counted in code points, an item or property count and `uniqueItems`, while a `pattern`,
-which nothing here evaluates, leaves it unknown, so no value beside one is taken. A keyword another
-declaration keeps verbatim with no IR home is read by its keyword. Every
+`default` or `examples` a declaration gives is refused only where something shows the field does not
+admit it, judged per keyword and all or nothing: the run's value admission reader judges it against
+the field's type, a union by its variants, a model by its composition, a kind by its grammar, the
+`full-time` grammar where a `Scalar` is hoisted for `time`, and the constraints a node carries, each
+bound, `multipleOf`, a length counted in code points, an item or property count, `uniqueItems` and a
+`pattern` in the subset the reader reads ([patterns](../ir/values.md#patterns)), while what it
+cannot read, a `pattern` outside that subset or a step past the digits it reads, leaves the value
+unknown, and unknown refuses nothing. A keyword another declaration keeps verbatim with no IR home
+is read by its keyword. Every
 declaration's value is held by the same checks to each bound the field keeps that another
 declaration brought, on the property or on a node, and to the bounds its own declaration states on
 the property, which bind it as the same bounds on its type's node do: `{$ref: T, minLength: 8}`
 refuses a shorter default as a `T` holding `minLength: 8` does, whether an `allOf` entry or a part's
-member writes it. A bound of its own refuses a value only where it says no, so its own `pattern`
-refuses none, whichever type the field keeps. Against its own type, where that is the field's but
-for bounds, a value is refused only where the value admission reader, judging it at its position,
-says no, and taken where it cannot tell, as beside a `pattern` on the node or on the property. A
-node the merge builds can hold members or values the declaration's own does not, so a value written
-beside it is judged against that node. No declaration's type is a composed field's own, so a composed field takes a
-value every model it composes admits. A value the field does not take is reported in an info
+member writes it, whichever type the field keeps, its own or one narrower. A node the merge builds
+can hold members or values the declaration's own does not, so a value written beside it is judged
+against that node, and a composed field refuses a value one model it composes refuses. A value the
+field does not take is reported in an info
 `openapi/degraded-construct` at
 each declaration that wrote it, which is kept verbatim beside the field. Of the values it takes, the
 last written is kept, and a declaration giving another is reported and kept; two values are one
@@ -3869,8 +3873,9 @@ warning where their types are incompatible — disjoint kinds (`string` against 
 against `date-time`, `time` against `time-local`), an enum none of whose members the other kind
 admits, two `const`s of different values, a `const` against a node ending in a kind that the value
 admission reader says refuses its value, two enums sharing no value, a scalar against a
-structure stating its instance type or admitting the scalar's kind only in part, two structures of different instance types each stating
-theirs, or two lists or maps whose members share no
+structure or an alias of the top type admitting none of the scalar's kind, as one stating its
+instance type does or `{if: {minimum: 0}, then: false, else: {type: string}}` beside `integer`, two
+structures of different instance types each stating theirs, or two lists or maps whose members share no
 value where one is never empty. Types that share values but that the merge does not narrow to one
 (`int32` against `uint32`, an enum of `integer` against an `int32` that admits one of its members,
 a `const` against a node that ends in a kind admitting its value, but for the `time` node
@@ -3878,13 +3883,16 @@ above, or against a `const` of its value saying more, two `Scalar`s of different
 `format: hex` against `format: byte`, which no one node holds, two nodes saying one set of values
 differently, two enums listing the values they share in different orders, two enums of value types
 neither within the other sharing a value, two nodes giving one
-detail differently or examples only one gives, or two lists or maps whose members share only null
+detail differently or examples only one gives, a structure or an alias of the top type admitting
+some instances of a kind beside that kind's bare primitive, `string`, `integer`, `number` or
+`boolean`, which holds every one, or two lists or maps whose members share only null
 or share nothing while both admit the empty one) are named in an info `openapi/degraded-construct`,
 and so are two types the merge cannot show to share a value or to share none, saying only that (a
 `const` against a kind with no judge or a node whose value the value admission reader cannot judge,
-an alias of the top type whose source the read does not follow, as `{if: {minimum: 0}, then: false,
-else: {type: string}}` beside `integer`, or two nodes alike but for references not shown to land
-alike), lowered as an overlap, and two types the judgment does not compare (a list and a tuple, a map or a union with no
+a structure or an alias of the top type whose source the read does not follow, or that admits some
+instances of a kind beside a type narrower than that kind, as `int32` or an `email` node, two nodes
+each saying of its values what the other lacks where no one node holds both, as two patterns, or two
+nodes alike but for references not shown to land alike), lowered as an overlap, and two types the judgment does not compare (a list and a tuple, a map or a union with no
 model to compose with, an opaque scalar, a node a degraded lowering minted, or models beside a type
 that keeps them from composing), since which of them the field keeps then follows declaration
 order. No declaration is dropped without a
@@ -4051,7 +4059,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestAllOf_ANullNotOrIfIsTheKeywordLeftOut`,
   `schema.TestAllOf_ADistributedVariantIsReadWithItsUnion`,
   `e2e.TestCompile_AFieldRedeclaredAsAStructureAdmittingItsKindIsNotAConflict`,
-  `e2e.TestCompile_AStructureAdmittingPartOfAKindConflictsWithIt`,
+  `e2e.TestCompile_AStructureAdmittingPartOfAKindSharesItsValues`,
   `e2e.TestCompile_AVariantIsReadWithEverySchemaHoldingItsUnion`,
   `schema.TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch`,
   `schema.TestAdmissionOf_PartialIsWhatAKeywordRefusesInPart`,
@@ -4184,8 +4192,9 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `e2e.TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue`,
   `e2e.TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished`,
   `e2e.TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants`,
+  `e2e.TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted`,
   `ir.TestMultipleOfAdmits_JudgesExactly`,
-  `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
+  `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsAdoptedUnjudged`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
   `merge.TestClassify_ALiteralOverlapsWhatHoldsValues`,
   `schema.TestAllOf_NonBareNarrowingIsOrderInvariant`,
@@ -5059,10 +5068,11 @@ type, exclusive for a `oneOf`, each branch saying yes, no or unknown of it: a `o
 exactly one branch admits and every other refuses, and refuses one two branches admit or every one
 refuses, and an `anyOf` admits a member one admits and refuses one every one refuses, whatever
 another leaves unknown; any other member is unknown. A branch is read through its `$ref`s to the
-schema object whose `type`, value set and bounds it writes; a `pattern` or a `format` there, a
-keyword it does not read, such as `not`, an `allOf` or keywords beside a `$ref`, or kinds the
-kind-inference policy read, leave it unknown of a member. An unknown member is no refusal: it stays.
-So `{enum: [ab, abcd], oneOf: [{maxLength: 3}, {maxLength: 4}, {pattern: '^a'}]}` refuses `ab`,
+schema object whose `type`, value set and bounds it writes; a `pattern` outside the subset the
+reader reads ([patterns](../ir/values.md#patterns)) or a `format` there, a keyword it does not read,
+such as `not`, an `allOf` or keywords beside a `$ref`, or kinds the kind-inference policy read, leave
+it unknown of a member. An unknown member is no refusal: it stays.
+So `{enum: [ab, abcd], oneOf: [{maxLength: 3}, {maxLength: 4}, {pattern: '^(?=a)'}]}` refuses `ab`,
 which two branches admit, and keeps `abcd`, which one admits and the pattern leaves unknown. The
 members are judged whatever kinds of value they are, and against a union a `$ref` the position
 conjoins names, beside it or as an `allOf` entry, as against one written beside it, a member that
@@ -5910,7 +5920,11 @@ them: `pass` names such a member ([enums](../ir/enums.md#bounds)). Where the bou
 member the `Enum` lists, as `ir.ConstraintsAdmit` reads them, no instance satisfies the schema, which
 is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
 at the position, and `pass` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
-A `pattern`, which ir does not evaluate, refuses no member. An enumeration an `Enum` cannot hold — a list or object
+Bounds admitting no value of the members' kind at all (`ir.ConstraintsAdmitNoValue`), as a
+`minLength` past the `maxLength`, are the cause, which `pass/bounds-admit-no-value` reports alone,
+so the warning is not drawn ([constraints](../ir/constraints.md#constraints)). A `pattern` outside
+the subset ir reads ([patterns](../ir/values.md#patterns)) refuses no member. An enumeration an
+`Enum` cannot hold — a list or object
 member, or members of different kinds — lowers to a `Union` of `Literal`s over its entries but
 `null` instead, reported as an info `openapi/degraded-construct` at the schema, and a member whose
 value cannot convert makes the enumeration such a union, its own variant the top type, reported as

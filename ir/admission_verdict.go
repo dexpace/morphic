@@ -105,12 +105,13 @@ func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value
 
 // intersectionVerdict judges value against an intersection of bounds: no where
 // an agreeing keyword refuses it, unknown where a conflicting keyword applies
-// to a value of its kind and it would otherwise say yes.
-func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int) verdict {
+// to a value of its kind and it would otherwise say yes. patterns holds the
+// patterns read before.
+func intersectionVerdict(bounds ConstraintIntersection, value *Value, depth int, patterns patternMatchers) verdict {
 	if bounds.conflicting == 0 {
-		return constraintsVerdict(bounds.constraints, value, depth)
+		return constraintsVerdict(bounds.constraints, value, depth, patterns)
 	}
-	judged := constraintsVerdict(bounds.AgreedConstraints(), value, depth)
+	judged := constraintsVerdict(bounds.AgreedConstraints(), value, depth, patterns)
 	for _, keyword := range bounds.ConflictingKeywords() {
 		if keywordBinds(keyword, value.Kind) {
 			judged = judged.capped()
@@ -142,20 +143,22 @@ func keywordBinds(keyword ConstraintKeyword, kind ValueKind) bool {
 }
 
 // ConstraintsAdmit judges value against the keywords of constraints alone, as
-// a [ValueAdmissionReader] judges the bounds beside a type: no where a bound
-// or a count binding a value of its kind excludes it, unknown where a pattern,
-// a precision or a scale, which ir does not read, would otherwise admit it,
-// and yes otherwise, a keyword of another kind saying nothing. Nil
-// constraints admit every value.
+// a [ValueAdmissionReader] judges the bounds beside a type: no where a bound,
+// a count or a pattern binding a value of its kind excludes it, unknown where
+// a pattern outside the subset ir reads or beside bytes, a precision or a
+// scale would otherwise admit it, and yes otherwise, a keyword of another
+// kind saying nothing. Nil constraints admit every value. It compiles a
+// pattern for each call.
 func ConstraintsAdmit(constraints *Constraints, value Value) Admission {
-	return constraintsVerdict(constraints, &value, 0).admission
+	return constraintsVerdict(constraints, &value, 0, nil).admission
 }
 
 // constraintsVerdict judges value against every keyword of constraints that
-// bounds a value of its kind: a bound or a count excluding it refuses it, a
-// pattern, a precision or a scale, which ir does not read, answers unknown, and
-// a keyword of another kind says nothing.
-func constraintsVerdict(constraints *Constraints, value *Value, depth int) verdict {
+// bounds a value of its kind: a bound, a count or a pattern (patternVerdict)
+// excluding it refuses it, a pattern beside bytes, a precision or a scale,
+// which ir does not read, answers unknown, and a keyword of another kind says
+// nothing. patterns holds the patterns read before, nil where none are held.
+func constraintsVerdict(constraints *Constraints, value *Value, depth int, patterns patternMatchers) verdict {
 	if constraints == nil {
 		return admitted()
 	}
@@ -165,11 +168,15 @@ func constraintsVerdict(constraints *Constraints, value *Value, depth int) verdi
 	case ValueString:
 		judged := verdictOf(within(int64(utf8.RuneCountInString(value.String)), constraints.MinLength, constraints.MaxLength))
 		if constraints.Pattern != "" {
-			judged = judged.capped()
+			judged = judged.and(patternVerdict(constraints.Pattern, value.String, patterns))
 		}
 		return judged
 	case ValueBytes:
-		return verdictOf(within(int64(len(value.Bytes)), constraints.MinLength, constraints.MaxLength))
+		judged := verdictOf(within(int64(len(value.Bytes)), constraints.MinLength, constraints.MaxLength))
+		if constraints.Pattern != "" {
+			judged = judged.and(undecided())
+		}
+		return judged
 	case ValueList:
 		judged := verdictOf(within(int64(len(value.List)), constraints.MinItems, constraints.MaxItems))
 		if constraints.UniqueItems {

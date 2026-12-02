@@ -1281,7 +1281,7 @@ it sees. Changes made together in one bump are listed together under it.
 - **0.74.0** — two members, and the values and IDs the OpenAPI compiler writes change with them. A
   consumer pinned to 0.73.0 refuses a document carrying either member. Each count is of the 301
   documents compiled from `testdata` (corpus) or of the golden spec (cloudflare/api-schemas
-  @904c5434, which @fc15c3b6 counts alike), compiled by morphic @4a7a384c9 and @97b71d9c1 with types
+  @904c5434, which @fc15c3b6 counts alike), compiled by morphic @4a7a384c9 and @0c457e650 with types
   paired by source pointer and kind. By what a consumer does about it:
   - **Shape**, to decode:
     - `Discriminator.DecodeOnlyRoutes` (`decodeOnlyRoutes`, omitted when empty) maps a wire value to
@@ -1313,6 +1313,19 @@ it sees. Changes made together in one bump are listed together under it.
       `maxLength`, 15 `pattern`, 1 `minLength`) are kept so, with 51 `openapi/unhomed-construct`.
       `Enum.Constraints` takes the bounds an enum's values hold in place of `openapi:<keyword>`
       entries (corpus 3 enums, golden spec 1).
+    - An enum's bounds admitting no value of its kind (`ir.ConstraintsAdmitNoValue`) are the cause
+      of every member they refuse, and draw `pass/bounds-admit-no-value` alone: neither
+      `pass/enum-member-outside-bounds` nor the all-refused `openapi/unsatisfiable-schema`
+      (`{type: string, enum: [abcd], minLength: 5, maxLength: 3}`; corpus and golden spec: none).
+    - A `pattern` is read: the value admission reader judges a text against one in the subset of
+      ECMA-262 that Go's regexp reads alike, as a search for a match, yes or no, where it answered
+      unknown ([values](./values.md#patterns)). A pattern outside the subset, a text holding a
+      character past the Basic Multilingual Plane and a judgment past the reader's work bound stay
+      unknown. So `pass` reports a default or an example a pattern refuses, the fold adopts a value
+      beside a pattern it matches and refuses one it does not, a value set's member a pattern
+      refuses is left out and reported, and an `Enum` whose pattern refuses every member it lists is
+      unsatisfiable. Golden spec: of the 1,018 strings written beside a `pattern`, 999 are judged
+      and 2 refused, both an example `2024-01-15T00:00:00Z` beside `^\d{4}-\d{2}-\d{2}$`.
     - A scalar's `Base.Nullable` is what its own schema admits, and a use's null is its reference's
       bit alone ([scalars](./scalars.md#aliases)). Golden spec: 30 references gain `inferred:
       nullable-inference`, 2 turn nullable and 3 non-nullable.
@@ -1379,14 +1392,22 @@ it sees. Changes made together in one bump are listed together under it.
     - `pass/default-outside-type` becomes `openapi/degraded-construct` where a default the fold
       refuses is kept at its declaration (corpus: 1).
     - `openapi/validation-only-keyword` becomes `openapi/degraded-construct` (corpus: 1).
+    - `openapi/conflicting-redeclaration` becomes `openapi/degraded-construct` where a fold reported
+      two types incompatible though only part of one's kind, or nothing it could read, showed it,
+      and `openapi/degraded-construct` becomes `openapi/conflicting-redeclaration` where an `if`
+      whose `then` or `else` is `false` admits none of the other's kind
+      ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
+    - An `openapi/degraded-construct` a fold reported for a value it could not judge, beside a
+      `pattern` or a step past the digits it reads, is gone: the value is adopted. Golden spec: 2,
+      an `errors` example 14 response types now carry.
     - `openapi/degraded-construct` is an info where it was a warning, at 3 corpus pointers
       (`allof-inline-residue`, `codeclared-keywords`, `merge-depth-bound`).
   - **Codes**, by count, base to head:
     - Golden spec: `openapi/conflicting-redeclaration` 20 to 202, `openapi/unsatisfiable-schema` 0
       to 28, `openapi/unhomed-construct` 0 to 51, `openapi/unwidened-nullable` 0 to 2,
       `openapi/inferred-nullable` 212 to 222, `pass/enum-member-outside-bounds` 0 to 1,
-      `pass/default-outside-type` 1 to 34, `pass/example-outside-type` 2,159 to 2,186,
-      `openapi/degraded-construct` 1,766 to 1,227.
+      `pass/default-outside-type` 1 to 34, `pass/example-outside-type` 2,159 to 2,188,
+      `openapi/degraded-construct` 1,766 to 1,225.
     - Corpus: `openapi/unsatisfiable-schema` 0 to 31, `openapi/unhomed-construct` 4 to 17,
       `pass/discriminator-unrouted-variant` 0 to 14, `pass/enum-member-outside-bounds` 0 to 1,
       `pass/default-outside-type` 3 to 1, `openapi/degraded-construct` 327 to 297.
@@ -1397,6 +1418,10 @@ it sees. Changes made together in one bump are listed together under it.
       golden spec, and each is held by its own test; the last two are `irverify` violations, not
       findings of a compile. A fold's reports sit at, and name, a place writing what they speak of
       and carry the places they decided in `Related` ([provenance](./provenance.md#related-places)).
+    - `pass/default-outside-type` and `pass/example-outside-type` draw where a `pattern` refuses
+      the value, `openapi/unsatisfiable-schema` where it refuses every member an `Enum` lists, and
+      `pass/enum-member-outside-bounds` where it refuses some. Golden spec: 2 examples, the ones
+      above.
   - **Codes**, disappearing:
     - `pass/discriminator-missing-variant` for a route to a type that is no variant: corpus 3 to 0,
       the route kept verbatim as above.

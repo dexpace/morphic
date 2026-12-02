@@ -198,6 +198,11 @@ var integerFields = map[string]string{
 	"admissionSearch.open":     "the order a value node's walk opened each type on its stack in, not a position in any IR slice",
 	"verdict.admission":        "a reader's answer, an enumeration, not a position",
 	"admissionCall.left":       "how many judgments an Admits call may still take, a count",
+	"patternMatcher.size":      "the work a compiled pattern weighs, counts written out, not a position",
+	"patternScan.sizes":        "the work each open group of a scanned pattern weighs, not a position",
+	"patternScan.lastSize":     "the work the item a quantifier would repeat weighs, not a position",
+	"patternScan.total":        "the work a scanned pattern weighs so far, not a position",
+	"patternScan.last":         "what a scan read last, an enumeration rather than a position",
 	"enumMembers.shallowest":   "the least depth a list or object member is spelled at, a count of levels",
 	"enumMembers.count":        "how many members an enum lists, a count",
 

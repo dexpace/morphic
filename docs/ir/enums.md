@@ -85,7 +85,9 @@ and a compiler keeps one verbatim with `ReasonNoIRHome`. A closed enum's bound c
 `abc` of `[ab, abc]`, so the members alone do not say what it says, and an open enum's bounds the
 values it does not list too. The enum keeps such a member as written, and `pass.Validate` names it
 (`pass/enum-member-outside-bounds`, [values](./values.md#values-held-to-their-type)), unless the
-bounds refuse every member, which its compiler reports as the position admitting no value. A bound of another kind, as a `maxItems` beside an enum of strings,
+bounds refuse every member, which its compiler reports as the position admitting no value. Bounds
+admitting no value of its kind at all are the cause of either, and draw `pass/bounds-admit-no-value`
+alone ([constraints](./constraints.md#constraints)). A bound of another kind, as a `maxItems` beside an enum of strings,
 bounds no value the enum holds, so a compiler keeps it verbatim
 ([degraded constructs](./boundaries.md#degraded-constructs)) and `irverify` reports one on the node
 (`ir/bound-of-another-kind`). A value set mixing kinds lowers to a `Union` of literals, whose

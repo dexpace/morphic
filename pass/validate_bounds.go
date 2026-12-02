@@ -53,10 +53,12 @@ func primitiveShape(primitiveKind ir.PrimitiveKind) shape {
 }
 
 // bounds is what one set of bounds holds a value to, the set every set the
-// value is held to meets in (boundSets.bounds). The numeric ends are held as
-// numbers and as written, for a message to quote; the counts and the step
-// point at the set's own fields, so holding them allocates nothing.
+// value is held to meets in (boundSets.bounds), read off source. The numeric
+// ends are held as numbers and as written, for a message to quote; the counts
+// and the step point at the set's own fields, so holding them allocates
+// nothing.
 type bounds struct {
+	source                       *ir.Constraints
 	lo, hi                       ir.Decimal
 	loText, hiText               ir.BigVal
 	loSet, hiSet                 bool
@@ -71,7 +73,7 @@ type bounds struct {
 // of a bound and its exclusive form, the tighter. A numeric bound that does
 // not parse is passed over: irverify reports it.
 func boundsOf(constraints *ir.Constraints) bounds {
-	var b bounds
+	b := bounds{source: constraints}
 	if constraints == nil {
 		return b
 	}
@@ -116,31 +118,30 @@ func (b *bounds) lower(bigVal *ir.BigVal, open bool) {
 	}
 }
 
-// empty reports whether the bounds b holds admit no value of shape shapeValue.
-// A bound that does not apply to shapeValue is not judged.
+// empty reports whether the bounds b holds admit no value of shape shapeValue,
+// as ir reads them (ir.ConstraintsAdmitNoValue). A bound that does not apply
+// to shapeValue is not judged.
 func (b *bounds) empty(shapeValue shape) bool {
-	switch shapeValue {
-	case shapeNumber, shapeInteger:
-		if !b.loSet || !b.hiSet {
-			return false
-		}
-		c := b.lo.Cmp(b.hi)
-		return c > 0 || (c == 0 && (b.loOpen || b.hiOpen))
-	case shapeText, shapeBytes:
-		return crossed(b.minLen, b.maxLen)
-	case shapeList:
-		return crossed(b.minItems, b.maxItems)
-	case shapeObject:
-		return crossed(b.minProperties, b.maxProperties)
-	default:
-		return false
-	}
+	return ir.ConstraintsAdmitNoValue(b.source, shapeKind(shapeValue))
 }
 
-// crossed reports whether the minimum and maximum are both set and no count
-// lies between them.
-func crossed(minimum, maximum *int64) bool {
-	return minimum != nil && maximum != nil && *minimum > *maximum
+// shapeKind is the kind of value a type of shape shapeValue holds, of those
+// bounds are written for, and none for any other shape.
+func shapeKind(shapeValue shape) ir.ValueKind {
+	switch shapeValue {
+	case shapeNumber, shapeInteger:
+		return ir.ValueNumber
+	case shapeText:
+		return ir.ValueString
+	case shapeBytes:
+		return ir.ValueBytes
+	case shapeList:
+		return ir.ValueList
+	case shapeObject:
+		return ir.ValueObject
+	default:
+		return ""
+	}
 }
 
 // describe says which values b admits none of, for a shape shapeValue that

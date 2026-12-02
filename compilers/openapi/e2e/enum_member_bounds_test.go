@@ -18,27 +18,32 @@ import (
 )
 
 // TestEnumMemberBounds_OneDefectDrawsOneFinding holds an enum beside bounds of
-// its kind to one finding per defect, in either order of the components and in
-// every placement openapitest.Spellings gives the enum and the bound, each held
-// to the flat one: where the bounds refuse some members,
-// pass/enum-member-outside-bounds at the enum names each with the bound
-// refusing it; where they refuse every member, one openapi/unsatisfiable-schema
-// at the position and nothing from pass; and a member only a pattern may
-// refuse draws nothing, as ir evaluates no pattern. The Enum keeps every member
-// and its bounds as written.
+// its kind to one finding per defect, in either component order and in every
+// placement openapitest.Spellings gives, each held to the flat one: some
+// members refused, pass/enum-member-outside-bounds naming each with its bound;
+// every member refused, a pattern ir reads among the bounds, one
+// openapi/unsatisfiable-schema at the position; crossed bounds, the cause,
+// pass/bounds-admit-no-value alone; a member only a pattern ir does not read
+// may refuse, nothing. The Enum keeps every member and bound as written.
 func TestEnumMemberBounds_OneDefectDrawsOneFinding(t *testing.T) {
 	t.Parallel()
 	rows := []openapitest.Row{
 		{Name: "One", Spellings: openapitest.Spellings("type: string, enum: [a, abcd]", "maxLength: 3")},
 		{Name: "All", Spellings: openapitest.Spellings("type: string, enum: [abcd, abcde]", "maxLength: 3")},
+		{Name: "CrossedOne", Spellings: openapitest.Spellings("type: string, enum: [a, abcd]", "maxLength: 3", "minLength: 5")},
+		{Name: "CrossedAll", Spellings: openapitest.Spellings("type: string, enum: [abcd, abcde]", "maxLength: 3", "minLength: 5")},
 		{Name: "Unknown", Spellings: openapitest.Spellings("type: string, enum: [a, b]", "pattern: '^(?!b)'")},
 		{Name: "UnknownAll", Spellings: openapitest.Spellings("type: string, enum: [b, bb]", "pattern: '^(?!b)'")},
+		{Name: "Pattern", Spellings: openapitest.Spellings("type: string, enum: [a, b]", "pattern: '^a'")},
+		{Name: "PatternAll", Spellings: openapitest.Spellings("type: string, enum: [b, bb]", "pattern: '^a'")},
 	}
 	readings := compileSpellingRowsWith(t, openapi.Options{}, "3.1.0", nil, rows)
 	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for name, members := range map[string][]string{
 		"One": stringMembers("a", "abcd"), "All": stringMembers("abcd", "abcde"),
+		"CrossedOne": stringMembers("a", "abcd"), "CrossedAll": stringMembers("abcd", "abcde"),
 		"Unknown": stringMembers("a", "b"), "UnknownAll": stringMembers("b", "bb"),
+		"Pattern": stringMembers("a", "b"), "PatternAll": stringMembers("b", "bb"),
 	} {
 		at := readings[false][name]["Flat"]["component"]
 		require.Equal(t, ir.KindEnum, at.View.Kind, name)
@@ -56,9 +61,15 @@ func TestEnumMemberBounds_OneDefectDrawsOneFinding(t *testing.T) {
 			case "One":
 				want = append(want, wantFinding{code: "pass/enum-member-outside-bounds", pointer: at + name,
 					contains: []string{`"abcd" by its maxLength`}})
-			case "All":
+			case "Pattern":
+				want = append(want, wantFinding{code: "pass/enum-member-outside-bounds", pointer: at + name,
+					contains: []string{`"b" by its pattern`}})
+			case "All", "PatternAll":
 				want = append(want, wantFinding{code: "openapi/unsatisfiable-schema", pointer: at + name,
 					contains: []string{"each member lying outside the bounds"}})
+			case "CrossedOne", "CrossedAll":
+				want = append(want, wantFinding{code: "pass/bounds-admit-no-value", pointer: at + name,
+					contains: []string{"none has at least 5 characters and at most 3"}})
 			}
 		}
 	}

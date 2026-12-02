@@ -63,12 +63,14 @@ func addAliasFacts(scalar *Scalar, next *aliasChainFacts) *aliasChainFacts {
 	return facts
 }
 
-// judge is what the facts decide of value: its bounds, each encoding and kept
-// entry as sourceFormats judges it, and a yes unknown where an alias keeps an
-// entry ir cannot read. Where an encoding writes another type on the wire, the
-// value is not one the types below read, so only a no stands.
-func (facts *aliasChainFacts) judge(sourceFormats SourceFormatAdmissions, value *Value, depth int) verdict {
-	judged := intersectionVerdict(facts.bounds, value, depth)
+// judge is what the facts decide of value as reader judges it: its bounds,
+// each encoding and kept entry as the reader's source format judges it, and a
+// yes unknown where an alias keeps an entry ir cannot read. Where an encoding
+// writes another type on the wire, the value is not one the types below read,
+// so only a no stands.
+func (facts *aliasChainFacts) judge(reader *ValueAdmissionReader, value *Value, depth int) verdict {
+	sourceFormats := reader.sourceFormats
+	judged := intersectionVerdict(facts.bounds, value, depth, reader.patterns)
 	for link := facts.encodings; link != nil; link = link.next {
 		judged = judged.and(askEncoding(sourceFormats, link.encoding, value))
 	}
@@ -104,7 +106,7 @@ func (call *admissionCall) localVerdict(id TypeID, node TypeDef, value *Value, d
 	case *MapT:
 		return kept.and(call.mapVerdict(typed, value, depth)), nil
 	case *Union:
-		return kept.and(constraintsVerdict(typed.Constraints, value, depth)), call.reader.unionEdges(id, typed)
+		return kept.and(constraintsVerdict(typed.Constraints, value, depth, call.reader.patterns)), call.reader.unionEdges(id, typed)
 	default:
 		// An opaque scalar or an external type: no alias chain ends on an
 		// alias but a cyclic one, which is never judged.
@@ -153,7 +155,7 @@ func primitiveVerdict(kind PrimitiveKind, value *Value) verdict {
 // kind and its bounds. The members are read once for the reader's life
 // (enumMembers), and a value is looked up among them.
 func (reader *ValueAdmissionReader) enumVerdict(enum *Enum, value *Value, depth int) verdict {
-	bounds := constraintsVerdict(enum.Constraints, value, depth)
+	bounds := constraintsVerdict(enum.Constraints, value, depth, reader.patterns)
 	members, read := reader.enums[enum]
 	if !read {
 		members = readEnumMembers(enum.Members)
@@ -178,7 +180,7 @@ func (call *admissionCall) listVerdict(list *List, value *Value, depth int) verd
 	if value.Kind != ValueList {
 		return kindRefused(list)
 	}
-	judged := constraintsVerdict(list.Constraints, value, depth)
+	judged := constraintsVerdict(list.Constraints, value, depth, call.reader.patterns)
 	if list.Encoding != nil {
 		judged = judged.and(askEncoding(call.reader.sourceFormats, list.Encoding, value))
 	}
@@ -195,7 +197,7 @@ func (call *admissionCall) tupleVerdict(tuple *Tuple, value *Value, depth int) v
 	if value.Kind != ValueList {
 		return kindRefused(tuple)
 	}
-	judged := constraintsVerdict(tuple.Constraints, value, depth)
+	judged := constraintsVerdict(tuple.Constraints, value, depth, call.reader.patterns)
 	for i := range value.List {
 		element := tuple.Rest
 		if i < len(tuple.ElementTypes) {
@@ -216,7 +218,7 @@ func (call *admissionCall) mapVerdict(mapType *MapT, value *Value, depth int) ve
 	if value.Kind != ValueObject {
 		return kindRefused(mapType)
 	}
-	judged := constraintsVerdict(mapType.Constraints, value, depth)
+	judged := constraintsVerdict(mapType.Constraints, value, depth, call.reader.patterns)
 	for i := range value.Object {
 		judged = judged.and(call.keyVerdict(mapType.Key, value.Object[i].Name, depth))
 		judged = judged.and(call.judgeRef(mapType.Value, &value.Object[i].Value, depth+1))

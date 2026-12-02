@@ -56,7 +56,7 @@ func judgeRegistry() map[ir.TypeID]ir.TypeDef {
 	reg["type/scalar-any-doc"] = &ir.Scalar{Base: &ir.TypeRef{Target: "type/primitive/any"},
 		ID: "type/scalar-any-doc", Docs: ir.Docs{Description: "d"}, Deprecation: &ir.Deprecation{}, Sensitive: true}
 	reg["type/scalar-any-ex"] = &ir.Scalar{Base: &ir.TypeRef{Target: "type/primitive/any"},
-		ID: "type/scalar-any-ex", Examples: []ir.Example{{Value: new(number("1"))}}}
+		ID: "type/scalar-any-ex", Examples: []ir.Example{{Value: new(number("1"))}}, Provenance: ptrAt("/untyped/scalar-any-ex")}
 	reg["type/alias-scalar-any-doc"] = &ir.Scalar{ID: "type/alias-scalar-any-doc", Base: &ir.TypeRef{Target: "type/scalar-any-doc"}}
 	reg["type/alias-doc-scalar-any"] = &ir.Scalar{Base: &ir.TypeRef{Target: "type/scalar-any"},
 		ID: "type/alias-doc-scalar-any", Docs: ir.Docs{Description: "d"}}
@@ -1234,4 +1234,58 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 	} {
 		assert.Equal(t, tc.want, nodeInstance(tc.td), "%T %+v", tc.td, tc.td)
 	}
+}
+
+// TestTypeJudge_ModelsApartInTheirReferencesHoldNoUndecidedMember pins the
+// guard on two models alike in skeleton whose own kept references are not
+// shown to land alike, an undecided verdict: a member pair the judgment cannot
+// decide either, as two documented strings under different patterns, is no member the
+// two hold alike, so the models are unrelated, composed rather than one kept
+// over the other as undecided.
+func TestTypeJudge_ModelsApartInTheirReferencesHoldNoUndecidedMember(t *testing.T) {
+	t.Parallel()
+	text := primitiveRef(ir.PrimitiveString)
+	not := ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"$ref":"n.json"}`)}}
+	model := func(id, member ir.TypeID) *ir.Model {
+		return &ir.Model{ID: id, Unmodeled: not, Properties: []ir.Property{{WireName: "n", Type: ir.TypeRef{Target: member}}}}
+	}
+	reg := ir.TypeRegistry{
+		"type/primitive/string": &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString},
+		"type/starts-a": &ir.Scalar{ID: "type/starts-a", Base: &text, Constraints: &ir.Constraints{Pattern: "^a"},
+			Docs: ir.Docs{Description: "starts with a"}},
+		"type/starts-b": &ir.Scalar{ID: "type/starts-b", Base: &text, Constraints: &ir.Constraints{Pattern: "^b"},
+			Docs: ir.Docs{Description: "starts with b"}},
+		"type/model-a": model("type/model-a", "type/starts-a"),
+		"type/model-b": model("type/model-b", "type/starts-b"),
+	}
+	judgment := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{apart: true})}
+
+	require.Equal(t, relUndecided, judgment.relate(ref("type/starts-a"), ref("type/starts-b")), "the members")
+	assert.Equal(t, relUnrelated, judgment.relate(ref("type/model-a"), ref("type/model-b")))
+}
+
+// TestTypeJudge_CopiesNotShownAlikeStayUndecided pins the guard on two nodes a
+// verdict holds alike in values and detail whose kept references the walk
+// shows alike entry by entry but not node by node, as two declarations written
+// apart: one keeps a length, which says nothing of an integer, so they keep
+// different entries, and still they are not one type, but undecided.
+func TestTypeJudge_CopiesNotShownAlikeStayUndecided(t *testing.T) {
+	t.Parallel()
+	integer := primitiveRef(ir.PrimitiveInteger)
+	kept := func(at jsontext.Pointer, length bool) ir.Unmodeled {
+		entries := ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"$ref":"n.json"}`),
+			Provenance: ptrAt(at + "/not")}}
+		if length {
+			entries["openapi:minLength"] = ir.UnmodeledEntry{Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`3`), Provenance: ptrAt(at + "/minLength")}
+		}
+		return entries
+	}
+	reg := ir.TypeRegistry{
+		"type/primitive/integer": &ir.Primitive{ID: "type/primitive/integer", PrimitiveKind: ir.PrimitiveInteger},
+		"type/count-a":           &ir.Scalar{ID: "type/count-a", Base: &integer, Unmodeled: kept("/a", false), Provenance: ptrAt("/a")},
+		"type/count-b":           &ir.Scalar{ID: "type/count-b", Base: &integer, Unmodeled: kept("/b", true), Provenance: ptrAt("/b")},
+	}
+	judgment := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{apartAt: []jsontext.Pointer{"/a", "/b"}})}
+
+	assert.Equal(t, relUndecided, judgment.relate(ref("type/count-a"), ref("type/count-b")))
 }

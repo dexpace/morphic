@@ -61,20 +61,20 @@ Whether a type admits a value is answered by one value admission reader
 - **no** (`AdmitsNo`): a fact the reader read refuses the value, whatever the facts it did not read
   say. `pass.Validate` reports a value the reader judges only on a no.
 - **unknown** (`AdmitsUnknown`): no fact read refuses the value, and one the reader does not read
-  might, such as a `Pattern`, a `Precision` or a `Scale`, an entry `Unmodeled` keeps for validation
-  or from a degraded lowering, a type no lookup finds, a cycle, a value nested past the reader's
-  depth bound, or a fact the source format holds. Unknown is neither: a consumer acting on a yes or
-  on a no does nothing on an unknown.
+  might, such as a `Pattern` outside the subset it reads ([patterns](#patterns)), a `Precision` or a
+  `Scale`, an entry `Unmodeled` keeps for validation or from a degraded lowering, a type no lookup
+  finds, a cycle, a value nested past the reader's depth bound, or a fact the source format holds.
+  Unknown is neither: a consumer acting on a yes or on a no does nothing on an unknown.
 
 One reader reads each node, alias chain, model composition, union's variants and enum's members once
-for its life, so a change to one it has read goes unread. `pass.Validate` asks one for its run, and
-the OpenAPI compiler's folds one for theirs, which reads a model a later settlement places members in
-as it first read it. A caller whose types change between calls judges each span of them through a
-reader of its own (`ir.ValueAdmissionReader.Fresh`), as the discriminator route settlement does for
-each model's table. A variant whose model requires a member an object lacks, and composes no entry
+for its life, so a change to one it has read goes unread. `pass.Validate` asks one for its run, the
+document it reads being final. A caller whose types change between calls judges each span of them
+through a reader of its own (`ir.ValueAdmissionReader.Fresh`): each fold of the OpenAPI compiler, as
+a settlement places members between two folds, and the discriminator route settlement for each
+model's table. A variant whose model requires a member an object lacks, and composes no entry
 the flattening leaves unflattened, is refused without that model opened, as opening it would refuse
-it. Every judgment of one type against one node of a value is counted, and `AdmitsAtPositionWithin`
-stops at a limit, unknown.
+it. Every judgment of one type against one node of a value is counted, and so is each pattern the
+reader reads for the first time, and `AdmitsAtPositionWithin` stops at a limit, unknown.
 
 The same three verdicts say whether a primitive kind admits a value (`ir.PrimitiveAdmits`, the
 one judge of a kind's grammar) and whether a value is a multiple of a `MultipleOf`
@@ -96,6 +96,46 @@ read. A reader given none, as `pass` builds its own, answers unknown wherever it
 such a fact is then unread, so it never makes a yes, and a value only it would refuse is not
 refused.
 
+### Patterns
+
+A `Pattern` is an ECMA-262 regular expression, and a text meets it where the expression, written
+without flags, finds a match anywhere in it, as ECMA-262's `RegExp.prototype.test` does: `b` admits
+`abc` and `^b` refuses it. ir holds no ECMA-262 engine, only the standard library's RE2, which reads
+much of the same grammar alike and some of it otherwise. So the reader answers yes or no only for a
+pattern in the subset both read alike, which it checks on the pattern's text before Go's regexp
+compiles it, and only for a text of characters in the Basic Multilingual Plane, since ECMA-262 reads
+a character past it as two code units where Go reads one. Every other pattern, and a text holding
+such a character or no UTF-8, is unknown, as is bytes beside any pattern, which bounds them as it
+does text ([constraints](./constraints.md#constraints)) but which the reader does not read against
+octets.
+
+The subset is characters, `\` before ASCII punctuation, `\t`, `\n`, `\v`, `\f`, `\r` and `\x` before
+two hex digits of either case; classes and ranges; `\d`, `\D`, `\w`, `\W`, `\b` and `\B`; `^` and `$`;
+groups, capturing and `(?:…)`; alternation; and `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}`, greedy or
+lazy. Outside it, so unknown:
+
+- what Go's regexp lacks: lookaround, backreferences and named groups, `\u` escapes, and a `\x`
+  before anything but two hex digits, `\x{41}` being an `x` repeated 41 times to ECMA-262;
+- what the two read otherwise: `.`, which ECMA-262 refuses for `\r`, U+2028 and U+2029 too; `\s`
+  and `\S`, whose spaces differ; `\a`, a bell to Go and an `a` to ECMA-262, and any escape of
+  another letter, a digit, a space or a character past ASCII; `[\b]`, a backspace to ECMA-262; `[`
+  inside a class, which Go reads as opening `[:alpha:]`; an empty class, `[]` matching nothing and
+  `[^]` anything to ECMA-262, where Go reads the `]` as a member; a range with a class escape at an
+  end, which ECMA-262 reads as its members and a `-`; and a `{` opening no count, `{01}` being a
+  count to ECMA-262 and text to Go;
+- what one of them refuses: a flag group, a quantifier with nothing to repeat, after another or
+  after an assertion (`^*` and `\b+` compile in Go), a range out of order, an unbalanced group, a
+  trailing `\`, a count past 1,000 or a nesting Go's regexp refuses, and a pattern holding a
+  character past the Basic Multilingual Plane, which a quantifier after it repeats only half of in
+  ECMA-262.
+
+Inside the subset the two read alike, including where a reader might expect otherwise: `$` matches
+only at the end of the text, never before a final newline; a negated class matches a newline; `\b`
+and `\w` read ASCII word characters alone; a `-` first or last in a class, or after a range, is a
+member; and a `]` or `}` outside a class is text. Laziness and the empty-iteration check of
+ECMA-262's quantifiers change where a match lies, never whether one exists. The reader compiles each
+pattern once for its life, and `ir.ConstraintsAdmit`, which holds no reader, once for each call.
+
 ## Values held to their type
 
 `pass.Validate` reports a default a position's type does not admit, `pass/default-outside-type`, and
@@ -106,9 +146,10 @@ order, and past those the value is judged as the one value admission reader judg
 (`ir.ValueAdmissionReader.AdmitsAtPosition`), against the type and the bounds the position declares
 beside it, and reported only where it says no. That reads the value's kind and each primitive's
 grammar (a fixed-width integer's range, whole numbers for an integer, a date's, a time's, a `uuid`'s),
-the bounds of the type, of the alias scalars it reaches and of the position, `MultipleOf` and
-`UniqueItems` among them, an enum's bounds over a member it lists, a union by its variants, a `Model`
-by its composition, a list's elements and an object's members. These readings stay `pass`'s own, the
+the bounds of the type, of the alias scalars it reaches and of the position, `MultipleOf`,
+`UniqueItems` and a `Pattern` the reader reads ([patterns](#patterns)) among them, an enum's bounds
+over a member it lists, a union by its variants, a `Model` by its composition, a list's elements and
+an object's members. These readings stay `pass`'s own, the
 reader's being another and which stands not yet settled: a value of another kind than bytes or a
 string is refused at a `bytes` type, a string there is not measured, a number no `Decimal` holds,
 which `irverify` reports, is not judged, and a symbol at a string type is judged as the text it
@@ -131,12 +172,15 @@ unjudged.
 An enum's members are values its own bounds hold too. `pass.Validate` reports an `Enum` whose
 `Constraints` refuse some of its members, `pass/enum-member-outside-bounds`, a warning at the enum
 naming each such member and each bound refusing it, as the value admission reader judges the member
-against the enum: a member only a `Pattern` may refuse is not named, as the reader evaluates no
-pattern and answers unknown. An enum whose bounds refuse every member holds no value of its set, one
-defect of the position, which the compiler that wrote it reports (the OpenAPI compiler's
-`openapi/unsatisfiable-schema`), so `pass` draws nothing of it ([enums](./enums.md#bounds)).
+against the enum: a member only a `Pattern` outside the subset the reader reads may refuse is not
+named, as it answers unknown ([patterns](#patterns)). An enum whose bounds refuse every member holds
+no value of its set, one defect of the position, which the compiler that wrote it reports (the
+OpenAPI compiler's `openapi/unsatisfiable-schema`), so `pass` draws nothing of it
+([enums](./enums.md#bounds)). Nor does an enum whose bounds admit no value of its kind at all, which
+draws `pass/bounds-admit-no-value` alone, the bounds being the cause
+([constraints](./constraints.md#constraints)).
 
 Not judged: a content's and a message's examples, which are in a media type's format, not the type's
 value (whether a JSON content's are held is #1949); a scenario's `Body` and `Output`, which are one
 content and one response, so no single type; a variant's and an enum member's examples; and
-`Pattern`, `Precision` and `Scale`.
+`Precision`, `Scale` and a `Pattern` outside the subset the reader reads.

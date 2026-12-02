@@ -224,7 +224,8 @@ func TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum(t *te
 
 // TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion holds
 // that a union beside an enum refusing no member, some of which the value
-// reader cannot judge against it, by a pattern, a format, a branch writing a
+// reader cannot judge against it, by a pattern outside the subset it reads, a
+// format, a branch writing a
 // keyword it does not read, a $ref beside a keyword, or one whose kinds the
 // kind-inference policy read, lowers as it does with no judgment, in every
 // spelling: no member is dropped or reported, and the node holds or keeps
@@ -232,7 +233,7 @@ func TestUnionBesideValueSet_TypedBranchesRefusingSomeMembersNarrowTheEnum(t *te
 func TestUnionBesideValueSet_AMemberTheReaderCannotJudgeLeavesTheUnion(t *testing.T) {
 	t.Parallel()
 	rows := typedSetRows(map[string][2]string{
-		"Pattern":  {"enum: [a, b]", "oneOf: [{pattern: '^a'}, {type: integer}]"},
+		"Pattern":  {"enum: [a, b]", "oneOf: [{pattern: '^(?=a)'}, {type: integer}]"},
 		"Unread":   {"enum: [a, b]", "oneOf: [{type: string, not: {const: b}}, {type: integer}]"},
 		"Inferred": {"enum: [a, b]", "oneOf: [{properties: {p: {type: string}}}, {type: string}]"},
 		"Format":   {"enum: [a, b]", "anyOf: [{type: string, format: uuid}, {type: integer}]"},
@@ -278,7 +279,7 @@ func TestUnionBesideValueSet_EachBranchIsCountedThreeWays(t *testing.T) {
 		members    []string
 		refused    []string
 	}{
-		"OneOfTwiceBesideUnknown": {"enum: [ab, abcd]", "oneOf: [{maxLength: 3}, {maxLength: 4}, {pattern: '^a'}]",
+		"OneOfTwiceBesideUnknown": {"enum: [ab, abcd]", "oneOf: [{maxLength: 3}, {maxLength: 4}, {pattern: '^(?=a)'}]",
 			stringMembers("abcd"), []string{`"ab"`}},
 		"OneOfNoneOrOnce": {"enum: [abcd, abcde, abcdef]", "oneOf: [{maxLength: 3}, {maxLength: 4}, {minLength: 6, pattern: '^a'}]",
 			stringMembers("abcd", "abcdef"), []string{`"abcde"`}},
@@ -413,7 +414,7 @@ func TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember(t *testing.T) {
 	}{
 		"OneRefused":   {"enum: [a, 1, true]", "[{type: string}, {type: integer}]", stringAndOne, []string{"true"}},
 		"EveryRefused": {"enum: [a, 1]", "[{type: string, minLength: 2}, {type: integer, minimum: 5}]", nil, []string{`"a"`, "1"}},
-		"Unknown":      {"enum: [a, 1, true]", "[{type: string, pattern: '^a'}, {type: integer}]", stringAndOne, []string{"true"}},
+		"Unknown":      {"enum: [a, 1, true]", "[{type: string, pattern: '^(?=a)'}, {type: integer}]", stringAndOne, []string{"true"}},
 	}
 	written := map[string][2]string{}
 	for name, row := range cases {

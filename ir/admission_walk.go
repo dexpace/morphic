@@ -31,9 +31,11 @@ type admissionEdge struct {
 	ref       TypeRef
 	unmodeled Unmodeled
 	// requires lists the members the model the edge's alias chain ends on
-	// requires, where that model has no edges of its own, nil where the edge
-	// reads none (requiredBy).
+	// requires, where that model composes models and has no edges of its own,
+	// and alone is that model where it composes nothing (requiredBy); both are
+	// nil where the edge reads none.
 	requires []string
+	alone    *Model
 }
 
 // admissionSearch is the state of one value node's walk: Tarjan's search over
@@ -134,10 +136,14 @@ func (search *admissionSearch) step() {
 // in a cycle, so the edge's verdict is a plain no. A frame is open only within
 // the depth a walk judges at (throughChain).
 func (search *admissionSearch) lacksRequired(edge *admissionEdge) bool {
-	if edge.requires == nil || search.value.Kind != ValueObject {
+	switch {
+	case search.value.Kind != ValueObject:
 		return false
+	case edge.alone != nil:
+		return lacksOwnRequired(edge.alone, &search.members)
+	default:
+		return edge.requires != nil && requiredVerdict(edge.requires, &search.members).admission == AdmitsNo
 	}
-	return requiredVerdict(edge.requires, &search.members).admission == AdmitsNo
 }
 
 // finish closes the innermost frame: it hands its low link to the frame that

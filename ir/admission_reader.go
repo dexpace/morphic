@@ -44,6 +44,8 @@ type ValueAdmissionReader struct {
 	// enums holds each enum's members as a value is looked up among them, by
 	// node: a caller changes no enum's members once it is built.
 	enums map[*Enum]*enumMembers
+	// patterns holds each pattern the reader has read.
+	patterns patternMatchers
 }
 
 // NewValueAdmissionReader returns a reader over the types node finds, reading
@@ -54,7 +56,7 @@ func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *Ali
 	sourceFormats SourceFormatAdmissions) *ValueAdmissionReader {
 	reader := &ValueAdmissionReader{node: node, aliasChains: aliasChains, sourceFormats: sourceFormats,
 		nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{}, unions: map[TypeID][]admissionEdge{},
-		enums: map[*Enum]*enumMembers{}}
+		enums: map[*Enum]*enumMembers{}, patterns: patternMatchers{}}
 	reader.chains = NewAliasChainAnswers(aliasChains,
 		func(TypeID, TypeDef) *aliasChainFacts { return &aliasChainFacts{} }, addAliasFacts)
 	return reader
@@ -63,12 +65,12 @@ func NewValueAdmissionReader(node func(TypeID) (TypeDef, bool), aliasChains *Ali
 // Fresh returns a reader over the same types that has read no node and no
 // model, for the next span of calls of a caller whose models change between
 // spans, as a compiler's do while it settles their members. It shares what
-// reader holds of alias chains and enums' members, which settling no model
-// changes.
+// reader holds of alias chains, enums' members and patterns, which settling no
+// model changes.
 func (reader *ValueAdmissionReader) Fresh() *ValueAdmissionReader {
 	return &ValueAdmissionReader{node: reader.node, aliasChains: reader.aliasChains, sourceFormats: reader.sourceFormats,
 		chains: reader.chains, nodes: map[TypeID]TypeDef{}, models: map[TypeID]*modelFacts{},
-		unions: map[TypeID][]admissionEdge{}, enums: reader.enums}
+		unions: map[TypeID][]admissionEdge{}, enums: reader.enums, patterns: reader.patterns}
 }
 
 // Admits judges value against the type ref names. Null is read from ref and
@@ -88,28 +90,33 @@ func (reader *ValueAdmissionReader) AdmitsAtPosition(ref TypeRef, own *Constrain
 }
 
 // AdmitsAtPositionWithin answers AdmitsAtPosition in at most limit
-// judgments, one for each type judged against one node of value. spent is
-// the judgments it took, and ok is false where it needed more than limit and
-// stopped, answering unknown.
+// judgments, one for each type judged against one node of value and one for
+// each pattern the reader reads for the first time. spent is the judgments it
+// took, and ok is false where it needed more than limit and stopped,
+// answering unknown.
 func (reader *ValueAdmissionReader) AdmitsAtPositionWithin(ref TypeRef, own *Constraints, value Value,
 	limit int) (admission Admission, spent int, ok bool) {
 	limit = max(limit, 0)
+	patternsRead := len(reader.patterns)
 	judged, took, leaf := reader.judgeLeaf(ref, &value)
 	left := limit - took
 	if !leaf {
 		judged, left = reader.judgeWhole(ref, value, limit)
 	}
+	judged = judged.and(constraintsVerdict(own, &value, 0, reader.patterns))
+	left -= len(reader.patterns) - patternsRead
 	if left < 0 {
 		return AdmitsUnknown, limit, false
 	}
-	return judged.and(constraintsVerdict(own, &value, 0)).admission, limit - left, true
+	return judged.admission, limit - left, true
 }
 
 // judgeLeaf judges value against the type ref names where its alias chain
 // ends on a leaf (leafVerdict), which no walk of the value's nodes needs,
 // taking one judgment where it judges that type, and reports false for any
 // other type. It keeps no state of its own, so it allocates nothing but an
-// enum's members, read once a reader.
+// enum's members and a pattern's matcher, each read once a reader, and what
+// Go's regexp takes to match.
 func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (judged verdict, took int, leaf bool) {
 	if value.Kind == ValueNull && ref.Nullable {
 		return admitted(), 0, true
@@ -127,7 +134,7 @@ func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (judged
 	if !leaf {
 		return verdict{}, 0, false
 	}
-	return facts.judge(reader.sourceFormats, value, 0).and(local), 1, true
+	return facts.judge(reader, value, 0).and(local), 1, true
 }
 
 // judgeWhole judges value against the type ref names by a walk of the
@@ -146,11 +153,18 @@ func (reader *ValueAdmissionReader) nodeOf(id TypeID) TypeDef {
 	if typeDef, read := reader.nodes[id]; read {
 		return typeDef
 	}
+	typeDef := reader.read(id)
+	reader.nodes[id] = typeDef
+	return typeDef
+}
+
+// read returns the node the lookup finds at id, nil where there is none,
+// holding it nowhere.
+func (reader *ValueAdmissionReader) read(id TypeID) TypeDef {
 	typeDef, held := reader.node(id)
 	if !held || IsNilTypeDef(typeDef) {
-		typeDef = nil
+		return nil
 	}
-	reader.nodes[id] = typeDef
 	return typeDef
 }
 
@@ -212,5 +226,5 @@ func (call *admissionCall) throughChain(ref TypeRef, value *Value, depth int) (v
 		return undecided(), "", false
 	}
 	end, _ := call.reader.aliasChains.End(ref.Target)
-	return facts.judge(call.reader.sourceFormats, value, depth), end, true
+	return facts.judge(call.reader, value, depth), end, true
 }

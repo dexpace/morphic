@@ -110,13 +110,18 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 // where the bounds it holds refuse every member it lists (ir.ConstraintsAdmit),
 // at the position, worded as for value sets sharing no member: no instance
 // satisfies it. The members and the bounds stay as written, the bounds having
-// their home in its Constraints; a bound ir does not read, a pattern, refuses
-// none (docs/compilers/openapi.md#enum-const).
+// their home in its Constraints; a pattern outside the subset ir reads
+// refuses none. Bounds admitting no value of a member's kind at all
+// (ir.ConstraintsAdmitNoValue) are the cause, which pass reports, so they draw
+// nothing here (docs/compilers/openapi.md#enum-const).
 func boundsRefuseEveryMember(loweringContext lowering.Ctx, site valueSetSite, enum *ir.Enum) []ir.Diagnostic {
 	admitted := func(enumMember ir.EnumMember) bool {
 		return ir.ConstraintsAdmit(enum.Constraints, enumMember.Value) != ir.AdmitsNo
 	}
-	if len(enum.Members) == 0 || slices.ContainsFunc(enum.Members, admitted) {
+	boundsAdmitNone := func(enumMember ir.EnumMember) bool {
+		return ir.ConstraintsAdmitNoValue(enum.Constraints, enumMember.Value.Kind)
+	}
+	if len(enum.Members) == 0 || slices.ContainsFunc(enum.Members, admitted) || slices.ContainsFunc(enum.Members, boundsAdmitNone) {
 		return nil
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),

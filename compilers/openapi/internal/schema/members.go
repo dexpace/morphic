@@ -291,11 +291,10 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 	}
 }
 
-// runValueAdmissionReader returns the run's value admission reader every
-// fold asks (merge.NewFoldValueAdmissionReader), built at first use over reg
-// and the run's alias index, so a chain, a model, a union or an enum many
-// folds' values read is read once. A model a later settlement places members
-// in is read as the reader first read it.
+// runValueAdmissionReader returns the run's value admission reader each
+// fold's own is Fresh of (merge.NewFoldValueAdmissionReader), built at first
+// use over reg and the run's alias index, so a chain or an enum many folds'
+// values read is read once.
 func runValueAdmissionReader(rec *members, reg ir.TypeRegistry) *ir.ValueAdmissionReader {
 	if rec.valueAdmission == nil {
 		rec.valueAdmission = merge.NewFoldValueAdmissionReader(registryLookup(reg), rec.aliases)

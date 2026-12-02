@@ -34,8 +34,9 @@ type enumBoundsReading struct {
 // held to the flat one in either order of the components: the Enum keeps its
 // members and holds the bounds as written, and where the bounds refuse every
 // member it lists one openapi/unsatisfiable-schema warning sits at the
-// position. A bound refusing some members only and a pattern refusing every
-// member, which ir does not evaluate, draw none of it.
+// position. A bound refusing some members only, a pattern refusing every
+// member, which ir does not evaluate, and bounds admitting no value of the
+// members' kind, which pass reports as their cause, draw none of it.
 func TestEnum_BoundsRefusingEveryMemberDrawOneReport(t *testing.T) {
 	t.Parallel()
 	rows := []openapitest.Row{
@@ -43,14 +44,18 @@ func TestEnum_BoundsRefusingEveryMemberDrawOneReport(t *testing.T) {
 		{Name: "EveryRefused", Spellings: openapitest.Spellings("type: string, enum: [abcd, abcde]", "maxLength: 3")},
 		{Name: "EveryNumber", Spellings: openapitest.Spellings("type: number, enum: [1.5, 2.5]", "multipleOf: 1")},
 		{Name: "Pattern", Spellings: openapitest.Spellings("type: string, enum: [b, bb]", "pattern: '^(?!b)'")},
+		{Name: "CrossedLengths", Spellings: openapitest.Spellings("type: string, enum: [abcd, abcde]", "maxLength: 3", "minLength: 5")},
+		{Name: "CrossedRange", Spellings: openapitest.Spellings("type: integer, enum: [1, 9]", "minimum: 5", "exclusiveMaximum: 5")},
 	}
 	readings := readEnumBoundsRows(t, rows)
 	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for name, want := range map[string]enumBoundsReading{
-		"OneRefused":   {Members: []string{"a", "abcd"}, Bounds: true},
-		"EveryRefused": {Members: []string{"abcd", "abcde"}, Bounds: true, Reports: []string{""}},
-		"EveryNumber":  {Members: []string{"1.5", "2.5"}, Bounds: true, Reports: []string{""}},
-		"Pattern":      {Members: []string{"b", "bb"}, Bounds: true},
+		"OneRefused":     {Members: []string{"a", "abcd"}, Bounds: true},
+		"EveryRefused":   {Members: []string{"abcd", "abcde"}, Bounds: true, Reports: []string{""}},
+		"EveryNumber":    {Members: []string{"1.5", "2.5"}, Bounds: true, Reports: []string{""}},
+		"Pattern":        {Members: []string{"b", "bb"}, Bounds: true},
+		"CrossedLengths": {Members: []string{"abcd", "abcde"}, Bounds: true},
+		"CrossedRange":   {Members: []string{"1", "9"}, Bounds: true},
 	} {
 		assert.Equal(t, want, readings[false][name]["Flat"]["component"], "%s: one report, at the position, where every member is refused", name)
 	}

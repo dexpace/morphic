@@ -81,8 +81,10 @@ holds.
 **Bounds that admit no value.** `pass.Validate` reports a position or a type whose bounds, joined
 with those of the alias scalars its reference reaches, admit no value of the kind they apply to,
 `pass/bounds-admit-no-value`, a warning: a `Min` above a `Max`, an exclusive bound that meets the
-other end exactly, a `MinLength` above a `MaxLength`, and the same for items and members. It is told
-once, at the type or position where the contradiction completes. A union's own bounds are judged
+other end exactly, a `MinLength` above a `MaxLength`, and the same for items and members, as
+`ir.ConstraintsAdmitNoValue` reads them, the one reading of the fact a compiler asks too. It is told
+once, at the type or position where the contradiction completes, and an enum's members refused by
+such bounds draw no finding of their own ([enums](./enums.md#bounds)). A union's own bounds are judged
 kind by kind, the first kind of number, string, list and object they admit none of named, and a
 chain that reaches a union reads it no further ([unions](./unions.md#bounds-beside-a-union)). A
 model's member counts are judged across its composition, the join
