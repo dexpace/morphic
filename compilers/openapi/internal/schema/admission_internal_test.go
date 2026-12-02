@@ -624,7 +624,7 @@ func TestAdmissionOf_AUnionHoldsFewSetsApart(t *testing.T) {
 // `if` leaves to what its branches admit as the walk reads any schema's
 // kinds: a keyword narrowing within a kind removes none and leaves it in
 // part, a `$ref` is read through, `false` admits nothing, and a branch read
-// loosely, one leading back round the schema writing it among them, leaves
+// loosely, one leading back to the schema writing it among them, leaves
 // the schema's read loose.
 func TestAdmissionOf_ReadsAnIfsBranchesAsEveryPositionIsRead(t *testing.T) {
 	t.Parallel()
