@@ -442,8 +442,9 @@ func TestWithout_ReadsTheSchemaLessTheKeysNamed(t *testing.T) {
 // TestConjoined_IsTheAllOfOfTheBodyAndOneBranch holds the conjunction of a
 // position with one branch of its union to the allOf of the two: the
 // position's keys but those dropped, its $ref beside them, its entries but the
-// one writing the union and those beneath it, and the branch's, flattened as
-// an entry, at the Rels where each is written. It is built once.
+// keywords writing the union, a $ref or an allOf written with them staying,
+// and the branch's, flattened as an entry, at the Rels where each is written.
+// It is built once.
 func TestConjoined_IsTheAllOfOfTheBodyAndOneBranch(t *testing.T) {
 	t.Parallel()
 	table, loweringContext := tableOver(t, document("3.1.0",
@@ -452,6 +453,7 @@ func TestConjoined_IsTheAllOfOfTheBodyAndOneBranch(t *testing.T) {
 		"Flat: {$ref: '#/components/schemas/B', maxLength: 5, description: d, oneOf: [{format: uuid}, {$ref: '#/components/schemas/U', minLength: 1}]}",
 		"Entry: {allOf: [{$ref: '#/components/schemas/B'}, {oneOf: [{format: uuid}], allOf: [{minLength: 1}]}, {maxLength: 5}]}",
 		"Noted: {allOf: [{$ref: '#/components/schemas/B', maxLength: 5, description: e}, {minLength: 1, title: t}], oneOf: [{format: uuid}]}",
+		"OneEntry: {allOf: [{$ref: '#/components/schemas/B', oneOf: [{format: uuid}]}]}",
 	), rulesAt(t, "3.1.0", ""))
 	flat := table.At(component(loweringContext, "Flat"))
 	branches := flat.ChoiceKeywords().OneOf
@@ -469,8 +471,17 @@ func TestConjoined_IsTheAllOfOfTheBodyAndOneBranch(t *testing.T) {
 	require.GreaterOrEqual(t, holder, 0)
 	union := table.Read(entry.Entries[holder].Schema)
 	conjoined = table.Conjoined(entry.Schema, nil, "/allOf/1", table.Subschema(union.ChoiceKeywords().OneOf[0]), "/allOf/1/oneOf/0")
-	assert.Equal(t, []jsontext.Pointer{"/allOf/0", "/allOf/2", "/allOf/1/oneOf/0"}, entryRels(conjoined), "the entry writing the union and its own are left out")
-	assert.Len(t, conjoined.AllOf, 3)
+	assert.Equal(t, []jsontext.Pointer{"/allOf/0", "/allOf/1/allOf/0", "/allOf/2", "/allOf/1/oneOf/0"}, entryRels(conjoined),
+		"the keywords writing the union are left out, its own entries kept")
+	assert.Len(t, conjoined.AllOf, 4, "the entry writing an allOf beside the union stays")
+
+	oneEntry := table.At(component(loweringContext, "OneEntry"))
+	beside := oneEntry.Entries[len(oneEntry.Entries)-1]
+	require.Nil(t, beside.Ref)
+	conjoined = table.Conjoined(oneEntry.Schema, []string{"oneOf"}, "/allOf/0", table.Subschema(table.Read(beside.Schema).ChoiceKeywords().OneOf[0]), "/allOf/0/oneOf/0")
+	assert.Equal(t, []jsontext.Pointer{"/allOf/0", "/allOf/0/oneOf/0"}, entryRels(conjoined), "the $ref written beside the union stays")
+	assert.NotNil(t, conjoined.Entries[0].Ref)
+	assert.Len(t, conjoined.AllOf, 2, "the entry writing the $ref beside the union stays")
 
 	noted := table.At(component(loweringContext, "Noted"))
 	conjoined = table.Conjoined(noted.Schema, []string{"oneOf", "description", "title"}, "", table.Subschema(noted.ChoiceKeywords().OneOf[0]), "/oneOf/0")

@@ -53,10 +53,10 @@ func TestUnion_APassedOverUnionSharingNoKindWithTheBodyKeepsBoth(t *testing.T) {
 		words  string
 		reason ir.UnmodeledReason
 	}{
-		"Flat": {"share no value (type: object, oneOf: string or integer, anyOf: string or integer), so no instance " +
-			"satisfies this schema, which its body alone", ir.ReasonDegradedLowering},
-		"Beside":    {"share no value (oneOf: object, anyOf: string or integer, allOf/0: object)", ir.ReasonDegradedLowering},
-		"NulBeside": {"share no value (oneOf: null, anyOf: object, allOf/0: object)", ir.ReasonDegradedLowering},
+		"Flat": {"(type: object, oneOf: string or integer, anyOf: string or integer); lowered as " +
+			`a node of kind "model"`, ir.ReasonDegradedLowering},
+		"Beside":    {"(oneOf: object, anyOf: string or integer, allOf/0: object)", ir.ReasonDegradedLowering},
+		"NulBeside": {"(oneOf: null, anyOf: object, allOf/0: object)", ir.ReasonDegradedLowering},
 		"TwoEntries": {"none of the 2 branches of the oneOf on allOf/1 admits a value the rest of the allOf admits " +
 			"(allOf/1/oneOf/0: object, allOf/1/oneOf/1: string)", ir.ReasonDegradedLowering},
 	} {
@@ -96,5 +96,5 @@ func TestAllOf_ANullReadPastItsBudgetIsDecidedByEachConjunct(t *testing.T) {
 		}
 	}
 	require.Len(t, warned, 1)
-	assert.Contains(t, warned[0], "share no value (type: object, allOf/0: string)")
+	assert.Contains(t, warned[0], "(type: object, allOf/0: string)")
 }

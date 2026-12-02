@@ -31,11 +31,11 @@ func TestEntryValueSet_AValueSetSharingNoKindWithItsRefWarnsInEverySpelling(t *t
 			for _, at := range conjunctionPositions {
 				messages := entryMessagesAt(wrapDiags, at)
 				require.Len(t, messages, 1, "one report at %s", at)
-				assert.Contains(t, messages[0], "which the enum it lowered as cannot state", at)
+				assert.Contains(t, messages[0], "; lowered as its enum — ", at)
 			}
 			for _, doc := range []*ir.Document{wrapDoc, entryDoc} {
 				for i := range doc.Diagnostics {
-					if strings.Contains(doc.Diagnostics[i].Message, "share no value (") {
+					if strings.Contains(doc.Diagnostics[i].Message, "no value satisfies ") {
 						doc.Diagnostics[i].Message = ""
 					}
 				}

@@ -235,9 +235,6 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 		"Typed":       {body + ", type: string", "anyOf: [{format: uuid}, {minLength: 2}]"},
 		"RefSiblings": {body, "oneOf: [{$ref: '#/components/schemas/C', description: c}, {$ref: '#/components/schemas/U', maxLength: 3}]"},
 	})
-	rows = openapitest.ExceptRows(rows, "defect: a $ref to a scalar beside a union of formats lowers as the Union flat does only with the $ref "+
-		"and the union each on an entry of their own or beside the allOf: with both on the one entry, or the union one allOf deeper, "+
-		"the union is kept on the $ref's use and no Union is made", "OneEntry", "OneEntryUnionEntry", "Deep", "DeepTwice")
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
@@ -259,6 +256,33 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 					sameNode(t, viewOfComponent(doc, name, ""), union.Variants[i], row+" "+name)
 				}
 			}
+		})
+	}
+}
+
+// TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest holds that a
+// union beside a body holding one $ref to a scalar lowers as written flat
+// wherever the body's conjuncts stand, at 3.0 and 3.1: on the one entry
+// writing the $ref, a type, a note and a bound beside the union, with the
+// bound in an allOf of the union's own entry, and with the $ref there.
+func TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest(t *testing.T) {
+	t.Parallel()
+	const ref, union = "$ref: '#/components/schemas/B'", "oneOf: [{format: uuid}, {format: date}]"
+	rows := []openapitest.Row{{Name: "Nested", Spellings: map[string]string{
+		"Flat":         "{" + ref + ", type: string, description: d, " + union + ", maxLength: 5}",
+		"OneEntry":     "{allOf: [{" + ref + ", type: string, description: d, " + union + ", maxLength: 5}]}",
+		"BoundInEntry": "{allOf: [{" + ref + "}, {type: string, description: d, " + union + ", allOf: [{maxLength: 5}]}]}",
+		"RefInEntry":   "{allOf: [{type: string, description: d, " + union + ", allOf: [{" + ref + "}]}], maxLength: 5}",
+	}}}
+	for _, version := range []string{"3.0.3", "3.1.0"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			readings := compileSpellingRowsWith(t, openapi.Options{}, version, refBodyShared, rows)
+			forgiveLaterVersion(t, version, readings, rows)
+			openapitest.RequireRowsAlike(t, readings, rows, "Flat")
+			union := readings[false]["Nested"]["Flat"]["component"].View
+			require.Equal(t, ir.KindUnion, union.Kind)
+			assert.Len(t, union.Variants, 2)
 		})
 	}
 }

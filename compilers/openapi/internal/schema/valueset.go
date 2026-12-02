@@ -190,10 +190,11 @@ func ownSetsApart(loweringContext lowering.Ctx, schema *statement.Schema) setsAp
 // valueSetPrincipal returns the inline principal of refinementValue that lowers
 // to a value set, an enum, a const or a type of null alone, whose node stands
 // at the position, and false where refinementValue's principal is none, a $ref,
-// or another schema.
+// one writing the union the position is, as the same keywords written flat
+// lower it (lowerConjunctionUnion), or another schema.
 func valueSetPrincipal(refinementValue refinement) (allOfEntry, bool) {
 	allOfEntryValue := refinementValue.principal
-	if allOfEntryValue == nil || allOfEntryValue.schema.Ref != nil {
+	if allOfEntryValue == nil || allOfEntryValue.schema.Ref != nil || refinementValue.unionPrincipal {
 		return allOfEntry{}, false
 	}
 	if won := principalDispatch(*allOfEntryValue).won; won == "const" || won == "enum" || won == "" && typeOfNullAlone(allOfEntryValue.schema.Schema) {

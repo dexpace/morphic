@@ -150,7 +150,7 @@ func TestUnion_TwoUnionsAloneSharingNoValueWarnOnceWhereverWritten(t *testing.T)
 	var warned []string
 	for _, diagnostic := range diags {
 		if diagnostic.Severity == ir.SeverityWarning {
-			assert.Contains(t, diagnostic.Message, "share no value")
+			assert.Contains(t, diagnostic.Message, "no value satisfies")
 			assert.Contains(t, diagnostic.Message, ": object")
 			warned = append(warned, string(diagnostic.Provenance.Pointer))
 		}
@@ -205,7 +205,7 @@ func TestUnion_TwoUnionsSharingNoValueBesideAScalarKeepBoth(t *testing.T) {
 			}
 		}
 		require.Len(t, warned, 1, name)
-		assert.Contains(t, warned[0], "share no value", name)
+		assert.Contains(t, warned[0], "no value satisfies", name)
 	}
 }
 
@@ -260,7 +260,7 @@ func TestUnion_TwoShapelessUnionsSharingNoValueBesideTheirBodyWarn(t *testing.T)
 	}
 	for _, name := range []string{"Flat", "Beside", "Shared", "SharedBeside", "Lists"} {
 		require.Len(t, warned[name], 1, name)
-		assert.Contains(t, warned[name][0], "share no value", name)
+		assert.Contains(t, warned[name][0], "no value satisfies", name)
 	}
 }
 
@@ -356,9 +356,9 @@ func TestUnion_TwoUnionsSharingNoMemberWarnOnceWhereverWritten(t *testing.T) {
 			}
 		}
 		require.Len(t, warned, 1, name)
-		assert.Contains(t, warned[0], "share no value", name)
-		assert.Contains(t, warned[0], "anyOf: 1 value", name)
-		assert.Contains(t, warned[0], "oneOf: 1 value", name)
+		assert.Contains(t, warned[0], "no value satisfies", name)
+		assert.Contains(t, warned[0], "anyOf: one of [", name)
+		assert.Contains(t, warned[0], "oneOf: one of [", name)
 	}
 }
 
@@ -413,7 +413,7 @@ func TestUnion_TwoUnionsSharingNoMemberBesideAScalarLowerAsTheBody(t *testing.T)
 			}
 		}
 		require.Len(t, warned, 1, name)
-		assert.Contains(t, warned[0], "share no value", name)
+		assert.Contains(t, warned[0], "no value satisfies", name)
 	}
 }
 
@@ -580,7 +580,7 @@ func TestUnion_APairElectingAValueSetOfNullAloneWarnsWhereItSharesNoValue(t *tes
 	}
 	for _, name := range []string{"Flat", "Const", "Entries", "BesideObject"} {
 		require.Len(t, warned[name], 1, name)
-		assert.Contains(t, warned[name][0], "share no value", name)
+		assert.Contains(t, warned[name][0], "no value satisfies", name)
 	}
 	assert.Empty(t, warned["Shared"])
 }
@@ -638,9 +638,9 @@ func TestUnion_TwoUnionsApartAreNamedTheOneOfFirst(t *testing.T) {
     False: {anyOf: [{type: integer}], oneOf: [false]}
 `))
 	want := map[string]string{
-		"Flat":    "(oneOf: 1 value, anyOf: 1 value)",
-		"Mixed":   "(oneOf: 1 value, allOf/0/anyOf: 1 value)",
-		"Entries": "(allOf/0/anyOf: 1 value, allOf/1/oneOf: 1 value)",
+		"Flat":    `(oneOf: one of ["a"], anyOf: one of ["b"])`,
+		"Mixed":   `(oneOf: one of ["a"], allOf/0/anyOf: one of ["b"])`,
+		"Entries": `(allOf/0/anyOf: one of ["b"], allOf/1/oneOf: one of ["a"])`,
 		"False":   "(oneOf: no value, anyOf: integer)",
 	}
 	for name, names := range want {
@@ -674,7 +674,7 @@ func TestUnion_AConstNullPairBesideARefWarnsOnceWhereverWritten(t *testing.T) {
 	}
 	for name := range spellings {
 		require.Len(t, warned[name], 1, name)
-		assert.Contains(t, warned[name][0], "share no value", name)
+		assert.Contains(t, warned[name][0], "no value satisfies", name)
 	}
 }
 
@@ -726,7 +726,7 @@ func TestUnion_AUnionPassedOverLeavingTheBodyNullAloneIsApartWhereverWritten(t *
 	warned := keepsBothOnItsModel(t, oneOf, anyOf)
 	for name := range nullableBodySpellings(oneOf, anyOf) {
 		require.Len(t, warned[name], 1, name)
-		assert.Contains(t, warned[name][0], "share no value", name)
+		assert.Contains(t, warned[name][0], "no value satisfies", name)
 	}
 }
 

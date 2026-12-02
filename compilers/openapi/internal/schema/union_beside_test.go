@@ -631,6 +631,61 @@ func routedBases(t *testing.T, doc *ir.Document, name string) map[string]ir.Type
 	return out
 }
 
+// TestUnion_ARoutedSubtypeKeepsAUnionItPassesOverOnItsMixin pins that a
+// subtype a discriminator routes to keeps the union its conjunction passes
+// over on the Union it composes as a mixin, wherever that union is written, on
+// an entry of its own, beside the allOf, on an entry beside the union the
+// allOf elects or with that union on one entry: degraded with an info where
+// its branches declare shape, and
+// as validation logic where they restate the body, its provenance and its
+// report where it is written, the Model keeping nothing of either
+// (docs/compilers/openapi.md#union-beside-structure).
+func TestUnion_ARoutedSubtypeKeepsAUnionItPassesOverOnItsMixin(t *testing.T) {
+	t.Parallel()
+	const (
+		sounds  = "oneOf: [{properties: {meow: {type: string}}}, {properties: {purr: {type: string}}}]"
+		shapes  = "anyOf: [{properties: {fins: {type: integer}}}, {properties: {gills: {type: integer}}}]"
+		restate = "anyOf: [{type: object}, {properties: {kind: {type: string}}}]"
+	)
+	for _, doc := range discriminatedOrders(t, "3.1.0", `    Dog: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sounds+`}, {`+shapes+`}]}
+    Cat: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sounds+`}], `+shapes+`}
+    Bird: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+restate+`}], `+sounds+`}
+    Fox: {allOf: [{$ref: '#/components/schemas/Pet'}, {`+sounds+`, `+restate+`}]}
+`, `    Pet:
+      type: object
+      required: [kind]
+      properties: {kind: {type: string}}
+      discriminator: {propertyName: kind}
+`) {
+		for name, tc := range map[string]struct {
+			union, kept string
+			reason      ir.UnmodeledReason
+		}{
+			"Dog":  {"/components/schemas/Dog/allOf/1/oneOf", "/components/schemas/Dog/allOf/2", ir.ReasonDegradedLowering},
+			"Cat":  {"/components/schemas/Cat/allOf/1/oneOf", "/components/schemas/Cat", ir.ReasonDegradedLowering},
+			"Bird": {"/components/schemas/Bird/oneOf", "/components/schemas/Bird/allOf/1", ir.ReasonValidationOnly},
+			"Fox":  {"/components/schemas/Fox/allOf/1/oneOf", "/components/schemas/Fox/allOf/1", ir.ReasonValidationOnly},
+		} {
+			model, ok := typeByName(doc, name).(*ir.Model)
+			require.True(t, ok, "%s stays a model", name)
+			assert.Empty(t, model.Unmodeled, "%s keeps nothing of either union", name)
+			require.NotEmpty(t, model.Mixins, name)
+			union, ok := doc.Types[model.Mixins[len(model.Mixins)-1].Target].(*ir.Union)
+			require.True(t, ok, "%s composes its oneOf", name)
+			assert.Equal(t, jsontext.Pointer(tc.union), union.Provenance.Pointer, name)
+			require.Contains(t, union.Unmodeled, "openapi:anyOf", "%s's Union keeps the anyOf", name)
+			kept := union.Unmodeled["openapi:anyOf"]
+			assert.Equal(t, tc.reason, kept.Reason, name)
+			assert.Equal(t, jsontext.Pointer(tc.kept+"/anyOf"), kept.Provenance.Pointer, "%s keeps it where it is written", name)
+			code := diag.DegradedConstruct
+			if tc.reason == ir.ReasonValidationOnly {
+				code = diag.ValidationOnlyKeyword
+			}
+			assert.Contains(t, reportedAt(doc.Diagnostics), "info "+code+" "+tc.kept, "%s reports it where it is written", name)
+		}
+	}
+}
+
 // TestUnion_ARoutedSubtypeComposesItsUnionAsAMixin pins a union beside or on an
 // allOf entry of a schema a discriminated ancestor routes to, by a mapping key
 // or its name (docs/compilers/openapi.md#union-beside-structure). Distributed,

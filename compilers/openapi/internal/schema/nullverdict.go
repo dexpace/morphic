@@ -389,9 +389,9 @@ func newNullCycle(loweringContext lowering.Ctx, members []*statement.Statement) 
 }
 
 // nullReadingHeight is how often one member's answer changes in a fixpoint
-// at most: each of a reading's two verdicts only grows, through the four
+// at most: each of a reading's three verdicts only grows, through the four
 // values a verdict takes, three steps each.
-const nullReadingHeight = 6
+const nullReadingHeight = 9
 
 // fixpointReadLimit is the most reads one fixpoint over c makes: each member
 // once, and each member once more for each change a member it reads makes,
@@ -408,7 +408,7 @@ func (c nullCycle) fixpointReadLimit() int {
 // silent otherwise: the first fixpoint's answer, which only a forbidding
 // verdict passes on.
 func keepingForbidden(read nullReading) nullReading {
-	return nullReading{declared: keepForbidden(read.declared), lenient: keepForbidden(read.lenient)}
+	return nullReading{declared: keepForbidden(read.declared), lenient: keepForbidden(read.lenient), held: keepForbidden(read.held)}
 }
 
 // keepForbidden is verdict where it forbids null, and silent otherwise.

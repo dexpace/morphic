@@ -386,7 +386,7 @@ func TestOneOf_CoDeclaredBranchNoObjectSatisfiesIsNoVariant(t *testing.T) {
 	reports := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/Combo")
 	require.Len(t, reports, 1)
 	assert.Equal(t, ir.SeverityWarning, reports[0].Severity)
-	assert.Contains(t, reports[0].Message, "(oneOf/0: string, oneOf/1: string)")
+	assert.Contains(t, reports[0].Message, `(oneOf/0: string, oneOf/1: enum ["a", "b"])`)
 	object, ok := doc.Types[union.Variants[0].Type.Target].(*ir.Model)
 	require.True(t, ok)
 	require.NotNil(t, object.Base)

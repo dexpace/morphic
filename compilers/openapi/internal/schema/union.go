@@ -35,13 +35,19 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	if leavesNullAlone(loweringContext, at, schema) {
 		return lowerNullOnlyUnion(loweringContext, ts, schema, pointer, st)
 	}
-	if inner, ip, ok := nullUnionCollapse(loweringContext, schema, pointer); ok && !pairedPrincipal(loweringContext, st) && !leavesDead(loweringContext, at, schema) {
+	if unionCollapses(loweringContext, at, schema) {
+		inner, ip, _ := nullUnionCollapse(loweringContext, schema, pointer)
 		ref, diags := Ref(loweringContext, ts, depth, inner, ip)
-		// The null branches say the null, so the reference admits it whatever
-		// the branch it names says, and declares it where theirs or that
-		// branch's own reference does (branchesNull).
-		declared := ref.Nullable && ref.Inferred == "" || unionNull(loweringContext, schema).declared == nullAdmittedByReference
-		return builtPosition{}, nullRef(loweringContext, ref.Target, declared, true), append(diags, liftedNullFindings(loweringContext, at, schema, pointer)...)
+		diags = append(diags, liftedNullFindings(loweringContext, at, schema, pointer)...)
+		if st.of != nil {
+			// The position the principal stands for takes its null, and the
+			// findings on it, from its own verdict.
+			return builtPosition{}, nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema)).ref(loweringContext, ref.Target), diags
+		}
+		// The reference holds what the position's verdict does, the one
+		// branch's null among it (branchesNull), with the findings on it.
+		nullable, nullDiags := schemaNullRef(loweringContext, ref.Target, schema, siteAt(pointer))
+		return builtPosition{}, nullable, append(diags, nullDiags...)
 	}
 	var buildDiags []ir.Diagnostic
 	var claims annotation.KeptKeywordClaims
@@ -63,7 +69,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	if st.of == nil && !leavesDead(loweringContext, at, schema) {
 		// A pair sharing no value, value sets read, with no branch dead by kind.
-		diags = append(diags, diagUnionsShareNothing(loweringContext, at, pointer, unionShape)...)
+		diags = append(diags, diagUnionsShareNothing(loweringContext, at, pointer, unionShape(loweringContext, at))...)
 	}
 	return built, ref, slices.Concat(diags, nullDiags, liftedNullFindings(loweringContext, at, schema, pointer))
 }
@@ -92,9 +98,9 @@ func buildStandingUnion(loweringContext lowering.Ctx, ts *compile.Types, depth i
 	variants, exclusive, variantDiags := buildVariants(loweringContext, unionAt, &common, variantType, keeps)
 	if kind != "" && unionAt.disc == nil && len(variants) == 1 {
 		// One live branch conjoined with the body's kind is the choice the
-		// union leaves, so the position is that branch's node; the reference
-		// to the position holds what it admits of null.
-		scalar := &ir.Scalar{TypeCommon: common, Base: &ir.TypeRef{Target: variants[0].Type.Target}}
+		// union leaves, so the position is that branch's node; the Scalar's
+		// Base, as the reference to the position, holds what it admits of null.
+		scalar := &ir.Scalar{TypeCommon: common, Base: new(scalarBase(loweringContext, schema, st, variants[0].Type.Target))}
 		cons, read, keptDiags := keepBesideStandingUnion(loweringContext, schema, unionAt, &scalar.Unmodeled, keeps)
 		scalar.Constraints = cons
 		return scalar, read, slices.Concat(diags, variantDiags, keptDiags)
@@ -140,7 +146,7 @@ func keepBesideStandingUnion(loweringContext lowering.Ctx, schema *statement.Sch
 func standingUnionBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, st stand,
 ) (*ir.Constraints, keySet, annotation.KeptReports) {
 	if ref, conjoined := conjoinedRefBody(loweringContext, st.position(schema)); conjoined {
-		return refBodyBounds(loweringContext, unmodeled, st.position(schema), st.pointer(pointer), ref)
+		return refBodyBounds(loweringContext, unmodeled, schema, st.position(schema), st.pointer(pointer), ref)
 	}
 	foldedEntries := st.foldedEntries(loweringContext, schema, pointer)
 	cons, kept, reports := boundsKept(loweringContext, *unmodeled, schema, foldedEntries, pointer, st.homes.value)
@@ -367,12 +373,15 @@ func nullUnionCollapse(loweringContext lowering.Ctx, schema *statement.Schema, p
 	return nonNull, pointer + ids.Ptr(key, strconv.Itoa(nonNullIdx)), true
 }
 
-// pairedPrincipal reports whether the union lowering where st says is the
-// principal of a refinement passing over another entry's union
-// (electsOneOfPair), which conjoins with it as a co-declared anyOf does, so it
-// collapses no more than one schema writing both does.
-func pairedPrincipal(loweringContext lowering.Ctx, st stand) bool {
-	return st.of != nil && electsOneOfPair(loweringContext, st.of)
+// passesOverAnother reports whether the conjunction of position, electing the
+// union holder writes, passes over a union another schema writes, the
+// position or an entry of its allOf, which conjoins with the elected one as a
+// co-declared anyOf does, so it collapses no more than one schema writing both
+// does (docs/compilers/openapi.md#union-beside-structure).
+func passesOverAnother(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
+	return slices.ContainsFunc(readConjunction(loweringContext, position).passed(), func(u conjunctionUnion) bool {
+		return u.holder != holder
+	})
 }
 
 // electsOneOfPair reports whether schema refines to the inline entry writing
@@ -501,7 +510,7 @@ func preserveNullOnlyUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 // (annotation.PreserveSchemaKeyword) and returns the keywords kept, so a caller
 // with a message of its own knows what to name.
 //
-// preserveUnionSiblingsAt and preserveNullOnlyUnion share this loop: they keep
+// preserveBranchSets callers and preserveNullOnlyUnion share this loop: they keep
 // the same keywords because the node they attach to has no branch set of its
 // own, and differ only in the sentence that explains why.
 func preserveBranchSets(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, reason ir.UnmodeledReason, pointer jsontext.Pointer,
@@ -530,7 +539,7 @@ func preserveBranchSets(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, s
 // position (anyOfElected), so every caller owns the set it passed over:
 // buildUnion keeps it on the Union (preserveUnusedCombinator), nullUnionCollapse
 // declines to collapse past it, and the verbatim lowering keeps both keywords
-// (preserveUnionSiblingsAt). Reading the preference as one only that last
+// (lowerBesideUnmodeledUnion). Reading the preference as one only that last
 // lowering could reach is what dropped the anyOf in silence (GitHub #35).
 func unionBranches(loweringContext lowering.Ctx, position, holder *statement.Schema) ([]statement.Subschema, string, bool) {
 	choice := holder.ChoiceKeywords()

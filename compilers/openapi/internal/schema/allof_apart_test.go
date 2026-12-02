@@ -26,9 +26,9 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ entries, names string }{
 		"the keywords beside it follow": {"{$ref: '#/components/schemas/A', enum: [b]}, {enum: [c]}",
-			"allOf/0/$ref: 1 value, allOf/0: 1 value, allOf/1: 1 value"},
+			`allOf/0: enum ["b"], allOf/0/$ref: enum ["a"], allOf/1: enum ["c"]`},
 		"an allOf beside it lies between": {"{$ref: '#/components/schemas/A', enum: [b], allOf: [{enum: [c]}]}",
-			"allOf/0/$ref: 1 value, allOf/0/allOf/0: 1 value, allOf/0: 1 value"},
+			`allOf/0: enum ["b"], allOf/0/$ref: enum ["a"], allOf/0/allOf/0: enum ["c"]`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -37,7 +37,7 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 			warnings := disjointReports(diags)
 			require.Len(t, warnings, 1, "%+v", diags)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/S"), warnings[0].Provenance.Pointer)
-			assert.Contains(t, warnings[0].Message, "share no value ("+tc.names+")")
+			assert.Contains(t, warnings[0].Message, "("+tc.names+")")
 		})
 	}
 }
@@ -45,7 +45,7 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 // TestAllOf_ValueSetsSharingNoMemberWarnOnce holds the report of an allOf
 // whose conjuncts share no value to the election's: value sets sharing no
 // member, a format excluding a member, and an enum beside the allOf each draw
-// one warning naming every set by its member count, no entry reporting a set.
+// one warning naming every set by its members, no entry reporting a set.
 // Sets of one value type sharing no member are the closed empty Enum of that
 // type, keeping every set under its own key, the elected one included. Two bare
 // consts are typed number, as {enum: [1, 2]} is: one reader decides a value
@@ -57,22 +57,22 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 		valueType     ir.PrimitiveKind
 		kept          []string
 	}{
-		"two enums": {"{allOf: [{enum: [a, b]}, {enum: [c, d]}]}", "allOf/0: 2 values, allOf/1: 2 values",
+		"two enums": {"{allOf: [{enum: [a, b]}, {enum: [c, d]}]}", `allOf/0: enum ["a", "b"], allOf/1: enum ["c", "d"]`,
 			ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
-		"two consts": {"{allOf: [{const: 1}, {const: 2}]}", "allOf/0: 1 value, allOf/1: 1 value",
+		"two consts": {"{allOf: [{const: 1}, {const: 2}]}", "allOf/0: const 1, allOf/1: const 2",
 			ir.PrimitiveNumber, []string{"openapi:allOf/0", "openapi:allOf/1"}},
-		"three enums": {"{allOf: [{enum: [a]}, {enum: [b]}, {enum: [c]}]}", "allOf/0: 1 value, allOf/1: 1 value, allOf/2: 1 value",
+		"three enums": {"{allOf: [{enum: [a]}, {enum: [b]}, {enum: [c]}]}", `allOf/0: enum ["a"], allOf/1: enum ["b"], allOf/2: enum ["c"]`,
 			ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1", "openapi:allOf/2"}},
-		"an enum and a const": {"{allOf: [{enum: [b]}, {const: a}]}", "allOf/0: 1 value, allOf/1: 1 value",
+		"an enum and a const": {"{allOf: [{enum: [b]}, {const: a}]}", `allOf/0: enum ["b"], allOf/1: const "a"`,
 			ir.PrimitiveString, []string{"openapi:enum", "openapi:const"}},
-		"an enum beside": {"{enum: [a, b], allOf: [{enum: [c, d]}]}", "allOf/0: 2 values, enum: 2 values",
+		"an enum beside": {"{enum: [a, b], allOf: [{enum: [c, d]}]}", `enum: ["a", "b"], allOf/0: enum ["c", "d"]`,
 			ir.PrimitiveString, []string{"openapi:enum", "openapi:allOf/0"}},
 		"two typed sets": {"{allOf: [{type: string, enum: [a]}, {type: string, enum: [b]}]}",
-			"allOf/0: 1 value, allOf/1: 1 value", ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
+			`allOf/0: enum ["a"], allOf/1: enum ["b"]`, ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
 		"a type beside": {"{type: string, allOf: [{enum: [a]}, {enum: [b]}]}",
-			"allOf/0: 1 value, allOf/1: 1 value, type: string", ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
+			`type: string, allOf/0: enum ["a"], allOf/1: enum ["b"]`, ir.PrimitiveString, []string{"openapi:allOf/0", "openapi:allOf/1"}},
 		"a format beside": {"{allOf: [{format: uuid}, {enum: [a]}, {enum: [b]}]}",
-			"allOf/1: 1 value, allOf/2: 1 value, allOf/0: format uuid", ir.PrimitiveString,
+			`allOf/0: format uuid, allOf/1: enum ["a"], allOf/2: enum ["b"]`, ir.PrimitiveString,
 			[]string{"openapi:allOf/1", "openapi:allOf/2"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -82,7 +82,7 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 			warnings := disjointReports(diags)
 			require.Len(t, warnings, 1, "%+v", diags)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/S"), warnings[0].Provenance.Pointer)
-			assert.Contains(t, warnings[0].Message, "share no value ("+tc.names+")")
+			assert.Contains(t, warnings[0].Message, "("+tc.names+")")
 			assert.Len(t, warningsAt(diags), 1, "no other warning: %+v", diags)
 			infos := 0
 			if name == "a format beside" {
@@ -105,14 +105,14 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 		kind                 ir.TypeKind
 	}{
 		"a format excluding the member": {"{allOf: [{type: number, format: int32}, {type: number, enum: [1.5]}]}",
-			"allOf/1: 1 value, allOf/0: integer of format int32", "the enum it lowered as", ir.KindEnum},
+			"allOf/0: integer of format int32, allOf/1: enum [1.5]", "its enum", ir.KindEnum},
 	} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: "+tc.schema+"\n"))
 		openapitest.RequireNoErrorDiags(t, diags)
 		warnings := disjointReports(diags)
 		require.Len(t, warnings, 1, "%s: %+v", name, diags)
-		assert.Contains(t, warnings[0].Message, "share no value ("+tc.names+")", name)
-		assert.Contains(t, warnings[0].Message, "which "+tc.shape+" cannot state", name)
+		assert.Contains(t, warnings[0].Message, "("+tc.names+")", name)
+		assert.Contains(t, warnings[0].Message, "; lowered as "+tc.shape+" — ", name)
 		assert.Equal(t, tc.kind, typeByName(doc, "S").Kind(), name)
 	}
 }
@@ -136,18 +136,41 @@ func TestAllOf_ValueSetsSharingAValueDrawNoWarning(t *testing.T) {
 }
 
 // TestAllOf_ValueSetsSharingNoMemberReportAlikeInEitherOrder holds the report
-// and the lowering to one document whichever order the sets are written in:
-// the report lists the sets by what each states, so swapping the entries
-// swaps their names and nothing else.
+// of value sets sharing no member to name each by where it is written, in
+// pointer order, whichever order the sets are written in, and to lower alike.
 func TestAllOf_ValueSetsSharingNoMemberReportAlikeInEitherOrder(t *testing.T) {
 	t.Parallel()
 	one, oneDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: [{enum: [a, b]}, {enum: [c]}]}\n"))
 	two, twoDiags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    S: {allOf: [{enum: [c]}, {enum: [a, b]}]}\n"))
-	swap := strings.NewReplacer("allOf/0", "allOf/1", "allOf/1", "allOf/0")
 	require.Len(t, disjointReports(oneDiags), 1)
 	require.Len(t, disjointReports(twoDiags), 1)
-	assert.Equal(t, disjointReports(oneDiags)[0].Message, swap.Replace(disjointReports(twoDiags)[0].Message))
+	assert.Contains(t, disjointReports(oneDiags)[0].Message, `(allOf/0: enum ["a", "b"], allOf/1: enum ["c"])`)
+	assert.Contains(t, disjointReports(twoDiags)[0].Message, `(allOf/0: enum ["c"], allOf/1: enum ["a", "b"])`)
 	assert.Equal(t, typeByName(one, "S").Kind(), typeByName(two, "S").Kind())
+}
+
+// TestAllOf_AValueSetIsNamedByWhatWritesIt pins how a report of conjuncts
+// sharing no value names a value set: an enum by its first five members and
+// a count of the rest, a list or an object by its brackets, a set no one
+// schema writes, as an allOf holds one, by its size, and a union one of whose
+// branches writes none so too; a dead branch writing a set is named by it
+// (docs/compilers/openapi.md#allof-disjoint-conjuncts).
+func TestAllOf_AValueSetIsNamedByWhatWritesIt(t *testing.T) {
+	t.Parallel()
+	const held = "    E: {allOf: [{enum: [a, b]}, {type: string}]}\n"
+	for name, tc := range map[string]struct{ schema, at, names string }{
+		"a long enum": {"{allOf: [{enum: [a, b, c, d, e, f, g]}, {enum: [z]}]}", "",
+			`allOf/0: enum ["a", "b", "c", "d", "e", … 2 more], allOf/1: enum ["z"]`},
+		"lists and objects":    {"{allOf: [{enum: [[1], {a: 1}]}, {enum: [z]}]}", "", `allOf/0: enum [[…], {…}], allOf/1: enum ["z"]`},
+		"a set an allOf holds": {"{allOf: [{$ref: '#/components/schemas/E'}, {enum: [c]}]}", "", `allOf/0: a value set of size 2, allOf/1: enum ["c"]`},
+		"a pair of unions": {"{oneOf: [{enum: [d]}, {$ref: '#/components/schemas/E'}], anyOf: [{enum: [c]}]}", "",
+			`oneOf: a value set of size 3, anyOf: one of ["c"]`},
+		"a dead branch": {"{type: string, oneOf: [{enum: [1, 2]}, {format: uuid}, {format: date}]}", "/oneOf", "oneOf/0: enum [1, 2]"},
+	} {
+		_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", held+"    S: "+tc.schema+"\n"))
+		got := openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/S"+tc.at)
+		assert.Contains(t, got, "("+tc.names+")", name)
+	}
 }
 
 // TestAllOf_ConjunctsAreNamedInTheOrderTheirEntriesAreWritten pins the order
@@ -162,7 +185,7 @@ func TestAllOf_ConjunctsAreNamedInTheOrderTheirEntriesAreWritten(t *testing.T) {
 	openapitest.RequireNoErrorDiags(t, diags)
 	warnings := disjointReports(diags)
 	require.Len(t, warnings, 1, "%+v", diags)
-	assert.Contains(t, warnings[0].Message, "share no value (allOf/9/oneOf: 2 values, allOf/10/anyOf: 2 values)")
+	assert.Contains(t, warnings[0].Message, `(allOf/9/oneOf: one of ["a", "b"], allOf/10/anyOf: one of ["c", "d"])`)
 }
 
 // warningsAt returns the warnings among diags.

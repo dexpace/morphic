@@ -130,7 +130,7 @@ func TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 						switch {
 						case pair.unsatisfied:
 							want = append(want, wantFinding{code: diag.UnsatisfiableSchema, pointer: string(site.at),
-								contains: []string{"share no value", "so no instance satisfies this schema"}})
+								contains: []string{"no value satisfies", "; lowered as "}})
 						case pair.deadAt != "":
 							index := map[bool]int{false: 1, true: 0}[reversed]
 							kept[fmt.Sprintf("openapi:oneOf/%d", index)] = ir.ReasonDegradedLowering

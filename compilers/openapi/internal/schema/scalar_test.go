@@ -639,6 +639,12 @@ func TestContentVocabulary_KeptWhereNoEncodingHolds(t *testing.T) {
 				"oneOf: [{type: string, format: uuid}, {type: string, format: email}]}\n",
 			key: "openapi:contentMediaType", wantJSON: `"application/zip"`, at: componentID("A"),
 		},
+		{
+			name: "a union of one type's branches beside an entry has no Encoding",
+			schemas: "    A: {allOf: [{type: string, contentMediaType: application/zip}], " +
+				"oneOf: [{type: string, format: uuid}, {type: string, format: email}]}\n",
+			key: "openapi:contentMediaType", wantJSON: `"application/zip"`, at: componentID("A"),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -112,7 +112,7 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 			doc, diags := compileAnnotationSpec(t, "null-shared", admissionSpec(version, "", schemas...))
 			if !shared {
 				requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/P",
-					contains: []string{"share no value", "so no instance satisfies this schema"}}})
+					contains: []string{"no value satisfies", "; lowered as "}}})
 				model, ok := typeByName(doc, "P").(*ir.Model)
 				require.True(t, ok, "the schema is the Model the rest of its allOf gives")
 				kept, ok := model.Unmodeled["openapi:"+keyword]
@@ -121,7 +121,7 @@ func checkNullShared(t *testing.T, version, keyword, rest, branch string, ref bo
 				return
 			}
 			for _, diagnostic := range diags {
-				assert.NotContains(t, diagnostic.Message, "so no instance satisfies this schema", "null is a value the two share")
+				assert.NotContains(t, diagnostic.Message, "no value satisfies", "null is a value the two share")
 			}
 			if policyNull {
 				at := map[string]string{"beside": "/" + keyword, "entry": "/allOf/1/" + keyword, "beside the $ref": "/" + keyword}[spelling]
