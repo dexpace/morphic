@@ -4,6 +4,8 @@
 package schema
 
 import (
+	"slices"
+
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -29,15 +31,7 @@ func boundKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet 
 // writes a value or collection bound: where none does, no reader asks its types.
 // A bound beside an entry's own $ref is that entry's.
 func writesBound(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	if declaresBound(schema) {
-		return true
-	}
-	for _, allOfConjunct := range loweringContext.Statements().Read(schema).Entries {
-		if stated(allOfConjunct.Schema) && allOfConjunct.Ref == nil && declaresBound(allOfConjunct.Schema) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(inlineConjuncts(loweringContext, schema), declaresBound)
 }
 
 // declaresBound reports whether schema writes a value bound or a collection

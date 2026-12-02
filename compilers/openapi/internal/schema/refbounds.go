@@ -43,16 +43,13 @@ func referredOf(loweringContext lowering.Ctx, position *statement.Schema) referr
 		}
 	}
 	conjuncts := func(from *statement.Statement) []*statement.Schema {
-		inline := []*statement.Schema{from.Schema}
 		follow(from)
 		for _, entry := range from.Entries {
 			if entry.Ref != nil {
 				follow(loweringContext.Statements().Read(entry.Schema))
-			} else if stated(entry.Schema) {
-				inline = append(inline, entry.Schema)
 			}
 		}
-		return inline
+		return inlineConjuncts(loweringContext, from.Schema)
 	}
 	out := referred{own: conjuncts(schemaStatement)}
 	reads := budget.New(budget.AtMost(maxAdmissionReads))

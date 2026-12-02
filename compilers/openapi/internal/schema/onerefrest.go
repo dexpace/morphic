@@ -110,13 +110,7 @@ func writesBesideUnion(schema *statement.Schema) bool {
 // their notes and the rest the position's own node keeps.
 func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []string {
 	var out []string
-	conjunctList := []*statement.Schema{schema}
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil {
-			conjunctList = append(conjunctList, entry.Schema)
-		}
-	}
-	for _, conjunctSchema := range conjunctList {
+	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {
 		for _, key := range conjunctSchema.Keys {
 			if !bodyKeyword(conjunctSchema, key) && key.Name != "allOf" && !slices.Contains(out, key.Name) {
 				out = append(out, key.Name)

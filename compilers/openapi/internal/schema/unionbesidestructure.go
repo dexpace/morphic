@@ -72,12 +72,9 @@ func (c conjunction) passed() []conjunctionUnion {
 // unions its own.
 func readConjunction(loweringContext lowering.Ctx, schema *statement.Schema) conjunction {
 	return lowering.ReadOncePerRun(loweringContext, conjunctionKey{schema}, func() conjunction {
-		conjunctionRead := conjunction{unions: unionsOf(schema, ""), written: []*statement.Schema{schema}}
+		conjunctionRead := conjunction{unions: unionsOf(schema, ""), written: inlineConjuncts(loweringContext, schema)}
 		var holders []*statement.Statement
 		for _, entry := range loweringContext.Statements().Read(schema).Entries {
-			if entry.Ref == nil && stated(entry.Schema) {
-				conjunctionRead.written = append(conjunctionRead.written, entry.Schema)
-			}
 			if entry.Ref != nil || entry.Capped || !stated(entry.Schema) || writesUnevaluated(entry.Schema) || !declaresUnion(entry.Schema) {
 				continue
 			}
