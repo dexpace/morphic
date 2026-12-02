@@ -330,7 +330,7 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, bs),
 			listComposesMembers(loweringContext, refinementValue, schema, key):
 			return true
-		case isUnionKeyword(key) && unionSaid(readElectedUnion(loweringContext, schema).standing):
+		case isUnionKeyword(key) && readElectedUnion(loweringContext, schema).standing.said():
 			// A union the rest's members all satisfy says nothing, whichever
 			// conjunct writes it.
 			return true

@@ -178,7 +178,7 @@ func (r deadReport) none(loweringContext lowering.Ctx, body *statement.Schema) s
 
 // diagDeadEntryUnion is the one warning schema, written at pointer, draws where
 // unionAtValue, the union on an entry of its allOf, keeps no branch beside the
-// rest of it (unionNoLiveBranch) and the report of conjuncts sharing no value
+// rest of it (unionLeavesNoBranch) and the report of conjuncts sharing no value
 // (docs/compilers/openapi.md#allof-disjoint-conjuncts) is silent, as where a
 // null branch of unionAtValue takes a null the rest admits, which the two then
 // share; schema lowered as shape.
@@ -337,7 +337,7 @@ func keepsDeadUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return hasUnionSiblings(loweringContext, schema) && classifyUnionSiblings(in, schema, at.Pointer) == unionNoLiveBranch
+	return hasUnionSiblings(loweringContext, schema) && readElectedUnion(in, schema).standing == unionLeavesNoBranch
 }
 
 // unionBranchKey is the Unmodeled key a branch of a distributed union, written

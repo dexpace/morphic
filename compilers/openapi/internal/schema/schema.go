@@ -390,8 +390,8 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 
 // lowerConjunctionUnion lowers the union schema's conjunction elects
 // (readConjunction), written at pointer, where its lowering is the union's:
-// schema's own, lowered as classifyUnionSiblings says, or schema as the
-// principal its position's conjunction elects standing alone
+// schema's own, lowered as its union reading says (readElectedUnion), or
+// schema as the principal its position's conjunction elects standing alone
 // (lowerCoDeclaredUnion); an entry's distributed across the rest of the
 // composition (lowerDistributedUnion), or composed as a routed subtype's mixin
 // (lowerSubtypeUnion). It returns the findings apart as lowerSchemaBody does.
@@ -462,13 +462,14 @@ func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, poin
 	if !elected || !unionAtValue.entry {
 		return nil
 	}
-	if built.node != nil && classifyUnionSiblings(loweringContext, schema, pointer) != unionAlone {
+	standing := readElectedUnion(loweringContext, schema).standing
+	if built.node != nil && standing != unionNoneElected && standing != unionStandsAlone {
 		deferDiscriminatorBesideUnion(loweringContext, schema, unionAtValue.holder, built.node)
 	}
-	switch classifyUnionSiblings(loweringContext, schema, pointer) {
+	switch standing {
 	case unionDeadBesideBody:
 		return diagDeadBesideBody(loweringContext, schema, pointer)
-	case unionNoLiveBranch:
+	case unionLeavesNoBranch:
 		return diagDeadEntryUnion(loweringContext, schema, unionAtValue, pointer, keptBodyShape(built))
 	default:
 		return nil

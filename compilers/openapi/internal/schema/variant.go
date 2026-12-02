@@ -48,7 +48,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		comp := readAllOf(loweringContext, schema, pointer)
 		body := composedBody{schema: schema, comp: comp, homes: comp.homes,
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionAtValue,
-			byKind: readElectedUnion(loweringContext, schema).standing == unionByKind}
+			byKind: readElectedUnion(loweringContext, schema).standing == unionSplitByKind}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, schema, body.comp, distributedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer).Diagnostics()...)
 		diags = append(diags, keepEntryResidue(loweringContext, &claims, schema, comp)...)
@@ -259,7 +259,7 @@ func composeMixin(loweringContext lowering.Ctx, ts *compile.Types, depth int, td
 // other position.
 func mixinPassedUnions(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []conjunctionUnion {
 	passed := readConjunction(loweringContext, schema).passed()
-	if len(passed) == 0 || classifyUnionSiblings(loweringContext, schema, pointer) != unionRoutedSubtype {
+	if len(passed) == 0 || readElectedUnion(loweringContext, schema).standing != unionRoutedSubtype {
 		return nil
 	}
 	return passed
@@ -278,7 +278,7 @@ type composedBody struct {
 	inferred bool
 	// union is the union distributed across the body.
 	union unionAt
-	// byKind marks a body split by kind (unionByKind): a branch of a kind
+	// byKind marks a body split by kind (unionSplitByKind): a branch of a kind
 	// that is no object takes the body's keywords of that kind alone
 	// (splitVariant).
 	byKind bool
@@ -363,13 +363,13 @@ func composedCommon(loweringContext lowering.Ctx, body composedBody, vptr jsonte
 }
 
 // composesNoObject reports whether the union schema's conjunction elects
-// splits its body by kind (unionByKind) and every branch of it splits off
+// splits its body by kind (unionSplitByKind) and every branch of it splits off
 // (splitsOff) admitting no object: no variant is an object's, so the body's
 // object keywords, a property or a closure, apply to no kind the union admits
 // and are kept.
 func composesNoObject(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	elected, ok := readConjunction(loweringContext, schema).electedUnion()
-	if !ok || readElectedUnion(loweringContext, schema).standing != unionByKind {
+	if !ok || readElectedUnion(loweringContext, schema).standing != unionSplitByKind {
 		return false
 	}
 	return !slices.ContainsFunc(elected.branches(), func(b statement.Subschema) bool {

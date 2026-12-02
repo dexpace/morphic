@@ -282,29 +282,11 @@ func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, u c
 // validation logic where its branches declare no shape against the body and
 // none is dead, else degraded.
 func electedKeptReason(loweringContext lowering.Ctx, schema *statement.Schema) (ir.UnmodeledReason, bool) {
-	elected, ok := readConjunction(loweringContext, schema).electedUnion()
-	if !ok {
-		return "", false
-	}
-	reading := readElectedUnion(loweringContext, schema)
-	switch reading.standing {
-	case unionLeavesNoBranch, unionLeavesNullAlone:
+	switch readElectedUnion(loweringContext, schema).standing {
+	case unionLeavesNoBranch, unionLeavesNullAlone, unionKeptByBody, unionDeadBesideBody, unionUnresolvedBranch, unionHierarchyBase:
 		return ir.ReasonDegradedLowering, true
-	case unionKeptByBody:
-		if slices.Contains(reading.dead, true) || setsDeclareShape(loweringContext, schema, elected.branches()) {
-			return ir.ReasonDegradedLowering, true
-		}
+	case unionKeptAsValidation, unionValidationOnly:
 		return ir.ReasonValidationOnly, true
-	case unionBesideAModel:
-		at, _ := siteOf(schema)
-		switch classifyUnionSiblings(loweringContext, schema, at.Pointer) {
-		case unionValidationOnly:
-			return ir.ReasonValidationOnly, true
-		case unionDistributed, unionRoutedSubtype:
-			return "", false
-		default:
-			return ir.ReasonDegradedLowering, true
-		}
 	default:
 		return "", false
 	}

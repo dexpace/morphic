@@ -823,15 +823,15 @@ func besideUnion(schema *statement.Schema, pointer jsontext.Pointer) unionAt {
 // schema's conjunction elects (readConjunction), as schema, written at
 // pointer, lowers it with the rest of its composition, as it would the same
 // union written beside the allOf (docs/compilers/openapi.md#union-beside-structure),
-// and how (classifyUnionSiblings). ok is false where the union stays with its
-// entry, as for the base of a hierarchy the discriminator routes, and where
-// no entry writes the union the conjunction elects.
-func entryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (unionAt, unionLowering, bool) {
+// and how it stands (readElectedUnion). ok is false where the union stays with
+// its entry, as for the base of a hierarchy the discriminator routes, and
+// where no entry writes the union the conjunction elects.
+func entryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (unionAt, unionStanding, bool) {
 	unionAtValue, elected := electedUnionAt(loweringContext, schema, pointer)
 	if !elected || !unionAtValue.entry {
-		return unionAt{}, 0, false
+		return unionAt{}, unionNoneElected, false
 	}
-	how := classifyUnionSiblings(loweringContext, schema, pointer)
+	how := readElectedUnion(loweringContext, schema).standing
 	return unionAtValue, how, how == unionDistributed || how == unionRoutedSubtype || how == unionSplitByKind
 }
 

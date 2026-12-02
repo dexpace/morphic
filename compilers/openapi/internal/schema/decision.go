@@ -464,7 +464,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	if !refinableEntries(comp) {
 		return entriesCut(loweringContext, schema, comp, one)
 	}
-	if readElectedUnion(loweringContext, schema).standing == unionByKind {
+	if readElectedUnion(loweringContext, schema).standing == unionSplitByKind {
 		// The body is split across the union's branches by kind, each
 		// variant composing what it takes of it (docs/compilers/openapi.md#union-beside-structure).
 		return decision{}
@@ -1112,9 +1112,10 @@ func refinableEntries(comp allOfComposition) bool {
 }
 
 // keptByTheBody reports whether the union schema's conjunction elects is kept
-// by the body's node (unionKeptByBody) rather than lowered at the position.
+// by the body's node (unionStanding.keptByBody) rather than lowered at the
+// position.
 func keptByTheBody(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return readElectedUnion(loweringContext, schema).standing == unionKeptByBody
+	return readElectedUnion(loweringContext, schema).standing.keptByBody()
 }
 
 // conjuncts reads s's own keywords, then each entry of comp but a `true`,
