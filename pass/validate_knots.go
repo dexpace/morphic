@@ -227,11 +227,11 @@ func everyVariantNeeded(union *ir.Union, ix typeIndex) bool {
 func typesWithNoFiniteValue(n int, starts, targets []int32, every []bool) []bool {
 	reverse, from := reversed(n, starts, targets)
 	founded := make([]bool, n)
-	left := make([]int32, n)
+	unfoundedNeeds := make([]int32, n)
 	work := make([]int32, 0, n)
 	for i := range n {
-		left[i] = starts[i+1] - starts[i]
-		if left[i] == 0 {
+		unfoundedNeeds[i] = starts[i+1] - starts[i]
+		if unfoundedNeeds[i] == 0 {
 			founded[i] = true
 			work = append(work, int32(i))
 		}
@@ -243,7 +243,7 @@ func typesWithNoFiniteValue(n int, starts, targets []int32, every []bool) []bool
 			if founded[u] {
 				continue
 			}
-			if left[u]--; !every[u] || left[u] == 0 {
+			if unfoundedNeeds[u]--; !every[u] || unfoundedNeeds[u] == 0 {
 				founded[u] = true
 				work = append(work, u)
 			}

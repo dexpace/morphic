@@ -295,14 +295,14 @@ func TestNames_RunReportsNothingOnceItsContextIsDone(t *testing.T) {
 	require.NotEmpty(t, diags, "the last family has a finding a cut run could leak")
 	require.Equal(t, pass.NameFamilies()+1, whole.Calls, "a check before each family and after the last")
 
-	for left := range whole.Calls {
-		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+	for baseCountsToDrop := range whole.Calls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: baseCountsToDrop}
 
 		out, diags := pass.Names{}.Run(ctx, doc)
 
 		assert.Same(t, doc, out)
-		require.Nil(t, diags, "check %d", left+1)
-		require.Equal(t, left+1, ctx.Calls, "check %d: asked on after the refusal", left+1)
+		require.Nil(t, diags, "check %d", baseCountsToDrop+1)
+		require.Equal(t, baseCountsToDrop+1, ctx.Calls, "check %d: asked on after the refusal", baseCountsToDrop+1)
 	}
 }
 

@@ -241,7 +241,7 @@ func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, td ir.TypeDef) string
 // (ir.PropertyCountBounds), and the model's own where it composes none or no
 // model writes one, as that intersection then is its own.
 func (chains *aliasChains) memberCounts(id ir.TypeID, model *ir.Model) *ir.Constraints {
-	if !chains.counted || model.Base == nil && len(model.Mixins) == 0 {
+	if !chains.writesMemberCount || model.Base == nil && len(model.Mixins) == 0 {
 		return model.Constraints
 	}
 	return chains.propertyCounts.Of(id)

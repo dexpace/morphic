@@ -105,16 +105,16 @@ func (reader *ValueAdmissionReader) AdmitsAtPositionWithin(ref TypeRef, own *Con
 	limit = max(limit, 0)
 	patternsRead := len(reader.patterns)
 	judged, took, leaf := reader.judgeLeaf(ref, &value)
-	left := limit - took
+	judgmentsLeft := limit - took
 	if !leaf {
-		judged, left = reader.judgeWhole(ref, value, limit)
+		judged, judgmentsLeft = reader.judgeWhole(ref, value, limit)
 	}
 	judged = judged.and(constraintsAnswer(own, &value, 0, reader.patterns))
-	left -= len(reader.patterns) - patternsRead
-	if left < 0 {
+	judgmentsLeft -= len(reader.patterns) - patternsRead
+	if judgmentsLeft < 0 {
 		return AdmitsUnknown, limit, false
 	}
-	return judged.admission, limit - left, true
+	return judged.admission, limit - judgmentsLeft, true
 }
 
 // judgeLeaf judges value against the type ref names where its alias chain
@@ -148,9 +148,9 @@ func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (judged
 // this call alone, and returns the judgments left, negative where it needed
 // more.
 func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value, limit int) (admissionAnswer, int) {
-	call := admissionCall{reader: reader, memo: map[admissionKey]admissionAnswer{}, left: limit}
+	call := admissionCall{reader: reader, memo: map[admissionKey]admissionAnswer{}, judgmentsLeft: limit}
 	judged := call.judgeRef(ref, &value, 0)
-	return judged, call.left
+	return judged, call.judgmentsLeft
 }
 
 // nodeOf returns the node the lookup finds at id, reading it once for the
@@ -193,15 +193,15 @@ type admissionKey struct {
 type admissionCall struct {
 	reader *ValueAdmissionReader
 	memo   map[admissionKey]admissionAnswer
-	// left is the judgments the call may still take, negative once it needed
+	// judgmentsLeft is the judgments the call may still take, negative once it needed
 	// one past them.
-	left int
+	judgmentsLeft int
 }
 
 // take spends one judgment, and reports false where none was left.
 func (call *admissionCall) take() bool {
-	call.left--
-	return call.left >= 0
+	call.judgmentsLeft--
+	return call.judgmentsLeft >= 0
 }
 
 // judgeRef judges the value node value, depth levels into the value, against

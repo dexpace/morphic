@@ -28,7 +28,7 @@ func typeEdges(limit int, td TypeDef) iter.Seq[TypeID] {
 		if IsNilTypeDef(td) {
 			return
 		}
-		edgeWalkValue := edgeWalk{yield: yield, steps: stepLimit{left: limit}}
+		edgeWalkValue := edgeWalk{yield: yield, steps: stepLimit{stepsLeft: limit}}
 		edgeWalkValue.def(td)
 	}
 }

@@ -73,7 +73,7 @@ type treeList struct {
 // index reads the tree out of services, taking at most limit steps.
 func (t *serviceTree) index(services []Service, limit int) {
 	t.read, t.byID = true, map[treeKey][]*treeNode{}
-	treeReadValue := treeRead{steps: stepLimit{left: limit}}
+	treeReadValue := treeRead{steps: stepLimit{stepsLeft: limit}}
 	for i := range services {
 		treeNode := t.add(nil, &t.services, serviceNode, string(services[i].ID))
 		treeNode.service = &services[i]

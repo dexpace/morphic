@@ -25,20 +25,20 @@ const cutVerifyPoints = 16
 // then none, recording in cut that one went unshown; it tells inner of the
 // cycles the walk meets while inner is shown values.
 type cuttingVisitor struct {
-	inner ir.Visitor
-	left  int
-	cut   *bool
+	inner      ir.Visitor
+	valuesLeft int
+	cut        *bool
 }
 
 var _ ir.CycleVisitor = (*cuttingVisitor)(nil)
 
 // Visit shows v to the inner visitor while the limit lasts.
 func (c *cuttingVisitor) Visit(v reflect.Value, at ir.WalkPath) bool {
-	if c.left == 0 {
+	if c.valuesLeft == 0 {
 		*c.cut = true
 		return false
 	}
-	c.left--
+	c.valuesLeft--
 	return c.inner.Visit(v, at)
 }
 
@@ -56,7 +56,7 @@ func cutAt(n int) walkFunc {
 		cut := false
 		held := make([]ir.Visitor, len(visitors))
 		for i, visitor := range visitors {
-			held[i] = &cuttingVisitor{inner: visitor, left: n, cut: &cut}
+			held[i] = &cuttingVisitor{inner: visitor, valuesLeft: n, cut: &cut}
 		}
 		return ir.WalkValues(root, path, held...) || cut
 	}
