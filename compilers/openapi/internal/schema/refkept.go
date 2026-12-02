@@ -853,7 +853,8 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 		// A $ref naming nothing is reported where the reference is resolved,
 		// and one a cut read kept once at the position (reportCut).
 		if refKept[b.entry.pointer] && b.vote != refNamesNothing && b.vote != refCut && b.vote != refApart && !k.setsApart {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s", keptWhy(k.comp, b, alone)))
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.entry.pointer, "%s",
+				keptWhy(loweringContext, schema, k.comp, b, alone)))
 		}
 	}
 	return diags
@@ -1041,10 +1042,10 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 	return kept, diags
 }
 
-// keptWhy words why a refinement keeps a $ref entry, naming the schema
-// writing its conjuncts as comp's subject does; alone marks a use of that
-// one $ref saying nothing more (usesOneRef).
-func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
+// keptWhy words why a refinement keeps a $ref entry, naming schema, which
+// writes its conjuncts, as comp's subject does; alone marks a use of that one
+// $ref saying nothing more (usesOneRef).
+func keptWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, b wholeRefEntry, alone bool) string {
 	of := comp.subject()
 	if b.vote == refAround && alone {
 		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, and " +
@@ -1068,9 +1069,7 @@ func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 		return "this $ref leads round a loop of references back to " + of + ", which admits every kind there, so " +
 			"what its other conjuncts say decides; the $ref is kept verbatim under Unmodeled"
 	case refFormatNarrows:
-		return "the format another conjunct of " + of + " writes, read over this $ref's target's type, selects a " +
-			"primitive narrower than the one the target is rooted at, and one node is rooted at one primitive, so " +
-			"the $ref is kept verbatim under Unmodeled"
+		return formatNarrowsWhy(loweringContext, schema, comp, b)
 	case refContentEncodesText:
 		return "the contentEncoding another conjunct of " + of + " writes makes the string this $ref's target " +
 			"reads a value from that encoding's text, its content once decoded binary data, so the position is the " +
@@ -1081,6 +1080,60 @@ func keptWhy(comp allOfComposition, b wholeRefEntry, alone bool) string {
 	default:
 		return "the value set of " + of + " narrows this $ref, and one node holds one value set, so the $ref is " +
 			"kept verbatim under Unmodeled; what its target says of the position still reaches it"
+	}
+}
+
+// formatNarrowsWhy words why a refinement keeps refEntry, the $ref entry of
+// comp, the allOf schema writes, beside a format that, read over the target's
+// type as its flat twin reads it (besideRefOf), narrows what the target is
+// rooted at (scalarChainOf): the format and where it is written, what it makes
+// the position, and what the target is.
+func formatNarrowsWhy(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, refEntry wholeRefEntry) string {
+	read := besideRefOf(loweringContext, schema)
+	target, _ := scalarChainOf(loweringContext, refEntry.entry.schema)
+	keyword, text := refSpelling(refEntry.entry.schema)
+	lowered := primitiveNoun(read.twin.base)
+	return "format: " + writtenFormat(read.writer) + " " + writtenOn(comp, read.writerAt, keyword) + " makes " + comp.subject() + " " +
+		lowered + ", while the " + keyword + " target " + strconv.Quote(text) + " is " + rootNoun(target.root) + "; lowered as " +
+		lowered + " with the " + keyword + " kept under Unmodeled"
+}
+
+// writtenOn names where the conjunct at index at among comp's entries is
+// written, from the schema writing them: on that entry, by its path, or, for
+// -1, the schema's own keywords, beside its allOf or the reference it writes
+// with keyword.
+func writtenOn(comp allOfComposition, at int, keyword string) string {
+	switch {
+	case at >= 0:
+		return "on " + comp.entryPath(comp.entries[at].pointer)
+	case comp.subject() == "this schema":
+		return "beside its " + keyword
+	default:
+		return "beside the allOf"
+	}
+}
+
+// rootNoun words what root, the scalar a chain of $refs ends on, is: a plain
+// value of its JSON type where that type's own primitive roots it, else the
+// primitive it is rooted at (primitiveNoun).
+func rootNoun(root scalarRoot) string {
+	if root.root == baseForType(root.jsonType) {
+		return "a plain " + string(root.jsonType)
+	}
+	return primitiveNoun(root.root)
+}
+
+// primitiveNoun words primitive as a noun a report reads, with its article:
+// an before a vowel sound, which no u begins among the primitives, and none
+// for bytes, a mass noun.
+func primitiveNoun(primitive ir.PrimitiveKind) string {
+	switch {
+	case primitive == ir.PrimitiveBytes:
+		return string(primitive)
+	case strings.IndexAny(string(primitive), "aeio") == 0:
+		return "an " + string(primitive)
+	default:
+		return "a " + string(primitive)
 	}
 }
 
