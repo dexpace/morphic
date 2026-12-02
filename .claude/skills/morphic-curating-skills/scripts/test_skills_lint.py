@@ -203,10 +203,11 @@ class LintTest(unittest.TestCase):
     def test_a_span_naming_a_declared_code_names_no_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         # A code is declared by a literal in a Go file the module builds, never in a test, a
-        # testdata fixture or a file of another kind; ir and pass are tracked, as in the repository.
+        # testdata fixture or a file of another kind, and only in a code's shape: a literal with a
+        # capital or a second slash declares none. ir and pass are tracked, as in the repository.
         write(self.root, "ir/codes.go", 'package ir\n\nconst (\n'
               '\tauth = "ir/unresolved-auth-space"\n\tdup = "ir/duplicate-property-id"\n'
-              '\tstep = "ir/2-step"\n)\n')
+              '\tstep = "ir/2-step"\n\tcapital = "ir/Bad-Code"\n\tdeep = "ir/no/such-code"\n)\n')
         write(self.root, "pass/p.go", 'package pass\n\nvar code = "pass/example-outside-type"\n')
         write(self.root, "engine/e.go",
               'package engine\n\nconst c = "engine/unrecognized-format"\n')
