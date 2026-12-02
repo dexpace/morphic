@@ -49,7 +49,7 @@ func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		diags = append(diags, composeMixin(loweringContext, ts, depth, td, mixin, pointer)...)
 		return td, read
 	})
-	built.claims.Join(claims)
+	built.claims.AddAll(claims)
 	return built, diags
 }
 
@@ -128,6 +128,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, schema, comp)...)
 	diags = append(diags, typeUnevaluatedCatchAll(loweringContext, ts, depth, model, schema, comp.pointer)...)
 	diags = append(diags, diagComposedClosure(loweringContext, model, schema, comp)...)
+	claimFalseEntries(loweringContext, claims, comp)
 	diags = append(diags, applyFalseEntries(loweringContext, model, comp)...)
 	if discriminated {
 		written := modelDiscriminator(loweringContext, schema)
@@ -179,7 +180,7 @@ func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allO
 				node = heldAt(loweringContext, entry.pointer).Node
 			}
 			_, keptDiags := preserveNode(loweringContext, &model.Unmodeled, comp.entryKey(entry.pointer),
-				withoutUnconvertibleExtensions(node), ir.ReasonDegradedLowering, entry.pointer)
+				node, ir.ReasonDegradedLowering, entry.pointer)
 			diags = append(diags, keptDiags...)
 		}
 	}
@@ -584,32 +585,41 @@ func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelF
 	return diags, true
 }
 
-// applyFalseEntries closes m for each boolean `false` allOf entry and keeps
-// the entry verbatim under Unmodeled. It runs after fillComposedAdditional,
-// whose result it overrides, the catch-all included
+// claimFalseEntries claims on claims, the ledger of the Model comp composes,
+// each boolean `false` entry of comp, kept verbatim under its entry key with
+// the report that it matches nothing, as what the Model's build keeps
+// (docs/compilers/openapi.md#allof-false-branch). The verbatim entry tells the
+// closed Model from a plain `additionalProperties: false`; a diagnostic does
+// not, being no part of the document.
+func claimFalseEntries(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, comp allOfComposition) {
+	for _, entry := range comp.entries {
+		if !entry.schema.Truth.ReadsFalse() {
+			continue // `true`, a null and any schema with a body close nothing.
+		}
+		site := entrySiteAt(comp, entry.pointer, annotation.WritesBeside)
+		claim := claimOf(loweringContext, site, site.EntryKey, writtenKeyword(site.EntryKey), ir.RawValue("false"), ir.ReasonDegradedLowering, nil)
+		claim.Provenance, claim.Source = loweringContext.Place().At(entry.pointer), annotation.KeptByBuild{}
+		claim.Report = []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.FalseSchema, entry.pointer,
+			"boolean false allOf entry matches nothing, so the composition matches nothing; "+
+				"composed model closed and the entry kept verbatim under Unmodeled")}
+		claims.Add(claim)
+	}
+}
+
+// applyFalseEntries closes m where comp holds a boolean `false` allOf entry,
+// which claimFalseEntries keeps. It runs after fillComposedAdditional, whose
+// result it overrides, the catch-all included
 // (docs/compilers/openapi.md#allof-false-branch).
 //
 // A `false` entry admits nothing, so m must not stay open; the rule
 // docs/compilers/openapi.md#whole-schema-fallbacks closes a bare `false` schema
 // the same way. m keeps the other entries' contributions, because emptying it
-// would trade one silent loss for another. The verbatim entry tells this from
-// a plain `additionalProperties: false`; a diagnostic does not, being no part
-// of the document. A `true` entry constrains nothing and is skipped.
+// would trade one silent loss for another. A `true` entry constrains nothing.
 func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOfComposition) []ir.Diagnostic {
-	var diags []ir.Diagnostic
-	for _, entry := range comp.entries {
-		if !entry.schema.Truth.ReadsFalse() {
-			continue // `true`, a null and any schema with a body close nothing.
-		}
+	if slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }) {
 		model.Additional = ir.AdditionalClosed
-		annotation.PreserveInto(&model.Unmodeled, comp.entryKey(entry.pointer),
-			ir.RawValue("false"), ir.ReasonDegradedLowering, loweringContext.Place().At(entry.pointer))
-
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.FalseSchema, entry.pointer,
-			"boolean false allOf entry matches nothing, so the composition matches nothing; "+
-				"composed model closed and the entry kept verbatim under Unmodeled"))
 	}
-
+	var diags []ir.Diagnostic
 	closer := comp.closer
 	if closer.schema != nil && model.Additional == ir.AdditionalClosed && model.AdditionalProperties != nil && model.AdditionalProperties.Value != nil {
 		_, keptDiags := preserveSchemaKeyword(loweringContext, &model.Unmodeled, closer.schema, "additionalProperties",
@@ -641,7 +651,7 @@ func preserveUnmergedEntry(loweringContext lowering.Ctx, claims *annotation.Kept
 // what folds where comp says it speaks, the union the position lowers with the
 // type and discriminator it reads (unionReadsType, routesUnion), nor the
 // catch-all of the entry closing the model. A flattened entry's allOf is consumed; a
-// boolean entry leaves no residue (applyFalseEntries), and a $ref entry homes
+// boolean entry leaves no residue (claimFalseEntries), and a $ref entry homes
 // its siblings on an alias (fillRefEntry), unless it names nothing
 // (failedRefResidue).
 func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition, i int) []string {

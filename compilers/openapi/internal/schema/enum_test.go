@@ -250,7 +250,7 @@ func TestEnum_NullAgreesWithTheOneOfSpelling(t *testing.T) {
 // member, typed alike, behind a reference that alone says whether the position
 // admits null, and the same warning where a keyword beside it excludes null. No
 // Literal holds a null (docs/ir/containers.md#literals). A union branch of
-// either is the union's null (TestUnion_EverySpellingOfANullBranchLowersAlike).
+// either is the union's null (TestNullBranch_EverySpellingLowersAlike).
 func TestConst_NullLowersAsAnEnumOfNullAlone(t *testing.T) {
 	t.Parallel()
 	read := func(t *testing.T, body string) (*ir.Enum, bool, []jsontext.Pointer) {

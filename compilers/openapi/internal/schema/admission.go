@@ -32,7 +32,7 @@ type admission struct {
 	// instance of a kind only where partial does not hold it.
 	partial kindSet
 	// loose marks a statement meeting a keyword the read does not follow that
-	// could refuse a kind (looseIn), a $dynamicRef the bindings read as no
+	// could refuse a kind (logicKinds), a $dynamicRef the bindings read as no
 	// $ref among them, so admits may claim more than the schema admits;
 	// inferred one whose kinds are its claims, nothing it declares naming a
 	// kind.

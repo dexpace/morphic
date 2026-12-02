@@ -6,7 +6,6 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"slices"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -39,14 +38,14 @@ import (
 // unpreservable construct provenances as discarded sites for pruning, and keeps
 // whole each discriminator a validation-only entry of the site or a voice
 // holds.
-func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, []ir.Diagnostic) {
-	set, diags := annotation.Read(site, pointer, loweringContext.Place())
+func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, annotation.KeptReports) {
+	set, reports := annotation.Read(site, pointer, loweringContext.Place())
 	recordDiscardedSites(loweringContext, set.Unpreserved)
-	diags = append(diags, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
+	reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
 	for _, voice := range set.Voices {
-		diags = append(diags, keepValidationOnlyDiscriminators(loweringContext, voice.Unmodeled)...)
+		reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, voice.Unmodeled)...)
 	}
-	return set, diags
+	return set, reports
 }
 
 // preserveNode converts node into unmodeled at at and records at as a
@@ -63,31 +62,6 @@ func preserveNode(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, key str
 		return false, diags
 	}
 	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, at)...)
-}
-
-// withoutUnconvertibleExtensions returns node, an entry kept whole, without
-// each extension it writes whose value converts to no JSON: the extension's
-// own report names it where it is written (annotation.SchemaExtensions), and
-// the rest of the entry is kept, which a value that does not convert would
-// otherwise keep from the IR in any form.
-func withoutUnconvertibleExtensions(node *yaml.Node) *yaml.Node {
-	if node.Kind != yaml.MappingNode {
-		return node
-	}
-	content := make([]*yaml.Node, 0, len(node.Content))
-	for i := 0; i+1 < len(node.Content); i += 2 {
-		key, value := node.Content[i], node.Content[i+1]
-		if raw, err := annotation.RawFromNode(value); strings.HasPrefix(key.Value, "x-") && (err != nil || raw == nil) {
-			continue
-		}
-		content = append(content, key, value)
-	}
-	if len(content) == len(node.Content) {
-		return node
-	}
-	trimmed := *node
-	trimmed.Content = content
-	return &trimmed
 }
 
 // preserveSchemaKeyword keeps keyword of schema at pointer in unmodeled and
@@ -133,10 +107,10 @@ func preserveValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.U
 // tuple's, its rest. td is the node the position lowered to, nil for none.
 func PreserveUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, td ir.TypeDef,
 	left ...string,
-) []ir.Diagnostic {
-	unpreserved, diags := annotation.UnknownKeywordsIn(unmodeled, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)
+) annotation.KeptReports {
+	unpreserved, reports := annotation.UnknownKeywordsIn(unmodeled, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)
 	recordDiscardedSites(loweringContext, unpreserved)
-	return append(diags, annotation.UndefinedKeywordsIn(unmodeled, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
+	return append(reports, annotation.UndefinedKeywordsIn(unmodeled, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
 }
 
 // keepsUnknownKeywords reports whether PreserveUnknownKeywords keeps a keyword

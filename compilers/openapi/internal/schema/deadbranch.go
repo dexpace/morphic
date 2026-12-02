@@ -13,6 +13,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
@@ -53,19 +54,20 @@ func deadOf(loweringContext lowering.Ctx, unionAtValue unionAt, dead []bool) []d
 // keepDeadBranches keeps each branch of unionAtValue, a union distributed over
 // body, written at pointer, that no instance of body satisfies
 // (unionAtValue.dead) verbatim under unmodeled, the Union's Unmodeled
-// (unionBranchKey), and reports them once, at body (diagDeadBranches). Such a
-// branch is no variant and lowers nowhere, so this is its one home.
+// (unionBranchKey), and reports them once, at body (diagDeadBranches), the
+// report of a branch it cannot keep paired with its key. Such a branch is no
+// variant and lowers nowhere, so this is its one home.
 func keepDeadBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, body *statement.Schema, unionAtValue unionAt, pointer jsontext.Pointer,
-) []ir.Diagnostic {
-	var diags []ir.Diagnostic
+) annotation.KeptReports {
+	var reports annotation.KeptReports
 	all := true
 	for _, deadBranchAt := range deadOf(loweringContext, unionAtValue, unionAtValue.dead) {
-		kept, keptDiags := preserveNode(loweringContext, unmodeled, unionBranchKey(deadBranchAt.at), deadBranchAt.st.Node,
-			ir.ReasonDegradedLowering, deadBranchAt.at)
-		diags = append(diags, keptDiags...)
+		key := unionBranchKey(deadBranchAt.at)
+		kept, keptDiags := preserveNode(loweringContext, unmodeled, key, deadBranchAt.st.Node, ir.ReasonDegradedLowering, deadBranchAt.at)
+		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 		all = all && kept
 	}
-	return append(diags, diagDeadBranches(loweringContext, body, unionAtValue, unionAtValue.dead, pointer, all)...)
+	return append(reports, annotation.ReportsOf("", diagDeadBranches(loweringContext, body, unionAtValue, unionAtValue.dead, pointer, all)...)...)
 }
 
 // diagDeadBranches is the one warning body, written at pointer, draws whose
@@ -255,13 +257,14 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionAtValue unionAt) []deadRout
 // writes to a dead branch of u, which n's Discriminator leaves out: verbatim,
 // keyed by its path from n's position as the discriminator's extensions are
 // (discriminatorScope), `openapi:discriminator/mapping/<tag>` beside the
-// union. Where n holds no discriminator it is kept whole, unread.
-func keepDeadRoutes(loweringContext lowering.Ctx, union *ir.Union, unionAtValue unionAt) []ir.Diagnostic {
+// union, on unmodeled, each report paired with its key. Where n holds no
+// discriminator it is kept whole, unread.
+func keepDeadRoutes(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, union *ir.Union, unionAtValue unionAt) annotation.KeptReports {
 	if union.Discriminator == nil {
 		return nil
 	}
 	owner, scope := discriminatorScope(unionAtValue, union.Provenance.Pointer)
-	var diags []ir.Diagnostic
+	var reports annotation.KeptReports
 	for _, deadRoute := range unionAtValue.deadRoutes {
 		if deadRoute.keyword == "" {
 			continue // an implicit route writes nothing to keep
@@ -272,11 +275,11 @@ func keepDeadRoutes(loweringContext lowering.Ctx, union *ir.Union, unionAtValue 
 		}
 		at := ids.Ptr(tokens...)
 		node := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: deadRoute.target}
-		_, keptDiags := preserveNode(loweringContext, &union.Unmodeled, "openapi:"+scope+string(at), node,
-			ir.ReasonDegradedLowering, owner+at)
-		diags = append(diags, keptDiags...)
+		key := "openapi:" + scope + string(at)
+		_, keptDiags := preserveNode(loweringContext, unmodeled, key, node, ir.ReasonDegradedLowering, owner+at)
+		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 	}
-	return diags
+	return reports
 }
 
 // routesClause is what the warning of unionAtValue's dead branches says of the
@@ -328,7 +331,7 @@ func pathFrom(pointer, at jsontext.Pointer) string {
 }
 
 // keepsDeadUnion reports whether schema, read at the position its bindings
-// place it at, writes a union beside its object body none of whose branches an
+// place it at, writes a union beside its body none of whose branches an
 // instance of the body satisfies, which schema reports where it is written
 // (diagDeadBranches), as the lowering reads a distribution there.
 func keepsDeadUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {

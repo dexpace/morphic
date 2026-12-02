@@ -569,13 +569,14 @@ func structureAddsNothingBeyondBase(td ir.TypeDef, carried bool) bool {
 	return reflect.DeepEqual(typeCommon, ir.TypeCommon{})
 }
 
-// keptReferences returns the entries of unmodeled keeping a $ref verbatim, one
-// naming no schema, which lowers as the schema written without it does:
-// `openapi:$ref`, or `openapi:$ref/<i>` where several are kept.
+// keptReferences returns the entries of unmodeled keeping a reference verbatim,
+// one naming no schema, which lowers as the schema written without it does
+// (annotation.KeptReferenceKey): a $ref's, or a $dynamicRef's resolving as the
+// $ref it spells.
 func keptReferences(unmodeled ir.Unmodeled) ir.Unmodeled {
 	var out ir.Unmodeled
 	for key, entry := range unmodeled {
-		if key == keptReferenceKey || strings.HasPrefix(key, keptReferenceKey+"/") {
+		if annotation.KeptReferenceKey(key) {
 			if out == nil {
 				out = ir.Unmodeled{}
 			}
@@ -603,9 +604,6 @@ func withoutKeptReferences(unmodeled ir.Unmodeled) ir.Unmodeled {
 	}
 	return out
 }
-
-// keptReferenceKey is the key a $ref naming no schema is kept under.
-const keptReferenceKey = "openapi:$ref"
 
 // acrossInstances joins the verdicts againstOtherInstance gives two structures
 // of different instance types, a's against b and b's against a, each from its

@@ -14,6 +14,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
@@ -42,6 +43,8 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 	}
 	members := site.enumMembers(loweringContext)
 	var diags []ir.Diagnostic
+	var claims annotation.KeptKeywordClaims
+	keeps := builtKeeps{claims: &claims, pointer: written, st: site.at}
 	takes := site.boundTakes(loweringContext)
 	build := func(common ir.TypeCommon) ir.TypeDef {
 		// The degenerate list first, then the budget. They cannot both hold — a
@@ -51,12 +54,12 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		if _, meets := site.meet(loweringContext); meets && len(members) == 0 {
 			// The value sets share no member: no value satisfies the position.
 			enum := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
-			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+			diags = append(diags, keepElectedSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 			diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
 			return enum
 		}
 		if len(members) == 0 {
-			def, emptyDiags := emptyEnum(loweringContext, site, common)
+			def, emptyDiags := emptyEnum(loweringContext, site, common, keeps)
 			diags = append(diags, emptyDiags...)
 			return def
 		}
@@ -66,14 +69,14 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		}
 		entries := readEnum(members, written)
 		diags = append(diags, enumRepeats(loweringContext, schema, entries)...)
-		node, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes)
+		node, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes, keeps)
 		diags = append(diags, nodeDiags...)
 		enum, isEnum := node.(*ir.Enum)
 		if union, isUnion := node.(*ir.Union); isUnion {
 			if _, meets := site.meet(loweringContext); meets {
 				// The Union of literals holds what the sets share, as an Enum
 				// would below, so the set is kept.
-				diags = append(diags, keepElectedSet(loweringContext, &union.Unmodeled, site, "enum")...)
+				diags = append(diags, keepElectedSet(loweringContext, keeps, &union.Unmodeled, site, "enum")...)
 				diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
 			}
 		}
@@ -84,14 +87,14 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			// The sets the conjuncts state share no member: no value of the
 			// type satisfies the position (refinement.sharesNoMember).
 			enum.Members = nil
-			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+			diags = append(diags, keepElectedSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 		}
 		if _, meets := site.meet(loweringContext); meets {
 			// The node holds what the sets share, so each set is kept.
-			diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+			diags = append(diags, keepElectedSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 			diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
 		}
-		enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, valueSetHomes(takes, primitiveRoot(enum.ValueType)), diags)
+		enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, valueSetHomes(takes, primitiveRoot(enum.ValueType)), diags, keeps)
 		diags = append(diags, boundsRefuseEveryMember(loweringContext, site, enum)...)
 		return enum
 	}
@@ -99,6 +102,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		td := build(common)
 		return td, valueSetReads(loweringContext, site.set, td) | valueSetBoundsRead(site.set, td, site.homesOf(loweringContext, td))
 	})
+	built.claims.AddAll(claims)
 	return built, diags
 }
 
@@ -136,16 +140,18 @@ func enumPastBudget(loweringContext lowering.Ctx, pointer jsontext.Pointer, n in
 // site: the closed Enum of the entries enumEntries keeps, typed as site types
 // it, whose bounds its caller reads, or, for entries no one Enum holds, the
 // Union of literals over them (enumAsUnion) holding the bounds of takes its
-// Literals' values take (valueSetHomes). An enum and a union of value sets
-// beside a body (lowerValueSetMeet) both lower through it.
+// Literals' values take (valueSetHomes), what no field holds of them kept where
+// keeps says. An enum and a union of value sets beside a body
+// (lowerValueSetMeet) both lower through it.
 func enumNode(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, common ir.TypeCommon, entries []enumEntry, takes kindSet,
+	keeps builtKeeps,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	kept, diags := enumEntries(loweringContext, site.set, entries)
 	members, memberPrimitive, ok := enumMembers(kept, common.ID)
 	if !ok {
 		union, unionDiags := enumAsUnion(loweringContext, ts, site, common, kept)
 		homes := valueSetHomes(takes, valueSetNodeRoot(loweringContext, site, union, kept))
-		union.Constraints, unionDiags = withValueSetBounds(loweringContext, site, &union.Unmodeled, homes, unionDiags)
+		union.Constraints, unionDiags = withValueSetBounds(loweringContext, site, &union.Unmodeled, homes, unionDiags, keeps)
 		return union, append(diags, unionDiags...)
 	}
 	return &ir.Enum{
@@ -242,16 +248,23 @@ func listedKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet
 // node reads beside it, write of the kinds homes.value names, the kinds of the
 // values the set lists, which the Enum or the Union of literals it lowers to
 // holds in its own Constraints, kept on unmodeled where no field states one or
-// homes.heldText says its members are text of another kind (keepHeldText), and
-// diags with the reports of that reading after them
+// homes.heldText says its members are text of another kind (heldTextKept), and
+// diags with the reports of that reading after them, kept where keeps says
 // (docs/compilers/openapi.md#constraints). A bound of another kind applies to
 // no listed value and stays unread, kept as on any node (keepUnread).
 func withValueSetBounds(loweringContext lowering.Ctx, site valueSetSite, unmodeled *ir.Unmodeled, homes boundHomes, diags []ir.Diagnostic,
+	keeps builtKeeps,
 ) (*ir.Constraints, []ir.Diagnostic) {
 	foldedEntries := site.at.foldedEntries(loweringContext, site.set, site.written)
-	cons, consDiags := ConstraintsOf(loweringContext, unmodeled, site.set, foldedEntries, site.written, homes.value)
-	diags = append(diags, consDiags...)
-	return cons, append(diags, keepHeldText(loweringContext, unmodeled, site.set, foldedEntries, site.written, homes)...)
+	var cons *ir.Constraints
+	diags = append(diags, keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+		bounds, kept, reports := boundsKept(loweringContext, *unmodeled, site.set, foldedEntries, site.written, homes.value)
+		text, textReports := heldTextKept(loweringContext, site.set, foldedEntries, site.written, homes)
+		*unmodeled = annotation.MergeUnmodeled(annotation.MergeUnmodeled(*unmodeled, kept), text)
+		cons = bounds
+		return append(reports, textReports...)
+	})...)
+	return cons, diags
 }
 
 // valueSetBoundsRead returns the value bounds set writes that td, the Enum or
@@ -387,7 +400,7 @@ func describeValue(irValue ir.Value) string {
 // ValueType is what the declaration selects, else the top type. Whether a
 // reference admits null is not settled here: schemaAdmitsNull reads the type
 // keyword at each use site (GitHub #288).
-func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCommon) (ir.TypeDef, []ir.Diagnostic) {
+func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCommon, keeps builtKeeps) (ir.TypeDef, []ir.Diagnostic) {
 	diags := []ir.Diagnostic{emptyEnumFinding(loweringContext, site.written)}
 	enum := &ir.Enum{
 		TypeCommon: common,
@@ -397,7 +410,7 @@ func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCo
 	if site.sharesNoMember(loweringContext) {
 		// Elected among sets sharing no member, it is kept as every set is
 		// (emptySetApart).
-		diags = append(diags, keepElectedSet(loweringContext, &enum.Unmodeled, site, "enum")...)
+		diags = append(diags, keepElectedSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 	}
 	return enum, diags
 }
@@ -585,11 +598,14 @@ func ownSetsBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 // const (keepElectedSet), as an enum there lowers.
 func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, valueType ir.PrimitiveKind) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
+	var claims annotation.KeptKeywordClaims
+	keeps := builtKeeps{claims: &claims, pointer: site.written, st: site.at}
 	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
-		diags = keepElectedSet(loweringContext, &td.Unmodeled, site, "const")
+		diags = keepElectedSet(loweringContext, keeps, &td.Unmodeled, site, "const")
 		return td, valueSetReads(loweringContext, site.set, td)
 	})
+	built.claims.AddAll(claims)
 	return built, diags
 }
 
@@ -597,17 +613,19 @@ func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 // its keyword writes, where the node holds only some of its members, or none,
 // as degraded_lowering, but as validation_only where a union of typed branches
 // beside it refuses the rest (judgeSetMembers): the Enum then holds every value
-// an instance is. It is kept under its keyword's key, as written there; one an
-// entry writes is the principal's build's keep, which the node's settlement
-// places as any writer's (holdBuiltAround,
+// an instance is. It is kept under its keyword's key, as written there, where
+// keeps says; one an entry writes is the principal's build's keep, which the
+// node's settlement places as any writer's (claimBuilt,
 // docs/compilers/openapi.md#allof-refinement).
-func keepElectedSet(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
+func keepElectedSet(loweringContext lowering.Ctx, keeps builtKeeps, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
 	reason := ir.ReasonDegradedLowering
 	if refused, _ := site.refusedByUnion(loweringContext); len(refused) > 0 {
 		reason = ir.ReasonValidationOnly
 	}
-	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, reason, site.written)
-	return diags
+	return keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+		_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.set, keyword, reason, site.written)
+		return annotation.ReportsOf(annotation.EntryKey("", keyword), diags...)
+	})
 }
 
 // nullConst lowers `const: null` as `enum: [null]` lowers (lowerEnum), to the

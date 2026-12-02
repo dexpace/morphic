@@ -128,14 +128,19 @@ func keepUnread(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 		if len(unread) > 0 {
 			diags = recordUnread(loweringContext, &td.Common().Unmodeled, schema, unread, positionShape(td, schema), pointer)
 		}
-		return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
+		return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer).Diagnostics()...)
 	}
 	shape := positionShape(td, schema)
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
 	diags := keepAround(loweringContext, st, built, schema, pointer, keepingValue)
-	return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
+	keeps := builtKeeps{claims: &built.claims, pointer: pointer, st: st}
+	return append(diags, keeps.keep(loweringContext, &td.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+		// What the principal's own election passed over is reported where
+		// drawn, whatever the position keeps of it, as written alone.
+		return annotation.ReportsOf("", recordSkippedFamilies(loweringContext, td, unmodeled, schema, dispatchValue, pointer).Diagnostics()...)
+	})...)
 }
 
 // besideBoundsUntaken reports whether the position principal stands for (st),
@@ -178,11 +183,17 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// Whether the alias is hoisted turns on what it would keep, its keeping
 	// run on a scratch alias: a finding needs no node, and stands at the
 	// position. An inline principal's reader keeps what it keeps alike.
-	cons, kept, boundsDiags := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
+	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, ir.TypeRef{Target: id}, st)
 	at, base := st.pointer(pointer), scalarBase(loweringContext, schema, st, id)
-	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, kept, base)
+	scratch := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(at), at), cons, base)
+	// The scratch is judged settled, as a declaration's home is
+	// (homeDeclaration): what no field holds of its bounds settles on it
+	// first, reported where it was read.
+	var scratchClaims annotation.KeptKeywordClaims
+	boundsDiags := claimBuilt(loweringContext, st, &scratchClaims, pointer, kept, reports)
+	boundsDiags = append(boundsDiags, settleOn(loweringContext, &scratch.Unmodeled, &scratchClaims, at)...)
 	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, &scratch.Unmodeled, schema, unread, shape, pointer),
-		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer))
+		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer).Diagnostics())
 	if st.of == nil {
 		built, _, diags := hoistHolding(loweringContext, ts, at, ir.TypeRef{Target: id}, scratch, findings)
 		return built, diags
@@ -194,12 +205,12 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	if !nodeHolds(scratch) && len(discriminatorKeys) == 0 && !untaken {
 		// A bound beside the position no kind of the node takes is the
 		// alias's, as written flat, though its keeping comes after.
-		return builtPosition{id: id}, append(findings, discriminatorDiags...)
+		return builtPosition{id: id}, append(findings, discriminatorDiags.Diagnostics()...)
 	}
 	// Standing for an inline principal's position, the alias keeps what is
 	// unread once that position has written (keepAround), so the scratch only
 	// says whether it holds anything, and the alias holds its bounds alone.
-	built := internAliasHolding(loweringContext, ts, cons, kept, at, base)
+	built := internAliasHolding(loweringContext, ts, cons, at, base)
 	if built.node == nil {
 		return built, nil
 	}
@@ -207,7 +218,11 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
 	keptDiags := keepAround(loweringContext, st, &built, schema, pointer, keepingValue)
-	skippedDiags := recordSkippedFamilies(loweringContext, built.node, &built.node.Common().Unmodeled, schema, dispatchValue, pointer)
+	boundsDiags = claimBuilt(loweringContext, st, &built.claims, pointer, kept, reports)
+	keeps := builtKeeps{claims: &built.claims, pointer: pointer, st: st}
+	skippedDiags := keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+		return recordSkippedFamilies(loweringContext, built.node, unmodeled, schema, dispatchValue, pointer)
+	})
 	return built, slices.Concat(boundsDiags, keptDiags, skippedDiags)
 }
 
@@ -317,7 +332,7 @@ const unreadReport = "this position lowered to %s, which has no home for %s decl
 
 // keepUnreadKeys keeps each unhomed keyword s, the schema at pointer, writes
 // verbatim in p as degraded_lowering, reports a collection count no field states
-// (keptCount) apart, as keepCounts reports a value count, and returns the rest
+// (keptCount) apart, as keptCounts reports a value count, and returns the rest
 // it kept, for its caller to report once.
 //
 // It returns the keywords it stored, never the ones it was handed, so no report

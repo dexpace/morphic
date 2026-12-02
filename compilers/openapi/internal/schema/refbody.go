@@ -6,7 +6,6 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
@@ -60,13 +59,13 @@ func refBodyOf(loweringContext lowering.Ctx, schema *statement.Schema) (refBody,
 // (writesOnlyBound), where holder is a direct entry writing the union and
 // nothing else of a shape, no $ref and no allOf; and false otherwise.
 func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema, holder jsontext.Pointer) (*statement.Statement, []*statement.Schema, bool) {
-	if holder != "" && (strings.Count(string(holder), "/") != 2 || !strings.HasPrefix(string(holder), "/allOf/")) {
+	if holder != "" && holder.Parent() != "/allOf" {
 		return nil, nil, false
 	}
 	var ref *statement.Statement
 	writers := []*statement.Schema{schema}
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		held := holder != "" && (entry.Rel == holder || strings.HasPrefix(string(entry.Rel), string(holder)+"/"))
+		held := holder != "" && holder.Contains(entry.Rel)
 		switch {
 		case held && (entry.Rel != holder || entry.Ref != nil || entry.Wrapper || writesBesideUnion(entry.Schema)):
 			// The conjunction leaves the holder out whole, so it holds the
@@ -156,7 +155,7 @@ func conjoinedRefBody(loweringContext lowering.Ctx, schema *statement.Schema) (r
 // marks, which the Union keeps where each is written (conjoinedUnionRoot). It
 // returns what it read of position.
 func refBodyBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, position *statement.Schema, at jsontext.Pointer, ref refBody,
-) (*ir.Constraints, keySet, []ir.Diagnostic) {
+) (*ir.Constraints, keySet, annotation.KeptReports) {
 	var entries []annotation.FoldedAllOfEntry
 	for _, entry := range loweringContext.Statements().Read(position).Entries {
 		if entry.Ref == nil && stated(entry.Schema) && entry.Rel != ref.holder {
@@ -166,12 +165,13 @@ func refBodyBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, positi
 	takes := kindOfType(ref.root.jsonType)
 	root, _ := conjoinedUnionRoot(loweringContext, position)
 	homes := boundHomes{value: takes}.heldOver(root, takes)
-	cons, diags := ConstraintsOf(loweringContext, unmodeled, position, entries, at, homes.value)
-	diags = append(diags, keepTextBounds(loweringContext, unmodeled, position, writtenKept(position, homes.heldText), at, root)...)
+	cons, kept, reports := boundsKept(loweringContext, *unmodeled, position, entries, at, homes.value)
+	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
+	reports = append(reports, textBoundsKept(loweringContext, unmodeled, position, writtenKept(position, homes.heldText), at, root)...)
 	for _, entry := range entries {
-		diags = append(diags, keepTextBounds(loweringContext, unmodeled, entry.Node, writtenKept(entry.Node, homes.heldText), entry.At, root)...)
+		reports = append(reports, textBoundsKept(loweringContext, unmodeled, entry.Node, writtenKept(entry.Node, homes.heldText), entry.At, root)...)
 	}
-	return cons, nodeBoundsRead(position, homes.value, cons, *unmodeled), diags
+	return cons, nodeBoundsRead(position, homes.value, cons, *unmodeled), reports
 }
 
 // conjoinedEntry reports whether entry, of schema's allOf, is a conjunct of

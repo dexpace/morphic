@@ -122,8 +122,7 @@ func withoutShapeEntries(declared ir.Provenance, given ir.Unmodeled) ir.Unmodele
 // writtenAtOrUnder reports whether at is declared or a place within it, in its
 // document.
 func writtenAtOrUnder(at, declared ir.Provenance) bool {
-	return at.Source == declared.Source &&
-		(at.Pointer == declared.Pointer || strings.HasPrefix(string(at.Pointer), string(declared.Pointer)+"/"))
+	return at.Source == declared.Source && declared.Pointer.Contains(at.Pointer)
 }
 
 // valueInstanceKinds returns the JSON instance kind value is, a number with

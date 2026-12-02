@@ -113,7 +113,8 @@ func TestPreserveSchemaKeyword_TheCensusLeavesItsEntryAlone(t *testing.T) {
 	require.True(t, kept)
 	require.Empty(t, diags)
 
-	census := UndefinedKeywordsIn(&unmodeled, standaloneSchema(s), []string{"nullable"}, "/S", sourced(0))
+	censusReports := UndefinedKeywordsIn(&unmodeled, standaloneSchema(s), []string{"nullable"}, "/S", sourced(0))
+	census := censusReports.Diagnostics()
 
 	assert.Empty(t, census, "the census announces nothing it did not keep")
 	require.Len(t, unmodeled, 1, "and keeps no second entry")

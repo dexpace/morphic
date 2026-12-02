@@ -29,7 +29,7 @@ type boundHomes struct {
 	// verbatim, its value text of another kind (boundRoot.ownKept), as its
 	// build and the keepers of its voices keep them; heldText those the node
 	// or carrier holding the position's bounds over such a value keeps itself
-	// (keepHeldText), which it reads; root what that text is of.
+	// (heldTextKept), which it reads; root what that text is of.
 	otherText, heldText keySet
 	root                boundRoot
 	// textKeeps is the value bounds a type list's variant carrying text of
@@ -254,20 +254,31 @@ func (t textVoices) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 	return diags
 }
 
-// The writers metWriting names beside a voice's index: the list, and none,
-// where the writers meet in a value none of them writes.
+// boundWriter is where a writer of a bound a node carrying text of another
+// kind meets is (textVoiceBounds): listWriter, noWriter, or the index of a
+// voice among the voices the node is read beside.
+type boundWriter int
+
 const (
-	listWriter = -1
-	noWriter   = -2
+	// listWriter is the list, the schema whose node carries the text.
+	listWriter boundWriter = -1
+	// noWriter stands where the writers meet in a value none of them writes.
+	noWriter boundWriter = -2
 )
+
+// voice returns the index among the voices of the voice w is, and false
+// where w is listWriter or noWriter.
+func (w boundWriter) voice() (int, bool) {
+	return int(w), w >= 0
+}
 
 // metWriting is the writing of a bound its writers meet in: the writer, or
 // noWriter and the value, and each other writer stating a value, which the met
 // one replaces.
 type metWriting struct {
 	value    ir.RawValue
-	consumed []int
-	writer   int
+	consumed []boundWriter
+	writer   boundWriter
 }
 
 // textVoiceBounds returns what a node carrying text of another kind takes of
@@ -295,19 +306,22 @@ func textVoiceBounds(loweringContext lowering.Ctx, list *statement.Schema, voice
 		}
 		out.met |= keyBit(keyword)
 		for _, writer := range met.consumed {
-			if writer == listWriter {
+			voice, isVoice := writer.voice()
+			if !isVoice {
+				// A consumed writer states a value: the list, never noWriter.
 				out.yields |= keyBit(keyword)
 				out.consumed[keyword] = append(out.consumed[keyword], list)
 				continue
 			}
-			out.consumed[keyword] = append(out.consumed[keyword], voices[writer].Node)
+			out.consumed[keyword] = append(out.consumed[keyword], voices[voice].Node)
 		}
-		switch met.writer {
-		case listWriter:
-		case noWriter:
+		voice, isVoice := met.writer.voice()
+		switch {
+		case isVoice:
+			out.kept[keyword] = voice
+		case met.writer == noWriter:
 			out.values[keyword] = met.value
-		default:
-			out.kept[keyword] = met.writer
+		default: // the list's own writing, which the node keeps itself
 		}
 	}
 	return out
@@ -324,8 +338,8 @@ func metWriter(loweringContext lowering.Ctx, keyword string, list *statement.Sch
 	voices []annotation.FoldedAllOfEntry, voiceBounds []*ir.Constraints,
 ) (metWriting, bool) {
 	var reading boundReading
-	var writers, stating []int
-	read := func(writer int, schema *statement.Schema, bounds *ir.Constraints) {
+	var writers, stating []boundWriter
+	read := func(writer boundWriter, schema *statement.Schema, bounds *ir.Constraints) {
 		writers = append(writers, writer)
 		if own := ownBound(loweringContext, schema, keyword, bounds); own != (ir.Constraints{}) {
 			reading.add(own)
@@ -337,11 +351,11 @@ func metWriter(loweringContext lowering.Ctx, keyword string, list *statement.Sch
 	}
 	for i, voice := range voices {
 		if slices.Contains(declaredConstraints(voice.Node), keyword) {
-			read(i, voice.Node, voiceBounds[i])
+			read(boundWriter(i), voice.Node, voiceBounds[i])
 		}
 	}
 	switch {
-	case !slices.ContainsFunc(writers, func(writer int) bool { return writer >= 0 }):
+	case !slices.ContainsFunc(writers, func(writer boundWriter) bool { _, isVoice := writer.voice(); return isVoice }):
 		return metWriting{}, false
 	case len(writers) == 1:
 		return metWriting{writer: writers[0]}, true // one voice alone, kept as written
@@ -350,11 +364,11 @@ func metWriter(loweringContext lowering.Ctx, keyword string, list *statement.Sch
 	}
 	for _, writer := range stating {
 		schema, bounds := list, listBounds
-		if writer >= 0 {
-			schema, bounds = voices[writer].Node, voiceBounds[writer]
+		if voice, isVoice := writer.voice(); isVoice {
+			schema, bounds = voices[voice].Node, voiceBounds[voice]
 		}
 		if own := ownBound(loweringContext, schema, keyword, bounds); merge.Same(&own, reading.met) {
-			others := slices.DeleteFunc(slices.Clone(stating), func(other int) bool { return other == writer })
+			others := slices.DeleteFunc(slices.Clone(stating), func(other boundWriter) bool { return other == writer })
 			return metWriting{writer: writer, consumed: others}, true
 		}
 	}

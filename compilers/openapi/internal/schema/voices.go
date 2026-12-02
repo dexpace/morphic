@@ -405,7 +405,7 @@ func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, h
 }
 
 // itemsGroup is the keywords a List or a Tuple reads its elements off, one
-// group, as lowerArray reads them off one voice (nodeVoice).
+// group, as lowerArray reads them off one writer (elementWriter).
 var itemsGroup = []string{"items", "prefixItems", "additionalItems"}
 
 // declaresNullable reports whether bs writes a `nullable: true` beside its
