@@ -102,7 +102,7 @@ func TestFold_ADroppedDeclarationsShapeGoesWithIt(t *testing.T) {
 		assert.Contains(t, got.Unmodeled, key)
 	}
 	assert.NotContains(t, got.Unmodeled, "openapi:properties", "the shape that lost goes with it")
-	assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(0)), "the declaration is kept verbatim")
+	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(0)), "the declaration is kept verbatim")
 }
 
 // TestTopAliasAgainstKind_ReadsNothingOfAChainItCannotRead pins the judgment's
@@ -111,9 +111,9 @@ func TestFold_ADroppedDeclarationsShapeGoesWithIt(t *testing.T) {
 func TestTopAliasAgainstKind_ReadsNothingOfAChainItCannotRead(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(narrowingRegistry())
-	td := &ir.Scalar{ID: "type/alias", Base: new(ref("type/missing")), Provenance: ptrAt("/untyped/alias")}
+	typeDef := &ir.Scalar{ID: "type/alias", Base: new(ref("type/missing")), Provenance: ptrAt("/untyped/alias")}
 
-	_, read := topAliasAgainstKind(judge(stubbed), td, valueKind{primitive: ir.PrimitiveAny}, nil, 0, InstanceInteger, true)
+	_, read := topAliasAgainstKind(judge(stubbed), typeDef, valueKind{primitive: ir.PrimitiveAny}, nil, 0, InstanceInteger, true)
 
 	assert.False(t, read)
 }

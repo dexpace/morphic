@@ -18,15 +18,15 @@ import (
 // identity. An id naming no live model yields nil, and an unset reference is
 // skipped.
 func Supertypes(doc *Document, id TypeID) []TypeID {
-	left := math.MaxInt
-	supers, _ := supertypes(nil, doc, id, &left)
+	stepsLeft := math.MaxInt
+	supers, _ := supertypes(nil, doc, id, &stepsLeft)
 	return supers
 }
 
 // supertypes appends to dst the supertypes [Supertypes] returns, taking a step
 // from *left for each alias scalar it reads a reference through, and reports
 // false when *left ran out first.
-func supertypes(dst []TypeID, doc *Document, id TypeID, left *int) ([]TypeID, bool) {
+func supertypes(dst []TypeID, doc *Document, id TypeID, stepsLeft *int) ([]TypeID, bool) {
 	if doc == nil {
 		return dst, true
 	}
@@ -35,12 +35,12 @@ func supertypes(dst []TypeID, doc *Document, id TypeID, left *int) ([]TypeID, bo
 		return dst, true
 	}
 	if model.Base != nil {
-		if dst, ok = appendSupertype(dst, doc, model.Base.Target, left); !ok {
+		if dst, ok = appendSupertype(dst, doc, model.Base.Target, stepsLeft); !ok {
 			return dst, false
 		}
 	}
 	for _, typeRef := range model.Implements {
-		if dst, ok = appendSupertype(dst, doc, typeRef.Target, left); !ok {
+		if dst, ok = appendSupertype(dst, doc, typeRef.Target, stepsLeft); !ok {
 			return dst, false
 		}
 	}
@@ -50,8 +50,8 @@ func supertypes(dst []TypeID, doc *Document, id TypeID, left *int) ([]TypeID, bo
 // appendSupertype appends the type target stands for, read through its alias
 // scalars, unless that is no type at all. It reports false when *left ran out
 // first.
-func appendSupertype(dst []TypeID, doc *Document, target TypeID, left *int) ([]TypeID, bool) {
-	typeID, ok := aliasTarget(doc, target, left)
+func appendSupertype(dst []TypeID, doc *Document, target TypeID, stepsLeft *int) ([]TypeID, bool) {
+	typeID, ok := aliasTarget(doc, target, stepsLeft)
 	if ok && typeID != "" {
 		dst = append(dst, typeID)
 	}
@@ -59,11 +59,11 @@ func appendSupertype(dst []TypeID, doc *Document, target TypeID, left *int) ([]T
 }
 
 // take spends a step of *left, and reports false when none is left.
-func take(left *int) bool {
-	if *left <= 0 {
+func take(stepsLeft *int) bool {
+	if *stepsLeft <= 0 {
 		return false
 	}
-	*left--
+	*stepsLeft--
 	return true
 }
 
@@ -128,13 +128,13 @@ func composedPart(model *Model, index int) (TypeID, bool) {
 // step from *left for each scalar it reads through. A chain ending before an ID
 // the registry lacks, or before the first type it meets twice, stands for that
 // ID. It reports false when *left ran out first.
-func aliasTarget(doc *Document, id TypeID, left *int) (TypeID, bool) {
+func aliasTarget(doc *Document, id TypeID, stepsLeft *int) (TypeID, bool) {
 	end := id
 	for typeID, scalar := range aliasChain(doc.Types.Lookup, id) {
 		if scalar == nil {
 			return typeID, true
 		}
-		if !take(left) {
+		if !take(stepsLeft) {
 			return "", false
 		}
 		end = scalar.Base.Target
@@ -191,9 +191,9 @@ func IsSubtype(doc *Document, target, base TypeID) bool {
 // scalar it reads a supertype through. spent is the steps it took, and ok is
 // false when the walk needed more than limit and stopped without an answer.
 func IsSubtypeWithin(doc *Document, target, base TypeID, limit int) (sub bool, spent int, ok bool) {
-	left := limit
-	sub, ok = isSubtype(doc, target, base, &left)
-	return sub, limit - left, ok
+	stepsLeft := limit
+	sub, ok = isSubtype(doc, target, base, &stepsLeft)
+	return sub, limit - stepsLeft, ok
 }
 
 // walkedLists is how many type IDs a walked question's lists hold on the stack
@@ -204,7 +204,7 @@ const walkedLists = 8
 // or runs out of supertypes or steps. Its lists start in arrays on the stack,
 // and its set is a map that does not escape, which Go keeps there too while it
 // is small, so a question about a shallow hierarchy allocates nothing.
-func isSubtype(doc *Document, target, base TypeID, left *int) (sub, ok bool) {
+func isSubtype(doc *Document, target, base TypeID, stepsLeft *int) (sub, ok bool) {
 	var queued, found [walkedLists]TypeID
 	seen := map[TypeID]bool{}
 	queue := append(queued[:0], target)
@@ -212,14 +212,14 @@ func isSubtype(doc *Document, target, base TypeID, left *int) (sub, ok bool) {
 	for len(queue) > 0 {
 		id := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
-		if !take(left) {
+		if !take(stepsLeft) {
 			return false, false
 		}
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
-		if supers, ok = supertypes(supers[:0], doc, id, left); !ok {
+		if supers, ok = supertypes(supers[:0], doc, id, stepsLeft); !ok {
 			return false, false
 		}
 		if slices.Contains(supers, base) {
@@ -241,8 +241,8 @@ func isSubtype(doc *Document, target, base TypeID, left *int) (sub, ok bool) {
 // many of one document asks irfacts.DocumentFacts, which is held to it.
 func ExposedProperties(doc *Document, root TypeID) map[PropertyID]bool {
 	properties := map[PropertyID]bool{}
-	left := math.MaxInt
-	exposedWalk(doc, root, &left, func(propertyID PropertyID) bool {
+	stepsLeft := math.MaxInt
+	exposedWalk(doc, root, &stepsLeft, func(propertyID PropertyID) bool {
 		properties[propertyID] = true
 		return false
 	})
@@ -255,18 +255,18 @@ func ExposedProperties(doc *Document, root TypeID) map[PropertyID]bool {
 // property it reads. spent is the steps it took, and ok is false when the walk
 // needed more than limit and stopped without an answer.
 func ExposesWithin(doc *Document, root TypeID, property PropertyID, limit int) (exposed bool, spent int, ok bool) {
-	left := limit
-	ok = exposedWalk(doc, root, &left, func(propertyID PropertyID) bool {
+	stepsLeft := limit
+	ok = exposedWalk(doc, root, &stepsLeft, func(propertyID PropertyID) bool {
 		exposed = propertyID == property
 		return exposed
 	})
-	return exposed, limit - left, ok
+	return exposed, limit - stepsLeft, ok
 }
 
 // exposedWalk hands visit each property the types root leads to declare, taking
 // steps from *left, and stops when visit returns true. It reports false when
 // *left ran out first.
-func exposedWalk(doc *Document, root TypeID, left *int, visit func(PropertyID) bool) bool {
+func exposedWalk(doc *Document, root TypeID, stepsLeft *int, visit func(PropertyID) bool) bool {
 	if doc == nil {
 		return true
 	}
@@ -277,19 +277,19 @@ func exposedWalk(doc *Document, root TypeID, left *int, visit func(PropertyID) b
 	for len(queue) > 0 {
 		id := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
-		if !take(left) {
+		if !take(stepsLeft) {
 			return false
 		}
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
-		td := doc.Types[id]
-		if IsNilTypeDef(td) {
+		typeDef := doc.Types[id]
+		if IsNilTypeDef(typeDef) {
 			continue // undeclared, or a typed nil.
 		}
 		var stop, ok bool
-		if queue, stop, ok = partSources(queue, td, left, visit); stop || !ok {
+		if queue, stop, ok = partSources(queue, typeDef, stepsLeft, visit); stop || !ok {
 			return ok
 		}
 	}
@@ -301,11 +301,11 @@ func exposedWalk(doc *Document, root TypeID, left *int, visit func(PropertyID) b
 // parents, an alias scalar's base. No other kind carries parts or says where
 // to find them. stop reports that visit returned true, and ok false that *left
 // ran out first.
-func partSources(dst []TypeID, td TypeDef, left *int, visit func(PropertyID) bool) (sources []TypeID, stop, ok bool) {
-	switch t := td.(type) {
+func partSources(dst []TypeID, typeDef TypeDef, stepsLeft *int, visit func(PropertyID) bool) (sources []TypeID, stop, ok bool) {
+	switch t := typeDef.(type) {
 	case *Model:
 		for _, property := range t.Properties {
-			if !take(left) {
+			if !take(stepsLeft) {
 				return dst, false, false
 			}
 			if visit(property.ID) {

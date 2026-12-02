@@ -197,8 +197,8 @@ func (f *flattener) Edge(from frame, index int) (to frame, follow, more bool) {
 
 // LeaveVertex records that the walk has followed every entry of left, which it
 // reads once its component closes.
-func (f *flattener) LeaveVertex(left frame) {
-	f.finished = append(f.finished, left)
+func (f *flattener) LeaveVertex(leftFrame frame) {
+	f.finished = append(f.finished, leftFrame)
 }
 
 // CloseComponent reads the models of a component as it closes: the last of the
@@ -400,17 +400,17 @@ func (f *flattener) sensitive(id TypeID) bool {
 			break
 		}
 
-		td := f.typeAt(id)
-		if IsNilTypeDef(td) {
+		typeDef := f.typeAt(id)
+		if IsNilTypeDef(typeDef) {
 			break
 		}
-		if td.Common().Sensitive {
+		if typeDef.Common().Sensitive {
 			found = true
 			break
 		}
 
 		var base *TypeRef
-		switch t := td.(type) {
+		switch t := typeDef.(type) {
 		case *Scalar:
 			base = t.Base
 		case *Model:

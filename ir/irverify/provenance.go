@@ -31,14 +31,14 @@ func checkProvenance(doc *ir.Document) walkCheck {
 	var vs []Violation
 	declared := len(doc.Sources)
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() == reflect.Struct && v.Type() == relatedType {
-				vs = appendRelatedViolations(vs, v, at)
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() == reflect.Struct && value.Type() == relatedType {
+				vs = appendRelatedViolations(vs, value, at)
 			}
-			if v.Kind() != reflect.Struct || v.Type() != provenanceType {
+			if value.Kind() != reflect.Struct || value.Type() != provenanceType {
 				return true
 			}
-			src := int(v.FieldByName("Source").Int())
+			src := int(value.FieldByName("Source").Int())
 			if sourceOutOfRange(src, declared) {
 				vs = append(vs, Violation{
 					Code: "ir/provenance-source-out-of-range",
@@ -47,8 +47,8 @@ func checkProvenance(doc *ir.Document) walkCheck {
 					Path: at.String(),
 				})
 			}
-			vs = appendLocatorViolations(vs, v, src, at)
-			vs = appendWriterViolation(vs, doc.Sources, src, int(v.FieldByName("WrittenBy").Int()), at)
+			vs = appendLocatorViolations(vs, value, src, at)
+			vs = appendWriterViolation(vs, doc.Sources, src, int(value.FieldByName("WrittenBy").Int()), at)
 			return false // Provenance holds no nested Provenance
 		},
 		report: reporting(&vs),
@@ -118,10 +118,10 @@ func checkDecidedNodes(doc *ir.Document) []Violation {
 // type of its registry, and each property its models declare.
 func heldNodes(doc *ir.Document) map[string]bool {
 	held := make(map[string]bool, len(doc.Types))
-	for id, td := range doc.Types {
+	for id, typeDef := range doc.Types {
 		held[string(id)] = true
-		model, isModel := td.(*ir.Model)
-		if !isModel || ir.IsNilTypeDef(td) {
+		model, isModel := typeDef.(*ir.Model)
+		if !isModel || ir.IsNilTypeDef(typeDef) {
 			continue
 		}
 		for _, property := range model.Properties {

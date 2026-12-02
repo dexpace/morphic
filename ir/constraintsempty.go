@@ -33,13 +33,13 @@ func ConstraintsAdmitNoValue(constraints *Constraints, kind ValueKind) bool {
 // numberRangeEmpty reports whether the numeric ends constraints set leave no
 // number between them (ConstraintsAdmitNoValue).
 func numberRangeEmpty(constraints *Constraints) bool {
-	low, lowSet, lowOpen := tighterEnd(constraints.Min, constraints.ExclusiveMin, 1)
-	high, highSet, highOpen := tighterEnd(constraints.Max, constraints.ExclusiveMax, -1)
+	low, lowSet, lowExclusive := tighterEnd(constraints.Min, constraints.ExclusiveMin, 1)
+	high, highSet, highExclusive := tighterEnd(constraints.Max, constraints.ExclusiveMax, -1)
 	if !lowSet || !highSet {
 		return false
 	}
 	order := low.Cmp(high)
-	return order > 0 || order == 0 && (lowOpen || highOpen)
+	return order > 0 || order == 0 && (lowExclusive || highExclusive)
 }
 
 // tighterEnd returns, of inclusive and exclusive, two ends of one side, the
@@ -49,10 +49,10 @@ func numberRangeEmpty(constraints *Constraints) bool {
 // no Decimal holds is passed over.
 func tighterEnd(inclusive, exclusive *BigVal, toward int) (Decimal, bool, bool) {
 	var end Decimal
-	set, open := false, false
+	set, endExclusive := false, false
 	for _, side := range [...]struct {
-		bound *BigVal
-		open  bool
+		bound     *BigVal
+		exclusive bool
 	}{{inclusive, false}, {exclusive, true}} {
 		if side.bound == nil {
 			continue
@@ -62,11 +62,11 @@ func tighterEnd(inclusive, exclusive *BigVal, toward int) (Decimal, bool, bool) 
 			continue
 		}
 		order := decimal.Cmp(end) * toward
-		if !set || order > 0 || order == 0 && side.open {
-			end, set, open = decimal, true, side.open
+		if !set || order > 0 || order == 0 && side.exclusive {
+			end, set, endExclusive = decimal, true, side.exclusive
 		}
 	}
-	return end, set, open
+	return end, set, endExclusive
 }
 
 // countsCross reports whether a minimum and a maximum count are both set and

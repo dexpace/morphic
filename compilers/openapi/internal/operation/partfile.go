@@ -96,8 +96,8 @@ func readPartBranch(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Ref
 }
 
 // isArraySchema reports whether s writes the type array, alone or with null.
-func isArraySchema(s *oas3.Schema) bool {
-	return s != nil && slices.Equal(withoutNull(s.GetType()), []oas3.SchemaType{oas3.SchemaTypeArray})
+func isArraySchema(oasSchema *oas3.Schema) bool {
+	return oasSchema != nil && slices.Equal(withoutNull(oasSchema.GetType()), []oas3.SchemaType{oas3.SchemaTypeArray})
 }
 
 // readElements reads the elements of the array js, whose schema is s, as one:
@@ -166,7 +166,7 @@ func rawTuple(chains *runChains, tuple *ir.Tuple) bool {
 // it: a `format: byte` element is base64 text. A chain naming no node or
 // meeting an alias twice ends in none (runChains.end).
 func rawBytes(chains *runChains, ref ir.TypeRef) bool {
-	td, _, _ := chains.end(ref.Target)
-	primitive, isPrimitive := td.(*ir.Primitive)
+	typeDef, _, _ := chains.end(ref.Target)
+	primitive, isPrimitive := typeDef.(*ir.Primitive)
 	return isPrimitive && primitive.PrimitiveKind == ir.PrimitiveBytes && chains.firstEncoding(ref.Target) == ""
 }

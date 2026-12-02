@@ -128,7 +128,7 @@ func CountIsExact(schema *statement.Schema, keyword string, count *int64) bool {
 //
 // The keyword is recorded here, not handed back, so the diagnostic naming it is
 // written at the statement that keeps it. Announcing a preservation elsewhere
-// is how a message comes to claim one that never happened (GitHub #144).
+// is how a message comes to assert one that never happened (GitHub #144).
 type boundResidue struct {
 	pointer jsontext.Pointer
 	doc     provenance.Doc

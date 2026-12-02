@@ -206,7 +206,7 @@ func TestFold_OnlyTwoOrMoreModelsCompose(t *testing.T) {
 			assert.Len(t, reg, count, "nothing is minted")
 			want := make([]string, 0, len(tc.dropped))
 			for _, pointer := range tc.dropped {
-				want = append(want, losingDeclarationKey+string(pointer))
+				want = append(want, passedOverDeclarationKey+string(pointer))
 			}
 			assert.ElementsMatch(t, want, slices.Collect(maps.Keys(got.Unmodeled)), "each drop is kept")
 		})
@@ -263,7 +263,7 @@ func TestFold_AComposedFieldKeepsEveryDeclarationsDetail(t *testing.T) {
 	assert.Equal(t, "^b$", got.Constraints.Pattern, "the last to set a keyword with no order keeps it")
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
-	assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(0)))
+	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(0)))
 }
 
 // TestFold_AComposedFieldHoldsTheBoundsOfEachDeclarationsOwnNode pins the
@@ -316,7 +316,7 @@ func TestOwnBounds_ReadsTheNodeADeclarationOwns(t *testing.T) {
 		"type/model": bound, "type/map": bound, "type/scalar": length, "type/union": length,
 		"type/list": nil, "type/named": nil, "type/missing": nil,
 	} {
-		foldingValue := &folding{g: &stubbed.Merger, decls: declsOf(target)}
+		foldingValue := &fieldFold{g: &stubbed.Merger, decls: declsOf(target)}
 		assert.Equal(t, want, foldingValue.ownBounds(0), target)
 	}
 }
@@ -394,7 +394,7 @@ func TestFold_AComposedFieldAdoptsWhatItsCompositionAdmits(t *testing.T) {
 			require.Len(t, *recorded, 1)
 			assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
 			assert.Contains(t, (*recorded)[0].Message, "admits the default "+string(declaredAt(tc.at))+" gives")
-			assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(tc.at)))
+			assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(tc.at)))
 		})
 	}
 }
@@ -420,7 +420,7 @@ func TestFold_ComposesOnlyTheDeclarationsItJudges(t *testing.T) {
 		"the declaration past the bound composes nothing, and the last of one type stands for it")
 	require.Len(t, *recorded, 1)
 	assert.Equal(t, diag.BudgetExceeded, (*recorded)[0].Code)
-	assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(2)))
+	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(2)))
 }
 
 // TestSelectBase_ChoosesAsTheRuleSays pins the rule both readers take: the only
@@ -458,7 +458,7 @@ func TestComposedParts_AConjunctOutOfDeclarationOrderIsAnError(t *testing.T) {
 	t.Parallel()
 	for _, dry := range []bool{false, true} {
 		stubbed, _ := stubMerger(narrowingRegistry())
-		f := &folding{g: &stubbed.Merger, decls: declsOf("type/a", "type/b"), field: foldKey, notes: make([][]note, 2)}
+		f := &fieldFold{g: &stubbed.Merger, decls: declsOf("type/a", "type/b"), fieldPointer: foldKey, notes: make([][]note, 2)}
 		b := builder{f: f, dry: dry}
 		conjuncts := []conjunct{
 			{member{ref: ir.TypeRef{Target: "type/b"}, decl: 1}, &ir.Model{ID: "type/b"}},

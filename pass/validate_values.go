@@ -165,17 +165,17 @@ func (s *valueSite) fits(value *ir.Value) string {
 		return ""
 	}
 	reading := s.chains.settle(s.ref.Target)
-	sh, td := reading.shape, reading.end
-	if td == nil || sh == shapeAnything {
+	sh, typeDef := reading.shape, reading.end
+	if typeDef == nil || sh == shapeAnything {
 		return ""
 	}
 	nullOK := s.ref.Nullable || s.typeLevel
 	bounds := boundSetsOf(s.own).then(reading.bounds)
-	switch t := td.(type) {
+	switch t := typeDef.(type) {
 	case *ir.External:
 		return ""
 	case *ir.Enum:
-		return s.enumFits(t, value, reading.encoded, bounds)
+		return s.enumRefusal(t, value, reading.encoded, bounds)
 	case *ir.Literal:
 		if same(&t.Value, value) || (value.Kind == ir.ValueNull && nullOK) {
 			return ""
@@ -184,7 +184,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	default:
 		// a value of any other type is judged by the reader below
 	}
-	if holdsParts(sh) && !admits(sh, value.Kind) && td.Common().Provenance.Inferred != "" {
+	if holdsParts(sh) && !admits(sh, value.Kind) && typeDef.Common().Provenance.Inferred != "" {
 		return "" // a heuristic gave the node its kind, so the source may admit every kind, null among them
 	}
 	if value.Kind == ir.ValueNull {
@@ -303,14 +303,14 @@ func fraction(value *ir.Value) bool {
 	return err == nil && !decimal.IsInt()
 }
 
-// enumFits returns why value is no value of enum, the type the site names, or
+// enumRefusal returns why value is no value of enum, the type the site names, or
 // "" where it is one (docs/ir/enums.md#bounds): a member it lists, or a value
 // an open enum takes, each as the reader judges it against the enum, its
 // bounds and the position's (admitted). A closed enum refuses any other, and a
 // flags enum, which may combine members, is not judged further, nor is a value
 // written in an encoding. Null is a member only where the site's reference
 // admits it.
-func (s *valueSite) enumFits(enum *ir.Enum, value *ir.Value, encoded bool, bounds boundSets) string {
+func (s *valueSite) enumRefusal(enum *ir.Enum, value *ir.Value, encoded bool, bounds boundSets) string {
 	nullOK := s.ref.Nullable || s.typeLevel
 	listed := slices.ContainsFunc(enum.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) })
 	switch {

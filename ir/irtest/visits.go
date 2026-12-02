@@ -49,9 +49,9 @@ type measuredVisitor struct {
 
 // Visit shows v to the visitor, then measures the visit, and asks for v's
 // children as the visitor does.
-func (m measuredVisitor) Visit(v reflect.Value, at ir.WalkPath) bool {
-	children := m.visitor.Visit(v, at)
-	if fewestAllocs(func() { m.visitor.Visit(v, at) }) > 0 {
+func (m measuredVisitor) Visit(value reflect.Value, at ir.WalkPath) bool {
+	children := m.visitor.Visit(value, at)
+	if fewestAllocs(func() { m.visitor.Visit(value, at) }) > 0 {
 		*m.paths = append(*m.paths, at.String())
 	}
 	return children

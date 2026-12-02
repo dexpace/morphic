@@ -24,8 +24,8 @@ func TestAllocatingVisits_FindsEachVisitRenderingItsPath(t *testing.T) {
 		Operations: []ir.Operation{{ID: "operation/x/A"}, {ID: "operation/x/B"}},
 	}}}}}
 	var last string
-	renderOperationIDs := ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Type() == reflect.TypeFor[ir.OperationID]() {
+	renderOperationIDs := ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Type() == reflect.TypeFor[ir.OperationID]() {
 			last = at.String()
 		}
 		return true
@@ -75,11 +75,11 @@ func TestAllocatingVisits_ListsAValueForEachVisitorAllocating(t *testing.T) {
 	doc := &ir.Document{Services: []ir.Service{{ID: "service/x"}}}
 	var kept []string
 	rendering := func(prune bool) ir.Visitor {
-		return ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() == reflect.TypeFor[ir.ServiceID]() || v.Type() == reflect.TypeFor[ir.Service]() {
+		return ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() == reflect.TypeFor[ir.ServiceID]() || value.Type() == reflect.TypeFor[ir.Service]() {
 				kept = append(kept[:0], at.String())
 			}
-			return !prune || v.Type() != reflect.TypeFor[ir.Service]()
+			return !prune || value.Type() != reflect.TypeFor[ir.Service]()
 		})
 	}
 
@@ -97,8 +97,8 @@ func TestAllocatingVisits_MeasuresACleanVisitOnce(t *testing.T) {
 	var kept []byte
 	counting := func(allocate bool) (ir.Visitor, *int) {
 		calls := 0
-		return ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
-			if v.Kind() == reflect.String && v.String() == "api" {
+		return ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+			if value.Kind() == reflect.String && value.String() == "api" {
 				calls++
 				if allocate {
 					kept = make([]byte, 64)

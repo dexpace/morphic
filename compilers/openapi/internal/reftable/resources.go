@@ -480,8 +480,8 @@ func (r resources) resolveURI(ref, base string) (string, bool) {
 // an escaped dot segment is removed and a second pass changes nothing; and
 // for http and https an empty path made "/", and an empty or default port
 // dropped. An empty query's "?" and a host's final dot stay.
-func NormalURI(u *url.URL) string {
-	n := *u
+func NormalURI(uri *url.URL) string {
+	n := *uri
 	n.Host = strings.ToLower(n.Host)
 	if n.Opaque != "" {
 		return normalEscapes(n.String())

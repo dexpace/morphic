@@ -636,13 +636,13 @@ func flatRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 	}
 
 	for _, id := range types {
-		if td := doc.Types[id]; !ir.IsNilTypeDef(td) && facets.IntN(4) == 0 {
-			td.Common().Sensitive = true
+		if typeDef := doc.Types[id]; !ir.IsNilTypeDef(typeDef) && facets.IntN(4) == 0 {
+			typeDef.Common().Sensitive = true
 		}
 	}
 
-	for _, td := range doc.Types {
-		model, ok := td.(*ir.Model)
+	for _, typeDef := range doc.Types {
+		model, ok := typeDef.(*ir.Model)
 		if !ok || model == nil {
 			continue
 		}
@@ -670,16 +670,16 @@ func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
 	seen := map[ir.TypeID]bool{}
 	for !seen[id] {
 		seen[id] = true
-		td := types[id]
-		if ir.IsNilTypeDef(td) {
+		typeDef := types[id]
+		if ir.IsNilTypeDef(typeDef) {
 			return false
 		}
-		if td.Common().Sensitive {
+		if typeDef.Common().Sensitive {
 			return true
 		}
 
 		var base *ir.TypeRef
-		switch t := td.(type) {
+		switch t := typeDef.(type) {
 		case *ir.Scalar:
 			base = t.Base
 		case *ir.Model:
@@ -702,7 +702,7 @@ func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
 func composition(types ir.TypeRegistry, root ir.TypeID) (map[ir.TypeID]*ir.Model, map[ir.TypeID]bool) {
 	models := map[ir.TypeID]*ir.Model{}
 	unflattened := map[ir.TypeID]bool{}
-	queue := []ir.TypeID{standsFor(types, root)}
+	queue := []ir.TypeID{aliasChainEnd(types, root)}
 	if model, ok := types[queue[0]].(*ir.Model); !ok || model == nil {
 		return models, unflattened
 	}
@@ -715,7 +715,7 @@ func composition(types ir.TypeRegistry, root ir.TypeID) (map[ir.TypeID]*ir.Model
 		model := types[id].(*ir.Model)
 		models[id] = model
 		for _, target := range entries(model) {
-			end := standsFor(types, target)
+			end := aliasChainEnd(types, target)
 			if pm, ok := types[end].(*ir.Model); ok && pm != nil {
 				queue = append(queue, end)
 				continue
@@ -753,7 +753,7 @@ func entriesOf(types ir.TypeRegistry, model *ir.Model) []ir.TypeID {
 	}
 	var out []ir.TypeID
 	for _, target := range entries(model) {
-		end := standsFor(types, target)
+		end := aliasChainEnd(types, target)
 		if pm, ok := types[end].(*ir.Model); ok && pm != nil {
 			out = append(out, end)
 		}
@@ -775,9 +775,9 @@ func entries(model *ir.Model) []ir.TypeID {
 	return out
 }
 
-// standsFor follows id's alias scalars to the first type that is none, or to
+// aliasChainEnd follows id's alias scalars to the first type that is none, or to
 // the first met twice.
-func standsFor(types ir.TypeRegistry, id ir.TypeID) ir.TypeID {
+func aliasChainEnd(types ir.TypeRegistry, id ir.TypeID) ir.TypeID {
 	seen := map[ir.TypeID]bool{}
 	for {
 		base, alias := ir.AliasBase(types, id)

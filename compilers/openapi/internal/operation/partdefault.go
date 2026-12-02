@@ -107,8 +107,8 @@ func itemsOf(chains *runChains, ref ir.TypeRef) []ir.TypeRef {
 
 // elementsOf returns the element types of td where it is a list or a tuple, a
 // tuple's rest included.
-func elementsOf(td ir.TypeDef) (elements []ir.TypeRef, isArray bool) {
-	switch t := td.(type) {
+func elementsOf(typeDef ir.TypeDef) (elements []ir.TypeRef, isArray bool) {
+	switch t := typeDef.(type) {
 	case *ir.List:
 		return []ir.TypeRef{t.ElementType}, true
 	case *ir.Tuple:
@@ -172,25 +172,25 @@ type valueReading struct {
 // the encoding the first scalar naming one names. A chain naming no node, or
 // meeting an alias twice, reads nothing (runChains.end).
 func readValue(unions *partUnions, chains *runChains, rules specrules.EncodingRules, ref ir.TypeRef, encodedBy contentEncoding) valueReading {
-	td, found, cyclic := chains.end(ref.Target)
+	typeDef, found, cyclic := chains.end(ref.Target)
 	if !found || cyclic {
 		return valueReading{}
 	}
-	return readNode(unions, chains, rules, td, chains.firstEncoding(ref.Target), encodedBy)
+	return readNode(unions, chains, rules, typeDef, chains.firstEncoding(ref.Target), encodedBy)
 }
 
 // readNode reads td, the node a value's alias chain ends on, encoding being
 // the one a scalar on the chain names: a primitive, an enum and a literal by
 // their primitive (primitiveCase), a model and a map as objects, an array
 // inside an array by its row or else its items, and a union by its members.
-func readNode(unions *partUnions, chains *runChains, rules specrules.EncodingRules, td ir.TypeDef, encoding string, encodedBy contentEncoding) valueReading {
-	if elements, isArray := elementsOf(td); isArray {
+func readNode(unions *partUnions, chains *runChains, rules specrules.EncodingRules, typeDef ir.TypeDef, encoding string, encodedBy contentEncoding) valueReading {
+	if elements, isArray := elementsOf(typeDef); isArray {
 		if ct, ok := rules.ContentType(specrules.DefaultNestedArray); ok {
 			return valueReading{contentType: ct}
 		}
 		return valueReading{instead: elements}
 	}
-	switch t := td.(type) {
+	switch t := typeDef.(type) {
 	case *ir.Primitive:
 		return byCase(rules, primitiveCase(t.PrimitiveKind, encoding, encodedBy))
 	case *ir.Enum:

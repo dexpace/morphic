@@ -29,11 +29,11 @@ func TestValidate_AnEnumsBoundsAreRead(t *testing.T) {
 		doc := modelOf(property("property/a/c", ir.TypeRef{Target: target}, defaulted(value)))
 		flags := enumOf("type/flags", false, nil)
 		flags.Flags = true
-		for _, td := range []ir.TypeDef{
+		for _, typeDef := range []ir.TypeDef{
 			enumOf("type/open", false, upToFour), enumOf("type/bare", false, nil), enumOf("type/closed", true, upToFour),
 			enumOf("type/tight", true, lengths(0, 1)), flags,
 		} {
-			doc.Types[td.Common().ID] = td
+			doc.Types[typeDef.Common().ID] = typeDef
 		}
 		return doc
 	}

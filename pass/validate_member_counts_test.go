@@ -45,7 +45,7 @@ func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) 
 	)
 	both := countedModel("type/both", "type/obj", nil, nil)
 	both.Mixins = []ir.TypeRef{{Target: "type/cap"}}
-	for _, td := range []ir.TypeDef{
+	for _, typeDef := range []ir.TypeDef{
 		countedModel("type/obj", "", two, nil),
 		countedModel("type/cap", "", nil, one),
 		countedModel("type/sub", "type/obj", nil, nil),
@@ -55,7 +55,7 @@ func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) 
 		countedModel("type/aliased", "type/alias", nil, nil),
 		countedModel("type/over-a-scalar", ir.PrimitiveTypeID(ir.PrimitiveString), two, one),
 	} {
-		doc.Types[td.Common().ID] = td
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 
 	assert.ElementsMatch(t, []finding{
@@ -176,7 +176,7 @@ func TestValidate_ACrossedCompositionCycleIsToldOnceAtItsLeastMember(t *testing.
 	doc := &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: ir.TypeRegistry{}}
 	composesCrossed := cycleModel("type/x/p", 0, "/components/schemas/P", "type/x/q", nil, nil)
 	composesCrossed.Mixins = []ir.TypeRef{{Target: "type/x/crossed"}}
-	for _, td := range []ir.TypeDef{
+	for _, typeDef := range []ir.TypeDef{
 		cycleModel("type/x/a", 0, "/components/schemas/Z", "type/x/b", three, nil),
 		cycleModel("type/x/b", 0, "/components/schemas/Y", "type/x/a", nil, one),
 		cycleModel("type/x/self", 0, "/components/schemas/Self", "type/x/self", three, one),
@@ -193,7 +193,7 @@ func TestValidate_ACrossedCompositionCycleIsToldOnceAtItsLeastMember(t *testing.
 		cycleModel("type/x/q", 0, "/components/schemas/Q", "type/x/p", nil, nil),
 		cycleModel("type/x/crossed", 0, "/components/schemas/Crossed", "", three, one),
 	} {
-		doc.Types[td.Common().ID] = td
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 
 	assert.Equal(t, map[string]string{

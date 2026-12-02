@@ -105,25 +105,25 @@ func (reader *ValueAdmissionReader) AdmitsAtPositionWithin(ref TypeRef, own *Con
 	limit = max(limit, 0)
 	patternsRead := len(reader.patterns)
 	judged, took, leaf := reader.judgeLeaf(ref, &value)
-	left := limit - took
+	judgmentsLeft := limit - took
 	if !leaf {
-		judged, left = reader.judgeWhole(ref, value, limit)
+		judged, judgmentsLeft = reader.judgeWhole(ref, value, limit)
 	}
-	judged = judged.and(constraintsVerdict(own, &value, 0, reader.patterns))
-	left -= len(reader.patterns) - patternsRead
-	if left < 0 {
+	judged = judged.and(constraintsAnswer(own, &value, 0, reader.patterns))
+	judgmentsLeft -= len(reader.patterns) - patternsRead
+	if judgmentsLeft < 0 {
 		return AdmitsUnknown, limit, false
 	}
-	return judged.admission, limit - left, true
+	return judged.admission, limit - judgmentsLeft, true
 }
 
 // judgeLeaf judges value against the type ref names where its alias chain
-// ends on a leaf (leafVerdict), which no walk of the value's nodes needs,
+// ends on a leaf (leafAnswer), which no walk of the value's nodes needs,
 // taking one judgment where it judges that type, and reports false for any
 // other type. It keeps no state of its own, so it allocates nothing but an
 // enum's members and a pattern's matcher, each read once a reader, and what
 // Go's regexp takes to match.
-func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (judged verdict, took int, leaf bool) {
+func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (judged admissionAnswer, took int, leaf bool) {
 	if value.Kind == ValueNull && ref.Nullable {
 		return admitted(), 0, true
 	}
@@ -134,11 +134,11 @@ func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (judged
 	end, _ := reader.aliasChains.End(ref.Target)
 	node := reader.nodeOf(end)
 	if node == nil {
-		return verdict{}, 0, false
+		return admissionAnswer{}, 0, false
 	}
-	local, leaf := reader.leafVerdict(node, value, 0)
+	local, leaf := reader.leafAnswer(node, value, 0)
 	if !leaf {
-		return verdict{}, 0, false
+		return admissionAnswer{}, 0, false
 	}
 	return facts.judge(reader, value, 0).and(local), 1, true
 }
@@ -147,10 +147,10 @@ func (reader *ValueAdmissionReader) judgeLeaf(ref TypeRef, value *Value) (judged
 // value's nodes in at most limit judgments, holding what the walk settles for
 // this call alone, and returns the judgments left, negative where it needed
 // more.
-func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value, limit int) (verdict, int) {
-	call := admissionCall{reader: reader, memo: map[admissionKey]verdict{}, left: limit}
+func (reader *ValueAdmissionReader) judgeWhole(ref TypeRef, value Value, limit int) (admissionAnswer, int) {
+	call := admissionCall{reader: reader, memo: map[admissionKey]admissionAnswer{}, judgmentsLeft: limit}
 	judged := call.judgeRef(ref, &value, 0)
-	return judged, call.left
+	return judged, call.judgmentsLeft
 }
 
 // nodeOf returns the node the lookup finds at id, reading it once for the
@@ -192,24 +192,24 @@ type admissionKey struct {
 // once against each node, and the judgments it may still take.
 type admissionCall struct {
 	reader *ValueAdmissionReader
-	memo   map[admissionKey]verdict
-	// left is the judgments the call may still take, negative once it needed
+	memo   map[admissionKey]admissionAnswer
+	// judgmentsLeft is the judgments the call may still take, negative once it needed
 	// one past them.
-	left int
+	judgmentsLeft int
 }
 
 // take spends one judgment, and reports false where none was left.
 func (call *admissionCall) take() bool {
-	call.left--
-	return call.left >= 0
+	call.judgmentsLeft--
+	return call.judgmentsLeft >= 0
 }
 
 // judgeRef judges the value node value, depth levels into the value, against
 // the type ref names: null against ref and the top type, what an alias chain
 // adds to the type it ends on, and that type.
-func (call *admissionCall) judgeRef(ref TypeRef, value *Value, depth int) verdict {
-	judged, end, open := call.throughChain(ref, value, depth)
-	if !open {
+func (call *admissionCall) judgeRef(ref TypeRef, value *Value, depth int) admissionAnswer {
+	judged, end, endLeftToJudge := call.throughChain(ref, value, depth)
+	if !endLeftToJudge {
 		return judged
 	}
 	return judged.and(call.judgeNode(end, value, depth))
@@ -220,7 +220,7 @@ func (call *admissionCall) judgeRef(ref TypeRef, value *Value, depth int) verdic
 // judge: not where depth passes maxAdmitsDepth, ref admits null, or the chain
 // is cyclic or ends on a type the registry does not hold. The top type, at the
 // end, admits null whatever ref says.
-func (call *admissionCall) throughChain(ref TypeRef, value *Value, depth int) (verdict, TypeID, bool) {
+func (call *admissionCall) throughChain(ref TypeRef, value *Value, depth int) (admissionAnswer, TypeID, bool) {
 	if depth > maxAdmitsDepth {
 		return undecided(), "", false
 	}

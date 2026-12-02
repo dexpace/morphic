@@ -103,7 +103,7 @@ func TestSharedLinkBelow_CountsNoPrimitiveEnd(t *testing.T) {
 		{"type/X", "type/A", ""},
 		{"type/never", chainLink(5), ""},
 	} {
-		got, shared := sharedLinkBelow(index, types.Lookup, tc.a, tc.b)
+		got, shared := sharedAliasBelow(index, types.Lookup, tc.a, tc.b)
 		assert.Equal(t, tc.want != "", shared, "%s and %s", tc.a, tc.b)
 		assert.Equal(t, tc.want, got, "%s and %s", tc.a, tc.b)
 	}
@@ -111,13 +111,13 @@ func TestSharedLinkBelow_CountsNoPrimitiveEnd(t *testing.T) {
 
 // listedJoins is segment joins over index that list the aliases they join,
 // nearest first.
-func listedJoins(index *ir.AliasChainIndex, types ir.TypeRegistry) *segmentJoins[[]ir.TypeID] {
-	return newSegmentJoins(index, types.Lookup,
+func listedJoins(index *ir.AliasChainIndex, types ir.TypeRegistry) *aliasRunSummaries[[]ir.TypeID] {
+	return newAliasRunSummaries(index, types.Lookup,
 		func(scalar *ir.Scalar) []ir.TypeID { return []ir.TypeID{scalar.ID} },
 		func(near, far []ir.TypeID) []ir.TypeID { return slices.Concat(near, far) })
 }
 
-// TestSegmentJoins_JoinsTheAliasesBetweenTwo pins joinBetween: the aliases
+// TestSegmentJoins_JoinsTheAliasesBetweenTwo pins summaryBetween: the aliases
 // from the first itself through the one whose Base names the second, nearest
 // first, past 64 links; none where the second is no link of the first's
 // chain, the alias itself among them, or the chain is cyclic.
@@ -135,12 +135,12 @@ func TestSegmentJoins_JoinsTheAliasesBetweenTwo(t *testing.T) {
 		{chainLink(5), integerPrimitive, []ir.TypeID{chainLink(5), chainLink(4), chainLink(3), chainLink(2), chainLink(1), chainLink(0)}},
 		{"type/P", "type/m", []ir.TypeID{"type/P"}},
 	} {
-		got, ok := joins.joinBetween(tc.from, tc.to)
+		got, ok := joins.summaryBetween(tc.from, tc.to)
 		assert.True(t, ok, "%s to %s", tc.from, tc.to)
 		assert.Equal(t, tc.want, got, "%s to %s", tc.from, tc.to)
 	}
 
-	deep, ok := joins.joinBetween(chainLink(199), chainLink(0))
+	deep, ok := joins.summaryBetween(chainLink(199), chainLink(0))
 	require.True(t, ok)
 	want := make([]ir.TypeID, 0, 199)
 	for i := 199; i >= 1; i-- {
@@ -152,7 +152,7 @@ func TestSegmentJoins_JoinsTheAliasesBetweenTwo(t *testing.T) {
 		{chainLink(5), chainLink(5)}, {chainLink(3), chainLink(5)}, {chainLink(5), "type/m"},
 		{"type/m", chainLink(0)}, {"type/A", "type/B"}, {"type/X", "type/A"}, {"type/self", "type/self"},
 	} {
-		_, ok := joins.joinBetween(tc[0], tc[1])
+		_, ok := joins.summaryBetween(tc[0], tc[1])
 		assert.False(t, ok, "%s to %s", tc[0], tc[1])
 	}
 }
@@ -180,13 +180,13 @@ func patternChain(t *testing.T, n int) ir.TypeRegistry {
 func TestSegmentJoins_IntersectsAChainOfDistinctPatternsToOneConflict(t *testing.T) {
 	t.Parallel()
 	types := patternChain(t, 120)
-	joins := newSegmentJoins(ir.NewAliasChainIndex(types.Lookup), types.Lookup,
+	joins := newAliasRunSummaries(ir.NewAliasChainIndex(types.Lookup), types.Lookup,
 		func(scalar *ir.Scalar) ir.ConstraintIntersection {
 			return ir.ConstraintIntersectionOf(scalar.Constraints)
 		},
 		ir.ConstraintIntersection.Intersect)
 
-	joined, ok := joins.joinBetween(chainLink(119), integerPrimitive)
+	joined, ok := joins.summaryBetween(chainLink(119), integerPrimitive)
 
 	require.True(t, ok)
 	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, joined.ConflictingKeywords())
@@ -228,15 +228,15 @@ func TestSegmentJoins_JoinsGrowAsTheLogarithmPerQuestion(t *testing.T) {
 		types := usesOfLinkChain(n)
 		lookup := countedLookup(types, &reads[k])
 		index := ir.NewAliasChainIndex(lookup)
-		joins := newSegmentJoins(index, lookup,
+		joins := newAliasRunSummaries(index, lookup,
 			func(*ir.Scalar) int { summaries[k]++; return 1 },
 			func(near, far int) int { joined[k]++; return near + far })
 		for i := range n {
 			use := ir.TypeID(fmt.Sprintf("type/use%d", i))
-			count, ok := joins.joinBetween(use, integerPrimitive)
+			count, ok := joins.summaryBetween(use, integerPrimitive)
 			require.True(t, ok)
 			require.Equal(t, i+2, count, "the use and every alias below it")
-			_, shared := sharedLinkBelow(index, lookup, use, chainLink(n-1))
+			_, shared := sharedAliasBelow(index, lookup, use, chainLink(n-1))
 			require.True(t, shared, "use%d shares a link with the head", i)
 		}
 		assert.LessOrEqual(t, summaries[k], 2*n, "each of the %d aliases is summarized once", 2*n)
@@ -266,7 +266,7 @@ func walkedLinks(types ir.TypeRegistry, id ir.TypeID) (aliases, links []ir.TypeI
 	}
 }
 
-// walkedSharedLink is the reference sharedLinkBelow: the first link of a's
+// walkedSharedLink is the reference sharedAliasBelow: the first link of a's
 // chain that b's chain names too, no primitive counted.
 func walkedSharedLink(types ir.TypeRegistry, a, b ir.TypeID) (ir.TypeID, bool) {
 	_, linksA, cyclicA := walkedLinks(types, a)
@@ -313,7 +313,7 @@ func aliasForest(rng *rand.Rand) (ir.TypeRegistry, []ir.TypeID) {
 }
 
 // TestChainLinks_AnswerAsTheReferenceWalkDoes holds chainReaches,
-// sharedLinkBelow and the joins to a walk of each chain on random forests of
+// sharedAliasBelow and the joins to a walk of each chain on random forests of
 // aliases, branching at every depth, with cycles, dangling Bases and every
 // kind of end, each question asked over a fresh index and over one asked
 // everything before.
@@ -330,7 +330,7 @@ func TestChainLinks_AnswerAsTheReferenceWalkDoes(t *testing.T) {
 				at := fmt.Sprintf("seed %d: %s and %s", seed, a, b)
 				for _, index := range []*ir.AliasChainIndex{warm, ir.NewAliasChainIndex(types.Lookup)} {
 					want, wantShared := walkedSharedLink(types, a, b)
-					got, gotShared := sharedLinkBelow(index, types.Lookup, a, b)
+					got, gotShared := sharedAliasBelow(index, types.Lookup, a, b)
 					require.Equal(t, wantShared, gotShared, at)
 					require.Equal(t, want, got, at)
 					reaches := !cyclic && slices.Contains(links, b)
@@ -340,7 +340,7 @@ func TestChainLinks_AnswerAsTheReferenceWalkDoes(t *testing.T) {
 					}
 					shared += len(want)
 				}
-				joined, ok := joins.joinBetween(a, b)
+				joined, ok := joins.summaryBetween(a, b)
 				reaches := !cyclic && slices.Contains(links, b)
 				require.Equal(t, reaches, ok, at)
 				if reaches {
@@ -349,6 +349,6 @@ func TestChainLinks_AnswerAsTheReferenceWalkDoes(t *testing.T) {
 			}
 		}
 	}
-	require.Positive(t, shared, "no pair shared a link, so sharedLinkBelow was never asked a real question")
+	require.Positive(t, shared, "no pair shared a link, so sharedAliasBelow was never asked a real question")
 	require.Positive(t, branched, "no pair met below two branches")
 }

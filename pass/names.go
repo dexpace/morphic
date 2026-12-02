@@ -147,12 +147,12 @@ func (r *nameReader) types(doc *ir.Document) {
 	declared := ids[:0]
 	r.parties = r.parties[:0]
 	for _, id := range ids {
-		td := doc.Types[id]
-		if td.Common().Anonymous || builtIn(td) {
+		typeDef := doc.Types[id]
+		if typeDef.Common().Anonymous || builtIn(typeDef) {
 			continue
 		}
 		declared = append(declared, id)
-		r.parties = append(r.parties, partyOf(td.Common().Name))
+		r.parties = append(r.parties, partyOf(typeDef.Common().Name))
 	}
 	if r.read(byJoinedWords) {
 		r.report(scope{one: "type", many: "types",
@@ -163,8 +163,8 @@ func (r *nameReader) types(doc *ir.Document) {
 // builtIn reports whether td is a type a target resolves through its type
 // table, by its primitive or identity, rather than declares: a primitive, an
 // any node or an external (docs/emitters/contract/type-table.md).
-func builtIn(td ir.TypeDef) bool {
-	switch td.(type) {
+func builtIn(typeDef ir.TypeDef) bool {
+	switch typeDef.(type) {
 	case *ir.Primitive, *ir.Any, *ir.External:
 		return true
 	default:
@@ -178,8 +178,8 @@ func builtIn(td ir.TypeDef) bool {
 // earlier one names is read as naming nothing, which read passes over: the two
 // share a name because they share a type, which the repeated-variant finding
 // reports (docs/ir/unions.md#a-type-listed-twice).
-func (r *nameReader) typeParts(id ir.TypeID, td ir.TypeDef) {
-	switch t := td.(type) {
+func (r *nameReader) typeParts(id ir.TypeID, typeDef ir.TypeDef) {
+	switch t := typeDef.(type) {
 	case *ir.Model:
 		if r.readScope(byWords, len(t.Properties), func(i int) ir.Naming { return t.Properties[i].Name }) {
 			r.report(scope{in: "model", id: string(id), one: "property", many: "properties"})

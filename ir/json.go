@@ -296,11 +296,11 @@ func (r *TypeRegistry) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	}
 	out := make(TypeRegistry, len(rawByID))
 	for _, id := range slices.Sorted(maps.Keys(rawByID)) {
-		td, err := decodeTypeDef(id, rawByID[id], dec.Options())
+		typeDef, err := decodeTypeDef(id, rawByID[id], dec.Options())
 		if err != nil {
 			return err
 		}
-		out[id] = td
+		out[id] = typeDef
 	}
 	*r = out
 	return nil
@@ -316,14 +316,14 @@ func decodeTypeDef(id TypeID, raw jsontext.Value, opts json.Options) (TypeDef, e
 	if !found {
 		return nil, fmt.Errorf("ir: type %s: reading kind tag: no \"kind\" member", id)
 	}
-	td, ok := NewTypeDef(TypeKind(k))
+	typeDef, ok := NewTypeDef(TypeKind(k))
 	if !ok {
 		return nil, fmt.Errorf("ir: type %s: unknown kind %q", id, k)
 	}
-	if err := json.Unmarshal(raw, td, opts); err != nil {
+	if err := json.Unmarshal(raw, typeDef, opts); err != nil {
 		return nil, fmt.Errorf("ir: type %s (%s): %w", id, k, err)
 	}
-	return td, nil
+	return typeDef, nil
 }
 
 // stringMember reads the string member name of the JSON object raw without

@@ -246,7 +246,7 @@ func run(b *binder) *ReferenceTargetTable {
 		}
 	}
 	if !b.stale {
-		closeLinkLoops(b, referenceTargetTable)
+		closePureReferenceLoops(b, referenceTargetTable)
 	}
 	b.placeLoops()
 	return referenceTargetTable
@@ -358,7 +358,7 @@ func (b *binder) settle(referenceTargetTable *ReferenceTargetTable) {
 	sites, keys, objects := b.find.fresh, b.find.freshMappings, b.find.freshObjects
 	b.find.fresh, b.find.freshMappings, b.find.freshObjects = nil, nil, nil
 	b.work.spend(len(sites) + len(keys) + len(objects))
-	sortByKeys(sites, positionKeysOf(b.docs).append)
+	sortByKeys(sites, positionSortKeyWriterOf(b.docs).append)
 	for _, site := range sites {
 		if b.work.cancelled() {
 			return
@@ -449,7 +449,7 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 				IsSecurityRequirementKey: key}
 		}
 	}
-	keys := positionKeysOf(b.docs)
+	keys := positionSortKeyWriterOf(b.docs)
 	referenceTargetTable.entryList = slices.Collect(maps.Values(referenceTargetTable.entries))
 	sortByKeys(referenceTargetTable.entryList, func(key []byte, referenceSite ReferenceSite) []byte { return keys.append(key, referenceSite.Site) })
 	referenceTargetTable.roots, referenceTargetTable.bases, referenceTargetTable.ids = b.find.roots, newBases(b.resources, b.ids), b.ids
@@ -480,7 +480,7 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 			referenceTargetTable.landings = append(referenceTargetTable.landings, Landing{At: at, Name: referenceTargetTable.docs[at.Doc].Name, Site: holder, Reached: true})
 		}
 	}
-	keys = positionKeysOf(b.docs)
+	keys = positionSortKeyWriterOf(b.docs)
 	sortByKeys(referenceTargetTable.landings, func(key []byte, landing Landing) []byte { return keys.append(key, landing.At) })
 	referenceTargetTable.objLandings = b.objs.landings(referenceTargetTable)
 	referenceTargetTable.refList = slices.Collect(maps.Values(referenceTargetTable.references))
@@ -512,7 +512,7 @@ func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[Docum
 	for _, expansion := range b.find.expansions {
 		add(expansion.from, Hop{Status: Resolved, Target: expansion.to})
 	}
-	keys := positionKeysOf(b.docs)
+	keys := positionSortKeyWriterOf(b.docs)
 	sortByKeys(starts, func(key []byte, startValue start) []byte {
 		return keys.append(keys.append(key, startValue.from), startValue.first)
 	})

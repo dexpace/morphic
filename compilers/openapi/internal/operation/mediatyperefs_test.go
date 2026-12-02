@@ -138,16 +138,16 @@ components:
 			openapitest.RequireNoErrorDiags(t, backDiags)
 
 			assert.Empty(t, cmp.Diff(forward.Types, backward.Types), "the types must not follow the declaration order")
-			td, ok := forward.Types[ir.TypeID(tc.id)]
+			typeDef, ok := forward.Types[ir.TypeID(tc.id)]
 			require.True(t, ok, "types: %v", slices.Collect(maps.Keys(forward.Types)))
-			assert.Equal(t, tc.hint, td.Common().Name.Hint)
+			assert.Equal(t, tc.hint, typeDef.Common().Name.Hint)
 			post, get := openapitest.FindOperation(t, forward, "postA"), openapitest.FindOperation(t, forward, "getB")
 			for _, target := range []ir.TypeID{post.Request.Contents[0].Type.Target,
 				get.Responses[0].Payload.Contents[0].Type.Target, get.Params[0].Type.Target,
 				get.Responses[0].Headers[0].Type.Target} {
 				assert.Equal(t, ir.TypeID(tc.id), target)
 			}
-			model, ok := td.(*ir.Model)
+			model, ok := typeDef.(*ir.Model)
 			require.True(t, ok)
 			require.Len(t, model.Properties, 1)
 			assert.NotEqual(t, ir.PrimitiveTypeID(ir.PrimitiveAny), model.Properties[0].Type.Target,

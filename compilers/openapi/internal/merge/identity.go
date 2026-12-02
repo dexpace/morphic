@@ -14,7 +14,7 @@ import (
 )
 
 // fieldSpan returns the narrowest schema holding every declaration of a field,
-// and the key the nodes a fold of them mints stand under:
+// and the key the nodes a fold of them mints sit under:
 // <schema>/allOf/properties/<name>, which no schema is written at, since an
 // allOf holds entries by index. Both are functions of the set of declarations,
 // so no order of them moves a minted node. A model and a wrapper it flattens
@@ -73,16 +73,16 @@ func withoutAllOfIndices(pointer jsontext.Pointer) string {
 }
 
 // identify gives merged the identity of the declaration identityDeclaration
-// elects, or one of its own, named and placed at key, where a node stands
+// elects, or one of its own, named and placed at key, where a node sits
 // between that declaration and schema, which holds every declaration
 // (fieldSpan): a model holding it without the others would otherwise share it,
 // as a $ref to an allOf entry makes one. That is a minted identity, so it takes
 // a namespace of its own (docs/ir/identity.md#the-id-grammar), placed by the
 // declarations it is assembled from.
 func (g *Merger) identify(merged *ir.Property, decls []declaration, schema, key jsontext.Pointer) {
-	elected, inferred := identityDeclaration(decls).property, merged.Provenance.Inferred
-	merged.ID, merged.Provenance = elected.ID, elected.Provenance
-	if g.carriedApart(elected.Provenance, schema) {
+	chosenIdentity, inferred := identityDeclaration(decls).property, merged.Provenance.Inferred
+	merged.ID, merged.Provenance = chosenIdentity.ID, chosenIdentity.Provenance
+	if g.carriedApart(chosenIdentity.Provenance, schema) {
 		merged.ID, merged.Provenance = g.IDs.ComposedProperty(key), g.Doc.At(key, declarationPointers(decls)...)
 	}
 	merged.Provenance.Inferred = inferred
@@ -97,7 +97,7 @@ func declarationPointers(decls []declaration) []jsontext.Pointer {
 	return out
 }
 
-// carriedApart reports whether a node stands at a schema inside whole that holds
+// carriedApart reports whether a node sits at a schema inside whole that holds
 // the declaration at first, in first's document. Such a node's field holds
 // fewer declarations than one of whole's, so the two are different fields.
 func (g *Merger) carriedApart(first ir.Provenance, whole jsontext.Pointer) bool {

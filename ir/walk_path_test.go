@@ -190,8 +190,8 @@ func TestWalkPath_LongPathsRenderWhole(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("k", 600)
 	var got string
-	ir.WalkValues(map[string]int{long: 1}, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Kind() == reflect.Int {
+	ir.WalkValues(map[string]int{long: 1}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Kind() == reflect.Int {
 			got = at.String()
 		}
 		return true
@@ -213,7 +213,7 @@ func (k stringerKey) String() string { return "<" + string(k) + ">" }
 
 func (k keyError) Error() string { return "error " + string(k) }
 
-func (k formatterKey) Format(f fmt.State, _ rune) { _, _ = fmt.Fprintf(f, "#%d", int(k)) }
+func (k formatterKey) Format(state fmt.State, _ rune) { _, _ = fmt.Fprintf(state, "#%d", int(k)) }
 
 // TestWalkPath_MapKeysAreSpelledAsFmtSpellsThem holds a key's path segment to
 // fmt's %v of the key, which is what the walk spelled before it rendered keys
@@ -245,8 +245,8 @@ func TestWalkPath_MapKeysAreSpelledAsFmtSpellsThem(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var got []string
-			ir.WalkValues(tt.root, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-				if v.Kind() == reflect.Int && v.Int() == 1 {
+			ir.WalkValues(tt.root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+				if value.Kind() == reflect.Int && value.Int() == 1 {
 					got = append(got, at.String())
 				}
 				return true
@@ -268,8 +268,8 @@ func (k countdownKey) String() string { return fmt.Sprint(100 - int(k)) }
 func TestWalkPath_EntriesAreOrderedByTheirSpelling(t *testing.T) {
 	t.Parallel()
 	var got []string
-	ir.WalkValues(map[countdownKey]int{1: 1, 2: 1}, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Kind() == reflect.Int && v.Type() != reflect.TypeFor[countdownKey]() {
+	ir.WalkValues(map[countdownKey]int{1: 1, 2: 1}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Kind() == reflect.Int && value.Type() != reflect.TypeFor[countdownKey]() {
 			got = append(got, at.String())
 		}
 		return true

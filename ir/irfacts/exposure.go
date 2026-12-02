@@ -71,8 +71,8 @@ func newExposure(types ir.TypeRegistry) *exposure {
 // a model's Base, Implements and Mixins entries and an alias scalar's Base.
 func mostSources(types ir.TypeRegistry) int {
 	most := 0
-	for _, td := range types {
-		switch t := td.(type) {
+	for _, typeDef := range types {
+		switch t := typeDef.(type) {
 		case *ir.Model:
 			if t != nil {
 				most += 1 + len(t.Implements) + len(t.Mixins)
@@ -90,11 +90,11 @@ func mostSources(types ir.TypeRegistry) int {
 // types the rest of its parts come from, as ir.ExposedProperties reads them: a
 // model's Base, Implements and Mixins and an alias scalar's Base. A typed nil
 // and every other kind have none.
-func (e *exposure) read(dst []ir.TypeID, i int, td ir.TypeDef) []ir.TypeID {
-	if ir.IsNilTypeDef(td) {
+func (e *exposure) read(dst []ir.TypeID, i int, typeDef ir.TypeDef) []ir.TypeID {
+	if ir.IsNilTypeDef(typeDef) {
 		return dst
 	}
-	switch t := td.(type) {
+	switch t := typeDef.(type) {
 	case *ir.Model:
 		for j := range t.Properties {
 			e.own(t.Properties[j].ID, i)

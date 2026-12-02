@@ -16,7 +16,7 @@ import (
 )
 
 func stubResolve(reg map[ir.TypeID]ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
-	return func(id ir.TypeID) (ir.TypeDef, bool) { td, ok := reg[id]; return td, ok }
+	return func(id ir.TypeID) (ir.TypeDef, bool) { typeDef, ok := reg[id]; return typeDef, ok }
 }
 
 // judgeRegistry is narrowingRegistry plus one node of every kind the arms
@@ -61,10 +61,10 @@ func judgeRegistry() map[ir.TypeID]ir.TypeDef {
 	reg["type/alias-doc-scalar-any"] = &ir.Scalar{Base: &ir.TypeRef{Target: "type/scalar-any"},
 		ID: "type/alias-doc-scalar-any", Docs: ir.Docs{Description: "d"}}
 	reg["type/list-scalar-any"] = &ir.List{ID: "type/list-scalar-any", ElementType: ir.TypeRef{Target: "type/scalar-any"}}
-	untyped := func(id ir.TypeID, td ir.TypeDef) {
-		typeCommon := td.Common()
+	untyped := func(id ir.TypeID, typeDef ir.TypeDef) {
+		typeCommon := typeDef.Common()
 		typeCommon.ID, typeCommon.Provenance = id, ir.Provenance{Pointer: "/untyped/" + jsontext.Pointer(id)}
-		reg[id] = td
+		reg[id] = typeDef
 	}
 	untyped("type/model-untyped", &ir.Model{Properties: []ir.Property{{WireName: "own"}}})
 	untyped("type/model-untyped-doc", &ir.Model{Properties: []ir.Property{{WireName: "own"}},
@@ -226,7 +226,7 @@ func valueTypedEnums(reg map[ir.TypeID]ir.TypeDef) {
 }
 
 // aliasesOverNodes adds aliases over the registry's enums, consts, scalars and
-// lists, and the nodes they meet.
+// lists, and the nodes they intersect.
 func aliasesOverNodes(reg map[ir.TypeID]ir.TypeDef) {
 	alias := func(id, base ir.TypeID, bounds *ir.Constraints) {
 		reg[id] = &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: base}, Constraints: bounds}
@@ -321,7 +321,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a time a time scalar's bound refuses", "type/lit-time", "type/scalar-time-max", relDisjoint},
 		{"a time a time scalar's bound admits", "type/lit-time", "type/scalar-time-roomy", firstTypeIsNarrower},
 		{"a literal against an alias of a kind it is not", "type/lit-a", "type/scalar-int", relDisjoint},
-		{"a time against a time scalar holding detail", "type/lit-time", "type/scalar-time-doc", relMeet},
+		{"a time against a time scalar holding detail", "type/lit-time", "type/scalar-time-doc", relIntersect},
 		{"a time against an alias of a time scalar", "type/lit-time", "type/alias-time", firstTypeIsNarrower},
 		{"a time against a format with no grammar here", "type/lit-time", "type/scalar-email", relUndecided},
 		{"an enum no member of which is a time", "type/enum-str", "type/scalar-time", relDisjoint},
@@ -361,9 +361,9 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a scalar against a literal", "type/scalar-str", "type/lit-a", relOverlap},
 		{"a narrower element", "type/list-int-null", "type/list-i32", secondTypeIsNarrower},
 		{"a narrower element, the other way", "type/list-i32", "type/list-int-null", firstTypeIsNarrower},
-		{"a narrower element that admits null the broader does not", "type/list-int", "type/list-i32-null", relMeet},
+		{"a narrower element that admits null the broader does not", "type/list-int", "type/list-i32-null", relIntersect},
 		{"one element admitting null and the other not", "type/list-i32-null", "type/list-i32", secondTypeIsNarrower},
-		{"a loser-only constraint", "type/list-int-min", "type/list-i32", relMeet},
+		{"a loser-only constraint", "type/list-int-min", "type/list-i32", relIntersect},
 		{"a winner-only constraint", "type/list-int", "type/list-i32-min", secondTypeIsNarrower},
 		{"the same constraint on both", "type/list-int-min", "type/list-i32-min", secondTypeIsNarrower},
 		{"two lists alike, declared apart", "type/list-i32", "type/list-i32-twin", relSame},
@@ -373,32 +373,32 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"a list another document hoists at the declaration's pointer", "type/list-i32-other", "type/list-i32-h1", firstTypeIsNarrower},
 		{"two lists of one element, one constrained", "type/list-i32-min", "type/list-i32", firstTypeIsNarrower},
 		{"two lists of one element, one bound tighter", "type/list-i32-min2", "type/list-i32-min", firstTypeIsNarrower},
-		{"two lists of one element, each adding a bound", "type/list-i32-min", "type/list-i32-max", relMeet},
+		{"two lists of one element, each adding a bound", "type/list-i32-min", "type/list-i32-max", relIntersect},
 		{"a narrower element and bounds that say all the other's do", "type/list-i32-min2", "type/list-int-min1", firstTypeIsNarrower},
-		{"a narrower element and looser bounds", "type/list-i32-min", "type/list-int-min2", relMeet},
-		{"a narrower element and a bound only the broader says", "type/list-i32-min", "type/list-int-max", relMeet},
-		{"two lists of one element differing beside a bound", "type/list-i32-described", "type/list-i32-max", relMeet},
+		{"a narrower element and looser bounds", "type/list-i32-min", "type/list-int-min2", relIntersect},
+		{"a narrower element and a bound only the broader says", "type/list-i32-min", "type/list-int-max", relIntersect},
+		{"two lists of one element differing beside a bound", "type/list-i32-described", "type/list-i32-max", relIntersect},
 		{"a narrower element holding detail the broader lacks", "type/list-i32-described", "type/list-int", firstTypeIsNarrower},
 		{"a narrower element holding the detail the broader holds", "type/list-i32-described", "type/list-int-described", firstTypeIsNarrower},
-		{"a narrower element lacking detail the broader holds", "type/list-i32", "type/list-int-described", relMeet},
+		{"a narrower element lacking detail the broader holds", "type/list-i32", "type/list-int-described", relIntersect},
 		{"a narrower element lacking examples the broader gives", "type/list-i32", "type/list-int-exampled", relOverlap},
 		{"two lists of one element, one described", "type/list-i32", "type/list-i32-described", relSame},
 		// A description says nothing of a value (GitHub #1889), so two nodes
 		// differing in one are one type, hoisted or declared apart.
 		{"two hoisted lists of one element, one described", "type/list-i32-h1", "type/list-i32-h-described", relSame},
-		{"a narrower element lacking what the broader keeps", "type/list-i32", "type/list-int-kept", relMeet},
+		{"a narrower element lacking what the broader keeps", "type/list-i32", "type/list-int-kept", relIntersect},
 		{"two opaque scalars, one described", "type/scalar-opaque", "type/scalar-opaque-doc", relSame},
 		{"an enum within another", "type/enum-str", "type/enum-ab", firstTypeIsNarrower},
 		{"an enum within another saying its shared member otherwise", "type/enum-str", "type/enum-ab-doc", relOverlap},
-		{"two lists of lists whose elements meet", "type/lists-min", "type/lists-max", relMeet},
+		{"two lists of lists whose elements meet", "type/lists-min", "type/lists-max", relIntersect},
 		{"two lists of lists, one element tighter", "type/lists-min2", "type/lists-min", firstTypeIsNarrower},
-		{"two maps of one value, each adding a bound", "type/map-min", "type/map-max", relMeet},
+		{"two maps of one value, each adding a bound", "type/map-min", "type/map-max", relIntersect},
 		{"two maps of one value, one constrained", "type/map-min", "type/map-bare", firstTypeIsNarrower},
 		{"two scalars alike but for a bound", "type/scalar-enc-min", "type/scalar-enc", firstTypeIsNarrower},
-		{"two scalars, each adding a bound", "type/scalar-enc-min", "type/scalar-enc-max", relMeet},
-		{"two scalars differing in a keyword with no order", "type/scalar-enc-a", "type/scalar-enc-b", relMeet},
+		{"two scalars, each adding a bound", "type/scalar-enc-min", "type/scalar-enc-max", relIntersect},
+		{"two scalars differing in a keyword with no order", "type/scalar-enc-a", "type/scalar-enc-b", relIntersect},
 		{"two scalars differing beside their bounds", "type/scalar-enc-min", "type/scalar-int", relOverlap},
-		{"two tuples, each adding a bound", "type/tuple-min", "type/tuple-max", relMeet},
+		{"two tuples, each adding a bound", "type/tuple-min", "type/tuple-max", relIntersect},
 		{"two tuples, one constrained", "type/tuple-min", "type/tuple", firstTypeIsNarrower},
 		{"two tuples of different lengths", "type/tuple", "type/tuple-long", relUnrelated},
 		{"two tuples, one position narrower", "type/tuple", "type/tuple-int", firstTypeIsNarrower},
@@ -425,8 +425,8 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"an enum within another of a broader value type", "type/enum-integer-1", "type/enum-number-12", firstTypeIsNarrower},
 		{"one set of values of a narrower value type", "type/enum-integer-12", "type/enum-number-12", firstTypeIsNarrower},
 		{"one set of values of another type in another order", "type/enum-integer-12", "type/enum-number-21", relOverlap},
-		{"an enum within another of a narrower value type", "type/enum-number-1", "type/enum-integer-12", relMeet},
-		{"enums of different value types sharing some values", "type/enum-number-12.5", "type/enum-integer-13", relMeet},
+		{"an enum within another of a narrower value type", "type/enum-number-1", "type/enum-integer-12", relIntersect},
+		{"enums of different value types sharing some values", "type/enum-number-12.5", "type/enum-integer-13", relIntersect},
 		{"enums of different value types sharing none", "type/enum-number-2.5", "type/enum-integer-13", relDisjoint},
 		{"enums of overlapping value types sharing values", "type/enum-int32-12", "type/enum-uint32-12", relOverlap},
 		{"enums of overlapping value types sharing none", "type/enum-int32-1", "type/enum-uint32-2", relDisjoint},
@@ -435,8 +435,8 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"an alias of a const a kind admits", "type/alias-lit-a-max", primitive(ir.PrimitiveString), firstTypeIsNarrower},
 		{"an alias of an enum against a node of a kind no member meets", "type/alias-enum-big-max", "type/scalar-i32-doc", relDisjoint},
 		{"an alias of an enum against the enum", "type/alias-enum-ab", "type/enum-ab", firstTypeIsNarrower},
-		{"an alias of an enum against one it meets", "type/alias-enum-ab", "type/enum-bc", relMeet},
-		{"an alias of a list against one it meets", "type/alias-list-i32-min", "type/list-i32-max", relMeet},
+		{"an alias of an enum against one it meets", "type/alias-enum-ab", "type/enum-bc", relIntersect},
+		{"an alias of a list against one it meets", "type/alias-list-i32-min", "type/list-i32-max", relIntersect},
 		{"an alias of a time scalar holding a bound a time meets", "type/lit-time", "type/alias-scalar-time", firstTypeIsNarrower},
 		{"an alias of a time holding docs a time scalar gives otherwise", "type/alias-lit-time-doc", "type/scalar-time-doc", relOverlap},
 		{"two aliases of one list saying it otherwise, judged as two scalars", "type/alias-list-i32-min", "type/alias-list-i32-min-doc", relSame},
@@ -457,7 +457,7 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 	// holds the enum it adds null alone to, whoever's use admits null. Against
 	// a kind holding the enum, whose use admits none, the alias is within it:
 	// the field admits null only where both uses do (intersectNull), so that
-	// null reaches no meet.
+	// null reaches no intersect.
 	nullableUse := ref("type/alias-enum-str-null")
 	nullableUse.Nullable = true
 	nullableEnum := ref("type/enum-str")
@@ -707,7 +707,7 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 }
 
 // TestFoldValueAdmissionReader_AdmitsPerNode pins the fold's value admission
-// reader (NewFoldValueAdmissionReader) over the nodes a fold meets, a held
+// reader (NewFoldValueAdmissionReader) over the nodes a fold intersects, a held
 // format's grammar among them (sourceFormatAdmissions): a value is adopted
 // only where it says yes.
 func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
@@ -769,7 +769,7 @@ func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 
 func TestRelation_Flipped(t *testing.T) {
 	t.Parallel()
-	for _, relationValue := range []relation{relUnrelated, relDisjoint, relOverlap, relSame, relMeet} {
+	for _, relationValue := range []relation{relUnrelated, relDisjoint, relOverlap, relSame, relIntersect} {
 		assert.Equal(t, relationValue, relationValue.flipped())
 	}
 	assert.Equal(t, secondTypeIsNarrower, firstTypeIsNarrower.flipped())
@@ -803,7 +803,7 @@ func TestFoldValueAdmissionReader_JudgesNullByTheReference(t *testing.T) {
 // a union or an opaque scalar, which say nothing of their values: only two
 // structures of different instance types are disjoint. A list and a tuple are
 // one instance type, as a model and a map are, a literal holding an object or a
-// list is that instance type, and an alias is judged as the type it stands for.
+// list is that instance type, and an alias is judged as the type it represents.
 func TestClassify_ComparesResolvedKinds(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(map[ir.TypeID]ir.TypeDef{
@@ -943,7 +943,7 @@ func TestClassify_ComparesResolvedKinds(t *testing.T) {
 }
 
 // TestUnaliased_ReadsAChainToItsEnd pins that an alias chain is read to the
-// type it stands for however long it is: past the 64 aliases a walk once
+// type it represents however long it is: past the 64 aliases a walk once
 // stopped at, where a chain too long to read was judged as an opaque scalar.
 func TestUnaliased_ReadsAChainToItsEnd(t *testing.T) {
 	t.Parallel()
@@ -1023,9 +1023,9 @@ func TestSaysOnlyObject_ReadsEveryFieldThatSaysSomething(t *testing.T) {
 	t.Parallel()
 	ref := &ir.TypeRef{Target: "type/x"}
 	for _, tc := range []struct {
-		name string
-		td   ir.TypeDef
-		want bool
+		name    string
+		typeDef ir.TypeDef
+		want    bool
 	}{
 		{"nothing at all", &ir.Model{}, true},
 		{"where it was declared", &ir.Model{
@@ -1047,7 +1047,7 @@ func TestSaysOnlyObject_ReadsEveryFieldThatSaysSomething(t *testing.T) {
 		{"something kept verbatim", &ir.Model{Unmodeled: ir.Unmodeled{"k": {}}}, false},
 		{"no model", &ir.MapT{}, false},
 	} {
-		assert.Equal(t, tc.want, saysOnlyObject(tc.td), tc.name)
+		assert.Equal(t, tc.want, saysOnlyObject(tc.typeDef), tc.name)
 	}
 }
 
@@ -1215,8 +1215,8 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 		assert.Equal(t, want, primitiveInstance(primitiveKind), primitiveKind)
 	}
 	for _, tc := range []struct {
-		td   ir.TypeDef
-		want JSONInstanceKind
+		typeDef ir.TypeDef
+		want    JSONInstanceKind
 	}{
 		{&ir.Model{}, InstanceObject},
 		{&ir.MapT{}, InstanceObject},
@@ -1235,13 +1235,13 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueString, String: "a"}}, InstanceString},
 		{&ir.Enum{}, 0},
 	} {
-		assert.Equal(t, tc.want, nodeInstance(tc.td), "%T %+v", tc.td, tc.td)
+		assert.Equal(t, tc.want, nodeInstance(tc.typeDef), "%T %+v", tc.typeDef, tc.typeDef)
 	}
 }
 
 // TestTypeJudge_ModelsApartInTheirReferencesHoldNoUndecidedMember pins the
 // guard on two models alike in skeleton whose own kept references are not
-// shown to land alike, an undecided verdict: a member pair the judgment cannot
+// shown to land alike, an undecided answer: a member pair the judgment cannot
 // decide either, as two documented strings under different patterns, is no member the
 // two hold alike, so the models are unrelated, composed rather than one kept
 // over the other as undecided.
@@ -1268,7 +1268,7 @@ func TestTypeJudge_ModelsApartInTheirReferencesHoldNoUndecidedMember(t *testing.
 }
 
 // TestTypeJudge_CopiesNotShownAlikeStayUndecided pins the guard on two nodes a
-// verdict holds alike in values and detail whose kept references the walk
+// answer holds alike in values and detail whose kept references the walk
 // shows alike entry by entry but not node by node, as two declarations written
 // apart: one keeps a length, which says nothing of an integer, so they keep
 // different entries, and still they are not one type, but undecided.

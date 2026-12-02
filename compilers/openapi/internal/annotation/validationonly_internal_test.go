@@ -310,7 +310,7 @@ func TestJSONObject_PropagatesAQuoteFailure(t *testing.T) {
 // family as a set. A keyword missing from this list is one the IR neither
 // models nor keeps, which is the silent-drop class of defect the family exists
 // to prevent. Each entry is announced once, by the name it was kept under,
-// whichever keeper kept it.
+// whichever chosen writing kept it.
 func TestValidationOnlyAt_KeepsEveryKeywordItClaims(t *testing.T) {
 	t.Parallel()
 	s := schemaFromYAML(t, "type: object\n"+

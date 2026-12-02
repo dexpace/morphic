@@ -32,7 +32,7 @@ type Merger struct {
 	// Doc places what a fold reports.
 	Doc provenance.Doc
 	// Sources names the documents a declaration's Provenance.Source indexes,
-	// so a report names the one an entry brought a declaration from
+	// so a report names the one an entry carried a declaration from
 	// (placeName).
 	Sources []ir.SourceInfo
 	// AliasChainReadings is what merge reads of the run's alias chains,
@@ -58,21 +58,21 @@ type Merger struct {
 // FieldDeclarationContext is what a fold asks of the walk that declared the
 // field.
 type FieldDeclarationContext interface {
-	// Mint registers node, which stands for the declarations of the field
+	// Mint registers node, which represents the declarations of the field
 	// pointer names (fieldSpan), or for what their types hold at a position
 	// below it, and returns the ID it is registered under. It fills what in
 	// node's TypeCommon names and places the node, and an enum's member IDs:
 	// the lowering's to derive. The fold reads what it mints, so it registers
-	// at once. brought holds where each part of a model composing the
-	// declarations' types, Base first (ir.ComposedOf), was brought, and assembled
+	// at once. carried holds where each part of a model composing the
+	// declarations' types, Base first (ir.ComposedOf), was carried, and assembled
 	// what a node no schema is written at is assembled from
 	// (folding.assembled); each is nil otherwise.
 	Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID
 	// Primitive returns the ID of the primitive of kind, registering it where
 	// no lowering has: a node the fold builds may name a primitive no
-	// declaration's type names, as a format a meet gives a bare kind does.
+	// declaration's type names, as a format a intersect gives a bare kind does.
 	Primitive(kind ir.PrimitiveKind) ir.TypeID
-	// Interned reports whether a node stands at the pointer at names, read in
+	// Interned reports whether a node sits at the pointer at names, read in
 	// at's own document, which only the finished registry can answer.
 	Interned(at ir.Provenance) bool
 	// InDiscriminatorHierarchy reports whether the declaration written at at,
@@ -163,8 +163,8 @@ const (
 
 // resolve looks the type id names up in the registry.
 func (g *Merger) resolve(id ir.TypeID) (ir.TypeDef, bool) {
-	td, ok := g.Reg[id]
-	return td, ok
+	typeDef, ok := g.Reg[id]
+	return typeDef, ok
 }
 
 // judgeAt is the judgment over g's registry of two declarations whose types
@@ -198,14 +198,14 @@ type declaration struct {
 	// may be written (Declared.TypeAt), and owner the model declaring it.
 	typeAt []ir.Provenance
 	owner  ir.TypeID
-	// valueAt is, for a settled member an entry brings, where the value of
+	// valueWrittenAt is, for a settled member an entry brings, where the value of
 	// each field its fold took from one declaration is written
 	// (Declared.ValueAt), by the field's name in a report.
-	valueAt map[string]ir.Provenance
+	valueWrittenAt map[string]ir.Provenance
 }
 
 // sites is where the nodes of d's type may be written, which tells one
-// hoisted at its declaration from one a $ref brought there (hoistedAt): where
+// hoisted at its declaration from one a $ref carried there (hoistedAt): where
 // d is written, or, for a declaration an entry brings, where its part says,
 // since a member a part settled keeps its first declaration's identity
 // whichever gave its type.
@@ -251,26 +251,26 @@ func (d declaration) keptAs() string {
 func (g *Merger) fold(decls []declaration) (ir.Property, map[string]ir.Provenance, []ir.Diagnostic) {
 	judged, _ := judgedFirst(g, decls)
 	schema, key := fieldSpan(judged)
-	merged, valueSites, diags := g.foldAt(decls, key, nil)
+	merged, valueWrittenAt, diags := g.foldAt(decls, key, nil)
 	g.identify(&merged, judged, schema, key)
-	return merged, valueSites, diags
+	return merged, valueWrittenAt, diags
 }
 
 // foldAt is fold with no identity of its own, minting what it must under
 // field, placed by assembled where no declaration names field
 // (folding.assembled).
-func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, map[string]ir.Provenance, []ir.Diagnostic) {
-	folding, past := g.folded(decls, field, assembled)
+func (g *Merger) foldAt(decls []declaration, fieldPointer jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, map[string]ir.Provenance, []ir.Diagnostic) {
+	folding, past := g.runFold(decls, fieldPointer, assembled)
 	merged, diags := folding.finish()
-	return merged, folding.valueSites, append(diags, g.keepUnjudged(&merged, past)...)
+	return merged, folding.valueWrittenAt, append(diags, g.keepUnjudged(&merged, past)...)
 }
 
-// folded runs the fold of decls but those past maxFoldDeclarations, which it
+// runFold runs the fold of decls but those past maxFoldDeclarations, which it
 // returns, to its last setting, its reports noted and not yet said
 // (folding.finish).
-func (g *Merger) folded(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (*folding, []declaration) {
+func (g *Merger) runFold(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (*fieldFold, []declaration) {
 	judged, past := judgedFirst(g, decls)
-	folding := newFolding(g.withFoldReader(), judged, field)
+	folding := newFieldFold(g.withFoldReader(), judged, field)
 	folding.assembled = assembled
 	folding.foldType()
 	keepAnnotatedCopies(folding)
@@ -295,11 +295,11 @@ const maxFoldDeclarations = 64
 // fold judges, the first maxFoldDeclarations written (compareSourceOrder),
 // still in declaration order, and the rest, the first written first, so no
 // order of the declarations decides which are cut.
-func judgedFirst(g *Merger, decls []declaration) (judged, past []declaration) {
+func judgedFirst(merger *Merger, decls []declaration) (judged, past []declaration) {
 	if len(decls) <= maxFoldDeclarations {
 		return decls, nil
 	}
-	order := writtenOrder(g, decls)
+	order := writtenOrder(merger, decls)
 	cut := make([]bool, len(decls))
 	for _, i := range order[maxFoldDeclarations:] {
 		cut[i] = true
@@ -321,49 +321,49 @@ func (g *Merger) keepUnjudged(merged *ir.Property, past []declaration) []ir.Diag
 	if len(past) == 0 {
 		return nil
 	}
-	diags := []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.BudgetExceeded, fieldPlace(g, past[0], jointField),
+	diags := []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.BudgetExceeded, fieldPlace(g, past[0], fieldGivenTogether),
 		"field %q is declared %d times, past the %d declarations one fold judges; the %d written after them are "+
 			"unjudged, and each the model declares is kept verbatim under Unmodeled",
 		merged.WireName, maxFoldDeclarations+len(past), maxFoldDeclarations, len(past))}
 	for _, declaration := range past {
 		if declaration.via == nil {
-			diags = append(diags, g.keepLosingDeclaration(merged, declaration.property.Provenance, declaration.source)...)
+			diags = append(diags, g.keepPassedOverDeclaration(merged, declaration.property.Provenance, declaration.source)...)
 		}
 	}
 	return diags
 }
 
-// folding is one fold in progress.
-type folding struct {
+// fieldFold is one fold in progress.
+type fieldFold struct {
 	g     *Merger
 	decls []declaration
-	// field is the pointer the nodes the fold mints are named for: the
+	// fieldPointer is the pointer the nodes the fold mints are named for: the
 	// declaration naming the field (fieldSpan), or the member a composing model
 	// declares, which no schema is written at, so assembled holds the positions
 	// it is assembled from, which place what it mints
 	// (FieldDeclarationContext.Mint); nil where a declaration names the field.
-	field     jsontext.Pointer
-	assembled []jsontext.Pointer
-	// pos is the declarations' types judged against each other, and rel, winner
+	fieldPointer jsontext.Pointer
+	assembled    []jsontext.Pointer
+	// pos is the declarations' types judged against each other, and rel, chosen declaration
 	// and conjuncts what it holds.
 	pos position
 	// rel[i][j] is the judgment of decls[i]'s type against decls[j]'s.
 	rel [][]relation
-	// winner is the declaration whose type the field takes, and cone marks
-	// each declaration whose type is the same as the winner's, broader, or
-	// meets it: the field's type holds every one of them, so it adopts their
-	// shape detail. A meeting no node holds takes its declarations out of the
-	// cone (meetField).
-	winner int
+	// chosen is the declaration whose type the field takes, and cone marks
+	// each declaration whose type is the same as the chosen's, broader, or
+	// intersects it: the field's type holds every one of them, so it adopts their
+	// shape detail. A intersecting no node holds takes its declarations out of the
+	// cone (intersectionField).
+	chosen int
 	cone   []bool
 	// conjuncts lists the types the field composes, which puts every
-	// declaration in the cone, or nothing where the winner's type is the field's
+	// declaration in the cone, or nothing where the chosen declaration's type is the field's
 	// (composition).
 	conjuncts []conjunct
 	merged    ir.Property
 	// typeAt is where the nodes of the field's type may be written
 	// (Merger.typeSites), once foldType has settled it: a node the fold built
-	// holds members of declarations other than the winner.
+	// holds members of declarations other than the chosen declaration.
 	typeAt []ir.Provenance
 	// notes holds what the fold reports at each declaration, in order, and
 	// lost marks each declaration something of which the field does not carry.
@@ -372,9 +372,9 @@ type folding struct {
 	// apart marks each declaration naming, at some position, a node alike to
 	// the one there but declared apart (markApart), kept verbatim (keepApart).
 	apart []bool
-	// valueSites is where the value of each field the fold takes from one
+	// valueWrittenAt is where the value of each field the fold takes from one
 	// declaration is written (singleSource), nil until it takes one.
-	valueSites map[string]ir.Provenance
+	valueWrittenAt map[string]ir.Provenance
 }
 
 // note is one diagnostic the fold reports at a declaration.
@@ -382,8 +382,8 @@ type note struct {
 	sev     ir.Severity
 	code    string
 	message string
-	// detail is what a disagreement is over, and empty on any other note.
-	detail string
+	// disagreesOver is what a disagreement is over, and empty on any other note.
+	disagreesOver string
 	// heldField is, for a note that a declaration gives a field of a type the
 	// field holds otherwise (builder.differ), the name a document spells that
 	// field with, and empty on any other note.
@@ -391,40 +391,40 @@ type note struct {
 	// at is where the note sits: where the declaration it is about is written
 	// (fieldPlace).
 	at ir.Provenance
-	// kept is, for a note about a pair, where the declaration whose say the
-	// field kept is written (ir.RelatedKept), and nil on one about a single
+	// chosenAt is, for a note about a pair, where the declaration whose say the
+	// field took is written (ir.RelatedKept), and nil on one about a single
 	// declaration.
-	kept *ir.Provenance
+	chosenAt *ir.Provenance
 }
 
-// newFolding judges every pair of decls once, picks the winner (widestCone) or
+// newFieldFold judges every pair of decls once, picks the chosen declaration (widestCone) or
 // the types to compose (composition), and starts the field from the first
 // declaration, marked by no heuristic: the field names one only for a fact it
 // keeps that one promoted (foldUse, foldAnnotations).
-func newFolding(merger *Merger, decls []declaration, field jsontext.Pointer) *folding {
+func newFieldFold(merger *Merger, decls []declaration, field jsontext.Pointer) *fieldFold {
 	n := len(decls)
 	ms := make([]member, n)
 	for i, declaration := range decls {
 		ms[i] = member{ref: declaration.property.Type, decl: i}
 	}
 	position := merger.judgePosition(decls, ms, 0)
-	foldingValue := &folding{
-		g: merger, decls: decls, field: field, pos: position, rel: position.rel, winner: position.winner, conjuncts: position.conjuncts,
+	foldingValue := &fieldFold{
+		g: merger, decls: decls, fieldPointer: field, pos: position, rel: position.rel, chosen: position.chosen, conjuncts: position.conjuncts,
 		cone: make([]bool, n), notes: make([][]note, n), lost: make([]bool, n), apart: make([]bool, n), merged: decls[0].property,
 	}
 	foldingValue.merged.Provenance.Inferred = ""
 	for i := range n {
-		foldingValue.cone[i] = len(foldingValue.conjuncts) > 0 || position.holds(foldingValue.winner, i)
+		foldingValue.cone[i] = len(foldingValue.conjuncts) > 0 || position.subsumes(foldingValue.chosen, i)
 	}
 	return foldingValue
 }
 
 // foldType settles the field's type: the model composing the conjuncts, or the
-// node the winner and the declarations meeting it stand on (meetField), admitting
+// node the chosen declaration and the declarations intersecting it rest on (intersectionField), admitting
 // null as position.null reads the cone. Every declaration outside the cone loses
 // its type (drop).
-func (f *folding) foldType() {
-	target := f.meetField()
+func (f *fieldFold) foldType() {
+	target := f.intersectionField()
 	f.merged.Type = f.pos.null(f.g.registry(), func(i int) bool { return f.cone[i] }, 0)
 	f.merged.Type.Target = target
 	for i := range f.decls {
@@ -438,27 +438,27 @@ func (f *folding) foldType() {
 	f.typeAt = f.g.typeSites(f.merged, f.decls)
 }
 
-// meetField returns the field's target: the model the conjuncts compose, or the
-// node the winner and the declarations meeting it stand on (builder). A dry run
-// first, so a field whose meeting no node holds registers nothing: it keeps the
-// winner's type, and each declaration meeting it leaves the cone, to be dropped
+// intersectionField returns the field's target: the model the conjuncts compose, or the
+// node the chosen declaration and the declarations intersecting it rest on (builder). A dry run
+// first, so a field whose intersecting no node holds registers nothing: it keeps the
+// chosen declaration's type, and each declaration intersecting it leaves the cone, to be dropped
 // and reported as an overlap.
-func (f *folding) meetField() ir.TypeID {
+func (f *fieldFold) intersectionField() ir.TypeID {
 	b := builder{f: f}
 	if len(f.conjuncts) > 0 {
-		return b.compose(f.conjuncts, f.field)
+		return b.compose(f.conjuncts, f.fieldPointer)
 	}
 	cone := func(i int) bool { return f.cone[i] }
-	base, partners := f.pos.meeting(cone, unheldCopy(f, f.pos))
+	base, partners := f.pos.intersecting(cone, unheldCopy(f, f.pos))
 	dry := builder{f: f, dry: true}
-	dry.meetNode(base, partners, f.field, 0)
+	dry.intersectionNode(base, partners, f.fieldPointer, 0)
 	if dry.failed {
 		for _, member := range partners {
 			f.cone[member.decl] = false
 		}
 		return base.ref.Target
 	}
-	return b.meetNode(base, partners, f.field, 0)
+	return b.intersectionNode(base, partners, f.fieldPointer, 0)
 }
 
 // unheldCopy reports, of the members of p, whether member k is written by a
@@ -467,41 +467,41 @@ func (f *folding) meetField() ir.TypeID {
 // takes must hold, and a report about what two copies say otherwise names the
 // first written of those agreeing, an identical copy among them. A node
 // another model's declaration brings stays there, and one declared apart
-// stands where it was declared. A copy of a model, which no meeting builds,
-// joins only where it says what the winner's does not.
-func unheldCopy(f *folding, p position) func(k int) bool {
+// sits where it was declared. A copy of a model joins only where it says
+// what the chosen one's does not.
+func unheldCopy(fieldFold *fieldFold, position position) func(k int) bool {
 	return func(k int) bool {
-		declaration := f.decls[p.members[k].decl]
-		td, ok := f.g.resolve(p.members[k].ref.Target)
-		winner, held := f.g.resolve(p.members[p.winner].ref.Target)
-		_, model := winner.(*ir.Model)
-		return declaration.via == nil && ok && hoistedAt(td, declaration.sites()) &&
-			(!held || !model || !reflect.DeepEqual(siteless(*td.Common()), siteless(*winner.Common())))
+		declaration := fieldFold.decls[position.members[k].decl]
+		typeDef, ok := fieldFold.g.resolve(position.members[k].ref.Target)
+		chosenNode, held := fieldFold.g.resolve(position.members[position.chosen].ref.Target)
+		_, model := chosenNode.(*ir.Model)
+		return declaration.via == nil && ok && hoistedAt(typeDef, declaration.sites()) &&
+			(!held || !model || !reflect.DeepEqual(siteless(*typeDef.Common()), siteless(*chosenNode.Common())))
 	}
 }
 
 // drop reports how decls[i]'s type, which the field does not hold, relates to
-// the winner's (typeJudge.relateFrom), even where nothing says how, since the type
+// the chosen declaration's (typeJudge.relateFrom), even where nothing says how, since the type
 // the field keeps then follows declaration order; and it marks the declaration
-// lost. A type narrower than the winner that still lost shares its values. Its
+// lost. A type narrower than the chosen declaration that still lost shares its values. Its
 // default, constraints and examples go with its type: they describe the shape
 // that lost, and nothing downstream compares a Value's kind to its property's
 // type, so adopting them would leave one field asserting two contradictory
 // things.
-func (f *folding) drop(i int) {
+func (f *fieldFold) drop(i int) {
 	f.lost[i] = true
-	kept, loser := f.merged.Type.Target, f.decls[i].property.Type.Target
-	switch f.rel[f.winner][i] {
+	chosenType, passedOverType := f.merged.Type.Target, f.decls[i].property.Type.Target
+	switch f.rel[f.chosen][i] {
 	case relDisjoint:
 		registry := f.g.registry()
-		detail := fmt.Sprintf("incompatible types %s and %s", typeNamed(registry, kept), typeNamed(registry, loser))
-		f.disagree(i, f.winner, jointField, detail, typedAs(f, f.winner))
-	case relOverlap, secondTypeIsNarrower, relMeet:
-		reportLoss(f, i, f.winner, kept, loser, "whose values overlap but that the merge does not narrow to one")
+		disagreesOver := fmt.Sprintf("incompatible types %s and %s", typeNamed(registry, chosenType), typeNamed(registry, passedOverType))
+		f.disagree(i, f.chosen, fieldGivenTogether, disagreesOver, typedAs(f, f.chosen))
+	case relOverlap, secondTypeIsNarrower, relIntersect:
+		reportLoss(f, i, f.chosen, chosenType, passedOverType, "whose values overlap but that the merge does not narrow to one")
 	case relUndecided:
-		reportLoss(f, i, f.winner, kept, loser, "that the merge cannot show to share a value or to share none")
+		reportLoss(f, i, f.chosen, chosenType, passedOverType, "that the merge cannot show to share a value or to share none")
 	default:
-		reportLoss(f, i, f.winner, kept, loser, "that the merge does not compare")
+		reportLoss(f, i, f.chosen, chosenType, passedOverType, "that the merge does not compare")
 	}
 }
 
@@ -510,25 +510,25 @@ func (f *folding) drop(i int) {
 // carries every annotation its type gives (annotatedApart): choosing one of
 // two copies documented apart would drop the other's docs. A declaration so
 // lost is kept verbatim, its annotations with it (keepLost).
-func keepAnnotatedCopies(f *folding) {
-	for i := range f.decls {
-		if !f.cone[i] {
+func keepAnnotatedCopies(fieldFold *fieldFold) {
+	for i := range fieldFold.decls {
+		if !fieldFold.cone[i] {
 			continue
 		}
-		keeper, apart := annotatedApart(f, i)
+		chosenIndex, apart := annotatedApart(fieldFold, i)
 		if !apart {
 			continue
 		}
-		f.lost[i] = true
-		kept := f.merged.Type.Target
-		if len(f.conjuncts) > 0 {
-			kept = f.decls[keeper].property.Type.Target
+		fieldFold.lost[i] = true
+		chosenType := fieldFold.merged.Type.Target
+		if len(fieldFold.conjuncts) > 0 {
+			chosenType = fieldFold.decls[chosenIndex].property.Type.Target
 		}
 		relation := "that admit the same values but are annotated apart"
-		if held := annotationsHeldApart(f, i); len(held) > 0 {
+		if held := annotationsHeldApart(fieldFold, i); len(held) > 0 {
 			relation += " in the " + strings.Join(held, " and ") + " of a type it holds"
 		}
-		reportLoss(f, i, keeper, kept, f.decls[i].property.Type.Target, relation)
+		reportLoss(fieldFold, i, chosenIndex, chosenType, fieldFold.decls[i].property.Type.Target, relation)
 	}
 }
 
@@ -541,9 +541,9 @@ var annotationFields = []string{"deprecation", "docs"}
 // annotation of a type the field holds otherwise (builder.differ), which
 // states the loss the report of a copy annotated apart states, and returns
 // the annotations they name, sorted, each once, for that one report to name.
-func annotationsHeldApart(f *folding, i int) []string {
+func annotationsHeldApart(fieldFold *fieldFold, i int) []string {
 	var held []string
-	f.notes[i] = slices.DeleteFunc(f.notes[i], func(noteValue note) bool {
+	fieldFold.notes[i] = slices.DeleteFunc(fieldFold.notes[i], func(noteValue note) bool {
 		if !slices.Contains(annotationFields, noteValue.heldField) {
 			return false
 		}
@@ -558,28 +558,28 @@ func annotationsHeldApart(f *folding, i int) []string {
 // admits what decls[i]'s does, and true where none such carries every
 // annotation decls[i]'s gives (FieldDeclarationContext.AnnotationsCarried).
 // The field takes the conjuncts' types where it composes them, and the
-// winner's otherwise.
-func annotatedApart(f *folding, i int) (int, bool) {
-	keepers := []int{f.winner}
-	if len(f.conjuncts) > 0 {
-		keepers = keepers[:0]
-		for _, conjunct := range f.conjuncts {
-			keepers = append(keepers, conjunct.decl)
+// chosen declaration's otherwise.
+func annotatedApart(fieldFold *fieldFold, i int) (int, bool) {
+	chosenIndexes := []int{fieldFold.chosen}
+	if len(fieldFold.conjuncts) > 0 {
+		chosenIndexes = chosenIndexes[:0]
+		for _, conjunct := range fieldFold.conjuncts {
+			chosenIndexes = append(chosenIndexes, conjunct.decl)
 		}
 	}
-	other := f.decls[i].property.Type.Target
+	other := fieldFold.decls[i].property.Type.Target
 	found, apart := 0, false
-	for _, keeper := range keepers {
-		target := f.decls[keeper].property.Type.Target
+	for _, chosenIndex := range chosenIndexes {
+		target := fieldFold.decls[chosenIndex].property.Type.Target
 		if target == other {
-			return keeper, false
+			return chosenIndex, false
 		}
-		switch f.g.Walk.AnnotationsCarried(target, other) {
+		switch fieldFold.g.Walk.AnnotationsCarried(target, other) {
 		case AlikeAnnotationsCarried:
-			return keeper, false
+			return chosenIndex, false
 		case AlikeAnnotatedApart:
 			if !apart {
-				found, apart = keeper, true
+				found, apart = chosenIndex, true
 			}
 		default: // TypesAdmitApart: no copy of other.
 		}
@@ -590,14 +590,14 @@ func annotatedApart(f *folding, i int) (int, bool) {
 // reportLoss notes at decls[i] that its type, loser, which the field does not
 // take, and kept, the type decls[keeper] gives, relate as relation says,
 // naming as kept the first written of the declarations giving kept
-// (keptDeclaration).
-func reportLoss(fold *folding, i, keeper int, kept, loser ir.TypeID, relation string) {
-	keptBy := keptDeclaration(fold, keeper, typedAs(fold, keeper), jointField)
-	lostAt, keptAt := fieldPlace(fold.g, fold.decls[i], jointField), fieldPlace(fold.g, fold.decls[keptBy], jointField)
+// (chosenDeclaration).
+func reportLoss(fold *fieldFold, i, chosenIndex int, chosenType, passedOverType ir.TypeID, relation string) {
+	chosenFirst := chosenDeclaration(fold, chosenIndex, typedAs(fold, chosenIndex), fieldGivenTogether)
+	lostAt, chosenPlace := fieldPlace(fold.g, fold.decls[i], fieldGivenTogether), fieldPlace(fold.g, fold.decls[chosenFirst], fieldGivenTogether)
 	registry := fold.g.registry()
-	gives := fmt.Sprintf("give types %s and %s %s", typeNamed(registry, kept), typeNamed(registry, loser), relation)
-	fold.notes[i] = append(fold.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-		message: aboutPair(fold, i, lostAt, keptAt, gives, "the type the first gives")})
+	gives := fmt.Sprintf("give types %s and %s %s", typeNamed(registry, chosenType), typeNamed(registry, passedOverType), relation)
+	fold.notes[i] = append(fold.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, chosenAt: &chosenPlace,
+		message: aboutPair(fold, i, lostAt, chosenPlace, gives, "the type the first gives")})
 }
 
 // disagree notes the conflicting-redeclaration warning at decls[i], which says
@@ -606,47 +606,47 @@ func reportLoss(fold *folding, i, keeper int, kept, loser ir.TypeID, relation st
 // them. It says "declarations", since one can sit beside allOf, not in an
 // entry. A keyword a position writes on its node and its property is met
 // twice, and said once. It names as kept the first written of the
-// declarations agreeing with decls[kept] (keptDeclaration), agrees saying
+// declarations agreeing with decls[kept] (chosenDeclaration), agrees saying
 // which, each placed where it writes field, a bound or the type (fieldPlace).
-func (f *folding) disagree(i, kept int, field, detail string, agrees func(j int) bool) {
+func (f *fieldFold) disagree(i, chosenIndex int, reportedField, disagreesOver string, agrees func(j int) bool) {
 	f.lost[i] = true
-	if slices.ContainsFunc(f.notes[i], func(noteValue note) bool { return noteValue.detail == detail }) {
+	if slices.ContainsFunc(f.notes[i], func(noteValue note) bool { return noteValue.disagreesOver == disagreesOver }) {
 		return
 	}
-	keptBy := keptDeclaration(f, kept, agrees, field)
-	lostAt, keptAt := fieldPlace(f.g, f.decls[i], field), fieldPlace(f.g, f.decls[keptBy], field)
-	f.notes[i] = append(f.notes[i], note{sev: ir.SeverityWarning, code: diag.ConflictingRedecl, detail: detail, at: lostAt, kept: &keptAt,
-		message: aboutPair(f, i, lostAt, keptAt, "disagree: "+detail, "what the first says")})
+	chosenFirst := chosenDeclaration(f, chosenIndex, agrees, reportedField)
+	lostAt, chosenPlace := fieldPlace(f.g, f.decls[i], reportedField), fieldPlace(f.g, f.decls[chosenFirst], reportedField)
+	f.notes[i] = append(f.notes[i], note{sev: ir.SeverityWarning, code: diag.ConflictingRedecl, disagreesOver: disagreesOver, at: lostAt, chosenAt: &chosenPlace,
+		message: aboutPair(f, i, lostAt, chosenPlace, "disagree: "+disagreesOver, "what the first says")})
 }
 
 // fieldPlace is where declarationValue writes field, the field a report about
 // it is about, in its own document: for a settled member whose fold took field
 // from one declaration, where that one writes it (declaration.valueAt); else,
-// as for jointField, where it is written, a $ref property's at the property, a
+// as for fieldGivenTogether, where it is written, a $ref property's at the property, a
 // member an entry brings at the one place its type is written, or else where
 // the member is written, or, written nowhere, at the model settling it
 // (unwrittenOwner). A place in the composing model's document, or in none in
 // range, reads as g.Doc places it.
-func fieldPlace(g *Merger, declarationValue declaration, field string) ir.Provenance {
-	written, single := declarationValue.valueAt[field]
+func fieldPlace(merger *Merger, declarationValue declaration, field string) ir.Provenance {
+	written, single := declarationValue.valueWrittenAt[field]
 	if !single {
 		written = declarationValue.property.Provenance
 		if declarationValue.via != nil && len(declarationValue.typeAt) == 1 {
 			written = declarationValue.typeAt[0]
 		}
 		if written.Pointer == declarationValue.property.Provenance.Pointer {
-			if owner, unwritten := unwrittenOwner(g, declarationValue); unwritten {
+			if owner, unwritten := unwrittenOwner(merger, declarationValue); unwritten {
 				written = owner.Provenance
 			}
 		}
 	}
-	if written.Source == g.Doc.Source || written.Source < 0 || written.Source >= len(g.Sources) {
-		return g.Doc.At(written.Pointer)
+	if written.Source == merger.Doc.Source || written.Source < 0 || written.Source >= len(merger.Sources) {
+		return merger.Doc.At(written.Pointer)
 	}
 	return ir.Provenance{Source: written.Source, Pointer: written.Pointer, WrittenBy: written.WrittenBy}
 }
 
-// placeName is how a report standing in the document in names place: its
+// placeName is how a report written in the document in names place: its
 // pointer, followed by the name sources gives its document where that is
 // another, in which the pointer alone would read as one in the report's; a
 // document's root, which the empty pointer names, by that name alone, or as
@@ -666,16 +666,16 @@ func placeName(sources []ir.SourceInfo, place ir.Provenance, in int) string {
 	}
 }
 
-// keptDeclaration is the declaration a report about a pair names as kept: the
+// chosenDeclaration is the declaration a report about a pair names as kept: the
 // first written (writtenBefore) of decls[kept] and the declarations agrees
 // says give what it gives, so no order of the declarations decides which of
 // several agreeing ones a report names.
 // Each declaration is placed where it writes field, the field the report is
 // about (fieldPlace).
-func keptDeclaration(f *folding, kept int, agrees func(j int) bool, field string) int {
-	out := kept
-	for j := range f.decls {
-		if j != out && agrees(j) && writtenBefore(fieldPlace(f.g, f.decls[j], field), fieldPlace(f.g, f.decls[out], field)) {
+func chosenDeclaration(fieldFold *fieldFold, chosenIndex int, agrees func(j int) bool, reportedField string) int {
+	out := chosenIndex
+	for j := range fieldFold.decls {
+		if j != out && agrees(j) && writtenBefore(fieldPlace(fieldFold.g, fieldFold.decls[j], reportedField), fieldPlace(fieldFold.g, fieldFold.decls[out], reportedField)) {
 			out = j
 		}
 	}
@@ -685,32 +685,32 @@ func keptDeclaration(f *folding, kept int, agrees func(j int) bool, field string
 // writtenFirst orders two of f's declarations, by index, as a report about
 // what they give together places them (fieldPlace): whether the first is written
 // before the second.
-func writtenFirst(f *folding) func(i, j int) bool {
+func writtenFirst(fieldFold *fieldFold) func(i, j int) bool {
 	return func(i, j int) bool {
-		return writtenBefore(fieldPlace(f.g, f.decls[i], jointField), fieldPlace(f.g, f.decls[j], jointField))
+		return writtenBefore(fieldPlace(fieldFold.g, fieldFold.decls[i], fieldGivenTogether), fieldPlace(fieldFold.g, fieldFold.decls[j], fieldGivenTogether))
 	}
 }
 
-// jointField names no field one declaration gives: a report about the type,
+// fieldGivenTogether names no field one declaration gives: a report about the type,
 // its bounds or its visibility, which several declarations give jointly.
-const jointField = ""
+const fieldGivenTogether = ""
 
 // typedAs is the agreement of a type drop: a declaration agrees with
 // decls[kept] where it names the type that one does.
-func typedAs(f *folding, kept int) func(j int) bool {
-	target := f.decls[kept].property.Type.Target
-	return func(j int) bool { return f.decls[j].property.Type.Target == target }
+func typedAs(fieldFold *fieldFold, chosenIndex int) func(j int) bool {
+	target := fieldFold.decls[chosenIndex].property.Type.Target
+	return func(j int) bool { return fieldFold.decls[j].property.Type.Target == target }
 }
 
 // unwrittenOwner returns the model declaring declarationValue, and whether
 // that is a member an entry brings that the model's composition settled where
 // no schema is written (settledAt).
-func unwrittenOwner(g *Merger, declarationValue declaration) (*ir.Model, bool) {
+func unwrittenOwner(merger *Merger, declarationValue declaration) (*ir.Model, bool) {
 	if declarationValue.via == nil {
 		return nil, false
 	}
-	td, _ := g.resolve(declarationValue.owner)
-	model, isModel := td.(*ir.Model)
+	typeDef, _ := merger.resolve(declarationValue.owner)
+	model, isModel := typeDef.(*ir.Model)
 	if !isModel {
 		return nil, false
 	}
@@ -718,11 +718,11 @@ func unwrittenOwner(g *Merger, declarationValue declaration) (*ir.Model, bool) {
 	return model, at == settledAt(model, wire, false) || at == settledAt(model, wire, true)
 }
 
-// foldConstraints meets the constraints the cone writes on the property. Where
+// foldConstraints intersects the constraints the cone writes on the property. Where
 // the fold composes the field's model, which holds no bound, the bounds of each
-// declaration's own node meet there too (ownBounds): its property leaves them to
-// that node, which the composed model does not stand for.
-func (f *folding) foldConstraints() {
+// declaration's own node intersect there too (ownBounds): its property leaves them to
+// that node, which the composed model does not represent.
+func (f *fieldFold) foldConstraints() {
 	sets := make([]*ir.Constraints, len(f.decls))
 	for i, declaration := range f.decls {
 		switch {
@@ -733,7 +733,7 @@ func (f *folding) foldConstraints() {
 			sets[i] = declaration.property.Constraints
 		}
 	}
-	f.merged.Constraints = meetConstraints(sets, writtenFirst(f), f.disagree)
+	f.merged.Constraints = intersectConstraints(sets, writtenFirst(f), f.disagree)
 }
 
 // ownBounds returns the value bounds held by the node decls[i]'s type names
@@ -741,13 +741,13 @@ func (f *folding) foldConstraints() {
 // otherwise: a property owning its node leaves those bounds to it
 // (docs/compilers/openapi.md#constraints). A List's or a Tuple's are read by
 // no property, which never held them.
-func (f *folding) ownBounds(i int) *ir.Constraints {
+func (f *fieldFold) ownBounds(i int) *ir.Constraints {
 	declaration := f.decls[i]
-	td, ok := f.g.resolve(declaration.property.Type.Target)
-	if !ok || !hoistedAt(td, declaration.sites()) {
+	typeDef, ok := f.g.resolve(declaration.property.Type.Target)
+	if !ok || !hoistedAt(typeDef, declaration.sites()) {
 		return nil
 	}
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.Model:
 		return n.Constraints
 	case *ir.MapT:
@@ -776,7 +776,7 @@ func metOrNil(a, b *ir.Constraints) *ir.Constraints {
 // that wrote it; of the rest, the last written is kept, and a declaration
 // writing another is reported and kept. Refusing first means a value the field
 // takes is kept whichever order the declarations come in.
-func (f *folding) foldValues() {
+func (f *fieldFold) foldValues() {
 	takesDefault := make([]bool, len(f.decls))
 	takesExamples := make([]bool, len(f.decls))
 	for i, declaration := range f.decls {
@@ -811,7 +811,7 @@ func (f *folding) foldValues() {
 // what, its default, its examples or both, which the merged type is not shown
 // to admit: both in one note where one place writes them, and each in its own
 // at its place where a settled member took them from two (fieldPlace).
-func (f *folding) refuse(i int, what []string) {
+func (f *fieldFold) refuse(i int, what []string) {
 	if len(what) > 1 && fieldPlace(f.g, f.decls[i], what[0]) != fieldPlace(f.g, f.decls[i], what[1]) {
 		for _, field := range what {
 			noteRefusal(f, i, []string{field})
@@ -823,12 +823,12 @@ func (f *folding) refuse(i int, what []string) {
 
 // noteRefusal notes at decls[i] that the field does not adopt what it gives,
 // values one place writes, there and naming it.
-func noteRefusal(f *folding, i int, what []string) {
-	at := fieldPlace(f.g, f.decls[i], what[0])
-	f.notes[i] = append(f.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: at, message: fmt.Sprintf(
+func noteRefusal(fieldFold *fieldFold, i int, what []string) {
+	at := fieldPlace(fieldFold.g, fieldFold.decls[i], what[0])
+	fieldFold.notes[i] = append(fieldFold.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: at, message: fmt.Sprintf(
 		"field %q: the merge cannot show that the type its declarations merge to admits the %s %s gives; not adopted, "+
-			"and that declaration %s", f.merged.WireName, strings.Join(what, " and "), placeName(f.g.Sources, at, at.Source),
-		f.decls[i].keptAs())})
+			"and that declaration %s", fieldFold.merged.WireName, strings.Join(what, " and "), placeName(fieldFold.g.Sources, at, at.Source),
+		fieldFold.decls[i].keptAs())})
 }
 
 // sameExamples reports whether two example lists say the same, each example's
@@ -846,11 +846,11 @@ func sameExamples(a, b []ir.Example) bool {
 
 // adopts reports whether the field adopts value, which decls[i] wrote: unless
 // something shows the value outside what the field admits. It is refused only
-// where a bound another declaration brought, an entry another kept verbatim,
+// where a bound another declaration carried, an entry another kept verbatim,
 // or the run's value admission reader, judging it against the field's type
 // and the bounds decls[i]'s property states, says no; a fact none of them can
 // read, as a pattern it cannot evaluate, refuses nothing.
-func (f *folding) adopts(i int, value ir.Value) bool {
+func (f *fieldFold) adopts(i int, value ir.Value) bool {
 	own := &f.decls[i].property
 	judge := f.g.judgeAt(f.typeAt, f.decls[i].sites())
 	beyond := boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own))
@@ -863,18 +863,18 @@ func (f *folding) adopts(i int, value ir.Value) bool {
 // does not keep alike, admits value as OpenAPI, the source format, reads it
 // (carriedEntriesAdmit): a text bound kept beside a type that does not take it
 // binds the field's value as one typed would.
-func othersEntriesAdmit(f *folding, i int, value ir.Value) bool {
-	own := f.decls[i].property.Unmodeled
-	for j, declaration := range f.decls {
-		if j == i || !f.cone[j] {
+func othersEntriesAdmit(fieldFold *fieldFold, i int, value ir.Value) bool {
+	own := fieldFold.decls[i].property.Unmodeled
+	for j, declaration := range fieldFold.decls {
+		if j == i || !fieldFold.cone[j] {
 			continue
 		}
-		brought := maps.Clone(declaration.property.Unmodeled)
-		maps.DeleteFunc(brought, func(key string, entry ir.UnmodeledEntry) bool {
+		fromEntries := maps.Clone(declaration.property.Unmodeled)
+		maps.DeleteFunc(fromEntries, func(key string, entry ir.UnmodeledEntry) bool {
 			mine, held := own[key]
 			return held && bytes.Equal(mine.Value, entry.Value)
 		})
-		if !carriedEntriesAdmit(brought, value) {
+		if !carriedEntriesAdmit(fromEntries, value) {
 			return false
 		}
 	}
@@ -901,7 +901,7 @@ func carriedEntriesAdmit(unmodeled ir.Unmodeled, value ir.Value) bool {
 // its own are reported once (reportDisjointVisibility); one that does is its
 // own reader's to report, as one schema writing both flags or a part whose
 // fold emptied it. Nothing is discarded, so nothing is kept.
-func (f *folding) foldUse() {
+func (f *fieldFold) foldUse() {
 	for i, declaration := range f.decls {
 		f.merged.Required = f.merged.Required || declaration.property.Required
 		f.merged.Secret = f.merged.Secret || declaration.property.Secret
@@ -924,32 +924,32 @@ func (f *folding) foldUse() {
 // order, so no order of the declarations decides where it sits or what it says.
 // foldUse calls it only where no declaration is visible in none alone, so each
 // restricting one names the lifecycles it keeps (ir.Visibility.Only).
-func reportDisjointVisibility(f *folding) {
+func reportDisjointVisibility(fieldFold *fieldFold) {
 	var restricting []int
-	for i, declaration := range f.decls {
+	for i, declaration := range fieldFold.decls {
 		if len(declaration.property.Visibility.Only) > 0 {
 			restricting = append(restricting, i)
 		}
 	}
-	places := make([]ir.Provenance, len(f.decls))
+	places := make([]ir.Provenance, len(fieldFold.decls))
 	for _, i := range restricting {
-		places[i] = fieldPlace(f.g, f.decls[i], jointField)
+		places[i] = fieldPlace(fieldFold.g, fieldFold.decls[i], fieldGivenTogether)
 	}
 	slices.SortStableFunc(restricting, func(a, b int) int { return compareSourceOrder(places[a], places[b]) })
 	first := restricting[0]
 	named := make([]string, len(restricting))
 	for k, i := range restricting {
-		named[k] = placeName(f.g.Sources, places[i], places[first].Source) + " (" + listed(f.decls[i].property.Visibility.Only) + ")"
+		named[k] = placeName(fieldFold.g.Sources, places[i], places[first].Source) + " (" + listed(fieldFold.decls[i].property.Visibility.Only) + ")"
 	}
-	f.note(first, ir.SeverityWarning, diag.DisjointVisibility,
+	fieldFold.note(first, ir.SeverityWarning, diag.DisjointVisibility,
 		"field %q: its declarations restrict it to disjoint lifecycles, %s; the merged field is visible in none",
-		f.merged.WireName, listed(slices.Compact(named)))
+		fieldFold.merged.WireName, listed(slices.Compact(named)))
 }
 
 // foldDocs settles the field's title, description and external links, each the
 // last declaration's to give one (lastWritten), from every declaration: docs
 // describe the field, not a shape, so a dropped declaration's count too.
-func (f *folding) foldDocs() {
+func (f *fieldFold) foldDocs() {
 	same := func(a, b string) bool { return a == b }
 	f.merged.Docs.Summary = lastWritten(f, "title", func(_ int, property *ir.Property) (string, bool) {
 		return property.Docs.Summary, property.Docs.Summary != ""
@@ -975,7 +975,7 @@ func sameDeprecation(a, b *ir.Deprecation) bool {
 // declaration it read (promotion.Promoter.Deprecation), so the field takes the
 // marker of the declaration whose deprecation it keeps, whichever declaration
 // that is.
-func (f *folding) foldAnnotations() {
+func (f *fieldFold) foldAnnotations() {
 	f.merged.Deprecation = lastWritten(f, "deprecation", func(_ int, property *ir.Property) (*ir.Deprecation, bool) {
 		return property.Deprecation, property.Deprecation != nil
 	}, sameDeprecation)
@@ -1000,47 +1000,47 @@ func (f *folding) foldAnnotations() {
 // deeply, which tells a nil slice from an empty one, but every declaration was
 // lowered by the same code, so two spellings the source wrote alike cannot land
 // on opposite sides.
-func lastWritten[T any](foldingValue *folding, detail string, of func(i int, property *ir.Property) (T, bool), same func(a, b T) bool) T {
-	var kept T
+func lastWritten[T any](foldingValue *fieldFold, reportedField string, of func(i int, property *ir.Property) (T, bool), same func(a, b T) bool) T {
+	var chosenValue T
 	at, found := 0, false
 	givesKept := func(j int) bool {
 		w, givesToo := of(j, &foldingValue.decls[j].property)
-		return givesToo && same(kept, w)
+		return givesToo && same(chosenValue, w)
 	}
 	for i := len(foldingValue.decls) - 1; i >= 0; i-- {
 		v, gives := of(i, &foldingValue.decls[i].property)
 		switch {
 		case !gives:
 		case !found:
-			kept, at, found = v, i, true
-		case !same(kept, v):
+			chosenValue, at, found = v, i, true
+		case !same(chosenValue, v):
 			foldingValue.lost[i] = true
-			keptBy := keptDeclaration(foldingValue, at, givesKept, detail)
-			lostAt, keptAt := fieldPlace(foldingValue.g, foldingValue.decls[i], detail), fieldPlace(foldingValue.g, foldingValue.decls[keptBy], detail)
-			foldingValue.notes[i] = append(foldingValue.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-				message: aboutPair(foldingValue, i, lostAt, keptAt, "give its "+detail+" differently", "the one the first gives")})
+			chosenFirst := chosenDeclaration(foldingValue, at, givesKept, reportedField)
+			lostAt, chosenPlace := fieldPlace(foldingValue.g, foldingValue.decls[i], reportedField), fieldPlace(foldingValue.g, foldingValue.decls[chosenFirst], reportedField)
+			foldingValue.notes[i] = append(foldingValue.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, chosenAt: &chosenPlace,
+				message: aboutPair(foldingValue, i, lostAt, chosenPlace, "give its "+reportedField+" differently", "the one the first gives")})
 		}
 	}
 	if found {
-		singleSource(foldingValue, detail, at, givesKept)
+		singleSource(foldingValue, reportedField, at, givesKept)
 	}
-	return kept
+	return chosenValue
 }
 
 // singleSource records that field's value is the one decls[kept] and those
 // agrees names give, and so is written where the first written of them writes
 // it (folding.valueSites).
-func singleSource(f *folding, field string, kept int, agrees func(j int) bool) {
-	if f.valueSites == nil {
-		f.valueSites = map[string]ir.Provenance{}
+func singleSource(fieldFold *fieldFold, reportedField string, chosenIndex int, agrees func(j int) bool) {
+	if fieldFold.valueWrittenAt == nil {
+		fieldFold.valueWrittenAt = map[string]ir.Provenance{}
 	}
-	f.valueSites[field] = fieldPlace(f.g, f.decls[keptDeclaration(f, kept, agrees, field)], field)
+	fieldFold.valueWrittenAt[reportedField] = fieldPlace(fieldFold.g, fieldFold.decls[chosenDeclaration(fieldFold, chosenIndex, agrees, reportedField)], reportedField)
 }
 
 // note records a diagnostic about decls[i] alone, reported when the fold
 // finishes where that declaration is written (fieldPlace).
-func (f *folding) note(i int, sev ir.Severity, code, format string, args ...any) {
-	f.notes[i] = append(f.notes[i], note{sev: sev, code: code, message: fmt.Sprintf(format, args...), at: fieldPlace(f.g, f.decls[i], jointField)})
+func (f *fieldFold) note(i int, sev ir.Severity, code, format string, args ...any) {
+	f.notes[i] = append(f.notes[i], note{sev: sev, code: code, message: fmt.Sprintf(format, args...), at: fieldPlace(f.g, f.decls[i], fieldGivenTogether)})
 }
 
 // foldUnmodeled unions every declaration's Unmodeled into the field's. The keys
@@ -1051,14 +1051,14 @@ func (f *folding) note(i int, sev ir.Severity, code, format string, args ...any)
 // of the declarations decides where the field says it was written. Keys are
 // read in order, so the reports are. A structure the field's type narrows
 // gives the $ref it keeps verbatim with the rest (keptReferences).
-func (f *folding) foldUnmodeled() {
+func (f *fieldFold) foldUnmodeled() {
 	var merged ir.Unmodeled
 	from := map[string]int{}
 	for i := len(f.decls) - 1; i >= 0; i-- {
 		declaration := f.decls[i]
 		given := declaration.property.Unmodeled
 		if f.cone[i] && declaration.property.Type.Target != f.merged.Type.Target {
-			given = narrowedUnmodeled(f.g.registry(), declaration.property.Type.Target, given)
+			given = withNarrowedStructureReferences(f.g.registry(), declaration.property.Type.Target, given)
 		}
 		if !f.cone[i] {
 			given = withoutShapeEntries(declaration.property.Provenance, given)
@@ -1078,10 +1078,10 @@ func (f *folding) foldUnmodeled() {
 				}
 			default:
 				f.lost[i] = true
-				keptBy := keptDeclaration(f, at, keepsEntry(f, merged, key), key)
-				lostAt, keptAt := fieldPlace(f.g, f.decls[i], key), fieldPlace(f.g, f.decls[keptBy], key)
-				f.notes[i] = append(f.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-					message: aboutPair(f, i, lostAt, keptAt, "give its "+key+" differently", "the one the first gives")})
+				chosenFirst := chosenDeclaration(f, at, keepsEntry(f, merged, key), key)
+				lostAt, chosenPlace := fieldPlace(f.g, f.decls[i], key), fieldPlace(f.g, f.decls[chosenFirst], key)
+				f.notes[i] = append(f.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, chosenAt: &chosenPlace,
+					message: aboutPair(f, i, lostAt, chosenPlace, "give its "+key+" differently", "the one the first gives")})
 			}
 		}
 	}
@@ -1091,16 +1091,16 @@ func (f *folding) foldUnmodeled() {
 	f.merged.Unmodeled = merged
 }
 
-// narrowedUnmodeled returns given, what a declaration whose type is target
-// keeps, with the references a structure target stands for keeps verbatim
+// withNarrowedStructureReferences returns given, what a declaration whose type is target
+// keeps, with the references a structure target represents keeps verbatim
 // (keptReferences): the field's type narrows the structure, which no node
 // then holds.
-func narrowedUnmodeled(reg registry, target ir.TypeID, given ir.Unmodeled) ir.Unmodeled {
-	td, ok := reg.resolve(target)
+func withNarrowedStructureReferences(reg registry, target ir.TypeID, given ir.Unmodeled) ir.Unmodeled {
+	typeDef, ok := reg.resolve(target)
 	if !ok {
 		return given
 	}
-	end := reg.unaliased(td)
+	end := reg.unaliased(typeDef)
 	references := keptReferences(end.Common().Unmodeled)
 	if !isStructural(end) || len(references) == 0 {
 		return given
@@ -1111,10 +1111,10 @@ func narrowedUnmodeled(reg registry, target ir.TypeID, given ir.Unmodeled) ir.Un
 }
 
 // keepsEntry is which declarations give key the entry merged keeps under it.
-func keepsEntry(f *folding, merged ir.Unmodeled, key string) func(j int) bool {
+func keepsEntry(fieldFold *fieldFold, merged ir.Unmodeled, key string) func(j int) bool {
 	return func(j int) bool {
-		other, holds := f.decls[j].property.Unmodeled[key]
-		return holds && sameEntry(f.g.Walk, merged[key], other)
+		other, holds := fieldFold.decls[j].property.Unmodeled[key]
+		return holds && sameEntry(fieldFold.g.Walk, merged[key], other)
 	}
 }
 
@@ -1129,7 +1129,7 @@ func sameEntry(walk FieldDeclarationContext, a, b ir.UnmodeledEntry) bool {
 // finish returns the field and, declaration by declaration, what the fold
 // noted there (note.at), keeping each declaration the model declares that it
 // lost something of verbatim (keepLost).
-func (f *folding) finish() (ir.Property, []ir.Diagnostic) {
+func (f *fieldFold) finish() (ir.Property, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	for i := range f.decls {
 		diags = appendNoteDiagnostics(diags, f.notes[i]...)
@@ -1141,12 +1141,12 @@ func (f *folding) finish() (ir.Property, []ir.Diagnostic) {
 // keepLost keeps decls[i] verbatim beside the field where the fold lost
 // something of it and the model declares it (keepLosingDeclaration), and
 // returns what keeping it reports.
-func (f *folding) keepLost(i int) []ir.Diagnostic {
+func (f *fieldFold) keepLost(i int) []ir.Diagnostic {
 	declaration := f.decls[i]
 	if !f.lost[i] || declaration.via != nil {
 		return nil
 	}
-	return f.g.keepLosingDeclaration(&f.merged, declaration.property.Provenance, declaration.source)
+	return f.g.keepPassedOverDeclaration(&f.merged, declaration.property.Provenance, declaration.source)
 }
 
 // appendNoteDiagnostics appends to diags what notes say, each where it sits
@@ -1155,8 +1155,8 @@ func (f *folding) keepLost(i int) []ir.Diagnostic {
 func appendNoteDiagnostics(diags []ir.Diagnostic, notes ...note) []ir.Diagnostic {
 	for _, note := range notes {
 		diagnostic := diag.Newf(note.sev, note.code, note.at, "%s", note.message)
-		if note.kept != nil {
-			diagnostic.Related = []ir.Related{{Role: ir.RelatedKept, Provenance: *note.kept}}
+		if note.chosenAt != nil {
+			diagnostic.Related = []ir.Related{{Role: ir.RelatedKept, Provenance: *note.chosenAt}}
 		}
 		diags = append(diags, diagnostic)
 	}

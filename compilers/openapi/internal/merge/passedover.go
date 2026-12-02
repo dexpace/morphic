@@ -11,18 +11,18 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// losingDeclarationKey prefixes the Unmodeled entry a redeclaration the merge could not
+// passedOverDeclarationKey prefixes the Unmodeled entry a redeclaration the merge could not
 // fold whole is kept under. The "openapi:" namespace is what keeps two source
 // formats' keys from colliding on one node (docs/ir/unmodeled.md#keys); the
 // redeclaration's own pointer completes it, the way an allOf entry's index
 // completes the composition's keys.
-const losingDeclarationKey = "openapi:conflicting-redeclaration"
+const passedOverDeclarationKey = "openapi:conflicting-redeclaration"
 
 // errNoSource is why a declaration that must be kept verbatim cannot be: no
 // Source was recorded for it.
 var errNoSource = errors.New("no source was recorded for the declaration")
 
-// keepLosingDeclaration keeps the declaration at loser verbatim under
+// keepPassedOverDeclaration keeps the declaration at loser verbatim under
 // Unmodeled beside the merged property, so a document consumer sees what the
 // merge did not carry (GitHub #424).
 //
@@ -34,18 +34,18 @@ var errNoSource = errors.New("no source was recorded for the declaration")
 // A declaration with no pointer is skipped, since PreserveInto overwrites a
 // collapsed key; no production path produces one. A source that will not
 // render is reported as an error (GitHub #144).
-func (g *Merger) keepLosingDeclaration(dst *ir.Property, loser ir.Provenance, source DeclarationConstructRenderer) []ir.Diagnostic {
-	if loser.Pointer == "" {
+func (g *Merger) keepPassedOverDeclaration(dst *ir.Property, passedOver ir.Provenance, source DeclarationConstructRenderer) []ir.Diagnostic {
+	if passedOver.Pointer == "" {
 		return nil
 	}
-	return g.keepVerbatim(&dst.Unmodeled, losingDeclarationKey+string(loser.Pointer), loser, source)
+	return g.keepVerbatim(&dst.Unmodeled, passedOverDeclarationKey+string(passedOver.Pointer), passedOver, source)
 }
 
 // keepVerbatim keeps the declaration at loser, rendered by source, verbatim
 // under key in dst, and reports, as an error, a source that will not render
 // (keepLosingDeclaration).
-func (g *Merger) keepVerbatim(dst *ir.Unmodeled, key string, loser ir.Provenance, source DeclarationConstructRenderer) []ir.Diagnostic {
-	pointer := loser.Pointer
+func (g *Merger) keepVerbatim(dst *ir.Unmodeled, key string, passedOver ir.Provenance, source DeclarationConstructRenderer) []ir.Diagnostic {
+	pointer := passedOver.Pointer
 	raw, err := render(source)
 	if err != nil {
 		at := g.Doc.At(pointer)
@@ -59,7 +59,7 @@ func (g *Merger) keepVerbatim(dst *ir.Unmodeled, key string, loser ir.Provenance
 	// Degraded lowering (docs/ir/boundaries.md#degraded-constructs,
 	// docs/compilers/openapi.md#allof-redeclared-property): the IR has no
 	// combinator for two shapes or two defaults at one position.
-	annotation.PreserveInto(dst, key, raw, ir.ReasonDegradedLowering, loser)
+	annotation.PreserveInto(dst, key, raw, ir.ReasonDegradedLowering, passedOver)
 	return nil
 }
 

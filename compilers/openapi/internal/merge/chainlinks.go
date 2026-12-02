@@ -10,10 +10,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// linkDistance returns how many aliases lie from from itself through the one
+// aliasDistance returns how many aliases lie from from itself through the one
 // whose Base names to, read off index's depths and links (ir.AliasChainIndex),
 // and false where to is no link of from's chain or either chain is cyclic.
-func linkDistance(index *ir.AliasChainIndex, from, to ir.TypeID) (int, bool) {
+func aliasDistance(index *ir.AliasChainIndex, from, to ir.TypeID) (int, bool) {
 	fromDepth, fromAcyclic := index.Depth(from)
 	toDepth, toAcyclic := index.Depth(to)
 	distance := fromDepth - toDepth
@@ -27,15 +27,15 @@ func linkDistance(index *ir.AliasChainIndex, from, to ir.TypeID) (int, bool) {
 // chainReaches reports whether to is a link of from's chain: a Base target on
 // it, the type it ends on among them. A cyclic chain reaches none.
 func chainReaches(index *ir.AliasChainIndex, from, to ir.TypeID) bool {
-	_, reaches := linkDistance(index, from, to)
+	_, reaches := aliasDistance(index, from, to)
 	return reaches
 }
 
-// sharedLinkBelow returns the first link the chains of a and b, two aliases,
+// sharedAliasBelow returns the first link the chains of a and b, two aliases,
 // both name below themselves, nearest a, and false where they share none:
 // either chain cyclic, or the two ending apart. node reads the link, which no
 // primitive may be.
-func sharedLinkBelow(index *ir.AliasChainIndex, node func(ir.TypeID) (ir.TypeDef, bool), a, b ir.TypeID) (ir.TypeID, bool) {
+func sharedAliasBelow(index *ir.AliasChainIndex, node func(ir.TypeID) (ir.TypeDef, bool), a, b ir.TypeID) (ir.TypeID, bool) {
 	aDepth, aAcyclic := index.Depth(a)
 	bDepth, bAcyclic := index.Depth(b)
 	aEnd, _ := index.End(a)
@@ -45,18 +45,18 @@ func sharedLinkBelow(index *ir.AliasChainIndex, node func(ir.TypeID) (ir.TypeDef
 	}
 	x, _ := index.Ancestor(a, 1)
 	y, _ := index.Ancestor(b, 1)
-	shared := lowestCommonLink(index, x, aDepth-1, y, bDepth-1)
+	shared := lowestCommonAlias(index, x, aDepth-1, y, bDepth-1)
 	if typeDef, _ := node(shared); isPrimitive(typeDef) {
 		return "", false
 	}
 	return shared, true
 }
 
-// lowestCommonLink returns the nearest type x and y, links of one acyclic
+// lowestCommonAlias returns the nearest type x and y, links of one acyclic
 // chain end at depths xDepth and yDepth, both are or lie above on their
 // chains: the deeper lifted to the other's depth, then both lifted by each
 // power of two, greatest first, that leaves them apart.
-func lowestCommonLink(index *ir.AliasChainIndex, x ir.TypeID, xDepth int, y ir.TypeID, yDepth int) ir.TypeID {
+func lowestCommonAlias(index *ir.AliasChainIndex, x ir.TypeID, xDepth int, y ir.TypeID, yDepth int) ir.TypeID {
 	if xDepth < yDepth {
 		x, xDepth, y, yDepth = y, yDepth, x, xDepth
 	}
@@ -81,36 +81,36 @@ func isPrimitive(typeDef ir.TypeDef) bool {
 	return primitive
 }
 
-// segmentJoins holds, for each alias of an index's acyclic chains and each
+// aliasRunSummaries holds, for each alias of an index's acyclic chains and each
 // power of two up to its depth, the join of what that many aliases from it up
 // its chain add, so the join over the aliases between two costs O(log n)
 // joins. joinSummaries must be associative; it takes the nearer summary
 // first. Each alias is summarized once, read through node. Like its index, it
 // is not safe for concurrent use.
-type segmentJoins[T any] struct {
-	index         *ir.AliasChainIndex
-	node          func(ir.TypeID) (ir.TypeDef, bool)
-	linkSummary   func(*ir.Scalar) T
-	joinSummaries func(T, T) T
+type aliasRunSummaries[T any] struct {
+	index        *ir.AliasChainIndex
+	node         func(ir.TypeID) (ir.TypeDef, bool)
+	aliasSummary func(*ir.Scalar) T
+	combineRuns  func(T, T) T
 	// segments holds, for each alias summarized, the join of the 2^k aliases
 	// from it up its chain at k.
 	segments map[ir.TypeID][]T
 }
 
-// newSegmentJoins summarizes each alias node reads by linkSummary and joins
+// newAliasRunSummaries summarizes each alias node reads by linkSummary and joins
 // two adjacent runs of aliases by joinSummaries, the nearer first.
-func newSegmentJoins[T any](index *ir.AliasChainIndex, node func(ir.TypeID) (ir.TypeDef, bool), linkSummary func(*ir.Scalar) T,
-	joinSummaries func(T, T) T,
-) *segmentJoins[T] {
-	return &segmentJoins[T]{index: index, node: node, linkSummary: linkSummary, joinSummaries: joinSummaries, segments: map[ir.TypeID][]T{}}
+func newAliasRunSummaries[T any](index *ir.AliasChainIndex, node func(ir.TypeID) (ir.TypeDef, bool), aliasSummary func(*ir.Scalar) T,
+	combineRuns func(T, T) T,
+) *aliasRunSummaries[T] {
+	return &aliasRunSummaries[T]{index: index, node: node, aliasSummary: aliasSummary, combineRuns: combineRuns, segments: map[ir.TypeID][]T{}}
 }
 
-// joinBetween is the join over the aliases from from itself through the alias
+// summaryBetween is the join over the aliases from from itself through the alias
 // whose Base names to, both included, nearest first; false where to is no link
 // of from's chain or the chain is cyclic.
-func (joins *segmentJoins[T]) joinBetween(from, to ir.TypeID) (T, bool) {
+func (joins *aliasRunSummaries[T]) summaryBetween(from, to ir.TypeID) (T, bool) {
 	var joined T
-	distance, reaches := linkDistance(joins.index, from, to)
+	distance, reaches := aliasDistance(joins.index, from, to)
 	if !reaches {
 		return joined, false
 	}
@@ -121,7 +121,7 @@ func (joins *segmentJoins[T]) joinBetween(from, to ir.TypeID) (T, bool) {
 			if first {
 				joined, first = segment, false
 			} else {
-				joined = joins.joinSummaries(joined, segment)
+				joined = joins.combineRuns(joined, segment)
 			}
 			at, _ = joins.index.Ancestor(at, 1<<k)
 		}
@@ -134,7 +134,7 @@ func (joins *segmentJoins[T]) joinBetween(from, to ir.TypeID) (T, bool) {
 // its chain, summarizing first every alias between it and the nearest alias
 // above it already summarized, from the top: an alias's segments join its own
 // with those of aliases above it, so each is built once.
-func (joins *segmentJoins[T]) segment(at ir.TypeID, k int) T {
+func (joins *aliasRunSummaries[T]) segment(at ir.TypeID, k int) T {
 	if segments, built := joins.segments[at]; built {
 		return segments[k]
 	}
@@ -157,15 +157,15 @@ func (joins *segmentJoins[T]) segment(at ir.TypeID, k int) T {
 
 // summarize builds the segments of the alias at, every alias above it
 // summarized already: one for each power of two up to its depth.
-func (joins *segmentJoins[T]) summarize(at ir.TypeID) {
+func (joins *aliasRunSummaries[T]) summarize(at ir.TypeID) {
 	depth, _ := joins.index.Depth(at)
 	typeDef, _ := joins.node(at)
 	scalar, _ := typeDef.(*ir.Scalar)
 	segments := make([]T, bits.Len(uint(depth)))
-	segments[0] = joins.linkSummary(scalar)
+	segments[0] = joins.aliasSummary(scalar)
 	for k := 1; k < len(segments); k++ {
 		half, _ := joins.index.Ancestor(at, 1<<(k-1))
-		segments[k] = joins.joinSummaries(segments[k-1], joins.segments[half][k-1])
+		segments[k] = joins.combineRuns(segments[k-1], joins.segments[half][k-1])
 	}
 	joins.segments[at] = segments
 }

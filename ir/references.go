@@ -92,12 +92,12 @@ func NewIDReferences(doc *Document) *IDReferences {
 // path unspelled, since a declared class's registry is complete only once the
 // walk is over. An empty ID is no reference: some positions spell "none" with
 // one (Discriminator.Default).
-func (r *IDReferences) Visit(v reflect.Value, at WalkPath) bool {
-	switch v.Kind() {
+func (r *IDReferences) Visit(value reflect.Value, at WalkPath) bool {
+	switch value.Kind() {
 	case reflect.Struct:
-		r.declare(v)
+		r.declare(value)
 	case reflect.String:
-		r.refer(v, at)
+		r.refer(value, at)
 	default:
 		// no other kind is a reference or declares an identity
 	}
@@ -106,8 +106,8 @@ func (r *IDReferences) Visit(v reflect.Value, at WalkPath) bool {
 
 // declare records the identity struct v declares, if any, unless a Document map
 // keys its class: those resolve against the map, whatever a node declares.
-func (r *IDReferences) declare(v reflect.Value) {
-	class, id, declares := r.ids.DeclaredIDOf(v)
+func (r *IDReferences) declare(value reflect.Value) {
+	class, id, declares := r.ids.DeclaredIDOf(value)
 	if !declares || id == "" {
 		return
 	}
@@ -124,12 +124,12 @@ func (r *IDReferences) declare(v reflect.Value) {
 
 // refer keeps string v, reached at at, if it is a reference that may not
 // resolve.
-func (r *IDReferences) refer(v reflect.Value, at WalkPath) {
-	id := v.String()
+func (r *IDReferences) refer(value reflect.Value, at WalkPath) {
+	id := value.String()
 	if id == "" {
 		return
 	}
-	t := v.Type()
+	t := value.Type()
 	if _, isRef := r.labels[t]; !isRef {
 		return
 	}

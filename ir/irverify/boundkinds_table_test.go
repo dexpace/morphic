@@ -98,9 +98,9 @@ func TestVerify_EachBoundIsHeldToTheKindsThatTakeIt(t *testing.T) {
 			field := declared.Name
 			t.Run(kind.name+"/"+field, func(t *testing.T) {
 				t.Parallel()
-				td := kind.node(oneBound(t, field))
-				td.Common().ID = "type/x/N"
-				got := boundViolations(stamped(closedDoc(td)))
+				typeDef := kind.node(oneBound(t, field))
+				typeDef.Common().ID = "type/x/N"
+				got := boundViolations(stamped(closedDoc(typeDef)))
 				if kind.unasked || slices.Contains(kind.takes, field) {
 					assert.Empty(t, got)
 					return

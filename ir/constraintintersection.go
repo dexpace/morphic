@@ -54,8 +54,8 @@ func (intersection ConstraintIntersection) Intersect(other ConstraintIntersectio
 		bit := conflictBit(keyword)
 		mine, theirs := met.slotOf(keyword), other.constraints.slotOf(keyword)
 		switch {
-		case !theirs.set():
-		case !mine.set():
+		case !theirs.holdsValue():
+		case !mine.holdsValue():
 			mine.adopt(theirs)
 		case conflicting&bit == 0 && !mine.meet(theirs):
 			conflicting |= bit

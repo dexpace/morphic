@@ -21,7 +21,7 @@ const maxVariantReads = 64
 // (unionWithin). Two unions, a tagged union, or a type neither holds, are
 // unrelated here. A variant is judged on its union's side, against the site
 // that union was declared at (declarationSites), so swapping a and b flips the
-// verdict and changes nothing else.
+// answer and changes nothing else.
 func unionArms(typeJudgeValue typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, depth int) relation {
 	au, aUnion := typeJudgeValue.unaliased(at).(*ir.Union)
 	bu, bUnion := typeJudgeValue.unaliased(bt).(*ir.Union)
@@ -43,7 +43,7 @@ func unionArms(typeJudgeValue typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeR
 // exclusiveness and closedness, whose variants pair off as the same type
 // (sameSet, under maxVariantReads), so the two admit the same values but for
 // the bounds each holds beside them. Those, and what else each says, decide
-// (verdict), as boundedNodes judges two nodes of one member (GitHub #2041); two
+// (answer), as boundedNodes judges two nodes of one member (GitHub #2041); two
 // alike in both take the copy rule. Any other pair is unrelated here.
 func unionsAlike(j typeJudge, a ir.TypeRef, au *ir.Union, b ir.TypeRef, bu *ir.Union, depth int) relation {
 	if tagged(au) || tagged(bu) || au.Exclusive != bu.Exclusive || au.Closed != bu.Closed ||
@@ -54,7 +54,7 @@ func unionsAlike(j typeJudge, a ir.TypeRef, au *ir.Union, b ir.TypeRef, bu *ir.U
 	if !sameSet(j, variantTypes(au), variantTypes(bu), same, depth) {
 		return relUnrelated
 	}
-	rel := verdict(boundsHolding(au.Constraints, bu.Constraints), j.detailOf(extras{Common: au.TypeCommon, Kinds: typeformat.EveryInstanceKind},
+	rel := relationOfValues(boundsSubsumption(au.Constraints, bu.Constraints), j.detailOf(extras{Common: au.TypeCommon, Kinds: typeformat.EveryInstanceKind},
 		extras{Common: bu.TypeCommon, Kinds: typeformat.EveryInstanceKind}))
 	if rel == relSame {
 		return j.sites.alikeInValues(a, au, b, bu)
@@ -77,15 +77,15 @@ func variantTypes(union *ir.Union) []ir.TypeRef {
 // (docs/ir/unions.md#bounds-beside-a-union), which the variants do not say, so
 // a type of those kinds within one of them is not shown to be within td, and a
 // field taking it would lose them. A bound of another kind says nothing of it.
-func boundsBeside(registryValue registry, td ir.TypeDef, kinds typeformat.JSONInstanceKinds) bool {
-	if union, ok := registryValue.unaliased(td).(*ir.Union); ok && boundKinds(union.Constraints)&kinds != 0 {
+func boundsBeside(registryValue registry, typeDef ir.TypeDef, kinds typeformat.JSONInstanceKinds) bool {
+	if union, ok := registryValue.unaliased(typeDef).(*ir.Union); ok && boundKinds(union.Constraints)&kinds != 0 {
 		return true
 	}
-	scalar, alias := td.(*ir.Scalar)
+	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
 		return false
 	}
-	bounded, _ := registryValue.chainReadings(nil).bounded.AnswerFor(scalar.Base.Target)
+	bounded, _ := registryValue.chainReadings(nil).kindsBoundBeside.AnswerFor(scalar.Base.Target)
 	return (boundKinds(scalar.Constraints)|bounded)&kinds != 0
 }
 

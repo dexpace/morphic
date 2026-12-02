@@ -87,8 +87,8 @@ func (h *hierarchy) supertypeEdges(types ir.TypeRegistry) [][]int {
 // a Base and each Implements entry, before any is read through its aliases.
 func mostSupertypes(types ir.TypeRegistry) int {
 	most := 0
-	for _, td := range types {
-		if model, ok := td.(*ir.Model); ok && model != nil {
+	for _, typeDef := range types {
+		if model, ok := typeDef.(*ir.Model); ok && model != nil {
 			most += len(model.Implements)
 			if model.Base != nil {
 				most++

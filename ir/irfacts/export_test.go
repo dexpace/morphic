@@ -45,8 +45,8 @@ func AliasTargetsOf(types ir.TypeRegistry) map[ir.TypeID]ir.TypeID {
 
 // Parts exposes how the type graph reads td: the types it holds, composes,
 // aliases and names as field arguments.
-func Parts(td ir.TypeDef) (held, composed []ir.TypeID, alias ir.TypeID, args []ir.TypeID) {
+func Parts(typeDef ir.TypeDef) (held, composed []ir.TypeID, alias ir.TypeID, args []ir.TypeID) {
 	var typePartsValue typeParts
-	typePartsValue.read(td)
+	typePartsValue.read(typeDef)
 	return typePartsValue.held, typePartsValue.composed, typePartsValue.alias, typePartsValue.args
 }

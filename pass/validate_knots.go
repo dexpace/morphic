@@ -105,8 +105,8 @@ func (s *edgeSink) emit(ix typeIndex, ref *ir.TypeRef, kind edgeKind, index int)
 // value likewise, a tuple each position it must fill, and a union each
 // variant, none where one is nullable or names no live type, since that is a
 // value needing no other. docs/ir/models.md lists what is not read.
-func eachEdge(td ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
-	switch t := td.(type) {
+func eachEdge(typeDef ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
+	switch t := typeDef.(type) {
 	case *ir.Model:
 		sink.model(ix, t, set)
 	case *ir.Scalar:
@@ -227,11 +227,11 @@ func everyVariantNeeded(union *ir.Union, ix typeIndex) bool {
 func typesWithNoFiniteValue(n int, starts, targets []int32, every []bool) []bool {
 	reverse, from := reversed(n, starts, targets)
 	founded := make([]bool, n)
-	left := make([]int32, n)
+	unfoundedNeeds := make([]int32, n)
 	work := make([]int32, 0, n)
 	for i := range n {
-		left[i] = starts[i+1] - starts[i]
-		if left[i] == 0 {
+		unfoundedNeeds[i] = starts[i+1] - starts[i]
+		if unfoundedNeeds[i] == 0 {
 			founded[i] = true
 			work = append(work, int32(i))
 		}
@@ -243,7 +243,7 @@ func typesWithNoFiniteValue(n int, starts, targets []int32, every []bool) []bool
 			if founded[u] {
 				continue
 			}
-			if left[u]--; !every[u] || left[u] == 0 {
+			if unfoundedNeeds[u]--; !every[u] || unfoundedNeeds[u] == 0 {
 				founded[u] = true
 				work = append(work, u)
 			}
@@ -394,9 +394,9 @@ func appendTypeCycleFindings(diags []ir.Diagnostic, doc *ir.Document, ix typeInd
 		if !infiniteGroupOf[i] {
 			continue
 		}
-		td := doc.Types[id]
+		typeDef := doc.Types[id]
 		sink := edgeSink{into: infiniteGroupOf}
-		eachEdge(td, ix, edgesOf(composition, cyclic, i), &sink)
+		eachEdge(typeDef, ix, edgesOf(composition, cyclic, i), &sink)
 		var message string
 		if composition {
 			message = "composition never ends: " + entryWords(sink.first) + " " + string(ix.ids[sink.first.target]) +
@@ -405,7 +405,7 @@ func appendTypeCycleFindings(diags []ir.Diagnostic, doc *ir.Document, ix typeInd
 			message = "no finite value: each needs its " + entryWords(sink.first) + ", " + string(ix.ids[sink.first.target]) +
 				", which has none either"
 		}
-		diags = append(diags, diagAt(code, message, string(id), td.Common().Provenance))
+		diags = append(diags, diagAt(code, message, string(id), typeDef.Common().Provenance))
 	}
 	return diags
 }

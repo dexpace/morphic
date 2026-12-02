@@ -107,7 +107,7 @@ func valueTypedRegistry() map[ir.TypeID]ir.TypeDef {
 // enums in both orders: the one whose values the other holds every one of, of
 // the narrower value type, is the field's type, with nothing minted, kept or
 // reported, and two each saying what the other lacks, in their values or their
-// value types, meet in an enum of the values they share, of the narrower value
+// value types, intersect in an enum of the values they share, of the narrower value
 // type.
 func TestFold_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 	t.Parallel()
@@ -146,7 +146,7 @@ func TestFold_EnumsOfDifferentValueTypesAreJudgedByTheirValues(t *testing.T) {
 // one within the next, each pair sharing values, in every order: the field is an
 // enum of the value all three hold, of the narrowest value type. Where no value
 // type is within both others, no enum holds the three, so the field keeps the
-// one meeting both, and each other is reported and kept, in every order.
+// one intersecting both, and each other is reported and kept, in every order.
 func TestFold_ThreeEnumsMeetInTheNarrowestValueType(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

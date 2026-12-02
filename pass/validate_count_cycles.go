@@ -20,7 +20,7 @@ import (
 // provenance (leastProvenance). A document no model of which writes a count
 // holds no such cycle, and its composition is not read.
 func (chains *aliasChains) crossedCompositionCycles(live []ir.TypeID) []ir.Diagnostic {
-	if !chains.counted {
+	if !chains.writesMemberCount {
 		return nil
 	}
 	var composing []ir.TypeID

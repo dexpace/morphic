@@ -56,7 +56,7 @@ func ExamplesRaw(schema *statement.Schema) (ir.RawValue, []string, error) {
 // the keyword reaches is one the IR types, as a closed model needs, is the
 // schema package's to read.
 func ClosesAfterComposition(schema *statement.Schema) bool {
-	return schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm().ReadsFalse() && inertBeside(schema, "unevaluatedProperties", Dialect{}) == ""
+	return schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm().ReadsFalse() && saysNothingBeside(schema, "unevaluatedProperties", Dialect{}) == ""
 }
 
 // unevaluatedRaw renders the entry holding kept, each inert keyword beside the
@@ -80,8 +80,8 @@ func unevaluatedRaw(schema *statement.Schema, kept []keptUnevaluated) (ir.RawVal
 // keptUnevaluated is one unevaluated keyword an entry keeps, and the keyword
 // written beside it that leaves it inert, "" for a live one.
 type keptUnevaluated struct {
-	keyword string
-	inertBy string
+	keyword       string
+	saysNothingBy string
 }
 
 // unevaluatedKept returns the unevaluated keywords schema writes that an entry
@@ -92,7 +92,7 @@ type keptUnevaluated struct {
 func unevaluatedKept(schema *statement.Schema, typed Typed, dialect Dialect) []keptUnevaluated {
 	var out []keptUnevaluated
 	keep := func(keyword string) {
-		out = append(out, keptUnevaluated{keyword: keyword, inertBy: inertBeside(schema, keyword, dialect)})
+		out = append(out, keptUnevaluated{keyword: keyword, saysNothingBy: saysNothingBeside(schema, keyword, dialect)})
 	}
 	if up := schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm(); up != statement.Unwritten && (up.ReadsFalse() && !typed.Closure || !up.ReadsFalse() && !typed.CatchAll) {
 		keep("unevaluatedProperties")
@@ -109,15 +109,15 @@ func unevaluatedKept(schema *statement.Schema, typed Typed, dialect Dialect) []k
 func unevaluatedMembers(kept []keptUnevaluated) []string {
 	out := make([]string, 0, 2*len(kept))
 	for _, keptUnevaluated := range kept {
-		if keptUnevaluated.inertBy != "" {
-			out = append(out, keptUnevaluated.inertBy)
+		if keptUnevaluated.saysNothingBy != "" {
+			out = append(out, keptUnevaluated.saysNothingBy)
 		}
 		out = append(out, keptUnevaluated.keyword)
 	}
 	return out
 }
 
-// inertBeside returns the keyword schema writes beside keyword, an unevaluated
+// saysNothingBeside returns the keyword schema writes beside keyword, an unevaluated
 // one, that evaluates every location keyword could apply to, and "" where
 // schema writes none. Beside unevaluatedProperties that is an
 // additionalProperties of any value (JSON Schema 2020-12 §10.3.2.3). Beside
@@ -125,7 +125,7 @@ func unevaluatedMembers(kept []keptUnevaluated) []string {
 // an `items` list as a tuple, the additionalItems written beside it (2019-09
 // §9.3.1.2). An `items` list any other dialect reads is no schema, and
 // evaluates nothing.
-func inertBeside(schema *statement.Schema, keyword string, dialect Dialect) string {
+func saysNothingBeside(schema *statement.Schema, keyword string, dialect Dialect) string {
 	if keyword == "unevaluatedProperties" {
 		if schema.ObjectKeywords().AdditionalProperties.SchemaValueForm() != statement.Unwritten {
 			return "additionalProperties"
@@ -150,7 +150,7 @@ func inertBeside(schema *statement.Schema, keyword string, dialect Dialect) stri
 func unevaluatedNote(kept []keptUnevaluated) string {
 	var clauses []string
 	for _, keptUnevaluated := range kept {
-		if keptUnevaluated.inertBy == "" {
+		if keptUnevaluated.saysNothingBy == "" {
 			continue
 		}
 		unit := "property"
@@ -158,7 +158,7 @@ func unevaluatedNote(kept []keptUnevaluated) string {
 			unit = "element"
 		}
 		clauses = append(clauses, fmt.Sprintf("%s beside %s applies to no %s, since %s evaluates each one it would",
-			keptUnevaluated.keyword, keptUnevaluated.inertBy, unit, keptUnevaluated.inertBy))
+			keptUnevaluated.keyword, keptUnevaluated.saysNothingBy, unit, keptUnevaluated.saysNothingBy))
 	}
 	switch {
 	case len(clauses) == 0:

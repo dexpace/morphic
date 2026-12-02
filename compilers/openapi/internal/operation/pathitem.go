@@ -488,7 +488,7 @@ func keepItemParams(serviceContext service.Ctx, into carrier, pi *soa.PathItem, 
 	cedes func(string) bool,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	ledger := newParamLedger(mountPtr)
+	numbering := newParameterNumbering(mountPtr)
 	for i, rp := range pi.GetParameters() {
 		slot, ok := paramKey(serviceContext.Bindings(), rp)
 		if !ok || cedes(paramConstruct(slot)) {
@@ -496,7 +496,7 @@ func keepItemParams(serviceContext service.Ctx, into carrier, pi *soa.PathItem, 
 		}
 		p := componentlookup.Object[soa.Parameter](serviceContext.Bindings(), rp)
 		entry := declPtr + ids.Ptr("parameters", strconv.Itoa(i))
-		occurrence := ledger.count(p.GetName(), string(p.GetIn()))
+		occurrence := numbering.count(p.GetName(), string(p.GetIn()))
 		key := "openapi:" + into.scope + string(ids.ParamPath(p.GetName(), string(p.GetIn()), occurrence))
 		kept, keepDiags := annotation.PreserveNodeInto(into.unmodeled, key, rp.GetCore().GetRootNode(),
 			ir.ReasonNoIRHome, serviceContext.Place().At(entry))

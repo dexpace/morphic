@@ -87,7 +87,7 @@ func stepMeet(x, y BigVal) (BigVal, bool) {
 		return "", false
 	case a == b:
 		return x, true
-	case a.Sign() <= 0 || b.Sign() <= 0 || stepPassesBound(a) || stepPassesBound(b):
+	case a.Sign() <= 0 || b.Sign() <= 0 || stepExceedsBound(a) || stepExceedsBound(b):
 		return "", false
 	case isMultipleOf(a, b):
 		return x, true
@@ -96,15 +96,15 @@ func stepMeet(x, y BigVal) (BigVal, bool) {
 	}
 	lcm, err := NewBigVal(leastCommonMultiple(a, b))
 	met, errMet := lcm.Decimal()
-	if err != nil || errMet != nil || stepPassesBound(met) {
+	if err != nil || errMet != nil || stepExceedsBound(met) {
 		return "", false
 	}
 	return lcm, true
 }
 
-// stepPassesBound reports whether a step intersection refuses the positive
+// stepExceedsBound reports whether a step intersection refuses the positive
 // decimal unread (stepBound).
-func stepPassesBound(decimal Decimal) bool {
+func stepExceedsBound(decimal Decimal) bool {
 	passes, _ := stepBound(decimal)
 	return passes
 }
@@ -116,7 +116,7 @@ func stepPassesBound(decimal Decimal) bool {
 // within the numerator's bound needs no division, and one past
 // maxStepCoefficientDigits passes unread, so the work is bounded whatever the
 // exponent.
-func stepBound(decimal Decimal) (passes bool, work int) {
+func stepBound(decimal Decimal) (exceeds bool, work int) {
 	low, digits := lowestExponent(decimal), len(decimal.Digits())
 	switch {
 	case low >= 0:

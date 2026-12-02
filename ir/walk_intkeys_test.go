@@ -99,8 +99,8 @@ func TestWalkValues_IntegerKeysAreVisitedInTheOrderOfTheirLabels(t *testing.T) {
 func TestWalkValues_IntegerKeyValuesAreVisitedInKeyOrder(t *testing.T) {
 	t.Parallel()
 	var got []string
-	ir.WalkValues(map[int]bool{-1: true, 9: true, 10: true}, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		if v.Kind() == reflect.Bool {
+	ir.WalkValues(map[int]bool{-1: true, 9: true, 10: true}, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		if value.Kind() == reflect.Bool {
 			got = append(got, at.String())
 		}
 		return true

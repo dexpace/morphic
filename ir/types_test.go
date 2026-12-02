@@ -20,69 +20,69 @@ import (
 // followed by TypeCommon's shared fields and then its own fields in
 // declaration order (json.go's kinded wrapper).
 func typeDefZeroShapeTests() []struct {
-	name string
-	td   ir.TypeDef
-	want string
+	name    string
+	typeDef ir.TypeDef
+	want    string
 } {
 	return []struct {
-		name string
-		td   ir.TypeDef
-		want string
+		name    string
+		typeDef ir.TypeDef
+		want    string
 	}{
 		{
-			name: "primitive",
-			td:   &ir.Primitive{},
-			want: `{"kind":"primitive","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"primitiveKind":""}`,
+			name:    "primitive",
+			typeDef: &ir.Primitive{},
+			want:    `{"kind":"primitive","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"primitiveKind":""}`,
 		},
 		{
-			name: "scalar",
-			td:   &ir.Scalar{},
-			want: `{"kind":"scalar","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
+			name:    "scalar",
+			typeDef: &ir.Scalar{},
+			want:    `{"kind":"scalar","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
 		},
 		{
-			name: "model",
-			td:   &ir.Model{},
-			want: `{"kind":"model","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"abstract":false,"positional":false,"inputOnly":false}`,
+			name:    "model",
+			typeDef: &ir.Model{},
+			want:    `{"kind":"model","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"abstract":false,"positional":false,"inputOnly":false}`,
 		},
 		{
-			name: "union",
-			td:   &ir.Union{},
-			want: `{"kind":"union","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"exclusive":false,"wireTagged":false,"closed":false,"inputOnly":false}`,
+			name:    "union",
+			typeDef: &ir.Union{},
+			want:    `{"kind":"union","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"exclusive":false,"wireTagged":false,"closed":false,"inputOnly":false}`,
 		},
 		{
-			name: "enum",
-			td:   &ir.Enum{},
-			want: `{"kind":"enum","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"valueType":"","closed":false,"flags":false}`,
+			name:    "enum",
+			typeDef: &ir.Enum{},
+			want:    `{"kind":"enum","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"valueType":"","closed":false,"flags":false}`,
 		},
 		{
-			name: "list",
-			td:   &ir.List{},
-			want: `{"kind":"list","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"elementType":{"target":"","nullable":false}}`,
+			name:    "list",
+			typeDef: &ir.List{},
+			want:    `{"kind":"list","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"elementType":{"target":"","nullable":false}}`,
 		},
 		{
-			name: "map",
-			td:   &ir.MapT{},
-			want: `{"kind":"map","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"value":{"target":"","nullable":false}}`,
+			name:    "map",
+			typeDef: &ir.MapT{},
+			want:    `{"kind":"map","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"value":{"target":"","nullable":false}}`,
 		},
 		{
-			name: "tuple",
-			td:   &ir.Tuple{},
-			want: `{"kind":"tuple","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
+			name:    "tuple",
+			typeDef: &ir.Tuple{},
+			want:    `{"kind":"tuple","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
 		},
 		{
-			name: "literal",
-			td:   &ir.Literal{},
-			want: `{"kind":"literal","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"value":{"kind":""}}`,
+			name:    "literal",
+			typeDef: &ir.Literal{},
+			want:    `{"kind":"literal","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"value":{"kind":""}}`,
 		},
 		{
-			name: "external",
-			td:   &ir.External{},
-			want: `{"kind":"external","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"identity":""}`,
+			name:    "external",
+			typeDef: &ir.External{},
+			want:    `{"kind":"external","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0},"identity":""}`,
 		},
 		{
-			name: "any",
-			td:   &ir.Any{},
-			want: `{"kind":"any","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
+			name:    "any",
+			typeDef: &ir.Any{},
+			want:    `{"kind":"any","id":"","name":{},"anonymous":false,"docs":{},"sensitive":false,"provenance":{"source":0}}`,
 		},
 	}
 }

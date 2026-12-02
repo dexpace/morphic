@@ -15,7 +15,7 @@ type shape uint8
 
 const (
 	// shapeNotChecked is a type the checks read no further: an enum, whose
-	// values enumFits judges, a literal, a union, an external type, a scalar
+	// values enumRefusal judges, a literal, a union, an external type, a scalar
 	// with no base, and one nothing declares.
 	shapeNotChecked shape = iota
 	shapeNumber
@@ -62,7 +62,7 @@ type bounds struct {
 	lo, hi                       ir.Decimal
 	loText, hiText               ir.BigVal
 	loSet, hiSet                 bool
-	loOpen, hiOpen               bool
+	loExclusive, hiExclusive     bool
 	minLen, maxLen               *int64
 	minItems, maxItems           *int64
 	minProperties, maxProperties *int64
@@ -90,7 +90,7 @@ func boundsOf(constraints *ir.Constraints) bounds {
 
 // raise takes bigVal as the lower end where it is greater than the one held, or
 // equal to it and exclusive.
-func (b *bounds) raise(bigVal *ir.BigVal, open bool) {
+func (b *bounds) raise(bigVal *ir.BigVal, exclusive bool) {
 	if bigVal == nil {
 		return
 	}
@@ -98,14 +98,14 @@ func (b *bounds) raise(bigVal *ir.BigVal, open bool) {
 	if err != nil {
 		return
 	}
-	if c := decimal.Cmp(b.lo); !b.loSet || c > 0 || (c == 0 && open) {
-		b.lo, b.loText, b.loSet, b.loOpen = decimal, *bigVal, true, open
+	if c := decimal.Cmp(b.lo); !b.loSet || c > 0 || (c == 0 && exclusive) {
+		b.lo, b.loText, b.loSet, b.loExclusive = decimal, *bigVal, true, exclusive
 	}
 }
 
 // lower takes bigVal as the upper end where it is less than the one held, or
 // equal to it and exclusive.
-func (b *bounds) lower(bigVal *ir.BigVal, open bool) {
+func (b *bounds) lower(bigVal *ir.BigVal, exclusive bool) {
 	if bigVal == nil {
 		return
 	}
@@ -113,8 +113,8 @@ func (b *bounds) lower(bigVal *ir.BigVal, open bool) {
 	if err != nil {
 		return
 	}
-	if c := decimal.Cmp(b.hi); !b.hiSet || c < 0 || (c == 0 && open) {
-		b.hi, b.hiText, b.hiSet, b.hiOpen = decimal, *bigVal, true, open
+	if c := decimal.Cmp(b.hi); !b.hiSet || c < 0 || (c == 0 && exclusive) {
+		b.hi, b.hiText, b.hiSet, b.hiExclusive = decimal, *bigVal, true, exclusive
 	}
 }
 
@@ -158,10 +158,10 @@ func (b *bounds) describe(shapeValue shape) string {
 		return fmt.Sprintf("bounds admit no object: none has at least %d members and at most %d", *b.minProperties, *b.maxProperties)
 	default:
 		lo, hi := "at least", "at most"
-		if b.loOpen {
+		if b.loExclusive {
 			lo = "above"
 		}
-		if b.hiOpen {
+		if b.hiExclusive {
 			hi = "below"
 		}
 		return fmt.Sprintf("bounds admit no number: none is %s %s and %s %s", lo, b.loText, hi, b.hiText)
@@ -203,10 +203,10 @@ func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, 
 func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
-		td := doc.Types[id]
-		if why := chains.typeUnsatisfiable(id, td); why != "" {
+		typeDef := doc.Types[id]
+		if why := chains.typeUnsatisfiable(id, typeDef); why != "" {
 			diags = append(diags, diagAt("pass/bounds-admit-no-value", why,
-				string(id), td.Common().Provenance))
+				string(id), typeDef.Common().Provenance))
 		}
 	}
 	diags = append(diags, chains.crossedCompositionCycles(live)...)
@@ -223,14 +223,14 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 // declares itself: read with the chain typeBounds names, for a union kind by
 // kind (unionUnsatisfiable), and for a model across its composition
 // (modelUnsatisfiable).
-func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, td ir.TypeDef) string {
-	switch t := td.(type) {
+func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, typeDef ir.TypeDef) string {
+	switch t := typeDef.(type) {
 	case *ir.Union:
 		return unionUnsatisfiable(t.Constraints)
 	case *ir.Model:
 		return chains.modelUnsatisfiable(id, t)
 	default:
-		own, target, self := typeBounds(td)
+		own, target, self := typeBounds(typeDef)
 		return chains.unsatisfiable(own, target, self)
 	}
 }
@@ -241,7 +241,7 @@ func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, td ir.TypeDef) string
 // (ir.PropertyCountBounds), and the model's own where it composes none or no
 // model writes one, as that intersection then is its own.
 func (chains *aliasChains) memberCounts(id ir.TypeID, model *ir.Model) *ir.Constraints {
-	if !chains.counted || model.Base == nil && len(model.Mixins) == 0 {
+	if !chains.writesMemberCount || model.Base == nil && len(model.Mixins) == 0 {
 		return model.Constraints
 	}
 	return chains.propertyCounts.Of(id)
@@ -302,8 +302,8 @@ func unionUnsatisfiable(own *ir.Constraints) string {
 // typeBounds returns the bounds td declares, and the chain they are read with:
 // the base of a scalar, or the shape of a list, tuple, map or enum, whose
 // bounds apply to it alone, an enum's to the values its ValueType holds.
-func typeBounds(td ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
-	switch t := td.(type) {
+func typeBounds(typeDef ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
+	switch t := typeDef.(type) {
 	case *ir.Scalar:
 		if t.Base != nil {
 			return t.Constraints, t.Base.Target, shapeNotChecked

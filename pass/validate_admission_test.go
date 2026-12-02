@@ -69,15 +69,18 @@ func admissionTypes() []ir.TypeDef {
 		model("type/Bars", nil, member("Bars", "bar", integer, true)),
 		model("type/Foos", nil, member("Foos", "foo", text, true)),
 		union("type/S", true, ref("type/Bars"), ref("type/Foos")),
-		model("type/B", func(m *ir.Model) { m.AdditionalProperties = &ir.AdditionalProperties{Value: &text} }, member("B", "a", integer, false)),
-		model("type/C", func(m *ir.Model) { m.Base = new(ref("type/B")) }, member("C", "c", boolT, false)),
+		model("type/B", func(model *ir.Model) { model.AdditionalProperties = &ir.AdditionalProperties{Value: &text} }, member("B", "a", integer, false)),
+		model("type/C", func(model *ir.Model) { model.Base = new(ref("type/B")) }, member("C", "c", boolT, false)),
 		model("type/D", nil, member("D", "z", integer, true)),
-		model("type/CB", func(m *ir.Model) { m.Base = new(ref("type/B")); m.Additional = ir.AdditionalClosedAfterComposition }),
+		model("type/CB", func(model *ir.Model) {
+			model.Base = new(ref("type/B"))
+			model.Additional = ir.AdditionalClosedAfterComposition
+		}),
 		union("type/CorD", true, ref("type/C"), ref("type/D")),
-		model("type/NotB", func(m *ir.Model) {
-			m.Unmodeled = ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"required":["b"]}`)}}
+		model("type/NotB", func(model *ir.Model) {
+			model.Unmodeled = ir.Unmodeled{"openapi:not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{"required":["b"]}`)}}
 		}, member("NotB", "b", integer, false)),
-		model("type/OverNotB", func(m *ir.Model) { m.Base = new(ref("type/NotB")) }),
+		model("type/OverNotB", func(model *ir.Model) { model.Base = new(ref("type/NotB")) }),
 		model("type/RequiresB", nil, member("RequiresB", "b", integer, true)),
 		union("type/OverNotBorRequiresB", true, ref("type/OverNotB"), ref("type/RequiresB")),
 		&ir.Scalar{ID: "type/P", Base: &anyT, Constraints: lengths(5, 100), Provenance: provAt("type/P")},
@@ -103,8 +106,8 @@ func admissionDoc(typ ir.TypeRef, value *ir.Value) *ir.Document {
 func admissionDocOf(properties ...ir.Property) *ir.Document {
 	doc := modelOf(properties...)
 	doc.Types[ir.PrimitiveTypeID(ir.PrimitiveString)] = &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString}
-	for _, td := range admissionTypes() {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range admissionTypes() {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return doc
 }

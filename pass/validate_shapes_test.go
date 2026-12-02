@@ -21,7 +21,7 @@ func shapesDoc(properties ...ir.Property) *ir.Document {
 		id := ir.PrimitiveTypeID(kind)
 		doc.Types[id] = &ir.Primitive{ID: id, PrimitiveKind: kind}
 	}
-	for _, td := range []ir.TypeDef{
+	for _, typeDef := range []ir.TypeDef{
 		&ir.List{ID: "type/list", ElementType: stringT},
 		&ir.Tuple{ID: "type/tuple", ElementTypes: []ir.TypeRef{stringT, stringT}},
 		&ir.MapT{ID: "type/map", Key: &stringKey, Value: stringT},
@@ -37,7 +37,7 @@ func shapesDoc(properties ...ir.Property) *ir.Document {
 			{ID: "enum-member/list", Value: ir.Value{Kind: ir.ValueList}}, {ID: "enum-member/bad", Value: *number("x")},
 		}},
 	} {
-		doc.Types[td.Common().ID] = td
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return doc
 }

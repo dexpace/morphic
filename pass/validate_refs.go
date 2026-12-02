@@ -121,14 +121,14 @@ type propertyIDSites struct {
 }
 
 // Visit keeps v if it is a PropertyID reference that may not resolve.
-func (p *propertyIDSites) Visit(v reflect.Value, at ir.WalkPath) bool {
-	if v.Kind() != reflect.String || v.Type() != propertyIDType || v.String() == "" || at.IsMapKey() {
+func (p *propertyIDSites) Visit(value reflect.Value, at ir.WalkPath) bool {
+	if value.Kind() != reflect.String || value.Type() != propertyIDType || value.String() == "" || at.IsMapKey() {
 		return true
 	}
-	if p.refs.Declares(propertyIDType, v.String()) {
+	if p.refs.Declares(propertyIDType, value.String()) {
 		return true
 	}
-	p.sites = append(p.sites, ir.IDReference{Class: propertyIDType, ID: v.String()})
+	p.sites = append(p.sites, ir.IDReference{Class: propertyIDType, ID: value.String()})
 	p.paths.Record(at)
 	return true
 }

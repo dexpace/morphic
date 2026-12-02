@@ -131,7 +131,7 @@ func cleanRegistry(n int) *ir.Document {
 			{ID: ir.EnumMemberID("enum-member/x/" + enumPath + "/a"), Value: ir.Value{Kind: ir.ValueString, String: "a"}},
 			{ID: ir.EnumMemberID("enum-member/x/" + enumPath + "/b"), Value: ir.Value{Kind: ir.ValueString, String: "b"}},
 		}, Constraints: &ir.Constraints{MaxLength: new(int64(1))}}
-		for _, td := range []ir.TypeDef{
+		for _, typeDef := range []ir.TypeDef{
 			model, enum,
 			&ir.Union{ID: ir.TypeID("type/x/U" + suffix), Variants: []ir.Variant{{}}},
 			&ir.Union{
@@ -140,7 +140,7 @@ func cleanRegistry(n int) *ir.Document {
 			},
 			&ir.MapT{ID: ir.TypeID("type/x/Map" + suffix), Constraints: &ir.Constraints{MaxProperties: new(int64(1))}},
 		} {
-			doc.Types[td.Common().ID] = td
+			doc.Types[typeDef.Common().ID] = typeDef
 		}
 		flow := ir.OAuthFlow{Kind: "client_credentials"}
 		for j := range 12 {

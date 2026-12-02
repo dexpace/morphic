@@ -236,8 +236,8 @@ func unmodeledKeys(doc *ir.Document) []string {
 			}
 		}
 	}
-	for _, td := range doc.Types {
-		collect(td.Common().Unmodeled)
+	for _, typeDef := range doc.Types {
+		collect(typeDef.Common().Unmodeled)
 	}
 	slices.Sort(keys)
 	return keys

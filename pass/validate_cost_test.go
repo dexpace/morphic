@@ -73,8 +73,8 @@ func addEntityTypes(doc *ir.Document, i int) *ir.Model {
 	}
 	model.Discriminator.Property = model.Properties[0].ID
 	model.Discriminator.Default = model.Discriminator.Mapping["w0"]
-	for _, td := range []ir.TypeDef{model, union, enum} {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range []ir.TypeDef{model, union, enum} {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return model
 }

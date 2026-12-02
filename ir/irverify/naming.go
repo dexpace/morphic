@@ -58,11 +58,11 @@ func checkNaming(*ir.Document) walkCheck {
 	// own however long it is.
 	var aliases scratchstate.Map[string, int]
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct || v.Type() != namingType {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct || value.Type() != namingType {
 				return true
 			}
-			vs = appendNamingChecks(vs, v, at, &aliases)
+			vs = appendNamingChecks(vs, value, at, &aliases)
 			return false // a Naming holds no Naming nested in it
 		},
 		report: reporting(&vs),

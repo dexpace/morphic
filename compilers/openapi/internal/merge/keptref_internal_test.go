@@ -30,7 +30,7 @@ func TestKeptReferences_AStructureKeepingAGhostRefSaysNothingMore(t *testing.T) 
 	reg := registry{resolve: stubResolve(map[ir.TypeID]ir.TypeDef{ghost.ID: ghost, "type/scalar": &ir.Scalar{}})}
 	given := ir.Unmodeled{"openapi:x-own": ref}
 	assert.Equal(t, ir.Unmodeled{"openapi:$ref": ref, "openapi:$ref/1": ref, "openapi:x-own": ref},
-		narrowedUnmodeled(reg, ghost.ID, given), "the field carries the structure's references")
-	assert.Equal(t, given, narrowedUnmodeled(reg, "type/unknown", given), "an unresolved target carries nothing")
-	assert.Equal(t, given, narrowedUnmodeled(reg, "type/scalar", given), "no structure carries nothing")
+		withNarrowedStructureReferences(reg, ghost.ID, given), "the field carries the structure's references")
+	assert.Equal(t, given, withNarrowedStructureReferences(reg, "type/unknown", given), "an unresolved target carries nothing")
+	assert.Equal(t, given, withNarrowedStructureReferences(reg, "type/scalar", given), "no structure carries nothing")
 }

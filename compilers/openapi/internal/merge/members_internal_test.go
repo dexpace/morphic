@@ -67,8 +67,8 @@ func settleFlat(stubbedValue *stubbed, idx *ModelPropertyDeclarations, reg ir.Ty
 			}
 		}
 	}
-	for _, td := range reg {
-		if model, ok := td.(*ir.Model); ok {
+	for _, typeDef := range reg {
+		if model, ok := typeDef.(*ir.Model); ok {
 			for _, property := range model.Properties {
 				shared[property.WireName] = true
 			}
@@ -156,7 +156,7 @@ func TestPropertyIndex_ReadsAnOwnDeclarationWhereTheWalkMetIt(t *testing.T) {
 	model, diags := settled(t, membersRegistry(), own("p", "type/primitive/string", "0"), composes("type/B", "1"))
 	require.Len(t, model.Properties, 1)
 	assert.Equal(t, ir.TypeID("type/primitive/integer"), model.Properties[0].Type.Target)
-	assert.Contains(t, model.Properties[0].Unmodeled, losingDeclarationKey+"/M/allOf/0/properties/p", "the own declaration is kept")
+	assert.Contains(t, model.Properties[0].Unmodeled, passedOverDeclarationKey+"/M/allOf/0/properties/p", "the own declaration is kept")
 	require.Len(t, diags, 1)
 	assert.Equal(t, jsontext.Pointer("/M/allOf/0/properties/p"), diags[0].Provenance.Pointer, "where the own one is written")
 
@@ -169,7 +169,7 @@ func TestPropertyIndex_ReadsAnOwnDeclarationWhereTheWalkMetIt(t *testing.T) {
 	assert.Empty(t, model.Requires)
 }
 
-// TestPropertyIndex_PlacesADeclarationAtTheEntryBringingIt pins where a brought
+// TestPropertyIndex_PlacesADeclarationAtTheEntryBringingIt pins where a carried
 // declaration is read: at the entry naming its owner or a type composing it,
 // and at the model, read first, where no entry does, a conflict over it sitting
 // where it is written either way; an owner
@@ -247,7 +247,7 @@ func TestPropertyIndex_APromotedRedactionBringsItsMarkerInEitherOrder(t *testing
 // TestTypeJudge_AUnionsVariantIsJudgedAtTheUnionsSite pins the sites a
 // variant is read at: its union's declaration's, whichever side the union is
 // on, so a variant and a node hoisted alike at the other declaration are one
-// type, and swapping the two flips the verdict and changes nothing else.
+// type, and swapping the two flips the answer and changes nothing else.
 func TestTypeJudge_AUnionsVariantIsJudgedAtTheUnionsSite(t *testing.T) {
 	t.Parallel()
 	enum := func(id ir.TypeID, at jsontext.Pointer) *ir.Enum {
@@ -269,7 +269,7 @@ func TestTypeJudge_AUnionsVariantIsJudgedAtTheUnionsSite(t *testing.T) {
 
 // TestPropertyIndex_ComposesModelsAsTheirEntriesBringThem pins a member entries
 // declare as two models: the field composes them in the order the entries are
-// written, recording where each part was brought, so the composed model's own
+// written, recording where each part was carried, so the composed model's own
 // members report at those entries and read the later as the specialization.
 func TestPropertyIndex_ComposesModelsAsTheirEntriesBringThem(t *testing.T) {
 	t.Parallel()
@@ -293,13 +293,13 @@ func TestPropertyIndex_ComposesModelsAsTheirEntriesBringThem(t *testing.T) {
 		minted, ok := reg[model.Properties[0].Type.Target].(*ir.Model)
 		require.True(t, ok, "%v", order)
 		assert.Equal(t, []ir.TypeRef{{Target: order[0] + "part"}, {Target: order[1] + "part"}}, minted.Mixins, "%v", order)
-		assert.Equal(t, []jsontext.Pointer{"/M/allOf/0", "/M/allOf/1"}, stubbed.walk.brought[minted.ID], "%v", order)
+		assert.Equal(t, []jsontext.Pointer{"/M/allOf/0", "/M/allOf/1"}, stubbed.walk.partPointers[minted.ID], "%v", order)
 	}
 }
 
 // TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel pins a declaration an
 // entry brings past the declarations one fold judges, the first that many
-// written: B's, written after the 64 at /A/data and brought first, is the one
+// written: B's, written after the 64 at /A/data and carried first, is the one
 // left unjudged, reported where it is written rather than at the entry
 // bringing it, and kept nowhere, as it stays declared on its model.
 func TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel(t *testing.T) {
@@ -317,7 +317,7 @@ func TestFold_ABroughtDeclarationPastTheBoundStaysOnItsModel(t *testing.T) {
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.BudgetExceeded, diags[0].Code)
 	assert.Equal(t, jsontext.Pointer("/B/data"), diags[0].Provenance.Pointer)
-	assert.NotContains(t, got.Unmodeled, losingDeclarationKey+"/B/data")
+	assert.NotContains(t, got.Unmodeled, passedOverDeclarationKey+"/B/data")
 }
 
 // TestPropertyIndex_KeepsTheIdentityOfTheDeclarationItHoldsAlone pins the
@@ -484,15 +484,15 @@ func TestTypeSites_NamesWhereAFoldedTypesNodesAreWritten(t *testing.T) {
 	for i := range maxTypeSites {
 		partSites = append(partSites, ptrAt(jsontext.Pointer(fmt.Sprintf("/part/deeper/%d", i))))
 	}
-	brought := declaration{property: declared("p", "type/primitive/string", "/part/allOf/0/p"), via: part, typeAt: partSites}
+	fromEntries := declaration{property: declared("p", "type/primitive/string", "/part/allOf/0/p"), via: part, typeAt: partSites}
 	own := declaration{property: declared("p", "type/primitive/integer", "/M/p")}
 	twin := declaration{property: declared("p", "type/primitive/string", "/M/q")}
 	field := func(target ir.TypeID) ir.Property { return declared("p", target, "/M/p") }
 
-	kept := stubbed.typeSites(field("type/primitive/string"), []declaration{own, brought})
+	kept := stubbed.typeSites(field("type/primitive/string"), []declaration{own, fromEntries})
 	assert.Equal(t, partSites, kept)
 	assert.Same(t, &partSites[0], &kept[0], "one declaration's list is the member's, uncopied")
-	assert.Nil(t, stubbed.typeSites(field("type/primitive/string"), []declaration{brought, own, twin}), "no declaration writes a primitive")
+	assert.Nil(t, stubbed.typeSites(field("type/primitive/string"), []declaration{fromEntries, own, twin}), "no declaration writes a primitive")
 	assert.Nil(t, stubbed.typeSites(field("type/unregistered"), []declaration{own}))
 
 	named := func(pointer string) declaration { return declaration{property: declared("p", "type/enum", pointer)} }
@@ -503,7 +503,7 @@ func TestTypeSites_NamesWhereAFoldedTypesNodesAreWritten(t *testing.T) {
 	for _, built := range []ir.TypeID{"type/built", "type/built-list", "type/built-map", "type/built-rest", "type/built-model",
 		"type/built-nested", "type/built-cycle"} {
 		assert.Equal(t, []ir.Provenance{ptrAt("/M/p"), ptrAt("/part/allOf/1/p")},
-			stubbed.typeSites(field(built), []declaration{own, brought}), "%s: where it stands, then where what it holds is written", built)
+			stubbed.typeSites(field(built), []declaration{own, fromEntries}), "%s: where it stands, then where what it holds is written", built)
 	}
 }
 
@@ -552,25 +552,25 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 	stubbed, _ := stubMerger(reg)
 	entry := &composedEntry{target: "type/part", at: "/M/allOf/0"}
 	built := []ir.Provenance{ptrAt("/part/p"), ptrAt("/part/allOf/0/p"), ptrAt("/part/allOf/1/p")}
-	brought := func(owner ir.TypeID, pointer string, typeAt []ir.Provenance) declaration {
+	fromEntries := func(owner ir.TypeID, pointer string, typeAt []ir.Provenance) declaration {
 		property := declared("p", "type/primitive/string", pointer)
-		return broughtDeclaration(Declared{Owner: owner, Property: &property, TypeAt: typeAt}, entry)
+		return declarationFromEntry(Declared{Owner: owner, Property: &property, TypeAt: typeAt}, entry)
 	}
-	foldingValue := &folding{g: &stubbed.Merger, decls: []declaration{
-		brought("type/part", "/part/allOf/0/p", sitesAt("/part/allOf/1/p")),
-		brought("type/part", "/part/allOf/0/p", built),
-		brought("type/part", "/part/allOf/properties/p", built),
-		brought("type/part", "/part/allOf/allOf/properties/p", built),
-		brought("type/part", "/part/allOf/properties/p", sitesAt("/part/allOf/1/p")),
-		brought("type/part", "/part/allOf/properties/p", sitesAt("/part/allOf/properties/p")),
-		brought("type/part", "/part/allOf/0/p", nil),
-		brought("type/primitive/string", "/part/allOf/properties/p", built),
+	foldingValue := &fieldFold{g: &stubbed.Merger, decls: []declaration{
+		fromEntries("type/part", "/part/allOf/0/p", sitesAt("/part/allOf/1/p")),
+		fromEntries("type/part", "/part/allOf/0/p", built),
+		fromEntries("type/part", "/part/allOf/properties/p", built),
+		fromEntries("type/part", "/part/allOf/allOf/properties/p", built),
+		fromEntries("type/part", "/part/allOf/properties/p", sitesAt("/part/allOf/1/p")),
+		fromEntries("type/part", "/part/allOf/properties/p", sitesAt("/part/allOf/properties/p")),
+		fromEntries("type/part", "/part/allOf/0/p", nil),
+		fromEntries("type/primitive/string", "/part/allOf/properties/p", built),
 		{property: declared("p", "type/primitive/string", "/M/allOf/properties/p")},
 	}}
 
 	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
 		"/part", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
-		place := fieldPlace(foldingValue.g, foldingValue.decls[i], jointField)
+		place := fieldPlace(foldingValue.g, foldingValue.decls[i], fieldGivenTogether)
 		assert.Equal(t, want, placeName(foldingValue.g.Sources, place, place.Source), "declaration %d", i)
 	}
 }
@@ -601,18 +601,18 @@ func TestHoistedAt_ReadsEachPlaceADeclarationHoldsItsType(t *testing.T) {
 // field says wrote it.
 func TestFold_AnEntryAlikeInTwoDocumentsKeepsOneWhateverTheOrder(t *testing.T) {
 	t.Parallel()
-	brought := func(source, order int) declaration {
+	fromEntries := func(source, order int) declaration {
 		property := declared("p", "type/primitive/string", "/properties/p")
 		property.Provenance.Source = source
 		at := ir.Provenance{Source: source, Pointer: "/properties/p/x-tag"}
 		property.Unmodeled = ir.Unmodeled{"openapi:x-tag": {Value: ir.RawValue(`"same"`), Provenance: at}}
 		entry := &composedEntry{target: "type/part", at: "/M/allOf/0", order: order}
-		return broughtDeclaration(DeclaredAt(ir.PropertyDecl{Owner: "type/part", Property: &property}), entry)
+		return declarationFromEntry(DeclaredAt(ir.PropertyDecl{Owner: "type/part", Property: &property}), entry)
 	}
 
 	for _, sources := range [][2]int{{1, 2}, {2, 1}} {
 		stubbed, _ := stubMerger(membersRegistry())
-		got, _, diags := stubbed.foldAt([]declaration{brought(sources[0], 1), brought(sources[1], 2)}, "/M/allOf/properties/p", nil)
+		got, _, diags := stubbed.foldAt([]declaration{fromEntries(sources[0], 1), fromEntries(sources[1], 2)}, "/M/allOf/properties/p", nil)
 
 		assert.Empty(t, diags, "entries written alike say one thing")
 		assert.Equal(t, 1, got.Unmodeled["openapi:x-tag"].Provenance.Source, "entries from %v", sources)
@@ -675,7 +675,7 @@ func TestPropertyIndex_ADiscriminatorNamingAnAppendedMemberNamesItsID(t *testing
 }
 
 // TestTakenOutside_LeavesOutTheComposingModelsOwn pins the declaration a part's
-// flattening stands for: the one it takes, or, where that is the composing
+// flattening represents: the one it takes, or, where that is the composing
 // model's own, as a cycle reaches it, the last other it reads, and none where
 // every declaration is the model's.
 func TestTakenOutside_LeavesOutTheComposingModelsOwn(t *testing.T) {

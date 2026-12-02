@@ -550,9 +550,9 @@ func TestResponses_ASharedBodyIsNamedAlikeFromEitherStatusClass(t *testing.T) {
 		t.Helper()
 		doc, _, diags := compileService(t, openapitest.PathsSpec(paths))
 		openapitest.RequireNoErrorDiags(t, diags)
-		td, ok := doc.Types["type/anonymous/paths/~1a/get/responses/200/content/application~1json/schema"]
+		typeDef, ok := doc.Types["type/anonymous/paths/~1a/get/responses/200/content/application~1json/schema"]
 		require.True(t, ok, "the shared body is interned once at its declaration pointer; got %v", slices.Sorted(maps.Keys(doc.Types)))
-		return td.Common().Name.Hint
+		return typeDef.Common().Name.Hint
 	}
 
 	successFirst := hintOf(success + failure)

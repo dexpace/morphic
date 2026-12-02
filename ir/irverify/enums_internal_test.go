@@ -170,9 +170,9 @@ func TestPrunedChecks_SeeOnlyTheirPathWhateverTheDocumentHolds(t *testing.T) {
 			t.Parallel()
 			shown := func(doc *ir.Document) int {
 				visitor, count := check(doc), 0
-				ir.WalkValues(doc, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+				ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 					count++
-					return visitor.visit(v, at)
+					return visitor.visit(value, at)
 				}))
 				return count
 			}

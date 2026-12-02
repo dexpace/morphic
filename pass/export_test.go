@@ -160,9 +160,9 @@ func TypeReads(doc *ir.Document, ids ...ir.TypeID) int {
 // shows its visitor, which pruning holds to what can hold a TypeID.
 func TypeRefVisits(doc *ir.Document, ids ...ir.TypeID) int {
 	typeRefs, n := watching(ids), 0
-	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	ir.WalkValues(doc, ir.DocumentPath, ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		n++
-		return typeRefs.Visit(v, at)
+		return typeRefs.Visit(value, at)
 	}))
 	return n
 }

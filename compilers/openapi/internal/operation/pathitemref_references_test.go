@@ -734,9 +734,9 @@ components:
 
 // mapsTag reports whether a discriminator anywhere in doc maps tag.
 func mapsTag(doc *ir.Document, tag string) bool {
-	for _, td := range doc.Types {
+	for _, typeDef := range doc.Types {
 		var discriminator *ir.Discriminator
-		switch n := td.(type) {
+		switch n := typeDef.(type) {
 		case *ir.Union:
 			discriminator = n.Discriminator
 		case *ir.Model:

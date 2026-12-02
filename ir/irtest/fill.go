@@ -54,25 +54,25 @@ func (f *filler) id() string {
 }
 
 // fill populates v by its kind.
-func (f *filler) fill(v reflect.Value) {
-	switch v.Kind() {
+func (f *filler) fill(value reflect.Value) {
+	switch value.Kind() {
 	case reflect.String:
-		if v.Type() == typeIDType {
-			v.SetString(f.id())
+		if value.Type() == typeIDType {
+			value.SetString(f.id())
 		}
 	case reflect.Pointer:
-		v.Set(reflect.New(v.Type().Elem()))
-		f.fill(v.Elem())
+		value.Set(reflect.New(value.Type().Elem()))
+		f.fill(value.Elem())
 	case reflect.Struct:
-		f.fillStruct(v)
+		f.fillStruct(value)
 	case reflect.Slice:
-		if v.Type().Elem().Kind() == reflect.Uint8 {
+		if value.Type().Elem().Kind() == reflect.Uint8 {
 			return
 		}
-		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
-		f.fill(v.Index(0))
+		value.Set(reflect.MakeSlice(value.Type(), 1, 1))
+		f.fill(value.Index(0))
 	case reflect.Map:
-		f.fillMap(v)
+		f.fillMap(value)
 	default:
 		// Numbers, bools and the like carry no TypeID.
 	}
@@ -80,35 +80,35 @@ func (f *filler) fill(v reflect.Value) {
 
 // fillStruct populates v's exported fields, unless its type is already entered
 // fillDepth times on this path.
-func (f *filler) fillStruct(v reflect.Value) {
-	t := v.Type()
+func (f *filler) fillStruct(value reflect.Value) {
+	t := value.Type()
 	if f.stack[t] >= fillDepth {
 		return
 	}
 	f.stack[t]++
 	defer func() { f.stack[t]-- }()
-	for i := range v.NumField() {
+	for i := range value.NumField() {
 		if t.Field(i).IsExported() {
-			f.fill(v.Field(i))
+			f.fill(value.Field(i))
 		}
 	}
 }
 
 // fillMap gives v one entry when its keys are strings, under a key no other map
 // of the fill uses: a type ID when the key is one, and otherwise "keyN".
-func (f *filler) fillMap(v reflect.Value) {
-	if v.Type().Key().Kind() != reflect.String {
+func (f *filler) fillMap(value reflect.Value) {
+	if value.Type().Key().Kind() != reflect.String {
 		return
 	}
-	key := reflect.New(v.Type().Key()).Elem()
+	key := reflect.New(value.Type().Key()).Elem()
 	if key.Type() == typeIDType {
 		key.SetString(f.id())
 	} else {
 		f.keys++
 		key.SetString(fmt.Sprintf("key%d", f.keys))
 	}
-	element := reflect.New(v.Type().Elem()).Elem()
+	element := reflect.New(value.Type().Elem()).Elem()
 	f.fill(element)
-	v.Set(reflect.MakeMap(v.Type()))
-	v.SetMapIndex(key, element)
+	value.Set(reflect.MakeMap(value.Type()))
+	value.SetMapIndex(key, element)
 }

@@ -12,33 +12,33 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 )
 
-// positionKeys writes the bytes a position sorts by as a table reads it
+// positionSortKeyWriter writes the bytes a position sorts by as a table reads it
 // (compareNamed): the rank of its document, the source's first and any
 // other's by its name, then its pointer's sort key
 // (provenance.AppendPointerSortKey) and a 0x00, below the first byte of any
 // token's key, so what a key writes after a position is read only where the
 // positions are alike.
-type positionKeys struct {
+type positionSortKeyWriter struct {
 	// ranks is each document's rank, by DocID.
 	ranks []uint64
 }
 
-// positionKeysOf returns the keys of positions in the documents d holds now.
-func positionKeysOf(d *docs) positionKeys {
-	return newPositionKeys(len(d.list), d.name)
+// positionSortKeyWriterOf returns the keys of positions in the documents d holds now.
+func positionSortKeyWriterOf(docs *docs) positionSortKeyWriter {
+	return newPositionSortKeyWriter(len(docs.list), docs.name)
 }
 
 // SortPositions sorts positions as referenceTargetTable reads them
 // (PositionOrder), writing each one's key once a sort.
 func SortPositions(referenceTargetTable *ReferenceTargetTable, positions []DocumentPointer) {
-	keys := newPositionKeys(len(referenceTargetTable.docs), func(id DocID) string { return referenceTargetTable.docs[id].Name })
+	keys := newPositionSortKeyWriter(len(referenceTargetTable.docs), func(id DocID) string { return referenceTargetTable.docs[id].Name })
 	sortByKeys(positions, keys.append)
 }
 
-// newPositionKeys returns the keys of positions in documents DocIDs below
+// newPositionSortKeyWriter returns the keys of positions in documents DocIDs below
 // count name, each named by name. Two documents are never named alike, as a
 // table opens each name once.
-func newPositionKeys(count int, name func(DocID) string) positionKeys {
+func newPositionSortKeyWriter(count int, name func(DocID) string) positionSortKeyWriter {
 	others := make([]DocID, 0, count)
 	for id := range count {
 		if DocID(id) != Source {
@@ -50,23 +50,23 @@ func newPositionKeys(count int, name func(DocID) string) positionKeys {
 	for rank, id := range others {
 		ranks[id] = uint64(rank) + 1
 	}
-	return positionKeys{ranks: ranks}
+	return positionSortKeyWriter{ranks: ranks}
 }
 
 // append appends to key the key of documentPointer.
-func (keys positionKeys) append(key []byte, documentPointer DocumentPointer) []byte {
+func (keys positionSortKeyWriter) append(key []byte, documentPointer DocumentPointer) []byte {
 	key = binary.BigEndian.AppendUint64(key, keys.ranks[documentPointer.Doc])
 	return append(provenance.AppendPointerSortKey(key, documentPointer.Pointer), 0)
 }
 
 // appendObject appends to key the key of the reference object of kind at at:
 // its position's, then its kind's, as reference objects sort.
-func (keys positionKeys) appendObject(key []byte, at DocumentPointer, kind RefKind) []byte {
+func (keys positionSortKeyWriter) appendObject(key []byte, at DocumentPointer, kind RefKind) []byte {
 	return append(keys.append(key, at), byte(kind))
 }
 
 // appendReference appends to key the key of reference's object (appendObject).
-func (keys positionKeys) appendReference(key []byte, reference Reference) []byte {
+func (keys positionSortKeyWriter) appendReference(key []byte, reference Reference) []byte {
 	return keys.appendObject(key, reference.Site, reference.Kind)
 }
 

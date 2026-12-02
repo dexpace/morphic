@@ -134,8 +134,8 @@ func ForEachOperationWithin(limit int, doc *Document, fn func(Operation)) bool {
 }
 
 // TypeEdgesWithin is TypeEdges entering at most limit values.
-func TypeEdgesWithin(limit int, td TypeDef) iter.Seq[TypeID] {
-	return typeEdges(limit, td)
+func TypeEdgesWithin(limit int, typeDef TypeDef) iter.Seq[TypeID] {
+	return typeEdges(limit, typeDef)
 }
 
 // NewEditorWithin is NewEditor with its service tree read within limit steps,

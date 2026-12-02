@@ -148,8 +148,8 @@ type walkCheck struct {
 }
 
 // Visit calls c.visit, so a walkCheck is an ir.Visitor.
-func (c walkCheck) Visit(v reflect.Value, at ir.WalkPath) bool {
-	return c.visit != nil && c.visit(v, at)
+func (c walkCheck) Visit(value reflect.Value, at ir.WalkPath) bool {
+	return c.visit != nil && c.visit(value, at)
 }
 
 // Cycle calls c.cycle, so a walkCheck is an ir.CycleVisitor.
@@ -268,8 +268,8 @@ func walkVisitors(doc *ir.Document, checks []func(*ir.Document) walkCheck) (*ir.
 // a malformed document. The walk-based checks already tolerate nil entries.
 func checkRegistryKeys(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		if ir.IsNilTypeDef(td) {
+	for id, typeDef := range doc.Types {
+		if ir.IsNilTypeDef(typeDef) {
 			vs = append(vs, Violation{
 				Code:    "ir/nil-type",
 				Message: "types registry has a nil type definition",
@@ -277,7 +277,7 @@ func checkRegistryKeys(doc *ir.Document) []Violation {
 			})
 			continue
 		}
-		vs = registryKey(vs, "type", "types", string(id), string(td.Common().ID))
+		vs = registryKey(vs, "type", "types", string(id), string(typeDef.Common().ID))
 	}
 	for id, ch := range doc.Channels {
 		vs = registryKey(vs, "channel", "channels", string(id), string(ch.ID))

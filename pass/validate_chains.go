@@ -11,9 +11,9 @@ import "github.com/dexpace/morphic/ir"
 // the aliases from it to its chain's end. Like its index, it is not safe for
 // concurrent use.
 type aliasChains struct {
-	types   ir.TypeRegistry
-	index   *ir.AliasChainIndex
-	aliases *ir.AliasChainAnswers[aliasesSay]
+	types       ir.TypeRegistry
+	index       *ir.AliasChainIndex
+	aliasBounds *ir.AliasChainAnswers[aliasChainBounds]
 	// admission judges a value against a type over the same index, asking no
 	// source format: pass holds none. judgments is what it may still take for
 	// the run's values, and unjudged the finding at the first value it had
@@ -22,17 +22,17 @@ type aliasChains struct {
 	judgments int
 	unjudged  *ir.Diagnostic
 	// propertyCounts reads the member counts of each model's composition
-	// (memberCounts) over the same index; counted says a model of types writes
+	// (memberCounts) over the same index; writesMemberCount says a model of types writes
 	// a member count, where none doing so leaves every intersection its
 	// model's own, so no composition is read.
-	propertyCounts *ir.PropertyCountBounds
-	counted        bool
+	propertyCounts    *ir.PropertyCountBounds
+	writesMemberCount bool
 }
 
-// aliasesSay is what the aliases of a chain from one of them to its end say:
-// their bound sets, nearest first, and whether one holds an encoding that
-// names a scheme (ir.Encoding.Encodes).
-type aliasesSay struct {
+// aliasChainBounds is what the aliases of a chain from one of them to its end
+// bound: their bound sets, nearest first, and whether one holds an encoding
+// that names a scheme (ir.Encoding.Encodes).
+type aliasChainBounds struct {
 	bounds  boundSets
 	encoded bool
 }
@@ -46,20 +46,20 @@ func newAliasChains(doc *ir.Document) *aliasChains {
 // the index reads through lookup, a lookup of types.
 func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDef, bool)) *aliasChains {
 	index := ir.NewAliasChainIndex(lookup)
-	aliases := ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) aliasesSay { return aliasesSay{} },
-		func(scalar *ir.Scalar, next aliasesSay) aliasesSay {
-			return aliasesSay{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding.Encodes()}
+	aliasBounds := ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) aliasChainBounds { return aliasChainBounds{} },
+		func(scalar *ir.Scalar, next aliasChainBounds) aliasChainBounds {
+			return aliasChainBounds{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding.Encodes()}
 		})
-	counted := false
-	for _, td := range types {
-		model, isModel := td.(*ir.Model)
+	writesMemberCount := false
+	for _, typeDef := range types {
+		model, isModel := typeDef.(*ir.Model)
 		if isModel && model != nil && model.Constraints != nil && (model.Constraints.MinProperties != nil || model.Constraints.MaxProperties != nil) {
-			counted = true
+			writesMemberCount = true
 			break
 		}
 	}
-	return &aliasChains{types: types, index: index, aliases: aliases, admission: ir.NewValueAdmissionReader(lookup, index, nil),
-		judgments: maxValueJudgments, propertyCounts: ir.NewPropertyCountBounds(lookup, index), counted: counted}
+	return &aliasChains{types: types, index: index, aliasBounds: aliasBounds, admission: ir.NewValueAdmissionReader(lookup, index, nil),
+		judgments: maxValueJudgments, propertyCounts: ir.NewPropertyCountBounds(lookup, index), writesMemberCount: writesMemberCount}
 }
 
 // chainReading is what the chain of alias scalars from one type to its end says
@@ -78,7 +78,7 @@ type chainReading struct {
 // The shape is shapeNotChecked where the chain reaches nothing declared or
 // repeats a scalar.
 func (chains *aliasChains) settle(target ir.TypeID) chainReading {
-	said, held := chains.aliases.AnswerFor(target)
+	said, held := chains.aliasBounds.AnswerFor(target)
 	if !held {
 		return chainReading{}
 	}

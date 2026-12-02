@@ -42,8 +42,8 @@ type IDDeclarations struct {
 }
 
 // Visit records the identity v declares, if any, and asks for v's children.
-func (d *IDDeclarations) Visit(v reflect.Value, at WalkPath) bool {
-	if class, id, declares := d.ids.DeclaredIDOf(v); declares && id != "" {
+func (d *IDDeclarations) Visit(value reflect.Value, at WalkPath) bool {
+	if class, id, declares := d.ids.DeclaredIDOf(value); declares && id != "" {
 		d.list = appendGrowing(d.list, IDDeclaration{Class: class, ID: id})
 		d.paths.Record(at)
 	}
@@ -83,15 +83,15 @@ type IDReader struct {
 // An empty ID is reported with declares true, so a checker can flag it where
 // [IDDeclarations] drops it. A value that is no such struct, a pointer, a
 // non-struct and the zero [reflect.Value] included, declares nothing.
-func (r *IDReader) DeclaredIDOf(v reflect.Value) (class reflect.Type, id string, declares bool) {
-	if v.Kind() != reflect.Struct {
+func (r *IDReader) DeclaredIDOf(value reflect.Value) (class reflect.Type, id string, declares bool) {
+	if value.Kind() != reflect.Struct {
 		return nil, "", false
 	}
-	idField := r.field(v.Type())
+	idField := r.field(value.Type())
 	if !idField.declares() {
 		return nil, "", false
 	}
-	return idField.class, idField.of(v), true
+	return idField.class, idField.of(value), true
 }
 
 // field returns where struct type t declares its identity, reading t only the
@@ -126,8 +126,8 @@ func (f idField) declares() bool {
 }
 
 // of returns the identity v, a value of the type f was read off, declares.
-func (f idField) of(v reflect.Value) string {
-	return v.Field(f.index).String()
+func (f idField) of(value reflect.Value) string {
+	return value.Field(f.index).String()
 }
 
 // declaredIDField returns the field through which struct type t declares its

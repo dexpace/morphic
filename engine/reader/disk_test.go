@@ -4,6 +4,7 @@
 package reader_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -280,7 +281,7 @@ func TestDisk_ReadDocumentHTTP(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			srv, hits := countingServer(t, tc.handler)
-			location := cmpOr(tc.location, "{srv}/doc.yaml")
+			location := cmp.Or(tc.location, "{srv}/doc.yaml")
 
 			got, err := reader.Disk{}.ReadDocument(t.Context(),
 				compilers.DocumentRequest{Location: expander("", srv.URL)(location)})
@@ -297,14 +298,6 @@ func TestDisk_ReadDocumentHTTP(t *testing.T) {
 			assert.Equal(t, tc.want, string(got.Data))
 		})
 	}
-}
-
-// cmpOr returns s, or fallback where s is empty.
-func cmpOr(s, fallback string) string {
-	if s == "" {
-		return fallback
-	}
-	return s
 }
 
 // TestDisk_ReadDocumentHoldsTheLimit pins the size limit for every kind of

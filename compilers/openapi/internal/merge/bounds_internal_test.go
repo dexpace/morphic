@@ -90,7 +90,7 @@ func TestFold_ABoundTakesItsTightestValueInEveryOrder(t *testing.T) {
 }
 
 // TestFold_ABoundLeavesTheDeclarationsItFoldsAlone pins that a fold reads the
-// constraints it meets: a declaration's are shared with whatever else holds it,
+// constraints it intersects: a declaration's are shared with whatever else holds it,
 // so one tightened in place would change a field the fold never saw.
 func TestFold_ABoundLeavesTheDeclarationsItFoldsAlone(t *testing.T) {
 	t.Parallel()
@@ -105,8 +105,8 @@ func TestFold_ABoundLeavesTheDeclarationsItFoldsAlone(t *testing.T) {
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(9))}, loose)
 }
 
-// TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes pins the verdict on two nodes
-// alike but for their bounds, a verdict the fold rests on: narrower is adopted
+// TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes pins the answer on two nodes
+// alike but for their bounds, a answer the fold rests on: narrower is adopted
 // silently, so a pair called narrower that is not would lose a bound with no
 // report. Each row reads in both directions.
 func TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes(t *testing.T) {
@@ -125,17 +125,17 @@ func TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes(t *testing.T) {
 		{"a tighter lower bound", &ir.Constraints{MinItems: count(5)}, &ir.Constraints{MinItems: count(1)}, firstTypeIsNarrower},
 		{"one number spelled two ways", &ir.Constraints{Min: big("10")}, &ir.Constraints{Min: big("1e1")}, relSame},
 		{"a step that is a multiple of the other", &ir.Constraints{MultipleOf: big("6")}, &ir.Constraints{MultipleOf: big("2")}, firstTypeIsNarrower},
-		{"two steps neither divides", &ir.Constraints{MultipleOf: big("4")}, &ir.Constraints{MultipleOf: big("6")}, relMeet},
+		{"two steps neither divides", &ir.Constraints{MultipleOf: big("4")}, &ir.Constraints{MultipleOf: big("6")}, relIntersect},
 		{"uniqueItems against none", &ir.Constraints{UniqueItems: true}, nil, firstTypeIsNarrower},
-		{"each adds a bound", &ir.Constraints{MinItems: count(1)}, &ir.Constraints{MaxItems: count(5)}, relMeet},
-		{"one tighter on each keyword", &ir.Constraints{MinItems: count(2), MaxItems: count(9)}, &ir.Constraints{MinItems: count(1), MaxItems: count(5)}, relMeet},
-		{"a bound beside an exclusive one", &ir.Constraints{Min: big("5")}, &ir.Constraints{ExclusiveMin: big("5")}, relMeet},
+		{"each adds a bound", &ir.Constraints{MinItems: count(1)}, &ir.Constraints{MaxItems: count(5)}, relIntersect},
+		{"one tighter on each keyword", &ir.Constraints{MinItems: count(2), MaxItems: count(9)}, &ir.Constraints{MinItems: count(1), MaxItems: count(5)}, relIntersect},
+		{"a bound beside an exclusive one", &ir.Constraints{Min: big("5")}, &ir.Constraints{ExclusiveMin: big("5")}, relIntersect},
 		{"one more keyword and the same bound", &ir.Constraints{Pattern: "^a$", MaxItems: count(5)}, &ir.Constraints{MaxItems: count(5)}, firstTypeIsNarrower},
 		{"one pattern against none", &ir.Constraints{Pattern: "^a$"}, nil, firstTypeIsNarrower},
-		{"two patterns", &ir.Constraints{Pattern: "^a$"}, &ir.Constraints{Pattern: "^b$"}, relMeet},
-		{"two precisions", &ir.Constraints{Precision: count(4)}, &ir.Constraints{Precision: count(5)}, relMeet},
-		{"a tighter bound against another pattern", &ir.Constraints{Pattern: "^a$", MaxLength: count(1)}, &ir.Constraints{Pattern: "^b$", MaxLength: count(9)}, relMeet},
-		{"two literals with no order", &ir.Constraints{Min: big("nan")}, &ir.Constraints{Min: big("other")}, relMeet},
+		{"two patterns", &ir.Constraints{Pattern: "^a$"}, &ir.Constraints{Pattern: "^b$"}, relIntersect},
+		{"two precisions", &ir.Constraints{Precision: count(4)}, &ir.Constraints{Precision: count(5)}, relIntersect},
+		{"a tighter bound against another pattern", &ir.Constraints{Pattern: "^a$", MaxLength: count(1)}, &ir.Constraints{Pattern: "^b$", MaxLength: count(9)}, relIntersect},
+		{"two literals with no order", &ir.Constraints{Min: big("nan")}, &ir.Constraints{Min: big("other")}, relIntersect},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -161,7 +161,7 @@ func TestSameBounds_NothingSaysNothingOnEitherSide(t *testing.T) {
 }
 
 // TestBoundsBeyond_KeepsWhatTheOtherDoesNotStateAtThatValue pins what counts as a
-// bound another declaration brought: not one a declaration states itself at the
+// bound another declaration carried: not one a declaration states itself at the
 // value the field keeps, whichever keyword it is, and a looser value it states
 // does not excuse it.
 func TestBoundsBeyond_KeepsWhatTheOtherDoesNotStateAtThatValue(t *testing.T) {
@@ -209,9 +209,9 @@ func nodeDecls(t *testing.T, reg map[ir.TypeID]ir.TypeDef, node func(int, *ir.Co
 	t.Helper()
 	decls := make([]declaration, len(sets))
 	for i, constraints := range sets {
-		td := node(i, constraints)
-		reg[td.Common().ID] = td
-		decls[i] = nthDecl(i, td.Common().ID)
+		typeDef := node(i, constraints)
+		reg[typeDef.Common().ID] = typeDef
+		decls[i] = nthDecl(i, typeDef.Common().ID)
 		decls[i].source = unread(t)
 	}
 	return decls
@@ -252,7 +252,7 @@ func TestFold_NodesThatMeetStandOnAMintedNode(t *testing.T) {
 
 // TestFold_TheBoundsOfEveryDeclarationMeetInEveryOrder pins the set fold over
 // nodes. A winner picked by how many declarations it holds can be any of those
-// that meet, so what the minted node holds must not follow which: a chain folding
+// that intersect, so what the minted node holds must not follow which: a chain folding
 // pairs would keep the third declaration's bound or lose it by its position.
 func TestFold_TheBoundsOfEveryDeclarationMeetInEveryOrder(t *testing.T) {
 	t.Parallel()
@@ -284,7 +284,7 @@ func TestFold_TheBoundsOfEveryDeclarationMeetInEveryOrder(t *testing.T) {
 }
 
 // TestFold_ADroppedDeclarationsBoundsStayOffAMintedNode pins whose bounds a mint
-// reads: only the declarations meeting the winner. A list of strings beside lists
+// reads: only the declarations intersecting the winner. A list of strings beside lists
 // of int32 loses its type, and its bound went with it, since it describes the
 // shape that lost.
 func TestFold_ADroppedDeclarationsBoundsStayOffAMintedNode(t *testing.T) {
@@ -304,7 +304,7 @@ func TestFold_ADroppedDeclarationsBoundsStayOffAMintedNode(t *testing.T) {
 		got := stubbed.fold(ordered)
 
 		assert.Equal(t, &ir.Constraints{MinItems: new(int64(1)), MaxItems: new(int64(5))}, boundsOf(reg[got.Type.Target]))
-		assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(2)))
+		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(2)))
 		require.Len(t, *recorded, 1, "only the dropped declaration is reported")
 		assert.Equal(t, declaredAt(2), (*recorded)[0].Provenance.Pointer)
 	})
@@ -345,8 +345,8 @@ func TestFold_ANodeHoldingEveryBoundIsNotMinted(t *testing.T) {
 }
 
 // TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner pins two nodes
-// that cannot meet on one keyword. The later's pattern stands and the other's
-// declaration is reported and kept, as on a property, and one warning stands for
+// that cannot intersect on one keyword. The later's pattern stands and the other's
+// declaration is reported and kept, as on a property, and one warning represents
 // a keyword a Scalar's position writes on both its node and its property.
 func TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner(t *testing.T) {
 	t.Parallel()
@@ -374,7 +374,7 @@ func TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner(t *testing.T
 		assert.Len(t, reg, nodes, "and nothing is minted for it")
 		require.Len(t, *recorded, 1, "the keyword is reported once")
 		assert.Equal(t, diag.ConflictingRedecl, (*recorded)[0].Code)
-		assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(0)))
+		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(0)))
 	})
 
 	t.Run("one more declaration sets it on the property alone", func(t *testing.T) {
@@ -404,13 +404,13 @@ func TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner(t *testing.T
 		assert.Equal(t, &ir.Constraints{Pattern: "^b$", MaxLength: new(int64(3))}, boundsOf(reg[got.Type.Target]))
 		assert.Equal(t, &ir.Constraints{Pattern: "^b$", MaxLength: new(int64(3))}, got.Constraints)
 		require.Len(t, *recorded, 1, "the keyword is reported once")
-		assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(0)))
+		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(0)))
 	})
 }
 
 // TestFold_AValueIsHeldToEveryBoundAtItsPosition pins which bounds judge a
 // value a declaration wrote: every one at its position, whether another
-// declaration brought it or the declaration states it itself, and a value one
+// declaration carried it or the declaration states it itself, and a value one
 // refuses stays off the field, reported and kept at the declaration, in both
 // orders. Both declarations have the field's type, and a value is refused only
 // on a definite no: a pattern in the subset ir reads refuses a value it misses
@@ -471,7 +471,7 @@ func TestFold_AValueIsHeldToEveryBoundAtItsPosition(t *testing.T) {
 				require.Len(t, *recorded, 1)
 				assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
 				assert.Equal(t, withValue.property.Provenance.Pointer, (*recorded)[0].Provenance.Pointer)
-				assert.Equal(t, ir.RawValue(source), got.Unmodeled[losingDeclarationKey+string(declaredAt(0))].Value)
+				assert.Equal(t, ir.RawValue(source), got.Unmodeled[passedOverDeclarationKey+string(declaredAt(0))].Value)
 			}
 		})
 	}
@@ -498,7 +498,7 @@ func TestFold_AnExampleIsHeldToTheBoundsOthersBringAsAWhole(t *testing.T) {
 // TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind pins what a declaration
 // of a node alike the field's answers for. Its type is the field's but for bounds,
 // so an encoding the value admission reader cannot read refuses nothing it wrote;
-// a bound another declaration brought to the node does, whether the field took a
+// a bound another declaration carried to the node does, whether the field took a
 // declared node or a minted one.
 func TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind(t *testing.T) {
 	t.Parallel()
@@ -587,8 +587,8 @@ func TestTypeJudge_ATupleOfTuplesCostsItsWidthNotItsWidthToTheDepth(t *testing.T
 	typeJudgeValue := typeJudge{
 		resolve: func(id ir.TypeID) (ir.TypeDef, bool) {
 			reads++
-			td, ok := reg[id]
-			return td, ok
+			typeDef, ok := reg[id]
+			return typeDef, ok
 		},
 		sites: declarationSites{written: [2][]ir.Provenance{sitesAt("/a"), sitesAt("/b")}, walk: &stubWalk{}},
 	}
@@ -673,14 +673,14 @@ func TestWithBounds_ReadsOnlyTheKindsThatHoldThem(t *testing.T) {
 
 // TestMeetConstraints_NamesWhatGivesTheValueMet pins which sets a conflict
 // names as giving the value it parts from: those giving the step every set
-// meets in, though a set met after the conflict moved it, a step that one is
+// intersects in, though a set met after the conflict moved it, a step that one is
 // a multiple of giving another, or, where none gives it alone, as 6 met from 2
 // and 3, every set but the losing one stating multipleOf, in any order.
 func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 	t.Parallel()
-	// fine's steps meet a common step another fine one has none with, and
-	// longest, whose numerator passes the 1,024 digits a step meet reads,
-	// meets none.
+	// fine's steps intersect a common step another fine one has none with, and
+	// longest, whose numerator passes the 1,024 digits a step intersect reads,
+	// intersects none.
 	fine, longest := "1."+strings.Repeat("0", 598), "1"+strings.Repeat("0", 1024)+"1"
 	step := func(value string) *ir.Constraints {
 		multipleOf := ir.BigVal(value)
@@ -706,7 +706,7 @@ func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 			want: []heard{{lost: 1, kept: 2, agreeing: []int{0, 2}}}},
 	} {
 		var got []heard
-		meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(lost, kept int, _, _ string, agrees func(j int) bool) {
+		intersectConstraints(tc.sets, func(i, j int) bool { return i < j }, func(lost, kept int, _, _ string, agrees func(j int) bool) {
 			said := heard{lost: lost, kept: kept}
 			for j := range tc.sets {
 				if agrees(j) {
@@ -721,7 +721,7 @@ func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 
 // TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt pins the spelling
 // a value two sets spell differently takes: the first written's, whatever
-// their order, and for two steps of one number too long to meet as steps,
+// their order, and for two steps of one number too long to intersect as steps,
 // with no conflict.
 func TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T) {
 	t.Parallel()
@@ -739,7 +739,7 @@ func TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T) {
 			before := func(i, j int) bool { return i == writtenFirst && j != writtenFirst }
 			conflicts := 0
 
-			met := meetConstraints(tc.sets, before, func(int, int, string, string, func(int) bool) { conflicts++ })
+			met := intersectConstraints(tc.sets, before, func(int, int, string, string, func(int) bool) { conflicts++ })
 
 			require.NotNil(t, met, name)
 			assert.Equal(t, *tc.read(tc.sets[writtenFirst]), *tc.read(met), "%s, set %d written first", name, writtenFirst)
@@ -763,9 +763,9 @@ func TestKeptValueGivers_NeverNamesTheLosingSet(t *testing.T) {
 }
 
 // TestMeetConstraints_SaysTheDifferenceFromTheValueKept pins the difference a
-// conflict says: from the step every set meets in, whatever their order. A
+// conflict says: from the step every set intersects in, whatever their order. A
 // step met after the conflict only makes that step a multiple of the one met
-// before, which the lost step meets no more than that one, as 5 met with 1.25
+// before, which the lost step intersects no more than that one, as 5 met with 1.25
 // stays 5.
 func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
 	t.Parallel()
@@ -773,8 +773,8 @@ func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
 		multipleOf := ir.BigVal(value)
 		return &ir.Constraints{MultipleOf: &multipleOf}
 	}
-	// longest's numerator passes the 1,024 digits a step meet reads, so it
-	// meets no other step, and conflicts with every value met after it too.
+	// longest's numerator passes the 1,024 digits a step intersect reads, so it
+	// intersects no other step, and conflicts with every value met after it too.
 	longest := "1" + strings.Repeat("0", 1024) + "7"
 	for name, tc := range map[string]struct {
 		sets []*ir.Constraints
@@ -789,7 +789,7 @@ func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
 			want: "conflicting multipleOf (5 and " + longest + ")", kept: "5"},
 	} {
 		var said []string
-		met := meetConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, _, detail string, _ func(int) bool) {
+		met := intersectConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, _, detail string, _ func(int) bool) {
 			said = append(said, detail)
 		})
 

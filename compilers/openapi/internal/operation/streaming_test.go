@@ -293,7 +293,7 @@ func TestStreaming_AnItemSchemaIsItsFrameWhateverItHolds(t *testing.T) {
 	assert.IsType(t, &ir.List{}, doc.Types[operation.ResponseStream.Events.Target])
 }
 
-// TestStreaming_ContentsCompareByTheirFrames holds the election to what each frame
+// TestStreaming_ContentsCompareByTheirFrames holds the choice to what each frame
 // is, not how a schema spelled it: a list of one type agrees with that type, and two
 // lists of different types disagree, which comparing the lists could not tell from
 // two spellings of one element.

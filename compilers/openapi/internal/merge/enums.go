@@ -12,7 +12,7 @@ import (
 
 // enums relates two enums alike but for their members, value types and
 // TypeCommon by the values they hold: none shared is disjoint, and otherwise
-// verdict judges the values with the value types (valueTypeHolding) beside what
+// answer judges the values with the value types (valueTypeHolding) beside what
 // else each says. Two listing shared values in different orders hold no enum of
 // both, whose order would be one's (inOneOrder). Two of value types neither
 // within the other, of one set of values of one value type or in different
@@ -28,36 +28,36 @@ func (j typeJudge) enums(a, b *ir.Enum) relation {
 	ai, bi := indexMembers(a.Members), indexMembers(b.Members)
 	aWithin, shared, aok := sharedMembers(a.Members, bi)
 	bWithin, _, bok := sharedMembers(b.Members, ai)
-	kinds, related := valueTypeHolding(a.ValueType, b.ValueType)
+	kinds, related := valueTypeSubsumption(a.ValueType, b.ValueType)
 	ordered := inOneOrder(a.Members, bi)
 	switch {
 	case !aok || !bok:
 		return relUnrelated
 	case shared == 0:
 		return relDisjoint
-	case !related, aWithin && bWithin && (kinds == bothNodesHoldPart || !ordered):
+	case !related, aWithin && bWithin && (kinds == bothSubsume || !ordered):
 		return relUnrelated
 	}
 	detail := j.detailOf(extras{Common: a.TypeCommon, Kinds: primitiveKinds(a.ValueType)},
 		extras{Common: b.TypeCommon, Kinds: primitiveKinds(b.ValueType)})
 	detail.adoptable = detail.adoptable && ordered
-	return verdict(holding{a: aWithin, b: bWithin}.and(kinds), detail)
+	return relationOfValues(subsumption{a: aWithin, b: bWithin}.and(kinds), detail)
 }
 
-// valueTypeHolding is the holding of two enums' value types: the narrower says
+// valueTypeSubsumption is the holding of two enums' value types: the narrower says
 // all the other does (typeformat.Relate), and one says all the other does of
 // itself. It is false where neither is within the other, since no value type
 // says both.
-func valueTypeHolding(a, b ir.PrimitiveKind) (holding, bool) {
-	return holdingOf(fromTypeformat(typeformat.Relate(a, b)))
+func valueTypeSubsumption(a, b ir.PrimitiveKind) (subsumption, bool) {
+	return subsumptionOf(fromTypeformat(typeformat.Relate(a, b)))
 }
 
 // narrowestValueType returns the value type within every other of the enums
 // nodes holds, and false where no one is, or a node is no enum.
 func narrowestValueType(nodes []ir.TypeDef) (ir.PrimitiveKind, bool) {
 	var narrowest ir.PrimitiveKind
-	for k, td := range nodes {
-		enum, ok := td.(*ir.Enum)
+	for k, typeDef := range nodes {
+		enum, ok := typeDef.(*ir.Enum)
 		if !ok {
 			return "", false
 		}
@@ -156,7 +156,7 @@ func (x memberIndex) find(value ir.Value) (int, bool) {
 // literalBesideDetail relates lit, a literal a Scalar node admits, against
 // that node where it holds more than saysOnlyFormat allows: the literal is
 // narrower where it says all the node says beside its values too, and the two
-// meet where a literal can hold what the node adds (verdict). A node saying more
+// intersect where a literal can hold what the node adds (answer). A node saying more
 // of its values than a held format and bounds overlaps the literal, as before.
 func (j typeJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relation {
 	scalar, ok := node.(*ir.Scalar)
@@ -168,7 +168,7 @@ func (j typeJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relatio
 	if !scalarSaysOnlyFormat(&bare) {
 		return relOverlap
 	}
-	return verdict(holding{a: true}, j.detailOf(extras{Common: lit.TypeCommon, Kinds: typeformat.EveryInstanceKind},
+	return relationOfValues(subsumption{a: true}, j.detailOf(extras{Common: lit.TypeCommon, Kinds: typeformat.EveryInstanceKind},
 		extras{Common: scalar.TypeCommon, Kinds: typeformat.EveryInstanceKind}))
 }
 

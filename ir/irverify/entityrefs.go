@@ -62,16 +62,16 @@ func fieldIndex(t reflect.Type, name string) int {
 func checkEntityRefs(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Kind() != reflect.Struct {
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Kind() != reflect.Struct {
 				return true
 			}
-			if v.Type() == entityRefType {
-				vs = appendEntityRefShape(vs, v, at)
+			if value.Type() == entityRefType {
+				vs = appendEntityRefShape(vs, value, at)
 				return false
 			}
-			if replacementCarrier, carries := replacementCarriers[v.Type()]; carries {
-				vs = appendSelfReplacement(vs, v, replacementCarrier, at)
+			if replacementCarrier, carries := replacementCarriers[value.Type()]; carries {
+				vs = appendSelfReplacement(vs, value, replacementCarrier, at)
 			}
 			return true
 		},

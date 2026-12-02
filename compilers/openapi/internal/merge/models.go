@@ -99,7 +99,7 @@ type skeleton struct {
 // names no property of model.
 func modelSkeleton(model *ir.Model) (skeleton, bool) {
 	sk := skeleton{model: *model, tag: -1}
-	take := func(typeRef ir.TypeRef) ir.TypeRef {
+	extractTarget := func(typeRef ir.TypeRef) ir.TypeRef {
 		sk.refs = append(sk.refs, typeRef)
 		typeRef.Target = ""
 		return typeRef
@@ -108,16 +108,16 @@ func modelSkeleton(model *ir.Model) (skeleton, bool) {
 	sk.model.Properties = make([]ir.Property, len(model.Properties))
 	for i, property := range model.Properties {
 		property.ID, property.Provenance, property.Unmodeled = "", ir.Provenance{}, sitelessUnmodeled(property.Unmodeled)
-		property.Type = take(property.Type)
+		property.Type = extractTarget(property.Type)
 		sk.model.Properties[i] = property
 	}
 	if model.Base != nil {
-		sk.model.Base = new(take(*model.Base))
+		sk.model.Base = new(extractTarget(*model.Base))
 	}
-	sk.model.Implements = takeAll(model.Implements, take)
+	sk.model.Implements = extractTargets(model.Implements, extractTarget)
 	sk.mixins, sk.model.Mixins = model.Mixins, nil
 	if model.AdditionalProperties != nil {
-		sk.model.AdditionalProperties = additionalSkeleton(*model.AdditionalProperties, take)
+		sk.model.AdditionalProperties = additionalSkeleton(*model.AdditionalProperties, extractTarget)
 	}
 	if discriminator := model.Discriminator; discriminator != nil && discriminator.Property != "" {
 		sk.tag = slices.IndexFunc(model.Properties, func(property ir.Property) bool { return property.ID == discriminator.Property })
@@ -131,33 +131,33 @@ func modelSkeleton(model *ir.Model) (skeleton, bool) {
 	return sk, true
 }
 
-// takeAll applies take to each of refs, in order, into a new slice.
-func takeAll(refs []ir.TypeRef, take func(ir.TypeRef) ir.TypeRef) []ir.TypeRef {
+// extractTargets applies take to each of refs, in order, into a new slice.
+func extractTargets(refs []ir.TypeRef, extractTarget func(ir.TypeRef) ir.TypeRef) []ir.TypeRef {
 	if refs == nil {
 		return nil
 	}
 	out := make([]ir.TypeRef, len(refs))
 	for i, typeRef := range refs {
-		out[i] = take(typeRef)
+		out[i] = extractTarget(typeRef)
 	}
 	return out
 }
 
 // additionalSkeleton is modelSkeleton's reading of a catch-all: each type it
 // names, value, key and each pattern's value in that order, taken by take.
-func additionalSkeleton(ap ir.AdditionalProperties, take func(ir.TypeRef) ir.TypeRef) *ir.AdditionalProperties {
-	if ap.Value != nil {
-		ap.Value = new(take(*ap.Value))
+func additionalSkeleton(additional ir.AdditionalProperties, extractTarget func(ir.TypeRef) ir.TypeRef) *ir.AdditionalProperties {
+	if additional.Value != nil {
+		additional.Value = new(extractTarget(*additional.Value))
 	}
-	if ap.Key != nil {
-		ap.Key = new(take(*ap.Key))
+	if additional.Key != nil {
+		additional.Key = new(extractTarget(*additional.Key))
 	}
-	patterns := slices.Clone(ap.Patterns)
+	patterns := slices.Clone(additional.Patterns)
 	for i := range patterns {
-		patterns[i].Value = take(patterns[i].Value)
+		patterns[i].Value = extractTarget(patterns[i].Value)
 	}
-	ap.Patterns = patterns
-	return &ap
+	additional.Patterns = patterns
+	return &additional
 }
 
 // sitelessUnmodeled copies um with each entry's provenance cleared, as siteless

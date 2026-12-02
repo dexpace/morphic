@@ -191,8 +191,8 @@ func (t *Types) intern(pointer string, id ir.TypeID, build func() ir.TypeDef, mi
 	t.claimSpace(id, minted)
 	t.claimID(id, pointer)
 	t.byPointer[pointer] = id
-	td := build() // may recurse; a self-reference hits byPointer above
-	if ir.IsNilTypeDef(td) {
+	typeDef := build() // may recurse; a self-reference hits byPointer above
+	if ir.IsNilTypeDef(typeDef) {
 		// Leaving the coordinate mapped would be the one state NodeAt's contract
 		// rules out: a pointer that resolves to an ID holding no node.
 		delete(t.byPointer, pointer)
@@ -200,7 +200,7 @@ func (t *Types) intern(pointer string, id ir.TypeID, build func() ir.TypeDef, mi
 		t.refuse("intern rejected: build returned a nil type definition for id=%q at %q", id, pointer)
 		return id
 	}
-	t.reg[id] = td
+	t.reg[id] = typeDef
 	return id
 }
 
@@ -214,12 +214,12 @@ func (t *Types) intern(pointer string, id ir.TypeID, build func() ir.TypeDef, mi
 // alike twice, as a distributed union's variants mint a composed field. Any
 // other is a minting bug, refused with the held node standing. claimSpace
 // checks the namespace.
-func (t *Types) Register(id ir.TypeID, td ir.TypeDef) {
+func (t *Types) Register(id ir.TypeID, typeDef ir.TypeDef) {
 	if id == "" {
 		t.refuse("register rejected: empty type id")
 		return
 	}
-	if ir.IsNilTypeDef(td) {
+	if ir.IsNilTypeDef(typeDef) {
 		t.refuse("register rejected: nil type definition for id=%q", id)
 		return
 	}
@@ -228,13 +228,13 @@ func (t *Types) Register(id ir.TypeID, td ir.TypeDef) {
 	// a second symptom of the same bug, further from its source.
 	t.claimSpace(id, true)
 	if held, ok := t.reg[id]; ok {
-		if !reflect.DeepEqual(held, td) {
+		if !reflect.DeepEqual(held, typeDef) {
 			t.refuse("register rejected: id=%q already holds a different node", id)
 		}
 		return
 	}
 	t.minted++
-	t.reg[id] = td
+	t.reg[id] = typeDef
 	if t.settled {
 		t.registered = append(t.registered, id)
 	}
@@ -258,14 +258,14 @@ func (t *Types) NodeAt(pointer string) (ir.TypeDef, bool) {
 	if !ok {
 		return nil, false
 	}
-	td, built := t.reg[id]
-	return td, built
+	typeDef, built := t.reg[id]
+	return typeDef, built
 }
 
 // Node returns the type definition registered under id, if any.
 func (t *Types) Node(id ir.TypeID) (ir.TypeDef, bool) {
-	td, ok := t.reg[id]
-	return td, ok
+	typeDef, ok := t.reg[id]
+	return typeDef, ok
 }
 
 // Building reports whether Intern is still building the node id names: the ID

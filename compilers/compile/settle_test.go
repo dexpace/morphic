@@ -88,9 +88,9 @@ func TestTypes_SettleTakesEachDeferredSettlementOnceInOrder(t *testing.T) {
 	require.Len(t, diags, 2)
 	assert.Equal(t, "first", diags[0].Code)
 	assert.Equal(t, "second", diags[1].Code)
-	td, ok := types.Node("type/x")
+	typeDef, ok := types.Node("type/x")
 	require.True(t, ok)
-	assert.Equal(t, "firstsecond", td.Common().Docs.Description, "a settlement rewrites the registry the document holds")
+	assert.Equal(t, "firstsecond", typeDef.Common().Docs.Description, "a settlement rewrites the registry the document holds")
 	assert.Empty(t, types.Settle(t.Context()), "a settlement taken is not taken again")
 	assert.Empty(t, types.Violations())
 }

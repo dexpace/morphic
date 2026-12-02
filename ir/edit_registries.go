@@ -169,10 +169,10 @@ func removeEntry[K ~string, V any](editor *Editor, registryValue registry[K, V],
 }
 
 // entryAt returns the node the edit holds at id in registryValue for a write
-// verb names. It refuses one the edit does not take (open), and an id it holds
-// no node at: an edit adds no ID.
+// verb names. It refuses one the edit does not take (acceptsWrite), and an id
+// it holds no node at: an edit adds no ID.
 func entryAt[K ~string, V any](editor *Editor, registryValue registry[K, V], verb string, id K) (V, bool) {
-	if !editor.open(verb, subjectAt(id)) {
+	if !editor.acceptsWrite(verb, subjectAt(id)) {
 		var none V
 		return none, false
 	}

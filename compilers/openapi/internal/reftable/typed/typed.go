@@ -305,7 +305,7 @@ func (bd *Builder) Walk(ctx context.Context, js *schemaRef, documentPointer reft
 		at := reftable.DocumentPointer{Doc: documentPointer.Doc, Pointer: documentPointer.Pointer + PointerOf(item.Location)}
 		// Match returns only what its matcher does, and this one never fails.
 		_ = item.Match(oas3.SchemaMatcher{
-			Schema: func(s *schemaRef) error { bd.Schema(s, at); return nil },
+			Schema: func(schemaRef *schemaRef) error { bd.Schema(schemaRef, at); return nil },
 		})
 	}
 }

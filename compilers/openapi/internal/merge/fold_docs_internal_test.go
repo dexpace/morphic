@@ -34,7 +34,7 @@ func TestFold_DifferingDescriptionsKeepTheLater(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer("/first"), (*recorded)[0].Provenance.Pointer, "at the declaration that lost")
 	assert.Contains(t, (*recorded)[0].Message, `"id"`)
 	assert.Contains(t, (*recorded)[0].Message, "description")
-	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[losingDeclarationKey+"/first"].Value)
+	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[passedOverDeclarationKey+"/first"].Value)
 }
 
 // TestFold_AnIdenticalDescriptionIsNotADisagreement pins the other
@@ -102,7 +102,7 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 			assert.Contains(t, (*recorded)[0].Message, `"id"`)
 			assert.Contains(t, (*recorded)[0].Message, tt.detail)
 			require.Len(t, dst.Unmodeled, 1)
-			entry, ok := dst.Unmodeled[losingDeclarationKey+"/first"]
+			entry, ok := dst.Unmodeled[passedOverDeclarationKey+"/first"]
 			require.True(t, ok)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assert.Equal(t, ir.RawValue(firstSource), entry.Value)
@@ -130,5 +130,5 @@ func TestFold_EveryDocsDisagreementIsReported(t *testing.T) {
 		assert.Contains(t, (*recorded)[i].Message, detail)
 	}
 	require.Len(t, dst.Unmodeled, 1)
-	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[losingDeclarationKey+"/first"].Value)
+	assert.Equal(t, ir.RawValue(firstSource), dst.Unmodeled[passedOverDeclarationKey+"/first"].Value)
 }

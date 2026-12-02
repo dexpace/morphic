@@ -21,8 +21,8 @@ const illFormed = "caf\xe9"
 // typesDoc returns a document holding types, keyed by their own IDs.
 func typesDoc(types ...ir.TypeDef) *ir.Document {
 	doc := &ir.Document{IRVersion: ir.IRVersion, Types: ir.TypeRegistry{}}
-	for _, td := range types {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range types {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return doc
 }

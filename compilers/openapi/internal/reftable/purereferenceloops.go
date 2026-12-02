@@ -17,73 +17,73 @@ import (
 	"github.com/dexpace/morphic/stronglyconnected"
 )
 
-// linkGraph is the graph a loop of links is read over: each position writing
+// pureReferenceGraph is the graph a loop of links is read over: each position writing
 // a $ref, whose successor is where its hop lands, none where it lands nowhere,
 // and each pure link, a schema writing nothing but an allOf of such positions
 // and keys saying nothing of the instance, whose successors are its entries.
 // links marks the pure links, and order lists every node as the table reads
 // them, so the walk turns on no map order.
-type linkGraph struct {
-	successors map[DocumentPointer][]DocumentPointer
-	links      map[DocumentPointer]bool
-	order      []DocumentPointer
+type pureReferenceGraph struct {
+	successors     map[DocumentPointer][]DocumentPointer
+	pureReferences map[DocumentPointer]bool
+	order          []DocumentPointer
 }
 
-// closeLinkLoops records each loop a chain of pure links closes in the pass
+// closePureReferenceLoops records each loop a chain of pure links closes in the pass
 // b, bare $refs among them (docs/compilers/openapi.md#reference-cycles): a set
 // of the graph's nodes, a pure link among them, none of which leads out of it,
 // so it never reaches a schema. Each is a loop as a chain of bare $refs is, and
 // every chain into it ends there as one into such a chain does. A loop of bare
 // $refs alone is the chains' own (closeLoop). Only the pass that stands reads
 // them (run).
-func closeLinkLoops(b *binder, referenceTargetTable *ReferenceTargetTable) {
-	graph, read := linkGraphOf(b, referenceTargetTable)
-	if !read || len(graph.links) == 0 {
+func closePureReferenceLoops(b *binder, referenceTargetTable *ReferenceTargetTable) {
+	graph, read := pureReferenceGraphOf(b, referenceTargetTable)
+	if !read || len(graph.pureReferences) == 0 {
 		return
 	}
 	onLoop := map[DocumentPointer]bool{}
 	for _, members := range closedComponents(graph) {
-		if !slices.ContainsFunc(members, func(member DocumentPointer) bool { return graph.links[member] }) {
+		if !slices.ContainsFunc(members, func(member DocumentPointer) bool { return graph.pureReferences[member] }) {
 			continue
 		}
 		for _, member := range members {
 			onLoop[member] = true
 		}
-		b.loops = append(b.loops, Loop{Members: slices.SortedFunc(slices.Values(linkLoopMembers(graph, members)), b.docs.compare)})
+		b.loops = append(b.loops, Loop{Members: slices.SortedFunc(slices.Values(pureReferenceLoopMembers(graph, members)), b.docs.compare)})
 	}
 	if len(onLoop) == 0 {
 		return
 	}
 	for site, referenceSite := range referenceTargetTable.entries {
-		if chain, ends := endsOnLinkLoop(referenceSite.Chain, site, onLoop); ends {
+		if chain, ends := endsOnPureReferenceLoop(referenceSite.Chain, site, onLoop); ends {
 			referenceSite.Chain = chain
 			referenceTargetTable.entries[site] = referenceSite
 		}
 	}
 	for site, chain := range b.chains {
-		if chain, ends := endsOnLinkLoop(chain, site, onLoop); ends {
+		if chain, ends := endsOnPureReferenceLoop(chain, site, onLoop); ends {
 			b.chains[site] = chain
 		}
 	}
 }
 
-// linkLoopMembers returns the members of a loop of links a report names: each
+// pureReferenceLoopMembers returns the members of a loop of links a report names: each
 // but the entries of a pure link among them, which the link stands for.
-func linkLoopMembers(graph linkGraph, members []DocumentPointer) []DocumentPointer {
+func pureReferenceLoopMembers(graph pureReferenceGraph, members []DocumentPointer) []DocumentPointer {
 	in := make(map[DocumentPointer]bool, len(members))
 	for _, member := range members {
 		in[member] = true
 	}
 	return slices.DeleteFunc(slices.Clone(members), func(member DocumentPointer) bool {
 		holder, isEntry := allOfHolder(member)
-		return isEntry && in[holder] && graph.links[holder]
+		return isEntry && in[holder] && graph.pureReferences[holder]
 	})
 }
 
-// endsOnLinkLoop returns the chain of the $ref at site where onLoop's loops
+// endsOnPureReferenceLoop returns the chain of the $ref at site where onLoop's loops
 // of links settle it: a member of one lies on it, and a chain ending on one,
 // a pure link being a schema a bare chain ends on, leads into it.
-func endsOnLinkLoop(chain Chain, site DocumentPointer, onLoop map[DocumentPointer]bool) (Chain, bool) {
+func endsOnPureReferenceLoop(chain Chain, site DocumentPointer, onLoop map[DocumentPointer]bool) (Chain, bool) {
 	switch {
 	case onLoop[site]:
 		return Chain{Status: Cyclic, PositionLiesOnReferenceCycle: true}, true
@@ -94,20 +94,20 @@ func endsOnLinkLoop(chain Chain, site DocumentPointer, onLoop map[DocumentPointe
 	}
 }
 
-// linkGraphOf reads the graph of referenceTargetTable's settled sites and the
+// pureReferenceGraphOf reads the graph of referenceTargetTable's settled sites and the
 // pure links above them, the path to each holder of an entry and each node a
 // step of the work, and reports whether the work let it read them all: a
 // budget running out on the way leaves the graph unread. A table holding no
 // allOf entry has no link, and its graph costs nothing.
-func linkGraphOf(b *binder, referenceTargetTable *ReferenceTargetTable) (linkGraph, bool) {
-	graph := linkGraph{successors: map[DocumentPointer][]DocumentPointer{}, links: map[DocumentPointer]bool{}}
-	holders := linkHolders(b, referenceTargetTable)
+func pureReferenceGraphOf(b *binder, referenceTargetTable *ReferenceTargetTable) (pureReferenceGraph, bool) {
+	graph := pureReferenceGraph{successors: map[DocumentPointer][]DocumentPointer{}, pureReferences: map[DocumentPointer]bool{}}
+	holders := pureReferenceHolders(b, referenceTargetTable)
 	if len(holders) == 0 {
 		return graph, true
 	}
 	for _, holder := range holders {
-		if conjuncts, ok := pureLinkConjuncts(b, referenceTargetTable, graph.links, holder); ok {
-			graph.successors[holder], graph.links[holder] = conjuncts, true
+		if conjuncts, ok := pureLinkConjuncts(b, referenceTargetTable, graph.pureReferences, holder); ok {
+			graph.successors[holder], graph.pureReferences[holder] = conjuncts, true
 		}
 	}
 	for site, referenceSite := range referenceTargetTable.entries {
@@ -124,10 +124,10 @@ func linkGraphOf(b *binder, referenceTargetTable *ReferenceTargetTable) (linkGra
 	return graph, b.work.spend(len(graph.order))
 }
 
-// linkHolders returns every schema whose allOf lists a site of
+// pureReferenceHolders returns every schema whose allOf lists a site of
 // referenceTargetTable, or lists such a schema, deepest first, so a holder is
 // read after each holder its entries are.
-func linkHolders(b *binder, referenceTargetTable *ReferenceTargetTable) []DocumentPointer {
+func pureReferenceHolders(b *binder, referenceTargetTable *ReferenceTargetTable) []DocumentPointer {
 	seen := map[DocumentPointer]bool{}
 	for site := range referenceTargetTable.entries {
 		for holder, ok := allOfHolder(site); ok && !seen[holder]; holder, ok = allOfHolder(holder) {
@@ -181,9 +181,9 @@ func pureLinkConjuncts(b *binder, referenceTargetTable *ReferenceTargetTable, li
 		switch {
 		case links[entry]:
 			conjuncts = append(conjuncts, entry)
-		case isSite && writesOnlySilentKeysBeside(b, entry, item, referenceSite.Keyword):
+		case isSite && writesOnlyKeysSayingNothingBeside(b, entry, item, referenceSite.Keyword):
 			conjuncts = append(conjuncts, entry)
-		case !isSite && silentAt(b, entry, item):
+		case !isSite && schemaSaysNothingAt(b, entry, item):
 		default:
 			return nil, false
 		}
@@ -191,9 +191,9 @@ func pureLinkConjuncts(b *binder, referenceTargetTable *ReferenceTargetTable, li
 	return conjuncts, len(conjuncts) > 0
 }
 
-// writesOnlySilentKeysBeside reports whether the mapping node at at writes
+// writesOnlyKeysSayingNothingBeside reports whether the mapping node at at writes
 // nothing beside its reference keyword but keys saying nothing.
-func writesOnlySilentKeysBeside(b *binder, at DocumentPointer, node *yaml.Node, keyword string) bool {
+func writesOnlyKeysSayingNothingBeside(b *binder, at DocumentPointer, node *yaml.Node, keyword string) bool {
 	for _, pair := range b.docs.list[at.Doc].view.MappingPairs(node) {
 		if pair.Key != keyword && !saysNothingAt(b, at, pair) {
 			return false
@@ -202,25 +202,25 @@ func writesOnlySilentKeysBeside(b *binder, at DocumentPointer, node *yaml.Node, 
 	return true
 }
 
-// silentCandidate is a schema node silentAt reads and where it is written.
-type silentCandidate struct {
+// saysNothingCandidate is a schema node silentAt reads and where it is written.
+type saysNothingCandidate struct {
 	at   DocumentPointer
 	node *yaml.Node
 }
 
-// silentAt reports whether the schema node at at says nothing of the instance:
+// schemaSaysNothingAt reports whether the schema node at at says nothing of the instance:
 // `true`, or a mapping writing only keys saying nothing and an allOf every
 // entry of which is silent, each node read a step of the work.
-func silentAt(b *binder, at DocumentPointer, node *yaml.Node) bool {
-	stack := []silentCandidate{{at: at, node: node}}
+func schemaSaysNothingAt(b *binder, at DocumentPointer, node *yaml.Node) bool {
+	stack := []saysNothingCandidate{{at: at, node: node}}
 	for len(stack) > 0 {
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		if !b.work.spend(1) {
 			return false
 		}
-		entries, silent := silentEntries(b, top)
-		if !silent {
+		entries, saysNothing := saysNothingEntries(b, top)
+		if !saysNothing {
 			return false
 		}
 		stack = append(stack, entries...)
@@ -228,10 +228,10 @@ func silentAt(b *binder, at DocumentPointer, node *yaml.Node) bool {
 	return true
 }
 
-// silentEntries reports whether candidate's node says nothing beside its
+// saysNothingEntries reports whether candidate's node says nothing beside its
 // allOf, being `true` or a mapping writing only keys saying nothing, and
 // returns the entries of that allOf, each of which must say nothing too.
-func silentEntries(b *binder, candidate silentCandidate) ([]silentCandidate, bool) {
+func saysNothingEntries(b *binder, candidate saysNothingCandidate) ([]saysNothingCandidate, bool) {
 	schema := nodeview.Deref(candidate.node)
 	switch {
 	case schema != nil && schema.Kind == yaml.ScalarNode && schema.ShortTag() == "!!bool" && schema.Value == "true":
@@ -239,7 +239,7 @@ func silentEntries(b *binder, candidate silentCandidate) ([]silentCandidate, boo
 	case schema == nil || schema.Kind != yaml.MappingNode:
 		return nil, false
 	}
-	var entries []silentCandidate
+	var entries []saysNothingCandidate
 	for _, pair := range b.docs.list[candidate.at.Doc].view.MappingPairs(schema) {
 		if pair.Key != "allOf" {
 			if !saysNothingAt(b, candidate.at, pair) {
@@ -252,7 +252,7 @@ func silentEntries(b *binder, candidate silentCandidate) ([]silentCandidate, boo
 			return nil, false
 		}
 		for i, item := range list.Content {
-			entries = append(entries, silentCandidate{at: allOfEntryAt(candidate.at, i), node: item})
+			entries = append(entries, saysNothingCandidate{at: allOfEntryAt(candidate.at, i), node: item})
 		}
 	}
 	return entries, true
@@ -269,19 +269,19 @@ func allOfEntryAt(holder DocumentPointer, i int) DocumentPointer {
 // (saysNothingOfALink), or one whose value is not read, as one its keyword
 // equates with its absence, in the dialect at is read in.
 func saysNothingAt(b *binder, at DocumentPointer, pair nodeview.Pair) bool {
-	if saysNothingOfALink(pair.Key) {
+	if saysNothingOfAPureReference(pair.Key) {
 		return true
 	}
 	return !dialectRule(b.docs, at.Doc, dialectAbove(b.docs, b.ids, at)).Schema.ReadsValue(pair.Key, pair.Val)
 }
 
-// saysNothingOfALink reports whether key, written beside a link's allOf or a
+// saysNothingOfAPureReference reports whether key, written beside a link's allOf or a
 // link's $ref, says nothing of the instance: a note, an identifier or meta
 // keyword (an `$id`, a `$schema`, an anchor, `$vocabulary`, `$defs`,
 // `definitions`) or an extension. A loop of links writing them is still a
 // loop, and each keeps what it writes as a bare loop's member does
 // (docs/compilers/openapi.md#reference-cycles).
-func saysNothingOfALink(key string) bool {
+func saysNothingOfAPureReference(key string) bool {
 	slot := specrules.SlotOf(key)
 	return slot == specrules.SlotNotes || slot == specrules.SlotResource || strings.HasPrefix(key, "x-")
 }
@@ -299,7 +299,7 @@ func sequenceItems(val *yaml.Node) []*yaml.Node {
 // member of which leads only to members of it, in the order they close,
 // searched from graph's ordered nodes. A position that is no node of the
 // graph, a schema saying more than a link, is no edge the search follows.
-func closedComponents(graph linkGraph) [][]DocumentPointer {
+func closedComponents(graph pureReferenceGraph) [][]DocumentPointer {
 	vertex := make(map[DocumentPointer]int, len(graph.order))
 	for v, node := range graph.order {
 		vertex[node] = v
@@ -327,7 +327,7 @@ func closedComponents(graph linkGraph) [][]DocumentPointer {
 
 // leadsOnlyWithin reports whether every one of members leads somewhere, and
 // only to members.
-func leadsOnlyWithin(graph linkGraph, members []DocumentPointer) bool {
+func leadsOnlyWithin(graph pureReferenceGraph, members []DocumentPointer) bool {
 	in := make(map[DocumentPointer]bool, len(members))
 	for _, member := range members {
 		in[member] = true

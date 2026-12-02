@@ -109,22 +109,22 @@ func TestAsMap_EveryUncarriedFieldIsMoreThanAMap(t *testing.T) {
 
 // setNonZero gives v a value other than its zero value, failing on a kind it
 // has no value for so a new field cannot pass the sweep unset.
-func setNonZero(t *testing.T, v reflect.Value) {
+func setNonZero(t *testing.T, value reflect.Value) {
 	t.Helper()
-	switch v.Kind() {
+	switch value.Kind() {
 	case reflect.Bool:
-		v.SetBool(true)
+		value.SetBool(true)
 	case reflect.String:
-		v.SetString("set")
+		value.SetString("set")
 	case reflect.Pointer:
-		v.Set(reflect.New(v.Type().Elem()))
+		value.Set(reflect.New(value.Type().Elem()))
 	case reflect.Slice:
-		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+		value.Set(reflect.MakeSlice(value.Type(), 1, 1))
 	case reflect.Map:
-		v.Set(reflect.MakeMapWithSize(v.Type(), 1))
-		v.SetMapIndex(reflect.Zero(v.Type().Key()), reflect.Zero(v.Type().Elem()))
+		value.Set(reflect.MakeMapWithSize(value.Type(), 1))
+		value.SetMapIndex(reflect.Zero(value.Type().Key()), reflect.Zero(value.Type().Elem()))
 	default:
-		require.Failf(t, "no non-zero value", "field of kind %s; extend setNonZero", v.Kind())
+		require.Failf(t, "no non-zero value", "field of kind %s; extend setNonZero", value.Kind())
 	}
-	require.False(t, v.IsZero(), "the field was set")
+	require.False(t, value.IsZero(), "the field was set")
 }

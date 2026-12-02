@@ -69,7 +69,7 @@ var notPartFields = map[string]string{
 
 // partWalk is what filling a value of one kind shows of its parts.
 type partWalk struct {
-	td        ir.TypeDef
+	typeDef   ir.TypeDef
 	want      map[string][]ir.TypeID // the parts of the value by role, as the tables read them
 	undecided []string               // positions naming a type that no table decides
 	roles     map[string]bool        // the keys of roles the walk read
@@ -80,14 +80,14 @@ type partWalk struct {
 // name a type, by roles and notFields.
 func walkParts(t *testing.T, typeKind ir.TypeKind, roles, notFields map[string]string) partWalk {
 	t.Helper()
-	td, ok := ir.NewTypeDef(typeKind)
+	typeDef, ok := ir.NewTypeDef(typeKind)
 	require.True(t, ok, "no concrete type for kind %q", typeKind)
-	irtest.Fill(t, td)
+	irtest.Fill(t, typeDef)
 	positionWalkValue := &positionWalk{types: notParts, fields: notFields, out: map[ir.TypeID]position{}}
-	positionWalkValue.walk(reflect.ValueOf(td).Elem(), nil, "")
-	delete(positionWalkValue.out, td.Common().ID)
+	positionWalkValue.walk(reflect.ValueOf(typeDef).Elem(), nil, "")
+	delete(positionWalkValue.out, typeDef.Common().ID)
 
-	out := partWalk{td: td, want: map[string][]ir.TypeID{}, roles: map[string]bool{}, steps: positionWalkValue.read}
+	out := partWalk{typeDef: typeDef, want: map[string][]ir.TypeID{}, roles: map[string]bool{}, steps: positionWalkValue.read}
 	for id, at := range positionWalkValue.out {
 		if at.excluded != "" {
 			continue
@@ -137,7 +137,7 @@ func TestIndex_EveryKindNamesItsPartsByRole(t *testing.T) {
 				partWalk := walkParts(t, typeKind, partRoles, notPartFields)
 				assert.Empty(t, partWalk.undecided, "these name a type: give each a role in partRoles or say why it is none")
 				read.add(partWalk)
-				held, composed, alias, args := irfacts.Parts(partWalk.td)
+				held, composed, alias, args := irfacts.Parts(partWalk.typeDef)
 				got := map[string][]ir.TypeID{"held": held, "composed": composed, "args": args}
 				if alias != "" {
 					got["alias"] = []ir.TypeID{alias}
@@ -176,7 +176,7 @@ func TestIndex_ReferencesThatAreNoPartAreNotRecursive(t *testing.T) {
 	t.Parallel()
 	self := ir.TypeRef{Target: "x"}
 	selfValue := &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "x"}}
-	for name, td := range map[string]ir.TypeDef{
+	for name, typeDef := range map[string]ir.TypeDef{
 		"model discriminator mapping": irtest.ModelOf("x", func(model *ir.Model) {
 			model.Discriminator = &ir.Discriminator{Mapping: map[string]ir.TypeID{"a": "x"}, Default: "x"}
 		}),
@@ -195,7 +195,7 @@ func TestIndex_ReferencesThatAreNoPartAreNotRecursive(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			facts := irfacts.New(irtest.DocOf(td))
+			facts := irfacts.New(irtest.DocOf(typeDef))
 			assert.False(t, facts.Recursive("x"), "the reference names a type without making a value hold one")
 			assert.Equal(t, []ir.TypeID{"x"}, facts.Component("x"))
 		})

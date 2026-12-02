@@ -30,14 +30,14 @@ func TestTypeDef_EveryDeclaredKindIsRegistered(t *testing.T) {
 	t.Parallel()
 	byConcrete := map[string]string{}
 	for _, kc := range declaredTypeKinds(t) {
-		td, ok := ir.NewTypeDef(kc.kind)
+		typeDef, ok := ir.NewTypeDef(kc.kind)
 		require.True(t, ok, "ir.%s (%q) has no newTypeDefByKind entry: NewTypeDef "+
 			"cannot build it, so TypeRegistry can never decode it", kc.name, kc.kind)
-		assert.Equal(t, kc.kind, td.Kind(),
+		assert.Equal(t, kc.kind, typeDef.Kind(),
 			"ir.%s (%q) is registered to a type whose Kind() disagrees", kc.name, kc.kind)
-		assert.NotNil(t, td.Common(), "ir.%s (%q) must embed a TypeCommon", kc.name, kc.kind)
+		assert.NotNil(t, typeDef.Common(), "ir.%s (%q) must embed a TypeCommon", kc.name, kc.kind)
 
-		name := concreteName(t, td)
+		name := concreteName(t, typeDef)
 		assert.NotContains(t, byConcrete, name,
 			"ir.%s and ir.%s are both registered to ir.%s: one concrete struct per kind",
 			kc.name, byConcrete[name], name)
@@ -57,14 +57,14 @@ func TestTypeDef_EveryDeclaredKindTagsItsJSON(t *testing.T) {
 	for _, kc := range declaredTypeKinds(t) {
 		t.Run(string(kc.kind), func(t *testing.T) {
 			t.Parallel()
-			td, ok := ir.NewTypeDef(kc.kind)
+			typeDef, ok := ir.NewTypeDef(kc.kind)
 			require.True(t, ok, "ir.%s (%q) has no newTypeDefByKind entry", kc.name, kc.kind)
 
-			raw, err := json.Marshal(ir.TypeRegistry{id: td})
+			raw, err := json.Marshal(ir.TypeRegistry{id: typeDef})
 			require.NoError(t, err)
 			assert.Contains(t, string(raw), `"kind":"`+string(kc.kind)+`"`,
 				"ir.%s (%q) marshals without its adjacent kind tag: give %T a MarshalJSONTo "+
-					"calling marshalKinded, the way every other kind does (json.go)", kc.name, kc.kind, td)
+					"calling marshalKinded, the way every other kind does (json.go)", kc.name, kc.kind, typeDef)
 
 			var back ir.TypeRegistry
 			require.NoError(t, json.Unmarshal(raw, &back),
@@ -88,9 +88,9 @@ func TestTypeDef_EverySealedImplementationHasAKind(t *testing.T) {
 	kinds := declaredTypeKinds(t)
 	registered := make([]string, 0, len(kinds))
 	for _, kc := range kinds {
-		td, ok := ir.NewTypeDef(kc.kind)
+		typeDef, ok := ir.NewTypeDef(kc.kind)
 		require.True(t, ok, "ir.%s (%q) has no newTypeDefByKind entry", kc.name, kc.kind)
-		registered = append(registered, concreteName(t, td))
+		registered = append(registered, concreteName(t, typeDef))
 	}
 	slices.Sort(registered)
 
@@ -106,8 +106,8 @@ func TestTypeDef_EverySealedImplementationHasAKind(t *testing.T) {
 func TestTypeDef_HandWrittenConcreteListIsComplete(t *testing.T) {
 	t.Parallel()
 	listed := make([]string, 0, len(allConcreteTypeDefs))
-	for _, td := range allConcreteTypeDefs {
-		listed = append(listed, concreteName(t, td))
+	for _, typeDef := range allConcreteTypeDefs {
+		listed = append(listed, concreteName(t, typeDef))
 	}
 	slices.Sort(listed)
 
@@ -155,8 +155,8 @@ func sampleDocumentKinds(t *testing.T) []ir.TypeKind {
 	t.Helper()
 	registry := sampleDocument(t).Types
 	out := make([]ir.TypeKind, 0, len(registry))
-	for _, td := range registry {
-		out = append(out, td.Kind())
+	for _, typeDef := range registry {
+		out = append(out, typeDef.Kind())
 	}
 	return out
 }
@@ -166,7 +166,7 @@ func zeroShapeKinds() []ir.TypeKind {
 	tests := typeDefZeroShapeTests()
 	out := make([]ir.TypeKind, 0, len(tests))
 	for _, tt := range tests {
-		out = append(out, tt.td.Kind())
+		out = append(out, tt.typeDef.Kind())
 	}
 	return out
 }
@@ -184,9 +184,9 @@ func declaredKindValues(t *testing.T) []string {
 }
 
 // concreteName returns the struct name behind a TypeDef pointer.
-func concreteName(t *testing.T, td ir.TypeDef) string {
+func concreteName(t *testing.T, typeDef ir.TypeDef) string {
 	t.Helper()
-	rt := reflect.TypeOf(td)
+	rt := reflect.TypeOf(typeDef)
 	require.Equal(t, reflect.Pointer, rt.Kind(), "NewTypeDef must return a pointer, got %s", rt)
 	return rt.Elem().Name()
 }

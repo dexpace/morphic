@@ -24,11 +24,11 @@ import (
 // ID.
 func checkPrimitiveKinds(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		if ir.IsNilTypeDef(td) {
+	for id, typeDef := range doc.Types {
+		if ir.IsNilTypeDef(typeDef) {
 			continue // checkRegistryKeys reports the nil entry itself
 		}
-		switch n := td.(type) {
+		switch n := typeDef.(type) {
 		case *ir.Primitive:
 			vs = append(vs, undeclaredKind(n.PrimitiveKind, "primitive carries", id, "")...)
 		case *ir.Enum:
@@ -83,11 +83,11 @@ var operationPath = map[reflect.Type]bool{
 func checkStreamingModes(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != streamingModeType {
-				return operationPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != streamingModeType {
+				return operationPath[value.Type()]
 			}
-			mode, ok := reflect.TypeAssert[ir.StreamingMode](v)
+			mode, ok := reflect.TypeAssert[ir.StreamingMode](value)
 			if !ok || mode.Valid() {
 				return false
 			}
@@ -138,11 +138,11 @@ var stabilityType = reflect.TypeFor[ir.Stability]()
 func checkStability(*ir.Document) walkCheck {
 	var vs []Violation
 	return walkCheck{
-		visit: func(v reflect.Value, at ir.WalkPath) bool {
-			if v.Type() != stabilityType {
-				return operationPath[v.Type()]
+		visit: func(value reflect.Value, at ir.WalkPath) bool {
+			if value.Type() != stabilityType {
+				return operationPath[value.Type()]
 			}
-			if tier := ir.Stability(v.String()); !tier.Valid() {
+			if tier := ir.Stability(value.String()); !tier.Valid() {
 				vs = append(vs, Violation{
 					Code:    "ir/unknown-stability",
 					Message: "stability names undeclared tier " + strconv.Quote(string(tier)),

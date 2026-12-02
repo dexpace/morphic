@@ -118,10 +118,10 @@ components:
 		{xmlEntry, numberEntry, plainEntry}, {xmlEntry, plainEntry, numberEntry},
 	} {
 		doc, diags := parseFull(t, spec(entries...))
-		for name, elected := range map[string]func(*testing.T, *ir.Document) (ir.TypeID, string, ir.Unmodeled){
+		for name, chosen := range map[string]func(*testing.T, *ir.Document) (ir.TypeID, string, ir.Unmodeled){
 			"parameter": electedParam, "header": electedHeader,
 		} {
-			target, mediaType, unmodeled := elected(t, doc)
+			target, mediaType, unmodeled := chosen(t, doc)
 			assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Num"), target, "%s, %q", name, entries)
 			assert.Equal(t, "application/json", mediaType, "%s, %q", name, entries)
 			assert.Empty(t, unmodeled, "%s, %q: a passed-over entry is the document's", name, entries)
@@ -140,7 +140,7 @@ components:
 }
 
 // TestPassedOverEntries_KeepsEntriesAMergeKeyWrote holds the keeper to the map
-// the election read: a `content` written through `<<` is the parser's, and a
+// the choice read: a `content` written through `<<` is the parser's, and a
 // read of the raw mapping that missed it would keep nothing.
 func TestPassedOverEntries_KeepsEntriesAMergeKeyWrote(t *testing.T) {
 	t.Parallel()
@@ -234,7 +234,7 @@ func TestPassedOverEntries_QuotesWhatItNames(t *testing.T) {
 // TestPassedOverEntries_KeepsEveryEntryAndNamesTheLowest holds a map at the bound
 // on the names one warning lists and one past it, declared in both orders: the
 // bound shortens the line and drops no entry, what it leaves out must not follow
-// the document, and the count must exclude the elected entry, which is no name.
+// the document, and the count must exclude the chosen entry, which is no name.
 func TestPassedOverEntries_KeepsEveryEntryAndNamesTheLowest(t *testing.T) {
 	t.Parallel()
 	const at = "/paths/~1x/get/parameters/0/content"
@@ -335,7 +335,7 @@ func TestPassedOverEntries_KeepsOneCopyPerDeclaration(t *testing.T) {
 }
 
 // TestPassedOverEntries_KeepsOneAtEveryPosition puts a content map of two
-// entries at each position the service walk reaches the election from: a path
+// entries at each position the service walk reaches the choice from: a path
 // item's, an operation's, a callback's and a webhook's parameter, and a success,
 // error-range and default response's, a form part's and a 3.2 sequential item's
 // header. Each route hands the walk down itself, so one handing its lowerings a
@@ -451,16 +451,16 @@ func TestElectTypeSpelling_NeitherSpelling(t *testing.T) {
 // document OpenAPI forbids at the two positions one rule governs: a parameter,
 // and a header which follows the parameter rules, declaring `schema` and
 // `content` together. The table reports the rule broken, and each position
-// holds one type, so one spelling is elected and the other kept verbatim beside
+// holds one type, so one spelling is chosen and the other kept verbatim beside
 // it — where both positions used to take one in silence, and in opposite
 // directions (GitHub #320).
 func TestElectTypeSpelling_CoDeclaredSpellingsElectContent(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name    string
-		spec    string
-		at      string
-		elected func(*testing.T, *ir.Document) (ir.TypeID, string, ir.Unmodeled)
+		name   string
+		spec   string
+		at     string
+		chosen func(*testing.T, *ir.Document) (ir.TypeID, string, ir.Unmodeled)
 	}{
 		{
 			name: "operation parameter",
@@ -475,8 +475,8 @@ func TestElectTypeSpelling_CoDeclaredSpellingsElectContent(t *testing.T) {
             application/json: {schema: {type: string}}
       responses: {"200": {description: ok}}
 `),
-			at:      "/paths/~1x/get/parameters/0",
-			elected: electedParam,
+			at:     "/paths/~1x/get/parameters/0",
+			chosen: electedParam,
 		},
 		{
 			name: "response header",
@@ -492,8 +492,8 @@ func TestElectTypeSpelling_CoDeclaredSpellingsElectContent(t *testing.T) {
               content:
                 application/json: {schema: {type: string}}
 `),
-			at:      "/paths/~1x/get/responses/200/headers/X-H",
-			elected: electedHeader,
+			at:     "/paths/~1x/get/responses/200/headers/X-H",
+			chosen: electedHeader,
 		},
 	}
 	for _, tc := range tests {
@@ -502,7 +502,7 @@ func TestElectTypeSpelling_CoDeclaredSpellingsElectContent(t *testing.T) {
 			doc, diags := parseFull(t, tc.spec)
 			assert.Equal(t, []string{"openapi/validation/validation-mutually-exclusive-fields at " + tc.at},
 				errorFindings(diags))
-			target, mediaType, unmodeled := tc.elected(t, doc)
+			target, mediaType, unmodeled := tc.chosen(t, doc)
 
 			assert.Equal(t, ir.TypeID("type/primitive/string"), target,
 				"the content entry's schema is the type, not the schema written beside it")
@@ -524,7 +524,7 @@ func TestElectTypeSpelling_CoDeclaredSpellingsElectContent(t *testing.T) {
 }
 
 // TestElectTypeSpelling_SoleSpellingReportsNothing is the control. A position
-// that writes one spelling has no election to make, so it must keep nothing and
+// that writes one spelling has no choice to make, so it must keep nothing and
 // say nothing — otherwise every well-formed parameter and header in every
 // document would carry a residue entry and a warning.
 func TestElectTypeSpelling_SoleSpellingReportsNothing(t *testing.T) {
@@ -566,14 +566,14 @@ func TestElectTypeSpelling_SoleSpellingReportsNothing(t *testing.T) {
 }
 
 // TestElectTypeSpelling_ElectedContentWithoutASchemaStillWins pins the edge the
-// election's rationale is stated against: `content` is elected because it is the
+// choice's rationale is stated against: `content` is chosen because it is the
 // more expressive spelling, and the rule holds even at the one shape where it is
 // not — an entry naming a media type but no schema.
 //
 // The type is `any` and the declared integer sits beside it, rather than the
 // other way round. Electing per entry would recover this case and lose what the
-// election is for: two documents alike but for whether an entry names a schema
-// would then elect different spellings, which is the disagreement being fixed.
+// choice is for: two documents alike but for whether an entry names a schema
+// would then choose different spellings, which is the disagreement being fixed.
 func TestElectTypeSpelling_ElectedContentWithoutASchemaStillWins(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.PathsSpec(`  /x:
@@ -609,7 +609,7 @@ func TestElectTypeSpelling_ElectedContentWithoutASchemaStillWins(t *testing.T) {
 
 // TestElectTypeSpelling_UnusableContentElectsSchemaAndKeepsIt covers the other
 // direction. A `content` map yielding no entry states no type, so the schema is
-// elected instead — but the document declared both spellings either way, and the
+// chosen instead — but the document declared both spellings either way, and the
 // one passed over is kept and named exactly as it is when content wins.
 //
 // The library's validator reports the empty map beside this, which is the same
@@ -760,7 +760,7 @@ paths:
 }
 
 // TestParamAndHeaderSchema_NeverRecordContentFields is the passed-over case: the
-// schema spelling elects no media type, so nothing content-scoped can appear on
+// schema spelling chooses no media type, so nothing content-scoped can appear on
 // the carrier and no info is reported.
 func TestParamAndHeaderSchema_NeverRecordContentFields(t *testing.T) {
 	t.Parallel()
@@ -792,7 +792,7 @@ func TestParamAndHeaderSchema_NeverRecordContentFields(t *testing.T) {
 		"nothing was passed over, so nothing is announced")
 }
 
-// electedParam reads what the election left on the operation's single
+// electedParam reads what the choice left on the operation's single
 // parameter: its type, the media type on its binding, and its Unmodeled.
 func electedParam(t *testing.T, doc *ir.Document) (ir.TypeID, string, ir.Unmodeled) {
 	t.Helper()

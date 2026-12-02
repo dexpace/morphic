@@ -158,7 +158,7 @@ func keepExampleSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, no
 }
 
 // positionExamples returns the examples a parameter or header writes for
-// itself: its own, then those of the media type its content spelling elected.
+// itself: its own, then those of the media type its content spelling chose.
 // Together they replace the schema's, as OpenAPI says a position's example
 // overrides its schema's, but neither replaces the other: OpenAPI orders them
 // nowhere, and keeping one would drop the other in silence (GitHub #611).

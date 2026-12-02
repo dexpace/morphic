@@ -29,9 +29,9 @@ type nameReader struct {
 	// variants maps each type a union's variants name to the first naming it.
 	variants scratchstate.Map[ir.TypeID, int]
 	// hash makes the keys of seen, under one seed for the whole run, and
-	// joined holds the words it hashes with their separators left out.
-	hash   maphash.Hash
-	joined []byte
+	// hashedWords holds the words it hashes with their separators left out.
+	hash        maphash.Hash
+	hashedWords []byte
 	// later holds, for each party, the next party named alike, or -1 where
 	// none is.
 	later []int
@@ -190,13 +190,13 @@ func (r *nameReader) sum(by comparison, partyValue party) uint64 {
 	case partyValue.words == "":
 		r.hash.WriteString(partyValue.source)
 	case by == byJoinedWords:
-		r.joined = r.joined[:0]
+		r.hashedWords = r.hashedWords[:0]
 		for i := range len(partyValue.words) {
 			if partyValue.words[i] != '_' {
-				r.joined = append(r.joined, partyValue.words[i])
+				r.hashedWords = append(r.hashedWords, partyValue.words[i])
 			}
 		}
-		r.hash.Write(r.joined)
+		r.hash.Write(r.hashedWords)
 	default:
 		r.hash.WriteString(partyValue.words)
 	}

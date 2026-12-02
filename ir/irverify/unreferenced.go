@@ -59,8 +59,8 @@ type anonGraph struct {
 // exist.
 func newAnonGraph(types ir.TypeRegistry) *anonGraph {
 	var n int
-	for _, td := range types {
-		if !ir.IsNilTypeDef(td) && td.Common().Anonymous {
+	for _, typeDef := range types {
+		if !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous {
 			n++
 		}
 	}
@@ -68,8 +68,8 @@ func newAnonGraph(types ir.TypeRegistry) *anonGraph {
 		return nil
 	}
 	ids := make([]ir.TypeID, 0, n)
-	for id, td := range types {
-		if !ir.IsNilTypeDef(td) && td.Common().Anonymous {
+	for id, typeDef := range types {
+		if !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous {
 			ids = append(ids, id)
 		}
 	}
@@ -90,8 +90,8 @@ func newAnonGraph(types ir.TypeRegistry) *anonGraph {
 
 // visit tracks whether the shared walk is inside Document.Types and records
 // every typed ir.TypeID edge reaching an anonymous type.
-func (g *anonGraph) visit(v reflect.Value, at ir.WalkPath) bool {
-	t := v.Type()
+func (g *anonGraph) visit(value reflect.Value, at ir.WalkPath) bool {
+	t := value.Type()
 	if t == typeRegistryType {
 		g.inTypes = true
 		g.ownerIndex = -1
@@ -102,7 +102,7 @@ func (g *anonGraph) visit(v reflect.Value, at ir.WalkPath) bool {
 		g.ownerIndex = -1
 	}
 	if g.inTypes && at.IsMapKey() && t == typeIDType {
-		key, _ := reflect.TypeAssert[ir.TypeID](v)
+		key, _ := reflect.TypeAssert[ir.TypeID](value)
 		if index, ok := g.anonIndex[key]; ok {
 			g.ownerIndex = index
 		} else {
@@ -116,7 +116,7 @@ func (g *anonGraph) visit(v reflect.Value, at ir.WalkPath) bool {
 	if _, field, ok := at.Field(); ok && field == "ID" {
 		return false
 	}
-	id, _ := reflect.TypeAssert[ir.TypeID](v)
+	id, _ := reflect.TypeAssert[ir.TypeID](value)
 	g.record(id)
 	return false
 }

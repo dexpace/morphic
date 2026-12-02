@@ -51,28 +51,28 @@ func isIDClass(t reflect.Type) bool {
 }
 
 // value finds the sites below v; commit writes v back where it was copied from.
-func (c *siteCollector) value(v reflect.Value, commit func(), depth int) {
+func (c *siteCollector) value(value reflect.Value, commit func(), depth int) {
 	require.Less(c.t, depth, maxSiteDepth, "the document nests deeper than the sweep reads")
-	switch v.Kind() {
+	switch value.Kind() {
 	case reflect.Pointer, reflect.Interface:
-		if !v.IsNil() {
-			c.value(v.Elem(), commit, depth+1)
+		if !value.IsNil() {
+			c.value(value.Elem(), commit, depth+1)
 		}
 	case reflect.Struct:
-		if !v.CanSet() {
+		if !value.CanSet() {
 			return
 		}
-		for i := range v.NumField() {
-			if v.Type().Field(i).IsExported() {
-				c.field(v, i, commit, depth)
+		for i := range value.NumField() {
+			if value.Type().Field(i).IsExported() {
+				c.field(value, i, commit, depth)
 			}
 		}
 	case reflect.Slice:
-		for i := range v.Len() {
-			c.value(v.Index(i), commit, depth+1)
+		for i := range value.Len() {
+			c.value(value.Index(i), commit, depth+1)
 		}
 	case reflect.Map:
-		c.entries(v, commit, depth)
+		c.entries(value, commit, depth)
 	default:
 	}
 }
@@ -108,23 +108,23 @@ func (c *siteCollector) field(owner reflect.Value, i int, commit func(), depth i
 
 // entries finds the sites below each value of m, a map's struct value through a
 // copy written back by its commit.
-func (c *siteCollector) entries(m reflect.Value, commit func(), depth int) {
-	for _, k := range sortedKeys(m) {
-		val := m.MapIndex(k)
+func (c *siteCollector) entries(value reflect.Value, commit func(), depth int) {
+	for _, k := range sortedKeys(value) {
+		val := value.MapIndex(k)
 		if val.Kind() != reflect.Struct {
 			c.value(val, commit, depth+1)
 			continue
 		}
 		held := reflect.New(val.Type()).Elem()
 		held.Set(val)
-		c.value(held, func() { m.SetMapIndex(k, held); commit() }, depth+1)
+		c.value(held, func() { value.SetMapIndex(k, held); commit() }, depth+1)
 	}
 }
 
 // sortedKeys returns m's keys in the order their spellings sort, so the sweep
 // blanks the same sites on every run.
-func sortedKeys(m reflect.Value) []reflect.Value {
-	keys := m.MapKeys()
+func sortedKeys(value reflect.Value) []reflect.Value {
+	keys := value.MapKeys()
 	slices.SortFunc(keys, func(a, b reflect.Value) int {
 		return strings.Compare(fmt.Sprint(a.Interface()), fmt.Sprint(b.Interface()))
 	})
@@ -133,44 +133,44 @@ func sortedKeys(m reflect.Value) []reflect.Value {
 
 // scalar records the ID v, held by owner at position, unless the position is
 // another check's: an entity's own ID and a TypeRef's target.
-func (c *siteCollector) scalar(owner reflect.Value, position string, v reflect.Value, commit func()) {
-	if v.String() == "" || strings.HasSuffix(position, ".ID") || position == "TypeRef.Target" {
+func (c *siteCollector) scalar(owner reflect.Value, position string, value reflect.Value, commit func()) {
+	if value.String() == "" || strings.HasSuffix(position, ".ID") || position == "TypeRef.Target" {
 		return
 	}
-	c.sites = append(c.sites, blankSite{position: position, class: v.Type(), emptyForm: hasEmptyForm(owner, position),
+	c.sites = append(c.sites, blankSite{position: position, class: value.Type(), emptyForm: hasEmptyForm(owner, position),
 		blank: func() func() {
-			was := v.String()
-			v.SetString("")
+			was := value.String()
+			value.SetString("")
 			commit()
-			return func() { v.SetString(was); commit() }
+			return func() { value.SetString(was); commit() }
 		}})
 }
 
 // mapValue records the ID map m holds under key k.
-func (c *siteCollector) mapValue(position string, m, k reflect.Value, commit func()) {
-	was := m.MapIndex(k)
+func (c *siteCollector) mapValue(position string, value, k reflect.Value, commit func()) {
+	was := value.MapIndex(k)
 	if was.String() == "" {
 		return
 	}
 	c.sites = append(c.sites, blankSite{position: position, class: was.Type(), blank: func() func() {
-		m.SetMapIndex(k, reflect.Zero(was.Type()))
+		value.SetMapIndex(k, reflect.Zero(was.Type()))
 		commit()
-		return func() { m.SetMapIndex(k, was); commit() }
+		return func() { value.SetMapIndex(k, was); commit() }
 	}})
 }
 
 // mapKey records the ID map m holds as the key k.
-func (c *siteCollector) mapKey(position string, m, k reflect.Value, commit func()) {
+func (c *siteCollector) mapKey(position string, value, k reflect.Value, commit func()) {
 	if k.String() == "" {
 		return
 	}
 	empty := reflect.Zero(k.Type())
 	c.sites = append(c.sites, blankSite{position: position, class: k.Type(), blank: func() func() {
-		val := m.MapIndex(k)
-		m.SetMapIndex(k, reflect.Value{})
-		m.SetMapIndex(empty, val)
+		val := value.MapIndex(k)
+		value.SetMapIndex(k, reflect.Value{})
+		value.SetMapIndex(empty, val)
 		commit()
-		return func() { m.SetMapIndex(empty, reflect.Value{}); m.SetMapIndex(k, val); commit() }
+		return func() { value.SetMapIndex(empty, reflect.Value{}); value.SetMapIndex(k, val); commit() }
 	}})
 }
 
@@ -227,8 +227,8 @@ type sweepDocument struct {
 func sweepDocuments(t *testing.T) []sweepDocument {
 	t.Helper()
 	var out []sweepDocument
-	err := filepath.WalkDir("../testdata", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".golden.json") {
+	err := filepath.WalkDir("../testdata", func(path string, dirEntry fs.DirEntry, err error) error {
+		if err != nil || dirEntry.IsDir() || !strings.HasSuffix(path, ".golden.json") {
 			return err
 		}
 		doc, err := irtest.ReadGolden(path)

@@ -301,12 +301,12 @@ func TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes(t *
 	}
 }
 
-// TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnVerdict
+// TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnAnswer
 // pins that a type reaching itself answers unknown, though what it decides of
 // the value itself is no: a union naming itself as a variant, held to a
 // length the text breaks, is no more refused than a pair of unions naming each
 // other.
-func TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnVerdict(t *testing.T) {
+func TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnAnswer(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes()
 	short := &ir.Union{ID: "type/Self", Closed: true, Constraints: &ir.Constraints{MinLength: new(int64(5))},

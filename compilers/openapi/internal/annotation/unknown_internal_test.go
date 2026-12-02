@@ -79,7 +79,7 @@ func TestUndefinedKeywordsIn_KeepsWhatTheCallerNames(t *testing.T) {
 
 // TestUnknownKeywordsIn_DecidedKeywordsAreLeftAlone holds the census to the
 // decisions already recorded elsewhere. Each of these has no field in the schema
-// model, so the census would otherwise claim all three and overrule a
+// model, so the census would otherwise pending keep all three and overrule a
 // deliberate drop — or, for an expanded $dynamicRef, say the compiler ignored a
 // reference it resolved.
 func TestUnknownKeywordsIn_DecidedKeywordsAreLeftAlone(t *testing.T) {

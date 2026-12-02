@@ -101,8 +101,8 @@ func checkUnroutedSubtypes(chains *aliasChains, live []ir.TypeID, read *routeRea
 
 // discriminatorOfModel returns the discriminator td holds where it is a
 // model, nil where it holds none or is no model.
-func discriminatorOfModel(td ir.TypeDef) *ir.Discriminator {
-	if model, isModel := td.(*ir.Model); isModel && model != nil {
+func discriminatorOfModel(typeDef ir.TypeDef) *ir.Discriminator {
+	if model, isModel := typeDef.(*ir.Model); isModel && model != nil {
 		return model.Discriminator
 	}
 	return nil

@@ -54,20 +54,20 @@ type EmptyReferences struct {
 
 // Visit records each empty reference a field of v holds, where v is a struct,
 // and asks for v's children either way.
-func (e *EmptyReferences) Visit(v reflect.Value, at WalkPath) bool {
-	if v.Kind() != reflect.Struct {
+func (e *EmptyReferences) Visit(value reflect.Value, at WalkPath) bool {
+	if value.Kind() != reflect.Struct {
 		return true
 	}
-	byType, seen := e.fields[v.Type()]
+	byType, seen := e.fields[value.Type()]
 	if !seen {
 		if e.fields == nil {
 			e.fields = map[reflect.Type][]refField{}
 		}
-		byType = idFieldsOf(v.Type(), idClasses)
-		e.fields[v.Type()] = byType
+		byType = idFieldsOf(value.Type(), idClasses)
+		e.fields[value.Type()] = byType
 	}
 	for _, refField := range byType {
-		e.appendEmpty(v, refField, at)
+		e.appendEmpty(value, refField, at)
 	}
 	return true
 }
@@ -108,11 +108,11 @@ func (e *EmptyReferences) appendEmpty(owner reflect.Value, refFieldValue refFiel
 
 // appendEmptyValues records each empty ID the map m, the field refFieldValue of
 // the struct at at, holds as a value, in key order, as the walk ranges the map.
-func (e *EmptyReferences) appendEmptyValues(m reflect.Value, refFieldValue refField, at WalkPath) {
-	if m.Len() == 0 {
+func (e *EmptyReferences) appendEmptyValues(value reflect.Value, refFieldValue refField, at WalkPath) {
+	if value.Len() == 0 {
 		return
 	}
-	frame := e.ranging.push(m)
+	frame := e.ranging.push(value)
 	for _, entry := range e.ranging.entries[frame.base:frame.end] {
 		if entry.value.String() == "" {
 			e.record(refFieldValue, fieldPath(at, refFieldValue)+"["+string(entry.appendLabel(nil))+"]", false)

@@ -66,7 +66,7 @@ func TestFold_ACopyAnnotatedApartIsKeptVerbatim(t *testing.T) {
 			if assert.Len(t, reports, 1, "%s %v", name, order) {
 				assert.Equal(t, declaredAt(slices.Index(tc.targets, tc.kept)), reports[0].Provenance.Pointer, "%s %v", name, order)
 			}
-			assert.Contains(t, merged.Unmodeled, losingDeclarationKey+string(declaredAt(slices.Index(tc.targets, tc.kept))), "%s %v", name, order)
+			assert.Contains(t, merged.Unmodeled, passedOverDeclarationKey+string(declaredAt(slices.Index(tc.targets, tc.kept))), "%s %v", name, order)
 		}
 	}
 }
@@ -92,7 +92,7 @@ func permutationsOf(n int) [][]int {
 // stays its own.
 func TestAnnotationsHeldApart_TakesTheNotesOnAHeldTypesAnnotations(t *testing.T) {
 	t.Parallel()
-	f := &folding{notes: [][]note{{
+	f := &fieldFold{notes: [][]note{{
 		{message: "docs", heldField: "docs"}, {message: "examples", heldField: "examples"},
 		{message: "deprecation", heldField: "deprecation"}, {message: "docs again", heldField: "docs"}, {message: "plain"},
 	}}}

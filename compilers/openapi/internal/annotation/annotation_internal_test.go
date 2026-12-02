@@ -684,11 +684,11 @@ func standalone(js *oas3.JSONSchema[oas3.Referenceable]) *statement.Statement {
 
 // standaloneSchema is standalone for a schema object decoded alone, nil for a
 // nil s.
-func standaloneSchema(s *oas3.Schema) *statement.Schema {
-	if s == nil {
+func standaloneSchema(schema *oas3.Schema) *statement.Schema {
+	if schema == nil {
 		return nil
 	}
-	return standalone(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](s)).Schema
+	return standalone(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](schema)).Schema
 }
 
 // TestReadKeeps_AsksWhatReadKeepsOfTheSchemaAlone pins ReadKeeps to each kind

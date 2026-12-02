@@ -69,13 +69,13 @@ func TestEditor_ARegistryReadIsNotChangedByWhatFollows(t *testing.T) {
 	doc := registriesDoc()
 	doc.Types = ir.TypeRegistry{"type/a": &ir.Any{ID: "type/a", Docs: ir.Docs{Summary: "type/a"}}}
 	editor := ir.NewEditor(doc)
-	td, _ := editor.Type("type/a")
+	typeDef, _ := editor.Type("type/a")
 	server, _ := editor.Server("v/a")
 	channel, _ := editor.Channel("c/a")
 	message, _ := editor.Message("m/a")
 	scheme, _ := editor.AuthScheme("a/a")
 
-	editor.UpdateType("type/a", func(td ir.TypeDef) { changed(&td.Common().Docs) })
+	editor.UpdateType("type/a", func(typeDef ir.TypeDef) { changed(&typeDef.Common().Docs) })
 	editor.UpdateServer("v/a", func(server *ir.Server) {
 		changed(&server.Description)
 		server.Tags[0] = "changed"
@@ -92,7 +92,7 @@ func TestEditor_ARegistryReadIsNotChangedByWhatFollows(t *testing.T) {
 	_, diags := editor.Finish()
 
 	require.Empty(t, diags)
-	assert.Equal(t, "type/a", td.Common().Docs.Summary)
+	assert.Equal(t, "type/a", typeDef.Common().Docs.Summary)
 	assert.Equal(t, "v/a", server.Description.Summary)
 	assert.Equal(t, []string{"kept"}, server.Tags)
 	assert.Equal(t, "c/a", channel.Docs.Summary)

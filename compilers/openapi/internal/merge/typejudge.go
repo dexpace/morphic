@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// relation is the verdict of comparing the types of one field declared twice
+// relation is the answer of comparing the types of one field declared twice
 // under allOf (docs/compilers/openapi.md#allof-redeclared-property).
 type relation int
 
@@ -38,10 +38,10 @@ const (
 	firstTypeIsNarrower
 	// secondTypeIsNarrower says the second type is within the first.
 	secondTypeIsNarrower
-	// relMeet is a pair of nodes each saying what the other lacks, in their
-	// bounds, members or what else they say (verdict): a value of both is one of
+	// relIntersect is a pair of nodes each saying what the other lacks, in their
+	// bounds, members or what else they say (answer): a value of both is one of
 	// a node holding both, so each folds into the field (builder).
-	relMeet
+	relIntersect
 	// relUndecided is a pair the judgment cannot show to share a value or to
 	// share none: a source read it does not follow, a value the value admission
 	// reader cannot judge, or two nodes keeping references not shown alike. The
@@ -82,7 +82,7 @@ type typeJudge struct {
 }
 
 // registry reads what the registry says of one type, whichever declarations a
-// judgment compares: what an alias stands for, the kind its values are read as,
+// judgment compares: what an alias represents, the kind its values are read as,
 // what it composes, and which values it admits.
 type registry struct {
 	// resolve looks a type up in the registry: Merger.resolve, which a test
@@ -98,11 +98,11 @@ type registry struct {
 
 // valueAdmission returns the value admission reader r judges values through:
 // the fold's, or, for a registry naming none, one of its own over resolve.
-func valueAdmission(r registry) *ir.ValueAdmissionReader {
-	if r.admission != nil {
-		return r.admission
+func valueAdmission(registry registry) *ir.ValueAdmissionReader {
+	if registry.admission != nil {
+		return registry.admission
 	}
-	return NewFoldValueAdmissionReader(r.resolve, ir.NewAliasChainIndex(r.resolve))
+	return NewFoldValueAdmissionReader(registry.resolve, ir.NewAliasChainIndex(registry.resolve))
 }
 
 // declarationSites is where the two declarations a judgment compares were
@@ -122,9 +122,9 @@ type declarationSites struct {
 }
 
 // relateFrom compares a with b, two types at depth: a field's own at 0, a
-// container's members a level down, with budgets of its own. The winner never
+// container's members a level down, with budgets of its own. The chosen member never
 // depends on which is which: swapping the arguments, and written's two pointers
-// with them, flips a narrowing and leaves any other verdict as it was. The arms,
+// with them, flips a narrowing and leaves any other answer as it was. The arms,
 // in order: the same target; a degraded Any node, unrelated to every type; the
 // top type, or an alias read as it (topAt), losing to anything but another;
 // then arms, a union's variants (unionArms) and classify, each where those
@@ -171,7 +171,7 @@ func (j typeJudge) relateAt(a, b ir.TypeRef, depth int) relation {
 	if rel == relUnrelated {
 		rel = j.classify(a, at, b, bt, depth)
 	}
-	return nullMeet(j, a, at, b, bt, rel)
+	return nullIntersection(j, a, at, b, bt, rel)
 }
 
 // nullAlone relates a type admitting null alone, a nullable reference to a
@@ -203,16 +203,16 @@ func nullAlone(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 }
 
 // admitsNullAlone reports whether ref, naming td, admits null and nothing
-// else: it admits null, and td stands for a closed enum of no member.
-func admitsNullAlone(j typeJudge, ref ir.TypeRef, td ir.TypeDef) bool {
-	enum, ok := j.unaliased(td).(*ir.Enum)
+// else: it admits null, and td represents a closed enum of no member.
+func admitsNullAlone(j typeJudge, ref ir.TypeRef, typeDef ir.TypeDef) bool {
+	enum, ok := j.unaliased(typeDef).(*ir.Enum)
 	return ref.Nullable && ok && enum.Closed && len(enum.Members) == 0
 }
 
-// nullMeet returns rel, but where two value sets sharing no member both admit
-// null through their references: they share null, so they meet at null alone,
+// nullIntersection returns rel, but where two value sets sharing no member both admit
+// null through their references: they share null, so they intersect at null alone,
 // in a closed enum of no member behind a nullable reference (GitHub #1894).
-func nullMeet(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, rel relation) relation {
+func nullIntersection(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, rel relation) relation {
 	if rel != relDisjoint || !a.Nullable || !b.Nullable {
 		return rel
 	}
@@ -220,35 +220,35 @@ func nullMeet(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Type
 	if !both {
 		return rel
 	}
-	return relMeet
+	return relIntersect
 }
 
 // arms relates two resolved types, neither the top type nor degraded, that it
 // can narrow: two bare primitives (typeformat.Relate); a Scalar, Enum or
-// Literal against a bare primitive; an alias against the type it stands for, by
-// what it adds (standsFor); then each as the node it stands for (view): two
+// Literal against a bare primitive; an alias against the type it represents, by
+// what it adds (relateAliasChainTo); then each as the node it represents (view): two
 // identical such nodes; two literals of different values, disjoint; two enums
 // (enums); two models alike (models); two nodes holding bounds (boundedNodes),
 // two alike in every member and detail taking the copy rule (sameNodes); and a
 // structure against one it says it is (structures). Any other pair is unrelated
 // here.
 func (j typeJudge) arms(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, depth int) relation {
-	ap, aBare := at.(*ir.Primitive)
-	bp, bBare := bt.(*ir.Primitive)
-	aFor, bFor := j.standsFor(at, b.Target, a.Nullable), j.standsFor(bt, a.Target, b.Nullable).flipped()
+	aPrimitive, aBare := at.(*ir.Primitive)
+	bPrimitive, bBare := bt.(*ir.Primitive)
+	aFor, bFor := j.relateAliasChainTo(at, b.Target, a.Nullable), j.relateAliasChainTo(bt, a.Target, b.Nullable).flipped()
 	switch {
 	case aBare && bBare:
-		return fromTypeformat(typeformat.Relate(ap.PrimitiveKind, bp.PrimitiveKind))
+		return fromTypeformat(typeformat.Relate(aPrimitive.PrimitiveKind, bPrimitive.PrimitiveKind))
 	case bBare:
-		return j.nodeAgainstBare(a, at, j.sites.written[0], depth, b, bp.PrimitiveKind)
+		return j.nodeAgainstBare(a, at, j.sites.written[0], depth, b, bPrimitive.PrimitiveKind)
 	case aBare:
-		return j.nodeAgainstBare(b, bt, j.sites.written[1], depth, a, ap.PrimitiveKind).flipped()
+		return j.nodeAgainstBare(b, bt, j.sites.written[1], depth, a, aPrimitive.PrimitiveKind).flipped()
 	case aFor != relUnrelated && bFor == relUnrelated:
 		return aFor
 	case bFor != relUnrelated && aFor == relUnrelated:
 		return bFor
 	}
-	stop := j.sharedLink(at, bt)
+	stop := j.sharedAlias(at, bt)
 	at, bt = j.view(at, stop), j.view(bt, stop)
 	switch {
 	case sameNode(at, bt):
@@ -340,8 +340,8 @@ func bothModels(a, b ir.TypeDef) (*ir.Model, *ir.Model, bool) {
 // (siteless). A type that composes another still reaches it, but one narrowing
 // this model does not, so a title or an example here would be lost with it. It
 // compares the whole model, so a field added to it counts.
-func saysOnlyObject(td ir.TypeDef) bool {
-	model, ok := td.(*ir.Model)
+func saysOnlyObject(typeDef ir.TypeDef) bool {
+	model, ok := typeDef.(*ir.Model)
 	if !ok {
 		return false
 	}
@@ -351,7 +351,7 @@ func saysOnlyObject(td ir.TypeDef) bool {
 }
 
 // classify judges a pair arms cannot narrow by what each type holds, an alias
-// as the type it stands for. Two ending in kinds go through relateKinds: disjoint
+// as the type it represents. Two ending in kinds go through relateKinds: disjoint
 // kinds, or an enum none of whose members the other kind admits, are disjoint,
 // and any other pair overlaps. A literal against a type ending in a kind is
 // judged by againstKind, and against a literal of its value overlaps. A value
@@ -392,25 +392,25 @@ func (j typeJudge) classify(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 	}
 }
 
-// againstOtherInstance is the verdict on td, a structure through any aliases,
+// againstOtherInstance is the answer on td, a structure through any aliases,
 // against a type whose values are of the kind other, every one of them where
 // otherWhole, from td's side, by what td's source and each alias's admit of
 // that kind (instanceRelation): `properties` alone constrains objects and
 // admits every string, so a string is narrower. A literal of another kind is
 // disjoint from the other type.
-func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, depth int, other JSONInstanceKind, otherWhole bool) relation {
+func (j typeJudge) againstOtherInstance(typeDef ir.TypeDef, sites []ir.Provenance, depth int, other JSONInstanceKind, otherWhole bool) relation {
 	// A $ref carries the docs, deprecation and redaction of what it reaches
 	// down to the property, so a field's own type the declaration written at
 	// sites reached through one may hold them; one written there keeps them on
 	// itself alone (docs/ir/annotations.md#what-a-reference-carries-down).
-	carried := depth == 0 && !hoistedAt(td, sites)
-	scalar, alias := td.(*ir.Scalar)
+	carried := depth == 0 && !hoistedAt(typeDef, sites)
+	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
-		if !isStructural(td) {
+		if !isStructural(typeDef) {
 			return relDisjoint
 		}
-		own, exact := sourceAdmission(j.sites.walk, td.Common().Provenance, other)
-		return instanceRelation(own, exact, instanceAdmission{admits: true}, structureAddsNothingBeyondBase(td, carried), otherWhole)
+		own, exact := sourceAdmission(j.sites.walk, typeDef.Common().Provenance, other)
+		return instanceRelation(own, exact, instanceAdmission{admits: true}, structureAddsNothingBeyondBase(typeDef, carried), otherWhole)
 	}
 	below, read := j.registry.chainReadings(j.sites.walk).admissionThrough(scalar.Base.Target, other)
 	if !read {
@@ -421,7 +421,7 @@ func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, de
 	return instanceRelation(own, exact, below, below.saysNothing && addsNothing, otherWhole)
 }
 
-// instanceRelation is the other type's verdict against a source admitting own
+// instanceRelation is the other type's answer against a source admitting own
 // of the other's kind, by a read exact or not, below a chain admitting below of
 // it, and saying nothing more where saysNothing: disjoint where either admits
 // no instance of the kind; narrower, or overlapping where the source says
@@ -445,8 +445,8 @@ func instanceRelation(own KindAdmission, exact bool, below instanceAdmission, sa
 
 // coversItsInstanceKind reports whether td is a bare primitive whose values are
 // every instance of the JSON kind they are (wholeInstanceKind).
-func coversItsInstanceKind(td ir.TypeDef) bool {
-	primitive, ok := td.(*ir.Primitive)
+func coversItsInstanceKind(typeDef ir.TypeDef) bool {
+	primitive, ok := typeDef.(*ir.Primitive)
 	return ok && wholeInstanceKind(primitive.PrimitiveKind)
 }
 
@@ -457,7 +457,7 @@ func wholeInstanceKind(kind ir.PrimitiveKind) bool {
 	return kind == ir.PrimitiveString || kind == ir.PrimitiveInteger || kind == ir.PrimitiveNumber || kind == ir.PrimitiveBool
 }
 
-// narrowerUnlessSaid is the other type's verdict against a structure admitting
+// narrowerUnlessSaid is the other type's answer against a structure admitting
 // every instance of its kind: narrower where the structure says nothing else,
 // and overlapping where it says more, which a type replacing it would lose.
 func narrowerUnlessSaid(saysNothing bool) relation {
@@ -509,9 +509,9 @@ func primitiveInstance(primitiveKind ir.PrimitiveKind) JSONInstanceKind {
 // nodeInstance returns the kind of JSON instance td's values are, td being a
 // literal or a structure (saysItsValues): an object for a model or a map, an
 // array for a list or a tuple, and a literal's value's own.
-func nodeInstance(td ir.TypeDef) JSONInstanceKind {
-	kind := instanceKind(td)
-	lit, isLit := td.(*ir.Literal)
+func nodeInstance(typeDef ir.TypeDef) JSONInstanceKind {
+	kind := instanceKind(typeDef)
+	lit, isLit := typeDef.(*ir.Literal)
 	switch {
 	case kind == ir.KindModel:
 		return InstanceObject
@@ -540,8 +540,8 @@ func nodeInstance(td ir.TypeDef) JSONInstanceKind {
 // $ref it keeps verbatim, naming no schema, admits every kind and cuts
 // nothing, so it says nothing here; the field narrowing the structure carries
 // it (keptReferences).
-func structureAddsNothingBeyondBase(td ir.TypeDef, carried bool) bool {
-	typeCommon := siteless(*td.Common())
+func structureAddsNothingBeyondBase(typeDef ir.TypeDef, carried bool) bool {
+	typeCommon := siteless(*typeDef.Common())
 	typeCommon.Unmodeled = withoutKeptReferences(typeCommon.Unmodeled)
 	if carried {
 		typeCommon.Docs, typeCommon.Deprecation, typeCommon.Sensitive = ir.Docs{}, nil, false
@@ -585,10 +585,10 @@ func withoutKeptReferences(unmodeled ir.Unmodeled) ir.Unmodeled {
 	return out
 }
 
-// acrossInstances joins the verdicts againstOtherInstance gives two structures
+// acrossInstances joins the answers againstOtherInstance gives two structures
 // of different instance types, a's against b and b's against a, each from its
 // own side. Where both admit every value of the other's type they share every
-// value of a third, so they overlap; where neither verdict shows a shared value
+// value of a third, so they overlap; where neither answer shows a shared value
 // or none, nothing does.
 func acrossInstances(a, b relation) relation {
 	switch {
@@ -608,15 +608,15 @@ func acrossInstances(a, b relation) relation {
 // saysItsValues reports whether td is a literal or a structure, which classify
 // can compare by kind. Nothing else that reaches it can be: a union or an
 // external may hold a value of any kind, and an opaque scalar says nothing.
-func saysItsValues(td ir.TypeDef) bool { return isLiteral(td) || isStructural(td) }
+func saysItsValues(typeDef ir.TypeDef) bool { return isLiteral(typeDef) || isStructural(typeDef) }
 
-// unaliased returns the type td stands for: td itself, or what a chain of alias
+// unaliased returns the type td represents: td itself, or what a chain of alias
 // scalars ends in (docs/ir/scalars.md#aliases), td where the chain repeats a
 // type or names one the registry lacks.
-func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
-	scalar, alias := td.(*ir.Scalar)
+func (r registry) unaliased(typeDef ir.TypeDef) ir.TypeDef {
+	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
-		return td
+		return typeDef
 	}
 	return r.chainReadings(nil).endOf(scalar)
 }
@@ -629,8 +629,8 @@ func (r registry) unaliased(td ir.TypeDef) ir.TypeDef {
 // where it admits it, unless a held format narrows valueKindValue: then it is
 // narrower where kindRef says nothing more (saysOnlyFormat), and otherwise
 // judged by what else kindNode says (literalBesideDetail).
-func (j typeJudge) againstKind(td ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, valueKindValue valueKind) relation {
-	lit, ok := td.(*ir.Literal)
+func (j typeJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, valueKindValue valueKind) relation {
+	lit, ok := typeDef.(*ir.Literal)
 	if !ok {
 		return relUnrelated
 	}
@@ -653,10 +653,10 @@ func (j typeJudge) againstKind(td ir.TypeDef, kindRef ir.TypeRef, kindNode ir.Ty
 // saysOnlyFormat reports whether td is a Scalar saying nothing but its base, a
 // held format and bounds: no documentation, example, deprecation, XML hint,
 // Unmodeled entry or anything else, as saysOnlyObject reads a model. A
-// narrower type replacing it loses none of it, since a value it admits meets
+// narrower type replacing it loses none of it, since a value it admits intersects
 // the format and the bounds.
-func saysOnlyFormat(td ir.TypeDef) bool {
-	scalar, ok := td.(*ir.Scalar)
+func saysOnlyFormat(typeDef ir.TypeDef) bool {
+	scalar, ok := typeDef.(*ir.Scalar)
 	return ok && scalarSaysOnlyFormat(scalar)
 }
 
@@ -669,8 +669,8 @@ func scalarSaysOnlyFormat(scalar *ir.Scalar) bool {
 }
 
 // isLiteral reports whether td is a Literal.
-func isLiteral(td ir.TypeDef) bool {
-	_, ok := td.(*ir.Literal)
+func isLiteral(typeDef ir.TypeDef) bool {
+	_, ok := typeDef.(*ir.Literal)
 	return ok
 }
 
@@ -678,8 +678,8 @@ func isLiteral(td ir.TypeDef) bool {
 // intersection: a model, list, map or tuple. An Enum, Union or External is
 // not, since a member or variant can itself be a value of the kind against it,
 // nor is a base-less opaque scalar, which says nothing of its values.
-func isStructural(td ir.TypeDef) bool {
-	switch td.(type) {
+func isStructural(typeDef ir.TypeDef) bool {
+	switch typeDef.(type) {
 	case *ir.Model, *ir.List, *ir.MapT, *ir.Tuple:
 		return true
 	default:
@@ -693,14 +693,14 @@ func isStructural(td ir.TypeDef) bool {
 // and a tuple. Which of the two a position lowers to depends on what else it
 // declares about its members (docs/ir/containers.md), not on a shape that could
 // contradict the other.
-func instanceKind(td ir.TypeDef) ir.TypeKind {
-	if lit, ok := td.(*ir.Literal); ok && lit.Value.Kind == ir.ValueObject {
+func instanceKind(typeDef ir.TypeDef) ir.TypeKind {
+	if lit, ok := typeDef.(*ir.Literal); ok && lit.Value.Kind == ir.ValueObject {
 		return ir.KindModel
 	}
-	if lit, ok := td.(*ir.Literal); ok && lit.Value.Kind == ir.ValueList {
+	if lit, ok := typeDef.(*ir.Literal); ok && lit.Value.Kind == ir.ValueList {
 		return ir.KindList
 	}
-	typeKind := td.Kind()
+	typeKind := typeDef.Kind()
 	if typeKind == ir.KindMap {
 		return ir.KindModel
 	}
@@ -715,8 +715,8 @@ func instanceKind(td ir.TypeDef) ir.TypeKind {
 // in its document, at or below its pointer. A hoisted node a $ref reached from
 // elsewhere, another schema's property, a parameter's schema or a position of
 // another document that happens to share the pointer, was declared apart.
-func hoistedAt(td ir.TypeDef, sites []ir.Provenance) bool {
-	typeCommon := td.Common()
+func hoistedAt(typeDef ir.TypeDef, sites []ir.Provenance) bool {
+	typeCommon := typeDef.Common()
 	return slices.ContainsFunc(sites, func(at ir.Provenance) bool { return hoistedUnder(typeCommon, at) })
 }
 
@@ -741,11 +741,11 @@ func (d declarationSites) copies(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt i
 	return sameNodes(a, b, hoistedAt(at, d.written[0]), hoistedAt(bt, d.written[1]))
 }
 
-// alikeInValues relates a and b, two nodes a verdict on their values and
-// detail holds the same (verdict): copies, but where the two keep entries
-// apart, each inert beside the other (judgedAgainst), one type neither a copy
+// alikeInValues relates a and b, two nodes a answer on their values and
+// detail holds the same (answer): copies, but where the two keep entries
+// apart, each saying nothing beside the other (judgedAgainst), one type neither a copy
 // of the other, so a node built of both holds what each keeps
-// (position.meeting).
+// (position.intersecting).
 func (d declarationSites) alikeInValues(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) relation {
 	rel := d.copies(a, at, b, bt)
 	if rel == relUndecided || sameKeptEntries(at, bt) {
@@ -754,7 +754,7 @@ func (d declarationSites) alikeInValues(a ir.TypeRef, at ir.TypeDef, b ir.TypeRe
 	return byNull(a, b)
 }
 
-// sameKeptEntries reports whether a and b keep alike what a verdict on values
+// sameKeptEntries reports whether a and b keep alike what a answer on values
 // reads under Unmodeled (judgedEntries), wherever each was written.
 func sameKeptEntries(a, b ir.TypeDef) bool {
 	ac, bc := siteless(*a.Common()), siteless(*b.Common())
@@ -765,8 +765,8 @@ func sameKeptEntries(a, b ir.TypeDef) bool {
 // (annotation.WritesReference), the one text of a node a base reads: what else
 // it holds names nodes by ID, each resolved where it was written, and the nodes
 // it names are judged as copies in turn.
-func keepsReference(td ir.TypeDef) bool {
-	for _, entry := range td.Common().Unmodeled {
+func keepsReference(typeDef ir.TypeDef) bool {
+	for _, entry := range typeDef.Common().Unmodeled {
 		if annotation.WritesReference(entry.Value) {
 			return true
 		}
@@ -778,7 +778,7 @@ func keepsReference(td ir.TypeDef) bool {
 // values. A node declared elsewhere, a component or one a $ref reached, wins
 // over a hoisted copy of itself in either order. Two hoisted copies are one
 // type, and so are two such nodes declared apart: the field names the least
-// (position.stands), and a declaration naming the other is kept verbatim
+// (position.represents), and a declaration naming the other is kept verbatim
 // (folding.apart).
 func sameNodes(a, b ir.TypeRef, aHoisted, bHoisted bool) relation {
 	switch {
@@ -831,7 +831,7 @@ func sameEnum(enum, irEnum ir.Enum) bool {
 	return reflect.DeepEqual(enum, irEnum)
 }
 
-// unjudgedCommon returns typeCommon as a verdict on values reads it: siteless,
+// unjudgedCommon returns typeCommon as a answer on values reads it: siteless,
 // with its notes and examples cleared and its kept use-bound keywords dropped
 // (judgedEntries), none of which says anything of what the node admits.
 func unjudgedCommon(typeCommon ir.TypeCommon) ir.TypeCommon {
@@ -867,7 +867,7 @@ func idless(ms []ir.EnumMember) []ir.EnumMember {
 	return out
 }
 
-// fromTypeformat maps typeformat's verdict on two kinds to a relation.
+// fromTypeformat maps typeformat's answer on two kinds to a relation.
 func fromTypeformat(typeformatRelation typeformat.Relation) relation {
 	if typeformatRelation == typeformat.Same {
 		return relSame
@@ -886,14 +886,14 @@ func fromTypeformat(typeformatRelation typeformat.Relation) relation {
 
 // isTop reports whether td is the schemaless top type, a bare PrimitiveAny. An
 // *ir.Any node is not: this compiler mints one only for a degraded lowering (an
-// enum past its member budget, an unconvertible const), which stands for a
+// enum past its member budget, an unconvertible const), which represents a
 // narrower declaration.
-func isTop(td ir.TypeDef) bool {
-	primitive, ok := td.(*ir.Primitive)
+func isTop(typeDef ir.TypeDef) bool {
+	primitive, ok := typeDef.(*ir.Primitive)
 	return ok && primitive.PrimitiveKind == ir.PrimitiveAny
 }
 
-// topAt reports whether a type a judgment at depth reads as td stands for the
+// topAt reports whether a type a judgment at depth reads as td represents the
 // top type: td is (isTop), or is a chain of alias scalars ending in it that
 // says nothing of its values. The chain's first alias may hold docs, a
 // deprecation and redaction where it is a field's own type, since a reference
@@ -901,15 +901,15 @@ func isTop(td ir.TypeDef) bool {
 // (docs/ir/annotations.md#what-a-reference-carries-down), and a property
 // keeps what is written beside its $ref itself. Any other alias holds nothing
 // but where it was declared, so no type replacing it loses anything.
-func (r registry) topAt(td ir.TypeDef, depth int) bool {
-	scalar, alias := td.(*ir.Scalar)
+func (r registry) topAt(typeDef ir.TypeDef, depth int) bool {
+	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias {
-		return isTop(td)
+		return isTop(typeDef)
 	}
 	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar) && (depth != 0 || !aliasAddsNothingBeyondItsUse(scalar)) {
 		return false
 	}
-	top, read := r.chainReadings(nil).top.AnswerFor(scalar.Base.Target)
+	top, read := r.chainReadings(nil).endsOnTopType.AnswerFor(scalar.Base.Target)
 	return read && top
 }
 
@@ -938,30 +938,30 @@ func bareAlias(scalar *ir.Scalar) ir.Scalar {
 }
 
 // isDegraded reports whether td is an Any node. This compiler mints one only
-// for a degraded lowering, so it stands for a declaration the judgment cannot
+// for a degraded lowering, so it represents a declaration the judgment cannot
 // see: it is related to nothing, and a drop against it is kept.
-func isDegraded(td ir.TypeDef) bool {
-	_, ok := td.(*ir.Any)
+func isDegraded(typeDef ir.TypeDef) bool {
+	_, ok := typeDef.(*ir.Any)
 	return ok
 }
 
 // nodeAgainstBare compares a Scalar, Enum or Literal (ref, resolved to td,
 // written at sites, judged at depth) against the bare primitive ref bare, of
 // kind bareKind, from the node's side: a Scalar by its kind and held format
-// (relateKinds), a format it meets the kind at (formatMeetKind), or what its
+// (relateKinds), a format it intersects the kind at (formatIntersectionKind), or what its
 // source admits (topAliasAgainstKind). Any other node is unrelated. An Enum
 // overlapping the kind is disjoint from it where the kind refuses every member
 // (literalAgainst), as with no members. An enum or a literal behind aliases is
 // judged by its members or its value, which the aliases only narrow.
-func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, td ir.TypeDef, sites []ir.Provenance, depth int, bare ir.TypeRef,
+func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, typeDef ir.TypeDef, sites []ir.Provenance, depth int, bare ir.TypeRef,
 	bareKind ir.PrimitiveKind,
 ) relation {
-	end := j.unaliased(td)
+	end := j.unaliased(typeDef)
 	if lit, ok := end.(*ir.Literal); ok {
 		return literalAgainst(lit.Value, valueKind{primitive: bareKind}, bare.Nullable)
 	}
-	if _, ok := td.(*ir.Scalar); !ok {
-		if _, ok = td.(*ir.Enum); !ok {
+	if _, ok := typeDef.(*ir.Scalar); !ok {
+		if _, ok = typeDef.(*ir.Enum); !ok {
 			return relUnrelated
 		}
 	}
@@ -974,10 +974,10 @@ func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, td ir.TypeDef, sites []ir.Pro
 	if rel == relSame {
 		return firstTypeIsNarrower
 	}
-	if _, met := formatMeetKind(j.registry, td, bareKind); met {
-		return relMeet
+	if _, met := formatIntersectionKind(j.registry, typeDef, bareKind); met {
+		return relIntersect
 	}
-	if rel, read := topAliasAgainstKind(j, td, valueKindValue, sites, depth, primitiveInstance(bareKind), wholeInstanceKind(bareKind)); read {
+	if rel, read := topAliasAgainstKind(j, typeDef, valueKindValue, sites, depth, primitiveInstance(bareKind), wholeInstanceKind(bareKind)); read {
 		return rel
 	}
 	if rel == secondTypeIsNarrower {
@@ -1026,8 +1026,8 @@ func noMemberMeets(en *ir.Enum, kind valueKind, nullable bool) bool {
 // enumMisses reports whether td is an Enum no member of which kind admits,
 // judging each member as literalAgainst does: an enum with no members is
 // vacuously disjoint, and a kind with no judge refuses nothing.
-func enumMisses(td ir.TypeDef, kind valueKind, nullable bool) bool {
-	en, isEnum := td.(*ir.Enum)
+func enumMisses(typeDef ir.TypeDef, kind valueKind, nullable bool) bool {
+	en, isEnum := typeDef.(*ir.Enum)
 	return isEnum && noMemberMeets(en, kind, nullable)
 }
 
@@ -1084,14 +1084,14 @@ func (j typeJudge) boundedNodes(at, bt ir.TypeDef, depth int) relation {
 }
 
 // scalars relates two Scalars of one base and encoding by their bounds and what
-// else they say (verdict). Two of one set of values that say the rest
+// else they say (answer). Two of one set of values that say the rest
 // differently are left unrelated, for classify to judge by their kinds, as are
 // two of different bases or encodings.
 func (j typeJudge) scalars(a, b *ir.Scalar) relation {
 	if !reflect.DeepEqual(a.Base, b.Base) || !reflect.DeepEqual(a.Encoding, b.Encoding) {
 		return relUnrelated
 	}
-	values := boundsHolding(a.Constraints, b.Constraints)
+	values := boundsSubsumption(a.Constraints, b.Constraints)
 	kinds := j.scalarKinds(a)
 	ac, bc := a.TypeCommon, b.TypeCommon
 	if kinds&typeformat.InstanceText != 0 {
@@ -1101,57 +1101,57 @@ func (j typeJudge) scalars(a, b *ir.Scalar) relation {
 		values = values.and(keptLengthsHolding(aLengths, bLengths))
 	}
 	detail := j.detailOf(extras{Common: ac, Kinds: kinds}, extras{Common: bc, Kinds: kinds})
-	if values == bothNodesHoldPart && detail.besideNotes != bothNodesHoldPart {
+	if values == bothSubsume && detail.besideNotes != bothSubsume {
 		return relUnrelated
 	}
-	return verdict(values, detail)
+	return relationOfValues(values, detail)
 }
 
-// boundsHolding is the holding of two nodes' bounds (boundsRelation).
-func boundsHolding(a, b *ir.Constraints) holding {
-	holdingValue, _ := holdingOf(boundsRelation(a, b))
-	return holdingValue
+// boundsSubsumption is the holding of two nodes' bounds (boundsRelation).
+func boundsSubsumption(a, b *ir.Constraints) subsumption {
+	combined, _ := subsumptionOf(boundsRelation(a, b))
+	return combined
 }
 
 // tuples compares two tuples position by position, and what may follow the
 // last, as contained compares two lists' elements: unrelated where their
 // lengths differ, one alone admits more, or a position holds neither of the
-// other's, and otherwise by verdict over every position, their bounds and what
+// other's, and otherwise by answer over every position, their bounds and what
 // else they say.
 func (j typeJudge) tuples(a, b *ir.Tuple, depth int) relation {
 	if len(a.ElementTypes) != len(b.ElementTypes) || (a.Rest == nil) != (b.Rest == nil) {
 		return relUnrelated
 	}
-	values := boundsHolding(a.Constraints, b.Constraints)
+	values := boundsSubsumption(a.Constraints, b.Constraints)
 	for i := range a.ElementTypes {
-		holding, ok := j.memberHolding(a.ElementTypes[i], b.ElementTypes[i], j.relateAt(a.ElementTypes[i], b.ElementTypes[i], depth+1))
+		subsumption, ok := j.memberSubsumption(a.ElementTypes[i], b.ElementTypes[i], j.relateAt(a.ElementTypes[i], b.ElementTypes[i], depth+1))
 		if !ok {
 			return relUnrelated
 		}
-		values = values.and(holding)
+		values = values.and(subsumption)
 	}
 	if a.Rest != nil {
-		holding, ok := j.memberHolding(*a.Rest, *b.Rest, j.relateAt(*a.Rest, *b.Rest, depth+1))
+		subsumption, ok := j.memberSubsumption(*a.Rest, *b.Rest, j.relateAt(*a.Rest, *b.Rest, depth+1))
 		if !ok {
 			return relUnrelated
 		}
-		values = values.and(holding)
+		values = values.and(subsumption)
 	}
-	return verdict(values, j.detailOf(extras{Common: a.TypeCommon, Kinds: typeformat.InstanceArray},
+	return relationOfValues(values, j.detailOf(extras{Common: a.TypeCommon, Kinds: typeformat.InstanceArray},
 		extras{Common: b.TypeCommon, Kinds: typeformat.InstanceArray}))
 }
 
-// memberHolding is the holding of typeRef and irTypeRef, two members of
+// memberSubsumption is the holding of typeRef and irTypeRef, two members of
 // containers judged rel against each other, null included, and false where
 // neither holds the other and the fold builds no member of the two: two members
-// that meet are built into one, and two that compose, as two models or a model
+// that intersect are built into one, and two that compose, as two models or a model
 // beside a map or a union do (composedBeside), are composed.
-func (j typeJudge) memberHolding(typeRef, irTypeRef ir.TypeRef, rel relation) (holding, bool) {
-	holdingValue, ok := holdingOf(rel)
+func (j typeJudge) memberSubsumption(typeRef, irTypeRef ir.TypeRef, rel relation) (subsumption, bool) {
+	combined, ok := subsumptionOf(rel)
 	if !ok && j.composedBeside(typeRef, irTypeRef) {
-		holdingValue, ok = holding{}, true
+		combined, ok = subsumption{}, true
 	}
-	return holdingValue.and(nullHolding(typeRef, irTypeRef)), ok
+	return combined.and(nullSubsumption(typeRef, irTypeRef)), ok
 }
 
 // composedBeside reports whether the fold composes typeRef and irTypeRef beside
@@ -1165,11 +1165,11 @@ func (r registry) composedBeside(typeRef, irTypeRef ir.TypeRef) bool {
 	return xok && yok && (xModel || yModel)
 }
 
-// contained is the verdict on two containers whose members are ae and be:
-// verdict over their members, null included, their bounds and what else they
+// contained is the answer on two containers whose members are ae and be:
+// answer over their members, null included, their bounds and what else they
 // say. Disjoint members still overlap in a shared value: the empty container, or
 // a null both members admit. Members neither holding the other nor built into
-// one keep the verdict on them.
+// one keep the answer on them.
 func (j typeJudge) contained(ae, be ir.TypeRef, ax, bx extras, depth int) relation {
 	rel := j.relateAt(ae, be, depth+1)
 	if rel == relDisjoint && (ae.Nullable && be.Nullable || admitsEmpty(ax) && admitsEmpty(bx)) {
@@ -1177,12 +1177,12 @@ func (j typeJudge) contained(ae, be ir.TypeRef, ax, bx extras, depth int) relati
 		// value of both, so disjoint members overlap.
 		return relOverlap
 	}
-	member, ok := j.memberHolding(ae, be, rel)
+	member, ok := j.memberSubsumption(ae, be, rel)
 	if !ok {
 		return rel
 	}
-	values := member.and(boundsHolding(ax.Constraints, bx.Constraints))
-	return verdict(values, j.detailOf(ax, bx))
+	values := member.and(boundsSubsumption(ax.Constraints, bx.Constraints))
+	return relationOfValues(values, j.detailOf(ax, bx))
 }
 
 // admitsEmpty reports whether a container with extrasValue admits the empty
@@ -1297,7 +1297,7 @@ func formatAgainst(f string, valueKindValue valueKind) relation {
 // spans integer, number, float and decimal.
 func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
 	link := r.chainReadings(nil).kindAt(ref.Target)
-	primitive, enum, ok := kindLinkAtEnd(r.resolve, link.end)
+	primitive, enum, ok := kindWalkEndAtEnd(r.resolve, link.end)
 	switch {
 	case !ok:
 		return valueKind{}, false

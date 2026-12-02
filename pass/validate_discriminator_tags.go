@@ -225,8 +225,8 @@ func appendPart(chains *aliasChains, live []ir.TypeID, marks *visits, parts []ir
 // holdsClosure reports whether td can refuse a member it does not declare: a
 // map, whose value and key types bound every member, or a model with a
 // catch-all or a closure.
-func holdsClosure(td ir.TypeDef) bool {
-	switch t := td.(type) {
+func holdsClosure(typeDef ir.TypeDef) bool {
+	switch t := typeDef.(type) {
 	case *ir.MapT:
 		return t != nil
 	case *ir.Model:
@@ -239,8 +239,8 @@ func holdsClosure(td ir.TypeDef) bool {
 // closureOf returns what bounds the members td does not declare: a map's key
 // and value types as a catch-all, and a model's catch-all and openness. Any
 // other node, a typed nil among them, bounds none.
-func closureOf(td ir.TypeDef) (*ir.AdditionalProperties, ir.AdditionalMode) {
-	switch t := td.(type) {
+func closureOf(typeDef ir.TypeDef) (*ir.AdditionalProperties, ir.AdditionalMode) {
+	switch t := typeDef.(type) {
 	case *ir.MapT:
 		if t != nil {
 			return &ir.AdditionalProperties{Key: t.Key, Value: &t.Value}, ir.AdditionalUnspecified

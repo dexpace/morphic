@@ -108,8 +108,8 @@ type listVisits struct {
 	first, second, deepest string
 }
 
-func (l *listVisits) Visit(v reflect.Value, at ir.WalkPath) bool {
-	if v.Type() != reflect.TypeFor[[]ir.Value]() {
+func (l *listVisits) Visit(value reflect.Value, at ir.WalkPath) bool {
+	if value.Type() != reflect.TypeFor[[]ir.Value]() {
 		return true
 	}
 	l.seen++
@@ -207,11 +207,11 @@ func TestWalkValuesContext_WalksAsWalkValuesUnderALiveContext(t *testing.T) {
 		doc := &ir.Document{Types: ir.TypeRegistry{"type/m": &ir.Model{ID: "type/m", Examples: []ir.Example{{Value: &value}}}}}
 		var want, got []string
 		record := func(into *[]string) ir.Visitor {
-			return ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+			return ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 				if tc.paths {
 					*into = append(*into, at.String())
 				} else {
-					*into = append(*into, v.Kind().String())
+					*into = append(*into, value.Kind().String())
 				}
 				return true
 			})
@@ -381,9 +381,9 @@ func TestWalkValues_VisitorPrunesChildren(t *testing.T) {
 	}}
 
 	var pruned []string
-	ir.WalkValues(doc, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	ir.WalkValues(doc, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		pruned = append(pruned, at.String())
-		return v.Type() != reflect.TypeFor[ir.TypeRegistry]()
+		return value.Type() != reflect.TypeFor[ir.TypeRegistry]()
 	}))
 
 	assert.Contains(t, pruned, "document.Types")
@@ -560,9 +560,9 @@ func TestWalkValues_NestedMapsOfOneTypeKeepTheirEntries(t *testing.T) {
 	nodeNumbers("document.Grown", root.Grown, want)
 
 	got := map[string]int64{}
-	truncated := ir.WalkValues(root, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	truncated := ir.WalkValues(root, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
 		if path := at.String(); strings.HasSuffix(path, ".N") {
-			got[path] = v.Int()
+			got[path] = value.Int()
 		}
 		return true
 	}))
@@ -582,13 +582,13 @@ func TestWalkValues_MapEntriesAreTheWalksCopies(t *testing.T) {
 	}
 	m := map[string]entry{"a": {Name: "x", Items: []int{1}}}
 	copies := 0
-	ir.WalkValues(m, "document", ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
+	ir.WalkValues(m, "document", ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
 		switch {
-		case v.Kind() == reflect.String && v.CanSet():
-			v.SetString("changed")
+		case value.Kind() == reflect.String && value.CanSet():
+			value.SetString("changed")
 			copies++
-		case v.Kind() == reflect.Int && v.CanSet():
-			v.SetInt(2)
+		case value.Kind() == reflect.Int && value.CanSet():
+			value.SetInt(2)
 		}
 		return true
 	}))
@@ -606,12 +606,12 @@ func TestWalkValues_InterfaceInAMapEntryLeadsToTheDocumentsOwn(t *testing.T) {
 	t.Parallel()
 	root := []map[string]any{{"a": walkEntry{Name: "first"}}, {"a": walkEntry{Name: "second"}}}
 	var copies, held []reflect.Value
-	ir.WalkValues(root, "document", ir.VisitFunc(func(v reflect.Value, _ ir.WalkPath) bool {
-		switch v.Kind() {
+	ir.WalkValues(root, "document", ir.VisitFunc(func(value reflect.Value, _ ir.WalkPath) bool {
+		switch value.Kind() {
 		case reflect.Interface:
-			copies = append(copies, v)
+			copies = append(copies, value)
 		case reflect.Struct:
-			held = append(held, v)
+			held = append(held, value)
 		default:
 			// The slice, the maps and the strings carry nothing this case reads.
 		}
@@ -632,12 +632,12 @@ func TestWalkValues_MapBehindAnUnexportedFieldIsReached(t *testing.T) {
 	t.Parallel()
 	holder := struct{ hidden map[string]int }{hidden: map[string]int{"b": 2, "a": 1}}
 	var got []string
-	ir.WalkValues(holder, "document", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
-		switch v.Kind() {
+	ir.WalkValues(holder, "document", ir.VisitFunc(func(value reflect.Value, at ir.WalkPath) bool {
+		switch value.Kind() {
 		case reflect.String:
-			got = append(got, at.String()+"="+v.String())
+			got = append(got, at.String()+"="+value.String())
 		case reflect.Int:
-			got = append(got, at.String()+"="+strconv.FormatInt(v.Int(), 10))
+			got = append(got, at.String()+"="+strconv.FormatInt(value.Int(), 10))
 		default:
 			got = append(got, at.String())
 		}

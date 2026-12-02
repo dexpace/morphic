@@ -39,8 +39,8 @@ func countingNode(reg ir.TypeRegistry, counted map[ir.TypeID]bool, reads *int) f
 		if counted[id] {
 			*reads++
 		}
-		td, ok := reg[id]
-		return td, ok
+		typeDef, ok := reg[id]
+		return typeDef, ok
 	}
 }
 
