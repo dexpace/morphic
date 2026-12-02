@@ -34,16 +34,37 @@ const (
 	WritesBeside
 )
 
+// ConjunctIndex is where a writing site is among the conjuncts of the allOf
+// its position writes: BesideAllOf for the keywords written beside the allOf,
+// else the index of its entry among the allOf's entries as flattened, the
+// lowest being the nearest, or UnlistedEntry for an entry they do not list.
+type ConjunctIndex int
+
+const (
+	// BesideAllOf is the place of the keywords written beside the allOf: the
+	// position's own.
+	BesideAllOf ConjunctIndex = -1
+	// UnlistedEntry is the place of an allOf entry the flattened entries do
+	// not list. It names no index, and sorts before every place that does.
+	UnlistedEntry ConjunctIndex = -2
+)
+
+// Entry returns the index of the entry place names among the allOf's entries
+// as flattened, and whether it names one: BesideAllOf and UnlistedEntry name
+// none.
+func (place ConjunctIndex) Entry() (int, bool) {
+	return int(place), place >= 0
+}
+
 // WritingSite is one writer of a node: where it is written, which no other
 // writer of the node shares, how it stands to the position, the key what it
 // keeps apart from another writer is held under (EntryKey, "" for the
-// position) and its index among the allOf's entries as flattened (Order), the
-// lowest being the nearest.
+// position) and where it is among the allOf's conjuncts (Order).
 type WritingSite struct {
 	Pointer  jsontext.Pointer
 	EntryKey string
 	Role     WritingRole
-	Order    int
+	Order    ConjunctIndex
 }
 
 // contains reports whether s stands around other: the position around every

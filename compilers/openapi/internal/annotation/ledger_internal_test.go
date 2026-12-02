@@ -31,14 +31,14 @@ func ledgerPlace(pointer jsontext.Pointer) ir.Provenance {
 
 // ledgerPositionSite is the writer of the schema at the position.
 func ledgerPositionSite() WritingSite {
-	return WritingSite{Pointer: ledgerPositionPointer, Role: WritesAtPosition, Order: -1}
+	return WritingSite{Pointer: ledgerPositionPointer, Role: WritesAtPosition, Order: BesideAllOf}
 }
 
 // ledgerEntrySite is the writer of the allOf entry at path below the
 // position, standing to it as role says, order its index as flattened.
 func ledgerEntrySite(path string, role WritingRole, order int) WritingSite {
 	return WritingSite{
-		Pointer: ledgerPositionPointer + jsontext.Pointer("/"+path), EntryKey: "openapi:" + path, Role: role, Order: order,
+		Pointer: ledgerPositionPointer + jsontext.Pointer("/"+path), EntryKey: "openapi:" + path, Role: role, Order: ConjunctIndex(order),
 	}
 }
 

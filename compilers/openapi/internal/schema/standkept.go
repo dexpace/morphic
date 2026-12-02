@@ -52,8 +52,8 @@ func keepAround(loweringContext lowering.Ctx, st stand, built *builtPosition, sc
 func principalSite(loweringContext lowering.Ctx, st stand, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.WritingSite {
 	comp := allOfEntries(loweringContext, st.of, st.at)
 	site := entrySiteAt(comp, pointer, annotation.WritesLoweredFrom)
-	if site.Order >= 0 {
-		claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[site.Order], site))
+	if i, listed := site.Order.Entry(); listed {
+		claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
 	}
 	return site
 }
@@ -87,8 +87,8 @@ func holdBuiltAround(loweringContext lowering.Ctx, st stand, built *builtPositio
 	for _, key := range reportOrder(*unmodeled, reports, len(diags)) {
 		entry := (*unmodeled)[key]
 		site := writerOf(comp, entry.Provenance.Pointer, pointer)
-		if site.Order >= 0 {
-			built.claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[site.Order], site))
+		if i, listed := site.Order.Entry(); listed {
+			built.claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
 		}
 		// The build reports what it kept wherever it is kept, so the report of
 		// an entry kept whole names it not again

@@ -30,15 +30,15 @@ import (
 // positionSite is the writing site of the schema written at pointer, the
 // outermost writer of the node standing there.
 func positionSite(pointer jsontext.Pointer) annotation.WritingSite {
-	return annotation.WritingSite{Pointer: pointer, Role: annotation.WritesAtPosition, Order: -1}
+	return annotation.WritingSite{Pointer: pointer, Role: annotation.WritesAtPosition, Order: annotation.BesideAllOf}
 }
 
 // entrySiteAt is the writing site of the entry of comp written at pointer, as
 // role says it stands to the position, keyed by its path from comp's schema.
 func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotation.WritingRole) annotation.WritingSite {
-	order, found := comp.entryIndex(pointer)
-	if !found {
-		order = -1
+	order := annotation.UnlistedEntry
+	if i, found := comp.entryIndex(pointer); found {
+		order = annotation.ConjunctIndex(i)
 	}
 	return annotation.WritingSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
 }
@@ -212,8 +212,8 @@ func claimWritings(loweringContext lowering.Ctx, claims *annotation.KeptKeywordC
 // its record words no apart report. An entry comp does not hold is recorded
 // by no one.
 func recordFoldedEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, comp allOfComposition, site annotation.WritingSite) {
-	if site.Order >= 0 {
-		entry := comp.entries[site.Order]
+	if i, listed := site.Order.Entry(); listed {
+		entry := comp.entries[i]
 		whole, _ := renderedWhole(entry.schema.Node)
 		claims.AddEntry(annotation.KeptEntry{Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer)})
 	}

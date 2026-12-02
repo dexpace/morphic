@@ -351,8 +351,8 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 			recordFoldedEntry(loweringContext, claims, comp, site)
 		}
 		var written *statement.Schema
-		if site.Order >= 0 {
-			written = comp.entries[site.Order].schema.Schema
+		if i, listed := site.Order.Entry(); listed {
+			written = comp.entries[i].schema.Schema
 		}
 		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Reports, annotation.KeptByFold{}, written, false)...)
 	}
