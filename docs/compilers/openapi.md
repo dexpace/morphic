@@ -4039,7 +4039,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestAllOf_ANullNotOrIfIsTheKeywordLeftOut`,
   `schema.TestAllOf_ADistributedVariantIsReadWithItsUnion`,
   `e2e.TestCompile_AFieldRedeclaredAsAStructureAdmittingItsKindIsNotAConflict`,
-  `e2e.TestCompile_AStructureAdmittingPartOfAKindConflictsWithIt`,
+  `e2e.TestCompile_AStructureAdmittingPartOfAKindSharesItsValues`,
   `e2e.TestCompile_AVariantIsReadWithEverySchemaHoldingItsUnion`,
   `schema.TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch`,
   `schema.TestAdmissionOf_PartialIsWhatAKeywordRefusesInPart`,

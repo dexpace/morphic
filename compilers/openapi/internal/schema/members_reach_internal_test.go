@@ -170,7 +170,8 @@ func TestModelFields_ASourceNoDocumentRecordsIsNotPlaced(t *testing.T) {
 // `not` of a schema saying more than a type, or of a $ref, is read inexactly,
 // deciding nothing. An `if` sends a kind its condition admits whole to its
 // `then`, one it admits none of to its `else`, and any other to either, as
-// each kind a condition read loosely admits. No row contradicts a validator:
+// each kind a condition read loosely admits, a branch written `false` admitting
+// none and one written `true` every one. No row contradicts a validator:
 // IfLoose, read as admitting some integers, admits every one.
 func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 	t.Parallel()
@@ -180,7 +181,9 @@ func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 		"    IfStr: {if: {type: string}, then: {type: string}, else: {type: integer}}\n"+
 		"    IfReq: {if: {required: [k]}, then: {type: object}, else: {type: integer}}\n"+
 		"    IfMin: {if: {minimum: 3}, then: {type: object}, else: {type: integer}}\n"+
-		"    IfLoose: {if: {not: {minLength: 1}}, then: {type: string}, else: {type: integer}}\n"))
+		"    IfLoose: {if: {not: {minLength: 1}}, then: {type: string}, else: {type: integer}}\n"+
+		"    IfFalse: {if: {minimum: 0}, then: false, else: {type: string}}\n"+
+		"    IfTrue: {if: {minimum: 0}, then: true, else: {type: string}}\n"))
 	fields := modelFields{c: lowerer.Ctx, ts: lowerer.Types}
 	for _, tc := range []struct {
 		name  string
@@ -209,6 +212,10 @@ func TestModelFields_AdmitsReadsEverySomeOrNoneOfAKind(t *testing.T) {
 		{"IfLoose", merge.InstanceString, merge.AdmitsSomeOfKind, true},
 		{"IfLoose", merge.InstanceInteger, merge.AdmitsSomeOfKind, true},
 		{"IfLoose", merge.InstanceObject, merge.AdmitsNoneOfKind, true},
+		{"IfFalse", merge.InstanceInteger, merge.AdmitsNoneOfKind, true},
+		{"IfFalse", merge.InstanceString, merge.AdmitsNoneOfKind, true},
+		{"IfTrue", merge.InstanceInteger, merge.AdmitsSomeOfKind, true},
+		{"IfTrue", merge.InstanceString, merge.AdmitsEveryOfKind, true},
 	} {
 		admits, exact := fields.Admits(ir.Provenance{Pointer: jsontext.Pointer("/components/schemas/" + tc.name)}, tc.kind)
 		assert.Equal(t, tc.want, admits, "%s, kind %d", tc.name, tc.kind)

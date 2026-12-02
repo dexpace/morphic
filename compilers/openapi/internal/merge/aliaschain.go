@@ -119,6 +119,11 @@ func (readings *AliasChainReadings) admissionThrough(id ir.TypeID, kind JSONInst
 	}
 	end, _ := readings.index.End(id)
 	node, held := readings.node(end)
+	if _, literal := node.(*ir.Literal); literal {
+		// A literal judged here holds a value of another kind than the one
+		// asked (classify), so it admits none of it.
+		return instanceAdmission{none: true}, true
+	}
 	if !held || ir.IsNilTypeDef(node) || !isStructural(node) {
 		return instanceAdmission{}, true
 	}

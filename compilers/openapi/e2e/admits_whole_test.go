@@ -156,15 +156,16 @@ func TestCompile_AnAllOfOverATypedTargetFoldsAsItsRef(t *testing.T) {
 	}
 }
 
-// TestCompile_AStructureAdmittingPartOfAKindConflictsWithIt holds that a field
+// TestCompile_AStructureAdmittingPartOfAKindSharesItsValues holds that a field
 // declared as a kind in one allOf entry and, in the other, as a structure
 // whose source admits that kind but refuses some instance of it, through a
-// bound or a format a target declaring no kind writes, or a bound beside it, is
-// reported as a conflict: the later declaration's type is the field's and the
+// bound or a format a target declaring no kind writes, or a bound beside it,
+// shares the instances it admits with the kind, which holds every one: it is
+// reported as an overlap, the later declaration's type is the field's and the
 // earlier is kept verbatim, so every keyword either writes stays in the
 // document, at 3.0 and 3.1, in both orders of the components and of the
 // entries.
-func TestCompile_AStructureAdmittingPartOfAKindConflictsWithIt(t *testing.T) {
+func TestCompile_AStructureAdmittingPartOfAKindSharesItsValues(t *testing.T) {
 	t.Parallel()
 	for _, tc := range partlyAdmitted {
 		for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -180,10 +181,8 @@ func TestCompile_AStructureAdmittingPartOfAKindConflictsWithIt(t *testing.T) {
 					t.Parallel()
 					inBothOrders(t, schemas, func(t *testing.T, schemas []string) {
 						doc, diags := compileAnnotationSpec(t, "partly", admissionSpec(version, "", schemas...))
-						requireErrorsAndWarnings(t, diags, []wantFinding{{
-							code: diag.ConflictingRedecl, pointer: "/components/schemas/C/allOf/0/properties/p",
-							contains: []string{"incompatible types"},
-						}})
+						requireErrorsAndWarnings(t, diags, nil)
+						assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/C/allOf/0/properties/p", "whose values overlap"))
 						kept := "openapi:conflicting-redeclaration/components/schemas/C/allOf/0/properties/p"
 						assert.Equal(t, []string{"/components/schemas/C/allOf/0/properties/p"}, keptEntries(t, doc, kept))
 						target, _ := redeclaredField(t, doc, diags, "type/openapi/components/schemas/C", "p", "/components/schemas/C")
