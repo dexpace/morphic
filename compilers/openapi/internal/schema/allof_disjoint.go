@@ -20,23 +20,25 @@ import (
 
 // conjunctAtom is one conjunct of an allOf, as a disjoint report names it:
 // its name below the composing schema, what it admits, and whether its read
-// was cut short. Its null is the statement st's, or, for keywords read apart
-// from a $ref or an allOf they stand beside, those of the schema words.
+// was cut short. Its null is the statement schemaStatement's, or, for keywords
+// read apart from a $ref or an allOf they stand beside, those of the schema
+// keywordsSchema.
 // written is where the conjunct is written apart from the allOf, whose report
 // of admitting nothing would be its own (toldWhereWritten): what a $ref entry
 // lands on, or a `false` entry itself, and nil for any other.
 type conjunctAtom struct {
-	name    string
-	admits  kindSet
-	st      *statement.Statement
-	words   *statement.Schema
-	written *statement.Statement
+	name            string
+	admits          kindSet
+	schemaStatement *statement.Statement
+	keywordsSchema  *statement.Schema
+	written         *statement.Statement
 	// union is the branch set of a union read as one conjunct (unionAtoms),
 	// whose null is any branch's.
 	union []statement.Subschema
 	cut   bool
 	// null marks an atom whose own read admits null, which admits holds apart from
-	// (entryAtomWithChosenUnion), so it admits a value whatever st reads.
+	// (entryAtomWithChosenUnion), so it admits a value whatever schemaStatement
+	// reads.
 	null bool
 }
 
@@ -207,11 +209,11 @@ func builtShape(positionNode ir.TypeDef, target ir.TypeID) string {
 // null away draws nil too, but one admitting nothing by itself is named.
 func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms []conjunctAtom) []string {
 	kindsTogether := everyKindButNull
-	for _, a := range atoms {
-		if a.cut {
+	for _, atom := range atoms {
+		if atom.cut {
 			return nil
 		}
-		kindsTogether &= a.admits
+		kindsTogether &= atom.admits
 	}
 	if kindsTogether != 0 {
 		return nil
@@ -222,19 +224,19 @@ func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms
 	var names []string
 	// A false entry leaves the composition no value, as the bottom does, so
 	// the position reports itself beside the entry's own report.
-	void, bottom := false, bottomAt(loweringContext, schema) || slices.ContainsFunc(atoms, func(a conjunctAtom) bool {
-		return a.written != nil && a.written.Truth.ReadsFalse()
+	void, bottom := false, bottomAt(loweringContext, schema) || slices.ContainsFunc(atoms, func(atom conjunctAtom) bool {
+		return atom.written != nil && atom.written.Truth.ReadsFalse()
 	})
-	for _, a := range atoms {
+	for _, atom := range atoms {
 		switch {
-		case !empty(loweringContext, a):
-			if a.admits != everyKindButNull {
-				names = append(names, a.name+": "+atomWords(loweringContext, a))
+		case !admitsNoValue(loweringContext, atom):
+			if atom.admits != everyKindButNull {
+				names = append(names, atom.name+": "+atomWords(loweringContext, atom))
 			}
-		case !bottom && a.written != nil && toldWhereWritten(loweringContext, a.written):
+		case !bottom && atom.written != nil && toldWhereWritten(loweringContext, atom.written):
 			return nil
 		default:
-			names, void = append(names, a.name+": "+noValue), true
+			names, void = append(names, atom.name+": "+noValue), true
 		}
 	}
 	if len(names) < 2 && !void {
@@ -253,9 +255,9 @@ func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms
 // reference and the keywords beside it.
 func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) []conjunctAtom {
 	out := make([]conjunctAtom, 0, 4+len(comp.entries))
-	out = append(out, conjunctAtom{name: "type", admits: declaredInstanceTypes(schema), words: schema})
-	if set, ok := valueSetAtom(loweringContext, schema); ok {
-		out = append(out, set)
+	out = append(out, conjunctAtom{name: "type", admits: declaredInstanceTypes(schema), keywordsSchema: schema})
+	if atom, ok := valueSetAtom(loweringContext, schema); ok {
+		out = append(out, atom)
 	}
 	if readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNoBranch || declaresUnion(schema) && !unionBranchesDeclareShape(loweringContext, schema) {
 		out = append(out, writtenUnionAtoms(loweringContext, "", schema)...)
@@ -269,18 +271,18 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 		passed, passes := passedOver(loweringContext, schema, entry.schema.Schema)
 		switch {
 		case entry.wrapper:
-			out = append(out, conjunctAtom{name: name, admits: declaredInstanceTypes(entry.schema.Schema), words: entry.schema.Schema})
+			out = append(out, conjunctAtom{name: name, admits: declaredInstanceTypes(entry.schema.Schema), keywordsSchema: entry.schema.Schema})
 		case entry.split && comp.writesBeside(entry.pointer):
-			out = append(out, conjunctAtom{name: name + "/$ref", admits: admission.admits, st: entry.schema, written: ref})
+			out = append(out, conjunctAtom{name: name + "/$ref", admits: admission.admits, schemaStatement: entry.schema, written: ref})
 		case passes && entry.schema.Ref == nil:
 			out = append(out, entryAtomWithChosenUnion(loweringContext, schema, entry, name, ref))
 			out = append(out, unionAtoms(loweringContext, joinedPath(name, string(passed)), passed.branchesOf(entry.schema.Schema))...)
 		default:
-			a := conjunctAtom{name: name, admits: admission.admits, st: entry.schema, cut: entry.capped, written: ref}
+			atom := conjunctAtom{name: name, admits: admission.admits, schemaStatement: entry.schema, cut: entry.capped, written: ref}
 			if entry.schema.Truth.ReadsFalse() {
-				a.written = entry.schema
+				atom.written = entry.schema
 			}
-			out = append(out, a)
+			out = append(out, atom)
 		}
 	}
 	return out
@@ -298,15 +300,15 @@ func refinedAtoms(loweringContext lowering.Ctx, schema *statement.Schema, refine
 	if !ok {
 		return atoms
 	}
-	at := slices.IndexFunc(atoms, func(a conjunctAtom) bool { return a.st == entry.schema })
+	at := slices.IndexFunc(atoms, func(atom conjunctAtom) bool { return atom.schemaStatement == entry.schema })
 	if at < 0 || atoms[at].admits != 0 {
 		return atoms
 	}
 	name, bs := atoms[at].name, entry.schema.Schema
-	own := []conjunctAtom{{name: name + "/type", admits: declaredInstanceTypes(bs), words: bs}}
-	if set, written := valueSetAtom(loweringContext, bs); written {
-		set.name = name + "/" + set.name
-		own = append(own, set)
+	own := []conjunctAtom{{name: name + "/type", admits: declaredInstanceTypes(bs), keywordsSchema: bs}}
+	if atom, written := valueSetAtom(loweringContext, bs); written {
+		atom.name = name + "/" + atom.name
+		own = append(own, atom)
 	}
 	own = append(own, writtenUnionAtoms(loweringContext, name, bs)...)
 	return slices.Concat(atoms[:at], own, atoms[at+1:])
@@ -329,7 +331,7 @@ func valueSetAtom(loweringContext lowering.Ctx, schema *statement.Schema) (conju
 		return conjunctAtom{}, false
 	}
 	unread := memberSetOf(loweringContext, valueSetOf{schema, name}, members).unread
-	return conjunctAtom{name: name, admits: valueKinds(loweringContext, schema), words: schema, written: loweringContext.Statements().Read(schema), cut: unread}, true
+	return conjunctAtom{name: name, admits: valueKinds(loweringContext, schema), keywordsSchema: schema, written: loweringContext.Statements().Read(schema), cut: unread}, true
 }
 
 // toldWhereWritten reports whether st, written apart from the allOf naming it
@@ -355,7 +357,7 @@ func toldWhereWritten(loweringContext lowering.Ctx, st *statement.Statement) boo
 			return true
 		}
 		next, _ := declaredOf(loweringContext, st)
-		if next == nil || !empty(loweringContext, conjunctAtom{admits: admissionOf(loweringContext, next).admits, st: next}) {
+		if next == nil || !admitsNoValue(loweringContext, conjunctAtom{admits: admissionOf(loweringContext, next).admits, schemaStatement: next}) {
 			return false
 		}
 		st = next
@@ -370,8 +372,8 @@ func toldWhereWritten(loweringContext lowering.Ctx, st *statement.Statement) boo
 func conjunctsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, _ := siteOf(schema)
 	kindsTogether := everyKindButNull
-	for _, a := range conjunctAtoms(loweringContext, schema, allOfEntries(loweringContext, schema, at.Pointer)) {
-		kindsTogether &= a.admits
+	for _, atom := range conjunctAtoms(loweringContext, schema, allOfEntries(loweringContext, schema, at.Pointer)) {
+		kindsTogether &= atom.admits
 	}
 	return kindsTogether == 0
 }
@@ -383,7 +385,7 @@ func entryAtomWithChosenUnion(loweringContext lowering.Ctx, schema *statement.Sc
 	admissionReader := newAdmissionReader(loweringContext)
 	chosenBranches := loweredKeyword(loweringContext, schema, allOfEntryValue.schema.Schema).branchesOf(allOfEntryValue.schema.Schema)
 	read := admissionReader.written(allOfEntryValue.schema.Schema, admissionReader.nullable).and(admissionReader.union(chosenBranches))
-	return conjunctAtom{name: name, admits: read.kinds &^ kindNull, null: read.kinds&kindNull != 0, st: allOfEntryValue.schema,
+	return conjunctAtom{name: name, admits: read.kinds &^ kindNull, null: read.kinds&kindNull != 0, schemaStatement: allOfEntryValue.schema,
 		cut: admissionReader.incomplete() || allOfEntryValue.capped, written: ref}
 }
 
@@ -421,22 +423,22 @@ func nullShared(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
 }
 
-// empty reports whether a admits no value by itself, the null included as
-// nulls reads it, which makes it its own schema's to report rather than the
-// allOf's.
-func empty(loweringContext lowering.Ctx, a conjunctAtom) bool {
-	if a.admits != 0 || a.null {
+// admitsNoValue reports whether atom admits no value by itself, the null
+// included as nulls reads it, which makes it its own schema's to report rather
+// than the allOf's.
+func admitsNoValue(loweringContext lowering.Ctx, atom conjunctAtom) bool {
+	if atom.admits != 0 || atom.null {
 		return false
 	}
 	switch {
-	case a.st != nil:
-		return !nullVerdictReadingsOf(loweringContext, a.st).mayAdmit(loweringContext)
-	case a.union != nil:
-		return !slices.ContainsFunc(a.union, func(b statement.Subschema) bool {
+	case atom.schemaStatement != nil:
+		return !nullVerdictReadingsOf(loweringContext, atom.schemaStatement).mayAdmit(loweringContext)
+	case atom.union != nil:
+		return !slices.ContainsFunc(atom.union, func(b statement.Subschema) bool {
 			return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Subschema(b)).mayAdmit(loweringContext)
 		})
 	default:
-		return typeNullVerdict(a.words) != nullAdmittedByReference
+		return typeNullVerdict(atom.keywordsSchema) != nullAdmittedByReference
 	}
 }
 

@@ -641,7 +641,7 @@ func unionApartFromBodyNames(loweringContext lowering.Ctx, schema *statement.Sch
 // unionAndBodyAtoms are the atoms of the body schema writes and of each union
 // it writes, the union atoms conjunctAtoms adds replaced by both unions'.
 func unionAndBodyAtoms(loweringContext lowering.Ctx, schema *statement.Schema) []conjunctAtom {
-	atoms := slices.DeleteFunc(conjunctAtoms(loweringContext, schema, allOfComposition{}), func(a conjunctAtom) bool { return a.union != nil })
+	atoms := slices.DeleteFunc(conjunctAtoms(loweringContext, schema, allOfComposition{}), func(atom conjunctAtom) bool { return atom.union != nil })
 	return slices.Concat(atoms, writtenUnionAtoms(loweringContext, "", schema))
 }
 

@@ -87,38 +87,38 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 	for _, deadBranchAt := range found {
 		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+deadBranchWords(loweringContext, deadBranchAt.st))
 	}
-	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionSite.deadBranchesAdmitOnlyNull, kept: kept,
+	report := deadReport{listed: strings.Join(names, ", "), deadCount: len(found), deadAdmitOnlyNull: unionSite.deadBranchesAdmitOnlyNull, kept: kept,
 		admits: readLoweredUnion(loweringContext, body).restKinds &^ kindNull}
-	deadReportValue.key = unionSite.loweredKeyword(loweringContext)
-	deadReportValue.branches = deadReportValue.key.branchesOf(unionSite.holder)
+	report.key = unionSite.loweredKeyword(loweringContext)
+	report.branches = report.key.branchesOf(unionSite.holder)
 	if unionSite.holderIsAllOfEntry {
-		deadReportValue.on = pathFrom(pointer, unionSite.pointer)
+		report.entryPath = pathFrom(pointer, unionSite.pointer)
 	}
 	if hasLiveBranch(loweringContext, unionSite, dead) {
-		deadReportValue.routes = routesClause(unionSite, "it")
-		if deadReportValue.dead > 1 {
-			deadReportValue.routes = routesClause(unionSite, "them")
+		report.routes = routesClause(unionSite, "it")
+		if report.deadCount > 1 {
+			report.routes = routesClause(unionSite, "them")
 		}
-		deadReportValue.forbidsNull = !restNull(loweringContext, body, unionSite.holder).mayAdmit(loweringContext)
-		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s", deadReportValue.some())}
+		report.forbidsNull = !restNull(loweringContext, body, unionSite.holder).mayAdmit(loweringContext)
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s", report.withLiveBranches())}
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
-		deadReportValue.none(loweringContext, body))}
+		report.withoutLiveBranch(loweringContext, body))}
 }
 
 // deadReport is what diagDeadBranches says of a union: its keyword and
-// branches, the dead ones listed, and on, the path from the body of the allOf
-// entry it is written on, empty for a union beside the body.
+// branches, the dead ones listed, and entryPath, the path from the body of the
+// allOf entry it is written on, empty for a union beside the body.
 type deadReport struct {
-	branches []statement.Subschema
-	key      unionKeyword
-	on       string
-	listed   string
-	routes   string
-	dead     int
+	branches  []statement.Subschema
+	key       unionKeyword
+	entryPath string
+	listed    string
+	routes    string
+	deadCount int
 	// admits is what the body admits, null aside.
-	admits kindSet
-	nulls  bool
+	admits            kindSet
+	deadAdmitOnlyNull bool
 	// forbidsNull marks a body keeping null out, and kept dead branches each
 	// kept verbatim.
 	forbidsNull, kept bool
@@ -139,44 +139,45 @@ func (r deadReport) subject() (opening, neither string) {
 	return "the body beside this " + string(r.key) + " admits " + admits + ", null aside, and", none + " and no null"
 }
 
-// some is the report of dead branches beside live ones: they are no variants,
-// kept verbatim where r.kept says so. A union on an entry is judged against
-// the rest of the allOf, which may admit more kinds than an object, none a
-// distributed branch admits.
-func (r deadReport) some() string {
+// withLiveBranches is the report of dead branches beside live ones: they are no
+// variants, kept verbatim where r.kept says so. A union on an entry is judged
+// against the rest of the allOf, which may admit more kinds than an object,
+// none a distributed branch admits.
+func (r deadReport) withLiveBranches() string {
 	verb, pronoun, rest := "admit", "them", "they are no variants of the union"
-	if r.dead == 1 {
+	if r.deadCount == 1 {
 		verb, pronoun, rest = "admits", "it", "it is no variant of the union"
 	}
 	if r.kept {
 		rest += ", kept verbatim under Unmodeled"
 	}
 	rest += r.routes
-	if r.on != "" {
+	if r.entryPath != "" {
 		return fmt.Sprintf("%d of the %d branches of the %s on %s %s no value the rest of the allOf admits (%s), "+
-			"so no instance satisfies %s: %s", r.dead, len(r.branches), r.key, r.on, verb, r.listed, pronoun, rest)
+			"so no instance satisfies %s: %s", r.deadCount, len(r.branches), r.key, r.entryPath, verb, r.listed, pronoun, rest)
 	}
-	if r.nulls {
+	if r.deadAdmitOnlyNull {
 		return fmt.Sprintf("%d of the %d branches of this %s %s nothing but null, which the rest of this schema keeps "+
-			"out (%s), so no instance satisfies %s: %s", r.dead, len(r.branches), r.key, verb, r.listed, pronoun, rest)
+			"out (%s), so no instance satisfies %s: %s", r.deadCount, len(r.branches), r.key, verb, r.listed, pronoun, rest)
 	}
 	opening, neither := r.subject()
 	return fmt.Sprintf("%s %d of its branches %s %s (%s), so no instance satisfies %s: %s",
-		opening, r.dead, verb, neither, r.listed, pronoun, rest)
+		opening, r.deadCount, verb, neither, r.listed, pronoun, rest)
 }
 
-// none is the report of a union on an allOf entry no branch of which lives,
-// each but its null ones dead: the schema lowers as the rest of its allOf. A
-// null branch that rest's null leaves is a oneOf's two sharing it, which the
-// oneOf refuses, so no instance satisfies the schema (readLoweredUnion).
-func (r deadReport) none(loweringContext lowering.Ctx, body *statement.Schema) string {
+// withoutLiveBranch is the report of a union on an allOf entry no branch of
+// which lives, each but its null ones dead: the schema lowers as the rest of
+// its allOf. A null branch that rest's null leaves is a oneOf's two sharing it,
+// which the oneOf refuses, so no instance satisfies the schema
+// (readLoweredUnion).
+func (r deadReport) withoutLiveBranch(loweringContext lowering.Ctx, body *statement.Schema) string {
 	but := ""
-	if len(r.branches) > r.dead && nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(body)).mayAdmit(loweringContext) {
+	if len(r.branches) > r.deadCount && nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(body)).mayAdmit(loweringContext) {
 		but = " but its null ones"
 	}
 	return fmt.Sprintf("none of the %d branches of the %s on %s%s admits a value the rest of the allOf admits "+
 		"(%s), so no instance satisfies this schema, which lowers as the rest of the allOf",
-		len(r.branches), r.key, r.on, but, r.listed)
+		len(r.branches), r.key, r.entryPath, but, r.listed)
 }
 
 // diagDeadEntryUnion is the one warning schema, written at pointer, draws where

@@ -102,25 +102,25 @@ func branchSetWords(loweringContext lowering.Ctx, branches []statement.Subschema
 	return "one of " + membersWords("enum", members), len(members) > 0
 }
 
-// atomWords spells what a, a conjunct of a disjoint report admitting some
+// atomWords spells what atom, a conjunct of a disjoint report admitting some
 // value, states: a value set by its members, the keywords beside the allOf
 // writing one being named by its keyword already (valueSetAtom), any other
 // conjunct writing one, read through its $refs, as setWords spells it, and
-// else the kinds a admits.
-func atomWords(loweringContext lowering.Ctx, a conjunctAtom) string {
+// else the kinds atom admits.
+func atomWords(loweringContext lowering.Ctx, atom conjunctAtom) string {
 	switch {
-	case a.st == nil && a.written != nil && a.words != nil:
-		_, keyword := splitConjunctName(a.name)
+	case atom.schemaStatement == nil && atom.written != nil && atom.keywordsSchema != nil:
+		_, keyword := splitConjunctName(atom.name)
 		if keyword == "const" {
-			return membersWords(keyword, []*yaml.Node{a.words.Const()})
+			return membersWords(keyword, []*yaml.Node{atom.keywordsSchema.Const()})
 		}
-		return membersWords("enum", a.words.Enum())
-	case a.st != nil:
-		if keyword, members, ok := writtenSet(loweringContext, a.st); ok {
+		return membersWords("enum", atom.keywordsSchema.Enum())
+	case atom.schemaStatement != nil:
+		if keyword, members, ok := writtenSet(loweringContext, atom.schemaStatement); ok {
 			return setWords(keyword, members)
 		}
 	}
-	return instanceWords(a.admits)
+	return instanceWords(atom.admits)
 }
 
 // unionWords spells what a union of branches, read as read, admits for a
