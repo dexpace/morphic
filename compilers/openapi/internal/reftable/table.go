@@ -453,7 +453,6 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 	referenceTargetTable.entryList = slices.Collect(maps.Values(referenceTargetTable.entries))
 	sortByKeys(referenceTargetTable.entryList, func(key []byte, referenceSite ReferenceSite) []byte { return keys.append(key, referenceSite.Site) })
 	referenceTargetTable.roots, referenceTargetTable.bases, referenceTargetTable.ids = b.find.roots, newBases(b.resources, b.ids), b.ids
-	referenceTargetTable.sortKeys = b.docs.sortKeys
 	shared := sharedNames(b.ids)
 	var graph reach
 	if len(b.ids.recursive) > 0 || len(shared) > 0 {
@@ -580,9 +579,6 @@ type ReferenceTargetTable struct {
 	ids       *identifiers
 	recursive map[DocID]recursiveAnchors
 	dynamic   map[dynamicKey]DynamicAnchor
-	// sortKeys is each pointer's sort key, which the binding wrote and
-	// SortPositions adds to.
-	sortKeys *pointerKeys
 }
 
 // Entry returns the entry of the $ref written at site, and false for a

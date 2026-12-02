@@ -71,8 +71,6 @@ type docs struct {
 	// keyRefs is the key each requirement key position is read as a
 	// reference by, which no $ref spells (objects.refAt).
 	keyRefs map[DocumentPointer]string
-	// sortKeys is each pointer's sort key, for every sort of the table.
-	sortKeys *pointerKeys
 }
 
 // ruleKey is a document and a dialect its schemas name.
@@ -91,8 +89,7 @@ func newDocs(root *yaml.Node, cfg Config, workValue *work) *docs {
 	}
 	docsValue := &docs{cfg: cfg, list: []*document{src}, byName: map[string]DocID{cfg.Self: Source},
 		failed: map[string]error{}, work: workValue, reached: map[DocID]bool{Source: true}, rules: map[ruleKey]DialectRule{},
-		components: components, schemes: setOf(cfg.SecuritySchemes), keyRefs: map[DocumentPointer]string{},
-		sortKeys: newPointerKeys()}
+		components: components, schemes: setOf(cfg.SecuritySchemes), keyRefs: map[DocumentPointer]string{}}
 	src.self, src.absolute = docsValue.selfOf(src)
 	return docsValue
 }
