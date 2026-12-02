@@ -54,17 +54,17 @@ func TestBranchesSay_NoBranchesSayNothing(t *testing.T) {
 	assert.Empty(t, keywordsBranchesRestate(lowerer.Ctx, schema, schema), "no branch says a keyword the schema writes")
 }
 
-// TestPreserveNullOnlyUnion_NothingToKeep covers a node whose
-// schema declares neither oneOf nor anyOf: preserveBranchSets keeps nothing,
+// TestKeepNullOnlyUnion_NothingToKeep covers a node whose
+// schema declares neither oneOf nor anyOf: keepBranchSets keeps nothing,
 // so nothing announces a keeping that never happened. lowerNullOnlyUnion never
 // reaches this — its caller always has one of the two — so only a direct call
 // drives it, the same way TestAllNullUnion_NoBranchesFalse drives its sibling
 // guard.
-func TestPreserveNullOnlyUnion_NothingToKeep(t *testing.T) {
+func TestKeepNullOnlyUnion_NothingToKeep(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	var unmodeled ir.Unmodeled
-	reports := preserveNullOnlyUnion(lowerer.Ctx, &unmodeled, StandaloneSchema(&oas3.Schema{}), StandaloneSchema(&oas3.Schema{}), "/components/schemas/S")
+	reports := keepNullOnlyUnion(lowerer.Ctx, &unmodeled, StandaloneSchema(&oas3.Schema{}), StandaloneSchema(&oas3.Schema{}), "/components/schemas/S")
 	assert.Empty(t, reports, "nothing was kept, so nothing is announced")
 	assert.Empty(t, unmodeled)
 }

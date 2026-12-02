@@ -130,7 +130,7 @@ func contentSpelling(serviceContext service.Ctx, media *soa.MediaType, mt string
 // document lowers as well as an choice can make it.
 func passedOverSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, root *yaml.Node, passed, chosen string, at jsontext.Pointer) []ir.Diagnostic {
 	pointer := at + ids.Ptr(passed)
-	kept, diags := annotation.PreserveNodeInto(unmodeled, "openapi:"+passed,
+	kept, diags := annotation.KeepNodeInto(unmodeled, "openapi:"+passed,
 		nodeview.Child(root, passed), ir.ReasonDegradedLowering, serviceContext.Place().At(pointer))
 	if !kept {
 		return diags
@@ -179,7 +179,7 @@ func passedOverEntries(serviceContext service.Ctx, written []nodeview.Pair, chos
 	var kept []string
 	for _, entry := range passed {
 		pointer := at + ids.Ptr("content", entry.Key)
-		ok, keptDiags := annotation.PreserveNodeInto(&entries, "openapi:"+serviceContext.IDs().Coordinate(pointer),
+		ok, keptDiags := annotation.KeepNodeInto(&entries, "openapi:"+serviceContext.IDs().Coordinate(pointer),
 			entry.Val, ir.ReasonDegradedLowering, serviceContext.Place().At(pointer))
 		diags = append(diags, keptDiags...)
 		if ok {
@@ -232,7 +232,7 @@ func contentEntryFields(mediaDecl mediaDecl, scope, carrier, home string) ([]ir.
 	diags = append(diags, extDiags...)
 	for _, field := range contentOnlyFields(media) {
 		at := mediaPtr + ids.Ptr(field.keyword)
-		kept, keptDiags := annotation.PreserveNodeInto(&unmodeled,
+		kept, keptDiags := annotation.KeepNodeInto(&unmodeled,
 			annotation.EntryKey(scope, field.keyword), field.node, ir.ReasonNoIRHome, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)
 		if !kept {

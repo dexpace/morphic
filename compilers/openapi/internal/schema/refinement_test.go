@@ -2157,7 +2157,7 @@ func TestRefinement_AKeptEntryTheIRCannotHoldIsNotAnnounced(t *testing.T) {
 `))
 	assert.NotContains(t, propertyOf(t, doc, "Holder", "f").Unmodeled, "openapi:allOf/1")
 	assert.True(t, openapitest.HasDiag(diags, diag.UnpreservableConstruct))
-	assert.Empty(t, openapitest.PreservationClaims(diags))
+	assert.Empty(t, openapitest.MessagesSayingKept(diags))
 }
 
 // TestRefinement_RawTextIsComparedWithinADocument pins restated items: a $ref in

@@ -298,7 +298,7 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	}
 	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, typeDef, pointer)...)
 	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
-	reports = append(reports, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, typeDef)...)
+	reports = append(reports, KeepUnknownKeywords(loweringContext, &kept, schema, pointer, typeDef)...)
 	diags := addPendingKeepsKeptAs(loweringContext, &built.pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, &built.pendingKeeps, schema, pointer, annotations.FlattenedEntries)...)
 }
@@ -427,7 +427,7 @@ func recordResidue(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 // recordResidueKeyword keeps keyword, a residue keyword schema writes at
 // pointer, as recordResidue keeps each.
 func recordResidueKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
-	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
 	if !kept {
 		return diags
 	}

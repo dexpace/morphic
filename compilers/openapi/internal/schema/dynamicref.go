@@ -366,7 +366,7 @@ func recordUnexpandedDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmo
 	if !unexpanded {
 		return nil
 	}
-	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, ref.keyword, ir.ReasonDegradedLowering, pointer)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, ref.keyword, ir.ReasonDegradedLowering, pointer)
 	if kept {
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(ref.keyword),
 			"%s was not expanded because %s; it is kept verbatim under Unmodeled", ref.keyword, why))

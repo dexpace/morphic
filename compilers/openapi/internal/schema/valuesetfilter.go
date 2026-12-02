@@ -339,9 +339,9 @@ func keepFilteredUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, po
 ) []ir.Diagnostic {
 	at := pointer + loweredUnion.rel
 	if !slices.Contains(reading.dead, true) {
-		return preserveValidationOnlyKeyword(loweringContext, unmodeled, loweredUnion.holder, string(loweredUnion.keyword), at)
+		return keepValidationOnlyKeyword(loweringContext, unmodeled, loweredUnion.holder, string(loweredUnion.keyword), at)
 	}
-	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, loweredUnion.holder, string(loweredUnion.keyword), ir.ReasonDegradedLowering, at)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, loweredUnion.holder, string(loweredUnion.keyword), ir.ReasonDegradedLowering, at)
 	if kept {
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 			"a branch of this %s holds no member of the enum this position lowers to, each refused by the rest of the schema "+

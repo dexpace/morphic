@@ -1879,7 +1879,7 @@ func TestPartEncodings_AnEntryThatCannotBeKeptIsReportedNotAnnounced(t *testing.
 	assert.Empty(t, keptEncodingNames(formContent(t, svc, false).Unmodeled), "nothing was written")
 	openapitest.AssertHasCode(t, diags, diag.UnpreservableConstruct, ir.SeverityError)
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, at), "reported at the entry")
-	assert.Empty(t, openapitest.PreservationClaims(diags), "no announcement says the entry was kept")
+	assert.Empty(t, openapitest.MessagesSayingKept(diags), "no announcement says the entry was kept")
 }
 
 // TestPartEncodings_AContentTypeWrittenTakesNoDefault holds a part whose entry

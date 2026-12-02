@@ -1460,9 +1460,9 @@ func assertNullOnlyUnion(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) 
 	// BothNull declares oneOf and anyOf at once, each with its own null-only
 	// branch. loweredKeyword elects oneOf, so lowerNullOnlyUnion is reached the
 	// same way as the single-combinator cases above, but buildUnion is never
-	// called at all here — which is what sidesteps preserveUnusedCombinator,
+	// called at all here — which is what sidesteps keepUnusedCombinatorReports,
 	// the union path's usual way of keeping a passed-over combinator. Both
-	// keywords must therefore come from preserveBranchSets's own loop over
+	// keywords must therefore come from keepBranchSets's own loop over
 	// both, not from that mechanism.
 	both := assertNullOnlyEnum(t, doc, "BothNull")
 	assertKeptRaw(t, both.Unmodeled, "openapi:oneOf", `[{"type":"null"}]`)

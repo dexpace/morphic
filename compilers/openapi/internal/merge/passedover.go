@@ -31,7 +31,7 @@ var errNoSource = errors.New("no source was recorded for the declaration")
 // TypeID in a byte slice is invisible to irverify. The key ends in loser's
 // pointer, so each declaration keeps its own entry.
 //
-// A declaration with no pointer is skipped, since PreserveInto overwrites a
+// A declaration with no pointer is skipped, since KeepInto overwrites a
 // collapsed key; no production path produces one. A source that will not
 // render is reported as an error (GitHub #144).
 func (g *Merger) keepPassedOverDeclaration(dst *ir.Property, passedOver ir.Provenance, source DeclarationConstructRenderer) []ir.Diagnostic {
@@ -59,7 +59,7 @@ func (g *Merger) keepVerbatim(dst *ir.Unmodeled, key string, passedOver ir.Prove
 	// Degraded lowering (docs/ir/boundaries.md#degraded-constructs,
 	// docs/compilers/openapi.md#allof-redeclared-property): the IR has no
 	// combinator for two shapes or two defaults at one position.
-	annotation.PreserveInto(dst, key, raw, ir.ReasonDegradedLowering, passedOver)
+	annotation.KeepInto(dst, key, raw, ir.ReasonDegradedLowering, passedOver)
 	return nil
 }
 

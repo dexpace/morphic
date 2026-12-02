@@ -178,7 +178,7 @@ func inlineEntryResidue(position refinedPosition, entry allOfEntry, at int, unde
 	entryBuiltPositionNode := position.principalBuiltPositionNode && position.refinement.principalIs(entry)
 	read := residueRead(position, entry, at)
 	if !entryBuiltPositionNode && (passesOverEnum(entrySchema) || position.constChosen && !position.refinement.principalIs(entry)) {
-		// The principal's node keeps what it passes over (preserveUnusedCombinator).
+		// The principal's node keeps what it passes over (keepUnusedCombinatorReports).
 		// An enum a const passes over, the conjunct's own or one chosen
 		// elsewhere, is kept as the same schema written alone keeps it,
 		// whatever the value set says.
@@ -840,7 +840,7 @@ func (k outcomeKeeps) addPositionPendingKeeps(loweringContext lowering.Ctx, pend
 		{keys: k.validation, reason: ir.ReasonValidationOnly, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 			diags := make([]ir.Diagnostic, 0, len(keys))
 			for _, key := range keys {
-				diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, schema, key, pointer)...)
+				diags = append(diags, keepValidationOnlyKeyword(loweringContext, unmodeled, schema, key, pointer)...)
 			}
 			return diags
 		}},
@@ -1043,7 +1043,7 @@ func keepRefConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ref
 	for _, refEntry := range refEntries {
 		_, text := refSpelling(refEntry.entry.schema)
 		ref := keys[refEntry.entry.pointer]
-		ok, keptDiags := preserveNode(loweringContext, unmodeled, ref.key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text},
+		ok, keptDiags := keepNode(loweringContext, unmodeled, ref.key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text},
 			ir.ReasonDegradedLowering, ref.at)
 		diags = append(diags, keptDiags...)
 		kept[refEntry.entry.pointer] = ok
@@ -1185,7 +1185,7 @@ func keepConjuncts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 			written, named = append(written, "$ref"), append(named, "$ref")
 		}
 	}
-	kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, "allOf", ir.ReasonDegradedLowering, pointer)
+	kept, keptDiags := keepSchemaKeyword(loweringContext, unmodeled, schema, "allOf", ir.ReasonDegradedLowering, pointer)
 	diags = append(diags, keptDiags...)
 	if kept {
 		written, named = append(written, "allOf"), append(named, "allOf")

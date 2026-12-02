@@ -428,7 +428,7 @@ func encodingName(loweringContext lowering.Ctx, writers contentWriting, formatNa
 		return content, nil
 	}
 	at := writers.format.At + ids.Ptr("format")
-	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, writers.format.Node, "format", ir.ReasonNoIRHome, writers.format.At)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, writers.format.Node, "format", ir.ReasonNoIRHome, writers.format.At)
 	switch {
 	case !kept:
 		// No JSON value holds it, which the keep reported.
@@ -588,7 +588,7 @@ func principalEncoding(loweringContext lowering.Ctx, schema *statement.Schema, t
 // the keyword, where no ir.Encoding holds it, for why (noEncodingField).
 func keepContentKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer, why string,
 ) []ir.Diagnostic {
-	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
 	if !kept {
 		return diags
 	}

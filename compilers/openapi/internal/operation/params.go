@@ -163,9 +163,9 @@ func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Pa
 	// A parameter is the third annotation.HomeCarrier, so the keywords beside a
 	// $ref that the alias it resolves to cannot hold are kept here, exactly as a
 	// property and a header keep them (schema.FillPropertyDetail).
-	diags = append(diags, schema.PreserveRefSiteKeywords(serviceContext.Ctx, ts, &pendingKeeps, serviceContext.Statements().Of(js), param.Type, pointer,
+	diags = append(diags, schema.KeepRefSiteKeywords(serviceContext.Ctx, ts, &pendingKeeps, serviceContext.Statements().Of(js), param.Type, pointer,
 		schema.CarrierKeepers{"xml": func(unmodeled *ir.Unmodeled, statementSchema *statement.Schema, at jsontext.Pointer) []ir.Diagnostic {
-			return preserveParamXML(serviceContext, unmodeled, statementSchema, at)
+			return keepParamXML(serviceContext, unmodeled, statementSchema, at)
 		}})...)
 	return append(diags, schema.SettleCarrier(serviceContext.Ctx, written, &pendingKeeps, pointer)...)
 }
@@ -194,11 +194,11 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 	entriesKept := make([]annotation.FlattenedEntryKept, 0, len(use.FlattenedAllOfEntries))
 	for _, foldedAllOfEntry := range use.FlattenedAllOfEntries {
 		var kept ir.Unmodeled
-		keptReports := preserveParamVisibility(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
+		keptReports := keepParamVisibility(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
 		entriesKept = append(entriesKept, annotation.FlattenedEntryKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: keptReports})
 	}
 	var own ir.Unmodeled
-	ownReports := preserveParamVisibility(serviceContext, &own, statementSchema, pointer)
+	ownReports := keepParamVisibility(serviceContext, &own, statementSchema, pointer)
 	diags := schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, own, entriesKept, ownReports)
 	if schema.LoweredToOwnNode(serviceContext.Ctx, pointer, param.Type) {
 		return diags
@@ -218,26 +218,26 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 	}
 	for _, foldedAllOfEntry := range use.FlattenedAllOfEntries {
 		var kept ir.Unmodeled
-		keptDiags := preserveParamXML(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
+		keptDiags := keepParamXML(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
 		annotations.FlattenedEntries = append(annotations.FlattenedEntries, annotation.FlattenedEntryKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: annotation.ReportsOf(xmlKey, keptDiags...)})
 	}
 	kept := annotations.Unmodeled
-	readReports = append(readReports, annotation.ReportsOf(xmlKey, preserveParamXML(serviceContext, &kept, statementSchema, pointer)...)...)
+	readReports = append(readReports, annotation.ReportsOf(xmlKey, keepParamXML(serviceContext, &kept, statementSchema, pointer)...)...)
 	// Last, as it keeps only the keywords no reader above it kept, and everything
 	// annotation.Read recorded is already in kept by this line.
-	readReports = append(readReports, schema.PreserveCarriedKeywords(serviceContext.Ctx, &kept, statementSchema, pointer)...)
+	readReports = append(readReports, schema.KeepCarriedKeywords(serviceContext.Ctx, &kept, statementSchema, pointer)...)
 	return append(diags, schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, kept, annotations.FlattenedEntries, readReports)...)
 }
 
-// preserveParamXML keeps a parameter schema's xml hints instead of dropping
+// keepParamXML keeps a parameter schema's xml hints instead of dropping
 // them: ir.Parameter is the one annotation carrier with no XML field, and the
 // hint is not inert at this position — a content-style parameter can bind
 // application/xml, the media type OpenAPI §4.8.26 conditions xml on, and the
 // binding records that content type. ReasonNoIRHome, since the IR can close the
 // gap by adding the field (GitHub #124).
-func preserveParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+func keepParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	at := pointer + ids.Ptr("xml")
-	kept, diags := annotation.PreserveSchemaKeyword(written, statementSchema, "xml", ir.ReasonNoIRHome, pointer, serviceContext.Place())
+	kept, diags := annotation.KeepSchemaKeyword(written, statementSchema, "xml", ir.ReasonNoIRHome, pointer, serviceContext.Place())
 	if kept {
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 			"parameter schema xml hints have no ir.Parameter home; kept verbatim under Unmodeled"))
@@ -245,7 +245,7 @@ func preserveParamXML(serviceContext service.Ctx, written *ir.Unmodeled, stateme
 	return diags
 }
 
-// preserveParamVisibility keeps the residue keywords a parameter schema writes
+// keepParamVisibility keeps the residue keywords a parameter schema writes
 // that ir.Parameter has no field for. The rule
 // docs/compilers/openapi.md#use-bound-annotations lowers readOnly/writeOnly to
 // a Visibility, which only ir.Property has (ir/operation.go) — so at a
@@ -256,14 +256,14 @@ func preserveParamXML(serviceContext service.Ctx, written *ir.Unmodeled, stateme
 // The list is asked of the schema package rather than restated here, so a
 // keyword added there is preserved here too instead of being dropped at this one
 // carrier.
-func preserveParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
+func keepParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
 	var reports annotation.KeptReports
 	for _, keyword := range schema.ResidueKeywords() {
 		if paramHoldsResidue(keyword) {
 			continue
 		}
 		at, key := pointer+ids.Ptr(keyword), annotation.EntryKey("", keyword)
-		kept, keptDiags := annotation.PreserveSchemaKeyword(written, statementSchema, keyword, ir.ReasonNoIRHome, pointer, serviceContext.Place())
+		kept, keptDiags := annotation.KeepSchemaKeyword(written, statementSchema, keyword, ir.ReasonNoIRHome, pointer, serviceContext.Place())
 		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 		if !kept {
 			continue

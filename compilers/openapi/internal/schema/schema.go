@@ -224,7 +224,7 @@ func falseSchema(loweringContext lowering.Ctx, ts *compile.Types, pointer jsonte
 		// The key names the position rather than a keyword, because a boolean
 		// schema writes none. Nothing can collide with it: a schema that is a
 		// boolean has no other keywords to preserve.
-		annotation.PreserveInto(&common.Unmodeled, "openapi:schema",
+		annotation.KeepInto(&common.Unmodeled, "openapi:schema",
 			ir.RawValue("false"), ir.ReasonDegradedLowering, loweringContext.Place().At(pointer))
 
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.FalseSchema, pointer,
@@ -311,7 +311,7 @@ func hoistOneReference(loweringContext lowering.Ctx, ts *compile.Types, pointer 
 // lowered to target, stands at, what it keeps there: what a lowering to a
 // reference keeps unread, but what its node's build read, and the entries its
 // refinement left (keepsAtOutcome). A carrier keeps them where the position
-// owns no node (PreserveRefSiteKeywords).
+// owns no node (KeepRefSiteKeywords).
 func keptOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition,
 	read keySet,
 ) []ir.Diagnostic {
@@ -929,7 +929,7 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, typeDef ir.TypeDef, unm
 			written, named = append(written, conjuncts...), append(named, as...)
 			continue
 		}
-		stored, storedDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword,
+		stored, storedDiags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword,
 			ir.ReasonDegradedLowering, pointer)
 		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), storedDiags...)...)
 		if stored {
@@ -980,7 +980,7 @@ func emptySetNode(typeDef ir.TypeDef) bool {
 // value, so it holds the members of neither set
 // (docs/compilers/openapi.md#enum-const).
 func keepSetApart(loweringContext lowering.Ctx, typeDef ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, "enum", ir.ReasonDegradedLowering, pointer)
+	_, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, "enum", ir.ReasonDegradedLowering, pointer)
 	shape := "a closed enum with no member"
 	if isKind(typeDef, ir.KindModel) {
 		shape = "the closed model with no member a false schema lowers to"

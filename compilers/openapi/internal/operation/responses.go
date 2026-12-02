@@ -193,7 +193,7 @@ func lowerResponseParts(serviceContext service.Ctx, loweringState operationLower
 	links, linkDiags := draftLinks(serviceContext, response, rptr)
 	parts.links = links
 	diags = append(diags, linkDiags...)
-	return parts, append(diags, preserveResponseExtras(serviceContext, &parts.unmodeled, response, rptr, taken...)...)
+	return parts, append(diags, keepResponseExtras(serviceContext, &parts.unmodeled, response, rptr, taken...)...)
 }
 
 // responseSummary reads the summary OpenAPI 3.2 gives a Response Object, which
@@ -208,11 +208,11 @@ func responseSummary(serviceContext service.Ctx, unmodeled *ir.Unmodeled, respon
 	return summary, []string{"summary"}, diags
 }
 
-// preserveResponseExtras keeps what a Response Object declares that has no home
+// keepResponseExtras keeps what a Response Object declares that has no home
 // on its node: its x-* extensions, and the undefined keys other than taken
 // (responseSummary's). One helper serves ir.Response and ir.ErrorCase, so
 // neither keeps a construct the other drops (GitHub #275).
-func preserveResponseExtras(serviceContext service.Ctx, unmodeled *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer, taken ...string) []ir.Diagnostic {
+func keepResponseExtras(serviceContext service.Ctx, unmodeled *ir.Unmodeled, response *soa.Response, rptr jsontext.Pointer, taken ...string) []ir.Diagnostic {
 	ext, diags := annotation.ExtensionsFrom(response.GetExtensions(), serviceContext.Place(), rptr)
 	*unmodeled = annotation.MergeUnmodeled(*unmodeled, ext)
 	return append(diags, annotation.UnknownKeysIn(unmodeled, response, serviceContext.Place(), rptr, taken...)...)

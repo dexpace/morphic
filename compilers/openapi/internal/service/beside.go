@@ -53,7 +53,7 @@ func keepBeside(out *ir.Unmodeled, serviceContext Ctx, node *yaml.Node, at jsont
 		if docs {
 			reason = ir.ReasonNoIRHome
 		}
-		kept, keptDiags := annotation.PreserveNodeInto(out, annotation.EntryKey(scope, pair.Key), pair.Val, reason,
+		kept, keptDiags := annotation.KeepNodeInto(out, annotation.EntryKey(scope, pair.Key), pair.Val, reason,
 			serviceContext.Place().At(keyAt))
 		diags = append(diags, keptDiags...)
 		if kept && docs {

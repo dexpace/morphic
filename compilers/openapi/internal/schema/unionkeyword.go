@@ -68,7 +68,7 @@ func (k unionKeyword) branchPath(i int) string {
 // written by position, holder itself or the schema writing the allOf holding
 // it. Of both, the oneOf wins unless only the anyOf declares shape against the
 // position (anyOfChosen), so every caller owns the set it passed over:
-// buildUnion keeps it on the Union (preserveUnusedCombinator),
+// buildUnion keeps it on the Union (keepUnusedCombinatorReports),
 // nullUnionCollapse declines to collapse past it, and the verbatim lowering
 // keeps both keywords (lowerBesideUnmodeledUnion). Reading the preference as
 // one only that last lowering could reach is what dropped the anyOf in silence

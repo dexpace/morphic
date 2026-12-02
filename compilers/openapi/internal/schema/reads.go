@@ -134,7 +134,7 @@ func collectionReads(schema *statement.Schema) keySet {
 // readElsewhere returns the keys of readDomain s writes that a reader outside
 // the build of the node it lowers to reads: a redaction format, the annotation
 // readers'; an additionalItems beside an items that is no list, the rest of
-// nothing, the unknown keywords' keeper's (PreserveUnknownKeywords); and a type
+// nothing, the unknown keywords' keeper's (KeepUnknownKeywords); and a type
 // naming null alone, which the nulls reader reads as TypeRef.Nullable
 // (docs/compilers/openapi.md#null-alone).
 func readElsewhere(schema *statement.Schema) keySet {

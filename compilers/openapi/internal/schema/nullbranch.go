@@ -158,7 +158,7 @@ func nullBranchesKept(loweringContext lowering.Ctx, kept []keptNullBranch) (ir.U
 	var held ir.Unmodeled
 	reports := make(annotation.KeptReports, 0, len(kept))
 	for _, keptBranch := range kept {
-		stored, keptDiags := preserveNullBranch(loweringContext, &held, keptBranch)
+		stored, keptDiags := keepNullBranch(loweringContext, &held, keptBranch)
 		if stored {
 			keptDiags = append(keptDiags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, keptBranch.at,
 				"this branch admits null alone, which the reference to this position holds, so it is no variant; "+
@@ -177,10 +177,10 @@ func recordNullBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, k
 	return reports
 }
 
-// preserveNullBranch keeps keptBranch whole in unmodeled under its key, but
+// keepNullBranch keeps keptBranch whole in unmodeled under its key, but
 // each extension no JSON holds, reporting one written below keptBranch's own
 // keywords, which the branch's reading does not reach.
-func preserveNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keptBranch keptNullBranch) (bool, []ir.Diagnostic) {
+func keepNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keptBranch keptNullBranch) (bool, []ir.Diagnostic) {
 	reason := ir.ReasonNoIRHome
 	if typeExcludesEnumMember(keptBranch.schema) {
 		// The enum lists members its type excludes, which the IR holds nowhere.
@@ -188,9 +188,9 @@ func preserveNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, k
 	}
 	whole, dropped, err := annotation.RenderDroppingExtensions(keptBranch.schema.Node)
 	if err != nil {
-		return preserveNode(loweringContext, unmodeled, keptBranch.key, keptBranch.schema.Node, reason, keptBranch.at)
+		return keepNode(loweringContext, unmodeled, keptBranch.key, keptBranch.schema.Node, reason, keptBranch.at)
 	}
-	annotation.PreserveInto(unmodeled, keptBranch.key, whole, reason, loweringContext.Place().At(keptBranch.at))
+	annotation.KeepInto(unmodeled, keptBranch.key, whole, reason, loweringContext.Place().At(keptBranch.at))
 	deeper := slices.DeleteFunc(dropped, func(at jsontext.Pointer) bool { return at.Parent() == "" })
 	return true, annotation.DroppedExtensionDiags(loweringContext.Place().At(keptBranch.at), deeper)
 }

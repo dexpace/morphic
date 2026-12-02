@@ -88,7 +88,7 @@ func TestUnpreservable_AnnouncementNeverOutrunsTheEntry(t *testing.T) {
 
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, tc.at),
 				"the case must reach the site it is named for: %+v", diags)
-			assert.Empty(t, openapitest.PreservationClaims(diags),
+			assert.Empty(t, openapitest.MessagesSayingKept(diags),
 				"nothing was written under Unmodeled, so nothing may announce that it was")
 		})
 	}
@@ -140,7 +140,7 @@ func TestUnpreservable_SchemaKeywordSites(t *testing.T) {
 			_, diags := parseFull(t, openapitest.ComponentSpec("    S:\n"+tc.body))
 			assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnpreservableConstruct, tc.at),
 				"the case must reach the site it is named for: %+v", diags)
-			assert.Empty(t, openapitest.PreservationClaims(diags),
+			assert.Empty(t, openapitest.MessagesSayingKept(diags),
 				"nothing was written under Unmodeled, so nothing may announce that it was")
 		})
 	}
@@ -254,7 +254,7 @@ func typeUnmodeled(t *testing.T, doc *ir.Document, id ir.TypeID) ir.Unmodeled {
 	return td.Common().Unmodeled
 }
 
-// TestPreserve_AllReasonsReachable pins that every UnmodeledReason an OpenAPI
+// TestKeep_AllReasonsReachable pins that every UnmodeledReason an OpenAPI
 // document can provoke is produced by some lowering here, so a consumer
 // switching on the enum meets no value this compiler can never emit. There is no
 // longer an exception: ReasonOutOfScope was once only the Smithy and TypeSpec
@@ -265,7 +265,7 @@ func typeUnmodeled(t *testing.T, doc *ir.Document, id ir.TypeID) ir.Unmodeled {
 // The reach is per reason, not per entry: an entry left at the zero reason is
 // invisible here, and is irverify's "ir/empty-unmodeled-reason" to catch across
 // the whole corpus rather than this one document's.
-func TestPreserve_AllReasonsReachable(t *testing.T) {
+func TestKeep_AllReasonsReachable(t *testing.T) {
 	t.Parallel()
 	spec := `openapi: 3.1.0
 info: {title: T, version: "1"}

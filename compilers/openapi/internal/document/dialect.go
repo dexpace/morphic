@@ -20,7 +20,7 @@ import (
 func keepJSONSchemaDialect(serviceContext service.Ctx, unmodeled *ir.Unmodeled) []ir.Diagnostic {
 	at := ids.Ptr("jsonSchemaDialect")
 	node := nodeview.Child(serviceContext.Doc.GetRootNode(), "jsonSchemaDialect")
-	kept, diags := annotation.PreserveNodeInto(unmodeled, annotation.EntryKey("", "jsonSchemaDialect"), node,
+	kept, diags := annotation.KeepNodeInto(unmodeled, annotation.EntryKey("", "jsonSchemaDialect"), node,
 		ir.ReasonOutOfScope, serviceContext.Place().At(at))
 	if !kept {
 		return diags

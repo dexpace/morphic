@@ -155,11 +155,11 @@ func (stored *storedDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.T
 
 // keepWhole moves the model's discriminator, none of whose routes stays
 // typed, whole to its Unmodeled, which keeps it as every keeper of one does
-// (preserveSchemaKeyword), and returns the model's MapT where that leaves it a
+// (keepSchemaKeyword), and returns the model's MapT where that leaves it a
 // map (ir.AsMap), which homes all the model did, nil otherwise.
 func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 	model := stored.model
-	kept, diags := preserveSchemaKeyword(stored.loweringContext, &model.Unmodeled, stored.schema, "discriminator", ir.ReasonDegradedLowering, stored.pointer)
+	kept, diags := keepSchemaKeyword(stored.loweringContext, &model.Unmodeled, stored.schema, "discriminator", ir.ReasonDegradedLowering, stored.pointer)
 	if !kept {
 		return diags, nil
 	}
@@ -445,7 +445,7 @@ func (t *routeTable) keep() []ir.Diagnostic {
 	if len(t.kept) > 0 {
 		raw, err := json.Marshal(t.kept, json.Deterministic(true))
 		if err == nil {
-			preserveRoute(&model.Unmodeled, KeptMappingKey, raw, t.stored.loweringContext.Place().At(at+ids.Ptr("mapping")))
+			keepRoute(&model.Unmodeled, KeptMappingKey, raw, t.stored.loweringContext.Place().At(at+ids.Ptr("mapping")))
 		}
 		for _, key := range slices.Sorted(maps.Keys(t.kept)) {
 			diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at+ids.Ptr("mapping", key),
@@ -456,7 +456,7 @@ func (t *routeTable) keep() []ir.Diagnostic {
 	if t.keptDef != "" {
 		raw, err := json.Marshal(t.keptDef)
 		if err == nil {
-			preserveRoute(&model.Unmodeled, "openapi:discriminator/defaultMapping", raw, t.stored.loweringContext.Place().At(at+ids.Ptr("defaultMapping")))
+			keepRoute(&model.Unmodeled, "openapi:discriminator/defaultMapping", raw, t.stored.loweringContext.Place().At(at+ids.Ptr("defaultMapping")))
 		}
 		diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at+ids.Ptr("defaultMapping"),
 			"the defaultMapping names %s, which is neither the model holding the discriminator nor a subtype of it; "+
@@ -491,9 +491,9 @@ func (t *routeTable) recordKeptRoutes(at jsontext.Pointer) {
 	}
 }
 
-// preserveRoute keeps raw, a route set aside, under key in unmodeled, as a
+// keepRoute keeps raw, a route set aside, under key in unmodeled, as a
 // route that reaches no typed field (ir.ReasonNoIRHome).
-func preserveRoute(unmodeled *ir.Unmodeled, key string, raw jsontext.Value, prov ir.Provenance) {
+func keepRoute(unmodeled *ir.Unmodeled, key string, raw jsontext.Value, prov ir.Provenance) {
 	if *unmodeled == nil {
 		*unmodeled = ir.Unmodeled{}
 	}

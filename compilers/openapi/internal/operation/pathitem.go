@@ -160,7 +160,7 @@ func lowerPathItem(serviceContext service.Ctx, loweringState operationLoweringSt
 // is text whatever it spells, as a quoted scalar is, so "123" stays no number.
 func keepFragment(serviceContext service.Ctx, operation *ir.Operation, ptr jsontext.Pointer, fragment string) []ir.Diagnostic {
 	text := &yaml.Node{Kind: yaml.ScalarNode, Style: yaml.DoubleQuotedStyle, Value: fragment}
-	_, diags := annotation.PreserveNodeInto(&operation.Bindings.HTTP[0].Unmodeled, annotation.EntryKey("", "fragment"), text,
+	_, diags := annotation.KeepNodeInto(&operation.Bindings.HTTP[0].Unmodeled, annotation.EntryKey("", "fragment"), text,
 		ir.ReasonDegradedLowering, serviceContext.Place().At(ptr))
 	return diags
 }
@@ -194,7 +194,7 @@ type mountSite struct {
 // below its declaration pointer, in mountedOperations' order; it takes every
 // layer's item parameters merged into its own, the mount's servers where it names
 // none (itemServers), and what the layers keep (keepOn). A mount lowering none
-// keeps what its layers declare in at.residue instead (preserveUnmounted).
+// keeps what its layers declare in at.residue instead (keepUnmounted).
 // route holds what the route sets on every operation; each brings its own
 // method, pointers and parameters.
 func mountPathItem(loweringState operationLoweringState, layers []layer, at mountSite, route operationContext) ([]mountedOperation, []ir.Diagnostic) {
@@ -205,7 +205,7 @@ func mountPathItem(loweringState operationLoweringState, layers []layer, at moun
 	named, serverDiags := itemServers(loweringState.servers, layers, owner)
 	diags = append(diags, serverDiags...)
 	if len(operations) == 0 {
-		return nil, append(diags, preserveUnmounted(layers, owner, named, at)...)
+		return nil, append(diags, keepUnmounted(layers, owner, named, at)...)
 	}
 	var kept ir.Unmodeled
 	var docs ir.Docs
@@ -334,7 +334,7 @@ func onNearestNode(unmodeled *ir.Unmodeled, mountPtr jsontext.Pointer) carrier {
 	return carrier{unmodeled: unmodeled, scope: pathItemScope + string(mountPtr)}
 }
 
-// preserveUnmounted keeps what the layers of a mount that produced no
+// keepUnmounted keeps what the layers of a mount that produced no
 // operation write, and says so once, at the mount's use site: a reader seeing
 // their declarations away from any operation needs to know why. Each layer
 // keeps what applyPathItem keeps, and its parameters (keepItemParams), less
@@ -344,7 +344,7 @@ func onNearestNode(unmodeled *ir.Unmodeled, mountPtr jsontext.Pointer) carrier {
 // in from past nodeview.MergeDepthLimit is read by the model and not by
 // nodeview.Child, so a model predicate would claim a preservation that did not
 // happen.
-func preserveUnmounted(layers []layer, owner owners, named []ir.ServerID, at mountSite) []ir.Diagnostic {
+func keepUnmounted(layers []layer, owner owners, named []ir.ServerID, at mountSite) []ir.Diagnostic {
 	into := onNearestNode(at.residue, at.ptr)
 	before := len(*into.unmodeled)
 	var diags []ir.Diagnostic
@@ -454,7 +454,7 @@ func applyPathItemDocs(serviceContext service.Ctx, into carrier, pi *soa.PathIte
 		if cedes(constructOf(constructDoc, keyword)) {
 			continue
 		}
-		_, fieldDiags := annotation.PreserveNodeInto(into.unmodeled, annotation.EntryKey(into.scope, keyword),
+		_, fieldDiags := annotation.KeepNodeInto(into.unmodeled, annotation.EntryKey(into.scope, keyword),
 			nodeview.Child(pi.GetRootNode(), keyword), ir.ReasonNoIRHome,
 			serviceContext.Place().At(declPtr+ids.Ptr(keyword)))
 		diags = append(diags, fieldDiags...)
@@ -498,7 +498,7 @@ func keepItemParams(serviceContext service.Ctx, into carrier, pi *soa.PathItem, 
 		entry := declPtr + ids.Ptr("parameters", strconv.Itoa(i))
 		occurrence := numbering.count(parameter.GetName(), string(parameter.GetIn()))
 		key := "openapi:" + into.scope + string(ids.ParamPath(parameter.GetName(), string(parameter.GetIn()), occurrence))
-		kept, keepDiags := annotation.PreserveNodeInto(into.unmodeled, key, rp.GetCore().GetRootNode(),
+		kept, keepDiags := annotation.KeepNodeInto(into.unmodeled, key, rp.GetCore().GetRootNode(),
 			ir.ReasonNoIRHome, serviceContext.Place().At(entry))
 		diags = append(diags, keepDiags...)
 		if kept {

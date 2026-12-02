@@ -1040,15 +1040,15 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 		{"combined entry the overlay writes in full (contains + minContains)", "openapi:contains", 1},
 		{"combined entry on an array schema (unevaluatedItems alone)", "openapi:unevaluated", 1},
 		{"dialect keyword the overlay adds", "openapi:$id", 1},
-		{"unknown schema keyword the overlay adds (preserve.go PreserveUnknownKeywords)", "openapi:frobnicate", 1},
+		{"unknown schema keyword the overlay adds (keep.go KeepUnknownKeywords)", "openapi:frobnicate", 1},
 		{"property extension (property.go fillPropertyAnnotations)", "openapi:x-prop", 1},
 		{"false allOf entry (allof.go applyFalseEntries)", "openapi:allOf/1", 1},
-		{"validation-only oneOf beside a model (union.go preserveBranchSets)", "openapi:oneOf", 1},
+		{"validation-only oneOf beside a model (union.go keepBranchSets)", "openapi:oneOf", 1},
 		{"operation extension (operations.go applyOperationAnnotations)", "openapi:x-op", 1},
 		{"operation unknown key (operations.go applyOperationAnnotations)", "openapi:opBogus", 1},
 		{"externalDocs unknown key (operations.go applyOperationAnnotations)", "openapi:externalDocs/edBogus", 1},
-		{"response unknown key (responses.go preserveResponseExtras)", "openapi:bogus", 1},
-		{"response extension (responses.go preserveResponseExtras)", "openapi:x-resp", 1},
+		{"response unknown key (responses.go keepResponseExtras)", "openapi:bogus", 1},
+		{"response extension (responses.go keepResponseExtras)", "openapi:x-resp", 1},
 		{"media type unknown key (content.go lowerContent)", "openapi:mediaBogus", 1},
 		{"header unknown key (headers.go applyHeaderAnnotations)", "openapi:headerBogus", 1},
 		{"example unknown key (examples.go appendPluralExample)", "openapi:exBogus", 1},
@@ -1058,7 +1058,7 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 		{"parameter schema extension (params.go fillParamSchemaAnnotations)", "openapi:schema/x-ps", 1},
 		{"security scheme extension (schemes.go applySchemeAnnotations)", "openapi:x-scheme", 1},
 		{"security scheme unknown key (schemes.go lowerSecurityScheme)", "openapi:schemeBogus", 1},
-		{"field the scheme's type leaves unread (schemes.go preserveUnreadFields)", "openapi:bearerFormat", 1},
+		{"field the scheme's type leaves unread (schemes.go keepUnreadFields)", "openapi:bearerFormat", 1},
 		{"OAuth flows extension (schemes.go applySchemeAnnotations)", "openapi:flows/x-flows", 1},
 		{"OAuth flows unknown key (schemes.go applySchemeAnnotations)", "openapi:flows/flowsBogus", 1},
 		{"OAuth flow extension (flows.go applyFlowAnnotations)", "openapi:x-flow", 1},
@@ -1152,7 +1152,7 @@ func TestCompile_OverlayIsCreditedWithTheKeysItAdds(t *testing.T) {
 // (declaration.go homeDeclaration) and for a parameter's schema (params.go
 // fillParamSchema), each through schema.ConstraintsOf. And a oneOf that will
 // not render, its one branch declaring no shape against the string, is
-// reported rather than kept (union.go preserveBranchSets), which is an error a
+// reported rather than kept (union.go keepBranchSets), which is an error a
 // clean fixture cannot carry.
 func TestCompile_OverlayIsCreditedWithAKeptModifierAndAnUnkeptBranchSet(t *testing.T) {
 	t.Parallel()
@@ -1208,7 +1208,7 @@ actions:
 	unkept := diagnosticsByCodeAndPointer(diags)[diagKey{diag.UnpreservableConstruct, "/components/schemas/Str/oneOf"}]
 	require.Len(t, unkept, 1, "the oneOf that will not render is reported: %+v", diags)
 	assert.Equal(t, 1, unkept[0].Provenance.WrittenBy,
-		"a branch set the overlay added is reported as the overlay's (union.go preserveBranchSets)")
+		"a branch set the overlay added is reported as the overlay's (union.go keepBranchSets)")
 }
 
 // TestCompile_OverlayIsCreditedWithAnUnkeptCombinedEntry is the failure half of

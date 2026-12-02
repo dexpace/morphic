@@ -180,7 +180,7 @@ func composeBottom(loweringContext lowering.Ctx, schema *statement.Schema, commo
 				// written, its reference among them.
 				node = heldAt(loweringContext, entry.pointer).Node
 			}
-			_, keptDiags := preserveNode(loweringContext, &model.Unmodeled, comp.entryKey(entry.pointer),
+			_, keptDiags := keepNode(loweringContext, &model.Unmodeled, comp.entryKey(entry.pointer),
 				node, ir.ReasonDegradedLowering, entry.pointer)
 			diags = append(diags, keptDiags...)
 		}
@@ -427,7 +427,7 @@ func compositionRequired(own []string, comp allOfComposition) []string {
 // (requireMembers) merge, its catch-all keywords where it closes the model
 // (catchAllSourceOf), what it writes for the position folds there
 // (foldingAllOfEntries), and the rest stays verbatim beside the model
-// (preserveUnmergedEntry, GitHub
+// (keepUnmergedEntry, GitHub
 // #123).
 //
 // A $ref entry is the reference alone, composing what it names
@@ -447,7 +447,7 @@ func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model
 			if !restated {
 				diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, entry.schema.Schema, entry.pointer)...)
 			}
-			diags = append(diags, preserveUnmergedEntry(loweringContext, pendingKeeps, comp, i, nodeShape(ir.KindModel))...)
+			diags = append(diags, keepUnmergedEntry(loweringContext, pendingKeeps, comp, i, nodeShape(ir.KindModel))...)
 		case composesRef(loweringContext, entry, position):
 			refDiags, resolved := fillRefEntry(loweringContext, ts, fields, entry, hasBase && i == base)
 			diags = append(diags, refDiags...)
@@ -633,7 +633,7 @@ func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOf
 	var diags []ir.Diagnostic
 	catchAll := comp.catchAll
 	if catchAll.schema != nil && model.Additional == ir.AdditionalClosed && model.AdditionalProperties != nil && model.AdditionalProperties.Value != nil {
-		_, keptDiags := preserveSchemaKeyword(loweringContext, &model.Unmodeled, catchAll.schema, "additionalProperties",
+		_, keptDiags := keepSchemaKeyword(loweringContext, &model.Unmodeled, catchAll.schema, "additionalProperties",
 			ir.ReasonDegradedLowering, catchAll.at)
 		diags = append(diags, keptDiags...)
 	}
@@ -641,12 +641,12 @@ func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOf
 	return diags
 }
 
-// preserveUnmergedEntry keeps what the inline allOf entry at index i of comp
+// keepUnmergedEntry keeps what the inline allOf entry at index i of comp
 // writes that the merge consumes nowhere beside the composed model, as comp.kept
 // says: each keyword under its own key and reason, or the entry whole under a
 // key comp gives it, so sibling entries never overwrite one another
 // (docs/compilers/openapi.md#allof-inline-residue).
-func preserveUnmergedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition, i int, shape string,
+func keepUnmergedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition, i int, shape string,
 ) []ir.Diagnostic {
 	keptEntryValue := comp.kept[i]
 	disjoint := len(comp.disjoint) > 0

@@ -118,7 +118,7 @@ func fixtureApartReport(site ConjunctSite, apart []string) ir.Diagnostic {
 func fixtureKeeping(values map[string]string) *KeptKeywordKeeping {
 	return &KeptKeywordKeeping{Keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		for _, key := range keys {
-			PreserveInto(unmodeled, "openapi:"+key, fixtureJSON(values[key]), ir.ReasonOutOfScope, fixturePlace(fixturePositionPointer))
+			KeepInto(unmodeled, "openapi:"+key, fixtureJSON(values[key]), ir.ReasonOutOfScope, fixturePlace(fixturePositionPointer))
 		}
 		return []ir.Diagnostic{fixtureKeepingReport(keys)}
 	}}

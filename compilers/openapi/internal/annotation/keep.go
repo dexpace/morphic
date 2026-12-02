@@ -19,13 +19,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// PreserveInto records raw under key in unmodeled, located at prov, or records
+// KeepInto records raw under key in unmodeled, located at prov, or records
 // nothing when there are no bytes to record.
 //
 // len rather than a nil comparison: nil and a zero-length slice are distinct
 // states, and an empty payload is the worse of the two. It preserves no
 // construct, and it fails the encoding of the whole document that carries it.
-func PreserveInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
+func KeepInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
 	reason ir.UnmodeledReason, prov ir.Provenance,
 ) {
 	if len(raw) == 0 {
@@ -41,7 +41,7 @@ func PreserveInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
 	}
 }
 
-// PreserveNodeInto converts node and records it under key, reporting a
+// KeepNodeInto converts node and records it under key, reporting a
 // construct that reached the IR in no form at all rather than leaving its
 // caller to announce a preservation that did not happen (GitHub #144).
 //
@@ -50,7 +50,7 @@ func PreserveInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
 // point: an absent node writes nothing and says nothing, because there was no
 // construct; a converted one writes the entry; an unconvertible one writes
 // nothing and yields the diagnostic that says so.
-func PreserveNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
+func KeepNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 	reason ir.UnmodeledReason, prov ir.Provenance,
 ) (bool, []ir.Diagnostic) {
 	raw, dropped, err := RenderDroppingExtensions(node)
@@ -61,7 +61,7 @@ func PreserveNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 	if len(raw) == 0 {
 		return false, diags
 	}
-	PreserveInto(unmodeled, key, raw, reason, prov)
+	KeepInto(unmodeled, key, raw, reason, prov)
 	return true, diags
 }
 
@@ -79,7 +79,7 @@ func DroppedExtensionDiags(prov ir.Provenance, dropped []jsontext.Pointer) []ir.
 	return diags
 }
 
-// PreserveSchemaKeyword is PreserveNodeInto addressed by keyword: it keeps what
+// KeepSchemaKeyword is KeepNodeInto addressed by keyword: it keeps what
 // schema, the schema at pointer, writes under keyword, keyed by EntryKey and
 // located at the keyword itself. Those are the key and the position the census
 // checks before keeping a keyword on its own (unrecorded). Deriving both here
@@ -88,7 +88,7 @@ func DroppedExtensionDiags(prov ir.Provenance, dropped []jsontext.Pointer) []ir.
 //
 // An absent keyword is no construct: it keeps and places nothing, and nor
 // does one written as it left out (WritesKeywordLeftOut), which says nothing.
-func PreserveSchemaKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
+func KeepSchemaKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
 	reason ir.UnmodeledReason, pointer jsontext.Pointer, doc provenance.Doc,
 ) (bool, []ir.Diagnostic) {
 	node := keyNode(schema, keyword)
@@ -101,7 +101,7 @@ func PreserveSchemaKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, ke
 		// the extension reader leaves it out where written.
 		return false, []ir.Diagnostic{ExtensionDroppedDiag(at)}
 	}
-	return PreserveNodeInto(unmodeled, EntryKey("", keyword), node, reason, at)
+	return KeepNodeInto(unmodeled, EntryKey("", keyword), node, reason, at)
 }
 
 // ExtensionNoJSONHolds reports whether keyword, written on schema, is a
@@ -116,18 +116,18 @@ func ExtensionNoJSONHolds(schema *statement.Schema, keyword string) bool {
 	return err != nil
 }
 
-// PreserveValidationOnlyKeyword is PreserveSchemaKeyword for a validation-only
+// KeepValidationOnlyKeyword is KeepSchemaKeyword for a validation-only
 // keyword: it keeps the keyword under ReasonValidationOnly, at its own node,
 // which is what a validation emitter reports against, and announces it at
-// pointer, the schema that wrote it. What PreserveSchemaKeyword keeps nothing
+// pointer, the schema that wrote it. What KeepSchemaKeyword keeps nothing
 // of, it announces nothing of, reporting whether the entry was written. A
 // validation-only entry combining several keywords has no such node and is not
 // kept here but by Read, which attributes it by the keywords it holds
 // (GitHub #534).
-func PreserveValidationOnlyKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
+func KeepValidationOnlyKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
 	pointer jsontext.Pointer, doc provenance.Doc,
 ) (bool, []ir.Diagnostic) {
-	kept, diags := PreserveSchemaKeyword(unmodeled, schema, keyword, ir.ReasonValidationOnly, pointer, doc)
+	kept, diags := KeepSchemaKeyword(unmodeled, schema, keyword, ir.ReasonValidationOnly, pointer, doc)
 	if !kept {
 		return false, diags
 	}
@@ -152,18 +152,18 @@ func unpreservableDiag(key string, prov ir.Provenance, err error) ir.Diagnostic 
 			"in no form at all: %s", key, err.Error())
 }
 
-// preserveValidationOnlyInto records a validation-only payload at entry and
+// keepValidationOnlyInto records a validation-only payload at entry and
 // returns the one diagnostic announcing it at note, the schema that wrote it,
 // saying message. An absent payload records nothing and announces nothing; an
 // unconvertible one never reaches here, because its caller reports it through
 // unpreservableDiag first.
-func preserveValidationOnlyInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
+func keepValidationOnlyInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
 	entry, note ir.Provenance, message string,
 ) []ir.Diagnostic {
 	if len(raw) == 0 {
 		return nil
 	}
-	PreserveInto(unmodeled, key, raw, ir.ReasonValidationOnly, entry)
+	KeepInto(unmodeled, key, raw, ir.ReasonValidationOnly, entry)
 	return []ir.Diagnostic{diag.Newf(ir.SeverityInfo, diag.ValidationOnlyKeyword, note, "%s", message)}
 }
 

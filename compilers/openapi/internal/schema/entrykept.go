@@ -442,7 +442,7 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 		case annotation.DialectKeyword(canonicalKeyword):
 			reports = append(reports, annotation.ReportsOf(ownKey, annotation.KeepDialectKeyword(&kept, entrySchema, key, at, loweringContext.Place(), dialect)...)...)
 		case strings.HasPrefix(key, "x-"):
-			_, keptDiags := preserveSchemaKeyword(loweringContext, &kept, entrySchema, key, ir.ReasonVendorExtension, at)
+			_, keptDiags := keepSchemaKeyword(loweringContext, &kept, entrySchema, key, ir.ReasonVendorExtension, at)
 			reports = append(reports, annotation.ReportsOf(ownKey, keptDiags...)...)
 		case logical[key]:
 			logic = append(logic, key)
@@ -451,7 +451,7 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 		case slices.Contains(residueKeywords, key):
 			reports = append(reports, annotation.ReportsOf(ownKey, recordResidueKeyword(loweringContext, &kept, entrySchema, key, at)...)...)
 		case keptEntryValue.setsApart && (key == "enum" || key == "const"):
-			_, keptDiags := preserveSchemaKeyword(loweringContext, &kept, entrySchema, key, ir.ReasonDegradedLowering, at)
+			_, keptDiags := keepSchemaKeyword(loweringContext, &kept, entrySchema, key, ir.ReasonDegradedLowering, at)
 			reports = append(reports, annotation.ReportsOf(ownKey, keptDiags...)...)
 		case writesUnknown(loweringContext, entrySchema, key, at):
 			unknown = append(unknown, key)
@@ -503,7 +503,7 @@ func (k keptEntry) addPendingKeepElsewhere(loweringContext lowering.Ctx, kept *i
 	case slices.Contains(contentKeywords, key) && !k.contentKeptBeside:
 		*reports = append(*reports, annotation.ReportsOf(ownKey, keepContentKeyword(loweringContext, kept, entrySchema, key, at, noEncodingField)...)...)
 	case slices.Contains(k.validation, key):
-		*reports = append(*reports, annotation.ReportsOf(ownKey, preserveValidationOnlyKeyword(loweringContext, kept, entrySchema, key, at)...)...)
+		*reports = append(*reports, annotation.ReportsOf(ownKey, keepValidationOnlyKeyword(loweringContext, kept, entrySchema, key, at)...)...)
 	case isUnionKeyword(key) && k.unionWhy != "":
 		*reports = append(*reports, annotation.ReportsOf(ownKey, keepEntryUnion(loweringContext, kept, entrySchema, key, at, k.unionWhy)...)...)
 	case key == "$dynamicRef" || key == "$recursiveRef":
@@ -576,7 +576,7 @@ func namesOf(allOfEntryValue allOfEntry) entryNames {
 // same union written beside the allOf is reported, why saying why it is no
 // variant's.
 func keepEntryUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entrySchema *statement.Schema, keyword string, pointer jsontext.Pointer, why string) []ir.Diagnostic {
-	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, entrySchema, keyword, ir.ReasonDegradedLowering, pointer)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, entrySchema, keyword, ir.ReasonDegradedLowering, pointer)
 	if !kept || why == unionKeptInReport {
 		return diags
 	}
@@ -590,7 +590,7 @@ func keepEntryUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entry
 // beside the allOf: no entry expands one, as it is a conjunct the IR cannot
 // intersect with the rest.
 func keepEntryDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entrySchema *statement.Schema, keyword string, pointer jsontext.Pointer) []ir.Diagnostic {
-	kept, diags := preserveSchemaKeyword(loweringContext, unmodeled, entrySchema, keyword, ir.ReasonDegradedLowering, pointer)
+	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, entrySchema, keyword, ir.ReasonDegradedLowering, pointer)
 	if !kept {
 		return diags
 	}
@@ -600,7 +600,7 @@ func keepEntryDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 }
 
 // keepUnknownOf keeps the keywords of keys, each one entrySchema, the schema at
-// pointer, writes that PreserveUnknownKeywords keeps (writesUnknown), as it
+// pointer, writes that KeepUnknownKeywords keeps (writesUnknown), as it
 // keeps them, and none of the others entrySchema writes.
 func keepUnknownOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, entrySchema *statement.Schema, keys []string, pointer jsontext.Pointer) annotation.KeptReports {
 	if len(keys) == 0 {

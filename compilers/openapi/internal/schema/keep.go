@@ -21,13 +21,13 @@ import (
 // position it is located at, the conversion of its value, and the report when
 // it cannot be kept. This package calls annotation for that directly, with
 // c.Place(). What it decides is what a position keeps and why: which
-// keywords, under which reason, announced how. PreserveUnknownKeywords is one
+// keywords, under which reason, announced how. KeepUnknownKeywords is one
 // such decision, reading the dialect a schema is read in. A preservation
 // function that decides nothing and only keys, locates or converts belongs in
 // annotation, or the same call gains a second spelling.
 //
-// ReadAnnotations, preserveNode, preserveSchemaKeyword, and
-// preserveValidationOnlyKeyword are deliberate departures from calling
+// ReadAnnotations, keepNode, keepSchemaKeyword, and
+// keepValidationOnlyKeyword are deliberate departures from calling
 // annotation directly: each feeds failed conversions into RecordDiscardedSite
 // on lowering.Ctx so post-settlement pruning removes landings beneath
 // unpreservable constructs without inspecting diagnostics by code or pulling
@@ -40,7 +40,7 @@ import (
 // entry holds.
 func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositionAnnotationSources, pointer jsontext.Pointer) (annotation.Set, annotation.KeptReports) {
 	set, reports := annotation.Read(site, pointer, loweringContext.Place())
-	recordDiscardedSites(loweringContext, set.Unpreserved)
+	recordDiscardedSites(loweringContext, set.Unkept)
 	reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
 	for _, flattenedEntry := range set.FlattenedEntries {
 		reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, flattenedEntry.Unmodeled)...)
@@ -48,13 +48,13 @@ func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositio
 	return set, reports
 }
 
-// preserveNode converts node into unmodeled at at and records at as a
+// keepNode converts node into unmodeled at at and records at as a
 // discarded site when conversion fails.
-func preserveNode(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, key string, node *yaml.Node,
+func keepNode(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 	reason ir.UnmodeledReason, at jsontext.Pointer,
 ) (bool, []ir.Diagnostic) {
 	prov := loweringContext.Place().At(at)
-	kept, diags := annotation.PreserveNodeInto(unmodeled, key, node, reason, prov)
+	kept, diags := annotation.KeepNodeInto(unmodeled, key, node, reason, prov)
 	if !kept {
 		if len(diags) > 0 {
 			RecordDiscardedSite(loweringContext, prov)
@@ -64,12 +64,12 @@ func preserveNode(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, key str
 	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, at)...)
 }
 
-// preserveSchemaKeyword keeps keyword of schema at pointer in unmodeled and
+// keepSchemaKeyword keeps keyword of schema at pointer in unmodeled and
 // records the keyword's provenance as a discarded site when conversion fails.
-func preserveSchemaKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
+func keepSchemaKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
 	reason ir.UnmodeledReason, pointer jsontext.Pointer,
 ) (bool, []ir.Diagnostic) {
-	kept, diags := annotation.PreserveSchemaKeyword(unmodeled, schema, keyword, reason, pointer, loweringContext.Place())
+	kept, diags := annotation.KeepSchemaKeyword(unmodeled, schema, keyword, reason, pointer, loweringContext.Place())
 	if !kept {
 		if len(diags) > 0 {
 			RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
@@ -79,13 +79,13 @@ func preserveSchemaKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, pointer+ids.Ptr(keyword))...)
 }
 
-// preserveValidationOnlyKeyword keeps a validation-only keyword of schema at
+// keepValidationOnlyKeyword keeps a validation-only keyword of schema at
 // pointer in unmodeled and records the keyword's provenance as a discarded
 // site when conversion fails.
-func preserveValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
+func keepValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
-	kept, diags := annotation.PreserveValidationOnlyKeyword(unmodeled, schema, keyword, pointer, loweringContext.Place())
+	kept, diags := annotation.KeepValidationOnlyKeyword(unmodeled, schema, keyword, pointer, loweringContext.Place())
 	if !kept {
 		if len(diags) > 0 {
 			RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
@@ -95,7 +95,7 @@ func preserveValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.U
 	return append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, pointer+ids.Ptr(keyword))...)
 }
 
-// PreserveUnknownKeywords records every keyword schema writes that no field of
+// KeepUnknownKeywords records every keyword schema writes that no field of
 // the schema model names, or that the model names and the dialect does not
 // define (undefinedKeywords), and no reader above it already kept (GitHub
 // #297).
@@ -106,7 +106,7 @@ func preserveValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.U
 // recordUnexpandedDynamicRef, run after Read; a draft's `dependencies` is
 // Read's (annotation.Dialect), and `additionalItems` beside a list the tuple's,
 // its rest. typeDef is the node the position lowered to, nil for none.
-func PreserveUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, typeDef ir.TypeDef,
+func KeepUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, typeDef ir.TypeDef,
 	left ...string,
 ) annotation.KeptReports {
 	unpreserved, reports := annotation.UnknownKeywordsIn(unmodeled, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)
@@ -114,7 +114,7 @@ func PreserveUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodel
 	return append(reports, annotation.UndefinedKeywordsIn(unmodeled, schema, undefinedKeywords(loweringContext, schema), pointer, loweringContext.Place())...)
 }
 
-// keepsUnknownKeywords reports whether PreserveUnknownKeywords keeps a keyword
+// keepsUnknownKeywords reports whether KeepUnknownKeywords keeps a keyword
 // schema writes at pointer, read as it reads them: one the dialect does not
 // define, or one the model names no field for that no other reader takes.
 func keepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
@@ -126,7 +126,7 @@ func keepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema
 
 // unknownTaken returns the keys schema, written at pointer, writes that the
 // schema model names no field for and a reader other than
-// PreserveUnknownKeywords reads, by the dialect it is read in.
+// KeepUnknownKeywords reads, by the dialect it is read in.
 func unknownTaken(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []string {
 	var taken []string
 	if _, listed := listedItems(schema); listed {
@@ -150,7 +150,7 @@ func unknownTaken(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 }
 
 // writesUnknown reports whether key, a key schema writes at pointer, is one
-// PreserveUnknownKeywords keeps there.
+// KeepUnknownKeywords keeps there.
 func writesUnknown(loweringContext lowering.Ctx, schema *statement.Schema, key string, pointer jsontext.Pointer) bool {
 	if slices.Contains(undefinedKeywords(loweringContext, schema), key) {
 		return true

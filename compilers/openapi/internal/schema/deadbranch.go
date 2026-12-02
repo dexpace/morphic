@@ -64,7 +64,7 @@ func keepDeadBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, bod
 	all := true
 	for _, deadBranchAt := range deadOf(loweringContext, unionSite, unionSite.dead) {
 		key := unionBranchKey(deadBranchAt.at)
-		kept, keptDiags := preserveNode(loweringContext, unmodeled, key, deadBranchAt.schemaStatement.Node, ir.ReasonDegradedLowering, deadBranchAt.at)
+		kept, keptDiags := keepNode(loweringContext, unmodeled, key, deadBranchAt.schemaStatement.Node, ir.ReasonDegradedLowering, deadBranchAt.at)
 		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 		all = all && kept
 	}
@@ -292,7 +292,7 @@ func keepDeadRoutes(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, union
 		}
 		node := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: deadRoute.target}
 		key := "openapi:" + scope + string(at)
-		_, keptDiags := preserveNode(loweringContext, unmodeled, key, node, ir.ReasonDegradedLowering, owner+at)
+		_, keptDiags := keepNode(loweringContext, unmodeled, key, node, ir.ReasonDegradedLowering, owner+at)
 		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 	}
 	return reports

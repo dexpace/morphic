@@ -627,7 +627,7 @@ func keepChosenSet(loweringContext lowering.Ctx, keeps builtKeeps, unmodeled *ir
 		reason = ir.ReasonValidationOnly
 	}
 	return keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-		_, diags := preserveSchemaKeyword(loweringContext, unmodeled, site.schema, keyword, reason, site.pointer)
+		_, diags := keepSchemaKeyword(loweringContext, unmodeled, site.schema, keyword, reason, site.pointer)
 		return annotation.ReportsOf(annotation.EntryKey("", keyword), diags...)
 	})
 }

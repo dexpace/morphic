@@ -265,7 +265,7 @@ func TakeString(unmodeled *ir.Unmodeled, root *yaml.Node, key string, valid func
 		return value, true, nil
 	}
 	at := doc.At(owner + ids.Ptr(key))
-	kept, diags := PreserveNodeInto(unmodeled, EntryKey(scope, key), node, ir.ReasonDegradedLowering, at)
+	kept, diags := KeepNodeInto(unmodeled, EntryKey(scope, key), node, ir.ReasonDegradedLowering, at)
 	if !kept {
 		return "", true, diags
 	}
@@ -358,7 +358,7 @@ func keep(unmodeled *ir.Unmodeled, root *yaml.Node, key string, doc provenance.D
 	if node == nil {
 		return ReportsOf("", unreachableKeyDiag(entry, at)), false
 	}
-	kept, diags := PreserveNodeInto(unmodeled, entry, node, ir.ReasonOutOfScope, at)
+	kept, diags := KeepNodeInto(unmodeled, entry, node, ir.ReasonOutOfScope, at)
 	if !kept {
 		return ReportsOf(entry, diags...), len(diags) > 0
 	}

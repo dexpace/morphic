@@ -88,7 +88,7 @@ func keepIgnoredFields(serviceContext service.Ctx, enc *soa.Encoding, encPtr jso
 			continue
 		}
 		at := encPtr + ids.Ptr(field)
-		written, keepDiags := annotation.PreserveNodeInto(&kept, annotation.EntryKey(scope, field),
+		written, keepDiags := annotation.KeepNodeInto(&kept, annotation.EntryKey(scope, field),
 			nodeview.Child(enc.GetRootNode(), field), ir.ReasonNoIRHome, serviceContext.Place().At(at))
 		diags = append(diags, keepDiags...)
 		if written {
@@ -138,7 +138,7 @@ func nestedEncodings(serviceContext service.Ctx, out *ir.Unmodeled, enc *soa.Enc
 	var diags []ir.Diagnostic
 	for _, keyword := range nestedEncodingFields {
 		at := encPtr + ids.Ptr(keyword)
-		kept, keptDiags := annotation.PreserveNodeInto(out, annotation.EntryKey(scope, keyword),
+		kept, keptDiags := annotation.KeepNodeInto(out, annotation.EntryKey(scope, keyword),
 			nodeview.Child(enc.GetRootNode(), keyword), ir.ReasonNoIRHome, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)
 		if !kept {

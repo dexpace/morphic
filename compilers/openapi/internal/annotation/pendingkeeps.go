@@ -377,7 +377,7 @@ func (pendingKeeps *PendingKeeps) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []
 // value several entries keep alike (settlement.settleAlike).
 func keepPlain(out *ir.Unmodeled, pendingKeep PendingKeep, pending map[pendingKeeping][]string, position *ir.Provenance) []ir.Diagnostic {
 	if pendingKeep.KeptBy == nil {
-		PreserveInto(out, pendingKeep.Key, pendingKeep.Value, pendingKeep.Reason, pendingKeep.Provenance)
+		KeepInto(out, pendingKeep.Key, pendingKeep.Value, pendingKeep.Reason, pendingKeep.Provenance)
 		return reportedAt(unmuted(pendingKeep.Report, pendingKeep.muted), position)
 	}
 	key := pendingKeeping{keeping: pendingKeep.KeptBy, atPosition: position != nil}
@@ -981,7 +981,7 @@ func (keepSettlement *settlement) writeEntry(out *ir.Unmodeled, site ConjunctSit
 	if keepSettlement.whole[site.Pointer] {
 		_, held, reason := keepSettlement.keywordsOf(site, placedWhole)
 		held = append(held, readAt(keepSettlement.pendingKeeps, keepSettlement.bySite[site.Pointer], held)...)
-		PreserveInto(out, site.EntryKey, entry.Whole, reason, entry.Provenance)
+		KeepInto(out, site.EntryKey, entry.Whole, reason, entry.Provenance)
 		var diags []ir.Diagnostic
 		if entry.ReportWhole != nil {
 			diags = unmuted(entry.ReportWhole(orderedBy(held, entry.Whole), reason), entry.muted)
@@ -993,7 +993,7 @@ func (keepSettlement *settlement) writeEntry(out *ir.Unmodeled, site ConjunctSit
 	if err != nil {
 		return []ir.Diagnostic{unpreservableDiag(site.EntryKey, entry.Provenance, err)}
 	}
-	PreserveInto(out, site.EntryKey, members, reason, entry.Provenance)
+	KeepInto(out, site.EntryKey, members, reason, entry.Provenance)
 	diags := droppedApart(keepSettlement, site, entry.Provenance)
 	if entry.ReportApart == nil {
 		return diags

@@ -666,7 +666,7 @@ func TestCrossPathReference_ComposedMultipartKeepsItsEncodingKeys(t *testing.T) 
 // what the position reports lowered alone: the reference leaves lowering it to
 // its declaration, so it is lowered, and reports, once. The fixture
 // co-declares oneOf and anyOf at the referenced position, which reports a
-// message naming only those keywords (preserveUnusedCombinator).
+// message naming only those keywords (keepUnusedCombinatorReports).
 func TestCrossPathReference_ADiagnosticIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	const preamble = "openapi: 3.1.0\ninfo: {title: O, version: \"1.0.0\"}\npaths:\n"

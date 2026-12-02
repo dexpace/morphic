@@ -253,7 +253,7 @@ func UnknownTaken(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 }
 
 // KeepsUnknownKeywords is keepsUnknownKeywords, the alias gate's reading of
-// what PreserveUnknownKeywords keeps.
+// what KeepUnknownKeywords keeps.
 func KeepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) bool {
 	return keepsUnknownKeywords(loweringContext, schema, pointer)
 }

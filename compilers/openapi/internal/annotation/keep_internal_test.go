@@ -16,60 +16,60 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestPreserveInto_RecordsOnlyRealBytes pins the len check rather than a nil
+// TestKeepInto_RecordsOnlyRealBytes pins the len check rather than a nil
 // comparison: an empty payload preserves no construct, and it fails the encoding
 // of the whole document that carries it.
-func TestPreserveInto_RecordsOnlyRealBytes(t *testing.T) {
+func TestKeepInto_RecordsOnlyRealBytes(t *testing.T) {
 	t.Parallel()
 	var unmodeled ir.Unmodeled
-	PreserveInto(&unmodeled, "openapi:x", nil, ir.ReasonOutOfScope, sourced(0).At("/x"))
+	KeepInto(&unmodeled, "openapi:x", nil, ir.ReasonOutOfScope, sourced(0).At("/x"))
 	assert.Nil(t, unmodeled, "an absent payload allocates nothing")
 
-	PreserveInto(&unmodeled, "openapi:x", ir.RawValue(""), ir.ReasonOutOfScope, sourced(0).At("/x"))
+	KeepInto(&unmodeled, "openapi:x", ir.RawValue(""), ir.ReasonOutOfScope, sourced(0).At("/x"))
 	assert.Nil(t, unmodeled, "nor does an empty one")
 
-	PreserveInto(&unmodeled, "openapi:x", ir.RawValue("1"), ir.ReasonOutOfScope, sourced(7).At("/x"))
+	KeepInto(&unmodeled, "openapi:x", ir.RawValue("1"), ir.ReasonOutOfScope, sourced(7).At("/x"))
 	assert.Equal(t, ir.Unmodeled{"openapi:x": {
 		Reason: ir.ReasonOutOfScope, Value: ir.RawValue("1"),
 		Provenance: ir.Provenance{Source: 7, Pointer: "/x"},
 	}}, unmodeled)
 }
 
-// TestPreserveNodeInto_ReportsWhichOfThreeOutcomesHappened pins the bool its
+// TestKeepNodeInto_ReportsWhichOfThreeOutcomesHappened pins the bool its
 // callers gate their announcement on. An absent node must report false with no
 // diagnostic, and an unconvertible one false with the diagnostic that says
 // nothing reached the IR.
-func TestPreserveNodeInto_ReportsWhichOfThreeOutcomesHappened(t *testing.T) {
+func TestKeepNodeInto_ReportsWhichOfThreeOutcomesHappened(t *testing.T) {
 	t.Parallel()
 	var unmodeled ir.Unmodeled
 
-	kept, diags := PreserveNodeInto(&unmodeled, "openapi:x", nil, ir.ReasonNoIRHome, sourced(0).At("/x"))
+	kept, diags := KeepNodeInto(&unmodeled, "openapi:x", nil, ir.ReasonNoIRHome, sourced(0).At("/x"))
 	assert.False(t, kept)
 	assert.Empty(t, diags)
 	assert.Nil(t, unmodeled)
 
-	kept, diags = PreserveNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, ".nan"), ir.ReasonNoIRHome, sourced(0).At("/x"))
+	kept, diags = KeepNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, ".nan"), ir.ReasonNoIRHome, sourced(0).At("/x"))
 	assert.False(t, kept)
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.Nil(t, unmodeled, "an unconvertible node writes no entry")
 
-	kept, diags = PreserveNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, "{a: 1}"), ir.ReasonNoIRHome, sourced(0).At("/x"))
+	kept, diags = KeepNodeInto(&unmodeled, "openapi:x", openapitest.YAMLNode(t, "{a: 1}"), ir.ReasonNoIRHome, sourced(0).At("/x"))
 	assert.True(t, kept)
 	assert.Empty(t, diags)
 	assert.JSONEq(t, `{"a":1}`, string(unmodeled["openapi:x"].Value))
 }
 
-// TestPreserveSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword pins what the
+// TestKeepSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword pins what the
 // function derives rather than takes: the census key, and the keyword's own
 // node beneath the schema's pointer. The overlay supplied that node and not the
 // schema, so placing the entry at the schema shows.
-func TestPreserveSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword(t *testing.T) {
+func TestKeepSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "type: string\nformat: password\n")
 	var unmodeled ir.Unmodeled
 
-	kept, diags := PreserveSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", overlaid("/S/format"))
+	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", overlaid("/S/format"))
 
 	assert.True(t, kept)
 	assert.Empty(t, diags)
@@ -79,20 +79,20 @@ func TestPreserveSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword(t *testing.T) 
 	}}, unmodeled)
 }
 
-// TestPreserveSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode pins the other two
-// outcomes PreserveNodeInto distinguishes, as this function reaches them: an
+// TestKeepSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode pins the other two
+// outcomes KeepNodeInto distinguishes, as this function reaches them: an
 // absent keyword keeps and says nothing, and an unconvertible one keeps nothing
 // and is reported at the keyword's node.
-func TestPreserveSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
+func TestKeepSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "type: number\ndefault: .nan\n")
 	var unmodeled ir.Unmodeled
 
-	kept, diags := PreserveSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", sourced(0))
+	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", sourced(0))
 	assert.False(t, kept)
 	assert.Empty(t, diags, "an absent keyword is no construct")
 
-	kept, diags = PreserveSchemaKeyword(&unmodeled, standaloneSchema(schema), "default", ir.ReasonNoIRHome, "/S", overlaid("/S/default"))
+	kept, diags = KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "default", ir.ReasonNoIRHome, "/S", overlaid("/S/default"))
 	assert.False(t, kept)
 	assert.Nil(t, unmodeled, "an unconvertible keyword writes no entry")
 	require.Len(t, diags, 1)
@@ -100,16 +100,16 @@ func TestPreserveSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
 	assert.Equal(t, ir.Provenance{Pointer: "/S/default", WrittenBy: 1}, diags[0].Provenance)
 }
 
-// TestPreserveSchemaKeyword_TheCensusLeavesItsEntryAlone holds the function to
+// TestKeepSchemaKeyword_TheCensusLeavesItsEntryAlone holds the function to
 // the reason it derives its key and position: the census, run after it as the
 // schema lowering runs it, finds the entry it wrote and adds nothing. A key it
 // does not recognise would be kept a second time, and a position it does not
 // recognise reported as a collision.
-func TestPreserveSchemaKeyword_TheCensusLeavesItsEntryAlone(t *testing.T) {
+func TestKeepSchemaKeyword_TheCensusLeavesItsEntryAlone(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "type: string\nnullable: true\n")
 	var unmodeled ir.Unmodeled
-	kept, diags := PreserveSchemaKeyword(&unmodeled, standaloneSchema(schema), "nullable", ir.ReasonDegradedLowering, "/S", sourced(0))
+	kept, diags := KeepSchemaKeyword(&unmodeled, standaloneSchema(schema), "nullable", ir.ReasonDegradedLowering, "/S", sourced(0))
 	require.True(t, kept)
 	require.Empty(t, diags)
 
@@ -121,17 +121,17 @@ func TestPreserveSchemaKeyword_TheCensusLeavesItsEntryAlone(t *testing.T) {
 	assert.Equal(t, ir.ReasonDegradedLowering, unmodeled[EntryKey("", "nullable")].Reason, "nor rewrites this one")
 }
 
-// TestPreserveValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement pins the
+// TestKeepValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement pins the
 // two positions it derives: the entry at the keyword's own node, which a
 // validation emitter reports against, and the announcement at the schema that
 // wrote it. The overlay supplied the keyword and not the schema, so swapping
 // them shows.
-func TestPreserveValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement(t *testing.T) {
+func TestKeepValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "type: string\nnot: {const: x}\n")
 	var unmodeled ir.Unmodeled
 
-	kept, diags := PreserveValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "not", "/S", overlaid("/S/not"))
+	kept, diags := KeepValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "not", "/S", overlaid("/S/not"))
 
 	assert.True(t, kept)
 	assert.Equal(t, ir.Unmodeled{EntryKey("", "not"): {
@@ -143,19 +143,19 @@ func TestPreserveValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement(t *test
 	assert.Equal(t, ir.Provenance{Source: 0, Pointer: "/S"}, diags[0].Provenance)
 }
 
-// TestPreserveValidationOnlyKeyword_ReportsAnUnkeptKeywordAtItsNode pins that a
+// TestKeepValidationOnlyKeyword_ReportsAnUnkeptKeywordAtItsNode pins that a
 // keyword which cannot be converted is reported where its entry would have
 // been, and that an absent one announces nothing.
-func TestPreserveValidationOnlyKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
+func TestKeepValidationOnlyKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "type: object\ndependentRequired: {a: [.nan]}\n")
 	var unmodeled ir.Unmodeled
 
-	kept, absentDiags := PreserveValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "not", "/S", sourced(0))
+	kept, absentDiags := KeepValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "not", "/S", sourced(0))
 	assert.False(t, kept)
 	assert.Empty(t, absentDiags, "an absent keyword is no construct")
 
-	kept, diags := PreserveValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "dependentRequired", "/S", overlaid("/S/dependentRequired"))
+	kept, diags := KeepValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "dependentRequired", "/S", overlaid("/S/dependentRequired"))
 	assert.False(t, kept)
 	assert.Nil(t, unmodeled, "an unconvertible keyword writes no entry")
 	require.Len(t, diags, 1)
@@ -178,16 +178,16 @@ func TestUnpreservableDiag_IsAnErrorNotADegradation(t *testing.T) {
 	assert.Contains(t, got.Message, "in no form at all")
 }
 
-// TestPreserveValidationOnlyInto_EmptyPayloadRecordsAndAnnouncesNothing pins the
+// TestKeepValidationOnlyInto_EmptyPayloadRecordsAndAnnouncesNothing pins the
 // recorder's len check: a nil and a zero-length payload both keep no entry, so
 // neither may be announced as kept.
-func TestPreserveValidationOnlyInto_EmptyPayloadRecordsAndAnnouncesNothing(t *testing.T) {
+func TestKeepValidationOnlyInto_EmptyPayloadRecordsAndAnnouncesNothing(t *testing.T) {
 	t.Parallel()
 	for name, raw := range map[string]ir.RawValue{"nil": nil, "empty non-nil": {}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var unmodeled ir.Unmodeled
-			diags := preserveValidationOnlyInto(&unmodeled, "openapi:not", raw, sourced(0).At("/p/not"), sourced(0).At("/p"), "not")
+			diags := keepValidationOnlyInto(&unmodeled, "openapi:not", raw, sourced(0).At("/p/not"), sourced(0).At("/p"), "not")
 			assert.Nil(t, unmodeled)
 			assert.Empty(t, diags, "nothing was kept, so nothing is announced")
 		})

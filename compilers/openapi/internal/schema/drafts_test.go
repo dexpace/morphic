@@ -56,14 +56,14 @@ func TestLower_AListOfItemsInADraftIsATuple(t *testing.T) {
 	assert.Equal(t, ir.TypeID("type/primitive/any"), irList.ElementType.Target)
 }
 
-// TestPreserveUnknownKeywords_ReadsWhatADraftSpellsOtherwise pins what the
+// TestKeepUnknownKeywords_ReadsWhatADraftSpellsOtherwise pins what the
 // census keeps of a draft 4 schema: additionalItems nothing where the tuple
 // holds it as its rest, and where the position lowered to no tuple, verbatim
 // beside its list of items as a degraded lowering, as the twin `items` beside
 // `prefixItems` is, but beside an `items` that is no list as an unknown
 // keyword; `dependencies` as a validation-only keyword; `id` as `$id` is kept;
 // and `definitions` nothing, as `$defs` is not.
-func TestPreserveUnknownKeywords_ReadsWhatADraftSpellsOtherwise(t *testing.T) {
+func TestKeepUnknownKeywords_ReadsWhatADraftSpellsOtherwise(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    T: {"+d4+", type: array, items: [{type: string}], additionalItems: false}\n"+

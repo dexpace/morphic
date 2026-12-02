@@ -437,7 +437,7 @@ func TestCoDeclaredFamily_UnpreservableIsNotAnnounced(t *testing.T) {
 	assert.Equal(t, []string{"openapi:type"}, unmodeledKeys(typeDef.Common().Unmodeled), "the conversion of x-t failed")
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityWarning,
 		"/components/schemas/S/allOf/0"), `extension "x-t" could not be serialized`, "the failure itself is reported")
-	for _, claim := range openapitest.PreservationClaims(diags) {
+	for _, claim := range openapitest.MessagesSayingKept(diags) {
 		assert.NotContains(t, claim, "x-t", "nothing claims what was not written under Unmodeled")
 	}
 }

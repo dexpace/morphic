@@ -161,7 +161,7 @@ var takenSpellings = map[string][]string{
 }
 
 // TestAliasGate_AgreesWithTheUnknownKeywordKeeper holds the alias gate's
-// reading of PreserveUnknownKeywords to the keeper, for each key unknownTaken
+// reading of KeepUnknownKeywords to the keeper, for each key unknownTaken
 // returns in each dialect, written beside a $ref at each position
 // (holdGateToKeeper). The keys are read off unknownTaken at a schema meeting
 // each of its conditions the dialect admits, so a key it comes to return is
@@ -239,7 +239,7 @@ func TestAliasGate_ATakenKeyLowersToTheTarget(t *testing.T) {
 
 // holdGateToKeeper compiles spelling, which writes key, beside a $ref to
 // target at position and holds the gate to what is kept: keepsUnknownKeywords
-// says what PreserveUnknownKeywords keeps there, a node hoisted at the
+// says what KeepUnknownKeywords keeps there, a node hoisted at the
 // position, which the bare $ref does not build, keeps something, and where
 // nothing of key is kept the position lowers as the bare $ref does.
 func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position gatePosition, key, spelling string) {
@@ -248,7 +248,7 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 	lowerer, _ := schema.LoweredFor(t, src)
 	statementValue := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: position.at})
 	var keeperKept ir.Unmodeled
-	schema.PreserveUnknownKeywords(lowerer.Ctx, &keeperKept, statementValue.Schema, position.at, nil)
+	schema.KeepUnknownKeywords(lowerer.Ctx, &keeperKept, statementValue.Schema, position.at, nil)
 	assert.Equal(t, len(keeperKept) > 0, schema.KeepsUnknownKeywords(lowerer.Ctx, statementValue.Schema, position.at),
 		"the gate reads what the keeper keeps")
 

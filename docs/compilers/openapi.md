@@ -6268,7 +6268,7 @@ saying what a document of its version writes instead, and the lowering reads `it
   `e2e.TestOlderDrafts_AMalformedTupleIsReportedAsItsTwinIs`,
   `e2e.TestOlderDrafts_ATypeListsArrayVariantIsTheTupleWritten`,
   `e2e.TestOlderDrafts_ATupleIsReadInTheDialectWhereItIsWritten`,
-  `schema.TestPreserveUnknownKeywords_ReadsWhatADraftSpellsOtherwise`,
+  `schema.TestKeepUnknownKeywords_ReadsWhatADraftSpellsOtherwise`,
   `reftable.TestTuples_AListOfItemsHoldsSchemas`, `load.TestLandingTargets`,
   `specrules.TestCheck_AnItemsListFollowsTheSchemasRows`,
   `schema.TestLower_PrefixItemsBesideAListedTupleIsKept`
@@ -6442,7 +6442,7 @@ report naming a union of models.
   `schema.TestUnhomedApplicator_KeptOnAListAndAnnounced`,
   `schema.TestUnhomedApplicator_FormatWithNoTypeIsKept`,
   `schema.TestUnhomedApplicator_AFormatOnAnArrayIsKeptNotRead`,
-  `schema.TestPreserveUnknownKeywords_ReadsWhatADraftSpellsOtherwise`
+  `schema.TestKeepUnknownKeywords_ReadsWhatADraftSpellsOtherwise`
 
 ### `string-formats`
 

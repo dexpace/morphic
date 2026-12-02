@@ -43,7 +43,7 @@ func retainUnreferencedComponents(serviceContext service.Ctx) (ir.Unmodeled, []i
 			if serviceContext.Reached(pointer) {
 				continue
 			}
-			kept, keptDiags := annotation.PreserveNodeInto(&out, "openapi:"+ids.Scope("components", section, entry.Key),
+			kept, keptDiags := annotation.KeepNodeInto(&out, "openapi:"+ids.Scope("components", section, entry.Key),
 				entry.Val, ir.ReasonNoIRHome, serviceContext.Place().At(pointer))
 			diags = append(diags, keptDiags...)
 			if kept {

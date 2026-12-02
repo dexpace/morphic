@@ -345,12 +345,12 @@ const unreadReport = "this position lowered to %s, which has no home for %s decl
 // It returns the keywords it stored, never the ones it was handed, so no report
 // claims one that failed to convert (GitHub #144). A discriminator it keeps, or
 // one within a keyword it keeps, is kept whole as it is kept
-// (preserveSchemaKeyword).
+// (keepSchemaKeyword).
 func keepUnreadKeys(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, unhomed []string, pointer jsontext.Pointer) ([]string, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	kept := make([]string, 0, len(unhomed))
 	for _, keyword := range unhomed {
-		ok, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword,
+		ok, keptDiags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword,
 			ir.ReasonDegradedLowering, pointer)
 		diags = append(diags, keptDiags...)
 		if ok {

@@ -34,7 +34,7 @@ func FillPropertyDetail(loweringContext lowering.Ctx, ts *compile.Types, propert
 	diags = append(diags, fillPropertyConstraints(loweringContext, property, schemaStatement.Schema, use.FlattenedAllOfEntries, pointer)...)
 	var pendingKeeps annotation.PendingKeeps
 	diags = append(diags, fillPropertyAnnotations(loweringContext, property, &pendingKeeps, schemaStatement.Schema, use, pointer)...)
-	diags = append(diags, PreserveRefSiteKeywords(loweringContext, ts, &pendingKeeps, schemaStatement, property.Type, pointer, nil)...)
+	diags = append(diags, KeepRefSiteKeywords(loweringContext, ts, &pendingKeeps, schemaStatement, property.Type, pointer, nil)...)
 	return append(diags, SettleCarrier(loweringContext, &property.Unmodeled, &pendingKeeps, pointer)...)
 }
 
@@ -108,7 +108,7 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 		property.Examples = annotations.Examples
 	}
 	kept := annotations.Unmodeled
-	reports = append(reports, PreserveCarriedKeywords(loweringContext, &kept, ref, pointer)...)
+	reports = append(reports, KeepCarriedKeywords(loweringContext, &kept, ref, pointer)...)
 	return AddCarrierPendingKeeps(loweringContext, pendingKeeps, ref, pointer, kept, annotations.FlattenedEntries, reports)
 }
 
@@ -130,18 +130,18 @@ func SettleCarrier(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendin
 	return settleOn(loweringContext, unmodeled, pendingKeeps, pointer)
 }
 
-// PreserveCarriedKeywords keeps on unmodeled, a carrier's Unmodeled, what a
+// KeepCarriedKeywords keeps on unmodeled, a carrier's Unmodeled, what a
 // schema that lowered to no node of its own wrote and no field of the carrier
 // holds: the content vocabulary, an unexpanded $dynamicRef and any keyword
 // nothing reads, which attachDeclaredAnnotations keeps on a node. It is one
 // call so that a property, a header and a parameter cannot differ in what they
-// keep, and it runs last, as PreserveUnknownKeywords requires.
-func PreserveCarriedKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
+// keep, and it runs last, as KeepUnknownKeywords requires.
+func KeepCarriedKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
 	// nil node: only a schema with no node of its own comes here, so nothing here
 	// can be carrying an Encoding.
 	reports := recordUnplacedContent(loweringContext, unmodeled, schema, nil, pointer)
 	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, unmodeled, schema, pointer)...)
-	return append(reports, PreserveUnknownKeywords(loweringContext, unmodeled, schema, pointer, nil)...)
+	return append(reports, KeepUnknownKeywords(loweringContext, unmodeled, schema, pointer, nil)...)
 }
 
 // PromoteUse reads the vendor extensions into the deprecation and redaction of a

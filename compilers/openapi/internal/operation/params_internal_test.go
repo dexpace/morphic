@@ -33,11 +33,11 @@ func TestFillParamSchema_EmptyEitherNoOp(t *testing.T) {
 	assert.Empty(t, diags)
 }
 
-// TestPreserveParamXML_ModelSetWithoutRawSourceRecordsNothing pins the same guard
+// TestKeepParamXML_ModelSetWithoutRawSourceRecordsNothing pins the same guard
 // on the parameter carrier. The hint is kept verbatim, so it is read off the
 // source node, and a schema whose model reports xml with no bytes behind it must
 // record nothing rather than announce a preservation it did not make.
-func TestPreserveParamXML_ModelSetWithoutRawSourceRecordsNothing(t *testing.T) {
+func TestKeepParamXML_ModelSetWithoutRawSourceRecordsNothing(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := loweredFor(t, openapitest.ComponentSpec("    A: {type: string}\n"))
 	schema := &oas3.Schema{XML: &oas3.XML{}}
@@ -46,7 +46,7 @@ func TestPreserveParamXML_ModelSetWithoutRawSourceRecordsNothing(t *testing.T) {
 	require.False(t, backed, "and no raw node backs it")
 
 	var written ir.Unmodeled
-	diags := preserveParamXML(lowerer.ctx, &written, standaloneSchema(schema), "/paths/~1x/get/parameters/0/schema")
+	diags := keepParamXML(lowerer.ctx, &written, standaloneSchema(schema), "/paths/~1x/get/parameters/0/schema")
 
 	assert.Nil(t, written, "no entry is recorded when there are no bytes to record")
 	assert.Empty(t, diags, "and nothing is announced, so the two channels agree")

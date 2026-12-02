@@ -98,7 +98,7 @@ func residueOnce(held ir.Unmodeled, residues []writerResidue) (ir.Unmodeled, ann
 				residues[i].reports = slices.DeleteFunc(residues[i].reports, func(report annotation.KeptReport) bool { return report.Key == key })
 				continue
 			}
-			annotation.PreserveInto(&kept, key, residues[i].kept[key].Value, residues[i].kept[key].Reason, residues[i].kept[key].Provenance)
+			annotation.KeepInto(&kept, key, residues[i].kept[key].Value, residues[i].kept[key].Reason, residues[i].kept[key].Provenance)
 		}
 	}
 	var reports annotation.KeptReports
@@ -129,7 +129,7 @@ func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, keyword := range bounds {
-		kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
+		kept, keptDiags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonNoIRHome, pointer)
 		diags = append(diags, keptDiags...)
 		if kept {
 			diags = append(diags, textBoundKept(loweringContext, keyword, pointer, root))
@@ -142,7 +142,7 @@ func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 func keepTextBoundAs(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword, key string, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
-	kept, diags := annotation.PreserveNodeInto(unmodeled, key, keyNode(schema, keyword), ir.ReasonNoIRHome, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+	kept, diags := annotation.KeepNodeInto(unmodeled, key, keyNode(schema, keyword), ir.ReasonNoIRHome, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
 	if kept {
 		diags = append(diags, textBoundKept(loweringContext, keyword, pointer, root))
 	}
@@ -164,7 +164,7 @@ func keepIntersectedTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmode
 	root boundRoot,
 ) []ir.Diagnostic {
 	at := pointer + ids.Ptr(keyword)
-	annotation.PreserveInto(unmodeled, annotation.EntryKey("", keyword), intersectionValue, ir.ReasonNoIRHome, loweringContext.Place().At(at))
+	annotation.KeepInto(unmodeled, annotation.EntryKey("", keyword), intersectionValue, ir.ReasonNoIRHome, loweringContext.Place().At(at))
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
 		"%s%s; its writers meet in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), intersectionValue)}
 }
@@ -219,7 +219,7 @@ func keptCounts(loweringContext lowering.Ctx, writers []annotation.FlattenedAllO
 			if binding[k] != w {
 				continue
 			}
-			ok, keptDiags := preserveSchemaKeyword(loweringContext, &out, writer.Node, keyword, ir.ReasonDegradedLowering, writer.At)
+			ok, keptDiags := keepSchemaKeyword(loweringContext, &out, writer.Node, keyword, ir.ReasonDegradedLowering, writer.At)
 			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), stampConstraintDiags(loweringContext, keptDiags, writer.At+ids.Ptr(keyword))...)...)
 			if ok {
 				kept = append(kept, keyword)
@@ -398,7 +398,7 @@ func stampConstraintDiags(loweringContext lowering.Ctx, diags []ir.Diagnostic, p
 // (docs/ir/annotations.md#one-structural-home-per-declaration), so its carrier
 // holds none. One owning none holds those a reference does
 // (referenceConstraintsOf), since the keeping of unread keywords hoists an
-// alias to keep any other. PreserveRefSiteKeywords draws the same line.
+// alias to keep any other. KeepRefSiteKeywords draws the same line.
 func CarrierConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FlattenedAllOfEntry, typeRef ir.TypeRef, pointer jsontext.Pointer) (*ir.Constraints, []ir.Diagnostic) {
 	if !LoweredToOwnNode(loweringContext, pointer, typeRef) {
 		return referenceConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, typeRef, pointer)

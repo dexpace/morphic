@@ -76,7 +76,7 @@ func fillSequential(serviceContext service.Ctx, loweringState operationLoweringS
 // encoding of parts a body with none does not have. Load warns of the field.
 func keepItemEncoding(serviceContext service.Ctx, content *ir.Content, media *soa.MediaType, mediaPtr jsontext.Pointer) []ir.Diagnostic {
 	at := mediaPtr + ids.Ptr("itemEncoding")
-	kept, diags := annotation.PreserveNodeInto(&content.Unmodeled, "openapi:itemEncoding",
+	kept, diags := annotation.KeepNodeInto(&content.Unmodeled, "openapi:itemEncoding",
 		nodeview.Child(media.GetRootNode(), "itemEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(at))
 	if !kept {
 		return diags
@@ -123,10 +123,10 @@ func positionalEncoding(serviceContext service.Ctx, content *ir.Content, media *
 	// lowering here: an itemEncoding beside it is optional, so its absence must not
 	// suppress the message, and its own conversion failure reports separately.
 	at := mediaPtr + ids.Ptr("prefixEncoding")
-	kept, diags := annotation.PreserveNodeInto(&content.Unmodeled, "openapi:prefixEncoding",
+	kept, diags := annotation.KeepNodeInto(&content.Unmodeled, "openapi:prefixEncoding",
 		nodeview.Child(root, "prefixEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(at))
 	itemAt := mediaPtr + ids.Ptr("itemEncoding")
-	itemKept, itemDiags := annotation.PreserveNodeInto(&content.Unmodeled, "openapi:itemEncoding",
+	itemKept, itemDiags := annotation.KeepNodeInto(&content.Unmodeled, "openapi:itemEncoding",
 		nodeview.Child(root, "itemEncoding"), ir.ReasonNoIRHome, serviceContext.Place().At(itemAt))
 	diags = append(diags, itemDiags...)
 	if itemKept {

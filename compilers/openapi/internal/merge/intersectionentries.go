@@ -42,14 +42,14 @@ func (b *builder) intersectionEntries(own ir.Unmodeled, all []member, nodes []ir
 	for _, key := range slices.Sorted(maps.Keys(holders)) {
 		held := holders[key]
 		if entry, alike := keptAlike(b.f.g.Walk, key, held, entriesOf); alike {
-			annotation.PreserveInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
+			annotation.KeepInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
 			continue
 		}
 		if keepsWhole {
 			continue
 		}
 		if entry, narrowest, ok := narrowestLength(key, held, entriesOf); ok && lengthsBound {
-			annotation.PreserveInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
+			annotation.KeepInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
 			held = slices.DeleteFunc(slices.Clone(held), narrowest)
 		}
 		b.collectApart(apart, key, held, all, entriesOf)
@@ -110,7 +110,7 @@ func (b *builder) keepApart(out *ir.Unmodeled, decl declarationIndex, keywords m
 		return
 	}
 	key := chosenDeclarationKey(b.f.fieldPointer, at.Pointer)
-	annotation.PreserveInto(out, key, raw, ir.ReasonDegradedLowering, at)
+	annotation.KeepInto(out, key, raw, ir.ReasonDegradedLowering, at)
 	if b.dry {
 		return
 	}

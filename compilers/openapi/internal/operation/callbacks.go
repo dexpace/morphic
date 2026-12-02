@@ -39,7 +39,7 @@ func operationCallbacks(serviceContext service.Ctx, loweringState operationLower
 	}
 	at := operationCtx.ptrs.decl + ids.Ptr("callbacks")
 	var kept ir.Unmodeled
-	written, diags := annotation.PreserveNodeInto(&kept, annotation.EntryKey("", "callbacks"),
+	written, diags := annotation.KeepNodeInto(&kept, annotation.EntryKey("", "callbacks"),
 		nodeview.Child(src.GetRootNode(), "callbacks"), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
 	if written {
 		diags = append(diags, schema.KeptVerbatimAt(serviceContext.Ctx, at)...)

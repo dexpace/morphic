@@ -88,7 +88,7 @@ func appendPluralExample(serviceContext service.Ctx, out []ir.Example, re *soa.R
 // there. No key of the Example Object can spell it, as one holding a "/" is
 // escaped, so an undeclared name key the object writes stays its own entry.
 func keepEmptyName(serviceContext service.Ctx, ext *ir.Unmodeled, use jsontext.Pointer) []ir.Diagnostic {
-	annotation.PreserveInto(ext, annotation.EntryKey("examples", "key"), ir.RawValue(`""`),
+	annotation.KeepInto(ext, annotation.EntryKey("examples", "key"), ir.RawValue(`""`),
 		ir.ReasonDegradedLowering, serviceContext.Place().At(use))
 	return []ir.Diagnostic{serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, use,
 		"examples entry is keyed by the empty string, which ir.Example.Name reads as no name; the key is kept under Unmodeled")}
@@ -148,7 +148,7 @@ func keepExampleSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, no
 	reason ir.UnmodeledReason, decl jsontext.Pointer, why string,
 ) (bool, []ir.Diagnostic) {
 	at := decl + ids.Ptr(keyword)
-	kept, diags := annotation.PreserveNodeInto(unmodeled, annotation.EntryKey("", keyword), node, reason, serviceContext.Place().At(at))
+	kept, diags := annotation.KeepNodeInto(unmodeled, annotation.EntryKey("", keyword), node, reason, serviceContext.Place().At(at))
 	if !kept {
 		return false, diags
 	}

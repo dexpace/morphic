@@ -243,7 +243,7 @@ func TestUnknownKeysIn_BudgetBoundsWhatOneObjectContributes(t *testing.T) {
 }
 
 // TestUnknownKeysIn_KeyWithNoSourceNodeIsReported covers the one outcome
-// PreserveNodeInto's contract does not: a key whose value node is not in the
+// KeepNodeInto's contract does not: a key whose value node is not in the
 // mapping.
 //
 // Everywhere else an absent node means the construct was never written, which is

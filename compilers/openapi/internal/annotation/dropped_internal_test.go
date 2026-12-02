@@ -66,14 +66,14 @@ func TestExtensionDroppedDiag_IsTheExtensionReadersWarningAtItsObject(t *testing
 	assert.Equal(t, `extension "x-t" could not be serialized`, got.Message)
 }
 
-// TestPreserveNodeInto_KeepsAConstructLessAnExtensionNoJSONHolds holds a
+// TestKeepNodeInto_KeepsAConstructLessAnExtensionNoJSONHolds holds a
 // construct written with an extension no JSON holds to being kept without it,
 // the extension reported where it is written.
-func TestPreserveNodeInto_KeepsAConstructLessAnExtensionNoJSONHolds(t *testing.T) {
+func TestKeepNodeInto_KeepsAConstructLessAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
 	unmodeled := ir.Unmodeled{}
 	prov := ir.Provenance{Pointer: "/components/schemas/S/not"}
-	kept, diags := PreserveNodeInto(&unmodeled, "openapi:not", ynode.Map(ynode.Scalar("type"), ynode.Scalar("string"),
+	kept, diags := KeepNodeInto(&unmodeled, "openapi:not", ynode.Map(ynode.Scalar("type"), ynode.Scalar("string"),
 		ynode.Scalar("x-bad"), nanNode()), ir.ReasonValidationOnly, prov)
 	assert.True(t, kept)
 	assert.JSONEq(t, `{"type":"string"}`, string(unmodeled["openapi:not"].Value))
@@ -81,15 +81,15 @@ func TestPreserveNodeInto_KeepsAConstructLessAnExtensionNoJSONHolds(t *testing.T
 	assert.Equal(t, ExtensionDroppedDiag(ir.Provenance{Pointer: "/components/schemas/S/not/x-bad"}), diags[0])
 }
 
-// TestPreserveSchemaKeyword_LeavesOutAnExtensionNoJSONHolds holds an extension
+// TestKeepSchemaKeyword_LeavesOutAnExtensionNoJSONHolds holds an extension
 // keyword whose value no JSON holds to being kept nowhere, with the extension
 // reader's warning, while one JSON holds is kept; ExtensionNoJSONHolds tells
 // the two apart, and holds no other keyword to be such an extension.
-func TestPreserveSchemaKeyword_LeavesOutAnExtensionNoJSONHolds(t *testing.T) {
+func TestKeepSchemaKeyword_LeavesOutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
 	schema := standaloneSchema(schemaFromYAML(t, "type: string\nx-bad: .nan\nx-ok: 1\nminLength: 1\n"))
 	unmodeled := ir.Unmodeled{}
-	kept, diags := PreserveSchemaKeyword(&unmodeled, schema, "x-bad", ir.ReasonVendorExtension, "/S", sourced(0))
+	kept, diags := KeepSchemaKeyword(&unmodeled, schema, "x-bad", ir.ReasonVendorExtension, "/S", sourced(0))
 	assert.False(t, kept)
 	assert.Empty(t, unmodeled)
 	assert.Equal(t, []ir.Diagnostic{ExtensionDroppedDiag(ir.Provenance{Pointer: "/S/x-bad"})}, diags)
@@ -203,6 +203,6 @@ func TestRead_AFlattenedEntryReadsAsAConjunctOfItsOwn(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/0"), got.FlattenedEntries[0].At)
 	assert.Contains(t, got.FlattenedEntries[0].Unmodeled, "openapi:not", "the entry keeps its own")
 	assert.NotContains(t, got.Unmodeled, "openapi:not", "apart from what the position keeps")
-	assert.NotEmpty(t, got.Unpreserved, "what the entry could not keep stands with the position's")
+	assert.NotEmpty(t, got.Unkept, "what the entry could not keep stands with the position's")
 	assert.Empty(t, diags)
 }

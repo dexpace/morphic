@@ -222,7 +222,7 @@ func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 		return nil
 	}
 	at := catchAll.at + ids.Ptr(keyword)
-	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, catchAll.schema, keyword, ir.ReasonDegradedLowering, catchAll.at)
+	_, diags := keepSchemaKeyword(loweringContext, unmodeled, catchAll.schema, keyword, ir.ReasonDegradedLowering, catchAll.at)
 	if len(reach.rejected) > 0 {
 		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,
 			"%s refuses %s, which another conjunct requires, so no instance satisfies this schema; the model "+

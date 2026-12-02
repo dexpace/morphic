@@ -278,9 +278,9 @@ func keepValidationOnlyUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodel
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	if !unionsFolded(loweringContext, schema) {
-		return preserveValidationOnlyKeyword(loweringContext, unmodeled, schema, keyword, pointer)
+		return keepValidationOnlyKeyword(loweringContext, unmodeled, schema, keyword, pointer)
 	}
-	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonValidationOnly, pointer)
+	_, diags := keepSchemaKeyword(loweringContext, unmodeled, schema, keyword, ir.ReasonValidationOnly, pointer)
 	return diags
 }
 
@@ -320,7 +320,7 @@ func keptUnionsWhy(schema *statement.Schema, why string) string {
 // branches write beside their null, claimed on built's ledger, as a union
 // collapsed to a reference keeps them
 // (docs/compilers/openapi.md#union-null-variant), and the union schema writes
-// beside it, passed over (preserveUnusedCombinator); an entry writing both
+// beside it, passed over (keepUnusedCombinatorReports); an entry writing both
 // keeps the other as its residue.
 func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement, built *builtPosition) []ir.Diagnostic {
 	unionSite, ok := loweredUnionAt(loweringContext, schema, pointer)
@@ -332,7 +332,7 @@ func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, poi
 		key := unionSite.loweredKeyword(loweringContext)
 		keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
 		diags = keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-			return preserveUnusedCombinator(loweringContext, unmodeled, unionSite, key)
+			return keepUnusedCombinatorReports(loweringContext, unmodeled, unionSite, key)
 		})
 	}
 	kept, reports := nullBranchesKept(loweringContext, nullBranchKeeps(loweringContext, schema, unionSite.holder, unionSite.pointer))
@@ -364,7 +364,7 @@ func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 			diags = append(diags, keepValidationOnlyUnion(loweringContext, unmodeled, schema, key, pointer)...)
 			continue
 		}
-		ok, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, key, ir.ReasonDegradedLowering, pointer)
+		ok, keptDiags := keepSchemaKeyword(loweringContext, unmodeled, schema, key, ir.ReasonDegradedLowering, pointer)
 		diags = append(diags, keptDiags...)
 		if ok {
 			kept = append(kept, key)
@@ -693,21 +693,21 @@ func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, 
 		deferDiscriminatorBesideUnion(loweringContext, schema, schema, built.node)
 		keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
 		diags = append(diags, keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-			return preserveUnionSiblingsAt(loweringContext, unmodeled, schema, pointer, reason, why)
+			return keepUnionSiblingsAt(loweringContext, unmodeled, schema, pointer, reason, why)
 		})...)
 	}
 	return built, diags
 }
 
-// preserveUnionSiblingsAt stores the raw oneOf/anyOf of schema under unmodeled,
+// keepUnionSiblingsAt stores the raw oneOf/anyOf of schema under unmodeled,
 // the Unmodeled of the node standing at the position. A validation-only union
 // joins the validation-only keywords and is reported with it; anything else is
 // a degraded lowering and says so where why, the caller's complete sentence,
 // says why, the report paired with the first set's key.
-func preserveUnionSiblingsAt(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, reason ir.UnmodeledReason,
+func keepUnionSiblingsAt(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, reason ir.UnmodeledReason,
 	why string,
 ) annotation.KeptReports {
-	kept, reports := preserveBranchSets(loweringContext, unmodeled, schema, reason, pointer)
+	kept, reports := keepBranchSets(loweringContext, unmodeled, schema, reason, pointer)
 	if reason == ir.ReasonValidationOnly || len(kept) == 0 || why == "" {
 		return reports
 	}

@@ -111,7 +111,7 @@ func keepEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annotation.Pen
 	var diags []ir.Diagnostic
 	for i, entry := range comp.entries {
 		if entry.schema.Ref == nil {
-			diags = append(diags, preserveUnmergedEntry(loweringContext, pendingKeeps, comp, i, nodeShape(ir.KindUnion))...)
+			diags = append(diags, keepUnmergedEntry(loweringContext, pendingKeeps, comp, i, nodeShape(ir.KindUnion))...)
 		}
 	}
 	addWritingPendingKeeps(loweringContext, pendingKeeps, schema, comp, comp.kept, nil, textBoundIntersection{})
@@ -209,7 +209,7 @@ func mintUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, union
 // subtype's conjunction passes over that unionSite's holder does not write,
 // where it is written: beside the allOf or on an entry of its own, the Union
 // keeps it as it keeps the other union its holder writes
-// (preserveUnusedCombinator), so the Model keeps neither
+// (keepUnusedCombinatorReports), so the Model keeps neither
 // (mixinPassedUnions, docs/compilers/openapi.md#union-beside-structure).
 func keepMixinPassedUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, unionSite loweredUnionSite, pointer jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic
@@ -220,10 +220,10 @@ func keepMixinPassedUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 		}
 		at := pointer + passed.rel
 		if keptUnionReason(loweringContext, unionSite.schema, passed) == ir.ReasonValidationOnly {
-			diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, passed.holder, string(passed.keyword), at)...)
+			diags = append(diags, keepValidationOnlyKeyword(loweringContext, unmodeled, passed.holder, string(passed.keyword), at)...)
 			continue
 		}
-		kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, passed.holder, string(passed.keyword), ir.ReasonDegradedLowering, at)
+		kept, keptDiags := keepSchemaKeyword(loweringContext, unmodeled, passed.holder, string(passed.keyword), ir.ReasonDegradedLowering, at)
 		diags = append(diags, keptDiags...)
 		if kept {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
@@ -626,7 +626,7 @@ func branchReferent(loweringContext lowering.Ctx, branch *statement.Statement) (
 // lowers where the $ref lands, as every landing does
 // (ReserveNodesAtReferenceTargets).
 func keepUncomposedBranch(loweringContext lowering.Ctx, model *ir.Model, branch *statement.Statement, at jsontext.Pointer) []ir.Diagnostic {
-	kept, diags := preserveNode(loweringContext, &model.Unmodeled, unionBranchKey(at), branch.Node,
+	kept, diags := keepNode(loweringContext, &model.Unmodeled, unionBranchKey(at), branch.Node,
 		ir.ReasonDegradedLowering, at)
 	if !kept {
 		return diags

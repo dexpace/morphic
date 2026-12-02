@@ -66,7 +66,7 @@ func TestNullBranch_AKeptBranchDropsOnlyAnExtensionNoJSONHolds(t *testing.T) {
 				require.True(t, held, "the branch is kept: %v", property.Unmodeled)
 				assert.JSONEq(t, tc.kept, string(kept.Value))
 			}
-			for _, claim := range openapitest.PreservationClaims(diags) {
+			for _, claim := range openapitest.MessagesSayingKept(diags) {
 				assert.NotContains(t, claim, "x-t", "nothing claims the extension was kept")
 			}
 		})

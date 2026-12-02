@@ -142,7 +142,7 @@ type boundResidue struct {
 // what it said; there is no numeric bound here to write back, because the
 // absence of one is the reason it is being kept at all.
 func (b *boundResidue) keepUnmodifiable(inclProperty, exclProperty string) ir.Diagnostic {
-	PreserveInto(&b.kept, EntryKey("", exclProperty), ir.RawValue("true"),
+	KeepInto(&b.kept, EntryKey("", exclProperty), ir.RawValue("true"),
 		ir.ReasonDegradedLowering, b.doc.At(b.pointer+ids.Ptr(exclProperty)))
 	return unmodifiableExclusiveDiag(inclProperty, exclProperty)
 }

@@ -257,7 +257,7 @@ func TestReserveNodesAtReferenceTargets_SkipsUnreferencedDefs(t *testing.T) {
 
 // TestUnpreservableValidationOnlyBranch_RecordsDiscardedSite pins that an
 // unpreservable validation-only combinator (kept via
-// preserveValidationOnlyKeyword) records its keyword provenance as a discarded
+// keepValidationOnlyKeyword) records its keyword provenance as a discarded
 // site for post-settlement pruning. Its value no JSON holds is under a note,
 // since an extension's is left out and keeps the rest, and a key no dialect
 // defines declares shape, so its branch is a variant.

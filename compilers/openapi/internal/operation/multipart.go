@@ -188,7 +188,7 @@ func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, medi
 func keepEntry(serviceContext service.Ctx, unmodeled *ir.Unmodeled, name string, entry *yaml.Node, at jsontext.Pointer, why string,
 	reason ir.UnmodeledReason,
 ) (written bool, diags []ir.Diagnostic) {
-	written, diags = annotation.PreserveNodeInto(unmodeled, annotation.EntryKey("encoding", name), entry,
+	written, diags = annotation.KeepNodeInto(unmodeled, annotation.EntryKey("encoding", name), entry,
 		reason, serviceContext.Place().At(at))
 	if !written {
 		return false, diags

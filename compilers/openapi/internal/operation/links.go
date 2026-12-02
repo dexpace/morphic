@@ -134,6 +134,6 @@ func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer,
 // one included; one that lowers is not converted at all, so nothing about its
 // verbatim form is reported.
 func (d *linkDraft) keep(unmodeled *ir.Unmodeled) (bool, []ir.Diagnostic) {
-	return annotation.PreserveNodeInto(unmodeled, "openapi:"+ids.Scope("links", d.name),
+	return annotation.KeepNodeInto(unmodeled, "openapi:"+ids.Scope("links", d.name),
 		d.node, ir.ReasonNoIRHome, d.c.Place().At(d.ptr))
 }

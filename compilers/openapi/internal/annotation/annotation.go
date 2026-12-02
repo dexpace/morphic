@@ -306,7 +306,7 @@ type Set struct {
 	// FlattenedEntries are what each flattened entry keeps, apart from what the
 	// site's own schema keeps (Unmodeled).
 	FlattenedEntries []FlattenedEntryKept
-	Unpreserved      []ir.Provenance
+	Unkept           []ir.Provenance
 }
 
 // redactionFormat is the one format OpenAPI defines that names no shape: its
@@ -335,7 +335,7 @@ func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc prov
 	out, reports := readLocal(st.Node, pointer, doc, PositionSchema, st.Dialect, st.Typed)
 	for _, foldedAllOfEntry := range st.FlattenedAllOfEntries {
 		foldedEntry, foldedEntryReports := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, AllOfEntrySchema, Dialect{Dependencies: foldedAllOfEntry.Dependencies}, Typed{})
-		out.Unpreserved = append(out.Unpreserved, foldedEntry.Unpreserved...)
+		out.Unkept = append(out.Unkept, foldedEntry.Unkept...)
 		if out.XML == nil {
 			out.XML = foldedEntry.XML
 		}
@@ -399,7 +399,7 @@ func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenanc
 
 	reports := slices.Concat(ReportsOf("", exDiags...), ReportsOf("", extDiags...), subReports, keptReports)
 	out.Unmodeled = MergeUnmodeled(MergeUnmodeled(ext, sub), kept)
-	out.Unpreserved = unpreserved
+	out.Unkept = unpreserved
 	return out, reports
 }
 
@@ -474,7 +474,7 @@ func applyNodeType(unmodeled *ir.Unmodeled, hints *ir.XMLHints, xml *statement.X
 		hints.Attribute = nil
 		at := doc.At(owner + ids.Ptr("attribute"))
 		key := EntryKey("xml", "attribute")
-		PreserveInto(unmodeled, key, ir.RawValue(strconv.FormatBool(*xml.Attribute)), ir.ReasonDegradedLowering, at)
+		KeepInto(unmodeled, key, ir.RawValue(strconv.FormatBool(*xml.Attribute)), ir.ReasonDegradedLowering, at)
 		reports = append(reports, ReportsOf(key, diag.Newf(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"attribute contradicts nodeType %q, which replaces it; nodeType is placed and attribute "+
 				"kept verbatim under Unmodeled", nodeType))...)
@@ -579,7 +579,7 @@ func dialectAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenanc
 func KeepDialectKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keyword string, pointer jsontext.Pointer,
 	doc provenance.Doc, dialect Dialect,
 ) []ir.Diagnostic {
-	kept, diags := PreserveSchemaKeyword(unmodeled, schema, keyword, ir.ReasonOutOfScope, pointer, doc)
+	kept, diags := KeepSchemaKeyword(unmodeled, schema, keyword, ir.ReasonOutOfScope, pointer, doc)
 	if !kept {
 		return diags
 	}

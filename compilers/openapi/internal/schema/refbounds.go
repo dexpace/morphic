@@ -99,7 +99,7 @@ func (r referred) textKept(loweringContext lowering.Ctx, homes boundHomes, point
 			continue
 		}
 		there, _, _ := placedAt(loweringContext, writer)
-		if ok, keptDiags := preserveSchemaKeyword(there, &kept, writer, keyword, ir.ReasonNoIRHome, writer.At.Pointer); ok {
+		if ok, keptDiags := keepSchemaKeyword(there, &kept, writer, keyword, ir.ReasonNoIRHome, writer.At.Pointer); ok {
 			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), append(keptDiags,
 				loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, pointer,
 					"%s, written by a schema a $ref of this one reaches,%s; kept verbatim under Unmodeled", keyword, homes.root.boundsNone(keyword)))...)...)

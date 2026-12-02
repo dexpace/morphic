@@ -76,10 +76,10 @@ func TestKeptAllOfEntrySite_ReportsWhatItKeepsApartByItsConjuncts(t *testing.T) 
 	assert.Contains(t, diags[0].Message, "the keywords beside this allOf write x-k otherwise than this inline entry")
 }
 
-// TestPreserveRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps pins an entry a
+// TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps pins an entry a
 // carrier's position keeps, writing a keyword the carrier has a keeper for
 // otherwise than the position: the carrier's keeper keeps it, at the entry.
-func TestPreserveRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
+func TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 	t.Parallel()
 	lowerer, schemaStatement, at := componentOf(t, "    Str: {type: string}\n"+
 		"    P: {allOf: [{$ref: '#/components/schemas/Str'}, {xml: {name: a}}], xml: {name: b}}\n", "P")
@@ -90,20 +90,20 @@ func TestPreserveRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 		return nil
 	}}
 	var pendingKeeps annotation.PendingKeeps
-	PreserveRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, schemaStatement, target, at, keepers)
+	KeepRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, schemaStatement, target, at, keepers)
 	assert.Equal(t, []jsontext.Pointer{at + "/allOf/1"}, keptAt, "the entry's xml is the carrier's to keep")
 }
 
-// TestPreserveValidationOnlyKeyword_RecordsWhatItCannotKeep pins a
+// TestKeepValidationOnlyKeyword_RecordsWhatItCannotKeep pins a
 // validation-only keyword no JSON holds: refused, kept nowhere, and its site
 // recorded as discarded, so what it names is pruned. A keeping the node's
 // pending keeps settle is refused by the pending keeps first, so a direct
 // keeper is held here.
-func TestPreserveValidationOnlyKeyword_RecordsWhatItCannotKeep(t *testing.T) {
+func TestKeepValidationOnlyKeyword_RecordsWhatItCannotKeep(t *testing.T) {
 	t.Parallel()
 	lowerer, schemaStatement, at := componentOf(t, "    S: {type: string, not: {foo: .nan}}\n", "S")
 	var unmodeled ir.Unmodeled
-	diags := preserveValidationOnlyKeyword(lowerer.Ctx, &unmodeled, schemaStatement.Schema, "not", at)
+	diags := keepValidationOnlyKeyword(lowerer.Ctx, &unmodeled, schemaStatement.Schema, "not", at)
 	require.Len(t, diags, 1)
 	assert.Equal(t, at+"/not", diags[0].Provenance.Pointer)
 	assert.Empty(t, unmodeled)

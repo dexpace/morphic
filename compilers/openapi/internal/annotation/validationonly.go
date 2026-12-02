@@ -286,12 +286,12 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	var unpreserved []ir.Provenance
 	var reports KeptReports
 
-	// A keyword kept at its own node goes through PreserveValidationOnlyKeyword.
+	// A keyword kept at its own node goes through KeepValidationOnlyKeyword.
 	// The entries combining several keywords into one object — if/then/else,
 	// contains, unevaluated — go through keepCombinedValidationOnly, because no
 	// single keyword names those.
 	keepKeyword := func(keyword string) {
-		kept, kwDiags := PreserveValidationOnlyKeyword(&unmodeled, schema, keyword, pointer, doc)
+		kept, kwDiags := KeepValidationOnlyKeyword(&unmodeled, schema, keyword, pointer, doc)
 		if !kept && len(kwDiags) > 0 {
 			unpreserved = append(unpreserved, doc.At(pointer+ids.Ptr(keyword)))
 		}
@@ -425,5 +425,5 @@ func keepCombinedValidationOnly(unmodeled *ir.Unmodeled, unpreserved *[]ir.Prove
 		}
 		return ReportsOf(key, unpreservableDiag(key, entry, err))
 	}
-	return ReportsOf(key, preserveValidationOnlyInto(unmodeled, key, raw, entry, doc.At(pointer), note)...)
+	return ReportsOf(key, keepValidationOnlyInto(unmodeled, key, raw, entry, doc.At(pointer), note)...)
 }
