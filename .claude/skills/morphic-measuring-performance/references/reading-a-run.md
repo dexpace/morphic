@@ -148,7 +148,7 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
   to 39 M above their later runs (#2360), and binaries unused twelve minutes at load 85, under
   100 MB free, 69 to 70 M (#2379).
 - **Probe.** Copy the binary with `cp`, then run the measuring command three times on the copy: the
-  first count stands out.
+  first count is well above the rest.
 
 ## Keep a collector-off reading only from a run that held its allocation
 `collector-off-run-held`
