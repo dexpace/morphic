@@ -13,12 +13,11 @@ import (
 )
 
 // nodePlacement is where the node a schema lowers to is placed where that is
-// not where the schema is written: positionPointer, the pointer of position,
-// the position whose allOf the schema is the inline principal of, as the node
-// the position owns is the whole conjunction's
-// (docs/compilers/openapi.md#allof-refinement). The zero nodePlacement is the
-// schema's own. It is a parameter, never read off the schema or the context,
-// since a $ref to the entry lowers the same schema at its own pointer.
+// not where the schema is written, such as the position whose allOf the schema
+// is the inline principal of (docs/compilers/openapi.md#allof-refinement); the
+// zero nodePlacement is the schema's own. It is a parameter, never read off the
+// schema or the context, since a $ref to the entry lowers the same schema at
+// its own pointer.
 type nodePlacement struct {
 	position        *statement.Schema
 	positionPointer jsontext.Pointer
@@ -36,9 +35,8 @@ type nodePlacement struct {
 }
 
 // positionOrSchema returns the schema a union schema writes is chosen at
-// (docs/compilers/openapi.md#competing-keywords): the position schema is the
-// principal of, whose branches declare shape against all it conjoins, else
-// schema.
+// (docs/compilers/openapi.md#competing-keywords): its position, whose branches
+// declare shape against all it conjoins.
 func (placement nodePlacement) positionOrSchema(schema *statement.Schema) *statement.Schema {
 	if placement.position == nil {
 		return schema
@@ -46,9 +44,7 @@ func (placement nodePlacement) positionOrSchema(schema *statement.Schema) *state
 	return placement.position
 }
 
-// pointer returns where the node of a schema written at written is placed:
-// positionPointer, where the placement names one, a principal's position or a
-// type list's variant's, else where it is written.
+// pointer returns where the node of a schema written at written is placed.
 func (placement nodePlacement) pointer(written jsontext.Pointer) jsontext.Pointer {
 	if placement.positionPointer == "" {
 		return written
@@ -57,10 +53,8 @@ func (placement nodePlacement) pointer(written jsontext.Pointer) jsontext.Pointe
 }
 
 // flattenedEntries returns what the node of schema, written at written, reads
-// beside schema: the flattenedEntries of its position
-// (positionFlattenedEntries), where it sits at another, that position's own
-// keywords and each folded branch of its allOf but schema, whose keywords the
-// node reads as its own.
+// as its own beside schema: placed at another position, that position's own
+// keywords and each flattened entry of its allOf but schema.
 func (placement nodePlacement) flattenedEntries(loweringContext lowering.Ctx, schema *statement.Schema, written jsontext.Pointer) []annotation.FlattenedAllOfEntry {
 	if placement.position == nil {
 		return positionFlattenedEntries(loweringContext, schema, written, ir.TypeRef{})
@@ -78,10 +72,9 @@ func (placement nodePlacement) flattenedEntries(loweringContext lowering.Ctx, sc
 	return out
 }
 
-// inlinePrincipalBuiltPositionNode reports whether r's principal is inline and
-// built the node the position written at pointer owns, having lowered to
-// target: its unread keywords were kept on that node (keepsAtOutcome), and what
-// that node holds is the principal's (boundsHeldAt).
+// inlinePrincipalBuiltPositionNode reports whether refinementValue's principal
+// is inline and built the node the position written at pointer owns, having
+// lowered to target.
 func inlinePrincipalBuiltPositionNode(loweringContext lowering.Ctx, refinementValue refinement, target ir.TypeRef, pointer jsontext.Pointer) bool {
 	return refinementValue.principal != nil && refinementValue.principal.schema.Ref == nil && LoweredToOwnNode(loweringContext, pointer, target)
 }

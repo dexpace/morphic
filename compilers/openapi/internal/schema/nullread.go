@@ -24,12 +24,9 @@ type nullConjunctionRead struct {
 
 // widens reports whether the nullable-inference policy reads the conjunction
 // as admitting null whatever its conjuncts conjoin to
-// (docs/compilers/openapi.md#nullable): holding no reference, where any of its
-// objects writes `nullable: true`; holding exactly one, where its other
-// conjuncts admit null together, a `nullable: true` admitting it for the
-// object writing it, and none writes a union or structure, the position's own
-// among them, so it is that reference or null. Two references are no such
-// reference.
+// (docs/compilers/openapi.md#nullable): with one reference, only where the rest
+// admits null and writes no union or structure, so it is that reference or
+// null.
 func (r nullConjunctionRead) widens() bool {
 	if r.references == 0 {
 		return r.nullable
@@ -61,11 +58,8 @@ func (s nullSkip) skips(schema *statement.Schema, keyword unionKeyword) bool {
 	return s.every || s.schema != nil && s.schema == schema && s.keyword == keyword
 }
 
-// readNull reads schemaStatement's conjunction (nullConjuncts) for null over
-// answerOf, the answers of the schemas it reads (nullReadsOf): each reference
-// is what it lands on, each other conjunct what its own keywords say (ownNull),
-// the union skip names aside. A statement stating no schema object forbids null
-// where it reads as `false`, and says nothing otherwise.
+// readNull reads schemaStatement's conjunction for null over answerOf, the
+// answers of the schemas it reads (nullReadsOf), the union skip names aside.
 func readNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, skip nullSkip, answerOf func(*statement.Statement) nullAnswerReadings) nullConjunctionRead {
 	var read nullConjunctionRead
 	if schemaStatement.Truth != statement.Stated {
@@ -117,18 +111,14 @@ func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue st
 }
 
 // ownNull is what schema, one object of a conjunction, says of null by its own
-// keywords: its type, const and enum (typedNull), its `nullable: true`
-// admitting null for its type under the lenient reading, as OpenAPI 3.0.3
-// applies it, a const or enum beside it conjoining as another object's would,
-// and each union it writes but the one skip names (branchesNull).
+// keywords, the union skip names aside.
 func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
 	return writtenNull(loweringContext, schema).conjoin(ownUnionsNull(loweringContext, schema, skip, answerOf))
 }
 
-// writtenNull is what schema's value keywords say of null, read from schema
-// alone: its type, const and enum (typedNull), its `nullable: true` admitting
-// null for its type under the lenient reading, a const or enum beside it
-// conjoining as another object's would.
+// writtenNull is what schema's value keywords say of null. A `nullable: true`
+// admits null for its type under the lenient reading, as OpenAPI 3.0.3 applies
+// it, a const or enum beside it still conjoining.
 func writtenNull(loweringContext lowering.Ctx, schema *statement.Schema) nullAnswerReadings {
 	typed := typedNull(loweringContext, schema)
 	if nullableTrue(schema) {
@@ -162,10 +152,7 @@ func writesUnionBut(schema *statement.Schema, skip nullSkip) bool {
 var structureKeywords = []string{"properties", "items", "prefixItems", "additionalProperties", "patternProperties"}
 
 // branchesNull is what one union's branches say of null, read over answerOf,
-// under each reading: forbidden where every branch forbids it; admitted and
-// held by the reference where a branch the union lifts admits it (nullBranch);
-// admitted and held by the variants where another branch admits it; and says
-// nothing otherwise. Where the union lifts a branch beside one other, it
+// under each reading. Where the union lifts a branch beside one other, it
 // collapses to the reference to that one, which holds the null it admits
 // (docs/compilers/openapi.md#union-null-variant), so asLowered counts it there.
 func branchesNull(loweringContext lowering.Ctx, branches []statement.Subschema, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {

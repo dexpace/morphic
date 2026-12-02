@@ -14,14 +14,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullFindings returns an info at each null the nullable-inference policy reads
-// in where schemaStatement, written at pointer, writes it and its version does
-// not, each saying why, and none while the policy is off. Beside a reference,
-// each conjunct stating the null the policy widens it by is reported, at its
-// `nullable` or at the object writing value keywords, and so is a `nullable:
-// true` widening nothing; holding none, each `nullable: true` its version
-// leaves without a null is; and so is a union branch whose null the policy
-// lifts for the whole schema (settleUnionNull).
+// nullFindings returns a finding at each null the nullable-inference policy
+// reads in where schemaStatement, written at pointer, writes it and its version
+// does not, each saying why, and at each `nullable: true` beside a reference
+// that widens nothing. It returns none while the policy is off.
 func nullFindings(loweringContext lowering.Ctx, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
 	if !loweringContext.NullableInference.Honours() || schemaStatement.Truth != statement.Stated {
 		return nil
@@ -50,9 +46,7 @@ func nullFindings(loweringContext lowering.Ctx, schemaStatement *statement.State
 
 // liftedFinding is the info at the branch, written below pointer, whose null
 // the nullable-inference policy lifts for the whole of schemaStatement
-// (settleUnionNull), where schemaStatement's answer admits null that read,
-// what its conjuncts conjoin to, does not; none where it lifts none, as a union
-// of value sets the body meets lifts none (filteredMembersNull).
+// (settleUnionNull) where read, what its conjuncts conjoin to, admits none.
 func liftedFinding(loweringContext lowering.Ctx, schemaStatement *statement.Statement, read nullConjunctionRead, pointer jsontext.Pointer) []ir.Diagnostic {
 	if nullAnswerMemoOf(loweringContext).of[schemaStatement].underInference != nullAdmittedByReference || read.answer().underInference == nullAdmittedByReference {
 		return nil
@@ -84,24 +78,22 @@ type nullWhy struct {
 	answerOf        func(*statement.Statement) nullAnswerReadings
 }
 
-// own reports whether the conjunct is the keywords st's own object writes.
+// own reports whether the conjunct is the keywords schemaStatement's own object
+// writes.
 func (reason nullWhy) own() bool {
 	return reason.conjunct.Rel == "" && reason.conjunct.Schema == reason.schemaStatement.Schema
 }
 
-// keywordsFinding reports whether the policy widens the reference st holds by
-// the value keywords the conjunct writes, which admit null where what the
-// reference lands on does not.
+// keywordsFinding reports whether the policy widens the reference
+// schemaStatement holds by the value keywords the conjunct writes, which admit
+// null where what the reference lands on does not.
 func (reason nullWhy) keywordsFinding() bool {
 	return reason.read.references > 0 && reason.read.widens() && typedNull(reason.loweringContext, reason.conjunct.Schema).underInference.admits() &&
 		reason.read.total.underInference != nullAdmittedByReference
 }
 
 // nullableFinding returns the code and message of a finding at the `nullable:
-// true` the conjunct writes, and false for none: where the policy reads in a
-// null its version leaves out, beside a reference it widens or in a
-// conjunction holding none, and where, beside a reference it widens nothing
-// by, it admits no null at all.
+// true` the conjunct writes, and false for none.
 func (reason nullWhy) nullableFinding() (string, string, bool) {
 	schema := reason.conjunct.Schema
 	switch {
@@ -147,10 +139,9 @@ func (reason nullWhy) unwidenedFinding() string {
 
 // nullExcluders names, by its path from schemaStatement's position, each
 // conjunct of schemaStatement's conjunction that keeps null out under the
-// lenient reading, as readNull conjoins them: a reference with the target it
-// names, and each keyword of another conjunct that keeps null out. A
-// $dynamicRef schemaStatement expands sits beside keywords saying null alone,
-// which the policy widens it by, so it is none.
+// lenient reading, as readNull conjoins them. A $dynamicRef schemaStatement
+// expands sits beside keywords saying null alone, which the policy widens it
+// by, so it is none.
 func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Statement, answerOf func(*statement.Statement) nullAnswerReadings) []string {
 	var out []string
 	for _, conjunctValue := range nullConjuncts(schemaStatement) {
@@ -168,9 +159,7 @@ func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Stat
 }
 
 // keywordsExcludingNull names, below path, each keyword conjunctValue writes
-// that keeps null out under the lenient reading (ownNull): a type a `nullable:
-// true` beside it does not widen, a const, an enum, a union none of whose
-// branches admits null, and the allOf it writes past the flattening depth.
+// that keeps null out under the lenient reading (ownNull).
 func keywordsExcludingNull(loweringContext lowering.Ctx, conjunctValue statement.AllOfConjunct, path string,
 	answerOf func(*statement.Statement) nullAnswerReadings,
 ) []string {
@@ -233,10 +222,7 @@ func (reason nullWhy) besideReferenceFinding() string {
 }
 
 // why says why the declared reading leaves the conjunct's conjunction without
-// null although it writes `nullable: true`, naming what it writes the null
-// beside: once the conjunct writes a type the keyword adds null to, an enum, a
-// const or a union beside it that excludes null, by its keyword, or an allOf
-// entry or the $ref it conjoins with, never an allOf it does not write.
+// null although it writes `nullable: true`, naming what excludes it.
 func (reason nullWhy) why() string {
 	schema := reason.conjunct.Schema
 	switch {
@@ -272,10 +258,8 @@ func (reason nullWhy) unionExcludingNull() (unionKeyword, bool) {
 	return "", false
 }
 
-// conjoinedWhy names the conjunct beside the `nullable: true` of the
-// conjunction's own object that excludes null: the $ref it writes beside its
-// keywords, or otherwise an entry of the allOf it writes. An entry's own
-// keywords say why its `nullable` admits no null where they do not (why).
+// conjoinedWhy names the conjunct beside the own object's `nullable: true`
+// that excludes null: its $ref, or otherwise an entry of its allOf.
 func (reason nullWhy) conjoinedWhy() string {
 	if reason.schemaStatement.BesideRef != nil {
 		return "what its $ref lands on excludes null, which the keywords beside it conjoin with"
