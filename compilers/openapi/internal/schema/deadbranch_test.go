@@ -41,7 +41,7 @@ func TestOneOf_ADeadBranchIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 
 // TestOneOf_ADeadBranchIsReadAgainstItsEntrysOwnType pins the rest a branch of
 // a union written on an allOf entry is read against: the entry's own type stays
-// in it, its union left out (restAdmitsObjects), so beside `type: object` on
+// in it, its union left out (restOfConjunction), so beside `type: object` on
 // that entry a branch admitting no object is dead, and the warning says so.
 func TestOneOf_ADeadBranchIsReadAgainstItsEntrysOwnType(t *testing.T) {
 	t.Parallel()

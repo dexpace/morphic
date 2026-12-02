@@ -33,10 +33,11 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return builtPosition{}, target, unhomedFindings(loweringContext, schema, target, pointer, home)
 	}
-	alias, findings := scratchAlias(loweringContext, schema, target, pointer, nil)
+	var scratch builtPosition
+	alias, findings := scratchAlias(loweringContext, schema, target, pointer, nil, &scratch.claims)
 	// The scratch home is settled before it is judged, so what its keepers
 	// claim is what it holds, and the node registered is settled once.
-	scratch := builtPosition{node: alias, id: alias.ID}
+	scratch.node, scratch.id = alias, alias.ID
 	findings = append(findings, declarationOn(loweringContext, schema, target, pointer, home, &scratch)...)
 	findings = append(findings, settleNode(loweringContext, schema, target, pointer, &scratch)...)
 	return hoistHolding(loweringContext, ts, pointer, target, alias, findings)
@@ -44,19 +45,19 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 
 // scratchAlias builds, on no registry, the alias over target that is the home
 // of the declaration schema, written at pointer, where its lowering left it no
-// node: holding the bounds a reference's home holds (referenceConstraintsOf)
-// and enc, a restriction's Encoding (restrictionEncoding), with its build's
-// findings. A position that reached a shared node with one written had its
-// alias hoisted by the keeping of unread keywords first, so this reads none it
-// also keeps. Its keepers run on it before it is judged (hoistHolding):
-// whether a position takes an alias turns on what they keep, not its keys.
+// node: holding the bounds a reference's home holds (referenceBoundsKept), what
+// no field holds of them claimed on claims, and enc, a restriction's Encoding
+// (restrictionEncoding), with its build's findings. A position that reached a
+// shared node with one written had its alias hoisted by the keeping of unread
+// keywords first, so this reads none it also keeps. Its keepers run on it
+// before it is judged (hoistHolding).
 func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding,
+	claims *annotation.KeptKeywordClaims,
 ) (*ir.Scalar, []ir.Diagnostic) {
-	var kept ir.Unmodeled
-	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
-	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, kept, target)
+	cons, kept, reports := referenceBoundsKept(loweringContext, nil, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
+	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, target)
 	alias.Encoding = enc
-	return alias, diags
+	return alias, claimBuilt(loweringContext, stand{}, claims, pointer, kept, reports)
 }
 
 // declarationOn claims, on built, the node standing at pointer, what the
@@ -123,8 +124,8 @@ func unhomedFindings(loweringContext lowering.Ctx, schema *statement.Schema, tar
 	if home != annotation.HomeOwnNode || !stated(schema) || LoweredToOwnNode(loweringContext, pointer, target) {
 		return nil
 	}
-	_, diags := ReadAnnotations(loweringContext, nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer), pointer)
-	return diags
+	_, reports := ReadAnnotations(loweringContext, nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer), pointer)
+	return reports.Diagnostics()
 }
 
 // hoistUseHome hoists the home of the declaration schema, written at pointer,
@@ -155,8 +156,10 @@ func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.
 	enc *ir.Encoding,
 ) (builtPosition, []ir.Diagnostic) {
 	if usesAlias(loweringContext, schema, ref) {
-		alias, diags := scratchAlias(loweringContext, schema, ref, pointer, enc)
-		return builtPosition{node: alias, id: alias.ID}, diags
+		var built builtPosition
+		alias, diags := scratchAlias(loweringContext, schema, ref, pointer, enc, &built.claims)
+		built.node, built.id = alias, alias.ID
+		return built, diags
 	}
 	var built builtPosition
 	td, read, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
@@ -242,7 +245,7 @@ func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built 
 // one written at the position, so it keeps the object's keys as the position's
 // own (annotation.DiscriminatorKeys), which no folded entry's read keeps.
 func principalDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
-) (ir.Unmodeled, []ir.Diagnostic) {
+) (ir.Unmodeled, annotation.KeptReports) {
 	refinement, refines := refinementOf(loweringContext, schema, pointer)
 	if !refines || !standsAtPosition(loweringContext, refinement, target, pointer) {
 		return nil, nil
@@ -273,10 +276,10 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	td := built.node
 	site := nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer)
 	site.Typed = unevaluatedTyped(loweringContext, schema, *built)
-	a, diags := ReadAnnotations(loweringContext, site, pointer)
-	held, heldDiags := principalDiscriminatorKeys(loweringContext, schema, pointer, target)
+	a, reports := ReadAnnotations(loweringContext, site, pointer)
+	held, heldReports := principalDiscriminatorKeys(loweringContext, schema, pointer, target)
 	kept := annotation.MergeUnmodeled(a.Unmodeled, held)
-	diags = append(diags, heldDiags...)
+	reports = append(reports, heldReports...)
 
 	common := td.Common()
 	common.Docs = a.Docs
@@ -292,10 +295,10 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	if len(a.Examples) > 0 {
 		common.Examples = a.Examples
 	}
-	diags = append(diags, recordUnplacedContent(loweringContext, &kept, schema, td, pointer)...)
-	diags = append(diags, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
-	diags = append(diags, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, td)...)
-	diags = claimKept(loweringContext, &built.claims, positionSite(pointer), kept, diags)
+	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, td, pointer)...)
+	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
+	reports = append(reports, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, td)...)
+	diags := claimKeptAs(loweringContext, &built.claims, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
 	return append(diags, claimVoices(loweringContext, &built.claims, schema, pointer, a.Voices)...)
 }
 
@@ -350,7 +353,11 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 		if len(voice.Unmodeled) > 0 {
 			recordFoldedEntry(loweringContext, claims, comp, site)
 		}
-		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Diags, keptByFold)...)
+		var written *statement.Schema
+		if i, listed := site.Order.Entry(); listed {
+			written = comp.entries[i].schema.Schema
+		}
+		diags = append(diags, claimKeptAs(loweringContext, claims, site, voice.Unmodeled, voice.Reports, annotation.KeptByFold{}, written, false)...)
 	}
 	return diags
 }
@@ -361,7 +368,8 @@ func claimVoices(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCla
 func voiceSite(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, at jsontext.Pointer) annotation.WritingSite {
 	role := annotation.WritesBeside
 	if refinement, refined := refinementOf(loweringContext, schema, comp.pointer); refined {
-		if i := slices.IndexFunc(comp.entries, func(entry allOfEntry) bool { return entry.pointer == at }); i >= 0 && lowersFrom(refinement.principal, comp.entries[i]) {
+		principal, inline := inlinePrincipal(refinement.principal)
+		if i := slices.IndexFunc(comp.entries, func(entry allOfEntry) bool { return entry.pointer == at }); inline && i >= 0 && lowersFrom(principal, comp.entries[i]) {
 			role = annotation.WritesLoweredFrom
 		}
 	}
@@ -395,8 +403,7 @@ func claimResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var kept ir.Unmodeled
-	diags := recordResidue(loweringContext, &kept, schema, pointer)
-	return claimKept(loweringContext, claims, site, kept, diags)
+	return claimKeptAs(loweringContext, claims, site, kept, recordResidue(loweringContext, &kept, schema, pointer), annotation.KeptByReader{}, nil, false)
 }
 
 // recordResidue keeps each declared residue keyword verbatim in unmodeled and
@@ -408,12 +415,12 @@ func claimResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 // declaration's readOnly reaches a referencing parameter only here, on the
 // declaration's own node. A default no ir.Value holds reaches no carrier
 // (residueReach).
-func recordResidue(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	diags := make([]ir.Diagnostic, 0, len(residueKeywords))
+func recordResidue(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
+	reports := make(annotation.KeptReports, 0, len(residueKeywords))
 	for _, keyword := range residueKeywords {
-		diags = append(diags, recordResidueKeyword(loweringContext, unmodeled, schema, keyword, pointer)...)
+		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), recordResidueKeyword(loweringContext, unmodeled, schema, keyword, pointer)...)...)
 	}
-	return diags
+	return reports
 }
 
 // recordResidueKeyword keeps keyword, a residue keyword schema writes at

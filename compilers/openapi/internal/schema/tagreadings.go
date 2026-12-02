@@ -24,8 +24,9 @@ type readKey struct {
 // and a model's members and composition. Of the settlements, only a fold
 // changes any of that, a member's type, and a fold is a completion: it runs
 // before every reading, and reports one stored before it as a compiler bug
-// (modelFields.Settle). A model swapped for its map (besideUnionDiscriminator)
-// holds no member and composes nothing, admitting any value either way.
+// (modelFields.Settle). A model swapped for its map
+// (modelRouteSettlement.Settle) holds no member and composes nothing,
+// admitting any value either way.
 type tagReadings struct {
 	read map[readKey]tagSet
 	// c is the run's context, whose alias index the readings read chains

@@ -57,7 +57,7 @@ func PreserveNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 	if err != nil {
 		return false, []ir.Diagnostic{unpreservableDiag(key, prov, err)}
 	}
-	diags := droppedExtensionDiags(prov, dropped)
+	diags := DroppedExtensionDiags(prov, dropped)
 	if len(raw) == 0 {
 		return false, diags
 	}
@@ -65,9 +65,11 @@ func PreserveNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 	return true, diags
 }
 
-// droppedExtensionDiags reports each vendor extension of dropped, pointers
-// from the construct at prov, left out of what kept it (ExtensionDroppedDiag).
-func droppedExtensionDiags(prov ir.Provenance, dropped []jsontext.Pointer) []ir.Diagnostic {
+// DroppedExtensionDiags reports each vendor extension of dropped, pointers
+// from the construct at prov, left out of what kept it (ExtensionDroppedDiag),
+// each placed in prov's source and credited to prov's writer: every keeping
+// that leaves an extension out reports it here.
+func DroppedExtensionDiags(prov ir.Provenance, dropped []jsontext.Pointer) []ir.Diagnostic {
 	diags := make([]ir.Diagnostic, 0, len(dropped))
 	for _, at := range dropped {
 		place := prov

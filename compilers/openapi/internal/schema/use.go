@@ -233,7 +233,11 @@ func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *stateme
 		return refs[0]
 	}
 	if decision := decisionOf(loweringContext, schema); decision.refines {
-		return entryStatement(loweringContext, schema, decision.refAt)
+		i, readsThrough := namedEntry(decision.ref())
+		if !readsThrough {
+			return nil
+		}
+		return entryStatement(loweringContext, schema, i)
 	}
 	if len(refs) != 1 || !allOfMayRefine(schema) || declaresUnion(schema) || !decoratesOnly(loweringContext, schema) {
 		return nil
@@ -452,10 +456,12 @@ func (p referentPlace) beneath(below jsontext.Pointer) referentPlace {
 func DecidingSchema(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Schema {
 	for range maxFallbackReferenceHops {
 		decision := decisionOf(loweringContext, schema)
-		if !decision.refines || decision.principalAt < 0 {
+		i, electsEntry := namedEntry(decision.principal())
+		if !decision.refines || !electsEntry {
+			// A principal the keywords beside the allOf are is schema's own.
 			break
 		}
-		principal := entryStatement(loweringContext, schema, decision.principalAt)
+		principal := entryStatement(loweringContext, schema, i)
 		schema = principal.Schema
 		if principal.Ref != nil {
 			schema = refBranchTarget(loweringContext, principal)

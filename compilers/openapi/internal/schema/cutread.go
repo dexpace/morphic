@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
@@ -16,13 +17,13 @@ import (
 // kinds themselves, so the position is the top type keeping its allOf whole;
 // or there are more than maxRefinedConjuncts, so what the conjuncts say
 // decides (cutRead). An entry reading false leaves the composition, which
-// keeps it (applyFalseEntries).
+// keeps it (claimFalseEntries).
 func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, one bool) decision {
 	switch {
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
 		return decision{}
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.capped }):
-		return decision{refines: true, principalAt: -1, refAt: -1, keepsAllOfWhole: true,
+		return decision{refines: true, keepsAllOfWhole: true,
 			r: refinement{votes: make([]refCandidacy, len(comp.entries)), joint: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
@@ -56,27 +57,31 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		return decision{bottom: kinds == 0}
 	}
 	refinementValue := refinement{votes: make([]refCandidacy, entries), joint: whole, held: whole}
-	principalAt := -1
+	out := decision{refines: true}
 	switch {
 	case len(left) == 1:
-		principalAt = left[0].at
+		out.principalAt, out.elects = left[0].at, true
 	case len(left) > 1:
 		refinementValue.cutBy, refinementValue.kindsNamed = bound, true
 	default:
 		refinementValue.kindsNamed = true
 	}
-	refAt := -1
+	principal, elects := out.principal()
+	_, electsEntry := namedEntry(principal, elects)
 	for _, cj := range conjuncts {
 		if cj.entry == nil || cj.entry.schema.Ref == nil {
 			continue
 		}
-		if cj.at == principalAt {
-			refAt = cj.at
-		} else if principalAt < 0 {
+		if elects && cj.at == principal {
+			out.refAt, out.readsThrough = cj.at, true
+		} else if !electsEntry {
+			// A principal the keywords beside the allOf are elects no entry,
+			// as no principal does: each $ref is kept as the cut read leaves it.
 			refinementValue.votes[cj.at] = refCut
 		}
 	}
-	return decision{r: refinementValue, principalAt: principalAt, refAt: refAt, refines: true}
+	out.r = refinementValue
+	return out
 }
 
 // saying returns the conjuncts that write something past their kinds, which
@@ -88,7 +93,11 @@ func saying(conjuncts []conjunct) []*conjunct {
 	var out []*conjunct
 	for i := range conjuncts {
 		cj := &conjuncts[i]
-		if cj.entry != nil && cj.entry.schema.Ref != nil || writesPastKinds(cj.schema, cj.entry == nil) {
+		role := annotation.AllOfEntrySchema
+		if cj.entry == nil {
+			role = annotation.PositionSchema
+		}
+		if cj.entry != nil && cj.entry.schema.Ref != nil || writesPastKinds(cj.schema, role) {
 			out = append(out, cj)
 		}
 	}
@@ -96,12 +105,13 @@ func saying(conjuncts []conjunct) []*conjunct {
 }
 
 // writesPastKinds reports whether schema writes a keyword the reading reads
-// other than its kinds and a key saying nothing (keySaysNothing); own marks
-// the keywords beside an allOf, whose allOf is the conjunction itself.
-func writesPastKinds(schema *statement.Schema, own bool) bool {
+// other than its kinds and a key saying nothing (keySaysNothing). role says
+// whether schema is the schema written at the position, whose allOf is the
+// conjunction itself, or an allOf entry.
+func writesPastKinds(schema *statement.Schema, role annotation.SchemaRole) bool {
 	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
 		switch {
-		case keySaysNothing(schema, key), own && key.Name == "allOf", key.Name == "type", key.Name == "nullable":
+		case keySaysNothing(schema, key), role == annotation.PositionSchema && key.Name == "allOf", key.Name == "type", key.Name == "nullable":
 			return false
 		default:
 			return true

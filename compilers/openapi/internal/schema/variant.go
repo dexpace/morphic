@@ -50,7 +50,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionAtValue,
 			byKind: readElectedUnion(loweringContext, schema).standing == unionByKind}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, body.comp, composedShape)...)
-		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer)...)
+		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer).Diagnostics()...)
 		diags = append(diags, keepEntryResidue(loweringContext, &claims, schema, comp)...)
 		diags = append(diags, diagDistributedClosure(loweringContext, &common.Unmodeled, schema, comp, unionAtValue)...)
 		body.comp.kept = unkept(comp)
@@ -73,7 +73,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		}
 		return def, read
 	})
-	built.claims.Join(claims)
+	built.claims.AddAll(claims)
 	if built.node != nil {
 		built.closesAfterComposition = variantCloses
 		diags = append(diags, keepPassedTag(loweringContext, schema, unionAtValue, pointer, built)...)
@@ -184,8 +184,9 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 // composed namespace: no schema stands there, and a variant's path ends in an
 // index, a field's in a name. Each variant is its branch's own lowering, as a
 // union written alone lowers it, so the node is what a component holding
-// unionAtValue would be.
-func mintUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, unionAtValue unionAt) (ir.TypeID, []ir.Diagnostic) {
+// unionAtValue would be, keeping every union the subtype, written at pointer,
+// passes over (keepMixinPassedUnions).
+func mintUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, unionAtValue unionAt, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
 	_, key, _ := unionAtValue.branches(loweringContext)
 	at := unionAtValue.at + ids.Ptr(key)
 	id := loweringContext.IDs().ComposedType(at)
@@ -197,8 +198,39 @@ func mintUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, union
 		diags = append(diags, refDiags...)
 		return ref
 	})
+	keptDiags := keepMixinPassedUnions(loweringContext, &node.Unmodeled, unionAtValue, pointer)
 	ts.Register(id, node)
-	return id, slices.Concat(diags, unionDiags)
+	return id, slices.Concat(diags, unionDiags, keptDiags)
+}
+
+// keepMixinPassedUnions keeps on unmodeled, that of the Union a subtype
+// written at pointer composes for unionAtValue (mintUnion), each union the
+// subtype's conjunction passes over that unionAtValue's holder does not write,
+// where it is written: beside the allOf or on an entry of its own, the Union
+// keeps it as it keeps the other union its holder writes
+// (preserveUnusedCombinator), so the Model keeps neither
+// (mixinPassedUnions, docs/compilers/openapi.md#union-beside-structure).
+func keepMixinPassedUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, unionAtValue unionAt, pointer jsontext.Pointer) []ir.Diagnostic {
+	var diags []ir.Diagnostic
+	_, elected, _ := unionAtValue.branches(loweringContext)
+	for _, passed := range readConjunction(loweringContext, unionAtValue.schema).passed() {
+		if passed.holder == unionAtValue.holder {
+			continue
+		}
+		at := pointer + passed.rel
+		if keptUnionReason(loweringContext, unionAtValue.schema, passed) == ir.ReasonValidationOnly {
+			diags = append(diags, preserveValidationOnlyKeyword(loweringContext, unmodeled, passed.holder, passed.keyword, at)...)
+			continue
+		}
+		kept, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, passed.holder, passed.keyword, ir.ReasonDegradedLowering, at)
+		diags = append(diags, keptDiags...)
+		if kept {
+			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
+				"%s written here conjoins with the %s this subtype composes as a mixin, and one Union carries one branch set; "+
+					"kept verbatim under that Union's Unmodeled", passed.keyword, elected))
+		}
+	}
+	return diags
 }
 
 // composeMixin mints the union unionAtValue, where not nil, and appends it to
@@ -210,7 +242,7 @@ func composeMixin(loweringContext lowering.Ctx, ts *compile.Types, depth int, td
 	if unionAtValue == nil {
 		return nil
 	}
-	mixin, diags := mintUnion(loweringContext, ts, depth, *unionAtValue)
+	mixin, diags := mintUnion(loweringContext, ts, depth, *unionAtValue, pointer)
 	model, isModel := td.(*ir.Model)
 	if !isModel {
 		return append(diags, loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
@@ -218,6 +250,19 @@ func composeMixin(loweringContext lowering.Ctx, ts *compile.Types, depth int, td
 	}
 	model.Mixins = append(model.Mixins, ir.TypeRef{Target: mixin})
 	return diags
+}
+
+// mixinPassedUnions returns the unions the conjunction of schema, written at
+// pointer, passes over where it lowers as a routed subtype
+// (unionRoutedSubtype), which the Union it composes as a mixin keeps
+// (keepMixinPassedUnions), so the Model keeps none of them; nil for any
+// other position.
+func mixinPassedUnions(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []conjunctionUnion {
+	passed := readConjunction(loweringContext, schema).passed()
+	if len(passed) == 0 || classifyUnionSiblings(loweringContext, schema, pointer) != unionRoutedSubtype {
+		return nil
+	}
+	return passed
 }
 
 // composedBody is the schema every distributed variant carries: the enclosing
@@ -526,9 +571,11 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	}
 	base, hasBase := selectAllOfBase(loweringContext, body.comp.entries, nil, model.ID)
 	// What the entries keep the Union keeps (keepEntryResidue), and the
-	// variant what its failed $ref entries do, settled there.
+	// variant what its failed $ref entries and its false entries do, settled
+	// there.
 	var claims annotation.KeptKeywordClaims
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &claims)...)
+	claimFalseEntries(loweringContext, &claims, body.comp)
 	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &claims, body.comp.pointer)...)
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, body.schema, body.comp.pointer)...)
 	requireMembers(model, compositionRequired(body.schema.ObjectKeywords().Required, body.comp))

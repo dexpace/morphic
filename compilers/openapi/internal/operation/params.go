@@ -193,16 +193,17 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 	voices := make([]annotation.VoiceKept, 0, len(use.FoldedAllOfEntries))
 	for _, foldedAllOfEntry := range use.FoldedAllOfEntries {
 		var kept ir.Unmodeled
-		keptDiags := preserveParamVisibility(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
-		voices = append(voices, annotation.VoiceKept{At: foldedAllOfEntry.At, Unmodeled: kept, Diags: keptDiags})
+		keptReports := preserveParamVisibility(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
+		voices = append(voices, annotation.VoiceKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: keptReports})
 	}
 	var own ir.Unmodeled
-	ownDiags := preserveParamVisibility(serviceContext, &own, statementSchema, pointer)
-	diags := schema.ClaimCarried(serviceContext.Ctx, claims, statementSchema, pointer, own, voices, ownDiags)
+	ownReports := preserveParamVisibility(serviceContext, &own, statementSchema, pointer)
+	diags := schema.ClaimCarried(serviceContext.Ctx, claims, statementSchema, pointer, own, voices, ownReports)
 	if schema.LoweredToOwnNode(serviceContext.Ctx, pointer, param.Type) {
 		return diags
 	}
-	a, readDiags := schema.ReadAnnotations(serviceContext.Ctx, use.SiteAt(serviceContext.Ctx, statementSchema, pointer), pointer)
+	xmlKey := annotation.EntryKey("", "xml")
+	a, readReports := schema.ReadAnnotations(serviceContext.Ctx, use.SiteAt(serviceContext.Ctx, statementSchema, pointer), pointer)
 
 	param.Docs = a.Docs
 	if a.Deprecated {
@@ -217,14 +218,14 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 	for _, foldedAllOfEntry := range use.FoldedAllOfEntries {
 		var kept ir.Unmodeled
 		keptDiags := preserveParamXML(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
-		a.Voices = append(a.Voices, annotation.VoiceKept{At: foldedAllOfEntry.At, Unmodeled: kept, Diags: keptDiags})
+		a.Voices = append(a.Voices, annotation.VoiceKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: annotation.ReportsOf(xmlKey, keptDiags...)})
 	}
 	kept := a.Unmodeled
-	readDiags = append(readDiags, preserveParamXML(serviceContext, &kept, statementSchema, pointer)...)
+	readReports = append(readReports, annotation.ReportsOf(xmlKey, preserveParamXML(serviceContext, &kept, statementSchema, pointer)...)...)
 	// Last, as it keeps only the keywords no reader above it kept, and everything
 	// annotation.Read recorded is already in kept by this line.
-	readDiags = append(readDiags, schema.PreserveCarriedKeywords(serviceContext.Ctx, &kept, statementSchema, pointer)...)
-	return append(diags, schema.ClaimCarried(serviceContext.Ctx, claims, statementSchema, pointer, kept, a.Voices, readDiags)...)
+	readReports = append(readReports, schema.PreserveCarriedKeywords(serviceContext.Ctx, &kept, statementSchema, pointer)...)
+	return append(diags, schema.ClaimCarried(serviceContext.Ctx, claims, statementSchema, pointer, kept, a.Voices, readReports)...)
 }
 
 // preserveParamXML keeps a parameter schema's xml hints instead of dropping
@@ -254,22 +255,22 @@ func preserveParamXML(serviceContext service.Ctx, written *ir.Unmodeled, stateme
 // The list is asked of the schema package rather than restated here, so a
 // keyword added there is preserved here too instead of being dropped at this one
 // carrier.
-func preserveParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	var diags []ir.Diagnostic
+func preserveParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
+	var reports annotation.KeptReports
 	for _, keyword := range schema.ResidueKeywords() {
 		if paramHoldsResidue(keyword) {
 			continue
 		}
-		at := pointer + ids.Ptr(keyword)
+		at, key := pointer+ids.Ptr(keyword), annotation.EntryKey("", keyword)
 		kept, keptDiags := annotation.PreserveSchemaKeyword(written, statementSchema, keyword, ir.ReasonNoIRHome, pointer, serviceContext.Place())
-		diags = append(diags, keptDiags...)
+		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 		if !kept {
 			continue
 		}
-		diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
-			"parameter schema %s has no ir.Parameter home; kept verbatim under Unmodeled", keyword))
+		reports = append(reports, annotation.ReportsOf(key, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
+			"parameter schema %s has no ir.Parameter home; kept verbatim under Unmodeled", keyword))...)
 	}
-	return diags
+	return reports
 }
 
 // paramHoldsResidue reports whether ir.Parameter has a field for a residue

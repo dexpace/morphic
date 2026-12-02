@@ -81,9 +81,10 @@ func AliasBase(types TypeRegistry, id TypeID) (TypeID, bool) {
 
 // ComposedOf returns the composition edges of typeDef: a model's Base and then
 // its Mixins, in order, and an alias scalar's Base. Implements is none, since
-// conforming to an interface composes none of its values. Any other node, and
-// a typed nil, composes nothing. pass's knot check reads the same edges into
-// a sink of its own (edgeSink), so it makes no list per type.
+// conforming to an interface composes none of its values. Any other node, and a
+// typed nil, composes nothing. irfacts and the OpenAPI compiler read these
+// edges; the validation pass's knot check reads a model's Base and Mixins
+// itself, with the other edges a value needs, and skips those naming a union.
 func ComposedOf(typeDef TypeDef) []TypeID {
 	var parts []TypeID
 	switch node := typeDef.(type) {

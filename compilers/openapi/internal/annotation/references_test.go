@@ -92,3 +92,27 @@ func TestReferenceAlone_IsAnObjectWritingOneReference(t *testing.T) {
 		assert.Equal(t, want, annotation.ReferenceAlone(ir.RawValue(raw)), raw)
 	}
 }
+
+// TestKeptReferenceKey_ReadsEveryReferenceKeywordsKey holds the one reader of
+// the key a reference naming no schema is kept under to every keyword a
+// schema resolves against its base, ranked or not: a $dynamicRef kept so is
+// as much a reference naming nothing as a $ref is. A key of another keyword,
+// a rank that is no index and a key kept under an allOf entry's path are none.
+func TestKeptReferenceKey_ReadsEveryReferenceKeywordsKey(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]bool{
+		"openapi:$ref":          true,
+		"openapi:$ref/1":        true,
+		"openapi:$dynamicRef":   true,
+		"openapi:$dynamicRef/0": true,
+		"openapi:$recursiveRef": true,
+		"openapi:$refs":         false,
+		"openapi:$ref/a":        false,
+		"openapi:$ref/":         false,
+		"openapi:allOf/0/$ref":  false,
+		"openapi:not":           false,
+		"vendor:$ref":           false,
+	} {
+		assert.Equal(t, want, annotation.KeptReferenceKey(key), key)
+	}
+}
