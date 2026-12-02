@@ -72,7 +72,7 @@ func (chains *runChains) node(id ir.TypeID) (ir.TypeDef, bool) {
 // long: found false, and no type, where a link names no node, and cyclic where
 // it meets an alias twice, which ends it on that alias.
 func (chains *runChains) end(id ir.TypeID) (td ir.TypeDef, found, cyclic bool) {
-	end, _, cyclic := chains.index.ChainEnd(id)
+	end, cyclic := chains.index.End(id)
 	td, found = chains.lookup(end)
 	return td, found, cyclic
 }

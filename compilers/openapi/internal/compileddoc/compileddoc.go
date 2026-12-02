@@ -93,7 +93,7 @@ func New(doc *ir.Document) *CompiledDocumentView {
 // the registry holds none, a typed nil included, so a caller's comma-ok
 // assertion holds a node.
 func (w *CompiledDocumentView) Stands(id ir.TypeID) ir.TypeDef {
-	end, _, cyclic := w.aliases.ChainEnd(id)
+	end, cyclic := w.aliases.End(id)
 	td := w.Types[end]
 	if cyclic || ir.IsNilTypeDef(td) {
 		return nil

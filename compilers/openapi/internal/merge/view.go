@@ -40,7 +40,7 @@ func (r registry) view(td ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 // primitiveEnd returns the primitive scalar's chain ends on, and "" where it
 // ends on any other type, repeats one or names one the registry lacks.
 func (readings *AliasChainReadings) primitiveEnd(scalar *ir.Scalar) ir.TypeID {
-	end, _, cyclic := readings.index.ChainEnd(scalar.Base.Target)
+	end, cyclic := readings.index.End(scalar.Base.Target)
 	if cyclic {
 		return ""
 	}
@@ -80,7 +80,7 @@ func (readings *AliasChainReadings) viewDownTo(scalar *ir.Scalar, stop ir.TypeID
 // primitive kind: a copy of it holding what every alias of the chain adds,
 // beside what it holds itself.
 func (readings *AliasChainReadings) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
-	end, _, cyclic := readings.index.ChainEnd(scalar.Base.Target)
+	end, cyclic := readings.index.End(scalar.Base.Target)
 	node, held := readings.node(end)
 	if cyclic || !held || ir.IsNilTypeDef(node) || keepsReference(node) {
 		return scalar

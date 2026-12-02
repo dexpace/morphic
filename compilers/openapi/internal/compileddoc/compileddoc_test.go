@@ -445,10 +445,9 @@ func TestDocument_AliasChainsIsOneIndexReadLive(t *testing.T) {
 	compiledDocumentView := compileddoc.New(&ir.Document{Types: irtest.DocOf(aliasChain("late", 3, "n")...).Types})
 	compiledDocumentView.Types["n"] = irtest.ModelOf("n", func(*ir.Model) {})
 
-	end, nullable, cyclic := compiledDocumentView.AliasChains().ChainEnd("late000")
+	end, cyclic := compiledDocumentView.AliasChains().End("late000")
 
 	assert.Equal(t, ir.TypeID("n"), end)
-	assert.False(t, nullable)
 	assert.False(t, cyclic)
 	assert.Equal(t, compiledDocumentView.Types["n"], compiledDocumentView.Stands("late000"))
 }

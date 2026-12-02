@@ -24,7 +24,7 @@ func newAliasTargets(types ir.TypeRegistry) aliasTargets {
 	})
 	for id := range types {
 		if _, alias := ir.AliasBase(types, id); alias {
-			index.ChainEnd(id)
+			index.End(id)
 		}
 	}
 	return aliasTargets{types: types, index: index}
@@ -37,6 +37,6 @@ func (a aliasTargets) target(id ir.TypeID) ir.TypeID {
 	if _, alias := ir.AliasBase(a.types, id); !alias {
 		return id
 	}
-	end, _, _ := a.index.ChainEnd(id)
+	end, _ := a.index.End(id)
 	return end
 }

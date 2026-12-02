@@ -61,17 +61,17 @@ func countingLookupOf(types ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.Typ
 	}
 }
 
-// chainEnd is one ChainEnd answer.
+// chainEnd is one End answer.
 type chainEnd struct {
-	end              ir.TypeID
-	nullable, cyclic bool
+	end    ir.TypeID
+	cyclic bool
 }
 
-// TestAliasChainIndex_ChainEndIsWhatAChainStandsFor pins ChainEnd: a type that
+// TestAliasChainIndex_EndIsWhatAChainStandsFor pins End: a type that
 // is no alias stands for itself; a chain for the type it ends on, however long;
 // one stopping on an alias for that link's Base target, the first type met
 // twice on a cycle and the ID a Base names where the registry holds nothing.
-func TestAliasChainIndex_ChainEndIsWhatAChainStandsFor(t *testing.T) {
+func TestAliasChainIndex_EndIsWhatAChainStandsFor(t *testing.T) {
 	t.Parallel()
 	types := aliasChain(200)
 	nilScalar := (*ir.Scalar)(nil)
@@ -96,27 +96,8 @@ func TestAliasChainIndex_ChainEndIsWhatAChainStandsFor(t *testing.T) {
 		"type/X":          {end: "type/A", cyclic: true},
 		"type/self":       {end: "type/self", cyclic: true},
 	} {
-		end, nullable, cyclic := index.ChainEnd(id)
-		assert.Equal(t, want, chainEnd{end, nullable, cyclic}, "%s", id)
-	}
-}
-
-// TestAliasChainIndex_ChainEndIsNullableWhereABaseOnTheWayAdmitsNull pins the
-// nullable bit: a chain is nullable from any alias above a Base admitting null,
-// and not below it, whichever of the chain's aliases is asked first.
-func TestAliasChainIndex_ChainEndIsNullableWhereABaseOnTheWayAdmitsNull(t *testing.T) {
-	t.Parallel()
-	for name, order := range map[string][]int{"from the top": {9, 2, 3, 1}, "from the bottom": {1, 3, 2, 9}} {
-		types := aliasChain(10)
-		scalar, ok := types[linkAt(3)].(*ir.Scalar)
-		require.True(t, ok)
-		scalar.Base.Nullable = true
-		index := ir.NewAliasChainIndex(lookupOf(types))
-
-		for _, i := range order {
-			end, nullable, cyclic := index.ChainEnd(linkAt(i))
-			assert.Equal(t, chainEnd{end: integerID, nullable: i >= 3}, chainEnd{end, nullable, cyclic}, "%s: I%d", name, i)
-		}
+		end, cyclic := index.End(id)
+		assert.Equal(t, want, chainEnd{end, cyclic}, "%s", id)
 	}
 }
 

@@ -312,7 +312,7 @@ func (f *flattener) parent(target TypeID) (TypeID, *Model, bool) {
 func (f *flattener) resolve(id TypeID) TypeID {
 	f.steps++
 	if f.node != nil {
-		end, _, _ := f.aliases.ChainEnd(id)
+		end, _ := f.aliases.End(id)
 		return end
 	}
 	if _, alias := AliasBase(f.types, id); !alias {
@@ -322,7 +322,7 @@ func (f *flattener) resolve(id TypeID) TypeID {
 		f.aliases, f.aliasReads = registryAliasIndex(f.types)
 	}
 	read := *f.aliasReads
-	end, _, _ := f.aliases.ChainEnd(id)
+	end, _ := f.aliases.End(id)
 	f.steps += *f.aliasReads - read
 	return end
 }
