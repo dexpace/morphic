@@ -33,8 +33,8 @@ type referred struct {
 // (docs/compilers/openapi.md#constraints). A $ref landing on no schema adds
 // nothing.
 func referredOf(loweringContext lowering.Ctx, position *statement.Schema) referred {
-	st := loweringContext.Statements().Read(position)
-	seen := map[*statement.Statement]bool{st: true}
+	schemaStatement := loweringContext.Statements().Read(position)
+	seen := map[*statement.Statement]bool{schemaStatement: true}
 	var work []*statement.Statement
 	follow := func(from *statement.Statement) {
 		if next, _ := declaredOf(loweringContext, from); next != nil && !seen[next] {
@@ -54,7 +54,7 @@ func referredOf(loweringContext lowering.Ctx, position *statement.Schema) referr
 		}
 		return inline
 	}
-	out := referred{own: conjuncts(st)}
+	out := referred{own: conjuncts(schemaStatement)}
 	reads := budget.New(budget.AtMost(maxAdmissionReads))
 	for len(work) > 0 && !out.cut {
 		next := work[0]

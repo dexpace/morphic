@@ -187,7 +187,7 @@ func TestBoundKinds_ACycleLeavesTheOwnTypeToDecide(t *testing.T) {
     Dangling: {allOf: [{$ref: '#/components/schemas/Nowhere'}], minLength: 1}
 `), service.Policy{})
 	for name, want := range map[string]kindSet{"A": everyKindButNull, "R": kindInteger, "Dangling": everyKindButNull} {
-		st := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
-		assert.Equal(t, want, boundKinds(serviceContext.Ctx, st.Schema), name)
+		schemaStatement := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
+		assert.Equal(t, want, boundKinds(serviceContext.Ctx, schemaStatement.Schema), name)
 	}
 }

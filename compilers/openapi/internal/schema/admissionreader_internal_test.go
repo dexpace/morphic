@@ -21,8 +21,8 @@ import (
 // nullable adds null to the type beside it and a 3.1 one adds nothing.
 func TestAdmissionReader_ASchemaNoBindingPlacesIsReadInTheContextsDialect(t *testing.T) {
 	t.Parallel()
-	js := &oas3.JSONSchema[oas3.Referenceable]{}
-	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{type: string, nullable: true}"), js)
+	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
+	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{type: string, nullable: true}"), jsonSchema)
 	require.NoError(t, err)
 	require.Empty(t, valErrs, "the fixture parses cleanly")
 	for _, tc := range []struct {
@@ -34,6 +34,6 @@ func TestAdmissionReader_ASchemaNoBindingPlacesIsReadInTheContextsDialect(t *tes
 	} {
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer(tc.version, "    A: {type: string}\n"))
 		admissionReader := newAdmissionReader(lowerer.Ctx)
-		assert.Equal(t, tc.kinds, admissionReader.of(Standalone(js)).kinds, tc.version)
+		assert.Equal(t, tc.kinds, admissionReader.of(Standalone(jsonSchema)).kinds, tc.version)
 	}
 }

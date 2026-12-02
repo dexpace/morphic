@@ -61,26 +61,26 @@ func (s nullSkip) skips(schema *statement.Schema, keyword unionKeyword) bool {
 	return s.every || s.schema != nil && s.schema == schema && s.keyword == keyword
 }
 
-// readNull reads st's conjunction (nullConjuncts) for null over verdictOf, the
-// verdicts of the schemas it reads (nullReadsOf): each reference is what it
-// lands on, each other conjunct what its own keywords say (ownNull), the union
-// skip names aside. A statement stating no schema object forbids null where it
-// reads as `false`, and says nothing otherwise.
-func readNull(loweringContext lowering.Ctx, st *statement.Statement, skip nullSkip, verdictOf func(*statement.Statement) nullVerdictReadings) nullConjunctionRead {
+// readNull reads schemaStatement's conjunction (nullConjuncts) for null over
+// verdictOf, the verdicts of the schemas it reads (nullReadsOf): each reference
+// is what it lands on, each other conjunct what its own keywords say (ownNull),
+// the union skip names aside. A statement stating no schema object forbids null
+// where it reads as `false`, and says nothing otherwise.
+func readNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, skip nullSkip, verdictOf func(*statement.Statement) nullVerdictReadings) nullConjunctionRead {
 	var read nullConjunctionRead
-	if st.Truth != statement.Stated {
-		if st.Truth.ReadsFalse() {
+	if schemaStatement.Truth != statement.Stated {
+		if schemaStatement.Truth.ReadsFalse() {
 			read.total = nullVerdictReadingsAlike(nullForbidden)
 		}
 		return read
 	}
-	for _, conjunctValue := range nullConjuncts(st) {
+	for _, conjunctValue := range nullConjuncts(schemaStatement) {
 		if conjunctValue.Ref != nil {
 			read.references++
 		}
 		read.add(loweringContext, conjunctValue, skip, verdictOf)
 	}
-	if expansion := nullExpansionOf(loweringContext, st); expansion != nil {
+	if expansion := nullExpansionOf(loweringContext, schemaStatement); expansion != nil {
 		read.references++
 		read.total = read.total.conjoin(verdictOf(expansion))
 	}

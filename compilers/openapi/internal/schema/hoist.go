@@ -96,15 +96,15 @@ func commonFor(loweringContext lowering.Ctx, id ir.TypeID, pointer jsontext.Poin
 	return common
 }
 
-// internOwnNode interns the node the position js, written at pointer, owns
-// where it lowered to ref, a use of what ref names, and nothing else built one
-// (buildOwnNode).
-func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement.Statement, pointer jsontext.Pointer, ref ir.TypeRef,
+// internOwnNode interns the node the position schemaStatement, written at
+// pointer, owns where it lowered to ref, a use of what ref names, and nothing
+// else built one (buildOwnNode).
+func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer, ref ir.TypeRef,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var pendingKeeps annotation.KeptKeywordClaims
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		typeDef, read, buildDiags := buildOwnNode(loweringContext, ts, js, pointer, ref, common, &pendingKeeps)
+		typeDef, read, buildDiags := buildOwnNode(loweringContext, ts, schemaStatement, pointer, ref, common, &pendingKeeps)
 		diags = buildDiags
 		return typeDef, read
 	})
@@ -112,24 +112,24 @@ func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statemen
 	return built, diags
 }
 
-// buildOwnNode builds of common, on no registry, the node the position js,
-// written at pointer, owns where it lowered to ref, a use of what ref names:
-// over an object alone the Model composing it, as the allOf of its $ref alone
-// composes it, so no Scalar stands over a model; over any other target, one no
-// node answers, or where the use admits null, which a Base does not carry, the
-// Scalar alias (docs/compilers/openapi.md#allof-classification).
-func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement.Statement, pointer jsontext.Pointer, ref ir.TypeRef,
+// buildOwnNode builds of common, on no registry, the node the position
+// schemaStatement, written at pointer, owns where it lowered to ref, a use of
+// what ref names: over an object alone the Model composing it, as the allOf of
+// its $ref alone composes it, so no Scalar stands over a model; over any other
+// target, one no node answers, or where the use admits null, which a Base does
+// not carry, the Scalar alias (docs/compilers/openapi.md#allof-classification).
+func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer, ref ir.TypeRef,
 	common ir.TypeCommon, pendingKeeps *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	if kinds, _ := lowersTo(loweringContext, js); ref.Nullable || kinds != kindObject || !stated(js.Schema) {
-		return ownAlias(loweringContext, js.Schema, pointer, ref, common, pendingKeeps)
+	if kinds, _ := lowersTo(loweringContext, schemaStatement); ref.Nullable || kinds != kindObject || !stated(schemaStatement.Schema) {
+		return ownAlias(loweringContext, schemaStatement.Schema, pointer, ref, common, pendingKeeps)
 	}
-	if at, _, expanded := dynamicExpansion(loweringContext, js.Schema, pointer); expanded {
-		return composeExpansion(loweringContext, ts, js.Schema, pointer, at, common, pendingKeeps)
+	if at, _, expanded := dynamicExpansion(loweringContext, schemaStatement.Schema, pointer); expanded {
+		return composeExpansion(loweringContext, ts, schemaStatement.Schema, pointer, at, common, pendingKeeps)
 	}
-	comp := newAllOfComposition(pointer, []allOfEntry{{schema: js, pointer: pointer}})
-	if js.Ref == nil {
-		comp = readAllOf(loweringContext, js.Schema, pointer)
+	comp := newAllOfComposition(pointer, []allOfEntry{{schema: schemaStatement, pointer: pointer}})
+	if schemaStatement.Ref == nil {
+		comp = readAllOf(loweringContext, schemaStatement.Schema, pointer)
 	}
 	if !slices.ContainsFunc(comp.entries, func(allOfEntryValue allOfEntry) bool {
 		if allOfEntryValue.schema.Ref == nil {
@@ -139,9 +139,9 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 		return resolved
 	}) {
 		// The reference lowered to the top type, already reported.
-		return ownAlias(loweringContext, js.Schema, pointer, ref, common, pendingKeeps)
+		return ownAlias(loweringContext, schemaStatement.Schema, pointer, ref, common, pendingKeeps)
 	}
-	return composeModel(loweringContext, ts, TopLevelDepth, js.Schema, pointer, true, common, comp, pendingKeeps)
+	return composeModel(loweringContext, ts, TopLevelDepth, schemaStatement.Schema, pointer, true, common, comp, pendingKeeps)
 }
 
 // composeExpansion builds of common the Model composing the object at, which

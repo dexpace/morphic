@@ -192,9 +192,9 @@ func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 // in lowerer's document.
 func petDiscriminator(t *testing.T, lowerer *Lowerer) *statement.Discriminator {
 	t.Helper()
-	js, ok := lowerer.Doc.Components.GetSchemas().Get("Pet")
+	jsonSchema, ok := lowerer.Doc.Components.GetSchemas().Get("Pet")
 	require.True(t, ok)
-	discriminator := (lowerer.Ctx.Statements().Of(js).Schema).Discriminator()
+	discriminator := (lowerer.Ctx.Statements().Of(jsonSchema).Schema).Discriminator()
 	require.NotNil(t, discriminator)
 	return discriminator
 }

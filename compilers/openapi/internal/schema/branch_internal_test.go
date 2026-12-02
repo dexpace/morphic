@@ -39,8 +39,8 @@ func TestRefKeyword_NamesTheKeywordOfAReferenceSite(t *testing.T) {
 `))
 	entries := StatedIn(lowerer, componentSchema(t, lowerer, "M")).AllOf
 	got := make([]string, 0, len(entries))
-	for _, b := range entries {
-		got = append(got, refKeyword(lowerer.Ctx.Statements().Subschema(b)))
+	for _, branch := range entries {
+		got = append(got, refKeyword(lowerer.Ctx.Statements().Subschema(branch)))
 	}
 	assert.Equal(t, []string{"$ref", "$dynamicRef", ""}, got)
 }

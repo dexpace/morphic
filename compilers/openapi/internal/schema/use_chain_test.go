@@ -123,17 +123,17 @@ components:
 // schema An they end on, which writes a default and a description. A hop at
 // index writer, where there is one, writes a description beside its $ref too.
 func aliasChain(n, writer int) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
-		fmt.Fprintf(&b, "    A%d: {$ref: '#/components/schemas/A%d'", i, i+1)
+		fmt.Fprintf(&builder, "    A%d: {$ref: '#/components/schemas/A%d'", i, i+1)
 		if i == writer {
-			b.WriteString(", description: from-alias")
+			builder.WriteString(", description: from-alias")
 		}
-		b.WriteString("}\n")
+		builder.WriteString("}\n")
 	}
-	fmt.Fprintf(&b, "    A%d: {type: string, default: deep, description: from-end}\n", n)
-	b.WriteString("    Holder: {type: object, properties: {p: {$ref: '#/components/schemas/A0'}}}\n")
-	return b.String()
+	fmt.Fprintf(&builder, "    A%d: {type: string, default: deep, description: from-end}\n", n)
+	builder.WriteString("    Holder: {type: object, properties: {p: {$ref: '#/components/schemas/A0'}}}\n")
+	return builder.String()
 }
 
 // TestUseOf_AnAliasHopIsNoReadThrough pins that a run of aliases is read within
@@ -209,19 +209,19 @@ func TestUseOf_AnAliasHopIsNoReadThroughAcrossTwoDocuments(t *testing.T) {
 // aliases is above zero, that many aliases stand between each link and the
 // next.
 func readThroughChainSpec(n, aliases int) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
 		target := fmt.Sprintf("P%d", i+1)
 		for k := range aliases {
 			alias := fmt.Sprintf("X%d_%d", i, k)
-			fmt.Fprintf(&b, "    %s: {$ref: '#/components/schemas/%s'}\n", alias, target)
+			fmt.Fprintf(&builder, "    %s: {$ref: '#/components/schemas/%s'}\n", alias, target)
 			target = alias
 		}
-		fmt.Fprintf(&b, "    P%d: {enum: [a], allOf: [{$ref: '#/components/schemas/%s'}]}\n", i, target)
+		fmt.Fprintf(&builder, "    P%d: {enum: [a], allOf: [{$ref: '#/components/schemas/%s'}]}\n", i, target)
 	}
-	fmt.Fprintf(&b, "    P%d: {type: string, enum: [a], description: from-end}\n", n)
-	b.WriteString("    Holder: {type: object, properties: {p: {$ref: '#/components/schemas/P0'}}}\n")
-	return b.String()
+	fmt.Fprintf(&builder, "    P%d: {type: string, enum: [a], description: from-end}\n", n)
+	builder.WriteString("    Holder: {type: object, properties: {p: {$ref: '#/components/schemas/P0'}}}\n")
+	return builder.String()
 }
 
 // TestUseOf_ReadThroughsAreBoundedAndAliasesSpendNone pins the bound on the

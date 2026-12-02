@@ -67,15 +67,15 @@ func TestBesideRef_ARestrictionOfANumberCarriesTheFormatAlone(t *testing.T) {
 func TestBesideRef_AChainPastItsBoundIsReportedAtThePosition(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, 1024, schema.MaxScalarChainLinks, "docs/compilers/openapi.md#allof-refinement says so")
-	var b strings.Builder
-	b.WriteString("    Use: {allOf: [{$ref: '#/components/schemas/C0'}, {format: x-fmt}]}\n")
-	b.WriteString("    Beside: {$ref: '#/components/schemas/C0', format: x-fmt}\n")
-	b.WriteString("    Within: {allOf: [{$ref: '#/components/schemas/C1'}, {format: x-fmt}]}\n")
+	var builder strings.Builder
+	builder.WriteString("    Use: {allOf: [{$ref: '#/components/schemas/C0'}, {format: x-fmt}]}\n")
+	builder.WriteString("    Beside: {$ref: '#/components/schemas/C0', format: x-fmt}\n")
+	builder.WriteString("    Within: {allOf: [{$ref: '#/components/schemas/C1'}, {format: x-fmt}]}\n")
 	for i := range schema.MaxScalarChainLinks {
-		fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
+		fmt.Fprintf(&builder, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
 	}
-	fmt.Fprintf(&b, "    C%d: {type: string}\n", schema.MaxScalarChainLinks)
-	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", b.String()))
+	fmt.Fprintf(&builder, "    C%d: {type: string}\n", schema.MaxScalarChainLinks)
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", builder.String()))
 	assert.Equal(t, []string{"/components/schemas/Beside", "/components/schemas/Use"},
 		pointerStrings(openapitest.PointersOf(diags, diag.BudgetExceeded)), "one report at each position past the bound")
 	for _, diagnostic := range diags {

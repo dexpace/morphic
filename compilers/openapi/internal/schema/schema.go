@@ -39,11 +39,11 @@ func LowerComponentSchemas(ctx context.Context, loweringContext lowering.Ctx, ts
 	// The declared-name index the $ref and discriminator-mapping resolutions read
 	// arrives with the context (lowering.Loaded), so a component declared later
 	// in the document is already a valid target here regardless of source order.
-	for name, js := range schemas {
+	for name, schemaStatement := range schemas {
 		if ctx.Err() != nil {
 			return diags
 		}
-		diags = append(diags, lowerComponentSchema(loweringContext, ts, js, ids.Ptr("components", "schemas", name))...)
+		diags = append(diags, lowerComponentSchema(loweringContext, ts, schemaStatement, ids.Ptr("components", "schemas", name))...)
 	}
 	return diags
 }
@@ -53,9 +53,9 @@ func LowerComponentSchemas(ctx context.Context, loweringContext lowering.Ctx, ts
 // shared primitive/any or aliases another type. Without this, a component like
 // `MyId: {type: string, format: uuid}` would leave nothing at its component
 // pointer and every $ref to it would dangle (invariants 1 and 2).
-func lowerComponentSchema(loweringContext lowering.Ctx, ts *compile.Types, js *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
-	schemaPositionAnnotationSources := annotation.At(js)
-	ref, diags := Ref(loweringContext, ts, TopLevelDepth, js, pointer)
+func lowerComponentSchema(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+	schemaPositionAnnotationSources := annotation.At(schemaStatement)
+	ref, diags := Ref(loweringContext, ts, TopLevelDepth, schemaStatement, pointer)
 	// A body that lowered to the component's own node needs no alias, and its
 	// annotations were attached where it was lowered.
 	if LoweredToOwnNode(loweringContext, pointer, ref) {
@@ -63,7 +63,7 @@ func lowerComponentSchema(loweringContext lowering.Ctx, ts *compile.Types, js *s
 	}
 	// This node is the first the pointer owns, so the annotations schemaBody
 	// had nowhere to put now have a home, which its build gives them.
-	built, ownDiags := internOwnNode(loweringContext, ts, js, pointer, ref)
+	built, ownDiags := internOwnNode(loweringContext, ts, schemaStatement, pointer, ref)
 	diags = append(diags, ownDiags...)
 	if built.node != nil && stated(schemaPositionAnnotationSources.Node) {
 		diags = append(diags, attachDeclaredAnnotations(loweringContext, schemaPositionAnnotationSources.Node, pointer, ref, &built)...)
@@ -95,27 +95,27 @@ const maxSchemaDepth = 256
 // It defaults to annotation.HomeOwnNode deliberately: a position added later
 // inherits the lossless behaviour, and only a caller that can prove it already
 // carries the annotations opts out through CarriedRef.
-func Ref(loweringContext lowering.Ctx, ts *compile.Types, depth int, js *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
-	return schemaRefHomed(loweringContext, ts, depth, js, pointer, annotation.HomeOwnNode)
+func Ref(loweringContext lowering.Ctx, ts *compile.Types, depth int, schemaStatement *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	return schemaRefHomed(loweringContext, ts, depth, schemaStatement, pointer, annotation.HomeOwnNode)
 }
 
 // CarriedRef lowers a schema whose annotations the calling position
 // already carries — a model property, a header, a parameter. Those callers
 // copy the declaration onto their own ir.Property/ir.Parameter, so the pointer
 // must not also hoist a node to hold it: one home per declaration.
-func CarriedRef(loweringContext lowering.Ctx, ts *compile.Types, depth int, js *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
-	return schemaRefHomed(loweringContext, ts, depth, js, pointer, annotation.HomeCarrier)
+func CarriedRef(loweringContext lowering.Ctx, ts *compile.Types, depth int, schemaStatement *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	return schemaRefHomed(loweringContext, ts, depth, schemaStatement, pointer, annotation.HomeCarrier)
 }
 
 // schemaRefHomed is the shared body of the two entry points above; home only
 // reaches the two places that can hoist an annotation-holding alias.
-func schemaRefHomed(loweringContext lowering.Ctx, ts *compile.Types, depth int, js *statement.Statement, pointer jsontext.Pointer, home annotation.Home,
+func schemaRefHomed(loweringContext lowering.Ctx, ts *compile.Types, depth int, schemaStatement *statement.Statement, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	// depth counts the active frames of this function, which is where every
 	// recursive descent re-enters. Incrementing on entry and passing the result
 	// down is the parameter form of a counter that used to live on a shared
 	// struct, back when one held the whole compile.
-	if js == nil || js.Truth == statement.Unwritten {
+	if schemaStatement == nil || schemaStatement.Truth == statement.Unwritten {
 		// None, or a null, which states nothing: an entry written so — a
 		// property, a branch, a component, items — lowers as the empty schema.
 		// A keyword whose absence differs from the empty schema reads a null as
@@ -132,7 +132,7 @@ func schemaRefHomed(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 		return ts.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.DegradedConstruct, pointer,
 			"schema nesting exceeds %d; lowered as any", maxSchemaDepth)}
 	}
-	switch js.Truth {
+	switch schemaStatement.Truth {
 	case statement.Unread:
 		// A mapping the parser read as false: the load phase decodes it again
 		// unless it lies past typed.MaxMends
@@ -151,12 +151,12 @@ func schemaRefHomed(loweringContext lowering.Ctx, ts *compile.Types, depth int, 
 	default:
 		// Stated: a schema object, which a reference site writes too.
 	}
-	diags := mergedPastBound(loweringContext, js)
-	if js.Ref != nil {
-		ref, refDiags := refSiteRef(loweringContext, ts, js, js.Schema, pointer, home)
+	diags := mergedPastBound(loweringContext, schemaStatement)
+	if schemaStatement.Ref != nil {
+		ref, refDiags := refSiteRef(loweringContext, ts, schemaStatement, schemaStatement.Schema, pointer, home)
 		return ref, append(diags, refDiags...)
 	}
-	ref, bodyDiags := schemaBody(loweringContext, ts, depth, js.Schema, pointer, home)
+	ref, bodyDiags := schemaBody(loweringContext, ts, depth, schemaStatement.Schema, pointer, home)
 	return ref, append(diags, bodyDiags...)
 }
 
@@ -165,15 +165,15 @@ type mergedPastOf struct {
 	schema *statement.Schema
 }
 
-// mergedPastBound reports each schema object of st, its own and its inline
-// allOf entries', whose `<<` merges run past nodeview.MergeDepthLimit
-// (pastBoundOnce).
-func mergedPastBound(loweringContext lowering.Ctx, st *statement.Statement) []ir.Diagnostic {
+// mergedPastBound reports each schema object of schemaStatement, its own and
+// its inline allOf entries', whose `<<` merges run past
+// nodeview.MergeDepthLimit (pastBoundOnce).
+func mergedPastBound(loweringContext lowering.Ctx, schemaStatement *statement.Statement) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	if diagnostic, first := pastBoundOnce(loweringContext, st.Schema); first {
+	if diagnostic, first := pastBoundOnce(loweringContext, schemaStatement.Schema); first {
 		diags = append(diags, diagnostic)
 	}
-	for _, allOfConjunct := range st.Entries {
+	for _, allOfConjunct := range schemaStatement.Entries {
 		if diagnostic, first := pastBoundOnce(loweringContext, allOfConjunct.Schema); first {
 			diags = append(diags, diagnostic)
 		}

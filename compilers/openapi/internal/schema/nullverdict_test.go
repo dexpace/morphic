@@ -276,14 +276,14 @@ func TestNullableInference_AnEnumsNullMemberFollowsTheReadingInForce(t *testing.
 // chainSpec is a document of the version whose Holder.p reaches end through n
 // aliases, each a bare $ref to the one before.
 func chainSpec(version, end string, n int) string {
-	var b strings.Builder
-	b.WriteString("    End: " + end + "\n")
+	var builder strings.Builder
+	builder.WriteString("    End: " + end + "\n")
 	prev := "End"
 	for i := range n {
-		fmt.Fprintf(&b, "    A%d: {$ref: '#/components/schemas/%s'}\n", i, prev)
+		fmt.Fprintf(&builder, "    A%d: {$ref: '#/components/schemas/%s'}\n", i, prev)
 		prev = fmt.Sprintf("A%d", i)
 	}
-	return openapitest.HolderSpec(version, "{$ref: '#/components/schemas/"+prev+"'}", b.String())
+	return openapitest.HolderSpec(version, "{$ref: '#/components/schemas/"+prev+"'}", builder.String())
 }
 
 // TestNullableInference_ALongChainOfAliasesReadsAsAShortOne pins how a $ref's
@@ -1067,13 +1067,13 @@ func TestNullAlone_ReadsTheSchemasOwnKeywords(t *testing.T) {
 				"    Node: {$dynamicAnchor: node, type: string}\n    S: "+tc.schema+"\n")
 			for _, off := range []bool{false, true} {
 				lowerer, _ := schema.LoweredWith(t, src, lowering.Policy{NullableInference: lowering.NullableInference{Disabled: off}})
-				js, ok := lowerer.Doc.Components.GetSchemas().Get("S")
+				jsonSchema, ok := lowerer.Doc.Components.GetSchemas().Get("S")
 				require.True(t, ok)
 				want := tc.on
 				if off {
 					want = tc.off
 				}
-				assert.Equal(t, want, schema.NullAlone(lowerer.Ctx, lowerer.Ctx.Statements().Of(js).Schema), "policy off: %v", off)
+				assert.Equal(t, want, schema.NullAlone(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema).Schema), "policy off: %v", off)
 			}
 		})
 	}

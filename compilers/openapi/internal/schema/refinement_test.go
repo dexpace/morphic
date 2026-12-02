@@ -2034,22 +2034,22 @@ func TestRefinement_PastItsBudgetWhatIsLeftDecides(t *testing.T) {
 			"    One: {allOf: [{$ref: '#/components/schemas/" + target + "'}], maxLength: 3}\n"
 	}
 	enum := func(members int) string {
-		var b strings.Builder
-		b.WriteString("    Big:\n      type: string\n      enum:\n")
+		var builder strings.Builder
+		builder.WriteString("    Big:\n      type: string\n      enum:\n")
 		for i := range members {
-			fmt.Fprintf(&b, "        - m%d\n", i)
+			fmt.Fprintf(&builder, "        - m%d\n", i)
 		}
-		return b.String() + uses("Big")
+		return builder.String() + uses("Big")
 	}
 	// A link reads the $ref naming it and the schema it lands on.
 	chain := func(links int) string {
-		var b strings.Builder
-		b.WriteString(uses("C0"))
+		var builder strings.Builder
+		builder.WriteString(uses("C0"))
 		for i := range links - 1 {
-			fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
+			fmt.Fprintf(&builder, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
 		}
-		fmt.Fprintf(&b, "    C%d: {type: string}\n    FTwin: {type: string, format: uuid}\n", links-1)
-		return b.String()
+		fmt.Fprintf(&builder, "    C%d: {type: string}\n    FTwin: {type: string, format: uuid}\n", links-1)
+		return builder.String()
 	}
 	keeps := func(t *testing.T, doc *ir.Document) {
 		t.Helper()
@@ -2322,9 +2322,9 @@ func TestRefinement_DecidingSchemaIsAskedOfAWholeChain(t *testing.T) {
 `))
 	schemas := lowerer.Doc.Components.GetSchemas()
 	for name, format := range map[string]string{"Outer": "binary", "Inline": "binary", "Narrowed": "binary", "Bare": ""} {
-		js, ok := schemas.Get(name)
+		jsonSchema, ok := schemas.Get(name)
 		require.True(t, ok, name)
-		assert.Equal(t, format, statement.Parsed(schema.DecidingSchema(lowerer.Ctx, lowerer.Ctx.Statements().Of(js).Schema)).GetFormat(), name)
+		assert.Equal(t, format, statement.Parsed(schema.DecidingSchema(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema).Schema)).GetFormat(), name)
 	}
 }
 

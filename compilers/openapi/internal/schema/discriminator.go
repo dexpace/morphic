@@ -162,8 +162,8 @@ func routesByName(loweringContext lowering.Ctx, a, schema *statement.Schema) boo
 	branches := loweredKeyword(loweringContext, a, holder).branchesOf(holder)
 	listed := lowering.ReadOncePerRun(loweringContext, listedBy{a}, func() map[*statement.Schema]bool {
 		set := make(map[*statement.Schema]bool, len(branches))
-		for _, b := range branches {
-			if target := refBranchTarget(loweringContext, loweringContext.Statements().Subschema(b)); stated(target) {
+		for _, branch := range branches {
+			if target := refBranchTarget(loweringContext, loweringContext.Statements().Subschema(branch)); stated(target) {
 				set[target] = true
 			}
 		}
@@ -216,11 +216,11 @@ func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, un
 	}
 	return lowering.ReadOncePerRun(loweringContext, composedByOf{schema, unionSite.holder}, func() bool {
 		branches := unionSite.branches(loweringContext)
-		return slices.ContainsFunc(branches, func(b statement.Subschema) bool {
-			st := loweringContext.Statements().Subschema(b)
-			target := st.Schema
-			if st.Ref != nil {
-				target = refBranchTarget(loweringContext, st)
+		return slices.ContainsFunc(branches, func(branch statement.Subschema) bool {
+			schemaStatement := loweringContext.Statements().Subschema(branch)
+			target := schemaStatement.Schema
+			if schemaStatement.Ref != nil {
+				target = refBranchTarget(loweringContext, schemaStatement)
 			}
 			return stated(target) && slices.ContainsFunc(discriminatedAncestors(loweringContext, target),
 				func(a *statement.Schema) bool {
@@ -253,8 +253,8 @@ func namedBranches(loweringContext lowering.Ctx, schema, holder *statement.Schem
 	key := loweredKeyword(loweringContext, schema, holder)
 	branches := key.branchesOf(holder)
 	var named []namedBranch
-	for i, b := range branches {
-		name, id, ok := componentNamed(scope, referenceOf(loweringContext, loweringContext.Statements().Subschema(b)))
+	for i, branch := range branches {
+		name, id, ok := componentNamed(scope, referenceOf(loweringContext, loweringContext.Statements().Subschema(branch)))
 		if ok && !slices.ContainsFunc(named, func(n namedBranch) bool { return n.id == id }) {
 			named = append(named, namedBranch{name: name, id: id, at: key.branchAt(holder.At.Pointer, i)})
 		}
@@ -262,15 +262,15 @@ func namedBranches(loweringContext lowering.Ctx, schema, holder *statement.Schem
 	return named
 }
 
-// componentNamed returns the source component the union branch b names by
+// componentNamed returns the source component the union branch names by
 // $ref, by name and by ID: the route OpenAPI's implicit mapping takes to it. It
 // is false for a branch naming none, one written inline or a $ref to any other
-// position. b is the branch's reference (referenceOf), nil for none.
-func componentNamed(scope componentlookup.Scope, b *statement.Statement) (string, ir.TypeID, bool) {
-	if b == nil {
+// position. branch is the branch's reference (referenceOf), nil for none.
+func componentNamed(scope componentlookup.Scope, branch *statement.Statement) (string, ir.TypeID, bool) {
+	if branch == nil {
 		return "", "", false
 	}
-	at, ok := landsAt(b)
+	at, ok := landsAt(branch)
 	if !ok || at.Doc != reftable.Source {
 		return "", "", false
 	}
@@ -379,12 +379,12 @@ func implicitRoutes(loweringContext lowering.Ctx, unionSite loweredUnionSite) []
 	scope := loweringContext.RefScope()
 	branches := unionSite.branches(loweringContext)
 	routes := make([]implicitRoute, 0, len(branches))
-	for i, b := range branches {
-		st := loweringContext.Statements().Subschema(b)
-		if !unionSite.variantBranch(loweringContext, i, st) {
+	for i, branch := range branches {
+		schemaStatement := loweringContext.Statements().Subschema(branch)
+		if !unionSite.variantBranch(loweringContext, i, schemaStatement) {
 			continue
 		}
-		name, id, ok := componentNamed(scope, referenceOf(loweringContext, st))
+		name, id, ok := componentNamed(scope, referenceOf(loweringContext, schemaStatement))
 		routes = append(routes, implicitRoute{name: name, component: id, named: ok})
 	}
 	return routes

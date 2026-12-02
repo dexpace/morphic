@@ -242,12 +242,12 @@ func (f modelFields) Admits(provenance ir.Provenance, kind merge.JSONInstanceKin
 	if !placed {
 		return merge.AdmitsSomeOfKind, false
 	}
-	st := in.Statements().At(at)
-	if st.Truth != statement.Stated {
+	schemaStatement := in.Statements().At(at)
+	if schemaStatement.Truth != statement.Stated {
 		return merge.AdmitsSomeOfKind, false
 	}
 	kinds, partial, inexact := everyKindButNull, kindSet(0), false
-	for _, read := range variantHolders(in, at, st) {
+	for _, read := range variantHolders(in, at, schemaStatement) {
 		admission := admissionOf(in, read)
 		kinds, partial, inexact = kinds&admission.admits, partial|admission.partial, inexact || admission.loose
 	}
@@ -274,31 +274,32 @@ func kindAdmission(kinds, partial, want kindSet) merge.KindAdmission {
 	}
 }
 
-// variantHolders returns st, written at at, and where st is an entry of a
-// oneOf or an anyOf, every schema an instance of that variant also meets: the
-// one writing the union, and each holding that one in turn as an entry of its
-// allOf or a branch of its union, as a distributed variant composes what each
-// writes beside it. A schema st is an allOf entry of, and no union branch, is
-// no variant, so st alone is read. Each holder stands two tokens up the
-// pointer, so the climb ends within half its tokens.
-func variantHolders(loweringContext lowering.Ctx, at reftable.DocumentPointer, st *statement.Statement) []*statement.Statement {
-	out := []*statement.Statement{st}
+// variantHolders returns schemaStatement, written at at, and where
+// schemaStatement is an entry of a oneOf or an anyOf, every schema an instance
+// of that variant also meets: the one writing the union, and each holding that
+// one in turn as an entry of its allOf or a branch of its union, as a
+// distributed variant composes what each writes beside it. A schema
+// schemaStatement is an allOf entry of, and no union branch, is no variant, so
+// schemaStatement alone is read. Each holder stands two tokens up the pointer,
+// so the climb ends within half its tokens.
+func variantHolders(loweringContext lowering.Ctx, at reftable.DocumentPointer, schemaStatement *statement.Statement) []*statement.Statement {
+	out := []*statement.Statement{schemaStatement}
 	for range strings.Count(string(at.Pointer), "/") / 2 {
-		holder, keyword, ok := holderOf(loweringContext, at, st)
+		holder, keyword, ok := holderOf(loweringContext, at, schemaStatement)
 		if !ok || len(out) == 1 && keyword == "allOf" {
 			break
 		}
 		out = append(out, holder)
-		at, st = reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer.Parent().Parent()}, holder
+		at, schemaStatement = reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer.Parent().Parent()}, holder
 	}
 	return out
 }
 
 // holderOf returns the statement writing the oneOf, anyOf or allOf an entry of
-// which st, at at, is, with that keyword, and false where st is no such entry:
-// its pointer ends elsewhere, names an entry its holder lacks, or st is read
-// elsewhere.
-func holderOf(loweringContext lowering.Ctx, at reftable.DocumentPointer, st *statement.Statement) (*statement.Statement, string, bool) {
+// which schemaStatement, at at, is, with that keyword, and false where
+// schemaStatement is no such entry: its pointer ends elsewhere, names an entry
+// its holder lacks, or schemaStatement is read elsewhere.
+func holderOf(loweringContext lowering.Ctx, at reftable.DocumentPointer, schemaStatement *statement.Statement) (*statement.Statement, string, bool) {
 	index, err := strconv.Atoi(at.Pointer.LastToken())
 	if err != nil {
 		return nil, "", false
@@ -314,7 +315,7 @@ func holderOf(loweringContext lowering.Ctx, at reftable.DocumentPointer, st *sta
 	default:
 		return nil, "", false
 	}
-	if index < 0 || index >= len(entries) || loweringContext.Statements().Subschema(entries[index]) != st {
+	if index < 0 || index >= len(entries) || loweringContext.Statements().Subschema(entries[index]) != schemaStatement {
 		return nil, "", false
 	}
 	return holder, keyword, true
@@ -396,9 +397,9 @@ func fillModelProperties(loweringContext lowering.Ctx, ts *compile.Types, depth 
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, statementProperty := range schema.ObjectKeywords().Properties {
-		js := loweringContext.Statements().Subschema(statementProperty)
+		schemaStatement := loweringContext.Statements().Subschema(statementProperty)
 		ppointer := pointer + ids.Ptr("properties", statementProperty.Name)
-		ref, refDiags := CarriedRef(loweringContext, ts, depth, js, ppointer)
+		ref, refDiags := CarriedRef(loweringContext, ts, depth, schemaStatement, ppointer)
 		diags = append(diags, refDiags...)
 		property := ir.Property{
 			ID:         loweringContext.IDs().Property(ppointer),
@@ -407,14 +408,14 @@ func fillModelProperties(loweringContext lowering.Ctx, ts *compile.Types, depth 
 			Type:       ref,
 			Provenance: loweringContext.Place().At(ppointer),
 		}
-		diags = append(diags, FillPropertyDetail(loweringContext, ts, &property, js, ppointer)...)
+		diags = append(diags, FillPropertyDetail(loweringContext, ts, &property, schemaStatement, ppointer)...)
 		declared := property.Secret
-		diags = append(diags, PromoteUse(loweringContext, FallbackKeysForCarrier(loweringContext, js, property.Type, ppointer), property.Unmodeled, &property.Deprecation, &property.Secret, &property.Provenance)...)
+		diags = append(diags, PromoteUse(loweringContext, FallbackKeysForCarrier(loweringContext, schemaStatement, property.Type, ppointer), property.Unmodeled, &property.Deprecation, &property.Secret, &property.Provenance)...)
 		var secretBy ir.Inferred
 		if property.Secret && !declared {
 			secretBy = promotion.ExtensionPromotionHeuristic
 		}
-		fields.merge(property, redeclarationSource(js), secretBy)
+		fields.merge(property, redeclarationSource(schemaStatement), secretBy)
 	}
 	return diags
 }
@@ -428,13 +429,13 @@ func fillModelProperties(loweringContext lowering.Ctx, ts *compile.Types, depth 
 //
 // A boolean schema has no node of its own to render, so its value is spelled
 // out; a `$ref` is rendered as the `$ref` the position wrote, not the target.
-func redeclarationSource(js *statement.Statement) merge.DeclarationConstructRenderer {
+func redeclarationSource(schemaStatement *statement.Statement) merge.DeclarationConstructRenderer {
 	return func() (ir.RawValue, error) {
-		switch js.Truth {
+		switch schemaStatement.Truth {
 		case statement.Anything, statement.Nothing, statement.Unread:
-			return ir.RawValue(strconv.FormatBool(js.Truth == statement.Anything)), nil
+			return ir.RawValue(strconv.FormatBool(schemaStatement.Truth == statement.Anything)), nil
 		default:
-			return annotation.RawFromNode(js.Node)
+			return annotation.RawFromNode(schemaStatement.Node)
 		}
 	}
 }

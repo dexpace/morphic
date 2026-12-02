@@ -44,11 +44,11 @@ func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
     ToMeet: {$ref: '#/components/schemas/Meet'}
 `)
 	read := func(loweringContext lowering.Ctx, name string) unionNullSettled {
-		st := heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name))
-		reading := readLoweredUnion(loweringContext, st.Schema)
+		schemaStatement := heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name))
+		reading := readLoweredUnion(loweringContext, schemaStatement.Schema)
 		lifted, lifts := reading.liftedBranch()
-		return unionNullSettled{verdict: nullVerdictReadingsOf(loweringContext, st), besideRest: reading.besideRest, lifted: lifted, lifts: lifts,
-			refusesNull: reading.refusesNull, askedDuringUnionReading: nullVerdictStore(loweringContext).askedDuringUnionReading[st]}
+		return unionNullSettled{verdict: nullVerdictReadingsOf(loweringContext, schemaStatement), besideRest: reading.besideRest, lifted: lifted, lifts: lifts,
+			refusesNull: reading.refusesNull, askedDuringUnionReading: nullVerdictStore(loweringContext).askedDuringUnionReading[schemaStatement]}
 	}
 	entries := map[string]func(loweringContext lowering.Ctx, name string){
 		"verdict first": func(loweringContext lowering.Ctx, name string) {

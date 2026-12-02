@@ -570,11 +570,11 @@ func keepUncomposedRefs(loweringContext lowering.Ctx, ts *compile.Types, model *
 // loop of $refs, which load reports once (onLoop).
 func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelFields, allOfEntryValue allOfEntry, isBase bool) ([]ir.Diagnostic, bool) {
 	var diags []ir.Diagnostic
-	b := allOfEntryValue.schema
-	id, ok := resolveSchemaRef(loweringContext, ts, b)
+	branch := allOfEntryValue.schema
+	id, ok := resolveSchemaRef(loweringContext, ts, branch)
 	if !ok {
-		if !onLoop(b) {
-			diags = append(diags, unresolvedRefReport(loweringContext, allOfEntryValue.pointer, b, "unresolved allOf %s %q%s"))
+		if !onLoop(branch) {
+			diags = append(diags, unresolvedRefReport(loweringContext, allOfEntryValue.pointer, branch, "unresolved allOf %s %q%s"))
 		}
 		return diags, false
 	}
@@ -585,7 +585,7 @@ func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelF
 	// Any keyword read beside $ref was already split into an inline entry
 	// (statement.MemoizingSchemaReader), so a resolved $ref entry writes none
 	// for a node to keep beyond what homeDeclaration checks.
-	_, ref, homeDiags := homeDeclaration(loweringContext, ts, b.Schema, ir.TypeRef{Target: id}, allOfEntryValue.pointer, annotation.HomeOwnNode, false)
+	_, ref, homeDiags := homeDeclaration(loweringContext, ts, branch.Schema, ir.TypeRef{Target: id}, allOfEntryValue.pointer, annotation.HomeOwnNode, false)
 	diags = append(diags, homeDiags...)
 	if isBase {
 		fields.model.Base = &ref

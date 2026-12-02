@@ -45,11 +45,11 @@ type textOf struct {
 	schema *statement.Statement
 }
 
-// writtenText renders js, nil where it cannot be rendered. Every position
-// restating a shared schema asks, so it is rendered once a run.
-func writtenText(loweringContext lowering.Ctx, js *statement.Statement) ir.RawValue {
-	return lowering.ReadOncePerRun(loweringContext, textOf{js}, func() ir.RawValue {
-		raw, err := annotation.RawFromNode(js.Node)
+// writtenText renders schemaStatement, nil where it cannot be rendered. Every
+// position restating a shared schema asks, so it is rendered once a run.
+func writtenText(loweringContext lowering.Ctx, schemaStatement *statement.Statement) ir.RawValue {
+	return lowering.ReadOncePerRun(loweringContext, textOf{schemaStatement}, func() ir.RawValue {
+		raw, err := annotation.RawFromNode(schemaStatement.Node)
 		if err != nil {
 			return nil
 		}

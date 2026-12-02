@@ -28,9 +28,9 @@ components:
   schemas:
     U: {type: [array, object], items: [{description: a}]}
 `)
-	js, ok := lowerer.Doc.Components.Schemas.Get("U")
+	jsonSchema, ok := lowerer.Doc.Components.Schemas.Get("U")
 	require.True(t, ok)
-	_, at := writtenAt(lowerer.Ctx, lowerer.Ctx.Statements().Of(js).Schema, "/components/schemas/U/type/0")
+	_, at := writtenAt(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema).Schema, "/components/schemas/U/type/0")
 	assert.Equal(t, jsontext.Pointer("/components/schemas/U"), at)
 	_, at = writtenAt(lowerer.Ctx, StandaloneSchema(&oas3.Schema{}), "/x")
 	assert.Equal(t, jsontext.Pointer("/x"), at, "a schema the bindings place nowhere")
@@ -56,9 +56,9 @@ components:
     Prefixed: {type: array, prefixItems: [{description: a}], items: false}
 `)
 	component := func(name string) *oas3.JSONSchema[oas3.Referenceable] {
-		js, ok := lowerer.Doc.Components.Schemas.Get(name)
+		jsonSchema, ok := lowerer.Doc.Components.Schemas.Get(name)
 		require.True(t, ok, "sanity: %s is declared", name)
-		return js
+		return jsonSchema
 	}
 	descriptions := func(entries []*statement.Statement) []string {
 		out := make([]string, 0, len(entries))

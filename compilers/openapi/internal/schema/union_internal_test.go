@@ -45,12 +45,12 @@ func TestAllNullUnion_NoBranchesFalse(t *testing.T) {
 // which a reader consuming what the branches say would then drop.
 func TestBranchesSay_NoBranchesSayNothing(t *testing.T) {
 	t.Parallel()
-	js := &oas3.JSONSchema[oas3.Referenceable]{}
-	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{type: string, format: uuid, enum: [a]}"), js)
+	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
+	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{type: string, format: uuid, enum: [a]}"), jsonSchema)
 	require.NoError(t, err)
 	require.Empty(t, valErrs, "the fixture parses cleanly")
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
-	schema := StandaloneSchema(js.GetSchema())
+	schema := StandaloneSchema(jsonSchema.GetSchema())
 	assert.Empty(t, keywordsBranchesRestate(lowerer.Ctx, schema, schema), "no branch says a keyword the schema writes")
 }
 

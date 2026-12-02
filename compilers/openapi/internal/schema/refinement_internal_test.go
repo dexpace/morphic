@@ -44,9 +44,9 @@ func TestRecordFoldedEntryResidue_KeepsWhatItsFoldedEntriesWrite(t *testing.T) {
 // componentSchema returns the schema the component name declares.
 func componentSchema(t *testing.T, lowerer *Lowerer, name string) *oas3.Schema {
 	t.Helper()
-	js, ok := lowerer.Doc.Components.Schemas.Get(name)
+	jsonSchema, ok := lowerer.Doc.Components.Schemas.Get(name)
 	require.True(t, ok, name)
-	return js.GetSchema()
+	return jsonSchema.GetSchema()
 }
 
 // TestRefinementOf_ReadsASchemaOnce pins that a schema's decision is read once
@@ -110,8 +110,8 @@ func TestFoldingAllOfEntries_ReadsASchemaOnce(t *testing.T) {
 	s := componentSchema(t, lowerer, "T")
 	require.Equal(t, []bool{false, true}, foldingAllOfEntries(lowerer.Ctx, StatedIn(lowerer, s)))
 
-	st := lowerer.Ctx.Statements().Read(StatedIn(lowerer, s))
-	st.AllOf, st.Entries = nil, nil
+	schemaStatement := lowerer.Ctx.Statements().Read(StatedIn(lowerer, s))
+	schemaStatement.AllOf, schemaStatement.Entries = nil, nil
 	assert.Equal(t, []bool{false, true}, foldingAllOfEntries(lowerer.Ctx, StatedIn(lowerer, s)), "the second ask reads what the first read")
 }
 
@@ -134,10 +134,10 @@ func TestLendingEntries_LendsEachEntryOnce(t *testing.T) {
 	got := lendingEntries(lowerer.Ctx, StatedIn(lowerer, componentSchema(t, lowerer, "T")))
 	require.Len(t, got, 1, "only the entry first writing readOnly lends what T does not")
 	assert.Equal(t, jsontext.Pointer("/allOf/2"), got[0].pointer)
-	b := statement.ParsedAt(got[0].schema).GetSchema()
-	require.NotNil(t, b.ReadOnly)
-	assert.True(t, *b.ReadOnly)
-	assert.Equal(t, "d", b.GetDescription())
+	schemaObject := statement.ParsedAt(got[0].schema).GetSchema()
+	require.NotNil(t, schemaObject.ReadOnly)
+	assert.True(t, *schemaObject.ReadOnly)
+	assert.Equal(t, "d", schemaObject.GetDescription())
 
 	split, _ := LoweredFor(t, openapitest.ComponentSpec(`    Obj: {type: object}
     T: {allOf: [{$ref: '#/components/schemas/Obj'}, {title: a, description: d}, {title: b}, {description: d}]}
@@ -158,14 +158,14 @@ func TestAnnotationsAUseFallsBackTo_ReadsATargetOnce(t *testing.T) {
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(`    Str: {type: string}
     T: {allOf: [{$ref: '#/components/schemas/Str'}, {description: d}]}
 `))
-	js, ok := lowerer.Doc.Components.Schemas.Get("T")
+	jsonSchema, ok := lowerer.Doc.Components.Schemas.Get("T")
 	require.True(t, ok)
-	first := fallbackAnnotationsOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(js)).Referents
+	first := fallbackAnnotationsOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema)).Referents
 	require.Len(t, first, 4, "T, the entry that folds, the $ref and what it names")
 
-	st := lowerer.Ctx.Statements().Of(js)
-	st.AllOf, st.Entries = nil, nil
-	assert.Equal(t, first, fallbackAnnotationsOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(js)).Referents, "the second ask reads what the first read")
+	schemaStatement := lowerer.Ctx.Statements().Of(jsonSchema)
+	schemaStatement.AllOf, schemaStatement.Entries = nil, nil
+	assert.Equal(t, first, fallbackAnnotationsOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema)).Referents, "the second ask reads what the first read")
 }
 
 // TestWrittenText_RendersASchemaOnce pins that a schema's text is rendered once a run
@@ -174,13 +174,13 @@ func TestAnnotationsAUseFallsBackTo_ReadsATargetOnce(t *testing.T) {
 func TestWrittenText_RendersASchemaOnce(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    T: {type: string}\n"))
-	js, ok := lowerer.Doc.Components.Schemas.Get("T")
+	jsonSchema, ok := lowerer.Doc.Components.Schemas.Get("T")
 	require.True(t, ok)
-	text := writtenText(lowerer.Ctx, lowerer.Ctx.Statements().Of(js))
+	text := writtenText(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema))
 	require.NotNil(t, text)
 
-	*js.GetCore().GetRootNode() = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "other"}
-	assert.Equal(t, text, writtenText(lowerer.Ctx, lowerer.Ctx.Statements().Of(js)), "the second ask reads what the first rendered")
+	*jsonSchema.GetCore().GetRootNode() = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "other"}
+	assert.Equal(t, text, writtenText(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema)), "the second ask reads what the first rendered")
 }
 
 // TestReadAllOfEntryFolding_RendersEachValueOnce pins what a first writer

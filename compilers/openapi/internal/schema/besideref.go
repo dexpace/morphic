@@ -446,8 +446,8 @@ func scalarChainOf(loweringContext lowering.Ctx, ref *statement.Statement) (chai
 	store := besideRefsOf(loweringContext).roots
 	var links []*statement.Schema
 	seen := map[*statement.Schema]bool{}
-	for st := ref; len(links) < maxScalarChainLinks; {
-		end, ok := runEnd(loweringContext, st)
+	for schemaStatement := ref; len(links) < maxScalarChainLinks; {
+		end, ok := runEnd(loweringContext, schemaStatement)
 		if !ok || end.Truth != statement.Stated || seen[end.Schema] {
 			return readLinks(loweringContext, store, links, chainedRoot{}), true
 		}
@@ -467,7 +467,7 @@ func scalarChainOf(loweringContext lowering.Ctx, ref *statement.Statement) (chai
 			return readLinks(loweringContext, store, links, store[end.Schema]), true
 		}
 		links = append(links, end.Schema)
-		st = link.ref
+		schemaStatement = link.ref
 	}
 	return chainedRoot{}, false
 }

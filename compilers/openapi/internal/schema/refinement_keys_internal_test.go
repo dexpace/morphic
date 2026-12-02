@@ -24,8 +24,8 @@ func refEntryBesideExtension(pointer jsontext.Pointer, value string) keptRefEntr
 		{Kind: yaml.ScalarNode, Tag: "!!str", Value: "$ref"}, {Kind: yaml.ScalarNode, Tag: "!!str", Value: text},
 		{Kind: yaml.ScalarNode, Tag: "!!str", Value: "x-a"}, {Kind: yaml.ScalarNode, Tag: "!!str", Value: value},
 	}}
-	st := &statement.Statement{Schema: &statement.Schema{Node: node, Ref: &statement.Reference{Keyword: "$ref", Text: text}}}
-	return keptRefEntry{entry: allOfEntry{schema: st, pointer: pointer}}
+	schemaStatement := &statement.Statement{Schema: &statement.Schema{Node: node, Ref: &statement.Reference{Keyword: "$ref", Text: text}}}
+	return keptRefEntry{entry: allOfEntry{schema: schemaStatement, pointer: pointer}}
 }
 
 // renderedTexts renders each entry's node, nil where it cannot render, as

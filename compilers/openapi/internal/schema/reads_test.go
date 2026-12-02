@@ -44,8 +44,8 @@ func TestUnread_KeepsWhatNoBuildRead(t *testing.T) {
 	t.Run("every key is read, handled or kept", func(t *testing.T) {
 		domain := schema.ReadDomain()
 		for _, in := range inputs {
-			for _, js := range in.statements {
-				assertEveryKeyIsReadOrKept(t, js.Schema, domain)
+			for _, schemaStatement := range in.statements {
+				assertEveryKeyIsReadOrKept(t, schemaStatement.Schema, domain)
 			}
 		}
 	})

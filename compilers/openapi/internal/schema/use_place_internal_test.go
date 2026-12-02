@@ -73,10 +73,10 @@ func TestUseOf_ARunEndingUnresolvedFallsBackToNothing(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    T: {$ref: '#/components/schemas/U'}\n"+
 		"    U: {$ref: '#/components/schemas/Missing'}\n"))
-	st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/T"})
-	require.NotNil(t, st.Ref)
+	schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/T"})
+	require.NotNil(t, schemaStatement.Ref)
 	var use Use
-	schema, ok := use.appendFallbackChainRun(lowerer.Ctx, st)
+	schema, ok := use.appendFallbackChainRun(lowerer.Ctx, schemaStatement)
 	assert.False(t, ok)
 	assert.Nil(t, schema)
 	assert.Empty(t, use.Referents)

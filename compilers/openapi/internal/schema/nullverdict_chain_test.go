@@ -18,13 +18,13 @@ import (
 // refChain is n component schemas each `$ref`ing the next, ending on a string
 // (#1652's generator).
 func refChain(n int) string {
-	var b strings.Builder
-	b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n")
+	var builder strings.Builder
+	builder.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n")
 	for i := range n {
-		fmt.Fprintf(&b, "    S%d: {$ref: '#/components/schemas/S%d'}\n", i, i+1)
+		fmt.Fprintf(&builder, "    S%d: {$ref: '#/components/schemas/S%d'}\n", i, i+1)
 	}
-	fmt.Fprintf(&b, "    S%d: {type: string}\n", n)
-	return b.String()
+	fmt.Fprintf(&builder, "    S%d: {type: string}\n", n)
+	return builder.String()
 }
 
 // TestLower_ARefChainIsReadOncePerHop pins the cost of reading what a chain

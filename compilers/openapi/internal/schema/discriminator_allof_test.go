@@ -338,7 +338,7 @@ func TestAllOf_DiscriminatorValueUndiscriminatedChain(t *testing.T) {
 func TestAllOf_DiscriminatorValueCyclicComposition(t *testing.T) {
 	t.Parallel()
 	const n = 6
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
 		refs := make([]string, 0, n-1)
 		for j := range n {
@@ -346,10 +346,10 @@ func TestAllOf_DiscriminatorValueCyclicComposition(t *testing.T) {
 				refs = append(refs, fmt.Sprintf("{$ref: '#/components/schemas/X%d'}", j))
 			}
 		}
-		fmt.Fprintf(&b, "    X%d:\n      allOf: [%s]\n      properties: {p%d: {type: string}}\n",
+		fmt.Fprintf(&builder, "    X%d:\n      allOf: [%s]\n      properties: {p%d: {type: string}}\n",
 			i, strings.Join(refs, ", "), i)
 	}
-	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(b.String()))
+	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec(builder.String()))
 	openapitest.RequireNoErrorDiags(t, diags)
 
 	for i := range n {
@@ -398,16 +398,16 @@ func TestAllOf_DiscriminatorValueTagsAChainOfAnyDepth(t *testing.T) {
 	for _, links := range []int{255, 257, 261} {
 		t.Run(fmt.Sprintf("%d links", links), func(t *testing.T) {
 			t.Parallel()
-			var b strings.Builder
-			b.WriteString("    Root:\n      type: object\n      properties: {k: {type: string}}\n" +
+			var builder strings.Builder
+			builder.WriteString("    Root:\n      type: object\n      properties: {k: {type: string}}\n" +
 				"      discriminator: {propertyName: k}\n")
 			prev := "Root"
 			for i := range links {
-				fmt.Fprintf(&b, "    S%d:\n      allOf: [{$ref: '#/components/schemas/%s'}]\n"+
+				fmt.Fprintf(&builder, "    S%d:\n      allOf: [{$ref: '#/components/schemas/%s'}]\n"+
 					"      properties: {p%d: {type: string}}\n", i, prev, i)
 				prev = fmt.Sprintf("S%d", i)
 			}
-			doc, diags := parseFull(t, openapitest.ComponentSpec(b.String()))
+			doc, diags := parseFull(t, openapitest.ComponentSpec(builder.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			leaf := typeByName(doc, prev).(*ir.Model)

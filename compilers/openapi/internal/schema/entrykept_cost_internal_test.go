@@ -18,13 +18,13 @@ import (
 // entries, entry(i) writing the i-th, so one shape varies how many keywords the
 // entries keep and whether they write them alike.
 func keptShape(n int, top string, entry func(i int) string) string {
-	var b strings.Builder
-	b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n    X:\n")
-	b.WriteString("      type: object\n" + top + "      allOf:\n")
+	var builder strings.Builder
+	builder.WriteString("openapi: 3.1.0\ninfo: {title: t, version: \"1\"}\npaths: {}\ncomponents:\n  schemas:\n    X:\n")
+	builder.WriteString("      type: object\n" + top + "      allOf:\n")
 	for i := range n {
-		b.WriteString("        - " + entry(i) + "\n")
+		builder.WriteString("        - " + entry(i) + "\n")
 	}
-	return b.String()
+	return builder.String()
 }
 
 // TestEntryKeeps_KeepsTheSameKeysInEitherOrder pins that what an allOf's
@@ -42,11 +42,11 @@ func TestEntryKeeps_KeepsTheSameKeysInEitherOrder(t *testing.T) {
 	kept := func(order []string) map[string][]string {
 		t.Helper()
 		lowerer, _ := LoweredFor(t, keptShape(len(order), "      kz: 9\n", func(i int) string { return order[i] }))
-		for name, st := range lowerer.Schemas() {
+		for name, schemaStatement := range lowerer.Schemas() {
 			if name != "X" {
 				continue
 			}
-			comp := readAllOf(lowerer.Ctx, st.Schema, "/components/schemas/X")
+			comp := readAllOf(lowerer.Ctx, schemaStatement.Schema, "/components/schemas/X")
 			out := map[string][]string{}
 			for _, keptEntry := range comp.kept {
 				written, cut := strings.CutPrefix(string(keptEntry.entry.pointer), "/components/schemas/X/allOf/")

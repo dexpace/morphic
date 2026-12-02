@@ -24,13 +24,13 @@ import (
 // of its own that redeclares x with a maximum of its own, A0 declaring x a
 // number: each level's fold meets a declaration no level below it brings.
 func freshPartEachLevel(n int) string {
-	var b strings.Builder
-	b.WriteString("    A0: {type: object, properties: {x: {type: number}}}\n")
+	var builder strings.Builder
+	builder.WriteString("    A0: {type: object, properties: {x: {type: number}}}\n")
 	for i := 1; i < n; i++ {
-		fmt.Fprintf(&b, "    X%d: {type: object, properties: {x: {type: number, maximum: %d}}}\n", i, 100000-i)
-		fmt.Fprintf(&b, "    A%d: {allOf: [{$ref: '#/components/schemas/A%d'}, {$ref: '#/components/schemas/X%d'}]}\n", i, i-1, i)
+		fmt.Fprintf(&builder, "    X%d: {type: object, properties: {x: {type: number, maximum: %d}}}\n", i, 100000-i)
+		fmt.Fprintf(&builder, "    A%d: {allOf: [{$ref: '#/components/schemas/A%d'}, {$ref: '#/components/schemas/X%d'}]}\n", i, i-1, i)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart pins the

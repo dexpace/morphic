@@ -38,16 +38,16 @@ func TestNullCycle_TheFixpointHoldsToItsBound(t *testing.T) {
 		members = append(members, heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name)))
 	}
 	store := nullVerdictStore(serviceContext.Ctx)
-	for _, st := range members {
-		assert.True(t, nullVerdictReadingsOf(serviceContext.Ctx, st).mayAdmit(serviceContext.Ctx))
+	for _, schemaStatement := range members {
+		assert.True(t, nullVerdictReadingsOf(serviceContext.Ctx, schemaStatement).mayAdmit(serviceContext.Ctx))
 	}
 	require.Empty(t, store.overran, "a cycle settles within its bound")
 
 	cycle := newNullCycle(serviceContext.Ctx, members)
 	assert.Equal(t, len(members)+nullVerdictReadingsHeight*2, cycle.fixpointReadLimit(), "of the three, A alone reads the others itself; B and C read theirs through their branches")
 	cycle.fixpoint(serviceContext.Ctx, store, 0, func(int) nullVerdictReadings { return nullVerdictReadingsAlike(nullSaysNothing) }, keepingForbidden)
-	for _, st := range members {
-		assert.True(t, store.overran[st])
+	for _, schemaStatement := range members {
+		assert.True(t, store.overran[schemaStatement])
 	}
 	_, diags := refNullRef(serviceContext.Ctx, "type/x", members[0], "/components/schemas/A")
 	require.Len(t, diags, 1)
@@ -68,12 +68,12 @@ func TestNullLift_ALiftAskedInsideAnotherIsNotTrusted(t *testing.T) {
 	assert.True(t, nullVerdictReadingsOf(alone.Ctx, heldAt(alone.Ctx, "/components/schemas/L")).admits(alone.Ctx), "read alone, the branch's null is lifted")
 
 	nested := servicetest.Context(t, spec, service.Policy{})
-	st := heldAt(nested.Ctx, "/components/schemas/L")
+	schemaStatement := heldAt(nested.Ctx, "/components/schemas/L")
 	store := nullVerdictStore(nested.Ctx)
 	store.readingUnionNull = true
-	assert.False(t, nullVerdictReadingsOf(nested.Ctx, st).admits(nested.Ctx), "asked inside another lift, none is read")
-	require.True(t, store.askedDuringUnionReading[st])
-	_, diags := refNullRef(nested.Ctx, "type/x", st, "/components/schemas/L")
+	assert.False(t, nullVerdictReadingsOf(nested.Ctx, schemaStatement).admits(nested.Ctx), "asked inside another lift, none is read")
+	require.True(t, store.askedDuringUnionReading[schemaStatement])
+	_, diags := refNullRef(nested.Ctx, "type/x", schemaStatement, "/components/schemas/L")
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)

@@ -142,27 +142,28 @@ func oneOfExclusive(loweringContext lowering.Ctx, branches []statement.Subschema
 // alone up to maxUnevaluatedReach of them, nil for none; and whether a
 // reference brought it.
 func branchSchema(loweringContext lowering.Ctx, branch statement.Subschema) (*statement.Schema, bool) {
-	st := loweringContext.Statements().Subschema(branch)
-	if st.Ref == nil {
-		return st.Schema, false
+	schemaStatement := loweringContext.Statements().Subschema(branch)
+	if schemaStatement.Ref == nil {
+		return schemaStatement.Schema, false
 	}
 	for range maxUnevaluatedReach {
-		target, _ := declaredOf(loweringContext, st)
+		target, _ := declaredOf(loweringContext, schemaStatement)
 		if target == nil {
 			return nil, true
 		}
 		if !writesItsReferenceAlone(target) {
 			return target.Schema, true
 		}
-		st = target
+		schemaStatement = target
 	}
 	return nil, true
 }
 
-// writesItsReferenceAlone reports whether st is a reference its schema writes
-// nothing beside, so what it stands for is what the reference lands on.
-func writesItsReferenceAlone(st *statement.Statement) bool {
-	return st.Ref != nil && stated(st.Schema) && !slices.ContainsFunc(st.Keys, func(key statement.Key) bool { return key.Name != refKeyword(st) })
+// writesItsReferenceAlone reports whether schemaStatement is a reference its
+// schema writes nothing beside, so what it stands for is what the reference
+// lands on.
+func writesItsReferenceAlone(schemaStatement *statement.Statement) bool {
+	return schemaStatement.Ref != nil && stated(schemaStatement.Schema) && !slices.ContainsFunc(schemaStatement.Keys, func(key statement.Key) bool { return key.Name != refKeyword(schemaStatement) })
 }
 
 // requiredTags returns, for each property schema requires whose own schema

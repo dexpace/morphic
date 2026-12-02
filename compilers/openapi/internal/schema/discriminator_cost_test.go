@@ -20,17 +20,17 @@ import (
 // names the chain's deepest link, GitHub #1008's shape: every model's
 // settlement asks whether that link is a subtype of it, of the whole chain.
 func settledModels(n int) string {
-	var b strings.Builder
-	b.WriteString("    C0: {type: object, properties: {kind: {type: string}}}\n")
+	var builder strings.Builder
+	builder.WriteString("    C0: {type: object, properties: {kind: {type: string}}}\n")
 	for i := 1; i <= n; i++ {
-		fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}], type: object}\n", i, i-1)
+		fmt.Fprintf(&builder, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}], type: object}\n", i, i-1)
 	}
 	for k := range n {
-		fmt.Fprintf(&b, "    M%d: {type: object, properties: {name: {type: string}}, "+
+		fmt.Fprintf(&builder, "    M%d: {type: object, properties: {name: {type: string}}, "+
 			"discriminator: {propertyName: kind, mapping: {x: '#/components/schemas/C%d'}}, "+
 			"oneOf: [{required: [kind]}, {required: [x]}]}\n", k, n)
 	}
-	return openapitest.ComponentSpec(b.String())
+	return openapitest.ComponentSpec(builder.String())
 }
 
 // TestDiscriminatorSettlement_BuildsOneIndexARun pins GitHub #1008: every
@@ -77,15 +77,15 @@ func TestDiscriminatorValue_ClimbsAHierarchyLinearly(t *testing.T) {
 // twoParentHierarchy declares Pet, discriminated, and links C1 to Cn, each
 // composing the two before it.
 func twoParentHierarchy(levels int) string {
-	var b strings.Builder
-	b.WriteString("    Pet: {type: object, required: [kind], properties: {kind: {type: string}}, discriminator: {propertyName: kind}}\n")
-	b.WriteString("    C1: {allOf: [{$ref: '#/components/schemas/Pet'}]}\n")
+	var builder strings.Builder
+	builder.WriteString("    Pet: {type: object, required: [kind], properties: {kind: {type: string}}, discriminator: {propertyName: kind}}\n")
+	builder.WriteString("    C1: {allOf: [{$ref: '#/components/schemas/Pet'}]}\n")
 	for i := 2; i <= levels; i++ {
 		older := "Pet"
 		if i > 2 {
 			older = fmt.Sprintf("C%d", i-2)
 		}
-		fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}, {$ref: '#/components/schemas/%s'}]}\n", i, i-1, older)
+		fmt.Fprintf(&builder, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}, {$ref: '#/components/schemas/%s'}]}\n", i, i-1, older)
 	}
-	return openapitest.ComponentSpec(b.String())
+	return openapitest.ComponentSpec(builder.String())
 }

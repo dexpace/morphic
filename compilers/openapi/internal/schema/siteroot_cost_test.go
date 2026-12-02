@@ -18,15 +18,15 @@ import (
 // properties are each a $ref to T with a default, as a document naming one
 // value set or union from many places does.
 func referencesTo(target string, uses int, rest ...string) string {
-	var b strings.Builder
-	b.WriteString("    T: " + target + "\n    Holder:\n      type: object\n      properties:\n")
+	var builder strings.Builder
+	builder.WriteString("    T: " + target + "\n    Holder:\n      type: object\n      properties:\n")
 	for i := range uses {
-		fmt.Fprintf(&b, "        p%d: {$ref: '#/components/schemas/T', default: 1}\n", i)
+		fmt.Fprintf(&builder, "        p%d: {$ref: '#/components/schemas/T', default: 1}\n", i)
 	}
 	for _, component := range rest {
-		b.WriteString("    " + component + "\n")
+		builder.WriteString("    " + component + "\n")
 	}
-	return openapitest.ComponentSpec(b.String())
+	return openapitest.ComponentSpec(builder.String())
 }
 
 // TestSiteRoot_ReadsEachReferentOnceARun pins that what a referenced schema's

@@ -36,18 +36,18 @@ var nullVerdictShapes = []struct {
 // the next and the last written last, with, where uses, a model whose n
 // properties each name one link.
 func nullVerdictChain(n int, last string, uses bool) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n - 1 {
-		fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
+		fmt.Fprintf(&builder, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
 	}
-	fmt.Fprintf(&b, "    C%d: %s\n", n-1, last)
+	fmt.Fprintf(&builder, "    C%d: %s\n", n-1, last)
 	if uses {
-		b.WriteString("    Uses:\n      type: object\n      properties:\n")
+		builder.WriteString("    Uses:\n      type: object\n      properties:\n")
 		for i := range n {
-			fmt.Fprintf(&b, "        p%d: {$ref: '#/components/schemas/C%d'}\n", i, i)
+			fmt.Fprintf(&builder, "        p%d: {$ref: '#/components/schemas/C%d'}\n", i, i)
 		}
 	}
-	return openapitest.ComponentSpec(b.String())
+	return openapitest.ComponentSpec(builder.String())
 }
 
 // TestNullVerdict_ReadsGrowLinearlyWithTheSchemasRead pins the cost of the

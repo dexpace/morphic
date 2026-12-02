@@ -87,9 +87,9 @@ func routesAllocs(t *testing.T, width int) float64 {
 	}
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", spec.String()))
 	schemaNamed := func(name string) *statement.Schema {
-		js, ok := lowerer.Doc.Components.Schemas.Get(name)
+		jsonSchema, ok := lowerer.Doc.Components.Schemas.Get(name)
 		require.True(t, ok, name)
-		return lowerer.Ctx.Statements().Of(js).Schema
+		return lowerer.Ctx.Statements().Of(jsonSchema).Schema
 	}
 	pet, last := schemaNamed("Pet"), schemaNamed(fmt.Sprintf("S%d", width-1))
 	require.True(t, routesByName(lowerer.Ctx, pet, last), "a listed subtype is routed by name")

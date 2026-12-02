@@ -42,11 +42,11 @@ func TestBoundOf_FillsAFieldForEveryValueBound(t *testing.T) {
 func TestAgreement_ReadsABoundInTheDialectOfItsSchemas(t *testing.T) {
 	t.Parallel()
 	conjunct := func(text string) *oas3.Schema {
-		js := &oas3.JSONSchema[oas3.Referenceable]{}
-		valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader(text), js)
+		jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
+		valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader(text), jsonSchema)
 		require.NoError(t, err)
 		require.Empty(t, valErrs, "the fixture parses cleanly")
-		return js.GetSchema()
+		return jsonSchema.GetSchema()
 	}
 	for version, intersection := range map[string]*ir.Constraints{"3.0.3": nil, "3.1.0": {ExclusiveMin: new(ir.BigVal("6"))}} {
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer(version, "    A: {type: string}\n"))

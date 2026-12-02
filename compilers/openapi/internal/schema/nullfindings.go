@@ -14,29 +14,29 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullFindings returns an info at each null the nullable-inference policy
-// reads in where st, written at pointer, writes it and its version does not,
-// each saying why, and none while the policy is off. Beside a
-// reference, each conjunct stating the null the policy widens it by is
-// reported, at its `nullable` or at the object writing value keywords, and so
-// is a `nullable: true` widening nothing; holding none, each `nullable: true`
-// its version leaves without a null is; and so is a union branch whose null
-// the policy lifts for the whole schema (settleUnionNull).
-func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
-	if !loweringContext.NullableInference.Honours() || st.Truth != statement.Stated {
+// nullFindings returns an info at each null the nullable-inference policy reads
+// in where schemaStatement, written at pointer, writes it and its version does
+// not, each saying why, and none while the policy is off. Beside a reference,
+// each conjunct stating the null the policy widens it by is reported, at its
+// `nullable` or at the object writing value keywords, and so is a `nullable:
+// true` widening nothing; holding none, each `nullable: true` its version
+// leaves without a null is; and so is a union branch whose null the policy
+// lifts for the whole schema (settleUnionNull).
+func nullFindings(loweringContext lowering.Ctx, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+	if !loweringContext.NullableInference.Honours() || schemaStatement.Truth != statement.Stated {
 		return nil
 	}
-	read := settledNullRead(loweringContext, st, nullSkip{})
+	read := settledNullRead(loweringContext, schemaStatement, nullSkip{})
 	store := nullVerdictStore(loweringContext)
 	// A oneOf refusing the null its branches share takes it out of the
 	// declared reading too (settleUnionNull).
-	read.total.asDeclared = store.of[st].asDeclared
+	read.total.asDeclared = store.of[schemaStatement].asDeclared
 	var out []ir.Diagnostic
-	for _, conjunctValue := range nullConjuncts(st) {
+	for _, conjunctValue := range nullConjuncts(schemaStatement) {
 		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
 			continue
 		}
-		reader := nullWhy{loweringContext: loweringContext, st: st, conjunct: conjunctValue, read: read, verdictOf: store.settled}
+		reader := nullWhy{loweringContext: loweringContext, schemaStatement: schemaStatement, conjunct: conjunctValue, read: read, verdictOf: store.settled}
 		at := pointer + conjunctValue.Rel
 		if reader.keywordsFinding() {
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", reader.besideReferenceFinding()))
@@ -45,24 +45,24 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, pointer
 			out = append(out, loweringContext.DiagAt(nullableSeverity(code), code, nullableAt(at), "%s", message))
 		}
 	}
-	return append(out, liftedFinding(loweringContext, st, read, pointer)...)
+	return append(out, liftedFinding(loweringContext, schemaStatement, read, pointer)...)
 }
 
 // liftedFinding is the info at the branch, written below pointer, whose null
-// the nullable-inference policy lifts for the whole of st (settleUnionNull),
-// where st's verdict admits null that read, what its conjuncts conjoin to, does
-// not; none where it lifts none, as a union of value sets the body meets lifts
-// none (filteredMembersNull).
-func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, pointer jsontext.Pointer) []ir.Diagnostic {
-	if nullVerdictStore(loweringContext).of[st].underInference != nullAdmittedByReference || read.verdict().underInference == nullAdmittedByReference {
+// the nullable-inference policy lifts for the whole of schemaStatement
+// (settleUnionNull), where schemaStatement's verdict admits null that read,
+// what its conjuncts conjoin to, does not; none where it lifts none, as a union
+// of value sets the body meets lifts none (filteredMembersNull).
+func liftedFinding(loweringContext lowering.Ctx, schemaStatement *statement.Statement, read nullConjunctionRead, pointer jsontext.Pointer) []ir.Diagnostic {
+	if nullVerdictStore(loweringContext).of[schemaStatement].underInference != nullAdmittedByReference || read.verdict().underInference == nullAdmittedByReference {
 		return nil
 	}
-	reading := readLoweredUnion(loweringContext, st.Schema)
+	reading := readLoweredUnion(loweringContext, schemaStatement.Schema)
 	index, lifted := reading.liftedBranch()
 	if reading.besideRest == unionMembersFilteredByRest || !lifted {
 		return nil
 	}
-	loweredUnion, _ := readConjunction(loweringContext, st.Schema).loweredUnion()
+	loweredUnion, _ := readConjunction(loweringContext, schemaStatement.Schema).loweredUnion()
 	at := loweredUnion.keyword.branchAt(pointer+loweredUnion.rel, index)
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", liftedBranchFinding)}
 }
@@ -73,11 +73,12 @@ const liftedBranchFinding = "this branch admits null alone and the rest of the s
 	"conjoins to no value, but the nullable-inference policy reads the branch as admitting null for the whole reference; a " +
 	"reference whose null rests on it is marked inferred"
 
-// nullWhy reads one conjunct of st's conjunction for a null the policy reads
-// in: read is what the conjunction says, and verdictOf the settled verdicts.
+// nullWhy reads one conjunct of schemaStatement's conjunction for a null the
+// policy reads in: read is what the conjunction says, and verdictOf the settled
+// verdicts.
 type nullWhy struct {
 	loweringContext lowering.Ctx
-	st              *statement.Statement
+	schemaStatement *statement.Statement
 	conjunct        statement.AllOfConjunct
 	read            nullConjunctionRead
 	verdictOf       func(*statement.Statement) nullVerdictReadings
@@ -85,7 +86,7 @@ type nullWhy struct {
 
 // own reports whether the conjunct is the keywords st's own object writes.
 func (reason nullWhy) own() bool {
-	return reason.conjunct.Rel == "" && reason.conjunct.Schema == reason.st.Schema
+	return reason.conjunct.Rel == "" && reason.conjunct.Schema == reason.schemaStatement.Schema
 }
 
 // keywordsFinding reports whether the policy widens the reference st holds by
@@ -131,7 +132,7 @@ func nullableSeverity(code string) ir.Severity {
 // nullable-inference policy widens nothing by: it names each conjunct keeping
 // null out (nullExcluders) and the reference left without a null.
 func (reason nullWhy) unwidenedFinding() string {
-	excluders := nullExcluders(reason.loweringContext, reason.st, reason.verdictOf)
+	excluders := nullExcluders(reason.loweringContext, reason.schemaStatement, reason.verdictOf)
 	verb := "excludes"
 	if len(excluders) > 1 {
 		verb = "exclude"
@@ -144,14 +145,15 @@ func (reason nullWhy) unwidenedFinding() string {
 		" null, so a reference to " + holder + " is not nullable; the nullable-inference policy widens only a $ref standing alone"
 }
 
-// nullExcluders names, by its path from st's position, each conjunct of st's
-// conjunction that keeps null out under the lenient reading, as readNull
-// conjoins them: a reference with the target it names, and each keyword of
-// another conjunct that keeps null out. A $dynamicRef st expands stands beside
-// keywords saying null alone, which the policy widens it by, so it is none.
-func nullExcluders(loweringContext lowering.Ctx, st *statement.Statement, verdictOf func(*statement.Statement) nullVerdictReadings) []string {
+// nullExcluders names, by its path from schemaStatement's position, each
+// conjunct of schemaStatement's conjunction that keeps null out under the
+// lenient reading, as readNull conjoins them: a reference with the target it
+// names, and each keyword of another conjunct that keeps null out. A
+// $dynamicRef schemaStatement expands stands beside keywords saying null alone,
+// which the policy widens it by, so it is none.
+func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Statement, verdictOf func(*statement.Statement) nullVerdictReadings) []string {
 	var out []string
-	for _, conjunctValue := range nullConjuncts(st) {
+	for _, conjunctValue := range nullConjuncts(schemaStatement) {
 		path := strings.TrimPrefix(string(conjunctValue.Rel), "/")
 		switch {
 		case conjunctValue.Ref != nil:
@@ -220,7 +222,7 @@ func nullableFinding(why string) string {
 // besideReferenceFinding is the message of value keywords admitting null that
 // the policy widens a reference by, at the object writing them.
 func (reason nullWhy) besideReferenceFinding() string {
-	if reason.own() && reason.st.BesideRef != nil {
+	if reason.own() && reason.schemaStatement.BesideRef != nil {
 		return "the keywords beside this $ref admit null and what it lands on does not, which JSON Schema " +
 			"conjoins to no null, but the nullable-inference policy reads them as admitting null for the whole " +
 			"reference; a reference whose null rests on them is marked inferred"
@@ -247,7 +249,7 @@ func (reason nullWhy) why() string {
 	case constNullVerdict(schema) == nullForbidden:
 		return "this schema's const is not null, and OpenAPI 3.0's nullable does not override it"
 	}
-	if readLoweredUnion(reason.loweringContext, reason.st.Schema).refusesNull {
+	if readLoweredUnion(reason.loweringContext, reason.schemaStatement.Schema).refusesNull {
 		return "null matches more than one branch of the oneOf beside it, which a oneOf refuses, and OpenAPI 3.0's " +
 			"nullable does not override it"
 	}
@@ -275,7 +277,7 @@ func (reason nullWhy) unionExcludingNull() (unionKeyword, bool) {
 // keywords, or otherwise an entry of the allOf it writes. An entry's own
 // keywords say why its `nullable` admits no null where they do not (why).
 func (reason nullWhy) conjoinedWhy() string {
-	if reason.st.BesideRef != nil {
+	if reason.schemaStatement.BesideRef != nil {
 		return "what its $ref lands on excludes null, which the keywords beside it conjoin with"
 	}
 	return "an allOf entry of this schema excludes null, and OpenAPI 3.0's nullable does not override it"

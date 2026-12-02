@@ -84,9 +84,9 @@ func TestDeclaredAt_NamesNoUndeclaredComponentOrUnreadDocument(t *testing.T) {
 	unlisted := *loaded
 	unlisted.Others = load.Others{}
 	serviceContext := service.New(0, &unlisted, service.Policy{})
-	js, ok := serviceContext.Doc.Components.GetSchemas().Get("Pet")
+	jsonSchema, ok := serviceContext.Doc.Components.GetSchemas().Get("Pet")
 	require.True(t, ok)
-	discriminator := (serviceContext.Statements().Of(js).Schema).Discriminator()
+	discriminator := (serviceContext.Statements().Of(jsonSchema).Schema).Discriminator()
 	require.NotNil(t, discriminator)
 	at, ok := serviceContext.RefScope().MappingTarget(discriminator.At, "./ext.yaml#/X")
 	require.True(t, ok, "the bindings read ext.yaml")

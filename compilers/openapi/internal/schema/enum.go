@@ -994,16 +994,16 @@ func valueKey(irValue ir.Value, depth int) (key string, ok bool) {
 // listKey returns the key of a list at depth: "l", then each element's key in
 // order.
 func listKey(elements []ir.Value, depth int) (string, bool) {
-	var b strings.Builder
-	b.WriteString("l")
+	var builder strings.Builder
+	builder.WriteString("l")
 	for _, irValue := range elements {
 		k, ok := valueKey(irValue, depth+1)
 		if !ok {
 			return "", false
 		}
-		b.WriteString(lengthPrefixed(k))
+		builder.WriteString(lengthPrefixed(k))
 	}
-	return b.String(), true
+	return builder.String(), true
 }
 
 // objectKey returns the key of an object at depth: "o", then each member's name

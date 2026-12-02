@@ -100,12 +100,12 @@ func writesBody(loweringContext lowering.Ctx, schema *statement.Schema, rest con
 func unionValueSets(loweringContext lowering.Ctx, loweredUnion conjunctionUnion) ([][]valueSetSchema, int) {
 	sets := make([][]valueSetSchema, 0, len(loweredUnion.branches()))
 	written := 0
-	for i, b := range loweredUnion.branches() {
+	for i, branch := range loweredUnion.branches() {
 		rel := loweredUnion.keyword.branchAt(loweredUnion.rel, i)
-		branch := branchSchemas(loweringContext, loweringContext.Statements().Subschema(b), rel)
+		branch := branchSchemas(loweringContext, loweringContext.Statements().Subschema(branch), rel)
 		for _, set := range branch {
-			written += len(set.st.Enum())
-			if set.st.Const() != nil {
+			written += len(set.schemaStatement.Enum())
+			if set.schemaStatement.Const() != nil {
 				written++
 			}
 		}
@@ -144,20 +144,21 @@ func unionMembersOf(keyword unionKeyword, sets [][]valueSetSchema) ([]unionMembe
 // valueSetSchema is one schema of a branch of a union of value sets, the
 // branch or a union it nests, and where it is written below the position.
 type valueSetSchema struct {
-	st  *statement.Statement
-	rel jsontext.Pointer
+	schemaStatement *statement.Statement
+	rel             jsontext.Pointer
 }
 
-// branchSchemas returns the value-set branch st, written at rel, and the
-// schemas of the unions it nests, at any depth, in the order a breadth-first
-// read meets them, which pureValueSets read whole within maxValueSetSchemas.
-func branchSchemas(loweringContext lowering.Ctx, st *statement.Statement, rel jsontext.Pointer) []valueSetSchema {
-	out := []valueSetSchema{{st: st, rel: rel}}
+// branchSchemas returns the value-set branch schemaStatement, written at rel,
+// and the schemas of the unions it nests, at any depth, in the order a
+// breadth-first read meets them, which pureValueSets read whole within
+// maxValueSetSchemas.
+func branchSchemas(loweringContext lowering.Ctx, schemaStatement *statement.Statement, rel jsontext.Pointer) []valueSetSchema {
+	out := []valueSetSchema{{schemaStatement: schemaStatement, rel: rel}}
 	for read := 0; read < len(out) && len(out) < maxValueSetSchemas; read++ {
 		next := out[read]
 		for _, union := range unionKeywords {
-			for i, b := range union.branchesOf(next.st.Schema) {
-				out = append(out, valueSetSchema{st: loweringContext.Statements().Subschema(b), rel: union.branchAt(next.rel, i)})
+			for i, branch := range union.branchesOf(next.schemaStatement.Schema) {
+				out = append(out, valueSetSchema{schemaStatement: loweringContext.Statements().Subschema(branch), rel: union.branchAt(next.rel, i)})
 			}
 		}
 	}
@@ -170,10 +171,10 @@ func branchSchemas(loweringContext lowering.Ctx, st *statement.Statement, rel js
 func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
 	var out []unionMember
 	for _, set := range sets {
-		for i, node := range set.st.Enum() {
+		for i, node := range set.schemaStatement.Enum() {
 			out = append(out, unionMember{node: node, rel: set.rel + ids.Ptr("enum", strconv.Itoa(i)), branch: branch})
 		}
-		if constant := set.st.Const(); constant != nil {
+		if constant := set.schemaStatement.Const(); constant != nil {
 			out = append(out, unionMember{node: constant, rel: set.rel + ids.Ptr("const"), branch: branch})
 		}
 	}

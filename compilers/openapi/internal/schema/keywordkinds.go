@@ -81,14 +81,14 @@ func taken(takes kindSet, keyword string) bool {
 // (keywordAppliesTo), the numeric bounds for a number, the string bounds for a
 // string and the property counts for an object.
 func boundsFor(takes kindSet) annotation.Bounds {
-	var b annotation.Bounds
+	var bounds annotation.Bounds
 	for _, group := range []struct {
 		keyword string
 		bounds  annotation.Bounds
 	}{{"minimum", annotation.NumberBounds}, {"minLength", annotation.StringBounds}, {"minProperties", annotation.ObjectBounds}} {
 		if takes&keywordAppliesTo(group.keyword, nil) != 0 {
-			b |= group.bounds
+			bounds |= group.bounds
 		}
 	}
-	return b
+	return bounds
 }

@@ -44,74 +44,76 @@ func nullVerdictStore(loweringContext lowering.Ctx) *nullVerdictCache {
 	})
 }
 
-// nullVerdictReadingsOf returns what st says of null, settled once a run in
-// dependency order (walkComponents): a function of st's own keywords, read in
-// the dialect of the document holding it, and of the verdicts of the schemas it
-// reads for null (nullReadsOf), so it is the same whichever site asks first. No
-// depth cuts it, and the walk recurses only through a union reading, once
-// (settleUnionNull). A nil st says nothing.
-func nullVerdictReadingsOf(loweringContext lowering.Ctx, st *statement.Statement) nullVerdictReadings {
-	if st == nil {
+// nullVerdictReadingsOf returns what schemaStatement says of null, settled once
+// a run in dependency order (walkComponents): a function of schemaStatement's
+// own keywords, read in the dialect of the document holding it, and of the
+// verdicts of the schemas it reads for null (nullReadsOf), so it is the same
+// whichever site asks first. No depth cuts it, and the walk recurses only
+// through a union reading, once (settleUnionNull). A nil schemaStatement says
+// nothing.
+func nullVerdictReadingsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) nullVerdictReadings {
+	if schemaStatement == nil {
 		return nullVerdictReadingsAlike(nullSaysNothing)
 	}
 	store := nullVerdictStore(loweringContext)
-	if verdict, ok := store.of[st]; ok {
+	if verdict, ok := store.of[schemaStatement]; ok {
 		return verdict
 	}
-	walkComponents(st,
+	walkComponents(schemaStatement,
 		func(next *statement.Statement) []*statement.Statement { return nullReadsOf(loweringContext, next) },
 		func(next *statement.Statement) bool { _, settled := store.of[next]; return settled },
 		func(component closedComponent[*statement.Statement]) {
 			settleNullComponent(loweringContext, store, component)
 		})
-	return store.of[st]
+	return store.of[schemaStatement]
 }
 
-// nullConjuncts returns the conjuncts of st's conjunction: st itself where it
-// writes a reference alone, and otherwise its own keywords, then the entries
-// of its inline allOf as the statement flattens them, the reference it writes
-// beside its keywords first among them (statement.Statement).
-func nullConjuncts(st *statement.Statement) []statement.AllOfConjunct {
-	own := statement.AllOfConjunct{Schema: st.Schema}
-	if st.Ref != nil {
+// nullConjuncts returns the conjuncts of schemaStatement's conjunction:
+// schemaStatement itself where it writes a reference alone, and otherwise its
+// own keywords, then the entries of its inline allOf as the statement flattens
+// them, the reference it writes beside its keywords first among them
+// (statement.Statement).
+func nullConjuncts(schemaStatement *statement.Statement) []statement.AllOfConjunct {
+	own := statement.AllOfConjunct{Schema: schemaStatement.Schema}
+	if schemaStatement.Ref != nil {
 		return []statement.AllOfConjunct{own}
 	}
-	return slices.Concat([]statement.AllOfConjunct{own}, st.Entries)
+	return slices.Concat([]statement.AllOfConjunct{own}, schemaStatement.Entries)
 }
 
 // nullTargetOf returns the statement the reference schema writes lands on at
 // its first hop (declaredOf), nil where the chain it starts resolves to no
 // schema, which says nothing of null.
 func nullTargetOf(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Statement {
-	st := loweringContext.Statements().Read(schema)
-	if st.Ref == nil || !st.Ref.Bound || st.Ref.Entry.Chain.Status != reftable.Resolved {
+	schemaStatement := loweringContext.Statements().Read(schema)
+	if schemaStatement.Ref == nil || !schemaStatement.Ref.Bound || schemaStatement.Ref.Entry.Chain.Status != reftable.Resolved {
 		return nil
 	}
-	target, _ := declaredOf(loweringContext, st)
+	target, _ := declaredOf(loweringContext, schemaStatement)
 	return target
 }
 
-// nullExpansionOf returns the statement the $dynamicRef or $recursiveRef st
-// writes expands to (dynamicExpansionOf), read for null as a $ref to it is
-// (GitHub #1967), and nil where st expands none.
-func nullExpansionOf(loweringContext lowering.Ctx, st *statement.Statement) *statement.Statement {
-	at, ok := dynamicExpansionOf(loweringContext, st)
+// nullExpansionOf returns the statement the $dynamicRef or $recursiveRef
+// schemaStatement writes expands to (dynamicExpansionOf), read for null as a
+// $ref to it is (GitHub #1967), and nil where schemaStatement expands none.
+func nullExpansionOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) *statement.Statement {
+	at, ok := dynamicExpansionOf(loweringContext, schemaStatement)
 	if !ok {
 		return nil
 	}
 	return loweringContext.Statements().At(at)
 }
 
-// nullReadsOf returns the statements st's verdict reads, as readNull asks
-// them, in that order: each reference's target, each union branch and each
-// allOf entry a conjunct writes past the flattening depth, by conjunct, and
-// the target of a dynamic reference st expands. The walk's edges are the
-// reading's own, so the union reading that lifts a verdict
-// (settleUnionNull), which reads st's conjunction and the branches of its
-// union, finds each settled.
-func nullReadsOf(loweringContext lowering.Ctx, st *statement.Statement) []*statement.Statement {
+// nullReadsOf returns the statements schemaStatement's verdict reads, as
+// readNull asks them, in that order: each reference's target, each union branch
+// and each allOf entry a conjunct writes past the flattening depth, by
+// conjunct, and the target of a dynamic reference schemaStatement expands. The
+// walk's edges are the reading's own, so the union reading that lifts a verdict
+// (settleUnionNull), which reads schemaStatement's conjunction and the branches
+// of its union, finds each settled.
+func nullReadsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) []*statement.Statement {
 	var out []*statement.Statement
-	readNull(loweringContext, st, nullSkip{}, func(read *statement.Statement) nullVerdictReadings {
+	readNull(loweringContext, schemaStatement, nullSkip{}, func(read *statement.Statement) nullVerdictReadings {
 		out = append(out, read)
 		return nullVerdictReadingsAlike(nullSaysNothing)
 	})
@@ -129,57 +131,60 @@ func settleNullComponent(loweringContext lowering.Ctx, store *nullVerdictCache, 
 		root := component.members[0]
 		store.of[root] = readNullCounted(loweringContext, store, root, store.settled)
 	}
-	for _, st := range component.members {
-		settleUnionNull(loweringContext, store, st)
+	for _, schemaStatement := range component.members {
+		settleUnionNull(loweringContext, store, schemaStatement)
 	}
 }
 
-// settleUnionNull reads into the verdict of st, settled in store, what the
-// union st's conjunction elects says of null beyond its branches': one
-// value-set conjunct with the body says what the flat enum of its members does
-// (filteredMembersNull); a null branch the nullable-inference policy lifts
-// beside a rest keeping null out, no branch living, makes st null alone
+// settleUnionNull reads into the verdict of schemaStatement, settled in store,
+// what the union schemaStatement's conjunction elects says of null beyond its
+// branches': one value-set conjunct with the body says what the flat enum of
+// its members does (filteredMembersNull); a null branch the nullable-inference
+// policy lifts beside a rest keeping null out, no branch living, makes
+// schemaStatement null alone
 // (docs/compilers/openapi.md#union-beside-structure); a oneOf refusing the null
-// two live branches leave in leaves st none the policy does not widen it by
-// (docs/compilers/openapi.md#union-null-only). The union reading reads only
-// settled verdicts, so one asked inside another is recorded unlifted.
-func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdictCache, st *statement.Statement) {
-	verdict := store.of[st]
-	lifts := loweringContext.NullableInference.Honours() && verdict.underInference != nullAdmittedByReference && holdsNullBranch(loweringContext, st)
-	refuses := verdict != nullVerdictReadingsAlike(nullForbidden) && holdsOneOf(st)
-	if !lifts && !refuses && !holdsValueSetUnion(loweringContext, st) {
+// two live branches leave in leaves schemaStatement none the policy does not
+// widen it by (docs/compilers/openapi.md#union-null-only). The union reading
+// reads only settled verdicts, so one asked inside another is recorded
+// unlifted.
+func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdictCache, schemaStatement *statement.Statement) {
+	verdict := store.of[schemaStatement]
+	lifts := loweringContext.NullableInference.Honours() && verdict.underInference != nullAdmittedByReference && holdsNullBranch(loweringContext, schemaStatement)
+	refuses := verdict != nullVerdictReadingsAlike(nullForbidden) && holdsOneOf(schemaStatement)
+	if !lifts && !refuses && !holdsValueSetUnion(loweringContext, schemaStatement) {
 		return
 	}
 	if store.readingUnionNull {
-		store.askedDuringUnionReading[st] = true
+		store.askedDuringUnionReading[schemaStatement] = true
 		return
 	}
 	store.readingUnionNull = true
-	union := readLoweredUnion(loweringContext, st.Schema)
+	union := readLoweredUnion(loweringContext, schemaStatement.Schema)
 	store.readingUnionNull = false
 	_, liftsBranch := union.liftedBranch()
 	switch {
 	case union.besideRest == unionMembersFilteredByRest:
-		verdict = filteredMembersNull(loweringContext, st, union.admittedMembers.members, store.settled)
+		verdict = filteredMembersNull(loweringContext, schemaStatement, union.admittedMembers.members, store.settled)
 	case lifts && liftsBranch:
 		verdict.underInference = nullAdmittedByReference
 	case refuses && union.refusesNull:
 		verdict = nullVerdictReadingsAlike(nullForbidden)
-		if readNull(loweringContext, st, nullSkip{}, store.settled).widens() {
+		if readNull(loweringContext, schemaStatement, nullSkip{}, store.settled).widens() {
 			verdict.underInference = nullAdmittedByReference
 		}
 	}
-	store.of[st] = verdict
+	store.of[schemaStatement] = verdict
 }
 
-// filteredMembersNull is what st, whose conjunction's union of value sets is
-// one value-set conjunct with the body (unionMembersFilteredByRest), says of
-// null over verdictOf: what a flat enum listing members, those the body admits,
-// says beside the body, the union left out, the policy widening the two as it
-// widens that enum's schema (nullConjunctionRead.verdict).
-func filteredMembersNull(loweringContext lowering.Ctx, st *statement.Statement, members []unionMember, verdictOf func(*statement.Statement) nullVerdictReadings) nullVerdictReadings {
-	loweredUnion, _ := readConjunction(loweringContext, st.Schema).loweredUnion()
-	read := readNull(loweringContext, st, nullSkip{schema: loweredUnion.holder, keyword: loweredUnion.keyword}, verdictOf)
+// filteredMembersNull is what schemaStatement, whose conjunction's union of
+// value sets is one value-set conjunct with the body
+// (unionMembersFilteredByRest), says of null over verdictOf: what a flat enum
+// listing members, those the body admits, says beside the body, the union left
+// out, the policy widening the two as it widens that enum's schema
+// (nullConjunctionRead.verdict).
+func filteredMembersNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, members []unionMember, verdictOf func(*statement.Statement) nullVerdictReadings) nullVerdictReadings {
+	loweredUnion, _ := readConjunction(loweringContext, schemaStatement.Schema).loweredUnion()
+	read := readNull(loweringContext, schemaStatement, nullSkip{schema: loweredUnion.holder, keyword: loweredUnion.keyword}, verdictOf)
 	listed := nullVerdictReadingsAlike(membersNull(members))
 	read.total, read.own = read.total.conjoin(listed), read.own.conjoin(listed)
 	return read.verdict()
@@ -199,14 +204,14 @@ func membersNull(members []unionMember) nullVerdict {
 	}
 }
 
-// holdsValueSetUnion reports whether a conjunct of st's conjunction but a
-// reference writes a union every branch of which is a value set
-// (pureValueSets), the one kind of union a body meets as a value set.
-func holdsValueSetUnion(loweringContext lowering.Ctx, st *statement.Statement) bool {
-	if st.Truth != statement.Stated {
+// holdsValueSetUnion reports whether a conjunct of schemaStatement's
+// conjunction but a reference writes a union every branch of which is a value
+// set (pureValueSets), the one kind of union a body meets as a value set.
+func holdsValueSetUnion(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
+	if schemaStatement.Truth != statement.Stated {
 		return false
 	}
-	return slices.ContainsFunc(nullConjuncts(st), func(conjunctValue statement.AllOfConjunct) bool {
+	return slices.ContainsFunc(nullConjuncts(schemaStatement), func(conjunctValue statement.AllOfConjunct) bool {
 		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
 			return false
 		}
@@ -215,23 +220,24 @@ func holdsValueSetUnion(loweringContext lowering.Ctx, st *statement.Statement) b
 	})
 }
 
-// holdsOneOf reports whether a conjunct of st's conjunction but a reference
-// writes a oneOf of more than one branch, the one kind of union that refuses
-// a null two of its branches leave in.
-func holdsOneOf(st *statement.Statement) bool {
-	return st.Truth == statement.Stated && slices.ContainsFunc(nullConjuncts(st), func(conjunctValue statement.AllOfConjunct) bool {
+// holdsOneOf reports whether a conjunct of schemaStatement's conjunction but a
+// reference writes a oneOf of more than one branch, the one kind of union that
+// refuses a null two of its branches leave in.
+func holdsOneOf(schemaStatement *statement.Statement) bool {
+	return schemaStatement.Truth == statement.Stated && slices.ContainsFunc(nullConjuncts(schemaStatement), func(conjunctValue statement.AllOfConjunct) bool {
 		return conjunctValue.Ref == nil && stated(conjunctValue.Schema) && len(conjunctValue.ChoiceKeywords().OneOf) > 1
 	})
 }
 
-// holdsNullBranch reports whether a conjunct of st's conjunction but a
-// reference writes a union a branch of which is written in place and leaves
-// no value but null (leavesOnlyNull), the one kind of branch the policy lifts.
-func holdsNullBranch(loweringContext lowering.Ctx, st *statement.Statement) bool {
-	if st.Truth != statement.Stated {
+// holdsNullBranch reports whether a conjunct of schemaStatement's conjunction
+// but a reference writes a union a branch of which is written in place and
+// leaves no value but null (leavesOnlyNull), the one kind of branch the policy
+// lifts.
+func holdsNullBranch(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
+	if schemaStatement.Truth != statement.Stated {
 		return false
 	}
-	return slices.ContainsFunc(nullConjuncts(st), func(conjunctValue statement.AllOfConjunct) bool {
+	return slices.ContainsFunc(nullConjuncts(schemaStatement), func(conjunctValue statement.AllOfConjunct) bool {
 		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
 			return false
 		}
@@ -243,16 +249,17 @@ func holdsNullBranch(loweringContext lowering.Ctx, st *statement.Statement) bool
 	})
 }
 
-// settled is the verdict of st, which the walk settled before reading what
-// reads it.
-func (n *nullVerdictCache) settled(st *statement.Statement) nullVerdictReadings {
-	return n.of[st]
+// settled is the verdict of schemaStatement, which the walk settled before
+// reading what reads it.
+func (n *nullVerdictCache) settled(schemaStatement *statement.Statement) nullVerdictReadings {
+	return n.of[schemaStatement]
 }
 
-// readNullCounted is readNull's verdict on st over verdictOf, counted in store.
-func readNullCounted(loweringContext lowering.Ctx, store *nullVerdictCache, st *statement.Statement, verdictOf func(*statement.Statement) nullVerdictReadings) nullVerdictReadings {
+// readNullCounted is readNull's verdict on schemaStatement over verdictOf,
+// counted in store.
+func readNullCounted(loweringContext lowering.Ctx, store *nullVerdictCache, schemaStatement *statement.Statement, verdictOf func(*statement.Statement) nullVerdictReadings) nullVerdictReadings {
 	store.reads++
-	read := readNull(loweringContext, st, nullSkip{}, verdictOf)
+	read := readNull(loweringContext, schemaStatement, nullSkip{}, verdictOf)
 	if read.landsOnReference {
 		store.aliasReads++
 	}
@@ -272,8 +279,8 @@ func settleNullCycle(loweringContext lowering.Ctx, store *nullVerdictCache, memb
 	forbidden := cycle.fixpoint(loweringContext, store, limit, func(int) nullVerdictReadings { return nullVerdictReadingsAlike(nullSaysNothing) }, keepingForbidden)
 	admitted := cycle.fixpoint(loweringContext, store, limit, func(i int) nullVerdictReadings { return keepingForbidden(forbidden[i]) },
 		func(read nullVerdictReadings) nullVerdictReadings { return read })
-	for i, st := range members {
-		store.of[st] = admitted[i]
+	for i, schemaStatement := range members {
+		store.of[schemaStatement] = admitted[i]
 	}
 }
 
@@ -288,11 +295,11 @@ type nullCycle struct {
 // newNullCycle indexes members and, for each, the members that read it.
 func newNullCycle(loweringContext lowering.Ctx, members []*statement.Statement) nullCycle {
 	cycle := nullCycle{members: members, place: make(map[*statement.Statement]int, len(members)), readers: make([][]int, len(members))}
-	for i, st := range members {
-		cycle.place[st] = i
+	for i, schemaStatement := range members {
+		cycle.place[schemaStatement] = i
 	}
-	for i, st := range members {
-		for _, edge := range nullReadsOf(loweringContext, st) {
+	for i, schemaStatement := range members {
+		for _, edge := range nullReadsOf(loweringContext, schemaStatement) {
 			if at, in := cycle.place[edge]; in && !slices.Contains(cycle.readers[at], i) {
 				cycle.readers[at] = append(cycle.readers[at], i)
 			}
@@ -351,16 +358,16 @@ func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullVerdictCach
 		answers[i], pending[i] = start(i), true
 		work = append(work, i)
 	}
-	verdictOf := func(st *statement.Statement) nullVerdictReadings {
-		if at, in := c.place[st]; in {
+	verdictOf := func(schemaStatement *statement.Statement) nullVerdictReadings {
+		if at, in := c.place[schemaStatement]; in {
 			return answers[at]
 		}
-		return store.of[st]
+		return store.of[schemaStatement]
 	}
 	for reads := 0; len(work) > 0; reads++ {
 		if reads == limit {
-			for _, st := range c.members {
-				store.overran[st] = true
+			for _, schemaStatement := range c.members {
+				store.overran[schemaStatement] = true
 			}
 			break
 		}

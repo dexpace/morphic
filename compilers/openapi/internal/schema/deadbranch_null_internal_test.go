@@ -29,8 +29,8 @@ func TestDeadBranch_ReadsANullWhereTheIRHoldsIt(t *testing.T) {
 		"OnAVariant": false, "OnALenientVariant": false, "BesideNoNull": true,
 		"DownAChainToNoNull": true, "KeptOutDownAChain": true, "DownAChainToNull": false,
 	} {
-		st := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
-		assert.Equal(t, []bool{dead, false}, deadBranches(serviceContext.Ctx, st.Schema, st.Schema), name)
+		schemaStatement := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
+		assert.Equal(t, []bool{dead, false}, deadBranches(serviceContext.Ctx, schemaStatement.Schema, schemaStatement.Schema), name)
 	}
 }
 
@@ -42,24 +42,24 @@ func TestDeadBranch_ReadsANullWhereTheIRHoldsIt(t *testing.T) {
 // object or null.
 func deadNullSpec() string {
 	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
-	var b strings.Builder
-	b.WriteString("    S0: {type: string}\n    NUL: {type: 'null'}\n    O: {type: object}\n")
-	b.WriteString("    T: {anyOf: [" + ref("S0") + ", " + ref("NUL") + "]}\n")
-	b.WriteString("    L: {anyOf: [" + ref("S0") + ", {type: string, nullable: true}]}\n")
+	var builder strings.Builder
+	builder.WriteString("    S0: {type: string}\n    NUL: {type: 'null'}\n    O: {type: object}\n")
+	builder.WriteString("    T: {anyOf: [" + ref("S0") + ", " + ref("NUL") + "]}\n")
+	builder.WriteString("    L: {anyOf: [" + ref("S0") + ", {type: string, nullable: true}]}\n")
 	union := func(t string) string {
 		return "properties: {u: {type: string}}, anyOf: [" + ref(t) + ", " + ref("O") + "]"
 	}
-	fmt.Fprintf(&b, "    OnAVariant: {type: [object, 'null'], %s}\n", union("T"))
-	fmt.Fprintf(&b, "    OnALenientVariant: {type: [object, 'null'], %s}\n", union("L"))
-	fmt.Fprintf(&b, "    BesideNoNull: {type: object, %s}\n", union("T"))
-	fmt.Fprintf(&b, "    DownAChainToNoNull: {allOf: [%s], %s}\n", ref("B0"), union("T"))
-	fmt.Fprintf(&b, "    KeptOutDownAChain: {type: object, allOf: [%s], %s}\n", ref("B0"), union("T"))
-	fmt.Fprintf(&b, "    DownAChainToNull: {allOf: [%s], %s}\n", ref("N0"), union("T"))
+	fmt.Fprintf(&builder, "    OnAVariant: {type: [object, 'null'], %s}\n", union("T"))
+	fmt.Fprintf(&builder, "    OnALenientVariant: {type: [object, 'null'], %s}\n", union("L"))
+	fmt.Fprintf(&builder, "    BesideNoNull: {type: object, %s}\n", union("T"))
+	fmt.Fprintf(&builder, "    DownAChainToNoNull: {allOf: [%s], %s}\n", ref("B0"), union("T"))
+	fmt.Fprintf(&builder, "    KeptOutDownAChain: {type: object, allOf: [%s], %s}\n", ref("B0"), union("T"))
+	fmt.Fprintf(&builder, "    DownAChainToNull: {allOf: [%s], %s}\n", ref("N0"), union("T"))
 	const links = 300
 	for i := range links {
-		fmt.Fprintf(&b, "    B%d: {allOf: [%s]}\n", i, ref(fmt.Sprintf("B%d", i+1)))
-		fmt.Fprintf(&b, "    N%d: {allOf: [%s]}\n", i, ref(fmt.Sprintf("N%d", i+1)))
+		fmt.Fprintf(&builder, "    B%d: {allOf: [%s]}\n", i, ref(fmt.Sprintf("B%d", i+1)))
+		fmt.Fprintf(&builder, "    N%d: {allOf: [%s]}\n", i, ref(fmt.Sprintf("N%d", i+1)))
 	}
-	fmt.Fprintf(&b, "    B%d: {type: object}\n    N%d: {type: [object, 'null']}\n", links, links)
-	return b.String()
+	fmt.Fprintf(&builder, "    B%d: {type: object}\n    N%d: {type: [object, 'null']}\n", links, links)
+	return builder.String()
 }

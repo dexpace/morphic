@@ -107,12 +107,12 @@ func TestSpellImplicitRoutes_ReportsAVariantNoBranchStandsFor(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0",
 		"    U: {oneOf: [{$ref: '#/components/schemas/A'}], discriminator: {propertyName: k}}\n    A: {type: object}\n"))
-	js, ok := lowerer.Doc.Components.Schemas.Get("U")
+	jsonSchema, ok := lowerer.Doc.Components.Schemas.Get("U")
 	require.True(t, ok)
 	union := &ir.Union{Variants: []ir.Variant{{Type: ir.TypeRef{Target: "type/a"}}, {Type: ir.TypeRef{Target: "type/b"}}},
 		Discriminator: &ir.Discriminator{PropertyName: "k"}}
 
-	diags := spellImplicitRoutes(lowerer.Ctx, besideUnion(lowerer.Ctx.Statements().Of(js).Schema, ""), union, "/components/schemas/U")
+	diags := spellImplicitRoutes(lowerer.Ctx, besideUnion(lowerer.Ctx.Statements().Of(jsonSchema).Schema, ""), union, "/components/schemas/U")
 
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)

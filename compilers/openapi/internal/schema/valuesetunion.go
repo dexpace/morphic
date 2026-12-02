@@ -46,8 +46,8 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 		out.besideRest = unionSaysNothing
 		return out, true
 	}
-	for i, b := range loweredUnion.branches() {
-		out.dead[i] = admissionReaderValue.of(loweringContext.Statements().Subschema(b)).and(rest.set).size() == 0
+	for i, branch := range loweredUnion.branches() {
+		out.dead[i] = admissionReaderValue.of(loweringContext.Statements().Subschema(branch)).and(rest.set).size() == 0
 	}
 	out.besideRest = unionKeptByRest
 	if within {
@@ -69,12 +69,12 @@ func pureValueSets(loweringContext lowering.Ctx, branches []statement.Subschema)
 		if read == maxValueSetSchemas {
 			return false
 		}
-		st := loweringContext.Statements().Subschema(pending[len(pending)-1])
+		schemaStatement := loweringContext.Statements().Subschema(pending[len(pending)-1])
 		pending = pending[:len(pending)-1]
-		if st.Ref != nil || !stated(st.Schema) || !writesValueSetOnly(st.Schema) {
+		if schemaStatement.Ref != nil || !stated(schemaStatement.Schema) || !writesValueSetOnly(schemaStatement.Schema) {
 			return false
 		}
-		choice := st.ChoiceKeywords()
+		choice := schemaStatement.ChoiceKeywords()
 		pending = append(pending, choice.OneOf...)
 		pending = append(pending, choice.AnyOf...)
 	}
@@ -102,8 +102,8 @@ func writesValueSetOnly(schema *statement.Schema) bool {
 // than one of them holds, which a oneOf refuses.
 func (reader *admissionReader) matchedOnce(branches []statement.Subschema, union admitted) admitted {
 	held := map[string]int{}
-	for _, b := range branches {
-		for key := range reader.of(reader.loweringContext.Statements().Subschema(b)).members {
+	for _, branch := range branches {
+		for key := range reader.of(reader.loweringContext.Statements().Subschema(branch)).members {
 			held[key]++
 		}
 	}

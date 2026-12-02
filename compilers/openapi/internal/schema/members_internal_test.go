@@ -38,24 +38,24 @@ func settledUnder(t *testing.T, schemas string, limit budget.Limit) (*ir.Documen
 // number, and declaring a member of its own: a name no other model declares,
 // or, where shared, one an unrelated model declares too.
 func hierarchy(n int, wide, shared bool) string {
-	var b strings.Builder
-	b.WriteString("    A0: {type: object, properties: {x: {type: integer}}}\n")
+	var builder strings.Builder
+	builder.WriteString("    A0: {type: object, properties: {x: {type: integer}}}\n")
 	if shared {
-		b.WriteString("    U: {type: object, properties: {")
+		builder.WriteString("    U: {type: object, properties: {")
 		for i := 1; i < n; i++ {
-			fmt.Fprintf(&b, "m%d: {type: string}, ", i)
+			fmt.Fprintf(&builder, "m%d: {type: string}, ", i)
 		}
-		b.WriteString("}}\n")
+		builder.WriteString("}}\n")
 	}
 	for i := 1; i < n; i++ {
 		entries := fmt.Sprintf("{$ref: '#/components/schemas/A%d'}", i-1)
 		if wide {
 			entries += ", {$ref: '#/components/schemas/A0'}"
 		}
-		fmt.Fprintf(&b, "    A%d: {allOf: [%s, {type: object, properties: {x: {type: number}, m%d: {type: string}}}]}\n",
+		fmt.Fprintf(&builder, "    A%d: {allOf: [%s, {type: object, properties: {x: {type: number}, m%d: {type: string}}}]}\n",
 			i, entries, i)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // TestMembers_ADeclarationASettledModelHoldsKeepsWhereItsTypeIsWritten pins
@@ -194,17 +194,17 @@ func TestMembers_ReadingAModelNotSettledChargesItsComposition(t *testing.T) {
 // deepLeaf is Leaf, redeclaring the id Base declares through a chain of depth
 // models above Base, and M, composing Leaf and Base again.
 func deepLeaf(depth int) string {
-	var b strings.Builder
-	b.WriteString("    Base: {type: object, properties: {id: {type: integer, description: base}}}\n")
+	var builder strings.Builder
+	builder.WriteString("    Base: {type: object, properties: {id: {type: integer, description: base}}}\n")
 	below := "Base"
 	for i := 1; i <= depth; i++ {
-		fmt.Fprintf(&b, "    L%d: {allOf: [{$ref: '#/components/schemas/%s'}]}\n", i, below)
+		fmt.Fprintf(&builder, "    L%d: {allOf: [{$ref: '#/components/schemas/%s'}]}\n", i, below)
 		below = fmt.Sprintf("L%d", i)
 	}
-	fmt.Fprintf(&b, "    Leaf: {allOf: [{$ref: '#/components/schemas/%s'}, "+
+	fmt.Fprintf(&builder, "    Leaf: {allOf: [{$ref: '#/components/schemas/%s'}, "+
 		"{type: object, properties: {id: {type: integer, description: leaf, minimum: 5}}}]}\n", below)
-	b.WriteString("    M: {allOf: [{$ref: '#/components/schemas/Leaf'}, {$ref: '#/components/schemas/Base'}]}\n")
-	return b.String()
+	builder.WriteString("    M: {allOf: [{$ref: '#/components/schemas/Leaf'}, {$ref: '#/components/schemas/Base'}]}\n")
+	return builder.String()
 }
 
 // TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth pins a
@@ -245,20 +245,20 @@ func TestMembers_ACutIsReportedAtTheModelReadingPastIt(t *testing.T) {
 // twoDeepLeaves is deepLeaf twice over, for x over BaseX and y over BaseY, and M
 // composing both hierarchies and both bases again.
 func twoDeepLeaves(depth int) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for _, name := range []string{"X", "Y"} {
-		fmt.Fprintf(&b, "    Base%s: {type: object, properties: {%s: {type: integer}}}\n", name, strings.ToLower(name))
+		fmt.Fprintf(&builder, "    Base%s: {type: object, properties: {%s: {type: integer}}}\n", name, strings.ToLower(name))
 		below := "Base" + name
 		for i := 1; i <= depth; i++ {
-			fmt.Fprintf(&b, "    L%s%d: {allOf: [{$ref: '#/components/schemas/%s'}]}\n", name, i, below)
+			fmt.Fprintf(&builder, "    L%s%d: {allOf: [{$ref: '#/components/schemas/%s'}]}\n", name, i, below)
 			below = fmt.Sprintf("L%s%d", name, i)
 		}
-		fmt.Fprintf(&b, "    Leaf%s: {allOf: [{$ref: '#/components/schemas/%s'}, "+
+		fmt.Fprintf(&builder, "    Leaf%s: {allOf: [{$ref: '#/components/schemas/%s'}, "+
 			"{type: object, properties: {%s: {type: integer, minimum: 5}}}]}\n", name, below, strings.ToLower(name))
 	}
-	b.WriteString("    M: {allOf: [{$ref: '#/components/schemas/LeafX'}, {$ref: '#/components/schemas/BaseX'}, " +
+	builder.WriteString("    M: {allOf: [{$ref: '#/components/schemas/LeafX'}, {$ref: '#/components/schemas/BaseX'}, " +
 		"{$ref: '#/components/schemas/LeafY'}, {$ref: '#/components/schemas/BaseY'}]}\n")
-	return b.String()
+	return builder.String()
 }
 
 // TestMembers_ACutFallsAlikeInEveryRun pins the order a settlement reads its
@@ -289,7 +289,7 @@ func TestMembers_ACutFallsAlikeInEveryRun(t *testing.T) {
 
 // clique is n models each composing every other, each declaring x.
 func clique(n int) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
 		var entries []string
 		for j := range n {
@@ -297,9 +297,9 @@ func clique(n int) string {
 				entries = append(entries, fmt.Sprintf("{$ref: '#/components/schemas/K%d'}", j))
 			}
 		}
-		fmt.Fprintf(&b, "    K%d: {allOf: [%s, {type: object, properties: {x: {type: integer}}}]}\n", i, strings.Join(entries, ", "))
+		fmt.Fprintf(&builder, "    K%d: {allOf: [%s, {type: object, properties: {x: {type: integer}}}]}\n", i, strings.Join(entries, ", "))
 	}
-	return b.String()
+	return builder.String()
 }
 
 // TestMembers_ACycleReadsNoMemberAsItStands pins a cycle of compositions

@@ -49,8 +49,8 @@ func TestLinkRefOf_ReadsALinkAsAPureLinkIs(t *testing.T) {
 	}
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", spec.String()))
 	for name, written := range names {
-		st := lowerer.Ctx.Statements().Read(StatedIn(lowerer, componentSchema(t, lowerer, name)))
-		link := linkRefOf(lowerer.Ctx, st)
+		schemaStatement := lowerer.Ctx.Statements().Read(StatedIn(lowerer, componentSchema(t, lowerer, name)))
+		link := linkRefOf(lowerer.Ctx, schemaStatement)
 		if !links[written] {
 			assert.Nil(t, link, written)
 			continue

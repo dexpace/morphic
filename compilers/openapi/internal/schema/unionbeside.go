@@ -60,8 +60,8 @@ func keywordsBranchesRestate(loweringContext lowering.Ctx, union, beside *statem
 		}
 		admissionReader := newAdmissionReader(loweringContext)
 		reads := make([]admitted, len(branches))
-		for i, b := range branches {
-			reads[i] = lowered(&admissionReader, loweringContext.Statements().Subschema(b))
+		for i, branch := range branches {
+			reads[i] = lowered(&admissionReader, loweringContext.Statements().Subschema(branch))
 		}
 		if admissionReader.incomplete() {
 			return nil
@@ -118,8 +118,8 @@ func routedSubtype(loweringContext lowering.Ctx, schema *statement.Schema, point
 // branch writing its $ref beside other keywords is read by that $ref.
 func branchesNameReferents(loweringContext lowering.Ctx, position, schema *statement.Schema) bool {
 	branches := loweredKeyword(loweringContext, position, schema).branchesOf(schema)
-	return !slices.ContainsFunc(branches, func(b statement.Subschema) bool {
-		ref := referenceOf(loweringContext, loweringContext.Statements().Subschema(b))
+	return !slices.ContainsFunc(branches, func(branch statement.Subschema) bool {
+		ref := referenceOf(loweringContext, loweringContext.Statements().Subschema(branch))
 		return ref != nil && !namesReferent(loweringContext, ref)
 	})
 }
@@ -420,9 +420,9 @@ func diagWidenedDead(loweringContext lowering.Ctx, schema *statement.Schema, poi
 // nothing of null, such as {} or {required: [a]}, admits it.
 func passedDead(loweringContext lowering.Ctx, branches []statement.Subschema) []bool {
 	dead := make([]bool, len(branches))
-	for i, b := range branches {
-		st := loweringContext.Statements().Subschema(b)
-		dead[i] = admissionOf(loweringContext, st).within() && nullVerdictReadingsOf(loweringContext, st).forbids(loweringContext)
+	for i, branch := range branches {
+		schemaStatement := loweringContext.Statements().Subschema(branch)
+		dead[i] = admissionOf(loweringContext, schemaStatement).within() && nullVerdictReadingsOf(loweringContext, schemaStatement).forbids(loweringContext)
 	}
 	return dead
 }
@@ -449,11 +449,11 @@ func diagDeadAtUnion(loweringContext lowering.Ctx, schema *statement.Schema, poi
 // with the kinds it admits; none where dead marks none.
 func diagDeadBranchesAt(loweringContext lowering.Ctx, branches []statement.Subschema, dead []bool, key unionKeyword, at jsontext.Pointer) []ir.Diagnostic {
 	var names []string
-	for i, b := range branches {
+	for i, branch := range branches {
 		if !dead[i] {
 			continue
 		}
-		names = append(names, key.branchPath(i)+": "+deadBranchWords(loweringContext, loweringContext.Statements().Subschema(b)))
+		names = append(names, key.branchPath(i)+": "+deadBranchWords(loweringContext, loweringContext.Statements().Subschema(branch)))
 	}
 	if len(names) == 0 {
 		return nil
@@ -528,8 +528,8 @@ func diagNullRefusedTwice(loweringContext lowering.Ctx, schema *statement.Schema
 // deadAgainst marks each of branches whose declared kinds rest admits none of.
 func deadAgainst(loweringContext lowering.Ctx, branches []statement.Subschema, rest admitted) []bool {
 	dead := make([]bool, len(branches))
-	for k, b := range branches {
-		kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Subschema(b))
+	for k, branch := range branches {
+		kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Subschema(branch))
 		dead[k] = !inferred && kinds&rest.kinds == 0
 	}
 	return dead
@@ -597,9 +597,9 @@ func refusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, poi
 	key := unionSite.loweredKeyword(loweringContext)
 	branches := key.branchesOf(unionSite.holder)
 	names := make([]string, 0, len(branches))
-	for i, b := range branches {
+	for i, branch := range branches {
 		members := newComposedMembers()
-		members.add(loweringContext, loweringContext.Statements().Subschema(b), map[*statement.Schema]bool{})
+		members.add(loweringContext, loweringContext.Statements().Subschema(branch), map[*statement.Schema]bool{})
 		if refused := reachOf(loweringContext, catchAll, members).rejected; len(refused) > 0 {
 			names = append(names, pathFrom(pointer, key.branchAt(unionSite.pointer, i))+": "+strings.Join(refused, ", "))
 		}
@@ -656,12 +656,12 @@ func diagUnresolvedBranches(loweringContext lowering.Ctx, schema *statement.Sche
 	key := loweredKeyword(loweringContext, schema, schema)
 	branches := key.branchesOf(schema)
 	var diags []ir.Diagnostic
-	for i, b := range branches {
-		st := referenceOf(loweringContext, loweringContext.Statements().Subschema(b))
-		if st == nil || namesReferent(loweringContext, st) || onLoop(st) {
+	for i, branch := range branches {
+		schemaStatement := referenceOf(loweringContext, loweringContext.Statements().Subschema(branch))
+		if schemaStatement == nil || namesReferent(loweringContext, schemaStatement) || onLoop(schemaStatement) {
 			continue
 		}
-		diags = append(diags, unresolvedRefReport(loweringContext, key.branchAt(pointer, i), st,
+		diags = append(diags, unresolvedRefReport(loweringContext, key.branchAt(pointer, i), schemaStatement,
 			"union branch %s %q is unresolved%s; the branch is kept verbatim"))
 	}
 	return diags

@@ -32,51 +32,52 @@ import (
 )
 
 // formerWhole is the read admissionOf replaced, kept to hold it to: recursive,
-// it reads js afresh at each ask, spending reader's budget per schema, and is
-// cut short where the budget runs out, at a $dynamicRef the bindings read as no
-// $ref and at a $ref landing on no schema. What it reads of a stated schema
-// settles its root (admitted.settledRoot).
-func (reader *admissionReader) formerWhole(js *statement.Statement) admitted {
-	out := reader.formerRead(js)
-	if js.Truth == statement.Stated {
-		out.root = out.settledRoot(js.Schema)
+// it reads schemaStatement afresh at each ask, spending reader's budget per
+// schema, and is cut short where the budget runs out, at a $dynamicRef the
+// bindings read as no $ref and at a $ref landing on no schema. What it reads of
+// a stated schema settles its root (admitted.settledRoot).
+func (reader *admissionReader) formerWhole(schemaStatement *statement.Statement) admitted {
+	out := reader.formerRead(schemaStatement)
+	if schemaStatement.Truth == statement.Stated {
+		out.root = out.settledRoot(schemaStatement.Schema)
 	}
 	return out
 }
 
-// formerRead is formerWhole's reading of js before its root settles.
-func (reader *admissionReader) formerRead(js *statement.Statement) admitted {
-	if !reader.reads.Spend(1) || js.Truth == statement.Unwritten {
+// formerRead is formerWhole's reading of schemaStatement before its root
+// settles.
+func (reader *admissionReader) formerRead(schemaStatement *statement.Statement) admitted {
+	if !reader.reads.Spend(1) || schemaStatement.Truth == statement.Unwritten {
 		return admitted{kinds: kindAny}
 	}
-	if js.Truth != statement.Stated {
-		if js.Truth.ReadsFalse() {
+	if schemaStatement.Truth != statement.Stated {
+		if schemaStatement.Truth.ReadsFalse() {
 			return admitted{}
 		}
 		return admitted{kinds: kindAny}
 	}
-	if declaresDynamicRef(js.Schema) && js.Ref == nil {
+	if declaresDynamicRef(schemaStatement.Schema) && schemaStatement.Ref == nil {
 		reader.reads.Exhaust()
 	}
-	out := reader.written(js.Schema, definesNullableFor(reader.loweringContext, js.Schema))
-	for _, b := range conjunctsIn(reader.loweringContext, js.Schema) {
-		out = out.and(reader.formerWhole(b))
+	out := reader.written(schemaStatement.Schema, definesNullableFor(reader.loweringContext, schemaStatement.Schema))
+	for _, branch := range conjunctsIn(reader.loweringContext, schemaStatement.Schema) {
+		out = out.and(reader.formerWhole(branch))
 	}
-	choice := js.ChoiceKeywords()
+	choice := schemaStatement.ChoiceKeywords()
 	for _, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
 		if len(branches) == 0 {
 			continue
 		}
 		union := reader.formerWhole(reader.loweringContext.Statements().Subschema(branches[0]))
-		for _, b := range branches[1:] {
-			union = union.or(reader.formerWhole(reader.loweringContext.Statements().Subschema(b)))
+		for _, branch := range branches[1:] {
+			union = union.or(reader.formerWhole(reader.loweringContext.Statements().Subschema(branch)))
 		}
 		out = out.and(union.branchesRead())
 	}
-	if js.Ref == nil {
+	if schemaStatement.Ref == nil {
 		return out
 	}
-	next, _ := declaredOf(reader.loweringContext, js)
+	next, _ := declaredOf(reader.loweringContext, schemaStatement)
 	if next == nil {
 		reader.reads.Exhaust()
 		return out
@@ -116,14 +117,14 @@ func loweredOrNot(t *testing.T, src []byte) *Lowerer {
 
 // statementsOfDocument calls visit with the statement of each schema the
 // root document of lowerer writes, wherever it is written.
-func statementsOfDocument(lowerer *Lowerer, visit func(at jsontext.Pointer, st *statement.Statement)) {
+func statementsOfDocument(lowerer *Lowerer, visit func(at jsontext.Pointer, schemaStatement *statement.Statement)) {
 	var walk func(node *yaml.Node, at jsontext.Pointer, depth int)
 	walk = func(node *yaml.Node, at jsontext.Pointer, depth int) {
 		if node == nil || depth > 512 {
 			return
 		}
-		if st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at}); st.Held() {
-			visit(at, st)
+		if schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: at}); schemaStatement.Held() {
+			visit(at, schemaStatement)
 		}
 		switch node.Kind {
 		case yaml.MappingNode:
@@ -152,10 +153,10 @@ func TestAdmissionOf_AgreesWithAReadOfItsOwn(t *testing.T) {
 		if lowerer == nil {
 			continue
 		}
-		statementsOfDocument(lowerer, func(at jsontext.Pointer, st *statement.Statement) {
-			admission := admissionOf(lowerer.Ctx, st)
+		statementsOfDocument(lowerer, func(at jsontext.Pointer, schemaStatement *statement.Statement) {
+			admission := admissionOf(lowerer.Ctx, schemaStatement)
 			former := newAdmissionReader(lowerer.Ctx)
-			want := former.formerWhole(st)
+			want := former.formerWhole(schemaStatement)
 			if admission.reads > maxAdmissionReads || admission.members > maxAdmissionMembers || former.incomplete() {
 				return
 			}
@@ -229,13 +230,13 @@ func TestAdmissionOf_ReadsAnIfOnItsOwnCycleUnread(t *testing.T) {
 func TestAdmissionOf_VisitsEachStatementAndEdgeOnce(t *testing.T) {
 	t.Parallel()
 	chain := func(n int) string {
-		var b strings.Builder
-		b.WriteString("    C0: {type: string}\n")
+		var builder strings.Builder
+		builder.WriteString("    C0: {type: string}\n")
 		for i := 1; i < n; i++ {
-			fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}, {$ref: '#/components/schemas/C%d'}]}\n",
+			fmt.Fprintf(&builder, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}, {$ref: '#/components/schemas/C%d'}]}\n",
 				i, i-1, max(0, i-2))
 		}
-		return b.String()
+		return builder.String()
 	}
 	for _, tc := range []struct {
 		name  string
@@ -243,13 +244,13 @@ func TestAdmissionOf_VisitsEachStatementAndEdgeOnce(t *testing.T) {
 	}{{"clique", clique}, {"chain", chain}} {
 		for _, n := range []int{16, 32, 64} {
 			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", tc.shape(n)))
-			for _, js := range lowerer.Doc.Components.Schemas.All() {
-				admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(js))
+			for _, jsonSchema := range lowerer.Doc.Components.Schemas.All() {
+				admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().Of(jsonSchema))
 			}
 			store := admissionStore(lowerer.Ctx)
 			edges := 0
-			for st := range store.read {
-				edges += len(readEdgesOf(lowerer.Ctx, st))
+			for schemaStatement := range store.read {
+				edges += len(readEdgesOf(lowerer.Ctx, schemaStatement))
 			}
 			assert.Equal(t, len(store.read), store.visits, "%s of %d: each statement once", tc.name, n)
 			assert.Equal(t, edges, store.edges, "%s of %d: each edge once", tc.name, n)
@@ -261,16 +262,16 @@ func TestAdmissionOf_VisitsEachStatementAndEdgeOnce(t *testing.T) {
 // that each combine the next and write a format and a value set of their own,
 // so the paths to the last schema double at each step.
 func diamonds(comb string, n int) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "    D%d: {type: string, format: leaf, enum: [z]}\n", n)
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "    D%d: {type: string, format: leaf, enum: [z]}\n", n)
 	for i := range n {
 		side := func(tag string) string {
 			return fmt.Sprintf("{%s: [{$ref: '#/components/schemas/D%d'}], type: string, format: f%s%d, enum: [z, %s%d]}",
 				comb, i+1, tag, i, tag, i)
 		}
-		fmt.Fprintf(&b, "    D%d: {%s: [%s, %s]}\n", i, comb, side("a"), side("b"))
+		fmt.Fprintf(&builder, "    D%d: {%s: [%s, %s]}\n", i, comb, side("a"), side("b"))
 	}
-	return b.String()
+	return builder.String()
 }
 
 // TestAdmissionOf_MergesWhatGrowsWithTheDocument holds the formats and value-
@@ -328,10 +329,10 @@ func TestAdmission_TakesItsNullFromTheNullsWalk(t *testing.T) {
 		if lowerer == nil {
 			continue
 		}
-		statementsOfDocument(lowerer, func(at jsontext.Pointer, st *statement.Statement) {
-			want := nullVerdictReadingsOf(lowerer.Ctx, st).mayAdmit(lowerer.Ctx)
+		statementsOfDocument(lowerer, func(at jsontext.Pointer, schemaStatement *statement.Statement) {
+			want := nullVerdictReadingsOf(lowerer.Ctx, schemaStatement).mayAdmit(lowerer.Ctx)
 			compared++
-			assert.Equal(t, want, !admitsNoValue(lowerer.Ctx, conjunctAtom{schemaStatement: st}), "%s#%s", path, at)
+			assert.Equal(t, want, !admitsNoValue(lowerer.Ctx, conjunctAtom{schemaStatement: schemaStatement}), "%s#%s", path, at)
 		})
 	}
 	assert.Greater(t, compared, 1000, "the corpus reaches what it compares")
@@ -441,8 +442,8 @@ func TestAdmissionOf_KindsAreWhatEachConjunctionLowersTo(t *testing.T) {
 		lowerer, _ := LoweredWith(t, openapitest.ComponentSpecVer("3.1.0", schemas), lowering.Policy{})
 		lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 		doc := lowerer.Document(t)
-		for name, st := range lowerer.Schemas() {
-			admission := admissionOf(lowerer.Ctx, st)
+		for name, schemaStatement := range lowerer.Schemas() {
+			admission := admissionOf(lowerer.Ctx, schemaStatement)
 			assert.Equal(t, admission.kinds, loweredKinds(t, doc, ir.TypeID("type/openapi/components/schemas/"+name)), "%s swapped=%t", name, swap)
 			if row, ok := rows[name]; ok {
 				assert.Equal(t, row.kinds, admission.kinds, "%s swapped=%t", name, swap)
@@ -498,8 +499,8 @@ func TestAdmissionOf_PartialIsWhatAKeywordRefusesInPart(t *testing.T) {
 	}
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", schemas.String()))
 	for name, row := range rows {
-		st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
-		admission := admissionOf(lowerer.Ctx, st)
+		schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
+		admission := admissionOf(lowerer.Ctx, schemaStatement)
 		assert.Equal(t, row.partial, admission.partial&admission.admits, "%s: %s", name, row.schema)
 	}
 }
@@ -507,16 +508,16 @@ func TestAdmissionOf_PartialIsWhatAKeywordRefusesInPart(t *testing.T) {
 // fanout writes n statements, each a oneOf of the one value set of n members
 // and a set of a member of its own, as an allOf entry.
 func fanout(n int) string {
-	var b strings.Builder
-	b.WriteString("    Base: {enum: [")
+	var builder strings.Builder
+	builder.WriteString("    Base: {enum: [")
 	for i := range n {
-		fmt.Fprintf(&b, "b%d, ", i)
+		fmt.Fprintf(&builder, "b%d, ", i)
 	}
-	b.WriteString("b]}\n")
+	builder.WriteString("b]}\n")
 	for i := range n {
-		fmt.Fprintf(&b, "    S%d: {allOf: [{oneOf: [{$ref: '#/components/schemas/Base'}, {enum: [x%d]}]}]}\n", i, i)
+		fmt.Fprintf(&builder, "    S%d: {allOf: [{oneOf: [{$ref: '#/components/schemas/Base'}, {enum: [x%d]}]}]}\n", i, i)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // heldMembers is how many value-set members the run's readings hold, each set
@@ -548,8 +549,8 @@ func TestAdmissionOf_AUnionSharesTheSetsItJoins(t *testing.T) {
 	held := func(n int) int {
 		lowerer, diags := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", fanout(n)))
 		require.Empty(t, diags)
-		for name, st := range lowerer.Schemas() {
-			require.True(t, admissionOf(lowerer.Ctx, st).admitted.fixed, name)
+		for name, schemaStatement := range lowerer.Schemas() {
+			require.True(t, admissionOf(lowerer.Ctx, schemaStatement).admitted.fixed, name)
 		}
 		return heldMembers(admissionStore(lowerer.Ctx))
 	}
@@ -599,16 +600,16 @@ func TestAdmitted_AUnionHoldsEveryMemberOfTheSetsItJoins(t *testing.T) {
 func TestAdmissionOf_AUnionHoldsFewSetsApart(t *testing.T) {
 	t.Parallel()
 	for _, k := range []int{4, 16, 64} {
-		var b strings.Builder
-		b.WriteString("    U: {oneOf: [")
+		var builder strings.Builder
+		builder.WriteString("    U: {oneOf: [")
 		for j := range k {
-			fmt.Fprintf(&b, "{$ref: '#/components/schemas/E%d'}, ", j)
+			fmt.Fprintf(&builder, "{$ref: '#/components/schemas/E%d'}, ", j)
 		}
-		b.WriteString("]}\n")
+		builder.WriteString("]}\n")
 		for j := range k {
-			fmt.Fprintf(&b, "    E%d: {enum: [a%d, b%d, c]}\n", j, j, j)
+			fmt.Fprintf(&builder, "    E%d: {enum: [a%d, b%d, c]}\n", j, j, j)
 		}
-		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", b.String()))
+		lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", builder.String()))
 		at := reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/U"}
 		union := admissionOf(lowerer.Ctx, lowerer.Ctx.Statements().At(at)).admitted
 		assert.LessOrEqual(t, len(union.unionedSets), maxUnionedSets, "a union of %d", k)

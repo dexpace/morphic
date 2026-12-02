@@ -16,14 +16,14 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullBranch reports whether the union branch js is the union's null, lifted
-// onto the reference to the union rather than made a variant
+// nullBranch reports whether the union branch schemaStatement is the union's
+// null, lifted onto the reference to the union rather than made a variant
 // (docs/compilers/openapi.md#union-null-variant): written inline and of null
 // alone (NullAlone), so it would lower on its own to the Enum with no member
 // behind a nullable reference that the reference's bit says. A $ref branch
 // names a node the source declares, and stays the variant naming it.
-func nullBranch(loweringContext lowering.Ctx, js *statement.Statement) bool {
-	return inlineBranch(js) && NullAlone(loweringContext, js.Schema)
+func nullBranch(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
+	return inlineBranch(schemaStatement) && NullAlone(loweringContext, schemaStatement.Schema)
 }
 
 // restNull is what body says of null by all it writes but the union of
@@ -57,19 +57,19 @@ func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 		settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{}).widens()
 }
 
-// settledNullRead is readNull of st over the run's settled verdicts, a view it
-// only reads: st's own verdict is settled first (nullVerdictReadingsOf), which
-// settles every verdict its reading asks (nullReadsOf), so the reading settles
-// nothing itself.
-func settledNullRead(loweringContext lowering.Ctx, st *statement.Statement, skip nullSkip) nullConjunctionRead {
-	nullVerdictReadingsOf(loweringContext, st)
-	return readNull(loweringContext, st, skip, nullVerdictStore(loweringContext).settled)
+// settledNullRead is readNull of schemaStatement over the run's settled
+// verdicts, a view it only reads: schemaStatement's own verdict is settled
+// first (nullVerdictReadingsOf), which settles every verdict its reading asks
+// (nullReadsOf), so the reading settles nothing itself.
+func settledNullRead(loweringContext lowering.Ctx, schemaStatement *statement.Statement, skip nullSkip) nullConjunctionRead {
+	nullVerdictReadingsOf(loweringContext, schemaStatement)
+	return readNull(loweringContext, schemaStatement, skip, nullVerdictStore(loweringContext).settled)
 }
 
-// inlineBranch reports whether js is a schema written in place: no boolean,
-// and no reference site (typed.Bindings.RefSite).
-func inlineBranch(js *statement.Statement) bool {
-	return js != nil && stated(js.Schema) && js.Ref == nil
+// inlineBranch reports whether schemaStatement is a schema written in place: no
+// boolean, and no reference site (typed.Bindings.RefSite).
+func inlineBranch(schemaStatement *statement.Statement) bool {
+	return schemaStatement != nil && stated(schemaStatement.Schema) && schemaStatement.Ref == nil
 }
 
 // liftedNull is a null branch (nullBranch) of a union, where it is written,
@@ -87,29 +87,30 @@ func liftedNulls(loweringContext lowering.Ctx, position, schema *statement.Schem
 	key := loweredKeyword(loweringContext, position, schema)
 	branches := key.branchesOf(schema)
 	var out []liftedNull
-	for i, b := range branches {
-		st := loweringContext.Statements().Subschema(b)
-		if !nullBranch(loweringContext, st) {
+	for i, branch := range branches {
+		schemaStatement := loweringContext.Statements().Subschema(branch)
+		if !nullBranch(loweringContext, schemaStatement) {
 			continue
 		}
-		out = append(out, liftedNull{schema: st.Schema, at: key.branchAt(pointer, i), key: "openapi:" + key.branchPath(i)})
+		out = append(out, liftedNull{schema: schemaStatement.Schema, at: key.branchAt(pointer, i), key: "openapi:" + key.branchPath(i)})
 	}
 	return out
 }
 
-// declaresOnlyTheNull reports whether key, written on the null branch b, says
-// only the null the reference to its union holds: a type, an enum or a const,
-// and a nullable where it is read, by the dialect defining it or by the
-// nullable-inference policy (docs/compilers/openapi.md#nullable). A nullable
-// neither reads is a keyword its dialect does not define, kept as one is.
-func declaresOnlyTheNull(loweringContext lowering.Ctx, b liftedNull, key string) bool {
+// declaresOnlyTheNull reports whether key, written on the null branch
+// liftedBranch, says only the null the reference to its union holds: a type, an
+// enum or a const, and a nullable where it is read, by the dialect defining it
+// or by the nullable-inference policy (docs/compilers/openapi.md#nullable). A
+// nullable neither reads is a keyword its dialect does not define, kept as one
+// is.
+func declaresOnlyTheNull(loweringContext lowering.Ctx, liftedBranch liftedNull, key string) bool {
 	switch key {
 	case "type", "const":
 		return true
 	case "enum":
-		return !typeExcludesEnumMember(b.schema)
+		return !typeExcludesEnumMember(liftedBranch.schema)
 	case "nullable":
-		return loweringContext.Rules().At(loweringContext.Position(b.at)).Defines(key) || loweringContext.NullableInference.Honours() && nullableTrue(b.schema)
+		return loweringContext.Rules().At(loweringContext.Position(liftedBranch.at)).Defines(key) || loweringContext.NullableInference.Honours() && nullableTrue(liftedBranch.schema)
 	default:
 		return false
 	}
@@ -131,16 +132,16 @@ type keptNullBranch struct {
 // says.
 func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []keptNullBranch {
 	var out []keptNullBranch
-	for _, b := range liftedNulls(loweringContext, position, schema, pointer) {
+	for _, liftedBranch := range liftedNulls(loweringContext, position, schema, pointer) {
 		var written []string
-		for _, key := range b.schema.Keys {
-			if !declaresOnlyTheNull(loweringContext, b, key.Name) && !annotation.WritesKeywordLeftOut(b.schema, key.Name) &&
-				!annotation.ExtensionNoJSONHolds(b.schema, key.Name) {
+		for _, key := range liftedBranch.schema.Keys {
+			if !declaresOnlyTheNull(loweringContext, liftedBranch, key.Name) && !annotation.WritesKeywordLeftOut(liftedBranch.schema, key.Name) &&
+				!annotation.ExtensionNoJSONHolds(liftedBranch.schema, key.Name) {
 				written = append(written, key.Name)
 			}
 		}
 		if len(written) > 0 {
-			out = append(out, keptNullBranch{liftedNull: b, written: written})
+			out = append(out, keptNullBranch{liftedNull: liftedBranch, written: written})
 		}
 	}
 	return out
@@ -156,14 +157,14 @@ func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.S
 func nullBranchesKept(loweringContext lowering.Ctx, kept []keptNullBranch) (ir.Unmodeled, annotation.KeptReports) {
 	var held ir.Unmodeled
 	reports := make(annotation.KeptReports, 0, len(kept))
-	for _, b := range kept {
-		stored, keptDiags := preserveNullBranch(loweringContext, &held, b)
+	for _, keptBranch := range kept {
+		stored, keptDiags := preserveNullBranch(loweringContext, &held, keptBranch)
 		if stored {
-			keptDiags = append(keptDiags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.at,
+			keptDiags = append(keptDiags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, keptBranch.at,
 				"this branch admits null alone, which the reference to this position holds, so it is no variant; "+
-					"the branch (%s) is kept verbatim under Unmodeled", strings.Join(b.written, ", ")))
+					"the branch (%s) is kept verbatim under Unmodeled", strings.Join(keptBranch.written, ", ")))
 		}
-		reports = append(reports, annotation.ReportsOf(b.key, keptDiags...)...)
+		reports = append(reports, annotation.ReportsOf(keptBranch.key, keptDiags...)...)
 	}
 	return held, reports
 }
@@ -176,22 +177,22 @@ func recordNullBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, k
 	return reports
 }
 
-// preserveNullBranch keeps b whole in unmodeled under its key, but each
-// extension no JSON holds, reporting one written below b's own keywords, which
-// the branch's reading does not reach.
-func preserveNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, b keptNullBranch) (bool, []ir.Diagnostic) {
+// preserveNullBranch keeps keptBranch whole in unmodeled under its key, but
+// each extension no JSON holds, reporting one written below keptBranch's own
+// keywords, which the branch's reading does not reach.
+func preserveNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keptBranch keptNullBranch) (bool, []ir.Diagnostic) {
 	reason := ir.ReasonNoIRHome
-	if typeExcludesEnumMember(b.schema) {
+	if typeExcludesEnumMember(keptBranch.schema) {
 		// The enum lists members its type excludes, which the IR holds nowhere.
 		reason = ir.ReasonDegradedLowering
 	}
-	whole, dropped, err := annotation.RenderDroppingExtensions(b.schema.Node)
+	whole, dropped, err := annotation.RenderDroppingExtensions(keptBranch.schema.Node)
 	if err != nil {
-		return preserveNode(loweringContext, unmodeled, b.key, b.schema.Node, reason, b.at)
+		return preserveNode(loweringContext, unmodeled, keptBranch.key, keptBranch.schema.Node, reason, keptBranch.at)
 	}
-	annotation.PreserveInto(unmodeled, b.key, whole, reason, loweringContext.Place().At(b.at))
+	annotation.PreserveInto(unmodeled, keptBranch.key, whole, reason, loweringContext.Place().At(keptBranch.at))
 	deeper := slices.DeleteFunc(dropped, func(at jsontext.Pointer) bool { return at.Parent() == "" })
-	return true, annotation.DroppedExtensionDiags(loweringContext.Place().At(b.at), deeper)
+	return true, annotation.DroppedExtensionDiags(loweringContext.Place().At(keptBranch.at), deeper)
 }
 
 // liftedNullFindings returns what reading each null branch of schema's union,
@@ -203,16 +204,16 @@ func preserveNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, b
 func liftedNullFindings(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	lifted := liftedNulls(loweringContext, position, schema, pointer)
 	diags := make([]ir.Diagnostic, 0, len(lifted))
-	for _, b := range lifted {
-		diags = append(diags, nullFindings(loweringContext, loweringContext.Statements().Read(b.schema), b.at)...)
-		entries := readEnum(b.schema.Enum(), b.at)
-		diags = append(diags, enumRepeats(loweringContext, b.schema, entries)...)
-		if typeExcludesEnumMember(b.schema) {
+	for _, liftedBranch := range lifted {
+		diags = append(diags, nullFindings(loweringContext, loweringContext.Statements().Read(liftedBranch.schema), liftedBranch.at)...)
+		entries := readEnum(liftedBranch.schema.Enum(), liftedBranch.at)
+		diags = append(diags, enumRepeats(loweringContext, liftedBranch.schema, entries)...)
+		if typeExcludesEnumMember(liftedBranch.schema) {
 			diags = append(diags, excludedEnumMembers(loweringContext, entries)...)
 		}
-		for _, key := range b.schema.Keys {
-			if annotation.ExtensionNoJSONHolds(b.schema, key.Name) {
-				diags = append(diags, annotation.ExtensionDroppedDiag(loweringContext.Place().At(b.at+ids.Ptr(key.Name))))
+		for _, key := range liftedBranch.schema.Keys {
+			if annotation.ExtensionNoJSONHolds(liftedBranch.schema, key.Name) {
+				diags = append(diags, annotation.ExtensionDroppedDiag(loweringContext.Place().At(liftedBranch.at+ids.Ptr(key.Name))))
 			}
 		}
 	}

@@ -680,8 +680,8 @@ func nullAloneConjunct(conjuncts []conjunct, admittedTogether admitted) (*conjun
 // (conjunctionRest.ownKinds), as for the same schema without it. What the
 // policy reads off schema's own keywords lowersTo already gives.
 func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, admittedTogether admitted, conjuncts []conjunct) (kindSet, bool) {
-	st := loweringContext.Statements().Read(schema)
-	kinds, inferred := lowersTo(loweringContext, st)
+	schemaStatement := loweringContext.Statements().Read(schema)
+	kinds, inferred := lowersTo(loweringContext, schemaStatement)
 	if !slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool { return conjunct.everyKindReason != 0 }) {
 		return kinds, inferred
 	}
@@ -1268,31 +1268,31 @@ func inlineConjunct(admissionReaderValue *admissionReader, entrySchema *statemen
 	return read
 }
 
-// refConjunct is what the $ref conjunct st of position admits in an
-// election: what its target does (admissionReader.of), and every kind where
+// refConjunct is what the $ref conjunct schemaStatement of position admits in
+// an election: what its target does (admissionReader.of), and every kind where
 // it leads round a loop of references back to position, or, beside other
-// conjuncts, alone being false, names nothing: such a $ref cuts nothing, so
-// the rest decides (docs/compilers/openapi.md#allof-refinement). The second
-// result is how such a $ref stands, and zero for any other.
-func (reader *admissionReader) refConjunct(position *statement.Schema, st *statement.Statement, alone bool) (admitted, refKeptReason) {
+// conjuncts, alone being false, names nothing: such a $ref cuts nothing, so the
+// rest decides (docs/compilers/openapi.md#allof-refinement). The second result
+// is how such a $ref stands, and zero for any other.
+func (reader *admissionReader) refConjunct(position *statement.Schema, schemaStatement *statement.Statement, alone bool) (admitted, refKeptReason) {
 	switch {
-	case !namesReferent(reader.loweringContext, st):
+	case !namesReferent(reader.loweringContext, schemaStatement):
 		if !alone {
 			return admitted{kinds: kindAny}, refNamesNothing
 		}
-	case leadsBackTo(reader.loweringContext, st, position):
+	case leadsBackTo(reader.loweringContext, schemaStatement, position):
 		return admitted{kinds: kindAny}, refAround
 	}
-	return reader.of(st), 0
+	return reader.of(schemaStatement), 0
 }
 
-// leadsBackTo reports whether st's $ref, followed through each target that is
-// a use of one $ref saying nothing more (oneRefOf) or a link of one
-// (linkRefOf), lands back on position: a loop of references admitting, by
+// leadsBackTo reports whether schemaStatement's $ref, followed through each
+// target that is a use of one $ref saying nothing more (oneRefOf) or a link of
+// one (linkRefOf), lands back on position: a loop of references admitting, by
 // kind, what position writes alone. Each statement is followed once.
-func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position *statement.Schema) bool {
+func leadsBackTo(loweringContext lowering.Ctx, schemaStatement *statement.Statement, position *statement.Schema) bool {
 	seen := map[*statement.Statement]bool{}
-	for target, _ := declaredOf(loweringContext, st); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
+	for target, _ := declaredOf(loweringContext, schemaStatement); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
 		if target.Schema == position {
 			return true
 		}
@@ -1308,13 +1308,13 @@ func leadsBackTo(loweringContext lowering.Ctx, st *statement.Statement, position
 	return false
 }
 
-// refersBackTo reports whether st's $ref, followed through each target
-// writing a $ref, beside other keys or alone, or a link of one (linkRefOf),
-// lands back on position. It asks no target whether it is a use
+// refersBackTo reports whether schemaStatement's $ref, followed through each
+// target writing a $ref, beside other keys or alone, or a link of one
+// (linkRefOf), lands back on position. It asks no target whether it is a use
 // (leadsBackTo), as usesOneRef reads it. Each statement is followed once.
-func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, position *statement.Schema) bool {
+func refersBackTo(loweringContext lowering.Ctx, schemaStatement *statement.Statement, position *statement.Schema) bool {
 	seen := map[*statement.Statement]bool{}
-	for target, _ := declaredOf(loweringContext, st); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
+	for target, _ := declaredOf(loweringContext, schemaStatement); target != nil && !seen[target]; target, _ = declaredOf(loweringContext, target) {
 		if target.Schema == position {
 			return true
 		}
@@ -1332,18 +1332,19 @@ func refersBackTo(loweringContext lowering.Ctx, st *statement.Statement, positio
 	return false
 }
 
-// oneRefOf returns the statement of the $ref st is a use of, saying nothing
-// more: st itself where it writes one, else the one $ref entry of an allOf it
-// writes with nothing else (usesOneRef), and nil otherwise. It is read once a
-// run: a chain of such uses asks it of each link once per position reading
-// the chain (leadsBackTo), and each answer walks the chain below its link.
-func oneRefOf(loweringContext lowering.Ctx, st *statement.Statement) *statement.Statement {
-	if st.Ref != nil {
-		return st
+// oneRefOf returns the statement of the $ref schemaStatement is a use of,
+// saying nothing more: schemaStatement itself where it writes one, else the one
+// $ref entry of an allOf it writes with nothing else (usesOneRef), and nil
+// otherwise. It is read once a run: a chain of such uses asks it of each link
+// once per position reading the chain (leadsBackTo), and each answer walks the
+// chain below its link.
+func oneRefOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) *statement.Statement {
+	if schemaStatement.Ref != nil {
+		return schemaStatement
 	}
-	return lowering.ReadOncePerRun(loweringContext, oneRefOfKey{st}, func() *statement.Statement {
-		comp := allOfEntries(loweringContext, st.Schema, "")
-		if !usesOneRef(loweringContext, st.Schema, comp) {
+	return lowering.ReadOncePerRun(loweringContext, oneRefOfKey{schemaStatement}, func() *statement.Statement {
+		comp := allOfEntries(loweringContext, schemaStatement.Schema, "")
+		if !usesOneRef(loweringContext, schemaStatement.Schema, comp) {
 			return nil
 		}
 		return oneQuietRef(comp)
@@ -1351,7 +1352,7 @@ func oneRefOf(loweringContext lowering.Ctx, st *statement.Statement) *statement.
 }
 
 // oneRefOfKey keys what oneRefOf read of one statement.
-type oneRefOfKey struct{ st *statement.Statement }
+type oneRefOfKey struct{ schemaStatement *statement.Statement }
 
 // declaresReadKind reports whether schema says what kind of value its instance
 // is (schemaDeclaresKind) by what the reading reads: a value set no reading
@@ -1392,18 +1393,18 @@ func unionsIn(admissionReaderValue *admissionReader, schema *statement.Schema) a
 // (nullConjunctionRead.widens) read from the schemas alone (idiomWidens): the
 // one reference a $ref or the dynamic reference it expands.
 func nullIdiomConjunction(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	st := loweringContext.Statements().Read(schema)
-	return idiomWidens(loweringContext, st, nullExpansionOf(loweringContext, st) != nil)
+	schemaStatement := loweringContext.Statements().Read(schema)
+	return idiomWidens(loweringContext, schemaStatement, nullExpansionOf(loweringContext, schemaStatement) != nil)
 }
 
-// idiomWidens reports whether the policy, on, reads st's conjunction as one
-// reference or null by the verdict's rule (nullConjunctionRead.widens), read
-// from the schemas alone: its references are its $refs and the expansion
-// expands says it holds, and its other conjuncts' own null their value
-// keywords (writtenNull), each read from itself, a `false` keeping null out
-// and an allOf nested past the flattening depth stopping it. It asks no
-// verdict.
-func idiomWidens(loweringContext lowering.Ctx, st *statement.Statement, expands bool) bool {
+// idiomWidens reports whether the policy, on, reads schemaStatement's
+// conjunction as one reference or null by the verdict's rule
+// (nullConjunctionRead.widens), read from the schemas alone: its references are
+// its $refs and the expansion expands says it holds, and its other conjuncts'
+// own null their value keywords (writtenNull), each read from itself, a `false`
+// keeping null out and an allOf nested past the flattening depth stopping it.
+// It asks no verdict.
+func idiomWidens(loweringContext lowering.Ctx, schemaStatement *statement.Statement, expands bool) bool {
 	if !loweringContext.NullableInference.Honours() {
 		return false
 	}
@@ -1411,7 +1412,7 @@ func idiomWidens(loweringContext lowering.Ctx, st *statement.Statement, expands 
 	if expands {
 		read.references++
 	}
-	for _, conjunctValue := range nullConjuncts(st) {
+	for _, conjunctValue := range nullConjuncts(schemaStatement) {
 		switch {
 		case conjunctValue.Ref != nil:
 			read.references++
@@ -1437,12 +1438,12 @@ func nullIdiomConsumes(loweringContext lowering.Ctx, position, schema *statement
 		idiomTargetForbidsNull(loweringContext, loweringContext.Statements().Read(position))
 }
 
-// idiomTargetForbidsNull reports whether what st's one reference lands on, a
-// $ref's target or the position its dynamic reference expands to, keeps null
-// out as the policy reads it.
-func idiomTargetForbidsNull(loweringContext lowering.Ctx, st *statement.Statement) bool {
-	target := nullExpansionOf(loweringContext, st)
-	for _, conjunctValue := range nullConjuncts(st) {
+// idiomTargetForbidsNull reports whether what schemaStatement's one reference
+// lands on, a $ref's target or the position its dynamic reference expands to,
+// keeps null out as the policy reads it.
+func idiomTargetForbidsNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
+	target := nullExpansionOf(loweringContext, schemaStatement)
+	for _, conjunctValue := range nullConjuncts(schemaStatement) {
 		if conjunctValue.Ref != nil {
 			target = nullTargetOf(loweringContext, conjunctValue.Schema)
 		}

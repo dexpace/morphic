@@ -144,14 +144,14 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 func TestBesideRef_AChainIsReadToItsBound(t *testing.T) {
 	t.Parallel()
 	chain := func(links int) string {
-		var b strings.Builder
-		b.WriteString("    F: {allOf: [{$ref: '#/components/schemas/C0'}, {format: uuid}]}\n")
-		b.WriteString("    Mid: {allOf: [{$ref: '#/components/schemas/C1'}, {format: uuid}]}\n")
+		var builder strings.Builder
+		builder.WriteString("    F: {allOf: [{$ref: '#/components/schemas/C0'}, {format: uuid}]}\n")
+		builder.WriteString("    Mid: {allOf: [{$ref: '#/components/schemas/C1'}, {format: uuid}]}\n")
 		for i := range links - 1 {
-			fmt.Fprintf(&b, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
+			fmt.Fprintf(&builder, "    C%d: {allOf: [{$ref: '#/components/schemas/C%d'}]}\n", i, i+1)
 		}
-		fmt.Fprintf(&b, "    C%d: {type: string}\n", links-1)
-		return b.String()
+		fmt.Fprintf(&builder, "    C%d: {type: string}\n", links-1)
+		return builder.String()
 	}
 	for _, links := range []int{maxScalarChainLinks, maxScalarChainLinks + 1} {
 		want, cut := besideRefWriterIsPrincipal, false

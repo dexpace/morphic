@@ -645,13 +645,13 @@ func TestUnion_ADistributedBodyReadsBoundsByTheTypesItComposes(t *testing.T) {
 // budgetSpec writes a position naming a schema of n entries none of which
 // declares a type, beside an array, in either order.
 func budgetSpec(n int) string {
-	var b strings.Builder
-	b.WriteString("    Wide: {allOf: [" + strings.TrimSuffix(strings.Repeat(refTo("Open")+", ", n), ", ") + "]}\n")
-	b.WriteString("    Open: {description: no type}\n    Arr: {type: array, items: {type: string}}\n")
-	b.WriteString("    H:\n      type: object\n      properties:\n")
-	b.WriteString("        wideFirst: {allOf: [" + refTo("Wide") + ", " + refTo("Arr") + "], minLength: 1}\n")
-	b.WriteString("        arrFirst: {allOf: [" + refTo("Arr") + ", " + refTo("Wide") + "], minLength: 1}\n")
-	return openapitest.ComponentSpec(b.String())
+	var builder strings.Builder
+	builder.WriteString("    Wide: {allOf: [" + strings.TrimSuffix(strings.Repeat(refTo("Open")+", ", n), ", ") + "]}\n")
+	builder.WriteString("    Open: {description: no type}\n    Arr: {type: array, items: {type: string}}\n")
+	builder.WriteString("    H:\n      type: object\n      properties:\n")
+	builder.WriteString("        wideFirst: {allOf: [" + refTo("Wide") + ", " + refTo("Arr") + "], minLength: 1}\n")
+	builder.WriteString("        arrFirst: {allOf: [" + refTo("Arr") + ", " + refTo("Wide") + "], minLength: 1}\n")
+	return openapitest.ComponentSpec(builder.String())
 }
 
 // TestConstraints_AReadOfAnySizeKeepsTheBoundInEitherOrder pins that the read

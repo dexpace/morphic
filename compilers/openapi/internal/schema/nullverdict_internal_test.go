@@ -24,13 +24,13 @@ import (
 // read as not-nullable rather than dereference nothing.
 func TestRefNullRef_AnUnresolvedRefIsNotNullable(t *testing.T) {
 	t.Parallel()
-	js := &oas3.JSONSchema[oas3.Referenceable]{}
+	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
 	valErrs, err := marshaller.Unmarshal(t.Context(),
-		strings.NewReader("$ref: '#/components/schemas/Missing'"), js)
+		strings.NewReader("$ref: '#/components/schemas/Missing'"), jsonSchema)
 	require.NoError(t, err)
 	require.Empty(t, valErrs, "the fixture parses cleanly")
 
-	ref, diags := refNullRef(NewRawLowerer(&soa.OpenAPI{}).Ctx, "type/x", Standalone(js), "/x")
+	ref, diags := refNullRef(NewRawLowerer(&soa.OpenAPI{}).Ctx, "type/x", Standalone(jsonSchema), "/x")
 	assert.Equal(t, ir.TypeRef{Target: "type/x"}, ref)
 	assert.Empty(t, diags)
 }
@@ -43,11 +43,11 @@ func TestSchemaAdmitsNull_ReadsANullAtAnyDepth(t *testing.T) {
 	t.Parallel()
 	chain := func(levels int, leaf string) *oas3.Schema {
 		src := strings.Repeat("{allOf: [", levels) + leaf + strings.Repeat("]}", levels)
-		js := &oas3.JSONSchema[oas3.Referenceable]{}
-		valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader(src), js)
+		jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
+		valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader(src), jsonSchema)
 		require.NoError(t, err)
 		require.Empty(t, valErrs)
-		return js.GetSchema()
+		return jsonSchema.GetSchema()
 	}
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
 	for _, levels := range []int{1, 255, 256, 257, 300} {
@@ -115,11 +115,11 @@ func TestNullVerdictOf_ReadsASchemaOnce(t *testing.T) {
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    S: {enum: [null]}\n    U: {oneOf: [{type: string}, {type: 'null'}]}\n"))
 	for _, name := range []string{"S", "U"} {
 		s := StatedIn(lowerer, componentSchema(t, lowerer, name))
-		st := lowerer.Ctx.Statements().Read(s)
-		first := nullVerdictReadingsOf(lowerer.Ctx, st)
+		schemaStatement := lowerer.Ctx.Statements().Read(s)
+		first := nullVerdictReadingsOf(lowerer.Ctx, schemaStatement)
 		require.Equal(t, nullVerdictReadingsAlike(nullAdmittedByReference), first, name)
 		s.Values, s.Choice = nil, nil
-		assert.Equal(t, first, nullVerdictReadingsOf(lowerer.Ctx, st), "%s: the second ask reads what the first read", name)
+		assert.Equal(t, first, nullVerdictReadingsOf(lowerer.Ctx, schemaStatement), "%s: the second ask reads what the first read", name)
 	}
 }
 
@@ -129,17 +129,17 @@ func TestNullVerdictOf_ReadsASchemaOnce(t *testing.T) {
 // null branch admits null for the reference, and the body's type takes it away.
 func TestNullVerdictOf_AUnionBesideABodyReadsItsBranches(t *testing.T) {
 	t.Parallel()
-	js := &oas3.JSONSchema[oas3.Referenceable]{}
+	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader(
-		"{type: object, properties: {p: {type: string}}, oneOf: [{type: object}, {type: 'null'}]}"), js)
+		"{type: object, properties: {p: {type: string}}, oneOf: [{type: object}, {type: 'null'}]}"), jsonSchema)
 	require.NoError(t, err)
 	require.Empty(t, valErrs, "the fixture parses cleanly")
 
 	loweringContext := NewRawLowerer(&soa.OpenAPI{}).Ctx
-	st := Standalone(js)
-	require.True(t, hasUnionSiblings(loweringContext, st.Schema), "the union stands beside a body")
-	verdict := nullVerdictReadingsOf(loweringContext, st)
-	branches := ownUnionsNull(loweringContext, st.Schema, nullSkip{}, nullVerdictStore(loweringContext).settled)
+	schemaStatement := Standalone(jsonSchema)
+	require.True(t, hasUnionSiblings(loweringContext, schemaStatement.Schema), "the union stands beside a body")
+	verdict := nullVerdictReadingsOf(loweringContext, schemaStatement)
+	branches := ownUnionsNull(loweringContext, schemaStatement.Schema, nullSkip{}, nullVerdictStore(loweringContext).settled)
 	assert.Equal(t, nullVerdictReadingsAlike(nullAdmittedByReference), branches, "the null branch is the union's null")
 	assert.Equal(t, nullVerdictReadingsAlike(nullForbidden), verdict, "the object type takes it away")
 }

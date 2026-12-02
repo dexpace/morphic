@@ -80,11 +80,11 @@ func readConjunction(loweringContext lowering.Ctx, schema *statement.Schema) con
 			if entry.Ref != nil || entry.Capped || !stated(entry.Schema) || writesUnevaluated(entry.Schema) || !declaresUnion(entry.Schema) {
 				continue
 			}
-			st := loweringContext.Statements().Read(entry.Schema)
-			if slices.ContainsFunc(holders, func(holder *statement.Statement) bool { return sameText(loweringContext, holder, st) }) {
+			schemaStatement := loweringContext.Statements().Read(entry.Schema)
+			if slices.ContainsFunc(holders, func(holder *statement.Statement) bool { return sameText(loweringContext, holder, schemaStatement) }) {
 				continue
 			}
-			holders = append(holders, st)
+			holders = append(holders, schemaStatement)
 			c.unions = append(c.unions, unionsOf(entry.Schema, entry.Rel)...)
 		}
 		if at, lowersUnion := chooseLoweredUnion(loweringContext, schema, c.unions); lowersUnion {
@@ -319,8 +319,8 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	// A union nothing conjoins with is read against no rest: each branch is a
 	// variant, a null one its null.
 	alone := len(c.passed()) == 0 && !restAddsToBranches &&
-		(rest.kinds&kindNull != 0 || !slices.ContainsFunc(loweredUnion.branches(), func(b statement.Subschema) bool {
-			return nullBranch(loweringContext, loweringContext.Statements().Subschema(b))
+		(rest.kinds&kindNull != 0 || !slices.ContainsFunc(loweredUnion.branches(), func(branch statement.Subschema) bool {
+			return nullBranch(loweringContext, loweringContext.Statements().Subschema(branch))
 		}))
 	out, overlaps := readBranchOverlaps(loweringContext, schema, loweredUnion, rest, alone)
 	out.besideRest, out.nullTwice = noLiveBranchBesideRest(overlaps, out, loweredUnion.keyword, alone, rest)
@@ -349,11 +349,11 @@ func readBranchOverlaps(loweringContext lowering.Ctx, schema *statement.Schema, 
 	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), restKinds: rest.kinds}
 	catchAll := catchAllSourceOf(schema, allOfEntries(loweringContext, schema, ""))
 	var overlaps branchOverlapTally
-	for i, b := range loweredUnion.branches() {
-		st := loweringContext.Statements().Subschema(b)
-		overlap, refused := loweredUnionBranchOverlap(loweringContext, schema, st, rest, alone, catchAll)
+	for i, branch := range loweredUnion.branches() {
+		schemaStatement := loweringContext.Statements().Subschema(branch)
+		overlap, refused := loweredUnionBranchOverlap(loweringContext, schema, schemaStatement, rest, alone, catchAll)
 		out.refused = out.refused || refused
-		overlaps.note(loweringContext, st, overlap, rest)
+		overlaps.note(loweringContext, schemaStatement, overlap, rest)
 		out.dead[i] = overlap == branchDisjoint
 		if overlap == branchNullForPolicy && !out.lifts {
 			out.lifted, out.lifts = i, true
@@ -411,8 +411,8 @@ func routedAtItsSite(loweringContext lowering.Ctx, schema *statement.Schema) boo
 // refuses.
 func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Subschema, dead []bool) []int {
 	var out []int
-	for i, b := range branches {
-		if !dead[i] && !nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Subschema(b)).forbids(loweringContext) {
+	for i, branch := range branches {
+		if !dead[i] && !nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Subschema(branch)).forbids(loweringContext) {
 			out = append(out, i)
 		}
 	}
@@ -453,23 +453,23 @@ func noLiveBranchBesideRest(overlaps branchOverlapTally, out unionReading, keywo
 	}
 }
 
-// loweredUnionBranchOverlap is the overlap of st, a branch of the union
-// schema's conjunction elects, read against rest, and whether the catch-all
-// source catchAll rejects it. Of a union lowered alone, a null branch shares
-// its null, as does one admitting null alone beside a type naming null; another
-// such branch, a union or a $ref of it the reference does not lift, stays a
-// variant. A rest admitting no value is reported as its conjuncts sharing none,
-// and kills no branch for its own sake.
-func loweredUnionBranchOverlap(loweringContext lowering.Ctx, schema *statement.Schema, st *statement.Statement, rest conjunctionRest, alone bool,
+// loweredUnionBranchOverlap is the overlap of schemaStatement, a branch of the
+// union schema's conjunction elects, read against rest, and whether the
+// catch-all source catchAll rejects it. Of a union lowered alone, a null branch
+// shares its null, as does one admitting null alone beside a type naming null;
+// another such branch, a union or a $ref of it the reference does not lift,
+// stays a variant. A rest admitting no value is reported as its conjuncts
+// sharing none, and kills no branch for its own sake.
+func loweredUnionBranchOverlap(loweringContext lowering.Ctx, schema *statement.Schema, schemaStatement *statement.Statement, rest conjunctionRest, alone bool,
 	catchAll catchAllSource,
 ) (branchOverlap, bool) {
-	overlap := branchOverlapOf(loweringContext, st, rest)
+	overlap := branchOverlapOf(loweringContext, schemaStatement, rest)
 	switch {
-	case alone && (nullBranch(loweringContext, st) || overlap == branchSharesOnlyNull && typesNull(loweringContext, schema)):
+	case alone && (nullBranch(loweringContext, schemaStatement) || overlap == branchSharesOnlyNull && typesNull(loweringContext, schema)):
 		return branchSharesOnlyNull, false
 	case alone || rest.bodyKinds == 0:
 		return branchSharesKind, false
-	case overlap != branchDisjoint && catchAllRejects(loweringContext, catchAll, st):
+	case overlap != branchDisjoint && catchAllRejects(loweringContext, catchAll, schemaStatement):
 		return branchDisjoint, true
 	case overlap == branchNullForPolicy && !loweringContext.NullableInference.Honours():
 		// Only the policy lifts a null the body keeps out; read as written,
@@ -491,16 +491,16 @@ type branchOverlapTally struct {
 	sharingOnlyNull int
 }
 
-// note adds b, a branch of overlap, to f, rest being what the conjunction
+// note adds branch, a branch of overlap, to f, rest being what the conjunction
 // admits outside the union.
-func (f *branchOverlapTally) note(loweringContext lowering.Ctx, b *statement.Statement, overlap branchOverlap, rest conjunctionRest) {
+func (f *branchOverlapTally) note(loweringContext lowering.Ctx, branch *statement.Statement, overlap branchOverlap, rest conjunctionRest) {
 	switch overlap {
 	case branchSharesOnlyNull:
 		f.sharesOnlyNull = true
 		f.sharingOnlyNull++
 	case branchSharesKind:
 		f.sharesKind = true
-		kinds, inferred := lowersTo(loweringContext, b)
+		kinds, inferred := lowersTo(loweringContext, branch)
 		if kinds&^kindNull == everyKindButNull || inferred && kinds&rest.kinds&^kindNull == 0 {
 			// A branch admitting every kind declares none, nor does one the
 			// policy alone reads as a kind the rest admits none of: it takes
@@ -530,15 +530,15 @@ func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.
 	dead []bool,
 ) (unionBesideRest, statement.JSONSchemaTypeName) {
 	var live []statement.Subschema
-	for i, b := range loweredUnion.branches() {
+	for i, branch := range loweredUnion.branches() {
 		if !dead[i] {
-			live = append(live, b)
+			live = append(live, branch)
 		}
 	}
 	kinds, inferred := rest.ownKinds, rest.ownInferred
 	var liveKinds kindSet
-	for _, b := range live {
-		branchKinds, _ := lowersTo(loweringContext, loweringContext.Statements().Subschema(b))
+	for _, branch := range live {
+		branchKinds, _ := lowersTo(loweringContext, loweringContext.Statements().Subschema(branch))
 		liveKinds |= branchKinds
 	}
 	namesNone := inferred || kinds&^kindNull == everyKindButNull
@@ -677,16 +677,16 @@ func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c
 	read := admissionReader.written(schema, admissionReader.nullable)
 	inferred := false
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		switch st := loweringContext.Statements().Read(entry.Schema); {
+		switch schemaStatement := loweringContext.Statements().Read(entry.Schema); {
 		case entry.Capped:
 			// An allOf nested past the flattening depth is read no further,
 			// and a rest cut short decides nothing.
 			return conjunctionRest{kinds: kindAny, bodyKinds: kindAny, bodyNull: true, passedNull: true, inferred: inferred}
 		case !stated(entry.Schema):
 		case entry.Ref != nil:
-			_, targetInferred := lowersTo(loweringContext, st)
+			_, targetInferred := lowersTo(loweringContext, schemaStatement)
 			inferred = inferred || targetInferred
-			read = read.and(admissionReader.of(st))
+			read = read.and(admissionReader.of(schemaStatement))
 		default:
 			read = read.and(admissionReader.written(entry.Schema, admissionReader.nullable))
 		}
@@ -772,15 +772,16 @@ const (
 	branchNullForPolicy
 )
 
-// branchOverlapOf returns how b, a branch of a conjunction's lowered union,
-// overlaps rest, what the conjunction admits outside it: by the kinds b lowers
-// to (lowersTo), null among them. Kinds the kind-inference policy read, on
-// either side, decide nothing, so such a branch lives; so does one whose read
-// is past the admission's caps where the rest admits null, its own null unread.
-// A null branch shares the rest's null, is dead where a passed union or a body
-// that is no object keeps it out, and is lifted where an object body does.
-func branchOverlapOf(loweringContext lowering.Ctx, b *statement.Statement, rest conjunctionRest) branchOverlap {
-	if nullBranch(loweringContext, b) {
+// branchOverlapOf returns how branch, a branch of a conjunction's lowered
+// union, overlaps rest, what the conjunction admits outside it: by the kinds
+// branch lowers to (lowersTo), null among them. Kinds the kind-inference policy
+// read, on either side, decide nothing, so such a branch lives; so does one
+// whose read is past the admission's caps where the rest admits null, its own
+// null unread. A null branch shares the rest's null, is dead where a passed
+// union or a body that is no object keeps it out, and is lifted where an object
+// body does.
+func branchOverlapOf(loweringContext lowering.Ctx, branch *statement.Statement, rest conjunctionRest) branchOverlap {
+	if nullBranch(loweringContext, branch) {
 		switch {
 		case rest.kinds&kindNull != 0:
 			return branchSharesOnlyNull
@@ -792,14 +793,14 @@ func branchOverlapOf(loweringContext lowering.Ctx, b *statement.Statement, rest 
 			return branchNullForPolicy
 		}
 	}
-	kinds, inferred := lowersTo(loweringContext, b)
+	kinds, inferred := lowersTo(loweringContext, branch)
 	if inferred || rest.inferred || kinds&rest.kinds&^kindNull != 0 {
 		return branchSharesKind
 	}
 	if rest.kinds&kindNull == 0 {
 		return branchDisjoint
 	}
-	if !admissionOf(loweringContext, b).within() || nullVerdictReadingsOf(loweringContext, b).mayAdmit(loweringContext) {
+	if !admissionOf(loweringContext, branch).within() || nullVerdictReadingsOf(loweringContext, branch).mayAdmit(loweringContext) {
 		return branchSharesOnlyNull
 	}
 	return branchDisjoint
@@ -846,9 +847,9 @@ func splitTakes(loweringContext lowering.Ctx, schema *statement.Schema) kindSet 
 		return 0
 	}
 	var out kindSet
-	for _, b := range loweredUnion.branches() {
-		if st := loweringContext.Statements().Subschema(b); splitsOff(loweringContext, st) {
-			kinds, _ := lowersTo(loweringContext, st)
+	for _, branch := range loweredUnion.branches() {
+		if schemaStatement := loweringContext.Statements().Subschema(branch); splitsOff(loweringContext, schemaStatement) {
+			kinds, _ := lowersTo(loweringContext, schemaStatement)
 			out |= kinds &^ kindNull
 		}
 	}
@@ -856,15 +857,15 @@ func splitTakes(loweringContext lowering.Ctx, schema *statement.Schema) kindSet 
 }
 
 // catchAllRejects reports whether catchAll, the catch-all source the model of a
-// position takes, rejects a member the branch b requires, b's own or a $ref
-// target's: no instance satisfies the two, so b is dead
+// position takes, rejects a member the branch requires, branch's own or a $ref
+// target's: no instance satisfies the two, so branch is dead
 // (docs/compilers/openapi.md#additional-properties).
-func catchAllRejects(loweringContext lowering.Ctx, catchAll catchAllSource, b *statement.Statement) bool {
+func catchAllRejects(loweringContext lowering.Ctx, catchAll catchAllSource, branch *statement.Statement) bool {
 	if catchAll.schema == nil {
 		return false
 	}
 	members := newComposedMembers()
-	members.add(loweringContext, b, map[*statement.Schema]bool{})
+	members.add(loweringContext, branch, map[*statement.Schema]bool{})
 	return len(reachOf(loweringContext, catchAll, members).rejected) > 0
 }
 

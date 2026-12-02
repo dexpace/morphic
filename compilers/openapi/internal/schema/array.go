@@ -133,8 +133,8 @@ func buildListedTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		return keepPrefixItems(loweringContext, unmodeled, schema, pointer)
 	})...)
 	rest := ids.Ptr("additionalItems")
-	if js := heldAt(there, site+rest); !js.Truth.ReadsFalse() {
-		ref, restDiags := Ref(loweringContext, ts, depth, js, pointer+rest)
+	if schemaStatement := heldAt(there, site+rest); !schemaStatement.Truth.ReadsFalse() {
+		ref, restDiags := Ref(loweringContext, ts, depth, schemaStatement, pointer+rest)
 		diags = append(diags, restDiags...)
 		tuple.Rest = &ref
 	}
@@ -167,26 +167,26 @@ func writtenAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	return loweringContext, pointer
 }
 
-// ListedTuple returns the entries the array js writes as a tuple in a list of
-// `items`, its $ref followed, where the dialect of where it is reads that list
-// so (listedTuple), and the `additionalItems` beside them, Unwritten where
-// none is written: the schemas the load phase built there, as the parser's
-// model holds neither. It is false where js is no such tuple, or the bindings
-// place it in no document the compile read.
-func ListedTuple(loweringContext lowering.Ctx, js *statement.Statement) (
+// ListedTuple returns the entries the array schemaStatement writes as a tuple
+// in a list of `items`, its $ref followed, where the dialect of where it is
+// reads that list so (listedTuple), and the `additionalItems` beside them,
+// Unwritten where none is written: the schemas the load phase built there, as
+// the parser's model holds neither. It is false where schemaStatement is no
+// such tuple, or the bindings place it in no document the compile read.
+func ListedTuple(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (
 	entries []*statement.Statement, rest *statement.Statement, ok bool,
 ) {
-	if js.Ref != nil {
-		if end, ok := runEnd(loweringContext, js); ok && end.Held() {
-			js = end
+	if schemaStatement.Ref != nil {
+		if end, ok := runEnd(loweringContext, schemaStatement); ok && end.Held() {
+			schemaStatement = end
 		}
 	}
-	at, placed := siteOf(js.Schema)
+	at, placed := siteOf(schemaStatement.Schema)
 	there, read := lowering.InDocument(loweringContext, at.Doc)
 	if !placed || !read {
 		return nil, nil, false
 	}
-	n, tuple := listedTuple(there, js.Schema)
+	n, tuple := listedTuple(there, schemaStatement.Schema)
 	if !tuple {
 		return nil, nil, false
 	}

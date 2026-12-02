@@ -23,18 +23,18 @@ import (
 // The property holds the constraints where its schema lowered to no node of
 // its own, and none where it did: the node holds them, or keeps them verbatim
 // where its kind takes none, so each is written once (CarrierConstraintsOf).
-func FillPropertyDetail(loweringContext lowering.Ctx, ts *compile.Types, property *ir.Property, js *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
-	if js.Truth != statement.Stated {
+func FillPropertyDetail(loweringContext lowering.Ctx, ts *compile.Types, property *ir.Property, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+	if schemaStatement.Truth != statement.Stated {
 		return nil
 	}
-	use := UseOf(loweringContext, js, property.Type, pointer)
-	def, diags := use.Default(loweringContext, js.Schema, pointer)
+	use := UseOf(loweringContext, schemaStatement, property.Type, pointer)
+	def, diags := use.Default(loweringContext, schemaStatement.Schema, pointer)
 	property.Default = def
-	diags = append(diags, fillPropertyVisibility(loweringContext, property, use.Site(js.Schema).Chain(), pointer)...)
-	diags = append(diags, fillPropertyConstraints(loweringContext, property, js.Schema, use.FoldedAllOfEntries, pointer)...)
+	diags = append(diags, fillPropertyVisibility(loweringContext, property, use.Site(schemaStatement.Schema).Chain(), pointer)...)
+	diags = append(diags, fillPropertyConstraints(loweringContext, property, schemaStatement.Schema, use.FoldedAllOfEntries, pointer)...)
 	var pendingKeeps annotation.KeptKeywordClaims
-	diags = append(diags, fillPropertyAnnotations(loweringContext, property, &pendingKeeps, js.Schema, use, pointer)...)
-	diags = append(diags, PreserveRefSiteKeywords(loweringContext, ts, &pendingKeeps, js, property.Type, pointer, nil)...)
+	diags = append(diags, fillPropertyAnnotations(loweringContext, property, &pendingKeeps, schemaStatement.Schema, use, pointer)...)
+	diags = append(diags, PreserveRefSiteKeywords(loweringContext, ts, &pendingKeeps, schemaStatement, property.Type, pointer, nil)...)
 	return append(diags, SettleCarrier(loweringContext, &property.Unmodeled, &pendingKeeps, pointer)...)
 }
 
@@ -158,15 +158,16 @@ func PromoteUse(loweringContext lowering.Ctx, from promotion.Referent, unmodeled
 	return append(diags, loweringContext.Promoter().Redaction(unmodeled, from, redact, prov)...)
 }
 
-// FallbackKeysForCarrier returns what the mapped keys of what a carrier of js
-// falls back to lend it, js written at pointer and lowered to typeRef
-// (Use.fallbackKeys). A position owning a node lends its carrier none, as it
-// lends no keyword: the node takes them (attachDeclaredAnnotations).
-func FallbackKeysForCarrier(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) promotion.Referent {
-	if js.Truth != statement.Stated || LoweredToOwnNode(loweringContext, pointer, typeRef) {
+// FallbackKeysForCarrier returns what the mapped keys of what a carrier of
+// schemaStatement falls back to lend it, schemaStatement written at pointer and
+// lowered to typeRef (Use.fallbackKeys). A position owning a node lends its
+// carrier none, as it lends no keyword: the node takes them
+// (attachDeclaredAnnotations).
+func FallbackKeysForCarrier(loweringContext lowering.Ctx, schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) promotion.Referent {
+	if schemaStatement.Truth != statement.Stated || LoweredToOwnNode(loweringContext, pointer, typeRef) {
 		return promotion.Referent{}
 	}
-	return UseOf(loweringContext, js, typeRef, pointer).fallbackKeys(loweringContext)
+	return UseOf(loweringContext, schemaStatement, typeRef, pointer).fallbackKeys(loweringContext)
 }
 
 // LoweredToOwnNode reports whether typeRef, what the declaration at pointer in

@@ -334,33 +334,34 @@ func valueSetAtom(loweringContext lowering.Ctx, schema *statement.Schema) (conju
 	return conjunctAtom{name: name, admits: valueKinds(loweringContext, schema), keywordsSchema: schema, written: loweringContext.Statements().Read(schema), cut: unread}, true
 }
 
-// toldWhereWritten reports whether st, written apart from the allOf naming it
-// and admitting no value, says so where it is written, so the allOf need not:
-// it reads as `false` (docs/compilers/openapi.md#allof-false-branch), its
-// value set holds no value its own type admits (docs/compilers/openapi.md#enum-const),
-// its allOf's conjuncts share no kind, which this report reads at it, or no
-// branch of a union beside its body lives, of whatever kind the body is
-// (keepsDeadUnion). A $ref to a schema admitting no value is read through, up
-// to maxAdmissionReads hops; nothing else is reported elsewhere.
-func toldWhereWritten(loweringContext lowering.Ctx, st *statement.Statement) bool {
+// toldWhereWritten reports whether schemaStatement, written apart from the
+// allOf naming it and admitting no value, says so where it is written, so the
+// allOf need not: it reads as `false`
+// (docs/compilers/openapi.md#allof-false-branch), its value set holds no value
+// its own type admits (docs/compilers/openapi.md#enum-const), its allOf's
+// conjuncts share no kind, which this report reads at it, or no branch of a
+// union beside its body lives, of whatever kind the body is (keepsDeadUnion). A
+// $ref to a schema admitting no value is read through, up to maxAdmissionReads
+// hops; nothing else is reported elsewhere.
+func toldWhereWritten(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
 	for range maxAdmissionReads {
 		switch {
-		case st.Truth.ReadsFalse():
+		case schemaStatement.Truth.ReadsFalse():
 			return true
-		case st.Truth != statement.Stated:
+		case schemaStatement.Truth != statement.Stated:
 			return false
-		case (enumWritten(st.Schema) || st.Const() != nil) && declaredInstanceTypes(st.Schema)&valueKinds(loweringContext, st.Schema) == 0:
+		case (enumWritten(schemaStatement.Schema) || schemaStatement.Const() != nil) && declaredInstanceTypes(schemaStatement.Schema)&valueKinds(loweringContext, schemaStatement.Schema) == 0:
 			return true
-		case st.Ref == nil && len(st.AllOf) > 0:
-			return conjunctsShareNothing(loweringContext, st.Schema)
-		case st.Ref == nil && keepsDeadUnion(loweringContext, st.Schema):
+		case schemaStatement.Ref == nil && len(schemaStatement.AllOf) > 0:
+			return conjunctsShareNothing(loweringContext, schemaStatement.Schema)
+		case schemaStatement.Ref == nil && keepsDeadUnion(loweringContext, schemaStatement.Schema):
 			return true
 		}
-		next, _ := declaredOf(loweringContext, st)
+		next, _ := declaredOf(loweringContext, schemaStatement)
 		if next == nil || !admitsNoValue(loweringContext, conjunctAtom{admits: admissionOf(loweringContext, next).admits, schemaStatement: next}) {
 			return false
 		}
-		st = next
+		schemaStatement = next
 	}
 	return false
 }
@@ -408,8 +409,8 @@ func unionAtoms(loweringContext lowering.Ctx, keyword string, branches []stateme
 		return nil
 	}
 	atom := conjunctAtom{name: keyword, union: branches}
-	for _, b := range branches {
-		admission := admissionOf(loweringContext, loweringContext.Statements().Subschema(b))
+	for _, branch := range branches {
+		admission := admissionOf(loweringContext, loweringContext.Statements().Subschema(branch))
 		atom.admits |= admission.admits
 	}
 	return []conjunctAtom{atom}
@@ -434,8 +435,8 @@ func admitsNoValue(loweringContext lowering.Ctx, atom conjunctAtom) bool {
 	case atom.schemaStatement != nil:
 		return !nullVerdictReadingsOf(loweringContext, atom.schemaStatement).mayAdmit(loweringContext)
 	case atom.union != nil:
-		return !slices.ContainsFunc(atom.union, func(b statement.Subschema) bool {
-			return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Subschema(b)).mayAdmit(loweringContext)
+		return !slices.ContainsFunc(atom.union, func(branch statement.Subschema) bool {
+			return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Subschema(branch)).mayAdmit(loweringContext)
 		})
 	default:
 		return typeNullVerdict(atom.keywordsSchema) != nullAdmittedByReference

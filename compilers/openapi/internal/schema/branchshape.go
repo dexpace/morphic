@@ -68,8 +68,8 @@ func bodyWithoutUnions(admissionReaderValue *admissionReader, schema *statement.
 		switch {
 		case !stated(entry.Schema):
 		case entry.Ref != nil:
-			st := admissionReaderValue.loweringContext.Statements().Read(entry.Schema)
-			read = read.and(admissionReaderValue.loweredFrom(composedEntryAdmission(admissionReaderValue.loweringContext, schema, st)))
+			schemaStatement := admissionReaderValue.loweringContext.Statements().Read(entry.Schema)
+			read = read.and(admissionReaderValue.loweredFrom(composedEntryAdmission(admissionReaderValue.loweringContext, schema, schemaStatement)))
 		default:
 			read = read.and(writtenLowered(admissionReaderValue, entry.Schema, admissionReaderValue.nullable))
 		}
@@ -123,7 +123,7 @@ func unionBranchesDeclareShape(loweringContext lowering.Ctx, schema *statement.S
 // under too, as more declarations admit less.
 func setsDeclareShape(loweringContext lowering.Ctx, schema *statement.Schema, sets ...[]statement.Subschema) bool {
 	branches := statementsOf(loweringContext, slices.Concat(sets...))
-	if slices.ContainsFunc(branches, func(b *statement.Statement) bool { return referenceOf(loweringContext, b) != nil }) {
+	if slices.ContainsFunc(branches, func(branch *statement.Statement) bool { return referenceOf(loweringContext, branch) != nil }) {
 		return true
 	}
 	settled := ownRestatements(loweringContext, schema, branches)
@@ -135,8 +135,8 @@ func setsDeclareShape(loweringContext lowering.Ctx, schema *statement.Schema, se
 		return bodyReadingValue
 	}
 	found := false
-	for i, b := range branches {
-		if (settled == nil || !settled[i]) && branchDeclaresShape(loweringContext, body, b) {
+	for i, branch := range branches {
+		if (settled == nil || !settled[i]) && branchDeclaresShape(loweringContext, body, branch) {
 			found = true
 			break
 		}
@@ -157,8 +157,8 @@ func ownRestatements(loweringContext lowering.Ctx, schema *statement.Schema, bra
 		return bodyReadingValue
 	}
 	settled := make([]bool, len(branches))
-	for i, b := range branches {
-		if !branchDeclaresShape(loweringContext, body, b) {
+	for i, branch := range branches {
+		if !branchDeclaresShape(loweringContext, body, branch) {
 			settled[i] = true
 		}
 	}
@@ -168,24 +168,24 @@ func ownRestatements(loweringContext lowering.Ctx, schema *statement.Schema, bra
 	return settled
 }
 
-// branchDeclaresShape reports whether the inline union branch b declares data
+// branchDeclaresShape reports whether the inline union branch declares data
 // shape beside the body body reads, its schemas read from
 // memoizingSchemaReader. A boolean never does, and any other does where one
 // keyword it writes does: bare or beside a repeated `type`, a keyword is judged
 // alike, so restating the body changes no verdict. A branch writing no key
 // judged against the body, `required` alone the commonest, leaves it unread.
-func branchDeclaresShape(loweringContext lowering.Ctx, body func() *bodyReading, b *statement.Statement) bool {
-	if b.Truth != statement.Stated {
+func branchDeclaresShape(loweringContext lowering.Ctx, body func() *bodyReading, branch *statement.Statement) bool {
+	if branch.Truth != statement.Stated {
 		return false
 	}
-	writesJudged := slices.ContainsFunc(b.Keys, func(key statement.Key) bool {
-		return judged(loweringContext, b.Schema, key.Name)
+	writesJudged := slices.ContainsFunc(branch.Keys, func(key statement.Key) bool {
+		return judged(loweringContext, branch.Schema, key.Name)
 	})
 	if !writesJudged {
 		return false
 	}
 	bodyReadingValue := body()
-	return !bodyReadingValue.restates(restatedSchema{written: b, bodyAdmits: bodyReadingValue.bodyAdmits})
+	return !bodyReadingValue.restates(restatedSchema{written: branch, bodyAdmits: bodyReadingValue.bodyAdmits})
 }
 
 // judged reports whether schema's key is judged against what the body says: it

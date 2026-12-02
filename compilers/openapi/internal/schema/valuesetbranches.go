@@ -88,17 +88,17 @@ func branchesSayNothingBeside(loweringContext lowering.Ctx, branches []statement
 		if read == maxValueSetSchemas {
 			return false
 		}
-		st := loweringContext.Statements().Subschema(pending[len(pending)-1])
+		schemaStatement := loweringContext.Statements().Subschema(pending[len(pending)-1])
 		pending = pending[:len(pending)-1]
-		if !stated(st.Schema) {
+		if !stated(schemaStatement.Schema) {
 			continue
 		}
-		if slices.ContainsFunc(st.Keys, func(key statement.Key) bool {
-			return hasKey(st.Schema, key.Name) && !saysNothingBesideTheSet(st.Schema, key)
+		if slices.ContainsFunc(schemaStatement.Keys, func(key statement.Key) bool {
+			return hasKey(schemaStatement.Schema, key.Name) && !saysNothingBesideTheSet(schemaStatement.Schema, key)
 		}) {
 			return false
 		}
-		choice := st.ChoiceKeywords()
+		choice := schemaStatement.ChoiceKeywords()
 		pending = append(pending, choice.OneOf...)
 		pending = append(pending, choice.AnyOf...)
 	}
@@ -125,8 +125,8 @@ func saysNothingBesideTheSet(schema *statement.Schema, key statement.Key) bool {
 // (readValueSetUnion), weighed by its branches' kinds past what that reads.
 func writesTypedBranch(loweringContext lowering.Ctx, branches []statement.Subschema) bool {
 	return slices.ContainsFunc(branches, func(branch statement.Subschema) bool {
-		st := loweringContext.Statements().Subschema(branch)
-		return st.Ref != nil || !stated(st.Schema) || !writesValueSetOnly(st.Schema)
+		schemaStatement := loweringContext.Statements().Subschema(branch)
+		return schemaStatement.Ref != nil || !stated(schemaStatement.Schema) || !writesValueSetOnly(schemaStatement.Schema)
 	})
 }
 
@@ -301,19 +301,19 @@ func (j *memberJudge) admittedBy(val ir.Value) int {
 	return count
 }
 
-// branchRef adds the node branch st, written at path below the judge, is
-// judged as and returns a reference to it: the top type for `true`, no value
-// for `false`, and the keywords of the schema object its $refs lead to
+// branchRef adds the node branch schemaStatement, written at path below the
+// judge, is judged as and returns a reference to it: the top type for `true`,
+// no value for `false`, and the keywords of the schema object its $refs lead to
 // (branchFacts). A branch the judge does not read, one whose kinds the
-// kind-inference policy read among them, names a node the judge does not
-// hold, which the reader answers unknown for.
-func (j *memberJudge) branchRef(loweringContext lowering.Ctx, path string, st *statement.Statement) ir.TypeRef {
+// kind-inference policy read among them, names a node the judge does not hold,
+// which the reader answers unknown for.
+func (j *memberJudge) branchRef(loweringContext lowering.Ctx, path string, schemaStatement *statement.Statement) ir.TypeRef {
 	id := compile.TypeID("union-judge", path)
 	unread := ir.TypeRef{Target: compile.TypeID("union-judge", path+"/unread")}
-	if _, inferred := lowersTo(loweringContext, st); inferred {
+	if _, inferred := lowersTo(loweringContext, schemaStatement); inferred {
 		return unread
 	}
-	at, written, ok := branchLanding(loweringContext, st)
+	at, written, ok := branchLanding(loweringContext, schemaStatement)
 	if !ok {
 		return unread
 	}
@@ -330,29 +330,29 @@ func (j *memberJudge) branchRef(loweringContext lowering.Ctx, path string, st *s
 	return ir.TypeRef{Target: id}
 }
 
-// branchLanding returns the schema branch st's $refs lead to, through at most
-// maxBranchHops, with the context of the document holding it, and false
-// where a $ref lands on none or loops, or a schema on the way conjoins
-// another, by an allOf or by keywords written beside its $ref.
-func branchLanding(loweringContext lowering.Ctx, st *statement.Statement) (lowering.Ctx, *statement.Statement, bool) {
+// branchLanding returns the schema branch schemaStatement's $refs lead to,
+// through at most maxBranchHops, with the context of the document holding it,
+// and false where a $ref lands on none or loops, or a schema on the way
+// conjoins another, by an allOf or by keywords written beside its $ref.
+func branchLanding(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (lowering.Ctx, *statement.Statement, bool) {
 	at := loweringContext
 	for range maxBranchHops {
 		switch {
-		case st.Truth == statement.Anything || st.Truth == statement.Nothing:
-			return at, st, true
-		case st.Truth != statement.Stated || st.Truncated || len(st.Entries) > 0:
+		case schemaStatement.Truth == statement.Anything || schemaStatement.Truth == statement.Nothing:
+			return at, schemaStatement, true
+		case schemaStatement.Truth != statement.Stated || schemaStatement.Truncated || len(schemaStatement.Entries) > 0:
 			// An allOf, or a $ref written beside other keywords, conjoins
 			// what the judge reads no node of.
 			return at, nil, false
-		case st.Ref == nil:
-			return at, st, true
+		case schemaStatement.Ref == nil:
+			return at, schemaStatement, true
 		}
-		next, landing := declaredOf(at, st)
+		next, landing := declaredOf(at, schemaStatement)
 		if next == nil {
 			return at, nil, false
 		}
 		at, _ = lowering.InDocument(at, landing.Doc)
-		st = next
+		schemaStatement = next
 	}
 	return at, nil, false
 }

@@ -245,12 +245,12 @@ func keepsKey(unmodeled ir.Unmodeled, key string) bool {
 // deepChain declares D0 to Dn, each an allOf naming the next and Dn an object,
 // a chain whose read runs past what one reading of a schema may read.
 func deepChain(n int) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
-		fmt.Fprintf(&b, "    D%d: {allOf: [{$ref: '#/components/schemas/D%d'}]}\n", i, i+1)
+		fmt.Fprintf(&builder, "    D%d: {allOf: [{$ref: '#/components/schemas/D%d'}]}\n", i, i+1)
 	}
-	fmt.Fprintf(&b, "    D%d: {type: object}\n", n)
-	return b.String()
+	fmt.Fprintf(&builder, "    D%d: {type: object}\n", n)
+	return builder.String()
 }
 
 // TestOneOf_CoDeclaredBesideAComposingAllOfDistributes pins that an allOf that

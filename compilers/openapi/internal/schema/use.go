@@ -269,19 +269,20 @@ func (read readThroughAllOfReference) referenceReferentsNearestFirst(loweringCon
 	return use
 }
 
-// UseOf reads what speaks for a carrier holding js at pointer, which lowered
-// to typeRef: what a $ref names, or what readThroughAllOfReferenceOf reads on
-// through, an inline principal speaking as a folded entry, as its node stands
-// at the position. A composition throughRef reads no $ref through lends
-// nothing: its Model holds what it composes as Base and Mixins.
-func UseOf(loweringContext lowering.Ctx, js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) Use {
-	if js.Ref != nil {
-		use := fallbackAnnotationsOf(loweringContext, declared(loweringContext, js))
+// UseOf reads what speaks for a carrier holding schemaStatement at pointer,
+// which lowered to typeRef: what a $ref names, or what
+// readThroughAllOfReferenceOf reads on through, an inline principal speaking as
+// a folded entry, as its node stands at the position. A composition throughRef
+// reads no $ref through lends nothing: its Model holds what it composes as Base
+// and Mixins.
+func UseOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer) Use {
+	if schemaStatement.Ref != nil {
+		use := fallbackAnnotationsOf(loweringContext, declared(loweringContext, schemaStatement))
 		use.nullable = typeRef.Nullable
 		return use
 	}
-	useValue := Use{FoldedAllOfEntries: positionFoldedEntries(loweringContext, js.Schema, pointer, typeRef), nullable: typeRef.Nullable}
-	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, js.Schema, pointer)
+	useValue := Use{FoldedAllOfEntries: positionFoldedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
+	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schemaStatement.Schema, pointer)
 	if !ok {
 		return useValue
 	}
@@ -321,24 +322,24 @@ type fallbackReadKey struct {
 	schema *statement.Schema
 }
 
-// fallbackAnnotationsOf reads what js, the schema a $ref lands on, lends a use
-// of it, nearest first: each hop of the chain of $refs from js that writes more
-// than its $ref, the schema the chain ends on, the entries of its allOf that
-// fold (lendingEntries), and past a refinement, a decorator or a narrowing enum
-// whatever its own $ref lends in turn. Only that end is read for what it
-// admits, so the narrowing starts past its entries. Every $ref landing on js
-// asks, so it is read once a run.
-func fallbackAnnotationsOf(loweringContext lowering.Ctx, js *statement.Statement) Use {
-	return lowering.ReadOncePerRun(loweringContext, fallbackReadKey{js.Schema}, func() Use { return readLent(loweringContext, js) })
+// fallbackAnnotationsOf reads what schemaStatement, the schema a $ref lands on,
+// lends a use of it, nearest first: each hop of the chain of $refs from
+// schemaStatement that writes more than its $ref, the schema the chain ends on,
+// the entries of its allOf that fold (lendingEntries), and past a refinement, a
+// decorator or a narrowing enum whatever its own $ref lends in turn. Only that
+// end is read for what it admits, so the narrowing starts past its entries.
+// Every $ref landing on schemaStatement asks, so it is read once a run.
+func fallbackAnnotationsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) Use {
+	return lowering.ReadOncePerRun(loweringContext, fallbackReadKey{schemaStatement.Schema}, func() Use { return readLent(loweringContext, schemaStatement) })
 }
 
 // readLent reads what fallbackAnnotationsOf remembers. A run of aliases is read
 // within one turn, so only the read-throughs throughRef reads spend
 // maxFallbackReferenceHops.
-func readLent(loweringContext lowering.Ctx, js *statement.Statement) Use {
+func readLent(loweringContext lowering.Ctx, schemaStatement *statement.Statement) Use {
 	var use Use
 	for turn := range maxFallbackReferenceHops {
-		schema, ok := use.appendFallbackChainRun(loweringContext, js)
+		schema, ok := use.appendFallbackChainRun(loweringContext, schemaStatement)
 		if !ok {
 			break
 		}
@@ -350,40 +351,40 @@ func readLent(loweringContext lowering.Ctx, js *statement.Statement) Use {
 			break
 		}
 		use.appendFallbackReferent(through.Schema, placeOf(loweringContext, through))
-		js = declared(loweringContext, through)
+		schemaStatement = declared(loweringContext, through)
 	}
 	return use
 }
 
 // appendFallbackChainRun appends to u.Referents each alias of the run of $refs
-// js starts that writes more than its $ref, then the schema the run ends on and
-// its lending entries, and returns that schema. It is false, the run lending
-// nothing past what it appended, where the run ends on no schema, as a chain
-// that loops or fails does. The table's count of the chain's hops bounds the
-// run.
-func (u *Use) appendFallbackChainRun(loweringContext lowering.Ctx, js *statement.Statement) (*statement.Schema, bool) {
+// schemaStatement starts that writes more than its $ref, then the schema the
+// run ends on and its lending entries, and returns that schema. It is false,
+// the run lending nothing past what it appended, where the run ends on no
+// schema, as a chain that loops or fails does. The table's count of the chain's
+// hops bounds the run.
+func (u *Use) appendFallbackChainRun(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (*statement.Schema, bool) {
 	var referenceSite reftable.ReferenceSite
-	if js.Ref != nil && js.Ref.Bound {
-		referenceSite = js.Ref.Entry
+	if schemaStatement.Ref != nil && schemaStatement.Ref.Bound {
+		referenceSite = schemaStatement.Ref.Entry
 		if referenceSite.Chain.Status != reftable.Resolved {
 			return nil, false
 		}
 	}
 	for range referenceSite.Chain.Hops + 1 {
-		if js.Truth != statement.Stated {
+		if schemaStatement.Truth != statement.Stated {
 			return nil, false
 		}
-		at := placeOf(loweringContext, js)
-		if js.Ref == nil {
-			u.appendFallbackReferent(js.Schema, at)
-			u.lendEntries(loweringContext, js.Schema, at)
-			return js.Schema, true
+		at := placeOf(loweringContext, schemaStatement)
+		if schemaStatement.Ref == nil {
+			u.appendFallbackReferent(schemaStatement.Schema, at)
+			u.lendEntries(loweringContext, schemaStatement.Schema, at)
+			return schemaStatement.Schema, true
 		}
-		if writesMoreThanRef(js.Schema) {
-			u.appendFallbackReferent(js.Schema, at)
-			u.lendEntries(loweringContext, js.Schema, at)
+		if writesMoreThanRef(schemaStatement.Schema) {
+			u.appendFallbackReferent(schemaStatement.Schema, at)
+			u.lendEntries(loweringContext, schemaStatement.Schema, at)
 		}
-		js = declared(loweringContext, js)
+		schemaStatement = declared(loweringContext, schemaStatement)
 	}
 	return nil, false
 }
@@ -415,8 +416,8 @@ func (u *Use) appendFallbackReferents(from Use) {
 // lendEntries appends the lending entries of s, written at, each placed
 // beneath it.
 func (u *Use) lendEntries(loweringContext lowering.Ctx, schema *statement.Schema, at referentPlace) {
-	for _, b := range lendingEntries(loweringContext, schema) {
-		u.appendFallbackReferent(b.schema.Schema, at.beneath(b.pointer))
+	for _, entry := range lendingEntries(loweringContext, schema) {
+		u.appendFallbackReferent(entry.schema.Schema, at.beneath(entry.pointer))
 	}
 }
 
@@ -435,10 +436,10 @@ type referentPlace struct {
 	known   bool
 }
 
-// placeOf returns where the bindings read js, unknown for a schema they do not
-// know or a document the compile did not read.
-func placeOf(loweringContext lowering.Ctx, js *statement.Statement) referentPlace {
-	documentPointer, known := siteOf(js.Schema)
+// placeOf returns where the bindings read schemaStatement, unknown for a schema
+// they do not know or a document the compile did not read.
+func placeOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) referentPlace {
+	documentPointer, known := siteOf(schemaStatement.Schema)
 	in, read := lowering.InDocument(loweringContext, documentPointer.Doc)
 	return referentPlace{doc: in.Place(), pointer: documentPointer.Pointer, known: known && read}
 }

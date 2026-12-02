@@ -9,62 +9,62 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
 
-// refBranchTarget returns the schema the chain of references from b, an
+// refBranchTarget returns the schema the chain of references from branch, an
 // allOf entry's or a union branch's statement, ends on, as the bindings
-// resolved it (Reference.Entry), and nil where b is no reference site
+// resolved it (Reference.Entry), and nil where branch is no reference site
 // (typed.Bindings.RefSite).
 // Where the chain ends on no schema, or on a bare boolean schema, it returns
 // one that is no schema object (stated).
-func refBranchTarget(loweringContext lowering.Ctx, b *statement.Statement) *statement.Schema {
-	if b.Ref == nil {
+func refBranchTarget(loweringContext lowering.Ctx, branch *statement.Statement) *statement.Schema {
+	if branch.Ref == nil {
 		return nil
 	}
-	if end, ok := runEnd(loweringContext, b); ok {
+	if end, ok := runEnd(loweringContext, branch); ok {
 		return end.Schema
 	}
 	return loweringContext.Statements().Read(nil).Schema
 }
 
-// runEnd returns the statement the run of $refs from st ends on: the first
-// schema it reaches writing no $ref, or writing keys beside one, which
-// conjoins the two rather than naming one (statement.Schema.BesideRef),
+// runEnd returns the statement the run of $refs from schemaStatement ends on:
+// the first schema it reaches writing no $ref, or writing keys beside one,
+// which conjoins the two rather than naming one (statement.Schema.BesideRef),
 // whether or not the chain the bindings follow past it resolves. It is false
 // where a hop before it lands on no schema, and for a loop of $refs, which
 // maxChainHops ends.
-func runEnd(loweringContext lowering.Ctx, st *statement.Statement) (*statement.Statement, bool) {
-	if referenceSite := st.Ref.Entry; st.Ref.Bound && referenceSite.Chain.Status == reftable.Resolved && referenceSite.Chain.Hops == 1 {
+func runEnd(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (*statement.Statement, bool) {
+	if referenceSite := schemaStatement.Ref.Entry; schemaStatement.Ref.Bound && referenceSite.Chain.Status == reftable.Resolved && referenceSite.Chain.Hops == 1 {
 		return loweringContext.Statements().At(referenceSite.Chain.End), true // the one hop is the run
 	}
 	for range maxChainHops {
-		next, _ := declaredOf(loweringContext, st)
+		next, _ := declaredOf(loweringContext, schemaStatement)
 		switch {
 		case next == nil:
 			return nil, false
 		case next.Ref == nil:
 			return next, true
 		}
-		st = next
+		schemaStatement = next
 	}
 	return nil, false
 }
 
-// declaredOf returns the statement of the schema written where st's $ref
-// lands, as the bindings resolved its first hop (typed.Bindings.DeclaredAt),
-// and the position it lands at; nil and the zero position where it lands on
-// none.
-func declaredOf(loweringContext lowering.Ctx, st *statement.Statement) (*statement.Statement, reftable.DocumentPointer) {
-	if st.Ref == nil || !st.Ref.Bound || st.Ref.Entry.Hop.Status != reftable.Resolved {
+// declaredOf returns the statement of the schema written where
+// schemaStatement's $ref lands, as the bindings resolved its first hop
+// (typed.Bindings.DeclaredAt), and the position it lands at; nil and the zero
+// position where it lands on none.
+func declaredOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (*statement.Statement, reftable.DocumentPointer) {
+	if schemaStatement.Ref == nil || !schemaStatement.Ref.Bound || schemaStatement.Ref.Entry.Hop.Status != reftable.Resolved {
 		return nil, reftable.DocumentPointer{}
 	}
-	return loweringContext.Statements().At(st.Ref.Entry.Hop.Target), st.Ref.Entry.Hop.Target
+	return loweringContext.Statements().At(schemaStatement.Ref.Entry.Hop.Target), schemaStatement.Ref.Entry.Hop.Target
 }
 
 // declared returns the statement of the schema written where schemaStatement's
 // $ref lands, as declaredOf reads it, and an Unwritten one where it lands on
 // none, for a reader taking the statement of none (fallbackAnnotationsOf).
 func declared(loweringContext lowering.Ctx, schemaStatement *statement.Statement) *statement.Statement {
-	if st, _ := declaredOf(loweringContext, schemaStatement); st != nil {
-		return st
+	if schemaStatement, _ := declaredOf(loweringContext, schemaStatement); schemaStatement != nil {
+		return schemaStatement
 	}
 	return loweringContext.Statements().Read(nil)
 }
@@ -78,13 +78,13 @@ func siteOf(schema *statement.Schema) (reftable.DocumentPointer, bool) {
 	return schema.At, true
 }
 
-// refKeyword returns the keyword st is a reference site under
+// refKeyword returns the keyword schemaStatement is a reference site under
 // (typed.Bindings.RefKeyword), "" for one writing no reference.
-func refKeyword(st *statement.Statement) string {
-	if st.Ref == nil {
+func refKeyword(schemaStatement *statement.Statement) string {
+	if schemaStatement.Ref == nil {
 		return ""
 	}
-	return st.Ref.Keyword
+	return schemaStatement.Ref.Keyword
 }
 
 // writesConjuncts reports whether schema says what an allOf says: it writes
@@ -105,21 +105,22 @@ func conjunctsIn(loweringContext lowering.Ctx, schema *statement.Schema) []*stat
 	if schema.BesideRef != nil {
 		out = append(out, loweringContext.Statements().Read(schema.BesideRef))
 	}
-	for _, b := range schema.AllOf {
-		out = append(out, loweringContext.Statements().Subschema(b))
+	for _, branch := range schema.AllOf {
+		out = append(out, loweringContext.Statements().Subschema(branch))
 	}
 	return out
 }
 
-// referenceOf returns the statement of the $ref st writes: st where it writes
-// one alone, the reference written beside its keywords where it writes both
-// (statement.Schema.BesideRef), and nil where it writes none.
-func referenceOf(loweringContext lowering.Ctx, st *statement.Statement) *statement.Statement {
+// referenceOf returns the statement of the $ref schemaStatement writes:
+// schemaStatement where it writes one alone, the reference written beside its
+// keywords where it writes both (statement.Schema.BesideRef), and nil where it
+// writes none.
+func referenceOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) *statement.Statement {
 	switch {
-	case st.Ref != nil:
-		return st
-	case st.BesideRef != nil:
-		return loweringContext.Statements().Read(st.BesideRef)
+	case schemaStatement.Ref != nil:
+		return schemaStatement
+	case schemaStatement.BesideRef != nil:
+		return loweringContext.Statements().Read(schemaStatement.BesideRef)
 	default:
 		return nil
 	}

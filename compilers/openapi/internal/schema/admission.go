@@ -188,18 +188,18 @@ type admissions struct {
 	visits, edges, merged int
 }
 
-// admissionOf returns what st admits, read once a run. The first ask walks
-// every statement st reaches by its conjunct edges that no read has settled,
-// and settles each.
-func admissionOf(loweringContext lowering.Ctx, st *statement.Statement) *admission {
+// admissionOf returns what schemaStatement admits, read once a run. The first
+// ask walks every statement schemaStatement reaches by its conjunct edges that
+// no read has settled, and settles each.
+func admissionOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) *admission {
 	store := admissionStore(loweringContext)
-	if admission, ok := store.read[st]; ok {
+	if admission, ok := store.read[schemaStatement]; ok {
 		return admission
 	}
 	walk := admissionWalk{loweringContext: loweringContext, store: store}
-	walkComponents(st, walk.edgesOf,
+	walkComponents(schemaStatement, walk.edgesOf,
 		func(next *statement.Statement) bool { _, settled := store.read[next]; return settled }, walk.settle)
-	return store.read[st]
+	return store.read[schemaStatement]
 }
 
 // admissionStore returns the run's admissions in the dialect loweringContext
@@ -210,73 +210,77 @@ func admissionStore(loweringContext lowering.Ctx) *admissions {
 	})
 }
 
-// conjunctsOf returns the statements st conjoins with, each conjunct edge in
-// the order the read conjoins them, a statement as often as st names it: the
-// reference written beside its keywords (statement.Schema.BesideRef) and its
-// allOf entries, its oneOf and then anyOf branches, and the statement its
-// $ref's first hop lands on, or, for a $dynamicRef the bindings read as no
-// $ref, the one it expands to (dynamicExpansionOf). A `properties` or an
-// `items` consumes the instance, so it is no edge.
-func conjunctsOf(loweringContext lowering.Ctx, st *statement.Statement) []*statement.Statement {
-	if st.Truth != statement.Stated {
+// conjunctsOf returns the statements schemaStatement conjoins with, each
+// conjunct edge in the order the read conjoins them, a statement as often as
+// schemaStatement names it: the reference written beside its keywords
+// (statement.Schema.BesideRef) and its allOf entries, its oneOf and then anyOf
+// branches, and the statement its $ref's first hop lands on, or, for a
+// $dynamicRef the bindings read as no $ref, the one it expands to
+// (dynamicExpansionOf). A `properties` or an `items` consumes the instance, so
+// it is no edge.
+func conjunctsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) []*statement.Statement {
+	if schemaStatement.Truth != statement.Stated {
 		return nil
 	}
-	choice := st.ChoiceKeywords()
-	subs := slices.Concat(st.AllOf, choice.OneOf, choice.AnyOf)
+	choice := schemaStatement.ChoiceKeywords()
+	subs := slices.Concat(schemaStatement.AllOf, choice.OneOf, choice.AnyOf)
 	out := make([]*statement.Statement, 0, len(subs)+2)
-	if st.BesideRef != nil {
-		out = append(out, loweringContext.Statements().Read(st.BesideRef))
+	if schemaStatement.BesideRef != nil {
+		out = append(out, loweringContext.Statements().Read(schemaStatement.BesideRef))
 	}
-	for _, b := range subs {
-		out = append(out, loweringContext.Statements().Subschema(b))
+	for _, branch := range subs {
+		out = append(out, loweringContext.Statements().Subschema(branch))
 	}
-	if next, _ := declaredOf(loweringContext, st); next != nil {
+	if next, _ := declaredOf(loweringContext, schemaStatement); next != nil {
 		out = append(out, next)
-	} else if at, ok := dynamicExpansionOf(loweringContext, st); ok {
+	} else if at, ok := dynamicExpansionOf(loweringContext, schemaStatement); ok {
 		out = append(out, loweringContext.Statements().At(at))
 	}
 	return out
 }
 
-// readEdgesOf returns the statements the read of st waits on: its conjuncts
-// (conjunctsOf) and then the `if` it writes, which applies to the same
-// instance and decides which of its branches applies to each kind.
-func readEdgesOf(loweringContext lowering.Ctx, st *statement.Statement) []*statement.Statement {
-	edges := conjunctsOf(loweringContext, st)
-	if writesCondition(st) {
-		edges = append(edges, loweringContext.Statements().Subschema(st.Logic.If))
+// readEdgesOf returns the statements the read of schemaStatement waits on: its
+// conjuncts (conjunctsOf) and then the `if` it writes, which applies to the
+// same instance and decides which of its branches applies to each kind.
+func readEdgesOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) []*statement.Statement {
+	edges := conjunctsOf(loweringContext, schemaStatement)
+	if writesCondition(schemaStatement) {
+		edges = append(edges, loweringContext.Statements().Subschema(schemaStatement.Logic.If))
 	}
 	return edges
 }
 
-// splitCondition returns edges, st's read edges (readEdgesOf), as its
-// conjuncts and the statement of the `if` it writes, nil where it writes none.
-func splitCondition(st *statement.Statement, edges []*statement.Statement) ([]*statement.Statement, *statement.Statement) {
-	if !writesCondition(st) {
+// splitCondition returns edges, schemaStatement's read edges (readEdgesOf), as
+// its conjuncts and the statement of the `if` it writes, nil where it writes
+// none.
+func splitCondition(schemaStatement *statement.Statement, edges []*statement.Statement) ([]*statement.Statement, *statement.Statement) {
+	if !writesCondition(schemaStatement) {
 		return edges, nil
 	}
 	return edges[:len(edges)-1], edges[len(edges)-1]
 }
 
-// writesCondition reports whether st writes an `if` schema, one written null
-// being the keyword left out (docs/compilers/openapi.md#null-schema).
-func writesCondition(st *statement.Statement) bool {
-	return st.Truth == statement.Stated && st.Logic != nil && written(st.Logic.If)
+// writesCondition reports whether schemaStatement writes an `if` schema, one
+// written null being the keyword left out
+// (docs/compilers/openapi.md#null-schema).
+func writesCondition(schemaStatement *statement.Statement) bool {
+	return schemaStatement.Truth == statement.Stated && schemaStatement.Logic != nil && written(schemaStatement.Logic.If)
 }
 
-// dynamicExpansionOf returns the position the $dynamicRef or $recursiveRef st
-// writes names, read at st's own position in its own document, where dynamic
-// scope is static (dynamicTarget), and false where it writes none the bindings
-// do not read as a $ref, names none, or is placed nowhere. It reads st alone, as
-// a $ref naming it does; the allOf listing st as an entry beside another
-// conjunct reads it unexpanded (admissionWalk.entryAdmission).
-func dynamicExpansionOf(loweringContext lowering.Ctx, st *statement.Statement) (reftable.DocumentPointer, bool) {
-	at, placed := siteOf(st.Schema)
-	if st.Ref != nil || !placed || !declaresDynamicRef(st.Schema) {
+// dynamicExpansionOf returns the position the $dynamicRef or $recursiveRef
+// schemaStatement writes names, read at schemaStatement's own position in its
+// own document, where dynamic scope is static (dynamicTarget), and false where
+// it writes none the bindings do not read as a $ref, names none, or is placed
+// nowhere. It reads schemaStatement alone, as a $ref naming it does; the allOf
+// listing schemaStatement as an entry beside another conjunct reads it
+// unexpanded (admissionWalk.entryAdmission).
+func dynamicExpansionOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (reftable.DocumentPointer, bool) {
+	at, placed := siteOf(schemaStatement.Schema)
+	if schemaStatement.Ref != nil || !placed || !declaresDynamicRef(schemaStatement.Schema) {
 		return reftable.DocumentPointer{}, false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return dynamicTarget(in, st.Schema, at.Pointer)
+	return dynamicTarget(in, schemaStatement.Schema, at.Pointer)
 }
 
 // entryInPlace reports whether the one entry schema's allOf lists stands in
@@ -300,10 +304,10 @@ type admissionWalk struct {
 	store           *admissions
 }
 
-// edgesOf returns the conjunct edges of st (readEdgesOf), and counts the visit
-// and the edges.
-func (walk *admissionWalk) edgesOf(st *statement.Statement) []*statement.Statement {
-	edges := readEdgesOf(walk.loweringContext, st)
+// edgesOf returns the conjunct edges of schemaStatement (readEdgesOf), and
+// counts the visit and the edges.
+func (walk *admissionWalk) edgesOf(schemaStatement *statement.Statement) []*statement.Statement {
+	edges := readEdgesOf(walk.loweringContext, schemaStatement)
 	walk.store.visits++
 	walk.store.edges += len(edges)
 	return edges
@@ -324,32 +328,33 @@ func (walk *admissionWalk) settle(component closedComponent[*statement.Statement
 	walk.store.merged += len(admission.admitted.forms) + admission.admitted.size()
 }
 
-// readOne reads st, whose conjunct edges each lead to a settled statement:
-// what its own keywords say, in the dialect of the document holding it, the
-// `if` it writes as condition tells (readOwnAdmission), conjoined with its
-// allOf entries, the join of each union's branches and what its $ref lands on,
-// in conjunctsOf's order, its kinds settled last (settleKinds). A statement
+// readOne reads schemaStatement, whose conjunct edges each lead to a settled
+// statement: what its own keywords say, in the dialect of the document holding
+// it, the `if` it writes as condition tells (readOwnAdmission), conjoined with
+// its allOf entries, the join of each union's branches and what its $ref lands
+// on, in conjunctsOf's order, its kinds settled last (settleKinds). A statement
 // stating no schema object admits nothing where it reads as `false`, and
 // anything else.
-func (walk *admissionWalk) readOne(st *statement.Statement, edges []*statement.Statement, condition conditionKinds) *admission {
-	if st.Truth != statement.Stated {
-		if st.Truth.ReadsFalse() {
+func (walk *admissionWalk) readOne(schemaStatement *statement.Statement, edges []*statement.Statement, condition conditionKinds) *admission {
+	if schemaStatement.Truth != statement.Stated {
+		if schemaStatement.Truth.ReadsFalse() {
 			return &admission{reads: 1}
 		}
 		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, besideRefKinds: everyKindButNull, kinds: everyKindButNull,
 			firm: everyKindButNull, reads: 1}
 	}
-	admissionValue := readOwnAdmission(walk.loweringContext, st, condition)
-	choice := st.ChoiceKeywords()
-	conjuncts := len(st.AllOf)
-	if st.BesideRef != nil {
+	admissionValue := readOwnAdmission(walk.loweringContext, schemaStatement, condition)
+	choice := schemaStatement.ChoiceKeywords()
+	conjuncts := len(schemaStatement.AllOf)
+	if schemaStatement.BesideRef != nil {
 		conjuncts++
 	}
-	for _, schemaStatement := range edges[:conjuncts] {
-		entry := walk.entryAdmission(st, schemaStatement)
+	for _, edge := range edges[:conjuncts] {
+		entry := walk.entryAdmission(schemaStatement, edge)
 		admissionValue.conjoin(entry)
-		// An entry standing in place expands as written at st, so st expands
-		// what it does, and beside another conjunct is read unexpanded too.
+		// An entry standing in place expands as written at schemaStatement, so
+		// schemaStatement expands what it does, and beside another conjunct is read
+		// unexpanded too.
 		admissionValue.expands = admissionValue.expands || entry.expands
 	}
 	edges = edges[conjuncts:]
@@ -361,24 +366,25 @@ func (walk *admissionWalk) readOne(st *statement.Statement, edges []*statement.S
 	}
 	admissionValue.besideRefKinds = admissionValue.admits
 	switch {
-	case st.Ref != nil && len(edges) == 0:
+	case schemaStatement.Ref != nil && len(edges) == 0:
 		// A $ref landing on no schema admits every kind and cuts nothing
 		// (docs/compilers/openapi.md#allof-refinement).
-	case st.Ref != nil:
+	case schemaStatement.Ref != nil:
 		admissionValue.conjoin(walk.store.read[edges[0]])
 	case len(edges) > 0:
 		admissionValue.expands = true
 		admissionValue.conjoin(walk.store.read[edges[0]])
 	}
 	admissionValue.settleKinds()
-	admissionValue.admitted.root = admissionValue.admitted.settledRoot(st.Schema)
+	admissionValue.admitted.root = admissionValue.admitted.settledRoot(schemaStatement.Schema)
 	return admissionValue
 }
 
-// entryAdmission returns what entry, a conjunct st lists, admits as st reads
-// it (entryAdmissionIn): in place where it is st's one entry (entryInPlace).
-func (walk *admissionWalk) entryAdmission(st, entry *statement.Statement) *admission {
-	return entryAdmissionIn(walk.loweringContext, walk.store, entryInPlace(st.Schema), entry, walk.store.read[entry])
+// entryAdmission returns what entry, a conjunct schemaStatement lists, admits
+// as schemaStatement reads it (entryAdmissionIn): in place where it is
+// schemaStatement's one entry (entryInPlace).
+func (walk *admissionWalk) entryAdmission(schemaStatement, entry *statement.Statement) *admission {
+	return entryAdmissionIn(walk.loweringContext, walk.store, entryInPlace(schemaStatement.Schema), entry, walk.store.read[entry])
 }
 
 // composedEntryAdmission returns what entry, an entry of the flattened allOf
@@ -443,22 +449,23 @@ func readUnexpanded(loweringContext lowering.Ctx, entry *statement.Statement) *a
 	return unexpanded
 }
 
-// readOwnAdmission reads what st's own keywords say: what they admit, the
-// kinds their type and value sets leave, and the members those sets hold. The
-// `if` st writes is read as condition tells (logicKinds).
-func readOwnAdmission(loweringContext lowering.Ctx, st *statement.Statement, condition conditionKinds) *admission {
+// readOwnAdmission reads what schemaStatement's own keywords say: what they
+// admit, the kinds their type and value sets leave, and the members those sets
+// hold. The `if` schemaStatement writes is read as condition tells
+// (logicKinds).
+func readOwnAdmission(loweringContext lowering.Ctx, schemaStatement *statement.Statement, condition conditionKinds) *admission {
 	own := admissionReader{loweringContext: loweringContext, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
-	admissionValue := &admission{reads: 1, admitted: own.written(st.Schema, definesNullableFor(loweringContext, st.Schema))}
-	admissionValue.firm, admissionValue.inferredKinds = ownKinds(loweringContext, st.Schema)
-	logic, logicPartial, exact := logicKinds(loweringContext, st.Schema, condition)
+	admissionValue := &admission{reads: 1, admitted: own.written(schemaStatement.Schema, definesNullableFor(loweringContext, schemaStatement.Schema))}
+	admissionValue.firm, admissionValue.inferredKinds = ownKinds(loweringContext, schemaStatement.Schema)
+	logic, logicPartial, exact := logicKinds(loweringContext, schemaStatement.Schema, condition)
 	admissionValue.firm &= logic
 	admissionValue.admits = admissionValue.firm
-	admissionValue.partial = narrowedWithin(loweringContext.Statements(), st.Schema) | logicPartial
+	admissionValue.partial = narrowedWithin(loweringContext.Statements(), schemaStatement.Schema) | logicPartial
 	admissionValue.members = min(own.members.Spent(), maxAdmissionMembers+1)
 	if !admissionValue.within() {
 		admissionValue.past(admissionValue)
 	}
-	admissionValue.loose = declaresDynamicRef(st.Schema) && st.Ref == nil || !exact
+	admissionValue.loose = declaresDynamicRef(schemaStatement.Schema) && schemaStatement.Ref == nil || !exact
 	return admissionValue
 }
 
@@ -486,8 +493,8 @@ func (walk *admissionWalk) unionOfBranches(branches []*statement.Statement, excl
 		inferred: first.inferred}
 	out.addChildReadCostAndCheckCaps(first)
 	whole, shared := first.admits&^first.partial, kindSet(0)
-	for _, b := range branches[1:] {
-		branch := walk.store.read[b]
+	for _, branch := range branches[1:] {
+		branch := walk.store.read[branch]
 		shared |= out.admits & branch.admits
 		whole |= branch.admits &^ branch.partial
 		out.admits |= branch.admits

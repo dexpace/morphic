@@ -35,8 +35,8 @@ func deadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema) 
 
 // deadBranchAt is one branch of u that dead marks, with where it is written.
 type deadBranchAt struct {
-	st *statement.Statement
-	at jsontext.Pointer
+	schemaStatement *statement.Statement
+	at              jsontext.Pointer
 }
 
 // deadOf returns the branches of unionSite that dead marks, in branch order.
@@ -44,9 +44,9 @@ func deadOf(loweringContext lowering.Ctx, unionSite loweredUnionSite, dead []boo
 	key := unionSite.loweredKeyword(loweringContext)
 	branches := key.branchesOf(unionSite.holder)
 	var out []deadBranchAt
-	for i, b := range branches {
+	for i, branch := range branches {
 		if dead[i] {
-			out = append(out, deadBranchAt{st: loweringContext.Statements().Subschema(b), at: key.branchAt(unionSite.pointer, i)})
+			out = append(out, deadBranchAt{schemaStatement: loweringContext.Statements().Subschema(branch), at: key.branchAt(unionSite.pointer, i)})
 		}
 	}
 	return out
@@ -64,7 +64,7 @@ func keepDeadBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, bod
 	all := true
 	for _, deadBranchAt := range deadOf(loweringContext, unionSite, unionSite.dead) {
 		key := unionBranchKey(deadBranchAt.at)
-		kept, keptDiags := preserveNode(loweringContext, unmodeled, key, deadBranchAt.st.Node, ir.ReasonDegradedLowering, deadBranchAt.at)
+		kept, keptDiags := preserveNode(loweringContext, unmodeled, key, deadBranchAt.schemaStatement.Node, ir.ReasonDegradedLowering, deadBranchAt.at)
 		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 		all = all && kept
 	}
@@ -85,7 +85,7 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 	}
 	names := make([]string, 0, len(found))
 	for _, deadBranchAt := range found {
-		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+deadBranchWords(loweringContext, deadBranchAt.st))
+		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+deadBranchWords(loweringContext, deadBranchAt.schemaStatement))
 	}
 	report := deadReport{listed: strings.Join(names, ", "), deadCount: len(found), deadAdmitOnlyNull: unionSite.deadBranchesAdmitOnlyNull, kept: kept,
 		admits: readLoweredUnion(loweringContext, body).restKinds &^ kindNull}
@@ -232,13 +232,13 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionSite loweredUnionSite) []de
 	branches := key.branchesOf(unionSite.holder)
 	branchIndex := newBranchIndex(nil)
 	named := map[string][]int{}
-	for n, b := range branches {
-		st := loweringContext.Statements().Subschema(b)
-		if nullBranch(loweringContext, st) {
+	for n, branch := range branches {
+		schemaStatement := loweringContext.Statements().Subschema(branch)
+		if nullBranch(loweringContext, schemaStatement) {
 			continue
 		}
-		branchIndex.key(loweringContext, st, key.branchAt(unionSite.pointer, n), n)
-		if name, _, ok := componentNamed(loweringContext.RefScope(), referenceOf(loweringContext, st)); ok {
+		branchIndex.key(loweringContext, schemaStatement, key.branchAt(unionSite.pointer, n), n)
+		if name, _, ok := componentNamed(loweringContext.RefScope(), referenceOf(loweringContext, schemaStatement)); ok {
 			named[name] = append(named[name], n)
 		}
 	}
@@ -333,8 +333,8 @@ func routesClause(unionSite loweredUnionSite, pronoun string) string {
 // null.
 func hasLiveBranch(loweringContext lowering.Ctx, unionSite loweredUnionSite, dead []bool) bool {
 	branches := unionSite.branches(loweringContext)
-	for i, b := range branches {
-		if !dead[i] && !nullBranch(loweringContext, loweringContext.Statements().Subschema(b)) {
+	for i, branch := range branches {
+		if !dead[i] && !nullBranch(loweringContext, loweringContext.Statements().Subschema(branch)) {
 			return true
 		}
 	}

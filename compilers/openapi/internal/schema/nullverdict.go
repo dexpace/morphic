@@ -154,25 +154,25 @@ func schemaNullRef(loweringContext lowering.Ctx, target ir.TypeID, schema *state
 	return refNullRef(loweringContext, target, loweringContext.Statements().Read(schema), pointer)
 }
 
-// refNullRef is schemaNullRef for the statement js, a $ref usage among them,
-// written at pointer.
-func refNullRef(loweringContext lowering.Ctx, target ir.TypeID, js *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
-	ref := nullVerdictReadingsOf(loweringContext, js).ref(loweringContext, target)
-	return ref, append(nullFindings(loweringContext, js, pointer), nullBoundFindings(loweringContext, js, pointer)...)
+// refNullRef is schemaNullRef for the statement schemaStatement, a $ref usage
+// among them, written at pointer.
+func refNullRef(loweringContext lowering.Ctx, target ir.TypeID, schemaStatement *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	ref := nullVerdictReadingsOf(loweringContext, schemaStatement).ref(loweringContext, target)
+	return ref, append(nullFindings(loweringContext, schemaStatement, pointer), nullBoundFindings(loweringContext, schemaStatement, pointer)...)
 }
 
-// nullBoundFindings is the error js, written at pointer, draws where the
-// fixpoint settling the cycle holding it passed its bound (fixpointReadLimit),
-// which no cycle can, or its union reading was asked inside another's
-// (settleUnionNull), which reads none unsettled: its null is the compiler's
-// fault, not the source's.
-func nullBoundFindings(loweringContext lowering.Ctx, js *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+// nullBoundFindings is the error schemaStatement, written at pointer, draws
+// where the fixpoint settling the cycle holding it passed its bound
+// (fixpointReadLimit), which no cycle can, or its union reading was asked
+// inside another's (settleUnionNull), which reads none unsettled: its null is
+// the compiler's fault, not the source's.
+func nullBoundFindings(loweringContext lowering.Ctx, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
 	store := nullVerdictStore(loweringContext)
 	switch {
-	case store.overran[js]:
+	case store.overran[schemaStatement]:
 		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
 			"the null this schema admits was read past the bound its cycle's fixpoint is held to, which no cycle reaches")}
-	case store.askedDuringUnionReading[js]:
+	case store.askedDuringUnionReading[schemaStatement]:
 		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
 			"the null this schema admits was read inside another schema's union reading, which reads no schema unsettled")}
 	default:

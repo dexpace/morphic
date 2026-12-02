@@ -68,9 +68,9 @@ func TestReferenceHolds_NoCollectionBoundIsHeld(t *testing.T) {
 func TestConstraintsOf_EmptyRefSchema(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
-	js := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{Ref: new(references.Reference(""))})
+	jsonSchema := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{Ref: new(references.Reference(""))})
 	var kept ir.Unmodeled
-	cons, diags := ConstraintsOf(lowerer.Ctx, &kept, Standalone(js).Schema, nil, "/p", everyKindButNull)
+	cons, diags := ConstraintsOf(lowerer.Ctx, &kept, Standalone(jsonSchema).Schema, nil, "/p", everyKindButNull)
 	assert.Nil(t, cons)
 	assert.Empty(t, diags)
 	assert.Empty(t, kept)
@@ -162,11 +162,11 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	assert.Equal(t, boundHomes{otherText: keySetOf("maxLength", "minLength", "pattern"), root: rootTextOfValue, format: true, content: true},
 		boundsHeldAt(lowerer.Ctx, instant, "/components/schemas/Instant"), "an instant's text holds no length or pattern of its own")
 
-	js := &oas3.JSONSchema[oas3.Referenceable]{}
-	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{minItems: 2}"), js)
+	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
+	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{minItems: 2}"), jsonSchema)
 	require.NoError(t, err)
 	require.Empty(t, valErrs)
-	entry := []annotation.FoldedAllOfEntry{{Node: StandaloneSchema(js.GetSchema()), At: "/components/schemas/Arr/allOf/0"}}
+	entry := []annotation.FoldedAllOfEntry{{Node: StandaloneSchema(jsonSchema.GetSchema()), At: "/components/schemas/Arr/allOf/0"}}
 	assert.Nil(t, collectionBoundsIntersectedWithFoldedEntries(nil, entry, boundHomes{}))
 	got := collectionBoundsIntersectedWithFoldedEntries(nil, entry, boundHomes{collection: true})
 	require.NotNil(t, got)

@@ -29,14 +29,14 @@ import (
 // one merging through a chain past the view's bound, built rather than spelled
 // since it is 70 links long.
 var deepMergeSpec = func() string {
-	var b strings.Builder
-	b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\nx-c0: &c0 {$id: 'https://x.test/deep'}\n")
+	var builder strings.Builder
+	builder.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\nx-c0: &c0 {$id: 'https://x.test/deep'}\n")
 	for i := 1; i <= 70; i++ {
-		fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
+		fmt.Fprintf(&builder, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
 	}
-	b.WriteString("components:\n  schemas:\n    Plain: {type: string}\n")
-	b.WriteString("    Held: {$id: 'https://x.test/held', $defs: {d: {type: string}}}\n    Deep: {<<: *c70}\n")
-	return b.String()
+	builder.WriteString("components:\n  schemas:\n    Plain: {type: string}\n")
+	builder.WriteString("    Held: {$id: 'https://x.test/held', $defs: {d: {type: string}}}\n    Deep: {<<: *c70}\n")
+	return builder.String()
 }()
 
 // TestSameResource_SaysWhyTwoPositionsMayLieInTwo pins the verdict's three
@@ -191,9 +191,9 @@ func TestBases_AnUnknownBaseIsNoMatch(t *testing.T) {
 	assert.ElementsMatch(t, []jsontext.Pointer{"/components/schemas/Deep/properties/p/items",
 		"/components/schemas/Deep/allOf/0/not"}, unresolved, "%+v", diags)
 	at := func(name string) *oas3.JSONSchema[oas3.Referenceable] {
-		js := lowerer.Ctx.Bindings().At(reftable.DocumentPointer{Pointer: jsontext.Pointer("/components/schemas/" + name + "/properties/p")})
-		require.NotNil(t, js, name)
-		return js
+		schemaRef := lowerer.Ctx.Bindings().At(reftable.DocumentPointer{Pointer: jsontext.Pointer("/components/schemas/" + name + "/properties/p")})
+		require.NotNil(t, schemaRef, name)
+		return schemaRef
 	}
 	entry := func(name string) allOfEntry {
 		schema := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Pointer: jsontext.Pointer("/components/schemas/" + name)}).Schema

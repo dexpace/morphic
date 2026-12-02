@@ -21,7 +21,7 @@ func referentRoot(loweringContext lowering.Ctx, starts ...*statement.Statement) 
 	var out boundRoot
 	reads := budget.New(budget.AtMost(maxAdmissionReads))
 	for _, target := range referencedFrom(loweringContext, starts, &reads) {
-		out |= reachedRoot(loweringContext, target.st, target.at)
+		out |= reachedRoot(loweringContext, target.schemaStatement, target.at)
 	}
 	return out
 }
@@ -42,14 +42,14 @@ func reachedRoot(loweringContext lowering.Ctx, target *statement.Statement, at r
 		var out boundRoot
 		reads := budget.New(budget.AtMost(maxAdmissionReads))
 		seen := map[*statement.Statement]bool{target: true}
-		work := []referenced{{st: target, at: at}}
+		work := []referenced{{schemaStatement: target, at: at}}
 		for len(work) > 0 {
 			next := work[len(work)-1]
 			work = work[:len(work)-1]
-			out |= siteRoot(loweringContext, next.st.Schema, next.at)
-			for _, onward := range referencedFrom(loweringContext, []*statement.Statement{next.st}, &reads) {
-				if !seen[onward.st] {
-					seen[onward.st] = true
+			out |= siteRoot(loweringContext, next.schemaStatement.Schema, next.at)
+			for _, onward := range referencedFrom(loweringContext, []*statement.Statement{next.schemaStatement}, &reads) {
+				if !seen[onward.schemaStatement] {
+					seen[onward.schemaStatement] = true
 					work = append(work, onward)
 				}
 			}
@@ -60,8 +60,8 @@ func reachedRoot(loweringContext lowering.Ctx, target *statement.Statement, at r
 
 // referenced is a schema a $ref lands on, and where.
 type referenced struct {
-	st *statement.Statement
-	at reftable.DocumentPointer
+	schemaStatement *statement.Statement
+	at              reftable.DocumentPointer
 }
 
 // referencedFrom returns the schemas the $refs of starts and of their union
@@ -72,18 +72,18 @@ func referencedFrom(loweringContext lowering.Ctx, starts []*statement.Statement,
 	seen := map[*statement.Statement]bool{}
 	work := slices.Clone(starts)
 	for len(work) > 0 && reads.Spend(1) {
-		st := work[len(work)-1]
+		schemaStatement := work[len(work)-1]
 		work = work[:len(work)-1]
-		if seen[st] || st.Truth != statement.Stated {
+		if seen[schemaStatement] || schemaStatement.Truth != statement.Stated {
 			continue
 		}
-		seen[st] = true
-		if next, at := declaredOf(loweringContext, st); next != nil && next.Truth == statement.Stated {
-			out = append(out, referenced{st: next, at: at})
+		seen[schemaStatement] = true
+		if next, at := declaredOf(loweringContext, schemaStatement); next != nil && next.Truth == statement.Stated {
+			out = append(out, referenced{schemaStatement: next, at: at})
 		}
-		choice := st.ChoiceKeywords()
-		for _, b := range slices.Concat(choice.OneOf, choice.AnyOf) {
-			work = append(work, loweringContext.Statements().Subschema(b))
+		choice := schemaStatement.ChoiceKeywords()
+		for _, branch := range slices.Concat(choice.OneOf, choice.AnyOf) {
+			work = append(work, loweringContext.Statements().Subschema(branch))
 		}
 	}
 	return out
@@ -146,11 +146,11 @@ func unionNodeRoot(loweringContext lowering.Ctx, position *statement.Schema) (bo
 	}
 	dead := readLoweredUnion(loweringContext, position).dead
 	var out boundRoot
-	for i, b := range loweredUnion.branches() {
+	for i, branch := range loweredUnion.branches() {
 		if i < len(dead) && dead[i] {
 			continue
 		}
-		branch := loweringContext.Statements().Subschema(b)
+		branch := loweringContext.Statements().Subschema(branch)
 		out |= admissionOf(loweringContext, branch).admitted.root | referentRoot(loweringContext, branch)
 	}
 	return out, true
@@ -191,11 +191,11 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 	}
 	var out boundRoot
 	var refs []*statement.Statement
-	for i, b := range loweredUnion.branches() {
+	for i, branch := range loweredUnion.branches() {
 		if reading.dead[i] {
 			continue
 		}
-		branch := loweringContext.Statements().Subschema(b)
+		branch := loweringContext.Statements().Subschema(branch)
 		out |= conjoinedVariantRoot(loweringContext, branch, reading.kind, ref)
 		if branch.Ref != nil {
 			refs = append(refs, branch)
@@ -205,19 +205,20 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 }
 
 // conjoinedVariantRoot returns the boundRoot of the variant conjoinedVariant
-// builds over b, a live branch conjoined with kind, as its schemas read: beside
-// a body that is the $ref ref, the conjunction of the two, read as one
-// (refConjoinedVariant); b's node where b is a $ref or admits no kind but
-// kind; else the Scalar of kind b's format and content vocabulary select.
-func conjoinedVariantRoot(loweringContext lowering.Ctx, b *statement.Statement, kind statement.JSONSchemaTypeName, ref *statement.Statement) boundRoot {
+// builds over branch, a live branch conjoined with kind, as its schemas read:
+// beside a body that is the $ref ref, the conjunction of the two, read as one
+// (refConjoinedVariant); branch's node where branch is a $ref or admits no kind
+// but kind; else the Scalar of kind branch's format and content vocabulary
+// select.
+func conjoinedVariantRoot(loweringContext lowering.Ctx, branch *statement.Statement, kind statement.JSONSchemaTypeName, ref *statement.Statement) boundRoot {
 	switch {
 	case ref != nil:
-		return admissionOf(loweringContext, ref).admitted.and(admissionOf(loweringContext, b).admitted).settledRoot(b.Schema)
-	case !stated(b.Schema) || b.Ref != nil:
-		return admissionOf(loweringContext, b).admitted.root
+		return admissionOf(loweringContext, ref).admitted.and(admissionOf(loweringContext, branch).admitted).settledRoot(branch.Schema)
+	case !stated(branch.Schema) || branch.Ref != nil:
+		return admissionOf(loweringContext, branch).admitted.root
 	}
-	if kinds, _ := lowersTo(loweringContext, b); kinds&^kindNull&^kindsOfTypeName(kind) == 0 {
-		return admissionOf(loweringContext, b).admitted.root
+	if kinds, _ := lowersTo(loweringContext, branch); kinds&^kindNull&^kindsOfTypeName(kind) == 0 {
+		return admissionOf(loweringContext, branch).admitted.root
 	}
-	return formRoot(b.Schema, writtenFormat(b.Schema), kindsOfTypeName(kind))
+	return formRoot(branch.Schema, writtenFormat(branch.Schema), kindsOfTypeName(kind))
 }

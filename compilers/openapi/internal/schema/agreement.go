@@ -120,12 +120,12 @@ func isBound(entry string) bool {
 
 // bound returns the reading of the value bound entry, starting one.
 func (a *agreement) bound(entry string) *boundReading {
-	b, ok := a.bounds[entry]
+	reading, ok := a.bounds[entry]
 	if !ok {
-		b = &boundReading{}
-		a.bounds[entry] = b
+		reading = &boundReading{}
+		a.bounds[entry] = reading
 	}
-	return b
+	return reading
 }
 
 // apart reports whether the writers of entry disagree, so none of them folds: a
@@ -133,7 +133,7 @@ func (a *agreement) bound(entry string) *boundReading {
 // bounds do (merge.Constraints), and any entry agrees where every writer renders
 // it alike.
 func (a *agreement) apart(entry string) bool {
-	if b, ok := a.bounds[entry]; ok && b.valuesIntersect() {
+	if reading, ok := a.bounds[entry]; ok && reading.valuesIntersect() {
 		return false
 	}
 	if entry == "format" && formatsNest(a.formats) {

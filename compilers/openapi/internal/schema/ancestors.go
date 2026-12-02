@@ -98,8 +98,8 @@ func (x *ancestorIndex) parentsOf(loweringContext lowering.Ctx, schema *statemen
 	if aloneRefComponent(schema) {
 		add(refBranchTarget(loweringContext, loweringContext.Statements().Read(schema)))
 	}
-	for b := range allOfRefEntries(loweringContext, schema) {
-		add(refBranchTarget(loweringContext, b))
+	for branch := range allOfRefEntries(loweringContext, schema) {
+		add(refBranchTarget(loweringContext, branch))
 	}
 	x.parents[schema] = parents
 	return parents

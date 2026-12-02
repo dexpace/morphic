@@ -35,14 +35,14 @@ func TestAllOfEntries_DepthCapKeepsWrapperVerbatim(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var b strings.Builder
-			b.WriteString("    A: {type: object, properties: {a: {type: string}}}\n    M:\n      allOf:\n")
+			var builder strings.Builder
+			builder.WriteString("    A: {type: object, properties: {a: {type: string}}}\n    M:\n      allOf:\n")
 			for i := range tc.wrappers {
-				b.WriteString(strings.Repeat("  ", i) + "        - allOf:\n")
+				builder.WriteString(strings.Repeat("  ", i) + "        - allOf:\n")
 			}
-			b.WriteString(strings.Repeat("  ", tc.wrappers) + "        - {$ref: '#/components/schemas/A'}\n")
+			builder.WriteString(strings.Repeat("  ", tc.wrappers) + "        - {$ref: '#/components/schemas/A'}\n")
 
-			doc, diags := LowerSpec(t, openapitest.ComponentSpec(b.String()))
+			doc, diags := LowerSpec(t, openapitest.ComponentSpec(builder.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 			node := doc.Types[ir.TypeID("type/openapi/components/schemas/M")]
 			if tc.flat {
@@ -125,8 +125,8 @@ func TestAllOfRefEntries_StopsWhenTheConsumerDoes(t *testing.T) {
 `))
 	schema := StatedIn(lowerer, componentSchema(t, lowerer, "M"))
 	var all []*statement.Statement
-	for b := range allOfRefEntries(lowerer.Ctx, schema) {
-		all = append(all, b)
+	for branch := range allOfRefEntries(lowerer.Ctx, schema) {
+		all = append(all, branch)
 	}
 	require.Len(t, all, 2, "the nested $ref and the one beside it")
 	assert.Equal(t, StatedIn(lowerer, componentSchema(t, lowerer, "A")), refBranchTarget(lowerer.Ctx, all[0]))
@@ -159,16 +159,16 @@ func TestAllOfEntries_DepthCapNamesWhatElseTheWrapperWrites(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var b strings.Builder
-			b.WriteString("    A: {type: object, properties: {a: {type: string}}}\n    M:\n      allOf:\n")
+			var builder strings.Builder
+			builder.WriteString("    A: {type: object, properties: {a: {type: string}}}\n    M:\n      allOf:\n")
 			for i := range statement.MaxFlattenDepth {
-				b.WriteString(strings.Repeat("  ", i) + "        - allOf:\n")
+				builder.WriteString(strings.Repeat("  ", i) + "        - allOf:\n")
 			}
 			pad := strings.Repeat("  ", statement.MaxFlattenDepth)
-			b.WriteString(pad + "        - " + tc.sibling + "\n" + pad + "          allOf:\n" +
+			builder.WriteString(pad + "        - " + tc.sibling + "\n" + pad + "          allOf:\n" +
 				pad + "            - {$ref: '#/components/schemas/A'}\n")
 
-			_, diags := LowerSpec(t, openapitest.ComponentSpec(b.String()))
+			_, diags := LowerSpec(t, openapitest.ComponentSpec(builder.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 			path := strings.TrimSuffix(strings.Repeat("allOf/0/", statement.MaxFlattenDepth+1), "/")
 			message := openapitest.DiagMessageAt(t, diags, tc.code,

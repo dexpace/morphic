@@ -19,19 +19,19 @@ import (
 // counts the rest.
 const maxNamedMembers = 5
 
-// writtenSet returns the members of the value set st writes, its enum where it
-// writes one and else its const, read through the $refs it lands on, up to
-// maxAdmissionReads hops, with the keyword writing them; false where none of
-// them writes one.
-func writtenSet(loweringContext lowering.Ctx, st *statement.Statement) (string, []*yaml.Node, bool) {
-	for hops := 0; st != nil && st.Truth == statement.Stated && hops < maxAdmissionReads; hops++ {
-		if enumWritten(st.Schema) {
-			return "enum", st.Enum(), true
+// writtenSet returns the members of the value set schemaStatement writes, its
+// enum where it writes one and else its const, read through the $refs it lands
+// on, up to maxAdmissionReads hops, with the keyword writing them; false where
+// none of them writes one.
+func writtenSet(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (string, []*yaml.Node, bool) {
+	for hops := 0; schemaStatement != nil && schemaStatement.Truth == statement.Stated && hops < maxAdmissionReads; hops++ {
+		if enumWritten(schemaStatement.Schema) {
+			return "enum", schemaStatement.Enum(), true
 		}
-		if constant := st.Const(); constant != nil {
+		if constant := schemaStatement.Const(); constant != nil {
 			return "const", []*yaml.Node{constant}, true
 		}
-		st, _ = declaredOf(loweringContext, st)
+		schemaStatement, _ = declaredOf(loweringContext, schemaStatement)
 	}
 	return "", nil, false
 }
@@ -75,13 +75,13 @@ func memberText(node *yaml.Node) string {
 	}
 }
 
-// fixedWords spells a value set read as read that st, a conjunct of a
-// disjoint report, holds: the one st writes, read through its $refs
-// (writtenSet), as setWords spells it, and else, where it is held another way,
-// as by an allOf of sets, by its size. A union of sets on an entry is the
+// fixedWords spells a value set read as read that schemaStatement, a conjunct
+// of a disjoint report, holds: the one schemaStatement writes, read through its
+// $refs (writtenSet), as setWords spells it, and else, where it is held another
+// way, as by an allOf of sets, by its size. A union of sets on an entry is the
 // union's to report (readLoweredUnion), so none is read here.
-func fixedWords(loweringContext lowering.Ctx, st *statement.Statement, read admitted) string {
-	if keyword, members, ok := writtenSet(loweringContext, st); ok {
+func fixedWords(loweringContext lowering.Ctx, schemaStatement *statement.Statement, read admitted) string {
+	if keyword, members, ok := writtenSet(loweringContext, schemaStatement); ok {
 		return setWords(keyword, members)
 	}
 	return "a value set of size " + strconv.Itoa(read.size())
@@ -136,18 +136,18 @@ func unionWords(loweringContext lowering.Ctx, branches []statement.Subschema, re
 	return readWords(read)
 }
 
-// deadBranchWords spells what st, a branch a report names dead, admits: the
-// value set it writes, read through its $refs, by its members (setWords),
-// else the kinds it lowers to, else null where it admits null alone, and else
-// no value.
-func deadBranchWords(loweringContext lowering.Ctx, st *statement.Statement) string {
-	if keyword, members, ok := writtenSet(loweringContext, st); ok {
+// deadBranchWords spells what schemaStatement, a branch a report names dead,
+// admits: the value set it writes, read through its $refs, by its members
+// (setWords), else the kinds it lowers to, else null where it admits null
+// alone, and else no value.
+func deadBranchWords(loweringContext lowering.Ctx, schemaStatement *statement.Statement) string {
+	if keyword, members, ok := writtenSet(loweringContext, schemaStatement); ok {
 		return setWords(keyword, members)
 	}
-	switch kinds, _ := lowersTo(loweringContext, st); {
+	switch kinds, _ := lowersTo(loweringContext, schemaStatement); {
 	case kinds != 0:
 		return instanceWords(kinds)
-	case nullVerdictReadingsOf(loweringContext, st).mayAdmit(loweringContext):
+	case nullVerdictReadingsOf(loweringContext, schemaStatement).mayAdmit(loweringContext):
 		return "null"
 	default:
 		return noValue

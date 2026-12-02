@@ -433,13 +433,13 @@ func TestDynamicRef_ReadsWhatASchemaDeclares(t *testing.T) {
 // Its report says the read was cut, and the one warning names the bound that did.
 func TestDynamicRef_RestsOnNoReadTheMergeBoundCut(t *testing.T) {
 	t.Parallel()
-	var b strings.Builder
-	b.WriteString("openapi: 3.1.0\ninfo: {title: Deep, version: \"1\"}\npaths: {}\nx-l0: &l0 {$id: 'https://example.com/deep'}\n")
+	var builder strings.Builder
+	builder.WriteString("openapi: 3.1.0\ninfo: {title: Deep, version: \"1\"}\npaths: {}\nx-l0: &l0 {$id: 'https://example.com/deep'}\n")
 	for i := 1; i <= 70; i++ {
-		fmt.Fprintf(&b, "x-l%d: &l%d {<<: *l%d}\n", i, i, i-1)
+		fmt.Fprintf(&builder, "x-l%d: &l%d {<<: *l%d}\n", i, i, i-1)
 	}
-	b.WriteString("components:\n  schemas:\n    Node: {$dynamicAnchor: T, type: string}\n    A: {<<: *l70, $dynamicRef: '#T'}\n")
-	doc, diags := parseFull(t, b.String())
+	builder.WriteString("components:\n  schemas:\n    Node: {$dynamicAnchor: T, type: string}\n    A: {<<: *l70, $dynamicRef: '#T'}\n")
+	doc, diags := parseFull(t, builder.String())
 
 	sc, ok := doc.Types[componentID("A")].(*ir.Scalar)
 	require.True(t, ok)
@@ -558,25 +558,25 @@ func TestDynamicRef_NonScalarValueIsKeptNotExpanded(t *testing.T) {
 // the given order. P's chain is 51 links and expands whole; Q's rides on P's tail
 // for 72, past nodeview's MergeDepthLimit of 64.
 func mergeBoundOrderSpec(pFirst bool) string {
-	var b strings.Builder
-	b.WriteString("openapi: 3.1.0\ninfo: {title: MergeBound, version: \"1\"}\npaths: {}\n")
-	b.WriteString("x-c0: &c0 {$id: 'https://example.com/boundary'}\n")
+	var builder strings.Builder
+	builder.WriteString("openapi: 3.1.0\ninfo: {title: MergeBound, version: \"1\"}\npaths: {}\n")
+	builder.WriteString("x-c0: &c0 {$id: 'https://example.com/boundary'}\n")
 	for i := 1; i <= 50; i++ {
-		fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
+		fmt.Fprintf(&builder, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
 	}
-	b.WriteString("x-d0: &d0 {<<: *c50}\n")
+	builder.WriteString("x-d0: &d0 {<<: *c50}\n")
 	for i := 1; i <= 20; i++ {
-		fmt.Fprintf(&b, "x-d%d: &d%d {<<: *d%d}\n", i, i, i-1)
+		fmt.Fprintf(&builder, "x-d%d: &d%d {<<: *d%d}\n", i, i, i-1)
 	}
-	b.WriteString("components:\n  schemas:\n    Node: {$dynamicAnchor: T, type: string}\n")
+	builder.WriteString("components:\n  schemas:\n    Node: {$dynamicAnchor: T, type: string}\n")
 	const p = "    P:\n      <<: *c50\n      $dynamicRef: '#T'\n"
 	const q = "    Q:\n      <<: *d20\n      $dynamicRef: '#T'\n"
 	if pFirst {
-		b.WriteString(p + q)
-		return b.String()
+		builder.WriteString(p + q)
+		return builder.String()
 	}
-	b.WriteString(q + p)
-	return b.String()
+	builder.WriteString(q + p)
+	return builder.String()
 }
 
 // diagnosticSet renders diagnostics as a sorted multiset of severity, code and
@@ -711,12 +711,12 @@ func TestRecursiveRef_ExpandsWhereItsTargetIsStatic(t *testing.T) {
 	}
 	tree := items("Tree", "$id: 'https://example.com/tree', $recursiveAnchor: true, ", "{$recursiveRef: '#'}")
 	chain := func() string {
-		var b strings.Builder
-		b.WriteString("x-c0: &c0 {description: d}\n")
+		var builder strings.Builder
+		builder.WriteString("x-c0: &c0 {description: d}\n")
 		for i := 1; i <= 70; i++ {
-			fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
+			fmt.Fprintf(&builder, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
 		}
-		return b.String()
+		return builder.String()
 	}()
 	const at = "/components/schemas/%s/properties/c/items"
 	for _, tc := range []struct {

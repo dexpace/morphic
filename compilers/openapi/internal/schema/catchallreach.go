@@ -28,11 +28,11 @@ func newComposedMembers() composedMembers {
 	return composedMembers{declared: map[string][]*statement.Statement{}, required: map[string]bool{}}
 }
 
-// add records what st declares and requires, through its flattened allOf and
-// each $ref it or an entry writes, each schema read once (seen): the set of
-// schemas a document holds bounds the walk.
-func (m composedMembers) add(loweringContext lowering.Ctx, st *statement.Statement, seen map[*statement.Schema]bool) {
-	stack := []*statement.Statement{st}
+// add records what schemaStatement declares and requires, through its flattened
+// allOf and each $ref it or an entry writes, each schema read once (seen): the
+// set of schemas a document holds bounds the walk.
+func (m composedMembers) add(loweringContext lowering.Ctx, schemaStatement *statement.Statement, seen map[*statement.Schema]bool) {
+	stack := []*statement.Statement{schemaStatement}
 	for len(stack) > 0 {
 		next := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]

@@ -52,8 +52,8 @@ func TestDeadBranch_ReadsABranchPastTheCapsByItsKinds(t *testing.T) {
 	for name, dead := range map[string]bool{
 		"ObjectWithin": true, "ObjectPast": true, "NullableWithin": true, "NullablePast": false, "NullableMembersPast": false,
 	} {
-		st := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
-		assert.Equal(t, []bool{dead}, deadBranches(serviceContext.Ctx, st.Schema, st.Schema), name)
+		schemaStatement := heldAt(serviceContext.Ctx, jsontext.Pointer("/components/schemas/"+name))
+		assert.Equal(t, []bool{dead}, deadBranches(serviceContext.Ctx, schemaStatement.Schema, schemaStatement.Schema), name)
 	}
 }
 

@@ -109,10 +109,10 @@ components:
 		"/components/schemas/parameters/$defs/schema":                  false,
 		"/components/schemas/headers/patternProperties/schema":         false,
 	} {
-		st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Pointer: at})
-		require.Equal(t, statement.Stated, st.Truth, "%s is written", at)
-		assert.Equal(t, want, carriedAt(lowerer.Ctx, st.Schema), at)
+		schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Pointer: at})
+		require.Equal(t, statement.Stated, schemaStatement.Truth, "%s is written", at)
+		assert.Equal(t, want, carriedAt(lowerer.Ctx, schemaStatement.Schema), at)
 	}
-	js := &oas3.JSONSchema[oas3.Referenceable]{}
-	assert.False(t, carriedAt(lowerer.Ctx, StandaloneSchema(js.GetSchema())), "a schema no binding places is held by none")
+	jsonSchema := &oas3.JSONSchema[oas3.Referenceable]{}
+	assert.False(t, carriedAt(lowerer.Ctx, StandaloneSchema(jsonSchema.GetSchema())), "a schema no binding places is held by none")
 }

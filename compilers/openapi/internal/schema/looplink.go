@@ -11,18 +11,18 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
 
-// linkRefOf returns the $ref st is a link of, nil for any other schema: st
-// writes an allOf and nothing beside it saying anything (saysNothingBeside),
-// and of its flattened entries one writes a $ref beside which it says nothing,
-// every other entry saying nothing, as a pure link of a reference chain is
-// read (docs/compilers/openapi.md#reference-cycles). A loop through such a
-// link reads, by kind, only what its other members write.
-func linkRefOf(loweringContext lowering.Ctx, st *statement.Statement) *statement.Statement {
-	if st.Ref != nil || len(st.Entries) == 0 || !saysNothingBeside(st.Schema, "") {
+// linkRefOf returns the $ref schemaStatement is a link of, nil for any other
+// schema: schemaStatement writes an allOf and nothing beside it saying anything
+// (saysNothingBeside), and of its flattened entries one writes a $ref beside
+// which it says nothing, every other entry saying nothing, as a pure link of a
+// reference chain is read (docs/compilers/openapi.md#reference-cycles). A loop
+// through such a link reads, by kind, only what its other members write.
+func linkRefOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) *statement.Statement {
+	if schemaStatement.Ref != nil || len(schemaStatement.Entries) == 0 || !saysNothingBeside(schemaStatement.Schema, "") {
 		return nil
 	}
 	var ref *statement.Statement
-	for _, entry := range st.Entries {
+	for _, entry := range schemaStatement.Entries {
 		read := loweringContext.Statements().Read(entry.Schema)
 		switch {
 		case entry.Capped:

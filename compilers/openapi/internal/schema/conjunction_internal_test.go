@@ -20,9 +20,9 @@ import (
 // conjunctionSchema returns the schema of the component name lowerer read.
 func conjunctionSchema(t *testing.T, lowerer *Lowerer, name string) *statement.Schema {
 	t.Helper()
-	st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
-	require.NotNil(t, st, name)
-	return st.Schema
+	schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
+	require.NotNil(t, schemaStatement, name)
+	return schemaStatement.Schema
 }
 
 // TestConjunction_ReadersOfNoUnionReadNothing holds the readers of a

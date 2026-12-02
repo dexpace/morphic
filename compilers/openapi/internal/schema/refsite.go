@@ -25,9 +25,9 @@ import (
 // allOf spelling is, and an allOf entry whose reference names nothing, read
 // whole, is no position a reference reaches, as one to it reads on through its
 // own. So such a site writes nothing beside its target for a node to keep.
-func refSiteRef(loweringContext lowering.Ctx, ts *compile.Types, js *statement.Statement, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
+func refSiteRef(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement, schema *statement.Schema, pointer jsontext.Pointer, home annotation.Home,
 ) (ir.TypeRef, []ir.Diagnostic) {
-	target, diags := refTypeRef(loweringContext, ts, js, pointer)
+	target, diags := refTypeRef(loweringContext, ts, schemaStatement, pointer)
 	_, ref, homeDiags := homeDeclaration(loweringContext, ts, schema, target, pointer, home, false)
 	return ref, append(diags, homeDiags...)
 }
@@ -41,14 +41,14 @@ func refSiteRef(loweringContext lowering.Ctx, ts *compile.Types, js *statement.S
 // carrier to keep. carried keeps what an entry writes that the carrier has no
 // field for, as the carrier keeps its own.
 func PreserveRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, pendingKeeps *annotation.KeptKeywordClaims,
-	js *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer, carried CarrierKeepers,
+	schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer, carried CarrierKeepers,
 ) []ir.Diagnostic {
 	// The one check covers an absent position, a boolean one, a $ref site and a
 	// caller passing nil.
-	if js == nil || !stated(js.Schema) || js.Ref != nil || LoweredToOwnNode(loweringContext, pointer, typeRef) {
+	if schemaStatement == nil || !stated(schemaStatement.Schema) || schemaStatement.Ref != nil || LoweredToOwnNode(loweringContext, pointer, typeRef) {
 		return nil
 	}
-	return keepsAtOutcome(loweringContext, js.Schema, typeRef, pointer).record(loweringContext, pendingKeeps, js.Schema, pointer, nil, "", carried)
+	return keepsAtOutcome(loweringContext, schemaStatement.Schema, typeRef, pointer).record(loweringContext, pendingKeeps, schemaStatement.Schema, pointer, nil, "", carried)
 }
 
 // refTypeRef resolves a $ref position to its target's stable ID, carrying the
@@ -59,15 +59,15 @@ func PreserveRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, pe
 // one landing on no schema, is diagnosed and dropped to any. A $ref on a loop of $refs is
 // dropped to any too, with nothing of its own to report: the load phase reports
 // the loop once.
-func refTypeRef(loweringContext lowering.Ctx, ts *compile.Types, js *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
-	id, ok := resolveSchemaRef(loweringContext, ts, js)
+func refTypeRef(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	id, ok := resolveSchemaRef(loweringContext, ts, schemaStatement)
 	if ok {
-		return refNullRef(loweringContext, id, js, pointer)
+		return refNullRef(loweringContext, id, schemaStatement, pointer)
 	}
-	if onLoop(js) {
+	if onLoop(schemaStatement) {
 		return ts.PrimitiveRef(ir.PrimitiveAny), nil
 	}
-	return ts.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{unresolvedRefReport(loweringContext, pointer, js, "unresolved %s %q%s")}
+	return ts.PrimitiveRef(ir.PrimitiveAny), []ir.Diagnostic{unresolvedRefReport(loweringContext, pointer, schemaStatement, "unresolved %s %q%s")}
 }
 
 // unresolvedRefKey names the $ref a source writes at a pointer, whose report
@@ -77,42 +77,42 @@ type unresolvedRefKey struct {
 	source  int
 }
 
-// unresolvedRefReport returns the report of the $ref js writes at pointer,
-// which resolves to nothing: the one its first reader drew, worded by format
-// from the $ref's keyword, its value and why it names nothing, so each reader
-// asking after it returns the same report, which the run's diagnostics hold
-// once (GitHub #1570). The $ref's own report, a union branch's and an allOf
-// entry's are one fact, kept by whichever reader meets it first.
-func unresolvedRefReport(loweringContext lowering.Ctx, pointer jsontext.Pointer, js *statement.Statement, format string) ir.Diagnostic {
+// unresolvedRefReport returns the report of the $ref schemaStatement writes at
+// pointer, which resolves to nothing: the one its first reader drew, worded by
+// format from the $ref's keyword, its value and why it names nothing, so each
+// reader asking after it returns the same report, which the run's diagnostics
+// hold once (GitHub #1570). The $ref's own report, a union branch's and an
+// allOf entry's are one fact, kept by whichever reader meets it first.
+func unresolvedRefReport(loweringContext lowering.Ctx, pointer jsontext.Pointer, schemaStatement *statement.Statement, format string) ir.Diagnostic {
 	at := loweringContext.Place().At(pointer)
 	return lowering.ReadOncePerRun(loweringContext, unresolvedRefKey{pointer: at.Pointer, source: at.Source}, func() ir.Diagnostic {
-		keyword, ref := refSpelling(js)
-		return loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, pointer, format, keyword, ref, unresolvedWhy(loweringContext, js))
+		keyword, ref := refSpelling(schemaStatement)
+		return loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef, pointer, format, keyword, ref, unresolvedWhy(loweringContext, schemaStatement))
 	})
 }
 
-// refSpelling is the keyword and the value of the reference js writes, as the
-// load phase reports one landing nowhere: the table's entry's, else the
-// model's $ref, which the budget left unread.
-func refSpelling(js *statement.Statement) (keyword, value string) {
+// refSpelling is the keyword and the value of the reference schemaStatement
+// writes, as the load phase reports one landing nowhere: the table's entry's,
+// else the model's $ref, which the budget left unread.
+func refSpelling(schemaStatement *statement.Statement) (keyword, value string) {
 	switch {
-	case js.Ref == nil:
+	case schemaStatement.Ref == nil:
 		return "$ref", ""
-	case js.Ref.Bound:
-		return js.Ref.Entry.Keyword, js.Ref.Entry.Hop.Ref
+	case schemaStatement.Ref.Bound:
+		return schemaStatement.Ref.Entry.Keyword, schemaStatement.Ref.Entry.Hop.Ref
 	default:
-		return "$ref", js.Ref.Text
+		return "$ref", schemaStatement.Ref.Text
 	}
 }
 
-// unresolvedWhy is the reason the $ref at js reports when it resolves to no
-// type here: why its own hop lands on no schema (reftable.Hop.Why), or why the
-// table never read it (unreadWhy). It is empty for any other, a target
-// declaring nothing to lower. The position may well exist, so without it the
-// report reads as though it named nothing.
-func unresolvedWhy(loweringContext lowering.Ctx, js *statement.Statement) string {
-	if js.Ref != nil && js.Ref.Bound {
-		return hopWhy(js.Ref.Entry.Hop)
+// unresolvedWhy is the reason the $ref at schemaStatement reports when it
+// resolves to no type here: why its own hop lands on no schema
+// (reftable.Hop.Why), or why the table never read it (unreadWhy). It is empty
+// for any other, a target declaring nothing to lower. The position may well
+// exist, so without it the report reads as though it named nothing.
+func unresolvedWhy(loweringContext lowering.Ctx, schemaStatement *statement.Statement) string {
+	if schemaStatement.Ref != nil && schemaStatement.Ref.Bound {
+		return hopWhy(schemaStatement.Ref.Entry.Hop)
 	}
 	return unreadWhy(loweringContext.Bindings())
 }
@@ -141,12 +141,12 @@ func hopWhy(hop reftable.Hop) string {
 // names, in whichever document (resolveAt). It returns ok=false for a $ref that
 // lands on no schema (landsAt) and for a reference to an
 // undeclared component.
-func resolveSchemaRef(loweringContext lowering.Ctx, ts *compile.Types, js *statement.Statement) (ir.TypeID, bool) {
-	at, ok := landsAt(js)
+func resolveSchemaRef(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement *statement.Statement) (ir.TypeID, bool) {
+	at, ok := landsAt(schemaStatement)
 	if !ok {
 		return "", false
 	}
-	decl, _ := declaredOf(loweringContext, js)
+	decl, _ := declaredOf(loweringContext, schemaStatement)
 	return resolveAt(loweringContext, ts, at, decl)
 }
 
@@ -476,10 +476,10 @@ func resolvesAt(loweringContext lowering.Ctx, at reftable.DocumentPointer) bool 
 	return ok
 }
 
-// namesReferent reports whether the reference st writes resolves, as
-// resolveSchemaRef resolves it, without promising its node.
-func namesReferent(loweringContext lowering.Ctx, st *statement.Statement) bool {
-	at, ok := landsAt(st)
+// namesReferent reports whether the reference schemaStatement writes resolves,
+// as resolveSchemaRef resolves it, without promising its node.
+func namesReferent(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
+	at, ok := landsAt(schemaStatement)
 	return ok && resolvesAt(loweringContext, at)
 }
 
@@ -520,9 +520,9 @@ func hoistSubSchema(loweringContext lowering.Ctx, ts *compile.Types, decl *state
 	return diags
 }
 
-// onLoop reports whether the $ref at b lies on a loop of $refs, which the load
-// phase reports once and the lowering drops to any without a report of its
-// own.
-func onLoop(b *statement.Statement) bool {
-	return b.Ref != nil && b.Ref.Bound && b.Ref.Entry.Chain.PositionLiesOnReferenceCycle
+// onLoop reports whether the $ref at reference lies on a loop of $refs, which
+// the load phase reports once and the lowering drops to any without a report of
+// its own.
+func onLoop(reference *statement.Statement) bool {
+	return reference.Ref != nil && reference.Ref.Bound && reference.Ref.Entry.Chain.PositionLiesOnReferenceCycle
 }

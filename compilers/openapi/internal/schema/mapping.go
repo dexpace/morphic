@@ -116,15 +116,15 @@ func follow(loweringContext lowering.Ctx, start link) valueChain {
 	return chain
 }
 
-// landsAt returns where the $ref st writes lands, as the compiler resolved
-// it: the position its hop reaches (reftable.Hop.Target). It is false for a
-// statement writing no $ref the table read, one landing on no schema and one
-// on a loop of $refs, which lands nowhere a type can be read.
-func landsAt(st *statement.Statement) (reftable.DocumentPointer, bool) {
-	if st.Ref == nil || !st.Ref.Bound || !st.Ref.Entry.Lands() {
+// landsAt returns where the $ref schemaStatement writes lands, as the compiler
+// resolved it: the position its hop reaches (reftable.Hop.Target). It is false
+// for a statement writing no $ref the table read, one landing on no schema and
+// one on a loop of $refs, which lands nowhere a type can be read.
+func landsAt(schemaStatement *statement.Statement) (reftable.DocumentPointer, bool) {
+	if schemaStatement.Ref == nil || !schemaStatement.Ref.Bound || !schemaStatement.Ref.Entry.Lands() {
 		return reftable.DocumentPointer{}, false
 	}
-	return st.Ref.Entry.Hop.Target, true
+	return schemaStatement.Ref.Entry.Hop.Target, true
 }
 
 // declaredAt returns the ID of the type declared at at, holding decl, which a
@@ -186,30 +186,30 @@ func indexBranches(loweringContext lowering.Ctx, unionSite loweredUnionSite, var
 	branches := key.branchesOf(unionSite.holder)
 	branchIndexValue := newBranchIndex(variants)
 	branchIndexValue.dead = unionSite.deadRoutes
-	for n, b := range branches {
+	for n, branch := range branches {
 		// A non-null branch lacking its variant is a compiler bug
 		// spellImplicitRoutes reports; it routes nothing here.
 		i := len(branchIndexValue.pointers)
-		st := loweringContext.Statements().Subschema(b)
-		if !unionSite.variantBranch(loweringContext, n, st) || i == len(variants) {
+		schemaStatement := loweringContext.Statements().Subschema(branch)
+		if !unionSite.variantBranch(loweringContext, n, schemaStatement) || i == len(variants) {
 			continue
 		}
 		variantPointer := key.branchAt(unionSite.pointer, n)
 		branchIndexValue.pointers = append(branchIndexValue.pointers, variantPointer)
 		keepFirst(branchIndexValue.is, variants[i].Type.Target, i)
-		branchIndexValue.key(loweringContext, st, variantPointer, i)
+		branchIndexValue.key(loweringContext, schemaStatement, variantPointer, i)
 	}
 	return branchIndexValue
 }
 
-// key keys st, the branch written at variantPointer, as i: its own position's
-// declared type, and each position its chain of $refs passes.
-func (x *branchIndex) key(loweringContext lowering.Ctx, st *statement.Statement, variantPointer jsontext.Pointer, i int) {
+// key keys schemaStatement, the branch written at variantPointer, as i: its own
+// position's declared type, and each position its chain of $refs passes.
+func (x *branchIndex) key(loweringContext lowering.Ctx, schemaStatement *statement.Statement, variantPointer jsontext.Pointer, i int) {
 	own := loweringContext.Position(variantPointer)
-	if id, ok := declaredAt(loweringContext, own, st); ok {
+	if id, ok := declaredAt(loweringContext, own, schemaStatement); ok {
 		keepFirst(x.is, id, i)
 	}
-	for _, linkValue := range follow(loweringContext, link{at: own, decl: st}).links[1:] {
+	for _, linkValue := range follow(loweringContext, link{at: own, decl: schemaStatement}).links[1:] {
 		keepFirst(x.passes, linkValue.id, i)
 		x.several[linkValue.id] = append(x.several[linkValue.id], i)
 	}

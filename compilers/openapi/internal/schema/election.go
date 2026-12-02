@@ -188,18 +188,18 @@ func refBefore(admissionReaderValue *admissionReader, a, b *conjunct) bool {
 	return bytes.Compare(entryText(admissionReaderValue.loweringContext, a.entry.schema), entryText(admissionReaderValue.loweringContext, b.entry.schema)) < 0
 }
 
-// entryText is the text of the allOf entry the $ref conjunct js stands for, as
-// written: where the entry writes keywords beside its reference, js writes the
-// reference alone (statement.Schema.WrittenBeside), so two entries alike but
-// for those keywords would tie, and the order written would decide; the
-// statement the bindings hold at its site writes them all.
-func entryText(loweringContext lowering.Ctx, js *statement.Statement) ir.RawValue {
-	if at, placed := siteOf(js.Schema); placed {
-		if held := loweringContext.Statements().At(at); held.Schema != nil && held.Schema != js.Schema {
+// entryText is the text of the allOf entry the $ref conjunct schemaStatement
+// stands for, as written: where the entry writes keywords beside its reference,
+// schemaStatement writes the reference alone (statement.Schema.WrittenBeside),
+// so two entries alike but for those keywords would tie, and the order written
+// would decide; the statement the bindings hold at its site writes them all.
+func entryText(loweringContext lowering.Ctx, schemaStatement *statement.Statement) ir.RawValue {
+	if at, placed := siteOf(schemaStatement.Schema); placed {
+		if held := loweringContext.Statements().At(at); held.Schema != nil && held.Schema != schemaStatement.Schema {
 			return writtenText(loweringContext, held)
 		}
 	}
-	return writtenText(loweringContext, js)
+	return writtenText(loweringContext, schemaStatement)
 }
 
 // refText is the reference the $ref conjunct conjunct writes, as written.

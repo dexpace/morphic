@@ -45,8 +45,8 @@ func TestAddPendingKeeping_AddsOnlyAKeyTheSchemaWrites(t *testing.T) {
 // the position.
 func TestWriterOf_NamesTheEntryWritingAKeptValue(t *testing.T) {
 	t.Parallel()
-	lowerer, js, at := componentOf(t, "    S: {allOf: [{type: string}, {description: d}], description: e}\n", "S")
-	comp := allOfEntries(lowerer.Ctx, js.Schema, at)
+	lowerer, schemaStatement, at := componentOf(t, "    S: {allOf: [{type: string}, {description: d}], description: e}\n", "S")
+	comp := allOfEntries(lowerer.Ctx, schemaStatement.Schema, at)
 	principal := at + "/allOf/0"
 
 	beside := writerOf(comp, at+"/allOf/1/description", principal)
@@ -63,8 +63,8 @@ func TestWriterOf_NamesTheEntryWritingAKeptValue(t *testing.T) {
 // at the entry.
 func TestKeptEntrySite_ReportsWhatItKeepsApartByItsWriters(t *testing.T) {
 	t.Parallel()
-	lowerer, js, at := componentOf(t, "    S: {allOf: [{type: string}, {x-k: 1}], x-k: 2}\n", "S")
-	comp := allOfEntries(lowerer.Ctx, js.Schema, at)
+	lowerer, schemaStatement, at := componentOf(t, "    S: {allOf: [{type: string}, {x-k: 1}], x-k: 2}\n", "S")
+	comp := allOfEntries(lowerer.Ctx, schemaStatement.Schema, at)
 	entry := comp.entries[1]
 	held := keptEntrySite(lowerer.Ctx, comp, keptEntry{entry: entry}, entrySiteAt(comp, entry.pointer, annotation.WritesBeside),
 		func(keptEntry) ir.Diagnostic { return ir.Diagnostic{} })
@@ -81,7 +81,7 @@ func TestKeptEntrySite_ReportsWhatItKeepsApartByItsWriters(t *testing.T) {
 // otherwise than the position: the carrier's keeper keeps it, at the entry.
 func TestPreserveRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 	t.Parallel()
-	lowerer, js, at := componentOf(t, "    Str: {type: string}\n"+
+	lowerer, schemaStatement, at := componentOf(t, "    Str: {type: string}\n"+
 		"    P: {allOf: [{$ref: '#/components/schemas/Str'}, {xml: {name: a}}], xml: {name: b}}\n", "P")
 	target := ir.TypeRef{Target: lowerer.Ctx.IDs().ForPointer("/components/schemas/Str")}
 	var keptAt []jsontext.Pointer
@@ -90,7 +90,7 @@ func TestPreserveRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 		return nil
 	}}
 	var pendingKeeps annotation.KeptKeywordClaims
-	PreserveRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, js, target, at, keepers)
+	PreserveRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, schemaStatement, target, at, keepers)
 	assert.Equal(t, []jsontext.Pointer{at + "/allOf/1"}, keptAt, "the entry's xml is the carrier's to keep")
 }
 
@@ -101,9 +101,9 @@ func TestPreserveRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 // keeper is held here.
 func TestPreserveValidationOnlyKeyword_RecordsWhatItCannotKeep(t *testing.T) {
 	t.Parallel()
-	lowerer, js, at := componentOf(t, "    S: {type: string, not: {foo: .nan}}\n", "S")
+	lowerer, schemaStatement, at := componentOf(t, "    S: {type: string, not: {foo: .nan}}\n", "S")
 	var unmodeled ir.Unmodeled
-	diags := preserveValidationOnlyKeyword(lowerer.Ctx, &unmodeled, js.Schema, "not", at)
+	diags := preserveValidationOnlyKeyword(lowerer.Ctx, &unmodeled, schemaStatement.Schema, "not", at)
 	require.Len(t, diags, 1)
 	assert.Equal(t, at+"/not", diags[0].Provenance.Pointer)
 	assert.Empty(t, unmodeled)

@@ -18,15 +18,15 @@ import (
 // aliasChain writes n schemas, the first named name, each a $ref to the next,
 // and the last a $ref to last.
 func aliasChain(name string, n int, last string) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for i := range n {
 		next := fmt.Sprintf("%s%d", name, i+1)
 		if i == n-1 {
 			next = last
 		}
-		fmt.Fprintf(&b, "    %s%d: {$ref: '#/components/schemas/%s'}\n", name, i, next)
+		fmt.Fprintf(&builder, "    %s%d: {$ref: '#/components/schemas/%s'}\n", name, i, next)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // TestToldWhereWritten_ReadsWhatSaysASchemaAdmitsNothing holds which schemas
@@ -60,8 +60,8 @@ func TestToldWhereWritten_ReadsWhatSaysASchemaAdmitsNothing(t *testing.T) {
     Beside: {$ref: '#/components/schemas/Str', type: object}
 `+aliasChain("Short", maxAdmissionReads-1, "F")+aliasChain("Long", maxAdmissionReads, "F")))
 	for name, want := range rows {
-		st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
-		assert.Equal(t, want, toldWhereWritten(lowerer.Ctx, st), name)
+		schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
+		assert.Equal(t, want, toldWhereWritten(lowerer.Ctx, schemaStatement), name)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestReadElectedUnion_ReadsKindsAndACutReadSharesOne(t *testing.T) {
     Cut: {type: string, anyOf: [{type: integer}, {$ref: '#/components/schemas/Cyc'}]}
 `))
 	for name, want := range map[string]bool{"Apart": true, "Shared": false, "Cut": false} {
-		st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
-		assert.Equal(t, want, readLoweredUnion(lowerer.Ctx, st.Schema).besideRest == unionLeavesNoBranch, name)
+		schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
+		assert.Equal(t, want, readLoweredUnion(lowerer.Ctx, schemaStatement.Schema).besideRest == unionLeavesNoBranch, name)
 	}
 }

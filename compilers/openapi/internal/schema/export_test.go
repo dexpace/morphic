@@ -167,8 +167,8 @@ func NewRawLowerer(doc *soa.OpenAPI) *Lowerer {
 // document, as run hands them to LowerComponentSchemas.
 func (l *Lowerer) Schemas() iter.Seq2[string, *statement.Statement] {
 	return func(yield func(string, *statement.Statement) bool) {
-		for name, js := range l.Doc.Components.GetSchemas().All() {
-			if !yield(name, l.Ctx.Statements().Of(js)) {
+		for name, jsonSchema := range l.Doc.Components.GetSchemas().All() {
+			if !yield(name, l.Ctx.Statements().Of(jsonSchema)) {
 				return
 			}
 		}
@@ -190,11 +190,11 @@ func (l *Lowerer) Document(t *testing.T) *ir.Document {
 	return l.Out
 }
 
-// Standalone returns the statement of js read alone, by a table of its own
-// that knows no bindings and reads no rows: for a test handing a schema it
+// Standalone returns the statement of jsonSchema read alone, by a table of its
+// own that knows no bindings and reads no rows: for a test handing a schema it
 // decoded to a reader that takes a statement.
-func Standalone(js *oas3.JSONSchema[oas3.Referenceable]) *statement.Statement {
-	return statement.NewTable(statement.Source{}).Of(js)
+func Standalone(jsonSchema *oas3.JSONSchema[oas3.Referenceable]) *statement.Statement {
+	return statement.NewTable(statement.Source{}).Of(jsonSchema)
 }
 
 // StandaloneSchema is Standalone for a schema object decoded alone, nil for a
@@ -213,9 +213,9 @@ func StandaloneSchema(s *oas3.Schema) *statement.Schema {
 // reference binding, so the reader would answer for another schema than the
 // run's without the test saying so.
 func StatedIn(lowerer *Lowerer, s *oas3.Schema) *statement.Schema {
-	for _, js := range lowerer.Doc.Components.Schemas.All() {
-		if js.GetSchema() == s {
-			return lowerer.Ctx.Statements().Of(js).Schema
+	for _, jsonSchema := range lowerer.Doc.Components.Schemas.All() {
+		if jsonSchema.GetSchema() == s {
+			return lowerer.Ctx.Statements().Of(jsonSchema).Schema
 		}
 	}
 	panic("schema: StatedIn of a schema no component of the fixture's document declares")
@@ -233,8 +233,8 @@ func LowerSource(t *testing.T, src compilers.Source) (*ir.Document, []*statement
 	lowerer := LowererOver(service.New(0, loaded, service.Policy{}))
 	lowerer.Diags.AppendAll(LowerComponentSchemas(t.Context(), lowerer.Ctx, lowerer.Types, lowerer.Schemas()))
 	var statements []*statement.Statement
-	for _, js := range lowerer.Schemas() {
-		statements = append(statements, js)
+	for _, schemaStatement := range lowerer.Schemas() {
+		statements = append(statements, schemaStatement)
 	}
 	return lowerer.Document(t), statements, true
 }

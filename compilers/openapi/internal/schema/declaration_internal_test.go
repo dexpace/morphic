@@ -78,14 +78,14 @@ func TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration(t *testing.T) {
 func TestSchemaBody_ALaterVisitWritesNothing(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
-	js := lowerer.Ctx.Statements().Read(schema)
-	first, firstDiags := Ref(lowerer.Ctx, lowerer.Types, TopLevelDepth, js, at)
+	schemaStatement := lowerer.Ctx.Statements().Read(schema)
+	first, firstDiags := Ref(lowerer.Ctx, lowerer.Types, TopLevelDepth, schemaStatement, at)
 	require.NotEmpty(t, firstDiags, "the first visit keeps readOnly and reports it")
 	typeDef, ok := lowerer.Types.Node(first.Target)
 	require.True(t, ok, "the first visit built S")
 	before := maps.Clone(typeDef.Common().Unmodeled)
 
-	ref, diags := Ref(lowerer.Ctx, lowerer.Types, TopLevelDepth, js, at)
+	ref, diags := Ref(lowerer.Ctx, lowerer.Types, TopLevelDepth, schemaStatement, at)
 
 	assert.Equal(t, first.Target, ref.Target, "the position resolves to the node the first visit built")
 	assert.Empty(t, diags, "and reports nothing again")
