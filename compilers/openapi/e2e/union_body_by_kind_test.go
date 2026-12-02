@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -26,13 +27,13 @@ func TestUnionBesideBody_ABodyDistributesByKind(t *testing.T) {
 	t.Parallel()
 	const members = "properties: {c: {type: string}}, minProperties: 1"
 	ref := "{$ref: '#/components/schemas/A'}"
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"Split":    {members + ", minLength: 2", "oneOf: [" + ref + ", {type: string}]"},
 		"OwnNode":  {members, "oneOf: [" + ref + ", {type: integer}]"},
 		"TwoKinds": {members + ", minLength: 2", "oneOf: [" + ref + ", {type: [string, integer]}]"},
 	})
 	readings := compileSpellingRows(t, byKindShared, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	view := func(row string) bodyView { return readings[false][row]["Flat"]["component"].View }
 
 	for _, row := range []string{"Split", "OwnNode", "TwoKinds"} {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/importer"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"maps"
@@ -372,23 +371,11 @@ func use(js *wrapper, s *lib.Schema, o lib.Other, m *lib.Model, e embeds, g inte
 func TestModelSelections_PlantedSpellingsAreCounted(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
-	parse := func(name, src string) *ast.File {
-		f, err := parser.ParseFile(fset, name, src, 0)
-		require.NoError(t, err)
-		return f
-	}
-	lib, err := (&types.Config{}).Check("lib", fset, []*ast.File{parse("lib.go", plantedModel)}, nil)
-	require.NoError(t, err)
+	parse := func(name, src string) *ast.File { return parsePlant(t, fset, name, src, 0) }
+	lib := typeCheckPlant(t, fset, "lib", []*ast.File{parse("lib.go", plantedModel)}, nil, nil, nil)
 	info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}}
-	imports := importerFunc(func(path string) (*types.Package, error) {
-		if path == "lib" {
-			return lib, nil
-		}
-		return importer.Default().Import(path)
-	})
 	files := []*ast.File{parse("model.go", plantedAdapter), parse("use.go", plantedReads)}
-	pkg, err := (&types.Config{Importer: imports}).Check("p", fset, files, info)
-	require.NoError(t, err)
+	pkg := typeCheckPlant(t, fset, "p", files, info, map[string]*types.Package{"lib": lib}, importer.Default())
 
 	const marker = "// counts "
 	var want []string
@@ -536,21 +523,10 @@ func use() {
 func TestHoldingExpressions_PlantedHoldersAreFound(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
-	parse := func(name, src string) *ast.File {
-		f, err := parser.ParseFile(fset, name, src, 0)
-		require.NoError(t, err)
-		return f
-	}
+	parse := func(name, src string) *ast.File { return parsePlant(t, fset, name, src, 0) }
 	checked := map[string]*types.Package{}
-	imports := importerFunc(func(path string) (*types.Package, error) {
-		if pkg, ok := checked[path]; ok {
-			return pkg, nil
-		}
-		return importer.Default().Import(path)
-	})
 	check := func(path string, files []*ast.File, info *types.Info) *types.Package {
-		pkg, err := (&types.Config{Importer: imports}).Check(path, fset, files, info)
-		require.NoError(t, err)
+		pkg := typeCheckPlant(t, fset, path, files, info, checked, importer.Default())
 		checked[path] = pkg
 		return pkg
 	}
