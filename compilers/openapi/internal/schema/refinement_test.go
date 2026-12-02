@@ -2701,3 +2701,48 @@ func TestRefinement_ALoopBesideAnIdentifierIsAReferenceLoop(t *testing.T) {
 	}
 	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "the loop's members report nothing of their own")
 }
+
+// TestRefinement_AnIfBranchNarrowingWithinAKindRemovesNone holds an `if`
+// whose `then` writes a keyword narrowing within a kind, a maxLength or a
+// required, to the kinds its keywords admit, in every spelling and in either
+// order: no kind it admits is read as refused, so a union branch writing it
+// beside a string, or beside an enum of strings, is no branch sharing no value
+// with the rest, and an allOf entry writing it beside a Model's entry leaves
+// the position the Model its flat twin is.
+func TestRefinement_AnIfBranchNarrowingWithinAKindRemovesNone(t *testing.T) {
+	t.Parallel()
+	const anyOf = "anyOf: [{if: {type: string}, then: {maxLength: 2}}, {type: integer}]"
+	rows := map[string]struct {
+		rest, part string
+		model      bool
+	}{
+		"Typed":  {rest: "type: string", part: anyOf},
+		"Enum":   {rest: "enum: [abc, x]", part: anyOf},
+		"Object": {rest: "type: object, properties: {a: {type: string}}", part: "if: {type: object}, then: {required: [a]}", model: true},
+	}
+	for name, row := range rows {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			spellings := openapitest.Spellings(row.rest, row.part)
+			for spelling, schema := range openapitest.Reversed(row.rest, row.part) {
+				spellings[spelling+"Reversed"] = schema
+			}
+			var written strings.Builder
+			for spelling, schema := range spellings {
+				written.WriteString("    " + spelling + ": " + schema + "\n")
+			}
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+			openapitest.RequireNoErrorDiags(t, diags)
+			for spelling := range spellings {
+				if row.model {
+					assert.IsType(t, &ir.Model{}, typeByName(doc, spelling), spelling)
+					assert.Empty(t, warningsUnder(diags, spelling), spelling)
+					continue
+				}
+				warned := warningsUnder(diags, spelling)
+				require.Len(t, warned, 1, spelling)
+				assert.Contains(t, warned[0].Message, "(anyOf/1: integer)", "%s: the integer branch alone is dead", spelling)
+			}
+		})
+	}
+}

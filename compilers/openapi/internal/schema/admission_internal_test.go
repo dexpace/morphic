@@ -619,3 +619,40 @@ func TestAdmissionOf_AUnionHoldsFewSetsApart(t *testing.T) {
 		}
 	}
 }
+
+// TestAdmissionOf_ReadsAnIfsBranchesAsEveryPositionIsRead holds the kinds an
+// `if` leaves to what its branches admit as the walk reads any schema's
+// kinds: a keyword narrowing within a kind removes none and leaves it in
+// part, a `$ref` is read through, `false` admits nothing, and a branch read
+// loosely, one leading back round the schema writing it among them, leaves
+// the schema's read loose.
+func TestAdmissionOf_ReadsAnIfsBranchesAsEveryPositionIsRead(t *testing.T) {
+	t.Parallel()
+	const everyButString = everyKindButNull &^ kindString
+	rows := map[string]struct {
+		schema          string
+		admits, partial kindSet
+		loose           bool
+	}{
+		"Narrowing":  {"{if: {type: string}, then: {maxLength: 2}}", everyKindButNull, kindString, false},
+		"TypedBound": {"{if: {type: string}, then: {type: string, maxLength: 2}}", everyKindButNull, kindString, false},
+		"Required":   {"{if: {type: object}, then: {required: [a]}}", everyKindButNull, kindObject, false},
+		"Else":       {"{if: {type: string}, else: {type: integer}}", kindString | kindInteger, 0, false},
+		"ThroughRef": {"{if: {type: string}, then: {$ref: '#/components/schemas/Short'}}", everyKindButNull, kindString, false},
+		"False":      {"{if: {type: string}, then: false}", everyButString, 0, false},
+		"Loose":      {"{if: {type: string}, then: {not: {minLength: 3}}}", everyKindButNull, kindString, true},
+		"Cycle":      {"{if: {type: string}, then: {$ref: '#/components/schemas/Cycle'}}", everyKindButNull, kindString, true},
+	}
+	schemas := "    Short: {type: string, maxLength: 2}\n"
+	for name, row := range rows {
+		schemas += "    " + name + ": " + row.schema + "\n"
+	}
+	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", schemas))
+	for name, row := range rows {
+		schemaStatement := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
+		admission := admissionOf(lowerer.Ctx, schemaStatement)
+		assert.Equal(t, row.admits, admission.admits, "%s: %s", name, row.schema)
+		assert.Equal(t, row.partial, admission.partial&admission.admits, "%s: %s", name, row.schema)
+		assert.Equal(t, row.loose, admission.loose, "%s: %s", name, row.schema)
+	}
+}

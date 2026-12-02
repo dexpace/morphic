@@ -139,11 +139,11 @@ const kindBits = 7
 // compared: what it admits is its kinds alone.
 func (walk *admissionWalk) narrowCycleKinds(members []*statement.Statement) {
 	edges := make([][]*statement.Statement, len(members))
-	conditions := make([]conditionKinds, len(members))
+	conditions := make([]conditional, len(members))
 	for i, member := range members {
-		var condition *statement.Statement
-		edges[i], condition = splitCondition(member, readEdgesOf(walk.loweringContext, member))
-		conditions[i] = walk.conditionRead(condition)
+		var logic logicEdges
+		edges[i], logic = splitLogic(walk.loweringContext, member, readEdgesOf(walk.loweringContext, member))
+		conditions[i] = walk.conditionalRead(logic)
 	}
 	for _, member := range members {
 		walk.store.read[member] = cycleSeed()
@@ -236,23 +236,46 @@ func conjunctsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statem
 
 // readEdgesOf returns the statements the read of schemaStatement waits on: its
 // conjuncts (conjunctsOf) and then the `if` it writes, which applies to the
-// same instance and decides which of its branches applies to each kind.
+// same instance and decides which of its branches applies to each kind, and
+// those branches (logicOf).
 func readEdgesOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) []*statement.Statement {
-	edges := conjunctsOf(loweringContext, schemaStatement)
-	if writesCondition(schemaStatement) {
-		edges = append(edges, loweringContext.Statements().Subschema(schemaStatement.Logic.If))
-	}
-	return edges
+	return append(conjunctsOf(loweringContext, schemaStatement), logicOf(loweringContext, schemaStatement).edges()...)
 }
 
-// splitCondition returns edges, schemaStatement's read edges (readEdgesOf), as
-// its conjuncts and the statement of the `if` it writes, nil where it writes
-// none.
-func splitCondition(schemaStatement *statement.Statement, edges []*statement.Statement) ([]*statement.Statement, *statement.Statement) {
+// splitLogic returns edges, schemaStatement's read edges (readEdgesOf), as its
+// conjuncts and the statements of the `if` it writes and of that if's branches.
+func splitLogic(loweringContext lowering.Ctx, schemaStatement *statement.Statement, edges []*statement.Statement) ([]*statement.Statement, logicEdges) {
+	logic := logicOf(loweringContext, schemaStatement)
+	return edges[:len(edges)-len(logic.edges())], logic
+}
+
+// logicEdges are the statements of the `if` a statement writes and of the
+// `then` and `else` beside it, each nil where it is not written.
+type logicEdges struct {
+	condition, then, otherwise *statement.Statement
+}
+
+// logicOf returns the statements of the `if` schemaStatement writes and of its
+// branches, none where it writes no `if`, which leaves its branches applying to
+// nothing (JSON Schema Core 2020-12 §10.2.2).
+func logicOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) logicEdges {
 	if !writesCondition(schemaStatement) {
-		return edges, nil
+		return logicEdges{}
 	}
-	return edges[:len(edges)-1], edges[len(edges)-1]
+	logic := schemaStatement.Logic
+	out := logicEdges{condition: loweringContext.Statements().Subschema(logic.If)}
+	if written(logic.Then) {
+		out.then = loweringContext.Statements().Subschema(logic.Then)
+	}
+	if written(logic.Else) {
+		out.otherwise = loweringContext.Statements().Subschema(logic.Else)
+	}
+	return out
+}
+
+// edges returns the statements l holds, the `if` first and then its branches.
+func (l logicEdges) edges() []*statement.Statement {
+	return slices.DeleteFunc([]*statement.Statement{l.condition, l.then, l.otherwise}, func(edge *statement.Statement) bool { return edge == nil })
 }
 
 // writesCondition reports whether schemaStatement writes an `if` schema, one
@@ -317,20 +340,20 @@ func (walk *admissionWalk) settle(component closedComponent[*statement.Statement
 		return
 	}
 	root := component.members[0]
-	conjuncts, condition := splitCondition(root, component.rootEdges)
-	admission := walk.readOne(root, conjuncts, walk.conditionRead(condition))
+	conjuncts, logic := splitLogic(walk.loweringContext, root, component.rootEdges)
+	admission := walk.readOne(root, conjuncts, walk.conditionalRead(logic))
 	walk.store.read[root] = admission
 	walk.store.merged += len(admission.admitted.forms) + admission.admitted.size()
 }
 
 // readOne reads schemaStatement, whose conjunct edges each lead to a settled
 // statement: what its own keywords say, in the dialect of the document holding
-// it, the `if` it writes as condition tells (readOwnAdmission), conjoined with
+// it, the `if` it writes as logic tells (readOwnAdmission), conjoined with
 // its allOf entries, the combination of each union's branches and what its $ref
 // lands on, in conjunctsOf's order, its kinds settled last (settleKinds). A
 // statement stating no schema object admits nothing where it reads as `false`,
 // and anything else.
-func (walk *admissionWalk) readOne(schemaStatement *statement.Statement, edges []*statement.Statement, condition conditionKinds) *admission {
+func (walk *admissionWalk) readOne(schemaStatement *statement.Statement, edges []*statement.Statement, logic conditional) *admission {
 	if schemaStatement.Truth != statement.Stated {
 		if schemaStatement.Truth.ReadsFalse() {
 			return &admission{reads: 1}
@@ -338,7 +361,7 @@ func (walk *admissionWalk) readOne(schemaStatement *statement.Statement, edges [
 		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, besideRefKinds: everyKindButNull, kinds: everyKindButNull,
 			firm: everyKindButNull, reads: 1}
 	}
-	admissionValue := readOwnAdmission(walk.loweringContext, schemaStatement, condition)
+	admissionValue := readOwnAdmission(walk.loweringContext, schemaStatement, logic)
 	choice := schemaStatement.ChoiceKeywords()
 	conjuncts := len(schemaStatement.AllOf)
 	if schemaStatement.BesideRef != nil {
@@ -416,7 +439,7 @@ func entryAdmissionIn(loweringContext lowering.Ctx, store *admissions, inPlace b
 	if unexpanded, ok := store.unexpanded[entry]; ok {
 		return unexpanded
 	}
-	unexpanded := readUnexpanded(loweringContext, entry)
+	unexpanded := readUnexpanded(loweringContext, store, entry)
 	store.unexpanded[entry] = unexpanded
 	return unexpanded
 }
@@ -427,14 +450,19 @@ func entryAdmissionIn(loweringContext lowering.Ctx, store *admissions, inPlace b
 // reference. An expanding dynamic reference is written beside no other
 // conjunct (dynamicRefSiblings), and each hop of the chain writes its one
 // entry and no other conjunct, so their keywords are all the chain says. An
-// `if` the chain writes is not followed (unreadCondition): the reading is kept
-// once a run, and may be asked while a cycle holding the `if` settles.
-func readUnexpanded(loweringContext lowering.Ctx, entry *statement.Statement) *admission {
-	unexpanded := readOwnAdmission(loweringContext, entry, unreadCondition())
+// `if` the chain writes is not followed (unreadCondition), its branches read
+// as store holds them (branchReadIn): the reading is kept once a run, and may
+// be asked while a cycle holding the `if` settles.
+func readUnexpanded(loweringContext lowering.Ctx, store *admissions, entry *statement.Statement) *admission {
+	unfollowed := func(schemaStatement *statement.Statement) conditional {
+		logic := logicOf(loweringContext, schemaStatement)
+		return conditional{condition: unreadCondition(), then: branchReadIn(store, logic.then), otherwise: branchReadIn(store, logic.otherwise)}
+	}
+	unexpanded := readOwnAdmission(loweringContext, entry, unfollowed(entry))
 	chainNode := entry
 	for depth := 0; depth <= statement.MaxFlattenDepth && entryInPlace(chainNode.Schema); depth++ {
 		chainNode = loweringContext.Statements().Subschema(chainNode.AllOf[0])
-		own := readOwnAdmission(loweringContext, chainNode, unreadCondition())
+		own := readOwnAdmission(loweringContext, chainNode, unfollowed(chainNode))
 		own.settleKinds()
 		unexpanded.conjoin(own)
 	}
@@ -446,14 +474,13 @@ func readUnexpanded(loweringContext lowering.Ctx, entry *statement.Statement) *a
 
 // readOwnAdmission reads what schemaStatement's own keywords say: what they
 // admit, the kinds their type and value sets leave, and the members those sets
-// hold. The `if` schemaStatement writes is read as condition tells
-// (logicKinds).
-func readOwnAdmission(loweringContext lowering.Ctx, schemaStatement *statement.Statement, condition conditionKinds) *admission {
+// hold. The `if` schemaStatement writes is read as logic tells (logicKinds).
+func readOwnAdmission(loweringContext lowering.Ctx, schemaStatement *statement.Statement, logic conditional) *admission {
 	own := admissionReader{loweringContext: loweringContext, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
 	admissionValue := &admission{reads: 1, admitted: own.written(schemaStatement.Schema, definesNullableFor(loweringContext, schemaStatement.Schema))}
 	admissionValue.firm, admissionValue.inferredKinds = ownKinds(loweringContext, schemaStatement.Schema)
-	logic, logicPartial, exact := logicKinds(loweringContext, schemaStatement.Schema, condition)
-	admissionValue.firm &= logic
+	logicAdmits, logicPartial, exact := logicKinds(loweringContext, schemaStatement.Schema, logic)
+	admissionValue.firm &= logicAdmits
 	admissionValue.admits = admissionValue.firm
 	admissionValue.partial = narrowedWithin(loweringContext.Statements(), schemaStatement.Schema) | logicPartial
 	admissionValue.members = min(own.members.Spent(), maxAdmissionMembers+1)
@@ -586,29 +613,27 @@ func refusesNothing(memoizingSchemaReader *statement.MemoizingSchemaReader, sche
 // logicKinds returns the kinds schema's logic keywords leave, those of them
 // they leave only in part, and whether the read follows all they say (GitHub
 // #1671): a `not` of a schema stating only a type refuses those kinds alone,
-// and an `if` sends each kind to a branch absent or stating only a type, as
-// condition, the read of its `if` schema, tells (conditionKinds.leaves). A
-// `not` or a branch saying more, and a `dependentSchemas` holding a schema,
-// could refuse a value of some kind the read does not follow: not exact. One
-// written null is the keyword left out (docs/compilers/openapi.md#null-schema).
-func logicKinds(loweringContext lowering.Ctx, schema *statement.Schema, condition conditionKinds) (kinds, partial kindSet, exact bool) {
+// and an `if` sends each kind to a branch as logic, the read of its `if` and
+// its branches, tells (conditional.leaves). A `not` saying more, a branch read
+// loosely, and a `dependentSchemas` holding a schema could refuse a value of
+// some kind the read does not follow: not exact. One written null is the
+// keyword left out (docs/compilers/openapi.md#null-schema).
+func logicKinds(loweringContext lowering.Ctx, schema *statement.Schema, logic conditional) (kinds, partial kindSet, exact bool) {
 	if schema.Logic == nil {
 		return everyKindButNull, 0, true
 	}
-	logic := schema.Logic
-	if slices.ContainsFunc(logic.DependentSchemas, written) {
+	keywords := schema.Logic
+	if slices.ContainsFunc(keywords.DependentSchemas, written) {
 		return everyKindButNull, 0, false
 	}
 	kinds, exact = everyKindButNull, true
-	if written(logic.Not) {
-		refused, typed := typeOnlyKinds(loweringContext, logic.Not)
+	if written(keywords.Not) {
+		refused, typed := typeOnlyKinds(loweringContext, keywords.Not)
 		kinds, exact = kinds&^refused, typed
 	}
-	if written(logic.If) {
-		then, thenTyped := branchKinds(loweringContext, logic.Then)
-		otherwise, elseTyped := branchKinds(loweringContext, logic.Else)
-		conditional, conditionalPartial := condition.leaves(then, otherwise)
-		kinds, partial, exact = kinds&conditional, kinds&conditionalPartial, exact && thenTyped && elseTyped
+	if written(keywords.If) {
+		left, leftPartial := logic.leaves()
+		kinds, partial, exact = kinds&left, kinds&leftPartial, exact && logic.then.exact && logic.otherwise.exact
 	}
 	return kinds, partial, exact
 }
@@ -641,33 +666,64 @@ func (walk *admissionWalk) conditionRead(condition *statement.Statement) conditi
 	return conditionKinds{whole: read.admits &^ read.partial, admitted: read.admits}
 }
 
-// leaves returns the kinds an `if` whose condition reads as c leaves, its
-// `then` admitting then and its `else` otherwise, and those of them it leaves
-// in part (JSON Schema Core 2020-12 §10.2.2.1): a kind c admits whole goes to
-// then alone, one c admits none of to otherwise alone, and any other to
-// either, so admitted only in part.
-func (c conditionKinds) leaves(then, otherwise kindSet) (kinds, partial kindSet) {
-	partial = (c.admitted &^ c.whole) & (then | otherwise)
-	return (c.whole & then) | ((everyKindButNull &^ c.admitted) & otherwise) | partial, partial
+// conditional is what the read of an `if` and of its branches tells: of each
+// kind, what its condition admits (conditionKinds), and what its `then` and
+// its `else` admit (branchRead).
+type conditional struct {
+	condition       conditionKinds
+	then, otherwise branchRead
 }
 
-// branchKinds returns what an `if`'s branch, sub, admits: every kind where it
-// is left out or `true`, none where it is `false`, else the kinds it states
-// through `type` alone (typeOnlyKinds).
-func branchKinds(loweringContext lowering.Ctx, sub statement.Subschema) (kindSet, bool) {
+// conditionalRead returns what the walk's read of logic, the statements of an
+// `if` and of its branches, tells (conditionRead, branchReadIn).
+func (walk *admissionWalk) conditionalRead(logic logicEdges) conditional {
+	return conditional{condition: walk.conditionRead(logic.condition), then: branchReadIn(walk.store, logic.then),
+		otherwise: branchReadIn(walk.store, logic.otherwise)}
+}
+
+// leaves returns the kinds an `if` read as c leaves, and those of them it
+// leaves in part (JSON Schema Core 2020-12 §10.2.2.1): a kind its condition
+// admits whole goes to its `then` alone, one the condition admits none of to
+// its `else` alone, each as that branch admits it, and any other to either, so
+// admitted only in part.
+func (c conditional) leaves() (kinds, partial kindSet) {
+	toThen, toElse := c.condition.whole, everyKindButNull&^c.condition.admitted
+	either := (c.condition.admitted &^ c.condition.whole) & (c.then.admits | c.otherwise.admits)
+	kinds = toThen&c.then.admits | toElse&c.otherwise.admits | either
+	return kinds, toThen&c.then.partial | toElse&c.otherwise.partial | either
+}
+
+// branchRead is what the read of an `if`'s `then` or `else` tells: the kinds
+// it admits, those of them it admits only in part, and whether the read
+// follows all it says.
+type branchRead struct {
+	admits, partial kindSet
+	exact           bool
+}
+
+// branchReadIn returns what store holds of branch, an `if`'s `then` or `else`,
+// as every position's kinds are read (admissionOf): every kind where it is not
+// written, and where its read is not settled, as none is on the cycle of the
+// statement writing it (narrowCycleKinds), some of each kind, not followed. A
+// loose read admits no kind whole and is not followed either.
+func branchReadIn(store *admissions, branch *statement.Statement) branchRead {
+	if branch == nil {
+		return branchRead{admits: everyKindButNull, exact: true}
+	}
+	read, settled := store.read[branch]
 	switch {
-	case !written(sub), sub.SchemaValueForm() == statement.Anything:
-		return everyKindButNull, true
-	case sub.SchemaValueForm() == statement.Nothing:
-		return 0, true
+	case !settled:
+		return branchRead{admits: everyKindButNull, partial: everyKindButNull}
+	case read.loose:
+		return branchRead{admits: read.admits, partial: read.admits}
 	default:
-		return typeOnlyKinds(loweringContext, sub)
+		return branchRead{admits: read.admits, partial: read.partial, exact: true}
 	}
 }
 
-// typeOnlyKinds returns the kinds the schema sub holds states through `type`
-// alone, and false where it states anything else that could refuse a value:
-// any key read beside `type` but a note, an identifier or an extension.
+// typeOnlyKinds returns the kinds the schema sub, a `not`'s, states through
+// `type` alone, and false where it states anything else that could refuse a
+// value: any key read beside `type` but a note, an identifier or an extension.
 func typeOnlyKinds(loweringContext lowering.Ctx, sub statement.Subschema) (kindSet, bool) {
 	schema := loweringContext.Statements().Subschema(sub).Schema
 	if !stated(schema) || schema.Truncated || schema.Ref != nil {

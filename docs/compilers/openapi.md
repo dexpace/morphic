@@ -3630,15 +3630,18 @@ object and another kind, makes no structure but a refinement
 ([`allof-refinement`](#allof-refinement)). The conflict is reported and the declaration the field
 does not take is kept verbatim, since a field of either type alone would lose what the other says.
 Where that read meets what it does not follow but which could refuse a value of some kind, a `not`
-holding a schema saying more than a type or an `if` whose `then` or `else` does, a
+holding a schema saying more than a type, an `if` whose `then` or `else` the read does not follow, a
 `dependentSchemas` holding a schema, a `$dynamicRef` or a `$recursiveRef` the bindings read as no
 `$ref`, a cycle of conjuncts or a `$ref` landing on no schema, the structure reads as stating its
 type; a `not` of a schema stating only a type refuses that type's instances alone, and a `not` or an
 `if` written `null` is the keyword left out ([`null-schema`](#null-schema)) and refuses nothing. An
-`if` whose `then` and `else` each state only a type, are `true` or `false`, which admit every kind
-and none, or are left out, is read per kind by that same read of its `if` schema: a kind whose every
-instance the `if` admits is subject to its `then` alone, a kind it admits no instance of to its
-`else` alone, and any other kind to either branch, admitted only in part. So
+`if` is read per kind by that same read of its `if` schema and of its `then` and `else`, each
+read as any schema is, one left out admitting every kind: a kind whose every instance the `if`
+admits is subject to its `then` alone, as that branch admits it, whole or in part, a kind it admits
+no instance of to its `else` alone, so, and any other kind to either branch, admitted only in part.
+A keyword narrowing within a kind removes none: `{if: {type: string}, then: {maxLength: 2}}` admits
+every kind, strings in part, and a branch the read does not settle, one leading back to the schema
+writing it, is not followed. So
 `{if: {minimum: 0}, then: false, else: {type: string}}` admits nothing, no number subject to either
 branch and every other instance to the `then` alone, and
 `{if: {required: [k]}, then: {type: object}, else: {type: integer}}` admits no integer, as
@@ -4020,6 +4023,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `allof-redeclared-bounds`
 - Codes: `openapi/conflicting-redeclaration`, `openapi/degraded-construct`, `openapi/budget-exceeded`
 - Tests: `merge.TestFold_NullabilityIntersectsWhenTargetsAgree`,
+  `schema.TestRefinement_AnIfBranchNarrowingWithinAKindRemovesNone`,
   `schema.TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration`,
   `merge.TestReportOnce_SaysEachFoldReportOnce`,
   `merge.TestReportOnce_NamesEachModelOnceByItsPlace`,
