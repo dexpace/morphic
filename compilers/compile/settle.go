@@ -19,11 +19,11 @@ import (
 //
 // Settle may rewrite nodes already in reg. It must not remove one, which would
 // leave every reference to it dangling, and adds one only through Register,
-// which holds a minted node to a namespace of its own, or PrimitiveRef. One
-// settling many nodes asks ctx between them and returns once it is done, as
-// Finish does between settlements.
+// which holds a minted node to a namespace of its own, or PrimitiveRef.
+// aliases indexes reg's alias chains, one index for every settlement. One
+// settling many nodes asks ctx between them and returns once it is done.
 type Settlement interface {
-	Settle(ctx context.Context, reg ir.TypeRegistry) []ir.Diagnostic
+	Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic
 }
 
 // Defer queues settlement for Finish to settle. A nil settlement cannot be
@@ -55,11 +55,11 @@ func (t *Types) queue(settlements *[]Settlement, verb string, settlement Settlem
 }
 
 // settle takes every Settlement once, those QueueSettlementBeforeDeferredOnes
-// queued before those Defer queued, each kind in the order queued, and returns
-// their diagnostics, then an AliasBaseRewritten error for each alias that, or
-// whose node named, differs from its copy (aliasCopies); Finish calls it once
-// every promised node is built. It checks ctx before each settlement and stops
-// once it is done, leaving a registry the caller must not assemble. A
+// queued first, each kind in the order queued, and returns their diagnostics,
+// then an AliasBaseRewritten error for each alias that, or whose node named,
+// differs from its copy (aliasCopies). As that check holds every settlement to
+// leaving what a chain reading takes, one alias index serves them all. It
+// checks ctx before each settlement and stops once it is done (Finish). A
 // settlement changing the registry's size otherwise than Register and
 // PrimitiveRef do is refused, a compiler bug; a swap of one node for another
 // leaves its dangling references to pass.Validate and irverify.
@@ -70,12 +70,13 @@ func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	diags := make([]ir.Diagnostic, 0, len(pending))
 	copies := aliasCopies{named: map[ir.TypeID]ir.TypeID{}, encoded: map[ir.TypeID][sha256.Size]byte{}}
 	copies.copyAliases(t.reg, slices.Collect(maps.Keys(t.reg)))
+	aliases := ir.NewAliasChainIndex(t.reg.Lookup)
 	for _, settlement := range pending {
 		if ctx.Err() != nil {
 			return diags
 		}
 		before, minted := len(t.reg), t.minted
-		diags = append(diags, settlement.Settle(ctx, t.reg)...)
+		diags = append(diags, settlement.Settle(ctx, t.reg, aliases)...)
 		if after := len(t.reg); after != before+t.minted-minted {
 			t.refuse("settlement %T changed the registry from %d to %d nodes, having registered %d; "+
 				"a settlement rewrites nodes the registry holds, and adds one only through Register or PrimitiveRef",

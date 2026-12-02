@@ -124,7 +124,7 @@ func TestModelRouteSettlement_ReportsWhatItCannotSettle(t *testing.T) {
 			held := &heldDiscriminator{c: serviceContext.Ctx, model: stored, pointer: "/components/schemas/Ghost",
 				discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-			diags, asMap := held.settle(irfacts.New(&ir.Document{Types: reg}), reg)
+			diags, asMap := held.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 
 			assert.Nil(t, asMap)
 			require.Len(t, diags, 1)
@@ -152,7 +152,7 @@ func TestModelRouteSettlement_AsksTheContextBetweenModels(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	assert.Empty(t, modelRouteSettlement{c: serviceContext.Ctx, store: store}.Settle(ctx, reg))
+	assert.Empty(t, modelRouteSettlement{c: serviceContext.Ctx, store: store}.Settle(ctx, reg, ir.NewAliasChainIndex(reg.Lookup)))
 	for _, id := range []ir.TypeID{"type/a", "type/b"} {
 		assert.Equal(t, map[string]ir.TypeID{"o": "type/other"}, reg[id].(*ir.Model).Discriminator.Mapping, "%s is not settled", id)
 	}
@@ -182,7 +182,7 @@ func TestModelRouteSettlement_LeavesASettledMapAlone(t *testing.T) {
 	held := &heldDiscriminator{c: serviceContext.Ctx, model: &ir.Model{ID: "type/pet"}, pointer: "/components/schemas/Pet",
 		discriminator: &statement.Discriminator{PropertyName: "k"}}
 
-	diags, asMap := held.settle(irfacts.New(&ir.Document{Types: reg}), reg)
+	diags, asMap := held.settle(irfacts.New(&ir.Document{Types: reg}), reg, ir.NewAliasChainIndex(reg.Lookup))
 	assert.Empty(t, diags)
 	assert.Nil(t, asMap, "nothing is swapped again")
 	assert.Same(t, mt, reg["type/pet"], "the map is left in place")

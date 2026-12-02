@@ -97,19 +97,20 @@ func TestRunChains_ReadAChainToItsEnd(t *testing.T) {
 	assert.Empty(t, chains.firstEncoding("type/A"))
 }
 
-// TestRunChainsOf_ReadsOneRegistryOncePerRun pins the run's store: every
-// settlement of a run receiving one registry reads one set of readings, and a
-// registry other than the one they were built over is read by readings of
-// its own, which read that registry.
-func TestRunChainsOf_ReadsOneRegistryOncePerRun(t *testing.T) {
+// TestRunChainsOf_ReadsOneIndexOncePerRun pins the run's store: every
+// settlement of a run handed one index reads one set of readings, and an index
+// other than the one they were built over is read by readings of its own,
+// which read its registry.
+func TestRunChainsOf_ReadsOneIndexOncePerRun(t *testing.T) {
 	t.Parallel()
 	lowerer := newRawLowerer(&soa.OpenAPI{})
 	first := ir.TypeRegistry{"type/L": &ir.List{ID: "type/L"}}
 	other := ir.TypeRegistry{"type/L": &ir.Scalar{ID: "type/L"}}
+	firstIndex := ir.NewAliasChainIndex(first.Lookup)
 
-	chains := runChainsOf(lowerer.ctx, first)
-	assert.Same(t, chains, runChainsOf(lowerer.ctx, first), "one registry, one set of readings")
-	apart := runChainsOf(lowerer.ctx, other)
+	chains := runChainsOf(lowerer.ctx, first, firstIndex)
+	assert.Same(t, chains, runChainsOf(lowerer.ctx, first, firstIndex), "one index, one set of readings")
+	apart := runChainsOf(lowerer.ctx, other, ir.NewAliasChainIndex(other.Lookup))
 	assert.NotSame(t, chains, apart)
 	_, listed := listBehind(apart, "type/L")
 	assert.False(t, listed, "the other registry's node is read")

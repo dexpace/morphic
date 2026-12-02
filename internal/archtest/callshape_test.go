@@ -77,7 +77,7 @@ var callShapeBaseline = map[string]map[string]int{
 		// reading, the store of what parts read of unions, and the store of the
 		// run's readings of its alias chains.
 		"compilers/openapi/internal/operation": 3,
-		"compilers/openapi/internal/schema":    35,
+		"compilers/openapi/internal/schema":    34,
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through
@@ -87,10 +87,8 @@ var callShapeBaseline = map[string]map[string]int{
 		// format meets a kind at, once each.
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration
 		// nobody may keep. The predicate SelectBase calls before it returns, an
-		// immediate callback. And the run's lookup, which merge.AliasChainReadings
-		// reads types through, at eight sites. Each is a designed seam (GitHub
-		// #1478).
-		"compilers/openapi/internal/schema": 23,
+		// immediate callback. Each is a designed seam (GitHub #1478).
+		"compilers/openapi/internal/schema": 15,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal
@@ -172,7 +170,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"compilers/openapi/internal/merge":      16,
 		"compilers/openapi/internal/operation":  2,
 		"compilers/openapi/internal/promotion":  1,
-		"compilers/openapi/internal/schema":     5,
+		"compilers/openapi/internal/schema":     3,
 		"engine/report":                         1,
 		"internal/census":                       1,
 		"internal/harness":                      1,

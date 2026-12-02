@@ -98,7 +98,7 @@ func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup func(ir.TypeID) (ir.Typ
 	walk := &stubWalk{reg: reg}
 	recorded := &[]ir.Diagnostic{}
 	index := ir.NewAliasChainIndex(lookup)
-	merger := Merger{Reg: reg, Walk: walk, AliasChainIndex: index, AliasChainReadings: NewAliasChainReadings(lookup, index, walk),
+	merger := Merger{Reg: reg, Walk: walk, AliasChainReadings: NewAliasChainReadings(lookup, index, walk),
 		ValueAdmissionReader: NewFoldValueAdmissionReader(lookup, index)}
 	return &stubbed{Merger: merger, walk: walk, recorded: recorded}, recorded
 }

@@ -121,8 +121,8 @@ type streamElement struct {
 }
 
 // Settle writes the element to the detail and no node of reg.
-func (e streamElement) Settle(_ context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	chains := runChainsOf(e.c, reg)
+func (e streamElement) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	chains := runChainsOf(e.c, reg, aliases)
 	events := e.candidates[0].frame(chains)
 	for _, candidate := range e.candidates[1:] {
 		if candidate.frame(chains) != events {

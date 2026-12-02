@@ -114,7 +114,7 @@ type modelRouteSettlement struct {
 // held discriminator in model ID order, asking ctx between them. A model its
 // settlement leaves a map is swapped for its MapT here, where the registry
 // is written.
-func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
+func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	*discriminatorFactsCount(s.c)++
 	facts := irfacts.New(&ir.Document{Types: reg})
 	var diags []ir.Diagnostic
@@ -122,7 +122,7 @@ func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry) [
 		if ctx.Err() != nil {
 			return diags
 		}
-		settled, asMap := s.store.held[id].settle(facts, reg)
+		settled, asMap := s.store.held[id].settle(facts, reg, aliases)
 		diags = append(diags, settled...)
 		if asMap != nil {
 			reg[id] = asMap
@@ -134,8 +134,9 @@ func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry) [
 // settle writes the model's whole route table, keeping verbatim each route to
 // a type that is neither the model nor a subtype of it, and keeps the
 // discriminator whole where no route stays typed. It returns the MapT the
-// model's node is to become where that leaves it a map, nil otherwise.
-func (h *heldDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegistry) ([]ir.Diagnostic, *ir.MapT) {
+// model's node is to become where that leaves it a map, nil otherwise. It
+// reads reg's alias chains through aliases.
+func (h *heldDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) ([]ir.Diagnostic, *ir.MapT) {
 	if mt, isMap := reg[h.model.ID].(*ir.MapT); isMap && mt != nil {
 		return nil, nil
 	}
@@ -143,7 +144,7 @@ func (h *heldDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegi
 		return []ir.Diagnostic{h.c.DiagAt(ir.SeverityError, diag.InternalInvariant, h.pointer,
 			"internal: %q is not the model holding the discriminator its lowering stored, so its routes are not settled", h.model.ID)}, nil
 	}
-	table := newRouteTable(h, facts, reg)
+	table := newRouteTable(h, facts, reg, aliases)
 	table.judge()
 	if table.lost > 0 && table.empty() {
 		return h.keepWhole()
@@ -178,6 +179,7 @@ type routeTable struct {
 	held      *heldDiscriminator
 	facts     *irfacts.DocumentFacts
 	reg       ir.TypeRegistry
+	aliases   *ir.AliasChainIndex // the index of reg's alias chains
 	disc      *ir.Discriminator
 	property  string               // the tag's wire name
 	spelled   map[string]bool      // every key the source's mapping writes
@@ -194,9 +196,10 @@ type routeTable struct {
 	admission *ir.ValueAdmissionReader
 }
 
-// newRouteTable starts the table of h's discriminator.
-func newRouteTable(h *heldDiscriminator, facts *irfacts.DocumentFacts, reg ir.TypeRegistry) *routeTable {
-	table := &routeTable{held: h, facts: facts, reg: reg, disc: h.model.Discriminator, property: h.discriminator.PropertyName,
+// newRouteTable starts the table of h's discriminator, reading reg's alias
+// chains through aliases.
+func newRouteTable(h *heldDiscriminator, facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) *routeTable {
+	table := &routeTable{held: h, facts: facts, reg: reg, aliases: aliases, disc: h.model.Discriminator, property: h.discriminator.PropertyName,
 		spelled: map[string]bool{}, kept: map[string]string{}, keptIDs: map[string]ir.TypeID{}, byEntry: map[ir.TypeID]bool{}, byName: map[ir.TypeID]string{}}
 	for _, entry := range h.discriminator.Mapping {
 		table.spelled[entry.Value] = true
@@ -418,7 +421,7 @@ func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 	}
 	store := modelDiscriminatorsOf(t.held.c)
 	if store.admission == nil {
-		store.admission = merge.NewFoldValueAdmissionReader(registryLookup(t.reg), RunAliasChainIndex(t.held.c, t.reg))
+		store.admission = merge.NewFoldValueAdmissionReader(t.reg.Lookup, t.aliases)
 	}
 	t.admission = store.admission.Fresh()
 	return t.admission
@@ -428,7 +431,7 @@ func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 func (t *routeTable) tagOf(id ir.TypeID) tagSet {
 	flat := ir.FlattenedProperties(t.reg, id)
 	member, declared := flatMember(flat, t.property)
-	return readingsOf(t.held.c).object(t.reg, flat, member, declared, t.property)
+	return readingsOf(t.held.c).object(tagRegistry{types: t.reg, aliases: t.aliases}, flat, member, declared, t.property)
 }
 
 // keep keeps what judge set aside verbatim on the model, the entries under

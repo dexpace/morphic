@@ -215,7 +215,7 @@ func (f modelFields) AnnotationsCarried(kept, other ir.TypeID) (alike, carried b
 // lowered finds the nodes lowered at a coordinate and those the settlement's
 // registry holds, which a judgment of meaning reads.
 func (f modelFields) lowered() loweredNodes {
-	return loweredNodes{at: f.loweredAt, node: registryLookup(membersOf(f.c).reg)}
+	return loweredNodes{at: f.loweredAt, node: membersOf(f.c).reg.Lookup}
 }
 
 // Admits is merge.FieldDeclarationContext.Admits: what the schema written at
