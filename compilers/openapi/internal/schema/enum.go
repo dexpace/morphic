@@ -69,6 +69,14 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		node, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes)
 		diags = append(diags, nodeDiags...)
 		enum, isEnum := node.(*ir.Enum)
+		if union, isUnion := node.(*ir.Union); isUnion {
+			if _, meets := site.meet(loweringContext); meets {
+				// The Union of literals holds what the sets share, as an Enum
+				// would below, so the set is kept.
+				diags = append(diags, keepElectedSet(loweringContext, &union.Unmodeled, site, "enum")...)
+				diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
+			}
+		}
 		if !isEnum {
 			return node
 		}
@@ -84,6 +92,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
 		}
 		enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, valueSetHomes(takes, primitiveRoot(enum.ValueType)), diags)
+		diags = append(diags, boundsRefuseEveryMember(loweringContext, site, enum)...)
 		return enum
 	}
 	built := internNode(loweringContext, ts, site.pointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
@@ -91,6 +100,24 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		return td, valueSetReads(loweringContext, site.set, td) | valueSetBoundsRead(site.set, td, site.homesOf(loweringContext, td))
 	})
 	return built, diags
+}
+
+// boundsRefuseEveryMember is the one warning the Enum site lowers to draws
+// where the bounds it holds refuse every member it lists (ir.ConstraintsAdmit),
+// at the position, worded as for value sets sharing no member: no instance
+// satisfies it. The members and the bounds stay as written, the bounds having
+// their home in its Constraints; a bound ir does not read, a pattern, refuses
+// none (docs/compilers/openapi.md#enum-const).
+func boundsRefuseEveryMember(loweringContext lowering.Ctx, site valueSetSite, enum *ir.Enum) []ir.Diagnostic {
+	admitted := func(enumMember ir.EnumMember) bool {
+		return ir.ConstraintsAdmit(enum.Constraints, enumMember.Value) != ir.AdmitsNo
+	}
+	if len(enum.Members) == 0 || slices.ContainsFunc(enum.Members, admitted) {
+		return nil
+	}
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer(),
+		"the enum and the bounds this schema writes share no value, each member lying outside the bounds, so no "+
+			"instance satisfies it; it lowered as the enum as written, holding the bounds in its constraints")}
 }
 
 // enumPastBudget is the error a value set written at pointer, listing n

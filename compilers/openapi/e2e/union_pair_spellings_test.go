@@ -88,7 +88,8 @@ func pairSpellings(body, oneOf, anyOf string, reversed bool) map[string]string {
 		spellings = openapitest.Reversed(body, "oneOf: "+oneOf, "anyOf: "+anyOf)
 	}
 	return openapitest.Except(spellings,
-		"the anyOf beside the allOf, with the oneOf on an entry, admits null on a reference where the rest do not", "MixedRev")
+		"defect: MixedRev, an anyOf of a null and a $ref beside an allOf whose entry holds the oneOf, "+
+			"admits null on the position's reference where the other spellings do not", "MixedRev")
 }
 
 // pairView is what a spelling's position is held to: its node's kind, each
@@ -229,21 +230,24 @@ func pairGroupsAlike(t *testing.T, body string, reversed bool) {
 		}
 	}
 	doc, diags := compileAnnotationSpec(t, "pairs", bothKeywordsDoc("3.1.0", "", reversed, schemas...))
+	var differing []string
+	firstDiff, firstAt := "", ""
 	for i, pair := range unionPairs {
-		var apart []string
-		firstDiff := ""
 		for _, spelling := range slices.Sorted(maps.Keys(pairSpellings(body, "[]", "[]", false))) {
 			flat := viewOfPair(doc, diags, fmt.Sprintf("P%dFlat", i))
-			if diff := cmp.Diff(flat, viewOfPair(doc, diags, fmt.Sprintf("P%d%s", i, spelling))); diff != "" {
-				if len(apart) == 0 {
-					firstDiff = diff
-				}
-				apart = append(apart, spelling)
+			diff := cmp.Diff(flat, viewOfPair(doc, diags, fmt.Sprintf("P%d%s", i, spelling)))
+			if diff == "" {
+				continue
 			}
+			if len(differing) == 0 {
+				firstDiff, firstAt = diff, pair.name+" "+spelling
+			}
+			differing = append(differing, pair.name+" "+spelling)
 		}
-		if len(apart) > 0 {
-			t.Errorf("%s, reversed %t: %d spellings differ from the flat, %s; the first (-flat +spelling):\n%s",
-				pair.name, reversed, len(apart), strings.Join(apart, ", "), openapitest.Excerpt(firstDiff, maxDifferenceLines))
-		}
+	}
+	if len(differing) > 0 {
+		t.Errorf("reversed %t: %d of the spellings differ from the flat: %s\nthe first, %s (-flat +spelling):\n%s",
+			reversed, len(differing), strings.Join(differing[:min(len(differing), maxNamedDifferences)], "; "), firstAt,
+			openapitest.Excerpt(firstDiff, maxDifferenceLines))
 	}
 }

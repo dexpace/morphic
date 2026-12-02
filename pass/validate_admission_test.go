@@ -4,12 +4,24 @@
 package pass_test
 
 import (
+	"encoding/json/jsontext"
+	"fmt"
+	"slices"
+	"strconv"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irtest"
+	"github.com/dexpace/morphic/pass"
 )
+
+// budgetCode is the error a value draws where the run's value judgments run
+// out at it.
+const budgetCode = "pass/budget-exceeded"
 
 // object is an object value holding each name beside the value after it.
 func object(namesAndValues ...any) *ir.Value {
@@ -83,7 +95,13 @@ func admissionTypes() []ir.TypeDef {
 // admissionDoc is a document whose one property, typed typ, writes value as
 // its default, beside every type admissionTypes holds.
 func admissionDoc(typ ir.TypeRef, value *ir.Value) *ir.Document {
-	doc := modelOf(property("property/a/v", typ, defaulted(value)))
+	return admissionDocOf(property("property/a/v", typ, defaulted(value)))
+}
+
+// admissionDocOf is a document holding properties on one model, beside every
+// type admissionTypes holds.
+func admissionDocOf(properties ...ir.Property) *ir.Document {
+	doc := modelOf(properties...)
 	doc.Types[ir.PrimitiveTypeID(ir.PrimitiveString)] = &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString}
 	for _, td := range admissionTypes() {
 		doc.Types[td.Common().ID] = td
@@ -289,4 +307,69 @@ func TestValidate_AValueOfAnotherKindThanAHeuristicShapeDrawsNothing(t *testing.
 		got := found(t, doc, defaultCode)
 		assert.Equal(t, tc.refused, len(got) == 1, tc.name)
 	}
+}
+
+// TestValidate_ValuesPastTheJudgmentBudgetGoUnjudged holds the run's value
+// judgments to their budget, over three defaults typed by a oneOf of two
+// models, the last of which it refuses, at every budget up to the one judging
+// them all: the value a budget runs out at draws one pass/budget-exceeded
+// error, the values before it are judged and those after it are not, the
+// refused one among them. Validate's own budget judges every one.
+func TestValidate_ValuesPastTheJudgmentBudgetGoUnjudged(t *testing.T) {
+	t.Parallel()
+	union := ir.TypeRef{Target: "type/S"}
+	doc := admissionDocOf(property("property/a/1", union, defaulted(object("bar", number("2")))),
+		property("property/a/2", union, defaulted(object("foo", text("x")))), property("property/a/3", union, defaulted(object())))
+	whole := pass.ValueFindingsWithin(doc, pass.MaxValueJudgments)
+	require.Equal(t, []string{defaultCode}, irtest.DiagCodes(whole))
+	require.Equal(t, "property/a/3", whole[0].Provenance.Node)
+	assert.Equal(t, whole, withCode(validated(t, doc), defaultCode), "Validate judges every value")
+	assert.Empty(t, withCode(validated(t, doc), budgetCode))
+
+	var ranOut []string
+	for judgments := 0; ; judgments++ {
+		require.Less(t, judgments, 64, "three defaults judged in so few judgments")
+		findings := pass.ValueFindingsWithin(doc, judgments)
+		if cmp.Diff(whole, findings) == "" {
+			break
+		}
+		require.Equal(t, []string{budgetCode}, irtest.DiagCodes(findings), "at %d judgments", judgments)
+		finding := findings[0]
+		assert.Equal(t, ir.SeverityError, finding.Severity)
+		assert.Equal(t, ir.Provenance{Pointer: jsontext.Pointer("/" + finding.Provenance.Node), Node: finding.Provenance.Node},
+			finding.Provenance, "the finding carries its value's provenance, with the node set")
+		assert.Contains(t, finding.Message, strconv.Itoa(pass.MaxValueJudgments))
+		ranOut = append(ranOut, finding.Provenance.Node)
+	}
+	assert.Equal(t, []string{"property/a/1", "property/a/2", "property/a/3"}, slices.Compact(slices.Clone(ranOut)),
+		"each budget runs out at a value no earlier than a smaller one does: %v", ranOut)
+}
+
+// TestValidate_ManyDefaultsOverAOneOfOfManyModelsStayWithinTheBudget holds
+// the run's value judgments to a bound valid documents do not meet: 1,000
+// defaults, each typed by a oneOf of 2,000 models, each model requiring a
+// member of its own and each default holding one, are judged whole, every one
+// admitted and none past the budget.
+func TestValidate_ManyDefaultsOverAOneOfOfManyModelsStayWithinTheBudget(t *testing.T) {
+	t.Parallel()
+	const models, defaults = 2000, 1000
+	union := &ir.Union{ID: "type/U", Exclusive: true, Closed: true, Provenance: provAt("type/U")}
+	properties := make([]ir.Property, 0, defaults)
+	for j := range defaults {
+		member := fmt.Sprintf("k%d", j%models)
+		properties = append(properties, property(fmt.Sprintf("property/a/p%d", j), ir.TypeRef{Target: union.ID},
+			defaulted(object(member, text("x")))))
+	}
+	doc := modelOf(properties...)
+	doc.Types[ir.PrimitiveTypeID(ir.PrimitiveString)] = &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString}
+	for i := range models {
+		id := ir.TypeID(fmt.Sprintf("type/M%d", i))
+		name := fmt.Sprintf("k%d", i)
+		doc.Types[id] = &ir.Model{ID: id, Provenance: provAt(string(id)), Properties: []ir.Property{{
+			ID: ir.PropertyID("property/M" + strconv.Itoa(i) + "/" + name), WireName: name, Type: stringT, Required: true,
+			Provenance: provAt("property/M" + strconv.Itoa(i) + "/" + name)}}}
+		union.Variants = append(union.Variants, ir.Variant{Type: ir.TypeRef{Target: id}})
+	}
+	doc.Types[union.ID] = union
+	assert.Empty(t, pass.ValueFindingsWithin(doc, pass.MaxValueJudgments))
 }

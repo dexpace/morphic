@@ -188,12 +188,13 @@ func claimWritings(loweringContext lowering.Ctx, claims *annotation.KeptKeywordC
 		return
 	}
 	claimWritten(loweringContext, claims, positionSite(comp.pointer), schema, keywords, met.consumedFrom(schema))
+	principalAt, inline := inlinePrincipal(principal)
 	for _, entry := range comp.entries {
 		if !stated(entry.schema.Schema) || entry.schema.Ref != nil && !failedRef(loweringContext, entry) {
 			continue
 		}
 		role := annotation.WritesBeside
-		if lowersFrom(principal, entry) {
+		if inline && lowersFrom(principalAt, entry) {
 			role = annotation.WritesLoweredFrom
 		}
 		site := entrySiteAt(comp, entry.pointer, role)

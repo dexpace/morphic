@@ -56,6 +56,8 @@ type bodyView struct {
 const (
 	maxReportedDifferences = 1
 	maxDifferenceLines     = 40
+	// maxNamedDifferences is how many differing spellings a report names.
+	maxNamedDifferences = 12
 )
 
 // bodyViewDepth bounds how deep a view reads nested nodes: a variant's base's

@@ -1,0 +1,39 @@
+# A value set split over allOf entries beside a oneOf that refuses a member
+# both entries write, the same set beside a union a $ref names, and a set two
+# $ref'd unions refuse members of. The refused members are reported once, at
+# the schema, wherever the set and the unions are written, so reversing the
+# allOf entries moves no report
+# (docs/compilers/openapi.md#union-beside-structure).
+openapi: 3.1.0
+info:
+  title: Value set refused across entries
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    Numbers:
+      oneOf:
+        - type: integer
+        - type: number
+    AtLeastTwo:
+      anyOf:
+        - type: number
+          minimum: 2
+        - type: boolean
+    Split:
+      oneOf:
+        - type: integer
+        - type: number
+      allOf:
+        - enum: [1, 1.5]
+        - enum: [1, 1.5, 2]
+    Referenced:
+      allOf:
+        - $ref: '#/components/schemas/Numbers'
+        - enum: [1, 1.5]
+        - enum: [1, 1.5, 2]
+    TwoUnions:
+      enum: [1, 1.5, 2.5]
+      allOf:
+        - $ref: '#/components/schemas/AtLeastTwo'
+        - $ref: '#/components/schemas/Numbers'

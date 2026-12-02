@@ -15,9 +15,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// scalarForm is one `format` a reading holds: as written, and the primitive the
-// type and format beside each other select where the table has a row for them.
+// scalarForm is one `format` a reading holds: as written, the primitive the
+// type and format beside each other select where the table has a row for them,
+// and the schema writing it, which a Scalar's format is elected among
+// (formatWriter).
 type scalarForm struct {
+	writer    *statement.Schema
 	spelled   string
 	primitive ir.PrimitiveKind
 	listed    bool
@@ -47,9 +50,22 @@ type admitted struct {
 	joined []map[string]kindSet
 	forms  []scalarForm
 	items  *statement.Statement
-	// root is what its string and number instances are (formBoundRoot), the
-	// marks of every conjunct or branch it reads: a bound of a kind a branch
-	// writes as another value is no bound of the union's value alone.
+	// typed marks a reading a schema of whose conjunction writes a `type`, and
+	// types the kinds they name together, null aside; content is the first of
+	// its schemas writing contentEncoding. With forms they say what Scalar the
+	// conjunction lowers to (settledRoot): no union's reading names one, as a
+	// format beside a union types none of its branches.
+	typed   bool
+	types   kindSet
+	content *statement.Schema
+	// marks is the boundRoot of the value sets and union branches the reading
+	// takes in, which no format beside them moves: a value set's is its node's
+	// ValueType's (writtenSetRoot), a branch's its settled root.
+	marks boundRoot
+	// root is what its string and number instances are once its statement is
+	// read (settledRoot): the marks, and where no value set fixes it, those of
+	// the Scalar its conjunction lowers to, whichever conjunct writes its type,
+	// format or contentEncoding. and leaves it to that reading.
 	root boundRoot
 }
 
@@ -97,7 +113,11 @@ func (a admitted) and(b admitted) admitted {
 	out := a
 	out.kinds &= b.kinds
 	out.forms = slices.Concat(a.forms, b.forms)
-	out.root = a.root | b.root
+	out.marks = a.marks | b.marks
+	out.typed, out.types = a.typed || b.typed, conjoinedTypes(a, b)
+	if out.content == nil {
+		out.content = b.content
+	}
 	if out.items == nil {
 		out.items = b.items
 	}
@@ -108,6 +128,19 @@ func (a admitted) and(b admitted) admitted {
 		out.fixed, out.values, out.joined = true, b.values, b.joined
 	}
 	return out
+}
+
+// conjoinedTypes returns the kinds the types a and b write name together:
+// those both name where each writes one, else those of the one writing one.
+func conjoinedTypes(a, b admitted) kindSet {
+	switch {
+	case a.typed && b.typed:
+		return a.types & b.types
+	case b.typed:
+		return b.types
+	default:
+		return a.types
+	}
 }
 
 // sharedValues returns the members a's and b's value sets hold, walking the
@@ -128,13 +161,22 @@ func sharedValues(a, b admitted) map[string]kindSet {
 
 // or is what either of a and b admits: a union, whose branches hold no one
 // format or element schema an instance is held to, and whose value set joins
-// theirs.
+// theirs. Each is a settled reading, whose root the union's holds.
 func (a admitted) or(b admitted) admitted {
 	out := admitted{kinds: a.kinds | b.kinds, fixed: a.fixed && b.fixed, root: a.root | b.root}
 	if out.fixed {
 		out.values, out.joined = joinSets(a, b)
 	}
 	return out
+}
+
+// branchesRead returns a, what a union's settled branches admit, as the
+// conjunction beside the union reads it: its marks the roots its branches
+// settle to, of a lone branch as of several, and no type named, as a format
+// beside a union types none of its branches.
+func (a admitted) branchesRead() admitted {
+	a.marks, a.typed, a.types, a.content = a.root, false, 0, nil
+	return a
 }
 
 // maxJoinedSets bounds the sets a value set joins beside its first, so asking

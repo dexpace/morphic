@@ -100,10 +100,14 @@ func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.T
 	if _, set := valueSetPrincipal(refinement); refined && set {
 		refPrincipal = false
 	}
+	referenced := loweringContext.Statements().Read(schema)
+	if refPrincipal {
+		referenced = refinement.principal.schema
+	}
 	if refPrincipal && LoweredToOwnNode(loweringContext, pointer, target) {
 		// That alias takes the value bounds alone; a collection bound is kept.
 		takes := boundKinds(loweringContext, schema)
-		return boundHomes{value: takes}.heldOver(boundRootOf(loweringContext, schema), takes)
+		return boundHomes{value: takes}.heldOver(boundRootOf(loweringContext, schema)|referentRoot(loweringContext, referenced), takes)
 	}
 	if !LoweredToOwnNode(loweringContext, pointer, target) {
 		takes := boundKinds(loweringContext, schema)
@@ -111,7 +115,7 @@ func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.T
 		kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 		homes := boundHomes{value: takes, collection: refined && refinement.principal != nil && takes&kindArray != 0,
 			format: inline && scalarKindsOnly(kinds)}
-		return homes.heldOver(targetRootOf(loweringContext, schema, target), takes)
+		return homes.heldOver(targetRootOf(loweringContext, schema, target)|referentRoot(loweringContext, referenced), takes)
 	}
 	return boundsHeldAt(loweringContext, schema, pointer)
 }
@@ -128,33 +132,45 @@ func scalarKindsOnly(kinds kindSet) bool {
 // built it, that principal's (nodeHomes), none for a $ref's or a value set's
 // but an enum's, and otherwise what schema's own dispatch builds.
 func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
-	takes, root := boundKinds(loweringContext, schema), boundRootOf(loweringContext, schema)
+	takes, root := boundKinds(loweringContext, schema), boundRootOf(loweringContext, schema)|referentRoot(loweringContext, loweringContext.Statements().Read(schema))
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if refined && refinement.principal != nil {
 		entry := refinement.principal
 		if _, set := valueSetPrincipal(refinement); set && principalDispatch(*entry).won != "enum" || entry.schema.Ref != nil {
 			return boundHomes{}
 		}
+		root |= referentRoot(loweringContext, entry.schema)
+		voices := stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
+		writers := contentWriters(entry.schema.Schema, entry.pointer, voices)
 		if twin := refinement.besideRef.twinOf(entry.schema.Schema); twin != "" {
-			return typingHomes(entry.schema.Schema, entry.schema.Schema, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)
+			return typingHomes(writers, twinTyping(typingOf(loweringContext, entry.schema.Schema), twin), takes)
 		}
 		principal := principalDispatch(*entry)
-		homes := nodeHomes(loweringContext, entry.schema.Schema, principal, takes, heldRoot(loweringContext, refinement, schema, pointer, principal, root))
-		if homes.otherText != 0 {
-			voices := stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
-			homes = textHomes(loweringContext, homes, entry.schema.Schema, entry.pointer, voices, takes)
-		}
-		return homes
+		homes := nodeHomes(loweringContext, entry.schema.Schema, writers, principal, takes, heldRoot(loweringContext, refinement, schema, pointer, principal, root))
+		return unionHomes(loweringContext, schema, withTextMet(loweringContext, homes, entry.schema.Schema, voices), takes)
 	}
 	dispatch, _ := dispatchAt(loweringContext, schema, pointer)
 	if refined && refinement.sharesNoMember && dispatch.won == "" {
 		return boundHomes{} // the closed empty Enum of $ref sets (lowerRefSets)
 	}
-	homes := nodeHomes(loweringContext, schema, dispatch, takes, heldRoot(loweringContext, refinement, schema, pointer, dispatch, root))
-	if homes.otherText != 0 {
-		homes = textHomes(loweringContext, homes, schema, pointer, positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), takes)
+	voices := positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{})
+	homes := nodeHomes(loweringContext, schema, contentWriters(schema, pointer, voices), dispatch, takes,
+		heldRoot(loweringContext, refinement, schema, pointer, dispatch, root))
+	return unionHomes(loweringContext, schema, withTextMet(loweringContext, homes, schema, voices), takes)
+}
+
+// unionHomes returns homes, those of the node the position schema lowers to,
+// where that node is the Union its conjunction elects (unionNodeRoot),
+// whichever schema of the conjunction stands as its principal: of the kinds
+// takes names, the value bounds of those no variant's root marks, keeping the
+// rest (heldOver), the one-position rule read per variant.
+func unionHomes(loweringContext lowering.Ctx, schema *statement.Schema, homes boundHomes, takes kindSet) boundHomes {
+	root, union := unionNodeRoot(loweringContext, schema)
+	if !union {
+		return homes
 	}
-	return homes
+	homes.value = takes
+	return homes.heldOver(root, takes)
 }
 
 // heldRoot returns the boundRoot of the node the position schema, written at
@@ -170,30 +186,16 @@ func heldRoot(loweringContext lowering.Ctx, refinementValue refinement, schema *
 	return root
 }
 
-// textHomes returns homes, those of the node principal, written at pointer,
-// builds carrying text of another kind by its own keywords, as voices, the
-// conjuncts it is read beside, leave them: a contentEncoding one writes makes
-// the string that encoding's text (encodedText), so the node holds what a
-// string's holds, and otherwise it holds what it takes of their bounds
-// (withTextMet).
-func textHomes(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, pointer jsontext.Pointer,
-	voices []annotation.FoldedAllOfEntry, takes kindSet,
-) boundHomes {
-	if content := contentWriters(principal, pointer, voices).encoding.Node; content != principal {
-		homes = typingHomes(principal, content, typingOf(loweringContext, principal), takes)
-	}
+// withTextMet returns homes, those of the node principal builds, holding what
+// it takes of voices, the conjuncts it is read beside, where it carries text
+// of another kind (textVoiceBounds): a type list's variant every bound they
+// meet in, which it keeps itself, and a Scalar the meeting of each bound, each
+// writer the met value says more than consumed, the one writing it kept where
+// it is read. A node carrying none takes nothing here.
+func withTextMet(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, voices []annotation.FoldedAllOfEntry) boundHomes {
 	if homes.otherText == 0 {
 		return homes
 	}
-	return withTextMet(loweringContext, homes, principal, voices)
-}
-
-// withTextMet returns homes, those of the node principal builds carrying text
-// of another kind, holding what it takes of voices (textVoiceBounds): a type
-// list's variant every bound they meet in, which it keeps itself, and a
-// Scalar the meeting of each bound, each writer the met value says more than
-// consumed, the one writing it kept where it is read.
-func withTextMet(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, voices []annotation.FoldedAllOfEntry) boundHomes {
 	text := textVoiceBounds(loweringContext, principal, voices, homes.otherText)
 	if len(effectiveTypes(principal)) > 1 {
 		homes.textKeeps = text.met
@@ -420,14 +422,14 @@ func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword st
 }
 
 // nodeHomes returns which bounds the node schema lowers to by dispatchValue
-// holds, as its builder reads them of the voices, takes the kinds its position
-// admits: none of a const's; an enum's of the kinds it lists (listedKinds);
-// those the Scalar built for each type typingOf names takes; a List's or a
-// Tuple's collection bounds, a type list's variant's among them; a union's
-// value bounds where it is the node, none beside it (hasUnionSiblings); and
-// an object's property counts. An enum or a union holds none of a kind root
-// marks (heldOver), an enum's root being its ValueType's (heldRoot).
-func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchValue dispatch, takes kindSet, root boundRoot) boundHomes {
+// holds, takes the kinds its position admits: none of a const's; an enum's of
+// the kinds it lists (listedKinds); those the Scalar built for each type
+// typingOf names takes, over the format and contentEncoding writers name; a
+// List's or a Tuple's collection bounds, a type list's variant's among them; a
+// union's value bounds where it is the node, none beside it
+// (hasUnionSiblings); and an object's property counts. An enum or a union
+// holds none of a kind root marks (heldOver), an enum's root its ValueType's.
+func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, writers contentWriting, dispatchValue dispatch, takes kindSet, root boundRoot) boundHomes {
 	switch dispatchValue.won {
 	case "const":
 		return boundHomes{}
@@ -439,19 +441,19 @@ func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, dispatchV
 	if declaresUnion(schema) && !hasUnionSiblings(loweringContext, schema) {
 		return boundHomes{value: takes}.heldOver(root, takes)
 	}
-	return typingHomes(schema, schema, typingOf(loweringContext, schema), takes)
+	return typingHomes(writers, typingOf(loweringContext, schema), takes)
 }
 
-// typingHomes returns the boundHomes held by a node built for typingValue over
-// schema, content writing the contentEncoding beside it, where the enclosing
-// position admits takes.
-func typingHomes(schema, content *statement.Schema, typingValue typing, takes kindSet) boundHomes {
+// typingHomes returns the boundHomes held by a node built for typingValue,
+// writers writing the format and the contentEncoding it takes, where the
+// enclosing position admits takes.
+func typingHomes(writers contentWriting, typingValue typing, takes kindSet) boundHomes {
 	if typingValue.top() {
 		return boundHomes{value: takes}
 	}
 	var homes boundHomes
 	for _, st := range typingValue.types {
-		typeHomes := typeHome(schema, content, st, typingValue.types, takes)
+		typeHomes := typeHome(writers, st, typingValue.types, takes)
 		homes.value |= typeHomes.value
 		homes.collection = homes.collection || typeHomes.collection
 		homes.otherText |= typeHomes.otherText
@@ -464,9 +466,9 @@ func typingHomes(schema, content *statement.Schema, typingValue typing, takes ki
 }
 
 // typeHome returns the boundHomes for one declared or inferred type st among
-// types of schema, content writing the contentEncoding beside it, where the
-// enclosing position admits takes.
-func typeHome(schema, content *statement.Schema, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName, takes kindSet) boundHomes {
+// types, writers writing the format and the contentEncoding the node takes,
+// whichever conjunct writes each, where the enclosing position admits takes.
+func typeHome(writers contentWriting, st statement.JSONSchemaTypeName, types []statement.JSONSchemaTypeName, takes kindSet) boundHomes {
 	switch st {
 	case statement.KindObject:
 		return boundHomes{value: modelTakes(takes)}
@@ -475,7 +477,8 @@ func typeHome(schema, content *statement.Schema, st statement.JSONSchemaTypeName
 	default:
 		// A type list's variant takes the format only where no other listed
 		// type pairs with it (variantFormat), as lowerTypeVariant builds it.
-		root := shapeBoundRoot(content, st, scalarShapeOf(content, st, variantFormat(writtenFormat(schema), st, types)))
+		content := writers.encoding.Node
+		root := shapeBoundRoot(content, st, scalarShapeOf(content, st, variantFormat(writtenFormat(writers.format.Node), st, types)))
 		if root == rootIsValue {
 			return boundHomes{value: takes & typeKinds(st), format: true, content: takesContent(typeKinds(st))}
 		}

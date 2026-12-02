@@ -117,17 +117,11 @@ func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.
 	switch {
 	case best < 0:
 		return positionSite(comp.pointer)
-	case lowersFromPointer(principal, comp.entries[best]):
+	case lowersFrom(principal, comp.entries[best]):
 		return entrySiteAt(comp, comp.entries[best].pointer, annotation.WritesLoweredFrom)
 	default:
 		return entrySiteAt(comp, comp.entries[best].pointer, annotation.WritesBeside)
 	}
-}
-
-// lowersFromPointer reports whether allOfEntryValue is the inline principal
-// written at principal, or a wrapper around it (lowersFrom).
-func lowersFromPointer(principal jsontext.Pointer, allOfEntryValue allOfEntry) bool {
-	return principal == allOfEntryValue.pointer || allOfEntryValue.wrapper && allOfEntryValue.pointer.Contains(principal)
 }
 
 // reportsKept reports whether diagnostic reports what is kept at at under

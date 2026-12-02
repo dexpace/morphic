@@ -99,9 +99,9 @@ func useOf(twin ir.TypeDef) (ir.TypeID, bool) {
 // $ref, a type written beside it, and its branch lowers to, written as a
 // component: over a body that is the $ref alone, one writing a bound beside
 // it, on an entry or the $ref's own object, and one writing its type. A
-// variant whose allOf is a use of a shared target is that target. The body's
-// own bounds are the Union's, as beside a type written inline, and B's are
-// none of them.
+// variant whose allOf is a use of a shared target is that target. The Union
+// keeps the body's length, which binds no uuid's or bytes' text, and holds
+// none of B's bounds.
 func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const ref = "$ref: '#/components/schemas/B'"
@@ -116,11 +116,11 @@ func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 		union, ok := typeByName(doc, "P").(*ir.Union)
 		require.True(t, ok, "%s: P is a Union of its conjoined branches; got %T", row.body, typeByName(doc, "P"))
 		require.Len(t, union.Variants, len(refBodyBranches), row.body)
-		if row.body == row.twin {
-			assert.Nil(t, union.Constraints, "%s: B's bound is no Union's", row.body)
-		} else {
-			require.NotNil(t, union.Constraints, row.body)
-			assert.Equal(t, int64(9), *union.Constraints.MaxLength, "%s: the body's bound is the Union's", row.body)
+		assert.Nil(t, union.Constraints, "%s: neither B's bound nor the body's is the Union's", row.body)
+		if row.body != row.twin {
+			kept := union.Unmodeled["openapi:maxLength"]
+			assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, "%s: the body's length is kept", row.body)
+			assert.JSONEq(t, "9", string(kept.Value), row.body)
 		}
 		for i, variant := range union.Variants {
 			twin := typeByName(doc, "Twin"+string(rune('0'+i)))
@@ -136,10 +136,11 @@ func TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 // TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline holds a bound written
 // beside a body's $ref, on an entry of the allOf or beside the $ref itself, to
 // the Union's Constraints, as a bound beside a type written inline is, in the
-// spellings a union beside such a body has.
+// spellings a union beside such a body has, its variants each a string whose
+// value is its text.
 func TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline(t *testing.T) {
 	t.Parallel()
-	const union = "oneOf: [{format: uuid}, {format: date}]"
+	const union = "oneOf: [{format: email}, {format: hostname}]"
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string}
     Inline: {type: string, maxLength: 5, `+union+`}
     Entry: {allOf: [{$ref: '#/components/schemas/B'}, {maxLength: 5}], `+union+`}

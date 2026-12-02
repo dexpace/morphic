@@ -900,23 +900,23 @@
       "positional": false,
       "inputOnly": false
     },
-    "type/openapi/components/schemas/DefaultPastItsOwnBound": {
+    "type/openapi/components/schemas/DefaultPastItsOwnBoundFirst": {
       "kind": "model",
-      "id": "type/openapi/components/schemas/DefaultPastItsOwnBound",
+      "id": "type/openapi/components/schemas/DefaultPastItsOwnBoundFirst",
       "name": {
-        "source": "DefaultPastItsOwnBound",
-        "canonical": "default_past_its_own_bound"
+        "source": "DefaultPastItsOwnBoundFirst",
+        "canonical": "default_past_its_own_bound_first"
       },
       "anonymous": false,
       "docs": {},
       "sensitive": false,
       "provenance": {
         "source": 0,
-        "pointer": "/components/schemas/DefaultPastItsOwnBound"
+        "pointer": "/components/schemas/DefaultPastItsOwnBoundFirst"
       },
       "properties": [
         {
-          "id": "property/openapi/components/schemas/DefaultPastItsOwnBound/allOf/0/properties/p",
+          "id": "property/openapi/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p",
           "name": {
             "source": "p",
             "canonical": "p"
@@ -932,9 +932,70 @@
           "visibility": {
             "invisibleInEveryLifecycle": false
           },
-          "default": {
-            "kind": "string",
-            "string": "hello"
+          "constraints": {
+            "maxLength": 3,
+            "uniqueItems": false
+          },
+          "flatten": false,
+          "eventHeader": false,
+          "eventPayload": false,
+          "secret": false,
+          "docs": {},
+          "unmodeled": {
+            "openapi:conflicting-redeclaration/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p": {
+              "reason": "degraded_lowering",
+              "value": {
+                "default": "hello",
+                "maxLength": 3,
+                "type": "string"
+              },
+              "provenance": {
+                "source": 0,
+                "pointer": "/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p"
+              }
+            }
+          },
+          "provenance": {
+            "source": 0,
+            "pointer": "/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p"
+          }
+        }
+      ],
+      "abstract": false,
+      "positional": false,
+      "inputOnly": false
+    },
+    "type/openapi/components/schemas/DefaultPastItsOwnBoundLast": {
+      "kind": "model",
+      "id": "type/openapi/components/schemas/DefaultPastItsOwnBoundLast",
+      "name": {
+        "source": "DefaultPastItsOwnBoundLast",
+        "canonical": "default_past_its_own_bound_last"
+      },
+      "anonymous": false,
+      "docs": {},
+      "sensitive": false,
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/DefaultPastItsOwnBoundLast"
+      },
+      "properties": [
+        {
+          "id": "property/openapi/components/schemas/DefaultPastItsOwnBoundLast/allOf/0/properties/p",
+          "name": {
+            "source": "p",
+            "canonical": "p"
+          },
+          "wireName": "p",
+          "type": {
+            "target": "type/primitive/string",
+            "nullable": false
+          },
+          "required": false,
+          "clientOptional": false,
+          "defaultAdded": false,
+          "visibility": {
+            "invisibleInEveryLifecycle": false
           },
           "constraints": {
             "maxLength": 3,
@@ -945,9 +1006,23 @@
           "eventPayload": false,
           "secret": false,
           "docs": {},
+          "unmodeled": {
+            "openapi:conflicting-redeclaration/components/schemas/DefaultPastItsOwnBoundLast/allOf/1/properties/p": {
+              "reason": "degraded_lowering",
+              "value": {
+                "default": "hello",
+                "maxLength": 3,
+                "type": "string"
+              },
+              "provenance": {
+                "source": 0,
+                "pointer": "/components/schemas/DefaultPastItsOwnBoundLast/allOf/1/properties/p"
+              }
+            }
+          },
           "provenance": {
             "source": 0,
-            "pointer": "/components/schemas/DefaultPastItsOwnBound/allOf/0/properties/p"
+            "pointer": "/components/schemas/DefaultPastItsOwnBoundLast/allOf/0/properties/p"
           }
         }
       ],
@@ -1481,6 +1556,42 @@
       ]
     },
     {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p"
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/DefaultPastItsOwnBoundFirst/allOf/0/properties/p"
+          }
+        }
+      ]
+    },
+    {
+      "severity": "info",
+      "code": "openapi/degraded-construct",
+      "message": "the merge cannot show that the type the declarations of field \"p\" merge to admits the default the declaration at /components/schemas/DefaultPastItsOwnBoundLast/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "provenance": {
+        "source": 0,
+        "pointer": "/components/schemas/DefaultPastItsOwnBoundLast/allOf/1/properties/p"
+      },
+      "related": [
+        {
+          "role": "decided",
+          "provenance": {
+            "source": -1,
+            "node": "property/openapi/components/schemas/DefaultPastItsOwnBoundLast/allOf/0/properties/p"
+          }
+        }
+      ]
+    },
+    {
       "severity": "warning",
       "code": "openapi/conflicting-redeclaration",
       "message": "declarations of field \"p\" disagree: conflicting pattern (\"^b\" and \"^a\"); kept what the declaration at /components/schemas/PatternsAThenB/allOf/1/properties/p says over the one at /components/schemas/PatternsAThenB/allOf/0/properties/p, which is kept verbatim under Unmodeled",
@@ -1535,7 +1646,7 @@
     {
       "format": "openapi@3.1",
       "path": "allof-redeclared-bounds.yaml",
-      "hash": "a9c20ba29465edbef6d5bf7aa107376569456a3764f1ffe388f04e7cf4726a58"
+      "hash": "a5ce8eb619e41cc873c159f818926a8596f1c73598725399d28871b1c6a72c84"
     }
   ]
 }

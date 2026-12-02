@@ -131,8 +131,8 @@ const (
 type KeptByReader struct{}
 
 // KeptByBuild is what the build of the node kept on it: the report the build
-// drew stands wherever the value is kept, apart or whole too, so no report of
-// the allOf entry writing it names it again.
+// drew is drawn wherever the value is kept, apart or whole too, so no report
+// of the allOf entry writing it names it again.
 type KeptByBuild struct{}
 
 // KeptByFold is a folded allOf entry's keep, of a value read as written beside
@@ -144,6 +144,13 @@ type KeptByFold struct{}
 // key's one value: a value written otherwise is kept apart, and this one is
 // written nowhere.
 type ConsumedIntoNode struct{}
+
+var (
+	_ KeptKeywordSource = KeptByReader{}
+	_ KeptKeywordSource = KeptByBuild{}
+	_ KeptKeywordSource = KeptByFold{}
+	_ KeptKeywordSource = ConsumedIntoNode{}
+)
 
 func (KeptByReader) keptKeywordSource() {}
 

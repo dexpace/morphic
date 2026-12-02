@@ -5,6 +5,8 @@ package pass
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/scratchstate"
@@ -40,4 +42,93 @@ func checkDuplicateMemberIDs(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic
 		}
 	}
 	return diags
+}
+
+// checkMembersOutsideBounds reports each Enum some members of which its own
+// Constraints refuse, as the run's value admission reader judges each, in one
+// warning naming each such member and the bounds refusing it
+// (pass/enum-member-outside-bounds, docs/ir/enums.md#bounds). A member the
+// reader answers unknown for, as beside a Pattern, is not named. An enum every
+// member of which they refuse holds no value of its set, which the source's
+// compiler reports at the position (openapi/unsatisfiable-schema), so it draws
+// nothing here.
+func checkMembersOutsideBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
+	var diags []ir.Diagnostic
+	for _, id := range live {
+		enum, ok := doc.Types[id].(*ir.Enum)
+		if !ok || enum.Constraints == nil {
+			continue
+		}
+		refused := 0
+		for i := range enum.Members {
+			if memberRefused(chains, id, &enum.Members[i]) {
+				refused++
+			}
+		}
+		if refused == 0 || refused == len(enum.Members) {
+			continue
+		}
+		diags = append(diags, diagAt("pass/enum-member-outside-bounds",
+			"enum lists members its own bounds refuse, so no instance is one of them: "+refusedMembers(chains, id, enum),
+			string(id), enum.Provenance))
+	}
+	return diags
+}
+
+// memberRefused reports whether the run's value admission reader refuses
+// enumMember's value against the enum the type id names, which lists it, so
+// only the enum's bounds can.
+func memberRefused(chains *aliasChains, id ir.TypeID, enumMember *ir.EnumMember) bool {
+	return chains.admission.Admits(ir.TypeRef{Target: id}, enumMember.Value) == ir.AdmitsNo
+}
+
+// refusedMembers spells each member of enum, the type id names, that its
+// bounds refuse (memberRefused), in member order, with the bounds refusing it.
+func refusedMembers(chains *aliasChains, id ir.TypeID, enum *ir.Enum) string {
+	var spelled []string
+	for i := range enum.Members {
+		if memberRefused(chains, id, &enum.Members[i]) {
+			value := enum.Members[i].Value
+			spelled = append(spelled, memberText(value)+" by its "+boundsRefusing(enum.Constraints, value))
+		}
+	}
+	return strings.Join(spelled, "; ")
+}
+
+// memberText spells a member's value for a message: a string quoted, a number
+// as written, and any other, bytes being the one other kind a bound refuses,
+// by its member key (ir.EnumMemberKey).
+func memberText(value ir.Value) string {
+	if value.Kind == ir.ValueString {
+		return strconv.Quote(value.String)
+	}
+	if value.Kind == ir.ValueNumber {
+		return string(value.Number)
+	}
+	key, _ := ir.EnumMemberKey(value)
+	return key
+}
+
+// boundsRefusing names, by its IR JSON member, each keyword constraints sets
+// that refuses value held alone (ir.ConstraintsAdmit), joined by "and".
+func boundsRefusing(constraints *ir.Constraints, value ir.Value) string {
+	var names []string
+	for keyword := range ir.ConstraintKeywords() {
+		if constraints.SetsKeyword(keyword) && ir.ConstraintsAdmit(holdingAlone(constraints, keyword), value) == ir.AdmitsNo {
+			names = append(names, keyword.String())
+		}
+	}
+	return strings.Join(names, " and ")
+}
+
+// holdingAlone is a new set holding constraints' value of keyword and of no
+// other keyword.
+func holdingAlone(constraints *ir.Constraints, keyword ir.ConstraintKeyword) *ir.Constraints {
+	var others []ir.ConstraintKeyword
+	for other := range ir.ConstraintKeywords() {
+		if other != keyword {
+			others = append(others, other)
+		}
+	}
+	return constraints.WithoutKeywords(others...)
 }

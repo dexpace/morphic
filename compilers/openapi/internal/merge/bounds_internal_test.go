@@ -408,13 +408,13 @@ func TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner(t *testing.T
 	})
 }
 
-// TestFold_AValueIsHeldToTheBoundsOthersBring pins which bounds judge a value a
-// declaration wrote. One another declaration brought does, and a value it refuses
-// stays off the field, reported and kept at the declaration, in both orders. One
-// the declaration states itself at the value the field keeps does not: that
-// disagreement is the declaration's own and stays where it stood. A type's kind
-// is never asked here, since both declarations have the field's type.
-func TestFold_AValueIsHeldToTheBoundsOthersBring(t *testing.T) {
+// TestFold_AValueIsHeldToEveryBoundAtItsPosition pins which bounds judge a
+// value a declaration wrote: every one at its position, whether another
+// declaration brought it or the declaration states it itself, and a value one
+// refuses stays off the field, reported and kept at the declaration, in both
+// orders. Both declarations have the field's type, so a pattern, which nothing
+// evaluates, refuses a value only where another brought it.
+func TestFold_AValueIsHeldToEveryBoundAtItsPosition(t *testing.T) {
 	t.Parallel()
 	big := func(v string) *ir.BigVal { return new(ir.BigVal(v)) }
 	count := func(n int64) *int64 { return new(n) }
@@ -430,9 +430,11 @@ func TestFold_AValueIsHeldToTheBoundsOthersBring(t *testing.T) {
 		{name: "a string within another's maxLength", kind: ir.PrimitiveString, another: &ir.Constraints{MaxLength: count(5)}, value: hello, taken: true},
 		{name: "a string below another's minLength", kind: ir.PrimitiveString, another: &ir.Constraints{MinLength: count(6)}, value: hello},
 		{name: "a string past a bound tighter than its own", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(9)}, another: &ir.Constraints{MaxLength: count(3)}, value: hello},
-		{name: "a string past its own bound alone", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(3)}, value: hello, taken: true},
-		{name: "a string past its own bound, which another restates", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(3)}, another: &ir.Constraints{MaxLength: count(3)}, value: hello, taken: true},
-		{name: "a string past its own bound, another's being looser", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(3)}, another: &ir.Constraints{MaxLength: count(9)}, value: hello, taken: true},
+		{name: "a string past its own bound alone", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(3)}, value: hello},
+		{name: "a string past its own bound, which another restates", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(3)}, another: &ir.Constraints{MaxLength: count(3)}, value: hello},
+		{name: "a string past its own bound, another's being looser", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(3)}, another: &ir.Constraints{MaxLength: count(9)}, value: hello},
+		{name: "a string within its own bound", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(5)}, value: hello, taken: true},
+		{name: "a number past its own maximum", kind: ir.PrimitiveNumber, own: &ir.Constraints{Max: big("5")}, value: number("9")},
 		{name: "a string under another's pattern, which nothing evaluates", kind: ir.PrimitiveString, another: &ir.Constraints{Pattern: "^h"}, value: hello},
 		{name: "a string under its own pattern", kind: ir.PrimitiveString, own: &ir.Constraints{Pattern: "^x"}, value: hello, taken: true},
 		{name: "a number below another's minimum", kind: ir.PrimitiveNumber, another: &ir.Constraints{Min: big("5")}, value: number("1")},
@@ -442,7 +444,7 @@ func TestFold_AValueIsHeldToTheBoundsOthersBring(t *testing.T) {
 		{name: "a number on the step the two make", kind: ir.PrimitiveNumber, own: &ir.Constraints{MultipleOf: big("4")}, another: &ir.Constraints{MultipleOf: big("6")}, value: number("24"), taken: true},
 		{name: "a bound for another kind of value", kind: ir.PrimitiveNumber, another: &ir.Constraints{MaxLength: count(1)}, value: number("123"), taken: true},
 		{name: "a list repeating under another's uniqueItems", kind: ir.PrimitiveAny, another: &ir.Constraints{UniqueItems: true}, value: ir.Value{Kind: ir.ValueList, List: []ir.Value{hello, hello}}},
-		{name: "a list repeating under its own uniqueItems", kind: ir.PrimitiveAny, own: &ir.Constraints{UniqueItems: true}, another: &ir.Constraints{UniqueItems: true}, value: ir.Value{Kind: ir.ValueList, List: []ir.Value{hello, hello}}, taken: true},
+		{name: "a list repeating under its own uniqueItems", kind: ir.PrimitiveAny, own: &ir.Constraints{UniqueItems: true}, another: &ir.Constraints{UniqueItems: true}, value: ir.Value{Kind: ir.ValueList, List: []ir.Value{hello, hello}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -637,8 +639,9 @@ func TestFold_AValueOnAListInAnotherDocumentIsJudgedAsItsOwn(t *testing.T) {
 }
 
 // TestFold_ATypeTheRegistryDoesNotHoldHoldsNoBounds pins the guard behind a
-// dangling reference: it says nothing of its bounds, and a value written against
-// it is its declaration's own, as on any type the fold keeps.
+// dangling reference: it says nothing of its bounds, and the value admission
+// reader cannot judge a value written against it, so the field adopts the value,
+// as it does one the reader cannot judge on any type the fold keeps.
 func TestFold_ATypeTheRegistryDoesNotHoldHoldsNoBounds(t *testing.T) {
 	t.Parallel()
 	value := stringValue("hello")

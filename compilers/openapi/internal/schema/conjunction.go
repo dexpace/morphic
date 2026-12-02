@@ -307,11 +307,11 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		c := readConjunction(loweringContext, schema)
 		elected, ok := c.electedUnion()
 		if !ok {
-			return unionReading{}
+			return judgeReferencedUnions(loweringContext, schema, c, unionReading{})
 		}
 		rest := restOfConjunction(loweringContext, schema, c)
 		if reading, ok := readValueSetUnion(loweringContext, schema, c, elected, rest); ok {
-			return reading
+			return judgeReferencedUnions(loweringContext, schema, c, reading)
 		}
 		out := unionReading{dead: make([]bool, len(elected.branches())), restKinds: rest.kinds}
 		// A union nothing conjoins with is read against no rest: each branch
@@ -347,7 +347,7 @@ func readElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) un
 		// as its branch does, so it refuses none on the reference.
 		out.refusesNull = elected.keyword == "oneOf" && !holdsNullOnVariants(out.standing) && !out.nullTwice &&
 			rest.kinds&kindNull != 0 && rest.kinds&^kindNull != anyInstance && len(oneOfLeavesNullTwice(loweringContext, elected.branches(), out.dead)) > 1
-		return judgeSetMembers(loweringContext, schema, c, elected, rest, out)
+		return judgeReferencedUnions(loweringContext, schema, c, judgeSetMembers(loweringContext, schema, c, elected, rest, out))
 	})
 }
 
