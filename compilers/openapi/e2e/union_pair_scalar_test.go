@@ -79,7 +79,8 @@ func TestElection_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t 
 						anyOf = reversedBranches(t, anyOf)
 					}
 					spellings := openapitest.Except(unionPairSpellings(stringOrNullBodies[version], "[{required: [a]}]", anyOf),
-						"the anyOf beside the allOf, with the oneOf on an entry, admits null on the position's reference where the rest do not",
+						"defect: MixedRev, an anyOf of a null and a $ref beside an allOf whose entry holds the oneOf, "+
+							"admits null on the position's reference where the other spellings do not",
 						"MixedRev")
 					doc, _ := compileSpellingsAlike(t, site, version, spellings)
 					node, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Scalar)

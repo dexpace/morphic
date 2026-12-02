@@ -23,8 +23,13 @@ import (
 // nullBodySpellings writes a union beside body in every placement
 // openapitest.Spellings gives, with where each writes the union.
 func nullBodySpellings(body, union string) map[string][2]string {
+	return withUnionAt(openapitest.Spellings(body, union))
+}
+
+// withUnionAt pairs each spelling with where its placement writes the union.
+func withUnionAt(spellings map[string]string) map[string][2]string {
 	out := map[string][2]string{}
-	for name, spelling := range openapitest.Spellings(body, union) {
+	for name, spelling := range spellings {
 		out[name] = [2]string{spelling, openapitest.PartsAt(name, true)}
 	}
 	return out
@@ -51,11 +56,12 @@ func warningsUnder(diags []ir.Diagnostic, name string) []ir.Diagnostic {
 func TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion(t *testing.T) {
 	t.Parallel()
 	for version, null := range map[string]string{"3.0.3": "type: object, enum: [null], nullable: true", "3.1.0": "type: 'null'"} {
-		spellings := nullBodySpellings(null, "anyOf: [{type: string}, {type: integer}]")
+		placed := openapitest.Spellings(null, "anyOf: [{type: string}, {type: integer}]")
 		if version == "3.0.3" {
-			// One entry writing the body and the union draws no warning at 3.0.
-			delete(spellings, "OneEntry")
+			placed = openapitest.Except(placed, "defect: at 3.0 a null-only body and a union written on the one entry "+
+				"draw no warning that no instance satisfies the union", "OneEntry")
 		}
+		spellings := withUnionAt(placed)
 		var written strings.Builder
 		for name, spelling := range spellings {
 			written.WriteString("    " + name + ": " + spelling[0] + "\n")
