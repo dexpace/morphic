@@ -87,7 +87,7 @@ and how several declarations of one thing fold into it.
   (`.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-a-typed-mechanism-by-type`).
 - **Why.** `merge` reads through a handed-in `FieldDeclarationContext` answering per asking
   document, which no context read shows (#2319).
-- **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo static -format '{{.Callee}}|{{.Caller}}|{{$p := .Caller.Signature.Params}}{{range $i := $p.Len}}{{with $p.At $i}}{{.Name}}:{{printf "%T" .Type.Underlying}} {{end}}{{end}}' ./compilers/... | grep -F ReadOncePerRun | grep -E 'types\.(Interface|Signature)'`
+- **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{.Callee}}|{{.Caller}}|{{$p := .Caller.Signature.Params}}{{range $i := $p.Len}}{{with $p.At $i}}{{.Name}}:{{printf "%T" .Type.Underlying}} {{end}}{{end}}' ./compilers/... | grep -E '^[^|]*/lowering\.ReadOncePerRun\[' | grep -E 'types\.(Interface|Signature)'`
   lists each caller handed a function or interface, `error` and `any` among them. A closure is
   listed under its own parameters, not its enclosing function's, and a struct parameter's fields
   are read at its type.
