@@ -64,7 +64,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 <rank> <angle> <file>:<line> <rule broken> <command> <output> <smallest fix>
 ```
 
-## Build the review from a ref only your session writes
+## Build the review from a ref no other fetch replaces
 `review-head-in-own-ref`
 
 - **Rule.** Fetch the PR's head into a ref only your session names and add the worktree from it,
