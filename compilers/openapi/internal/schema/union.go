@@ -67,9 +67,10 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 // buildStandingUnion builds the node schema's union, written at pointer,
 // lowers to where st says it stands, conjoined with kind where that names one
 // (conjoinedKind), and returns it with what it read: the Union of the live
-// branches, or, where one branch alone lives conjoined with kind, that
-// branch's node (buildSoleConjoined). Each holds the value bounds written
-// beside the union and keeps what its dead branches leave.
+// branches, or, where one branch alone lives conjoined with kind and no
+// discriminator stands with the union, a Scalar whose Base is that branch's
+// node. Each holds the value bounds written beside the union and keeps what
+// its dead branches leave.
 func buildStandingUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	st stand, kind statement.JSONSchemaTypeName, common ir.TypeCommon,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
