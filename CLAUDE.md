@@ -475,7 +475,8 @@ departs from it, with what holds each difference.
   mechanism; `errgroup` for groups; bounded fan-out.
 - **Naming:** MixedCaps; scope-proportional length; no `Get` prefix on getters; initialisms in
   one consistent case; package names short lowercase nouns; never shadow builtins or imports.
-  Names are long, literal and plain, in the specification's words: no figurative or abbreviated
+  Names are long, literal and plain, in the specification's words, where a normative document's
+  term stays even if figurative: no other figurative or abbreviated
   name, and one letter only for a loop counter, a receiver, a comparison pair or a standard-library
   convention such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`).
