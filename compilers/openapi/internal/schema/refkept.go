@@ -992,9 +992,10 @@ func keptRefKeys(refEntries []wholeRefEntry, texts []ir.RawValue, pointer jsonte
 
 // refKey is the Unmodeled key a reference written with keyword is kept under,
 // a $dynamicRef resolving as the $ref it spells or naming nothing among them:
-// verbatim, so under the keyword written, not under openapi:$ref.
+// verbatim, so under the keyword written, not under openapi:$ref, which
+// annotation.KeptReferenceKey reads back.
 func refKey(keyword string) string {
-	return "openapi:" + keyword
+	return annotation.EntryKey("", keyword)
 }
 
 // keptEntryWhy words why a refinement keeps an entry whole, undecided
