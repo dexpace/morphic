@@ -79,11 +79,11 @@ func AliasBase(types TypeRegistry, id TypeID) (TypeID, bool) {
 	return scalar.Base.Target, true
 }
 
-// ComposedOf returns the composition edges of typeDef, the one definition every
-// reader of a composition takes them from: a model's Base and then its Mixins,
-// in order, and an alias scalar's Base. Implements is none, since conforming to
-// an interface composes none of its values. Any other node, and a typed nil,
-// composes nothing.
+// ComposedOf returns the composition edges of typeDef: a model's Base and then
+// its Mixins, in order, and an alias scalar's Base. Implements is none, since
+// conforming to an interface composes none of its values. Any other node, and
+// a typed nil, composes nothing. pass's knot check reads the same edges into
+// a sink of its own (edgeSink), so it makes no list per type.
 func ComposedOf(typeDef TypeDef) []TypeID {
 	var parts []TypeID
 	switch node := typeDef.(type) {
