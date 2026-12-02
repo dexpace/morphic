@@ -214,7 +214,7 @@ func namedEntries(keys []string) string {
 // byKey orders two pairs of one mapping, whose keys differ.
 func byKey(a, b nodeview.Pair) int { return strings.Compare(a.Key, b.Key) }
 
-// contentEntryFields returns everything the Media Type Object mediaDeclValue
+// contentEntryFields returns everything the Media Type Object mediaDecl
 // declares at a parameter's or header's chosen `content` position beyond the
 // one type that position lowers: its example/examples, its x-* and undeclared
 // keys, and the fields contentOnlyFields names, none of which may vanish

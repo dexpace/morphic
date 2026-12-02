@@ -295,13 +295,13 @@ func (w *walker) charge(depth int) (ok, stops bool) {
 	return false, true
 }
 
-// reportStop reports that walkerValue's check stopped at ptr.
+// reportStop reports that walker's check stopped at ptr.
 func reportStop(walker *walker, ptr jsontext.Pointer) {
 	walker.diags = append(walker.diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, walker.locate(ptr),
 		"the OpenAPI %s check stopped at this depth or work budget; what lies below is unchecked", walker.minor))
 }
 
-// object checks the mapping objectToCheckValue holds as an object of its kind,
+// object checks the mapping objectToCheck holds as an object of its kind,
 // and what lies below it.
 func (w *walker) object(objectToCheck objectToCheck, depth int) {
 	obj, ok := w.spec.Object(objectToCheck.kind)
@@ -349,7 +349,7 @@ func (w *walker) object(objectToCheck objectToCheck, depth int) {
 	w.rules(frame)
 }
 
-// rawKeys reads for repeated keys the value of each key frameValue's object
+// rawKeys reads for repeated keys the value of each key frame's object
 // reads as no field and the lowering keeps verbatim: an extension, and a key
 // the object defines at no minor, which unknown reports. An object taking
 // patterned keys reads each other key as an entry, as a schema reads a keyword
@@ -368,7 +368,7 @@ func rawKeys(walker *walker, frame frame, depth int) {
 	}
 }
 
-// unknown reports each key frameValue's mapping writes that its object neither
+// unknown reports each key frame's mapping writes that its object neither
 // defines at any minor nor admits: no field, no patterned key, no x- extension.
 // A Schema Object's keywords are its dialect's, and an object taking patterned
 // keys at the declared minor admits every key, so neither is judged here. A key
@@ -396,7 +396,7 @@ func (w *walker) unknown(frame frame) {
 	}
 }
 
-// rowsAt returns the rows the Schema Object objectToCheckValue names is read
+// rowsAt returns the rows the Schema Object objectToCheck names is read
 // with: a dialect root's own (Options.RootRows), else those of the schema
 // holding it, else its document's (Options.Rows).
 func (w *walker) rowsAt(objectToCheck objectToCheck) SchemaRules {
@@ -411,7 +411,7 @@ func (w *walker) rowsAt(objectToCheck objectToCheck) SchemaRules {
 	return w.rows
 }
 
-// frameOf reads node, a mapping, as the object frameValue is.
+// frameOf reads node, a mapping, as the object frame is.
 func frameOf(frame frame, node *yaml.Node, view *nodeview.View) frame {
 	frame.pairs = view.MappingPairs(node)
 	frame.byKey = make(map[string]*yaml.Node, len(frame.pairs))
@@ -421,7 +421,7 @@ func frameOf(frame frame, node *yaml.Node, view *nodeview.View) frame {
 	return frame
 }
 
-// notMapping reports a node that is no mapping where frameValue's kind needs
+// notMapping reports a node that is no mapping where frame's kind needs
 // one, unless the kind admits a boolean there, and tells Options.Judged which.
 func (w *walker) notMapping(frame frame, node *yaml.Node) {
 	if frame.obj.Boolean.Holds(w.minor) && matches(Boolean, node) {

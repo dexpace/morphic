@@ -48,7 +48,7 @@ func PositionOrder(referenceTargetTable *ReferenceTargetTable) func(documentPoin
 	}
 }
 
-// compareNamed orders documentPointer and documentPointerValue as a table reads
+// compareNamed orders documentPointer and otherDocumentPointer as a table reads
 // them, documents named by name (PositionOrder, docs.compare).
 func compareNamed(documentPointer, otherDocumentPointer DocumentPointer, name func(DocID) string) int {
 	if order, ok := byName(documentPointer, otherDocumentPointer, name); ok {
@@ -57,7 +57,7 @@ func compareNamed(documentPointer, otherDocumentPointer DocumentPointer, name fu
 	return comparePositions(documentPointer, otherDocumentPointer)
 }
 
-// byName orders documentPointer and documentPointerValue, positions in two
+// byName orders documentPointer and otherDocumentPointer, positions in two
 // documents neither of which is the source, by the names name gives those
 // documents.
 func byName(documentPointer, otherDocumentPointer DocumentPointer, name func(DocID) string) (int, bool) {

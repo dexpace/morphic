@@ -34,7 +34,7 @@ type definitions struct {
 // definition is where a "#/$defs/..." pointer written at site, reached along
 // path, in its document's own resource, lands, by the rule
 // docs/compilers/openapi.md#references states: the position it names from the
-// document's root, which readingValue and reason read, else the definitions of
+// document's root, which found and reason read, else the definitions of
 // the nearest object above site holding "$defs" in the model, whatever was read
 // before (docs/parser-library.md#defs-order, docs/parser-library.md#root-defs).
 // A schema's own answer only where an identifier makes it a resource, which
@@ -138,7 +138,7 @@ func answers(role Role, node *yaml.Node) bool {
 	}
 }
 
-// prefix is the pointer to pointer's first n tokens: pointer up to the '/'
+// prefix is the pointer to pointer's first count tokens: pointer up to the '/'
 // opening the token after them, since an escaped token holds none.
 func prefix(pointer jsontext.Pointer, count int) string {
 	text := string(pointer)

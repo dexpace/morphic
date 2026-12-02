@@ -182,7 +182,7 @@ func fragmentAt(path string) int {
 	return len(path)
 }
 
-// braced returns the text of each {group} s writes, up to the first brace no
+// braced returns the text of each {group} text writes, up to the first brace no
 // group closes.
 func braced(text string) []string {
 	var out []string

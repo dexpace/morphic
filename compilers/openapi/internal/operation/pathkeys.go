@@ -229,7 +229,7 @@ func quotedList(items []string, prefix, suffix string) string {
 	return strings.Join(quoted[:last], ", ") + " and " + quoted[last]
 }
 
-// isHexDigit reports whether b is one of the sixteen hexadecimal digits, in
+// isHexDigit reports whether character is one of the sixteen hexadecimal digits, in
 // either case.
 func isHexDigit(character byte) bool {
 	return character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'

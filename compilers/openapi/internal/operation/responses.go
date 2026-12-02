@@ -271,7 +271,7 @@ func statusRange(code string) (ir.StatusRange, bool) {
 	return ir.StatusRange{From: base + rest, To: base + rest}, true
 }
 
-// isWildcard reports whether b is the wildcard character of a status range.
+// isWildcard reports whether character is the wildcard character of a status range.
 // OpenAPI writes it uppercase; lowercase is read too, because the reading is
 // unambiguous and documents in the wild spell it both ways.
 func isWildcard(character byte) bool { return character == 'X' || character == 'x' }

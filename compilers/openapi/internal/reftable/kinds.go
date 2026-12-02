@@ -41,7 +41,7 @@ const (
 	KindEncoding
 )
 
-// kindOf is the Kind of a position read at stateValue.
+// kindOf is the Kind of a position read at state.
 func kindOf(state state) Kind {
 	switch state {
 	case sRaw, s:
@@ -151,7 +151,7 @@ func statesTo(roots map[DocumentPointer]state, documentPointer DocumentPointer, 
 	return i >= len(pointer)
 }
 
-// rooted returns stateValue, the state the grammar reads at, or, where that is
+// rooted returns state, the state the grammar reads at, or, where that is
 // raw YAML, the state a reference read at as a root of its own, where roots
 // records one.
 func rooted(roots map[DocumentPointer]state, at DocumentPointer, state state) state {

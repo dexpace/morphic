@@ -145,7 +145,7 @@ type work struct {
 	steps budget.Budget
 }
 
-// spend charges n steps and reports whether the binding may go on.
+// spend charges amount steps and reports whether the binding may go on.
 func (w *work) spend(amount int) bool {
 	w.steps.Spend(amount)
 	return !w.over()
@@ -213,7 +213,7 @@ func Bind(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable
 	}
 }
 
-// newBinder returns a pass over docsValue, knowing what ids holds and who asked
+// newBinder returns a pass over docs, knowing what ids holds and who asked
 // for what (asked), and nothing else.
 func newBinder(cfg Config, docs *docs, work *work, ids *identifiers, asked *reads) *binder {
 	docs.reached, docs.fresh = map[DocID]bool{Source: true}, nil
@@ -225,7 +225,7 @@ func newBinder(cfg Config, docs *docs, work *work, ids *identifiers, asked *read
 	return created
 }
 
-// run answers every reference the pass b reaches, going on past what it held
+// run answers every reference the pass binder reaches, going on past what it held
 // for as long as that changes no answer it gave (goOn). A site still waiting
 // when the pass ends, as the budget or a change stopped it, has no entry: the
 // table says why (ReferenceTargetTable.Unread), or the pass is read again.
@@ -252,7 +252,7 @@ func run(binder *binder) *ReferenceTargetTable {
 	return referenceTargetTable
 }
 
-// goOn reports whether the pass b, its walks done, goes on. It does while
+// goOn reports whether the pass binder, its walks done, goes on. It does while
 // what the documents it reached declare changes no URI whose answer it kept
 // (settled): to read the documents it held (readHeld), to ask again the hops
 // that wait for a declaration of a document read and not yet reached, or,
@@ -282,7 +282,7 @@ func goOn(binder *binder) bool {
 	return true
 }
 
-// settled reports whether what the documents the pass b reached declare leaves
+// settled reports whether what the documents the pass binder reached declare leaves
 // the declarations of every URI it asked for as it read them. Its first drain
 // commits what it reached whole, as a document an earlier pass reached may no
 // longer be. A pass only adds to what it reaches, so a later drain grows by
@@ -301,7 +301,7 @@ func settled(binder *binder) bool {
 	return !binder.ids.commit(binder.docs.reached)
 }
 
-// reread reports whether the pass b, ended, must be run again: what the
+// reread reports whether the pass binder, ended, must be run again: what the
 // documents it reached declare changed a URI it asked for, so an answer it gave
 // is not theirs (goOn). A document only an earlier pass reached declares
 // nothing. The pass the budget runs out in, wherever in it, is the last, and
@@ -312,7 +312,7 @@ func reread(binder *binder) bool {
 	return binder.stale && !binder.work.over()
 }
 
-// readHeld reads the documents the pass b held back, as no document it read
+// readHeld reads the documents the pass binder held back, as no document it read
 // answers for their names (OAS 3.1 §4.3.1), in a drain's two tiers
 // (reads.drain): a URL a document open declares to its asker is not read
 // while what waits for that declaration may wait.
@@ -344,7 +344,7 @@ func declaredFor(binder *binder, uri string, asker DocID) bool {
 	return false
 }
 
-// rootOf is the root at the root of document id, read at stateValue.
+// rootOf is the root at the root of document id, read at state.
 func rootOf(id DocID, state state) root {
 	return root{at: DocumentPointer{Doc: id}, state: state}
 }
@@ -423,7 +423,7 @@ func landDynamic(binder *binder) {
 }
 
 // mappingOrder orders mapping values by their discriminator's position in
-// docsValue, then by value.
+// docs, then by value.
 func mappingOrder(docs *docs) func(mappingKeyValue, otherMappingKey mappingKey) int {
 	return func(mappingKey, otherMappingKey mappingKey) int {
 		if order := docs.compare(mappingKey.at, otherMappingKey.at); order != 0 {
@@ -697,8 +697,8 @@ type recursiveAnchors struct {
 }
 
 // recursiveAnchorsOf returns what the declarations ids holds say, by document,
-// the resource of each read from b once, and which resource another declaring
-// one reaches read over reachValue in one walk, so a $recursiveRef asks a
+// the resource of each read from bases once, and which resource another declaring
+// one reaches read over reach in one walk, so a $recursiveRef asks a
 // lookup rather than a read of every declaration.
 func recursiveAnchorsOf(ids *identifiers, bases *bases, reach reach) map[DocID]recursiveAnchors {
 	out := make(map[DocID]recursiveAnchors, len(ids.recursive))

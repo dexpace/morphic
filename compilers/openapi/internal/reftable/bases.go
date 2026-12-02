@@ -36,7 +36,7 @@ type walked struct {
 	held    bool
 }
 
-// newBases returns bases over resourcesValue, whose documents' dialect roots
+// newBases returns bases over resources, whose documents' dialect roots
 // ids holds, having walked nothing.
 func newBases(resources resources, ids *identifiers) *bases {
 	return &bases{res: resources, walks: map[DocumentPointer]walked{}, ids: ids}
@@ -145,7 +145,7 @@ func prefixes(documentPointer DocumentPointer, most int) []DocumentPointer {
 }
 
 // past is the walk from, gone on to node at here, which the grammar reads at
-// stateValue: a schema, or a position of a document of schemas, is entered, so
+// state: a schema, or a position of a document of schemas, is entered, so
 // an identifier it writes starts the resource the walk is in past it, and its
 // `$schema` the dialect (resources.holding).
 func (b *bases) past(from walked, node *yaml.Node, state state, here DocumentPointer) walked {

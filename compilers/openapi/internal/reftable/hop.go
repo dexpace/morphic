@@ -177,7 +177,7 @@ func (b *binder) readAt(in resource, uri, key string) (resource, Reason, string)
 const OffNetwork = "a reference in a document read over http or https reads only http and https URLs"
 
 // reachable reports whether a reference written in the resource in, of one of
-// docsValue's documents, may read the document named name: judged by the
+// docs's documents, may read the document named name: judged by the
 // location in's document was read from, never by a URI an $id gives in, so that
 // no $id moves a reference in a document read over the network onto a file.
 func reachable(docs *docs, in resource, name string) bool {
@@ -323,7 +323,7 @@ func DynamicFragment(ref string) (name, why string, ok bool) {
 	return name, "", true
 }
 
-// anchorNamed reports whether s is a name the anchor keyword can declare in a
+// anchorNamed reports whether text is a name the anchor keyword can declare in a
 // schema read as rule says: by the plain-name grammar for `$anchor` where the
 // dialect gives it that grammar (DialectRule.PlainNames), as 2019-09 does; by
 // 2020-12's for any other, as for `$dynamicAnchor`, which 2020-12 added, and

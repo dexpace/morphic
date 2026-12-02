@@ -105,7 +105,7 @@ func parameterRules() []Rule {
 // besideContent returns a rule: name, a field a carrier, a parameter or a
 // header, serializes its value with through its schema, has no effect where
 // cond, which has the object write content, whose media type serializes it,
-// holds, c citing the object's section.
+// holds, cite citing the object's section.
 func besideContent(cite func(Minor, string) Cite, carrier, name string, cond []Term) Rule {
 	return inapplicable(Always(), name, cond, "to a "+carrier+" serialized through its schema",
 		cite(V30, "For simpler scenarios, a [`schema`](#parameter-schema) and [`style`](#parameter-style) can describe the structure and syntax of the parameter."),

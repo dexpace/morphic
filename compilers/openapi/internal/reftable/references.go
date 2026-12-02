@@ -107,8 +107,8 @@ func (o *objects) readRef(id DocID, ref string) (objectHop, objectKey) {
 	return objectHop{hop: hop, target: reading.state, mapping: node != nil && node.Kind == yaml.MappingNode, refs: refs}, objectKey{}
 }
 
-// ofKind is objectHopValue read as a hop of a reference object of kind:
-// objectHopValue itself where it lands on a mapping the grammar reads as an
+// ofKind is objectHop read as a hop of a reference object of kind:
+// objectHop itself where it lands on a mapping the grammar reads as an
 // object of kind, or raw YAML it reads as one, and NotObject where it lands on
 // anything else, such as an object of another kind, a schema, a value, or no
 // mapping.
@@ -259,7 +259,7 @@ func (o *objects) closeLoop(members []DocumentPointer, kind RefKind) {
 	}
 }
 
-// reference is the entry of the reference object objectKeyValue, its chain
+// reference is the entry of the reference object objectKey, its chain
 // settled first, and reports that it waits for documents the pass has yet to
 // read. One the budget, or a cancel, left unsettled is OverBudget.
 func (o *objects) reference(objectKey objectKey) (Reference, bool) {

@@ -109,7 +109,7 @@ func judge(serviceContext service.Ctx, name string, decls []declaration) []ir.Di
 	return diags
 }
 
-// declarations sorts claims into the declarations they mount, ordered by the
+// declarations sorts uses into the declarations they mount, ordered by the
 // pointer each is written at: a property of the document rather than of the
 // order it was lowered in.
 func declarations(uses []operationIDUse, written *writtenTree) []declaration {
@@ -122,7 +122,7 @@ func declarations(uses []operationIDUse, written *writtenTree) []declaration {
 	return decls
 }
 
-// byDeclaration partitions claims by the declaration they mount. Claims mount
+// byDeclaration partitions uses by the declaration they mount. Uses mount
 // one when they share the node declaring it (a $ref, YAML alias or merge key
 // reuse) or resolve to one declaration pointer. A reference naming this
 // document by its file name does both. One through a directory, like

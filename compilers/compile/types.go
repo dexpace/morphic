@@ -202,7 +202,7 @@ func (t *Types) intern(pointer string, id ir.TypeID, build func() ir.TypeDef, mi
 	return id
 }
 
-// Register records td under id, a node a lowering or a Settlement mints rather
+// Register records typeDef under id, a node a lowering or a Settlement mints rather
 // than finds, with no source coordinate: a composed union variant's denotes the
 // branch schema it was built from, so interning it there would race for one
 // pointer.

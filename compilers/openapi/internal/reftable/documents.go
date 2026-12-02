@@ -142,7 +142,7 @@ func (d *docs) locate(uri, base string) (string, bool) {
 }
 
 // opening is the name the document uri names, written in the document named
-// base, is opened under in docsValue: located (docs.locate), then put where the
+// base, is opened under in docs: located (docs.locate), then put where the
 // caller mapped it (Config.Map).
 func opening(docs *docs, uri, base string) (string, bool) {
 	name, ok := docs.locate(uri, base)
@@ -330,7 +330,7 @@ type reading struct {
 	place
 }
 
-// spelledAs is r at the pointer spelled in b.
+// spelledAs is r at the pointer spelled in spelling.
 func (r reading) spelledAs(spelling []byte) reading {
 	r.at.Pointer = jsontext.Pointer(spelling)
 	return r

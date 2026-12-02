@@ -120,7 +120,7 @@ type itemConstruct struct {
 	rel        jsontext.Pointer
 }
 
-// itemConstructs returns what layerValue declares, in the order its findings
+// itemConstructs returns what layer declares, in the order its findings
 // are reported.
 func itemConstructs(layer layer) []itemConstruct {
 	var out []itemConstruct
