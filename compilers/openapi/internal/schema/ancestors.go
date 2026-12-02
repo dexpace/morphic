@@ -17,18 +17,15 @@ import (
 // ancestorsOfRun keys the run's ancestorIndex.
 type ancestorsOfRun struct{}
 
-// ancestorIndex holds each schema's discriminated ancestors, level by level,
-// nearest first, read once a run over the source's composition edges: each
-// schema's $ref allOf entries, and the $ref a component writes alone, which
-// lowers to a model with that Base (docs/compilers/openapi.md#discriminator-value).
-// The climb runs while the lowering decides each Base (inHierarchy), so it
-// reads the source rather than the IR.
+// ancestorIndex holds each schema's discriminated ancestors, read once a run
+// over the source's composition edges
+// (docs/compilers/openapi.md#discriminator-value). The climb runs while the
+// lowering decides each Base, so it reads the source rather than the IR.
 type ancestorIndex struct {
 	answers map[*statement.Schema]ancestorAnswer
 	parents map[*statement.Schema][]*statement.Schema
-	// components numbers the strongly connected component of the composition
-	// edges each answered schema lies in, so two schemas on one cycle of
-	// compositions share a number (onOneCompositionCycle).
+	// components numbers each answered schema's strongly connected component
+	// of the composition edges.
 	components map[*statement.Schema]int
 }
 
@@ -54,11 +51,10 @@ func ancestorIndexOf(loweringContext lowering.Ctx) *ancestorIndex {
 	})
 }
 
-// ancestorLevels returns schema's discriminated ancestors level by level,
-// nearest first, each kept at the least distance it is reached at, a level's
-// in the order a breadth-first climb meets them: the nearest decides between
-// two ancestors whose mappings name the same subtype. The answer is the run's:
-// a caller reorders a copy, never it.
+// ancestorLevels returns schema's discriminated ancestors grouped by least
+// distance, nearest first, each level in the order the climb meets them: the
+// nearest decides between two whose mappings name one subtype. The answer is
+// the run's: a caller reorders a copy, never it.
 func ancestorLevels(loweringContext lowering.Ctx, schema *statement.Schema) [][]*statement.Schema {
 	index := ancestorIndexOf(loweringContext)
 	if answer, solved := index.answers[schema]; solved {
@@ -69,7 +65,7 @@ func ancestorLevels(loweringContext lowering.Ctx, schema *statement.Schema) [][]
 }
 
 // onOneCompositionCycle reports whether a and b, two schemas, lie on one cycle
-// of composition edges (parentsOf): each composes the other, at any depth.
+// of composition edges: each composes the other, at any depth.
 func onOneCompositionCycle(loweringContext lowering.Ctx, a, b *statement.Schema) bool {
 	if a == nil || b == nil || a == b {
 		return false
@@ -84,7 +80,8 @@ func onOneCompositionCycle(loweringContext lowering.Ctx, a, b *statement.Schema)
 }
 
 // parentsOf returns the schemas schema's composition edges land on, in source
-// order, each once, read once a run and counted as edges the climb followed.
+// order, each once: its $ref allOf entries, and the $ref of an
+// aloneRefComponent. It counts each edge it reads (ancestorStepCount).
 func (x *ancestorIndex) parentsOf(loweringContext lowering.Ctx, schema *statement.Schema) []*statement.Schema {
 	if parents, read := x.parents[schema]; read {
 		return parents
@@ -117,12 +114,9 @@ func aloneRefComponent(schema *statement.Schema) bool {
 	return state == ids.NamedComponent
 }
 
-// solve answers every schema the climb from start reaches that no earlier
-// climb answered, a strongly connected component of the composition edges at
-// a time, parents before children (Tarjan's order), by walkComponents on
-// stacks of its own so no hierarchy's depth bounds it. Each component is
-// answered in source order (provenance.ComparePointers), so no climb's start
-// orders an answer.
+// solve answers each unanswered schema the climb from start reaches, one
+// strongly connected component at a time, parents first. A component's
+// members are answered in source order, so no climb's start orders an answer.
 func (x *ancestorIndex) solve(loweringContext lowering.Ctx, start *statement.Schema) {
 	walkComponents(start,
 		func(schema *statement.Schema) []*statement.Schema { return x.parentsOf(loweringContext, schema) },
@@ -140,13 +134,10 @@ func compareSchemaPlaces(a, b *statement.Schema) int {
 	return cmp.Or(cmp.Compare(a.At.Doc, b.At.Doc), provenance.ComparePointers(a.At.Pointer, b.At.Pointer))
 }
 
-// answerComponent answers each member of a strongly connected component, in
-// source order, every component its edges leave for answered already. The
-// members share what lies outside the component, each reached through the
-// member whose edge leaves it; each member adds the component's other
-// discriminated members at their distances from it, never itself, so a
-// schema on a composition cycle is no ancestor of its own. Each discriminated
-// member costs one breadth-first walk of the component.
+// answerComponent answers each member of a strongly connected component whose
+// edges out land on answered components. The members share the ancestors
+// outside it and add the component's other discriminated members, never
+// themselves: a schema on a composition cycle is no ancestor of its own.
 func (x *ancestorIndex) answerComponent(loweringContext lowering.Ctx, members []*statement.Schema) {
 	in := make(map[*statement.Schema]bool, len(members))
 	for _, member := range members {

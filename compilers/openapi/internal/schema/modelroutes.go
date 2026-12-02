@@ -28,11 +28,9 @@ import (
 const KeptMappingKey = "openapi:discriminator/mapping"
 
 // modelDiscriminators is the run's store of the discriminators models hold,
-// which one deferred settlement judges against one irfacts.DocumentFacts
-// (lowering.Settled). Its soundness rests on the completions, which fold every
-// member before it reads a tag, and on no deferred settlement rewriting a
-// supertype edge; the settlement itself only takes discriminators off models
-// and swaps a model left a map for its MapT.
+// which one deferred settlement judges. That is sound while every member is
+// folded before a tag is read and no deferred settlement rewrites a supertype
+// edge.
 type modelDiscriminators struct {
 	stored   map[ir.TypeID]*storedDiscriminator
 	deferred bool
@@ -110,10 +108,8 @@ type modelRouteSettlement struct {
 	store           *modelDiscriminators
 }
 
-// Settle builds the run's one index of the document's facts and settles each
-// held discriminator in model ID order, asking ctx between them. A model its
-// settlement leaves a map is swapped for its MapT here, where the registry
-// is written.
+// Settle settles each held discriminator in model ID order against one index
+// of the document's facts, swapping a model it leaves a map for its MapT.
 func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	*discriminatorFactsCount(s.loweringContext)++
 	facts := irfacts.New(&ir.Document{Types: reg})
@@ -131,11 +127,9 @@ func (s modelRouteSettlement) Settle(ctx context.Context, reg ir.TypeRegistry, a
 	return diags
 }
 
-// settle writes the model's whole route table, keeping verbatim each route to
-// a type that is neither the model nor a subtype of it, and keeps the
-// discriminator whole where no route stays typed. It returns the MapT the
-// model's node is to become where that leaves it a map, nil otherwise. It
-// reads reg's alias chains through aliases.
+// settle keeps verbatim each route to a type neither the model nor a subtype
+// of it, or the whole discriminator where no route stays typed, and returns
+// the MapT the model becomes where that leaves it a map.
 func (stored *storedDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) ([]ir.Diagnostic, *ir.MapT) {
 	if mt, isMap := reg[stored.model.ID].(*ir.MapT); isMap && mt != nil {
 		return nil, nil
@@ -154,9 +148,8 @@ func (stored *storedDiscriminator) settle(facts *irfacts.DocumentFacts, reg ir.T
 }
 
 // keepWhole moves the model's discriminator, none of whose routes stays
-// typed, whole to its Unmodeled, which keeps it as every keeper of one does
-// (keepSchemaKeyword), and returns the model's MapT where that leaves it a
-// map (ir.AsMap), which homes all the model did, nil otherwise.
+// typed, to its Unmodeled, and returns the model's MapT where that leaves it a
+// map.
 func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 	model := stored.model
 	kept, diags := keepSchemaKeyword(stored.loweringContext, &model.Unmodeled, stored.schema, "discriminator", ir.ReasonDegradedLowering, stored.pointer)
@@ -196,8 +189,7 @@ type routeTable struct {
 	admission *ir.ValueAdmissionReader
 }
 
-// newRouteTable starts the table of stored's discriminator, reading reg's alias
-// chains through aliases.
+// newRouteTable starts the table of stored's discriminator.
 func newRouteTable(stored *storedDiscriminator, facts *irfacts.DocumentFacts, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) *routeTable {
 	table := &routeTable{stored: stored, facts: facts, reg: reg, aliases: aliases, disc: stored.model.Discriminator, property: stored.discriminator.PropertyName,
 		spelled: map[string]bool{}, kept: map[string]string{}, keptIDs: map[string]ir.TypeID{}, byEntry: map[ir.TypeID]bool{}, byName: map[ir.TypeID]string{}}
@@ -207,9 +199,8 @@ func newRouteTable(stored *storedDiscriminator, facts *irfacts.DocumentFacts, re
 	return table
 }
 
-// routes reports whether target may be routed to: the model itself, which is
-// never Abstract here, or a subtype of it (ir.Supertypes, which counts no
-// mixin).
+// routes reports whether target may be routed to: the model itself unless
+// Abstract, or a subtype of it, which a mixin is not.
 func (t *routeTable) routes(target ir.TypeID) bool {
 	model := t.stored.model
 	return (target == model.ID && !model.Abstract) || t.facts.IsSubtype(target, model.ID)
@@ -246,11 +237,9 @@ func (t *routeTable) judge() {
 	t.nameRoutes()
 }
 
-// nameRoutes collects the types the discriminator routes by their component
-// names, OpenAPI's implicit mapping: the model's own, and, beside a kept
-// union, each component a branch names that is a subtype, or else each
-// subtype the entry document declares as a component. A branch naming any
-// other type is set aside, its route lost.
+// nameRoutes collects the types OpenAPI's implicit mapping routes by component
+// name: the model's own and, beside a kept union, each branch's that routes,
+// else each subtype's.
 func (t *routeTable) nameRoutes() {
 	model := t.stored.model
 	if name, ok := entryComponentName(t.stored.loweringContext, t.reg, model.ID); ok && !model.Abstract {
@@ -274,13 +263,9 @@ func (t *routeTable) nameRoutes() {
 	}
 }
 
-// route writes each route the names and fixedTags give
-// (docs/compilers/openapi.md#discriminator): a type an entry routes has its
-// name decode-only unless an entry keys the name; any other routed by its name
-// maps each string it fixedTags that no other routed type fixedTags and no
-// entry spells, its name then decode-only, or, pinning none, its name,
-// decode-only where its tag refuses it. A name an entry keys is never a route
-// of another type, and no tag has two routes.
+// route writes each route the names and pinned tags give
+// (docs/compilers/openapi.md#discriminator). A name an entry keys is never a
+// route of another type, and no tag has two routes.
 func (t *routeTable) route() {
 	fixedTags := t.fixedTagsOfRouted()
 	pinners := map[string]int{}
@@ -322,9 +307,8 @@ func (t *routeTable) namesAnother(tag string, id ir.TypeID) bool {
 	return false
 }
 
-// routeName writes the route the name of id, a type routed by its name, gives
-// once its fixedTags are mapped: decode-only for one an entry routes, one
-// pinning strings and one whose tag refuses the name, else a Mapping key.
+// routeName writes the route the name of id gives once its pinned tags are
+// mapped.
 func (t *routeTable) routeName(id ir.TypeID, fixedTags []string) {
 	name := t.byName[id]
 	if t.spelled[name] {
@@ -356,10 +340,10 @@ func (t *routeTable) decodeOnly(tag string, id ir.TypeID) {
 	addRoute(&t.disc.DecodeOnlyRoutes, tag, id)
 }
 
-// fixedTagsOfRouted returns the strings each routed type fixedTags for the tag,
-// an entry's included, as discriminator-inference reads a subtype's
-// (docs/compilers/openapi.md#discriminator-inference), and none for one pinning
-// none or where the policy is off.
+// fixedTagsOfRouted returns the strings each routed type pins the tag to, as
+// discriminator-inference reads them
+// (docs/compilers/openapi.md#discriminator-inference), none where the policy
+// is off.
 func (t *routeTable) fixedTagsOfRouted() map[ir.TypeID][]string {
 	fixedTags := map[ir.TypeID][]string{}
 	if !t.stored.loweringContext.DiscriminatorInference.Honours() {
@@ -374,8 +358,7 @@ func (t *routeTable) fixedTagsOfRouted() map[ir.TypeID][]string {
 	return fixedTags
 }
 
-// fixedTagsOf returns the strings the type id fixedTagsOf for the tag, sorted,
-// nil for none.
+// fixedTagsOf returns the strings id pins the tag to, sorted, nil for none.
 func (t *routeTable) fixedTagsOf(id ir.TypeID) []string {
 	got := t.tagOf(id)
 	if !got.fixesTags() {
@@ -384,10 +367,8 @@ func (t *routeTable) fixedTagsOf(id ir.TypeID) []string {
 	return slices.Sorted(slices.Values(got.strings))
 }
 
-// refusesName reports whether the tag member of id refuses its name, as the
-// discriminator-inference policy reads it: the strings the member pins leave
-// it out, or a declaration of the member refuses it as a value
-// (declarationRefuses).
+// refusesName reports whether id's tag member refuses name, as the
+// discriminator-inference policy reads it.
 func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 	if !t.stored.loweringContext.DiscriminatorInference.Honours() {
 		return false
@@ -395,10 +376,8 @@ func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 	return !t.tagOf(id).admits(name) || t.declarationRefuses(id, name)
 }
 
-// declarationRefuses reports whether a declaration of the tag member of id,
-// the one its flattening takes or one it overrides, refuses name as a string
-// value at its position, as the value admission reader judges it: an instance
-// satisfies every declaration.
+// declarationRefuses reports whether a declaration of id's tag member, the
+// overridden ones included, refuses name: an instance satisfies every one.
 func (t *routeTable) declarationRefuses(id ir.TypeID, name string) bool {
 	member, declared := flatMember(ir.FlattenedProperties(t.reg, id), t.property)
 	if !declared {
@@ -413,10 +392,9 @@ func (t *routeTable) declarationRefuses(id ir.TypeID, name string) bool {
 	return false
 }
 
-// valueAdmission returns the table's value admission reader, built at its
-// first question: a Fresh one of the settlement's, of the kind the folds ask
-// (merge.NewFoldValueAdmissionReader) over its registry and the run's alias
-// index, as the settlement swaps a model it leaves a map between two tables.
+// valueAdmission returns the table's value admission reader, a Fresh copy of
+// the settlement's, since the settlement swaps a model it leaves a map
+// between two tables.
 func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 	if t.admission != nil {
 		return t.admission
@@ -472,9 +450,8 @@ func (t *routeTable) keep() []ir.Diagnostic {
 	return diags
 }
 
-// recordKeptRoutes saves the type each route kept verbatim named, at the
-// entries keep kept them under below at, the discriminator's pointer, so each
-// kept entry's Targets name them (ReferenceLandings).
+// recordKeptRoutes saves the type each route kept verbatim names, under at,
+// the discriminator's pointer, so the kept entries' Targets name them.
 func (t *routeTable) recordKeptRoutes(at jsontext.Pointer) {
 	trackers := runTrackersOf(t.stored.loweringContext)
 	source := t.stored.loweringContext.Place().Source

@@ -23,12 +23,9 @@ type closedComponent[Vertex comparable] struct {
 	cyclic bool
 }
 
-// componentWalk walks a graph by Tarjan's strongly connected components, one
-// edge at a time, on stacks of its own (stronglyconnected.Search): it recurses
-// nowhere, reads each vertex's edges once, and follows none to a vertex
-// settled already. It is the one walk of the null, admission, tag and
-// ancestor readings, each settling a component once every component its
-// edges reach is settled.
+// componentWalk walks a graph by Tarjan's strongly connected components on
+// stronglyconnected.Search's stacks, so it recurses nowhere. It reads each
+// vertex's edges once and follows none to a vertex settled already.
 type componentWalk[Vertex comparable] struct {
 	edgesOf func(Vertex) []Vertex
 	settled func(Vertex) bool
