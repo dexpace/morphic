@@ -276,8 +276,8 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   (`references/merging-main.md#failed-apply-without-markers`), report that no test ran.
 - **Why.** A PR's body stated a count with another PR merged in, which conflicted with `main` in six
   files the first does not touch, while the first's files applied cleanly to its head (#2366).
-- **Probe.** In a detached worktree of the other PR's head, the command exits 0, or 1 with conflict
-  markers or none.
+- **Probe.** In a detached worktree of the other PR's head, the command exits 0, or 1 with or
+  without conflict markers.
 
 ## Read a failed `git apply --3way` with no marker as nothing applied
 `failed-apply-without-markers`
