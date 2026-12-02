@@ -44,9 +44,9 @@ type keptKeywordEntry struct {
 }
 
 // keptKeywordsOf returns every Unmodeled entry of doc whose provenance names a
-// pointer at or under the component named, by key. It walks the whole
-// document, so a keyword kept on a node that moved, a carrier or an alias is
-// found where it stands, and a key kept on two nodes shows as two entries.
+// pointer at or under the component named, by key. It walks the whole document,
+// so a keyword kept on a node that moved, a carrier or an alias is found where
+// it sits, and a key kept on two nodes shows as two entries.
 func keptKeywordsOf(doc *ir.Document, name string) map[string][]keptKeywordEntry {
 	return keptKeywordsUnder(doc, "/components/schemas/"+name)
 }
@@ -213,8 +213,8 @@ type keptKeywordCase struct {
 	wrap, pos string
 	// extra are components the case needs beside the common ones.
 	extra []string
-	// want is each key kept with its reason, "{i}" standing for the entry's
-	// index in the allOf; an empty reason accepts any.
+	// want is each key kept with its reason, "{i}" naming the entry's index in
+	// the allOf; an empty reason accepts any.
 	want map[string]ir.UnmodeledReason
 	// whole marks a keyword whose entry is kept whole, so the key's provenance
 	// is the entry's own pointer.

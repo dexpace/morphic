@@ -16,9 +16,9 @@ import (
 )
 
 // TestRefConjunction_ABareRefHoistsNoNode holds that a $ref to a string or an
-// object writing nothing beside it is a use of the target at every position:
-// no anonymous node stands there or names the target as its base, and a
-// component over a string is the alias that owns it.
+// object writing nothing beside it is a use of the target at every position: no
+// anonymous node sits there or names the target as its base, and a component
+// over a string is the alias that owns it.
 func TestRefConjunction_ABareRefHoistsNoNode(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -55,10 +55,9 @@ func TestRefConjunction_TwoUnionsOnEntriesLowerTheOneOfWhicheverEntryWritesIt(t 
 // TestRefConjunction_KeywordsAnOverlayWritesBesideARefConjoinAsWritten holds
 // that an overlay's update writing keywords beside a $ref makes the same
 // conjunction the source would: a bound and a description beside a $ref to a
-// string are the alias's own, and a oneOf of bounds beside one at a property
-// is validation logic, kept once on the node over the target standing at the
-// property, as the body's node keeps such a union at a property in every
-// spelling.
+// string are the alias's own, and a oneOf of bounds beside one at a property is
+// validation logic, kept once on the node over the target at the property, as
+// the body's node keeps such a union at a property in every spelling.
 func TestRefConjunction_KeywordsAnOverlayWritesBesideARefConjoinAsWritten(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileWithPatch(t, `openapi: 3.1.0
@@ -103,7 +102,7 @@ actions:
 
 // TestRefConjunction_ACarrierOfAnAllOfOfOneRefReadsItsTargetsDocs holds that a
 // property or a parameter whose schema is an allOf of one $ref saying nothing
-// is the use of the target a bare $ref is: no node stands between them, and the
+// is the use of the target a bare $ref is: no node sits between them, and the
 // carrier reads the target's description as it does through the bare $ref.
 func TestRefConjunction_ACarrierOfAnAllOfOfOneRefReadsItsTargetsDocs(t *testing.T) {
 	t.Parallel()
@@ -127,13 +126,13 @@ func TestRefConjunction_ACarrierOfAnAllOfOfOneRefReadsItsTargetsDocs(t *testing.
 	assert.Equal(t, params[0].Docs, params[1].Docs, "the parameter reads the docs alike in either spelling")
 }
 
-// TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode holds that a bound
-// of the value kind, written beside a value set narrowing a $ref, is held once
-// in the Constraints of the Enum the position lowers to (GitHub #2004), and the
+// TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode holds that a bound of
+// the value kind, written beside a value set narrowing a $ref, is held once in
+// the Constraints of the Enum the position lowers to (GitHub #2004), and the
 // beaten $ref kept once on it, whether the value set is written beside the
 // $ref, beside an allOf of it or on an entry of that allOf, at a component and
 // at a property. Where the $ref is read beside a value set turns on the
-// keyword-reach decisions.
+// keyword-scope decisions.
 func TestRefConjunction_ABoundBesideAValueSetIsHeldOnItsNode(t *testing.T) {
 	t.Parallel()
 	for name, schema := range map[string]string{

@@ -139,11 +139,11 @@ func entryPositionID(at jsontext.Pointer) ir.TypeID {
 
 // entryTree is doc as its JSON encodes it, without the hash of its source and
 // with each finding rendered as a line, sorted, and every pointer in a value
-// written as if no allOf entry stood on it: two documents compiled from one
+// written as if no allOf entry sat on it: two documents compiled from one
 // conjunction spelt another way then compare equal where they hold the same
 // facts. A node keeps the pointer it is written at beneath an entry, so a key
-// loses the entries it passes through, but one ending at an entry is left as
-// it is, and a node standing at an entry still differs.
+// loses the entries it passes through, but one ending at an entry is left as it
+// is, and a node sitting at an entry still differs.
 func entryTree(t *testing.T, doc *ir.Document) string {
 	t.Helper()
 	tree, ok := documentTree(t, doc).(map[string]any)
@@ -227,10 +227,10 @@ func besideKey(keyword string) string {
 	return "openapi:" + name
 }
 
-// entryKeptFor is what the node standing at a position keeps: the $ref the
-// value set narrows and, where the value set shares no member with its
-// target's, the set the closed empty Enum elects, under its keyword in every
-// spelling, as no other writer writes that keyword.
+// entryKeptFor is what the node at a position keeps: the $ref the value set
+// narrows and, where the value set shares no member with its target's, the set
+// the closed empty Enum chooses, under its keyword in every spelling, as no
+// other writer writes that keyword.
 func entryKeptFor(vs entryValueSet) map[string]ir.UnmodeledReason {
 	if vs.apart {
 		return entryKept("openapi:$ref", besideKey(vs.keyword))
@@ -248,15 +248,15 @@ func entryVersions(vs entryValueSet) []string {
 }
 
 // requireEntryNodeAt holds what a position writing a value set over a $ref
-// lowers to, where its schema is written at at: the one node the carrier
-// names stands at the position, holds the value set, and holds the $ref the
-// set narrows under openapi:$ref, which no other node holds and one info
-// reports at the entry writing it. A value set sharing no member with its
-// target's is kept too, under its keyword (entryKeptFor).
+// lowers to, where its schema is written at at: the one node the carrier names
+// sits at the position, holds the value set, and holds the $ref the set narrows
+// under openapi:$ref, which no other node holds and one info reports at the
+// entry writing it. A value set sharing no member with its target's is kept
+// too, under its keyword (entryKeptFor).
 func requireEntryNodeAt(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, at jsontext.Pointer, vs entryValueSet, ref int) {
 	t.Helper()
 	id := usedAt(t, doc, at)
-	require.Equal(t, entryPositionID(at), id, "the node the position names stands at the position")
+	require.Equal(t, entryPositionID(at), id, "the node the position names sits at the position")
 	node := kindNode(t, doc, id)
 	assert.Equal(t, vs.kind, node.Kind(), at)
 	assert.Equal(t, at, node.Common().Provenance.Pointer, "the node is lowered from the position")
@@ -287,14 +287,14 @@ func requireEntryNodeAt(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, a
 	assert.Equal(t, infos, n, "the infos at the $ref the value set narrows, at %s", at)
 }
 
-// TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling holds that where
-// a value set narrows a $ref, the enum or literal is the position's own node,
-// whether the value set is written beside the allOf or in an entry ahead of
-// the $ref, after it or behind another: at a component, a property, a list's
+// TestEntryValueSet_TheNodeIsAtThePositionInEverySpelling holds that where a
+// value set narrows a $ref, the enum or literal is the position's own node,
+// whether the value set is written beside the allOf or in an entry ahead of the
+// $ref, after it or behind another: at a component, a property, a list's
 // element and a parameter's schema its ID and its pointer are the position's,
-// the kept $ref is on it and on no other node, and no type of the document
-// stands at an entry of an allOf.
-func TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling(t *testing.T) {
+// the kept $ref is on it and on no other node, and no type of the document sits
+// at an entry of an allOf.
+func TestEntryValueSet_TheNodeIsAtThePositionInEverySpelling(t *testing.T) {
 	t.Parallel()
 	for _, vs := range entryValueSets() {
 		for _, version := range entryVersions(vs) {
@@ -302,7 +302,7 @@ func TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%s/%s", version, vs.name, sp.name), func(t *testing.T) {
 					t.Parallel()
 					inBothMappingOrders(t, conjunctionSpec(version, sp.schema, vs.target), func(t *testing.T, spec string) {
-						doc, diags := compileAnnotationSpec(t, "stands", spec)
+						doc, diags := compileAnnotationSpec(t, "sits", spec)
 						requireErrorsAndWarnings(t, diags, entryWarnings(vs))
 						requireNoEntryIndexedType(t, doc)
 						for _, at := range conjunctionPositions {
@@ -318,8 +318,8 @@ func TestEntryValueSet_TheNodeStandsAtThePositionInEverySpelling(t *testing.T) {
 // TestEntryValueSet_TheEntryOrderLeavesTheDocumentAlone holds that the same
 // value set and $ref written in the one order and in the other compile to one
 // document but for the index each entry is written at: the nodes keep their
-// IDs, since none stands at an entry, and what is kept is keyed by what it is,
-// a value set sharing no member with its target's under its keyword.
+// IDs, since none sits at an entry, and what is kept is keyed by what it is, a
+// value set sharing no member with its target's under its keyword.
 func TestEntryValueSet_TheEntryOrderLeavesTheDocumentAlone(t *testing.T) {
 	t.Parallel()
 	for _, vs := range entryValueSets() {
@@ -357,8 +357,8 @@ func TestEntryValueSet_TheWrapAndTheEntrySpellingsCompileAlike(t *testing.T) {
 
 // TestEntryValueSet_AReferenceToThePositionReadsItsNode holds that a $ref to
 // the pointer of a position holding a narrowing, and a $ref to the component
-// holding one, name the enum standing at that position, as a use does, in
-// either order of the components.
+// holding one, name the enum at that position, as a use does, in either order
+// of the components.
 func TestEntryValueSet_AReferenceToThePositionReadsItsNode(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/Holder/properties/p"
@@ -479,12 +479,12 @@ func TestEntryValueSet_SeveralRefsAreKeptByTheirReferenceText(t *testing.T) {
 	}
 }
 
-// TestEntryValueSet_AnObjectValueSetIsElectedBeforeTheComposition holds that
+// TestEntryValueSet_AnObjectValueSetIsChosenBeforeTheComposition holds that
 // a position whose $ref names an object and whose value set is of objects
 // lowers to the value set in every spelling: a union of literals for an enum
 // and a literal for a const at the position, never a model whose base is the
 // target, the $ref kept under openapi:$ref as for a scalar.
-func TestEntryValueSet_AnObjectValueSetIsElectedBeforeTheComposition(t *testing.T) {
+func TestEntryValueSet_AnObjectValueSetIsChosenBeforeTheComposition(t *testing.T) {
 	t.Parallel()
 	for _, vs := range entryValueSets() {
 		if vs.target != entryValueSets()[3].target {
@@ -510,11 +510,11 @@ func TestEntryValueSet_AnObjectValueSetIsElectedBeforeTheComposition(t *testing.
 
 // TestEntryValueSet_AValueSetWrittenTwiceIsOneNodeInEveryOrder holds that a
 // value set two entries write alike beside a $ref is one conjunct whose node
-// stands at the position: written ahead of the $ref, after it or around it,
-// the documents are one but for the index each entry is written at, where the
-// node stood at whichever copy came first. A value set sharing no member with
-// its target's is one value its two writers write alike, so it is kept once,
-// under its keyword.
+// sits at the position: written ahead of the $ref, after it or around it, the
+// documents are one but for the index each entry is written at, where the node
+// sat at whichever copy came first. A value set sharing no member with its
+// target's is one value its two writers write alike, so it is kept once, under
+// its keyword.
 func TestEntryValueSet_AValueSetWrittenTwiceIsOneNodeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	for _, vs := range entryValueSets() {

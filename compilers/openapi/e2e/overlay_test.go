@@ -72,7 +72,7 @@ func compileWith(t *testing.T, opts openapi.Options) (*ir.Document, []ir.Diagnos
 // the bytes on disk. Each repeat is reported at itself, naming the first
 // holder, and credited to the document that wrote that entry, as any finding at
 // a pointer is: the overlay for an entry it appended, the base for the ones it
-// wrote, though an overlay renaming an earlier entry joins them.
+// wrote, though an overlay renaming an earlier entry combines them.
 func TestCompile_OverlayServerNameRepeatsAreCreditedToTheirWriter(t *testing.T) {
 	t.Parallel()
 	type report struct {
@@ -234,8 +234,8 @@ func TestCompile_OverlayAppliesBeforeLowering(t *testing.T) {
 // TestCompile_OverlayWorkAnAliasMountsStaysWhereItWasWritten pins where the
 // overlay's writes land when the source shares the node it writes. The overlay
 // wrote the anchor's own position, so that one is credited to it, and the
-// positions an alias and a `<<` merge key stand at keep the value they stood
-// for, which the overlay never wrote: they hold no property it added.
+// positions an alias and a `<<` merge key sit at keep the value they
+// represented, which the overlay never wrote: they hold no property it added.
 func TestCompile_OverlayWorkAnAliasMountsStaysWhereItWasWritten(t *testing.T) {
 	t.Parallel()
 	const spec = `openapi: 3.1.0

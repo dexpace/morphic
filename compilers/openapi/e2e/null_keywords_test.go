@@ -24,11 +24,11 @@ import (
 
 // TestCompile_ANullKeywordLowersAsTheKeywordLeftOut holds every keyword the
 // table gives a Schema Object to one reading of a null: the document lowers
-// exactly as it does with the key removed, whatever node the keyword sits on and
-// wherever the schema is written, and the load phase's warning for it is the
-// only report. It reads the keywords off the table, so one the table gains is
-// held too. An allOf entry is asked only where nothing else makes it residue,
-// since residue keeps the whole entry as written, the null included.
+// exactly as it does with the key removed, whatever node the keyword sits on
+// and wherever the schema is written, and the load phase's warning for it is
+// the only report. It reads the keywords off the table, so one the table gains
+// is held too. An allOf entry is asked only where nothing else keeps it whole,
+// since an entry kept whole keeps it as written, the null included.
 func TestCompile_ANullKeywordLowersAsTheKeywordLeftOut(t *testing.T) {
 	t.Parallel()
 	const noPaths = "paths: {}\n"

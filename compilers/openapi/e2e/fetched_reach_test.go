@@ -24,7 +24,7 @@ const (
 	reachEvil   = "https://pub.example/evil.yaml"
 	reachSecret = "http://10.0.0.5/secret.yaml"
 
-	// reachRefusalPrivate is the verdict on a private address named by a
+	// reachRefusalPrivate is the answer on a private address named by a
 	// document read from a public one.
 	reachRefusalPrivate = "external document http://10.0.0.5/secret.yaml refused: it is at a private address, " +
 		"which a reference in a document read from a public one does not reach"
@@ -170,7 +170,7 @@ func TestCompile_APublicChainOfFetchedDocumentsReachesAsFarAsItGoes(t *testing.T
 	}}
 	doc, diags := compileFetched(t, reads, reachSource("    A: {$ref: 'https://pub.example/a.yaml#/X'}\n"), "")
 	assert.Empty(t, diags)
-	assert.NotEmpty(t, fetchedTypeNamed(doc, "c.yaml/Z"), "every link resolves")
+	assert.NotEmpty(t, fetchedTypeNamed(doc, "c.yaml/Z"), "every hop resolves")
 	assert.Equal(t, []compilers.AddressSpace{compilers.SpaceUnstated}, reads.servedAt("https://pub.example/a.yaml"))
 	assert.Equal(t, []compilers.AddressSpace{compilers.SpacePublic}, reads.servedAt("https://pub.example/b.yaml"))
 	assert.Equal(t, []compilers.AddressSpace{compilers.SpacePublic}, reads.servedAt("https://pub.example/c.yaml"))

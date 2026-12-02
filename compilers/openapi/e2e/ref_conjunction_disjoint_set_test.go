@@ -20,19 +20,18 @@ import (
 // T, in every placement openapitest.Spellings gives.
 func besideRefSpellings(k string) map[string]string { return openapitest.Spellings(refTo("T"), k) }
 
-// requireOneDocument holds the four spellings of k beside a $ref to the
-// target, at each of the sites given, to one document up to the entries'
-// pointers and, where elected names a keyword, up to the key the value set it
-// writes is kept under: its own beside the $ref or the allOf, its entry's on
-// an entry.
-func requireOneDocument(t *testing.T, sites []conjSite, target, k, elected string) {
+// requireOneDocument holds the four spellings of k beside a $ref to the target,
+// at each of the sites given, to one document up to the entries' pointers and,
+// where chosen names a keyword, up to the key the value set it writes is kept
+// under: its own beside the $ref or the allOf, its entry's on an entry.
+func requireOneDocument(t *testing.T, sites []conjSite, target, k, chosen string) {
 	t.Helper()
 	spellings := besideRefSpellings(k)
 	written := func(site conjSite, schema string) entryWritten {
 		doc, diags := compileAnnotationSpec(t, "conjunction", site.write("3.1.0", schema, target))
 		require.NotNil(t, doc)
-		if elected != "" {
-			keptSetAsBeside(t, doc, elected)
+		if chosen != "" {
+			keptSetAsBeside(t, doc, chosen)
 		}
 		return writtenOf(t, site, doc, diags)
 	}
@@ -45,14 +44,14 @@ func requireOneDocument(t *testing.T, sites []conjSite, target, k, elected strin
 	}
 }
 
-// disjointSets are value keywords that leave their conjunction with a $ref to
-// T no value, each beside the target it is written over. Where the keywords'
-// value sets share no member, elected names the one the closed empty Enum
-// elects, which it keeps beside every other set; bottom says they are a const
+// disjointSets are value keywords that leave their conjunction with a $ref to T
+// no value, each beside the target it is written over. Where the keywords'
+// value sets share no member, chosen names the one the closed empty Enum
+// chooses, which it keeps beside every other set; bottom says they are a const
 // and an enum of two value types, which no Enum types.
 var disjointSets = map[string]struct {
-	target, keywords, elected string
-	bottom                    bool
+	target, keywords, chosen string
+	bottom                   bool
 }{
 	"a const and an enum sharing no value": {"T: {type: string}", "const: z, enum: [a]", "const", false},
 	"a const outside its type":             {"T: {type: string}", "type: integer, const: z", "", false},
@@ -88,13 +87,13 @@ func requireTheBottomInEverySpelling(t *testing.T, name, target, keywords string
 }
 
 // TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef holds the four
-// spellings of value keywords leaving the conjunction no value beside a $ref
-// to one document at every site: the value set the dispatch among competing
+// spellings of value keywords leaving the conjunction no value beside a $ref to
+// one document at every site: the value set the dispatch among competing
 // keywords picks, never a Model, the rest kept and reported alike. Value sets
-// sharing no member are the closed empty Enum keeping each set once, the
-// elected one under the key it is written at, so the spellings differ by that
-// key alone. A const and an enum of two value types are the bottom, which
-// keeps each keyword where it is written.
+// sharing no member are the closed empty Enum keeping each set once, the chosen
+// one under the key it is written at, so the spellings differ by that key
+// alone. A const and an enum of two value types are the bottom, which keeps
+// each keyword where it is written.
 func TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef(t *testing.T) {
 	t.Parallel()
 	for name, tc := range disjointSets {
@@ -102,12 +101,12 @@ func TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef(t *testing.T) {
 			requireTheBottomInEverySpelling(t, name, tc.target, tc.keywords)
 			continue
 		}
-		requireOneDocument(t, conjSites, tc.target, tc.keywords, tc.elected)
+		requireOneDocument(t, conjSites, tc.target, tc.keywords, tc.chosen)
 		for spelling, schema := range besideRefSpellings(tc.keywords) {
 			doc, _ := compileUnrefused(t, conjSites[0].write("3.1.0", schema, tc.target))
 			switch node := kindNode(t, doc, componentID("Use")).(type) {
 			case *ir.Enum:
-				if tc.elected != "" {
+				if tc.chosen != "" {
 					assert.Empty(t, node.Members, "%s, %s: the sets share no member", name, spelling)
 					assert.True(t, node.Closed, "%s, %s", name, spelling)
 					for _, keyword := range []string{"const", "enum"} {
@@ -117,9 +116,9 @@ func TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef(t *testing.T) {
 					}
 				}
 			case *ir.Literal:
-				assert.Empty(t, tc.elected, "%s, %s: sets sharing no member are no Literal", name, spelling)
+				assert.Empty(t, tc.chosen, "%s, %s: sets sharing no member are no Literal", name, spelling)
 			default:
-				t.Errorf("%s, %s: the entry lowers to %T, not the value set elected", name, spelling, node)
+				t.Errorf("%s, %s: the entry lowers to %T, not the value set chosen", name, spelling, node)
 			}
 		}
 	}

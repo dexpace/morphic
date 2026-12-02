@@ -48,14 +48,14 @@ func widenedNulls(t *testing.T, version string, spellings map[string]string) (ma
 	return out, diags
 }
 
-// TestNullVerdict_ThePolicyWidensAReferenceAlikeInEverySpelling pins GitHub
+// TestNullAnswer_ThePolicyWidensAReferenceAlikeInEverySpelling pins GitHub
 // #2109's decision: the nullable-inference policy widens the one reference of
 // a conjunction to "or null" where `nullable: true` or a value keyword admitting
 // null states it, whichever object of the conjunction writes it, so the four
 // spellings of one conjunction lower alike, notes, extensions, use-bound
 // keywords and bounds beside it stopping nothing, each null read in reported.
 // What states the null is said by the reference, kept nowhere.
-func TestNullVerdict_ThePolicyWidensAReferenceAlikeInEverySpelling(t *testing.T) {
+func TestNullAnswer_ThePolicyWidensAReferenceAlikeInEverySpelling(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ version, keywords string }{
 		{"3.1.0", "type: [object, 'null']"},
@@ -81,11 +81,11 @@ func TestNullVerdict_ThePolicyWidensAReferenceAlikeInEverySpelling(t *testing.T)
 	}
 }
 
-// TestNullVerdict_AValueKeywordOfNullAloneBesideAReferenceIsTheNullableReference
+// TestNullAnswer_AValueKeywordOfNullAloneBesideAReferenceIsTheNullableReference
 // pins the idiom in each of its spellings: `type: 'null'`, `const: null` and
 // `enum: [null]` beside a $ref, flat or beside an allOf of it, are each the
 // nullable reference to its target, marked inferred, the keyword consumed.
-func TestNullVerdict_AValueKeywordOfNullAloneBesideAReferenceIsTheNullableReference(t *testing.T) {
+func TestNullAnswer_AValueKeywordOfNullAloneBesideAReferenceIsTheNullableReference(t *testing.T) {
 	t.Parallel()
 	spellings := map[string]string{}
 	for _, keyword := range []string{"type: 'null'", "const: null", "enum: [null]"} {
@@ -104,13 +104,13 @@ func TestNullVerdict_AValueKeywordOfNullAloneBesideAReferenceIsTheNullableRefere
 	assert.Len(t, openapitest.PointersOf(diags, diag.InferredNullable), len(spellings), "one info per spelling read in")
 }
 
-// TestNullVerdict_WithThePolicyOffANullAloneBesideAReferenceIsWhatItWrites pins
+// TestNullAnswer_WithThePolicyOffANullAloneBesideAReferenceIsWhatItWrites pins
 // the idiom with the policy off, where it is no reading and each form falls
 // under the rule of what it writes, T admitting no null: a const or enum of
 // null is the closed Enum with no member keeping the $ref, behind a reference
 // that is not nullable, and a type of null alone is a closed Model with no
 // member keeping each conjunct; each draws one unsatisfiable-schema warning.
-func TestNullVerdict_WithThePolicyOffANullAloneBesideAReferenceIsWhatItWrites(t *testing.T) {
+func TestNullAnswer_WithThePolicyOffANullAloneBesideAReferenceIsWhatItWrites(t *testing.T) {
 	t.Parallel()
 	spellings := map[string]string{
 		"const": "{" + refTo("T") + ", const: null}",
@@ -142,13 +142,13 @@ func TestNullVerdict_WithThePolicyOffANullAloneBesideAReferenceIsWhatItWrites(t 
 	assert.Empty(t, openapitest.PointersOf(diags, diag.InferredNullable))
 }
 
-// TestNullVerdict_ThePolicyWidensNothingBesideAUnionOrStructure pins where the
+// TestNullAnswer_ThePolicyWidensNothingBesideAUnionOrStructure pins where the
 // policy does not widen, the null then conjoined as JSON Schema conjoins it:
 // beside a union, which conjoins (GitHub #2109's two spellings among them,
 // alike), beside a conjunct writing properties, the position's own among
 // them, and where the conjunction holds two references. None is reported as
 // read in.
-func TestNullVerdict_ThePolicyWidensNothingBesideAUnionOrStructure(t *testing.T) {
+func TestNullAnswer_ThePolicyWidensNothingBesideAUnionOrStructure(t *testing.T) {
 	t.Parallel()
 	const union = "anyOf: [{type: object, properties: {y: {type: string}}}, {type: 'null'}]"
 	const pair = "oneOf: [{type: object, properties: {x: {type: string}}}, {type: 'null'}], anyOf: [{type: object}, {type: 'null'}]"
@@ -169,11 +169,11 @@ func TestNullVerdict_ThePolicyWidensNothingBesideAUnionOrStructure(t *testing.T)
 	assert.Empty(t, openapitest.PointersOf(diags, diag.InferredNullable), "nothing is read in")
 }
 
-// TestNullVerdict_ANullableBesideAReferenceAndAUnionIsNotWidened pins that, at
+// TestNullAnswer_ANullableBesideAReferenceAndAUnionIsNotWidened pins that, at
 // 3.0, `nullable: true` beside a $ref and a union none of whose branches admits
 // null widens nothing: the union is a conjunct rejecting null, so the
 // reference admits none, under either policy, and no null is read in.
-func TestNullVerdict_ANullableBesideAReferenceAndAUnionIsNotWidened(t *testing.T) {
+func TestNullAnswer_ANullableBesideAReferenceAndAUnionIsNotWidened(t *testing.T) {
 	t.Parallel()
 	const union = "oneOf: [{type: object, required: [a]}, {type: object, required: [b]}]"
 	spellings := map[string]string{

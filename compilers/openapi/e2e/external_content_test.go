@@ -924,13 +924,13 @@ components:
 	}
 }
 
-// TestExternalContent_APartFlagReadsTheFoldedType pins the order Finish
+// TestExternalContent_APartFlagReadsTheTypeTheFoldSettlesOn pins the order Finish
 // settles in. A form body another document declares is built only once every
 // lowering has returned, after its part keys were queued, and its part `file`
 // is redeclared over a node built later still, so the fold waits too. The
 // part's HasFilename is read off the type that fold settles on, bytes; read
 // before it, the first declaration's string would leave the part unflagged.
-func TestExternalContent_APartFlagReadsTheFoldedType(t *testing.T) {
+func TestExternalContent_APartFlagReadsTheTypeTheFoldSettlesOn(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "lib.yaml"), []byte(`Form:
@@ -1039,10 +1039,10 @@ func TestExternalContent_ARefinementReadsACopyInAnotherDocumentInItsOwn(t *testi
 }
 
 // TestExternalContent_ACopyOfAnotherDocumentsComponentStaysApart pins a
-// declaration written as the component in another document another
-// declaration names: `#/components/schemas/A` names that document's A there
-// and the source's here, so the copy is kept and reported. The source declares
-// a schema at E's pointer too, which must not stand in for E's base.
+// declaration written as the component in another document another declaration
+// names: `#/components/schemas/A` names that document's A there and the
+// source's here, so the copy is kept and reported. The source declares a schema
+// at E's pointer too, which must not take the place of E's base.
 func TestExternalContent_ACopyOfAnotherDocumentsComponentStaysApart(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1070,7 +1070,7 @@ func TestExternalContent_ACopyOfAnotherDocumentsComponentStaysApart(t *testing.T
 
 // TestExternalContent_AMemberAnotherDocumentBringsIsNamedWithIt pins the report
 // on a member a $ref entry brings from another document: it sits where the
-// declaration that lost is written, in that document, so it names that one by
+// declaration passed over is written, in that document, so it names that one by
 // its pointer alone and the kept one, in the source, by its pointer and its
 // document, since the pointer alone would name a place in the report's.
 func TestExternalContent_AMemberAnotherDocumentBringsIsNamedWithIt(t *testing.T) {

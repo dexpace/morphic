@@ -79,12 +79,12 @@ func assertRefUseBoundKeywords(t *testing.T, doc *ir.Document, _ []ir.Diagnostic
 	assert.Contains(t, component.Unmodeled, "openapi:readOnly")
 }
 
-// assertSilentApplicator holds silent-applicator: each applicator holding a
-// schema that writes only a comment lowers as its twin holding `{}` does, the
-// same kind over the same base, keeping the same keys under the same reasons,
-// marked by no policy and reported where its twin is; and one holding a note
-// stays a list.
-func assertSilentApplicator(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
+// assertApplicatorSayingNothing holds silent-applicator: each applicator
+// holding a schema that writes only a comment lowers as its twin holding `{}`
+// does, the same kind over the same base, keeping the same keys under the same
+// reasons, marked by no policy and reported where its twin is; and one holding
+// a note stays a list.
+func assertApplicatorSayingNothing(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	reportedUnder := func(name string) []string {
 		var out []string
 		for _, pointer := range degradedInfoPointers(diags) {
@@ -95,17 +95,17 @@ func assertSilentApplicator(t *testing.T, doc *ir.Document, diags []ir.Diagnosti
 		}
 		return out
 	}
-	for silent, empty := range map[string]string{"Comment": "Empty", "MapComment": "MapEmpty", "EntryComment": "EntryEmpty"} {
-		got, want := kindNode(t, doc, componentID(silent)), kindNode(t, doc, componentID(empty))
-		assert.Equal(t, want.Kind(), got.Kind(), "%s lowers as %s", silent, empty)
+	for saysNothing, empty := range map[string]string{"Comment": "Empty", "MapComment": "MapEmpty", "EntryComment": "EntryEmpty"} {
+		got, want := kindNode(t, doc, componentID(saysNothing)), kindNode(t, doc, componentID(empty))
+		assert.Equal(t, want.Kind(), got.Kind(), "%s lowers as %s", saysNothing, empty)
 		if wantScalar, ok := want.(*ir.Scalar); ok {
 			gotScalar, ok := got.(*ir.Scalar)
-			require.True(t, ok, silent)
-			assert.Equal(t, wantScalar.Base, gotScalar.Base, silent)
+			require.True(t, ok, saysNothing)
+			assert.Equal(t, wantScalar.Base, gotScalar.Base, saysNothing)
 		}
-		assert.Equal(t, keptOn(want), keptOn(got), silent)
-		assert.False(t, markedKindInference(got), "%s infers no kind from a comment", silent)
-		assert.Equal(t, reportedUnder(empty), reportedUnder(silent), "%s is reported where %s is", silent, empty)
+		assert.Equal(t, keptOn(want), keptOn(got), saysNothing)
+		assert.False(t, markedKindInference(got), "%s infers no kind from a comment", saysNothing)
+		assert.Equal(t, reportedUnder(empty), reportedUnder(saysNothing), "%s is reported where %s is", saysNothing, empty)
 	}
 	assert.Equal(t, ir.KindList, kindNode(t, doc, componentID("Described")).Kind(), "a note types the elements")
 }

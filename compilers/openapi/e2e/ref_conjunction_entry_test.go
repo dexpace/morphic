@@ -193,9 +193,9 @@ func TestRefConjunction_AValueSetBesideAnEntrysRefIsReportedOnce(t *testing.T) {
 	}
 }
 
-// TestRefConjunction_AnEntrysRefIsKeptOnOneNode holds that a $ref an
-// election passes over is kept on one node of the document, whether a union
-// is written beside it or beside its entry.
+// TestRefConjunction_AnEntrysRefIsKeptOnOneNode holds that a $ref a choice
+// passes over is kept on one node of the document, whether a union is written
+// beside it or beside its entry.
 func TestRefConjunction_AnEntrysRefIsKeptOnOneNode(t *testing.T) {
 	t.Parallel()
 	union := "oneOf: [{type: string}, {type: integer}]"

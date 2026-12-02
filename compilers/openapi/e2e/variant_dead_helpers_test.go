@@ -12,7 +12,7 @@ import (
 )
 
 // liveBranches returns the branches of a union distributed over an object body
-// that some instance satisfies, in order: the ones its variants stand for.
+// that some instance satisfies, in order: the ones its variants stay for.
 func liveBranches(branches []variantBranch) []variantBranch {
 	var out []variantBranch
 	for _, b := range branches {

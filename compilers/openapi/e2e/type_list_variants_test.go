@@ -21,10 +21,10 @@ func draft07Items(name, body string) string {
 	return "items: {$id: 'https://example.com/" + name + "', $schema: 'http://json-schema.org/draft-07/schema#', " + body + "}"
 }
 
-// typeListStandSchemas are GitHub #1888's and #2103's reproductions: a type
+// typeListVariantSchemas are GitHub #1888's and #2103's reproductions: a type
 // list's object, scalar and array variants, one a kind inference infers, one a
 // subtype composes, and one a $ref to its entry reads beside its own.
-var typeListStandSchemas = []string{
+var typeListVariantSchemas = []string{
 	"Obj: {type: [string, object], properties: {a: {type: string}}, minProperties: 99999999999999999999}",
 	"Enc: {type: [string, integer], format: x-mine, contentSchema: {type: object, properties: {a: {type: string}}}, contentMediaType: application/json}",
 	"R: {$ref: '#/components/schemas/Enc/contentSchema'}",
@@ -44,14 +44,14 @@ var typeListStandSchemas = []string{
 var beneathAVariant = regexp.MustCompile(`/type/[0-9]+/`)
 
 // TestTypeList_AVariantReadsItsSchemaWhereItIsWritten holds GitHub #1888's and
-// #2103's reproductions to one reading: a variant's node stands at
+// #2103's reproductions to one reading: a variant's node sits at
 // <pointer>/type/<i>, and what it reads of its schema is read where the schema
 // writes it, in that schema's dialect: the nodes and properties beneath it,
 // what it keeps and what it reports. No ID, pointer or finding in the document
 // names a place beneath a variant, in either order of the components.
 func TestTypeList_AVariantReadsItsSchemaWhereItIsWritten(t *testing.T) {
 	t.Parallel()
-	inBothOrders(t, typeListStandSchemas, func(t *testing.T, schemas []string) {
+	inBothOrders(t, typeListVariantSchemas, func(t *testing.T, schemas []string) {
 		doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
 		assert.Empty(t, placesBeneathAVariant(doc, diags), "nothing names a place beneath a variant")
 
@@ -104,7 +104,7 @@ func TestTypeList_AVariantReadsItsSchemaWhereItIsWritten(t *testing.T) {
 // model share one at the base.
 func TestTypeList_TwoVariantsOfOneSchemaShareItsDeclarations(t *testing.T) {
 	t.Parallel()
-	inBothOrders(t, typeListStandSchemas, func(t *testing.T, schemas []string) {
+	inBothOrders(t, typeListVariantSchemas, func(t *testing.T, schemas []string) {
 		doc, _ := compileUnrefused(t, admissionSpec("3.1.0", "", schemas...))
 		const declaration = "property/openapi/components/schemas/X/allOf/0/properties/a"
 		for _, id := range []ir.TypeID{"type/anonymous/components/schemas/X/type/1", "type/anonymous/components/schemas/X/allOf/0/type/1"} {

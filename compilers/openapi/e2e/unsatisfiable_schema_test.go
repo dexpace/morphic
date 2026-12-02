@@ -70,7 +70,7 @@ components:
 			}
 			for _, d := range diags {
 				assert.False(t, d.Code == diag.DegradedConstruct && d.Severity == ir.SeverityWarning,
-					"no degraded-construct warning stands: %s", d.Message)
+					"no degraded-construct warning remains: %s", d.Message)
 			}
 		})
 	}

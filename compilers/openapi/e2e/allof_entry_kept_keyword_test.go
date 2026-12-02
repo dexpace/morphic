@@ -393,7 +393,7 @@ func TestAllOfEntryKeptKeyword_AnEntryWritingSeveralKeywordsKeepsEachUnderItsOwn
 
 // keptEntryBuilder is a closed object whose members the two entries of its
 // allOf each ask one of to be present, each entry a union declaring no shape:
-// the two disagree on anyOf, so neither is folded.
+// the two disagree on anyOf, so neither is flattened.
 const keptEntryBuilder = `Builder: {type: object, additionalProperties: false,
       properties: {to: {type: string}, cc: {type: string}, text: {type: string}, html: {type: string}},
       allOf: [%s, %s]}`
@@ -455,7 +455,7 @@ func TestAllOfEntryKeptKeyword_AnEntryDisagreeingWithAnotherKeepsItsKeywordsReas
 	}
 }
 
-func TestAllOfEntryKeptKeyword_TwoWritersOfOneKeywordAndValueKeepOneEntryAtThePosition(t *testing.T) {
+func TestAllOfEntryKeptKeyword_TwoConjunctsOfOneKeywordAndValueKeepOneEntryAtThePosition(t *testing.T) {
 	t.Parallel()
 	for _, version := range keptKeywordVersions {
 		t.Run(version, func(t *testing.T) {

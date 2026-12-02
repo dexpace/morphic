@@ -71,12 +71,12 @@ func TestRestatedConjunct_ATypeNamingWhatTheReferenceAdmitsSaysNothing(t *testin
 
 // TestRestatedConjunct_ATypeSayingMoreIsAConjunct holds the limit of that
 // reading: a type naming null beside the referent's kinds, and one naming a
-// kind a referent admits only by the kind-inference policy, each say
-// something, so the position composes a Model of its own. That Model holds
-// nothing but its Base, so it stands only where a carrier holds the position,
-// whose own node the carrier's keywords never fill, or where the use admits
-// null, as the nullable-inference policy reads the type naming null beside
-// the one reference, and elsewhere the position lowers as its bare $ref does
+// kind a referent admits only by the kind-inference policy, each say something,
+// so the position composes a Model of its own. That Model holds nothing but its
+// Base, so it exists only where a carrier holds the position, whose own node
+// the carrier's keywords never fill, or where the use admits null, as the
+// nullable-inference policy reads the type naming null beside the one
+// reference, and elsewhere the position lowers as its bare $ref does
 // (docs/compilers/openapi.md#allof-classification).
 func TestRestatedConjunct_ATypeSayingMoreIsAConjunct(t *testing.T) {
 	t.Parallel()

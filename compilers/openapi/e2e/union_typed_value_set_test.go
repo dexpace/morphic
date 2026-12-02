@@ -563,7 +563,7 @@ func TestUnionBesideValueSet_ARefusalIsReportedOnceAtThePosition(t *testing.T) {
 		"two enums written together are one mapping writing a key twice, which no document holds",
 		"Flat", "Entry", "UnionEntry", "OneEntry", "Beside", "EntryRev", "Deep", "DeepTwice", "OneEntryUnionEntry", "EntryPartsRev",
 		"FlatPartsRev")
-	besideMixed := "the set the election takes is kept where it is written, beside the allOf or on an entry, and the two " +
+	besideMixed := "the set the choice takes is kept where it is written, beside the allOf or on an entry, and the two " +
 		"placements writing one enum beside it write a different one there, so each is held to itself"
 	rows := []openapitest.Row{
 		{Name: "Once", Spellings: openapitest.Except(split, besideMixed, "Mixed", "MixedRev")},

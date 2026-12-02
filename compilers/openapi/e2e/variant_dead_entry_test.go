@@ -138,7 +138,7 @@ func countMessagesAt(diags []ir.Diagnostic, pointer jsontext.Pointer, text strin
 	return count
 }
 
-// TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets holds a
+// TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullIntersects holds a
 // union on an allOf entry whose only branch not dead is its null one to the
 // null the rest admits: beside a rest admitting null, null alone satisfies the
 // schema, the closed empty Enum behind a nullable reference, saying why;
@@ -146,7 +146,7 @@ func countMessagesAt(diags []ir.Diagnostic, pointer jsontext.Pointer, text strin
 // the position is null alone too, the dead branch named at the union; where a
 // cycle cuts short the read of another conjunct's null, the report of
 // conjuncts sharing no value says nothing satisfies it.
-func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullMeets(t *testing.T) {
+func TestCompile_AnEntryUnionWhoseNullBranchAloneLivesSaysWhatNullIntersects(t *testing.T) {
 	t.Parallel()
 	branches := "{oneOf: [{type: 'null'}, {$ref: '#/components/schemas/Str'}]}"
 	spec := admissionSpec("3.1.0", "", "Obj: {type: object, properties: {a: {type: string}}}",

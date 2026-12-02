@@ -110,8 +110,8 @@ func TestKindInference_AnInferredCollectionKeepsItsMemberTypes(t *testing.T) {
 }
 
 // TestKindInference_AnInlineCollectionIsMarkedAtItsPosition holds that the
-// marker stands on the list or map an inline schema owns at a property, for
-// the keywords other than `properties`.
+// marker sits on the list or map an inline schema owns at a property, for the
+// keywords other than `properties`.
 func TestKindInference_AnInlineCollectionIsMarkedAtItsPosition(t *testing.T) {
 	t.Parallel()
 	holder := "Holder: {type: object, properties: {it: {items: {type: string}}, " +

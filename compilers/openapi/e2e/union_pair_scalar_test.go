@@ -32,12 +32,12 @@ var stringOrNullBodies = map[string]string{
 	"3.2.0": "{type: [string, 'null']}",
 }
 
-// TestElection_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere holds
+// TestChoice_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere holds
 // that a oneOf and an anyOf each of null alone, beside a string or null, lower
 // alike beside the allOf, on one entry, on two in either order and one allOf
 // deeper, in either order of the components: null alone, keeping both unions
 // as degraded_lowering, as beside the allOf (GitHub #2011).
-func TestElection_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere(t *testing.T) {
+func TestChoice_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		for _, site := range scalarPairSites {
@@ -56,15 +56,15 @@ func TestElection_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere(t *te
 	}
 }
 
-// TestElection_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf
-// holds that an anyOf of null and a $ref to a string, elected over a oneOf
-// declaring no shape, beside a string or null, lowers alike beside the allOf,
-// on one entry, on two in either order and one allOf deeper, in either order of
-// the branches and the components: the one live branch, the string, is the
+// TestChoice_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf holds
+// that an anyOf of null and a $ref to a string, chosen over a oneOf declaring
+// no shape, beside a string or null, lowers alike beside the allOf, on one
+// entry, on two in either order and one allOf deeper, in either order of the
+// branches and the components: the one live branch, the string, is the
 // position's node, as beside the allOf, not collapsed to a reference on two
 // entries, keeping the oneOf as validation_only (GitHub #2011), its Base
 // admitting the null every conjunct admits, as the Scalar's own schema does.
-func TestElection_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t *testing.T) {
+func TestChoice_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		for _, site := range scalarPairSites {
@@ -90,15 +90,15 @@ func TestElection_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t 
 	}
 }
 
-// TestElection_TwoUnionEntriesElectByCompetingKeywords holds that a oneOf of
-// an object and a $ref to a string and an anyOf of that $ref alone, beside a
+// TestChoice_TwoUnionEntriesChooseByCompetingKeywords holds that a oneOf of an
+// object and a $ref to a string and an anyOf of that $ref alone, beside a
 // string, lower alike beside the allOf, on one entry, on two in either order
-// and one allOf deeper, in either order of the branches and the components:
-// the oneOf is elected, both declaring shape, though the anyOf's kinds are the
-// body's; its object branch, sharing no kind with the rest, is dead, so the
-// one live branch, the $ref, is the position's node keeping the oneOf whole,
-// and the anyOf is kept as degraded_lowering (GitHub #2011, #2115).
-func TestElection_TwoUnionEntriesElectByCompetingKeywords(t *testing.T) {
+// and one allOf deeper, in either order of the branches and the components: the
+// oneOf is chosen, both declaring shape, though the anyOf's kinds are the
+// body's; its object branch, sharing no kind with the rest, is dead, so the one
+// live branch, the $ref, is the position's node keeping the oneOf whole, and
+// the anyOf is kept as degraded_lowering (GitHub #2011, #2115).
+func TestChoice_TwoUnionEntriesChooseByCompetingKeywords(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		for _, site := range scalarPairSites {
@@ -115,7 +115,7 @@ func TestElection_TwoUnionEntriesElectByCompetingKeywords(t *testing.T) {
 					require.True(t, ok, "the position is its one live branch's node")
 					assert.Equal(t, &ir.TypeRef{Target: componentID("Kstr")}, node.Base)
 					assert.Positive(t, countBeneath(diags, diag.UnsatisfiableSchema, ir.SeverityWarning, string(site.at)),
-						"the oneOf is elected, its object branch dead")
+						"the oneOf is chosen, its object branch dead")
 					assert.Equal(t, map[string]ir.UnmodeledReason{
 						"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
 					}, keptOn(node))
@@ -125,20 +125,20 @@ func TestElection_TwoUnionEntriesElectByCompetingKeywords(t *testing.T) {
 	}
 }
 
-// TestElection_AnEntryWritingBothElectsAgainstThePosition holds that a oneOf
-// and an anyOf beside a string or null lower alike beside the allOf, on one
-// entry, on two in either order and one allOf deeper, in either order of the
-// branches and components, each judged against all the position conjoins
-// (GitHub #2011): an anyOf with an object branch is elected over a oneOf
-// restating the body; that branch is dead and the other restates the body,
-// so the body's node keeps both as degraded_lowering (GitHub #2108, #2115);
-// a oneOf of null alone over an anyOf restating the body leaves null alone.
-func TestElection_AnEntryWritingBothElectsAgainstThePosition(t *testing.T) {
+// TestChoice_AnEntryWritingBothChoosesAgainstThePosition holds that a oneOf and
+// an anyOf beside a string or null lower alike beside the allOf, on one entry,
+// on two in either order and one allOf deeper, in either order of the branches
+// and components, each judged against all the position conjoins (GitHub #2011):
+// an anyOf with an object branch is chosen over a oneOf restating the body;
+// that branch is dead and the other restates the body, so the body's node keeps
+// both as degraded_lowering (GitHub #2108, #2115); a oneOf of null alone over
+// an anyOf restating the body leaves null alone.
+func TestChoice_AnEntryWritingBothChoosesAgainstThePosition(t *testing.T) {
 	t.Parallel()
 	anyOfElected := func(t *testing.T, td ir.TypeDef) {
 		t.Helper()
 		scalar, ok := td.(*ir.Scalar)
-		require.True(t, ok, "the body's node stands at the position")
+		require.True(t, ok, "the body's node sits at the position")
 		assert.Equal(t, map[string]ir.UnmodeledReason{
 			"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
 		}, keptOn(scalar))
@@ -179,7 +179,7 @@ func TestElection_AnEntryWritingBothElectsAgainstThePosition(t *testing.T) {
 	}
 }
 
-// TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept holds
+// TestChoice_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept holds
 // that a oneOf of an object and null and an anyOf of a string and null, which
 // share null alone, beside a $ref to an object or null, lower alike beside the
 // allOf, on one entry, on two in either order and one allOf deeper, in either
@@ -188,7 +188,7 @@ func TestElection_AnEntryWritingBothElectsAgainstThePosition(t *testing.T) {
 // degraded_lowering, as null is a value every conjunct admits, the one warning
 // naming at the oneOf its object branch, which the rest leaves dead (GitHub
 // #2011, #2111).
-func TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept(t *testing.T) {
+func TestChoice_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept(t *testing.T) {
 	t.Parallel()
 	const body = "{$ref: '#/components/schemas/TN'}"
 	const tn = "TN: {type: [object, 'null'], properties: {a: {type: string}}}"

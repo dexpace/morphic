@@ -69,7 +69,7 @@ func TestCompile_AnOverlayDescribesOneSchemaOfASharedNode(t *testing.T) {
 	assert.Empty(t, diags, "no warning for what the source shares")
 
 	assert.Equal(t, "only A", schemaDescription(t, shared, "A"))
-	assert.Empty(t, schemaDescription(t, shared, "B"), "the alias keeps the value it stood for")
+	assert.Empty(t, schemaDescription(t, shared, "B"), "the alias keeps the value it represented")
 	assert.Equal(t, "c", schemaDescription(t, shared, "C"), "and so does the merge, with what it wrote")
 	for _, name := range []string{"A", "B", "C"} {
 		model, ok := typeByName(shared, name).(*ir.Model)

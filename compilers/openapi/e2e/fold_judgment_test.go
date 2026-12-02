@@ -187,12 +187,12 @@ func TestFoldJudgment_NullAloneIsNarrowerThanAnythingAdmittingNull(t *testing.T)
 	}
 }
 
-// TestFoldJudgment_TwoValueSetsSharingOnlyNullMeetAtNull holds GitHub #1894's
-// reproduction: two declarations each admitting null beside a member the
-// other does not list meet at null alone, a closed enum of no member keyed on
-// the declarations, behind a nullable reference, with nothing reported, in
-// either order and at 3.0 too.
-func TestFoldJudgment_TwoValueSetsSharingOnlyNullMeetAtNull(t *testing.T) {
+// TestFoldJudgment_TwoValueSetsSharingOnlyNullIntersectAtNull holds GitHub
+// #1894's reproduction: two declarations each admitting null beside a member
+// the other does not list intersect at null alone, a closed enum of no member
+// keyed on the declarations, behind a nullable reference, with nothing
+// reported, in either order and at 3.0 too.
+func TestFoldJudgment_TwoValueSetsSharingOnlyNullIntersectAtNull(t *testing.T) {
 	t.Parallel()
 	for version, sets := range map[string][2]string{
 		"3.1.0": {"{enum: [a, null]}", "{enum: [b, null]}"},
@@ -207,7 +207,7 @@ func TestFoldJudgment_TwoValueSetsSharingOnlyNullMeetAtNull(t *testing.T) {
 				assert.Equal(t, ir.TypeID("type/composed/components/schemas/F/allOf/properties/f"), member.Type.Target, version)
 				assert.True(t, member.Type.Nullable, version)
 				enum, ok := doc.Types[member.Type.Target].(*ir.Enum)
-				require.True(t, ok, "%s: the meet is an enum", version)
+				require.True(t, ok, "%s: the intersection is an enum", version)
 				assert.Empty(t, enum.Members, version)
 				assert.True(t, enum.Closed, version)
 				assert.Empty(t, fieldComparisonReports(diags), version)
@@ -224,13 +224,13 @@ func TestFoldJudgment_TwoValueSetsSharingOnlyNullMeetAtNull(t *testing.T) {
 	}
 }
 
-// TestFoldJudgment_NotesAndInertKeywordsDecideNothing holds GitHub #1889's,
-// #2005's and #2040's reproductions, and two aliases of one type differing in
-// their examples: the judgment compares what two declarations admit, so a
-// note, a use-bound keyword or a keyword applying to none of the other side's
-// kinds is inert, one applying to the narrower kind meets with it, and the
-// member takes the same type in either order with no report.
-func TestFoldJudgment_NotesAndInertKeywordsDecideNothing(t *testing.T) {
+// TestFoldJudgment_NotesAndKeywordsSayingNothingDecideNothing holds GitHub
+// #1889's, #2005's and #2040's reproductions, and two aliases of one type
+// differing in their examples: the judgment compares what two declarations
+// admit, so a note, a use-bound keyword or a keyword applying to none of the
+// other side's kinds says nothing, one applying to the narrower kind intersects
+// with it, and the member takes the same type in either order with no report.
+func TestFoldJudgment_NotesAndKeywordsSayingNothingDecideNothing(t *testing.T) {
 	t.Parallel()
 	text, integer, uuid := ir.PrimitiveString, ir.PrimitiveInteger, ir.PrimitiveUUID
 	for _, tc := range []struct {
@@ -362,12 +362,13 @@ func TestFoldJudgment_AlikeNodesDeclaredApartNameTheOneWrittenFirst(t *testing.T
 	}
 }
 
-// TestFoldJudgment_AlikeNodesMeetingAnotherKeepTheOneNotNamed holds a
+// TestFoldJudgment_AlikeNodesIntersectingAnotherKeepTheOneNotNamed holds a
 // declaration naming a node declared apart that admits what the node the field
-// names does, beside a third declaration both meet: the meet names the one
-// written first of the two, and keeps the other's declaration verbatim with
-// one info, in every order of the three, whichever declaration's type wins.
-func TestFoldJudgment_AlikeNodesMeetingAnotherKeepTheOneNotNamed(t *testing.T) {
+// names does, beside a third declaration both intersect: the intersection names
+// the one written first of the two, and keeps the other's declaration verbatim
+// with one info, in every order of the three, whichever declaration's type is
+// chosen.
+func TestFoldJudgment_AlikeNodesIntersectingAnotherKeepTheOneNotNamed(t *testing.T) {
 	t.Parallel()
 	entries := map[string]string{
 		"top": "{type: object, properties: {v: {type: array, items: {}}}}",
@@ -428,11 +429,11 @@ func TestFoldJudgment_AlikeComponentsUnderTwoBasesOverlap(t *testing.T) {
 	}
 }
 
-// TestFoldJudgment_TwoUnionsAlikeMeetTheirBounds holds GitHub #2041's
-// reproduction: two declarations of one union, each with a bound beside it,
-// are one type holding the meet of both bounds, as two scalars of one base
+// TestFoldJudgment_TwoUnionsAlikeIntersectTheirBounds holds GitHub #2041's
+// reproduction: two declarations of one union, each with a bound beside it, are
+// one type holding the intersection of both bounds, as two scalars of one base
 // are, in either order, with nothing reported.
-func TestFoldJudgment_TwoUnionsAlikeMeetTheirBounds(t *testing.T) {
+func TestFoldJudgment_TwoUnionsAlikeIntersectTheirBounds(t *testing.T) {
 	t.Parallel()
 	union := "{oneOf: [{type: string}, {type: integer}]"
 	for _, tc := range []struct {
@@ -499,12 +500,12 @@ func TestFoldJudgment_ReadsNotAndIfAsTheKindsTheyAdmit(t *testing.T) {
 	})
 }
 
-// TestFoldJudgment_AFieldsCompositionElectsItsBaseAsAWrittenAllOfDoes holds
+// TestFoldJudgment_AFieldsCompositionChoosesItsBaseAsAWrittenAllOfDoes holds
 // GitHub #1901's reproduction: a member redeclared as two models composes them
 // as a written allOf of them does, its Base the one whose source takes part in
 // a discriminator hierarchy, though that one lowers to a union holding no
 // discriminator, in either order.
-func TestFoldJudgment_AFieldsCompositionElectsItsBaseAsAWrittenAllOfDoes(t *testing.T) {
+func TestFoldJudgment_AFieldsCompositionChoosesItsBaseAsAWrittenAllOfDoes(t *testing.T) {
 	t.Parallel()
 	spec := admissionSpec("3.1.0", "",
 		"A: {type: object, required: [kind], properties: {kind: {type: string}, a: {type: string}}}",
@@ -524,7 +525,7 @@ func TestFoldJudgment_AFieldsCompositionElectsItsBaseAsAWrittenAllOfDoes(t *test
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Y"), written.Base.Target)
 		minted, ok := doc.Types[componentMemberOf(t, doc, "Holder", "p").Type.Target].(*ir.Model)
 		require.True(t, ok, "the member is a model composing both")
-		require.NotNil(t, minted.Base, "it elects a Base as Written does")
+		require.NotNil(t, minted.Base, "it chooses a Base as Written does")
 		assert.Equal(t, written.Base.Target, minted.Base.Target)
 		assert.Equal(t, []ir.TypeRef{{Target: "type/openapi/components/schemas/Other"}}, minted.Mixins)
 	})
@@ -643,7 +644,7 @@ func TestValueAdmission_PassJudgesAPositionByItsTypeAndItsOwnBounds(t *testing.T
 
 // TestValueAdmission_ACycleOfUnionsJudgesAlikeWhereverItIsEntered holds the
 // union cycle A anyOf [B, C], B anyOf [A, integer], C anyOf [B, string]: a
-// default judged through A and through C draws the same verdict, and the two
+// default judged through A and through C draws the same answer, and the two
 // orders of a union over A and C do too.
 func TestValueAdmission_ACycleOfUnionsJudgesAlikeWhereverItIsEntered(t *testing.T) {
 	t.Parallel()
@@ -701,7 +702,7 @@ components:
 		openapitest.RequireNoErrorDiags(t, diags)
 		minted, ok := doc.Types[componentMemberOf(t, doc, "Holder", "p").Type.Target].(*ir.Model)
 		require.True(t, ok, "the member is a model composing both")
-		require.NotNil(t, minted.Base, "it elects a Base as one document does")
+		require.NotNil(t, minted.Base, "it chooses a Base as one document does")
 		assert.Equal(t, ir.TypeID("type/openapi@other.yaml/components/schemas/Y"), minted.Base.Target)
 		assert.Equal(t, []ir.TypeRef{{Target: "type/openapi@other.yaml/components/schemas/Other"}}, minted.Mixins)
 	})
@@ -1139,8 +1140,8 @@ func TestFoldJudgment_AFoldKeepsWhatOnePositionKeeps(t *testing.T) {
 	}
 }
 
-// TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce holds
-// the enum of no member two value sets sharing null alone meet in: each
+// TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce holds the
+// enum of no member two value sets sharing null alone intersect in: each
 // declaration is kept whole under its own key, which a keyword the two keep
 // apart writes nothing more under, with one info each.
 func TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce(t *testing.T) {
@@ -1152,7 +1153,7 @@ func TestFoldJudgment_ValueSetsSharingNullAloneKeepEachDeclarationOnce(t *testin
 		doc, diags := compiledAndValidated(t, spec)
 		member := componentMemberOf(t, doc, "F", "f")
 		enum, ok := doc.Types[member.Type.Target].(*ir.Enum)
-		require.True(t, ok, "the meet is an enum")
+		require.True(t, ok, "the intersection is an enum")
 		assert.Empty(t, enum.Members)
 		assert.ElementsMatch(t, []string{"openapi:allOf/0/properties/f", "openapi:allOf/1/properties/f"}, slices.Collect(maps.Keys(enum.Unmodeled)))
 		for key, entry := range enum.Unmodeled {

@@ -15,7 +15,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// deadRouteSpelling is one place a discriminator stands with a union holding a
+// deadRouteSpelling is one place a discriminator stays with a union holding a
 // dead branch: the schema it is written in, what the dead branch's mapping
 // entry is kept under on the Union, and where that entry is written.
 type deadRouteSpelling struct {
@@ -164,10 +164,9 @@ func TestCompile_ADefaultMappingToADeadBranchIsNoRoute(t *testing.T) {
 
 // TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesKeepsItsOwnRoute
 // holds that where every branch is dead, so the union is kept whole, the
-// discriminator standing with it routes no branch: on an entry it is kept with
-// its entry, and on the Model beside the body or the allOf it routes the
-// model by its own name, its entry naming no subtype kept verbatim apart, with
-// no error.
+// discriminator beside it routes no branch: on an entry it is kept with its
+// entry, and on the Model beside the body or the allOf it routes the model by
+// its own name, its entry naming no subtype kept verbatim apart, with no error.
 func TestCompile_ADiscriminatorBesideAUnionNoBranchOfWhichLivesKeepsItsOwnRoute(t *testing.T) {
 	t.Parallel()
 	mapping := ", mapping: {s: '#/components/schemas/Str'}"

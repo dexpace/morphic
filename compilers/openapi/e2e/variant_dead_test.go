@@ -140,9 +140,9 @@ func TestCompile_ABranchNoObjectSatisfiesIsNoVariant(t *testing.T) {
 }
 
 // requireDeadBranches holds the component P, whose union keyword lists
-// branches, to the shape a union with those branches dead takes. A variant
-// over an entry's branch stands at its composed key, P/allOf/-/1/..., which
-// names the entry the union is written on.
+// branches, to the shape a union with those branches dead takes. A variant over
+// an entry's branch sits at its composed key, P/allOf/-/1/..., which names the
+// entry the union is written on.
 func requireDeadBranches(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, entry bool, keyword string,
 	branches []deadBranch,
 ) {
@@ -195,12 +195,12 @@ func requireDeadBranches(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, 
 		}
 		variantAt := fmt.Sprintf("/components/schemas/P/%s/%d", variantPath, i)
 		assert.Equal(t, variantAt, string(kindNode(t, doc, union.Variants[v].Type.Target).Common().Provenance.Pointer),
-			"variant %d stands for %s", v, at)
+			"variant %d represents %s", v, at)
 		v++
 	}
 }
 
-// requireNothingAt holds that no node and no finding stands at or under at.
+// requireNothingAt holds that no node and no finding sits at or under at.
 func requireNothingAt(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, at string) {
 	t.Helper()
 	for id := range doc.Types {

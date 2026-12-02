@@ -215,9 +215,9 @@ func TestCompile_SchemaRefNamingNothingIsUnresolvedNotCyclic(t *testing.T) {
 // TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder pins where a loop is
 // reported: once per loop, at the loop's member with the least pointer, never
 // at a $ref that only leads into it, and wherever the members are declared
-// (GitHub #912). A member of a loop lowers to any, and what only leads into
-// one stays an alias to it. An allOf of one $ref writing nothing else is a
-// link of the chain, as a bare $ref is.
+// (GitHub #912). A member of a loop lowers to any, and what only leads into one
+// stays an alias to it. An allOf of one $ref writing nothing else is a hop of
+// the chain, as a bare $ref is.
 func TestCompile_CycleIsReportedAtItsLeastMemberInEitherOrder(t *testing.T) {
 	t.Parallel()
 	const head = "openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n"
@@ -746,7 +746,7 @@ func scanIndex(t *testing.T, src string) sourcetreestats.Measurements {
 }
 
 // TestCompile_SchemaEmptyPointerSegmentIsUnresolved pins where reading the
-// empty token changes a verdict. Reading '/A/' as stopping at A made this shape
+// empty token changes an answer. Reading '/A/' as stopping at A made this shape
 // a cycle. The token names the key "" of A, which A does not hold, so the
 // reference is reported unresolved where it is written and no cycle is.
 func TestCompile_SchemaEmptyPointerSegmentIsUnresolved(t *testing.T) {

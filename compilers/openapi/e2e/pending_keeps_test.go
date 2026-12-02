@@ -183,10 +183,10 @@ func TestPendingKeeps_AValueABuildKeepsIsReportedOnceUnderOneKey(t *testing.T) {
 		string(unmodeledEntry(t, typeByName(doc, "Build").Common().Unmodeled, "openapi:anyOf").Value))
 }
 
-// TestPendingKeeps_AnEntryKeptWholeTakesItsKeywordsReason holds an entry kept whole
-// for a keyword another writer gives otherwise to the reason that keyword is
-// kept under alone, on that entry or beside the allOf; on a number as text,
-// two patterns, which meet in no value.
+// TestPendingKeeps_AnEntryKeptWholeTakesItsKeywordsReason holds an entry kept
+// whole for a keyword another writer gives otherwise to the reason that keyword
+// is kept under alone, on that entry or beside the allOf; on a number as text,
+// two patterns, which intersect in no value.
 func TestPendingKeeps_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 	t.Parallel()
 	paths := "paths:\n  /a:\n    get:\n      parameters:\n" +

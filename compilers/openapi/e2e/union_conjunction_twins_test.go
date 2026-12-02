@@ -209,8 +209,8 @@ var refBodyTwins = map[string][]string{
 	"Typed": {"TwinTypedUuid", "TwinTypedShort"}, "RefSiblings": {"TwinDescribedC", "TwinBoundedU"},
 }
 
-// sameNode holds got, a variant's view, to want, the view of the node its
-// allOf twin lowers to, in all but where each stands.
+// sameNode holds got, a variant's view, to want, the view of the node its allOf
+// twin lowers to, in all but where each sits.
 func sameNode(t *testing.T, want, got bodyView, label string) {
 	t.Helper()
 	want.Space, got.Space, want.Nullable, got.Nullable = "", "", false, false
@@ -219,12 +219,12 @@ func sameNode(t *testing.T, want, got bodyView, label string) {
 
 // TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf holds that a union
 // beside a body holding one $ref to a scalar is a Union of the branches, each
-// lowered as the allOf of the body and the branch lowers, in every spelling,
-// at 3.0 and 3.1: a recognized format the primitive it elects with the $ref
-// kept, an unrecognized one restricting the target, a $ref branch, one
-// writing beside its $ref too, the one of the two $refs the election keeps,
-// and a type beside the body's $ref in each variant. The target's bounds stay
-// its own; the Union keeps the body's length, which binds no uuid's text.
+// lowered as the allOf of the body and the branch lowers, in every spelling, at
+// 3.0 and 3.1: a recognized format the primitive it chooses with the $ref kept,
+// an unrecognized one restricting the target, a $ref branch, one writing beside
+// its $ref too, the one of the two $refs the choice keeps, and a type beside
+// the body's $ref in each variant. The target's bounds stay its own; the Union
+// keeps the body's length, which binds no uuid's text.
 func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const body = "$ref: '#/components/schemas/B'"
@@ -262,9 +262,9 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 
 // TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest holds that a
 // union beside a body holding one $ref to a scalar lowers as written flat
-// wherever the body's conjuncts stand, at 3.0 and 3.1: on the one entry
-// writing the $ref, a type, a note and a bound beside the union, with the
-// bound in an allOf of the union's own entry, and with the $ref there.
+// wherever the body's conjuncts stay, at 3.0 and 3.1: on the one entry writing
+// the $ref, a type, a note and a bound beside the union, with the bound in an
+// allOf of the union's own entry, and with the $ref there.
 func TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest(t *testing.T) {
 	t.Parallel()
 	const ref, union = "$ref: '#/components/schemas/B'", "oneOf: [{format: uuid}, {format: date}]"

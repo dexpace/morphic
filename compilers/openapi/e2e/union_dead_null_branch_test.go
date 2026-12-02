@@ -28,14 +28,14 @@ var nullListSites = []bothKeywordsSite{
 	}},
 }
 
-// TestElection_ANullBranchIsReadAgainstTheUnionPassedOver holds that a branch
-// of null alone of the union a position elects is read against the union it
+// TestChoice_ANullBranchIsReadAgainstTheUnionPassedOver holds that a branch of
+// null alone of the union a position chooses is read against the union it
 // passes over too, wherever the two are written: beside a body admitting an
-// object or null, a oneOf admitting objects alone leaves the elected anyOf's
-// branch naming null no value, so every spelling, the reference's own
-// keywords beside the two included, is a Union of the anyOf's object branch
-// keeping the null one, with one warning naming it (GitHub #2011).
-func TestElection_ANullBranchIsReadAgainstTheUnionPassedOver(t *testing.T) {
+// object or null, a oneOf admitting objects alone leaves the chosen anyOf's
+// branch naming null no value, so every spelling, the reference's own keywords
+// beside the two included, is a Union of the anyOf's object branch keeping the
+// null one, with one warning naming it (GitHub #2011).
+func TestChoice_ANullBranchIsReadAgainstTheUnionPassedOver(t *testing.T) {
 	t.Parallel()
 	const inline = "{type: [object, 'null'], properties: {a: {type: string}}}"
 	for _, version := range []string{"3.1.0", "3.2.0"} {

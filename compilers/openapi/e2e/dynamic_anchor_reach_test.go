@@ -152,7 +152,7 @@ func TestCompile_ADynamicRefNamesTooManyForTheReachWalkAreKept(t *testing.T) {
 			kept++
 		}
 	}
-	assert.Equal(t, 100, kept, "every reference is kept with the verdict for a name another document declares")
+	assert.Equal(t, 100, kept, "every reference is kept with the answer for a name another document declares")
 
 	if testing.Short() {
 		t.Skip("the budget case binds to its limit")

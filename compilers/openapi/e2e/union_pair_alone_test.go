@@ -23,48 +23,48 @@ const pairAloneObjects = "[{type: object, properties: {p: {type: string}}, requi
 	"{type: object, properties: {q: {type: string}}, required: [q]}]"
 
 // unionPairsAlone are a oneOf and an anyOf with nothing beside them, by the
-// kinds of their branches, with what the position lowers to: the union
-// elected, its variant count and the reason the other is kept under. The
-// elected union's branches are read against the other: one sharing no value
-// with it is dead. Where only null survives the position is an Enum keeping
-// both ("null"); where no branch does, the top type keeping both ("none"),
-// with one warning (unsatisfied). A dead branch is kept under its index beside
-// objects (deadAt), else the union whole, reported at it (deadWhole).
+// kinds of their branches, with what the position lowers to: the union chosen,
+// its variant count and the reason the other is kept under. The chosen union's
+// branches are read against the other: one sharing no value with it is dead.
+// Where only null survives the position is an Enum keeping both ("null"); where
+// no branch does, the top type keeping both ("none"), with one warning
+// (unsatisfied). A dead branch is kept under its index beside objects (deadAt),
+// else the union whole, reported at it (deadWhole).
 var unionPairsAlone = []struct {
-	name, oneOf, anyOf, elected, deadAt string
-	variants                            int
-	kept                                ir.UnmodeledReason
-	unsatisfied, null, deadWhole        bool
+	name, oneOf, anyOf, chosen, deadAt string
+	variants                           int
+	kept                               ir.UnmodeledReason
+	unsatisfied, null, deadWhole       bool
 	// deadBeside names the oneOf branch the anyOf leaves dead where null
 	// alone survives, reported at the oneOf.
 	deadBeside string
 }{
 	{name: "an anyOf each oneOf branch satisfies", oneOf: pairAloneObjects, anyOf: "[{type: object}]",
-		elected: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering},
+		chosen: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering},
 	{name: "a oneOf of null alone", oneOf: "[{type: 'null'}]", anyOf: "[{required: [a]}]",
-		elected: "null", kept: ir.ReasonDegradedLowering, null: true},
-	{name: "both of objects", oneOf: pairAloneObjects, elected: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering,
+		chosen: "null", kept: ir.ReasonDegradedLowering, null: true},
+	{name: "both of objects", oneOf: pairAloneObjects, chosen: "oneOf", variants: 2, kept: ir.ReasonDegradedLowering,
 		anyOf: "[{type: object, properties: {x: {type: string}}, required: [x]}, {type: object, properties: {y: {type: string}}}]"},
 	{name: "an anyOf declaring no shape", oneOf: pairAloneObjects, anyOf: "[{required: [x]}, {required: [y]}]",
-		elected: "oneOf", variants: 2, kept: ir.ReasonValidationOnly},
+		chosen: "oneOf", variants: 2, kept: ir.ReasonValidationOnly},
 	{name: "a oneOf declaring no shape", oneOf: "[{required: [x]}, {}]", anyOf: pairAloneObjects,
-		elected: "anyOf", variants: 2, kept: ir.ReasonValidationOnly},
+		chosen: "anyOf", variants: 2, kept: ir.ReasonValidationOnly},
 	{name: "a oneOf with a null branch", oneOf: "[" + entryRef + ", {type: 'null'}]", anyOf: pairAloneObjects,
-		elected: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, null: true, deadAt: "1"},
+		chosen: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, null: true, deadAt: "1"},
 	{name: "a oneOf with a null branch saying more", oneOf: "[" + entryRef + ", {type: 'null', description: none}]",
-		anyOf: pairAloneObjects, elected: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, null: true, deadAt: "1"},
+		anyOf: pairAloneObjects, chosen: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, null: true, deadAt: "1"},
 	{name: "scalars sharing a kind", oneOf: "[{type: string}, {type: integer}]",
-		anyOf: "[{type: string, maxLength: 3}, {type: boolean}]", elected: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, deadWhole: true},
+		anyOf: "[{type: string, maxLength: 3}, {type: boolean}]", chosen: "oneOf", variants: 1, kept: ir.ReasonDegradedLowering, deadWhole: true},
 	{name: "scalars sharing a null alone", oneOf: "[{type: string}, {type: 'null'}]",
-		anyOf: "[{type: integer}, {type: 'null'}]", elected: "null", kept: ir.ReasonDegradedLowering, null: true, deadBeside: "string"},
+		anyOf: "[{type: integer}, {type: 'null'}]", chosen: "null", kept: ir.ReasonDegradedLowering, null: true, deadBeside: "string"},
 	{name: "objects beside scalars", oneOf: pairAloneObjects, anyOf: "[{type: string}, {type: integer}]",
-		elected: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
+		chosen: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
 	{name: "scalars beside objects", oneOf: "[{type: string}, {type: integer}]", anyOf: pairAloneObjects,
-		elected: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
+		chosen: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
 	{name: "scalars sharing no kind", oneOf: "[{type: string}, {type: integer}]", anyOf: "[{type: boolean}]",
-		elected: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
+		chosen: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true},
 	{name: "objects beside a null alone", oneOf: pairAloneObjects, anyOf: "[{type: 'null'}]",
-		elected: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true, null: true},
+		chosen: "none", kept: ir.ReasonDegradedLowering, unsatisfied: true, null: true},
 }
 
 // unionPairAloneSpellings are the ways to write the oneOf one and the anyOf
@@ -101,15 +101,15 @@ func reversedBranches(t *testing.T, list string) string {
 	return "[" + strings.Join(branches, ", ") + "]"
 }
 
-// TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth holds that a oneOf and
+// TestChoice_TwoUnionsAloneLowerAsOneSchemaWritingBoth holds that a oneOf and
 // an anyOf with nothing beside them lower alike on one schema, on one allOf
 // entry and on two, in either order of the entries, the keywords, the branches
 // and the components, and one allOf deeper, at every version and position, by
 // every kind of pair: the position is a Union of the union competing keywords
-// elects, its branches read against the other union, keeping the other under
+// chooses, its branches read against the other union, keeping the other under
 // its keyword, as validation logic where its branches declare no shape, and
 // draws one warning where the two share no value (GitHub #2011, #2115).
-func TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
+func TestChoice_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		for _, site := range bothKeywordsSites {
@@ -146,7 +146,7 @@ func TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 								contains: []string{fmt.Sprintf("oneOf/%d: %s", index, pair.deadBeside)}})
 						}
 						requireErrorsAndWarnings(t, diags, want)
-						requirePairAlone(t, kindNode(t, doc, entryPositionID(site.at)), pair.elected, pair.variants, pair.kept, kept)
+						requirePairAlone(t, kindNode(t, doc, entryPositionID(site.at)), pair.chosen, pair.variants, pair.kept, kept)
 					})
 				}
 			}
@@ -155,15 +155,14 @@ func TestElection_TwoUnionsAloneLowerAsOneSchemaWritingBoth(t *testing.T) {
 }
 
 // requirePairAlone holds node, what a oneOf and an anyOf alone lowered to, to a
-// Union of variants variants of the union elected, keeping the other for
-// reason beside what more holds, or, where elected is "null", to the Enum of
-// null alone keeping both, or, where it is "none", to the top type keeping
-// both.
-func requirePairAlone(t *testing.T, node ir.TypeDef, elected string, variants int, reason ir.UnmodeledReason,
+// Union of variants variants of the union chosen, keeping the other for reason
+// beside what more holds, or, where chosen is "null", to the Enum of null alone
+// keeping both, or, where it is "none", to the top type keeping both.
+func requirePairAlone(t *testing.T, node ir.TypeDef, chosen string, variants int, reason ir.UnmodeledReason,
 	more map[string]ir.UnmodeledReason,
 ) {
 	t.Helper()
-	switch elected {
+	switch chosen {
 	case "null":
 		enum, ok := node.(*ir.Enum)
 		require.True(t, ok, "the position is null alone")
@@ -179,11 +178,11 @@ func requirePairAlone(t *testing.T, node ir.TypeDef, elected string, variants in
 		return
 	}
 	union, ok := node.(*ir.Union)
-	require.True(t, ok, "the position is a Union of the union elected")
+	require.True(t, ok, "the position is a Union of the union chosen")
 	assert.Len(t, union.Variants, variants)
-	assert.Equal(t, elected == "oneOf", union.Exclusive, "the union elected")
+	assert.Equal(t, chosen == "oneOf", union.Exclusive, "the union chosen")
 	other := "oneOf"
-	if elected == "oneOf" {
+	if chosen == "oneOf" {
 		other = "anyOf"
 	}
 	more["openapi:"+other] = reason

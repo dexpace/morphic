@@ -126,8 +126,8 @@ var flatTwins = []struct{ conjunction, flat string }{
 // TestInlinePrincipal_AVariantEntryLowersAsItsFlatSpelling holds a position
 // lowering a Union of variants from an allOf entry to the document the same
 // keywords written flat at that position compile to, at every site a schema is
-// written: the variants under the position's pointer and what stands beneath
-// them where it is written (docs/compilers/openapi.md#type-arrays), the entry's
+// written: the variants under the position's pointer and what sits beneath them
+// where it is written (docs/compilers/openapi.md#type-arrays), the entry's
 // pointer read as the position's, each holding what the flat spelling's does,
 // and the same findings.
 func TestInlinePrincipal_AVariantEntryLowersAsItsFlatSpelling(t *testing.T) {
@@ -191,8 +191,8 @@ type unionShapedBound struct {
 // unionShapedBounds are a type list's array variant and the kind-inference
 // policy's taking a collection bound, as the flat spelling's do, the object
 // variant of either taking an object bound, as a variant reads the list's
-// voices, and the bound no node of the position takes kept on the Union: one a
-// oneOf with an array branch writes beside it, as flat.
+// conjuncts, and the bound no node of the position takes kept on the Union: one
+// a oneOf with an array branch writes beside it, as flat.
 var unionShapedBounds = []unionShapedBound{
 	{"type list's array", "type: [string, array], items: {type: string}", "minItems", "minItems", "13", "/type/1", false, true},
 	{"inferred array", "items: {type: string}, properties: {a: {type: string}}", "minItems", "minItems", "13", "/type/1", false, true},

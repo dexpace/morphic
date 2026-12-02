@@ -131,7 +131,7 @@ func TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody(t *testing.T)
 		assert.Equal(t, []string{"info " + diag.ValidationOnlyKeyword}, flat.Findings, row)
 		for spelling := range openapitest.RowNamed(t, rows, row).Spellings {
 			property := readings[false][row][spelling]["property"].View
-			assert.Equal(t, kind, property.Kind, "%s %s: the body's node stands at the property", row, spelling)
+			assert.Equal(t, kind, property.Kind, "%s %s: the body's node sits at the property", row, spelling)
 			assert.Equal(t, ir.ReasonValidationOnly, property.Kept[keyword], "%s %s: and keeps the union", row, spelling)
 			assert.Empty(t, property.PropertyKept, "%s %s: the property is no home for it", row, spelling)
 		}
@@ -275,11 +275,11 @@ func unsatisfiableAt(diags []ir.Diagnostic, pointer string) int {
 }
 
 // TestUnionBesideBody_TwoUnionsAreReadTogether holds that a oneOf and an anyOf
-// conjoin wherever each is written: the elected union's branch sharing no kind
+// conjoin wherever each is written: the chosen union's branch sharing no kind
 // with the other is dead, and where only null survives the position is the
-// closed empty Enum behind a nullable reference (GitHub #2115), and one
-// written beside an allOf whose entry writes the other lowers as the two on
-// one schema, whichever is beside the allOf (GitHub #2110).
+// closed empty Enum behind a nullable reference (GitHub #2115), and one written
+// beside an allOf whose entry writes the other lowers as the two on one schema,
+// whichever is beside the allOf (GitHub #2110).
 func TestUnionBesideBody_TwoUnionsAreReadTogether(t *testing.T) {
 	t.Parallel()
 	shared := []string{
@@ -351,13 +351,13 @@ func TestUnionBesideBody_NullAloneIsTheClosedEmptyEnum(t *testing.T) {
 	}
 }
 
-// TestUnionBesideBody_ADiscriminatorStandsWithItsUnion holds that a union
+// TestUnionBesideBody_ADiscriminatorStaysWithItsUnion holds that a union
 // alone on an allOf entry, its discriminator written beside it, beside the
 // allOf or on another entry, lowers as the union written with it at the
 // schema: a Union of the branches routed by the discriminator, with a null
 // branch the nullable reference to the other, and so with a oneOf and an
 // anyOf, the discriminator on either (GitHub #2104).
-func TestUnionBesideBody_ADiscriminatorStandsWithItsUnion(t *testing.T) {
+func TestUnionBesideBody_ADiscriminatorStaysWithItsUnion(t *testing.T) {
 	t.Parallel()
 	shared := []string{
 		"X: {type: object, properties: {id: {type: string}}}",
@@ -384,14 +384,14 @@ func TestUnionBesideBody_ADiscriminatorStandsWithItsUnion(t *testing.T) {
 	}
 }
 
-// pairWithDiscriminator writes the elected union, the one passed over and a
+// pairWithDiscriminator writes the chosen union, the one passed over and a
 // discriminator in every placement Spellings gives three parts, and on the
 // entry of the one or the other, which no placement of parts alone names: a
-// discriminator joins the union it routes on whichever entry holds it.
-func pairWithDiscriminator(elected, passed, discriminator string) map[string]string {
-	spellings := openapitest.Spellings("", elected, passed, discriminator)
-	spellings["OnPassed"] = "{allOf: [{" + elected + "}, {" + passed + ", " + discriminator + "}]}"
-	spellings["OnElected"] = "{allOf: [{" + elected + ", " + discriminator + "}, {" + passed + "}]}"
+// discriminator stays with the union it routes on whichever entry holds it.
+func pairWithDiscriminator(chosen, passed, discriminator string) map[string]string {
+	spellings := openapitest.Spellings("", chosen, passed, discriminator)
+	spellings["OnPassed"] = "{allOf: [{" + chosen + "}, {" + passed + ", " + discriminator + "}]}"
+	spellings["OnChosen"] = "{allOf: [{" + chosen + ", " + discriminator + "}, {" + passed + "}]}"
 	return spellings
 }
 

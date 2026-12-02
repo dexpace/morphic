@@ -14,11 +14,11 @@ import (
 )
 
 // TestEntryValueSet_AValueSetSharingNoKindWithItsRefWarnsInEverySpelling holds
-// that a value set elected over a $ref whose instance types it shares none of
+// that a value set chosen over a $ref whose instance types it shares none of
 // draws the warning naming what the position lowered as wherever the set is
 // written, beside the allOf as on an entry
-// (docs/compilers/openapi.md#allof-refinement). The warning names each
-// conjunct where it is written, so its text is the one difference.
+// (docs/compilers/openapi.md#allof-refinement). The warning names each conjunct
+// where it is written, so its text is the one difference.
 func TestEntryValueSet_AValueSetSharingNoKindWithItsRefWarnsInEverySpelling(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {

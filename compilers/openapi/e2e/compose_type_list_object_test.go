@@ -134,8 +134,8 @@ func TestAllOfCompose_OnlyATypeListsObjectVariantIsComposed(t *testing.T) {
 
 // TestAllOfCompose_TheObjectVariantIsTheOneTheUnionHolds holds that a subtype
 // composes the object variant the type list's union itself holds wherever the
-// list writes its object, null among the others included, so a list whose
-// null stands before the object names no node the document lacks.
+// list writes its object, null among the others included, so a list whose null
+// placed before the object names no node the document lacks.
 func TestAllOfCompose_TheObjectVariantIsTheOneTheUnionHolds(t *testing.T) {
 	t.Parallel()
 	for _, types := range []string{

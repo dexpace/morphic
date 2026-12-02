@@ -17,15 +17,15 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestNullVerdict_ACollapsedUnionsNullIsInferredWhereThePolicyAloneReadsIt
-// holds the null of a union collapsing to the nullable reference to its one
-// non-null branch to the position's verdict in every spelling, on the
-// component's Base and on a $ref to it: declared where that branch declares
-// null, though another branch is null only by the nullable-inference policy,
-// and inferred where only the policy reads it in, as beside an enum keeping
-// null out, with the one info at the nullable the policy reads
+// TestNullAnswer_ACollapsedUnionsNullIsInferredWhereThePolicyAloneReadsIt holds
+// the null of a union collapsing to the nullable reference to its one non-null
+// branch to the position's answer in every spelling, on the component's Base
+// and on a $ref to it: declared where that branch declares null, though another
+// branch is null only by the nullable-inference policy, and inferred where only
+// the policy reads it in, as beside an enum keeping null out, with the one info
+// at the nullable the policy reads
 // (docs/compilers/openapi.md#union-null-variant).
-func TestNullVerdict_ACollapsedUnionsNullIsInferredWhereThePolicyAloneReadsIt(t *testing.T) {
+func TestNullAnswer_ACollapsedUnionsNullIsInferredWhereThePolicyAloneReadsIt(t *testing.T) {
 	t.Parallel()
 	for _, row := range []struct {
 		name, version, body, union string
@@ -62,13 +62,13 @@ func TestNullVerdict_ACollapsedUnionsNullIsInferredWhereThePolicyAloneReadsIt(t 
 	}
 }
 
-// TestNullVerdict_AUnionOfSeveralVariantsKeepsAVariantsNullOffItsReference
+// TestNullAnswer_AUnionOfSeveralVariantsKeepsAVariantsNullOffItsReference
 // holds that a variant's declared null stays on the variant: the reference to
 // a union of two variants, one admitting null, admits none under either
 // policy, and the reference to one lifting a branch only the
 // nullable-inference policy reads admits that null inferred, the variant's
 // declared null not reaching it (docs/compilers/openapi.md#union-null-variant).
-func TestNullVerdict_AUnionOfSeveralVariantsKeepsAVariantsNullOffItsReference(t *testing.T) {
+func TestNullAnswer_AUnionOfSeveralVariantsKeepsAVariantsNullOffItsReference(t *testing.T) {
 	t.Parallel()
 	src := openapitest.ComponentSpecVer("3.1.0", `    Two: {oneOf: [{type: [string, 'null']}, {type: integer}]}
     Lifting: {oneOf: [{type: [string, 'null']}, {type: integer}, {type: object, enum: [null], nullable: true}]}

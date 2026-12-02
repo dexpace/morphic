@@ -26,10 +26,10 @@ func entryMessagesAt(diags []ir.Diagnostic, at jsontext.Pointer) []string {
 }
 
 // TestEntryValueSet_WhatTheSetWritesStaysWhereItIsWritten holds that where an
-// entry's value set stands at the position, what lies beneath it does not:
-// the reports on its members are at the members as the entry writes them,
-// and the literals an enum of objects lowers to, with the info saying so,
-// stand at the entry, at every position.
+// entry's value set sits at the position, what lies beneath it does not: the
+// reports on its members are at the members as the entry writes them, and the
+// literals an enum of objects lowers to, with the info saying so, sit at the
+// entry, at every position.
 func TestEntryValueSet_WhatTheSetWritesStaysWhereItIsWritten(t *testing.T) {
 	t.Parallel()
 	t.Run("members", func(t *testing.T) {
@@ -57,7 +57,7 @@ func TestEntryValueSet_WhatTheSetWritesStaysWhereItIsWritten(t *testing.T) {
 			require.Len(t, union.Variants, 2, at)
 			for i, variant := range union.Variants {
 				want := entry + jsontext.Pointer("/enum/"+strconv.Itoa(i))
-				assert.Equal(t, ir.TypeID("type/anonymous"+string(want)), variant.Type.Target, "the literal stands at the entry")
+				assert.Equal(t, ir.TypeID("type/anonymous"+string(want)), variant.Type.Target, "the literal sits at the entry")
 				assert.Equal(t, want, kindNode(t, doc, variant.Type.Target).Common().Provenance.Pointer, at)
 			}
 			assert.Equal(t, []string{"heterogeneous or non-scalar enum lowered as a union of literals"},

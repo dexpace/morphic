@@ -488,9 +488,9 @@ func TestCompile_ARefusedValueIsReadAlikeWhetherADocumentMayNameADialect(t *test
 
 // TestCompile_ANodeASchemaAcceptsIsKeptInADocumentThatMayNameADialect holds a
 // scalar a parameter's required refuses and its schema's title and pattern
-// accept, in a document whose schemas are judged once the bindings are read,
-// to being kept as written: the pattern and title stand, and the one finding
-// is the required's error.
+// accept, in a document whose schemas are judged once the bindings are read, to
+// being kept as written: the pattern and title are kept, and the one finding is
+// the required's error.
 func TestCompile_ANodeASchemaAcceptsIsKeptInADocumentThatMayNameADialect(t *testing.T) {
 	t.Parallel()
 	for namer, line := range dialectNamers {
@@ -537,8 +537,8 @@ func strippedTree(t *testing.T, doc *ir.Document) any {
 }
 
 // TestCompile_AVerbatimCopyShowsWhatTheSourceWrote holds a construct kept
-// verbatim beside a refused value in it to the text written: the error stands
-// at the node, and the copy renders the string, not the null it is read as.
+// verbatim beside a refused value in it to the text written: the error is at
+// the node, and the copy renders the string, not the null it is read as.
 func TestCompile_AVerbatimCopyShowsWhatTheSourceWrote(t *testing.T) {
 	t.Parallel()
 	spec := head31 + "paths: {}\ncomponents:\n  schemas:\n    S: {type: string, not: {maxLength: hello}}\n"

@@ -18,8 +18,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// electionVersions are the OpenAPI versions every election case is written at.
-var electionVersions = []string{"3.0.3", "3.1.0"}
+// choiceVersions are the OpenAPI versions every choice case is written at.
+var choiceVersions = []string{"3.0.3", "3.1.0"}
 
 // swapEntryIndices names, in a document's JSON, entry 0 of an allOf as entry 1
 // and the other way round, so the document compiled from an allOf's entries in
@@ -100,14 +100,14 @@ func compileInEveryOrder(
 	})
 }
 
-// entryNodes names no allOf entry in a document's JSON: the node that stands
-// at an entry, whichever entry it is, and the key an entry is kept under, are
-// read without the index.
+// entryNodes names no allOf entry in a document's JSON: the node that sits at
+// an entry, whichever entry it is, and the key an entry is kept under, are read
+// without the index.
 var entryNodes = regexp.MustCompile(`/?allOf/(-/)?\d+`)
 
-// withoutEntryIndices is compileInEveryOrder for a tie whose pick shows only
-// in the entry a node stands at: the two orders compare equal once no entry
-// has an index, which is all a tie among alike entries may change.
+// withoutEntryIndices is compileInEveryOrder for a tie whose pick shows only in
+// the entry a node sits at: the two orders compare equal once no entry has an
+// index, which is all a tie among alike entries may change.
 func withoutEntryIndices(
 	t *testing.T, version string, build func(swapped bool) []string,
 ) (*ir.Document, []ir.Diagnostic) {
@@ -136,7 +136,7 @@ func compileInEveryOrderRenamed(
 				slices.Reverse(schemas)
 			}
 			name := fmt.Sprintf("swapped-%t-reversed-%t", swapped, reversed)
-			got, found := compileAnnotationSpec(t, "election", admissionSpec(version, "", schemas...))
+			got, found := compileAnnotationSpec(t, "choice", admissionSpec(version, "", schemas...))
 			view := electionView(t, got, func(text string) string { return rename(text, swapped) })
 			if first == nil {
 				first, doc, diags, anchor = view, got, found, name
@@ -187,7 +187,7 @@ func requireOneInfoAtEach(t *testing.T, diags []ir.Diagnostic, name, what string
 	assert.Equal(t, len(indices), degradedInfosAt(diags, name), "%s: the reports of %s", what, name)
 }
 
-// The entries the election cases write, each a union naming its kinds.
+// The entries the choice cases write, each a union naming its kinds.
 const (
 	oneStringInt   = "{oneOf: [{type: string}, {type: integer}]}"
 	oneIntBool     = "{oneOf: [{type: integer}, {type: boolean}]}"

@@ -136,7 +136,7 @@ func TestCompile_ADynamicRefResolvingNowhereIsAnUnresolvedRef(t *testing.T) {
 	sc := dynScalar(t, doc, "Miss")
 	require.NotNil(t, sc.Base)
 	assert.Equal(t, ir.TypeID("type/primitive/any"), sc.Base.Target)
-	assert.Empty(t, sc.Unmodeled, "the binding's error stands alone")
+	assert.Empty(t, sc.Unmodeled, "the binding's error is the only one")
 	for _, diagnostic := range diags {
 		assert.NotEqual(t, "openapi/dynamic-ref-expanded", diagnostic.Code)
 		if diagnostic.Code == "openapi/degraded-construct" {

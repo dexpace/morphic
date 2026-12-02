@@ -336,9 +336,10 @@ components:
 
 // TestCompile_PromisedLandingsResolveAfterPruning guards against over-pruning:
 // after full compilation and pruning, every kept $ref landing, kept
-// discriminator route, composed loser, direct $ref to a loser, and empty-named
-// root component schema remains in Document.Types, is recorded on the owning
-// UnmodeledEntry.Targets where kept verbatim, and passes irverify.Verify.
+// discriminator route, composed passed-over declaration, direct $ref to a
+// passed-over declaration, and empty-named root component schema remains in
+// Document.Types, is recorded on the owning UnmodeledEntry.Targets where kept
+// verbatim, and passes irverify.Verify.
 func TestCompile_PromisedLandingsResolveAfterPruning(t *testing.T) {
 	t.Parallel()
 	spec := `openapi: 3.2.0

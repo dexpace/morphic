@@ -115,11 +115,10 @@ func assertCycleFoldsFlat(t *testing.T, declarations []string) {
 // declarations of a member fit one fold to the flat fold of the same
 // declarations a model's allOf writes: the member's type, what it keeps
 // verbatim and each report, in every order the cycle is written in. The rings
-// are written by hand, where a later declaration beats what an earlier one
-// beat, where the field meets a declaration a later one beat, and where a
-// member restates the declaration of the member it composes, and every set of
-// three, and of four, the pools below hold, and every three of one pool
-// repeating one.
+// are written by hand, where a later declaration is chosen over an earlier one,
+// where the field meets one a later one passed over, and where a member
+// restates the declaration of the member it composes, and every set of three,
+// and of four, the pools below hold, and every three of one pool repeating one.
 func TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations(t *testing.T) {
 	t.Parallel()
 	rings := [][]string{

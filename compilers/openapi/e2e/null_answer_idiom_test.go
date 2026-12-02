@@ -34,14 +34,14 @@ const idiomSchemas = `    T: {type: integer}
         p: {type: string}
 `
 
-// TestNullVerdict_TheIdiomIsTheVerdictsWidening pins the idiom to the reading
-// the null verdict widens by, under either policy: a conjunct keeping null out
-// beside the one reference leaves a value keyword of null conjoined, the
-// closed empty Enum reporting the conjuncts sharing no value; beside a target
+// TestNullAnswer_TheIdiomIsTheAnswersWidening pins the idiom to the reading the
+// null answer widens by, under either policy: a conjunct keeping null out
+// beside the one reference leaves a value keyword of null conjoined, the closed
+// empty Enum reporting the conjuncts sharing no value; beside a target
 // admitting null the keyword narrows it to the null type, keeping the
-// reference; and a dynamic reference reads the keyword as a $ref does, with
-// the policy the nullable reference, without it not expanded.
-func TestNullVerdict_TheIdiomIsTheVerdictsWidening(t *testing.T) {
+// reference; and a dynamic reference reads the keyword as a $ref does, with the
+// policy the nullable reference, without it not expanded.
+func TestNullAnswer_TheIdiomIsTheAnswersWidening(t *testing.T) {
 	t.Parallel()
 	for _, off := range []bool{false, true} {
 		doc, diags := compileNullableVerified(t, openapitest.ComponentSpecVer("3.1.0", idiomSchemas), off)

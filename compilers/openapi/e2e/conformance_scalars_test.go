@@ -160,7 +160,7 @@ func assertTypeArrayBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 	assert.Equal(t, &ir.Constraints{Min: &two}, held("Mixed", 0))
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(3))}, held("Mixed", 1))
 	assert.Equal(t, &ir.Constraints{MaxLength: new(int64(2))}, held("OnBranch", 1))
-	assert.Empty(t, doc.Types[componentID("OnBranch")].Common().Unmodeled, "the entry folded")
+	assert.Empty(t, doc.Types[componentID("OnBranch")].Common().Unmodeled, "the entry flattened")
 	assert.Equal(t, ir.PrimitiveInteger, primitiveOf(t, variantOf("Dated", 0)))
 	assert.Nil(t, held("Dated", 1), "a length of a date's text bounds no date")
 	dated, ok := variantOf("Dated", 1).(*ir.Scalar)

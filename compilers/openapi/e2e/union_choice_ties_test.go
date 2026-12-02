@@ -13,16 +13,16 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestElection_AUnionTyingWithTheWordsIsThePrincipal holds that an allOf of a
+// TestChoice_AUnionTyingWithTheWordsIsThePrincipal holds that an allOf of a
 // union and words admitting what it does is the union, whichever is written
-// first: the bound the words write lands on the union, standing at the
-// property, nothing is kept and nothing reported. Words beside the allOf tie
-// the same way, and the union is the principal there too.
-func TestElection_AUnionTyingWithTheWordsIsThePrincipal(t *testing.T) {
+// first: the bound the words write lands on the union, at the property, nothing
+// is kept and nothing reported. Words beside the allOf tie the same way, and
+// the union is the principal there too.
+func TestChoice_AUnionTyingWithTheWordsIsThePrincipal(t *testing.T) {
 	t.Parallel()
 	const simple = "SimpleString: {type: string}"
 	const union = "{oneOf: [{$ref: '#/components/schemas/SimpleString'}]}"
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -34,7 +34,7 @@ func TestElection_AUnionTyingWithTheWordsIsThePrincipal(t *testing.T) {
 			property := requireModelOf(t, doc, "N").Properties[0]
 			irUnion, ok := kindNode(t, doc, property.Type.Target).(*ir.Union)
 			require.True(t, ok, "the property names the union")
-			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/N/properties/p"), property.Type.Target, "standing at the property")
+			assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/N/properties/p"), property.Type.Target, "at the property")
 			require.NotNil(t, irUnion.Constraints)
 			require.NotNil(t, irUnion.Constraints.MinLength)
 			assert.EqualValues(t, 1, *irUnion.Constraints.MinLength)
@@ -54,14 +54,14 @@ func TestElection_AUnionTyingWithTheWordsIsThePrincipal(t *testing.T) {
 	}
 }
 
-// TestElection_ASchemaWrittenTwiceIsOneConjunct holds that two entries written
+// TestChoice_ASchemaWrittenTwiceIsOneConjunct holds that two entries written
 // alike, a $ref or a union, are one conjunct: the position is a use of it,
 // keeping nothing and reporting nothing, in both orders. Which copy's node a
-// union stands at is all the two orders may differ in.
-func TestElection_ASchemaWrittenTwiceIsOneConjunct(t *testing.T) {
+// union sits at is all the two orders may differ in.
+func TestChoice_ASchemaWrittenTwiceIsOneConjunct(t *testing.T) {
 	t.Parallel()
 	const amy = "{$ref: '#/components/schemas/Amy'}"
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -76,19 +76,19 @@ func TestElection_ASchemaWrittenTwiceIsOneConjunct(t *testing.T) {
 			})
 			requireErrorsAndWarnings(t, diags, nil)
 			union := electedUnion(doc, "Unions")
-			require.NotNil(t, union, "the union stands for the position")
+			require.NotNil(t, union, "the union is the position's")
 			assert.Empty(t, keptOn(kindNode(t, doc, componentID("Unions"))))
 			assert.Zero(t, degradedInfosAt(diags, "Unions"))
 		})
 	}
 }
 
-// TestElection_TwoRefsWrittenAlikeGoByTheirEntries holds that two $refs naming
+// TestChoice_TwoRefsWrittenAlikeGoByTheirEntries holds that two $refs naming
 // one target, one entry writing more beside it, are one $ref written twice:
 // what the entry writes beside its $ref is a conjunct of its own, so the
 // position is the use of the target, the description its own, nothing kept,
 // whichever is written first.
-func TestElection_TwoRefsWrittenAlikeGoByTheirEntries(t *testing.T) {
+func TestChoice_TwoRefsWrittenAlikeGoByTheirEntries(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileInEveryOrder(t, "3.1.0", func(swapped bool) []string {
 		return pairSchemas(swapped, "Refs", "{$ref: '#/components/schemas/Amy', description: d}",
@@ -101,23 +101,23 @@ func TestElection_TwoRefsWrittenAlikeGoByTheirEntries(t *testing.T) {
 	assert.Zero(t, degradedInfosAt(diags, "Refs"))
 }
 
-// TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads holds that of two
-// entries admitting alike, the pick turns on the keywords a node reads from
-// its principal alone, whichever is written first: one writing all the other
-// does and more is the principal, keeping nothing, and two writing them
-// otherwise, or one keyword with values that differ, elect neither, the
-// position the string both admit, or the top type where they admit an array,
-// keeping no type naming the string it is, or both whole where they write
-// one keyword apart. The node reads the content either writes; a group
-// written otherwise keeps one entry whole.
-func TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
+// TestChoice_WordsAdmittingAlikePartOnWhatTheirNodeReads holds that of two
+// entries admitting alike, the pick turns on the keywords a node reads from its
+// principal alone, whichever is written first: one writing all the other does
+// and more is the principal, keeping nothing, and two writing them otherwise,
+// or one keyword with values that differ, choose neither, the position the
+// string both admit, or the top type where they admit an array, keeping no type
+// naming the string it is, or both whole where they write one keyword apart.
+// The node reads the content either writes; a group written otherwise keeps one
+// entry whole.
+func TestChoice_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name, a, b string
-		elected    ir.TypeKind
+		chosen     ir.TypeKind
 		kept       map[string]ir.UnmodeledReason
-		// primitive is the primitive a position electing neither is, where
-		// elected is a primitive.
+		// primitive is the primitive a position choosing neither is, where
+		// chosen is a primitive.
 		primitive ir.PrimitiveKind
 	}{
 		{"Content", "{type: string}", "{type: string, contentEncoding: base64}", ir.KindScalar, nil, ""},
@@ -143,13 +143,13 @@ func TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
 			})
 			requireErrorsAndWarnings(t, diags, nil)
 			use := kindNode(t, doc, componentID(tc.name))
-			if tc.elected == ir.KindPrimitive {
+			if tc.chosen == ir.KindPrimitive {
 				alias, ok := use.(*ir.Scalar)
 				require.True(t, ok)
 				require.NotNil(t, alias.Base)
-				assert.Equal(t, primitive(tc.primitive), alias.Base.Target, "neither is elected")
+				assert.Equal(t, primitive(tc.primitive), alias.Base.Target, "neither is chosen")
 			} else {
-				assert.Equal(t, tc.elected, use.Kind(), "the principal's node is the position's")
+				assert.Equal(t, tc.chosen, use.Kind(), "the principal's node is the position's")
 			}
 			kept := tc.kept
 			if kept == nil {
@@ -160,12 +160,12 @@ func TestElection_WordsAdmittingAlikePartOnWhatTheirNodeReads(t *testing.T) {
 	}
 }
 
-// TestElection_ValueSetsAlikeGoByTheirText holds that two equal value sets,
-// written differently, elect the one whose text is the least, whichever is
+// TestChoice_ValueSetsAlikeGoByTheirText holds that two equal value sets,
+// written differently, choose the one whose text is the least, whichever is
 // written first: the enum keeps that entry's order of members.
-func TestElection_ValueSetsAlikeGoByTheirText(t *testing.T) {
+func TestChoice_ValueSetsAlikeGoByTheirText(t *testing.T) {
 	t.Parallel()
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := compileInEveryOrder(t, version, func(swapped bool) []string {
@@ -173,7 +173,7 @@ func TestElection_ValueSetsAlikeGoByTheirText(t *testing.T) {
 			})
 			requireErrorsAndWarnings(t, diags, nil)
 			enum, ok := kindNode(t, doc, componentID("Sets")).(*ir.Enum)
-			require.True(t, ok, "the value set stands at the position")
+			require.True(t, ok, "the value set sits at the position")
 			require.Len(t, enum.Members, 2)
 			assert.Equal(t, "b", enum.Members[0].Value.String, "the entry writing the description is the least text")
 			assert.Zero(t, degradedInfosAt(diags, "Sets"))
@@ -181,10 +181,10 @@ func TestElection_ValueSetsAlikeGoByTheirText(t *testing.T) {
 	}
 }
 
-// TestElection_TwoOneOfUnionsBesideABodyDistributeNeither holds that two oneOf
+// TestChoice_TwoOneOfUnionsBesideABodyDistributeNeither holds that two oneOf
 // unions whose branches declare objects, beside a body, distribute neither:
 // the position is the model of the body keeping both entries, in both orders.
-func TestElection_TwoOneOfUnionsBesideABodyDistributeNeither(t *testing.T) {
+func TestChoice_TwoOneOfUnionsBesideABodyDistributeNeither(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileInEveryOrder(t, "3.1.0", func(swapped bool) []string {
 		return pairSchemas(swapped, "OneOneObj", "{"+oneObjBranches+"}",
@@ -196,10 +196,10 @@ func TestElection_TwoOneOfUnionsBesideABodyDistributeNeither(t *testing.T) {
 	assert.Empty(t, unionsUnder(doc, "OneOneObj"), "neither union distributes")
 }
 
-// TestElection_APositionUsedTwiceElectsAsOnce holds that each tie the election
+// TestChoice_APositionUsedTwiceChoosesAsOnce holds that each tie the choice
 // breaks gives the nodes and findings of a position used once when a response,
 // a parameter and two properties use it.
-func TestElection_APositionUsedTwiceElectsAsOnce(t *testing.T) {
+func TestChoice_APositionUsedTwiceChoosesAsOnce(t *testing.T) {
 	t.Parallel()
 	const stringReference = "{$ref: '#/components/schemas/Str'}"
 	rows := []string{
@@ -226,7 +226,7 @@ func TestElection_APositionUsedTwiceElectsAsOnce(t *testing.T) {
 		return admissionSpec(version, paths, "Str: {type: string}", "X: "+row, holder) +
 			"  responses:\n    R:\n      description: d\n      content: {application/json: {schema: " + row + "}}\n"
 	}
-	for _, version := range electionVersions {
+	for _, version := range choiceVersions {
 		for _, row := range rows {
 			t.Run(version+"/"+row, func(t *testing.T) {
 				t.Parallel()

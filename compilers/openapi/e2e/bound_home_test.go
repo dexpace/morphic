@@ -242,8 +242,8 @@ func TestCompile_ACarrierOverAReferenceOrASharedPrimitiveKeepsItsBound(t *testin
 
 // TestCompile_ABoundBesideAReferenceToAModelIsHeldOnce holds that a property
 // count written beside a $ref to a model is held once, by the carrier or by a
-// node standing for the use, never by both and never lost: a reader asking for
-// the effective bound reads each home once.
+// node for the use, never by both and never lost: a reader asking for the
+// effective bound reads each home once.
 func TestCompile_ABoundBesideAReferenceToAModelIsHeldOnce(t *testing.T) {
 	t.Parallel()
 	row := homeRow{name: "beside", schema: "{$ref: '#/components/schemas/Obj', minProperties: 2}", sibling: "minProperties"}
