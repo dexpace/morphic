@@ -145,7 +145,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   measurements, `make cases`
   (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cases-before-done`), and the
   skills lint and scripts' tests. Report a running gate, never wait on it; a conflicting PR or an
-  unpushed commit has none
+  unpushed commit has none, its cell unreached
   (`references/claims-and-process.md#gate-claim-without-a-run`). Read job logs by
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#read-a-ci-jobs-log`.
 - **Why.** A local `make gate` on #1278's merged tree failed on a stale linter, then stalled in
