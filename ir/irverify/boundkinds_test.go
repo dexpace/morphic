@@ -49,9 +49,9 @@ func TestVerify_ABoundOnANodeWhoseKindCannotTakeItIsAViolation(t *testing.T) {
 	count, lower := new(int64(1)), ir.BigVal("1")
 	stringType := ir.TypeRef{Target: "type/x/Leaf"}
 	for _, tc := range []struct {
-		name string
-		td   ir.TypeDef
-		bad  bool
+		name    string
+		typeDef ir.TypeDef
+		bad     bool
 	}{
 		{"a model's string bound", &ir.Model{Constraints: &ir.Constraints{MinLength: count}}, true},
 		{"a model's pattern", &ir.Model{Constraints: &ir.Constraints{Pattern: "a"}}, true},
@@ -82,9 +82,9 @@ func TestVerify_ABoundOnANodeWhoseKindCannotTakeItIsAViolation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			td := tc.td
-			td.Common().ID = "type/x/N"
-			got := boundViolations(stamped(closedDoc(td)))
+			typeDef := tc.typeDef
+			typeDef.Common().ID = "type/x/N"
+			got := boundViolations(stamped(closedDoc(typeDef)))
 			if !tc.bad {
 				assert.Empty(t, got)
 				return

@@ -284,12 +284,12 @@ func exposedWalk(doc *Document, root TypeID, stepsLeft *int, visit func(Property
 			continue
 		}
 		seen[id] = true
-		td := doc.Types[id]
-		if IsNilTypeDef(td) {
+		typeDef := doc.Types[id]
+		if IsNilTypeDef(typeDef) {
 			continue // undeclared, or a typed nil.
 		}
 		var stop, ok bool
-		if queue, stop, ok = partSources(queue, td, stepsLeft, visit); stop || !ok {
+		if queue, stop, ok = partSources(queue, typeDef, stepsLeft, visit); stop || !ok {
 			return ok
 		}
 	}
@@ -301,8 +301,8 @@ func exposedWalk(doc *Document, root TypeID, stepsLeft *int, visit func(Property
 // parents, an alias scalar's base. No other kind carries parts or says where
 // to find them. stop reports that visit returned true, and ok false that *left
 // ran out first.
-func partSources(dst []TypeID, td TypeDef, stepsLeft *int, visit func(PropertyID) bool) (sources []TypeID, stop, ok bool) {
-	switch t := td.(type) {
+func partSources(dst []TypeID, typeDef TypeDef, stepsLeft *int, visit func(PropertyID) bool) (sources []TypeID, stop, ok bool) {
+	switch t := typeDef.(type) {
 	case *Model:
 		for _, property := range t.Properties {
 			if !take(stepsLeft) {

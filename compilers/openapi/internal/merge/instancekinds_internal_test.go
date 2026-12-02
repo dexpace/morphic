@@ -157,10 +157,10 @@ func TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows(t *testing.T) {
 	}
 	stubbed, _ := stubMerger(narrowingRegistry())
 	for _, tc := range []struct {
-		name string
-		td   ir.TypeDef
-		kind ir.PrimitiveKind
-		want ir.PrimitiveKind
+		name    string
+		typeDef ir.TypeDef
+		kind    ir.PrimitiveKind
+		want    ir.PrimitiveKind
 	}{
 		{"a text format beside a string", alias(top, `"uuid"`, nil), ir.PrimitiveString, ir.PrimitiveUUID},
 		{"a width beside an integer", alias(top, `"int32"`, nil), ir.PrimitiveInteger, ir.PrimitiveInt32},
@@ -180,7 +180,7 @@ func TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows(t *testing.T) {
 		{"no alias", &ir.Scalar{ID: "type/alias"}, ir.PrimitiveString, ""},
 		{"no scalar", &ir.Model{ID: "type/alias"}, ir.PrimitiveString, ""},
 	} {
-		met, ok := formatIntersectionKind(stubbed.registry(), tc.td, tc.kind)
+		met, ok := formatIntersectionKind(stubbed.registry(), tc.typeDef, tc.kind)
 		assert.Equal(t, tc.want, met, tc.name)
 		assert.Equal(t, tc.want != "", ok, tc.name)
 	}

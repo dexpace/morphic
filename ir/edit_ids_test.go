@@ -34,10 +34,10 @@ func idsDoc() *ir.Document {
 }
 
 // model returns the model td is, failing the test when it is none.
-func model(t *testing.T, td ir.TypeDef) *ir.Model {
+func model(t *testing.T, typeDef ir.TypeDef) *ir.Model {
 	t.Helper()
-	modelValue, ok := td.(*ir.Model)
-	require.True(t, ok, "%T is no model", td)
+	modelValue, ok := typeDef.(*ir.Model)
+	require.True(t, ok, "%T is no model", typeDef)
 	return modelValue
 }
 
@@ -54,33 +54,33 @@ func TestEditor_UpdateRefusesAChangeAddingAnID(t *testing.T) {
 		want  string
 	}{
 		{"a property added", func(t *testing.T, editor *ir.Editor) {
-			editor.UpdateType("type/m", func(td ir.TypeDef) {
-				modelValue := model(t, td)
+			editor.UpdateType("type/m", func(typeDef ir.TypeDef) {
+				modelValue := model(t, typeDef)
 				modelValue.Properties = append(modelValue.Properties, ir.Property{ID: "property/new"})
 			})
 		}, `the change of "type/m" declares the ir.PropertyID "property/new", which the node does not`},
 		{"a property's ID changed", func(t *testing.T, editor *ir.Editor) {
-			editor.UpdateType("type/m", func(td ir.TypeDef) { model(t, td).Properties[1].ID = "property/c" })
+			editor.UpdateType("type/m", func(typeDef ir.TypeDef) { model(t, typeDef).Properties[1].ID = "property/c" })
 		}, `the change of "type/m" declares the ir.PropertyID "property/c", which the node does not`},
 		{"a property repeated", func(t *testing.T, editor *ir.Editor) {
-			editor.UpdateType("type/m", func(td ir.TypeDef) { model(t, td).Properties[1].ID = "property/a" })
+			editor.UpdateType("type/m", func(typeDef ir.TypeDef) { model(t, typeDef).Properties[1].ID = "property/a" })
 		}, `the change of "type/m" declares the ir.PropertyID "property/a" 2 times, where the node does 1 times`},
 		{"an enum member added", func(t *testing.T, editor *ir.Editor) {
-			editor.UpdateType("type/e", func(td ir.TypeDef) {
-				enum, _ := td.(*ir.Enum)
+			editor.UpdateType("type/e", func(typeDef ir.TypeDef) {
+				enum, _ := typeDef.(*ir.Enum)
 				enum.Members = append(enum.Members, ir.EnumMember{ID: "enum-member/b"})
 			})
 		}, `the change of "type/e" declares the ir.EnumMemberID "enum-member/b", which the node does not`},
 		{"the least of several added", func(t *testing.T, editor *ir.Editor) {
-			editor.UpdateType("type/m", func(td ir.TypeDef) {
-				modelValue := model(t, td)
+			editor.UpdateType("type/m", func(typeDef ir.TypeDef) {
+				modelValue := model(t, typeDef)
 				modelValue.Properties = append(modelValue.Properties, ir.Property{ID: "property/z", Args: []ir.Parameter{{ID: "q/z"}}},
 					ir.Property{ID: "property/y"})
 			})
 		}, `the change of "type/m" declares the ir.ParameterID "q/z", which the node does not`},
 		{"the least of several of one class added", func(t *testing.T, editor *ir.Editor) {
-			editor.UpdateType("type/m", func(td ir.TypeDef) {
-				modelValue := model(t, td)
+			editor.UpdateType("type/m", func(typeDef ir.TypeDef) {
+				modelValue := model(t, typeDef)
 				modelValue.Properties = append(modelValue.Properties, ir.Property{ID: "property/z"}, ir.Property{ID: "property/y"})
 			})
 		}, `the change of "type/m" declares the ir.PropertyID "property/y", which the node does not`},
@@ -117,8 +117,8 @@ func TestEditor_UpdateRefusesAChangeAddingAnID(t *testing.T) {
 func TestEditor_UpdateTakesAChangeAddingNoID(t *testing.T) {
 	t.Parallel()
 	editor := ir.NewEditor(idsDoc())
-	editor.UpdateType("type/m", func(td ir.TypeDef) {
-		modelValue := model(t, td)
+	editor.UpdateType("type/m", func(typeDef ir.TypeDef) {
+		modelValue := model(t, typeDef)
 		modelValue.Properties = []ir.Property{modelValue.Properties[1], {}}
 	})
 	editor.UpdateOperation("o/a", func(operation *ir.Operation) { operation.Params = nil })
@@ -192,8 +192,8 @@ func TestEditor_TakesAnEnumMembersOwnID(t *testing.T) {
 	}}
 	editor := ir.NewEditor(membersDoc())
 	editor.ReplaceType(enum)
-	editor.UpdateType("type/x/e", func(td ir.TypeDef) {
-		added, _ := td.(*ir.Enum)
+	editor.UpdateType("type/x/e", func(typeDef ir.TypeDef) {
+		added, _ := typeDef.(*ir.Enum)
 		added.Members = append(added.Members, member("enum-member/x/e/string:c", "c"))
 	})
 	out, diags := editor.Finish()
@@ -240,8 +240,8 @@ func TestEditor_RefusesAMemberIDNotItsOwn(t *testing.T) {
 			doc.Types["type/x/v"] = &ir.Enum{ID: "type/x/v"}
 			editor := ir.NewEditor(doc)
 			editor.ReplaceType(&ir.Enum{ID: "type/x/u", Members: tc.members})
-			editor.UpdateType("type/x/v", func(td ir.TypeDef) {
-				enum, _ := td.(*ir.Enum)
+			editor.UpdateType("type/x/v", func(typeDef ir.TypeDef) {
+				enum, _ := typeDef.(*ir.Enum)
 				enum.Members = slices.Clone(tc.members)
 				for i := range enum.Members {
 					enum.Members[i].ID = ir.EnumMemberID(strings.Replace(string(enum.Members[i].ID), "/u/", "/v/", 1))
@@ -268,8 +268,8 @@ func TestEditor_RefusesAMemberIDNotItsOwn(t *testing.T) {
 func TestEditor_RefusesAMemberIDItsNodeDeclaresAlready(t *testing.T) {
 	t.Parallel()
 	editor := ir.NewEditor(membersDoc())
-	editor.UpdateType("type/x/e", func(td ir.TypeDef) {
-		enum, _ := td.(*ir.Enum)
+	editor.UpdateType("type/x/e", func(typeDef ir.TypeDef) {
+		enum, _ := typeDef.(*ir.Enum)
 		enum.Members = append(enum.Members, member("enum-member/x/e/string:a", "a"))
 	})
 	editor.ReplaceType(&ir.Enum{ID: "type/x/e", Members: []ir.EnumMember{member("enum-member/x/e/string:a", "a"), member("enum-member/x/e/string:a", "b")}})
@@ -336,7 +336,9 @@ func TestEditor_ChecksIDsWhereverTheyNestAndOnlyThere(t *testing.T) {
 		part := irOperation.Request.Contents[0].Encoding["property/part"]
 		irOperation.Request.Contents[0].Encoding["property/other"] = part
 	})
-	editor.UpdateType("type/m", func(td ir.TypeDef) { model(t, td).Properties = append(model(t, td).Properties[:0], deep...) })
+	editor.UpdateType("type/m", func(typeDef ir.TypeDef) {
+		model(t, typeDef).Properties = append(model(t, typeDef).Properties[:0], deep...)
+	})
 	editor.ReplaceType(&ir.Model{ID: "type/m", Properties: deep})
 	out, diags := editor.Finish()
 
@@ -379,9 +381,9 @@ func TestEditor_IDCheckEntersOnlyWhatCanDeclare(t *testing.T) {
 func TestEditor_IDCheckSortsOnlyWhatChangedOrder(t *testing.T) {
 	t.Parallel()
 	editor := ir.NewEditor(idsDoc())
-	editor.UpdateType("type/m", func(td ir.TypeDef) { td.Common().Docs.Summary = "kept in order" })
+	editor.UpdateType("type/m", func(typeDef ir.TypeDef) { typeDef.Common().Docs.Summary = "kept in order" })
 	untouched := ir.IDListsSorted(editor)
-	editor.UpdateType("type/m", func(td ir.TypeDef) { slices.Reverse(model(t, td).Properties) })
+	editor.UpdateType("type/m", func(typeDef ir.TypeDef) { slices.Reverse(model(t, typeDef).Properties) })
 	_, diags := editor.Finish()
 
 	require.Empty(t, diags)
@@ -450,9 +452,9 @@ func TestEditor_IDCheckReadsABoundedPartOfANode(t *testing.T) {
 		reflect.TypeFor[ir.OperationGroup](), reflect.TypeFor[ir.Operation](), reflect.TypeFor[ir.Server](),
 		reflect.TypeFor[ir.Channel](), reflect.TypeFor[ir.Message](), reflect.TypeFor[ir.AuthScheme]())
 	for _, typeKind := range allKinds {
-		td, ok := ir.NewTypeDef(typeKind)
+		typeDef, ok := ir.NewTypeDef(typeKind)
 		require.True(t, ok)
-		roots = append(roots, reflect.TypeOf(td))
+		roots = append(roots, reflect.TypeOf(typeDef))
 	}
 	for _, root := range roots {
 		walk(root)

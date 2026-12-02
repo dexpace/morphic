@@ -143,8 +143,8 @@ func TestReportOnce_AConflictListsWhatItKeptAndThenWhatItDecided(t *testing.T) {
 
 // declaringModel is the model of reg declaring the member node names, or nil.
 func declaringModel(reg ir.TypeRegistry, node string) *ir.Model {
-	for _, td := range reg {
-		model, isModel := td.(*ir.Model)
+	for _, typeDef := range reg {
+		model, isModel := typeDef.(*ir.Model)
 		if isModel && slices.ContainsFunc(model.Properties, func(property ir.Property) bool { return string(property.ID) == node }) {
 			return model
 		}

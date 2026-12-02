@@ -172,17 +172,17 @@ func (g *Merger) typeSites(merged ir.Property, decls []declaration) []ir.Provena
 			naming = append(naming, declaration.sites())
 		}
 	}
-	td, registered := g.resolve(merged.Type.Target)
+	typeDef, registered := g.resolve(merged.Type.Target)
 	switch {
 	case len(naming) == 1:
 		return naming[0]
-	case !registered || !td.Common().Anonymous:
+	case !registered || !typeDef.Common().Anonymous:
 		return nil
 	case len(naming) > 1:
-		at := slices.IndexFunc(naming, func(sites []ir.Provenance) bool { return hoistedAt(td, sites) })
+		at := slices.IndexFunc(naming, func(sites []ir.Provenance) bool { return hoistedAt(typeDef, sites) })
 		return naming[max(at, 0)]
 	default:
-		return g.builtSites(td, decls)
+		return g.builtSites(typeDef, decls)
 	}
 }
 
@@ -192,14 +192,14 @@ func (g *Merger) typeSites(merged ir.Property, decls []declaration) []ir.Provena
 // $ref, and so was what it holds. A hierarchy building a node at every level
 // so records what each node holds, not its depth. It reads each node once,
 // maxTypeSites of them at most.
-func (g *Merger) builtSites(td ir.TypeDef, decls []declaration) []ir.Provenance {
+func (g *Merger) builtSites(typeDef ir.TypeDef, decls []declaration) []ir.Provenance {
 	places := make([][]ir.Provenance, len(decls))
 	for i, declaration := range decls {
 		places[i] = declaration.sites()
 	}
-	out := []ir.Provenance{td.Common().Provenance}
+	out := []ir.Provenance{typeDef.Common().Provenance}
 	seen := map[ir.TypeID]bool{}
-	queue := heldTypes(td)
+	queue := heldTypes(typeDef)
 	for len(queue) > 0 && len(seen) < maxTypeSites {
 		id := queue[0]
 		queue = queue[1:]
@@ -237,8 +237,8 @@ func writtenAt(node ir.TypeDef, places [][]ir.Provenance) (ir.Provenance, bool) 
 // heldTypes returns the types td holds values of: a list's element, a map's
 // value, a tuple's positions and what follows them, and what a model or an
 // alias composes (ir.ComposedOf).
-func heldTypes(td ir.TypeDef) []ir.TypeID {
-	switch t := td.(type) {
+func heldTypes(typeDef ir.TypeDef) []ir.TypeID {
+	switch t := typeDef.(type) {
 	case *ir.List:
 		return []ir.TypeID{t.ElementType.Target}
 	case *ir.MapT:
@@ -253,7 +253,7 @@ func heldTypes(td ir.TypeDef) []ir.TypeID {
 		}
 		return held
 	default:
-		return ir.ComposedOf(td)
+		return ir.ComposedOf(typeDef)
 	}
 }
 

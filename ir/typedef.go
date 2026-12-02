@@ -50,11 +50,11 @@ type TypeDef interface {
 // matching a kind is no evidence the value is safe to dereference;
 // [TypeDef.Kind] and [TypeDef.Common] both panic on one. Every walk over a type
 // registry screens entries through this before reading them.
-func IsNilTypeDef(td TypeDef) bool {
-	if td == nil {
+func IsNilTypeDef(typeDef TypeDef) bool {
+	if typeDef == nil {
 		return true
 	}
-	rv := reflect.ValueOf(td)
+	rv := reflect.ValueOf(typeDef)
 	return rv.Kind() == reflect.Pointer && rv.IsNil()
 }
 

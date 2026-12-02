@@ -16,7 +16,7 @@ import (
 )
 
 func stubResolve(reg map[ir.TypeID]ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
-	return func(id ir.TypeID) (ir.TypeDef, bool) { td, ok := reg[id]; return td, ok }
+	return func(id ir.TypeID) (ir.TypeDef, bool) { typeDef, ok := reg[id]; return typeDef, ok }
 }
 
 // judgeRegistry is narrowingRegistry plus one node of every kind the arms
@@ -61,10 +61,10 @@ func judgeRegistry() map[ir.TypeID]ir.TypeDef {
 	reg["type/alias-doc-scalar-any"] = &ir.Scalar{Base: &ir.TypeRef{Target: "type/scalar-any"},
 		ID: "type/alias-doc-scalar-any", Docs: ir.Docs{Description: "d"}}
 	reg["type/list-scalar-any"] = &ir.List{ID: "type/list-scalar-any", ElementType: ir.TypeRef{Target: "type/scalar-any"}}
-	untyped := func(id ir.TypeID, td ir.TypeDef) {
-		typeCommon := td.Common()
+	untyped := func(id ir.TypeID, typeDef ir.TypeDef) {
+		typeCommon := typeDef.Common()
 		typeCommon.ID, typeCommon.Provenance = id, ir.Provenance{Pointer: "/untyped/" + jsontext.Pointer(id)}
-		reg[id] = td
+		reg[id] = typeDef
 	}
 	untyped("type/model-untyped", &ir.Model{Properties: []ir.Property{{WireName: "own"}}})
 	untyped("type/model-untyped-doc", &ir.Model{Properties: []ir.Property{{WireName: "own"}},
@@ -1023,9 +1023,9 @@ func TestSaysOnlyObject_ReadsEveryFieldThatSaysSomething(t *testing.T) {
 	t.Parallel()
 	ref := &ir.TypeRef{Target: "type/x"}
 	for _, tc := range []struct {
-		name string
-		td   ir.TypeDef
-		want bool
+		name    string
+		typeDef ir.TypeDef
+		want    bool
 	}{
 		{"nothing at all", &ir.Model{}, true},
 		{"where it was declared", &ir.Model{
@@ -1047,7 +1047,7 @@ func TestSaysOnlyObject_ReadsEveryFieldThatSaysSomething(t *testing.T) {
 		{"something kept verbatim", &ir.Model{Unmodeled: ir.Unmodeled{"k": {}}}, false},
 		{"no model", &ir.MapT{}, false},
 	} {
-		assert.Equal(t, tc.want, saysOnlyObject(tc.td), tc.name)
+		assert.Equal(t, tc.want, saysOnlyObject(tc.typeDef), tc.name)
 	}
 }
 
@@ -1215,8 +1215,8 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 		assert.Equal(t, want, primitiveInstance(primitiveKind), primitiveKind)
 	}
 	for _, tc := range []struct {
-		td   ir.TypeDef
-		want JSONInstanceKind
+		typeDef ir.TypeDef
+		want    JSONInstanceKind
 	}{
 		{&ir.Model{}, InstanceObject},
 		{&ir.MapT{}, InstanceObject},
@@ -1235,7 +1235,7 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueString, String: "a"}}, InstanceString},
 		{&ir.Enum{}, 0},
 	} {
-		assert.Equal(t, tc.want, nodeInstance(tc.td), "%T %+v", tc.td, tc.td)
+		assert.Equal(t, tc.want, nodeInstance(tc.typeDef), "%T %+v", tc.typeDef, tc.typeDef)
 	}
 }
 

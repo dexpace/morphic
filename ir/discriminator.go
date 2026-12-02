@@ -9,10 +9,10 @@ package ir
 // discriminator, its Mapping holds an entry, or td is nil or carries no name,
 // so no tag routes the variant by name. Every reader of a variant's name
 // route asks it, so validation and the verifier read one rule.
-func VariantNameRoute(union *Union, td TypeDef) (string, bool) {
-	if union == nil || union.Discriminator == nil || len(union.Discriminator.Mapping) > 0 || IsNilTypeDef(td) {
+func VariantNameRoute(union *Union, typeDef TypeDef) (string, bool) {
+	if union == nil || union.Discriminator == nil || len(union.Discriminator.Mapping) > 0 || IsNilTypeDef(typeDef) {
 		return "", false
 	}
-	name := td.Common().Name.Source
+	name := typeDef.Common().Name.Source
 	return name, name != ""
 }

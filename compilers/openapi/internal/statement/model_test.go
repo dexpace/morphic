@@ -36,9 +36,9 @@ func text(node *yaml.Node) string {
 }
 
 // texts returns the scalars ns spell.
-func texts(ns []*yaml.Node) []string {
-	out := make([]string, len(ns))
-	for i, node := range ns {
+func texts(namespace []*yaml.Node) []string {
+	out := make([]string, len(namespace))
+	for i, node := range namespace {
 		out[i] = text(node)
 	}
 	return out

@@ -45,8 +45,8 @@ func registryFields(t *testing.T) []reflect.StructField {
 // registryNode is the ID the registry node v declares, and the group the sweep
 // moves one node of: a type's kind, or a scheme's kind and its ID's space.
 func registryNode(v reflect.Value) (id, group string) {
-	if td, ok := reflect.TypeAssert[ir.TypeDef](v); ok {
-		return string(td.Common().ID), string(td.Kind())
+	if typeDef, ok := reflect.TypeAssert[ir.TypeDef](v); ok {
+		return string(typeDef.Common().ID), string(typeDef.Kind())
 	}
 	id = v.FieldByName("ID").String()
 	if k := v.FieldByName("Kind"); k.IsValid() {

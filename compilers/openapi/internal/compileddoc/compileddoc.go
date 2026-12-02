@@ -91,11 +91,11 @@ func New(doc *ir.Document) *CompiledDocumentView {
 // assertion holds a node.
 func (w *CompiledDocumentView) Stands(id ir.TypeID) ir.TypeDef {
 	end, cyclic := w.aliases.End(id)
-	td := w.Types[end]
-	if cyclic || ir.IsNilTypeDef(td) {
+	typeDef := w.Types[end]
+	if cyclic || ir.IsNilTypeDef(typeDef) {
 		return nil
 	}
-	return td
+	return typeDef
 }
 
 // AliasChains returns the index of the document's alias chains, read as the

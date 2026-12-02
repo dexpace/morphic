@@ -244,8 +244,8 @@ func (nr *narrowingRef) rewrite(over []sub) (ir.TypeRegistry, bool) {
 		}
 		return typeRef
 	}
-	for id, td := range nr.types {
-		model, ok := td.(*ir.Model)
+	for id, typeDef := range nr.types {
+		model, ok := typeDef.(*ir.Model)
 		if !ok || model == nil {
 			continue
 		}

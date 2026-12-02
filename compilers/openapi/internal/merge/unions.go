@@ -77,11 +77,11 @@ func variantTypes(union *ir.Union) []ir.TypeRef {
 // (docs/ir/unions.md#bounds-beside-a-union), which the variants do not say, so
 // a type of those kinds within one of them is not shown to be within td, and a
 // field taking it would lose them. A bound of another kind says nothing of it.
-func boundsBeside(registryValue registry, td ir.TypeDef, kinds typeformat.JSONInstanceKinds) bool {
-	if union, ok := registryValue.unaliased(td).(*ir.Union); ok && boundKinds(union.Constraints)&kinds != 0 {
+func boundsBeside(registryValue registry, typeDef ir.TypeDef, kinds typeformat.JSONInstanceKinds) bool {
+	if union, ok := registryValue.unaliased(typeDef).(*ir.Union); ok && boundKinds(union.Constraints)&kinds != 0 {
 		return true
 	}
-	scalar, alias := td.(*ir.Scalar)
+	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
 		return false
 	}

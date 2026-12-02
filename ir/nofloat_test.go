@@ -50,9 +50,9 @@ func TestIR_NoFloatFields(t *testing.T) {
 	// seeded from the kinds the ir sources declare so a new variant is float-checked
 	// the day it is added, not the day someone remembers to extend a list here.
 	for _, kc := range declaredTypeKinds(t) {
-		td, ok := ir.NewTypeDef(kc.kind)
+		typeDef, ok := ir.NewTypeDef(kc.kind)
 		require.True(t, ok, "no concrete type registered for kind %q", kc.kind)
-		rt := reflect.TypeOf(td)
+		rt := reflect.TypeOf(typeDef)
 		require.Equal(t, reflect.Pointer, rt.Kind(), "NewTypeDef must return a pointer for %q", kc.kind)
 		walk(rt.Elem(), rt.Elem().Name())
 	}

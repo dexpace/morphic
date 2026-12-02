@@ -18,8 +18,8 @@ import (
 // on an encoding, variants or what is named, which only a compiler judges.
 func checkBoundKinds(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		kind, foreign := foreignBounds(td)
+	for id, typeDef := range doc.Types {
+		kind, foreign := foreignBounds(typeDef)
 		if !foreign {
 			continue
 		}
@@ -35,8 +35,8 @@ func checkBoundKinds(doc *ir.Document) []Violation {
 // foreignBounds reports whether td, a Model, a MapT, a List, a Tuple or an
 // Enum, holds a bound its kind does not take, and the kind's name. Any other
 // node, a nil one among them, which checkRegistryKeys reports, is not asked.
-func foreignBounds(td ir.TypeDef) (string, bool) {
-	switch n := td.(type) {
+func foreignBounds(typeDef ir.TypeDef) (string, bool) {
+	switch n := typeDef.(type) {
 	case *ir.Model:
 		return "model", n != nil && beyondProperties(n.Constraints)
 	case *ir.MapT:

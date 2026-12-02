@@ -400,17 +400,17 @@ func (f *flattener) sensitive(id TypeID) bool {
 			break
 		}
 
-		td := f.typeAt(id)
-		if IsNilTypeDef(td) {
+		typeDef := f.typeAt(id)
+		if IsNilTypeDef(typeDef) {
 			break
 		}
-		if td.Common().Sensitive {
+		if typeDef.Common().Sensitive {
 			found = true
 			break
 		}
 
 		var base *TypeRef
-		switch t := td.(type) {
+		switch t := typeDef.(type) {
 		case *Scalar:
 			base = t.Base
 		case *Model:

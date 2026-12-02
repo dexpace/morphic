@@ -78,9 +78,9 @@ func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
 	t.Parallel()
 	registryValue := registry{resolve: stubResolve(viewRegistry())}
 	read := func(id ir.TypeID) ir.TypeDef {
-		td, ok := registryValue.resolve(id)
+		typeDef, ok := registryValue.resolve(id)
 		require.True(t, ok, id)
-		return registryValue.view(td, "")
+		return registryValue.view(typeDef, "")
 	}
 
 	enum, ok := read("type/E-docs").(*ir.Enum)
@@ -139,8 +139,8 @@ func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
 		"type/E-cut", "type/E-pattern", "type/OE-max", "type/C-cut", "type/C-pattern", "type/S-pattern-b", "type/L-encoded", "type/L-ref", "type/Ref-docs",
 		"type/Model-docs", "type/gone", "type/gone-deep", "type/S", "type/E", "type/primitive/string",
 	} {
-		td, _ := registryValue.resolve(id)
-		assert.Same(t, td, read(id), "%s stands for itself", id)
+		typeDef, _ := registryValue.resolve(id)
+		assert.Same(t, typeDef, read(id), "%s stands for itself", id)
 	}
 }
 
@@ -166,7 +166,7 @@ func TestView_StopsAtTheNodeTheChainsShare(t *testing.T) {
 func TestSharedLink_NamesTheFirstNodeEveryChainNames(t *testing.T) {
 	t.Parallel()
 	registryValue := registry{resolve: stubResolve(viewRegistry())}
-	node := func(id ir.TypeID) ir.TypeDef { td, _ := registryValue.resolve(id); return td }
+	node := func(id ir.TypeID) ir.TypeDef { typeDef, _ := registryValue.resolve(id); return typeDef }
 	for _, tc := range []struct {
 		name string
 		ids  []ir.TypeID
@@ -222,7 +222,7 @@ func TestStandsFor_ReadsOnlyAnAliasChain(t *testing.T) {
 	reg := nullableAliases(viewRegistry())
 	registryValue := registry{resolve: stubResolve(reg)}
 	for _, tc := range []struct {
-		td          ir.TypeID
+		typeDef     ir.TypeID
 		id          ir.TypeID
 		useNullable bool
 		want        relation
@@ -244,7 +244,7 @@ func TestStandsFor_ReadsOnlyAnAliasChain(t *testing.T) {
 		{"type/L-null-docs", "type/L", false, firstTypeIsNarrower},
 		{"type/L-over-null-bare", "type/L", false, firstTypeIsNarrower},
 	} {
-		assert.Equal(t, tc.want, registryValue.relateAliasChainTo(reg[tc.td], tc.id, tc.useNullable), "%s for %s, use nullable %t", tc.td, tc.id, tc.useNullable)
+		assert.Equal(t, tc.want, registryValue.relateAliasChainTo(reg[tc.typeDef], tc.id, tc.useNullable), "%s for %s, use nullable %t", tc.typeDef, tc.id, tc.useNullable)
 	}
 	assert.Empty(t, cmp.Diff(nullableAliases(viewRegistry()), reg), "reading writes to no node")
 }

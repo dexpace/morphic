@@ -37,14 +37,14 @@ func listed(names []string) string {
 // chain ends in (registry.unaliased), or else by that end's kind in words
 // (kindInWords). One reg does not hold is "a type".
 func typeNamed(reg registry, id ir.TypeID) string {
-	td, held := reg.resolve(id)
-	if !held || ir.IsNilTypeDef(td) {
+	typeDef, held := reg.resolve(id)
+	if !held || ir.IsNilTypeDef(typeDef) {
 		return "a type"
 	}
-	if name, named := sourceNamed(td); named {
+	if name, named := sourceNamed(typeDef); named {
 		return name
 	}
-	end := reg.unaliased(td)
+	end := reg.unaliased(typeDef)
 	if name, named := sourceNamed(end); named {
 		return name
 	}
@@ -54,11 +54,11 @@ func typeNamed(reg registry, id ir.TypeID) string {
 // sourceNamed returns the name a report gives td where it has one: a
 // primitive's kind, as `string`, or, quoted, the name the source gives a type
 // it declares, as a component schema's key. An anonymous type has none.
-func sourceNamed(td ir.TypeDef) (string, bool) {
-	if primitive, isPrimitive := td.(*ir.Primitive); isPrimitive {
+func sourceNamed(typeDef ir.TypeDef) (string, bool) {
+	if primitive, isPrimitive := typeDef.(*ir.Primitive); isPrimitive {
 		return string(primitive.PrimitiveKind), true
 	}
-	typeCommon := td.Common()
+	typeCommon := typeDef.Common()
 	if typeCommon.Anonymous || typeCommon.Name.Source == "" {
 		return "", false
 	}
@@ -69,8 +69,8 @@ func sourceNamed(td ir.TypeDef) (string, bool) {
 // would: "an object", "a list", "an enum". A primitive, which sourceNamed
 // names, and an opaque scalar, which ends no alias chain in a kind, read as
 // "a scalar".
-func kindInWords(td ir.TypeDef) string {
-	switch td.(type) {
+func kindInWords(typeDef ir.TypeDef) string {
+	switch typeDef.(type) {
 	case *ir.Model:
 		return "an object"
 	case *ir.MapT:

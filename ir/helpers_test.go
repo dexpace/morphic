@@ -636,13 +636,13 @@ func flatRandom(seed uint64) (*ir.Document, []ir.TypeID) {
 	}
 
 	for _, id := range types {
-		if td := doc.Types[id]; !ir.IsNilTypeDef(td) && facets.IntN(4) == 0 {
-			td.Common().Sensitive = true
+		if typeDef := doc.Types[id]; !ir.IsNilTypeDef(typeDef) && facets.IntN(4) == 0 {
+			typeDef.Common().Sensitive = true
 		}
 	}
 
-	for _, td := range doc.Types {
-		model, ok := td.(*ir.Model)
+	for _, typeDef := range doc.Types {
+		model, ok := typeDef.(*ir.Model)
 		if !ok || model == nil {
 			continue
 		}
@@ -670,16 +670,16 @@ func reachesSensitive(types ir.TypeRegistry, id ir.TypeID) bool {
 	seen := map[ir.TypeID]bool{}
 	for !seen[id] {
 		seen[id] = true
-		td := types[id]
-		if ir.IsNilTypeDef(td) {
+		typeDef := types[id]
+		if ir.IsNilTypeDef(typeDef) {
 			return false
 		}
-		if td.Common().Sensitive {
+		if typeDef.Common().Sensitive {
 			return true
 		}
 
 		var base *ir.TypeRef
-		switch t := td.(type) {
+		switch t := typeDef.(type) {
 		case *ir.Scalar:
 			base = t.Base
 		case *ir.Model:

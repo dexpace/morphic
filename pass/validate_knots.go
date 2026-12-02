@@ -105,8 +105,8 @@ func (s *edgeSink) emit(ix typeIndex, ref *ir.TypeRef, kind edgeKind, index int)
 // value likewise, a tuple each position it must fill, and a union each
 // variant, none where one is nullable or names no live type, since that is a
 // value needing no other. docs/ir/models.md lists what is not read.
-func eachEdge(td ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
-	switch t := td.(type) {
+func eachEdge(typeDef ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
+	switch t := typeDef.(type) {
 	case *ir.Model:
 		sink.model(ix, t, set)
 	case *ir.Scalar:
@@ -394,9 +394,9 @@ func appendTypeCycleFindings(diags []ir.Diagnostic, doc *ir.Document, ix typeInd
 		if !infiniteGroupOf[i] {
 			continue
 		}
-		td := doc.Types[id]
+		typeDef := doc.Types[id]
 		sink := edgeSink{into: infiniteGroupOf}
-		eachEdge(td, ix, edgesOf(composition, cyclic, i), &sink)
+		eachEdge(typeDef, ix, edgesOf(composition, cyclic, i), &sink)
 		var message string
 		if composition {
 			message = "composition never ends: " + entryWords(sink.first) + " " + string(ix.ids[sink.first.target]) +
@@ -405,7 +405,7 @@ func appendTypeCycleFindings(diags []ir.Diagnostic, doc *ir.Document, ix typeInd
 			message = "no finite value: each needs its " + entryWords(sink.first) + ", " + string(ix.ids[sink.first.target]) +
 				", which has none either"
 		}
-		diags = append(diags, diagAt(code, message, string(id), td.Common().Provenance))
+		diags = append(diags, diagAt(code, message, string(id), typeDef.Common().Provenance))
 	}
 	return diags
 }

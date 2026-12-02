@@ -24,11 +24,11 @@ import (
 // ID.
 func checkPrimitiveKinds(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		if ir.IsNilTypeDef(td) {
+	for id, typeDef := range doc.Types {
+		if ir.IsNilTypeDef(typeDef) {
 			continue // checkRegistryKeys reports the nil entry itself
 		}
-		switch n := td.(type) {
+		switch n := typeDef.(type) {
 		case *ir.Primitive:
 			vs = append(vs, undeclaredKind(n.PrimitiveKind, "primitive carries", id, "")...)
 		case *ir.Enum:

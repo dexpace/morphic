@@ -183,8 +183,8 @@ func TestParameter_RedactionIsSingleSided(t *testing.T) {
 	assert.Equal(t, true, valueAtPath(namedItem(t, valueAtPath(a, "params"), "ref"), "secret"))
 
 	var found bool
-	for _, td := range doc.Types {
-		model, ok := td.(*ir.Model)
+	for _, typeDef := range doc.Types {
+		model, ok := typeDef.(*ir.Model)
 		if !ok {
 			continue
 		}

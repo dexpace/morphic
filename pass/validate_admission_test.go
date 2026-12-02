@@ -103,8 +103,8 @@ func admissionDoc(typ ir.TypeRef, value *ir.Value) *ir.Document {
 func admissionDocOf(properties ...ir.Property) *ir.Document {
 	doc := modelOf(properties...)
 	doc.Types[ir.PrimitiveTypeID(ir.PrimitiveString)] = &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString}
-	for _, td := range admissionTypes() {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range admissionTypes() {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return doc
 }

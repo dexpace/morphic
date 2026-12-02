@@ -50,8 +50,8 @@ func TestCheckValues_ReadsEachChainOnceAcrossManyDefaults(t *testing.T) {
 		reads := 0
 		chains := newAliasChainsOver(doc.Types, func(id ir.TypeID) (ir.TypeDef, bool) {
 			reads++
-			td, held := doc.Types[id]
-			return td, held
+			typeDef, held := doc.Types[id]
+			return typeDef, held
 		})
 
 		diags := checkValues(doc, chains, liveTypeIDs(doc))

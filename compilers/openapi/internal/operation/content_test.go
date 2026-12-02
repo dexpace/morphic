@@ -606,9 +606,9 @@ func TestContent_InlineSchemaKeepsItsUseSiteHint(t *testing.T) {
 `)
 	doc, diags := parseFull(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
-	td, ok := doc.Types[ir.TypeID("type/anonymous/paths/~1a/post/requestBody/content/application~1json/schema")]
+	typeDef, ok := doc.Types[ir.TypeID("type/anonymous/paths/~1a/post/requestBody/content/application~1json/schema")]
 	require.True(t, ok)
-	assert.Equal(t, "post_a_request", td.Common().Name.Hint)
+	assert.Equal(t, "post_a_request", typeDef.Common().Name.Hint)
 }
 
 // TestContent_AMediaTypeRefHoldingNoStringLowersNothing pins the content entry
@@ -805,9 +805,9 @@ x-headers:
 
 			assert.Empty(t, cmp.Diff(forward, backward), "the names must not follow the declaration order")
 			var nodes []string
-			for _, td := range forward {
-				if td.Common().Provenance.Source != ir.NoSource {
-					nodes = append(nodes, string(td.Common().ID)+" "+td.Common().Name.Hint)
+			for _, typeDef := range forward {
+				if typeDef.Common().Provenance.Source != ir.NoSource {
+					nodes = append(nodes, string(typeDef.Common().ID)+" "+typeDef.Common().Name.Hint)
 				}
 			}
 			slices.Sort(nodes)

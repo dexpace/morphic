@@ -300,8 +300,8 @@ func (k partKeys) partless(chains *runChains) []ir.Diagnostic {
 // mayHoldParts reports whether td, a form body's type or a variant of it, may
 // hold a part: a model, a map, an object value, whose members name its parts,
 // or the top type, or no node, which another finding reports.
-func mayHoldParts(td ir.TypeDef) bool {
-	switch t := td.(type) {
+func mayHoldParts(typeDef ir.TypeDef) bool {
+	switch t := typeDef.(type) {
 	case *ir.Model, *ir.MapT, nil:
 		return true
 	case *ir.Literal:
@@ -813,8 +813,8 @@ func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Propert
 // decided is false where memberFlags cannot answer, or the union's members are
 // not read. A union's flags are read once a run (partUnions.flagsOf).
 func partTypeFlags(unions *partUnions, chains *runChains, ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
-	td, found := chains.lookup(ref.Target)
-	union, isUnion := td.(*ir.Union)
+	typeDef, found := chains.lookup(ref.Target)
+	union, isUnion := typeDef.(*ir.Union)
 	if !found || !isUnion {
 		return memberFlags(chains, ref, multipart)
 	}
@@ -840,11 +840,11 @@ func unionMembers(chains *runChains, union *ir.Union) (members []ir.TypeRef, ok 
 		next := pending[0]
 		pending = pending[1:]
 		for _, variant := range next.Variants {
-			td, found := chains.lookup(variant.Type.Target)
+			typeDef, found := chains.lookup(variant.Type.Target)
 			if !found {
 				return nil, false
 			}
-			nested, isUnion := td.(*ir.Union)
+			nested, isUnion := typeDef.(*ir.Union)
 			switch {
 			case !isUnion:
 				members = append(members, variant.Type)
@@ -868,8 +868,8 @@ func unionMembers(chains *runChains, union *ir.Union) (members []ir.TypeRef, ok 
 // no file parts. decided is false for a type of a kind it cannot answer for, or
 // a chain naming no node, and a cycle of aliases is decided as no file.
 func memberFlags(chains *runChains, ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
-	td, _, cyclic := chains.end(ref.Target)
-	switch t := td.(type) {
+	typeDef, _, cyclic := chains.end(ref.Target)
+	switch t := typeDef.(type) {
 	case nil:
 		return false, false, false
 	case *ir.List:
@@ -929,11 +929,11 @@ func schemaIsArray(s *oas3.Schema) bool {
 // $ref-with-siblings position hoists, however many, nil where the chain
 // reaches no node or meets an alias twice.
 func bodyNode(chains *runChains, body ir.TypeID) ir.TypeDef {
-	td, _, cyclic := chains.end(body)
+	typeDef, _, cyclic := chains.end(body)
 	if cyclic {
 		return nil
 	}
-	return td
+	return typeDef
 }
 
 // partEncodingEmpty reports whether a PartEncoding carries no information and can

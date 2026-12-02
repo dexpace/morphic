@@ -59,8 +59,8 @@ func TestRunChains_ReadEachChainOncePerRun(t *testing.T) {
 		reads := 0
 		chains := chainsThrough(reg, func(id ir.TypeID) (ir.TypeDef, bool) {
 			reads++
-			td, found := reg[id]
-			return td, found
+			typeDef, found := reg[id]
+			return typeDef, found
 		})
 		for link := range n {
 			multi, file, decided := memberFlags(chains, ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/L%d", link))}, true)

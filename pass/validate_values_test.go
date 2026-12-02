@@ -60,8 +60,8 @@ func TestValidate_ADefaultItsTypeDoesNotAdmitIsReported(t *testing.T) {
 	union := &ir.Union{ID: "type/u", Variants: []ir.Variant{{Type: intT}, {Type: stringT}}}
 	at := func(set func(*ir.Property), typ ir.TypeRef) *ir.Document {
 		doc := modelOf(property("property/a/c", typ, set))
-		for _, td := range []ir.TypeDef{enum, literal, list, decimal, described, union} {
-			doc.Types[td.Common().ID] = td
+		for _, typeDef := range []ir.TypeDef{enum, literal, list, decimal, described, union} {
+			doc.Types[typeDef.Common().ID] = typeDef
 		}
 		return doc
 	}
@@ -152,9 +152,9 @@ func TestValidate_APositionsValueIsJudgedByItsTypeAndItsOwnBounds(t *testing.T) 
 	}
 	at := func(typ ir.TypeRef, value *ir.Value, own *ir.Constraints) *ir.Document {
 		doc := modelOf(property("property/a/c", typ, func(property *ir.Property) { property.Default, property.Constraints = value, own }))
-		for _, td := range []ir.TypeDef{integers,
+		for _, typeDef := range []ir.TypeDef{integers,
 			&ir.Primitive{ID: int32T.Target, PrimitiveKind: ir.PrimitiveInt32}, &ir.Primitive{ID: dateT.Target, PrimitiveKind: ir.PrimitiveDate}} {
-			doc.Types[td.Common().ID] = td
+			doc.Types[typeDef.Common().ID] = typeDef
 		}
 		return doc
 	}

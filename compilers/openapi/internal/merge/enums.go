@@ -56,8 +56,8 @@ func valueTypeSubsumption(a, b ir.PrimitiveKind) (subsumption, bool) {
 // nodes holds, and false where no one is, or a node is no enum.
 func narrowestValueType(nodes []ir.TypeDef) (ir.PrimitiveKind, bool) {
 	var narrowest ir.PrimitiveKind
-	for k, td := range nodes {
-		enum, ok := td.(*ir.Enum)
+	for k, typeDef := range nodes {
+		enum, ok := typeDef.(*ir.Enum)
 		if !ok {
 			return "", false
 		}

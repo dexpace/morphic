@@ -394,9 +394,9 @@ func randomGraph(r *rand.Rand) []graphNode {
 
 // countEdges counts what TypeEdges yields from td, stopping one past limit, so
 // that a missing guard fails a count rather than hanging the run.
-func countEdges(td ir.TypeDef, limit int) int {
+func countEdges(typeDef ir.TypeDef, limit int) int {
 	n := 0
-	for range ir.TypeEdges(td) {
+	for range ir.TypeEdges(typeDef) {
 		if n++; n > limit {
 			break
 		}

@@ -75,8 +75,8 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 
 // boundsOf returns the constraints td's own node holds. A node of any other kind
 // than the five the judgment can intersect holds none it reads.
-func boundsOf(td ir.TypeDef) *ir.Constraints {
-	switch n := td.(type) {
+func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
+	switch n := typeDef.(type) {
 	case *ir.Union:
 		return n.Constraints
 	case *ir.Scalar:
@@ -95,8 +95,8 @@ func boundsOf(td ir.TypeDef) *ir.Constraints {
 // withBounds returns a copy of td holding constraints, and td itself where
 // boundsOf reads none of its kind. The copy shares the rest of td, which is
 // read and never written: an editor clones a node before changing it.
-func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
-	switch n := td.(type) {
+func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
+	switch n := typeDef.(type) {
 	case *ir.Union:
 		own := *n
 		own.Constraints = constraints
@@ -118,7 +118,7 @@ func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 		own.Constraints = constraints
 		return &own
 	default:
-		return td
+		return typeDef
 	}
 }
 
@@ -243,11 +243,11 @@ func keptValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, met *
 
 // nodeBounds returns the constraints on the node ref names.
 func nodeBounds(typeJudgeValue typeJudge, ref ir.TypeRef) *ir.Constraints {
-	td, ok := typeJudgeValue.resolve(ref.Target)
+	typeDef, ok := typeJudgeValue.resolve(ref.Target)
 	if !ok {
 		return nil
 	}
-	return boundsOf(td)
+	return boundsOf(typeDef)
 }
 
 // allBounds returns the bounds property holds and those on its type's node

@@ -81,8 +81,8 @@ func chainEnd(link *cloneLink, n int) *cloneLink {
 // process.
 func TestCloneNode_CopyingANodeWithNoMapAllocatesOnlyTheCopy(t *testing.T) {
 	var ranging entryStack
-	td := TypeDef(&Primitive{ID: "type/p"})
-	assert.Equal(t, 3.0, testing.AllocsPerRun(10, func() { _, _ = cloneNode(td, &ranging) }))
+	typeDef := TypeDef(&Primitive{ID: "type/p"})
+	assert.Equal(t, 3.0, testing.AllocsPerRun(10, func() { _, _ = cloneNode(typeDef, &ranging) }))
 }
 
 // TestCloneNode_LeavesTheEntryStackAsItFoundIt holds a copy to releasing
@@ -92,10 +92,10 @@ func TestCloneNode_CopyingANodeWithNoMapAllocatesOnlyTheCopy(t *testing.T) {
 func TestCloneNode_LeavesTheEntryStackAsItFoundIt(t *testing.T) {
 	t.Parallel()
 	var ranging entryStack
-	td := TypeDef(&Model{ID: "type/m", WireNameByFormat: map[string]string{"json": "m", "xml": "M"},
+	typeDef := TypeDef(&Model{ID: "type/m", WireNameByFormat: map[string]string{"json": "m", "xml": "M"},
 		Properties: []Property{{ID: "property/a", WireNameByFormat: map[string]string{"json": "a"}}}})
 	for range 3 {
-		_, copied := cloneNode(td, &ranging)
+		_, copied := cloneNode(typeDef, &ranging)
 		require.True(t, copied)
 		assert.Empty(t, ranging.entries, "entries left on the stack")
 		for typ, st := range ranging.stores {

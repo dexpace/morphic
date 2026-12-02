@@ -18,18 +18,18 @@ import (
 // A pointer two fields share is followed from each, as in WalkValues, and a
 // cycle is cut. It enters values no deeper than [MaxWalkDepth] and no more than
 // [MaxWalkSteps], so it is cut only where the reflection walk is.
-func TypeEdges(td TypeDef) iter.Seq[TypeID] {
-	return typeEdges(MaxWalkSteps, td)
+func TypeEdges(typeDef TypeDef) iter.Seq[TypeID] {
+	return typeEdges(MaxWalkSteps, typeDef)
 }
 
 // typeEdges is TypeEdges entering at most limit values.
-func typeEdges(limit int, td TypeDef) iter.Seq[TypeID] {
+func typeEdges(limit int, typeDef TypeDef) iter.Seq[TypeID] {
 	return func(yield func(TypeID) bool) {
-		if IsNilTypeDef(td) {
+		if IsNilTypeDef(typeDef) {
 			return
 		}
 		edgeWalkValue := edgeWalk{yield: yield, steps: stepLimit{stepsLeft: limit}}
-		edgeWalkValue.def(td)
+		edgeWalkValue.def(typeDef)
 	}
 }
 
@@ -72,9 +72,9 @@ func (w *edgeWalk) refs(rs []TypeRef) {
 
 // def yields td's edges: the part common to every kind, then the kind's own
 // fields.
-func (w *edgeWalk) def(td TypeDef) {
-	w.common(td.Common())
-	switch t := td.(type) {
+func (w *edgeWalk) def(typeDef TypeDef) {
+	w.common(typeDef.Common())
+	switch t := typeDef.(type) {
 	case *Scalar:
 		w.ref(t.Base)
 		w.encoding(t.Encoding)

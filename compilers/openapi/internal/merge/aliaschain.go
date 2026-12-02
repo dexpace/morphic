@@ -200,11 +200,11 @@ func kindWalkEndFrom(node func(ir.TypeID) (ir.TypeDef, bool), scalar *ir.Scalar,
 // through node as that type is: a primitive's kind, or an enum's value
 // type, and false for any other type, or none.
 func kindWalkEndAtEnd(node func(ir.TypeID) (ir.TypeDef, bool), id ir.TypeID) (primitive ir.PrimitiveKind, enum, ok bool) {
-	td, held := node(id)
-	if !held || ir.IsNilTypeDef(td) {
+	typeDef, held := node(id)
+	if !held || ir.IsNilTypeDef(typeDef) {
 		return "", false, false
 	}
-	switch t := td.(type) {
+	switch t := typeDef.(type) {
 	case *ir.Primitive:
 		return t.PrimitiveKind, false, true
 	case *ir.Enum:

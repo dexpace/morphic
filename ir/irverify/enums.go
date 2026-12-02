@@ -121,9 +121,9 @@ func checkEnums(*ir.Document) walkCheck {
 // the walk prunes to, so these are read from the registry.
 func checkModelEnums(doc *ir.Document) []Violation {
 	var vs []Violation
-	for id, td := range doc.Types {
-		model, isModel := td.(*ir.Model)
-		if !isModel || ir.IsNilTypeDef(td) {
+	for id, typeDef := range doc.Types {
+		model, isModel := typeDef.(*ir.Model)
+		if !isModel || ir.IsNilTypeDef(typeDef) {
 			continue
 		}
 		if !model.Additional.Valid() {

@@ -185,9 +185,9 @@ func TestFold_ContainersOfModelsComposeTheirMembers(t *testing.T) {
 		member func(ir.TypeDef) ir.TypeRef
 		at     jsontext.Pointer
 	}{
-		{"type/As", "type/Bs", func(td ir.TypeDef) ir.TypeRef { return td.(*ir.List).ElementType }, "/items"},
-		{"type/A-map", "type/B-map", func(td ir.TypeDef) ir.TypeRef { return td.(*ir.MapT).Value }, "/additionalProperties"},
-		{"type/A-tuple", "type/B-tuple", func(td ir.TypeDef) ir.TypeRef { return td.(*ir.Tuple).ElementTypes[0] }, "/prefixItems/0"},
+		{"type/As", "type/Bs", func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.List).ElementType }, "/items"},
+		{"type/A-map", "type/B-map", func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.MapT).Value }, "/additionalProperties"},
+		{"type/A-tuple", "type/B-tuple", func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.Tuple).ElementTypes[0] }, "/prefixItems/0"},
 	} {
 		for _, order := range [][]ir.TypeID{{tc.a, tc.b}, {tc.b, tc.a}} {
 			got, reg, recorded := foldOf(order...)
@@ -550,21 +550,21 @@ func TestFold_AnAliasMeetsAsTheNodeItStandsFor(t *testing.T) {
 		a, b  ir.TypeID
 		check func(t *testing.T, td ir.TypeDef, label string)
 	}{
-		{"an alias of an enum", "type/ab-alias", "type/bc", func(t *testing.T, td ir.TypeDef, label string) {
-			enum, ok := td.(*ir.Enum)
+		{"an alias of an enum", "type/ab-alias", "type/bc", func(t *testing.T, typeDef ir.TypeDef, label string) {
+			enum, ok := typeDef.(*ir.Enum)
 			require.True(t, ok, label)
 			assert.Equal(t, []ir.Value{stringValue("b")}, valuesOf(enum), label)
 			assert.Equal(t, "alias", enum.Docs.Description, label)
 		}},
-		{"an alias of a list", "type/ints-alias", "type/i32s", func(t *testing.T, td ir.TypeDef, label string) {
-			list, ok := td.(*ir.List)
+		{"an alias of a list", "type/ints-alias", "type/i32s", func(t *testing.T, typeDef ir.TypeDef, label string) {
+			list, ok := typeDef.(*ir.List)
 			require.True(t, ok, label)
 			assert.Equal(t, primitiveRef(ir.PrimitiveInt32), list.ElementType, label)
 			assert.Equal(t, "d", list.Docs.Description, "%s: the docs the alias reads from its node", label)
 			assert.Equal(t, &ir.Constraints{MaxItems: new(int64(3))}, list.Constraints, label)
 		}},
-		{"two aliases of one list", "type/As-min", "type/As-max", func(t *testing.T, td ir.TypeDef, label string) {
-			scalar, ok := td.(*ir.Scalar)
+		{"two aliases of one list", "type/As-min", "type/As-max", func(t *testing.T, typeDef ir.TypeDef, label string) {
+			scalar, ok := typeDef.(*ir.Scalar)
 			require.True(t, ok, "%s: an alias of the list they share", label)
 			assert.Equal(t, ir.TypeRef{Target: "type/As"}, *scalar.Base, label)
 			assert.Equal(t, &ir.Constraints{MinItems: new(int64(1)), MaxItems: new(int64(3))}, scalar.Constraints, label)

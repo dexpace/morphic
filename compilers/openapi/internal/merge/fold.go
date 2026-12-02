@@ -163,8 +163,8 @@ const (
 
 // resolve looks the type id names up in the registry.
 func (g *Merger) resolve(id ir.TypeID) (ir.TypeDef, bool) {
-	td, ok := g.Reg[id]
-	return td, ok
+	typeDef, ok := g.Reg[id]
+	return typeDef, ok
 }
 
 // judgeAt is the judgment over g's registry of two declarations whose types
@@ -472,11 +472,11 @@ func (f *fieldFold) intersectionField() ir.TypeID {
 func unheldCopy(f *fieldFold, p position) func(k int) bool {
 	return func(k int) bool {
 		declaration := f.decls[p.members[k].decl]
-		td, ok := f.g.resolve(p.members[k].ref.Target)
+		typeDef, ok := f.g.resolve(p.members[k].ref.Target)
 		chosenNode, held := f.g.resolve(p.members[p.chosen].ref.Target)
 		_, model := chosenNode.(*ir.Model)
-		return declaration.via == nil && ok && hoistedAt(td, declaration.sites()) &&
-			(!held || !model || !reflect.DeepEqual(siteless(*td.Common()), siteless(*chosenNode.Common())))
+		return declaration.via == nil && ok && hoistedAt(typeDef, declaration.sites()) &&
+			(!held || !model || !reflect.DeepEqual(siteless(*typeDef.Common()), siteless(*chosenNode.Common())))
 	}
 }
 
@@ -709,8 +709,8 @@ func unwrittenOwner(g *Merger, declarationValue declaration) (*ir.Model, bool) {
 	if declarationValue.via == nil {
 		return nil, false
 	}
-	td, _ := g.resolve(declarationValue.owner)
-	model, isModel := td.(*ir.Model)
+	typeDef, _ := g.resolve(declarationValue.owner)
+	model, isModel := typeDef.(*ir.Model)
 	if !isModel {
 		return nil, false
 	}
@@ -743,11 +743,11 @@ func (f *fieldFold) foldConstraints() {
 // no property, which never held them.
 func (f *fieldFold) ownBounds(i int) *ir.Constraints {
 	declaration := f.decls[i]
-	td, ok := f.g.resolve(declaration.property.Type.Target)
-	if !ok || !hoistedAt(td, declaration.sites()) {
+	typeDef, ok := f.g.resolve(declaration.property.Type.Target)
+	if !ok || !hoistedAt(typeDef, declaration.sites()) {
 		return nil
 	}
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.Model:
 		return n.Constraints
 	case *ir.MapT:
@@ -1096,11 +1096,11 @@ func (f *fieldFold) foldUnmodeled() {
 // (keptReferences): the field's type narrows the structure, which no node
 // then holds.
 func withNarrowedStructureReferences(reg registry, target ir.TypeID, given ir.Unmodeled) ir.Unmodeled {
-	td, ok := reg.resolve(target)
+	typeDef, ok := reg.resolve(target)
 	if !ok {
 		return given
 	}
-	end := reg.unaliased(td)
+	end := reg.unaliased(typeDef)
 	references := keptReferences(end.Common().Unmodeled)
 	if !isStructural(end) || len(references) == 0 {
 		return given

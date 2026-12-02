@@ -34,8 +34,8 @@ func refsTo(types ir.TypeRegistry) *typeRefs {
 		keys:    map[ir.TypeID]int{},
 		carries: map[reflect.Type]bool{},
 	}
-	for id, td := range types {
-		union, isUnion := td.(*ir.Union)
+	for id, typeDef := range types {
+		union, isUnion := typeDef.(*ir.Union)
 		if !isUnion || union == nil {
 			continue
 		}
@@ -59,10 +59,10 @@ func mayBeEnum(types ir.TypeRegistry, union *ir.Union) bool {
 		return false
 	}
 	for _, variant := range union.Variants {
-		td := types[variant.Type.Target]
-		switch td.(type) {
+		typeDef := types[variant.Type.Target]
+		switch typeDef.(type) {
 		case *ir.Literal, *ir.Enum, *ir.Union:
-			if ir.IsNilTypeDef(td) || !td.Common().Anonymous {
+			if ir.IsNilTypeDef(typeDef) || !typeDef.Common().Anonymous {
 				return false
 			}
 		default:

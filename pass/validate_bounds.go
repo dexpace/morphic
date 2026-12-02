@@ -203,10 +203,10 @@ func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, 
 func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
-		td := doc.Types[id]
-		if why := chains.typeUnsatisfiable(id, td); why != "" {
+		typeDef := doc.Types[id]
+		if why := chains.typeUnsatisfiable(id, typeDef); why != "" {
 			diags = append(diags, diagAt("pass/bounds-admit-no-value", why,
-				string(id), td.Common().Provenance))
+				string(id), typeDef.Common().Provenance))
 		}
 	}
 	diags = append(diags, chains.crossedCompositionCycles(live)...)
@@ -223,14 +223,14 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 // declares itself: read with the chain typeBounds names, for a union kind by
 // kind (unionUnsatisfiable), and for a model across its composition
 // (modelUnsatisfiable).
-func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, td ir.TypeDef) string {
-	switch t := td.(type) {
+func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, typeDef ir.TypeDef) string {
+	switch t := typeDef.(type) {
 	case *ir.Union:
 		return unionUnsatisfiable(t.Constraints)
 	case *ir.Model:
 		return chains.modelUnsatisfiable(id, t)
 	default:
-		own, target, self := typeBounds(td)
+		own, target, self := typeBounds(typeDef)
 		return chains.unsatisfiable(own, target, self)
 	}
 }
@@ -302,8 +302,8 @@ func unionUnsatisfiable(own *ir.Constraints) string {
 // typeBounds returns the bounds td declares, and the chain they are read with:
 // the base of a scalar, or the shape of a list, tuple, map or enum, whose
 // bounds apply to it alone, an enum's to the values its ValueType holds.
-func typeBounds(td ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
-	switch t := td.(type) {
+func typeBounds(typeDef ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
+	switch t := typeDef.(type) {
 	case *ir.Scalar:
 		if t.Base != nil {
 			return t.Constraints, t.Base.Target, shapeNotChecked

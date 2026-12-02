@@ -9,10 +9,10 @@ package ir
 // not. Beside its identity it may set only the annotations a use site can hold,
 // Availability and Unmodeled, so any other field it sets, one the IR gains
 // included, keeps it a type of its own.
-func Decorated(td TypeDef) (TypeRef, bool) {
+func Decorated(typeDef TypeDef) (TypeRef, bool) {
 	var base *TypeRef
 	var common *TypeCommon
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *Model:
 		if n == nil || !modelAddsNothing(n) {
 			return TypeRef{}, false

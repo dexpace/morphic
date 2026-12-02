@@ -91,14 +91,14 @@ func appendPrefixHeaderViolations(vs []Violation, doc *ir.Document, header *ir.H
 // map, ends and reports false.
 func reachesMap(types ir.TypeRegistry, ref ir.TypeRef) bool {
 	for range len(types) + 1 {
-		td, ok := types[ref.Target]
-		if !ok || ir.IsNilTypeDef(td) {
+		typeDef, ok := types[ref.Target]
+		if !ok || ir.IsNilTypeDef(typeDef) {
 			return true
 		}
-		if _, isMap := td.(*ir.MapT); isMap {
+		if _, isMap := typeDef.(*ir.MapT); isMap {
 			return true
 		}
-		base, decorates := ir.Decorated(td)
+		base, decorates := ir.Decorated(typeDef)
 		if !decorates {
 			return false
 		}

@@ -165,13 +165,13 @@ func (s *valueSite) fits(value *ir.Value) string {
 		return ""
 	}
 	reading := s.chains.settle(s.ref.Target)
-	sh, td := reading.shape, reading.end
-	if td == nil || sh == shapeAnything {
+	sh, typeDef := reading.shape, reading.end
+	if typeDef == nil || sh == shapeAnything {
 		return ""
 	}
 	nullOK := s.ref.Nullable || s.typeLevel
 	bounds := boundSetsOf(s.own).then(reading.bounds)
-	switch t := td.(type) {
+	switch t := typeDef.(type) {
 	case *ir.External:
 		return ""
 	case *ir.Enum:
@@ -184,7 +184,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	default:
 		// a value of any other type is judged by the reader below
 	}
-	if holdsParts(sh) && !admits(sh, value.Kind) && td.Common().Provenance.Inferred != "" {
+	if holdsParts(sh) && !admits(sh, value.Kind) && typeDef.Common().Provenance.Inferred != "" {
 		return "" // a heuristic gave the node its kind, so the source may admit every kind, null among them
 	}
 	if value.Kind == ir.ValueNull {

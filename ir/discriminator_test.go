@@ -25,10 +25,10 @@ func TestVariantNameRoute_ReadsANameBesideAnEmptyMappingAlone(t *testing.T) {
 	}
 	var missing *ir.Model
 	for _, c := range []struct {
-		name  string
-		union *ir.Union
-		td    ir.TypeDef
-		want  string
+		name    string
+		union   *ir.Union
+		typeDef ir.TypeDef
+		want    string
 	}{
 		{"a named type beside a nil mapping", tagged(nil), named, "Cat"},
 		{"a named type beside an empty mapping", tagged(map[string]ir.TypeID{}), named, "Cat"},
@@ -41,7 +41,7 @@ func TestVariantNameRoute_ReadsANameBesideAnEmptyMappingAlone(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			name, byName := ir.VariantNameRoute(c.union, c.td)
+			name, byName := ir.VariantNameRoute(c.union, c.typeDef)
 			assert.Equal(t, c.want, name)
 			assert.Equal(t, c.want != "", byName)
 		})

@@ -43,8 +43,8 @@ func (s streamCandidate) frame(chains *runChains) ir.TypeRef {
 // $ref with siblings hoists however many there are, and false where it stands
 // for anything else, a cycle of aliases among them (runChains.end).
 func listBehind(chains *runChains, id ir.TypeID) (*ir.List, bool) {
-	td, _, _ := chains.end(id)
-	list, ok := td.(*ir.List)
+	typeDef, _, _ := chains.end(id)
+	list, ok := typeDef.(*ir.List)
 	return list, ok
 }
 

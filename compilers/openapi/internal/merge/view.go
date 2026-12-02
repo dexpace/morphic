@@ -19,10 +19,10 @@ import (
 // primitive. A chain giving an encoding or bounds no one value states, or
 // keeping a reference under Unmodeled, is td. What the aliases add is one join
 // (AliasChainReadings.views), costing a logarithm of the chain.
-func (r registry) view(td ir.TypeDef, stop ir.TypeID) ir.TypeDef {
-	scalar, alias := td.(*ir.Scalar)
+func (r registry) view(typeDef ir.TypeDef, stop ir.TypeID) ir.TypeDef {
+	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
-		return td
+		return typeDef
 	}
 	readings := r.chainReadings(nil)
 	if stop != "" {
@@ -180,8 +180,8 @@ func (r registry) sharedAlias(tds ...ir.TypeDef) ir.TypeID {
 	}
 	readings := r.chainReadings(nil)
 	var shared ir.TypeID
-	for k, td := range tds[1:] {
-		scalar, alias := td.(*ir.Scalar)
+	for k, typeDef := range tds[1:] {
+		scalar, alias := typeDef.(*ir.Scalar)
 		if !alias || scalar.Base == nil {
 			return ""
 		}
@@ -318,8 +318,8 @@ func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (i
 // within td (secondTypeIsNarrower). Any other is relUnrelated, as is a td
 // whose chain does not reach id or repeats a type. The aliases between join
 // once (AliasChainReadings.adds).
-func (r registry) relateAliasChainTo(td ir.TypeDef, id ir.TypeID, useNullable bool) relation {
-	scalar, alias := td.(*ir.Scalar)
+func (r registry) relateAliasChainTo(typeDef ir.TypeDef, id ir.TypeID, useNullable bool) relation {
+	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
 		return relUnrelated
 	}

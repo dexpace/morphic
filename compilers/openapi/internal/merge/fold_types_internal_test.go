@@ -451,10 +451,10 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 	reg["type/hex/1"] = &ir.Scalar{ID: "type/hex/1", Base: &stringType}
 	reg["type/hex/2"] = &ir.Scalar{ID: "type/hex/2", Base: &stringType}
 	reg["type/hex/min"] = &ir.Scalar{ID: "type/hex/min", Base: &stringType, Constraints: &ir.Constraints{MinLength: &minLen}}
-	for _, td := range reg {
-		switch td.(type) {
+	for _, typeDef := range reg {
+		switch typeDef.(type) {
 		case *ir.Enum, *ir.Literal, *ir.Scalar:
-			td.Common().Anonymous = true
+			typeDef.Common().Anonymous = true
 		}
 	}
 	reg["type/enum/x-named"] = enum("type/enum/x-named", members("xn/", "a", "b"), "")

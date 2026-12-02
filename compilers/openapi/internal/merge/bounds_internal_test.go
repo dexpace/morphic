@@ -209,9 +209,9 @@ func nodeDecls(t *testing.T, reg map[ir.TypeID]ir.TypeDef, node func(int, *ir.Co
 	t.Helper()
 	decls := make([]declaration, len(sets))
 	for i, constraints := range sets {
-		td := node(i, constraints)
-		reg[td.Common().ID] = td
-		decls[i] = nthDecl(i, td.Common().ID)
+		typeDef := node(i, constraints)
+		reg[typeDef.Common().ID] = typeDef
+		decls[i] = nthDecl(i, typeDef.Common().ID)
 		decls[i].source = unread(t)
 	}
 	return decls
@@ -587,8 +587,8 @@ func TestTypeJudge_ATupleOfTuplesCostsItsWidthNotItsWidthToTheDepth(t *testing.T
 	typeJudgeValue := typeJudge{
 		resolve: func(id ir.TypeID) (ir.TypeDef, bool) {
 			reads++
-			td, ok := reg[id]
-			return td, ok
+			typeDef, ok := reg[id]
+			return typeDef, ok
 		},
 		sites: declarationSites{written: [2][]ir.Provenance{sitesAt("/a"), sitesAt("/b")}, walk: &stubWalk{}},
 	}

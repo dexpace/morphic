@@ -15,20 +15,20 @@ import (
 // primitive its kind. An anonymous type is keyed only by the positions that
 // name it.
 func (c *correlator) seedTypes() {
-	for id, td := range c.doc.Types {
-		if ir.IsNilTypeDef(td) {
+	for id, typeDef := range c.doc.Types {
+		if ir.IsNilTypeDef(typeDef) {
 			continue
 		}
-		if primitive, ok := td.(*ir.Primitive); ok {
-			c.offerType(segment("prim", string(primitive.PrimitiveKind)), id, td)
+		if primitive, ok := typeDef.(*ir.Primitive); ok {
+			c.offerType(segment("prim", string(primitive.PrimitiveKind)), id, typeDef)
 			continue
 		}
-		common := td.Common()
+		common := typeDef.Common()
 		if common.Anonymous {
 			continue
 		}
 		if key := named("type", common.Name); key != "" {
-			c.offerType(namespaced(common.Namespace, key), id, td)
+			c.offerType(namespaced(common.Namespace, key), id, typeDef)
 		}
 	}
 }
@@ -43,8 +43,8 @@ func namespaced(namespace []string, key string) string {
 
 // offerType offers key to the type id, and, when it takes it, keys what td
 // names.
-func (c *correlator) offerType(key string, id ir.TypeID, td ir.TypeDef) {
-	c.offer(key, string(id), func(correlatorValue *correlator, key string) { correlatorValue.typeParts(key, td) })
+func (c *correlator) offerType(key string, id ir.TypeID, typeDef ir.TypeDef) {
+	c.offer(key, string(id), func(correlatorValue *correlator, key string) { correlatorValue.typeParts(key, typeDef) })
 }
 
 // ref offers key to the type ref names, when the type is anonymous: a named
@@ -53,18 +53,18 @@ func (c *correlator) ref(key string, ref *ir.TypeRef) {
 	if ref == nil {
 		return
 	}
-	td, ok := c.doc.Types[ref.Target]
-	if !ok || ir.IsNilTypeDef(td) || !td.Common().Anonymous {
+	typeDef, ok := c.doc.Types[ref.Target]
+	if !ok || ir.IsNilTypeDef(typeDef) || !typeDef.Common().Anonymous {
 		return
 	}
-	c.offerType(key, ref.Target, td)
+	c.offerType(key, ref.Target, typeDef)
 }
 
 // typeParts offers the keys of what td, keyed key, names: a model's members, a
 // union's tagged or named variants, an enum's members, a container's elements
 // and a scalar's base, and what an encoding decodes to.
-func (c *correlator) typeParts(key string, td ir.TypeDef) {
-	switch t := td.(type) {
+func (c *correlator) typeParts(key string, typeDef ir.TypeDef) {
+	switch t := typeDef.(type) {
 	case *ir.Model:
 		if !c.inline[t.ID] {
 			c.model(key, t)
@@ -153,8 +153,8 @@ func composed(model *ir.Model) []ir.TypeRef {
 // allOf member written in place, whose members are the composing model's.
 func inlineConjuncts(types ir.TypeRegistry) map[ir.TypeID]bool {
 	inline := map[ir.TypeID]bool{}
-	for _, td := range types {
-		model, ok := td.(*ir.Model)
+	for _, typeDef := range types {
+		model, ok := typeDef.(*ir.Model)
 		if !ok || model == nil {
 			continue
 		}

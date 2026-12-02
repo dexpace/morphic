@@ -24,14 +24,14 @@ func prefixHeaderTypes() ir.TypeRegistry {
 		return &ir.Model{ID: id, Anonymous: true, Base: &ir.TypeRef{Target: base}}
 	}
 	types := ir.TypeRegistry{"type/x/Nil": (*ir.Model)(nil)}
-	for _, td := range []ir.TypeDef{
+	for _, typeDef := range []ir.TypeDef{
 		&ir.MapT{ID: "type/x/Meta", Name: named("meta"), Value: stringType},
 		decorates("type/x/Meta/decorated", "type/x/Meta"),
 		&ir.Model{ID: "type/x/Name", Name: named("name")},
 		decorates("type/x/loop/a", "type/x/loop/b"),
 		decorates("type/x/loop/b", "type/x/loop/a"),
 	} {
-		types[td.Common().ID] = td
+		types[typeDef.Common().ID] = typeDef
 	}
 	return types
 }

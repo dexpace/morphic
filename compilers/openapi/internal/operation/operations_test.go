@@ -263,8 +263,8 @@ func TestProvenance_EveryPointerResolvesInSource(t *testing.T) {
 	}
 
 	checked := 0
-	for id, td := range doc.Types {
-		checked += check("type", string(id), td.Common().Provenance.Pointer)
+	for id, typeDef := range doc.Types {
+		checked += check("type", string(id), typeDef.Common().Provenance.Pointer)
 	}
 	require.NotEmpty(t, doc.Services, "the spec lowers to at least one service")
 	for _, irOperation := range operationsOf(doc) {

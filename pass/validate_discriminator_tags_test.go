@@ -27,8 +27,8 @@ func taggedUnion(types []ir.TypeDef, variants ...ir.TypeID) *ir.Document {
 	doc := validDoc()
 	doc.Types[integerType] = &ir.Primitive{ID: integerType, PrimitiveKind: ir.PrimitiveInteger}
 	doc.Types[uuidType] = &ir.Primitive{ID: uuidType, PrimitiveKind: ir.PrimitiveUUID}
-	for _, td := range types {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range types {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	union := &ir.Union{ID: "type/u", Exclusive: true, WireTagged: true, Closed: true,
 		Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: map[string]ir.TypeID{}}}

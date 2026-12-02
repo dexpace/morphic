@@ -60,9 +60,9 @@ func compileP(t *testing.T, spec string) compiledP {
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(spec)}, compilers.Options{})
 	require.NoError(t, err)
 	types := ir.TypeRegistry{}
-	for id, td := range doc.Types {
+	for id, typeDef := range doc.Types {
 		if strings.Contains(string(id), "/components/schemas/P") {
-			types[id] = td
+			types[id] = typeDef
 		}
 	}
 	raw, err := json.Marshal(types, json.Deterministic(true))
@@ -502,9 +502,9 @@ func compileBody(t *testing.T, spec string) string {
 	operation := openapitest.FirstOperation(t, doc.Services[0])
 	require.NotNil(t, operation.Request)
 	types := ir.TypeRegistry{}
-	for id, td := range doc.Types {
+	for id, typeDef := range doc.Types {
 		if strings.Contains(string(id), "/requestBody/") {
-			types[id] = td
+			types[id] = typeDef
 		}
 	}
 	raw, err := json.Marshal(struct {

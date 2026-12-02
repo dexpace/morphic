@@ -102,8 +102,8 @@ func modelsNamed(decided []ir.Related, in int, sources []ir.SourceInfo) string {
 // by ID.
 func heldMembers(types ir.TypeRegistry) map[string]string {
 	held := map[string]string{}
-	for _, td := range types {
-		if model, isModel := td.(*ir.Model); isModel && model != nil {
+	for _, typeDef := range types {
+		if model, isModel := typeDef.(*ir.Model); isModel && model != nil {
 			for _, property := range model.Properties {
 				held[string(property.ID)] = property.WireName
 			}

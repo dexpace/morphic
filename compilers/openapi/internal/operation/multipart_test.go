@@ -1752,8 +1752,8 @@ func TestPartEncodings_AnUnkeyedEntryLowersNothingItDeclares(t *testing.T) {
 	}
 	typesUnder := func(doc *ir.Document, name string) []ir.TypeID {
 		var out []ir.TypeID
-		for id, td := range doc.Types {
-			if strings.HasPrefix(string(td.Common().Provenance.Pointer), media+"/encoding/"+name+"/") {
+		for id, typeDef := range doc.Types {
+			if strings.HasPrefix(string(typeDef.Common().Provenance.Pointer), media+"/encoding/"+name+"/") {
 				out = append(out, id)
 			}
 		}

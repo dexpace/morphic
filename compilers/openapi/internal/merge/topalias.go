@@ -15,10 +15,10 @@ import (
 // replacing td loses nothing it says (replacedLosesNothing), and otherwise as
 // instanceRelation reads them, the other type holding every instance of kind
 // where otherWhole. It reads nothing for another td.
-func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []ir.Provenance, depth int,
+func topAliasAgainstKind(j typeJudge, typeDef ir.TypeDef, tdKind valueKind, sites []ir.Provenance, depth int,
 	kind JSONInstanceKind, otherWhole bool,
 ) (relation, bool) {
-	scalar, alias := td.(*ir.Scalar)
+	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil || tdKind.primitive != ir.PrimitiveAny {
 		return relUnrelated, false
 	}
@@ -27,7 +27,7 @@ func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []i
 		return relUnrelated, false
 	}
 	own, exact := sourceAdmission(j.sites.walk, scalar.Provenance, kind)
-	saysNothing := below.saysNothing && replacedLosesNothing(scalar, depth == 0 && !hoistedAt(td, sites))
+	saysNothing := below.saysNothing && replacedLosesNothing(scalar, depth == 0 && !hoistedAt(typeDef, sites))
 	return instanceRelation(own, exact, below, saysNothing, otherWhole), true
 }
 

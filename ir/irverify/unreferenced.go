@@ -59,8 +59,8 @@ type anonGraph struct {
 // exist.
 func newAnonGraph(types ir.TypeRegistry) *anonGraph {
 	var n int
-	for _, td := range types {
-		if !ir.IsNilTypeDef(td) && td.Common().Anonymous {
+	for _, typeDef := range types {
+		if !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous {
 			n++
 		}
 	}
@@ -68,8 +68,8 @@ func newAnonGraph(types ir.TypeRegistry) *anonGraph {
 		return nil
 	}
 	ids := make([]ir.TypeID, 0, n)
-	for id, td := range types {
-		if !ir.IsNilTypeDef(td) && td.Common().Anonymous {
+	for id, typeDef := range types {
+		if !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous {
 			ids = append(ids, id)
 		}
 	}

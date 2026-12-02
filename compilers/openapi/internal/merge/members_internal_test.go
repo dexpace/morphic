@@ -67,8 +67,8 @@ func settleFlat(stubbedValue *stubbed, idx *ModelPropertyDeclarations, reg ir.Ty
 			}
 		}
 	}
-	for _, td := range reg {
-		if model, ok := td.(*ir.Model); ok {
+	for _, typeDef := range reg {
+		if model, ok := typeDef.(*ir.Model); ok {
 			for _, property := range model.Properties {
 				shared[property.WireName] = true
 			}

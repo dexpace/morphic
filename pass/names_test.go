@@ -70,8 +70,8 @@ func inGroup(operationGroup ir.OperationGroup) *ir.Document {
 // withTypes is a document holding types.
 func withTypes(types ...ir.TypeDef) *ir.Document {
 	doc := &ir.Document{Types: ir.TypeRegistry{}}
-	for _, td := range types {
-		doc.Types[td.Common().ID] = td
+	for _, typeDef := range types {
+		doc.Types[typeDef.Common().ID] = typeDef
 	}
 	return doc
 }
@@ -324,7 +324,7 @@ func soundNames(n int) *ir.Document {
 			Groups: []ir.OperationGroup{{ID: ir.GroupID("operation-group/" + word), Name: named(word),
 				Operations: []ir.Operation{{ID: ir.OperationID("operation/" + word), Name: named(word),
 					Params: []ir.Parameter{{ID: ir.ParameterID("parameter/" + word), Name: named(word)}}}}}}})
-		for _, td := range []ir.TypeDef{
+		for _, typeDef := range []ir.TypeDef{
 			&ir.Model{ID: ir.TypeID("type/m/" + word), Name: named("m" + word),
 				Properties: []ir.Property{{ID: ir.PropertyID("property/" + word), Name: named(word)}}},
 			&ir.Enum{ID: ir.TypeID("type/e/" + word), Name: named("e" + word),
@@ -332,7 +332,7 @@ func soundNames(n int) *ir.Document {
 			&ir.Union{ID: ir.TypeID("type/u/" + word), Name: named("u" + word),
 				Variants: []ir.Variant{{Name: hinted(word)}}},
 		} {
-			doc.Types[td.Common().ID] = td
+			doc.Types[typeDef.Common().ID] = typeDef
 		}
 		doc.Auth[ir.AuthID("auth/"+word)] = ir.AuthScheme{ID: ir.AuthID("auth/" + word), Name: named(word)}
 	}

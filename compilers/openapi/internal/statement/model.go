@@ -88,9 +88,9 @@ func (t *MemoizingSchemaReader) read(js *model) *Schema {
 	if schemaValue.Truncated {
 		dropOutranked(schemaValue, m)
 	}
-	if kw := t.src.Bindings.RefKeyword(js); kw != "" {
+	if keyword := t.src.Bindings.RefKeyword(js); keyword != "" {
 		referenceSite, bound := t.src.Bindings.Entry(js)
-		schemaValue.Ref = &Reference{Keyword: kw, Text: string(m.GetRef()), Entry: referenceSite, Bound: bound}
+		schemaValue.Ref = &Reference{Keyword: keyword, Text: string(m.GetRef()), Entry: referenceSite, Bound: bound}
 	}
 	fill(schemaValue, m)
 	return schemaValue

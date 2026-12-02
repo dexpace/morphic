@@ -144,11 +144,11 @@ func SelectBase(refs []int, takesPart func(i int) bool) (int, bool) {
 // composable returns the node ref names, directly or through aliases, where
 // it is a Model, a MapT or a Union, and false where it names anything else.
 func (r registry) composable(ref ir.TypeRef) (ir.TypeDef, bool) {
-	td, ok := r.resolve(ref.Target)
+	typeDef, ok := r.resolve(ref.Target)
 	if !ok {
 		return nil, false
 	}
-	switch node := r.unaliased(td).(type) {
+	switch node := r.unaliased(typeDef).(type) {
 	case *ir.Model, *ir.MapT, *ir.Union:
 		return node, true
 	default:

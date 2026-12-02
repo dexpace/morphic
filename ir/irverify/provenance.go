@@ -118,10 +118,10 @@ func checkDecidedNodes(doc *ir.Document) []Violation {
 // type of its registry, and each property its models declare.
 func heldNodes(doc *ir.Document) map[string]bool {
 	held := make(map[string]bool, len(doc.Types))
-	for id, td := range doc.Types {
+	for id, typeDef := range doc.Types {
 		held[string(id)] = true
-		model, isModel := td.(*ir.Model)
-		if !isModel || ir.IsNilTypeDef(td) {
+		model, isModel := typeDef.(*ir.Model)
+		if !isModel || ir.IsNilTypeDef(typeDef) {
 			continue
 		}
 		for _, property := range model.Properties {

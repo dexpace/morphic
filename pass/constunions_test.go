@@ -422,8 +422,8 @@ func TestConstUnions_KeepsAUnionAnEnumCannotSay(t *testing.T) {
 			doc.Types["type/x/R"], doc.Types["type/x/R/0"] = union("type/x/R", "type/x/R/0"), lit("type/x/R/0", "beside")
 			out := collapsed(t, doc)
 
-			for id, td := range kept {
-				assert.Same(t, td, out.Types[id], "%s is kept", id)
+			for id, typeDef := range kept {
+				assert.Same(t, typeDef, out.Types[id], "%s is kept", id)
 			}
 			assert.Equal(t, ir.KindEnum, out.Types["type/x/R"].Kind(), "the union beside it is read and rewritten")
 			assert.Len(t, out.Types, len(kept)+1, "only the branch of the union beside it goes")

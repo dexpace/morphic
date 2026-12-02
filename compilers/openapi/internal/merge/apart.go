@@ -49,8 +49,8 @@ func (p position) naming(target ir.TypeID) int {
 // type, or would be but for which of the two admits null.
 func alikeApart(f *fieldFold, p position, named, k, depth int) bool {
 	memberValue, namedValue := p.members[k], p.members[named]
-	td, ok := f.g.resolve(memberValue.ref.Target)
-	if !ok || hoistedAt(td, f.decls[memberValue.decl].sites()) {
+	typeDef, ok := f.g.resolve(memberValue.ref.Target)
+	if !ok || hoistedAt(typeDef, f.decls[memberValue.decl].sites()) {
 		return false
 	}
 	switch p.rel[named][k] {

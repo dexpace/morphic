@@ -41,8 +41,8 @@ func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) posi
 	for i := range n {
 		positionValue.rel[i] = make([]relation, n)
 		positionValue.rel[i][i] = relSame
-		if td, ok := g.resolve(ms[i].ref.Target); ok {
-			positionValue.written[i] = td.Common().Provenance
+		if typeDef, ok := g.resolve(ms[i].ref.Target); ok {
+			positionValue.written[i] = typeDef.Common().Provenance
 		}
 	}
 	sites := make([][]ir.Provenance, len(decls))
@@ -167,6 +167,6 @@ func (p position) null(reg registry, cone func(k int) bool, depth int) ir.TypeRe
 // targetsTop reports whether ref, a member's type at depth, targets the
 // schemaless top type as the judgment reads one (registry.topAt).
 func targetsTop(reg registry, ref ir.TypeRef, depth int) bool {
-	td, ok := reg.resolve(ref.Target)
-	return ok && reg.topAt(td, depth)
+	typeDef, ok := reg.resolve(ref.Target)
+	return ok && reg.topAt(typeDef, depth)
 }

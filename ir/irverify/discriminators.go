@@ -19,8 +19,8 @@ import (
 func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 	var vs []Violation
 	var names scratchstate.Map[string, bool]
-	for id, td := range doc.Types {
-		discriminator, union := discriminatorOf(td)
+	for id, typeDef := range doc.Types {
+		discriminator, union := discriminatorOf(typeDef)
 		if discriminator == nil || len(discriminator.DecodeOnlyRoutes) == 0 {
 			continue
 		}
@@ -47,8 +47,8 @@ func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 // discriminatorOf is td's discriminator, and td itself where it is a union,
 // whose empty Mapping routes by type name. Any other node, a nil one among
 // them, which checkRegistryKeys reports, holds none.
-func discriminatorOf(td ir.TypeDef) (*ir.Discriminator, *ir.Union) {
-	switch n := td.(type) {
+func discriminatorOf(typeDef ir.TypeDef) (*ir.Discriminator, *ir.Union) {
+	switch n := typeDef.(type) {
 	case *ir.Union:
 		if n == nil {
 			return nil, nil

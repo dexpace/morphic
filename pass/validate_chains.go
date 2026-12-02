@@ -51,8 +51,8 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 			return aliasChainBounds{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding.Encodes()}
 		})
 	writesMemberCount := false
-	for _, td := range types {
-		model, isModel := td.(*ir.Model)
+	for _, typeDef := range types {
+		model, isModel := typeDef.(*ir.Model)
 		if isModel && model != nil && model.Constraints != nil && (model.Constraints.MinProperties != nil || model.Constraints.MaxProperties != nil) {
 			writesMemberCount = true
 			break

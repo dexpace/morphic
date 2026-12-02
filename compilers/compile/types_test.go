@@ -53,9 +53,9 @@ func TestTypes_NodeAtResolvesCoordinateAndNodeTogether(t *testing.T) {
 	types := compile.NewTypes()
 	types.Intern("/p", "type/x", func() ir.TypeDef { return &ir.Model{ID: "type/x"} })
 
-	td, ok := types.NodeAt("/p")
+	typeDef, ok := types.NodeAt("/p")
 	require.True(t, ok, "an interned coordinate resolves to its node in one step")
-	assert.Equal(t, ir.TypeID("type/x"), td.Common().ID)
+	assert.Equal(t, ir.TypeID("type/x"), typeDef.Common().ID)
 
 	_, ok = types.NodeAt("/never-interned")
 	assert.False(t, ok, "and an uninterned coordinate reports the miss")
@@ -110,9 +110,9 @@ func TestTypes_RegisterTakesNoCoordinate(t *testing.T) {
 	types := compile.NewTypes()
 	types.Register("type/composed", &ir.Model{ID: "type/composed"})
 
-	td, ok := types.Node("type/composed")
+	typeDef, ok := types.Node("type/composed")
 	require.True(t, ok)
-	assert.Equal(t, ir.TypeID("type/composed"), td.Common().ID)
+	assert.Equal(t, ir.TypeID("type/composed"), typeDef.Common().ID)
 
 	_, coordinated := types.Lookup("type/composed")
 	assert.False(t, coordinated, "a minted node claims no coordinate")
@@ -131,9 +131,9 @@ func TestTypes_PrimitiveRefInternsOnceAndNamesNoSource(t *testing.T) {
 	assert.Equal(t, first.Target, types.PrimitiveID(ir.PrimitiveString), "a second reach is the same ID")
 	assert.Equal(t, 1, types.Len(), "and interns nothing further")
 
-	td, ok := types.Node(first.Target)
+	typeDef, ok := types.Node(first.Target)
 	require.True(t, ok)
-	assert.Equal(t, ir.Provenance{Source: ir.NoSource}, td.Common().Provenance)
+	assert.Equal(t, ir.Provenance{Source: ir.NoSource}, typeDef.Common().Provenance)
 	_, coordinated := types.Lookup(string(first.Target))
 	assert.False(t, coordinated, "primitives are leaves and hold no coordinate")
 }

@@ -166,7 +166,7 @@ func rawTuple(chains *runChains, tuple *ir.Tuple) bool {
 // it: a `format: byte` element is base64 text. A chain naming no node or
 // meeting an alias twice ends in none (runChains.end).
 func rawBytes(chains *runChains, ref ir.TypeRef) bool {
-	td, _, _ := chains.end(ref.Target)
-	primitive, isPrimitive := td.(*ir.Primitive)
+	typeDef, _, _ := chains.end(ref.Target)
+	primitive, isPrimitive := typeDef.(*ir.Primitive)
 	return isPrimitive && primitive.PrimitiveKind == ir.PrimitiveBytes && chains.firstEncoding(ref.Target) == ""
 }

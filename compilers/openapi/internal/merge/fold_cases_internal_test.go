@@ -459,10 +459,10 @@ func assertThreeDeclarationsKeepTheWritingOne(t *testing.T) {
 func assertEveryWriterOfARefusedValueIsKept(t *testing.T) {
 	t.Helper()
 	half, two := number("1.5"), number("2.5")
-	for _, kw := range []string{"default", "examples"} {
+	for _, keyword := range []string{"default", "examples"} {
 		writer := func(name string) decl {
 			declValue := decl{kind: ir.PrimitiveNumber, raw: `{"writer":"` + name + `"}`}
-			if kw == "default" {
+			if keyword == "default" {
 				declValue.def = &half
 			} else {
 				declValue.examples = []ir.Value{two}
@@ -483,7 +483,7 @@ func assertEveryWriterOfARefusedValueIsKept(t *testing.T) {
 					wantPtrs = append(wantPtrs, decl.ptr)
 				}
 			}
-			label := kw + " " + order
+			label := keyword + " " + order
 			got, diags := mergeDecls(t, placed...)
 			assert.Equal(t, primitiveRef(ir.PrimitiveInteger).Target, got.Type.Target, label)
 			assert.Nil(t, got.Default, label)
@@ -492,7 +492,7 @@ func assertEveryWriterOfARefusedValueIsKept(t *testing.T) {
 			gotPtrs := make([]jsontext.Pointer, 0, len(diags))
 			for _, diagnostic := range diags {
 				gotPtrs = append(gotPtrs, diagnostic.Provenance.Pointer)
-				assert.Contains(t, diagnostic.Message, kw, label)
+				assert.Contains(t, diagnostic.Message, keyword, label)
 			}
 			assert.ElementsMatch(t, wantPtrs, gotPtrs, "%s: and both are reported", label)
 		}

@@ -121,9 +121,9 @@ const boundsCode = "pass/bounds-admit-no-value"
 // not look for.
 func TestValidate_BoundsThatAdmitNoValueAreReported(t *testing.T) {
 	t.Parallel()
-	typed := func(id string, td func(constraints *ir.Constraints) ir.TypeDef, irConstraints *ir.Constraints) *ir.Document {
+	typed := func(id string, typeDef func(constraints *ir.Constraints) ir.TypeDef, irConstraints *ir.Constraints) *ir.Document {
 		doc := valueDoc()
-		doc.Types[ir.TypeID(id)] = td(irConstraints)
+		doc.Types[ir.TypeID(id)] = typeDef(irConstraints)
 		return doc
 	}
 	list := func(constraints *ir.Constraints) ir.TypeDef {

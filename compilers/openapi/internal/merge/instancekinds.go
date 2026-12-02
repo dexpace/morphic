@@ -92,8 +92,8 @@ func judgedAgainst(unmodeled ir.Unmodeled, kinds typeformat.JSONInstanceKinds) i
 // bareKind's JSON type pairs with in the format table, and keeping nothing
 // else that applies to it, no encoding and no bound, so `{format: uuid}`
 // beside `string` intersects at `uuid`.
-func formatIntersectionKind(r registry, td ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
-	scalar, ok := td.(*ir.Scalar)
+func formatIntersectionKind(r registry, typeDef ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
+	scalar, ok := typeDef.(*ir.Scalar)
 	if !ok || scalar.Base == nil || scalar.Encoding != nil || scalar.Constraints != nil {
 		return "", false
 	}
@@ -180,11 +180,11 @@ func boundKinds(constraints *ir.Constraints) typeformat.JSONInstanceKinds {
 // are: those of the kind it ends in (registry.kindOf), an object for a model or
 // a map, an array for a list or a tuple, a literal's own, and every kind for
 // any other type.
-func (j typeJudge) typeKinds(ref ir.TypeRef, td ir.TypeDef) typeformat.JSONInstanceKinds {
+func (j typeJudge) typeKinds(ref ir.TypeRef, typeDef ir.TypeDef) typeformat.JSONInstanceKinds {
 	if kind, ok := j.kindOf(ref); ok {
 		return primitiveKinds(kind.primitive)
 	}
-	end := j.unaliased(td)
+	end := j.unaliased(typeDef)
 	if lit, ok := end.(*ir.Literal); ok {
 		if kinds, isInstance := typeformat.KindsOfValue(lit.Value); isInstance {
 			return kinds

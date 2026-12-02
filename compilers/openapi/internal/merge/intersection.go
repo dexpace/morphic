@@ -48,16 +48,16 @@ func (b *builder) intersectionNode(base member, partners []member, pointer jsont
 	nodes, written := make([]ir.TypeDef, len(all)), make([]ir.Provenance, len(all))
 	reg := b.f.g.registry()
 	for k, member := range all {
-		td, ok := reg.resolve(member.ref.Target)
+		typeDef, ok := reg.resolve(member.ref.Target)
 		if !ok {
 			b.failed = true
 			return base.ref.Target
 		}
-		nodes[k], written[k] = td, td.Common().Provenance
+		nodes[k], written[k] = typeDef, typeDef.Common().Provenance
 	}
 	stop := reg.sharedAlias(nodes...)
-	for k, td := range nodes {
-		nodes[k] = reg.view(td, stop)
+	for k, typeDef := range nodes {
+		nodes[k] = reg.view(typeDef, stop)
 	}
 	if k := slices.IndexFunc(nodes, isLiteral); k > 0 {
 		all[0], all[k], nodes[0], nodes[k] = all[k], all[0], nodes[k], nodes[0]
@@ -126,9 +126,9 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 func reusedNode(built ir.TypeDef, all []member, nodes []ir.TypeDef, written []ir.Provenance) (ir.TypeID, bool) {
 	var reused ir.TypeID
 	var reusedAt ir.Provenance
-	for k, td := range nodes {
+	for k, typeDef := range nodes {
 		target := all[k].ref.Target
-		if (reused == "" || compareWrittenTargets(target, written[k], reused, reusedAt) < 0) && sitelessCopy(built, td) {
+		if (reused == "" || compareWrittenTargets(target, written[k], reused, reusedAt) < 0) && sitelessCopy(built, typeDef) {
 			reused, reusedAt = target, written[k]
 		}
 	}
@@ -221,8 +221,8 @@ func (b *builder) tuple(tuple *ir.Tuple, all []member, nodes []ir.TypeDef, point
 // shapedAs reports whether every node is a tuple of tuple's length, and admits
 // what follows its last position where tuple does.
 func shapedAs(tuple *ir.Tuple, nodes []ir.TypeDef) bool {
-	for _, td := range nodes {
-		irTuple, ok := td.(*ir.Tuple)
+	for _, typeDef := range nodes {
+		irTuple, ok := typeDef.(*ir.Tuple)
 		if !ok || len(irTuple.ElementTypes) != len(tuple.ElementTypes) || (irTuple.Rest == nil) != (tuple.Rest == nil) {
 			return false
 		}
@@ -232,15 +232,15 @@ func shapedAs(tuple *ir.Tuple, nodes []ir.TypeDef) bool {
 
 // sameKind reports whether every node is a T.
 func sameKind[T ir.TypeDef](nodes []ir.TypeDef) bool {
-	return !slices.ContainsFunc(nodes, func(td ir.TypeDef) bool { _, ok := td.(T); return !ok })
+	return !slices.ContainsFunc(nodes, func(typeDef ir.TypeDef) bool { _, ok := typeDef.(T); return !ok })
 }
 
 // membersOf returns what each node, a T, holds at one position (of), each the
 // member of the declaration whose node it is.
 func membersOf[T ir.TypeDef](all []member, nodes []ir.TypeDef, of func(T) ir.TypeRef) []member {
 	out := make([]member, 0, len(nodes))
-	for k, td := range nodes {
-		if n, ok := td.(T); ok {
+	for k, typeDef := range nodes {
+		if n, ok := typeDef.(T); ok {
 			out = append(out, member{ref: of(n), decl: all[k].decl})
 		}
 	}
@@ -252,8 +252,8 @@ func membersOf[T ir.TypeDef](all []member, nodes []ir.TypeDef, of func(T) ir.Typ
 // no enum holds none of them.
 func sharedBy(ms []ir.EnumMember, others []ir.TypeDef) []ir.EnumMember {
 	indexes := make([]memberIndex, len(others))
-	for k, td := range others {
-		enum, ok := td.(*ir.Enum)
+	for k, typeDef := range others {
+		enum, ok := typeDef.(*ir.Enum)
 		if !ok {
 			return nil
 		}
@@ -322,8 +322,8 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 // admits its value.
 func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) ir.TypeDef {
 	sets := make([]*ir.Constraints, len(b.f.decls))
-	for k, td := range nodes {
-		sets[all[k].decl] = boundsOf(td)
+	for k, typeDef := range nodes {
+		sets[all[k].decl] = boundsOf(typeDef)
 	}
 	if !isLiteral(built) {
 		if met := intersectConstraints(sets, writtenFirst(b.f), b.disagree); !sameBounds(met, boundsOf(nodes[0])) {
@@ -331,8 +331,8 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		}
 	}
 	others := make([]ir.TypeCommon, len(nodes)-1)
-	for k, td := range nodes[1:] {
-		others[k] = *td.Common()
+	for k, typeDef := range nodes[1:] {
+		others[k] = *typeDef.Common()
 	}
 	typeCommon := built.Common()
 	*typeCommon = adopt(*typeCommon, others, func(lost, kept int, field string, agrees func(k int) bool) {
@@ -357,8 +357,8 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 // any, as examples only one node gives leave two nodes no intersect.
 func (b *builder) keepExamples(built []ir.Example, all []member, nodes []ir.TypeDef) {
 	gives := func(k int) bool { return k == 0 || sameExamples(nodes[k].Common().Examples, built) }
-	for k, td := range nodes[1:] {
-		if examples := td.Common().Examples; len(examples) > 0 && !sameExamples(examples, built) {
+	for k, typeDef := range nodes[1:] {
+		if examples := typeDef.Common().Examples; len(examples) > 0 && !sameExamples(examples, built) {
 			b.differ(all[k+1].decl, all[0].decl, "examples", agreeingDeclarations(all, gives))
 		}
 	}
@@ -373,8 +373,8 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 		other, ok := nodes[k].(*ir.List)
 		return ok && other.Encoding != nil && reflect.DeepEqual(other.Encoding, list.Encoding)
 	}
-	for k, td := range nodes[1:] {
-		other, ok := td.(*ir.List)
+	for k, typeDef := range nodes[1:] {
+		other, ok := typeDef.(*ir.List)
 		switch {
 		case !ok || other.Encoding == nil:
 		case list.Encoding == nil:
