@@ -412,17 +412,9 @@ func plantedPackages(t *testing.T, srcs ...plantedPackage) program {
 	programValue := program{ssa: prog, own: map[*ssa.Package]string{}}
 	built := map[string]*types.Package{}
 	for _, src := range srcs {
-		f, err := parser.ParseFile(fset, src.path+".go", src.src, parser.SkipObjectResolution)
-		require.NoError(t, err)
+		f := parsePlant(t, fset, src.path+".go", src.src, parser.SkipObjectResolution)
 		files, info := []*ast.File{f}, newInfo()
-		conf := types.Config{Importer: importerFunc(func(path string) (*types.Package, error) {
-			if imported, ok := built[path]; ok {
-				return imported, nil
-			}
-			return nil, fmt.Errorf("%s imports %s, which is not planted before it", src.path, path)
-		})}
-		checked, err := conf.Check(src.path, fset, files, info)
-		require.NoError(t, err, "the plant must type-check, or it proves nothing")
+		checked := typeCheckPlant(t, fset, src.path, files, info, built, nil)
 		built[src.path] = checked
 		programValue.own[prog.CreatePackage(checked, files, info, true /* importable */)] = src.path
 		funcs, err := declaredFuncs(prog, src.path, files, info)
