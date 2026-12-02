@@ -417,7 +417,8 @@ class LintTest(unittest.TestCase):
                 "`ir/b.go` and `Lost` in `ir/gone.go`.\n"
                 "`Called` in `ir/b.go`, `Local` in `ir/b.go`, `Inside` in `ir/b.go`, `Later` in "
                 "`ir/b.go` and `Fiel` in `ir/b.go`.\n")
-        write(self.root, skill, GOOD_SKILL + named + also + lost)
+        wrapped = "A wrapped `Free` in\n  `ir/b.go` passes, and `Wrapt` in\n  `ir/b.go` does not.\n"
+        write(self.root, skill, GOOD_SKILL + named + also + lost + wrapped)
         n = GOOD_SKILL.count("\n") + 4
         want = [f"{skill}:{n}: ir/b.go declares no Mentioned",
                 f"{skill}:{n}: ir/b.go declares no Buried",
@@ -428,7 +429,8 @@ class LintTest(unittest.TestCase):
                 f"{skill}:{n + 1}: ir/b.go declares no Local",
                 f"{skill}:{n + 1}: ir/b.go declares no Inside",
                 f"{skill}:{n + 1}: ir/b.go declares no Later",
-                f"{skill}:{n + 1}: ir/b.go declares no Fiel"]
+                f"{skill}:{n + 1}: ir/b.go declares no Fiel",
+                f"{skill}:{n + 3}: ir/b.go declares no Wrapt"]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_path_git_ignores_is_held_as_no_clone_has_it(self):

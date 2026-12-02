@@ -13,9 +13,9 @@ Each rule in a reference is held to the format morphic-curating-skills gives. Sc
 Python 3.14, declared in their first line and a PEP 723 script block, with the standard library only
 and a test_<name>.py beside each. A span naming a diagnostic code the module builds is no path,
 and a path the tree lacks may name the Go toolchain's sources, which `go env GOROOT` locates; where
-go cannot say, the lint stops and says so. A Go name spelled `Name` in `path/to/file.go` on one line
-is held to what that file declares. A SKILL.md body spells no $ before a digit, which the skill
-loader replaces with an argument.
+go cannot say, the lint stops and says so. A Go name spelled `Name` in `path/to/file.go`, on one
+line or wrapped onto the next, is held to what that file declares. A SKILL.md body spells no $
+before a digit, which the skill loader replaces with an argument.
 """
 
 import argparse
@@ -468,12 +468,16 @@ class Linter:
                     self.report(f, i, why)
             for key in PROSE_CITE.findall(prose) if i > prose_from else ():
                 self.report(f, i, cites_alone(key))
-            for name, path in NAME_IN_FILE.findall(line):
+            # A Go name placed in a file and a section citation wrap at their spaces, so read on
+            # into the next line; a match starting there is that line's to report.
+            joined = line + " " + (lines[i].lstrip() if i < len(lines) else "")
+            for m in NAME_IN_FILE.finditer(joined):
+                if m.start() >= len(line):
+                    break
+                name, path = m.groups()
                 held = self.root / path
                 if held.is_file() and not declares(held.read_text(errors="replace"), name):
                     self.report(f, i, f"{path} declares no {name}")
-            # A section citation wraps at its spaces, so read on into the next line.
-            joined = line + " " + (lines[i].lstrip() if i < len(lines) else "")
             for m in SECTION.finditer(joined):
                 if m.start() >= len(line):
                     break  # it starts on the next line, which reports it
