@@ -109,7 +109,7 @@ is the resource the `resource-hierarchy` row plans, not this shape.
 
 ## Prefix headers
 
-A header can stand for every field whose name starts with a prefix rather than for one field, as
+A header can cover every field whose name starts with a prefix rather than for one field, as
 Smithy's `@httpPrefixHeaders` binds a map of strings on a member of an operation's output or error,
 and an object store returns its user metadata under one prefix that way. On a request a binding
 holds the prefix ([prefix bindings](./http-binding.md#prefix-bindings)); on a response's, an

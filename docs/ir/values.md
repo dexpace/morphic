@@ -82,7 +82,7 @@ one judge of a kind's grammar) and whether a value is a multiple of a `MultipleO
 writes, and a kind ir does not declare. The IEEE 754 kinds (`float32`, `float64`, `float` and
 `decimal128`) admit a value of kind `infinity`, `negative-infinity` or `nan`, which no other kind
 but `any` admits ([containment](./primitives.md#containment)). Against a type's or a position's
-numeric bounds an infinity lies past every limit on its side: `infinity` meets every minimum and
+numeric bounds an infinity lies past every limit on its side: `infinity` satisfies every minimum and
 exclusive minimum and fails every maximum and exclusive maximum, and `negative-infinity` the
 reverse. `nan` is ordered against no limit, so it fails every bound and is admitted only where none
 applies. Neither is a multiple of a `MultipleOf` step, no division by one making it an integer, and
@@ -98,7 +98,7 @@ refused.
 
 ### Patterns
 
-A `Pattern` is an ECMA-262 regular expression, and a text meets it where the expression, written
+A `Pattern` is an ECMA-262 regular expression, and a text satisfies it where the expression, written
 without flags, finds a match anywhere in it, as ECMA-262's `RegExp.prototype.test` does: `b` admits
 `abc` and `^b` refuses it. ir holds no ECMA-262 engine, only the standard library's RE2, which reads
 much of the same grammar alike and some of it otherwise. So the reader answers yes or no only for a
@@ -150,7 +150,7 @@ the bounds of the type, of the alias scalars it reaches and of the position, `Mu
 `UniqueItems` and a `Pattern` the reader reads ([patterns](#patterns)) among them, an enum's bounds
 over a member it lists, a union by its variants, a `Model` by its composition, a list's elements and
 an object's members. These readings stay `pass`'s own, the
-reader's being another and which stands not yet settled: a value of another kind than bytes or a
+reader's being another and which is not yet settled: a value of another kind than bytes or a
 string is refused at a `bytes` type, a string there is not measured, a number no `Decimal` holds,
 which `irverify` reports, is not judged, and a symbol at a string type is judged as the text it
 holds. The reader asks no source format here,

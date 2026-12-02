@@ -40,7 +40,8 @@ type AdditionalMode string
 // "closed"                   — no properties beyond the declared set and the catch-all's patterns
 //                              (additionalProperties: false, closed-by-construction records)
 // "closed_after_composition" — closed once composition is resolved (unevaluatedProperties: false
-//                              with no additionalProperties beside it, which would leave it inert)
+//                              with no additionalProperties beside it, which would leave it
+//                              saying nothing)
 
 type WireIDRange struct { From, To int }
 
@@ -381,11 +382,11 @@ together: a `$ref` entry that also writes keywords beside the `$ref` is the refe
 straight to the target, and an inline entry of those keywords at the same pointer, writing no
 reference of its own, as `allOf: [{$ref: T}, {K}]` writes them, and a `$ref` written beside the
 composition's own keywords is one more such reference. Those keywords bind the composition, never
-the shared node, and no node stands at the entry for its reference, so every `$ref` entry composes
-the schema it names; where they decide an `allOf` no object satisfies, the node they build stands at
-the position, as any inline principal's does ([below](#an-allof-no-object-satisfies)). An `allOf` of one `$ref`
-saying nothing else is that reference, and a position needing a node of its own over it, a
-component or one a `$ref` names, owns the `Model` over an object or the alias over anything else
+the shared node, and no node sits at the entry for its reference, so every `$ref` entry composes
+the schema it names; where they decide an `allOf` no object satisfies, the node they build sits at
+the position, as any inline principal's does ([below](#an-allof-no-object-satisfies)). An `allOf` of
+one `$ref` saying nothing else is that reference, and a position needing a node of its own over it,
+a component or one a `$ref` names, owns the `Model` over an object or the alias over anything else
 ([`allof-classification`](../compilers/openapi.md#allof-classification)). A node a use hoists is
 hinted by its position, a function of the documents and the position alone, so an outside `$ref`
 naming that pointer gives the same one, whichever lowering interns the node.
@@ -410,13 +411,13 @@ conjuncts.
 A `Model` says its value is an object, and `allOf: [{type: integer}, {type: integer, format: int32}]`
 admits none, so it is no composition, nor is `allOf: [{$ref: AnyT}]` over a schema admitting every
 kind, which admits strings a `Model` excludes. An `allOf` whose kinds are not an object alone, or
-one of whose conjuncts states a value set, which is elected before a composition as beside the
+one of whose conjuncts states a value set, which is chosen before a composition as beside the
 `allOf`, lowers to one use of the conjunct that decides it, short of the cases the OpenAPI
 compiler's rule [`allof-refinement`](../compilers/openapi.md#allof-refinement) keeps composing: a
 reference to its `$ref`, of several the one lying within more conjuncts, the node an inline entry
-lowers to, a value set's or any other, standing at the position's own pointer and holding the
+lowers to, a value set's or any other, sitting at the position's own pointer and holding the
 bounds of the conjunction, and an alias only where the position writes what no carrier holds. A
-read the compiler cuts short at a bound elects nothing from what it let in: what the conjuncts
+read the compiler cuts short at a bound chooses nothing from what it let in: what the conjuncts
 say decides, and the position is what their kinds name, never a `Model` unless those are an object
 alone. Value sets sharing no member are the closed empty `Enum` of their one value type keeping
 every set verbatim, and conjuncts whose kinds share none, value sets sharing no member that type
@@ -457,7 +458,7 @@ The designs this was weighed against:
 - **An alias for a narrowing**, as `{$ref: Op, enum: [set]}` lowered beside a 3.1 `$ref`: the field
   then kept its value set only under `Unmodeled`, where the position has a typed `Enum` to hold it.
 - **The inline principal's node at the entry writing it**: its ID then follows the entry's index
-  and the spelling, a component or `items` stands as an alias over it, the `$ref` it narrows is
+  and the spelling, a component or `items` is an alias over it, the `$ref` it narrows is
   kept on another node, and a bound another conjunct writes is held by the alias or the carrier
   rather than the node, so a reader of a `Union` alone meets it in one spelling and not the other
   ([`allof-refinement`](../compilers/openapi.md#allof-refinement)).
@@ -483,14 +484,14 @@ to nothing, so it is no variant: a variant would be a type no value inhabits, wh
 still have to declare and dispatch to. The OpenAPI compiler keeps such a branch on the `Union`,
 which leaves `oneOf` and `anyOf` admitting what they did, and where no branch is left the node is
 what `S` lowers to alone, the union kept beside it, whether `S` writes it beside its body or on an
-entry of its `allOf`, whose other entries are then the body. A route the discriminator standing
-with the union takes to such a branch keys nothing in the `Mapping`, which names variants, and the
-compiler keeps what the source writes of it beside the branch: a document routing a tag to a type
-no value inhabits is no less valid for it. Keeping the variant and reporting it was
-weighed: it leaves a `Union` member every emitter must render for no payload.
+entry of its `allOf`, whose other entries are then the body. A route the discriminator sitting with
+the union takes to such a branch keys nothing in the `Mapping`, which names variants, and the
+compiler keeps what the source writes of it beside the branch: a document routing a tag to a type no
+value inhabits is no less valid for it. Keeping the variant and reporting it was weighed: it leaves
+a `Union` member every emitter must render for no payload.
 
 What `S` says of the position rather than of its shape, its docs, deprecation, examples and what a
-use binds, is said once, on the `Union` that stands there and the carriers using it, and a value
+use binds, is said once, on the `Union` that sits there and the carriers using it, and a value
 bound, which constrains both sides of the disjunction, on each variant whose kinds it bounds: a
 property count on each variant, each admitting an object, and a string's bound on none, which `S`
 beside `type: object` leaves no instance of. That holds whether `S` writes it beside the `allOf` or on an
@@ -595,13 +596,13 @@ since a model a union lists is that variant ([above](#a-union-a-composition-name
 `ir.NarrowedShapes(types, id, limit)` returns that union and the shapes an instance takes, each the
 model's flattening with a variant of the union in its place:
 
-- *A variant in a union's place.* Wherever the walk meets the union, at every entry standing for
-  it, it reads the variant there instead, as that entry's target, read through alias scalars. So the
+- *A variant in a union's place.* Wherever the walk meets the union, at every entry naming it, it
+  reads the variant there instead, as that entry's target, read through alias scalars. So the
   variant's members are laid out, overridden, required, redacted and deprecated as any conjunct's
-  are ([the flattening](#the-flattening)), and a variant composing its own union reads itself in
-  its place there too. A variant naming no model is listed in `Unflattened` as the union's
-  `Variants` write it. `Stored` above takes two shapes: over `Block`, `action` and `status` and then
-  `id`, and over `Log`, `action` and then `id`.
+  are ([the flattening](#the-flattening)), and a variant composing its own union reads itself in its
+  place there too. A variant naming no model is listed in `Unflattened` as the union's `Variants`
+  write it. `Stored` above takes two shapes: over `Block`, `action` and `status` and then `id`, and
+  over `Log`, `action` and then `id`.
 - *Unions in turn.* Where the composition over a variant narrows a union in turn, as a variant that
   is a union, or composes one, makes it, that shape gives way to one for each of that union's
   variants, and `NarrowedShape.Over` lists the variants read, outermost first. So no shape narrows

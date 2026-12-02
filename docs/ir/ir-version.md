@@ -41,8 +41,8 @@ MAJOR is written here until that decision is taken.
   obligation: a compiler never emits an older generation, and there is no option to ask it to.
 - *Emitters* and any other consumer are built against exactly one generation. A bump is a change
   they must be updated for; there is no "read it anyway" mode, because the failure a stale
-  consumer produces is silent — it finds no key it recognizes where a renamed one used to be and
-  drops the construct rather than reporting it.
+  consumer produces reports nothing — it finds no key it recognizes where a renamed one used to be
+  and drops the construct rather than reporting it.
 
 **What a consumer does on mismatch: refuse.** `ir.CompatibleVersion(v)` is the predicate, and it is
 exact equality with the `ir.IRVersion` the consumer was compiled against. A differing patch, a

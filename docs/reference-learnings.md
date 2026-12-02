@@ -178,9 +178,9 @@ touches some slice of it:
   operations: Record<key,{sdkMethod,service}>}`. **Header-gated pruning**: delete a stale file *only
   if its content starts with the auto-generated header*, else preserve + report as hand-edited;
   **skip pruning entirely on first adoption**. Adopt this schema directly, but for the gate: Morphic
-  prunes a file by the digest its manifest records, since a header cannot stand in a file with no
-  comment syntax and outlives its owner's edit, and the header gates only the overwrite of a file no
-  manifest lists ([write /
+  prunes a file by the digest its manifest records, since a header cannot be written in a file with
+  no comment syntax and outlives its owner's edit, and the header gates only the overwrite of a file
+  no manifest lists ([write /
   integrate](./emitters/write-integrate.md#a-file-is-judged-by-its-digest)). Morphic's other
   improvement (already specced): key the entity→symbol map by **IR stable ID**, not oagen's
   `"METHOD /path"` string, so it survives a rename of anything the ID is not built from, and record
@@ -207,7 +207,7 @@ touches some slice of it:
 - **Barrel/re-export file** (`__init__.py`/`mod.rs`/`index.ts`) is a recurring explicit artifact.
 - Tree-sitter-per-language merge (oagen) silently no-ops on missing grammar — Morphic (Go) must decide
   deliberately: bundle grammars, shell to the target toolchain, or whole-file overwrite — and make the
-  fallback **explicit, not silent**.
+  fallback **explicit, not unreported**.
 
 TypeSpec adds the emit-layout primitive: model output as a **scope tree** (source-file → namespace →
 declarations) with per-file `imports`, resolve cross-file refs by common-ancestor diff
@@ -530,7 +530,7 @@ losing the base/mixin composition entirely.
 - **ogen** — AND-merges allOf **sibling** keywords when composition co-occurs (`hasSiblingConstraints`:
   "allOf with sibling keywords must be AND-merged"), and collects oneOf as sum variants; genuinely
   complex allOf+oneOf combinations it can't reconcile hit `ErrNotImplemented` rather than silently
-  dropping — a hard stop, not silent loss.
+  dropping — a hard stop, not a loss that reports nothing.
 
 **Fix for Morphic (lossless, per [models](./ir/models.md)/[unions](./ir/unions.md)):**
 when allOf and oneOf/anyOf co-occur, the compiler must process **both** — never return early on the

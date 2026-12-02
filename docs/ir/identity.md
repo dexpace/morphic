@@ -37,7 +37,7 @@ OpenAPI compiler's fold of a field's declarations mints at `<schema>/allOf/prope
 at, so the ID is a function of the set of declarations
 ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). The node a
 branch listing several types lowers each type to, where a body split by kind is distributed over
-them, stands at its variant's key and `/type/-/<i>` in the namespace of a node found there, as no
+them, sits at its variant's key and `/type/-/<i>` in the namespace of a node found there, as no
 pointer names a node beneath `type`, a string or a list of strings: a `$ref` to it resolves to
 nothing.
 
@@ -260,6 +260,6 @@ an empty reference, which names nothing, resolves to nothing, and the node filed
 
 ## Why IDs
 
-This is the direct answer to oagen's name-keyed registry (silent collision merging, string-rewrite
-ref fixing) and Kiota's name-keyed children (collision reconciliation logic), and adopts the
-intent of TCGC's `crossLanguageDefinitionId`.
+This is the direct answer to oagen's name-keyed registry (collision merging that reports nothing,
+string-rewrite ref fixing) and Kiota's name-keyed children (collision reconciliation logic), and
+adopts the intent of TCGC's `crossLanguageDefinitionId`.

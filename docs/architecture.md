@@ -184,14 +184,15 @@ cancel waits out is the model build itself, a single call
 **The contract is checked, not trusted.** Each duty `compilers.Compiler`'s doc comments state is
 held where its data is. `Registry.Register` refuses a format naming no dialect, and
 `Registry.Detect` a claim naming none, a decline that indexes a source detection was not handed or
-speaks with no error, and a claim of a source past the claimant's `SourceLimit` or a silent decline
-of one: a source read no further than the limits allow may be only the first bytes of one.
-`Detection.Compile`, which the engine compiles through, refuses a refusal that gives no error, a
-document not stamped with the IR version this build reads, a source table that does not open with
-the one `SourceTable` names, a source read as a format other than the one it was recognized as or
-hashed from other bytes, and a finding indexing no source. Entries past that opening name what else
-the compile read, such as a document a reference names, which `SourceTable` reads no input to know
-of. Each breach is a Go error wrapping `compilers.ErrContract`: a compiler bug, never the spec's.
+speaks with no error, and a claim of a source past the claimant's `SourceLimit` or a decline
+of one that reports nothing: a source read no further than the limits allow may be only the first
+bytes of one. `Detection.Compile`, which the engine compiles through, refuses a refusal that gives
+no error, a document not stamped with the IR version this build reads, a source table that does not
+open with the one `SourceTable` names, a source read as a format other than the one it was
+recognized as or hashed from other bytes, and a finding indexing no source. Entries past that
+opening name what else the compile read, such as a document a reference names, which `SourceTable`
+reads no input to know of. Each breach is a Go error wrapping `compilers.ErrContract`: a compiler
+bug, never the spec's.
 
 A panic is a breach too. Every call the `compilers` package makes of a compiler (`Formats`,
 `Detect`, configuring it through `DecodeOptions`, `SourceLimit`, `Compile` and `SourceTable`) runs
@@ -392,7 +393,7 @@ Built, and in the default list:
   parameter an HTTP binding places twice at one non-host location is an error
   (`pass/param-binding-mismatch`), one it places nowhere is the warning `pass/param-unbound`, and a
   `host` binding is additive ([http-binding](./ir/http-binding.md)). It also reports what a source
-  wrote that no value can meet, each a warning: bounds that admit no value
+  wrote that no value can satisfy, each a warning: bounds that admit no value
   ([constraints](./ir/constraints.md)), a default or an example its type does not admit
   ([values](./ir/values.md)), and a composition cycle or a type with no finite value
   ([models](./ir/models.md)). Structural problems are errors, which fail the run at the default
@@ -511,7 +512,7 @@ outcome, `Retry-After` and **redirects**. Delivery model: versioned defaults + d
 the policy a document embeds below the project's and the project's below the one it sets for each
 emitter, each with per-operation overrides (`docs/emitters/contract/runtime-policy.md`). Precedence
 rule: *declared IR facts win over policy defaults* — `ErrorCase.Retryable/Fault` and
-`Operation.Idempotency` come from the spec; policy fills in where the spec is silent, never the
+`Operation.Idempotency` come from the spec; policy fills in where the spec says nothing, never the
 reverse.
 
 ### 2.5 Changing the IR
@@ -711,7 +712,7 @@ The OpenAPI compiler's `internal/` packages sit in five layers, ordered by what 
 the source, least first, and a package may import its own layer and those below it. **Inference**
 reads the built document and no tree: its finding codes, its IDs, and what is read off it under a
 policy. **Document** reads bytes, trees, pointers, budgets and overlays, and reaches the YAML
-library alone. **Grammar** holds a format's objects as data, where references stand and which rows
+library alone. **Grammar** holds a format's objects as data, where references sit and which rows
 read a position, and reaches the YAML library and the parser library's reference grammar. **Schema**
 reads JSON Schema, and may use the parser library whole. **Service** reads OpenAPI's own objects and
 the load that models them, and reaches any library. Only the service layer is OpenAPI's own, so the
@@ -776,7 +777,7 @@ edited, as a line does not. The decisions it rests on:
 - *A rule that matches nothing is reported.* `Result.UnusedRules` lists it on a run that
   produced a document, and the CLI names it: unless its pass is off, the finding it was written
   for has gone, because the spec changed or a later build lowers the construct, and the rule
-  can go too. That is the decay an approval's expiry stands guard against, found by the run
+  can go too. That is the decay an approval's expiry guards against, found by the run
   itself; an expiry by date would make one run's verdict depend on the day it ran, and morphic
   has no release a rule could name.
 - *Rules are applied after the run, never stored.* `Result.Diagnostics` and the document keep the

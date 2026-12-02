@@ -55,7 +55,7 @@ it lowers a composition ([`allof-redeclared-property`](../compilers/openapi.md#a
 
 Usage and recursion read one graph with two vertices per declared type: its
 *shape*, what a value of exactly that type holds, and its *range*, every shape a value declared as
-that type may take. A type is *polymorphic* when the model it stands for, read through its alias
+that type may take. A type is *polymorphic* when the model it names, read through its alias
 scalars, has a `Discriminator` or is `Abstract`; a value declared as any other type is of exactly
 its shape.
 
@@ -63,7 +63,7 @@ its shape.
 |---|---|---|
 | a shape | the target's range when it is polymorphic, its shape otherwise | what a value holds: a model's properties and catch-all (value, key, patterns), a union's variants, a list's element, a map's key and value, a tuple's elements and rest, and what an encoded value holds once decoded (`Encoding.Schema` on a property, a scalar or a list, [constraints](./constraints.md)) |
 | a shape | the target's shape | what a model composes: `Base`, `Implements`, `Mixins` |
-| a shape, a range | the target's shape, its range | what a scalar stands for: its `Base` |
+| a shape, a range | the target's shape, its range | what a scalar names: its `Base` |
 | a range | its own shape, and each direct subtype's range | the shapes a declared value may take |
 
 Composition reaches a shape and never a range, so a subtype that includes its discriminated base's
@@ -92,7 +92,7 @@ binding marks `Inbound`, or one a binding names among its callbacks — swaps `I
 its errors included. A flag spreads from a root's vertex along every edge, and a property's field
 arguments (`Property.Args`) make the types they name `Input`, since a client writes them to select
 the field whatever it reads back. `Multipart` marks only a multipart body's own type and the types
-its alias scalars stand for, not the types nested in it. An operation's `Default` is classed neither
+its alias scalars name, not the types nested in it. An operation's `Default` is classed neither
 a success nor a failure ([responses](./responses.md)), so its types are not marked `Error`. An
 operation past the bounds of `ir.ForEachOperation`, nested deeper than `ir.MaxGroupDepth` or past
 `ir.MaxWalkSteps` groups and operations, is not read, and `DocumentFacts.Partial` says so for the
@@ -124,7 +124,7 @@ An entity named for itself takes a key of its own:
 
 | Entity | Key |
 |---|---|
-| operation, other than a callback | its method and route, each path variable written `{}`, a webhook's event name standing for the route; one no HTTP binding places, or that shares its route with another operation, its declared name (`Naming.Source`, an OpenAPI `operationId`) |
+| operation, other than a callback | its method and route, each path variable written `{}`, a webhook's event name taking the place of the route; one no HTTP binding places, or that shares its route with another operation, its declared name (`Naming.Source`, an OpenAPI `operationId`) |
 | named type | its declared namespace (`TypeCommon.Namespace`) and its declared name; a primitive, its kind |
 | service, auth scheme | its declared name |
 | group | its ID, which a rule mints from a name and never from a position ([groups](./identity.md#operation-groups)) |
