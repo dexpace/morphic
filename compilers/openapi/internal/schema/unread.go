@@ -318,7 +318,7 @@ func recordUnread(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema 
 		// The warning that no value satisfies schema says it keeps them.
 		kept = slices.DeleteFunc(kept, isUnionKeyword)
 	}
-	if len(kept) == 0 || decisionOf(loweringContext, schema).r.cutBy != "" || bottomAt(loweringContext, schema) || ownSetsApart(loweringContext, schema) == setsBottom {
+	if len(kept) == 0 || decisionOf(loweringContext, schema).refinement.cutBy != "" || bottomAt(loweringContext, schema) || ownSetsApart(loweringContext, schema) == setsBottom {
 		return diags
 	}
 	if typeExcludesEnumMember(schema) && slices.Contains(kept, "enum") {

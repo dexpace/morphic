@@ -229,7 +229,7 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 	n := len(comp.entries)
 	out := allOfEntryFolding{entryFoldsIntoPosition: make([]bool, n), addsKeywordNoEarlierEntryWrites: make([]bool, n), rebased: make([]bool, n),
 		apart: make([]map[string]bool, n)}
-	if decisionOf(loweringContext, schema).r.cutBy != "" {
+	if decisionOf(loweringContext, schema).refinement.cutBy != "" {
 		// A read a bound cut keeps each conjunct saying something verbatim,
 		// as their comparison was cut (cutRead).
 		return out

@@ -41,7 +41,7 @@ type refinement struct {
 	held admitted
 	// contradicts marks conjuncts sharing no value: a value set was elected
 	// before the composition they would otherwise lower to, or, for value sets
-	// sharing no member, no conjunct was (decide).
+	// sharing no member, no conjunct was (decideRefinement).
 	contradicts bool
 	// cutBy names the bound that cut the read of a refinement electing no
 	// entry, which keeps every conjunct saying something (cutRead), and
@@ -93,7 +93,7 @@ const (
 	// elected before the composition the conjuncts would lower to.
 	refOutsideSet
 	// refApart marks one of conjuncts whose value sets share no member, of
-	// which none is the principal (decide).
+	// which none is the principal (decideRefinement).
 	refApart
 	// refNamesNothing marks one landing on no schema, which admits every kind
 	// and cuts nothing beside it (refConjunct).
@@ -139,20 +139,21 @@ type conjunct struct {
 // writesRef reports whether cj is a $ref entry of the allOf.
 func (cj conjunct) writesRef() bool { return cj.entry != nil && cj.entry.schema.Ref != nil }
 
-// decisionAt keys a schema's decision: nothing decide reads turns on where the
-// schema is written, which only prefixes its entries' pointers.
-type decisionAt struct {
+// refinementDecisionKey keys a schema's decision: nothing decideRefinement
+// reads turns on where the schema is written, which only prefixes its entries'
+// pointers.
+type refinementDecisionKey struct {
 	schema *statement.Schema
 }
 
-// decision is what a position's readers share: a refinement, where it is one,
-// its composition, principal and ref left for refinementOf to read at the
-// pointer asked; where that principal and ref are among the conjuncts, each
-// read through its accessor (principal, ref), which says whether there is
-// one; apart, what each conjunct states where the election found they share
-// no value (apartNames).
-type decision struct {
-	r           refinement
+// refinementDecision is what a position's readers share: a refinement, where it
+// is one, its composition, principal and ref left for refinementOf to read at
+// the pointer asked; where that principal and ref are among the conjuncts, each
+// read through its accessor (principal, ref), which says whether there is one;
+// apart, what each conjunct states where the election found they share no value
+// (apartNames).
+type refinementDecision struct {
+	refinement  refinement
 	apart       []string
 	principalAt annotation.ConjunctIndex
 	refAt       annotation.ConjunctIndex
@@ -189,7 +190,7 @@ const (
 )
 
 // refines reports whether d refines rather than composes.
-func (d decision) refines() bool {
+func (d refinementDecision) refines() bool {
 	switch d.outcome {
 	case decisionRefines, decisionRefinesKeepingAllOfWhole, decisionRefinesNullIntersection:
 		return true
@@ -200,13 +201,13 @@ func (d decision) refines() bool {
 
 // principal returns where the principal is among the conjuncts, and false
 // where the decision elects none.
-func (d decision) principal() (annotation.ConjunctIndex, bool) {
+func (d refinementDecision) principal() (annotation.ConjunctIndex, bool) {
 	return d.principalAt, d.hasPrincipal
 }
 
 // ref returns where the $ref entry a use of the position reads on through is
 // among the conjuncts, and false where none is (readThrough).
-func (d decision) ref() (annotation.ConjunctIndex, bool) {
+func (d refinementDecision) ref() (annotation.ConjunctIndex, bool) {
 	return d.refAt, d.readsThrough
 }
 
@@ -231,7 +232,7 @@ func refinementOf(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	if !decision.refines() {
 		return refinement{}, false
 	}
-	refinementValue := decision.r
+	refinementValue := decision.refinement
 	refinementValue.comp = allOfEntries(loweringContext, schema, pointer)
 	if i, isEntry := namedEntry(decision.principal()); isEntry {
 		refinementValue.principal = &refinementValue.comp.entries[i]
@@ -252,11 +253,11 @@ func entryStatement(loweringContext lowering.Ctx, schema *statement.Schema, i in
 
 // decisionOf returns the decision on schema, read once a run, and none where
 // its allOf may not refine.
-func decisionOf(loweringContext lowering.Ctx, schema *statement.Schema) decision {
+func decisionOf(loweringContext lowering.Ctx, schema *statement.Schema) refinementDecision {
 	if !allOfMayRefine(schema) || expandsInPlace(loweringContext, schema) {
-		return decision{}
+		return refinementDecision{}
 	}
-	return lowering.ReadOncePerRun(loweringContext, decisionAt{schema}, func() decision { return decide(loweringContext, schema) })
+	return lowering.ReadOncePerRun(loweringContext, refinementDecisionKey{schema}, func() refinementDecision { return decideRefinement(loweringContext, schema) })
 }
 
 // usesOneRef reports whether schema, whose flattened conjuncts are comp, is a
@@ -458,26 +459,26 @@ func nullableSays(loweringContext lowering.Ctx, schema *statement.Schema, widene
 // $ref alone (pastAlone); and false where neither decides.
 func decideBeforeIntersecting(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct,
 	admissionReaderValue *admissionReader, one bool,
-) (decision, bool) {
-	if besideRefValue, ok := besideRefDecision(loweringContext, schema, comp, conjuncts); ok {
-		return besideRefValue, true
+) (refinementDecision, bool) {
+	if decision, ok := besideRefDecision(loweringContext, schema, comp, conjuncts); ok {
+		return decision, true
 	}
 	if !one && admissionReaderValue.incomplete() && !pastAlone(loweringContext, conjuncts) {
 		return cutRead(loweringContext, schema, conjuncts, len(comp.entries), budgetCut(admissionReaderValue)), true
 	}
-	return decision{}, false
+	return refinementDecision{}, false
 }
 
-// decide reads what refinementOf remembers. The union a conjunction elects
-// standing alone on an inline entry is the principal (unionPrincipal); one $ref
-// with notes beside it is the reference (notedRef). Else conjuncts sharing no
-// value, or admitting an object alone, null aside, compose, unless it first
-// elects a value set (docs/compilers/openapi.md#competing-keywords), as does a
-// read past a cap weighing one $ref (pastAlone); another read a bound cuts
-// decides by what its conjuncts say (cutRead), and conjuncts admitting null
-// alone together are the null type (intersectionIsNullAlone). Anything else
-// uses its principal. Every other union is read apart (readLoweredUnion).
-func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
+// decideRefinement reads what refinementOf remembers. The union a conjunction
+// elects standing alone on an inline entry is the principal (unionPrincipal);
+// one $ref with notes beside it is the reference (notedRef). Else conjuncts
+// sharing no value, or admitting an object alone, null aside, compose, unless
+// it first elects a value set (docs/compilers/openapi.md#competing-keywords),
+// as does a read past a cap weighing one $ref (pastAlone); another read a bound
+// cuts decides by what its conjuncts say (cutRead), and conjuncts admitting
+// null alone together are the null type (intersectionIsNullAlone). Anything
+// else uses its principal. Every other union is read apart (readLoweredUnion).
+func decideRefinement(loweringContext lowering.Ctx, schema *statement.Schema) refinementDecision {
 	comp := allOfEntries(loweringContext, schema, "")
 	one := usesOneRef(loweringContext, schema, comp)
 	if !refinableEntries(comp) {
@@ -486,7 +487,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	if readLoweredUnion(loweringContext, schema).besideRest == unionSplitByKind {
 		// The body is split across the union's branches by kind, each
 		// variant composing what it takes of it (docs/compilers/openapi.md#union-beside-structure).
-		return decision{}
+		return refinementDecision{}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
 	// The decision is remembered by schema alone, so schema is read in its own
@@ -521,7 +522,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	if contradicts {
 		names = apartNames(loweringContext, schema, comp, conjuncts, admittedTogether, emptySetApart(admittedTogether, conjuncts))
 	}
-	read := electionRead{schema: schema, comp: comp, conjuncts: conjuncts, admittedTogether: admittedTogether, kinds: kinds, inferred: inferred,
+	read := refinementInputs{schema: schema, comp: comp, conjuncts: conjuncts, admittedTogether: admittedTogether, kinds: kinds, inferred: inferred,
 		one: one, contradicts: contradicts, apart: apart, names: names, emptyEnumType: emptyEnumType}
 	if principal == nil && (contradicts || kinds == kindObject && !one) {
 		chosen, settled, done := read.composing(loweringContext, &admissionReader)
@@ -567,40 +568,40 @@ func intersectionIsNullAlone(schema *statement.Schema, admittedTogether admitted
 // null alone (intersectionIsNullAlone): a refinement electing no entry, holding
 // what they admit together, so each conjunct's type says nothing the position
 // does not, which lowers to the node of null alone (lowerNullIntersection).
-func nullIntersectionDecision(loweringContext lowering.Ctx, conjuncts []conjunct, admittedTogether admitted, kinds kindSet, inferred bool, entries int) decision {
+func nullIntersectionDecision(loweringContext lowering.Ctx, conjuncts []conjunct, admittedTogether admitted, kinds kindSet, inferred bool, entries int) refinementDecision {
 	refKeptReasons, possiblePrincipals := refKeptReasonsOf(loweringContext, conjuncts, kinds, inferred, entries)
 	for _, cj := range possiblePrincipals {
 		refKeptReasons[cj.at] = refNullIntersection
 	}
-	return decision{r: refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, held: admittedTogether}, outcome: decisionRefinesNullIntersection}
+	return refinementDecision{refinement: refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, held: admittedTogether}, outcome: decisionRefinesNullIntersection}
 }
 
 // composing returns the conjunct read elects where its conjuncts would
 // otherwise compose (chosenSetConjunct), and, with done, the decision where the
 // read settles there: the bottom where value sets typing no Enum share no
 // member (setsTypeNoEnum, pairsBottom), wherever a set is written, and, where
-// none is elected and the conjuncts are not apart (electionRead.apart), the
+// none is elected and the conjuncts are not apart (refinementInputs.apart), the
 // bottom of kinds sharing none or the composition.
-func (read electionRead) composing(loweringContext lowering.Ctx, admissionReaderValue *admissionReader) (*conjunct, decision, bool) {
+func (read refinementInputs) composing(loweringContext lowering.Ctx, admissionReaderValue *admissionReader) (*conjunct, refinementDecision, bool) {
 	emptySet := statesEmptySet(read.conjuncts)
 	if read.contradicts && !emptySet && (setsTypeNoEnum(read.admittedTogether) || pairsBottom(loweringContext, read.conjuncts)) {
-		return nil, decision{apart: apartNames(loweringContext, read.schema, read.comp, read.conjuncts, read.admittedTogether, true), outcome: decisionComposesBottom}, true
+		return nil, refinementDecision{apart: apartNames(loweringContext, read.schema, read.comp, read.conjuncts, read.admittedTogether, true), outcome: decisionComposesBottom}, true
 	}
 	principal := chosenSetConjunct(admissionReaderValue, read.schema, read.conjuncts)
 	if principal != nil || read.apart {
-		return principal, decision{}, false
+		return principal, refinementDecision{}, false
 	}
-	out := decision{apart: read.names, inferred: read.inferred, outcome: decisionComposes}
+	out := refinementDecision{apart: read.names, inferred: read.inferred, outcome: decisionComposes}
 	if read.contradicts && bodyKinds(admissionReaderValue, read.conjuncts) == 0 && !emptySet {
 		out.outcome = decisionComposesBottom
 	}
 	return nil, out, true
 }
 
-// electionRead is what decide read of a position before it elects the
-// conjunct the position lowers from: its composition and conjuncts, what they
-// admit together and lower to, and how they contradict one another.
-type electionRead struct {
+// refinementInputs is what decideRefinement read of a position before it elects
+// the conjunct the position lowers from: its composition and conjuncts, what
+// they admit together and lower to, and how they contradict one another.
+type refinementInputs struct {
 	schema                            *statement.Schema
 	comp                              allOfComposition
 	conjuncts                         []conjunct
@@ -616,7 +617,7 @@ type electionRead struct {
 // picks, or, for value sets sharing no member, the set the position lowers to
 // (leastSet). A read the election cuts short is decided by what the conjuncts
 // say (cutRead).
-func (read electionRead) choosePrincipal(loweringContext lowering.Ctx, admissionReader *admissionReader, principal *conjunct) decision {
+func (read refinementInputs) choosePrincipal(loweringContext lowering.Ctx, admissionReader *admissionReader, principal *conjunct) refinementDecision {
 	conjuncts := read.conjuncts
 	refKeptReasons, possiblePrincipals := refKeptReasonsOf(loweringContext, conjuncts, read.kinds, read.inferred, len(read.comp.entries))
 	undecided, empty := principal == nil && read.apart, read.contradicts && (sharesNoMember(read.admittedTogether) || emptySetApart(read.admittedTogether, conjuncts))
@@ -654,7 +655,7 @@ func (read electionRead) choosePrincipal(loweringContext lowering.Ctx, admission
 	if admissionReader.incomplete() && !read.one && !pastAlone(loweringContext, conjuncts) {
 		return cutRead(loweringContext, read.schema, conjuncts, len(read.comp.entries), budgetCut(admissionReader))
 	}
-	return decision{r: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, hasPrincipal: true,
+	return refinementDecision{refinement: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, hasPrincipal: true,
 		readsThrough: readsThrough}
 }
 

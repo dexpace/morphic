@@ -164,9 +164,9 @@ func readWords(read admitted) string {
 // whose conjuncts share no value, lowered as, for diagDisjointConjuncts: the
 // closed empty Enum of sets sharing no member, else the value set elected
 // before them, else what the keywords beside the allOf write, a family or a
-// type, else the top type, where they write neither. No union is the
-// principal of conjuncts sharing no value: decide reads them so only where
-// none is (unionPrincipal).
+// type, else the top type, where they write neither. No union is the principal
+// of conjuncts sharing no value: decideRefinement reads them so only where none
+// is (unionPrincipal).
 func contradictionShape(refinementValue refinement, schema *statement.Schema) string {
 	if refinementValue.sharesNoMember {
 		// The set elected lowers to the closed empty Enum, a const among them.

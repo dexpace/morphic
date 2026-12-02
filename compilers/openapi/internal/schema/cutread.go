@@ -18,13 +18,13 @@ import (
 // or there are more than maxRefinedConjuncts, so what the conjuncts say
 // decides (cutRead). An entry reading false leaves the composition, which
 // keeps it (claimFalseEntries).
-func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, one bool) decision {
+func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, one bool) refinementDecision {
 	switch {
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
-		return decision{}
+		return refinementDecision{}
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.capped }):
-		return decision{outcome: decisionRefinesKeepingAllOfWhole,
-			r: refinement{refKeptReasons: make([]refKeptReason, len(comp.entries)), admittedTogether: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
+		return refinementDecision{outcome: decisionRefinesKeepingAllOfWhole,
+			refinement: refinement{refKeptReasons: make([]refKeptReason, len(comp.entries)), admittedTogether: admitted{kinds: kindAny}, held: admitted{kinds: kindAny}}}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
 	admissionReader.nullable = definesNullableFor(loweringContext, schema)
@@ -41,7 +41,7 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 // left, the position is what the kinds name, keeping each one left, unless
 // the kinds are an object alone or null, where they compose, or none, the
 // bottom.
-func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts []conjunct, entries int, bound string) decision {
+func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts []conjunct, entries int, bound string) refinementDecision {
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	whole := admitted{kinds: kinds}
 	left := saying(conjuncts)
@@ -54,14 +54,14 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		// The kinds are read whole whatever the bound cut: an object or a
 		// shared null composes, and kinds sharing none are the bottom, as
 		// within the bounds.
-		composed := decision{outcome: decisionComposes}
+		composed := refinementDecision{outcome: decisionComposes}
 		if kinds == 0 {
 			composed.outcome = decisionComposesBottom
 		}
 		return composed
 	}
 	refinementValue := refinement{refKeptReasons: make([]refKeptReason, entries), admittedTogether: whole, held: whole}
-	out := decision{outcome: decisionRefines}
+	out := refinementDecision{outcome: decisionRefines}
 	switch {
 	case len(left) == 1:
 		out.principalAt, out.hasPrincipal = left[0].at, true
@@ -84,7 +84,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 			refinementValue.refKeptReasons[cj.at] = refCut
 		}
 	}
-	out.r = refinementValue
+	out.refinement = refinementValue
 	return out
 }
 

@@ -204,10 +204,10 @@ func TestBesideRefDecision_AnElectedContentEncodingReadsNoForm(t *testing.T) {
 	conjuncts, _ := admissionReader.conjuncts(schema, comp, false)
 	decided, ok := besideRefDecision(lowerer.Ctx, schema, comp, conjuncts)
 	require.True(t, ok)
-	spelled := make([]string, 0, len(decided.r.admittedTogether.forms))
-	for _, form := range decided.r.admittedTogether.forms {
+	spelled := make([]string, 0, len(decided.refinement.admittedTogether.forms))
+	for _, form := range decided.refinement.admittedTogether.forms {
 		spelled = append(spelled, form.spelled)
 	}
 	assert.Equal(t, []string{"date-time"}, spelled)
-	assert.Equal(t, refContentEncodesText, decided.r.refKeptReasons[0], "the beaten $ref stood beside the encoding")
+	assert.Equal(t, refContentEncodesText, decided.refinement.refKeptReasons[0], "the beaten $ref stood beside the encoding")
 }

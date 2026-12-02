@@ -613,14 +613,14 @@ func enumRootOf(schema *statement.Schema, jsonType statement.JSONSchemaTypeName)
 // the principal, or the conjunct writing a format it elects, read as its flat
 // twin, the $ref then kept as a beaten conjunct; on both sides of a bound of
 // the read alike, as the chain's root is read whole.
-func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct) (decision, bool) {
+func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct) (refinementDecision, bool) {
 	read := besideRefOf(loweringContext, schema)
 	if read.outcome == besideRefNone {
-		return decision{}, false
+		return refinementDecision{}, false
 	}
 	at := slices.IndexFunc(conjuncts, func(cj conjunct) bool { return cj.at == read.principalAt() })
 	if at < 0 {
-		return decision{}, false
+		return refinementDecision{}, false
 	}
 	refKeptReasons := make([]refKeptReason, len(comp.entries))
 	if read.outcome == besideRefWriterIsPrincipal {
@@ -634,7 +634,7 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	principal := &conjuncts[at]
 	refinementValue := refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, held: heldBy(loweringContext, schema, principal), besideRef: read}
 	refAt, readsThrough := readThrough(conjuncts, principal)
-	return decision{r: refinementValue, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, hasPrincipal: true, readsThrough: readsThrough}, true
+	return refinementDecision{refinement: refinementValue, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, hasPrincipal: true, readsThrough: readsThrough}, true
 }
 
 // refKeptReasonBesideWriter returns how the $ref an elected writer beat stood:

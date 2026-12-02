@@ -105,7 +105,7 @@ func writesUntypedEvaluator(loweringContext lowering.Ctx, reached composedReach)
 		}
 	}
 	if len(schema.AllOf) > 0 {
-		if decision := decisionOf(loweringContext, schema); decision.outcome == decisionRefinesKeepingAllOfWhole || decision.r.cutBy != "" {
+		if decision := decisionOf(loweringContext, schema); decision.outcome == decisionRefinesKeepingAllOfWhole || decision.refinement.cutBy != "" {
 			return true
 		}
 	}
