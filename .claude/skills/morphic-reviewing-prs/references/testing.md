@@ -152,15 +152,15 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   #1140. A nil check before a nil-safe library getter had nothing to pin, while the same check
   beside it kept a test from panicking (#742, #1189).
 
-## A guard only a cost test notices is an optimization that stays
+## Judge a guard's mutant by its whole suite, and keep one only cost tests notice
 `guard-only-a-cost-test-notices`
 
-- **Rule.** A revert or mutant survives only by passing the owning package's whole suite, its cost
-  tests included: `go test -count=1 -timeout=30m ./<package>`, never a `-run` subset. Cost is an
+- **Rule.** A revert or mutant survives only by passing the owning package's whole suite, cost tests
+  included: `go test -count=1 -timeout=30m ./<package>`, never a `-run` subset. Cost is an
   outcome: a guard whose removal only a cost test notices is an optimization. It stays, a comment
   at its line says so, and it is held as
   `.claude/skills/morphic-measuring-performance/references/cost-tests.md#counting-seam-for-optimizations`
-  says. Where the package has no cost test, grow its input by
+  says. Without a cost test, grow its input by
   `.claude/skills/morphic-measuring-performance/references/finding-cost.md#grow-each-dimension-alone`
   before deleting the guard.
 - **Why.** At 775043ada, removing a guard that skips flattening where no model writes a member
