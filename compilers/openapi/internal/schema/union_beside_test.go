@@ -1247,17 +1247,6 @@ func TestUnion_SeveralOneOfsReadEachAgainstTheRest(t *testing.T) {
 	assert.False(t, strings.HasSuffix(string(warned[0].Provenance.Pointer), "/oneOf"), warned[0].Message)
 }
 
-// twinSpellings writes a union beside body flat, the union on an entry, the
-// body on an entry and both on entries, keyed by spelling.
-func twinSpellings(body, union string) map[string]string {
-	return map[string]string{
-		"Flat":          "{" + body + ", " + union + "}",
-		"UnionOnEntry":  "{" + body + ", allOf: [{" + union + "}]}",
-		"BodyOnEntry":   "{allOf: [{" + body + "}], " + union + "}",
-		"BothOnEntries": "{allOf: [{" + body + "}, {" + union + "}]}",
-	}
-}
-
 // TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin holds a body's
 // type and format, beside a union its node keeps or conjoins, to what the flat
 // spelling makes of them in every spelling, the type alone on an entry among
@@ -1267,9 +1256,9 @@ func twinSpellings(body, union string) map[string]string {
 func TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
-		arrays := twinSpellings("type: array, items: {type: integer}", "oneOf: [{type: array, maxItems: 5}, {type: boolean}]")
+		arrays := openapitest.Spellings("type: array, items: {type: integer}", "oneOf: [{type: array, maxItems: 5}, {type: boolean}]")
 		arrays["KindOnEntry"] = "{items: {type: integer}, oneOf: [{type: array, maxItems: 5}, {type: boolean}], allOf: [{type: array}]}"
-		formats := twinSpellings("type: string, format: date-time", "oneOf: [{format: uuid}, {format: date}]")
+		formats := openapitest.Spellings("type: string, format: date-time", "oneOf: [{format: uuid}, {format: date}]")
 		var written strings.Builder
 		for name, spelled := range arrays {
 			written.WriteString("    A" + name + ": " + spelled + "\n")

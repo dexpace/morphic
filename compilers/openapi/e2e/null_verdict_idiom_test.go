@@ -4,7 +4,7 @@
 package e2e_test
 
 import (
-	"strings"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -79,11 +79,7 @@ func requireClosedEmptyEnum(t *testing.T, doc *ir.Document, name, kept string) {
 
 // diagsBeneath returns those of diags at pointer or beneath it.
 func diagsBeneath(diags []ir.Diagnostic, pointer string) []ir.Diagnostic {
-	var out []ir.Diagnostic
-	for _, diagnostic := range diags {
-		if at := string(diagnostic.Provenance.Pointer); at == pointer || strings.HasPrefix(at, pointer+"/") {
-			out = append(out, diagnostic)
-		}
-	}
-	return out
+	return slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+		return !underPointer(string(diagnostic.Provenance.Pointer), pointer)
+	})
 }

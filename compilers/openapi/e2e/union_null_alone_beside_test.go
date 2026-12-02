@@ -138,7 +138,7 @@ func TestElection_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning(t *testing.T) {
 func requireNullAloneUnion(t *testing.T, site bothKeywordsSite, version, keyword, u, body string) {
 	t.Helper()
 	spellings := map[string]string{
-		"one entry":        "{allOf: [" + body + ", {" + u + "}]}",
+		"Entry":            "{allOf: [" + body + ", {" + u + "}]}",
 		"before the body":  "{allOf: [{" + u + "}, " + body + "]}",
 		"beside the allOf": "{allOf: [" + body + "], " + u + "}",
 		"one allOf deeper": "{allOf: [" + body + ", {allOf: [{" + u + "}]}]}",

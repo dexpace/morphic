@@ -6,6 +6,7 @@ package e2e_test
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -93,19 +95,23 @@ func TestAbsentValue_ALoneValueLowersAsItsAbsence(t *testing.T) {
 	}
 }
 
-// absentValueSpellings are the spellings of a keyword beside a $ref to Obj,
-// each with its twin writing nothing in its place: beside an allOf of the
-// $ref, on the $ref's entry, on an entry of its own, and, from 3.1, beside the
-// $ref itself.
-func absentValueSpellings(version, keyword string) [][2]string {
-	const ref = "{$ref: '#/components/schemas/Obj'"
-	out := [][2]string{
-		{"{allOf: [" + ref + "}], " + keyword + "}", "{allOf: [" + ref + "}]}"},
-		{"{allOf: [" + ref + ", " + keyword + "}]}", "{allOf: [" + ref + "}]}"},
-		{"{allOf: [" + ref + "}, {" + keyword + "}]}", "{allOf: [" + ref + "}, {}]}"},
-	}
-	if version != "3.0.3" {
-		out = append(out, [2]string{ref + ", " + keyword + "}", ref + "}"})
+// absentValueSpelling is a keyword written beside a $ref to Obj in one
+// placement, with its twin writing nothing in its place.
+type absentValueSpelling struct{ name, written, twin string }
+
+// absentValueSpellings are the placements of a keyword beside a $ref to Obj
+// (openapitest.Placements), each with its twin: the keyword beside the $ref
+// itself is a 3.1 construct, so at 3.0 the two placements writing it there
+// are left out.
+func absentValueSpellings(version, keyword string) []absentValueSpelling {
+	const ref = "$ref: '#/components/schemas/Obj'"
+	written, twins := openapitest.Placements(ref, keyword), openapitest.Placements(ref)
+	var out []absentValueSpelling
+	for _, name := range slices.Sorted(maps.Keys(written)) {
+		if version == "3.0.3" && (name == "Flat" || name == "UnionEntry") {
+			continue
+		}
+		out = append(out, absentValueSpelling{name, written[name], twins[name]})
 	}
 	return out
 }
@@ -141,10 +147,10 @@ func TestAbsentValue_AKeywordAtItsAbsentValueBesideARefLowersAsLeftOut(t *testin
 		}
 		for _, keyword := range family.keywords {
 			for _, spelling := range absentValueSpellings(family.version, keyword) {
-				t.Run(family.name+"/"+spelling[0], func(t *testing.T) {
+				t.Run(family.name+"/"+spelling.name+"/"+keyword, func(t *testing.T) {
 					t.Parallel()
-					doc, diags := parseVerified(t, conjunctionSpec(family.version, spelling[0], obj))
-					twin, twinDiags := parseVerified(t, conjunctionSpec(family.version, spelling[1], obj))
+					doc, diags := parseVerified(t, conjunctionSpec(family.version, spelling.written, obj))
+					twin, twinDiags := parseVerified(t, conjunctionSpec(family.version, spelling.twin, obj))
 					assert.Equal(t, absentValueTree(t, twin, twinDiags), absentValueTree(t, doc, diags))
 					for _, at := range conjunctionPositions[1:] {
 						assert.Equal(t, componentID("Obj"), usedAt(t, doc, at), "the reference at %s", at)
@@ -204,8 +210,7 @@ func TestAbsentValue_AnEmptyPatternIsLeftOutAtEveryPosition(t *testing.T) {
 		at := jsontext.Pointer("/components/schemas/" + name)
 		assert.Empty(t, keptUnder(doc, at), "%s keeps nothing", name)
 		for _, d := range diags {
-			assert.False(t, d.Provenance.Pointer == at || strings.HasPrefix(string(d.Provenance.Pointer), string(at)+"/"),
-				"%s reports nothing: %s", name, d.Message)
+			assert.False(t, underPointer(string(d.Provenance.Pointer), string(at)), "%s reports nothing: %s", name, d.Message)
 		}
 	}
 	scalar, ok := typeByName(doc, "S").(*ir.Scalar)
@@ -244,7 +249,7 @@ func TestAbsentValue_AFalseFlagIsNoValueBesideATrueOne(t *testing.T) {
 		assert.Equal(t, at+jsontext.Pointer(kept), entry.Provenance.Pointer, name)
 		var reported []jsontext.Pointer
 		for _, d := range diags {
-			if strings.HasPrefix(string(d.Provenance.Pointer), string(at)+"/") || d.Provenance.Pointer == at {
+			if underPointer(string(d.Provenance.Pointer), string(at)) {
 				reported = append(reported, d.Provenance.Pointer)
 			}
 		}

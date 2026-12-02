@@ -4,7 +4,6 @@
 package e2e_test
 
 import (
-	"encoding/json/jsontext"
 	"strings"
 	"testing"
 
@@ -17,15 +16,9 @@ import (
 )
 
 // widenedSpellings writes K, the keywords stating a null, beside one $ref to T
-// in each spelling of one conjunction: flat, beside an allOf of the $ref, on an
-// entry beside it, and on an entry beside the $ref itself.
+// in each spelling of one conjunction (openapitest.Spellings).
 func widenedSpellings(keywords string) map[string]string {
-	return map[string]string{
-		"flat":            "{" + refTo("T") + ", " + keywords + "}",
-		"beside an allOf": "{allOf: [" + capRef("T") + "], " + keywords + "}",
-		"on an entry":     "{allOf: [" + capRef("T") + ", {" + keywords + "}]}",
-		"under the $ref":  "{" + refTo("T") + ", allOf: [{" + keywords + "}]}",
-	}
+	return openapitest.Spellings(refTo("T"), keywords)
 }
 
 // widenedHolder writes, at version, the object T and Holder, whose properties
@@ -35,7 +28,7 @@ func widenedHolder(version string, spellings map[string]string) string {
 	b.WriteString("    T: {type: object, properties: {a: {type: string}}}\n" +
 		"    U: {type: object, properties: {u: {type: string}}}\n    Holder:\n      type: object\n      properties:\n")
 	for name, spelling := range spellings {
-		b.WriteString("        " + strings.ReplaceAll(name, " ", "_") + ": " + spelling + "\n")
+		b.WriteString("        " + name + ": " + spelling + "\n")
 	}
 	return openapitest.ComponentSpecVer(version, b.String())
 }
@@ -48,7 +41,7 @@ func widenedNulls(t *testing.T, version string, spellings map[string]string) (ma
 	out := map[string]refNull{}
 	properties := holderProperties(t, doc)
 	for name := range spellings {
-		property, ok := properties[strings.ReplaceAll(name, " ", "_")]
+		property, ok := properties[name]
 		require.True(t, ok, name)
 		out[name] = nullOf(property.Type)
 	}
@@ -78,7 +71,7 @@ func TestNullVerdict_ThePolicyWidensAReferenceAlikeInEverySpelling(t *testing.T)
 			doc, diags := compileNullableVerified(t, widenedHolder(tc.version, spellings), false)
 			properties := holderProperties(t, doc)
 			for spelling := range spellings {
-				property, ok := properties[strings.ReplaceAll(spelling, " ", "_")]
+				property, ok := properties[spelling]
 				require.True(t, ok, spelling)
 				assert.Equal(t, inferredNull, nullOf(property.Type), spelling)
 				assert.Empty(t, property.Unmodeled, "%s: the reference says the null", spelling)
@@ -103,7 +96,7 @@ func TestNullVerdict_AValueKeywordOfNullAloneBesideAReferenceIsTheNullableRefere
 	doc, diags := compileNullableVerified(t, widenedHolder("3.1.0", spellings), false)
 	properties := holderProperties(t, doc)
 	for name := range spellings {
-		property := properties[strings.ReplaceAll(name, " ", "_")]
+		property := properties[name]
 		assert.Equal(t, inferred(componentID("T")), property.Type, "%s is the nullable reference to T", name)
 		assert.Empty(t, property.Unmodeled, "%s: the keyword is consumed", name)
 	}
@@ -143,14 +136,8 @@ func TestNullVerdict_WithThePolicyOffANullAloneBesideAReferenceIsWhatItWrites(t 
 	assert.Empty(t, model.Properties)
 	assert.Nil(t, model.Base)
 	for _, name := range []string{"const", "enum", "type"} {
-		pointer := jsontext.Pointer("/components/schemas/Holder/properties/" + name)
-		count := 0
-		for _, finding := range byCode(diags, diag.UnsatisfiableSchema) {
-			if strings.HasPrefix(string(finding.Provenance.Pointer), string(pointer)) {
-				count++
-			}
-		}
-		assert.Equal(t, 1, count, "%s draws one finding", name)
+		unsatisfiable := byCode(diagsBeneath(diags, "/components/schemas/Holder/properties/"+name), diag.UnsatisfiableSchema)
+		assert.Len(t, unsatisfiable, 1, "%s draws one finding", name)
 	}
 	assert.Empty(t, openapitest.PointersOf(diags, diag.InferredNullable))
 }
@@ -197,7 +184,7 @@ func TestNullVerdict_ANullableBesideAReferenceAndAUnionIsNotWidened(t *testing.T
 		doc, diags := compileNullableVerified(t, widenedHolder("3.0.3", spellings), off)
 		properties := holderProperties(t, doc)
 		for name := range spellings {
-			assert.Equal(t, refNull{}, nullOf(properties[strings.ReplaceAll(name, " ", "_")].Type), "policy off %t: %s", off, name)
+			assert.Equal(t, refNull{}, nullOf(properties[name].Type), "policy off %t: %s", off, name)
 		}
 		assert.Empty(t, openapitest.PointersOf(diags, diag.InferredNullable), "policy off %t: nothing is read in", off)
 	}
