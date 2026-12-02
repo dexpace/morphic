@@ -1082,7 +1082,7 @@ func (f *folding) foldAnnotations() {
 // on opposite sides.
 func lastWritten[T any](foldingValue *folding, detail string, of func(i int, property *ir.Property) (T, bool), same func(a, b T) bool) T {
 	var kept T
-	at := -1
+	at, found := 0, false
 	givesKept := func(j int) bool {
 		w, givesToo := of(j, &foldingValue.decls[j].property)
 		return givesToo && same(kept, w)
@@ -1091,8 +1091,8 @@ func lastWritten[T any](foldingValue *folding, detail string, of func(i int, pro
 		v, gives := of(i, &foldingValue.decls[i].property)
 		switch {
 		case !gives:
-		case at < 0:
-			kept, at = v, i
+		case !found:
+			kept, at, found = v, i, true
 		case !same(kept, v):
 			foldingValue.lost[i] = true
 			keptBy := keptDeclaration(foldingValue, at, givesKept, detail)
@@ -1103,7 +1103,7 @@ func lastWritten[T any](foldingValue *folding, detail string, of func(i int, pro
 				foldingValue.decls[i].keptAs()), detail)
 		}
 	}
-	if at >= 0 {
+	if found {
 		singleSource(foldingValue, detail, at, givesKept)
 	}
 	return kept

@@ -743,9 +743,8 @@ func hoistedAt(td ir.TypeDef, sites []ir.Provenance) bool {
 // hoistedUnder reports whether the node typeCommon describes is a hoisted one
 // written at or under at, in at's document.
 func hoistedUnder(typeCommon *ir.TypeCommon, at ir.Provenance) bool {
-	pointer := typeCommon.Provenance.Pointer
 	return typeCommon.Anonymous && typeCommon.Provenance.Source == at.Source &&
-		(pointer == at.Pointer || strings.HasPrefix(string(pointer), string(at.Pointer)+"/"))
+		at.Pointer.Contains(typeCommon.Provenance.Pointer)
 }
 
 // copies relates a and b, two nodes held alike, by sameNodes, each a copy
