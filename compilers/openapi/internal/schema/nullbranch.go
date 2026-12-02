@@ -176,12 +176,12 @@ func nullBranchesKept(loweringContext lowering.Ctx, kept []keptNullBranch) (ir.U
 	return held, reports
 }
 
-// recordNullBranches keeps each of kept on unmodeled, the Unmodeled of a node
-// whose builder keeps them itself, and returns the reports (nullBranchesKept).
-func recordNullBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, kept []keptNullBranch) []ir.Diagnostic {
+// recordNullBranches keeps each of kept on unmodeled and returns the reports,
+// each paired with its branch's key (nullBranchesKept).
+func recordNullBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, kept []keptNullBranch) annotation.KeptReports {
 	held, reports := nullBranchesKept(loweringContext, kept)
 	*unmodeled = annotation.MergeUnmodeled(*unmodeled, held)
-	return reports.Diagnostics()
+	return reports
 }
 
 // preserveNullBranch keeps b whole in unmodeled under its key, but each

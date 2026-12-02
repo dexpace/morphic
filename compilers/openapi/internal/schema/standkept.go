@@ -124,6 +124,28 @@ func claimBuilt(loweringContext lowering.Ctx, st stand, claims *annotation.KeptK
 	return rest
 }
 
+// builtKeeps is where the build of the schema written at pointer keeps what
+// no field of the node standing where st says holds: on the node itself where
+// it stands for its own schema, which keeps immediately as keepAround does,
+// else claimed on claims, the ledger the frame owning the node settles.
+type builtKeeps struct {
+	claims  *annotation.KeptKeywordClaims
+	pointer jsontext.Pointer
+	st      stand
+}
+
+// keep runs write, one keeping of the build, on unmodeled, the node's own
+// Unmodeled, or on a scratch it claims (claimBuilt), and returns the reports
+// it claimed with no entry.
+func (k builtKeeps) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, write func(*ir.Unmodeled) annotation.KeptReports) []ir.Diagnostic {
+	if k.st.of == nil {
+		return write(unmodeled).Diagnostics()
+	}
+	var kept ir.Unmodeled
+	reports := write(&kept)
+	return claimBuilt(loweringContext, k.st, k.claims, k.pointer, kept, reports)
+}
+
 // writerOf returns the writing site of what is written at at, among the
 // entries of comp, principal being the inline principal's pointer: the entry
 // written at or above at, else the position.
