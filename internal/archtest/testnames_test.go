@@ -31,8 +31,8 @@ var (
 	// bare, before any shell operator ends the command.
 	runPattern = regexp.MustCompile(`\bgo test\b[^;&|]*?\s--?run[= ]('[^']*'|"[^"]*"|[^\s'"]+)`)
 	// runAlternative is an alternative of a -run pattern that is a test's name
-	// alone, anchored or not, with the $ that anchors it at its end.
-	runAlternative = regexp.MustCompile(`^\^?(Test[A-Za-z0-9_]*)(\$?)$`)
+	// alone, anchored or not.
+	runAlternative = regexp.MustCompile(`^\^?(Test[A-Za-z0-9_]*)\$?$`)
 )
 
 // testNamePlaceholders are the names written as a test's that stand for no
@@ -44,19 +44,23 @@ var testNamePlaceholders = map[string]string{
 }
 
 // namedTest is a test a document names, with the package qualifying it, empty
-// where nothing does. exact marks a -run alternative anchored at its end,
-// which runs the test of that name alone and none of its family.
+// where nothing does, and the -run alternative naming it, nil where a span
+// names it alone.
 type namedTest struct {
+	run       *regexp.Regexp
 	pkg, name string
-	exact     bool
 }
 
-// declaredIn reports whether declared holds the test's name, or, unless the
-// test is exact, a test in the family the name prefixes, in the test's package,
-// or in any package where it has none.
+// declaredIn reports whether declared holds the test's name, or a test in the
+// family the name prefixes, in the test's package, or in any package where it
+// has none. A -run alternative takes only a test it matches as go test -run
+// matches one, so `^TestFamily$` takes no TestFamily_ test.
 func (t namedTest) declaredIn(declared map[string]map[string]bool) bool {
 	for name, pkgs := range declared {
-		if name != t.name && (t.exact || !strings.HasPrefix(name, t.name+"_")) {
+		if name != t.name && !strings.HasPrefix(name, t.name+"_") {
+			continue
+		}
+		if t.run != nil && !t.run.MatchString(name) {
 			continue
 		}
 		if t.pkg == "" || pkgs[t.pkg] {
@@ -99,7 +103,7 @@ func TestDocuments_NameOnlyTestsThatExist(t *testing.T) {
 // documentTrees under root names that declared lacks, and counts the names it
 // read. A span naming a family by its prefix, `TestLoweringSpec` for the
 // TestLoweringSpec_ tests, names a test when one is declared in that family,
-// bar a -run alternative anchored at its end, which names only its own name.
+// one its pattern matches where a -run alternative names it.
 func testNameProblems(root string, declared map[string]map[string]bool) ([]string, int, error) {
 	var problems []string
 	named := 0
@@ -161,7 +165,7 @@ func spanTests(span string) []namedTest {
 		topLevel, _, _ := strings.Cut(strings.Trim(command[1], `'"`), "/")
 		for alternative := range strings.SplitSeq(topLevel, "|") {
 			if alternativeMatch := runAlternative.FindStringSubmatch(alternative); alternativeMatch != nil {
-				tests = append(tests, namedTest{name: alternativeMatch[1], exact: alternativeMatch[2] != ""})
+				tests = append(tests, namedTest{run: regexp.MustCompile(alternative), name: alternativeMatch[1]})
 			}
 		}
 	}
@@ -216,15 +220,16 @@ func takesTestingT(fn *ast.FuncDecl, testingNames []string) bool {
 // longer span or another command's -run, and names nothing declares, in a
 // document, a skill and under testdata, each bare, qualified by its package,
 // the wrong one and one no file has, and in a go test command's -run pattern
-// of each form, a family's prefix anchored at its end among them. A test file
-// imports testing under another name, and one imports a package that only
-// shares testing's name.
+// of each form, among them a family's prefix anchored at its end, held to
+// what go test -list lists. A test file imports testing under another name, and
+// one imports a package that only shares testing's name.
 func TestTestNameProblems_ReportsANameNoTestDeclares(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeDocFile(t, filepath.Join(root, "a", "a_test.go"),
 		"package a\n\nimport \"testing\"\n\nfunc TestReal(t *testing.T) {}\n\n"+
-			"func TestFamily_One(t *testing.T) {}\n\nfunc TestHelper() {}\n")
+			"func TestFamily_One(t *testing.T) {}\n\nfunc TestFamily_TestFamily(t *testing.T) {}\n\n"+
+			"func TestHelper() {}\n")
 	writeDocFile(t, filepath.Join(root, "a", "b.go"), "package a\n\nfunc TestNotATest(t *testing.T) {}\n")
 	writeDocFile(t, filepath.Join(root, "b", "b_test.go"),
 		"package b_test\n\nimport \"testing\"\n\nfunc TestOther(t *testing.T) {}\n")
@@ -246,7 +251,7 @@ func TestImpostor(t *testing.T) {}
 		"`a.TestReal`, `a.TestFamily`, `b.TestOther/sub` and `package.TestName`.\n"+
 		"`b.TestReal` and `c.TestReal`.\n"+
 		"`go test ./a -run TestReal`, `go test -run=TestFamily/Sub ./a`, `go test -v --run '^TestOther$'`,\n"+
-		"`go test ./a -run '^TestFamily$'` and `go test ./a -run '^TestFamily_One$|^TestFamily'`.\n"+
+		"`go test ./a -run '^TestFamily$'`, `go test ./a -run '^TestFamily_One$|^TestFamily'` and `go test ./a -run 'TestFamily$'`.\n"+
 		"`go test ./a -run 'TestReal|TestRea|Test.*Wide' -update`, `go test -run \"TestAliased|^TestGone$/^row$\"`,\n"+
 		"`go test ./x -run TestName`, `go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
 		"`go test ./a | grep -run TestGone`.\n")
@@ -258,16 +263,17 @@ func TestImpostor(t *testing.T) {}
 	declared, err := declaredTests(root)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]map[string]bool{
-		"TestReal":       {"a": true},
-		"TestFamily_One": {"a": true},
-		"TestOther":      {"b": true},
-		"TestAliased":    {"c": true},
+		"TestReal":              {"a": true},
+		"TestFamily_One":        {"a": true},
+		"TestFamily_TestFamily": {"a": true},
+		"TestOther":             {"b": true},
+		"TestAliased":           {"c": true},
 	}, declared, "a test is recorded under its package, an external test package's under the package it tests, "+
 		"and testing is read under the name its file imports it as")
 
 	problems, named, err := testNameProblems(root, declared)
 	require.NoError(t, err)
-	assert.Equal(t, 26, named, "each name read is counted once")
+	assert.Equal(t, 27, named, "each name read is counted once")
 	assert.Equal(t, []string{
 		`GUIDE.md:3 names "TestGone", which no test file declares`,
 		`GUIDE.md:3 names "TestHelper", which no test file declares`,
