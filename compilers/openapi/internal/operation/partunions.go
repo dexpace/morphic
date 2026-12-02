@@ -24,7 +24,7 @@ import (
 // (compile.Types.QueueSettlementBeforeDeferredOnes).
 type partUnions struct {
 	members  map[ir.TypeID]unionRead
-	flags    map[unionFlagsKey]unionFlags
+	flags    map[unionFlagsKey]structuralFlags
 	values   map[ir.TypeID]unionRead
 	defaults map[defaultKey]defaultRead
 }
@@ -60,8 +60,10 @@ type unionFlagsKey struct {
 	multipart bool
 }
 
-// unionFlags is what partTypeFlags reads off a union's members.
-type unionFlags struct {
+// structuralFlags are the structural flags a part's type gives it
+// (partTypeFlags): multi where the part repeats, file where it is a file, and
+// decided where its type is one the reading can answer for.
+type structuralFlags struct {
 	multi, file, decided bool
 }
 
@@ -69,7 +71,7 @@ type unionFlags struct {
 func newPartUnions() *partUnions {
 	return &partUnions{
 		members:  map[ir.TypeID]unionRead{},
-		flags:    map[unionFlagsKey]unionFlags{},
+		flags:    map[unionFlagsKey]structuralFlags{},
 		values:   map[ir.TypeID]unionRead{},
 		defaults: map[defaultKey]defaultRead{},
 	}
@@ -124,21 +126,22 @@ func (u *partUnions) membersOf(chains *runChains, union *ir.Union) ([]ir.TypeRef
 
 // flagsOf returns the structural flags union's members give a part
 // (partTypeFlags), read once for a multipart body and once for any other.
-func (u *partUnions) flagsOf(chains *runChains, union *ir.Union, multipart bool) (multi, file, decided bool) {
+func (u *partUnions) flagsOf(chains *runChains, union *ir.Union, multipart bool) structuralFlags {
 	key := unionFlagsKey{id: union.ID, multipart: multipart}
-	if unionFlags, read := u.flags[key]; read {
-		return unionFlags.multi, unionFlags.file, unionFlags.decided
+	if flags, read := u.flags[key]; read {
+		return flags
 	}
 	members, ok := u.membersOf(chains, union)
+	flags := structuralFlags{decided: ok}
 	if ok {
-		file = multipart && len(members) > 0
+		flags.file = multipart && len(members) > 0
 		for _, member := range members {
-			memberMulti, memberFile, _ := memberFlags(chains, member, multipart)
-			multi, file = multi || memberMulti, file && memberFile
+			read := memberFlags(chains, member, multipart)
+			flags.multi, flags.file = flags.multi || read.multi, flags.file && read.file
 		}
 	}
-	u.flags[key] = unionFlags{multi: multi, file: file, decided: ok}
-	return multi, file, ok
+	u.flags[key] = flags
+	return flags
 }
 
 // valuesOf returns the values an encoding of a part of type union applies to

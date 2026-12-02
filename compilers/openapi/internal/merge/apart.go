@@ -82,7 +82,7 @@ func keepApart(fieldFold *fieldFold) {
 				at: diagnostic.Provenance})
 		}
 		place := fieldPlace(fieldFold.g, declaration, fieldGivenTogether)
-		fieldFold.note(i, ir.SeverityInfo, diag.DegradedConstruct,
+		fieldFold.note(declarationIndex(i), ir.SeverityInfo, diag.DegradedConstruct,
 			"field %q names one of two types declared apart that admit the same values; the declaration at %s names "+
 				"the other, and is kept verbatim under Unmodeled", fieldFold.merged.WireName, placeName(fieldFold.g.Sources, place, place.Source))
 	}

@@ -13,7 +13,7 @@ import (
 // type, or what a container that declaration's type names holds there.
 type member struct {
 	ref  ir.TypeRef
-	decl int
+	decl declarationIndex
 }
 
 // position is the members at one position of a field, every pair judged once:

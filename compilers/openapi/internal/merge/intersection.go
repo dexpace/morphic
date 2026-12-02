@@ -386,7 +386,7 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 }
 
 // disagree is folding.disagree, heard only where the build is not a dry run.
-func (b *builder) disagree(i, chosenIndex int, reportedField, disagreesOver string, agrees func(j int) bool) {
+func (b *builder) disagree(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees func(declarationIndex) bool) {
 	if !b.dry {
 		b.f.disagree(i, chosenIndex, reportedField, disagreesOver, agrees)
 	}
@@ -395,7 +395,7 @@ func (b *builder) disagree(i, chosenIndex int, reportedField, disagreesOver stri
 // differ reports at declaration decl that it gives what field names of a type
 // the field holds otherwise than declaration kept, whose value the type keeps,
 // as do the declarations agrees names, and keeps decl verbatim.
-func (b *builder) differ(decl, chosenIndex int, reportedField string, agrees func(j int) bool) {
+func (b *builder) differ(decl, chosenIndex declarationIndex, reportedField string, agrees func(declarationIndex) bool) {
 	if b.dry {
 		return
 	}
@@ -408,8 +408,8 @@ func (b *builder) differ(decl, chosenIndex int, reportedField string, agrees fun
 
 // agreeingDeclarations is which declarations agrees, read over the members
 // all lists by their index there, names: those a member of all represents.
-func agreeingDeclarations(all []member, agrees func(k int) bool) func(j int) bool {
-	return func(j int) bool {
+func agreeingDeclarations(all []member, agrees func(k int) bool) func(declarationIndex) bool {
+	return func(j declarationIndex) bool {
 		for k, memberValue := range all {
 			if memberValue.decl == j && agrees(k) {
 				return true

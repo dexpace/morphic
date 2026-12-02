@@ -17,7 +17,7 @@ import (
 // the field kept of the first (keptWhat), and what becomes of the second
 // (declaration.keptAs). It names no model: every model composing the two
 // draws it alike, and the run names them as it says it once (ReportOnce).
-func aboutPair(fieldFold *fieldFold, lost int, lostAt, chosenPlace ir.Provenance, gives, chosenWhat string) string {
+func aboutPair(fieldFold *fieldFold, lost declarationIndex, lostAt, chosenPlace ir.Provenance, gives, chosenWhat string) string {
 	return fmt.Sprintf("field %q: %s and %s %s; kept %s, and the second %s", fieldFold.merged.WireName,
 		placeName(fieldFold.g.Sources, chosenPlace, lostAt.Source), placeName(fieldFold.g.Sources, lostAt, lostAt.Source), gives, chosenWhat,
 		fieldFold.decls[lost].keptAs())

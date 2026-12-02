@@ -706,11 +706,11 @@ func TestMeetConstraints_NamesWhatGivesTheValueMet(t *testing.T) {
 			want: []heard{{lost: 1, kept: 2, agreeing: []int{0, 2}}}},
 	} {
 		var got []heard
-		intersectConstraints(tc.sets, func(i, j int) bool { return i < j }, func(lost, kept int, _, _ string, agrees func(j int) bool) {
-			said := heard{lost: lost, kept: kept}
-			for j := range tc.sets {
+		intersectConstraints(tc.sets, func(i, j declarationIndex) bool { return i < j }, func(lost, kept declarationIndex, _, _ string, agrees func(declarationIndex) bool) {
+			said := heard{lost: int(lost), kept: int(kept)}
+			for j := range declarationIndex(len(tc.sets)) {
 				if agrees(j) {
-					said.agreeing = append(said.agreeing, j)
+					said.agreeing = append(said.agreeing, int(j))
 				}
 			}
 			got = append(got, said)
@@ -736,10 +736,10 @@ func TestMeetConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T) {
 			read: func(constraints *ir.Constraints) *ir.BigVal { return constraints.MultipleOf }},
 	} {
 		for _, writtenFirst := range []int{0, 1} {
-			before := func(i, j int) bool { return i == writtenFirst && j != writtenFirst }
+			before := func(i, j declarationIndex) bool { return int(i) == writtenFirst && int(j) != writtenFirst }
 			conflicts := 0
 
-			met := intersectConstraints(tc.sets, before, func(int, int, string, string, func(int) bool) { conflicts++ })
+			met := intersectConstraints(tc.sets, before, func(declarationIndex, declarationIndex, string, string, func(declarationIndex) bool) { conflicts++ })
 
 			require.NotNil(t, met, name)
 			assert.Equal(t, *tc.read(tc.sets[writtenFirst]), *tc.read(met), "%s, set %d written first", name, writtenFirst)
@@ -757,7 +757,7 @@ func TestKeptValueGivers_NeverNamesTheLosingSet(t *testing.T) {
 	sets := []*ir.Constraints{step, step}
 	by, agrees := keptValueGivers(sets, ir.ConstraintKeywordMultipleOf, step, 0, 1)
 
-	assert.Equal(t, 1, by)
+	assert.Equal(t, declarationIndex(1), by)
 	assert.False(t, agrees(0), "the losing set")
 	assert.True(t, agrees(1))
 }
@@ -789,7 +789,7 @@ func TestMeetConstraints_SaysTheDifferenceFromTheValueKept(t *testing.T) {
 			want: "conflicting multipleOf (5 and " + longest + ")", kept: "5"},
 	} {
 		var said []string
-		met := intersectConstraints(tc.sets, func(i, j int) bool { return i < j }, func(_, _ int, _, detail string, _ func(int) bool) {
+		met := intersectConstraints(tc.sets, func(i, j declarationIndex) bool { return i < j }, func(_, _ declarationIndex, _, detail string, _ func(declarationIndex) bool) {
 			said = append(said, detail)
 		})
 

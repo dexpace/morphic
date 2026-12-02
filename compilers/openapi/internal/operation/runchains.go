@@ -53,10 +53,17 @@ func runChainsOf(serviceContext service.Ctx, reg ir.TypeRegistry, aliases *ir.Al
 // end returns the type the chain of alias scalars from id ends on, however
 // long: found false, and no type, where a link names no node, and cyclic where
 // it meets an alias twice, which ends it on that alias.
-func (chains *runChains) end(id ir.TypeID) (typeDef ir.TypeDef, found, cyclic bool) {
+func (chains *runChains) end(id ir.TypeID) chainEnd {
 	end, cyclic := chains.index.End(id)
-	typeDef, found = chains.lookup(end)
-	return typeDef, found, cyclic
+	typeDef, found := chains.lookup(end)
+	return chainEnd{typeDef: typeDef, found: found, cyclic: cyclic}
+}
+
+// chainEnd is the type a chain of alias scalars ends on (runChains.end).
+type chainEnd struct {
+	typeDef ir.TypeDef
+	found   bool
+	cyclic  bool
 }
 
 // firstEncoding returns the name of the encoding the nearest scalar of the

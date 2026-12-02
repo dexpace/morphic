@@ -403,23 +403,23 @@ func (ix *identifiers) lookupAnchor(root DocumentPointer, name string) (Document
 // (ignoresIdentifier). rooted reports that node roots the resource returned,
 // whose root the caller sets. known is false where node writes no identifier
 // and merges past the view's bound, which may hide one.
-func (r resources) enter(in resource, node *yaml.Node, rule DialectRule) (res resource, rooted, known bool) {
+func (r resources) enter(in resource, node *yaml.Node, rule DialectRule) entering {
 	if r.ignoresIdentifier(in.root.Doc, node, rule) {
-		return in, false, true
+		return entering{res: in, known: true}
 	}
 	id, written := r.idOf(in.root.Doc, node, rule.Keyword)
 	if !written {
-		return in, false, r.docs.list[in.root.Doc].view.Expanded(nodeview.Deref(node))
+		return entering{res: in, known: r.docs.list[in.root.Doc].view.Expanded(nodeview.Deref(node))}
 	}
 	uri, part, ok := r.identify(id, in.uri)
 	switch {
 	case !ok || uri == in.uri:
-		return in, false, true
+		return entering{res: in, known: true}
 	case r.names(in.root.Doc, uri):
-		return r.document(in.root.Doc), false, true
+		return entering{res: r.document(in.root.Doc), known: true}
 	default:
 		detached := in.detached || fragment.Absolute(part) || strings.HasPrefix(part, "/")
-		return resource{uri: uri, namedByDollarID: true, detached: detached}, true, true
+		return entering{res: resource{uri: uri, namedByDollarID: true, detached: detached}, rooted: true, known: true}
 	}
 }
 
@@ -667,7 +667,8 @@ func (r resources) holding(documentPointer DocumentPointer, path []*yaml.Node, s
 		if named {
 			enteringValue = r.enterIn(res, DocumentPointer{Doc: documentPointer.Doc}, node, dialect, func() bool { return held })
 		} else {
-			enteringValue.res, enteringValue.rooted, enteringValue.known = r.enter(res, node, rule)
+			enteringValue = r.enter(res, node, rule)
+			enteringValue.dialect = dialect
 		}
 		known = known && enteringValue.known
 		if enteringValue.rooted {

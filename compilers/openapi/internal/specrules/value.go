@@ -576,8 +576,8 @@ func numberOf(shape Shape, node *yaml.Node) bool {
 	if node.Kind != yaml.ScalarNode || node.Style&stringStyles != 0 {
 		return false
 	}
-	sign, integral, ok := parseNumber(node.Value)
-	return ok && inRange(shape, sign, integral)
+	number := parseNumber(node.Value)
+	return number.ok && inRange(shape, number.sign, number.integral)
 }
 
 // outOfRange reports whether the node's text, quoted or not, is a number the
@@ -587,8 +587,8 @@ func outOfRange(shape Shape, node *yaml.Node) bool {
 	if node.Kind != yaml.ScalarNode {
 		return false
 	}
-	sign, integral, ok := parseNumber(node.Value)
-	return ok && !inRange(shape, sign, integral)
+	number := parseNumber(node.Value)
+	return number.ok && !inRange(shape, number.sign, number.integral)
 }
 
 // inRange reports whether a number of the given sign and integrality falls in the
@@ -611,18 +611,26 @@ func inRange(shape Shape, sign int, integral bool) bool {
 // validity does not hang on that range. A based integer is YAML 1.2's core
 // schema's, 0o17 or 0x10 (docs/parser-library.md#scalar-resolution): 0b1010,
 // 1_000 and +0x10 are text, as a fraction such as 4/2 or a binary exponent is.
-func parseNumber(text string) (sign int, integral, ok bool) {
+func parseNumber(text string) yamlNumber {
 	decimal, err := ir.ParseDecimal(text)
 	if err == nil {
-		return decimal.Sign(), decimal.IsInt(), true
+		return yamlNumber{sign: decimal.Sign(), integral: decimal.IsInt(), ok: true}
 	}
 	if past, isPast := errors.AsType[*ir.ExponentRangeError](err); isPast {
-		return past.Sign(), past.IsInt(), true
+		return yamlNumber{sign: past.Sign(), integral: past.IsInt(), ok: true}
 	}
 	if coreInteger, isCore := nodeview.ParseCoreInteger(text); isCore {
-		return coreInteger.Sign(), true, true
+		return yamlNumber{sign: coreInteger.Sign(), integral: true, ok: true}
 	}
-	return 0, false, false
+	return yamlNumber{}
+}
+
+// yamlNumber is the sign and integrality of a YAML number (parseNumber), and
+// whether the text is a number.
+type yamlNumber struct {
+	sign     int
+	integral bool
+	ok       bool
 }
 
 // describeShape says what a field's value must be.

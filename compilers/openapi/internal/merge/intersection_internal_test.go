@@ -471,7 +471,7 @@ func TestBuilder_RefusesWhatNoNodeHolds(t *testing.T) {
 		ElementTypes: []ir.TypeRef{ref("type/A")}, Rest: new(ref("type/A"))}
 	stubbed, _ := stubMerger(reg)
 	folding := newFieldFold(&stubbed.Merger, declsOf("type/A", "type/B"), declaredAt(1))
-	m := func(id ir.TypeID, decl int) member { return member{ref: ref(id), decl: decl} }
+	m := func(id ir.TypeID, decl declarationIndex) member { return member{ref: ref(id), decl: decl} }
 	for _, tc := range []struct {
 		name          string
 		base, partner member

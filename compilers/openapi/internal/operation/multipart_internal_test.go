@@ -256,10 +256,10 @@ func TestPartTypeFlags_DecidesOnlyTheKindsItReads(t *testing.T) {
 		{lowerer.types.PrimitiveID(ir.PrimitiveString), false, true},
 	}
 	for _, tc := range cases {
-		multi, file, decided := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, true /* multipart */)
-		assert.Equal(t, tc.multi, multi, "%s multi", tc.target)
-		assert.False(t, file, "%s is not bytes", tc.target)
-		assert.Equal(t, tc.decided, decided, "%s decided", tc.target)
+		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, true /* multipart */)
+		assert.Equal(t, tc.multi, flags.multi, "%s multi", tc.target)
+		assert.False(t, flags.file, "%s is not bytes", tc.target)
+		assert.Equal(t, tc.decided, flags.decided, "%s decided", tc.target)
 	}
 }
 
@@ -305,9 +305,9 @@ func TestPartTypeFlags_AListOrTupleOfRawBytesIsFiles(t *testing.T) {
 	} {
 		id := tc.node.Common().ID
 		lowerer.types.Register(id, tc.node)
-		multi, file, decided := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: id}, tc.multipart)
-		assert.True(t, multi && decided, "%s repeats", id)
-		assert.Equal(t, tc.file, file, "%s file", id)
+		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: id}, tc.multipart)
+		assert.True(t, flags.multi && flags.decided, "%s repeats", id)
+		assert.Equal(t, tc.file, flags.file, "%s file", id)
 	}
 }
 
@@ -371,10 +371,10 @@ func TestPartTypeFlags_AUnionReadsThroughItsMembers(t *testing.T) {
 		{"unions up to the bound", chain("type/chain", maxPartUnions), true, false, true, true},
 		{"unions past the bound", chain("type/long", maxPartUnions+1), true, false, false, false},
 	} {
-		multi, file, decided := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, tc.multipart)
-		assert.Equal(t, tc.multi, multi, "%s: multi", tc.name)
-		assert.Equal(t, tc.file, file, "%s: file", tc.name)
-		assert.Equal(t, tc.decided, decided, "%s: decided", tc.name)
+		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, tc.multipart)
+		assert.Equal(t, tc.multi, flags.multi, "%s: multi", tc.name)
+		assert.Equal(t, tc.file, flags.file, "%s: file", tc.name)
+		assert.Equal(t, tc.decided, flags.decided, "%s: decided", tc.name)
 	}
 }
 

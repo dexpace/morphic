@@ -1288,14 +1288,14 @@ func formatAgainst(f string, valueKindValue valueKind) relation {
 // spans integer, number, float and decimal.
 func (r registryReader) kindOf(ref ir.TypeRef) (valueKind, bool) {
 	link := r.chainReadings(nil).kindAt(ref.Target)
-	primitive, enum, ok := kindWalkEndAtEnd(r.resolve, link.end)
+	end := kindWalkEndAtEnd(r.resolve, link.end)
 	switch {
-	case !ok:
+	case !end.read:
 		return valueKind{}, false
-	case enum:
-		return valueKind{primitive: primitive}, true
+	case end.isEnum:
+		return valueKind{primitive: end.primitive}, true
 	default:
-		return kindUnder(link.encoding, primitive), true
+		return kindUnder(link.encoding, end.primitive), true
 	}
 }
 

@@ -166,7 +166,8 @@ func (b *bases) entered(from walked, node *yaml.Node, here DocumentPointer) ente
 		held := heldBelow(from)
 		enteringValue = b.res.enterIn(from.in, here, node, from.dialect, func() bool { return held })
 	} else {
-		enteringValue.res, enteringValue.rooted, enteringValue.known = b.res.enter(from.in, node, dialectRule(b.res.docs, here.Doc, from.dialect))
+		enteringValue = b.res.enter(from.in, node, dialectRule(b.res.docs, here.Doc, from.dialect))
+		enteringValue.dialect = from.dialect
 	}
 	if enteringValue.rooted {
 		enteringValue.res.root = here

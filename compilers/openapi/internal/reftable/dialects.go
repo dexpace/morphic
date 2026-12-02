@@ -126,21 +126,25 @@ func (r resources) enterIn(in resource, at DocumentPointer, node *yaml.Node, enc
 	if named && !held {
 		own = dialectRule(r.docs, doc, uri)
 	}
-	res, rooted, known := r.enter(in, node, own)
+	entry := r.enter(in, node, own)
 	switch {
 	case !named:
-		return entering{res: res, rooted: rooted, known: known, dialect: enclosing}
+		entry.dialect = enclosing
+		return entry
 	case !held:
-		return entering{res: res, rooted: rooted, known: known, names: true, dialect: uri}
+		entry.names, entry.dialect = true, uri
+		return entry
 	}
 	spelled := dialectRule(r.docs, doc, uri)
-	if !rooted && spelled.Keyword != own.Keyword && !r.ignoresIdentifier(doc, node, own) {
-		res, rooted, known = r.enter(in, node, spelled)
+	if !entry.rooted && spelled.Keyword != own.Keyword && !r.ignoresIdentifier(doc, node, own) {
+		entry = r.enter(in, node, spelled)
 	}
-	if !rooted {
-		return entering{res: res, known: known, dialect: enclosing}
+	if !entry.rooted {
+		entry.dialect = enclosing
+		return entry
 	}
-	return entering{res: res, rooted: true, known: known, names: true, dialect: uri}
+	entry.names, entry.dialect = true, uri
+	return entry
 }
 
 // heldAt reports whether a schema holds the position at (heldBySchema).

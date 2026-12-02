@@ -783,11 +783,11 @@ func memberHolders(chains *runChains, body ir.TypeID) (holders []ir.TypeID, comp
 // until then since it walks a union's branches. unions is the run's reading of
 // the unions parts name.
 func partFlags(unions *partUnions, chains *runChains, refs *typed.Bindings, decls []*ir.Property, part bodyPart, pe ir.PartEncoding, multipart bool) ir.PartEncoding {
-	multi, file, decided := declarationFlags(unions, chains, decls, multipart)
-	if !decided {
-		multi = declaredMulti(refs, part.schemas)
+	flags := declarationFlags(unions, chains, decls, multipart)
+	if !flags.decided {
+		flags.multi = declaredMulti(refs, part.schemas)
 	}
-	pe.RepeatsPerArrayItem, pe.HasFilename = multi, file
+	pe.RepeatsPerArrayItem, pe.HasFilename = flags.multi, flags.file
 	return pe
 }
 
@@ -796,13 +796,13 @@ func partFlags(unions *partUnions, chains *runChains, refs *typed.Bindings, decl
 // multi where any is, and file where every one is, a type partTypeFlags cannot
 // decide being no file, as a union's member of such a kind is. decided is
 // false where partTypeFlags cannot decide one of them.
-func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Property, multipart bool) (multi, file, decided bool) {
-	file, decided = multipart && len(decls) > 0, true
+func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Property, multipart bool) structuralFlags {
+	flags := structuralFlags{file: multipart && len(decls) > 0, decided: true}
 	for _, property := range decls {
-		declMulti, declFile, ok := partTypeFlags(unions, chains, property.Type, multipart)
-		multi, file, decided = multi || declMulti, file && declFile, decided && ok
+		declared := partTypeFlags(unions, chains, property.Type, multipart)
+		flags = structuralFlags{multi: flags.multi || declared.multi, file: flags.file && declared.file, decided: flags.decided && declared.decided}
 	}
-	return multi, file, decided
+	return flags
 }
 
 // partTypeFlags reads the structural flags of a part from its type, as
@@ -812,7 +812,7 @@ func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Propert
 // list or tuple of them. A member memberFlags cannot answer for is neither.
 // decided is false where memberFlags cannot answer, or the union's members are
 // not read. A union's flags are read once a run (partUnions.flagsOf).
-func partTypeFlags(unions *partUnions, chains *runChains, ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
+func partTypeFlags(unions *partUnions, chains *runChains, ref ir.TypeRef, multipart bool) structuralFlags {
 	typeDef, found := chains.lookup(ref.Target)
 	union, isUnion := typeDef.(*ir.Union)
 	if !found || !isUnion {
@@ -867,21 +867,21 @@ func unionMembers(chains *runChains, union *ir.Union) (members []ir.TypeRef, ok 
 // (rawTuple). A `format: byte` part is base64 text, and a url-encoded body has
 // no file parts. decided is false for a type of a kind it cannot answer for, or
 // a chain naming no node, and a cycle of aliases is decided as no file.
-func memberFlags(chains *runChains, ref ir.TypeRef, multipart bool) (multi, file, decided bool) {
-	typeDef, _, cyclic := chains.end(ref.Target)
-	switch t := typeDef.(type) {
+func memberFlags(chains *runChains, ref ir.TypeRef, multipart bool) structuralFlags {
+	end := chains.end(ref.Target)
+	switch t := end.typeDef.(type) {
 	case nil:
-		return false, false, false
+		return structuralFlags{}
 	case *ir.List:
-		return true, multipart && rawBytes(chains, t.ElementType), true
+		return structuralFlags{multi: true, file: multipart && rawBytes(chains, t.ElementType), decided: true}
 	case *ir.Tuple:
-		return true, multipart && rawTuple(chains, t), true
+		return structuralFlags{multi: true, file: multipart && rawTuple(chains, t), decided: true}
 	case *ir.Primitive:
-		return false, multipart && rawBytes(chains, ref), true
+		return structuralFlags{file: multipart && rawBytes(chains, ref), decided: true}
 	case *ir.Scalar:
-		return false, false, cyclic || t.Base == nil
+		return structuralFlags{decided: end.cyclic || t.Base == nil}
 	default:
-		return false, false, false
+		return structuralFlags{}
 	}
 }
 
@@ -929,11 +929,11 @@ func schemaIsArray(oasSchema *oas3.Schema) bool {
 // $ref-with-siblings position hoists, however many, nil where the chain
 // reaches no node or meets an alias twice.
 func bodyNode(chains *runChains, body ir.TypeID) ir.TypeDef {
-	typeDef, _, cyclic := chains.end(body)
-	if cyclic {
+	end := chains.end(body)
+	if end.cyclic {
 		return nil
 	}
-	return typeDef
+	return end.typeDef
 }
 
 // partEncodingEmpty reports whether a PartEncoding carries no information and can

@@ -360,19 +360,19 @@ func (scan *patternScan) class() {
 // class escape at either end, which ECMA-262 reads as its members and a -.
 // Both dialects refuse a range whose ends are out of order.
 func classItem(text string) (int, bool) {
-	lowWidth, single, ok := classAtom(text)
-	if !ok {
+	low := classAtom(text)
+	if !low.ok {
 		return 0, false
 	}
-	rest := text[lowWidth:]
+	rest := text[low.width:]
 	if !strings.HasPrefix(rest, "-") || strings.HasPrefix(rest, "-]") {
-		return lowWidth, true
+		return low.width, true
 	}
-	highWidth, highSingle, ok := classAtom(rest[1:])
-	if !ok || !single || !highSingle {
+	high := classAtom(rest[1:])
+	if !high.ok || !low.single || !high.single {
 		return 0, false
 	}
-	return lowWidth + 1 + highWidth, true
+	return low.width + 1 + high.width, true
 }
 
 // classAtom reads the member text starts with, and returns its width and
@@ -380,17 +380,25 @@ func classItem(text string) (int, bool) {
 // dialects read as one (characterEscape), or a character. A [ is outside the
 // subset, as Go's regexp reads [:alpha:] as a named class, and so is \b, a
 // backspace to ECMA-262 that Go's regexp refuses.
-func classAtom(text string) (width int, single, ok bool) {
+func classAtom(text string) classMember {
 	switch {
 	case text == "", text[0] == '[':
-		return 0, false, false
+		return classMember{}
 	case len(text) >= 2 && text[0] == '\\' && strings.IndexByte("dDwW", text[1]) >= 0:
-		return 2, false, true
+		return classMember{width: 2, ok: true}
 	case text[0] == '\\':
-		width, ok = characterEscape(text)
-		return width, true, ok
+		width, ok := characterEscape(text)
+		return classMember{width: width, single: true, ok: ok}
 	default:
-		_, width = utf8.DecodeRuneInString(text)
-		return width, true, true
+		_, width := utf8.DecodeRuneInString(text)
+		return classMember{width: width, single: true, ok: true}
 	}
+}
+
+// classMember is the member a class starts with (classAtom): its width,
+// whether it is one character, and whether it is inside the subset.
+type classMember struct {
+	width  int
+	single bool
+	ok     bool
 }
