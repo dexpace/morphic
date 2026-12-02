@@ -1319,7 +1319,7 @@ it sees. Changes made together in one bump are listed together under it.
       verbatim `no_ir_home` on it, and a union of value sets beside the `$ref` leaves out a member
       they refuse. The `$ref` stays kept verbatim (`{$ref: T, enum: [a, abcd]}`, `T` being
       `{type: string, maxLength: 3}`, holds the length and draws `pass/enum-member-outside-bounds`,
-      as `{type: string, maxLength: 3, enum: [a, abcd]}` does).
+      as `{type: string, maxLength: 3, enum: [a, abcd]}` does; corpus and golden spec: none).
     - An enum's bounds admitting no value of its kind (`ir.ConstraintsAdmitNoValue`) are the cause
       of every member they refuse, and draw `pass/bounds-admit-no-value` alone: neither
       `pass/enum-member-outside-bounds` nor the all-refused `openapi/unsatisfiable-schema`
