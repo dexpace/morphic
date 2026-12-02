@@ -583,12 +583,12 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 	return built, diags
 }
 
-// lowerConstEnumBottom lowers the const site's schema writes beside an enum sharing
-// no member with it, which types no Enum (constEnumBottom): the
-// closed Model with no member a false schema lowers to, which reads none of
-// schema's keywords, so each is kept under its own key, the enum passed over
-// among them (recordSkippedFamilies), as the bottom of an allOf keeps the
-// keywords beside it (composeBottom).
+// lowerConstEnumBottom lowers the const site's schema writes beside an enum
+// sharing no member with it, which types no Enum (constEnumBottom): the closed
+// Model with no member a false schema lowers to, which reads none of schema's
+// keywords, so each is kept under its own key, the enum passed over among them
+// (recordSkippedFamilies), as the bottom of an allOf keeps the keywords beside
+// it (composeBottom).
 func lowerConstEnumBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
 	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}, 0

@@ -149,7 +149,8 @@ const (
 	// keeping the const (lowerConst).
 	constBesideEmptyEnum
 	// constEnumBottom marks sets of lists, of objects or of differing value types,
-	// which type no Enum: the bottom a false schema lowers to (lowerConstEnumBottom).
+	// which type no Enum: the bottom a false schema lowers to
+	// (lowerConstEnumBottom).
 	constEnumBottom
 )
 

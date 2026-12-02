@@ -20,9 +20,9 @@ import (
 
 // buildsVariants reports whether a Union schema lowers to holds variants schema
 // builds itself, each conjoining what schema writes: a type array's
-// (lowerTypeArrayUnion) or a distributed composition's (lowerDistributedUnion). A union
-// of schema's oneOf or anyOf alone (lowerOneOfAnyOf) holds the nodes its
-// branches lowered to instead. It reads what lowerSchemaBody dispatches on.
+// (lowerTypeArrayUnion) or a distributed composition's (lowerDistributedUnion).
+// A union of schema's oneOf or anyOf alone (lowerOneOfAnyOf) holds the nodes
+// its branches lowered to instead. It reads what lowerSchemaBody dispatches on.
 func buildsVariants(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return !declaresUnion(schema) || hasUnionSiblings(loweringContext, schema)
 }
