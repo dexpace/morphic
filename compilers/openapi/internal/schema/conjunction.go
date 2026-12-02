@@ -152,9 +152,9 @@ func chooseLoweredUnion(loweringContext lowering.Ctx, schema *statement.Schema, 
 // pointer, as a lowering reads it, with the discriminator standing with it:
 // the one written beside it, else the one beside the allOf, else the first an
 // inline entry of the allOf writes.
-func conjunctionUnionAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, u conjunctionUnion) unionAt {
-	out := unionAt{holder: u.holder, at: pointer + u.rel, schema: schema, entry: u.holder != schema}
-	out.disc, out.discAt = standingDiscriminator(loweringContext, schema, pointer, u)
+func conjunctionUnionAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, u conjunctionUnion) loweredUnionSite {
+	out := loweredUnionSite{holder: u.holder, pointer: pointer + u.rel, schema: schema, holderIsAllOfEntry: u.holder != schema}
+	out.discriminator, out.discriminatorPointer = standingDiscriminator(loweringContext, schema, pointer, u)
 	return out
 }
 
@@ -207,10 +207,10 @@ func loweredUnionWrittenBy(loweringContext lowering.Ctx, position, holder *state
 
 // loweredUnionAt is the union the conjunction of schema, written at pointer,
 // elects, as conjunctionUnionAt reads it, and false where it elects none.
-func loweredUnionAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (unionAt, bool) {
+func loweredUnionAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (loweredUnionSite, bool) {
 	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
 	if !ok {
-		return unionAt{}, false
+		return loweredUnionSite{}, false
 	}
 	return conjunctionUnionAt(loweringContext, schema, pointer, loweredUnion), true
 }
@@ -381,13 +381,13 @@ func judgeShape(loweringContext lowering.Ctx, schema *statement.Schema, out unio
 			out.besideRest = unionKeptAsValidation
 		}
 	case unionDistributed, unionSplitByKind:
-		unionAtValue := unionAt{holder: loweredUnion.holder, schema: schema}
+		unionSite := loweredUnionSite{holder: loweredUnion.holder, schema: schema}
 		switch {
 		case !setsDeclareShape(loweringContext, schema, loweredUnion.branches()):
 			out.besideRest = unionValidationOnly
 		case !branchesNameReferents(loweringContext, schema, loweredUnion.holder):
 			out.besideRest = unionUnresolvedBranch
-		case composedByBranch(loweringContext, schema, unionAtValue):
+		case composedByBranch(loweringContext, schema, unionSite):
 			out.besideRest = unionHierarchyBase
 		case routedAtItsSite(loweringContext, schema):
 			out.besideRest = unionRoutedSubtype
@@ -882,7 +882,7 @@ func typesNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // union's branches declare shape against it; one declaring none narrows it
 // (docs/compilers/openapi.md#union-beside-structure).
 func bodySaysMore(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, loweredUnion conjunctionUnion) bool {
-	if composedByBranch(loweringContext, schema, unionAt{holder: loweredUnion.holder, schema: schema}) {
+	if composedByBranch(loweringContext, schema, loweredUnionSite{holder: loweredUnion.holder, schema: schema}) {
 		// A discriminator routing to branches composing the body keeps it,
 		// their base, whatever they say.
 		return writesSiblingKeyword(schema)

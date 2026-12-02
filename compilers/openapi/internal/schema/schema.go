@@ -415,7 +415,7 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, pointer)
 		return built, ref, diags, afterDiags, true
 	}
-	unionAt, how, ok := entryUnion(loweringContext, schema, pointer)
+	unionSite, how, ok := entryUnion(loweringContext, schema, pointer)
 	if !ok {
 		return builtPosition{}, ir.TypeRef{}, nil, nil, false
 	}
@@ -423,7 +423,7 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 	if how == unionRoutedSubtype {
 		lowerUnion = lowerSubtypeUnion
 	}
-	built, diags = lowerUnion(loweringContext, ts, depth, schema, unionAt, pointer)
+	built, diags = lowerUnion(loweringContext, ts, depth, schema, unionSite, pointer)
 	if built.node != nil && how != unionRoutedSubtype {
 		// A routed subtype's mixin keeps the unions it passes over
 		// (keepMixinPassedUnions).
@@ -451,19 +451,19 @@ func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) boo
 // with the union stays on that node, held to its routes as one beside a kept
 // union is, and the union's dead branches are reported as beside the allOf.
 func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
-	unionAtValue, lowersUnion := loweredUnionAt(loweringContext, schema, pointer)
-	if !lowersUnion || !unionAtValue.entry {
+	unionSite, lowersUnion := loweredUnionAt(loweringContext, schema, pointer)
+	if !lowersUnion || !unionSite.holderIsAllOfEntry {
 		return nil
 	}
 	besideRest := readLoweredUnion(loweringContext, schema).besideRest
 	if built.node != nil && besideRest != unionNoneLowered && besideRest != unionAlone {
-		deferDiscriminatorBesideUnion(loweringContext, schema, unionAtValue.holder, built.node)
+		deferDiscriminatorBesideUnion(loweringContext, schema, unionSite.holder, built.node)
 	}
 	switch besideRest {
 	case unionKeptWithDeadBranch:
 		return diagDeadBesideBody(loweringContext, schema, pointer)
 	case unionLeavesNoBranch:
-		return diagDeadEntryUnion(loweringContext, schema, unionAtValue, pointer, keptBodyShape(built))
+		return diagDeadEntryUnion(loweringContext, schema, unionSite, pointer, keptBodyShape(built))
 	default:
 		return nil
 	}
@@ -843,7 +843,7 @@ type dispatch struct {
 	said    []string
 	// mixin is the union a routed subtype composes (lowerSubtypeUnion), which
 	// the build of its model mints, nil where the position composes none.
-	mixin *unionAt
+	mixin *loweredUnionSite
 }
 
 // handled returns the keys of readDomain the dispatch accounted for: the

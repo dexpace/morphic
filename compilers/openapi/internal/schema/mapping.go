@@ -177,24 +177,24 @@ func newBranchIndex(variants []ir.Variant) *branchIndex {
 		several: map[ir.TypeID][]int{}}
 }
 
-// indexBranches indexes the branches of the union unionAtValue, whose variants
+// indexBranches indexes the branches of the union unionSite, whose variants
 // are built, so the mapping beside it routes to them (route). It reads the
 // branches and the variants' IDs, never the registry, so no lowering order
 // reaches an answer. A branch's chain is read as a value's is (follow).
-func indexBranches(loweringContext lowering.Ctx, unionAtValue unionAt, variants []ir.Variant) *branchIndex {
-	key := unionAtValue.loweredKeyword(loweringContext)
-	branches := key.branchesOf(unionAtValue.holder)
+func indexBranches(loweringContext lowering.Ctx, unionSite loweredUnionSite, variants []ir.Variant) *branchIndex {
+	key := unionSite.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionSite.holder)
 	branchIndexValue := newBranchIndex(variants)
-	branchIndexValue.dead = unionAtValue.deadRoutes
+	branchIndexValue.dead = unionSite.deadRoutes
 	for n, b := range branches {
 		// A non-null branch lacking its variant is a compiler bug
 		// spellImplicitRoutes reports; it routes nothing here.
 		i := len(branchIndexValue.pointers)
 		st := loweringContext.Statements().Subschema(b)
-		if !unionAtValue.variantBranch(loweringContext, n, st) || i == len(variants) {
+		if !unionSite.variantBranch(loweringContext, n, st) || i == len(variants) {
 			continue
 		}
-		vptr := key.branchAt(unionAtValue.at, n)
+		vptr := key.branchAt(unionSite.pointer, n)
 		branchIndexValue.pointers = append(branchIndexValue.pointers, vptr)
 		keepFirst(branchIndexValue.is, variants[i].Type.Target, i)
 		branchIndexValue.key(loweringContext, st, vptr, i)

@@ -22,25 +22,25 @@ import (
 const maxReportedTags = 3
 
 // deferUnionTags queues the discriminator-inference policy's reading of the
-// union union, unionAtValue lowered at pointer, where the policy is on: for the
+// union union, unionSite lowered at pointer, where the policy is on: for the
 // discriminator standing with it, of the variants its mapping leaves out, all
 // of them where it declares none, or for none at all
 // (docs/compilers/openapi.md#discriminator-inference). It reads what each
 // variant's type says of its tag, which only a registry every node is interned
 // in answers in any declaration order, so it is a settlement. A discriminator
 // union cannot hold (tagLocated) leaves union untagged, so nothing is read.
-func deferUnionTags(loweringContext lowering.Ctx, ts *compile.Types, unionAtValue unionAt, union *ir.Union, pointer jsontext.Pointer) {
+func deferUnionTags(loweringContext lowering.Ctx, ts *compile.Types, unionSite loweredUnionSite, union *ir.Union, pointer jsontext.Pointer) {
 	if !loweringContext.DiscriminatorInference.Honours() {
 		return
 	}
-	if unionAtValue.disc != nil && union.Discriminator == nil {
+	if unionSite.discriminator != nil && union.Discriminator == nil {
 		return
 	}
 	tags := unionTags{c: loweringContext, id: union.ID, pointer: pointer}
-	if unionAtValue.disc != nil {
-		tags.at = unionAtValue.discAt + ids.Ptr("discriminator")
-		tags.implicit = implicitRoutes(loweringContext, unionAtValue)
-		for _, entry := range unionAtValue.disc.Mapping {
+	if unionSite.discriminator != nil {
+		tags.at = unionSite.discriminatorPointer + ids.Ptr("discriminator")
+		tags.implicit = implicitRoutes(loweringContext, unionSite)
+		for _, entry := range unionSite.discriminator.Mapping {
 			tags.entries = append(tags.entries, entry.Value)
 		}
 	}

@@ -33,7 +33,7 @@ import (
 // catch-all is a map, as a plain object's is (objectNode). Where discriminated is
 // false, a union the model composes, mixin where not nil, took s's discriminator
 // (lowerSubtypeUnion). when may defer registering it (composeOneReference).
-func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool, mixin *unionAt,
+func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool, mixin *loweredUnionSite,
 	when registration,
 ) (builtPosition, []ir.Diagnostic) {
 	if built, diags, composed := composeOneReference(loweringContext, ts, depth, schema, pointer, discriminated, mixin, when); composed {
@@ -69,7 +69,7 @@ const (
 // in, for the frame lowering the position to register it where it holds
 // anything (schemaBody). It reports false where it builds none.
 func composeOneReference(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	mixin *unionAt, when registration,
+	mixin *loweredUnionSite, when registration,
 ) (builtPosition, []ir.Diagnostic, bool) {
 	if when != registeredWhenFinished || mixin != nil {
 		return builtPosition{}, nil, false
@@ -330,8 +330,8 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 		allOfEntryFolding := allOfEntryFoldingOf(loweringContext, schema)
 		comp.entryFoldsIntoPosition, comp.rebased, comp.apart = allOfEntryFolding.entryFoldsIntoPosition, allOfEntryFolding.rebased, allOfEntryFolding.apart
 	}
-	if unionAt, _, ok := entryUnion(loweringContext, schema, pointer); ok {
-		comp.conjoins = unionAt.at
+	if unionSite, _, ok := entryUnion(loweringContext, schema, pointer); ok {
+		comp.conjoins = unionSite.pointer
 	}
 	comp.mixinKeeps = mixinPassedUnions(loweringContext, schema)
 	if written := modelDiscriminator(loweringContext, schema); written.writer != schema {

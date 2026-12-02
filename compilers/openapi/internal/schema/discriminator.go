@@ -209,13 +209,13 @@ type composedByOf struct {
 // discriminator among its ancestors' (discriminatedAncestors). Where s writes
 // one, it is the one standing with u (standingDiscriminator). Every reader of the
 // position asks, so it is read once a run.
-func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, unionAtValue unionAt) bool {
+func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, unionSite loweredUnionSite) bool {
 	discriminator := schema.Discriminator()
 	if discriminator == nil {
 		return false
 	}
-	return lowering.ReadOncePerRun(loweringContext, composedByOf{schema, unionAtValue.holder}, func() bool {
-		branches := unionAtValue.branches(loweringContext)
+	return lowering.ReadOncePerRun(loweringContext, composedByOf{schema, unionSite.holder}, func() bool {
+		branches := unionSite.branches(loweringContext)
 		return slices.ContainsFunc(branches, func(b statement.Subschema) bool {
 			st := loweringContext.Statements().Subschema(b)
 			target := st.Schema
@@ -282,8 +282,8 @@ func componentNamed(scope componentlookup.Scope, b *statement.Statement) (string
 	return name, id, true
 }
 
-// spellImplicitRoutes writes into the discriminator of union, the Union at
-// lowers, the route OpenAPI implies to each variant: the name of the
+// spellImplicitRoutes writes into the discriminator of union, the Union
+// unionSite lowers, the route OpenAPI implies to each variant: the name of the
 // component its $ref branch names, unless another branch names it too or an
 // entry spells it. It is a Mapping key for a variant no entry routes, and
 // decode-only for one an entry routes under another key, whose writer takes
@@ -291,12 +291,12 @@ func componentNamed(scope componentlookup.Scope, b *statement.Statement) (string
 // Mapping, read as type names (docs/ir/models.md#discriminator), would not
 // say them. A non-null branch lacking its variant is a compiler bug, reported
 // at pointer.
-func spellImplicitRoutes(loweringContext lowering.Ctx, at unionAt, union *ir.Union, pointer jsontext.Pointer) []ir.Diagnostic {
+func spellImplicitRoutes(loweringContext lowering.Ctx, unionSite loweredUnionSite, union *ir.Union, pointer jsontext.Pointer) []ir.Diagnostic {
 	discriminator := union.Discriminator
 	if discriminator == nil {
 		return nil
 	}
-	routes := implicitRoutes(loweringContext, at)
+	routes := implicitRoutes(loweringContext, unionSite)
 	if len(routes) != len(union.Variants) {
 		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
 			"internal: the union has %d variants for %d branches, so no route is written for them",
@@ -372,16 +372,16 @@ func typesAreNamed(routes []implicitRoute, variants []ir.Variant) bool {
 }
 
 // implicitRoutes returns the implicit route to each branch of the union
-// unionAtValue that is a variant (unionAt.variantBranch), in branch order: one
-// per variant. A branch written inline, or a $ref to any other position, names
-// none.
-func implicitRoutes(loweringContext lowering.Ctx, unionAtValue unionAt) []implicitRoute {
+// unionSite that is a variant (loweredUnionSite.variantBranch), in branch
+// order: one per variant. A branch written inline, or a $ref to any other
+// position, names none.
+func implicitRoutes(loweringContext lowering.Ctx, unionSite loweredUnionSite) []implicitRoute {
 	scope := loweringContext.RefScope()
-	branches := unionAtValue.branches(loweringContext)
+	branches := unionSite.branches(loweringContext)
 	routes := make([]implicitRoute, 0, len(branches))
 	for i, b := range branches {
 		st := loweringContext.Statements().Subschema(b)
-		if !unionAtValue.variantBranch(loweringContext, i, st) {
+		if !unionSite.variantBranch(loweringContext, i, st) {
 			continue
 		}
 		name, id, ok := componentNamed(scope, referenceOf(loweringContext, st))

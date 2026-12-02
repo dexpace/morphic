@@ -149,10 +149,10 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 		}
 		return lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, keptUnionsWhy(schema, why), placement)
 	}
-	unionAtValue, _ := loweredUnionAt(loweringContext, position, at)
+	unionSite, _ := loweredUnionAt(loweringContext, position, at)
 	switch readLoweredUnion(loweringContext, position).besideRest {
 	case unionDistributed, unionSplitByKind:
-		return lowerDistributedUnion(loweringContext, ts, depth, schema, unionAtValue, pointer)
+		return lowerDistributedUnion(loweringContext, ts, depth, schema, unionSite, pointer)
 	case unionValidationOnly, unionKeptAsValidation:
 		return beside(ir.ReasonValidationOnly, "")
 	case unionKeptByRest:
@@ -165,7 +165,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 			"a branch's $ref names no referent this compilation resolves")
 		return built, append(diagUnresolvedBranches(loweringContext, schema, pointer), diags...)
 	case unionRoutedSubtype:
-		return lowerSubtypeUnion(loweringContext, ts, depth, schema, unionAtValue, pointer)
+		return lowerSubtypeUnion(loweringContext, ts, depth, schema, unionSite, pointer)
 	case unionLeavesNoBranch:
 		return lowerNoLiveUnion(loweringContext, ts, depth, schema, pointer, placement)
 	case unionSaysNothing, unionLiftsNull:
@@ -321,19 +321,19 @@ func keptUnionsWhy(schema *statement.Schema, why string) string {
 // beside it, passed over (preserveUnusedCombinator); an entry writing both
 // keeps the other as its residue.
 func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement, built *builtPosition) []ir.Diagnostic {
-	unionAtValue, ok := loweredUnionAt(loweringContext, schema, pointer)
+	unionSite, ok := loweredUnionAt(loweringContext, schema, pointer)
 	if !ok || built.node == nil || readLoweredUnion(loweringContext, schema).besideRest != unionLiftsNull {
 		return nil
 	}
 	var diags []ir.Diagnostic
-	if unionAtValue.holder == schema {
-		key := unionAtValue.loweredKeyword(loweringContext)
+	if unionSite.holder == schema {
+		key := unionSite.loweredKeyword(loweringContext)
 		keeps := builtKeeps{claims: &built.claims, pointer: pointer, placement: placement}
 		diags = keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-			return preserveUnusedCombinator(loweringContext, unmodeled, unionAtValue, key)
+			return preserveUnusedCombinator(loweringContext, unmodeled, unionSite, key)
 		})
 	}
-	kept, reports := nullBranchesKept(loweringContext, nullBranchKeeps(loweringContext, schema, unionAtValue.holder, unionAtValue.at))
+	kept, reports := nullBranchesKept(loweringContext, nullBranchKeeps(loweringContext, schema, unionSite.holder, unionSite.pointer))
 	return append(diags, claimBuilt(loweringContext, placement, &built.claims, pointer, kept, reports)...)
 }
 
@@ -433,13 +433,13 @@ func passedDead(loweringContext lowering.Ctx, branches []statement.Subschema) []
 // there too, as one the policy leaves null alone does.
 func diagDeadAtUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, besideObject bool) []ir.Diagnostic {
 	reading := readLoweredUnion(loweringContext, schema)
-	unionAtValue, ok := loweredUnionAt(loweringContext, schema, pointer)
+	unionSite, ok := loweredUnionAt(loweringContext, schema, pointer)
 	if !ok || reading.restKinds&kindObject != 0 && !besideObject {
 		return nil
 	}
-	key := unionAtValue.loweredKeyword(loweringContext)
-	branches := key.branchesOf(unionAtValue.holder)
-	return diagDeadBranchesAt(loweringContext, branches, reading.dead, key, key.keywordAt(unionAtValue.at))
+	key := unionSite.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionSite.holder)
+	return diagDeadBranchesAt(loweringContext, branches, reading.dead, key, key.keywordAt(unionSite.pointer))
 }
 
 // diagDeadBranchesAt is the one warning at at, the keyword key of a union
@@ -508,17 +508,17 @@ func diagDeadWhereNoUnionChosen(loweringContext lowering.Ctx, schema *statement.
 // (docs/compilers/openapi.md#union-null-only).
 func diagNullRefusedTwice(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	reading := readLoweredUnion(loweringContext, schema)
-	unionAtValue, ok := loweredUnionAt(loweringContext, schema, pointer)
+	unionSite, ok := loweredUnionAt(loweringContext, schema, pointer)
 	if !ok || !reading.refusesNull || schemaAdmitsNull(loweringContext, schema) {
 		return nil
 	}
-	key := unionAtValue.loweredKeyword(loweringContext)
-	branches := key.branchesOf(unionAtValue.holder)
+	key := unionSite.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionSite.holder)
 	var names []string
 	for _, i := range oneOfLeavesNullTwice(loweringContext, branches, reading.dead) {
 		names = append(names, key.branchPath(i))
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, key.keywordAt(unionAtValue.at),
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, key.keywordAt(unionSite.pointer),
 		"null matches %d of the %d branches of this oneOf (%s), which a oneOf refuses, so no null satisfies this schema "+
 			"though the rest of it admits null", len(names), len(branches), strings.Join(names, ", "))}
 }
@@ -587,22 +587,22 @@ func diagRefusedBranches(loweringContext lowering.Ctx, schema *statement.Schema,
 // requires that a closure beside it refuses, with the union's keyword and
 // where it is written; none where no closure stands beside it.
 func refusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]string, unionKeyword, jsontext.Pointer) {
-	unionAtValue, ok := loweredUnionAt(loweringContext, schema, pointer)
+	unionSite, ok := loweredUnionAt(loweringContext, schema, pointer)
 	catchAll := catchAllSourceOf(schema, allOfEntries(loweringContext, schema, pointer))
 	if !ok || catchAll.schema == nil {
 		return nil, "", ""
 	}
-	key := unionAtValue.loweredKeyword(loweringContext)
-	branches := key.branchesOf(unionAtValue.holder)
+	key := unionSite.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionSite.holder)
 	names := make([]string, 0, len(branches))
 	for i, b := range branches {
 		members := newComposedMembers()
 		members.add(loweringContext, loweringContext.Statements().Subschema(b), map[*statement.Schema]bool{})
 		if refused := reachOf(loweringContext, catchAll, members).rejected; len(refused) > 0 {
-			names = append(names, pathFrom(pointer, key.branchAt(unionAtValue.at, i))+": "+strings.Join(refused, ", "))
+			names = append(names, pathFrom(pointer, key.branchAt(unionSite.pointer, i))+": "+strings.Join(refused, ", "))
 		}
 	}
-	return names, key, key.keywordAt(unionAtValue.at)
+	return names, key, key.keywordAt(unionSite.pointer)
 }
 
 // diagUnionApartFromBody is the warning schema, written at pointer beside a

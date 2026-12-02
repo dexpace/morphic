@@ -78,7 +78,7 @@ func TestComposeMixin_NeedsAModel(t *testing.T) {
 	scalar := &ir.Scalar{ID: "type/anonymous/scalar"}
 
 	assert.Empty(t, composeMixin(lowerer.Ctx, lowerer.Types, 0, scalar, nil, "/p"), "no union to compose")
-	assertInternalInvariant(t, composeMixin(lowerer.Ctx, lowerer.Types, 0, scalar, &unionAt{holder: &statement.Schema{}, at: "/p"}, "/p"))
+	assertInternalInvariant(t, composeMixin(lowerer.Ctx, lowerer.Types, 0, scalar, &loweredUnionSite{holder: &statement.Schema{}, pointer: "/p"}, "/p"))
 }
 
 // TestLowerSubtypeUnion_NeedsItsAllOf drives the state a routed subtype never
@@ -88,6 +88,6 @@ func TestLowerSubtypeUnion_NeedsItsAllOf(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
 	schema := &statement.Schema{}
-	_, diags := lowerSubtypeUnion(lowerer.Ctx, lowerer.Types, TopLevelDepth, schema, unionAt{holder: schema, at: "/components/schemas/S"}, "/components/schemas/S")
+	_, diags := lowerSubtypeUnion(lowerer.Ctx, lowerer.Types, TopLevelDepth, schema, loweredUnionSite{holder: schema, pointer: "/components/schemas/S"}, "/components/schemas/S")
 	assertInternalInvariant(t, diags)
 }
