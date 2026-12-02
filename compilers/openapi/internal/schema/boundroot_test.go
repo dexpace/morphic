@@ -4,6 +4,7 @@
 package schema_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -253,90 +254,34 @@ func keptWithNoHome(unmodeled ir.Unmodeled) []string {
 	return out
 }
 
-// settledSpellings are groups of documents writing one bound beside one
-// format, each spelling P another way: the first flat, the rest with the
-// type, the format, the contentEncoding or the bound on another conjunct, a
-// $ref's target, a union's branch or the body a union's branches conjoin
-// with. at names the node holding the bounds.
-var settledSpellings = []struct {
+// placementGroup is documents spelling one bound beside one format otherwise:
+// the first is the flat spelling each other is held to, and at names the node
+// holding the bounds below the components.
+type placementGroup struct {
 	name, at  string
 	spellings [][]string
-}{
-	{name: "seconds", at: "P", spellings: [][]string{
-		{"P: {type: integer, format: unixtime, minimum: 0}"},
-		{"P: {allOf: [{type: integer, minimum: 0}, {format: unixtime}]}"},
-		{"P: {allOf: [{type: integer}, {format: unixtime}], minimum: 0}"},
-		{"P: {type: integer, minimum: 0, allOf: [{format: unixtime}]}"},
-		{"U: {type: integer, format: unixtime}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
-		{"U: {type: integer, format: unixtime}", "P: {allOf: [{$ref: '#/components/schemas/U'}], minimum: 0}"},
-		{"U: {allOf: [{type: integer}, {format: unixtime}]}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
-		{"U: {allOf: [{type: integer}, {format: unixtime}]}", "P: {allOf: [{$ref: '#/components/schemas/U'}], minimum: 0}"},
-		{"P: {type: integer, oneOf: [{format: unixtime}], minimum: 0}"},
-	}},
-	{name: "instant", at: "P", spellings: [][]string{
-		{"P: {type: string, format: date-time, maxLength: 30}"},
-		{"P: {allOf: [{type: string, maxLength: 30}, {format: date-time}]}"},
-		{"P: {allOf: [{type: string}, {format: date-time}], maxLength: 30}"},
-		{"U: {type: string, format: date-time}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
-		{"U: {type: string, format: date-time}", "P: {allOf: [{$ref: '#/components/schemas/U'}], maxLength: 30}"},
-		{"U: {allOf: [{type: string}, {format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
-	}},
-	{name: "number as text", at: "P", spellings: [][]string{
-		{"P: {type: string, format: int64, maxLength: 3, minimum: 0}"},
-		{"P: {allOf: [{type: string, maxLength: 3, minimum: 0}, {format: int64}]}"},
-		{"U: {allOf: [{type: string}, {format: int64}]}", "P: {$ref: '#/components/schemas/U', maxLength: 3, minimum: 0}"},
-	}},
-	{name: "encoded bytes", at: "P", spellings: [][]string{
-		{"P: {type: string, format: binary, contentEncoding: base64, maxLength: 3}"},
-		{"P: {allOf: [{type: string, format: binary, maxLength: 3}, {contentEncoding: base64}]}"},
-		{"U: {allOf: [{type: string, format: binary}, {contentEncoding: base64}]}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
-	}},
-	{name: "encoded instant", at: "P", spellings: [][]string{
-		{"P: {type: string, format: date-time, contentEncoding: base64, maxLength: 3}"},
-		{"U: {type: string, format: date-time, contentEncoding: base64}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
-		{"U: {allOf: [{type: string, format: date-time}, {contentEncoding: base64}]}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
-	}},
-	{name: "union branch", at: "P", spellings: [][]string{
-		{"P: {oneOf: [{type: integer, format: unixtime}, {type: string}], minimum: 0}"},
-		{"P: {oneOf: [{allOf: [{type: integer}, {format: unixtime}]}, {type: string}], minimum: 0}"},
-	}},
-	{name: "type list variant", at: "P/type/0", spellings: [][]string{
-		{"P: {type: [integer, string], format: unixtime, minimum: 0}"},
-		{"P: {type: [integer, string], minimum: 0, allOf: [{format: unixtime}]}"},
-	}},
-	{name: "cyclic referent", at: "P", spellings: [][]string{
-		{"P: {type: integer, format: unixtime, minimum: 0}"},
-		{"U: {type: integer, format: unixtime, allOf: [{$ref: '#/components/schemas/U'}]}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
-	}},
-	{name: "format beside a union", at: "P", spellings: [][]string{
-		{"P: {oneOf: [{type: integer}], minimum: 0}"},
-		{"P: {format: unixtime, oneOf: [{type: integer}], minimum: 0}"},
-		{"U: {format: unixtime, oneOf: [{type: integer}]}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
-		{"U: {format: unixtime, oneOf: [{type: integer}, {type: string}]}", "P: {$ref: '#/components/schemas/U', minimum: 0}"},
-	}},
-	{name: "conjoined branch", at: "P/oneOf/0", spellings: [][]string{
-		{"P: {oneOf: [{type: integer, format: unixtime, minimum: 1}, {type: integer, format: int32}]}"},
-		{"P: {type: integer, oneOf: [{format: unixtime, minimum: 1}, {format: int32}]}"},
-	}},
-	{name: "conjoined text branch", at: "P/oneOf/0", spellings: [][]string{
-		{"P: {oneOf: [{type: string, format: date-time, maxLength: 9}, {type: string, format: uuid}]}"},
-		{"P: {type: string, oneOf: [{format: date-time, maxLength: 9}, {format: uuid}]}"},
-	}},
-	{name: "property", at: "P/properties/a", spellings: [][]string{
-		{"P: {type: object, properties: {a: {type: integer, format: unixtime, minimum: 0}}}"},
-		{"P: {type: object, properties: {a: {allOf: [{type: integer, minimum: 0}, {format: unixtime}]}}}"},
-	}},
 }
 
-// TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes pins that a bound
-// binds the settled node's root, whichever conjunct, $ref target or branch
-// writes the type, the format or the contentEncoding that root is read from:
-// each spelling of a group lowers to the node its flat one does, holds the
-// bounds it holds, and keeps the rest as it keeps them, each with one info, in
-// both declaration orders (docs/compilers/openapi.md#numeric-formats).
-func TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes(t *testing.T) {
-	t.Parallel()
-	for _, group := range settledSpellings {
+// spelledAs returns, for each spelling of spellings (openapitest.Spellings) in
+// name order, the components written: the schema in place of %s in each of
+// components, the rest written as they are.
+func spelledAs(spellings map[string]string, components ...string) [][]string {
+	var out [][]string
+	for _, name := range slices.Sorted(maps.Keys(spellings)) {
+		written := make([]string, len(components))
+		for i, component := range components {
+			written[i] = strings.ReplaceAll(component, "%s", spellings[name])
+		}
+		out = append(out, written)
+	}
+	return out
+}
+
+// requireGroupsAlike holds every spelling of each of groups, in both
+// declaration orders, to the placement of its first.
+func requireGroupsAlike(t *testing.T, groups []placementGroup) {
+	t.Helper()
+	for _, group := range groups {
 		t.Run(group.name, func(t *testing.T) {
 			t.Parallel()
 			want := placementOf(t, group.spellings[0], group.at)
@@ -349,6 +294,78 @@ func TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// refU and useU write a reference to U and one through an allOf over it, each
+// with %s beside it.
+const (
+	refU = "P: {$ref: '#/components/schemas/U', %s}"
+	useU = "P: {allOf: [{$ref: '#/components/schemas/U'}], %s}"
+)
+
+// besideReferences returns the spellings of a reference to U, spelt each way
+// openapitest.Spellings writes body and parts, with bound beside the
+// reference and beside an allOf over it.
+func besideReferences(bound, body string, parts ...string) [][]string {
+	referents := openapitest.Spellings(body, parts...)
+	return slices.Concat(spelledAs(referents, "U: %s", strings.Replace(refU, "%s", bound, 1)),
+		spelledAs(referents, "U: %s", strings.Replace(useU, "%s", bound, 1)))
+}
+
+// settledGroups write one bound beside one format, the type, the format, the
+// contentEncoding and the bound each on the schema, another conjunct, a $ref's
+// target, a union's branch or a property, as openapitest.Spellings places
+// them.
+func settledGroups() []placementGroup {
+	at := func(name, at string, flat []string, rest ...[][]string) placementGroup {
+		return placementGroup{name: name, at: at, spellings: slices.Concat(append([][][]string{{flat}}, rest...)...)}
+	}
+	return []placementGroup{
+		at("seconds", "P", []string{"P: {type: integer, format: unixtime, minimum: 0}"},
+			spelledAs(openapitest.Spellings("type: integer", "format: unixtime", "minimum: 0"), "P: %s"),
+			besideReferences("minimum: 0", "type: integer", "format: unixtime"),
+			[][]string{{"P: {type: integer, oneOf: [{format: unixtime}], minimum: 0}"}}),
+		at("instant", "P", []string{"P: {type: string, format: date-time, maxLength: 30}"},
+			spelledAs(openapitest.Spellings("type: string", "format: date-time", "maxLength: 30"), "P: %s"),
+			besideReferences("maxLength: 30", "type: string", "format: date-time")),
+		at("number as text", "P", []string{"P: {type: string, format: int64, maxLength: 3, minimum: 0}"},
+			spelledAs(openapitest.Spellings("type: string", "format: int64", "maxLength: 3, minimum: 0"), "P: %s"),
+			besideReferences("maxLength: 3, minimum: 0", "type: string", "format: int64")),
+		at("encoded bytes", "P", []string{"P: {type: string, format: binary, contentEncoding: base64, maxLength: 3}"},
+			spelledAs(openapitest.Spellings("type: string", "format: binary", "contentEncoding: base64", "maxLength: 3"), "P: %s"),
+			besideReferences("maxLength: 3", "type: string", "format: binary", "contentEncoding: base64")),
+		at("encoded instant", "P", []string{"P: {type: string, format: date-time, contentEncoding: base64, maxLength: 3}"},
+			besideReferences("maxLength: 3", "type: string", "format: date-time", "contentEncoding: base64")),
+		at("cyclic referent", "P", []string{"P: {type: integer, format: unixtime, minimum: 0}"},
+			[][]string{{"U: {type: integer, format: unixtime, allOf: [{$ref: '#/components/schemas/U'}]}", strings.Replace(refU, "%s", "minimum: 0", 1)}}),
+		at("format beside a union", "P", []string{"P: {oneOf: [{type: integer}], minimum: 0}"},
+			[][]string{
+				{"P: {format: unixtime, oneOf: [{type: integer}], minimum: 0}"},
+				{"U: {format: unixtime, oneOf: [{type: integer}]}", strings.Replace(refU, "%s", "minimum: 0", 1)},
+				{"U: {format: unixtime, oneOf: [{type: integer}, {type: string}]}", strings.Replace(refU, "%s", "minimum: 0", 1)},
+			}),
+		at("union branch", "P", []string{"P: {oneOf: [{type: integer, format: unixtime}, {type: string}], minimum: 0}"},
+			spelledAs(openapitest.Spellings("type: integer", "format: unixtime"), "P: {oneOf: [%s, {type: string}], minimum: 0}")),
+		at("type list variant", "P/type/0", []string{"P: {type: [integer, string], format: unixtime, minimum: 0}"},
+			spelledAs(openapitest.Spellings("type: [integer, string]", "format: unixtime", "minimum: 0"), "P: %s")),
+		at("conjoined branch", "P/oneOf/0", []string{"P: {oneOf: [{type: integer, format: unixtime, minimum: 1}, {type: integer, format: int32}]}"},
+			[][]string{{"P: {type: integer, oneOf: [{format: unixtime, minimum: 1}, {format: int32}]}"}}),
+		at("conjoined text branch", "P/oneOf/0", []string{"P: {oneOf: [{type: string, format: date-time, maxLength: 9}, {type: string, format: uuid}]}"},
+			[][]string{{"P: {type: string, oneOf: [{format: date-time, maxLength: 9}, {format: uuid}]}"}}),
+		at("property", "P/properties/a", []string{"P: {type: object, properties: {a: {type: integer, format: unixtime, minimum: 0}}}"},
+			spelledAs(openapitest.Spellings("type: integer", "format: unixtime", "minimum: 0"), "P: {type: object, properties: {a: %s}}")),
+	}
+}
+
+// TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes pins that a bound
+// binds the settled node's root, whichever conjunct, $ref target or branch
+// writes the type, the format or the contentEncoding that root is read from:
+// each spelling of a group lowers to the node its flat one does, holds the
+// bounds it holds, and keeps the rest as it keeps them, each with one info, in
+// both declaration orders (docs/compilers/openapi.md#numeric-formats).
+func TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes(t *testing.T) {
+	t.Parallel()
+	requireGroupsAlike(t, settledGroups())
 }
 
 // placement is where the bounds of one position land: what its chain ends on,
@@ -424,44 +441,30 @@ func chainEnd(doc *ir.Document, node ir.TypeDef) string {
 	return string(primitive.PrimitiveKind) + " as " + encoding.Name + " over " + string(wire)
 }
 
-// referencedSetSpellings are groups spelling a value set with a format, the
-// first with the set flat, the rest reaching it through a $ref, a union's
-// branch or both, the format on another conjunct of the set or on the set
-// itself, and the bound beside the reference. A const's first is a reference,
-// as a Literal holds no bound. Members that are no instant are a control.
-var referencedSetSpellings = []struct {
-	name, at  string
-	spellings [][]string
-}{
-	{name: "enum of instants", at: "P", spellings: [][]string{
-		{"P: {type: string, enum: ['2020-01-01T00:00:00Z'], format: date-time, maxLength: 30}"},
-		{"U: {type: string, enum: ['2020-01-01T00:00:00Z'], format: date-time}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
-		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
-		{"U: {enum: ['2020-01-01T00:00:00Z'], allOf: [{format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
-		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}", "P: {allOf: [{$ref: '#/components/schemas/U'}], maxLength: 30}"},
-		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}",
-			"V: {$ref: '#/components/schemas/U'}", "P: {$ref: '#/components/schemas/V', maxLength: 30}"},
-	}},
-	{name: "const instant", at: "P", spellings: [][]string{
-		{"U: {type: string, const: '2020-01-01T00:00:00Z', format: date-time}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
-		{"U: {allOf: [{type: string, const: '2020-01-01T00:00:00Z'}, {format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
-	}},
-	{name: "enum of text", at: "P", spellings: [][]string{
-		{"P: {type: string, enum: [abc], format: date-time, maxLength: 3}"},
-		{"U: {type: string, enum: [abc], format: date-time}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
-		{"U: {allOf: [{type: string, enum: [abc]}, {format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
-	}},
-	{name: "union branch", at: "P", spellings: [][]string{
-		{"U: {type: string, enum: ['2020-01-01T00:00:00Z'], format: date-time}", "P: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}], maxLength: 30}"},
-		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}",
-			"P: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}], maxLength: 30}"},
-	}},
-	{name: "reference to a union branch", at: "P", spellings: [][]string{
-		{"U: {type: string, enum: ['2020-01-01T00:00:00Z'], format: date-time}", "T: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}]}",
-			"P: {$ref: '#/components/schemas/T', maxLength: 30}"},
-		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}",
-			"T: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}]}", "P: {$ref: '#/components/schemas/T', maxLength: 30}"},
-	}},
+// referencedSetGroups spell a value set with a format, the first with the
+// set flat, the rest reaching it through a $ref, a union's branch or both,
+// the set spelt each way openapitest.Spellings writes its type, members and
+// format, and the bound beside the reference. A const's first is a
+// reference, as a Literal holds no bound. Members that are no instant are a
+// control.
+func referencedSetGroups() []placementGroup {
+	const instant = "'2020-01-01T00:00:00Z'"
+	union := "T: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}]}"
+	return []placementGroup{
+		{name: "enum of instants", at: "P", spellings: slices.Concat(
+			[][]string{{"P: {type: string, enum: [" + instant + "], format: date-time, maxLength: 30}"}},
+			besideReferences("maxLength: 30", "type: string", "enum: ["+instant+"]", "format: date-time"),
+			[][]string{{"U: {allOf: [{type: string, enum: [" + instant + "]}, {format: date-time}]}",
+				"V: {$ref: '#/components/schemas/U'}", "P: {$ref: '#/components/schemas/V', maxLength: 30}"}})},
+		{name: "const instant", at: "P", spellings: besideReferences("maxLength: 30", "type: string", "const: "+instant, "format: date-time")},
+		{name: "enum of text", at: "P", spellings: slices.Concat(
+			[][]string{{"P: {type: string, enum: [abc], format: date-time, maxLength: 3}"}},
+			besideReferences("maxLength: 3", "type: string", "enum: [abc]", "format: date-time"))},
+		{name: "union branch", at: "P", spellings: spelledAs(openapitest.Spellings("type: string", "enum: ["+instant+"]", "format: date-time"),
+			"U: %s", "P: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}], maxLength: 30}")},
+		{name: "reference to a union branch", at: "P", spellings: spelledAs(openapitest.Spellings("type: string", "enum: ["+instant+"]", "format: date-time"),
+			"U: %s", union, "P: {$ref: '#/components/schemas/T', maxLength: 30}")},
+	}
 }
 
 // TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite pins that a
@@ -472,70 +475,39 @@ var referencedSetSpellings = []struct {
 // (docs/compilers/openapi.md#constraints).
 func TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite(t *testing.T) {
 	t.Parallel()
-	for _, group := range referencedSetSpellings {
-		t.Run(group.name, func(t *testing.T) {
-			t.Parallel()
-			want := placementOf(t, group.spellings[0], group.at)
-			for _, spelling := range group.spellings {
-				reversed := slices.Clone(spelling)
-				slices.Reverse(reversed)
-				for _, written := range [][]string{spelling, reversed} {
-					assert.Equal(t, want, placementOf(t, written, group.at), "%s", strings.Join(written, "; "))
-				}
-			}
-		})
+	requireGroupsAlike(t, referencedSetGroups())
+}
+
+// unionGroups write a bound beside a union of branches of one kind, the first
+// with each branch's type written on it, the rest with the type, the union and
+// the bound placed each way openapitest.Spellings writes them, behind a $ref
+// the branches are conjoined with, or the union behind a reference. One
+// branch an instant keeps the bound; branches all of their own values hold it.
+func unionGroups() []placementGroup {
+	beside := func(name, flat, kind, branches, bound string) placementGroup {
+		ref := "T: {type: " + kind + "}"
+		return placementGroup{name: name, at: "P", spellings: slices.Concat(
+			[][]string{{"P: " + flat}},
+			spelledAs(openapitest.Spellings("type: "+kind, "oneOf: "+branches, bound), "P: %s"),
+			spelledAs(openapitest.Except(openapitest.Spellings("$ref: '#/components/schemas/T'", "oneOf: "+branches, bound),
+				"a union beside a $ref body on an entry it shares with the bound, or below another allOf, lowers to no Union",
+				"Entry", "EntryRev", "EntryPartsRev", "Deep", "SplitDeep", "OneEntry", "OneEntryUnionEntry", "UnionEntry"), ref, "P: %s"),
+			besideReferences(bound, "type: "+kind, "oneOf: "+branches))}
 	}
-}
-
-// unionVariantSpellings are groups writing a bound beside a union of branches
-// of one kind, the first with each branch's type written on it, the rest with
-// the type beside the union, on another conjunct, behind a $ref the branches
-// are conjoined with, or the union behind a reference. One branch an instant
-// keeps the bound; branches all of their own values hold it.
-var unionVariantSpellings = []struct {
-	name, at  string
-	spellings [][]string
-}{
-	{name: "a variant of seconds", at: "P", spellings: unionBesideType(
-		"{oneOf: [{type: integer, format: unixtime}, {type: integer, format: int32}], minimum: 0}",
-		"integer", "[{format: unixtime}, {format: int32}]", "minimum: 0")},
-	{name: "variants of widths", at: "P", spellings: unionBesideType(
-		"{oneOf: [{type: integer, format: int64}, {type: integer, format: int32}], minimum: 0}",
-		"integer", "[{format: int64}, {format: int32}]", "minimum: 0")},
-	{name: "variants of instants' text", at: "P", spellings: unionBesideType(
-		"{oneOf: [{type: string, format: date-time}, {type: string, format: uuid}], maxLength: 9}",
-		"string", "[{format: date-time}, {format: uuid}]", "maxLength: 9")},
-	{name: "typed variants beside a body", at: "P", spellings: [][]string{
-		{"P: {oneOf: [{type: string, format: uuid}, {type: string, format: email}], maxLength: 9}"},
-		{"P: {type: string, maxLength: 9, oneOf: [{type: string, format: uuid}, {type: string, format: email}]}"},
-		{"P: {allOf: [{type: string, maxLength: 9}], oneOf: [{type: string, format: uuid}, {type: string, format: email}]}"},
-		{"P: {oneOf: [{type: string, format: uuid}, {type: string, format: email}], allOf: [{maxLength: 9}]}"},
-	}},
-	{name: "one live variant", at: "P", spellings: [][]string{
-		{"P: {type: string, format: uuid, maxLength: 9}"},
-		{"P: {type: string, maxLength: 9, oneOf: [{type: integer}, {format: uuid}]}"},
-	}},
-}
-
-// unionBesideType returns the spellings of a bound beside a union of branches
-// conjoined with the type kind: flat, the union's P; then the type beside it,
-// on an allOf entry with and without the bound, on the allOf beside the union,
-// behind a $ref with the bound
-// beside it, on an entry or on the $ref's own object, and a reference to such
-// a union with the bound beside it and beside an allOf over it.
-func unionBesideType(flat, kind, branches, bound string) [][]string {
-	conjoined := "{type: " + kind + ", oneOf: " + branches + "}"
-	return [][]string{
-		{"P: " + flat},
-		{"P: {type: " + kind + ", oneOf: " + branches + ", " + bound + "}"},
-		{"P: {allOf: [{type: " + kind + "}, {oneOf: " + branches + "}], " + bound + "}"},
-		{"P: {allOf: [{type: " + kind + ", " + bound + "}, {oneOf: " + branches + "}]}"},
-		{"P: {allOf: [{type: " + kind + ", " + bound + "}], oneOf: " + branches + "}"},
-		{"T: {type: " + kind + "}", "P: {$ref: '#/components/schemas/T', oneOf: " + branches + ", " + bound + "}"},
-		{"T: {type: " + kind + "}", "P: {allOf: [{$ref: '#/components/schemas/T'}, {" + bound + "}], oneOf: " + branches + "}"},
-		{"T: {type: " + kind + "}", "P: {allOf: [{$ref: '#/components/schemas/T', " + bound + "}, {oneOf: " + branches + "}]}"},
-		{"U: " + conjoined, "P: {$ref: '#/components/schemas/U', " + bound + "}"},
-		{"U: " + conjoined, "P: {allOf: [{$ref: '#/components/schemas/U'}], " + bound + "}"},
+	return []placementGroup{
+		beside("a variant of seconds", "{oneOf: [{type: integer, format: unixtime}, {type: integer, format: int32}], minimum: 0}",
+			"integer", "[{format: unixtime}, {format: int32}]", "minimum: 0"),
+		beside("variants of widths", "{oneOf: [{type: integer, format: int64}, {type: integer, format: int32}], minimum: 0}",
+			"integer", "[{format: int64}, {format: int32}]", "minimum: 0"),
+		beside("variants of instants' text", "{oneOf: [{type: string, format: date-time}, {type: string, format: uuid}], maxLength: 9}",
+			"string", "[{format: date-time}, {format: uuid}]", "maxLength: 9"),
+		{name: "typed variants beside a body", at: "P", spellings: slices.Concat(
+			[][]string{{"P: {oneOf: [{type: string, format: uuid}, {type: string, format: email}], maxLength: 9}"}},
+			spelledAs(openapitest.Spellings("type: string", "oneOf: [{type: string, format: uuid}, {type: string, format: email}]", "maxLength: 9"), "P: %s"))},
+		{name: "one live variant", at: "P", spellings: [][]string{
+			{"P: {type: string, format: uuid, maxLength: 9}"},
+			{"P: {type: string, maxLength: 9, oneOf: [{type: integer}, {format: uuid}]}"},
+		}},
 	}
 }
 
@@ -547,17 +519,5 @@ func unionBesideType(flat, kind, branches, bound string) [][]string {
 // does, in both declaration orders (docs/compilers/openapi.md#constraints).
 func TestBoundRoot_ABoundBesideAUnionBindsEachVariantsRoot(t *testing.T) {
 	t.Parallel()
-	for _, group := range unionVariantSpellings {
-		t.Run(group.name, func(t *testing.T) {
-			t.Parallel()
-			want := placementOf(t, group.spellings[0], group.at)
-			for _, spelling := range group.spellings {
-				reversed := slices.Clone(spelling)
-				slices.Reverse(reversed)
-				for _, written := range [][]string{spelling, reversed} {
-					assert.Equal(t, want, placementOf(t, written, group.at), "%s", strings.Join(written, "; "))
-				}
-			}
-		})
-	}
+	requireGroupsAlike(t, unionGroups())
 }
