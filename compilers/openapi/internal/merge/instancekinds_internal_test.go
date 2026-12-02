@@ -40,8 +40,9 @@ func TestInstanceKinds_ReadEachKindOnce(t *testing.T) {
 }
 
 // TestBoundKinds_ReadsEachBoundByItsKeyword pins the kinds a node's bounds
-// apply to: none for no bounds, each bound its keyword's kind, uniqueItems an
-// array's, and every kind for a keyword the applies-to reading does not place.
+// apply to: none for no bounds, each bound the kinds its keyword binds
+// (ir.ConstraintKeyword.Binds), a precision and a scale a number's and a
+// pattern's message a string's among them, and uniqueItems an array's.
 func TestBoundKinds_ReadsEachBoundByItsKeyword(t *testing.T) {
 	t.Parallel()
 	number := ir.BigVal("1")
@@ -57,7 +58,9 @@ func TestBoundKinds_ReadsEachBoundByItsKeyword(t *testing.T) {
 			typeformat.InstanceInteger | typeformat.InstanceNumber | typeformat.InstanceArray},
 		{"distinct items", &ir.Constraints{UniqueItems: true}, typeformat.InstanceArray},
 		{"a property count", &ir.Constraints{MaxProperties: new(int64(1))}, typeformat.InstanceObject},
-		{"a precision", &ir.Constraints{Precision: new(int64(2))}, typeformat.EveryInstanceKind},
+		{"a precision and a scale", &ir.Constraints{Precision: new(int64(2)), Scale: new(int64(1))},
+			typeformat.InstanceInteger | typeformat.InstanceNumber},
+		{"a pattern's message", &ir.Constraints{PatternMessage: "digits"}, typeformat.InstanceString},
 	} {
 		assert.Equal(t, tc.want, boundKinds(tc.constraints), tc.name)
 	}

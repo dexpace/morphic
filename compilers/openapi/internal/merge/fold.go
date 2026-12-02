@@ -147,8 +147,11 @@ const (
 // structure is judged against is (FieldDeclarationContext.Admits).
 type JSONInstanceKind uint8
 
-// The kinds of JSON instance. An integer is a number with no fraction, which
-// a schema may admit apart from the others.
+// The kinds of JSON instance, one for each `type` word. An integer is a number
+// with no fraction, which a schema may admit apart from the others, and
+// InstanceNumber is any number, as `type: number` admits, where the applies-to
+// reading's typeformat.InstanceNumber is a number with a fraction alone
+// (instanceKindsOf).
 const (
 	InstanceString JSONInstanceKind = iota + 1
 	InstanceInteger

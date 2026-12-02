@@ -1233,6 +1233,10 @@ func TestJSONInstanceKind_NamesTheKindOfAValue(t *testing.T) {
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueNumber, Number: "1e3"}}, InstanceInteger},
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueNumber, Number: "1e-3"}}, InstanceNumber},
 		{&ir.Literal{Value: ir.Value{Kind: ir.ValueString, String: "a"}}, InstanceString},
+		// An infinity is a number, as typeformat.KindsOfValue reads it, and a
+		// symbol the text it is written as.
+		{&ir.Literal{Value: ir.Value{Kind: ir.ValueInfinity}}, InstanceNumber},
+		{&ir.Literal{Value: ir.Value{Kind: ir.ValueSymbol, String: "a"}}, InstanceString},
 		{&ir.Enum{}, 0},
 	} {
 		assert.Equal(t, tc.want, nodeInstance(tc.typeDef), "%T %+v", tc.typeDef, tc.typeDef)
