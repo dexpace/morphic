@@ -169,7 +169,7 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 `reread-what-cites-a-merged-pr`
 
 - **Rule.** After a merge, reread each sentence the branch adds that cites a PR the merge brought
-  in, against that PR as it landed: the sentence was written against the PR as it then stood.
+  in, against that PR as it landed: the sentence was written against the PR as it was then.
 - **Why.** A Why said two issues never appeared in #1167, true of the revision #1170 quotes and
   false of the merge, which named both (#1169).
 - **Probe.** `git diff origin/main...HEAD | grep -n '^+.*#<N>'` for each PR the merge brought in.

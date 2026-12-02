@@ -228,13 +228,13 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   (`.claude/skills/morphic-checking-style/references/departures.md#bounded-recursion-stands`);
   whether the pin covers other packages is #1525.
 
-## Hold each part of a charge to the cost it stands for
+## Hold each part of a charge to the cost it represents
 `charge-each-part-to-its-cost`
 
 - **Rule.** For each part of what a bound's charge weighs, grow that part alone, on `main` and on
   the branch. A charge growing while the cost stays flat refuses a valid document for nothing, and
   a cost growing while the charge stays flat is a copy left unbounded. Read a survey of cost per
-  unit of charge at both ends: the low end is a charge standing for almost no cost.
+  unit of charge at both ends: the low end is a charge representing almost no cost.
 - **Why.** A `$ref` budget's first revision charged at every use a response's inline schema, which
   lowers once, refusing 400 `$ref`s `main` compiles, and charged nothing for an alias's own fields,
   which copy at every use, through four rounds reading the survey's high end (#1430).
@@ -319,12 +319,12 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   it does not read) was chosen for, and the caller's. Where the fallback is unsafe for the caller,
   the reader reports that it fell back, as `Budget.Exhausted` reports a cut, and the caller takes
   its own safe answer.
-- **Why.** `conjunctTypes` answers `anyInstance` for what it skips, keeping
-  `allof-disjoint-conjuncts` silent. #1656 reused it as `Merger.Untyped` (now `Walk.Untyped`), where
-  `anyInstance` let `{allOf: [{$ref: NotStr}], properties: …}` beside `{type: string}` lower to a
-  bare string past three rounds (#1673).
+- **Why.** `conjunctTypes` answers `anyInstance` for what it skips, so
+  `allof-disjoint-conjuncts` reports nothing. #1656 reused it as `Merger.Untyped` (now
+  `Walk.Untyped`), where `anyInstance` let `{allOf: [{$ref: NotStr}], properties: …}` beside
+  `{type: string}` lower to a bare string past three rounds (#1673).
 - **Probe.** Through the new caller, compile one input per construct the reader does not read
-  (`references/design-rules.md#reused-reader-past-its-bound`), checking each verdict against the
+  (`references/design-rules.md#reused-reader-past-its-bound`), checking each answer against the
   source.
 
 ## Probe a reused reader past every bound it holds
@@ -335,7 +335,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** On #1977, reusing the 64-type composition walk missed a 65-level hierarchy taking the
   base's description over the leaf's through eight review rounds (#1983).
 - **Probe.** Through the new caller, compile inputs at N and N+1 of each bound the reader holds and
-  check each verdict against the source.
+  check each answer against the source.
 
 ## Keep code that needs no morphic concept apart from the domain
 `domain-free-code-lives-apart`

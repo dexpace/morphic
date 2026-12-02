@@ -146,10 +146,10 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   own grammar. A nil check before a nil-safe library getter had nothing to pin, while the same check
   beside it kept a test from panicking (#742, #1189).
 
-## A guard no input observes stands where it keeps a reading whole
+## A guard no input observes stays where it keeps a reading whole
 `guard-no-input-observes`
 
-- **Rule.** A guard whose removal no input observes stands, with a comment at its line saying why
+- **Rule.** A guard whose removal no input observes stays, with a comment at its line saying why
   (`references/rounds.md#oddity-needs-a-comment`), where it holds a consumer to the predicate
   another reader delivers by
   (`.claude/skills/morphic-verifying-changes/references/derive-never-maintain.md#parallel-implementations-agree`),

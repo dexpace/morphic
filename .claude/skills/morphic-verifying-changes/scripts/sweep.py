@@ -177,7 +177,7 @@ def compare(base: Path, head: Path, specs: list[Path], out: Path, flags: list[st
         unkept = keep(out / "runs" / str(n), b, h) if what not in ("", STAMP_ALONE) else ""
         return Result(n, spec, (b.code, h.code), (len(b.ir), len(h.ir)), what, stamps, unkept)
 
-    # A number names another spec once the corpus changes, so no earlier run's pair may stand.
+    # A number names another spec once the corpus changes, so no earlier run's pair may be kept.
     shutil.rmtree(out / "runs", ignore_errors=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         return list(pool.map(one, enumerate(specs, 1)))

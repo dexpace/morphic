@@ -13,7 +13,7 @@ to read — and to execute outside the case its author measured.
   `references/claims.md#set-claims-diff-the-set`.
 - **Why.** "Read by nothing" was written while `constraints.go` read the field, and "never reports a
   spec-level problem" over paths that do (#111, #190). A body's "a change that adds one now fails a
-  test" held for no union whose branches stand alone (#1514, #1594).
+  test" held for no union whose branches are self-contained (#1514, #1594).
 - **Probe.** List the sites mechanically (writers by `git grep`, callers, return statements,
   composition positions) and compile one input per site, reading every diagnostic.
 
@@ -163,8 +163,8 @@ to read — and to execute outside the case its author measured.
   fixed point or a sort is stable is checked in each direction it can fail: lost, won and unknown;
   equal keys; each gate condition of the source. A derived gate reuses the source's result rather
   than a copied test.
-- **Why.** A family winning an election was dropped silently, `sort.Slice` broke a promised stable
-  order, and a copied memo gate dropped a condition (#270, #379).
+- **Why.** A family chosen over the others was dropped silently, `sort.Slice` broke a promised
+  stable order, and a copied memo gate dropped a condition (#270, #379).
 - **Probe.** Write one case per direction; for neutrality, run old and new over the corpus and diff
   the IR.
 
@@ -248,7 +248,7 @@ to read — and to execute outside the case its author measured.
 
 - **Rule.** When a comment says something propagates automatically, that a measurement proves a
   property, that a check deliberately stops at a boundary, or that a known-wrong answer is left
-  standing, add a test that fails if that statement stops being true (pin the known-wrong answer in
+  in place, add a test that fails if that statement stops being true (pin the known-wrong answer in
   a row naming its issue).
 - **Why.** Unenforced claims rot silently: widening a check's scope or breaking the described wiring
   leaves every test green, and a benchmark no CI job runs checks nothing (#111, #361).

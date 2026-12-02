@@ -8,7 +8,7 @@ allows. It loads `morphic-designing-code` and `morphic-measuring-performance`.
 1. Name the limit on each loop, recursion, queue, buffer and retry the change adds, in code or in a
    rule a design document states, and what the work grows with under it
    (`.claude/skills/morphic-designing-code/references/design-rules.md#bound-the-product`), each part
-   of its charge held to the cost it stands for
+   of its charge held to the cost it represents
    (`.claude/skills/morphic-designing-code/references/design-rules.md#charge-each-part-to-its-cost`).
    In the OpenAPI compiler a count held to a limit counts through
    `compilers/openapi/internal/budget` (`CLAUDE.md`, "Bounded everything"), and its outcome comes

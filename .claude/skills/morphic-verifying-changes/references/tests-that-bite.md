@@ -157,7 +157,7 @@ is not behaviour held.
 - **Rule.** A test of what follows a time limit raises the limit's outcome itself, through a seam
   or a patched call, and leaves a real limit to a test asserting only that the limit fired. A real
   limit raced against a child starting passes or fails by the machine's load.
-- **Why.** A test giving a stand-in one second to start, print and sleep passed alone and failed
+- **Why.** A test giving a stub one second to start, print and sleep passed alone and failed
   seven of eight runs with copies of the suite running beside it (#1210).
 - **Probe.** Run the suite in six concurrent copies; each passes.
 

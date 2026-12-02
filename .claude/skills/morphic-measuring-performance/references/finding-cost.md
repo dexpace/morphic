@@ -101,7 +101,7 @@ how to measure so the number means what the claim says.
 
 - **Rule.** On a host with neither `/usr/bin/time -l` nor `perf`, run base and head alternately and
   compare the user plus sys seconds of `bash -c 'time -p <bin> compile <spec>'`, saying that is what
-  was measured. A benchmark is no stand-in for a claim about a spec: `go test -bench` reports wall
+  was measured. A benchmark is no substitute for a claim about a spec: `go test -bench` reports wall
   clock, which load skews, and each one reads the fixtures it names.
 - **Why.** A Linux host with no `perf` left a review of a cost claim no instrument (#1162).
 - **Probe.** `command -v perf`, then each side's range from the alternated runs against the gap.
@@ -226,8 +226,8 @@ how to measure so the number means what the claim says.
   input measures one arm. Generate an input per arm, quote the range rather than one figure, and
   name any arm left out with the reason: reading does not find the dear one.
 - **Why.** A PR read every enum member through a switch on primitive kind, and one figure, 2.1%,
-  stood for every format. Measured per format, `uuid` added 0.15% and `double` 35.45%, by rebuilding
-  a constant on each call (#1191, #1205).
+  was taken for every format. Measured per format, `uuid` added 0.15% and `double` 35.45%, by
+  rebuilding a constant on each call (#1191, #1205).
 - **Probe.** List each arm with the input that reached it, and take each arm's instructions on both
   builds (`references/finding-cost.md#instructions-not-wall-clock`).
 

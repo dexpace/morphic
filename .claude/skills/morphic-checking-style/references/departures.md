@@ -86,7 +86,7 @@ the rule here rather than reading it across.
 `ir-shapes-stand`
 
 - **Rule.** Rule 5.27 avoids embedding in a public struct. `docs/ir` is normative for
-  `ir` and stands where the two differ: each type kind embeds `TypeCommon`, and `Header` embeds
+  `ir` and governs where the two differ: each type kind embeds `TypeCommon`, and `Header` embeds
   `Property` so the two encode flat as one object.
 - **Why.** A header's shape was weighed against fields on `Property`, and chosen so that the type
   states the rule and no check has to (#1144).
@@ -108,9 +108,9 @@ the rule here rather than reading it across.
 
 - **Rule.** Rule 6.4 bars a project helper that takes `*testing.T` and fails the test itself, test
   double setup excepted, and rule 6.3 asks `t.Helper()` of every helper. Here a helper asserting
-  through testify stands and starts with `t.Helper()`, and one a table runs as a case's body needs
-  no such call: it is the case, and its failure reports its own line (`CONTRIBUTING.md`, "A test is
-  named for what it tests"). Another assertion library stays barred.
+  through testify is allowed and starts with `t.Helper()`, and one a table runs as a case's body
+  needs no such call: it is the case, and its failure reports its own line (`CONTRIBUTING.md`, "A
+  test is named for what it tests"). Another assertion library stays barred.
 - **Why.** The rule's concerns are a lost caller's line and a stop at the first failure, which
   `t.Helper()` and `assert` answer, so rewriting the helpers would add no correctness (#1173).
   `thelper` reads a signature, so it reported 298 functions and none was a breach (#1178).
@@ -120,7 +120,7 @@ the rule here rather than reading it across.
 `assert-equal-on-plain-values`
 
 - **Rule.** Rule 6.16 takes `cmp` for structs, slices, maps and interfaces and bars
-  `reflect.DeepEqual`, which `assert.Equal` calls. Here `assert.Equal` or `require.Equal` stands on
+  `reflect.DeepEqual`, which `assert.Equal` calls. Here `assert.Equal` or `require.Equal` applies to
   a value with no unexported field or `Equal` method, which `cmp` alone calls; any other takes
   `cmp.Diff` with a direction key (rule 6.15), and no test calls `reflect.DeepEqual`.
 - **Why.** Such a value lacks the rule's reasons: the two agree on nil against empty, order and NaN,
@@ -135,8 +135,8 @@ the rule here rather than reading it across.
 ## Alias a type to name it at a boundary or to shorten it
 `type-aliases-that-stand`
 
-- **Rule.** Rule 5.9 keeps type aliases for migration. Three kinds stand here: a public face naming
-  a type an internal package declares, which no caller outside could name otherwise, as
+- **Rule.** Rule 5.9 keeps type aliases for migration. Three kinds are kept here: a public face
+  naming a type an internal package declares, which no caller outside could name otherwise, as
   `compilers/openapi/options.go` does; a shape `docs/ir` gives, as `ir.Lifecycle`; and a
   package's private shorthand for a long type, as `schemaRef`. Any other alias is held to the rule.
 - **Why.** A defined type in the public face would restate a vocabulary, and two declarations of one
