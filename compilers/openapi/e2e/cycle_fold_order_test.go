@@ -5,7 +5,6 @@ package e2e_test
 
 import (
 	"encoding/json/v2"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -228,7 +227,7 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 				var reported []string
 				for _, diagnostic := range diags {
 					if diagnostic.Code == "openapi/conflicting-redeclaration" || diagnostic.Code == "openapi/degraded-construct" {
-						assert.Contains(t, diagnostic.Message, "which is kept verbatim under Unmodeled", "%v", order)
+						assert.Contains(t, diagnostic.Message, "and the second is kept verbatim under Unmodeled", "%v", order)
 						reported = append(reported, string(diagnostic.Provenance.Pointer))
 					}
 				}
@@ -250,14 +249,13 @@ func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 	t.Parallel()
 	at := func(name string) string { return "/components/schemas/" + name + "/properties/id" }
 	disagree := func(detail, kept, lost string) string {
-		return `declarations of field "id" disagree: ` + detail + "; kept what the declaration at " + at(kept) +
-			" says over the one at " + at(lost) + ", which is kept verbatim under Unmodeled"
+		return ": " + at(kept) + " and " + at(lost) + " disagree: " + detail + "; kept what the first says, and the second is kept " +
+			"verbatim under Unmodeled"
 	}
 	described := func(kept, lost string) string {
-		return `declarations of field "id" give its description differently; kept the one the declaration at ` + at(kept) +
-			" gives over the one at " + at(lost) + ", which is kept verbatim under Unmodeled"
+		return ": " + at(kept) + " and " + at(lost) + " give its description differently; kept the one the first gives, and the " +
+			"second is kept verbatim under Unmodeled"
 	}
-	array := "type/anonymous/components/schemas/D/properties/id"
 	for name, tc := range map[string]struct {
 		declarations map[string]string
 		want         map[string]string
@@ -265,8 +263,8 @@ func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 		"three kinds": {
 			declarations: map[string]string{"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}"},
 			want: map[string]string{
-				at("A"): disagree("incompatible types type/primitive/bool and type/primitive/string", "C", "A"),
-				at("B"): disagree("incompatible types type/primitive/bool and type/primitive/integer", "C", "B"),
+				at("A"): disagree("incompatible types bool and string", "C", "A"),
+				at("B"): disagree("incompatible types bool and integer", "C", "B"),
 			},
 		},
 		"four kinds": {
@@ -274,9 +272,9 @@ func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 				"A": "{type: string}", "B": "{type: integer}", "C": "{type: boolean}", "D": "{type: array, items: {type: string}}",
 			},
 			want: map[string]string{
-				at("A"): disagree("incompatible types "+array+" and type/primitive/string", "D", "A"),
-				at("B"): disagree("incompatible types "+array+" and type/primitive/integer", "D", "B"),
-				at("C"): disagree("incompatible types "+array+" and type/primitive/bool", "D", "C"),
+				at("A"): disagree("incompatible types a list and string", "D", "A"),
+				at("B"): disagree("incompatible types a list and integer", "D", "B"),
+				at("C"): disagree("incompatible types a list and bool", "D", "C"),
 			},
 		},
 		"three kinds, two enums meeting": {
@@ -284,7 +282,7 @@ func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 				"A": "{type: integer}", "B": "{type: string, enum: [b, c]}", "C": "{type: string, enum: [c, d]}",
 			},
 			want: map[string]string{
-				at("A"): disagree("incompatible types type/composed/components/schemas/A/allOf/properties/id and type/primitive/integer", "C", "A"),
+				at("A"): disagree("incompatible types an enum and integer", "C", "A"),
 			},
 		},
 		"three patterns": {
@@ -307,10 +305,14 @@ func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			schemas := ringOf(tc.declarations)
-			once := fmt.Sprintf(`; the same holds at each of %d models composing field "id"`, len(schemas))
+			members := slices.Sorted(maps.Keys(tc.declarations))
+			for i, member := range members {
+				members[i] = "/components/schemas/" + member
+			}
+			once := `field "id" of ` + strings.Join(members[:len(members)-1], ", ") + " and " + members[len(members)-1]
 			want := make(map[string]string, len(tc.want))
 			for pointer, message := range tc.want {
-				want[pointer] = message + once
+				want[pointer] = once + message
 			}
 			for _, order := range everyOrder(len(schemas)) {
 				var written strings.Builder

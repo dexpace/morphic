@@ -27,7 +27,7 @@ func declared(wire string, target ir.TypeID, pointer string) ir.Property {
 // its own, and C and D declaring z and y apart.
 func membersRegistry() ir.TypeRegistry {
 	model := func(id ir.TypeID, base *ir.TypeRef, properties ...ir.Property) *ir.Model {
-		return &ir.Model{ID: id, Base: base, Properties: properties}
+		return &ir.Model{ID: id, Base: base, Properties: properties, Provenance: ptrAt(jsontext.Pointer(strings.TrimPrefix(string(id), "type")))}
 	}
 	return ir.TypeRegistry{
 		"type/primitive/string":  &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString},
@@ -121,7 +121,7 @@ func TestPropertyIndex_SettlesAMemberItsEntriesDeclareApart(t *testing.T) {
 		assert.Equal(t, diag.ConflictingRedecl, diags[0].Code)
 		assert.Equal(t, tc.lost, diags[0].Provenance.Pointer)
 		assert.Empty(t, diags[0].Provenance.Node)
-		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: string(id)}})
+		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided, Provenance: ir.Provenance{Pointer: "/M", Node: string(id)}})
 	}
 }
 
@@ -361,7 +361,7 @@ func TestPropertyIndex_KeepsTheIdentityOfTheDeclarationItHoldsAlone(t *testing.T
 		assert.Equal(t, jsontext.Pointer("/B/p"), diags[0].Provenance.Pointer, name)
 		assert.Empty(t, diags[0].Provenance.Node, name)
 		assert.Contains(t, diags[0].Related, ir.Related{Role: ir.RelatedDecided,
-			Provenance: ir.Provenance{Source: ir.NoSource, Node: string(property.ID)}}, name)
+			Provenance: ir.Provenance{Pointer: "/M", Node: string(property.ID)}}, name)
 	}
 }
 
@@ -386,8 +386,7 @@ func TestFold_NamesADeclarationAnotherDocumentHolds(t *testing.T) {
 	_, _, diags := stubbed.foldAt(decls, "/M/allOf/1/properties/p", nil)
 
 	require.Len(t, diags, 1)
-	assert.Contains(t, diags[0].Message,
-		"kept what the declaration at /M/allOf/1/properties/p in root.yaml says over the one at /B/p,")
+	assert.Contains(t, diags[0].Message, `field "p": /M/allOf/1/properties/p in root.yaml and /B/p disagree:`)
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/B/p", WrittenBy: 2}, diags[0].Provenance)
 }
 
@@ -414,22 +413,22 @@ func TestFold_NamesEachPlaceAgainstTheDocumentTheReportIsIn(t *testing.T) {
 		"the loser in another document": {
 			sources: []string{"root.yaml", "other.yaml"},
 			lost:    at("type/primitive/integer", "/B/p", 1), kept: at("type/primitive/string", "/A/p", 0),
-			message: "kept what the declaration at /A/p in root.yaml says over the one at /B/p,", lostIn: 1, keptIn: 0, keptNamesIn: true,
+			message: "/A/p in root.yaml and /B/p disagree:", lostIn: 1, keptIn: 0, keptNamesIn: true,
 		},
 		"the winner in another document": {
 			sources: []string{"root.yaml", "other.yaml"},
 			lost:    at("type/primitive/integer", "/A/p", 0), kept: at("type/primitive/string", "/B/p", 1),
-			message: "kept what the declaration at /B/p in other.yaml says over the one at /A/p,", lostIn: 0, keptIn: 1, keptNamesIn: true,
+			message: "/B/p in other.yaml and /A/p disagree:", lostIn: 0, keptIn: 1, keptNamesIn: true,
 		},
 		"both in the model's document": {
 			sources: []string{"root.yaml"},
 			lost:    at("type/primitive/integer", "/A/p", 0), kept: at("type/primitive/string", "/B/p", 0),
-			message: "kept what the declaration at /B/p says over the one at /A/p,", lostIn: 0, keptIn: 0,
+			message: "/B/p and /A/p disagree:", lostIn: 0, keptIn: 0,
 		},
 		"each in a document of its own": {
 			sources: []string{"root.yaml", "a.yaml", "b.yaml"},
 			lost:    at("type/primitive/integer", "/A/p", 1), kept: at("type/primitive/string", "/B/p", 2),
-			message: "kept what the declaration at /B/p in b.yaml says over the one at /A/p,", lostIn: 1, keptIn: 2, keptNamesIn: true,
+			message: "/B/p in b.yaml and /A/p disagree:", lostIn: 1, keptIn: 2, keptNamesIn: true,
 		},
 	} {
 		stubbed, _ := stubMerger(membersRegistry())
@@ -571,7 +570,8 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 
 	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
 		"/part", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
-		assert.Equal(t, want, foldingValue.at(i, i), "declaration %d", i)
+		place := fieldPlace(foldingValue.g, foldingValue.decls[i], jointField)
+		assert.Equal(t, want, placeName(foldingValue.g.Sources, place, place.Source), "declaration %d", i)
 	}
 }
 

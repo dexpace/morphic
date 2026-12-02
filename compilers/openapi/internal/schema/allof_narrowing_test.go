@@ -1008,7 +1008,7 @@ func TestAllOf_AFormatAloneMeetsTheKindItNarrows(t *testing.T) {
 			assert.Equal(t, tc.want, propertyOf(t, doc, "T", "f").Type.Target, "%v", order)
 			assert.Empty(t, propertyOf(t, doc, "T", "f").Unmodeled, "%v", order)
 			for _, diagnostic := range diags {
-				assert.NotContains(t, diagnostic.Message, "declarations of field", "%v", order)
+				assert.Empty(t, diagnostic.Related, "%v: no fold report: %s", order, diagnostic.Message)
 			}
 		}
 	}

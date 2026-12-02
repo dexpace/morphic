@@ -4,7 +4,6 @@
 package e2e_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,14 +45,18 @@ func TestAliasBaseRewritten_AModelAnAliasNamesSettlesItsMembersUnreported(t *tes
 		require.True(t, isAlias, "%s: the lone allOf lowers to an alias: %T", composer, typeByName(doc, "Wrap"))
 		require.NotNil(t, alias.Base, composer)
 		assert.Equal(t, componentID("Zed"), alias.Base.Target, composer)
-		var redeclared []string
+		redeclared := fieldComparisonReports(diags)
+		require.Len(t, redeclared, 1, "%s: %+v", composer, diags)
+		assert.Equal(t, diag.DegradedConstruct+" /components/schemas/Zed/allOf/properties/children", redeclared[0], composer)
+		messages := make([]string, 0, 1)
 		for _, diagnostic := range diags {
-			if strings.Contains(diagnostic.Message, "declarations of field") {
-				redeclared = append(redeclared, diagnostic.Code+": "+diagnostic.Message)
+			if diagnostic.Provenance.Pointer == "/components/schemas/Zed/allOf/properties/children" {
+				messages = append(messages, diagnostic.Message)
 			}
 		}
-		require.Len(t, redeclared, 1, "%s: %+v", composer, diags)
-		assert.Contains(t, redeclared[0], diag.DegradedConstruct+": declarations of field \"children\" give types type/primitive/string and "+
-			"type/composed/components/schemas/Zed/allOf/properties/children that the merge cannot show to share a value or to share none", composer)
+		assert.Equal(t, []string{`field "children" of /components/schemas/` +
+			composer + ": /components/schemas/" + composer + "/allOf/1/properties/children and " +
+			"/components/schemas/Zed/allOf/properties/children give types string and a list that the merge cannot show to share a value " +
+			"or to share none; kept the type the first gives, and the second stays declared on its model"}, messages, composer)
 	}
 }

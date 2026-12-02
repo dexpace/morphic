@@ -110,10 +110,11 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 			b.f.notes[memberValue.decl] = append(b.f.notes[memberValue.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
 				message: diagnostic.Message, at: diagnostic.Provenance})
 		}
+		place := fieldPlace(b.f.g, declaration, jointField)
 		b.f.note(memberValue.decl, ir.SeverityInfo, diag.DegradedConstruct,
 			"field %q admits null alone, the one value the value sets of its declarations share, as a closed enum "+
 				"of no member behind a nullable reference; the set the declaration at %s gives is kept verbatim "+
-				"under Unmodeled at that enum", b.f.merged.WireName, b.f.at(memberValue.decl, memberValue.decl))
+				"under Unmodeled at that enum", b.f.merged.WireName, placeName(b.f.g.Sources, place, place.Source))
 	}
 }
 
@@ -400,10 +401,9 @@ func (b *builder) differ(decl, kept int, field string, agrees func(j int) bool) 
 	}
 	b.f.lost[decl] = true
 	keptBy := keptDeclaration(b.f, kept, agrees, jointField)
-	notePair(b.f, decl, keptBy, ir.SeverityInfo, diag.DegradedConstruct, fmt.Sprintf(
-		"declarations of field %q give the %s of a type it holds differently; kept the one the declaration at %s "+
-			"gives over the one at %s, which %s", b.f.merged.WireName, field, atOf(b.f, keptBy, decl, jointField), atOf(b.f, decl, decl, jointField),
-		b.f.decls[decl].keptAs()), jointField)
+	lostAt, keptAt := fieldPlace(b.f.g, b.f.decls[decl], jointField), fieldPlace(b.f.g, b.f.decls[keptBy], jointField)
+	b.f.notes[decl] = append(b.f.notes[decl], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
+		message: aboutPair(b.f, decl, lostAt, keptAt, "give the "+field+" of a type it holds differently", "the one the first gives")})
 }
 
 // agreeingDeclarations is which declarations agrees, read over the members

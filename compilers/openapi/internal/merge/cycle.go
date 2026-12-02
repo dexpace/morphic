@@ -130,7 +130,7 @@ func settleAcross(members []*ModelPropertyDeclarations, merger Merger, decls []d
 	for _, member := range members {
 		id := member.take(merger, merged, assembled)
 		member.typeAt[wire], member.valueAt[wire] = typeSites, valueSites
-		diags = deciding(diags, id)
+		diags = deciding(diags, id, member.m.Provenance)
 	}
 	return diags
 }

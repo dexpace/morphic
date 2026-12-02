@@ -49,11 +49,11 @@ func TestFold_PlacesAFieldWhereItsOneSourceWritesIt(t *testing.T) {
 	member := declared("p", "type/primitive/string", "/M/p")
 	brought := declaration{property: member, typeAt: sitesAt("/T/p"), valueAt: map[string]ir.Provenance{"description": ptrAt("/A/p")},
 		via: &composedEntry{target: "type/A", at: "/N/allOf/0"}}
-	foldingValue := &folding{g: &stubbed.Merger, decls: []declaration{brought}}
+	description := fieldPlace(&stubbed.Merger, brought, "description")
 
-	assert.Equal(t, "/A/p", string(placeOf(foldingValue, 0, "description").Pointer))
-	assert.Equal(t, string(foldingValue.place(0).Pointer), string(placeOf(foldingValue, 0, jointField).Pointer))
-	assert.Equal(t, "/A/p", atOf(foldingValue, 0, 0, "description"))
+	assert.Equal(t, "/A/p", string(description.Pointer))
+	assert.Equal(t, "/T/p", string(fieldPlace(&stubbed.Merger, brought, jointField).Pointer))
+	assert.Equal(t, "/A/p", placeName(stubbed.Sources, description, description.Source))
 }
 
 // TestFold_RefusesEachValueWhereItIsWritten pins where a refusal of a member
@@ -67,9 +67,9 @@ func TestFold_RefusesEachValueWhereItIsWritten(t *testing.T) {
 		examplesAt jsontext.Pointer
 		want       map[string]string
 	}{
-		"one place writing both": {examplesAt: "/A/p", want: map[string]string{"/A/p": "default and examples the declaration at /A/p gives"}},
-		"two places": {examplesAt: "/B/p", want: map[string]string{"/A/p": "default the declaration at /A/p gives",
-			"/B/p": "examples the declaration at /B/p gives"}},
+		"one place writing both": {examplesAt: "/A/p", want: map[string]string{"/A/p": "default and examples /A/p gives"}},
+		"two places": {examplesAt: "/B/p", want: map[string]string{"/A/p": "default /A/p gives",
+			"/B/p": "examples /B/p gives"}},
 	} {
 		brought := declaration{property: declared("p", "type/primitive/string", "/M/p"), typeAt: sitesAt("/T/p"),
 			valueAt: map[string]ir.Provenance{"default": ptrAt("/A/p"), "examples": ptrAt(tc.examplesAt)},

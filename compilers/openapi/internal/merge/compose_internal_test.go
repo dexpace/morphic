@@ -393,7 +393,7 @@ func TestFold_AComposedFieldAdoptsWhatItsCompositionAdmits(t *testing.T) {
 			assert.Nil(t, got.Default)
 			require.Len(t, *recorded, 1)
 			assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
-			assert.Contains(t, (*recorded)[0].Message, "admits the default the declaration at "+string(declaredAt(tc.at))+" gives")
+			assert.Contains(t, (*recorded)[0].Message, "admits the default "+string(declaredAt(tc.at))+" gives")
 			assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(tc.at)))
 		})
 	}

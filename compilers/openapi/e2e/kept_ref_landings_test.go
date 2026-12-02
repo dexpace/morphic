@@ -118,8 +118,6 @@ components:
 		field := model.Properties[0]
 		assert.Equal(t, ir.TypeID("type/primitive/string"), field.Type.Target, keyword)
 		assert.Equal(t, []string{"openapi:" + keyword}, slices.Sorted(maps.Keys(field.Unmodeled)), keyword)
-		for _, diagnostic := range diags {
-			assert.NotContains(t, diagnostic.Message, "declarations of field", "%s: %+v", keyword, diagnostic)
-		}
+		assert.Empty(t, fieldComparisonReports(diags), "%s: %+v", keyword, diags)
 	}
 }

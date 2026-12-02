@@ -341,8 +341,8 @@ func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 			return !strings.Contains(diagnostic.Message, "/components/schemas/C/properties/p")
 		})
 		require.Len(t, at, 1, name)
-		assert.Contains(t, at[0].Message, "kept what the declaration at /components/schemas/C/properties/p says over the one at "+
-			tc.over+", which stays declared on its model", name)
+		assert.Contains(t, at[0].Message, ": /components/schemas/C/properties/p and "+tc.over+" disagree:", name)
+		assert.Contains(t, at[0].Message, "; kept what the first says, and the second stays declared on its model", name)
 	}
 }
 
@@ -435,8 +435,8 @@ func TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten(t *testing
 
 	at := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Base/properties/p")
 	require.Len(t, at, 1, "%+v", diags)
-	assert.Contains(t, at[0].Message, "give its description differently; kept the one the declaration at "+
-		"/components/schemas/N/allOf/1/properties/p gives over the one at /components/schemas/Base/properties/p")
+	assert.Contains(t, at[0].Message, ": /components/schemas/N/allOf/1/properties/p and /components/schemas/Base/properties/p "+
+		"give its description differently; kept the one the first gives")
 	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/M/allOf/1/properties/p"))
 }
 
@@ -458,8 +458,8 @@ func TestMembers_AModelIsSettledAfterWhatItComposes(t *testing.T) {
 		found := diagsAtPointer(diags, diag.ConflictingRedecl, "/components/schemas/Base/properties/id")
 		require.Len(t, found, 2, "%+v", diags)
 		for i, model := range []string{"Aliased", "Top"} {
-			assert.Contains(t, found[i].Message, "type/primitive/integer", model)
-			assert.Contains(t, found[i].Message, "kept what the declaration at /components/schemas/"+model+"/allOf/1/properties/id", model)
+			assert.Contains(t, found[i].Message, ": /components/schemas/"+model+"/allOf/1/properties/id and /components/schemas/Base/properties/id "+
+				"disagree: incompatible types string and integer; kept what the first says", model)
 		}
 	}
 }

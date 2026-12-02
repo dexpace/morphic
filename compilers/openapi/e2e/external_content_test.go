@@ -1094,8 +1094,8 @@ func TestExternalContent_AMemberAnotherDocumentBringsIsNamedWithIt(t *testing.T)
 	assert.Equal(t, "openapi/conflicting-redeclaration", found[0].Code)
 	require.Less(t, found[0].Provenance.Source, len(doc.Sources))
 	assert.Equal(t, "other.yaml", filepath.Base(doc.Sources[found[0].Provenance.Source].Path))
-	assert.Regexp(t, `kept what the declaration at /components/schemas/R/allOf/1/properties/p in \S*root\.yaml `+
-		`says over the one at /components/schemas/Base/properties/p,`, found[0].Message)
+	assert.Regexp(t, `: /components/schemas/R/allOf/1/properties/p in \S*root\.yaml and /components/schemas/Base/properties/p `+
+		`disagree: incompatible types string and integer; kept what the first says,`, found[0].Message)
 }
 
 // TestExternalContent_ACopyInAnotherDocumentIsJudgedThere pins that the copy

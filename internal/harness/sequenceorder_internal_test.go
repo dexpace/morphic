@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -54,10 +53,14 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 	}
 	common := "Common: {type: object, properties: {success: {type: boolean, enum: [true]}}}"
 	failure := "Failure: {type: object, properties: {success: {type: boolean, enum: [false]}}}"
-	// merged is how a report said once for models models composing field ends,
-	// as the document's JSON writes it.
-	merged := func(models int, field string) string {
-		return "the same holds at each of " + strconv.Itoa(models) + ` models composing field \"` + field + `\"`
+	// merged is how a report said once for the components models composing
+	// field opens, as the document's JSON writes it.
+	merged := func(field string, models ...string) string {
+		for i, model := range models {
+			models[i] = s + "/" + model
+		}
+		listed := strings.Join(models[:len(models)-1], ", ") + " and " + models[len(models)-1]
+		return `field \"` + field + `\" of ` + listed
 	}
 	tests := []struct {
 		name  string
@@ -183,14 +186,14 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			// declaration rather than to another entry.
 			name:  "a tie between two components several models compose",
 			src:   schemas(composes("Both", "Common", "Failure"), composes("Both2", "Common", "Failure"), common, failure),
-			kept:  []string{merged(2, "success")},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Common/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
 		{
 			name:  "the same tie with the components composed in the other order",
 			src:   schemas(composes("Both", "Failure", "Common"), composes("Both2", "Failure", "Common"), common, failure),
-			kept:  []string{merged(2, "success")},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Failure/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -201,7 +204,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("Both", "A", "B", "C"), composes("Both2", "A", "B", "C"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}",
 				"C: {type: object, properties: {p: {type: boolean}}}"),
-			kept:  []string{merged(2, "p")},
+			kept:  []string{merged("p", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/A/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -212,7 +215,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 				"Common: {type: object, properties: {success: {$ref: '#/components/schemas/True'}}}",
 				"Failure: {type: object, properties: {success: {$ref: '#/components/schemas/False'}}}",
 				"True: {type: boolean, enum: [true]}", "False: {type: boolean, enum: [false]}"),
-			kept:  []string{merged(2, "success")},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Common/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -224,7 +227,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("Both", "FailureX", "Other"), composes("Both2", "FailureX", "Other"), common,
 				"FailureX: {allOf: [{$ref: '#/components/schemas/Common'}, {type: object, properties: {success: {type: string}}}]}",
 				"Other: {type: object, properties: {success: {type: integer}}}"),
-			kept:  []string{merged(2, "success")},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/FailureX/allOf/1/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -234,7 +237,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 				"Both3: {allOf: [{$ref: '#/components/schemas/Common'}, {$ref: '#/components/schemas/Failure'}, "+
 					"{type: object, properties: {extra: {type: string}}}]}",
 				"Holder: {type: object, properties: {b: {$ref: '#/components/schemas/Both'}}}", common, failure),
-			kept:  []string{merged(3, "success")},
+			kept:  []string{merged("success", "Both", "Both2", "Both3")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Common/properties/success"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -245,7 +248,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("Both", "Common", "Failure"), composes("Both2", "Common", "Failure"),
 				"Common: {type: object, properties: {success: {type: boolean, enum: [true]}, code: {type: integer}, same: {type: string}}}",
 				"Failure: {type: object, properties: {success: {type: boolean, enum: [false]}, code: {type: string}, same: {type: string}}}"),
-			kept:  []string{merged(2, "success")},
+			kept:  []string{merged("success", "Both", "Both2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/Common/properties/code"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -257,7 +260,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			name: "two ties whose reports trade declarations",
 			src: schemas(composes("AB1", "A", "B"), composes("AB2", "A", "B"), composes("BA1", "B", "A"), composes("BA2", "B", "A"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}"),
-			kept:  []string{merged(2, "p")},
+			kept:  []string{merged("p", "AB1", "AB2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/B/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -269,7 +272,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("AB1", "A", "B"), composes("AB2", "A", "B"), composes("BA1", "B", "A"), composes("BA2", "B", "A"),
 				composes("BA3", "B", "A"), "A: {type: object, properties: {p: {type: string}}}",
 				"B: {type: object, properties: {p: {type: integer}}}"),
-			kept:  []string{merged(3, "p")},
+			kept:  []string{merged("p", "BA1", "BA2", "BA3")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/A/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -280,7 +283,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("AB1", "A", "B"), composes("AB2", "A", "B"), composes("BC1", "B", "C"), composes("BC2", "B", "C"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}",
 				"C: {type: object, properties: {p: {type: boolean}}}"),
-			kept:  []string{merged(2, "p")},
+			kept:  []string{merged("p", "AB1", "AB2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/B/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -293,7 +296,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("AB1", "A", "B"), composes("AB2", "A", "B"), composes("ABC1", "A", "B", "C"), composes("ABC2", "A", "B", "C"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}",
 				"C: {type: object, properties: {p: {type: boolean}}}"),
-			kept:  []string{merged(2, "p")},
+			kept:  []string{merged("p", "AB1", "AB2")},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/B/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -316,7 +319,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			src: schemas(composes("M1", "A", "B"), "M2: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}], required: [p]}",
 				composes("N1", "B", "A"), composes("N2", "B", "A"),
 				"A: {type: object, properties: {p: {type: string}}}", "B: {type: object, properties: {p: {type: integer}}}"),
-			kept:  []string{merged(2, "p"), `"required":true`},
+			kept:  []string{merged("p", "N1", "N2"), `"required":true`},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/B/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},
@@ -326,7 +329,7 @@ func TestCheck_SequenceOrderOracleHoldsOnTheRealCompiler(t *testing.T) {
 			// declaration says alone, and M2's requires p besides.
 			name:  "two ties trading declarations, one giving a description both keep",
 			src:   fixtureDescTrade,
-			kept:  []string{merged(2, "p"), `"description":"da"`, `"required":true`},
+			kept:  []string{merged("p", "N1", "N2"), `"description":"da"`, `"required":true`},
 			codes: map[string]string{"openapi/conflicting-redeclaration": s + "/A/properties/p"},
 			want:  passed(OracleSequenceOrder),
 		},

@@ -109,14 +109,16 @@ type composedPart struct {
 func (b *builder) composedParts(cs []conjunct) []composedPart {
 	parts := make([]composedPart, 0, len(cs))
 	for k, conjunct := range cs {
-		if k > 0 && conjunct.decl < cs[k-1].decl && !b.dry {
-			b.f.note(conjunct.decl, ir.SeverityError, diag.InternalInvariant,
-				"internal: field %q composes the declaration at %s after a later one", b.f.merged.WireName, b.f.at(conjunct.decl, conjunct.decl))
-		}
 		declarationValue := b.f.decls[conjunct.decl]
+		if k > 0 && conjunct.decl < cs[k-1].decl && !b.dry {
+			at := fieldPlace(b.f.g, declarationValue, jointField)
+			b.f.note(conjunct.decl, ir.SeverityError, diag.InternalInvariant,
+				"internal: field %q composes the declaration at %s after a later one", b.f.merged.WireName,
+				placeName(b.f.g.Sources, at, at.Source))
+		}
 		parts = append(parts, composedPart{
 			node: conjunct.node, target: conjunct.ref.Target, brought: declarationValue.assemblyPointer(),
-			place: declarationPlace(b.f.g, declarationValue), ref: !hoistedAt(conjunct.node, declarationValue.sites()),
+			place: fieldPlace(b.f.g, declarationValue, jointField), ref: !hoistedAt(conjunct.node, declarationValue.sites()),
 		})
 	}
 	return parts

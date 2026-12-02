@@ -793,13 +793,16 @@ components:
 		}
 		switch d.Provenance.Pointer {
 		case "/components/schemas/LiveInlineLoser/allOf/0/properties/result":
-			assert.Contains(t, d.Message, string(liveLoserID), "live directly referenced losing inline node keeps its TypeID")
+			assert.Contains(t, d.Message, "incompatible types string and an object", "live directly referenced losing inline node, by its kind")
+			assert.NotContains(t, d.Message, string(liveLoserID), "a report names no type ID")
 			sawLiveLoserDiag = true
 		case "/components/schemas/LiveEntryRefLoser/allOf/0/properties/result":
-			assert.Contains(t, d.Message, string(liveEntryLoserID), "live entry-referenced losing inline node keeps its TypeID")
+			assert.Contains(t, d.Message, "incompatible types string and an object", "live entry-referenced losing inline node, by its kind")
+			assert.NotContains(t, d.Message, string(liveEntryLoserID), "a report names no type ID")
 			sawLiveEntryLoserDiag = true
 		case "/components/schemas/PrunedInlineLoser/allOf/0/properties/result":
-			assert.NotContains(t, d.Message, string(prunedLoserID), "actually pruned losing inline node omits its pruned TypeID")
+			assert.Contains(t, d.Message, "incompatible types string and an object", "actually pruned losing inline node, by its kind")
+			assert.NotContains(t, d.Message, string(prunedLoserID), "a report names no type ID")
 			sawPrunedLoserDiag = true
 		}
 	}
@@ -1059,12 +1062,12 @@ components:
 	assert.True(t, sawCollision, "declaring \"\" beside Empty must draw pass/name-collision; got %+v", diags)
 }
 
-// TestCompile_RefBroughtAllOfFoldRewritesPrunedLoserDiagnostic pins that when
-// an allOf mixes an inline schema with a $ref-brought declaration (so
-// settlement lists the member it decided on each fold diagnostic), post-pruning
-// diagnostic rewriting still matches and removes every pruned anonymous TypeID
-// from both degraded-construct and conflicting-redeclaration messages.
-func TestCompile_RefBroughtAllOfFoldRewritesPrunedLoserDiagnostic(t *testing.T) {
+// TestCompile_ARefBroughtFoldsReportsNameNoTypeID pins that when an allOf
+// mixes an inline schema with a $ref-brought declaration (so settlement lists
+// the member it decided on each fold diagnostic), both its degraded-construct
+// and its conflicting-redeclaration messages name each type by its kind, and
+// no type ID, whether pruning removed the anonymous type or kept it.
+func TestCompile_ARefBroughtFoldsReportsNameNoTypeID(t *testing.T) {
 	t.Parallel()
 	const spec = `openapi: 3.1.0
 info: {title: t, version: "1"}
@@ -1116,20 +1119,21 @@ components:
 	for _, d := range diags {
 		assert.NotContains(t, d.Message, string(prunedOverlap), "pruned type ID must not appear in diagnostic: %+v", d)
 		assert.NotContains(t, d.Message, string(prunedConflict), "pruned type ID must not appear in diagnostic: %+v", d)
+		assert.NotContains(t, d.Message, string(keptOverlap), "kept type ID must not appear in diagnostic: %+v", d)
 		if d.Code == "openapi/degraded-construct" && d.Provenance.Pointer == "/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/result" {
-			assert.Contains(t, d.Message, string(keptOverlap))
-			assert.Contains(t, d.Message, "over the declaration at")
+			assert.Contains(t, d.Message, "/components/schemas/Failure/properties/result and "+
+				"/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/result give types a list and a list")
 			assert.True(t, slices.ContainsFunc(d.Related, func(related ir.Related) bool { return related.Role == ir.RelatedDecided }),
 				"brought allOf fold must still list the member it decided")
 			sawOverlap = true
 		}
 		if d.Code == "openapi/conflicting-redeclaration" && d.Provenance.Pointer == "/paths/~1a/delete/responses/200/content/application~1json/schema/allOf/0/properties/conflict" {
-			assert.Contains(t, d.Message, "incompatible types (")
+			assert.Contains(t, d.Message, "incompatible types string and an object")
 			assert.True(t, slices.ContainsFunc(d.Related, func(related ir.Related) bool { return related.Role == ir.RelatedDecided }),
 				"brought allOf fold must still list the member it decided")
 			sawConflict = true
 		}
 	}
-	assert.True(t, sawOverlap, "expected rewritten degraded-construct diagnostic for result; got %+v", diags)
-	assert.True(t, sawConflict, "expected rewritten conflicting-redeclaration diagnostic for conflict; got %+v", diags)
+	assert.True(t, sawOverlap, "expected degraded-construct diagnostic for result; got %+v", diags)
+	assert.True(t, sawConflict, "expected conflicting-redeclaration diagnostic for conflict; got %+v", diags)
 }

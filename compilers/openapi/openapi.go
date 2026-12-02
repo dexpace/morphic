@@ -270,10 +270,8 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 		acc.AppendAll(pruneDiags)
 		return nil, acc.List(), err
 	}
-	rewritePrunedFoldDiagnostics(settled, out.Types, schema.PrunedDiagnostics(serviceContext.Ctx))
-	// The member fold's reports are said once now, over what pruning left: a
-	// merged report's message changes, so the rewrite above reads them first.
-	acc.AppendAll(merge.ReportOnce(settled, out.Types))
+	// The member fold's reports are said once now, over what pruning left.
+	acc.AppendAll(merge.ReportOnce(settled, out.Types, out.Sources))
 	acc.AppendAll(pruneDiags)
 	// What is read once the document is whole is read here, in the one order
 	// docs/compilers/openapi.md#policies gives: links, then promotions, then
