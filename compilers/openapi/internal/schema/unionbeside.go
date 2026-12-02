@@ -299,7 +299,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 		return built, append(diags, diagNoLiveBranch(loweringContext, schema, pointer)...)
 	case unionSaidByBody:
 		built, bodyDiags, afterDiags := lower(loweringContext, ts, depth, schema, pointer, st)
-		keptDiags := keepLiftedNulls(loweringContext, schema, pointer, built)
+		keptDiags := keepLiftedNulls(loweringContext, schema, pointer, st, &built)
 		return built, slices.Concat(bodyDiags, keptDiags, afterDiags)
 	case unionHierarchyBase:
 		return beside(ir.ReasonDegradedLowering,
@@ -314,24 +314,24 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 }
 
 // keepLiftedNulls keeps on built, the node schema, written at pointer, lowered
-// to by its body where its conjunction's union lifts its null branches onto
-// the reference (unionLiftsNull), what those branches write beside their null,
-// as a union collapsed to a reference keeps them
-// (docs/compilers/openapi.md#union-null-variant), and the union schema writes
-// beside it, passed over (preserveUnusedCombinator); an entry writing both
-// keeps the other as its residue.
-func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
+// to by its body standing where st says, where its conjunction's union lifts
+// its null branches onto the reference (unionLiftsNull), what those branches
+// write beside their null, claimed on built's ledger, as a union collapsed to
+// a reference keeps them (docs/compilers/openapi.md#union-null-variant), and
+// the union schema writes beside it, passed over (preserveUnusedCombinator);
+// an entry writing both keeps the other as its residue.
+func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, st stand, built *builtPosition) []ir.Diagnostic {
 	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
 	if !ok || built.node == nil || readElectedUnion(loweringContext, schema).standing != unionLiftsNull {
 		return nil
 	}
-	unmodeled := &built.node.Common().Unmodeled
 	var diags []ir.Diagnostic
 	if unionAtValue.holder == schema {
 		_, key, _ := unionAtValue.branches(loweringContext)
-		diags = preserveUnusedCombinator(loweringContext, unmodeled, unionAtValue, key)
+		diags = preserveUnusedCombinator(loweringContext, &built.node.Common().Unmodeled, unionAtValue, key)
 	}
-	return append(diags, recordNullBranches(loweringContext, unmodeled, nullBranchKeeps(loweringContext, schema, unionAtValue.holder, unionAtValue.at))...)
+	kept, reports := nullBranchesKept(loweringContext, nullBranchKeeps(loweringContext, schema, unionAtValue.holder, unionAtValue.at))
+	return append(diags, claimBuilt(loweringContext, st, &built.claims, pointer, kept, reports)...)
 }
 
 // noLiveBranchWhy says why no branch of the union schema's conjunction elects

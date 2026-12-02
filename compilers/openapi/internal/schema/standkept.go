@@ -74,33 +74,53 @@ func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOf
 }
 
 // holdBuiltAround takes off built.node what the build of the inline principal
-// schema, written at pointer, kept on it, each entry claimed by its writer, the
-// principal where written under pointer, with the reports the build drew of it,
-// taken out of diags, so the node settles them with every other writer's.
+// schema, written at pointer, wrote on it directly, and claims it (claimBuilt)
+// with the reports reportsKept finds of it in diags, taken out of diags: those
+// writers pair no report with the key they keep.
 func holdBuiltAround(loweringContext lowering.Ctx, st stand, built *builtPosition, pointer jsontext.Pointer, diags []ir.Diagnostic) []ir.Diagnostic {
 	unmodeled := &built.node.Common().Unmodeled
 	if len(*unmodeled) == 0 {
 		return diags
 	}
-	comp := allOfEntries(loweringContext, st.of, st.at)
 	reports, rest := reportsByKey(*unmodeled, diags)
-	for _, key := range reportOrder(*unmodeled, reports, len(diags)) {
-		entry := (*unmodeled)[key]
-		site := writerOf(comp, entry.Provenance.Pointer, pointer)
-		if i, listed := site.Order.Entry(); listed {
-			built.claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
+	claimBuilt(loweringContext, st, &built.claims, pointer, *unmodeled, reports)
+	*unmodeled = nil
+	return rest
+}
+
+// claimBuilt claims on claims, the ledger of the node standing where st says,
+// each entry of kept, what the build of the schema written at pointer keeps on
+// that node, with the reports its keeping paired with its key, and returns the
+// reports of none. Each entry's writer claims it: on an inline principal's
+// node, the allOf entry written at or above it, else the position (writerOf);
+// on the schema's own node, the position. The build reports what it kept
+// wherever it is kept, so the report of an entry kept whole names it not again
+// (docs/compilers/openapi.md#allof-inline-residue).
+func claimBuilt(loweringContext lowering.Ctx, st stand, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer, kept ir.Unmodeled,
+	keptReports annotation.KeptReports,
+) []ir.Diagnostic {
+	reports, rest := keyedReports(kept, keptReports)
+	diags := keptReports.Diagnostics()
+	var comp allOfComposition
+	if st.of != nil {
+		comp = allOfEntries(loweringContext, st.of, st.at)
+	}
+	for _, key := range reportOrder(kept, reports, len(diags)) {
+		entry := kept[key]
+		site := positionSite(st.pointer(pointer))
+		if st.of != nil {
+			site = writerOf(comp, entry.Provenance.Pointer, pointer)
 		}
-		// The build reports what it kept wherever it is kept, so the report of
-		// an entry kept whole names it not again
-		// (docs/compilers/openapi.md#allof-inline-residue).
+		if i, listed := site.Order.Entry(); listed {
+			claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
+		}
 		claim := claimOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
 		claim.Provenance, claim.Source = entry.Provenance, annotation.KeptByBuild{}
 		for _, i := range reports[key] {
 			claim.Report = append(claim.Report, diags[i])
 		}
-		built.claims.Add(claim)
+		claims.Add(claim)
 	}
-	*unmodeled = nil
 	return rest
 }
 

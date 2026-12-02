@@ -363,7 +363,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	}
 	built, bodyDiags, afterDiags := lower(loweringContext, ts, depth, schema, pointer, st)
 	if st.of == nil {
-		bodyDiags = append(bodyDiags, keepLiftedNulls(loweringContext, schema, pointer, built)...)
+		bodyDiags = append(bodyDiags, keepLiftedNulls(loweringContext, schema, pointer, st, &built)...)
 	}
 	if st.of == nil && built.node != nil && !decisionOf(loweringContext, schema).refines {
 		// A refinement keeps them as it keeps what its conjuncts leave (keptUnion).

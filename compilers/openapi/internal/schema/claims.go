@@ -132,36 +132,36 @@ func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string
 	return out, rest
 }
 
-// reportsByKey attributes each of diags to the keys of kept it reports
-// (reportsKept), by index, the first key claiming one taking it, and returns
-// the reports of none, for what a build writes onto its node's Unmodeled
-// directly, whose writers pair no report with a key (holdBuiltAround). The
-// diagnostics are indexed by where they are drawn, so each key asks only those
-// at its entry or its writer.
-func reportsByKey(kept ir.Unmodeled, diags []ir.Diagnostic) (map[string][]int, []ir.Diagnostic) {
+// reportsByKey pairs each of diags with the key of kept it reports
+// (reportsKept), the first key in key order claiming one taking it, and
+// returns them in the order drawn with the reports of none, for what a build
+// writes onto its node's Unmodeled directly, whose writers pair no report
+// with a key (holdBuiltAround). The diagnostics are indexed by where they are
+// drawn, so each key asks only those at its entry or its writer.
+func reportsByKey(kept ir.Unmodeled, diags []ir.Diagnostic) (annotation.KeptReports, []ir.Diagnostic) {
 	at := make(map[jsontext.Pointer][]int, len(diags))
 	for i, diagnostic := range diags {
 		at[diagnostic.Provenance.Pointer] = append(at[diagnostic.Provenance.Pointer], i)
 	}
-	taken := make([]bool, len(diags))
-	out := make(map[string][]int, len(kept))
+	keyOf := make([]string, len(diags))
 	for _, key := range slices.Sorted(maps.Keys(kept)) {
 		where, keyword := kept[key].Provenance.Pointer, writtenKeyword(key)
 		for _, i := range slices.Concat(at[where], at[where.Parent()]) {
-			if !taken[i] && reportsKept(diags[i], where, keyword) {
-				taken[i] = true
-				out[key] = append(out[key], i)
+			if keyOf[i] == "" && reportsKept(diags[i], where, keyword) {
+				keyOf[i] = key
 			}
 		}
-		slices.Sort(out[key])
 	}
+	var paired annotation.KeptReports
 	var rest []ir.Diagnostic
 	for i, diagnostic := range diags {
-		if !taken[i] {
+		if keyOf[i] == "" {
 			rest = append(rest, diagnostic)
+			continue
 		}
+		paired = append(paired, annotation.KeptReport{Key: keyOf[i], Diagnostic: diagnostic})
 	}
-	return out, rest
+	return paired, rest
 }
 
 // claimWritings claims what each writer of the node of comp, the allOf schema

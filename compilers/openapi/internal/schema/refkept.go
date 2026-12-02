@@ -849,11 +849,7 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 	for _, keepingValue := range keepings {
 		claimKeeping(loweringContext, claims, position, schema, keepingValue)
 	}
-	var kept ir.Unmodeled
-	reports := make(annotation.KeptReports, 0, len(k.nulls))
-	for _, b := range k.nulls {
-		reports = append(reports, annotation.ReportsOf(b.key, recordNullBranches(loweringContext, &kept, []keptNullBranch{b})...)...)
-	}
+	kept, reports := nullBranchesKept(loweringContext, k.nulls)
 	// A $ref kept writes only its text, which every JSON holds: what keeping it
 	// reports is of no entry it keeps.
 	refKept, refDiags := keepRefConjuncts(loweringContext, &kept, k.refEntries, pointer)
