@@ -441,8 +441,8 @@ class Linter:
     def check_names(self, d: Path, f: Path) -> None:
         """Hold every path, skill, Go name, section and rule a file names to the tree, and record
         each bare span that may be a rule key, which run judges once every key is known. Links,
-        headings and test names are internal/archtest's to hold, and a keyed entry the test's that
-        reads its document through internal/keydoc."""
+        headings and test names are internal/archtest's to hold, and a keyed entry is held by the
+        test that reads its document through internal/keydoc."""
         text = f.read_text()
         named = {m.end() - 1 for m in NAMED_SECTION.finditer(text)}
         for m in re.finditer("§", text):
