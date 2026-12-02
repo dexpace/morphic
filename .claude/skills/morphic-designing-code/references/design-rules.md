@@ -103,10 +103,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   or it answers alike for every caller.
 - **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
   the first caller's dialect across documents (#2093). `merge` reads through a handed-in
-  `FieldDeclarationContext` answering per asking document, which no `c.` read shows (#2319).
-- **Probe.** List what the reading and its callees read off the context (`git grep -n 'c\.'`) and
-  through parameters or fields of function or interface type; each that can differ between
-  callers sits in the key.
+  `FieldDeclarationContext` answering per asking document, which no context read shows (#2319).
+- **Probe.** List what the reading and its callees read off the context
+  (`git grep -nE '(loweringContext|[^[:alnum:]_]c)\.'`) and through parameters or fields of
+  function or interface type; each that can differ between callers sits in the key.
 
 ## Read another node's source schema through bindings, not the registry
 `read-the-source-not-the-registry`
