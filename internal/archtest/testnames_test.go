@@ -48,7 +48,9 @@ var testNamePlaceholders = map[string]string{
 
 // namedTest is a test a document names, with the package qualifying it, empty
 // where nothing does, the -run alternative naming it, nil where a span names
-// it alone, and the text naming it as the document writes it.
+// it alone, and the text naming it as the document writes it: a span whole, a
+// subtest's path included, or a -run alternative with its anchors, which
+// decide what it matches.
 type namedTest struct {
 	run                *regexp.Regexp
 	pkg, name, written string
@@ -80,13 +82,6 @@ func (t namedTest) qualifiedName() string {
 		return t.name
 	}
 	return t.pkg + "." + t.name
-}
-
-// String returns the test as the document writes it: a span whole, a
-// subtest's path included, or a -run alternative with its anchors, which decide
-// what it matches.
-func (t namedTest) String() string {
-	return t.written
 }
 
 // TestDocuments_NameOnlyTestsThatExist reads every Markdown document of the
@@ -156,7 +151,7 @@ func documentTestProblems(rel, text string, declared map[string]map[string]bool)
 				if test.pkg != "" {
 					which = "no test file of package " + test.pkg
 				}
-				problems = append(problems, fmt.Sprintf("%s:%d names %q, which %s declares", rel, i+1, test, which))
+				problems = append(problems, fmt.Sprintf("%s:%d names %q, which %s declares", rel, i+1, test.written, which))
 			}
 		}
 	}
