@@ -25,17 +25,27 @@ import (
 
 // ConstraintsOf returns the value constraints schema and foldedEntries write
 // for the kinds takes names and each writer's (writerTakes), or nil where none
-// are written, at pointer (docs/compilers/openapi.md#constraints). takes is the
-// value of the homes the node's frame decided, carried down, or the kinds of
-// its own bounds where it reads no voice. Writers meet (merge.Constraints): a
+// are written, at pointer (docs/compilers/openapi.md#constraints), and keeps
+// on unmodeled what no field holds (boundsKept), for a node whose builder keeps
+// it itself. takes is the value of the homes the node's frame decided, carried
+// down, or the kinds of its own bounds where it reads no voice.
+func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, takes kindSet) (*ir.Constraints, []ir.Diagnostic) {
+	cons, kept, reports := boundsKept(loweringContext, *unmodeled, schema, foldedEntries, pointer, takes)
+	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
+	return cons, reports.Diagnostics()
+}
+
+// boundsKept returns ConstraintsOf's constraints, and what no field holds,
+// each report paired with its key: a 3.0 exclusive modifier with no bound
+// beside it (GitHub #286), once (residueOnce), but one held holds already,
+// and a count past 64 bits (keptCounts). Writers meet (merge.Constraints): a
 // folded entry speaks only where its bounds meet every other writer's. Of two
 // patterns, the first writer's stands: schema's, except the position's own
 // (annotation.FoldedAllOfEntry.Beside) before an inline principal's
 // (patternBeside).
-//
-// unmodeled keeps a 3.0 exclusive modifier with no bound beside it (GitHub #286),
-// once (residueOnce).
-func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, takes kindSet) (*ir.Constraints, []ir.Diagnostic) {
+func boundsKept(loweringContext lowering.Ctx, held ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
+	takes kindSet,
+) (*ir.Constraints, ir.Unmodeled, annotation.KeptReports) {
 	residues := make([]writerResidue, 1, 1+len(foldedEntries))
 	cons, reports := constraintsAt(loweringContext, &residues[0].kept, schema, pointer, boundsFor(takes))
 	residues[0].reports, residues[0].at = reports, pointer
@@ -50,9 +60,10 @@ func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 		}
 		cons = merge.Constraints(cons, foldedConstraints)
 	}
-	diags := residueOnce(unmodeled, residues)
+	kept, keptReports := residueOnce(held, residues)
 	writers := append([]annotation.FoldedAllOfEntry{{Node: schema, At: pointer}}, foldedEntries...)
-	return cons, append(diags, keepCounts(loweringContext, unmodeled, writers, takes)...)
+	counts, countReports := keptCounts(loweringContext, writers, takes)
+	return cons, annotation.MergeUnmodeled(kept, counts), append(keptReports, countReports...)
 }
 
 // writerResidue is what one writer of a node's bounds keeps of them, written
@@ -65,11 +76,12 @@ type writerResidue struct {
 	beside  bool
 }
 
-// residueOnce writes on unmodeled what residues keep, a key several write
-// alike, a flag with no bound being written but true, kept once, by the
-// outermost writer, the position's own schema before the others, and reported
-// once, and returns the reports in the order the writers read.
-func residueOnce(unmodeled *ir.Unmodeled, residues []writerResidue) []ir.Diagnostic {
+// residueOnce returns what residues keep, a key several write alike, a flag
+// with no bound being written but true, kept once, by the outermost writer,
+// the position's own schema before the others, and reported once, but a key
+// held holds already, which is reported by none, with the reports in the
+// order the writers read.
+func residueOnce(held ir.Unmodeled, residues []writerResidue) (ir.Unmodeled, annotation.KeptReports) {
 	order := make([]int, 0, len(residues))
 	for i, residue := range residues {
 		if residue.beside {
@@ -78,20 +90,22 @@ func residueOnce(unmodeled *ir.Unmodeled, residues []writerResidue) []ir.Diagnos
 		}
 		order = append(order, i)
 	}
+	var kept ir.Unmodeled
 	for _, i := range order {
 		for _, key := range slices.Sorted(maps.Keys(residues[i].kept)) {
-			if _, held := (*unmodeled)[key]; held {
+			_, before := held[key]
+			if _, again := kept[key]; before || again {
 				residues[i].reports = slices.DeleteFunc(residues[i].reports, func(report annotation.KeptReport) bool { return report.Key == key })
 				continue
 			}
-			annotation.PreserveInto(unmodeled, key, residues[i].kept[key].Value, residues[i].kept[key].Reason, residues[i].kept[key].Provenance)
+			annotation.PreserveInto(&kept, key, residues[i].kept[key].Value, residues[i].kept[key].Reason, residues[i].kept[key].Provenance)
 		}
 	}
-	var diags []ir.Diagnostic
+	var reports annotation.KeptReports
 	for _, residue := range residues {
-		diags = append(diags, residue.reports.Diagnostics()...)
+		reports = append(reports, residue.reports...)
 	}
-	return diags
+	return kept, reports
 }
 
 // modelTakes returns the kinds of takes whose value bounds a Model or a MapT
@@ -180,40 +194,41 @@ func constraintsAt(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 }
 
 // valueCountKeywords are the counts annotation.Constraints reads, in the order
-// keepCounts keeps them.
+// keptCounts keeps them.
 var valueCountKeywords = []string{"maxLength", "maxProperties", "minLength", "minProperties"}
 
-// keepCounts keeps verbatim in unmodeled each value count that writers, a
+// keptCounts returns, kept verbatim, each value count that writers, a
 // position's schema and its folded entries, write and no field states
 // (keptCount), of those a reader of the kinds takes reads of each
 // (writerTakes): of several writing one keyword, the one binding the rest
 // (bindingCount), so the entry is the same whatever their order. Each writer's
-// kept counts are reported once, where it was written
-// (docs/compilers/openapi.md#constraints). A count no such reader reads is the
-// node's finishing to keep (keepUnread).
-func keepCounts(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, writers []annotation.FoldedAllOfEntry, takes kindSet) []ir.Diagnostic {
+// kept counts are reported once, where it was written, the report paired with
+// the first count's key (docs/compilers/openapi.md#constraints). A count no
+// such reader reads is the node's finishing to keep (keepUnread).
+func keptCounts(loweringContext lowering.Ctx, writers []annotation.FoldedAllOfEntry, takes kindSet) (ir.Unmodeled, annotation.KeptReports) {
 	binding := make([]int, len(valueCountKeywords))
 	for k, keyword := range valueCountKeywords {
 		binding[k] = bindingCount(writers, keyword, takes)
 	}
-	var diags []ir.Diagnostic
+	var out ir.Unmodeled
+	var reports annotation.KeptReports
 	for w, writer := range writers {
 		var kept []string
 		for k, keyword := range valueCountKeywords {
 			if binding[k] != w {
 				continue
 			}
-			ok, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, writer.Node, keyword, ir.ReasonDegradedLowering, writer.At)
-			diags = append(diags, stampConstraintDiags(loweringContext, keptDiags, writer.At+ids.Ptr(keyword))...)
+			ok, keptDiags := preserveSchemaKeyword(loweringContext, &out, writer.Node, keyword, ir.ReasonDegradedLowering, writer.At)
+			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), stampConstraintDiags(loweringContext, keptDiags, writer.At+ids.Ptr(keyword))...)...)
 			if ok {
 				kept = append(kept, keyword)
 			}
 		}
 		if len(kept) > 0 {
-			diags = append(diags, countsKept(loweringContext, kept, writer.At))
+			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", kept[0]), countsKept(loweringContext, kept, writer.At))...)
 		}
 	}
-	return diags
+	return out, reports
 }
 
 // countsKept reports the counts kept, which no field states, at pointer.
@@ -400,39 +415,63 @@ func CarrierConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled,
 // so a collection bound is held only where they admit an array, and one they
 // do not is kept unread (unreadByReference).
 func referenceConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, target ir.TypeRef, pointer jsontext.Pointer) (*ir.Constraints, []ir.Diagnostic) {
-	if !stated(schema) {
-		return nil, nil
-	}
-	homes := homesAt(loweringContext, schema, target, pointer)
-	cons, diags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, homes.value)
-	diags = append(diags, keepHeldText(loweringContext, unmodeled, schema, foldedEntries, pointer, homes)...)
-	if !referenceHoldsCollection(homes) {
-		return cons, diags
-	}
-	cons = merge.Constraints(cons, heldCollectionBounds(schema))
-	return collectionBoundsMetWithFoldedEntries(cons, foldedEntries, homes), diags
+	cons, kept, reports := referenceBoundsKept(loweringContext, *unmodeled, schema, foldedEntries, target, pointer)
+	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
+	return cons, reports.Diagnostics()
 }
 
-// keepHeldText keeps on unmodeled, the node or carrier holding the bounds of
-// the position schema is written at, at pointer, or of the principal standing
-// for it, those of homes.heldText it and the position's own schema beside its
-// allOf (foldedEntries' Beside) write: its value is text of another kind
-// (boundRoot.heldKept), so its Constraints hold none of them (keepTextBounds).
-// The position, the outermost writer, takes the plain key; a principal
-// writing a bound alike is that one writing, and one writing it otherwise
-// takes its entry key. An allOf entry writing one keeps it as its own
-// (claimOwnKeywords).
+// referenceBoundsKept returns referenceConstraintsOf's constraints, and what
+// no field holds (boundsKept, heldTextKept), each report paired with its key:
+// a residue held holds already is kept by none.
+func referenceBoundsKept(loweringContext lowering.Ctx, held ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry,
+	target ir.TypeRef, pointer jsontext.Pointer,
+) (*ir.Constraints, ir.Unmodeled, annotation.KeptReports) {
+	if !stated(schema) {
+		return nil, nil, nil
+	}
+	homes := homesAt(loweringContext, schema, target, pointer)
+	cons, kept, reports := boundsKept(loweringContext, held, schema, foldedEntries, pointer, homes.value)
+	text, textReports := heldTextKept(loweringContext, schema, foldedEntries, pointer, homes)
+	kept, reports = annotation.MergeUnmodeled(kept, text), append(reports, textReports...)
+	if !referenceHoldsCollection(homes) {
+		return cons, kept, reports
+	}
+	cons = merge.Constraints(cons, heldCollectionBounds(schema))
+	return collectionBoundsMetWithFoldedEntries(cons, foldedEntries, homes), kept, reports
+}
+
+// keepHeldText keeps on unmodeled, the Unmodeled of a node or carrier whose
+// builder keeps them itself, the text bounds heldTextKept returns, and returns
+// their reports.
 func keepHeldText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry,
 	pointer jsontext.Pointer, homes boundHomes,
 ) []ir.Diagnostic {
+	kept, reports := heldTextKept(loweringContext, schema, foldedEntries, pointer, homes)
+	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
+	return reports.Diagnostics()
+}
+
+// heldTextKept returns, each report paired with its key, the bounds of
+// homes.heldText that schema, written at pointer, and the position's own
+// schema beside its allOf (foldedEntries' Beside) write, for the node or
+// carrier holding the bounds of the position or of the principal standing for
+// it: its value is text of another kind (boundRoot.heldKept), so its
+// Constraints hold none (keepTextBounds). The position, the outermost writer,
+// takes the plain key; a principal writing a bound alike is that one writing,
+// and one writing it otherwise takes its entry key. An allOf entry writing one
+// keeps it as its own (claimOwnKeywords).
+func heldTextKept(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
+	homes boundHomes,
+) (ir.Unmodeled, annotation.KeptReports) {
 	if homes.heldText == 0 {
-		return nil
+		return nil, nil
 	}
-	var diags []ir.Diagnostic
+	var kept ir.Unmodeled
+	var reports annotation.KeptReports
 	var plain []string
 	besides := slices.DeleteFunc(slices.Clone(foldedEntries), func(foldedAllOfEntry annotation.FoldedAllOfEntry) bool { return !foldedAllOfEntry.Beside })
 	for _, beside := range besides {
-		diags = append(diags, keepTextBounds(loweringContext, unmodeled, beside.Node, writtenKept(beside.Node, homes.heldText), beside.At, homes.root)...)
+		reports = append(reports, textBoundsKept(loweringContext, &kept, beside.Node, writtenKept(beside.Node, homes.heldText), beside.At, homes.root)...)
 	}
 	for _, keyword := range writtenKept(schema, homes.heldText) {
 		at := slices.IndexFunc(besides, func(beside annotation.FoldedAllOfEntry) bool { return hasKey(beside.Node, keyword) })
@@ -440,11 +479,24 @@ func keepHeldText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema 
 		case at < 0:
 			plain = append(plain, keyword)
 		case !keyWrittenAlike(besides[at].Node, schema, keyword):
-			scope := strings.TrimPrefix(string(pointer), string(besides[at].At)+"/")
-			diags = append(diags, keepTextBoundAs(loweringContext, unmodeled, schema, keyword, annotation.EntryKey(scope, keyword), pointer, homes.root)...)
+			key := annotation.EntryKey(strings.TrimPrefix(string(pointer), string(besides[at].At)+"/"), keyword)
+			reports = append(reports, annotation.ReportsOf(key, keepTextBoundAs(loweringContext, &kept, schema, keyword, key, pointer, homes.root)...)...)
 		}
 	}
-	return append(diags, keepTextBounds(loweringContext, unmodeled, schema, plain, pointer, homes.root)...)
+	return kept, append(reports, textBoundsKept(loweringContext, &kept, schema, plain, pointer, homes.root)...)
+}
+
+// textBoundsKept is keepTextBounds with each report paired with the key of
+// the bound it reports.
+func textBoundsKept(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, bounds []string, pointer jsontext.Pointer,
+	root boundRoot,
+) annotation.KeptReports {
+	reports := make(annotation.KeptReports, 0, len(bounds))
+	for _, keyword := range bounds {
+		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword),
+			keepTextBounds(loweringContext, unmodeled, schema, []string{keyword}, pointer, root)...)...)
+	}
+	return reports
 }
 
 // collectionBoundsMetWithFoldedEntries is cons met with the collection bounds

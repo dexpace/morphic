@@ -763,7 +763,7 @@ func (r keywordBesideRef) keepsContentOf(schema *statement.Schema) bool {
 func restrictedUse(loweringContext lowering.Ctx, ts *compile.Types, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding) ir.TypeRef {
 	out := target
 	out.Target = internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		alias := aliasHolding(common, nil, nil, target)
+		alias := aliasHolding(common, nil, target)
 		alias.Encoding = enc
 		return alias, 0
 	}).id

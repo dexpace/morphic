@@ -122,7 +122,7 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 	common ir.TypeCommon, claims *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	if kinds, _ := lowersTo(loweringContext, js); ref.Nullable || kinds != kindObject || !stated(js.Schema) {
-		return ownAlias(loweringContext, js.Schema, pointer, ref, common)
+		return ownAlias(loweringContext, js.Schema, pointer, ref, common, claims)
 	}
 	if at, _, expanded := dynamicExpansion(loweringContext, js.Schema, pointer); expanded {
 		return composeExpansion(loweringContext, ts, js.Schema, pointer, at, common, claims)
@@ -139,7 +139,7 @@ func buildOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statement
 		return resolved
 	}) {
 		// The reference lowered to the top type, already reported.
-		return ownAlias(loweringContext, js.Schema, pointer, ref, common)
+		return ownAlias(loweringContext, js.Schema, pointer, ref, common, claims)
 	}
 	return composeModel(loweringContext, ts, TopLevelDepth, js.Schema, pointer, true, common, comp, claims)
 }
@@ -162,11 +162,13 @@ func composeExpansion(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 }
 
 // ownAlias builds of common the alias over ref buildOwnNode gives the position
-// schema, written at pointer, holding the bounds internAlias's alias holds.
+// schema, written at pointer, holding the bounds internAlias's alias holds,
+// what no field holds of them claimed on claims (claimBuilt).
 func ownAlias(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, ref ir.TypeRef, common ir.TypeCommon,
+	claims *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	cons, kept, diags := aliasBounds(loweringContext, schema, pointer, ref, stand{})
-	return aliasHolding(common, cons, kept, ref), 0, diags
+	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, ref, stand{})
+	return aliasHolding(common, cons, ref), 0, claimBuilt(loweringContext, stand{}, claims, pointer, kept, reports)
 }
 
 // nodeHolds reports whether td, a node a dry run built to stand at a position
@@ -249,28 +251,31 @@ func forgetDiscarded(loweringContext lowering.Ctx, td ir.TypeDef) {
 // (or a sibling-carrying schema) whose body lowered to a shared or referenced
 // target still owns a resolvable node at its own TypeID. It carries the value
 // constraints schema writes of the kinds its position's homes take
-// (aliasHomes), and the exclusive modifier no Constraints field holds, for the
-// reason hoistScalar records.
+// (aliasHomes), and claims on its ledger the exclusive modifier no Constraints
+// field holds, for the reason hoistScalar records (claimBuilt). A revisit
+// builds no node, so no frame settles what it claims: its first visit kept
+// and reported it.
 func internAlias(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 	st stand,
 ) (builtPosition, []ir.Diagnostic) {
-	cons, kept, diags := aliasBounds(loweringContext, schema, pointer, target, st)
-	return internAliasHolding(loweringContext, ts, cons, kept, st.pointer(pointer), target), diags
+	cons, kept, reports := aliasBounds(loweringContext, schema, pointer, target, st)
+	built := internAliasHolding(loweringContext, ts, cons, st.pointer(pointer), target)
+	return built, claimBuilt(loweringContext, st, &built.claims, pointer, kept, reports)
 }
 
 // aliasBounds returns what the alias internAlias hoists holds of the bounds
-// schema, written at pointer and standing where st says, writes, what is kept
-// beside them, and their findings.
+// schema, written at pointer and standing where st says, writes, and what no
+// field holds of them, each report paired with its key.
 func aliasBounds(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, st stand,
-) (*ir.Constraints, ir.Unmodeled, []ir.Diagnostic) {
-	var kept ir.Unmodeled
+) (*ir.Constraints, ir.Unmodeled, annotation.KeptReports) {
 	foldedEntries := positionFoldedEntries(loweringContext, schema, pointer, target)
 	if st.of != nil {
 		foldedEntries = st.foldedEntries(loweringContext, schema, pointer)
 	}
 	homes := aliasHomes(loweringContext, schema, pointer, target, st)
-	cons, diags := ConstraintsOf(loweringContext, &kept, schema, foldedEntries, pointer, homes.value)
-	return cons, kept, append(diags, keepHeldText(loweringContext, &kept, schema, foldedEntries, pointer, homes)...)
+	cons, kept, reports := boundsKept(loweringContext, nil, schema, foldedEntries, pointer, homes.value)
+	text, textReports := heldTextKept(loweringContext, schema, foldedEntries, pointer, homes)
+	return cons, annotation.MergeUnmodeled(kept, text), append(reports, textReports...)
 }
 
 // scalarBase is the Base of the Scalar a schema's position builds over target,
@@ -294,19 +299,17 @@ func aliasHomes(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 }
 
 // internAliasHolding interns the alias over target, holding cons, the bounds
-// its caller read, and kept, the keywords kept beside them.
-func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, cons *ir.Constraints, kept ir.Unmodeled,
-	pointer jsontext.Pointer, target ir.TypeRef,
-) builtPosition {
+// its caller read.
+func internAliasHolding(loweringContext lowering.Ctx, ts *compile.Types, cons *ir.Constraints, pointer jsontext.Pointer, target ir.TypeRef) builtPosition {
 	return internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// No reader asks what an alias read: what its position leaves unread
 		// is decided before it is hoisted (keepUnreadShared, keepsAtOutcome).
-		return aliasHolding(common, cons, kept, target), 0
+		return aliasHolding(common, cons, target), 0
 	})
 }
 
-// aliasHolding returns the alias over target of common, holding cons and kept.
-func aliasHolding(common ir.TypeCommon, cons *ir.Constraints, kept ir.Unmodeled, target ir.TypeRef) *ir.Scalar {
-	common.Unmodeled = annotation.MergeUnmodeled(common.Unmodeled, kept)
+// aliasHolding returns the alias over target of common, holding cons: what no
+// field holds of the bounds its caller read is claimed on the alias's ledger.
+func aliasHolding(common ir.TypeCommon, cons *ir.Constraints, target ir.TypeRef) *ir.Scalar {
 	return &ir.Scalar{TypeCommon: common, Base: new(target), Constraints: cons}
 }

@@ -33,10 +33,11 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 	if !homesDeclaration(loweringContext, schema, target, pointer, home, unhomed || declaresScoped(loweringContext, positionFoldedEntries(loweringContext, schema, pointer, target))) {
 		return builtPosition{}, target, unhomedFindings(loweringContext, schema, target, pointer, home)
 	}
-	alias, findings := scratchAlias(loweringContext, schema, target, pointer, nil)
+	var scratch builtPosition
+	alias, findings := scratchAlias(loweringContext, schema, target, pointer, nil, &scratch.claims)
 	// The scratch home is settled before it is judged, so what its keepers
 	// claim is what it holds, and the node registered is settled once.
-	scratch := builtPosition{node: alias, id: alias.ID}
+	scratch.node, scratch.id = alias, alias.ID
 	findings = append(findings, declarationOn(loweringContext, schema, target, pointer, home, &scratch)...)
 	findings = append(findings, settleNode(loweringContext, schema, target, pointer, &scratch)...)
 	return hoistHolding(loweringContext, ts, pointer, target, alias, findings)
@@ -44,19 +45,19 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 
 // scratchAlias builds, on no registry, the alias over target that is the home
 // of the declaration schema, written at pointer, where its lowering left it no
-// node: holding the bounds a reference's home holds (referenceConstraintsOf)
-// and enc, a restriction's Encoding (restrictionEncoding), with its build's
-// findings. A position that reached a shared node with one written had its
-// alias hoisted by the keeping of unread keywords first, so this reads none it
-// also keeps. Its keepers run on it before it is judged (hoistHolding):
-// whether a position takes an alias turns on what they keep, not its keys.
+// node: holding the bounds a reference's home holds (referenceBoundsKept), what
+// no field holds of them claimed on claims, and enc, a restriction's Encoding
+// (restrictionEncoding), with its build's findings. A position that reached a
+// shared node with one written had its alias hoisted by the keeping of unread
+// keywords first, so this reads none it also keeps. Its keepers run on it
+// before it is judged (hoistHolding).
 func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding,
+	claims *annotation.KeptKeywordClaims,
 ) (*ir.Scalar, []ir.Diagnostic) {
-	var kept ir.Unmodeled
-	cons, diags := referenceConstraintsOf(loweringContext, &kept, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
-	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, kept, target)
+	cons, kept, reports := referenceBoundsKept(loweringContext, nil, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
+	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, target)
 	alias.Encoding = enc
-	return alias, diags
+	return alias, claimBuilt(loweringContext, stand{}, claims, pointer, kept, reports)
 }
 
 // declarationOn claims, on built, the node standing at pointer, what the
@@ -155,8 +156,10 @@ func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.
 	enc *ir.Encoding,
 ) (builtPosition, []ir.Diagnostic) {
 	if usesAlias(loweringContext, schema, ref) {
-		alias, diags := scratchAlias(loweringContext, schema, ref, pointer, enc)
-		return builtPosition{node: alias, id: alias.ID}, diags
+		var built builtPosition
+		alias, diags := scratchAlias(loweringContext, schema, ref, pointer, enc, &built.claims)
+		built.node, built.id = alias, alias.ID
+		return built, diags
 	}
 	var built builtPosition
 	td, read, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
