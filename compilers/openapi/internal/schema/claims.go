@@ -132,38 +132,6 @@ func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string
 	return out, rest
 }
 
-// reportsByKey pairs each of diags with the key of kept it reports
-// (reportsKept), the first key in key order claiming one taking it, and
-// returns them in the order drawn with the reports of none, for what a build
-// writes onto its node's Unmodeled directly, whose writers pair no report
-// with a key (holdBuiltAround). The diagnostics are indexed by where they are
-// drawn, so each key asks only those at its entry or its writer.
-func reportsByKey(kept ir.Unmodeled, diags []ir.Diagnostic) (annotation.KeptReports, []ir.Diagnostic) {
-	at := make(map[jsontext.Pointer][]int, len(diags))
-	for i, diagnostic := range diags {
-		at[diagnostic.Provenance.Pointer] = append(at[diagnostic.Provenance.Pointer], i)
-	}
-	keyOf := make([]string, len(diags))
-	for _, key := range slices.Sorted(maps.Keys(kept)) {
-		where, keyword := kept[key].Provenance.Pointer, writtenKeyword(key)
-		for _, i := range slices.Concat(at[where], at[where.Parent()]) {
-			if keyOf[i] == "" && reportsKept(diags[i], where, keyword) {
-				keyOf[i] = key
-			}
-		}
-	}
-	var paired annotation.KeptReports
-	var rest []ir.Diagnostic
-	for i, diagnostic := range diags {
-		if keyOf[i] == "" {
-			rest = append(rest, diagnostic)
-			continue
-		}
-		paired = append(paired, annotation.KeptReport{Key: keyOf[i], Diagnostic: diagnostic})
-	}
-	return paired, rest
-}
-
 // claimWritings claims what each writer of the node of comp, the allOf schema
 // writes, writes of a keyword an entry of kept or another writer keeps
 // (claimed) and reads into the node,

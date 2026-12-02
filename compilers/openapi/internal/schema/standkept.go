@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
@@ -71,21 +70,6 @@ func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOf
 				discriminatorsKept(loweringContext, apart, allOfEntryValue.pointer)...)
 		},
 	}
-}
-
-// holdBuiltAround takes off built.node what the build of the inline principal
-// schema, written at pointer, wrote on it directly, and claims it (claimBuilt)
-// with the reports reportsKept finds of it in diags, taken out of diags: those
-// writers pair no report with the key they keep.
-func holdBuiltAround(loweringContext lowering.Ctx, st stand, built *builtPosition, pointer jsontext.Pointer, diags []ir.Diagnostic) []ir.Diagnostic {
-	unmodeled := &built.node.Common().Unmodeled
-	if len(*unmodeled) == 0 {
-		return diags
-	}
-	reports, rest := reportsByKey(*unmodeled, diags)
-	claimBuilt(loweringContext, st, &built.claims, pointer, *unmodeled, reports)
-	*unmodeled = nil
-	return rest
 }
 
 // claimBuilt claims on claims, the ledger of the node standing where st says,
@@ -164,37 +148,6 @@ func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.
 	default:
 		return entrySiteAt(comp, comp.entries[best].pointer, annotation.WritesBeside)
 	}
-}
-
-// reportsKept reports whether diagnostic reports what is kept at at under
-// keyword: it is drawn there, or at the schema writing it naming keyword.
-func reportsKept(diagnostic ir.Diagnostic, at jsontext.Pointer, keyword string) bool {
-	where := diagnostic.Provenance.Pointer
-	return where == at || where == at.Parent() && namesWord(diagnostic.Message, keyword)
-}
-
-// namesWord reports whether message names word whole, bounded by no letter,
-// digit or keyword character.
-func namesWord(message, word string) bool {
-	if word == "" {
-		return false
-	}
-	for from := 0; ; {
-		i := strings.Index(message[from:], word)
-		if i < 0 {
-			return false
-		}
-		start, end := from+i, from+i+len(word)
-		if (start == 0 || !wordByte(message[start-1])) && (end == len(message) || !wordByte(message[end])) {
-			return true
-		}
-		from = start + 1
-	}
-}
-
-// wordByte reports whether b may be part of a keyword.
-func wordByte(b byte) bool {
-	return b == '$' || b == '-' || b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
 }
 
 // keyWrittenAlike reports whether a and b write key with one value, as the

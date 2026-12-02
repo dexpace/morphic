@@ -58,17 +58,6 @@ func TestWriterOf_NamesTheEntryWritingAKeptValue(t *testing.T) {
 	assert.Equal(t, positionSite(at), writerOf(comp, at+"/description", principal))
 }
 
-// TestNamesWord_NamesNoEmptyKeyword pins that a report names no keyword spelt
-// "", which every message contains, so a kept "" claims no report beside it,
-// and names a keyword whole, past a longer word holding it.
-func TestNamesWord_NamesNoEmptyKeyword(t *testing.T) {
-	t.Parallel()
-	assert.False(t, namesWord(`keyword "" has no field`, ""))
-	assert.True(t, namesWord("write minimum otherwise", "minimum"))
-	assert.True(t, namesWord("minimums and minimum", "minimum"))
-	assert.False(t, namesWord("minimums", "minimum"))
-}
-
 // TestKeptEntrySite_ReportsWhatItKeepsApartByItsWriters pins the report a kept
 // entry draws of the keywords its key holds apart: who writes them otherwise,
 // at the entry.

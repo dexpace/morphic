@@ -128,14 +128,19 @@ func keepUnread(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 		if len(unread) > 0 {
 			diags = recordUnread(loweringContext, &td.Common().Unmodeled, schema, unread, positionShape(td, schema), pointer)
 		}
-		return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
+		return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer).Diagnostics()...)
 	}
 	shape := positionShape(td, schema)
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
 	diags := keepAround(loweringContext, st, built, schema, pointer, keepingValue)
-	return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer)...)
+	keeps := builtKeeps{claims: &built.claims, pointer: pointer, st: st}
+	return append(diags, keeps.keep(loweringContext, &td.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+		// What the principal's own election passed over is reported where
+		// drawn, whatever the position keeps of it, as written alone.
+		return annotation.ReportsOf("", recordSkippedFamilies(loweringContext, td, unmodeled, schema, dispatchValue, pointer).Diagnostics()...)
+	})...)
 }
 
 // besideBoundsUntaken reports whether the position principal stands for (st),
@@ -188,7 +193,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	boundsDiags := claimBuilt(loweringContext, st, &scratchClaims, pointer, kept, reports)
 	boundsDiags = append(boundsDiags, settleOn(loweringContext, &scratch.Unmodeled, &scratchClaims, at)...)
 	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, &scratch.Unmodeled, schema, unread, shape, pointer),
-		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer))
+		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer).Diagnostics())
 	if st.of == nil {
 		built, _, diags := hoistHolding(loweringContext, ts, at, ir.TypeRef{Target: id}, scratch, findings)
 		return built, diags
@@ -214,7 +219,10 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	}}
 	keptDiags := keepAround(loweringContext, st, &built, schema, pointer, keepingValue)
 	boundsDiags = claimBuilt(loweringContext, st, &built.claims, pointer, kept, reports)
-	skippedDiags := recordSkippedFamilies(loweringContext, built.node, &built.node.Common().Unmodeled, schema, dispatchValue, pointer)
+	keeps := builtKeeps{claims: &built.claims, pointer: pointer, st: st}
+	skippedDiags := keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+		return recordSkippedFamilies(loweringContext, built.node, unmodeled, schema, dispatchValue, pointer)
+	})
 	return built, slices.Concat(boundsDiags, keptDiags, skippedDiags)
 }
 

@@ -154,7 +154,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		}
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, at, list.foldedEntries, variantHomes)
+		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, stand{at: at}, list.foldedEntries, variantHomes)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}

@@ -440,17 +440,6 @@ func referenceBoundsKept(loweringContext lowering.Ctx, held ir.Unmodeled, schema
 	return collectionBoundsMetWithFoldedEntries(cons, foldedEntries, homes), kept, reports
 }
 
-// keepHeldText keeps on unmodeled, the Unmodeled of a node or carrier whose
-// builder keeps them itself, the text bounds heldTextKept returns, and returns
-// their reports.
-func keepHeldText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry,
-	pointer jsontext.Pointer, homes boundHomes,
-) []ir.Diagnostic {
-	kept, reports := heldTextKept(loweringContext, schema, foldedEntries, pointer, homes)
-	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
-	return reports.Diagnostics()
-}
-
 // heldTextKept returns, each report paired with its key, the bounds of
 // homes.heldText that schema, written at pointer, and the position's own
 // schema beside its allOf (foldedEntries' Beside) write, for the node or

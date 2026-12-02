@@ -20,21 +20,24 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerArray hoists an array schema, written at pointer, at at, as a Tuple when
-// its `items` is a list its dialect reads as one (listedTuple), or when
-// prefixItems is present, else a List over its item schema, each with the
-// collection bounds it declares met with those foldedEntries write. The
+// lowerArray hoists an array schema, written at pointer, standing where st
+// says, as a Tuple when its `items` is a list its dialect reads as one
+// (listedTuple), or when prefixItems is present, else a List over its item
+// schema, each with the collection bounds it declares met with those
+// foldedEntries write, what its build keeps where st says (builtKeeps). The
 // elements are read off the writer of the `items` group (elementWriter).
-func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
+func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, st stand,
 	foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
+	var claims annotation.KeptKeywordClaims
+	keeps := builtKeeps{claims: &claims, pointer: pointer, st: st}
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
 	writer, written := elementWriter(schema, pointer, foldedEntries)
-	built := internNode(loweringContext, ts, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		cons := collectionBoundsMetWithFoldedEntries(ownCollectionConstraints(schema), foldedEntries, homes)
 		if n, tuple := listedTuple(loweringContext, writer); tuple {
-			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, writer, common, written, n, cons)
+			typeDef, tupleDiags := buildListedTuple(loweringContext, ts, depth, writer, common, written, n, cons, keeps)
 			diags = append(diags, tupleDiags...)
 			return typeDef, read | keySetOf("prefixItems", "additionalItems")
 		}
@@ -48,6 +51,7 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		diags = append(diags, elementDiags...)
 		return &ir.List{TypeCommon: common, ElementType: element, Constraints: cons}, read
 	})
+	built.claims.AddAll(claims)
 	return built, diags
 }
 
@@ -113,7 +117,7 @@ func itemsSchema(schema *statement.Schema) statement.Subschema {
 // list lowers as `false` does, and a `null` as one left out, as 2020-12's are,
 // which the load phase reports.
 func buildListedTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, common ir.TypeCommon, pointer jsontext.Pointer, n int,
-	cons *ir.Constraints,
+	cons *ir.Constraints, keeps builtKeeps,
 ) (ir.TypeDef, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	there, site := writtenAt(loweringContext, schema, pointer)
@@ -125,7 +129,9 @@ func buildListedTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		elements = append(elements, ref)
 	}
 	tuple := &ir.Tuple{TypeCommon: common, ElementTypes: elements, Constraints: cons}
-	diags = append(diags, keepPrefixItems(loweringContext, &tuple.Unmodeled, schema, pointer)...)
+	diags = append(diags, keeps.keep(loweringContext, &tuple.Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+		return keepPrefixItems(loweringContext, unmodeled, schema, pointer)
+	})...)
 	rest := ids.Ptr("additionalItems")
 	if js := heldAt(there, site+rest); !js.Truth.ReadsFalse() {
 		ref, restDiags := Ref(loweringContext, ts, depth, js, pointer+rest)
@@ -139,7 +145,7 @@ func buildListedTuple(loweringContext lowering.Ctx, ts *compile.Types, depth int
 // beside the items list its dialect reads as the tuple, which is the dialect's
 // own spelling of one, where no text makes the two one tuple
 // (docs/compilers/openapi.md#tuples), and reports it once.
-func keepPrefixItems(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+func keepPrefixItems(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) annotation.KeptReports {
 	if !hasKey(schema, "prefixItems") {
 		return nil
 	}
@@ -148,7 +154,7 @@ func keepPrefixItems(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, sche
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr("prefixItems"),
 			"prefixItems is kept verbatim: this schema's dialect reads its items list as the tuple"))
 	}
-	return diags
+	return annotation.ReportsOf(annotation.EntryKey("", "prefixItems"), diags...)
 }
 
 // writtenAt returns where schema, lowered at pointer, is written: where the
