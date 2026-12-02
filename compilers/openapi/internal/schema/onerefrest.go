@@ -24,12 +24,10 @@ type oneRefRest struct {
 }
 
 // oneRefRestOf returns the body of schema's conjunction where it holds one
-// $ref, whose chain ends within its bounds on a schema of one primitive kind no
-// enum is (scalarChainOf), and beside it, of a shape, only a type naming that
-// kind and value bounds, on schema or its inline entries; the union it chooses,
-// passing over none, written by schema or by any inline entry of its flattened
-// allOf, the $ref's own among them. Each live branch of that union is the allOf
-// of the body and itself (refConjoinedVariant), wherever each is written.
+// $ref, whose chain ends within its bounds on a scalar no enum is
+// (scalarChainOf), beside it only a type naming that kind and value bounds, and
+// one union it lowers, passing over none. Each live branch of that union is the
+// allOf of the body and itself (refConjoinedVariant).
 func oneRefRestOf(loweringContext lowering.Ctx, schema *statement.Schema) (oneRefRest, bool) {
 	conjunctionRead := readConjunction(loweringContext, schema)
 	loweredUnion, ok := conjunctionRead.loweredUnion()
@@ -55,9 +53,7 @@ func oneRefRestOf(loweringContext lowering.Ctx, schema *statement.Schema) (oneRe
 
 // oneRefEntry returns the one $ref among the conjuncts of schema's flattened
 // allOf, its own $ref among them, and false where it writes none or several, or
-// nests one past statement.MaxFlattenDepth. oneRefRestOf holds schema and its
-// inline conjuncts, the union's holder and each wrapper among them, to a type
-// naming the $ref's kind and bounds (writesOnlyBound).
+// nests one past statement.MaxFlattenDepth.
 func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema) (*statement.Statement, bool) {
 	var ref *statement.Statement
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
@@ -97,10 +93,9 @@ func bodyKeyword(schema *statement.Schema, key statement.Key) bool {
 	return !isUnionKeyword(key.Name) && key.Name != "allOf" && key.Name != "discriminator" && !keySaysNothing(schema, key)
 }
 
-// writesBesideUnion reports whether schema writes a keyword beside its
-// unions, its allOf and its $ref that says anything of a value but a
-// discriminator: a type, a value set, a bound or another keyword saying more
-// of the body.
+// writesBesideUnion reports whether schema writes beside its unions, its allOf
+// and its $ref a keyword saying anything of a value but a discriminator
+// (bodyKeyword).
 func writesBesideUnion(schema *statement.Schema) bool {
 	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool { return bodyKeyword(schema, key) })
 }
@@ -130,13 +125,11 @@ func conjoinedOneRefRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	return oneRefRestOf(loweringContext, schema)
 }
 
-// oneRefRestBounds returns the value bounds rest, the body of position's
-// conjunction, written at at, writes beside its $ref, on position and on each
-// of its inline entries, of the kind its $ref's target is: those the Union
-// holds, as beside a body naming its type inline, the variants holding none
-// (refConjoinedVariant), and none a variant's root marks, which the Union
-// keeps where each is written (conjoinedUnionRoot). It returns what it read of
-// reader, the position or the inline principal taking its place.
+// oneRefRestBounds returns the value bounds of rest's kind that position,
+// written at at, and its inline entries write beside its $ref: the Union holds
+// them, as beside a body naming its type inline, but those a variant's root
+// marks, which it keeps where each is written (conjoinedUnionRoot). It returns
+// what it read of reader, the position or the inline principal taking its place.
 func oneRefRestBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, reader, position *statement.Schema, at jsontext.Pointer, rest oneRefRest,
 ) (*ir.Constraints, keySet, annotation.KeptReports) {
 	var entries []annotation.FlattenedAllOfEntry
@@ -170,13 +163,11 @@ func conjoinedEntry(loweringContext lowering.Ctx, schema *statement.Schema, entr
 }
 
 // refConjoinedVariant is the variant over branch, a live branch written at
-// variantPointer, of a union beside body, whose conjunction's body is one $ref
-// (oneRefRestOf): what the allOf of that $ref, the type written beside it, and
-// branch lowers to, lowered by the conjunction lowering itself over them
-// (statement.MemoizingSchemaReader.Conjoined), its node minted at the branch's
-// key (composedVariantKey) in place of the position's own (lowering.Minting).
-// The body's notes and its own bounds stay the position's, which the Union
-// holds as beside a body naming its type inline.
+// variantPointer, of a union beside body's one $ref (oneRefRestOf): the allOf of
+// that $ref, the type beside it and branch
+// (statement.MemoizingSchemaReader.Conjoined), lowered, its node minted at the
+// branch's key (composedVariantKey). The body's notes and bounds stay the
+// position's, which the Union holds.
 func refConjoinedVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, branch *statement.Statement, variantPointer jsontext.Pointer,
 	body composedBody, rest oneRefRest,
 ) (ir.TypeRef, []ir.Diagnostic) {

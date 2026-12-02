@@ -27,7 +27,7 @@ func boundKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet 
 	return admissionOf(loweringContext, loweringContext.Statements().Read(schema)).kinds
 }
 
-// writesBound reports whether s, or an inline entry of its flattened allOf,
+// writesBound reports whether schema, or an inline entry of its flattened allOf,
 // writes a value or collection bound: where none does, no reader asks its types.
 // A bound beside an entry's own $ref is that entry's.
 func writesBound(loweringContext lowering.Ctx, schema *statement.Schema) bool {
@@ -41,11 +41,11 @@ func declaresBound(schema *statement.Schema) bool {
 }
 
 // conjunctTakes returns the kinds whose value bounds a reader of the kinds
-// takes reads of w, a position's schema or an allOf entry folding there: those
-// w's own types admit too, as an entry declaring a type bounds no value of
-// another kind. A reader's kinds are those its position admits (boundKinds),
-// within what the position's own schema declares, so that schema leaves them as
-// they are.
+// takes reads of schema, a position's schema or an allOf entry folding there:
+// those schema's own types admit too, as an entry declaring a type bounds no
+// value of another kind. A reader's kinds are those its position admits
+// (boundKinds), within what the position's own schema declares, so that schema
+// leaves them as they are.
 func conjunctTakes(takes kindSet, schema *statement.Schema) kindSet {
 	return takes & declaredInstanceTypes(schema)
 }
@@ -59,8 +59,7 @@ func taken(takes kindSet, keyword string) bool {
 
 // boundsFor returns the groups of value bounds annotation.Constraints reads for
 // a reader of the kinds takes: each group whose keywords apply to one of them
-// (typeformat.InstanceKindsKeywordAppliesTo), the numeric bounds for a number, the string bounds for a
-// string and the property counts for an object.
+// (typeformat.InstanceKindsKeywordAppliesTo).
 func boundsFor(takes kindSet) annotation.Bounds {
 	var bounds annotation.Bounds
 	for _, group := range []struct {
