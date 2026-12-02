@@ -140,15 +140,35 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 `redundant-guard`
 
 - **Rule.** When a PR adds one predicate at many sites, revert each site to `main`'s spelling alone.
-  For any guard whose revert or mutant survives, ask whether removing it changes an outcome, the
-  reader it falls through to included. Where one changes, even if only in the function's own
-  result before a later stage masks it, keep the guard and pin it directly. Where none can, a second
-  reader already makes the check: delete the guard, bar one
-  `references/testing.md#guard-no-input-observes` keeps, and let a test reach the branch,
-  which fails if that reader changes.
-- **Why.** Five survivors in #1066 were covered by a choke point; one in #1140 was the function's
-  own grammar. A nil check before a nil-safe library getter had nothing to pin, while the same check
+  For any guard whose revert or mutant survives
+  (`references/testing.md#guard-only-a-cost-test-notices`), ask whether removing it changes an
+  outcome, the reader it falls through to included. Where one changes, even if only in the
+  function's result before a later stage masks it, keep the guard and pin it directly. Where none
+  can, a second reader already makes the check: delete the guard, bar one
+  `references/testing.md#guard-no-input-observes` keeps, and let a test reaching the branch fail if
+  that reader changes.
+- **Why.** A choke point covered five survivors in #1066, and the function's own grammar one in
+  #1140. A nil check before a nil-safe library getter had nothing to pin, while the same check
   beside it kept a test from panicking (#742, #1189).
+
+## A guard only a cost test notices is an optimization that stays
+`guard-only-a-cost-test-notices`
+
+- **Rule.** A revert or mutant survives only by passing the owning package's whole suite, its cost
+  tests included: `go test -count=1 ./<package>`, never a `-run` subset. Cost is an outcome: a
+  guard whose removal only a cost test notices is an optimization. It stays, a comment at its line
+  says so, and it is held as
+  `.claude/skills/morphic-measuring-performance/references/cost-tests.md#counting-seam-for-optimizations`
+  says. Where the package has no cost test, grow its input by
+  `.claude/skills/morphic-measuring-performance/references/finding-cost.md#grow-each-dimension-alone`
+  before deleting the guard.
+- **Why.** At 775043ada, removing a guard that skips flattening where no model writes a member
+  count failed only two `pass` tests, scaling tests whose allocations nearly quadrupled per
+  doubling: validation turned quadratic (#2384).
+- **Probe.** At 775043ada, plant `false &&` before `!chains.counted` at
+  `pass/validate_bounds.go:238` through an overlay: `go test -count=1 -timeout=30m ./pass` names
+  only `TestValidate_DiscriminatorRoutesCostLinearWork` and
+  `TestValidate_ExposedPropertiesCostLinearBytes` failing.
 
 ## A guard no input observes stands where it keeps a reading whole
 `guard-no-input-observes`
