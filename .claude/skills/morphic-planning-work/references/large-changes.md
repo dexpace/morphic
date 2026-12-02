@@ -204,7 +204,8 @@ ones.
   overlap with someone else's unrecorded or coordinated unasked (#2351).
 - **Probe.** Per open pull request,
   `gh api --paginate 'repos/{owner}/{repo}/pulls/<N>/files' --jq '.[].filename'` lists its files,
-  which `--json files` cuts at 100; the plan names each one touching its files.
+  which `--json files` cuts at 100; the plan and each touching body name each one touching its
+  files.
 
 ## Review together the pull requests that touch one fact
 `review-together-what-touches-one-fact`
