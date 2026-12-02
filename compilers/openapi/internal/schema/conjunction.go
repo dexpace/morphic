@@ -34,10 +34,11 @@ type conjunctionOf struct {
 // conjunction is what one position's schema says beside its unions, read once
 // per run (docs/compilers/openapi.md#union-beside-structure): the unions its
 // conjuncts write that readConjunction lists, in the order the statement lists
-// them, the position's own first; where lowersUnion says electUnion elects one,
-// lowered, the one the position lowers, and keptBeside, the others in order,
-// which the position keeps beside it. Where it elects none, the unions are
-// kept as written.
+// them, the position's own first; where lowersUnion says the election elects
+// one (electUnion), lowered, the one the position lowers, and keptBeside, the
+// others in order, which it passes over and keeps. It elects none where none
+// is listed, or several oneOfs, or several anyOfs and no oneOf, which no rule
+// ranks: each union is then a conjunct of the schema writing it.
 type conjunction struct {
 	unions     []conjunctionUnion
 	keptBeside []conjunctionUnion
