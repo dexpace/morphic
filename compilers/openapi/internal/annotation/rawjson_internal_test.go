@@ -172,7 +172,7 @@ func TestRawFromNode_RendersEveryScalarTag(t *testing.T) {
 
 // TestRawFromNode_PreservesMergeAndOrderingSemantics pins the mapping rules a
 // payload is read by, which are the parser's (nodeview.View.MappingPairs).
-// Losing any of them would be a silent regression: the construct still
+// Losing any of them would be an unreported regression: the construct still
 // converts, just to something else.
 func TestRawFromNode_PreservesMergeAndOrderingSemantics(t *testing.T) {
 	t.Parallel()
@@ -180,8 +180,8 @@ func TestRawFromNode_PreservesMergeAndOrderingSemantics(t *testing.T) {
 		{"keys sort", "{z: 1, a: 2, m: 3}", `{"a":2,"m":3,"z":1}`},
 		{"sequence keeps source order", "[3, 1, 2]", `[3,1,2]`},
 		{"merge key expands", "{<<: {p: 1}, q: 2}", `{"p":1,"q":2}`},
-		{"own key beats merged key", "{<<: {p: 1}, p: 2}", `{"p":2}`},
-		{"earlier merge source wins", "{<<: [{p: 1}, {p: 2}]}", `{"p":1}`},
+		{"own key is chosen over merged key", "{<<: {p: 1}, p: 2}", `{"p":2}`},
+		{"earlier merge source is chosen", "{<<: [{p: 1}, {p: 2}]}", `{"p":1}`},
 		{"merge through an alias", "a: &m {p: 1}\nb: {<<: *m, q: 2}", `{"a":{"p":1},"b":{"p":1,"q":2}}`},
 		{"nested merge inside a merged map", "a: &m {<<: {deep: 1}, p: 2}\nb: {<<: *m}", `{"a":{"deep":1,"p":2},"b":{"deep":1,"p":2}}`},
 		{"alias to a scalar", "a: &n 5\nb: *n", `{"a":5,"b":5}`},

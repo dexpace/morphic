@@ -59,12 +59,13 @@ func ClosesAfterComposition(schema *statement.Schema) bool {
 	return schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm().ReadsFalse() && saysNothingBeside(schema, "unevaluatedProperties", Dialect{}) == ""
 }
 
-// unevaluatedRaw renders the entry holding kept, each inert keyword beside the
-// keyword written next to it that leaves it nothing to apply to (inertBeside),
-// and names its unevaluated keywords alone, which are what its provenance is
-// asked about: the keyword beside an inert one is context the entry holds
-// whoever wrote it. It leaves out each vendor extension no JSON holds, as a
-// keep does (RenderDroppingExtensions), returning those extensions' pointers.
+// unevaluatedRaw renders the entry holding kept, each keyword that says nothing
+// beside the keyword written next to it that leaves it nothing to apply to
+// (saysNothingBeside), and names its unevaluated keywords alone, which are what
+// its provenance is asked about: the keyword beside one that says nothing is
+// context the entry holds whoever wrote it. It leaves out each vendor extension
+// no JSON holds, as a keep does (RenderDroppingExtensions), returning those
+// extensions' pointers.
 func unevaluatedRaw(schema *statement.Schema, kept []keptUnevaluated) (ir.RawValue, []string, []jsontext.Pointer, error) {
 	if len(kept) == 0 {
 		return nil, nil, nil, nil
@@ -78,7 +79,7 @@ func unevaluatedRaw(schema *statement.Schema, kept []keptUnevaluated) (ir.RawVal
 }
 
 // keptUnevaluated is one unevaluated keyword an entry keeps, and the keyword
-// written beside it that leaves it inert, "" for a live one.
+// written beside it that leaves it saying nothing, "" for a live one.
 type keptUnevaluated struct {
 	keyword       string
 	saysNothingBy string
@@ -104,8 +105,9 @@ func unevaluatedKept(schema *statement.Schema, typed Typed, dialect Dialect) []k
 }
 
 // unevaluatedMembers returns the members an entry holding kept writes, each
-// inert keyword after the keyword that leaves it so, which a consumer reading
-// the entry beside what its position types then reads as the source does.
+// keyword that says nothing after the keyword that leaves it so, which a
+// consumer reading the entry beside what its position types then reads as the
+// source does.
 func unevaluatedMembers(kept []keptUnevaluated) []string {
 	out := make([]string, 0, 2*len(kept))
 	for _, keptUnevaluated := range kept {
@@ -144,9 +146,9 @@ func saysNothingBeside(schema *statement.Schema, keyword string, dialect Dialect
 	return ""
 }
 
-// unevaluatedNote words the report of an unevaluated entry holding kept: as
-// any validation-only entry's, but naming each inert keyword and the keyword
-// that leaves it so, which the entry holds beside it.
+// unevaluatedNote words the report of an unevaluated entry holding kept: as any
+// validation-only entry's, but naming each keyword that says nothing and the
+// keyword that leaves it so, which the entry holds beside it.
 func unevaluatedNote(kept []keptUnevaluated) string {
 	var clauses []string
 	for _, keptUnevaluated := range kept {
@@ -174,9 +176,9 @@ func unevaluatedNote(kept []keptUnevaluated) string {
 // object, and names the keys written; nothing written yields no object rather
 // than an empty one. The entry built from it has no position of its own, so
 // those keys are what its provenance is asked about (GitHub #534). They are
-// named beside a conversion error as well, because the report that stands in
-// for an entry that could not be kept is attributed as the entry would have
-// been.
+// named beside a conversion error as well, because the report that takes the
+// place of an entry that could not be kept is attributed as the entry would
+// have been.
 func CombinedRaw(schema *statement.Schema, keys ...string) (ir.RawValue, []string, error) {
 	raw, written, _, err := combineKept(schema, renderAsWritten, keys...)
 	return raw, written, err
@@ -348,16 +350,16 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 }
 
 // ValidationOnlyOf keeps what validationOnlyAt keeps of schema, written at
-// pointer in dialect as the schema at a position, of the keywords residue
-// names: an entry several keywords combine into where it holds one of them
-// (ValidationOnlyKeywordsOf), each reported as written beside an allOf. What
-// it keeps no entry of, it reports nothing of. An unevaluated keyword on an
-// entry is always unread, so none is dropped.
-func ValidationOnlyOf(schema *statement.Schema, residue []string, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect,
+// pointer in dialect as the schema at a position, of the kept keywords the
+// caller names: an entry several keywords combine into where it holds one of
+// them (ValidationOnlyKeywordsOf), each reported as written beside an allOf.
+// What it keeps no entry of, it reports nothing of. An unevaluated keyword on
+// an entry is always unread, so none is dropped.
+func ValidationOnlyOf(schema *statement.Schema, keptKeywords []string, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect,
 ) (ir.Unmodeled, []ir.Provenance, KeptReports) {
 	kept, unpreserved, reports := validationOnlyAt(schema, pointer, doc, dialect, PositionSchema, Typed{})
 	for key := range kept {
-		if !slices.ContainsFunc(ValidationOnlyKeywordsOf(key), func(keyword string) bool { return slices.Contains(residue, keyword) }) {
+		if !slices.ContainsFunc(ValidationOnlyKeywordsOf(key), func(keyword string) bool { return slices.Contains(keptKeywords, keyword) }) {
 			delete(kept, key)
 			reports = slices.DeleteFunc(reports, func(report KeptReport) bool { return report.Key == key })
 		}
@@ -408,7 +410,7 @@ func ValidationOnlyKeywordsOf(key string) []string {
 // an absent one — the two were indistinguishable here before GitHub #144.
 //
 // The entry is located at pointer and attributed by combined, the keywords it
-// folds together, and so is the report that stands in for it when it cannot be
+// folds together, and so is the report that takes the place of it when it cannot be
 // kept (with each failed keyword's provenance appended to unpreserved). note is
 // what the report of one kept says.
 func keepCombinedValidationOnly(unmodeled *ir.Unmodeled, unpreserved *[]ir.Provenance,

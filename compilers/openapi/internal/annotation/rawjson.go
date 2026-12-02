@@ -68,9 +68,9 @@ const (
 type rawConv struct {
 	nodes budget.Budget
 	view  *nodeview.View
-	// drop says a vendor extension whose value no JSON holds is left out,
-	// its pointer from the rendered node noted in dropped, path being where
-	// the walk stands.
+	// drop says a vendor extension whose value no JSON holds is left out, its
+	// pointer from the rendered node noted in dropped, path being where the
+	// walk is.
 	drop    bool
 	path    []string
 	dropped []jsontext.Pointer
