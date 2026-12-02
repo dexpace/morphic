@@ -64,9 +64,7 @@ MACHINE = re.compile(
 SPAN = re.compile(r"`([^` ]+)`")
 ANY_SPAN = re.compile(r"`[^`]*`")
 PROSE_PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.*-]+)+")
-LINK = re.compile(r"\]\(([^)#]+)")
 LINK_TARGET = re.compile(r"\]\([^)]*\)")
-TEST = re.compile(r"(?:^|[^A-Za-z0-9_])(Test[A-Z][A-Za-z0-9_]*)")
 # A Go name placed in a file: `Name` in `path/to/file.go`.
 NAME_IN_FILE = re.compile(r"`([A-Za-z_]\w*)` in `([^`\s]+\.go)`")
 # A const, var or type group, or a struct or interface type, up to what closes it, which gofmt
@@ -77,10 +75,6 @@ SECTION = re.compile(r"(architecture)(?:\.md)? ?§ ?([0-9]+(?:\.[0-9]+)*)")
 # A § after the name of a document it can be in, a line break between them allowed: one of the
 # design documents SECTION holds to the tree, or an RFC. Any other names no document.
 NAMED_SECTION = re.compile(r"(?:architecture(?:\.md)?|RFC \d+)\s?§")
-KEY = re.compile(r"(parser-library|compilers/openapi)\.md#([a-z0-9-]+)")
-# A section of a design tree, cited as GitHub anchors its heading.
-DESIGN_SECTION = re.compile(r"docs/((?:ir|emitters)/[A-Za-z0-9_/-]+\.md)#([A-Za-z0-9_-]+)")
-HEADING = re.compile(r"#{1,6} +(.+)")
 # A fenced block's opening or closing run, as CommonMark reads one: three or more backticks or
 # tildes, indented by at most three spaces, then the info string.
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
@@ -99,7 +93,6 @@ FRONT_KEY = re.compile(r"^([^\s#:][^:]*):(?: (.*))?$")
 # doubled.
 DOUBLE_QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"(?:[ \t]+#.*)?')
 SINGLE_QUOTED = re.compile(r"'((?:[^']|'')*)'(?:[ \t]+#.*)?")
-TEST_DECL = re.compile(r"^func (Test[A-Za-z0-9_]*)\(", re.M)
 # What follows the colon of a suffix a path may carry: a line, a line and column, or a range.
 LINE = r"[0-9]+(?::[0-9]+|-[0-9]+)?$"
 LINE_SUFFIX = re.compile(":" + LINE)
@@ -154,22 +147,12 @@ def listing(root: Path, *args: str) -> list[str]:
     return [f for f in git(root, "ls-files", "-z", *args).split("\0") if f]
 
 
-def load_tree(root: Path) -> tuple[set[str], set[str], set[str]]:
-    """Return the first segment of every tracked path, every declared Go test name with each
-    family prefix of it, as TestA_B declares TestA, and the path of every file the tree holds:
-    each one git lists, untracked ones included and ignored ones not, that is on disk. A test is
-    read from any of those files, so a skill can name one before its file is staged."""
+def load_tree(root: Path) -> tuple[set[str], set[str]]:
+    """Return the first segment of every tracked path and the path of every file the tree holds:
+    each one git lists, untracked ones included and ignored ones not, that is on disk."""
     top_level = {".claude"} | {f.split("/", 1)[0] for f in listing(root)}
     listed = listing(root, "--cached", "--others", "--exclude-standard")
-    known, tests = {f for f in listed if (root / f).is_file()}, set()
-    for f in known:
-        if f.endswith("_test.go"):
-            for name in TEST_DECL.findall((root / f).read_text(errors="replace")):
-                parts = name.split("_")
-                tests.update("_".join(parts[:i]) for i in range(1, len(parts) + 1))
-    if not tests:
-        raise RuntimeError("found no declared test, so a test name cannot be checked")
-    return top_level, tests, known
+    return top_level, {f for f in listed if (root / f).is_file()}
 
 
 def declared_codes(root: Path, known: set[str]) -> re.Pattern[str]:
@@ -275,9 +258,9 @@ def rule_bullets(block: list[str]) -> tuple[list[list[str]], list[int]]:
 
 
 class Linter:
-    def __init__(self, root: Path, top_level: set[str], tests: set[str], known: set[str],
-                 files: list[Path], toolchain: Path):
-        self.root, self.top_level, self.tests, self.files = root, top_level, tests, files
+    def __init__(self, root: Path, top_level: set[str], known: set[str], files: list[Path],
+                 toolchain: Path):
+        self.root, self.top_level, self.files = root, top_level, files
         # What matches the diagnostic codes the module builds, which a span names, not a path.
         self.codes = declared_codes(root, known)
         # The Go toolchain's src, which a path the tree lacks may name.
@@ -447,9 +430,9 @@ class Linter:
                 inside = not inside
 
     def check_names(self, d: Path, f: Path) -> None:
-        """Hold every path, link, skill, test, Go name, section, keyed entry and rule a file names
-        to the tree, and record each bare span that may be a rule key, which run judges once every
-        key is known."""
+        """Hold every path, skill, Go name, section and rule a file names to the tree, and record
+        each bare span that may be a rule key, which run judges once every key is known. Links,
+        headings, keyed entries and test names are internal/archtest's to hold."""
         text = f.read_text()
         named = {m.end() - 1 for m in NAMED_SECTION.finditer(text)}
         for m in re.finditer("§", text):
@@ -476,23 +459,15 @@ class Linter:
                         self.report(f, i, why)
             # Prose joins words with a slash (I/O, kept/dropped), so a path there is held only
             # when its first segment is a tracked entry; one in a span is held whatever it starts
-            # with. Inline code spans are checked above, so prose and markdown links skip them.
-            unspanned = ANY_SPAN.sub("", line)
-            prose = LINK_TARGET.sub("]", unspanned)
+            # with. Prose leaves out the spans checked above and each link's target, which
+            # internal/archtest holds.
+            prose = LINK_TARGET.sub("]", ANY_SPAN.sub("", line))
             for p in PROSE_PATH.findall(prose):
                 p = p.rstrip(".,;:)")
                 if self.first_is_tracked(p) and (why := self.missing(d, p)):
                     self.report(f, i, why)
             for key in PROSE_CITE.findall(prose) if i > prose_from else ():
                 self.report(f, i, cites_alone(key))
-            for target in LINK.findall(unspanned):
-                if target.startswith(("http", "mailto:")):
-                    continue
-                if why := self.absent(target, os.path.relpath(f.parent / target, self.root)):
-                    self.report(f, i, f"link target {why}")
-            for name in TEST.findall(line):
-                if name not in self.tests:
-                    self.report(f, i, f"no test named {name}")
             for name, path in NAME_IN_FILE.findall(line):
                 held = self.root / path
                 if held.is_file() and not declares(held.read_text(errors="replace"), name):
@@ -505,12 +480,6 @@ class Linter:
                 doc, num = m.groups()
                 if not self.has(doc, r"^#{2,6} +" + re.escape(num) + r"([. ]|$)"):
                     self.report(f, i, f"docs/{doc}.md has no section {num}")
-            for doc, key in KEY.findall(line):
-                if not self.has(doc, "^### `" + re.escape(key) + "`"):
-                    self.report(f, i, f"docs/{doc}.md has no entry {key}")
-            for doc, anchor in DESIGN_SECTION.findall(line):
-                if anchor not in self.design_anchors(doc):
-                    self.report(f, i, f"docs/{doc} has no heading {anchor}")
 
     def check_span(self, d: Path, f: Path, line: int, tok: str) -> None:
         shown, tok = tok, path_word(tok)
@@ -595,18 +564,6 @@ class Linter:
             return f"{shown} is ignored by git, so no clone holds it"
         return f"{shown} does not exist"
 
-    def design_anchors(self, doc: str) -> set[str]:
-        """Return the anchors GitHub gives the headings of a design document, outside its code
-        fences, as internal/archtest reads them too."""
-        path = self.root / "docs" / doc
-        found, fenced = set(), False
-        for line in path.read_text().splitlines() if path.is_file() else ():
-            fenced ^= line.startswith("```")
-            heading = HEADING.fullmatch(line)
-            if heading and not fenced:
-                found.add(re.sub(r"[^\w\- ]", "", heading[1].lower()).replace(" ", "-"))
-        return found
-
     def has(self, doc: str, pattern: str) -> bool:
         path = self.root / "docs" / f"{doc}.md"
         return path.is_file() and re.search(pattern, path.read_text(), re.M) is not None
@@ -669,13 +626,13 @@ def findings(root: Path) -> tuple[int, list[str]]:
     skills = root / ".claude" / "skills"
     if not skills.is_dir() or not any(d.is_dir() for d in skills.iterdir()):
         raise RuntimeError(f"found no skill under {skills}, so nothing was checked")
-    top_level, tests, known = load_tree(root)
+    top_level, known = load_tree(root)
     toolchain = go_sources(root)
     if toolchain is None:
         raise RuntimeError(
             "cannot locate the Go toolchain's sources; standard-library paths not checked")
     files = [root / f for f in sorted(known) if f.startswith(".claude/skills/")]
-    lint = Linter(root, top_level, tests, known, files, toolchain)
+    lint = Linter(root, top_level, known, files, toolchain)
     return lint.run(), lint.findings
 
 

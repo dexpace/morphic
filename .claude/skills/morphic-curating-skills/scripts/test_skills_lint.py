@@ -26,7 +26,7 @@ name: good-skill
 description: Use when testing.
 ---
 
-See `references/r.md`, `scripts/tool.py`, `ir/a.go`, ir/a.go, TestKnown, TestKnown_Case,
+See `references/r.md`, `scripts/tool.py`, `ir/a.go`, ir/a.go,
 architecture §4.3, docs/parser-library.md#known, `morphic-harness` and [a link](references/r.md).
 Run `go test ./ir/... $(python3.14 scripts/tool.py)` or `go run ./cmd/morphic-harness <spec>`
 and `gh api repos/{owner}/{repo}`, by `references/r.md#do-the-thing` and
@@ -35,7 +35,7 @@ Name `tool.py`, `a.go` and `SKILL.md` alone, and a suffix such as `_test.go`.
 Hold `docs/parser-library.md#known`, `docs/ir/models.md#the-flattening`, `ir/a.go:1` and `ir/*.go` up to the entry, line or glob.
 Links to [a site](https://example.com/a/b) and [mail](mailto:x@example.com) leave the tree.
 """
-RULE = ("## Do the thing\n`do-the-thing`\n\n- **Rule.** Do it, as `ir/a.go` and TestKnown do.\n"
+RULE = ("## Do the thing\n`do-the-thing`\n\n- **Rule.** Do it, as `ir/a.go` does.\n"
         "- **Why.** It broke\n  once (#1).\n- **Probe.** architecture §4.3.\n")
 GOOD_REFERENCE = "# R\n\nWhat these rules are about.\n\n" + RULE
 
@@ -58,8 +58,7 @@ def fixture(root: Path) -> None:
     """Write a tree holding one clean skill and everything it names."""
     write(root, "docs/parser-library.md", "### `known`\n")
     write(root, "docs/architecture.md", "## 4. Types\n\n### 4.3 Unions\n")
-    write(root, "docs/ir/models.md", "# Models\n\n```\n# not a heading\n```\n\n## The flattening\n")
-    write(root, "docs/ir/README.md", "# IR\n\n## Design rules\n\n## snake_case names\n")
+    write(root, "docs/ir/models.md", "# Models\n\n## The flattening\n")
     write(root, "ir/a.go", "package ir\n")
     write(root, "cmd/morphic-harness/main.go", "package main\n")
     skill = ".claude/skills/good-skill/"
@@ -87,9 +86,8 @@ class LintTest(unittest.TestCase):
     def lint(self, toolchain: Path | None = None):
         files = [p for p in (self.root / ".claude" / "skills").rglob("*") if p.is_file()]
         top_level = {"docs", "ir", "pass", "cmd", "internal", ".claude"}
-        tests = {"TestKnown", "TestKnown_Case"}
         on_disk = {p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file()}
-        lint = skills_lint.Linter(self.root, top_level, tests, on_disk - self.ignored, files,
+        lint = skills_lint.Linter(self.root, top_level, on_disk - self.ignored, files,
                                   self.toolchain if toolchain is None else toolchain)
         return lint.run(), lint.findings
 
@@ -108,9 +106,8 @@ class LintTest(unittest.TestCase):
     def test_each_planted_problem_is_reported(self):
         skill = ".claude/skills/Bad_Skill/"
         front = "---\nname: other\ndescription: For tests.\n---\n\n"
-        body = ("Bad `ir/nope.go`, prose ir/gone.go, TestMissing, architecture §99.1,"
-                " parser-library.md#nope,\n"
-                "`morphic-nope`, [x](references/none.md), /U" "sers/someone.\n"
+        body = ("Bad `ir/nope.go`, prose ir/gone.go, architecture §99.1,\n"
+                "`morphic-nope`, /U" "sers/someone.\n"
                 "Run `python3 scripts/gone.py --flag` and `go test ./ir/nope/...`, by `no-rule`.\n"
                 "Cite `do-the-thing`, `references/r.md#gone` and "
                 "`.claude/skills/good-skill/references/r.md#gone`, and `gone.py` alone.\n")
@@ -126,16 +123,13 @@ class LintTest(unittest.TestCase):
             "single hyphens",
             f"{bad}SKILL.md:1: frontmatter name must be 'Bad_Skill'",
             f'{bad}SKILL.md:1: description must start "Use when"',
-            f"{bad}SKILL.md: body is 530 words, over 500",
+            f"{bad}SKILL.md: body is 527 words, over 500",
             f"{bad}references/orphan.md: 4001 words, over 4000",
             f"{bad}references/orphan.md: not named in {bad}SKILL.md",
             f"{bad}SKILL.md:7: ir/nope.go does not exist",
             f"{bad}SKILL.md:7: ir/gone.go does not exist",
-            f"{bad}SKILL.md:7: no test named TestMissing",
             f"{bad}SKILL.md:7: docs/architecture.md has no section 99.1",
-            f"{bad}SKILL.md:7: docs/parser-library.md has no entry nope",
             f"{bad}SKILL.md:8: no skill or command named morphic-nope",
-            f"{bad}SKILL.md:8: link target references/none.md does not exist",
             f"{bad}scripts/new.py: has no test_new.py beside it",
             f"{bad}scripts/new.py: not named in {bad}SKILL.md",
             f'{bad}scripts/new.py: declares no `requires-python = ">=3.14"` script block',
@@ -198,17 +192,6 @@ class LintTest(unittest.TestCase):
         want = [f"{skill}:{n}: {p} does not exist" for p in ("gone/a.go", "./gone/b", "./gone/...")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
-    def test_a_markdown_link_inside_inline_code_is_not_checked(self):
-        skill = ".claude/skills/good-skill/SKILL.md"
-        line = (r"Run `git grep -nE '[(*\[ ](<names>)[\[(,)]' -- docs` and see "
-                "[`ir/a.go`](references/r.md), [`code`](references/missing.md) and "
-                "[broken](references/none.md).\n")
-        write(self.root, skill, GOOD_SKILL + line)
-        n = GOOD_SKILL.count("\n") + 1
-        want = [f"{skill}:{n}: link target references/missing.md does not exist",
-                f"{skill}:{n}: link target references/none.md does not exist"]
-        self.assertEqual(sorted(self.lint()[1]), sorted(want))
-
     def test_a_github_api_repos_path_in_a_span_is_not_a_tree_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         line = ("Run `gh api 'repos/dexpace/morphic/issues?state=all&per_page=1'` and "
@@ -241,8 +224,7 @@ class LintTest(unittest.TestCase):
                 "pass/example-outside-type.\n")
         bad = ("Not codes: `ir/duplicate-`, `ir/nosuchpkg`, `ir/Bad-Code`, `ir/no-such/a.go`, "
                "`ir/no/such-code`,\n"
-               "decorated `./ir/unresolved-auth-space`, `ir/unresolved-auth-space:1`, "
-               "[x](ir/unresolved-auth-space),\n"
+               "decorated `./ir/unresolved-auth-space` and `ir/unresolved-auth-space:1`,\n"
                "missing `ir/nope.go`, `pass/gone.go`, `compile/gone.go`, `engine/gone.go`, "
                "`openapi/gone.go` and prose pass/nope.go,\n"
                "undeclared `ir/bogus-code`, `compile/registry-refusd`, `openapi/no-such-code`, "
@@ -258,7 +240,6 @@ class LintTest(unittest.TestCase):
             f"{skill}:{n}: ir/no/such-code does not exist",
             f"{skill}:{n + 1}: ./ir/unresolved-auth-space does not exist",
             f"{skill}:{n + 1}: ir/unresolved-auth-space:1 does not exist",
-            f"{skill}:{n + 1}: link target ir/unresolved-auth-space does not exist",
             f"{skill}:{n + 2}: ir/nope.go does not exist",
             f"{skill}:{n + 2}: pass/gone.go does not exist",
             f"{skill}:{n + 2}: compile/gone.go does not exist",
@@ -463,18 +444,16 @@ class LintTest(unittest.TestCase):
         write(Path(self.dir.name), "outside.md", "x\n")
         write(self.root, skill, GOOD_SKILL
               + "Ignored: `docs/plan.md`, `go run ./cmd/morphic-local`, prose docs/plan.md, "
-                "[the plan](../../../docs/plan.md), `morphic-local`, "
-                "`references/local.md#local-rule`, `references/local.md`,\nand outside: [x](../../../../outside.md), "
-                "but `ir/./a.go` is in the tree.\n")
+                "`morphic-local`, `references/local.md#local-rule`, `references/local.md`,\n"
+                "and outside: `../outside.md`, but `ir/./a.go` is in the tree.\n")
         n = GOOD_SKILL.count("\n") + 1
         lost = "is ignored by git, so no clone holds it"
         want = [f"{skill}:{n}: docs/plan.md {lost}", f"{skill}:{n}: ./cmd/morphic-local {lost}",
                 f"{skill}:{n}: docs/plan.md {lost}",
-                f"{skill}:{n}: link target ../../../docs/plan.md {lost}",
                 f"{skill}:{n}: no skill or command named morphic-local",
                 f"{skill}:{n}: references/local.md {lost}",
                 f"{skill}:{n}: references/local.md {lost}",
-                f"{skill}:{n + 1}: link target ../../../../outside.md does not exist"]
+                f"{skill}:{n + 1}: ../outside.md does not exist"]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_code_span_broken_across_lines_is_reported_once(self):
@@ -511,26 +490,14 @@ class LintTest(unittest.TestCase):
         want = f"{skill}:{n}: a § names no document: name it first, as in architecture §N"
         self.assertEqual(self.lint()[1], [want])
 
-    def test_the_ir_design_is_cited_by_heading_and_not_by_number(self):
+    def test_a_design_citation_naming_no_file_or_a_bare_section_is_reported(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        write(self.root, skill, GOOD_SKILL + "See `docs/ir/models.md#the-flattening` and\n"
-              "`docs/ir/models.md#gone`, `docs/ir/models.md#not-a-heading`,\n"
+        write(self.root, skill, GOOD_SKILL + "See `docs/ir/models.md#the-flattening`,\n"
               "`docs/ir/gone.md#x`, and models §4.3.\n")
         n = GOOD_SKILL.count("\n") + 1
-        want = [f"{skill}:{n + 1}: docs/ir/models.md has no heading gone",
-                f"{skill}:{n + 1}: docs/ir/models.md has no heading not-a-heading",
-                f"{skill}:{n + 2}: a § names no document: name it first, as in architecture §N",
-                f"{skill}:{n + 2}: docs/ir/gone.md#x does not exist",
-                f"{skill}:{n + 2}: docs/ir/gone.md has no heading x"]
+        want = [f"{skill}:{n + 1}: a § names no document: name it first, as in architecture §N",
+                f"{skill}:{n + 1}: docs/ir/gone.md#x does not exist"]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
-
-    def test_a_design_citation_is_read_in_the_root_and_past_an_underscore(self):
-        skill = ".claude/skills/good-skill/SKILL.md"
-        write(self.root, skill, GOOD_SKILL + "See `docs/ir/README.md#design-rules`,\n"
-              "`docs/ir/README.md#snake_case-names`, and\n"
-              "`docs/ir/README.md#gone`.\n")
-        n = GOOD_SKILL.count("\n") + 1
-        self.assertEqual(self.lint()[1], [f"{skill}:{n + 2}: docs/ir/README.md has no heading gone"])
 
     def test_a_scalar_is_read_as_yaml_reads_it(self):
         cases = {"Use when: plain": "Use when: plain", "'it''s'": "it's",
@@ -758,37 +725,29 @@ class ArgumentsTest(unittest.TestCase):
 
 
 class LoadTreeTest(unittest.TestCase):
-    def test_tests_top_level_entries_and_every_file_path_are_read(self):
+    def test_top_level_entries_and_every_file_path_are_read(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
             git = ["git", "-C", d]
             subprocess.run(git + ["init", "-q"], check=True, env=env)
-            write(root, "ir/a_test.go", "package ir\n\nfunc TestA_B(t *testing.T) {}\n")
-            # A file go test does not compile declares no test, whatever a function is called.
-            write(root, "ir/a.go", "package ir\n\nfunc TestHelper(t testing.TB) {}\n")
+            write(root, "ir/a.go", "package ir\n")
             write(root, "ir/gone.go", "package ir\n")
-            write(root, "ir/gone_test.go", "package ir\n\nfunc TestGone(t *testing.T) {}\n")
             # Names git would quote and escape, as it does one holding a non-ASCII letter.
-            write(root, "données/b_test.go", "package d\n\nfunc TestB(t *testing.T) {}\n")
+            write(root, "données/b.go", "package d\n")
             write(root, ".gitignore", "out/\n")
             subprocess.run(git + ["add", "-A"], check=True, env=env)
             subprocess.run(git + ["commit", "-qm", "x"], check=True, env=env)
             write(root, "scripts/new.py", "")
             write(root, "notes/café.md", "")
             write(root, "out/built.txt", "")
-            # A test written beside the skill naming it, which is not staged yet, and a built one.
-            write(root, "ir/new_test.go", "package ir\n\nfunc TestNew_Case(t *testing.T) {}\n")
-            write(root, "out/built_test.go", "package o\n\nfunc TestBuilt(t *testing.T) {}\n")
-            # A tracked test file deleted mid-change, as before a git rm, declares nothing.
-            for gone in ("gone.go", "gone_test.go"):
-                (root / "ir" / gone).unlink()
-            top_level, tests, known = skills_lint.load_tree(root)
+            # A tracked file deleted mid-change, as before a git rm.
+            (root / "ir" / "gone.go").unlink()
+            top_level, known = skills_lint.load_tree(root)
         self.assertEqual(top_level, {".claude", ".gitignore", "ir", "données"})
-        self.assertEqual(tests, {"TestA", "TestA_B", "TestB", "TestNew", "TestNew_Case"})
-        self.assertEqual(known, {".gitignore", "ir/a.go", "ir/a_test.go", "données/b_test.go",
-                                 "ir/new_test.go", "scripts/new.py", "notes/café.md"},
+        self.assertEqual(known, {".gitignore", "ir/a.go", "données/b.go", "scripts/new.py",
+                                 "notes/café.md"},
                          "untracked files count, and ignored or deleted ones do not")
 
 
@@ -825,7 +784,6 @@ class GoSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d) / "repo"
             fixture(root)
-            write(root, "ir/a_test.go", "package ir\n\nfunc TestKnown_Case(t *testing.T) {}\n")
             skill = ".claude/skills/good-skill/SKILL.md"
             write(root, skill, GOOD_SKILL + "Read `internal/runtime/maps`.\n")
             subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
@@ -850,7 +808,6 @@ class GoSourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d) / "repo"
             fixture(root)
-            write(root, "ir/a_test.go", "package ir\n\nfunc TestKnown_Case(t *testing.T) {}\n")
             skill = ".claude/skills/good-skill/SKILL.md"
             write(root, skill, GOOD_SKILL + "Read `encoding/json/v2` and `internal/runtime/maps`.\n")
             subprocess.run([git, "-C", str(root), "init", "-q"], check=True)
@@ -886,9 +843,6 @@ class MainTest(unittest.TestCase):
             root = Path(d) / "repo"
             fixture(root)
             subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
-            subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
-            self.assertEqual(self.run_lint(root)[0], 2, "a tree declaring no test")
-            write(root, "ir/a_test.go", "package ir\n\nfunc TestKnown_Case(t *testing.T) {}\n")
             subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
             code, out = self.run_lint(root)
             self.assertEqual((code, out), (0, "skills_lint: clean (1 skills)\n"))
