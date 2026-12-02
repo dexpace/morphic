@@ -344,9 +344,9 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 `apply-the-other-diff-onto-the-head`
 
 - **Rule.** Where the head's diff applies nothing onto another PR's head
-  (`references/merging-main.md#failed-apply-without-markers`), as where that head lacks a file it
-  edits, apply the other PR's diff onto the head, limited to the files the claim reads, bar those
-  its own conflicts with `main` touch:
+  (`references/merging-main.md#failed-apply-without-markers`), apply the other PR's diff onto the
+  head, limited to the files the claim reads, bar those the other PR's own conflicts with `main`
+  touch:
   `git diff --binary "origin/main...<other head>" -- <files> | git apply --3way`. Run the claim
   there and report the tree as the head holding those files of the other PR; where this applies
   nothing too, report that no test ran.
