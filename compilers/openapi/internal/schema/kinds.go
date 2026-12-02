@@ -32,7 +32,7 @@ const (
 )
 
 // kindCount counts the kinds of kinds, null aside, a number one kind whether
-// integer or not: an object, an array, a string, a number and a boolean.
+// integer or not.
 func kindCount(kinds kindSet) int {
 	count := 0
 	for _, kind := range []kindSet{kindObject, kindArray, kindString, kindNumber, kindBoolean} {
@@ -44,8 +44,7 @@ func kindCount(kinds kindSet) int {
 }
 
 // typeNameKinds pairs each `type` word with the instance kind merge names it
-// by and the kinds it admits, the one table kindsOfTypeName and instanceKinds
-// read.
+// by and the kinds it admits.
 var typeNameKinds = []struct {
 	typeName statement.JSONSchemaTypeName
 	instance merge.JSONInstanceKind

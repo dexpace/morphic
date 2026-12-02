@@ -10,19 +10,17 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// givenAnnotation is one thing a node says that documents rather than admits:
-// a member of an ir.Docs (a summary, a description, the types it names, its
-// external links), or an ir.Deprecation whole, at the path the walk of the
-// node reaches it by (ir.WalkPath), with its value's encoding.
+// givenAnnotation is one thing a node says that documents rather than admits,
+// a member of an ir.Docs or an ir.Deprecation whole, at the path the walk of
+// the node reaches it by (ir.WalkPath), with its value's encoding.
 type givenAnnotation struct {
 	at    string
 	value string
 }
 
-// carries reports whether kept's nodes give every annotation other's do, each
-// read along its chain of bare aliases (chainAnnotations): what an alias says
-// is given wherever on the chain it is written, and what a node says at a
-// position below it, as a property's description, at that position.
+// carries reports whether kept's nodes give every annotation other's do. What
+// an alias says is given wherever on its chain of bare aliases it is written,
+// and what a node says below it, as a property's description, at that place.
 func (m *sameMeaning) carries(kept, other ir.TypeID) bool {
 	given := m.chainAnnotations(kept)
 	for item := range m.chainAnnotations(other) {
@@ -52,9 +50,7 @@ var (
 )
 
 // annotationsOf returns the annotations typeDef gives wherever it holds them,
-// its own and a property's, a variant's or an enum member's (ir.WalkValues):
-// each member of a Docs its encoding writes, and each Deprecation. A node not
-// held gives none.
+// its own and a property's, a variant's or an enum member's.
 func annotationsOf(typeDef ir.TypeDef, held bool) []givenAnnotation {
 	if !held {
 		return nil
