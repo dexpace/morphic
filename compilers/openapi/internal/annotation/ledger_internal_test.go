@@ -211,14 +211,16 @@ func assertLedgerSettles(t *testing.T, ledger *KeptKeywordClaims, want ir.Unmode
 
 // TestAdd_AClaimThatKeepsNothingIsRefused pins Add's refusal: a claim with
 // neither a value nor a node to render one from keeps nothing, nor does one
-// under no key, and either leaves the ledger empty, while a claim holding a
-// value or a node under a key is recorded.
+// under no key, and either leaves the ledger empty, as does any claim added
+// once the ledger has settled, while a claim holding a value or a node under
+// a key is recorded.
 func TestAdd_AClaimThatKeepsNothingIsRefused(t *testing.T) {
 	t.Parallel()
 	written := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "A"}
 	for name, tc := range map[string]struct {
 		claim    KeptKeywordClaim
 		keywords []string
+		settled  bool
 	}{
 		// A claim holding nothing to keep is refused.
 		"no value and no node": {claim: KeptKeywordClaim{Key: "openapi:title", Keyword: "title"}},
@@ -233,10 +235,17 @@ func TestAdd_AClaimThatKeepsNothingIsRefused(t *testing.T) {
 			claim:    KeptKeywordClaim{Key: "openapi:title", Keyword: "title", Value: jsontext.Value(`"A"`)},
 			keywords: []string{"title"},
 		},
+		// A ledger settles once, so one that has settled records nothing.
+		"a value under a key, the ledger settled": {
+			claim: KeptKeywordClaim{Key: "openapi:title", Keyword: "title", Value: jsontext.Value(`"A"`)}, settled: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var ledger KeptKeywordClaims
+			if tc.settled {
+				ledger.Settle(ledgerPlace(ledgerPositionPointer))
+			}
 			ledger.Add(tc.claim)
 			assert.Equal(t, len(tc.keywords) == 0, ledger.Empty())
 			assert.Equal(t, tc.keywords, ledger.Keywords())
@@ -260,6 +269,20 @@ func TestAdd_AClaimNamingNoSourceIsAReadersKeep(t *testing.T) {
 	gotUnmodeled, gotReports := settled(nil)
 	assert.Empty(t, cmp.Diff(wantUnmodeled, gotUnmodeled), "the Unmodeled settled (-KeptByReader +none)")
 	assert.Empty(t, cmp.Diff(wantReports, gotReports), "the reports drawn (-KeptByReader +none)")
+}
+
+// TestAddEntry_ALedgerThatSettledRecordsNoEntry pins AddEntry's refusal: a
+// ledger settles once, so an entry recorded after it settled, alone or
+// through AddAll, leaves it empty.
+func TestAddEntry_ALedgerThatSettledRecordsNoEntry(t *testing.T) {
+	t.Parallel()
+	entry := ledgerEntry(ledgerEntrySite("allOf/0", WritesBeside, 0), `{}`)
+	var ledger KeptKeywordClaims
+	ledger.Settle(ledgerPlace(ledgerPositionPointer))
+	ledger.AddEntry(entry)
+	assert.True(t, ledger.Empty(), "an entry recorded alone")
+	ledger.AddAll(*ledgerOf([]KeptEntry{entry}))
+	assert.True(t, ledger.Empty(), "an entry recorded through AddAll")
 }
 
 // TestEmpty_AnEntryAloneMakesTheLedgerHoldSomething pins Empty: the zero

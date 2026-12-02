@@ -228,15 +228,18 @@ type KeptEntry struct {
 // KeptKeywordClaims is a node's ledger: what each of its writers keeps,
 // settled once into the node's Unmodeled and the reports of what it holds
 // (docs/compilers/openapi.md#allof-inline-residue). The zero value is empty.
+// It settles once: Add and AddEntry record nothing after Settle.
 type KeptKeywordClaims struct {
 	claims  []KeptKeywordClaim
 	entries []KeptEntry
+	settled bool
 }
 
 // Add records claim, one naming no Source as KeptByReader. A claim with no
-// value keeps nothing and is refused.
+// value keeps nothing and is refused, and so is every claim once claims has
+// settled.
 func (claims *KeptKeywordClaims) Add(claim KeptKeywordClaim) {
-	if len(claim.Value) == 0 && claim.Written == nil || claim.Key == "" {
+	if claims.settled || len(claim.Value) == 0 && claim.Written == nil || claim.Key == "" {
 		return
 	}
 	if claim.Source == nil {
@@ -245,11 +248,14 @@ func (claims *KeptKeywordClaims) Add(claim KeptKeywordClaim) {
 	claims.claims = append(claims.claims, claim)
 }
 
-// AddEntry records entry. A second record of one site completes the first
-// where the claims settle, which merges the records by pointer once
-// (completeEntry): scanning the entries for each record's site is quadratic
-// in them.
+// AddEntry records entry, unless claims has settled. A second record of one
+// site completes the first where the claims settle, which merges the records
+// by pointer once (completeEntry): scanning the entries for each record's site
+// is quadratic in them.
 func (claims *KeptKeywordClaims) AddEntry(entry KeptEntry) {
+	if claims.settled {
+		return
+	}
 	claims.entries = append(claims.entries, entry)
 }
 
@@ -380,8 +386,10 @@ func (claims *KeptKeywordClaims) Empty() bool {
 // is one entry, the outermost writer's, at position where no writer stands
 // around the others; several are the outermost's under the plain key and each
 // other writer's under its entry key, whole for an entry nothing lowers from.
-// It returns the Unmodeled entries and the reports of what they hold.
+// It returns the Unmodeled entries and the reports of what they hold, and
+// leaves claims settled, refusing what is added to it after.
 func (claims *KeptKeywordClaims) Settle(position ir.Provenance) (ir.Unmodeled, []ir.Diagnostic) {
+	claims.settled = true
 	if claims.Empty() {
 		return nil, nil
 	}
