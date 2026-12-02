@@ -20,12 +20,12 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestKeywordReach_AMissingItemsIsJudgedPerConjunction holds GitHub #2048's
+// TestKeywordScope_AMissingItemsIsJudgedPerConjunction holds GitHub #2048's
 // reproduction to one reading: at 3.0 an array draws one missing-items warning,
 // at its position, where no conjunct writes `items`, a $ref's target included,
 // and none where any conjunct does, in either order of the entries and of the
 // components (docs/compilers/openapi.md#missing-array-items).
-func TestKeywordReach_AMissingItemsIsJudgedPerConjunction(t *testing.T) {
+func TestKeywordScope_AMissingItemsIsJudgedPerConjunction(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"X: {type: array, items: {type: string}}",
@@ -58,12 +58,12 @@ func TestKeywordReach_AMissingItemsIsJudgedPerConjunction(t *testing.T) {
 	})
 }
 
-// TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother holds GitHub
+// TestKeywordScope_EntriesAgreeingOnAKeywordFoldItApartFromAnother holds GitHub
 // #2049's reproduction: a bound every conjunct writing it states alike folds
 // onto the node though the conjuncts disagree on a description, and each entry
 // writing what they disagree on stays kept whole, with one report, in either
 // order of the entries (docs/compilers/openapi.md#allof-inline-residue).
-func TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother(t *testing.T) {
+func TestKeywordScope_EntriesAgreeingOnAKeywordFoldItApartFromAnother(t *testing.T) {
 	t.Parallel()
 	const (
 		a = "{type: string, minLength: 2, description: a}"
@@ -130,13 +130,13 @@ func silentShapeOf(t *testing.T, schema string) silentNodeShape {
 	return shape
 }
 
-// TestKeywordReach_AnApplicatorHoldingOnlyIdentifiersSaysNothing holds GitHub
+// TestKeywordScope_AnApplicatorHoldingOnlyIdentifiersSaysNothing holds GitHub
 // #2082's reproduction: `items` or `additionalProperties` holding a schema
 // that writes only identifier and meta keywords lowers as it does holding `{}`,
 // in the allOf spelling too, while one holding a note, an extension or an
 // unevaluated keyword still types its instances
 // (docs/compilers/openapi.md#shape-applicator).
-func TestKeywordReach_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T) {
+func TestKeywordScope_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T) {
 	t.Parallel()
 	for silent, empty := range map[string]string{
 		"{items: {$comment: c}}":                          "{items: {}}",
@@ -160,11 +160,11 @@ func TestKeywordReach_AnApplicatorHoldingOnlyIdentifiersSaysNothing(t *testing.T
 	}
 }
 
-// TestKeywordReach_ACommentStaysInItsOwnObject holds `$comment` to the schema
+// TestKeywordScope_ACommentStaysInItsOwnObject holds `$comment` to the schema
 // object writing it: conjuncts writing different comments, beside the allOf or
 // on entries, do not disagree, so no entry is kept and nothing reports one, in
 // either declaration order (docs/compilers/openapi.md#allof-inline-residue).
-func TestKeywordReach_ACommentStaysInItsOwnObject(t *testing.T) {
+func TestKeywordScope_ACommentStaysInItsOwnObject(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"Entries: {type: string, allOf: [{$comment: c}, {$comment: d}]}",
@@ -180,13 +180,13 @@ func TestKeywordReach_ACommentStaysInItsOwnObject(t *testing.T) {
 	})
 }
 
-// TestKeywordReach_AnItemsMovesWithItsPrefixItems holds 2020-12's `items` to
+// TestKeywordScope_AnItemsMovesWithItsPrefixItems holds 2020-12's `items` to
 // the `prefixItems` its own object writes: written apart from them it holds
 // every element, the prefix's too, so it disagrees with an `items` written
 // beside them, and a `prefixItems` written apart from an `items` disagrees with
 // the group writing both, each entry kept whole with the info saying so, in
 // either declaration order (docs/compilers/openapi.md#allof-inline-residue).
-func TestKeywordReach_AnItemsMovesWithItsPrefixItems(t *testing.T) {
+func TestKeywordScope_AnItemsMovesWithItsPrefixItems(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"Apart: {type: array, prefixItems: [{type: string}], allOf: [{items: {type: integer}}]}",
@@ -202,11 +202,11 @@ func TestKeywordReach_AnItemsMovesWithItsPrefixItems(t *testing.T) {
 	})
 }
 
-// TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace holds GitHub #2056's
+// TestKeywordScope_ALoneDynamicRefEntryExpandsInPlace holds GitHub #2056's
 // reproduction: a $dynamicRef on the only entry of an allOf expands as written
 // at the schema, with the same report, while one beside another conjunct is
 // still kept with the report saying so.
-func TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
+func TestKeywordScope_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
 	t.Parallel()
 	const anchored = "M: {$dynamicAnchor: m, type: object, properties: {m: {type: string}}}"
 	bare := spelledAt(t, "3.1.0", conjSites[0], "{$dynamicRef: '#m'}", anchored)
@@ -221,7 +221,7 @@ func TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
 		"/components/schemas/Beside/allOf/1/$dynamicRef"), "beside another conjunct")
 }
 
-// TestKeywordReach_AnEntrysDynamicRefIsReadAsTheCompositionListsIt holds an
+// TestKeywordScope_AnEntrysDynamicRefIsReadAsTheCompositionListsIt holds an
 // entry's $dynamicRef to the composition listing it, whatever reads it. Beside
 // a $ref and a oneOf it is kept and masks no kind, so the union's branches are
 // judged against the $ref's array as where the keyword is written beside the
@@ -229,7 +229,7 @@ func TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace(t *testing.T) {
 // one entry of a lone entry it stands in place twice over and expands as on a
 // lone entry, and through such a wrapper beside a $ref it is kept as on an
 // entry there, the position composing the $ref.
-func TestKeywordReach_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing.T) {
+func TestKeywordScope_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing.T) {
 	t.Parallel()
 	const anchored = "M: {$dynamicAnchor: m, type: string}"
 	const union = "oneOf: [{type: array, maxItems: 5}, {type: boolean}]"
@@ -260,14 +260,14 @@ func TestKeywordReach_AnEntrysDynamicRefIsReadAsTheCompositionListsIt(t *testing
 	assert.Empty(t, cmp.Diff(lone, nested, cmp.AllowUnexported(entryWritten{})), "a lone entry of a lone entry expands as one does")
 }
 
-// TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone holds GitHub #2058's
+// TestKeywordScope_ARefNamingAnEntryReadsTheEntryAlone holds GitHub #2058's
 // reproduction: a $ref naming an allOf entry that writes a $dynamicRef reads
 // that entry's schema alone, expanded, so a conjunction of it with an object
 // shares no value, as the same conjunction naming the anchored string does, in
 // either declaration order. The keyword draws one report per fact, each naming
 // the context reading it: Q keeps it, read as its entry beside another
 // conjunct, and the entry read alone as the $ref's target expands it.
-func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
+func TestKeywordScope_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"M: {$dynamicAnchor: m, type: string}",
@@ -300,12 +300,12 @@ func TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone(t *testing.T) {
 	})
 }
 
-// TestKeywordReach_AnEntryReadAloneByAMappingNamesNoRef holds the report on an
+// TestKeywordScope_AnEntryReadAloneByAMappingNamesNoRef holds the report on an
 // allOf entry's $dynamicRef read alone where no $ref lands on the entry, a
 // discriminator's mapping naming it: the expansion is read as the target of a
 // reference, and the composition's report as its entry, so neither contradicts
 // the other (docs/compilers/openapi.md#allof-refinement).
-func TestKeywordReach_AnEntryReadAloneByAMappingNamesNoRef(t *testing.T) {
+func TestKeywordScope_AnEntryReadAloneByAMappingNamesNoRef(t *testing.T) {
 	t.Parallel()
 	_, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
 		"M: {$dynamicAnchor: m, type: object, properties: {k: {type: string}}}",
@@ -337,7 +337,7 @@ func loopWritten(t *testing.T, version string, schemas []string) entryWritten {
 	return got
 }
 
-// TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop holds GitHub #2042's
+// TestKeywordScope_AClosedChainOfPureLinksIsAReferenceLoop holds GitHub #2042's
 // reproduction: an allOf with one entry, a reference, writing nothing else
 // but what says nothing of the instance, notes, identifiers, meta keywords,
 // extensions and keywords at the value their dialect equates with their
@@ -345,7 +345,7 @@ func loopWritten(t *testing.T, version string, schemas []string) entryWritten {
 // $refs among them, is the loop a bare $ref chain is, an openapi/cyclic-ref
 // error lowering to the top type, in either declaration order
 // (docs/compilers/openapi.md#reference-cycles).
-func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
+func TestKeywordScope_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	link := func(name string) string { return "{allOf: [{" + ref(name) + "}]}" }
@@ -409,13 +409,13 @@ func TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop(t *testing.T) {
 	}
 }
 
-// TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink holds an allOf entry
+// TestKeywordScope_AnEntryWritingBesideItsRefIsNoLink holds an allOf entry
 // writing what says something beside its $ref, as 3.0 applies it too, to the
 // reading of the same keyword beside the allOf: no link of a reference chain,
 // so a loop through it is a composition read to its fixpoint, `KA` the
 // `string` keeping its $ref and `WA`, `WB` the composition cycle, in either
 // declaration order (docs/compilers/openapi.md#reference-cycles).
-func TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink(t *testing.T) {
+func TestKeywordScope_AnEntryWritingBesideItsRefIsNoLink(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	member := "properties: {p: {type: string}}"
@@ -454,13 +454,13 @@ func TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink(t *testing.T) {
 	}
 }
 
-// TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites holds a
+// TestKeywordScope_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites holds a
 // $ref writing a kind beside it on a loop a pure link closes, the link spelt
 // alone or beside a silent entry, to its bare twin: the loop is reported once,
 // and the member lowers from the keywords beside its $ref, keeping the $ref,
 // as the same member on a loop of bare $refs does
 // (docs/compilers/openapi.md#reference-cycles).
-func TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites(t *testing.T) {
+func TestKeywordScope_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	for _, tc := range []struct {
@@ -486,13 +486,13 @@ func TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites(t *tes
 	}
 }
 
-// TestKeywordReach_ALoopThroughALinkIsReadByKind holds a loop closing through
+// TestKeywordScope_ALoopThroughALinkIsReadByKind holds a loop closing through
 // a link, spelt alone, beside a silent entry or a note, or nested, while the
 // other member writes a kind beside the allOf or on an entry: no pure link
 // loop, so no openapi/cyclic-ref, and read to its greatest fixpoint by kind,
 // NA is the string keeping its $ref and NB stands over NA, no kind lost, in
 // either declaration order (docs/compilers/openapi.md#reference-cycles).
-func TestKeywordReach_ALoopThroughALinkIsReadByKind(t *testing.T) {
+func TestKeywordScope_ALoopThroughALinkIsReadByKind(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	kinds := map[string]string{
@@ -531,12 +531,12 @@ func TestKeywordReach_ALoopThroughALinkIsReadByKind(t *testing.T) {
 	}
 }
 
-// TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink holds the second
+// TestKeywordScope_ALinkEveryEntryOfWhichIsOnTheCycleIsALink holds the second
 // form of a pure link: an allOf every entry of which lies on the cycle closes
 // it as one, so the chain is a reference loop, each member the top type keeping
 // none of its $refs and each finding the loop's error, the same in either
 // declaration order.
-func TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
+func TestKeywordScope_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"A: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}",
@@ -565,13 +565,13 @@ func TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink(t *testing.T) {
 	}
 }
 
-// TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition holds the
+// TestKeywordScope_ACycleComposingAReferenceOffItStaysAComposition holds the
 // other half of GitHub #2042's decision: a cycle through a schema composing a
 // reference off the cycle, or writing what says something, is no reference loop
 // but a composition read to its fixpoint, `A` composing `O`, reported by the
 // composition-cycle pass as at the base, in either order of the entries and of
 // the components (docs/ir/models.md#composition).
-func TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition(t *testing.T) {
+func TestKeywordScope_ACycleComposingAReferenceOffItStaysAComposition(t *testing.T) {
 	t.Parallel()
 	for _, swapped := range []bool{false, true} {
 		list, _, _ := composeEntries(swapped, "{$ref: '#/components/schemas/B'}", "{$ref: '#/components/schemas/O'}")
@@ -606,13 +606,13 @@ func TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition(t *testing
 	}
 }
 
-// TestKeywordReach_ATypeListOnAnEntryIsReadAsBesideTheAllOf holds GitHub
+// TestKeywordScope_ATypeListOnAnEntryIsReadAsBesideTheAllOf holds GitHub
 // #2039's comment: a type list naming an object, null aside, on an inline
 // entry of a composition restates the composed Model as the same list beside
 // the allOf does, so neither keeps it, in either declaration order, and the
 // null it admits is read alike, a use of either admitting null where every
 // conjunct does (docs/compilers/openapi.md#allof-inline-residue).
-func TestKeywordReach_ATypeListOnAnEntryIsReadAsBesideTheAllOf(t *testing.T) {
+func TestKeywordScope_ATypeListOnAnEntryIsReadAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	schemas := []string{
 		"T: {type: object, properties: {a: {type: string}}}",

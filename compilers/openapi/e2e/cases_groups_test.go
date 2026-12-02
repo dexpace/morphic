@@ -37,7 +37,7 @@ func TestCases_GroupAnchorsAreTheReachTables(t *testing.T) {
 		}
 		want := map[string][]string{}
 		for name := range defined {
-			if schemaRules.KeywordReachOf(name) != specrules.KeywordReachWithGroup {
+			if schemaRules.KeywordScopeOf(name) != specrules.KeywordScopeWithGroup {
 				continue
 			}
 			anchors := slices.DeleteFunc(slices.Clone(schemaRules.GroupAnchorKeywords(name)), func(anchor string) bool {

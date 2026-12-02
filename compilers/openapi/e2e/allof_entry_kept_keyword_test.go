@@ -226,7 +226,7 @@ func TestAllOfEntryKeptKeyword_APerKindBoundNoHomeTakesIsKeptUnderItsOwnKey(t *t
 // TestAllOfEntryKeptKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey holds a
 // format beside a use of an object, which no type of it pairs with, kept under
 // its own key with one report. One beside a use of a string restricts it with
-// an Encoding instead (TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin).
+// an Encoding instead (TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin).
 func TestAllOfEntryKeptKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{
@@ -242,7 +242,7 @@ func TestAllOfEntryKeptKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey(t *tes
 // holds the content vocabulary beside a use of an object, which holds no
 // Encoding, kept under its own key and reported at the keyword. Beside a use
 // of a string it restricts the reference instead
-// (TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt).
+// (TestKeywordScope_TheContentVocabularyBesideARefToAStringRestrictsIt).
 func TestAllOfEntryKeptKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{

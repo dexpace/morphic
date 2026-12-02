@@ -172,13 +172,13 @@ func keptOf(loweringContext lowering.Ctx, keptEntryValue keptEntry) []string {
 
 // consumedByRule reports whether key, a key entrySchema writes at pointer, is
 // one the dialect reads as a target or drops, beside an allOf and on its entry
-// alike: one scoped to its own object (specrules.KeywordReachOf) that says
+// alike: one scoped to its own object (specrules.KeywordScopeOf) that says
 // nothing of the instance (statement.ReadBeside), a comment, an anchor or the
 // schemas a reference reaches, but where the dialect entrySchema is read in
 // defines no such keyword (docs/compilers/openapi.md#dialect-keywords).
 func consumedByRule(loweringContext lowering.Ctx, entrySchema *statement.Schema, key string, pointer jsontext.Pointer) bool {
 	written, ok := entrySchema.Key(key)
-	if !ok || rulesOf(loweringContext, entrySchema).KeywordReachOf(key) != specrules.KeywordReachOwnObject || statement.ReadBeside(written, "") {
+	if !ok || rulesOf(loweringContext, entrySchema).KeywordScopeOf(key) != specrules.KeywordScopeOwnObject || statement.ReadBeside(written, "") {
 		return false
 	}
 	return !writesUnknown(loweringContext, entrySchema, key, pointer)
@@ -227,7 +227,7 @@ func failedRefResidue(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) 
 }
 
 // scopedConstraint returns whether a keyword, read with rules, constrains the
-// instance and is scoped to its own object (specrules.KeywordReachOf): an
+// instance and is scoped to its own object (specrules.KeywordScopeOf): an
 // unevaluated one, which on an entry holds the instance to what that entry
 // alone evaluates. Identifiers and comments are scoped so too and constrain
 // nothing, and a key the rows do not define is kept where written.
@@ -237,7 +237,7 @@ func scopedConstraint(rules specrules.SchemaRules) func(string) bool {
 		case specrules.SlotResource, specrules.SlotNotes, specrules.SlotUnknown:
 			return false
 		default:
-			return (rules.Defines(keyword) || rules.Later(keyword)) && rules.KeywordReachOf(keyword) == specrules.KeywordReachOwnObject
+			return (rules.Defines(keyword) || rules.Later(keyword)) && rules.KeywordScopeOf(keyword) == specrules.KeywordScopeOwnObject
 		}
 	}
 }

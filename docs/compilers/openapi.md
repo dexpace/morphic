@@ -1491,12 +1491,12 @@ compile proceeds.
   `e2e.TestCompile_MergeChainPastBoundStillCompiles`, `reftable.TestBind_AnswersAlikeInEitherOrder`,
   `e2e.TestReferenceObjects_ALoopIsReportedOnceAtItsLeastMember`,
   `e2e.TestReferenceObjects_AReadNeedingItselfIsUnresolved`,
-  `e2e.TestKeywordReach_AClosedChainOfPureLinksIsAReferenceLoop`,
-  `e2e.TestKeywordReach_ALinkEveryEntryOfWhichIsOnTheCycleIsALink`,
-  `e2e.TestKeywordReach_ACycleComposingAReferenceOffItStaysAComposition`,
-  `e2e.TestKeywordReach_AnEntryWritingBesideItsRefIsNoLink`,
-  `e2e.TestKeywordReach_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites`,
-  `e2e.TestKeywordReach_ALoopThroughALinkIsReadByKind`,
+  `e2e.TestKeywordScope_AClosedChainOfPureLinksIsAReferenceLoop`,
+  `e2e.TestKeywordScope_ALinkEveryEntryOfWhichIsOnTheCycleIsALink`,
+  `e2e.TestKeywordScope_ACycleComposingAReferenceOffItStaysAComposition`,
+  `e2e.TestKeywordScope_AnEntryWritingBesideItsRefIsNoLink`,
+  `e2e.TestKeywordScope_ABareRefWritingBesideItOnALinkLoopKeepsWhatItWrites`,
+  `e2e.TestKeywordScope_ALoopThroughALinkIsReadByKind`,
   `schema.TestRefinement_ALoopBesideAnEntrySayingNothingIsAReferenceLoop`,
   `schema.TestRefinement_ALoopThroughALinkIsReadByKind`
 
@@ -2957,13 +2957,13 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `schema.TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike`,
   `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,
   `schema.TestBesideRef_AChainPastItsBoundIsReportedAtThePosition`,
-  `e2e.TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
-  `e2e.TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt`,
-  `e2e.TestKeywordReach_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept`,
-  `e2e.TestKeywordReach_AFormatBesideARefReadsKindsWithNullAside`,
-  `e2e.TestKeywordReach_AnEntryReadAloneByAMappingNamesNoRef`,
-  `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin`,
-  `e2e.TestKeywordReach_AUUIDBesideARefToAStringIsAUUID`,
+  `e2e.TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin`,
+  `e2e.TestKeywordScope_AFormatBesideARefToAnEnumRestrictsIt`,
+  `e2e.TestKeywordScope_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept`,
+  `e2e.TestKeywordScope_AFormatBesideARefReadsKindsWithNullAside`,
+  `e2e.TestKeywordScope_AnEntryReadAloneByAMappingNamesNoRef`,
+  `e2e.TestKeywordScope_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin`,
+  `e2e.TestKeywordScope_AUUIDBesideARefToAStringIsAUUID`,
   `e2e.TestElection_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,
   `e2e.TestElection_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept`,
   `schema.TestRefinement_AnAnnotationOnlyEntryLandsTyped`,
@@ -3353,9 +3353,9 @@ one drawn at the position for entries keeping a value alike (above).
 - Tests: `schema.TestAllOfEntryFolding_AFalseFlagAgreesWithATrue`,
   `e2e.TestUnionBesideBody_AValueSetBesideThePositionsUnionLowersAsFlat`,
   `schema.TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy`,
-  `e2e.TestKeywordReach_EntriesAgreeingOnAKeywordFoldItApartFromAnother`,
-  `e2e.TestKeywordReach_ACommentStaysInItsOwnObject`,
-  `e2e.TestKeywordReach_AnItemsMovesWithItsPrefixItems`,
+  `e2e.TestKeywordScope_EntriesAgreeingOnAKeywordFoldItApartFromAnother`,
+  `e2e.TestKeywordScope_ACommentStaysInItsOwnObject`,
+  `e2e.TestKeywordScope_AnItemsMovesWithItsPrefixItems`,
   `e2e.TestPrincipalApart_AKeywordThePrincipalAndThePositionKeepHoldsBoth`,
   `e2e.TestPrincipalApart_AParameterSchemaHoldsBoth`,
   `e2e.TestPrincipalApart_AReportNamesTheEntryWhereACarrierKeepsIt`,
@@ -6194,7 +6194,7 @@ kept verbatim, such as one under `not`, is not reported.
 - Tests: `schema.TestLower_MissingArrayItems`, `schema.TestLower_ListWithoutItems`,
   `schema.TestLower_MissingArrayItemsAtAReferencedPositionWarnsOnce`,
   `schema.TestRefinement_MissingItemsIsAskedOfTheConjunction`,
-  `e2e.TestKeywordReach_AMissingItemsIsJudgedPerConjunction`
+  `e2e.TestKeywordScope_AMissingItemsIsJudgedPerConjunction`
 
 ### `tuples`
 
@@ -6379,7 +6379,7 @@ report naming a union of models.
   `silent-applicator`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestObject_ACatchAllBesideARequiredNameStaysAModel`,
-  `e2e.TestKeywordReach_AnApplicatorHoldingOnlyIdentifiersSaysNothing`,
+  `e2e.TestKeywordScope_AnApplicatorHoldingOnlyIdentifiersSaysNothing`,
   `statement.TestSchema_WritesOnlyIdentifierAndMetaKeywords`,
   `e2e.TestKindInference_AnEntryClaimNamesNoKindItDoesNotHoldAlone`,
   `e2e.TestKindInference_ABoundBesideARefToAnInferredListIsPlacedByTheList`,
@@ -7226,8 +7226,8 @@ written beside a reference that expands is read as one beside a `$ref` is
 - Codes: `openapi/dynamic-ref-expanded`, `openapi/degraded-construct`, `openapi/unresolved-ref`,
   `openapi/cyclic-ref`
 - Tests: `schema.TestDynamicRef_IrreducibleIsKeptAndSaysWhy`,
-  `e2e.TestKeywordReach_ALoneDynamicRefEntryExpandsInPlace`,
-  `e2e.TestKeywordReach_ARefNamingAnEntryReadsTheEntryAlone`,
+  `e2e.TestKeywordScope_ALoneDynamicRefEntryExpandsInPlace`,
+  `e2e.TestKeywordScope_ARefNamingAnEntryReadsTheEntryAlone`,
   `schema.TestDynamicRef_AnExpandedReferenceAloneHoistsNoAlias`,
   `schema.TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells`,
   `schema.TestDynamicRef_AnAnchorOnlyAnotherDocumentDeclaresIsKept`,
@@ -7311,7 +7311,7 @@ is.
 - Cases: `content-vocabulary`
 - Codes: `openapi/degraded-construct`
 - Tests: `schema.TestContentVocabulary_LowersToEncoding`,
-  `e2e.TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt`,
+  `e2e.TestKeywordScope_TheContentVocabularyBesideARefToAStringRestrictsIt`,
   `e2e.TestContentEncoding_BesideAReferenceToATextReadScalarLowersAsItsFlatTwin`,
   `schema.TestBesideRef_AContentEncodingBesideATextRootIsTheEncodedString`,
   `e2e.TestContentEncoding_BesideARefReadsTheContentOfEveryConjunctAndTheTarget`,

@@ -70,13 +70,13 @@ func assertLowersAsFlat(t *testing.T, twins []flatTwin, sites []conjSite) {
 // defines is written at; one 3.0 defines too is written at bothVersions.
 var onlyDialect = []string{"3.1.0"}
 
-// TestKeywordReach_AKindOnAnEntryLowersAsFlat holds a node keyword (`items`,
+// TestKeywordScope_AKindOnAnEntryLowersAsFlat holds a node keyword (`items`,
 // `prefixItems`, `format`, the content vocabulary) written on one conjunct and
 // the kind on another to the schema writing both flat: the node a position
 // builds reads each keyword off whichever conjunct writes it, at every
 // position, with the kind on an entry, the keyword on an entry, or both on
 // entries in either order (docs/compilers/openapi.md#allof-refinement).
-func TestKeywordReach_AKindOnAnEntryLowersAsFlat(t *testing.T) {
+func TestKeywordScope_AKindOnAnEntryLowersAsFlat(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
 		{"items", "{type: array, items: {type: string}}", bothVersions, []string{
@@ -112,12 +112,12 @@ func TestKeywordReach_AKindOnAnEntryLowersAsFlat(t *testing.T) {
 	}, reachSites())
 }
 
-// TestKeywordReach_AnEntrysContentEncodingIsReadAsWrittenFlat holds GitHub
+// TestKeywordScope_AnEntrysContentEncodingIsReadAsWrittenFlat holds GitHub
 // #2210's reproduction: a `contentEncoding` an entry writes beside a bound
 // reaches the scalar the position builds, as written flat, with nothing kept,
 // where the base keeps it under no_ir_home as written on a shape with no
 // Encoding field.
-func TestKeywordReach_AnEntrysContentEncodingIsReadAsWrittenFlat(t *testing.T) {
+func TestKeywordScope_AnEntrysContentEncodingIsReadAsWrittenFlat(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
 		{"contentEncoding", "{type: string, minLength: 1, contentEncoding: base64}", onlyDialect, []string{
@@ -129,11 +129,11 @@ func TestKeywordReach_AnEntrysContentEncodingIsReadAsWrittenFlat(t *testing.T) {
 	}, reachSites())
 }
 
-// TestKeywordReach_AnEntrysArrayKeywordsAndFormatTypeThePosition holds GitHub
+// TestKeywordScope_AnEntrysArrayKeywordsAndFormatTypeThePosition holds GitHub
 // #2039's reproduction: an `items`, a `prefixItems` or a `format` on an entry
 // beside the kind the position declares types the list, the tuple or the
 // scalar as written beside it, where the base keeps the entry whole.
-func TestKeywordReach_AnEntrysArrayKeywordsAndFormatTypeThePosition(t *testing.T) {
+func TestKeywordScope_AnEntrysArrayKeywordsAndFormatTypeThePosition(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
 		{"Entry", "{type: array, items: {type: string}}", onlyDialect, []string{"{type: array, allOf: [{items: {type: string}}]}"}},
@@ -143,11 +143,11 @@ func TestKeywordReach_AnEntrysArrayKeywordsAndFormatTypeThePosition(t *testing.T
 	}, []conjSite{conjSites[0]})
 }
 
-// TestKeywordReach_AnEntrysObjectBoundReachesTheObjectVariant holds GitHub
+// TestKeywordScope_AnEntrysObjectBoundReachesTheObjectVariant holds GitHub
 // #2062's reproduction: an object bound on an entry beside a type list is the
 // object variant's, as written beside the list, and a string bound the string
 // variant's, with nothing kept on the union.
-func TestKeywordReach_AnEntrysObjectBoundReachesTheObjectVariant(t *testing.T) {
+func TestKeywordScope_AnEntrysObjectBoundReachesTheObjectVariant(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
 		{"Entry", "{type: [object, string], minProperties: 2, minLength: 2}", onlyDialect, []string{
@@ -159,12 +159,12 @@ func TestKeywordReach_AnEntrysObjectBoundReachesTheObjectVariant(t *testing.T) {
 	}, reachSites())
 }
 
-// TestKeywordReach_ABoundBesideAPrimitivePrincipalReachesTheFlatNode holds
+// TestKeywordScope_ABoundBesideAPrimitivePrincipalReachesTheFlatNode holds
 // GitHub #2116's reproduction: a bound the primitive does not take, written
 // beside an allOf whose inline principal is that primitive or on another entry,
 // reaches the node the flat spelling hoists at a property or a parameter,
 // rather than the carrier, as at a component and an items.
-func TestKeywordReach_ABoundBesideAPrimitivePrincipalReachesTheFlatNode(t *testing.T) {
+func TestKeywordScope_ABoundBesideAPrimitivePrincipalReachesTheFlatNode(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
 		{"E and B", "{type: string, minimum: 1}", bothVersions, []string{
@@ -179,14 +179,14 @@ func TestKeywordReach_ABoundBesideAPrimitivePrincipalReachesTheFlatNode(t *testi
 	}, reachSites())
 }
 
-// TestKeywordReach_ABoundBesideANumberAsTextIsTheTextVariants holds GitHub
+// TestKeywordScope_ABoundBesideANumberAsTextIsTheTextVariants holds GitHub
 // #2117's reproduction: a value bound beside an allOf whose inline principal is
 // a type list carrying a number as text, or on another entry, is kept on the
 // text variant as written flat, not on the union. Two writers of one bound,
 // the list among them, meet as the fold meets any bound's, and the variant
 // keeps the value they meet in, as written flat. A list written beside the
 // allOf keeps the bound once, on the variant, the union keeping none of it.
-func TestKeywordReach_ABoundBesideANumberAsTextIsTheTextVariants(t *testing.T) {
+func TestKeywordScope_ABoundBesideANumberAsTextIsTheTextVariants(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
 		{"a list beside the allOf", "{type: [string, object], format: int64, maximum: 9}", onlyDialect, []string{
@@ -207,13 +207,13 @@ func TestKeywordReach_ABoundBesideANumberAsTextIsTheTextVariants(t *testing.T) {
 	}, reachSites())
 }
 
-// TestKeywordReach_TwoBoundsBesideANumberAsTextNoValueHoldsPart holds two
+// TestKeywordScope_TwoBoundsBesideANumberAsTextNoValueHoldsPart holds two
 // writers of a bound on a type list's variant carrying a number as text that
 // meet in no one value, two patterns, as the fold holds writers that part: the
 // variant keeps neither, and each entry is kept whole where the position
 // keeps it, with the info that the conjuncts disagree, under no_ir_home, as a
 // node carrying a number as text holds none of its bounds.
-func TestKeywordReach_TwoBoundsBesideANumberAsTextNoValueHoldsPart(t *testing.T) {
+func TestKeywordScope_TwoBoundsBesideANumberAsTextNoValueHoldsPart(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileUnrefused(t, admissionSpec("3.1.0", "",
 		"P: {allOf: [{type: [string, boolean], format: int64}, {pattern: a}, {pattern: b}]}"))
@@ -230,11 +230,11 @@ func TestKeywordReach_TwoBoundsBesideANumberAsTextNoValueHoldsPart(t *testing.T)
 	}
 }
 
-// TestKeywordReach_AFormatBesideAnInlinePrincipalEncodesItsScalars holds the
+// TestKeywordScope_AFormatBesideAnInlinePrincipalEncodesItsScalars holds the
 // inline half of GitHub #2107's reproduction: a format beside an allOf whose
 // inline principal is a scalar or a type list, or on another entry, gives each
 // scalar its Encoding as written flat, where the base keeps it on the node.
-func TestKeywordReach_AFormatBesideAnInlinePrincipalEncodesItsScalars(t *testing.T) {
+func TestKeywordScope_AFormatBesideAnInlinePrincipalEncodesItsScalars(t *testing.T) {
 	t.Parallel()
 	assertLowersAsFlat(t, []flatTwin{
 		{"Beside and Entry", "{type: [string, integer], format: x-fmt}", onlyDialect, []string{

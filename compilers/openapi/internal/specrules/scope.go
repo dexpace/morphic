@@ -5,60 +5,59 @@ package specrules
 
 import "strings"
 
-// KeywordReach says where a keyword constrains the instance a conjunction
+// KeywordScope says where a keyword constrains the instance a conjunction
 // describes: wherever it is written, beside its group's anchors alone, in its
 // own schema object alone, or as a conjunct itself.
-type KeywordReach uint8
+type KeywordScope uint8
 
-// The reaches a keyword takes (docs/compilers/openapi.md#allof-inline-residue).
+// The scopes a keyword takes (docs/compilers/openapi.md#allof-inline-residue).
 const (
-	// KeywordReachAnyConjunct is a keyword constraining the same instance
+	// KeywordScopeAnyConjunct is a keyword constraining the same instance
 	// wherever it is written, so a conjunct's writing of it is the
 	// conjunction's.
-	KeywordReachAnyConjunct KeywordReach = iota + 1
-	// KeywordReachWithGroup is a keyword its group's anchors in its own object
+	KeywordScopeAnyConjunct KeywordScope = iota + 1
+	// KeywordScopeWithGroup is a keyword its group's anchors in its own object
 	// qualify, which moves only with them.
-	KeywordReachWithGroup
-	// KeywordReachOwnObject is a keyword scoped to the schema object writing
+	KeywordScopeWithGroup
+	// KeywordScopeOwnObject is a keyword scoped to the schema object writing
 	// it, as an identifier, a comment, an unevaluated keyword and a key no
 	// dialect defines are.
-	KeywordReachOwnObject
-	// KeywordReachConjunct is a reference or an applicator: a conjunct of the
+	KeywordScopeOwnObject
+	// KeywordScopeConjunct is a reference or an applicator: a conjunct of the
 	// conjunction itself, not a keyword to fold.
-	KeywordReachConjunct
+	KeywordScopeConjunct
 )
 
-// KeywordReachOf returns where keyword reaches in a conjunction read with the
-// rows: an extension reaches any conjunct, and a key the rows neither define
-// nor define later is its own object's, as unknown keys are kept where
-// written. A keyword the rows define later reaches as the dialect defining it
-// reads it.
-func (r SchemaRules) KeywordReachOf(keyword string) KeywordReach {
+// KeywordScopeOf returns keyword's scope in a conjunction read with the rows:
+// an extension's is any conjunct, and a key the rows neither define nor define
+// later is its own object's, as unknown keys are kept where written. A keyword
+// the rows define later takes the scope the dialect defining it reads it in.
+func (r SchemaRules) KeywordScopeOf(keyword string) KeywordScope {
 	switch {
 	case strings.HasPrefix(keyword, "x-"):
-		return KeywordReachAnyConjunct
+		return KeywordScopeAnyConjunct
 	case !r.reads(keyword):
-		return KeywordReachOwnObject
+		return KeywordScopeOwnObject
 	case len(r.GroupAnchorKeywords(keyword)) > 0:
-		return KeywordReachWithGroup
+		return KeywordScopeWithGroup
 	}
 	switch SlotOf(keyword) {
 	case SlotReference, SlotConjunction, SlotChoice:
-		return KeywordReachConjunct
+		return KeywordScopeConjunct
 	case SlotResource:
-		return KeywordReachOwnObject
+		return KeywordScopeOwnObject
 	}
 	switch keyword {
 	case "$comment", "unevaluatedProperties", "unevaluatedItems":
-		return KeywordReachOwnObject
+		return KeywordScopeOwnObject
 	default:
-		return KeywordReachAnyConjunct
+		return KeywordScopeAnyConjunct
 	}
 }
 
 // GroupAnchorKeywords returns the anchors keyword moves with where the rows
 // read it as qualified by them in its own object, nil for a keyword of any
-// other reach: 2020-12's `items` moves with `prefixItems`, a draft's
+// other scope: 2020-12's `items` moves with `prefixItems`, a draft's
 // `additionalItems` with an array `items`, and a boolean exclusive bound, as
 // 3.0 and draft 4 spell it, with the bound it qualifies.
 func (r SchemaRules) GroupAnchorKeywords(keyword string) []string {

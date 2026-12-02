@@ -25,7 +25,7 @@ var flattenedEntryNodeKeywords = []string{"format", "items", "prefixItems", "add
 
 // foldKey returns the entry a position keeps keyword in once schema, an
 // inline allOf entry of it, folds, and whether a fold reads keyword: one
-// reaching any conjunct or moving with its group (specrules.KeywordReachOf),
+// scoped to any conjunct or moving with its group (specrules.KeywordScopeOf),
 // read as written beside the allOf
 // (docs/compilers/openapi.md#allof-inline-residue), but a node keyword with a
 // reader of its own (readApart). A group folds as one entry (foldGroup);
@@ -38,7 +38,7 @@ func foldKey(loweringContext lowering.Ctx, schema *statement.Schema, keyword str
 		return keyword, true
 	}
 	rules := rulesOf(loweringContext, schema)
-	if reach := rules.KeywordReachOf(keyword); reach != specrules.KeywordReachAnyConjunct && reach != specrules.KeywordReachWithGroup {
+	if reach := rules.KeywordScopeOf(keyword); reach != specrules.KeywordScopeAnyConjunct && reach != specrules.KeywordScopeWithGroup {
 		return keyword, false
 	}
 	canonicalKeyword := TwinKeyword(loweringContext, schema, keyword)

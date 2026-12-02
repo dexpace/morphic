@@ -141,7 +141,7 @@ func assertKeptBesideRef(t *testing.T, tc besideRefCase, use *ir.Scalar, diags [
 	assert.Equal(t, []string{tc.reportAt}, under, tc.name)
 }
 
-// TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin holds a format
+// TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin holds a format
 // on a conjunct beside a $ref to a scalar to what its flat twin, the format
 // over the target's JSON type, reads: a format selecting no primitive of its
 // own restricts the reference with its Encoding unless the target carries
@@ -150,7 +150,7 @@ func assertKeptBesideRef(t *testing.T, tc besideRefCase, use *ir.Scalar, diags [
 // the target's primitive already is, or a wider one, says nothing; and one
 // neither within nor wider than the target's is kept as at the base
 // (docs/compilers/openapi.md#allof-refinement).
-func TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T) {
+func TestKeywordScope_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T) {
 	t.Parallel()
 	entry := func(target, format string) string {
 		return "{allOf: [{$ref: '#/components/schemas/" + target + "'}, {format: " + format + "}]}"
@@ -192,7 +192,7 @@ func TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T)
 	})
 }
 
-// TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt holds
+// TestKeywordScope_TheContentVocabularyBesideARefToAStringRestrictsIt holds
 // `contentEncoding`, `contentMediaType` and `contentSchema` beside a $ref to a
 // string, or beside an allOf of one, to a restriction of the reference
 // carrying the Encoding they read as flat over a string, with nothing kept,
@@ -200,7 +200,7 @@ func TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin(t *testing.T)
 // Encoding field (GitHub #2326); beside a target carrying an encoding of
 // another name they are kept for want of a home, reported as a format there
 // is.
-func TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt(t *testing.T) {
+func TestKeywordScope_TheContentVocabularyBesideARefToAStringRestrictsIt(t *testing.T) {
 	t.Parallel()
 	const ref = "$ref: '#/components/schemas/"
 	assertBesideRef(t, "3.1.0", []besideRefCase{
@@ -221,12 +221,12 @@ func TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt(t *test
 	})
 }
 
-// TestKeywordReach_AUUIDBesideARefToAStringIsAUUID holds GitHub #2107's
+// TestKeywordScope_AUUIDBesideARefToAStringIsAUUID holds GitHub #2107's
 // minimal form of the golden spec's three sites: a property whose allOf
 // conjoins a $ref to a string with an entry writing `format: uuid` is a uuid,
 // the reference kept once as a beaten conjunct with one report at its entry,
 // where the base keeps the format.
-func TestKeywordReach_AUUIDBesideARefToAStringIsAUUID(t *testing.T) {
+func TestKeywordScope_AUUIDBesideARefToAStringIsAUUID(t *testing.T) {
 	t.Parallel()
 	const property = "{type: string, allOf: [{$ref: '#/components/schemas/U'}, {format: uuid, readOnly: true, type: string}]}"
 	schemas := []string{
@@ -293,13 +293,13 @@ func pointerTexts[P ~string](pointers []P) []string {
 	return out
 }
 
-// TestKeywordReach_ARestrictionOfAReferenceStandsAtEveryPosition holds a
+// TestKeywordScope_ARestrictionOfAReferenceStandsAtEveryPosition holds a
 // format selecting no primitive, and the content vocabulary, beside a $ref to
 // a scalar, in both spellings, to the node the flat spelling builds at every
 // place a use is written: a Scalar of the position's own over the reference,
 // carrying the Encoding, a carrier keeping nothing of it. A carrier holds what
 // else the position declares, so the node is hoisted for the Encoding alone.
-func TestKeywordReach_ARestrictionOfAReferenceStandsAtEveryPosition(t *testing.T) {
+func TestKeywordScope_ARestrictionOfAReferenceStandsAtEveryPosition(t *testing.T) {
 	t.Parallel()
 	const target = "I: {type: integer}"
 	const text = "S: {type: string}"
@@ -340,7 +340,7 @@ var enumTargets = []string{
 	"L: {allOf: [{$ref: '#/components/schemas/E'}, {format: email}]}",
 }
 
-// TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt holds a format
+// TestKeywordScope_AFormatBesideARefToAnEnumRestrictsIt holds a format
 // selecting no primitive, on a conjunct beside a $ref to an enum, to a
 // restriction of the reference carrying an Encoding naming the format, with
 // nothing kept: the members stay the enum's, and the document holds no Enum the
@@ -348,7 +348,7 @@ var enumTargets = []string{
 // link restricting the enum, is one of another name, while one of the link's
 // name says nothing; beside an enum writing a format of its own one is kept, as
 // at any use (docs/compilers/openapi.md#allof-refinement).
-func TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt(t *testing.T) {
+func TestKeywordScope_AFormatBesideARefToAnEnumRestrictsIt(t *testing.T) {
 	t.Parallel()
 	entry := func(target, beside string) string {
 		return "{allOf: [{$ref: '#/components/schemas/" + target + "'}, " + beside + "]}"
@@ -392,11 +392,11 @@ func TestKeywordReach_AFormatBesideARefToAnEnumRestrictsIt(t *testing.T) {
 	}
 }
 
-// TestKeywordReach_AFormatBesideARefToAnEnumRestrictsItAtACarrier holds the
+// TestKeywordScope_AFormatBesideARefToAnEnumRestrictsItAtACarrier holds the
 // restriction where the $ref is written beside the format, and at a property,
 // whose carrier holds what else it declares: the node of the position's own,
 // a Scalar over the enum carrying the Encoding, as at a component.
-func TestKeywordReach_AFormatBesideARefToAnEnumRestrictsItAtACarrier(t *testing.T) {
+func TestKeywordScope_AFormatBesideARefToAnEnumRestrictsItAtACarrier(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "", append(slices.Clone(enumTargets),
 		"Beside: {$ref: '#/components/schemas/E', format: email}",
@@ -416,14 +416,14 @@ func TestKeywordReach_AFormatBesideARefToAnEnumRestrictsItAtACarrier(t *testing.
 	assertEnumsAre(t, doc, "E", "IE", "EF")
 }
 
-// TestKeywordReach_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept holds a
+// TestKeywordScope_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept holds a
 // format the compiler gives a primitive of its own, one of each kind, beside a
 // $ref to an enum of its type, flat, on an entry or beside the allOf: no
 // Encoding is named after it, and the enum's members are not rooted at it, so
 // the position is the use of the enum keeping the format, degraded_lowering,
 // with one info worded as a kept format's is
 // (docs/compilers/openapi.md#allof-refinement).
-func TestKeywordReach_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept(t *testing.T) {
+func TestKeywordScope_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept(t *testing.T) {
 	t.Parallel()
 	targets := []string{"E: {type: string, enum: [a, b]}", "IE: {type: integer, enum: [1, 2]}", "NE: {type: number, enum: [1.5, 2]}"}
 	formats := map[string][]string{
@@ -464,14 +464,14 @@ func TestKeywordReach_AFormatSelectingAPrimitiveBesideARefToAnEnumIsKept(t *test
 	}
 }
 
-// TestKeywordReach_AFormatBesideARefReadsKindsWithNullAside holds a format
+// TestKeywordScope_AFormatBesideARefReadsKindsWithNullAside holds a format
 // beside a $ref whose target, conjunct or position writes a type list naming
 // null to the reading its 3.0 twin, `nullable: true`, gets, and one whose
 // target is spelt through an allOf holding no $ref to its flat twin's: a
 // format selecting no primitive restricts the reference, and uuid elects its
 // writer, keeping the $ref, flat, on an entry or beside the allOf
 // (docs/compilers/openapi.md#allof-refinement).
-func TestKeywordReach_AFormatBesideARefReadsKindsWithNullAside(t *testing.T) {
+func TestKeywordScope_AFormatBesideARefReadsKindsWithNullAside(t *testing.T) {
 	t.Parallel()
 	nullable := map[string]string{"3.0.3": "type: string, nullable: true", "3.1.0": "type: [string, 'null']"}
 	ref := func(target string) string { return "$ref: '#/components/schemas/" + target + "'" }
@@ -528,13 +528,13 @@ func assertEnumsAre(t *testing.T, doc *ir.Document, names ...string) {
 	assert.Equal(t, want, got, "no member is copied")
 }
 
-// TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin
+// TestKeywordScope_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin
 // holds contentEncoding and contentMediaType beside a $ref to an enum, on an
 // entry or beside the $ref, to their flat twin, the keyword on the enum: an
 // Enum has no Encoding field, so the twin keeps it verbatim, and the use keeps
 // it under the same key and reason, carrying no Encoding
 // (docs/compilers/openapi.md#allof-refinement).
-func TestKeywordReach_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin(t *testing.T) {
+func TestKeywordScope_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin(t *testing.T) {
 	t.Parallel()
 	for name, written := range map[string]string{"contentEncoding": "contentEncoding: base64", "contentMediaType": "contentMediaType: text/plain"} {
 		t.Run(name, func(t *testing.T) {
