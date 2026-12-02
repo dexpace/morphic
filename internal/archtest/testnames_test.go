@@ -47,11 +47,11 @@ var testNamePlaceholders = map[string]string{
 }
 
 // namedTest is a test a document names, with the package qualifying it, empty
-// where nothing does, and the -run alternative naming it, nil where a span
-// names it alone.
+// where nothing does, the -run alternative naming it, nil where a span names
+// it alone, and the text naming it as the document writes it.
 type namedTest struct {
-	run       *regexp.Regexp
-	pkg, name string
+	run                *regexp.Regexp
+	pkg, name, written string
 }
 
 // declaredIn reports whether declared holds the test's name, or a test in the
@@ -82,13 +82,11 @@ func (t namedTest) qualifiedName() string {
 	return t.pkg + "." + t.name
 }
 
-// String returns the test as a document writes it: a -run alternative with its
-// anchors, which decide what it matches, or the qualifiedName a span writes.
+// String returns the test as the document writes it: a span whole, a
+// subtest's path included, or a -run alternative with its anchors, which decide
+// what it matches.
 func (t namedTest) String() string {
-	if t.run != nil {
-		return t.run.String()
-	}
-	return t.qualifiedName()
+	return t.written
 }
 
 // TestDocuments_NameOnlyTestsThatExist reads every Markdown document of the
@@ -181,14 +179,16 @@ func renderedSpan(line, span string) string {
 // an alternative wider than a name, which names no one test.
 func spanTests(span string) []namedTest {
 	if nameMatch := testNameSpan.FindStringSubmatch(span); nameMatch != nil {
-		return []namedTest{{pkg: nameMatch[1], name: nameMatch[2]}}
+		return []namedTest{{pkg: nameMatch[1], name: nameMatch[2], written: span}}
 	}
 	var tests []namedTest
 	for _, command := range runPattern.FindAllStringSubmatch(span, -1) {
 		topLevel, _, _ := strings.Cut(strings.Trim(command[1], `'"`), "/")
 		for alternative := range strings.SplitSeq(topLevel, "|") {
 			if alternativeMatch := runAlternative.FindStringSubmatch(alternative); alternativeMatch != nil {
-				tests = append(tests, namedTest{run: regexp.MustCompile(alternative), name: alternativeMatch[1]})
+				tests = append(tests, namedTest{
+					run: regexp.MustCompile(alternative), name: alternativeMatch[1], written: alternative,
+				})
 			}
 		}
 	}
@@ -281,7 +281,7 @@ func TestImpostor(t *testing.T) {}
 		"| A row | `go test ./a -run 'TestGone\\|TestReal'` |\n"+
 		"Outside a table `go test ./a -run 'TestGone\\|TestReal'` escapes a pipe.\n")
 	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
-		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`.\n")
+		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`, `TestGone/sub`.\n")
 	writeDocFile(t, filepath.Join(root, "x", "testdata", "fixture.md"), "`TestUnread`\n")
 	writeDocFile(t, filepath.Join(root, ".hidden", "h.md"), "`TestUnreadHidden`\n")
 
@@ -298,7 +298,7 @@ func TestImpostor(t *testing.T) {}
 
 	problems, named, err := testNameProblems(root, declared)
 	require.NoError(t, err)
-	assert.Equal(t, 30, named, "each name read is counted once")
+	assert.Equal(t, 31, named, "each name read is counted once")
 	assert.Equal(t, []string{
 		`GUIDE.md:3 names "TestGone", which no test file declares`,
 		`GUIDE.md:3 names "TestHelper", which no test file declares`,
@@ -312,6 +312,7 @@ func TestImpostor(t *testing.T) {}
 		`GUIDE.md:11 names "TestGone", which no test file declares`,
 		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
 		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone/sub", which no test file declares`,
 	}, problems)
 
 	_, _, err = testNameProblems(filepath.Join(root, "absent"), declared)
