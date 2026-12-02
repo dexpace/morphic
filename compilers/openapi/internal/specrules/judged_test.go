@@ -5,6 +5,7 @@ package specrules_test
 
 import (
 	"encoding/json/jsontext"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -215,4 +216,31 @@ func TestCheck_AFindingNamesTheLeastPositionThatReadIt(t *testing.T) {
 	require.Len(t, messages, 4, "two findings in each order")
 	assert.Equal(t, messages[:2], messages[2:])
 	assert.Contains(t, messages[0], "; read at /schemas/A/type")
+}
+
+// TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber pins the order a
+// finding names the least position that read it by: an array index by its
+// number, as the document writes it (provenance.ComparePointers), so of the
+// entries at 9 and 10 mounting one node, 9 is named, where its bytes sort 10
+// first.
+func TestCheck_AFindingNamesTheLeastIndexThatReadItByItsNumber(t *testing.T) {
+	t.Parallel()
+	entries := make([]string, 11)
+	for i := range entries {
+		entries[i] = "{}"
+	}
+	entries[9], entries[10] = "*m", "*m"
+	var node yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte("{schemas: {B: &m {type: 7}, A: {allOf: ["+strings.Join(entries, ", ")+"]}}}"), &node))
+
+	diags := specrules.NewChecker().Check(t.Context(), &node, "3.1.0", specrules.Options{
+		Start:  specrules.Components,
+		Locate: func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: "/placed"} },
+		ReadAt: true,
+	})
+
+	require.NotEmpty(t, diags)
+	for _, diagnostic := range diags {
+		assert.Contains(t, diagnostic.Message, "; read at /schemas/A/allOf/9/")
+	}
 }
