@@ -126,7 +126,7 @@ design.
   in a second document requiring a scheme neither declares: it reports
   `openapi/unresolved-security-scheme` and no `ir/unresolved-auth-space`.
 
-## Expect a new ID namespace to rewrite every golden document
+## A new ID namespace rewrites every golden; a composed key needs none
 `new-id-namespace`
 
 - **Rule.** `Document.IDSpaces` declares what a compiler can mint, not what a document uses, and
