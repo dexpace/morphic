@@ -5,11 +5,9 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -725,25 +723,6 @@ func TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants(t *testing.T) {
 			assert.Equal(t, refusals, infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), name)
 		}
 	})
-}
-
-// componentFindings lists each finding of diags at or below the component name,
-// as its severity, code, pointer and message with the component's own pointer
-// written as one placeholder, so two components' findings compare.
-func componentFindings(diags []ir.Diagnostic, name string) []string {
-	component := "/components/schemas/" + name
-	var out []string
-	for _, diagnostic := range diags {
-		at := string(diagnostic.Provenance.Pointer)
-		if at != component && !strings.HasPrefix(at, component+"/") {
-			continue
-		}
-		line := fmt.Sprintf("%s %s %s %s", diagnostic.Severity, diagnostic.Code, at, diagnostic.Message)
-		named := regexp.MustCompile(regexp.QuoteMeta(component) + `([/:,) ]|$)`)
-		out = append(out, named.ReplaceAllString(line, "/components/schemas/<component>$1"))
-	}
-	slices.Sort(out)
-	return out
 }
 
 // TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted holds a value a

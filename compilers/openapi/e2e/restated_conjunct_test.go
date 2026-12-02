@@ -5,31 +5,11 @@ package e2e_test
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
-	"github.com/dexpace/morphic/ir"
 )
-
-// restatedTree is doc's types as their JSON encodes them, with the code and
-// pointer of each finding, sorted: what a restating conjunct must leave as
-// its twin without it does.
-func restatedTree(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) string {
-	t.Helper()
-	findings := make([]string, 0, len(diags))
-	for _, d := range diags {
-		findings = append(findings, d.Code+" "+string(d.Provenance.Pointer))
-	}
-	slices.Sort(findings)
-	raw, err := json.Marshal(doc.Types, json.Deterministic(true))
-	require.NoError(t, err)
-	return string(raw) + "\n" + strings.Join(findings, "\n")
-}
 
 // TestRestatedConjunct_ATypeSayingMoreIsAConjunct holds the limit of that
 // reading: a type naming null beside the referent's kinds, and one naming a

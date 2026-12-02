@@ -132,20 +132,6 @@ func TestFoldIdentity_APropertyKeepsAnOrderFreeIdentity(t *testing.T) {
 	requireSequenceOrderPasses(t, recorded)
 }
 
-// copiesSpec is the generated shape of GitHub #2099's rows: four components
-// each declaring p as written, and a model composing them in order.
-func copiesSpec(declarations [4]string) string {
-	schemas := make([]string, 0, 5)
-	refs := make([]string, 0, 4)
-	for i, declaration := range declarations {
-		name := "D" + string(rune('0'+i))
-		schemas = append(schemas, name+": {type: object, properties: {p: "+declaration+"}}")
-		refs = append(refs, "{$ref: '#/components/schemas/"+name+"'}")
-	}
-	schemas = append(schemas, "M0: {allOf: ["+strings.Join(refs, ", ")+"]}")
-	return admissionSpec("3.0.3", "", schemas...)
-}
-
 // TestFoldSelection_AnIntersectionReusesAnyMemberItEquals holds GitHub #1866's
 // reproduction: a list of the top type beside a list of a nullable alias
 // intersects at the second, which holds everything the first says, so the field
