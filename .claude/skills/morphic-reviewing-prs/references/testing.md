@@ -177,10 +177,11 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 - **Rule.** Each package's own coverage hides code only unit tests reach. Profile the end-to-end
   suite alone over the packages it drives,
   `go test -count=1 -timeout=30m -coverpkg=<those> -coverprofile=<f> <end-to-end package>`, as
-  without `-coverpkg` the profile holds only the suite's own package, and list the changed files'
-  zero-count blocks with `awk 'NR>1 && $3==0' <f>`, since `morphic-covergate` truncates its list.
-  Plant each that is a guard or branch: one whose plant leaves that suite green is reached by unit
-  tests alone, so ask of it what `references/testing.md#redundant-guard` asks, cost tests included.
+  without `-coverpkg` it holds the suite's package alone, and list the changed files' unreached
+  blocks with `awk 'NR>1{c[$1]+=$3} END{for(b in c) if(!c[b]) print b}' <f>`, since
+  `morphic-covergate` truncates its list. Plant each guard or branch: one whose plant leaves that
+  suite green is reached by unit tests alone, so ask of it what
+  `references/testing.md#redundant-guard` asks, cost tests included.
 - **Why.** At 4a7a384c9 the OpenAPI end-to-end suite passed a `panic` planted in `allOfIn`'s nil
   guard, which only a unit test calling `allOfIn(nil)` failed on (#2385).
 - **Probe.** At 4a7a384c9, that run over `./compilers/openapi/...` lists `branch.go:132.3,133.1`,
