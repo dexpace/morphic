@@ -26,19 +26,13 @@ func IfThenElseRaw(schema *statement.Schema) (ir.RawValue, []string, error) {
 // ContainsRaw combines contains/minContains/maxContains into one raw JSON
 // object, and names the keywords it combines.
 func ContainsRaw(schema *statement.Schema) (ir.RawValue, []string, error) {
-	raw, keys, _, err := containsCombined(schema, false)
+	raw, keys, _, err := containsCombined(schema, renderAsWritten)
 	return raw, keys, err
 }
 
-// containsKept is ContainsRaw for a keeping, which drops a vendor extension
-// no JSON holds (combineKept).
-func containsKept(schema *statement.Schema) (ir.RawValue, []string, []jsontext.Pointer, error) {
-	return containsCombined(schema, true)
-}
-
-// containsCombined is ContainsRaw, drop saying whether it drops what
-// combineKept drops.
-func containsCombined(schema *statement.Schema, drop bool) (ir.RawValue, []string, []jsontext.Pointer, error) {
+// containsCombined is ContainsRaw rendering each member by render
+// (combineKept).
+func containsCombined(schema *statement.Schema, render memberRendering) (ir.RawValue, []string, []jsontext.Pointer, error) {
 	if schema == nil || schema.Array == nil {
 		return nil, nil, nil, nil
 	}
@@ -46,7 +40,7 @@ func containsCombined(schema *statement.Schema, drop bool) (ir.RawValue, []strin
 		return nil, nil, nil, nil
 	}
 	keywords, _ := combinedKeywords(containsLabel)
-	return combineKept(schema, drop, keywords...)
+	return combineKept(schema, render, keywords...)
 }
 
 // ExamplesRaw combines example and examples into one raw JSON object, and names
@@ -69,13 +63,13 @@ func ClosesAfterComposition(schema *statement.Schema) bool {
 // keyword written next to it that leaves it nothing to apply to (inertBeside),
 // and names its unevaluated keywords alone, which are what its provenance is
 // asked about: the keyword beside an inert one is context the entry holds
-// whoever wrote it. It leaves out what combineKept drops of a keeping,
-// returning those extensions' pointers.
+// whoever wrote it. It leaves out each vendor extension no JSON holds, as a
+// keep does (RenderDroppingExtensions), returning those extensions' pointers.
 func unevaluatedRaw(schema *statement.Schema, kept []keptUnevaluated) (ir.RawValue, []string, []jsontext.Pointer, error) {
 	if len(kept) == 0 {
 		return nil, nil, nil, nil
 	}
-	raw, _, dropped, err := combineKept(schema, true, unevaluatedMembers(kept)...)
+	raw, _, dropped, err := combineKept(schema, RenderDroppingExtensions, unevaluatedMembers(kept)...)
 	names := make([]string, 0, len(kept))
 	for _, keptUnevaluated := range kept {
 		names = append(names, keptUnevaluated.keyword)
@@ -184,15 +178,14 @@ func unevaluatedNote(kept []keptUnevaluated) string {
 // for an entry that could not be kept is attributed as the entry would have
 // been.
 func CombinedRaw(schema *statement.Schema, keys ...string) (ir.RawValue, []string, error) {
-	raw, written, _, err := combineKept(schema, false, keys...)
+	raw, written, _, err := combineKept(schema, renderAsWritten, keys...)
 	return raw, written, err
 }
 
-// combineKept is CombinedRaw for a keeping, which leaves out each vendor extension
-// a member schema writes that no JSON holds where drop says so, returning those
-// extensions' pointers from schema.
-func combineKept(schema *statement.Schema, drop bool, keys ...string) (ir.RawValue, []string, []jsontext.Pointer, error) {
-	members, written, dropped, err := presentMembers(schema, drop, keys...)
+// combineKept is CombinedRaw rendering each member by render, and returns, from
+// schema, the pointer of each part of a member that render left out.
+func combineKept(schema *statement.Schema, render memberRendering, keys ...string) (ir.RawValue, []string, []jsontext.Pointer, error) {
+	members, written, dropped, err := presentMembers(schema, render, keys...)
 	if err != nil || len(members) == 0 {
 		return nil, written, dropped, err
 	}
@@ -200,16 +193,16 @@ func combineKept(schema *statement.Schema, drop bool, keys ...string) (ir.RawVal
 	return raw, written, dropped, err
 }
 
-// presentMembers collects the given keywords that are present on schema as raw
-// JSON members, preserving the requested order, and names the keywords present.
-// A keyword written as `null` states nothing, so it is read as left out.
+// presentMembers renders each of the given keywords schema writes by render, as
+// a raw JSON member in the order given, and names them. A keyword written as
+// `null` states nothing, so it is read as left out.
 //
 // A member that cannot be converted fails the whole combination rather than
 // being skipped: the entry is presented as the verbatim source, so dropping a
 // member would restate GitHub #144 in miniature. The error names the first such
 // member, and the keywords present are returned in full even then, since the
 // report of the failure is attributed by all of them.
-func presentMembers(schema *statement.Schema, drop bool, keys ...string) ([]rawMember, []string, []jsontext.Pointer, error) {
+func presentMembers(schema *statement.Schema, render memberRendering, keys ...string) ([]rawMember, []string, []jsontext.Pointer, error) {
 	var members []rawMember
 	var present []string
 	var dropped []jsontext.Pointer
@@ -220,7 +213,7 @@ func presentMembers(schema *statement.Schema, drop bool, keys ...string) ([]rawM
 			continue
 		}
 		present = append(present, k)
-		raw, left, err := renderMember(node, drop)
+		raw, left, err := render(node)
 		for _, at := range left {
 			dropped = append(dropped, ids.Ptr(k)+at)
 		}
@@ -237,12 +230,16 @@ func presentMembers(schema *statement.Schema, drop bool, keys ...string) ([]rawM
 	return members, present, dropped, nil
 }
 
-// renderMember renders node, dropping a vendor extension no JSON holds where
-// drop says so (RenderDroppingExtensions).
-func renderMember(node *yaml.Node, drop bool) (ir.RawValue, []jsontext.Pointer, error) {
-	if drop {
-		return RenderDroppingExtensions(node)
-	}
+// memberRendering renders the YAML node of one member of a combined object as
+// the JSON the object holds, and returns the pointer, from node, of each part
+// it left out. validationOnlyAt keeps by RenderDroppingExtensions, which leaves
+// out each vendor extension no JSON holds, and the exported readers render by
+// renderAsWritten, which leaves out nothing.
+type memberRendering func(node *yaml.Node) (ir.RawValue, []jsontext.Pointer, error)
+
+// renderAsWritten is RawFromNode as a memberRendering: it leaves out nothing,
+// so a vendor extension no JSON holds fails the rendering.
+func renderAsWritten(node *yaml.Node) (ir.RawValue, []jsontext.Pointer, error) {
 	raw, err := RawFromNode(node)
 	return raw, nil, err
 }
@@ -305,7 +302,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 		keepKeyword("not")
 	}
 	ifThenElse, _ := combinedKeywords(ifThenElseLabel)
-	if ite, iteKeys, iteDropped, iteErr := combineKept(schema, true, ifThenElse...); ite != nil || iteErr != nil {
+	if ite, iteKeys, iteDropped, iteErr := combineKept(schema, RenderDroppingExtensions, ifThenElse...); ite != nil || iteErr != nil {
 		key := EntryKey("", ifThenElseLabel)
 		reports = append(reports, ReportsOf(key, DroppedExtensionDiags(doc.At(pointer), iteDropped)...)...)
 		reports = append(reports, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
@@ -331,7 +328,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	if schema.ObjectKeywords().PropertyNames.SchemaValueForm() != statement.Unwritten {
 		keepKeyword("propertyNames")
 	}
-	if craw, cKeys, cDropped, cErr := containsKept(schema); craw != nil || cErr != nil {
+	if craw, cKeys, cDropped, cErr := containsCombined(schema, RenderDroppingExtensions); craw != nil || cErr != nil {
 		key := EntryKey("", containsLabel)
 		reports = append(reports, ReportsOf(key, DroppedExtensionDiags(doc.At(pointer), cDropped)...)...)
 		reports = append(reports, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
