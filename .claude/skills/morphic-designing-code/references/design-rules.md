@@ -4,18 +4,19 @@ How new code keeps scaling with the document, takes the next format and emitter 
 and stays simple. Each rule is a cost a later refactor or performance change had to pay.
 `references/deciding-once.md` holds the rules on deciding a fact once and folding declarations.
 
-## Write a function of what it reads, not a method on a growing struct
+## Write a function of what it reads; split a type or package as it grows
 `functional-core`
 
 - **Rule.** A lowering, check, pass or helper is a function of its inputs (a context, the document,
   its options) returning its value and diagnostics (in `irverify`, its violations). A run's
-  accumulators are locals of the function owning it, bar
-  `references/design-rules.md#shared-run-state`. A method belongs on a type only when it reads or
-  guards that type's own state, and a type nearing the method cap is split by the state its methods
-  read (`references/design-rules.md#function-over-a-type-is-its-method`).
-- **Why.** The OpenAPI lowerer reached 159 methods on 13 fields without one long function, and
-  dissolving it into functions of an immutable context ended in #217. The cap that now holds it
-  counts `compilers/` alone (#1159).
+  accumulators are its owning function's locals, bar `references/design-rules.md#shared-run-state`.
+  A method belongs on a type only when it reads or guards that type's state. A type nearing the
+  method cap splits by the state its methods read
+  (`references/design-rules.md#function-over-a-type-is-its-method`), a package past 300 free
+  functions by phase (`references/design-rules.md#split-a-package-by-phase`).
+- **Why.** The OpenAPI lowerer reached 159 methods on 13 fields without one long function, until
+  #217 dissolved it into functions of an immutable context. The cap now holding it counts
+  `compilers/` alone (#1159).
 - **Probe.** For a type outside `compilers/`, against `maxMethodsPerType`:
   `git grep -hE '^func \(([[:alnum:]_]+ )?\*?<Type>(\[[^]]*\])?\) ' -- ':(glob)<dir>/*.go' ':!*_test.go' | wc -l`.
 
@@ -45,6 +46,19 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   cap read that as the convention (#2365).
 - **Probe.** `references/design-rules.md#function-over-a-type-is-its-method`'s count for the type
   falls across the change.
+
+## Probe a grown package's phases, and split one past 300 free functions
+`split-a-package-by-phase`
+
+- **Rule.** A package past 300 free functions splits by phase: read, build, keep and report. On
+  each package a change grows, run the probe, a parameter marking each phase (`schema`'s builds
+  take `*compile.Types`, its reads `*statement.Schema` without it); a listed file mixes phases where
+  something besides its build calls a read. A baselined count or call-graph check waits for a
+  proxy leaving out a build's reads of its own source.
+- **Why.** `schema` reached 755 free functions, 21 of its 55 files mixing phases, under the method
+  cap, growing #2083's copied build decisions and #2077's disagreeing phases (#2398).
+- **Probe.** This counts free functions and lists mixed files:
+  `awk '/^func [A-Za-z]/{free++} /^func .*<build>/{build[FILENAME]} /^func .*<read>/ && !/<build>/{read[FILENAME]} END{print free; for (file in build) if (file in read) print file}' $(git ls-files ':(glob)<dir>/*.go' ':!*_test.go') </dev/null`.
 
 ## Share a run-wide holder through one pointer, and say what it changes
 `shared-run-state`
