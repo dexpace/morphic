@@ -3853,8 +3853,9 @@ warning where their types are incompatible — disjoint kinds (`string` against 
 against `date-time`, `time` against `time-local`), an enum none of whose members the other kind
 admits, two `const`s of different values, a `const` against a node ending in a kind that the value
 admission reader says refuses its value, two enums sharing no value, a scalar against a
-structure stating its instance type or admitting the scalar's kind only in part, two structures of different instance types each stating
-theirs, or two lists or maps whose members share no
+structure or an alias of the top type admitting none of the scalar's kind, as one stating its
+instance type does or `{if: {minimum: 0}, then: false, else: {type: string}}` beside `integer`, two
+structures of different instance types each stating theirs, or two lists or maps whose members share no
 value where one is never empty. Types that share values but that the merge does not narrow to one
 (`int32` against `uint32`, an enum of `integer` against an `int32` that admits one of its members,
 a `const` against a node that ends in a kind admitting its value, but for the `time` node
@@ -3862,13 +3863,16 @@ above, or against a `const` of its value saying more, two `Scalar`s of different
 `format: hex` against `format: byte`, which no one node holds, two nodes saying one set of values
 differently, two enums listing the values they share in different orders, two enums of value types
 neither within the other sharing a value, two nodes giving one
-detail differently or examples only one gives, or two lists or maps whose members share only null
+detail differently or examples only one gives, a structure or an alias of the top type admitting
+some instances of a kind beside that kind's bare primitive, `string`, `integer`, `number` or
+`boolean`, which holds every one, or two lists or maps whose members share only null
 or share nothing while both admit the empty one) are named in an info `openapi/degraded-construct`,
 and so are two types the merge cannot show to share a value or to share none, saying only that (a
 `const` against a kind with no judge or a node whose value the value admission reader cannot judge,
-an alias of the top type whose source the read does not follow, as `{if: {minimum: 0}, then: false,
-else: {type: string}}` beside `integer`, or two nodes alike but for references not shown to land
-alike), lowered as an overlap, and two types the judgment does not compare (a list and a tuple, a map or a union with no
+a structure or an alias of the top type whose source the read does not follow, or that admits some
+instances of a kind beside a type narrower than that kind, as `int32` or an `email` node, two nodes
+each saying of its values what the other lacks where no one node holds both, as two patterns, or two
+nodes alike but for references not shown to land alike), lowered as an overlap, and two types the judgment does not compare (a list and a tuple, a map or a union with no
 model to compose with, an opaque scalar, a node a degraded lowering minted, or models beside a type
 that keeps them from composing), since which of them the field keeps then follows declaration
 order. No declaration is dropped without a

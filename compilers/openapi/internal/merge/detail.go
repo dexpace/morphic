@@ -55,7 +55,9 @@ func nullHolding(a, b ir.TypeRef) holding {
 // a value, and otherwise two types the source declared apart, which overlap.
 // Otherwise the one saying all the other does, in both, is narrower, and two
 // each saying what the other lacks meet in a node the fold builds, where one can
-// hold all they say (adoptable), and overlap where none can.
+// hold all they say (adoptable). Where none can, one whose values the other
+// holds shares them, an overlap, and two saying what the other lacks of their
+// values, as two patterns, are not shown to share a value or to share none.
 func verdict(values holding, detail nodeDetail) relation {
 	if values.a && values.b {
 		if detail.besideNotes == bothNodesHoldPart {
@@ -71,8 +73,10 @@ func verdict(values holding, detail nodeDetail) relation {
 		return secondTypeIsNarrower
 	case detail.adoptable:
 		return relMeet
-	default:
+	case values.a || values.b:
 		return relOverlap
+	default:
+		return relUndecided
 	}
 }
 

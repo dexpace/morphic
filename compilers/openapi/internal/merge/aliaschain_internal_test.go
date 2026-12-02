@@ -82,9 +82,9 @@ func TestAgainstOtherInstance_ReadsAChainOnceAKind(t *testing.T) {
 	withReadings := stubbed.judgeAt(nil, nil)
 	for name, judgment := range map[string]typeJudge{"the run's readings": withReadings, "readings of its own": judge(stubbed)} {
 		for range 2 {
-			assert.Equal(t, secondTypeIsNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString), name)
+			assert.Equal(t, secondTypeIsNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true), name)
 		}
-		assert.Equal(t, relDisjoint, judgment.againstOtherInstance(reg["type/typed"], nil, 1, InstanceString), name)
+		assert.Equal(t, relDisjoint, judgment.againstOtherInstance(reg["type/typed"], nil, 1, InstanceString, true), name)
 	}
 }
 
@@ -182,13 +182,33 @@ func TestAgainstOtherInstance_ReadsAModelEndAsItStandsWhenAsked(t *testing.T) {
 	}
 	stubbed, _ := stubMerger(reg)
 	judgment := stubbed.judgeAt(nil, nil)
-	assert.Equal(t, secondTypeIsNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString))
+	assert.Equal(t, secondTypeIsNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true))
 
 	model.Unmodeled = ir.Unmodeled{"x-kept": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`1`)}}
-	assert.Equal(t, relOverlap, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString), "an entry kept since")
+	assert.Equal(t, relOverlap, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true), "an entry kept since")
 
 	model.Provenance = ptrAt("/typed/obj")
-	assert.Equal(t, relDisjoint, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString), "a site moved since")
+	assert.Equal(t, relDisjoint, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true), "a site moved since")
+}
+
+// TestAgainstOtherInstance_ReadsWhatAChainShows pins what a structure through
+// an alias shares with another instance's type by what the chain shows: an
+// alias admitting none of it below one admitting every one leaves the two
+// disjoint, and two structures of different instance types neither of which
+// shows a shared value or none are undecided, while one showing either
+// decides.
+func TestAgainstOtherInstance_ReadsWhatAChainShows(t *testing.T) {
+	t.Parallel()
+	reg := ir.TypeRegistry{
+		"type/obj":   &ir.Model{ID: "type/obj", Provenance: ptrAt("/untyped/obj")},
+		"type/typed": &ir.Scalar{ID: "type/typed", Base: &ir.TypeRef{Target: "type/obj"}, Provenance: ptrAt("/typed")},
+		"type/outer": &ir.Scalar{ID: "type/outer", Base: &ir.TypeRef{Target: "type/typed"}, Provenance: ptrAt("/untyped/outer")},
+	}
+	stubbed, _ := stubMerger(reg)
+	assert.Equal(t, relDisjoint, stubbed.judgeAt(nil, nil).againstOtherInstance(reg["type/outer"], nil, 1, InstanceString, true))
+	assert.Equal(t, relUndecided, acrossInstances(relUndecided, relUndecided))
+	assert.Equal(t, relDisjoint, acrossInstances(relDisjoint, relDisjoint))
+	assert.Equal(t, relOverlap, acrossInstances(relUndecided, secondTypeIsNarrower))
 }
 
 // TestKindOf_ReadsAnEnumEndAsItStandsWhenAsked pins the kind walk's memo: it

@@ -11,13 +11,12 @@ import (
 // whose values are instances of kind, from td's side, where td, read as tdKind,
 // is an alias of the top type saying something of its values, by what td's
 // source and each alias below it admit (FieldDeclarationContext.Admits):
-// disjoint where one admits no instance of kind; undecided where td's read
-// does not follow all its source says; the other narrower where each admits
-// every one and a type replacing td loses nothing it says
-// (replacedLosesNothing); an overlap otherwise. It reads nothing for another
-// td.
+// the other narrower where each admits every instance of kind and a type
+// replacing td loses nothing it says (replacedLosesNothing), and otherwise as
+// instanceRelation reads them, the other type holding every instance of kind
+// where otherWhole. It reads nothing for another td.
 func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []ir.Provenance, depth int,
-	kind JSONInstanceKind,
+	kind JSONInstanceKind, otherWhole bool,
 ) (relation, bool) {
 	scalar, alias := td.(*ir.Scalar)
 	if !alias || scalar.Base == nil || tdKind.primitive != ir.PrimitiveAny {
@@ -28,17 +27,8 @@ func topAliasAgainstKind(j typeJudge, td ir.TypeDef, tdKind valueKind, sites []i
 		return relUnrelated, false
 	}
 	own, exact := sourceAdmission(j.sites.walk, scalar.Provenance, kind)
-	switch {
-	case own == AdmitsNoneOfKind || below.none:
-		return relDisjoint, true
-	case !exact:
-		return relUndecided, true
-	case own == AdmitsEveryOfKind && below.admits && below.saysNothing &&
-		replacedLosesNothing(scalar, depth == 0 && !hoistedAt(td, sites)):
-		return secondTypeIsNarrower, true
-	default:
-		return relOverlap, true
-	}
+	saysNothing := below.saysNothing && replacedLosesNothing(scalar, depth == 0 && !hoistedAt(td, sites))
+	return instanceRelation(own, exact, below, saysNothing, otherWhole), true
 }
 
 // topAliasAgainstKindNode relates at and bt, two types ending in kinds, ak and
@@ -48,10 +38,10 @@ func topAliasAgainstKindNode(j typeJudge, at ir.TypeDef, ak valueKind, aSites []
 	bSites []ir.Provenance, depth int,
 ) relation {
 	if ak.primitive == ir.PrimitiveAny {
-		rel, _ := topAliasAgainstKind(j, at, ak, aSites, depth, primitiveInstance(bk.primitive))
+		rel, _ := topAliasAgainstKind(j, at, ak, aSites, depth, primitiveInstance(bk.primitive), coversItsInstanceKind(bt))
 		return rel
 	}
-	rel, _ := topAliasAgainstKind(j, bt, bk, bSites, depth, primitiveInstance(ak.primitive))
+	rel, _ := topAliasAgainstKind(j, bt, bk, bSites, depth, primitiveInstance(ak.primitive), coversItsInstanceKind(at))
 	return rel.flipped()
 }
 

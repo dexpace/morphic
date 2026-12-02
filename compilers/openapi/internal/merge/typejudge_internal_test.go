@@ -56,7 +56,7 @@ func judgeRegistry() map[ir.TypeID]ir.TypeDef {
 	reg["type/scalar-any-doc"] = &ir.Scalar{Base: &ir.TypeRef{Target: "type/primitive/any"},
 		ID: "type/scalar-any-doc", Docs: ir.Docs{Description: "d"}, Deprecation: &ir.Deprecation{}, Sensitive: true}
 	reg["type/scalar-any-ex"] = &ir.Scalar{Base: &ir.TypeRef{Target: "type/primitive/any"},
-		ID: "type/scalar-any-ex", Examples: []ir.Example{{Value: new(number("1"))}}}
+		ID: "type/scalar-any-ex", Examples: []ir.Example{{Value: new(number("1"))}}, Provenance: ptrAt("/untyped/scalar-any-ex")}
 	reg["type/alias-scalar-any-doc"] = &ir.Scalar{ID: "type/alias-scalar-any-doc", Base: &ir.TypeRef{Target: "type/scalar-any-doc"}}
 	reg["type/alias-doc-scalar-any"] = &ir.Scalar{Base: &ir.TypeRef{Target: "type/scalar-any"},
 		ID: "type/alias-doc-scalar-any", Docs: ir.Docs{Description: "d"}}
