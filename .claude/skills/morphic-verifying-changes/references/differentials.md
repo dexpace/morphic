@@ -290,7 +290,7 @@ whether the answer means anything.
 - **Why.** Against the branch's earlier base a change listed 68 differing specs, two newly exiting
   1; against the unmerged change beneath it, 62, and both exits were that change's (#2369).
 - **Probe.** `python3.14 .claude/skills/morphic-verifying-changes/scripts/sweep.py -b <its head> <corpus>`
-  lists a subset of the sweep against `main`, or names each spec only the change moves.
+  lists each spec the PR body claims as the change's own; one it omits is the unmerged change's.
 
 ## Prove the instrument reached its target before reading its result
 `validate-the-instrument-first`
