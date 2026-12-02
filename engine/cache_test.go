@@ -168,7 +168,7 @@ var sameRun = cmp.Options{
 func assertSameRun(t *testing.T, want, got *engine.Result) {
 	t.Helper()
 	if diff := cmp.Diff(want, got, sameRun); diff != "" {
-		t.Errorf("a hit differs from the compile it stands for (-compiled +cached):\n%s", diff)
+		t.Errorf("a hit differs from the compile it holds (-compiled +cached):\n%s", diff)
 	}
 }
 

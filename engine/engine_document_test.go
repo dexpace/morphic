@@ -48,10 +48,10 @@ func roundTrip(t *testing.T, doc *ir.Document) *ir.Document {
 }
 
 // TestEngine_RunDocumentRunsThePasses pins that a document already compiled
-// goes through the passes as a compiled one does: the validate pass reports
-// its dangling reference, the document's own findings come first, and its
-// sources stand as the table the findings index. No compiler ran, so the
-// Result names no format.
+// goes through the passes as a compiled one does: the validate pass reports its
+// dangling reference, the document's own findings come first, and its sources
+// are the table the findings index. No compiler ran, so the Result names no
+// format.
 func TestEngine_RunDocumentRunsThePasses(t *testing.T) {
 	t.Parallel()
 	eng, err := engine.New()
