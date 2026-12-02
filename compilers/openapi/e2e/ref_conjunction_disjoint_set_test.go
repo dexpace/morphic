@@ -17,13 +17,8 @@ import (
 )
 
 // besideRefSpellings are the ways a schema writes keywords k beside a $ref to
-// T, in every placement openapitest.Spellings gives but the two that write an
-// allOf in an allOf: the documents are compared with each entry's pointer read
-// as the use's, which reads one level of allOf (relocater).
-func besideRefSpellings(k string) map[string]string {
-	return openapitest.Except(openapitest.Spellings(refTo("T"), k),
-		"relocater reads one level of allOf", "Deep", "OneEntryUnionEntry")
-}
+// T, in every placement openapitest.Spellings gives.
+func besideRefSpellings(k string) map[string]string { return openapitest.Spellings(refTo("T"), k) }
 
 // requireOneDocument holds the four spellings of k beside a $ref to the
 // target, at each of the sites given, to one document up to the entries'

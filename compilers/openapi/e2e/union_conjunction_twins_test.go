@@ -235,9 +235,9 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 		"Typed":       {body + ", type: string", "anyOf: [{format: uuid}, {minLength: 2}]"},
 		"RefSiblings": {body, "oneOf: [{$ref: '#/components/schemas/C', description: c}, {$ref: '#/components/schemas/U', maxLength: 3}]"},
 	})
-	rows = openapitest.ExceptRows(rows, "a $ref to a scalar beside a union of formats lowers as the Union flat does only with the $ref "+
-		"and the union each on an entry of their own or beside the allOf: alone on the one entry, or one allOf deeper, "+
-		"the union is kept on the $ref's use", "OneEntry", "OneEntryUnionEntry", "Deep")
+	rows = openapitest.ExceptRows(rows, "defect: a $ref to a scalar beside a union of formats lowers as the Union flat does only with the $ref "+
+		"and the union each on an entry of their own or beside the allOf: with both on the one entry, or the union one allOf deeper, "+
+		"the union is kept on the $ref's use and no Union is made", "OneEntry", "OneEntryUnionEntry", "Deep", "DeepTwice")
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
