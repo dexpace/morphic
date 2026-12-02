@@ -202,5 +202,5 @@ func streamingMode(request, response bool) ir.StreamingMode {
 // not several media types.
 func unchosenElementDiag(serviceContext service.Ctx, pointer jsontext.Pointer, direction string) ir.Diagnostic {
 	return serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
-		"the %s streams more than one element type, so it is left unnamed rather than choosing one", direction)
+		"the %s streams more than one element type, so it is left unnamed rather than electing one", direction)
 }
