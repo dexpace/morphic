@@ -26,10 +26,10 @@ import (
 // (readElectedUnion) where holder writes the union that conjunction elects, read
 // against everything else in it; none for any other union.
 func deadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema) []bool {
-	if elected, ok := readConjunction(loweringContext, body).electedUnion(); ok && elected.holder == holder {
+	if electedHeldBy(loweringContext, body, holder) {
 		return readElectedUnion(loweringContext, body).dead
 	}
-	branches, _, _ := unionBranches(loweringContext, body, holder)
+	branches := loweredKeyword(loweringContext, body, holder).branchesOf(holder)
 	return make([]bool, len(branches))
 }
 
@@ -41,11 +41,12 @@ type deadBranchAt struct {
 
 // deadOf returns the branches of unionAtValue that dead marks, in branch order.
 func deadOf(loweringContext lowering.Ctx, unionAtValue unionAt, dead []bool) []deadBranchAt {
-	branches, key, _ := unionAtValue.branches(loweringContext)
+	key := unionAtValue.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionAtValue.holder)
 	var out []deadBranchAt
 	for i, b := range branches {
 		if dead[i] {
-			out = append(out, deadBranchAt{st: loweringContext.Statements().Subschema(b), at: unionAtValue.at + ids.Ptr(key, strconv.Itoa(i))})
+			out = append(out, deadBranchAt{st: loweringContext.Statements().Subschema(b), at: key.branchAt(unionAtValue.at, i)})
 		}
 	}
 	return out
@@ -86,9 +87,10 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 	for _, deadBranchAt := range found {
 		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+deadBranchWords(loweringContext, deadBranchAt.st))
 	}
-	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls,
+	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls, kept: kept,
 		admits: readElectedUnion(loweringContext, body).restKinds &^ kindNull}
-	deadReportValue.branches, deadReportValue.key, _ = unionAtValue.branches(loweringContext)
+	deadReportValue.key = unionAtValue.loweredKeyword(loweringContext)
+	deadReportValue.branches = deadReportValue.key.branchesOf(unionAtValue.holder)
 	if unionAtValue.entry {
 		deadReportValue.on = pathFrom(pointer, unionAtValue.at)
 	}
@@ -97,8 +99,8 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 		if deadReportValue.dead > 1 {
 			deadReportValue.routes = routesClause(unionAtValue, "them")
 		}
-		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
-			deadReportValue.some(!restNull(loweringContext, body, unionAtValue.holder).mayAdmit(loweringContext), kept))}
+		deadReportValue.forbidsNull = !restNull(loweringContext, body, unionAtValue.holder).mayAdmit(loweringContext)
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s", deadReportValue.some())}
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
 		deadReportValue.none(loweringContext, body))}
@@ -109,40 +111,44 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 // entry it is written on, empty for a union beside the body.
 type deadReport struct {
 	branches []statement.Subschema
-	key, on  string
+	key      unionKeyword
+	on       string
 	listed   string
 	routes   string
 	dead     int
 	// admits is what the body admits, null aside.
 	admits kindSet
 	nulls  bool
+	// forbidsNull marks a body keeping null out, and kept dead branches each
+	// kept verbatim.
+	forbidsNull, kept bool
 }
 
 // subject opens a report of a union beside its body, which admits the kinds
-// r.admits names, and null where it does not keep it out, in which case a dead
-// branch admits no null either (deadBranch): it returns the opening and how to
-// say that a branch admits none of what the body admits.
-func (r deadReport) subject(forbids bool) (opening, neither string) {
+// r.admits names, and null where it does not keep it out (r.forbidsNull), in
+// which case a dead branch admits no null either (deadBranch): it returns the
+// opening and how to say that a branch admits none of what the body admits.
+func (r deadReport) subject() (opening, neither string) {
 	admits, none := "objects alone", "no object"
 	if r.admits != kindObject {
 		admits, none = "only an instance of type "+instanceWords(r.admits), "none of them"
 	}
-	if forbids {
-		return "the body beside this " + r.key + " admits " + admits + ", and", none
+	if r.forbidsNull {
+		return "the body beside this " + string(r.key) + " admits " + admits + ", and", none
 	}
-	return "the body beside this " + r.key + " admits " + admits + ", null aside, and", none + " and no null"
+	return "the body beside this " + string(r.key) + " admits " + admits + ", null aside, and", none + " and no null"
 }
 
 // some is the report of dead branches beside live ones: they are no variants,
-// kept verbatim where kept says so. A union on an entry is judged against the
-// rest of the allOf, which may admit more kinds than an object, none a
+// kept verbatim where r.kept says so. A union on an entry is judged against
+// the rest of the allOf, which may admit more kinds than an object, none a
 // distributed branch admits.
-func (r deadReport) some(forbids, kept bool) string {
+func (r deadReport) some() string {
 	verb, pronoun, rest := "admit", "them", "they are no variants of the union"
 	if r.dead == 1 {
 		verb, pronoun, rest = "admits", "it", "it is no variant of the union"
 	}
-	if kept {
+	if r.kept {
 		rest += ", kept verbatim under Unmodeled"
 	}
 	rest += r.routes
@@ -154,7 +160,7 @@ func (r deadReport) some(forbids, kept bool) string {
 		return fmt.Sprintf("%d of the %d branches of this %s %s nothing but null, which the rest of this schema keeps "+
 			"out (%s), so no instance satisfies %s: %s", r.dead, len(r.branches), r.key, verb, r.listed, pronoun, rest)
 	}
-	opening, neither := r.subject(forbids)
+	opening, neither := r.subject()
 	return fmt.Sprintf("%s %d of its branches %s %s (%s), so no instance satisfies %s: %s",
 		opening, r.dead, verb, neither, r.listed, pronoun, rest)
 }
@@ -175,7 +181,7 @@ func (r deadReport) none(loweringContext lowering.Ctx, body *statement.Schema) s
 
 // diagDeadEntryUnion is the one warning schema, written at pointer, draws where
 // unionAtValue, the union on an entry of its allOf, keeps no branch beside the
-// rest of it (unionNoLiveBranch) and the report of conjuncts sharing no value
+// rest of it (unionLeavesNoBranch) and the report of conjuncts sharing no value
 // (docs/compilers/openapi.md#allof-disjoint-conjuncts) is silent, as where a
 // null branch of unionAtValue takes a null the rest admits, which the two then
 // share; schema lowered as shape.
@@ -189,12 +195,26 @@ func diagDeadEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, 
 	return diagDeadBranches(loweringContext, schema, unionAtValue, deadBranches(loweringContext, schema, unionAtValue.holder), pointer, false)
 }
 
+// deadRouteKind is how the discriminator standing with a union routes to a
+// dead branch of it.
+type deadRouteKind uint8
+
+const (
+	// routeByMapping is the mapping entry keyed tag, written to target.
+	routeByMapping deadRouteKind = iota
+	// routeByDefaultMapping is the defaultMapping, written to target.
+	routeByDefaultMapping
+	// routeByComponentName is the implicit route by tag, the name of the
+	// component the branch names, which writes nothing.
+	routeByComponentName
+)
+
 // deadRoute is a route the discriminator standing with a union takes to a
-// dead branch of it, which routes to no variant: the mapping entry keyed tag,
-// written to target, the defaultMapping, tag empty, or, keyword empty, the
-// implicit route by tag, the name of the component the branch names.
+// dead branch of it, which routes to no variant, as kind says, by tag to
+// target.
 type deadRoute struct {
-	keyword, tag, target string
+	tag, target string
+	kind        deadRouteKind
 }
 
 // deadRoutesOf returns the routes the discriminator standing with unionAtValue
@@ -207,7 +227,8 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionAtValue unionAt) []deadRout
 	if unionAtValue.disc == nil || !slices.Contains(unionAtValue.dead, true) {
 		return nil
 	}
-	branches, key, _ := unionAtValue.branches(loweringContext)
+	key := unionAtValue.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionAtValue.holder)
 	branchIndex := newBranchIndex(nil)
 	named := map[string][]int{}
 	for n, b := range branches {
@@ -215,7 +236,7 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionAtValue unionAt) []deadRout
 		if nullBranch(loweringContext, st) {
 			continue
 		}
-		branchIndex.key(loweringContext, st, unionAtValue.at+ids.Ptr(key, strconv.Itoa(n)), n)
+		branchIndex.key(loweringContext, st, key.branchAt(unionAtValue.at, n), n)
 		if name, _, ok := componentNamed(loweringContext.RefScope(), referenceOf(loweringContext, st)); ok {
 			named[name] = append(named[name], n)
 		}
@@ -231,16 +252,16 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionAtValue unionAt) []deadRout
 	var out []deadRoute
 	for _, mappingEntry := range unionAtValue.disc.Mapping {
 		if meets(mappingEntry.Target) {
-			out = append(out, deadRoute{keyword: "mapping", tag: mappingEntry.Value, target: mappingEntry.Target})
+			out = append(out, deadRoute{kind: routeByMapping, tag: mappingEntry.Value, target: mappingEntry.Target})
 		}
 		delete(named, mappingEntry.Value) // an entry keying the name overrides its route
 	}
 	if dm := unionAtValue.disc.DefaultMapping; dm != "" && meets(dm) {
-		out = append(out, deadRoute{keyword: "defaultMapping", target: dm})
+		out = append(out, deadRoute{kind: routeByDefaultMapping, target: dm})
 	}
 	for _, name := range slices.Sorted(maps.Keys(named)) {
 		if ns := named[name]; len(ns) == 1 && unionAtValue.dead[ns[0]] {
-			out = append(out, deadRoute{tag: name})
+			out = append(out, deadRoute{kind: routeByComponentName, tag: name})
 		}
 	}
 	return out
@@ -259,14 +280,15 @@ func keepDeadRoutes(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, union
 	owner, scope := discriminatorScope(unionAtValue, union.Provenance.Pointer)
 	var reports annotation.KeptReports
 	for _, deadRoute := range unionAtValue.deadRoutes {
-		if deadRoute.keyword == "" {
+		var at jsontext.Pointer
+		switch deadRoute.kind {
+		case routeByMapping:
+			at = ids.Ptr("mapping", deadRoute.tag)
+		case routeByDefaultMapping:
+			at = ids.Ptr("defaultMapping")
+		case routeByComponentName:
 			continue // an implicit route writes nothing to keep
 		}
-		tokens := []string{deadRoute.keyword}
-		if deadRoute.keyword == "mapping" {
-			tokens = append(tokens, deadRoute.tag)
-		}
-		at := ids.Ptr(tokens...)
 		node := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: deadRoute.target}
 		key := "openapi:" + scope + string(at)
 		_, keptDiags := preserveNode(loweringContext, unmodeled, key, node, ir.ReasonDegradedLowering, owner+at)
@@ -288,15 +310,15 @@ func routesClause(unionAtValue unionAt, pronoun string) string {
 	tags := make([]string, 0, len(unionAtValue.deadRoutes))
 	written := false
 	for _, deadRoute := range unionAtValue.deadRoutes {
-		switch deadRoute.keyword {
-		case "mapping":
+		switch deadRoute.kind {
+		case routeByMapping:
 			tags = append(tags, "mapping "+strconv.Quote(deadRoute.tag))
-		case "defaultMapping":
+		case routeByDefaultMapping:
 			tags = append(tags, "defaultMapping")
-		default:
+		case routeByComponentName:
 			tags = append(tags, "the name "+strconv.Quote(deadRoute.tag))
 		}
-		written = written || deadRoute.keyword != ""
+		written = written || deadRoute.kind != routeByComponentName
 	}
 	slices.Sort(tags)
 	clause := "; no tag of the discriminator routes to " + pronoun + " (" + strings.Join(tags, ", ") + ")"
@@ -309,7 +331,7 @@ func routesClause(unionAtValue unionAt, pronoun string) string {
 // hasLiveBranch reports whether some branch of unionAtValue is neither dead nor
 // null.
 func hasLiveBranch(loweringContext lowering.Ctx, unionAtValue unionAt, dead []bool) bool {
-	branches, _, _ := unionAtValue.branches(loweringContext)
+	branches := unionAtValue.branches(loweringContext)
 	for i, b := range branches {
 		if !dead[i] && !nullBranch(loweringContext, loweringContext.Statements().Subschema(b)) {
 			return true
@@ -333,7 +355,7 @@ func keepsDeadUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return hasUnionSiblings(loweringContext, schema) && classifyUnionSiblings(in, schema, at.Pointer) == unionNoLiveBranch
+	return hasUnionSiblings(loweringContext, schema) && readElectedUnion(in, schema).standing == unionLeavesNoBranch
 }
 
 // unionBranchKey is the Unmodeled key a branch of a distributed union, written

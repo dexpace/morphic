@@ -347,12 +347,12 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		// keeps only one that does not expand, where an empty target fails
 		// irverify.
 		target, _ := resolveAt(loweringContext, ts, at, loweringContext.Statements().At(at))
-		ref, nullDiags := schemaNullRef(loweringContext, target, schema, siteAt(pointer))
+		ref, nullDiags := schemaNullRef(loweringContext, target, schema, pointer)
 		return builtPosition{}, ref, []ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags
 	}
 	if st.of == nil && readElectedUnion(loweringContext, schema).standing == unionMeetsBody {
 		built, diags := lowerValueSetMeet(loweringContext, ts, schema, pointer, st)
-		ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+		ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 		return built, ref, diags, nullDiags
 	}
 	if built, ref, diags, afterDiags, lowered := lowerConjunctionUnion(loweringContext, ts, depth, schema, pointer, st); lowered {
@@ -365,7 +365,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	if st.of == nil {
 		bodyDiags = append(bodyDiags, keepLiftedNulls(loweringContext, schema, pointer, st, &built)...)
 	}
-	if st.of == nil && built.node != nil && !decisionOf(loweringContext, schema).refines {
+	if st.of == nil && built.node != nil && !decisionOf(loweringContext, schema).refines() {
 		// A refinement keeps them as it keeps what its conjuncts leave (keptUnion).
 		bodyDiags = append(bodyDiags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 	}
@@ -384,14 +384,14 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		}
 		afterDiags = append(afterDiags, keptEntryUnion(loweringContext, schema, pointer, built)...)
 	}
-	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 	return built, ref, bodyDiags, append(afterDiags, nullDiags...)
 }
 
 // lowerConjunctionUnion lowers the union schema's conjunction elects
 // (readConjunction), written at pointer, where its lowering is the union's:
-// schema's own, lowered as classifyUnionSiblings says, or schema as the
-// principal its position's conjunction elects standing alone
+// schema's own, lowered as its union reading says (readElectedUnion), or
+// schema as the principal its position's conjunction elects standing alone
 // (lowerCoDeclaredUnion); an entry's distributed across the rest of the
 // composition (lowerDistributedUnion), or composed as a routed subtype's mixin
 // (lowerSubtypeUnion). It returns the findings apart as lowerSchemaBody does.
@@ -410,9 +410,9 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		built, ref, diags = lowerOneOfAnyOf(loweringContext, ts, depth, schema, pointer, st)
 		return built, ref, diags, nil, true
 	}
-	if declaresUnion(schema) && (st.of != nil || ownsElectedUnion(loweringContext, schema)) {
+	if declaresUnion(schema) && (st.of != nil || electedHeldBy(loweringContext, schema, schema)) {
 		built, diags = lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, st)
-		ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+		ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, pointer)
 		return built, ref, diags, afterDiags, true
 	}
 	unionAt, how, ok := entryUnion(loweringContext, schema, pointer)
@@ -429,15 +429,8 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		// (keepMixinPassedUnions).
 		diags = append(diags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 	}
-	ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+	ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, pointer)
 	return built, ref, diags, afterDiags, true
-}
-
-// ownsElectedUnion reports whether schema writes the union its conjunction
-// elects.
-func ownsElectedUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	elected, ok := readConjunction(loweringContext, schema).electedUnion()
-	return ok && elected.holder == schema
 }
 
 // keepsEntryUnion reports whether an inline entry of schema's allOf writes the
@@ -462,13 +455,14 @@ func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, poin
 	if !elected || !unionAtValue.entry {
 		return nil
 	}
-	if built.node != nil && classifyUnionSiblings(loweringContext, schema, pointer) != unionAlone {
+	standing := readElectedUnion(loweringContext, schema).standing
+	if built.node != nil && standing != unionNoneElected && standing != unionStandsAlone {
 		deferDiscriminatorBesideUnion(loweringContext, schema, unionAtValue.holder, built.node)
 	}
-	switch classifyUnionSiblings(loweringContext, schema, pointer) {
+	switch standing {
 	case unionDeadBesideBody:
 		return diagDeadBesideBody(loweringContext, schema, pointer)
-	case unionNoLiveBranch:
+	case unionLeavesNoBranch:
 		return diagDeadEntryUnion(loweringContext, schema, unionAtValue, pointer, keptBodyShape(built))
 	default:
 		return nil
@@ -481,7 +475,7 @@ func allOfComposes(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 	if !writesConjuncts(schema) {
 		return false
 	}
-	return !decisionOf(loweringContext, schema).refines
+	return !decisionOf(loweringContext, schema).refines()
 }
 
 // lower interns the inline schema at pointer and returns its builtPosition. An
@@ -540,7 +534,7 @@ func lower(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *s
 }
 
 // refinedDisjoint reports the refinement refinementValue of schema whose union
-// beside the allOf shares no kind with the rest (unionAside), or whose
+// beside the allOf shares no kind with the rest (unionLeavesNoBranch), or whose
 // conjuncts share no value and lowered to the value set elected before them or
 // to what the keywords beside the allOf say (contradictionShape), at schema, as
 // a composition reports conjuncts sharing no value, standing being the node the
@@ -553,7 +547,7 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 	comp.disjoint = refinedDisjointNames(loweringContext, schema, refinementValue)
 	shape := refinedShape(loweringContext, schema, refinementValue.comp, refinementValue.principal, standing, named)
 	switch {
-	case unionAside(loweringContext, schema):
+	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
 	case refinementValue.contradicts:
 		shape = contradictionShape(refinementValue, schema)
 	default:
@@ -574,7 +568,7 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 // read as one beside the allOf (lowerOneOfAnyOf).
 func refinedDisjointNames(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement) []string {
 	switch {
-	case unionAside(loweringContext, schema), refinementValue.contradicts:
+	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch, refinementValue.contradicts:
 	case unionPrincipal(loweringContext, schema) != nil && !slices.Contains(readElectedUnion(loweringContext, schema).dead, true):
 	default:
 		return nil
@@ -611,7 +605,7 @@ func dispatchAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 func ownDispatch(loweringContext lowering.Ctx, schema *statement.Schema, bottom bool) dispatch {
 	dispatchValue := dispatchOf(schema)
 	switch {
-	case decisionOf(loweringContext, schema).refines:
+	case decisionOf(loweringContext, schema).refines():
 		return dispatchValue.besideAllOf()
 	case bottom:
 		return dispatchValue.composing()
@@ -721,7 +715,7 @@ func (t typing) object() bool { return len(t.types) == 1 && t.types[0] == statem
 // the one reading of that: lowerTyping builds by it, and a reader asking ahead
 // of the build what will stand there reads it too (nodeHomes).
 func typingOf(loweringContext lowering.Ctx, schema *statement.Schema) typing {
-	if decisionOf(loweringContext, schema).nullJoint {
+	if decisionOf(loweringContext, schema).outcome == decisionRefinesNullJoint {
 		return typing{by: byNullJoint}
 	}
 	if types := effectiveTypes(schema); len(types) > 0 {
@@ -766,7 +760,7 @@ func lowerTyping(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	case typingValue.by == byShape && typingValue.object():
 		// The node asserts an object, as the bounds beside it read it
 		// (boundKinds): one an object does not take is kept.
-		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, boundKinds(loweringContext, schema))
+		built, diags = lowerModel(loweringContext, ts, depth, schema, pointer, boundKinds(loweringContext, schema))
 	case typingValue.by == byShape:
 		built, diags = lowerArray(loweringContext, ts, depth, schema, pointer, st, st.foldedEntries(loweringContext, schema, pointer), homes)
 	default:
@@ -787,7 +781,7 @@ func lowerTyped(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	switch kind {
 	case statement.KindObject:
 		// An object composes, so no refinement's principal reaches here.
-		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, true /* discriminated */, kindObject)
+		built, diags := lowerModel(loweringContext, ts, depth, schema, pointer, kindObject)
 		return built, 0, diags
 	case statement.KindArray:
 		built, diags := lowerArray(loweringContext, ts, depth, schema, pointer, st, st.foldedEntries(loweringContext, schema, pointer), homes)

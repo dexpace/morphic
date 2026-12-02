@@ -281,7 +281,8 @@ func (t unionTags) inferUndeclared(reg tagRegistry, union *ir.Union) []ir.Diagno
 	first := ir.FlattenedProperties(reg.types, union.Variants[0].Type.Target)
 	var flats []variantFlat
 	for _, flatProperty := range first.Properties {
-		if !flatProperty.Required || !tagReadings.object(reg, first, flatProperty, true, flatProperty.Property.EffectiveWireName()).pins() {
+		const declared = true // the flattening lists it
+		if !flatProperty.Required || !tagReadings.object(reg, first, flatProperty, declared, flatProperty.Property.EffectiveWireName()).pins() {
 			continue
 		}
 		if flats == nil {

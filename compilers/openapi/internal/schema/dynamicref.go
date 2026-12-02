@@ -241,7 +241,7 @@ func recursiveScope(loweringContext lowering.Ctx, root reftable.DocumentPointer)
 // to null (narrowsExpansionToNull).
 func nullKeywordsAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return saysNullAlone(loweringContext, schema) && !refWritten(schema) && !declaresUnion(schema) &&
-		!writesSiblingKeywordBut(schema, "type", "const", "enum")
+		!writesSiblingKeyword(schema, "type", "const", "enum")
 }
 
 // dynamicRefSiblings reports whether schema writes anything beside its

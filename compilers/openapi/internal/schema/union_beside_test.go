@@ -1442,3 +1442,21 @@ func TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat(t *testing.T) {
 		}
 	}
 }
+
+// TestUnionBeside_ASplitDistributionRefusesKeepsTheBodysBoundsAsItsFlatTwin
+// holds a union of an object and another kind beside a body that is no Model,
+// which a branch naming nothing resolved keeps from being split by kind: the
+// body's bound is no split branch's, so the node keeps it as the same union
+// written beside the bound keeps it, on an entry as flat. Read as split by
+// kind, the entry's bound was dropped with no report.
+func TestUnionBeside_ASplitDistributionRefusesKeepsTheBodysBoundsAsItsFlatTwin(t *testing.T) {
+	t.Parallel()
+	const union = "oneOf: [{$ref: '#/components/schemas/Missing'}, {type: object}, {type: string}]"
+	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    Flat: {minLength: 1, properties: {a: {type: string}}, "+union+"}\n"+
+		"    OnEntry: {allOf: [{minLength: 1, properties: {a: {type: string}}}, {"+union+"}]}\n"))
+	for _, name := range []string{"Flat", "OnEntry"} {
+		model, ok := typeByName(doc, name).(*ir.Model)
+		require.True(t, ok, "%s: got %T", name, typeByName(doc, name))
+		assert.Equal(t, []string{"openapi:minLength", "openapi:oneOf"}, slices.Sorted(maps.Keys(model.Unmodeled)), name)
+	}
+}

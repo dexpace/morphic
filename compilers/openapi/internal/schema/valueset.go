@@ -108,8 +108,8 @@ func (vs valueSetSite) meet(loweringContext lowering.Ctx) (admitted, bool) {
 	if vs.at.of != nil {
 		position = vs.at.of
 	}
-	if reading := readElectedUnion(loweringContext, position); reading.meets {
-		return reading.setMeet, true
+	if meet := readElectedUnion(loweringContext, position).setMeet; meet != nil {
+		return meet.members, true
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.pointer())
 	return refinement.joint, refines && refinement.meet
@@ -283,11 +283,19 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 }
 
 // setType is the ValueType of the Enum or Literal a refinement's value set
-// lowers to, ok false where it lowers to no such node (refinedValueType).
+// lowers to, the zero setType where it lowers to no such node
+// (refinedValueType), read through valueType.
 type setType struct {
 	primitive ir.PrimitiveKind
-	ok        bool
+	lowers    bool
 }
+
+// typedSet is the setType of a value set lowering to a node of primitive.
+func typedSet(primitive ir.PrimitiveKind) setType { return setType{primitive: primitive, lowers: true} }
+
+// valueType returns the ValueType t names, and false where the value set
+// lowers to no Enum or Literal.
+func (t setType) valueType() (ir.PrimitiveKind, bool) { return t.primitive, t.lowers }
 
 // refinedValueType returns the ValueType of the Enum or Literal the refinement
 // refinementValue of schema, written at pointer, lowers to, as its build types
@@ -310,10 +318,13 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 		return constSetType(loweringContext, site)
 	case "":
 		if refinementValue.sharesNoMember {
-			return setType{primitive: refSetsType(loweringContext, site, refinementValue.joint), ok: true}
+			return typedSet(refSetsType(loweringContext, site, refinementValue.joint))
 		}
 	}
-	return setType{primitive: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), ok: typeOfNullAlone(site.set)}
+	if !typeOfNullAlone(site.set) {
+		return setType{}
+	}
+	return typedSet(site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny))
 }
 
 // lowerRefSets lowers schema, written at pointer, whose conjuncts' value sets
@@ -357,7 +368,7 @@ func enumSetType(loweringContext lowering.Ctx, site valueSetSite) setType {
 	if !ok {
 		return setType{primitive: site.enumType(loweringContext, admitsEvery, primitive)}
 	}
-	return setType{primitive: site.enumType(loweringContext, func(primitiveKind ir.PrimitiveKind) bool { return entriesAre(kept, primitiveKind) }, primitive), ok: true}
+	return typedSet(site.enumType(loweringContext, func(primitiveKind ir.PrimitiveKind) bool { return entriesAre(kept, primitiveKind) }, primitive))
 }
 
 // constSetType is refinedValueType for a const: the Literal's ValueType, or
@@ -366,9 +377,9 @@ func enumSetType(loweringContext lowering.Ctx, site valueSetSite) setType {
 func constSetType(loweringContext lowering.Ctx, site valueSetSite) setType {
 	val, err := value.FromNode(site.set.Const())
 	if err == nil && val.Kind == ir.ValueNull {
-		return setType{primitive: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), ok: true}
+		return typedSet(site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny))
 	}
-	return setType{primitive: site.literalType(loweringContext, val), ok: err == nil}
+	return setType{primitive: site.literalType(loweringContext, val), lowers: err == nil}
 }
 
 // enumType is the ValueType an Enum of members classified as memberPrimitive

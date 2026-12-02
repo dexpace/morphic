@@ -1,0 +1,86 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package schema
+
+import (
+	"encoding/json/jsontext"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/service"
+	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+)
+
+// unionNullSettled is what a run reads of one schema whose union says of null
+// beyond its branches: its verdict and the union reading's facts the second
+// stage reads (settleUnionNull).
+type unionNullSettled struct {
+	verdict     nullReading
+	standing    unionStanding
+	lifted      int
+	lifts       bool
+	refusesNull bool
+	unlifted    bool
+}
+
+// TestNullVerdict_SettlesAlikeFromEveryEntryPoint holds the two stages of a
+// verdict to one answer whichever entry point a run asks first: the schema's
+// verdict, its union reading, or the verdict of a schema whose $ref lands on
+// it, the walk then entering it from outside. Each union here lifts a null
+// branch, refuses a null two branches leave in, or meets its body as a flat
+// enum would, the three readings the second stage reads in.
+func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
+	t.Parallel()
+	spec := openapitest.ComponentSpecVer("3.1.0", `    Lift: {type: object, properties: {a: {type: string}}, oneOf: [{type: 'null'}]}
+    Refuse: {type: [string, 'null'], oneOf: [{minLength: 1}, {maxLength: 3}]}
+    Meet: {type: [string, 'null'], anyOf: [{const: a}, {const: null}]}
+    ToLift: {$ref: '#/components/schemas/Lift'}
+    ToRefuse: {$ref: '#/components/schemas/Refuse'}
+    ToMeet: {$ref: '#/components/schemas/Meet'}
+`)
+	read := func(loweringContext lowering.Ctx, name string) unionNullSettled {
+		st := heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name))
+		reading := readElectedUnion(loweringContext, st.Schema)
+		lifted, lifts := reading.liftedBranch()
+		return unionNullSettled{verdict: nullVerdictOf(loweringContext, st), standing: reading.standing, lifted: lifted, lifts: lifts,
+			refusesNull: reading.refusesNull, unlifted: nullVerdictStore(loweringContext).unlifted[st]}
+	}
+	entries := map[string]func(loweringContext lowering.Ctx, name string){
+		"verdict first": func(loweringContext lowering.Ctx, name string) {
+			nullVerdictOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)))
+		},
+		"union reading first": func(loweringContext lowering.Ctx, name string) {
+			readElectedUnion(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)).Schema)
+		},
+		"referrer first": func(loweringContext lowering.Ctx, name string) {
+			nullVerdictOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/To"+name)))
+		},
+	}
+	for _, name := range []string{"Lift", "Refuse", "Meet"} {
+		var want unionNullSettled
+		for entry, ask := range entries {
+			run := servicetest.Context(t, spec, service.Policy{})
+			ask(run.Ctx, name)
+			got := read(run.Ctx, name)
+			assert.False(t, got.unlifted, "%s, %s", name, entry)
+			if want == (unionNullSettled{}) {
+				want = got
+				continue
+			}
+			assert.Equal(t, want, got, "%s, %s", name, entry)
+		}
+		switch name {
+		case "Lift":
+			require.True(t, want.lifts && want.verdict.admits(servicetest.Context(t, spec, service.Policy{}).Ctx), "the branch's null is lifted")
+		case "Refuse":
+			require.True(t, want.refusesNull, "the oneOf refuses the null")
+		default:
+			require.Equal(t, unionMeetsBody, want.standing, "the union meets the body")
+		}
+	}
+}

@@ -4,32 +4,30 @@
 package schema
 
 import (
+	"encoding/json/jsontext"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
 )
 
 // nullFindings returns an info at each null the nullable-inference policy
-// reads in where site's position writes it and its version does not, each
-// saying why, and none while the policy is off or where site is none. Beside a
+// reads in where st, written at pointer, writes it and its version does not,
+// each saying why, and none while the policy is off. Beside a
 // reference, each conjunct stating the null the policy widens it by is
 // reported, at its `nullable` or at the object writing value keywords, and so
 // is a `nullable: true` widening nothing; holding none, each `nullable: true`
 // its version leaves without a null is; and so is a union branch whose null
 // the policy lifts for the whole schema (settleUnionNull).
-func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nullSite) []ir.Diagnostic {
-	if !site.ok || !loweringContext.NullableInference.Honours() || st.Truth != statement.Stated {
+func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+	if !loweringContext.NullableInference.Honours() || st.Truth != statement.Stated {
 		return nil
 	}
-	nullVerdictOf(loweringContext, st)
+	read := settledNullRead(loweringContext, st, nullSkip{})
 	store := nullVerdictStore(loweringContext)
-	read := readNull(loweringContext, st, nullSkip{}, store.settled)
 	// A oneOf refusing the null its branches share takes it out of the
 	// declared reading too (settleUnionNull).
 	read.total.declared = store.of[st].declared
@@ -39,7 +37,7 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 			continue
 		}
 		reader := nullWhy{c: loweringContext, st: st, conjunct: conjunctValue, read: read, verdictOf: store.settled}
-		at := site.at + conjunctValue.Rel
+		at := pointer + conjunctValue.Rel
 		if reader.keywordsFinding() {
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", reader.besideReferenceFinding()))
 		}
@@ -47,24 +45,25 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 			out = append(out, loweringContext.DiagAt(nullableSeverity(code), code, nullableAt(at), "%s", message))
 		}
 	}
-	return append(out, liftedFinding(loweringContext, st, read, site)...)
+	return append(out, liftedFinding(loweringContext, st, read, pointer)...)
 }
 
-// liftedFinding is the info at the branch, written under site, whose null the
+// liftedFinding is the info at the branch, written below pointer, whose null the
 // nullable-inference policy lifts for the whole of st (settleUnionNull), where st's
 // verdict admits null that read, what its conjuncts conjoin to, does not; none
 // where it lifts none, as a union of value sets the body meets lifts none
 // (meetNull).
-func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, site nullSite) []ir.Diagnostic {
+func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, pointer jsontext.Pointer) []ir.Diagnostic {
 	if nullVerdictStore(loweringContext).of[st].lenient != nullAdmittedByReference || read.verdict().lenient == nullAdmittedByReference {
 		return nil
 	}
 	reading := readElectedUnion(loweringContext, st.Schema)
-	if reading.standing == unionMeetsBody {
+	index, lifted := reading.liftedBranch()
+	if reading.standing == unionMeetsBody || !lifted {
 		return nil
 	}
 	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
-	at := site.at + elected.rel + ids.Ptr(elected.keyword, strconv.Itoa(reading.lifted))
+	at := elected.keyword.branchAt(pointer+elected.rel, index)
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", liftedBranchFinding)}
 }
 
@@ -172,19 +171,20 @@ func keywordsExcludingNull(loweringContext lowering.Ctx, conjunctValue statement
 	verdictOf func(*statement.Statement) nullReading,
 ) []string {
 	schema := conjunctValue.Schema
-	choice := schema.ChoiceKeywords()
 	excludes := map[string]bool{
 		"type":  !nullableTrue(schema) && typeNullVerdict(schema) == nullForbidden,
 		"const": constNullVerdict(schema) == nullForbidden,
 		"enum":  enumNullVerdict(schema) == nullForbidden,
-		"oneOf": len(choice.OneOf) > 0 && branchesNull(loweringContext, choice.OneOf, verdictOf).lenient == nullForbidden,
-		"anyOf": len(choice.AnyOf) > 0 && branchesNull(loweringContext, choice.AnyOf, verdictOf).lenient == nullForbidden,
 		"allOf": conjunctValue.Capped && slices.ContainsFunc(conjunctValue.AllOf, func(entry statement.Subschema) bool {
 			return verdictOf(loweringContext.Statements().Subschema(entry)).lenient == nullForbidden
 		}),
 	}
+	for _, union := range unionKeywords {
+		branches := union.branchesOf(schema)
+		excludes[string(union)] = len(branches) > 0 && branchesNull(loweringContext, branches, verdictOf).lenient == nullForbidden
+	}
 	var out []string
-	for _, keyword := range []string{"type", "const", "enum", "oneOf", "anyOf", "allOf"} {
+	for _, keyword := range []string{"type", "const", "enum", string(oneOfKeyword), string(anyOfKeyword), "allOf"} {
 		if excludes[keyword] {
 			out = append(out, joinedPath(path, keyword))
 		}
@@ -250,7 +250,7 @@ func (w nullWhy) why() string {
 			"nullable does not override it"
 	}
 	if keyword, ok := w.unionExcludingNull(); ok {
-		return "this schema's " + keyword + " admits null in none of its branches, and OpenAPI 3.0's nullable does not override it"
+		return "this schema's " + string(keyword) + " admits null in none of its branches, and OpenAPI 3.0's nullable does not override it"
 	}
 	return w.conjoinedWhy()
 }
@@ -258,16 +258,14 @@ func (w nullWhy) why() string {
 // unionExcludingNull returns the keyword of a union the conjunct writes none of
 // whose branches admits null under the declared reading, and false where it
 // writes none.
-func (w nullWhy) unionExcludingNull() (string, bool) {
-	choice := w.conjunct.ChoiceKeywords()
-	switch {
-	case len(choice.OneOf) > 0 && branchesNull(w.c, choice.OneOf, w.verdictOf).declared == nullForbidden:
-		return "oneOf", true
-	case len(choice.AnyOf) > 0 && branchesNull(w.c, choice.AnyOf, w.verdictOf).declared == nullForbidden:
-		return "anyOf", true
-	default:
-		return "", false
+func (w nullWhy) unionExcludingNull() (unionKeyword, bool) {
+	for _, union := range unionKeywords {
+		branches := union.branchesOf(w.conjunct.Schema)
+		if len(branches) > 0 && branchesNull(w.c, branches, w.verdictOf).declared == nullForbidden {
+			return union, true
+		}
 	}
+	return "", false
 }
 
 // conjoinedWhy names the conjunct beside the `nullable: true` of the

@@ -65,7 +65,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	named string,
 ) string {
 	switch {
-	case principal == nil && decisionOf(loweringContext, schema).nullJoint:
+	case principal == nil && decisionOf(loweringContext, schema).outcome == decisionRefinesNullJoint:
 		return nodeShape(ir.KindEnum)
 	case principal == nil:
 		return undecidedShape
@@ -78,8 +78,8 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 		// The union passed over conjoins, so the elected one collapses no more
 		// than one schema writing both does (passesOverAnother).
 		if _, ok := standing.(*ir.Union); ok {
-			_, key, _ := unionBranches(loweringContext, schema, principal.schema.Schema)
-			return "the Union of its " + key
+			key := loweredKeyword(loweringContext, schema, principal.schema.Schema)
+			return "the Union of its " + string(key)
 		}
 	} else if shape, _ := referenceOutcome(loweringContext, principal.schema.Schema, principal.pointer); shape == expandedShape ||
 		shape == collapsedShape && unionCollapses(loweringContext, schema, principal.schema.Schema) {
@@ -110,7 +110,7 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	decision := decisionOf(loweringContext, schema)
 	// A principal the keywords beside the allOf are elects no entry, so the
 	// types are read here as where none is elected.
-	if _, electsEntry := namedEntry(decision.principal()); !decision.refines || electsEntry || decision.keepsAllOfWhole {
+	if _, electsEntry := namedEntry(decision.principal()); !decision.refines() || electsEntry || decision.outcome == decisionRefinesKeepingAllOfWhole {
 		return nil
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))

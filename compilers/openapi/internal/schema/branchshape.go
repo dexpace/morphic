@@ -231,12 +231,13 @@ func (r *bodyReading) restates(top claim) bool {
 			claims = append(claims, claim{written: r.w.c.Statements().Subschema(subschema), held: claimValue.held, at: claimValue.at})
 		}
 		for _, nested := range inner {
-			sub, open, ok := r.claimOf(nested)
-			if !ok {
+			sub, restatement := r.claimOf(nested)
+			switch restatement {
+			case nestedNewShape:
 				return false
-			}
-			if open {
+			case nestedOpen:
 				claims = append(claims, sub)
+			case nestedSaysNothing:
 			}
 		}
 	}
@@ -295,29 +296,42 @@ func (r *bodyReading) declarationsAt(claimValue claim) declarationSet {
 	return claimValue.at.declares(&r.w)
 }
 
-// claimOf returns the claim nestedValue makes, and false for open where
-// nestedValue says nothing whatever its keys: a boolean says nothing or only
-// forbids what it is written for, a declaration written alike against one base
-// says the same, and declarations admitting nothing together leave nothing to
-// say. ok is false where the body declares nothing there, so nestedValue is new
-// shape. What nestedValue restates is what its declarations say together, each
-// read as an admissionReader reads it, the keywords beside a $ref conjoining
-// with it at every version (docs/compilers/openapi.md#ref-use-site).
-func (r *bodyReading) claimOf(nestedValue nested) (sub claim, open, ok bool) {
+// nestedRestatement is what a property or an element a claim writes says of
+// shape against what the body declares there (claimOf).
+type nestedRestatement uint8
+
+const (
+	// nestedNewShape marks one the body declares nothing at: new shape.
+	nestedNewShape nestedRestatement = iota
+	// nestedSaysNothing marks one saying nothing whatever its keys.
+	nestedSaysNothing
+	// nestedOpen marks one whose own claim is judged in turn.
+	nestedOpen
+)
+
+// claimOf returns the claim nestedValue makes and what it says
+// (nestedRestatement): new shape where the body declares nothing there;
+// nothing whatever its keys where a boolean says nothing or only forbids what
+// it is written for, a declaration written alike against one base says the
+// same, or declarations admitting nothing together leave nothing to say; else
+// its claim, open. What nestedValue restates is what its declarations say
+// together, each read as an admissionReader reads it, the keywords beside a
+// $ref conjoining with it at every version (docs/compilers/openapi.md#ref-use-site).
+func (r *bodyReading) claimOf(nestedValue nested) (claim, nestedRestatement) {
 	if nestedValue.at == nil {
-		return claim{}, false, false
+		return claim{}, nestedNewShape
 	}
 	alike := func(schemaStatement *statement.Statement) bool {
 		return sameText(r.w.c, schemaStatement, nestedValue.written)
 	}
 	if nestedValue.written.Truth != statement.Stated || slices.ContainsFunc(nestedValue.at.decls, alike) {
-		return claim{}, false, true
+		return claim{}, nestedSaysNothing
 	}
 	held := nestedValue.at.admits(&r.w)
 	if !held.reachable() {
-		return claim{}, false, true
+		return claim{}, nestedSaysNothing
 	}
-	return claim{written: nestedValue.written, held: held, at: nestedValue.at}, true, true
+	return claim{written: nestedValue.written, held: held, at: nestedValue.at}, nestedOpen
 }
 
 // lands reports whether the $ref claimValue writes lands on a schema

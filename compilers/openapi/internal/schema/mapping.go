@@ -182,7 +182,8 @@ func newBranchIndex(variants []ir.Variant) *branchIndex {
 // branches and the variants' IDs, never the registry, so no lowering order
 // reaches an answer. A branch's chain is read as a value's is (follow).
 func indexBranches(loweringContext lowering.Ctx, unionAtValue unionAt, variants []ir.Variant) *branchIndex {
-	branches, key, _ := unionAtValue.branches(loweringContext)
+	key := unionAtValue.loweredKeyword(loweringContext)
+	branches := key.branchesOf(unionAtValue.holder)
 	branchIndexValue := newBranchIndex(variants)
 	branchIndexValue.dead = unionAtValue.deadRoutes
 	for n, b := range branches {
@@ -193,7 +194,7 @@ func indexBranches(loweringContext lowering.Ctx, unionAtValue unionAt, variants 
 		if !unionAtValue.variantBranch(loweringContext, n, st) || i == len(variants) {
 			continue
 		}
-		vptr := unionAtValue.at + ids.Ptr(key, strconv.Itoa(n))
+		vptr := key.branchAt(unionAtValue.at, n)
 		branchIndexValue.pointers = append(branchIndexValue.pointers, vptr)
 		keepFirst(branchIndexValue.is, variants[i].Type.Target, i)
 		branchIndexValue.key(loweringContext, st, vptr, i)
@@ -214,11 +215,11 @@ func (x *branchIndex) key(loweringContext lowering.Ctx, st *statement.Statement,
 	}
 }
 
-// routesDead reports whether the route keyword names, the mapping entry keyed
-// tag or the defaultMapping, names a dead branch of the union x indexes.
-func (x *branchIndex) routesDead(keyword, tag string) bool {
+// routesDead reports whether the route of kind, the mapping entry keyed tag
+// or the defaultMapping, names a dead branch of the union x indexes.
+func (x *branchIndex) routesDead(kind deadRouteKind, tag string) bool {
 	return x != nil && slices.ContainsFunc(x.dead, func(deadRouteValue deadRoute) bool {
-		return deadRouteValue.keyword == keyword && deadRouteValue.tag == tag
+		return deadRouteValue.kind == kind && deadRouteValue.tag == tag
 	})
 }
 
@@ -256,7 +257,7 @@ func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discr
 	var diags []ir.Diagnostic
 	out := make(map[string]ir.TypeID, len(discriminator.Mapping))
 	for _, mappingEntry := range discriminator.Mapping {
-		if branchIndexValue.routesDead("mapping", mappingEntry.Value) {
+		if branchIndexValue.routesDead(routeByMapping, mappingEntry.Value) {
 			continue
 		}
 		id, ok, entryDiags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
@@ -276,7 +277,7 @@ func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discr
 // routes to, as discriminatorMapping resolves an entry.
 func discriminatorDefault(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
 	dm := discriminator.DefaultMapping
-	if dm == "" || branchIndexValue.routesDead("defaultMapping", "") {
+	if dm == "" || branchIndexValue.routesDead(routeByDefaultMapping, "") {
 		return "", nil
 	}
 	id, ok, diags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, dm, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))

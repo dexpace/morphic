@@ -92,7 +92,7 @@ func TestUnionCombinators_CoDeclaredKeepsTheBoundsWrittenBesideIt(t *testing.T) 
 }
 
 // TestUnionCombinators_PassedOverBranchSetIsKept covers the preference nothing
-// used to record (GitHub #35). unionBranches takes oneOf whenever it is written
+// used to record (GitHub #35). loweredKeyword takes oneOf whenever it is written
 // and falls back to anyOf only when it is not, so a schema declaring both lost
 // the anyOf outright — no variant, no Unmodeled entry, no diagnostic. The two
 // conjoin, and one ir.Union carries one branch set, so the elected set stays the
@@ -111,7 +111,7 @@ func TestUnionCombinators_PassedOverBranchSetIsKept(t *testing.T) {
 	assert.Len(t, union.Variants, 1, "one variant per live oneOf branch")
 	assert.Contains(t, union.Unmodeled, "openapi:oneOf", "the oneOf holding a dead branch is kept")
 	entry, ok := union.Unmodeled["openapi:anyOf"]
-	require.True(t, ok, "the set unionBranches passed over is kept; got %v", union.Unmodeled)
+	require.True(t, ok, "the set loweredKeyword passed over is kept; got %v", union.Unmodeled)
 	assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 	assert.JSONEq(t, `[{"type":"number"},{"type":"boolean"}]`, string(entry.Value))
 	assert.Contains(t,

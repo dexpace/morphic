@@ -6,7 +6,6 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
@@ -33,22 +32,17 @@ func nullBranch(loweringContext lowering.Ctx, js *statement.Statement) bool {
 // passes over among it is a conjunct of that rest wherever it is written
 // (docs/compilers/openapi.md#union-beside-structure).
 func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) nullReading {
-	st := loweringContext.Statements().Read(body)
-	nullVerdictOf(loweringContext, st)
-	_, keyword, _ := unionBranches(loweringContext, body, holder)
-	return readNull(loweringContext, st, nullSkip{schema: holder, keyword: keyword}, nullVerdictStore(loweringContext).settled).verdict()
+	keyword := loweredKeyword(loweringContext, body, holder)
+	return settledNullRead(loweringContext, loweringContext.Statements().Read(body), nullSkip{schema: holder, keyword: keyword}).verdict()
 }
 
 // bodyNull is what schema says of null outside every union its conjunction
 // holds: its other conjuncts conjoined, each reference what it lands on, and
-// widened where the policy widens the whole conjunction, which a union in it
-// stops (nullConjunctionRead.widens). No depth cuts it.
+// widened where the policy widens the whole conjunction (policyWidens). No
+// depth cuts it.
 func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReading {
-	st := loweringContext.Statements().Read(schema)
-	nullVerdictOf(loweringContext, st)
-	settled := nullVerdictStore(loweringContext).settled
-	out := readNull(loweringContext, st, nullSkip{every: true}, settled).total
-	if readNull(loweringContext, st, nullSkip{}, settled).widens() {
+	out := settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{every: true}).total
+	if policyWidens(loweringContext, schema) {
 		out.lenient = nullAdmittedByReference
 	}
 	return out
@@ -59,12 +53,17 @@ func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReadin
 // they conjoin to (nullConjunctionRead.widens), so each of its unions shares
 // that null.
 func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	if !loweringContext.NullableInference.Honours() {
-		return false
-	}
-	st := loweringContext.Statements().Read(schema)
+	return loweringContext.NullableInference.Honours() &&
+		settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{}).widens()
+}
+
+// settledNullRead is readNull of st over the run's settled verdicts, a view
+// it only reads: st's own verdict is settled first (nullVerdictOf), which
+// settles every verdict its reading asks (nullReadsOf), so the reading settles
+// nothing itself.
+func settledNullRead(loweringContext lowering.Ctx, st *statement.Statement, skip nullSkip) nullConjunctionRead {
 	nullVerdictOf(loweringContext, st)
-	return readNull(loweringContext, st, nullSkip{}, nullVerdictStore(loweringContext).settled).widens()
+	return readNull(loweringContext, st, skip, nullVerdictStore(loweringContext).settled)
 }
 
 // inlineBranch reports whether js is a schema written in place: no boolean,
@@ -85,15 +84,15 @@ type liftedNull struct {
 // liftedNulls returns the null branches of the union unionBranches elects of
 // schema at position, schema written at pointer, in source order.
 func liftedNulls(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []liftedNull {
-	branches, key, _ := unionBranches(loweringContext, position, schema)
+	key := loweredKeyword(loweringContext, position, schema)
+	branches := key.branchesOf(schema)
 	var out []liftedNull
 	for i, b := range branches {
 		st := loweringContext.Statements().Subschema(b)
 		if !nullBranch(loweringContext, st) {
 			continue
 		}
-		index := strconv.Itoa(i)
-		out = append(out, liftedNull{schema: st.Schema, at: pointer + ids.Ptr(key, index), key: "openapi:" + key + "/" + index})
+		out = append(out, liftedNull{schema: st.Schema, at: key.branchAt(pointer, i), key: "openapi:" + key.branchPath(i)})
 	}
 	return out
 }
@@ -205,7 +204,7 @@ func liftedNullFindings(loweringContext lowering.Ctx, position, schema *statemen
 	lifted := liftedNulls(loweringContext, position, schema, pointer)
 	diags := make([]ir.Diagnostic, 0, len(lifted))
 	for _, b := range lifted {
-		diags = append(diags, nullFindings(loweringContext, loweringContext.Statements().Read(b.schema), siteAt(b.at))...)
+		diags = append(diags, nullFindings(loweringContext, loweringContext.Statements().Read(b.schema), b.at)...)
 		entries := readEnum(b.schema.Enum(), b.at)
 		diags = append(diags, enumRepeats(loweringContext, b.schema, entries)...)
 		if typeExcludesEnumMember(b.schema) {

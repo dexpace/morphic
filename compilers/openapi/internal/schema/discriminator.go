@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
@@ -160,7 +159,7 @@ func routesByName(loweringContext lowering.Ctx, a, schema *statement.Schema) boo
 	if !stated(holder) {
 		return true
 	}
-	branches, _, _ := unionBranches(loweringContext, a, holder)
+	branches := loweredKeyword(loweringContext, a, holder).branchesOf(holder)
 	listed := lowering.ReadOncePerRun(loweringContext, listedBy{a}, func() map[*statement.Schema]bool {
 		set := make(map[*statement.Schema]bool, len(branches))
 		for _, b := range branches {
@@ -216,7 +215,7 @@ func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, un
 		return false
 	}
 	return lowering.ReadOncePerRun(loweringContext, composedByOf{schema, unionAtValue.holder}, func() bool {
-		branches, _, _ := unionAtValue.branches(loweringContext)
+		branches := unionAtValue.branches(loweringContext)
 		return slices.ContainsFunc(branches, func(b statement.Subschema) bool {
 			st := loweringContext.Statements().Subschema(b)
 			target := st.Schema
@@ -251,12 +250,13 @@ func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, schema, holder 
 // the discriminator reaches those only through its mapping.
 func namedBranches(loweringContext lowering.Ctx, schema, holder *statement.Schema) []namedBranch {
 	scope := loweringContext.RefScope()
-	branches, key, _ := unionBranches(loweringContext, schema, holder)
+	key := loweredKeyword(loweringContext, schema, holder)
+	branches := key.branchesOf(holder)
 	var named []namedBranch
 	for i, b := range branches {
 		name, id, ok := componentNamed(scope, referenceOf(loweringContext, loweringContext.Statements().Subschema(b)))
 		if ok && !slices.ContainsFunc(named, func(n namedBranch) bool { return n.id == id }) {
-			named = append(named, namedBranch{name: name, id: id, at: holder.At.Pointer + ids.Ptr(key, strconv.Itoa(i))})
+			named = append(named, namedBranch{name: name, id: id, at: key.branchAt(holder.At.Pointer, i)})
 		}
 	}
 	return named
@@ -377,7 +377,7 @@ func typesAreNamed(routes []implicitRoute, variants []ir.Variant) bool {
 // none.
 func implicitRoutes(loweringContext lowering.Ctx, unionAtValue unionAt) []implicitRoute {
 	scope := loweringContext.RefScope()
-	branches, _, _ := unionAtValue.branches(loweringContext)
+	branches := unionAtValue.branches(loweringContext)
 	routes := make([]implicitRoute, 0, len(branches))
 	for i, b := range branches {
 		st := loweringContext.Statements().Subschema(b)

@@ -52,12 +52,12 @@ type tagRegistry struct {
 func (r *tagReadings) stored() bool { return len(r.read) > 0 }
 
 // object returns what an instance of the object flat flattens holds at the
-// property name: what its member admits (member, or any value where ok is
-// false, as it declares none), met with what each union it composes admits
+// property name: what its member admits (member, where declared says flat
+// declares it, else any value), met with what each union it composes admits
 // there (conjunctKeys).
-func (r *tagReadings) object(reg tagRegistry, flat ir.Flattening, member ir.FlatProperty, ok bool, name string) tagSet {
+func (r *tagReadings) object(reg tagRegistry, flat ir.Flattening, member ir.FlatProperty, declared bool, name string) tagSet {
 	got := anything()
-	if ok {
+	if declared {
 		got = r.member(reg, member)
 	}
 	for _, readKey := range conjunctKeys(reg, flat, name) {

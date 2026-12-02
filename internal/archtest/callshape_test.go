@@ -77,7 +77,7 @@ var callShapeBaseline = map[string]map[string]int{
 		// reading, the store of what parts read of unions, and the store of the
 		// run's readings of its alias chains.
 		"compilers/openapi/internal/operation": 3,
-		"compilers/openapi/internal/schema":    34,
+		"compilers/openapi/internal/schema":    35,
 	},
 	"compilers/openapi/internal/merge": {
 		// What a fold asks the walk that declared the field, through

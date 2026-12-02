@@ -333,7 +333,7 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	if unionAt, _, ok := entryUnion(loweringContext, schema, pointer); ok {
 		comp.conjoins = unionAt.at
 	}
-	comp.mixinKeeps = mixinPassedUnions(loweringContext, schema, pointer)
+	comp.mixinKeeps = mixinPassedUnions(loweringContext, schema)
 	if written := modelDiscriminator(loweringContext, schema); written.writer != schema {
 		comp.discriminatorWriter = written.writer
 	}
@@ -697,7 +697,7 @@ func compositionResidue(loweringContext lowering.Ctx, position *statement.Schema
 // keyword is one the Union a routed subtype composes as a mixin keeps
 // (allOfComposition.mixinKeeps).
 func (a allOfComposition) keptOnMixin(holder *statement.Schema, keyword string) bool {
-	return slices.ContainsFunc(a.mixinKeeps, func(u conjunctionUnion) bool { return u.holder == holder && u.keyword == keyword })
+	return slices.ContainsFunc(a.mixinKeeps, func(u conjunctionUnion) bool { return u.holder == holder && string(u.keyword) == keyword })
 }
 
 // liftedEntryUnion returns where the union position's conjunction elects is
@@ -709,7 +709,7 @@ func liftedEntryUnion(loweringContext lowering.Ctx, position *statement.Schema, 
 	if !ok || elected.holder == position || readElectedUnion(loweringContext, position).standing != unionLiftsNull {
 		return "", ""
 	}
-	return pointer + elected.rel + ids.Ptr(elected.keyword), elected.keyword
+	return elected.keyword.keywordAt(pointer + elected.rel), string(elected.keyword)
 }
 
 // diagUnmergedEntry builds the diagnostic announcing the entry k keeps whole,
@@ -814,11 +814,11 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 }
 
 // givenToTheUnion reports whether keyword is one an entry whose union the
-// position lowers gives up to that union: the union itself (unionKeyword), and
+// position lowers gives up to that union: the union itself (isUnionKeyword), and
 // the discriminator, read with the conjunction's union wherever it is written
 // (electedUnionAt).
 func givenToTheUnion(keyword string) bool {
-	return unionKeyword(keyword) || keyword == "discriminator"
+	return isUnionKeyword(keyword) || keyword == "discriminator"
 }
 
 // entryExcludesObject reports whether the entry declares a type set with no

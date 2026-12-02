@@ -156,7 +156,7 @@ func allOfDecides(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	if dispatchOf(schema).won == "allOf" {
 		return true
 	}
-	return decisionOf(loweringContext, schema).refines
+	return decisionOf(loweringContext, schema).refines()
 }
 
 // allOfEntryFoldingKey keys what foldingAllOfEntries read of one schema.

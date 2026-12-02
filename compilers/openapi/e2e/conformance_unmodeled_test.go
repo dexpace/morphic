@@ -1458,7 +1458,7 @@ func assertNullOnlyUnion(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) 
 	}
 
 	// BothNull declares oneOf and anyOf at once, each with its own null-only
-	// branch. unionBranches elects oneOf, so lowerNullOnlyUnion is reached the
+	// branch. loweredKeyword elects oneOf, so lowerNullOnlyUnion is reached the
 	// same way as the single-combinator cases above, but buildUnion is never
 	// called at all here — which is what sidesteps preserveUnusedCombinator,
 	// the union path's usual way of keeping a passed-over combinator. Both

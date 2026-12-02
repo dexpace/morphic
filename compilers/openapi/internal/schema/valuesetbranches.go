@@ -69,15 +69,10 @@ func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c c
 		out.standing, out.kind = unionKeptByBody, ""
 		return out
 	case len(judgments.refused) == 0:
-		return unionReading{dead: make([]bool, len(out.dead)), lifted: -1, standing: unionSaysNothing}
+		return unionReading{dead: make([]bool, len(out.dead)), standing: unionSaysNothing}
 	}
-	out.standing, out.kind, out.meets, out.refusedSetMembers = unionKeptByBody, "", true, judgments.refused
-	out.setMeet = admitted{fixed: true, values: map[string]kindSet{}}
-	for _, member := range judgments.kept {
-		kind := kindOfValue(member.value)
-		out.setMeet.kinds |= kind
-		out.setMeet.values[member.key] = kind
-	}
+	out.standing, out.kind = unionKeptByBody, ""
+	out.setMeet = &unionSetMeet{members: setOfMembers(judgments.kept), refused: judgments.refused}
 	return out
 }
 
@@ -201,16 +196,16 @@ type refusedMember struct {
 // whether a $ref the position conjoins names it rather than the position
 // writing it.
 type refusingUnion struct {
-	keyword    string
+	keyword    unionKeyword
 	referenced bool
 }
 
 // named is how a report names u.
 func (u refusingUnion) named() string {
 	if u.referenced {
-		return "the " + u.keyword + " a $ref it is conjoined with names"
+		return "the " + string(u.keyword) + " a $ref it is conjoined with names"
 	}
-	return "the " + u.keyword + " beside it"
+	return "the " + string(u.keyword) + " beside it"
 }
 
 // keptAs is how a report says u stays in the IR: the union is kept where it
@@ -219,7 +214,7 @@ func (u refusingUnion) keptAs() string {
 	if u.referenced {
 		return "the $ref is kept verbatim under Unmodeled"
 	}
-	return "the " + u.keyword + " is kept verbatim under Unmodeled"
+	return "the " + string(u.keyword) + " is kept verbatim under Unmodeled"
 }
 
 // memberJudgments is how the union beside a value set judges its members:
@@ -277,7 +272,7 @@ func newMemberJudge(loweringContext lowering.Ctx, elected conjunctionUnion) *mem
 	for _, primitive := range judgePrimitives {
 		judge.nodes = append(judge.nodes, &ir.Primitive{ID: ir.PrimitiveTypeID(primitive), PrimitiveKind: primitive})
 	}
-	union := &ir.Union{ID: compile.TypeID("union-judge", "union"), Exclusive: elected.keyword == "oneOf", Closed: true}
+	union := &ir.Union{ID: compile.TypeID("union-judge", "union"), Exclusive: elected.keyword.Exclusive(), Closed: true}
 	for i, branch := range elected.branches() {
 		ref := judge.branchRef(loweringContext, "branch/"+strconv.Itoa(i), loweringContext.Statements().Subschema(branch))
 		judge.branches = append(judge.branches, ref)
@@ -486,8 +481,11 @@ func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMe
 	if vs.at.of != nil {
 		position = vs.at.of
 	}
-	reading := readElectedUnion(loweringContext, position)
-	return reading.refusedSetMembers, reading.setMeet.size() == 0
+	meet := readElectedUnion(loweringContext, position).setMeet
+	if meet == nil {
+		return nil, true
+	}
+	return meet.refused, meet.members.size() == 0
 }
 
 // refusedSetMemberReports reports, once at the position site's value set
@@ -519,7 +517,7 @@ func refusedSetMemberReports(loweringContext lowering.Ctx, site valueSetSite) []
 	refusing, kept := "every union JSON Schema conjoins with it", ""
 	if !several {
 		admits := "one of its branches"
-		if by.keyword == "oneOf" {
+		if by.keyword.Exclusive() {
 			admits = "exactly one of its branches"
 		}
 		refusing = by.named() + ", which JSON Schema conjoins with it and which admits a value satisfying " + admits
@@ -582,14 +580,14 @@ func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schem
 	if len(unions) == 0 {
 		return out
 	}
-	rest := restOfConjunction(loweringContext, schema, c)
+	rest := readConjunctionRest(loweringContext, schema)
 	members, read := restSetMembers(loweringContext, schema, rest)
 	if !rest.set.fixed || !read || rest.kinds&^kindNull == 0 {
 		// Conjuncts sharing no kind are reported as such, once.
 		return out
 	}
-	if out.meets {
-		members = slices.DeleteFunc(members, func(member setMember) bool { return !out.setMeet.hasMember(member.key) })
+	if out.setMeet != nil {
+		members = slices.DeleteFunc(members, func(member setMember) bool { return !out.setMeet.members.hasMember(member.key) })
 	}
 	var refused []refusedMember
 	for _, landed := range unions {
@@ -601,12 +599,21 @@ func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schem
 	if len(refused) == 0 {
 		return out
 	}
-	out.meets, out.refusedSetMembers = true, append(out.refusedSetMembers, refused...)
-	out.setMeet = admitted{fixed: true, values: map[string]kindSet{}}
+	var refusedBefore []refusedMember
+	if out.setMeet != nil {
+		refusedBefore = out.setMeet.refused
+	}
+	out.setMeet = &unionSetMeet{members: setOfMembers(members), refused: append(slices.Clone(refusedBefore), refused...)}
+	return out
+}
+
+// setOfMembers is the value set holding members, each by its key and kind.
+func setOfMembers(members []setMember) admitted {
+	out := admitted{fixed: true, values: map[string]kindSet{}}
 	for _, member := range members {
 		kind := kindOfValue(member.value)
-		out.setMeet.kinds |= kind
-		out.setMeet.values[member.key] = kind
+		out.kinds |= kind
+		out.values[member.key] = kind
 	}
 	return out
 }

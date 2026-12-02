@@ -127,8 +127,8 @@ func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		out[i].folded = allOfEntryFoldingValue.entryFoldsIntoPosition != nil && allOfEntryFoldingValue.entryFoldsIntoPosition[i]
 		out[i].own, out[i].unionWhy = kept, foldedUnionWhy(loweringContext, schema, comp.entries[i].schema.Schema)
 		for _, key := range kept {
-			if (key == "oneOf" || key == "anyOf") && comp.entries[i].schema.Ref == nil &&
-				keptUnionReason(loweringContext, schema, conjunctionUnion{holder: comp.entries[i].schema.Schema, keyword: key}) == ir.ReasonValidationOnly {
+			if isUnionKeyword(key) && comp.entries[i].schema.Ref == nil &&
+				keptUnionReason(loweringContext, schema, conjunctionUnion{holder: comp.entries[i].schema.Schema, keyword: unionKeyword(key)}) == ir.ReasonValidationOnly {
 				out[i].validation = append(out[i].validation, key)
 			}
 		}
@@ -282,29 +282,11 @@ func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, u c
 // validation logic where its branches declare no shape against the body and
 // none is dead, else degraded.
 func electedKeptReason(loweringContext lowering.Ctx, schema *statement.Schema) (ir.UnmodeledReason, bool) {
-	elected, ok := readConjunction(loweringContext, schema).electedUnion()
-	if !ok {
-		return "", false
-	}
-	reading := readElectedUnion(loweringContext, schema)
-	switch reading.standing {
-	case unionLeavesNoBranch, unionLeavesNullAlone:
+	switch readElectedUnion(loweringContext, schema).standing {
+	case unionLeavesNoBranch, unionLeavesNullAlone, unionKeptByBody, unionDeadBesideBody, unionUnresolvedBranch, unionHierarchyBase:
 		return ir.ReasonDegradedLowering, true
-	case unionKeptByBody:
-		if slices.Contains(reading.dead, true) || setsDeclareShape(loweringContext, schema, elected.branches()) {
-			return ir.ReasonDegradedLowering, true
-		}
+	case unionKeptAsValidation, unionValidationOnly:
 		return ir.ReasonValidationOnly, true
-	case unionBesideAModel:
-		at, _ := siteOf(schema)
-		switch classifyUnionSiblings(loweringContext, schema, at.Pointer) {
-		case unionValidationOnly:
-			return ir.ReasonValidationOnly, true
-		case unionDistributed, unionRoutedSubtype:
-			return "", false
-		default:
-			return ir.ReasonDegradedLowering, true
-		}
 	default:
 		return "", false
 	}
@@ -522,7 +504,7 @@ func (k keptEntry) claimElsewhere(loweringContext lowering.Ctx, kept *ir.Unmodel
 		*reports = append(*reports, annotation.ReportsOf(ownKey, keepContentKeyword(loweringContext, kept, bs, key, at, noEncodingField)...)...)
 	case slices.Contains(k.validation, key):
 		*reports = append(*reports, annotation.ReportsOf(ownKey, preserveValidationOnlyKeyword(loweringContext, kept, bs, key, at)...)...)
-	case unionKeyword(key) && k.unionWhy != "":
+	case isUnionKeyword(key) && k.unionWhy != "":
 		*reports = append(*reports, annotation.ReportsOf(ownKey, keepEntryUnion(loweringContext, kept, bs, key, at, k.unionWhy)...)...)
 	case key == "$dynamicRef" || key == "$recursiveRef":
 		*reports = append(*reports, annotation.ReportsOf(ownKey, keepEntryDynamicRef(loweringContext, kept, bs, key, at)...)...)

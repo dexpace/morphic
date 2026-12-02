@@ -77,7 +77,7 @@ func TestRefinementOf_ReadsASchemaOnce(t *testing.T) {
 	require.NotNil(t, refinement.principal)
 	assert.Equal(t, jsontext.Pointer("/elsewhere/allOf/0"), refinement.principal.pointer, "its entries stand at the pointer asked")
 	assert.Same(t, refinement.principal, refinement.ref, "the principal is the $ref read through")
-	assert.True(t, decisionOf(lowerer.Ctx, StatedIn(lowerer, s)).refines, "a reader with no pointer reads it too")
+	assert.True(t, decisionOf(lowerer.Ctx, StatedIn(lowerer, s)).refines(), "a reader with no pointer reads it too")
 }
 
 // TestAdmissionReader_ReadsAValueSetOnce pins that an enum is read once a run however
