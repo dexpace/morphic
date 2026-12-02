@@ -34,12 +34,13 @@ type unionMember struct {
 // readMembersFilteredByRest is the reading of loweredUnion, a union of value
 // sets c elects beside a body stating no value set, rest (readValueSetUnion):
 // one value-set conjunct, its members an anyOf's every branch's, a oneOf's
-// those one branch alone holds, which the body judges (bodyJudge). The position
-// is what a flat enum of the members admitted lowers to, a branch holding none
-// dead, a refused member dropped and reported; members past the enum budget
-// none read (lowerFilteredMembersPastBudget). It returns false where nothing
-// but notes stands beside the union, a member converts to no value, or the
-// members admitted are null alone (docs/compilers/openapi.md#union-null-only).
+// those one branch alone holds, which the body filters (restMemberFilter). The
+// position is what a flat enum of the members admitted lowers to, a branch
+// holding none dead, a refused member dropped and reported; members past the
+// enum budget none read (lowerFilteredMembersPastBudget). It returns false
+// where nothing but notes stands beside the union, a member converts to no
+// value, or the members admitted are null alone
+// (docs/compilers/openapi.md#union-null-only).
 func readMembersFilteredByRest(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest) (unionReading, bool) {
 	if !writesBody(loweringContext, schema, rest) {
 		return unionReading{}, false
@@ -53,12 +54,12 @@ func readMembersFilteredByRest(loweringContext lowering.Ctx, schema *statement.S
 	if !read {
 		return unionReading{}, false
 	}
-	judge := bodyJudgeOf(loweringContext, schema, rest)
+	filter := restMemberFilterOf(loweringContext, schema, rest)
 	admittedMembers := &unionAdmittedMembers{}
 	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), besideRest: unionMembersFilteredByRest, admittedMembers: admittedMembers}
 	live := make([]bool, len(out.dead))
 	for _, member := range members {
-		if judge.refuses(member) {
+		if filter.rejects(member) {
 			admittedMembers.refused = append(admittedMembers.refused, member)
 			continue
 		}
@@ -187,20 +188,21 @@ func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
 	return out, true
 }
 
-// bodyJudge judges a member of a union of value sets by the body beside it:
+// restMemberFilter filters the members of a union of value sets by the body
+// beside it:
 // by the kinds the rest of its conjunction admits, and by the bounds schema,
 // its inline entries and what its $refs reach (referredOf) write
 // (ir.ConstraintsAdmit), which refuse only what a bound ir reads refuses, a
 // pattern outside the subset it reads leaving the member in.
-type bodyJudge struct {
+type restMemberFilter struct {
 	kinds  kindSet
 	bounds []*ir.Constraints
 }
 
-// bodyJudgeOf returns the judge of the body of schema's conjunction, rest being
-// what that body admits.
-func bodyJudgeOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) bodyJudge {
-	judge := bodyJudge{kinds: rest.kinds}
+// restMemberFilterOf returns the filter of the body of schema's conjunction,
+// rest being what that body admits.
+func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, rest conjunctionRest) restMemberFilter {
+	filter := restMemberFilter{kinds: rest.kinds}
 	at, _ := siteOf(schema)
 	writers := []*statement.Schema{schema}
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
@@ -212,10 +214,10 @@ func bodyJudgeOf(loweringContext lowering.Ctx, schema *statement.Schema, rest co
 		var scratch ir.Unmodeled
 		cons, _ := ConstraintsOf(loweringContext, &scratch, writer, nil, at.Pointer, kindString|kindNumber)
 		if cons != nil {
-			judge.bounds = append(judge.bounds, cons)
+			filter.bounds = append(filter.bounds, cons)
 		}
 	}
-	return judge
+	return filter
 }
 
 // judgeLookup is the lookup of a judge's own nodes, which stand in no
@@ -230,10 +232,10 @@ func judgeLookup(judgeNodes []ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
 	}
 }
 
-// refuses reports whether j refuses member: its kind is none the body
+// rejects reports whether filter rejects member: its kind is none the body
 // admits, or a bound ir reads excludes its value.
-func (j bodyJudge) refuses(member unionMember) bool {
-	return member.kind&j.kinds == 0 || slices.ContainsFunc(j.bounds, func(bounds *ir.Constraints) bool {
+func (filter restMemberFilter) rejects(member unionMember) bool {
+	return member.kind&filter.kinds == 0 || slices.ContainsFunc(filter.bounds, func(bounds *ir.Constraints) bool {
 		return ir.ConstraintsAdmit(bounds, member.value) == ir.AdmitsNo
 	})
 }
