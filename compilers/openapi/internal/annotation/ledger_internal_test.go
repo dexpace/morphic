@@ -21,7 +21,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// ledgerPositionPointer is the schema whose node each ledger here settles.
+// ledgerPositionPointer is the schema whose node each pending keeps here settles.
 const ledgerPositionPointer jsontext.Pointer = "/components/schemas/Pet"
 
 // ledgerPlace is the provenance of what is written at pointer.
@@ -68,12 +68,12 @@ func ledgerClaim(site WritingSite, keyword, value string) KeptKeywordClaim {
 
 // ledgerRead is ledgerClaim read into the node rather than kept.
 func ledgerRead(site WritingSite, keyword, value string) KeptKeywordClaim {
-	claim := ledgerClaim(site, keyword, value)
-	claim.Source = ConsumedIntoNode{}
-	return claim
+	pendingKeep := ledgerClaim(site, keyword, value)
+	pendingKeep.Source = ConsumedIntoNode{}
+	return pendingKeep
 }
 
-// ledgerClaimReport is the report the keeper of keyword at site draws.
+// ledgerClaimReport is the report the chosen writing of keyword at site draws.
 func ledgerClaimReport(site WritingSite, keyword string) ir.Diagnostic {
 	return diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, ledgerPlace(ledgerKeywordPointer(site, keyword)), "%s kept", keyword)
 }
@@ -134,9 +134,9 @@ func ledgerKeptByKeeping(value string) ir.UnmodeledEntry {
 	return ir.UnmodeledEntry{Reason: ir.ReasonOutOfScope, Value: jsontext.Value(value), Provenance: ledgerPlace(ledgerPositionPointer)}
 }
 
-// ledgerKeptPlain is claim kept under its own key, as claimed.
-func ledgerKeptPlain(claim KeptKeywordClaim) ir.UnmodeledEntry {
-	return ir.UnmodeledEntry{Reason: claim.Reason, Value: claim.Value, Provenance: claim.Provenance}
+// ledgerKeptPlain is pending keep kept under its own key, as pending.
+func ledgerKeptPlain(pendingKeep KeptKeywordClaim) ir.UnmodeledEntry {
+	return ir.UnmodeledEntry{Reason: pendingKeep.Reason, Value: pendingKeep.Value, Provenance: pendingKeep.Provenance}
 }
 
 // ledgerKeptAt is value, as JSON, kept under entry's key as reason, located at
@@ -160,16 +160,16 @@ func ledgerReportedAtPosition(reports ...ir.Diagnostic) []ir.Diagnostic {
 	return out
 }
 
-// ledgerOf is a ledger recording entries, then claims, in the order given.
-func ledgerOf(entries []KeptEntry, claims ...KeptKeywordClaim) *KeptKeywordClaims {
-	var ledger KeptKeywordClaims
+// ledgerOf is a pending keeps recording entries, then pending keeps, in the order given.
+func ledgerOf(entries []KeptEntry, pendingKeeps ...KeptKeywordClaim) *KeptKeywordClaims {
+	var keepSettlement KeptKeywordClaims
 	for _, entry := range entries {
-		ledger.AddEntry(entry)
+		keepSettlement.AddEntry(entry)
 	}
-	for _, claim := range claims {
-		ledger.Add(claim)
+	for _, pendingKeep := range pendingKeeps {
+		keepSettlement.Add(pendingKeep)
 	}
-	return &ledger
+	return &keepSettlement
 }
 
 // ledgerReversed is values in reverse, a copy.
@@ -179,13 +179,13 @@ func ledgerReversed[T any](values []T) []T {
 	return out
 }
 
-// ledgerSettleRow is a ledger's entries and claims and what the rule says it
+// ledgerSettleRow is a pending keeps's entries and pending keeps and what the rule says it
 // settles as: the Unmodeled entries and the reports, in the order drawn.
 type ledgerSettleRow struct {
-	entries []KeptEntry
-	claims  []KeptKeywordClaim
-	want    ir.Unmodeled
-	reports []ir.Diagnostic
+	entries      []KeptEntry
+	pendingKeeps []KeptKeywordClaim
+	want         ir.Unmodeled
+	reports      []ir.Diagnostic
 }
 
 // runLedgerSettleRows settles each of rows in a subtest of its own.
@@ -194,67 +194,67 @@ func runLedgerSettleRows(t *testing.T, rows map[string]ledgerSettleRow) {
 	for name, row := range rows {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			assertLedgerSettles(t, ledgerOf(row.entries, row.claims...), row.want, row.reports)
+			assertLedgerSettles(t, ledgerOf(row.entries, row.pendingKeeps...), row.want, row.reports)
 		})
 	}
 }
 
-// assertLedgerSettles settles ledger at the position and holds what it keeps
+// assertLedgerSettles settles pending keeps at the position and holds what it keeps
 // to want and what it reports to reports, an empty collection matching an
 // absent one.
-func assertLedgerSettles(t *testing.T, ledger *KeptKeywordClaims, want ir.Unmodeled, reports []ir.Diagnostic) {
+func assertLedgerSettles(t *testing.T, keepSettlement *KeptKeywordClaims, want ir.Unmodeled, reports []ir.Diagnostic) {
 	t.Helper()
-	gotUnmodeled, gotReports := ledger.Settle(ledgerPlace(ledgerPositionPointer))
+	gotUnmodeled, gotReports := keepSettlement.Settle(ledgerPlace(ledgerPositionPointer))
 	assert.Empty(t, cmp.Diff(want, gotUnmodeled, cmpopts.EquateEmpty()), "the Unmodeled settled (-want +got)")
 	assert.Empty(t, cmp.Diff(reports, gotReports, cmpopts.EquateEmpty()), "the reports drawn (-want +got)")
 }
 
-// TestAdd_AClaimThatKeepsNothingIsRefused pins Add's refusal: a claim with
+// TestAdd_AClaimThatKeepsNothingIsRefused pins Add's refusal: a pending keep with
 // neither a value nor a node to render one from keeps nothing, nor does one
-// under no key, and either leaves the ledger empty, as does any claim added
-// once the ledger has settled, while a claim holding a value or a node under
+// under no key, and either leaves the pending keeps empty, as does any pending keep added
+// once the pending keeps has settled, while a pending keep holding a value or a node under
 // a key is recorded.
 func TestAdd_AClaimThatKeepsNothingIsRefused(t *testing.T) {
 	t.Parallel()
 	written := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "A"}
 	for name, tc := range map[string]struct {
-		claim    KeptKeywordClaim
-		keywords []string
-		settled  bool
+		pendingKeep KeptKeywordClaim
+		keywords    []string
+		settled     bool
 	}{
-		// A claim holding nothing to keep is refused.
-		"no value and no node": {claim: KeptKeywordClaim{Key: "openapi:title", Keyword: "title"}},
-		// A claim with nowhere to be kept is refused.
-		"no key": {claim: KeptKeywordClaim{Keyword: "title", Value: jsontext.Value(`"A"`)}},
+		// A pending keep holding nothing to keep is refused.
+		"no value and no node": {pendingKeep: KeptKeywordClaim{Key: "openapi:title", Keyword: "title"}},
+		// A pending keep with nowhere to be kept is refused.
+		"no key": {pendingKeep: KeptKeywordClaim{Keyword: "title", Value: jsontext.Value(`"A"`)}},
 		// A node stands for the value it renders to.
 		"a node and no value": {
-			claim: KeptKeywordClaim{Key: "openapi:title", Keyword: "title", Written: written}, keywords: []string{"title"},
+			pendingKeep: KeptKeywordClaim{Key: "openapi:title", Keyword: "title", Written: written}, keywords: []string{"title"},
 		},
 		// A value under a key is recorded.
 		"a value under a key": {
-			claim:    KeptKeywordClaim{Key: "openapi:title", Keyword: "title", Value: jsontext.Value(`"A"`)},
-			keywords: []string{"title"},
+			pendingKeep: KeptKeywordClaim{Key: "openapi:title", Keyword: "title", Value: jsontext.Value(`"A"`)},
+			keywords:    []string{"title"},
 		},
-		// A ledger settles once, so one that has settled records nothing.
+		// A pending keeps settles once, so one that has settled records nothing.
 		"a value under a key, the ledger settled": {
-			claim: KeptKeywordClaim{Key: "openapi:title", Keyword: "title", Value: jsontext.Value(`"A"`)}, settled: true,
+			pendingKeep: KeptKeywordClaim{Key: "openapi:title", Keyword: "title", Value: jsontext.Value(`"A"`)}, settled: true,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			var ledger KeptKeywordClaims
+			var keepSettlement KeptKeywordClaims
 			if tc.settled {
-				ledger.Settle(ledgerPlace(ledgerPositionPointer))
+				keepSettlement.Settle(ledgerPlace(ledgerPositionPointer))
 			}
-			ledger.Add(tc.claim)
-			assert.Equal(t, len(tc.keywords) == 0, ledger.Empty())
-			assert.Equal(t, tc.keywords, ledger.Keywords())
+			keepSettlement.Add(tc.pendingKeep)
+			assert.Equal(t, len(tc.keywords) == 0, keepSettlement.Empty())
+			assert.Equal(t, tc.keywords, keepSettlement.Keywords())
 		})
 	}
 }
 
-// TestAdd_AClaimNamingNoSourceIsAReadersKeep pins Add's reading of a claim
-// naming no Source: the node settles it as it settles the same claim naming
+// TestAdd_AClaimNamingNoSourceIsAReadersKeep pins Add's reading of a pending keep
+// naming no Source: the node settles it as it settles the same pending keep naming
 // KeptByReader, beside an entry writing the keyword otherwise.
 func TestAdd_AClaimNamingNoSourceIsAReadersKeep(t *testing.T) {
 	t.Parallel()
@@ -272,76 +272,76 @@ func TestAdd_AClaimNamingNoSourceIsAReadersKeep(t *testing.T) {
 }
 
 // TestAddEntry_ALedgerThatSettledRecordsNoEntry pins AddEntry's refusal: a
-// ledger settles once, so an entry recorded after it settled, alone or
+// pending keeps settles once, so an entry recorded after it settled, alone or
 // through AddAll, leaves it empty.
 func TestAddEntry_ALedgerThatSettledRecordsNoEntry(t *testing.T) {
 	t.Parallel()
 	entry := ledgerEntry(ledgerEntrySite("allOf/0", WritesBeside, 0), `{}`)
-	var ledger KeptKeywordClaims
-	ledger.Settle(ledgerPlace(ledgerPositionPointer))
-	ledger.AddEntry(entry)
-	assert.True(t, ledger.Empty(), "an entry recorded alone")
-	ledger.AddAll(*ledgerOf([]KeptEntry{entry}))
-	assert.True(t, ledger.Empty(), "an entry recorded through AddAll")
+	var keepSettlement KeptKeywordClaims
+	keepSettlement.Settle(ledgerPlace(ledgerPositionPointer))
+	keepSettlement.AddEntry(entry)
+	assert.True(t, keepSettlement.Empty(), "an entry recorded alone")
+	keepSettlement.AddAll(*ledgerOf([]KeptEntry{entry}))
+	assert.True(t, keepSettlement.Empty(), "an entry recorded through AddAll")
 }
 
 // TestEmpty_AnEntryAloneMakesTheLedgerHoldSomething pins Empty: the zero
-// ledger holds nothing, and one recording an entry and no claim holds
+// pendingKeeps holds nothing, and one recording an entry and no pending keep holds
 // something.
 func TestEmpty_AnEntryAloneMakesTheLedgerHoldSomething(t *testing.T) {
 	t.Parallel()
-	var ledger KeptKeywordClaims
-	assert.True(t, ledger.Empty(), "the zero value")
-	ledger.AddEntry(ledgerEntry(ledgerEntrySite("allOf/0", WritesBeside, 0), `{}`))
-	assert.False(t, ledger.Empty(), "an entry recorded")
+	var keepSettlement KeptKeywordClaims
+	assert.True(t, keepSettlement.Empty(), "the zero value")
+	keepSettlement.AddEntry(ledgerEntry(ledgerEntrySite("allOf/0", WritesBeside, 0), `{}`))
+	assert.False(t, keepSettlement.Empty(), "an entry recorded")
 }
 
-// TestSettle_AnEmptyLedgerSettlesNothing pins the settlement of a ledger
+// TestSettle_AnEmptyLedgerSettlesNothing pins the settlement of a pending keeps
 // holding nothing: no Unmodeled entry and no report.
 func TestSettle_AnEmptyLedgerSettlesNothing(t *testing.T) {
 	t.Parallel()
-	var ledger KeptKeywordClaims
-	unmodeled, reports := ledger.Settle(ledgerPlace(ledgerPositionPointer))
+	var keepSettlement KeptKeywordClaims
+	unmodeled, reports := keepSettlement.Settle(ledgerPlace(ledgerPositionPointer))
 	assert.Empty(t, unmodeled)
 	assert.Empty(t, reports)
 }
 
 // TestKeywords_EachKeptKeywordOnceInTheOrderFirstClaimed pins Keywords: each
-// keyword a writer keeps, once, in the order first claimed, and none a writer
+// keyword a writer keeps, once, in the order first added, and none a writer
 // only reads into the node.
 func TestKeywords_EachKeptKeywordOnceInTheOrderFirstClaimed(t *testing.T) {
 	t.Parallel()
 	position, beside := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesBeside, 0)
-	ledger := ledgerOf(nil,
+	keepSettlement := ledgerOf(nil,
 		ledgerRead(position, "description", `"D"`),
 		ledgerClaim(position, "minimum", "1"),
 		ledgerClaim(beside, "title", `"A"`),
 		ledgerClaim(beside, "minimum", "2"),
 		ledgerRead(beside, "title", `"B"`))
-	assert.Equal(t, []string{"minimum", "title"}, ledger.Keywords())
+	assert.Equal(t, []string{"minimum", "title"}, keepSettlement.Keywords())
 }
 
 // TestAddAll_TheOtherLedgersClaimsFollowAndItsEntriesWriteToTheNode pins
-// AddAll: the other ledger's claims follow those held already, and its
-// entries write to the node, one kept whole holding what its claim keeps.
+// AddAll: the other pending keeps's pending keeps follow those held already, and its
+// entries write to the node, one kept whole holding what its pending keep keeps.
 func TestAddAll_TheOtherLedgersClaimsFollowAndItsEntriesWriteToTheNode(t *testing.T) {
 	t.Parallel()
 	position, beside := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesBeside, 0)
 	title := ledgerClaim(position, "title", `"A"`)
-	ledger := ledgerOf(nil, title)
+	keepSettlement := ledgerOf(nil, title)
 	whole := ledgerEntry(beside, `{"minimum":2}`)
 	whole.KeptWhole = true
-	ledger.AddAll(*ledgerOf([]KeptEntry{whole}, ledgerClaim(beside, "minimum", "2")))
-	assert.Equal(t, []string{"title", "minimum"}, ledger.Keywords())
-	assertLedgerSettles(t, ledger, ir.Unmodeled{
+	keepSettlement.AddAll(*ledgerOf([]KeptEntry{whole}, ledgerClaim(beside, "minimum", "2")))
+	assert.Equal(t, []string{"title", "minimum"}, keepSettlement.Keywords())
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:title": ledgerKeptPlain(title), "openapi:allOf/0": ledgerKeptWhole(whole, ir.ReasonDegradedLowering),
 	}, []ir.Diagnostic{title.Report[0], ledgerWholeReport(beside, []string{"minimum"}, ir.ReasonDegradedLowering)})
 }
 
 // TestSettle_ThePositionAloneKeepsEachClaimAsClaimed pins the settlement of
-// one writer: each claim kept under its key as claimed, and a keeping called
-// once, at its first claim, with each keyword it keeps once, its reports
-// drawn where that claim's would be, in the order claimed.
+// one writer: each pending keep kept under its key as pending, and a keeping called
+// once, at its first pending keep, with each keyword it keeps once, its reports
+// drawn where that pending keep's would be, in the order pending.
 func TestSettle_ThePositionAloneKeepsEachClaimAsClaimed(t *testing.T) {
 	t.Parallel()
 	position := ledgerPositionSite()
@@ -349,9 +349,9 @@ func TestSettle_ThePositionAloneKeepsEachClaimAsClaimed(t *testing.T) {
 	title, description := ledgerClaim(position, "title", `"A"`), ledgerClaim(position, "description", `"D"`)
 	minimum, maximum := ledgerClaim(position, "minimum", "1"), ledgerClaim(position, "maximum", "9")
 	minimum.KeptBy, maximum.KeptBy = keeping, keeping
-	// The keeping's second claim of maximum hands the keyword over once.
-	ledger := ledgerOf(nil, title, minimum, maximum, maximum, description)
-	assertLedgerSettles(t, ledger, ir.Unmodeled{
+	// The keeping's second pending keep of maximum hands the keyword over once.
+	keepSettlement := ledgerOf(nil, title, minimum, maximum, maximum, description)
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:title":       ledgerKeptPlain(title),
 		"openapi:minimum":     ledgerKeptByKeeping("1"),
 		"openapi:maximum":     ledgerKeptByKeeping("9"),
@@ -360,8 +360,8 @@ func TestSettle_ThePositionAloneKeepsEachClaimAsClaimed(t *testing.T) {
 }
 
 // TestSettle_ADroppedReportIsDrawnNowhereAndLeftInItsClaim pins DropReports on
-// the position's own ledger: the reports it drops, a claim's and a keeping's,
-// are drawn nowhere, what is kept stays, and the claim's own report list is
+// the position's own pending keeps: the reports it drops, a pending keep's and a keeping's,
+// are drawn nowhere, what is kept stays, and the pending keep's own report list is
 // left as it was.
 func TestSettle_ADroppedReportIsDrawnNowhereAndLeftInItsClaim(t *testing.T) {
 	t.Parallel()
@@ -372,17 +372,17 @@ func TestSettle_ADroppedReportIsDrawnNowhereAndLeftInItsClaim(t *testing.T) {
 	held := title.Report
 	minimum := ledgerClaim(position, "minimum", "1")
 	minimum.KeptBy = ledgerKeeping(map[string]string{"minimum": "1"})
-	ledger := ledgerOf(nil, title, minimum)
-	ledger.DropReports(func(report ir.Diagnostic) bool { return report.Code == diag.UnknownSchemaKeyword })
-	assertLedgerSettles(t, ledger, ir.Unmodeled{
+	keepSettlement := ledgerOf(nil, title, minimum)
+	keepSettlement.DropReports(func(report ir.Diagnostic) bool { return report.Code == diag.UnknownSchemaKeyword })
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:title": ledgerKeptPlain(title), "openapi:minimum": ledgerKeptByKeeping("1"),
 	}, []ir.Diagnostic{ledgerClaimReport(position, "title")})
 	assert.Equal(t, []ir.Diagnostic{ledgerClaimReport(position, "title"), dropped}, held, "the claim's own reports")
 }
 
 // TestSettle_ReportsAnAddedLedgerDropsAreDrawnNowhere pins DropReports on a
-// ledger added into the node's (AddAll): every report its writers would draw, an
-// entry's kept whole or apart and a claim's reported where kept, is drawn
+// pending keeps added into the node's (AddAll): every report its writers would draw, an
+// entry's kept whole or apart and a pending keep's reported where kept, is drawn
 // nowhere, while what they keep stays and the position's own reports stand.
 func TestSettle_ReportsAnAddedLedgerDropsAreDrawnNowhere(t *testing.T) {
 	t.Parallel()
@@ -396,9 +396,9 @@ func TestSettle_ReportsAnAddedLedgerDropsAreDrawnNowhere(t *testing.T) {
 	joined := ledgerOf([]KeptEntry{apart, whole}, ledgerClaim(principal, "minimum", "3"), besideTitle)
 	joined.DropReports(func(ir.Diagnostic) bool { return true })
 	ownTitle, ownMinimum := ledgerClaim(position, "title", `"A"`), ledgerClaim(position, "minimum", "1")
-	ledger := ledgerOf(nil, ownTitle, ownMinimum)
-	ledger.AddAll(*joined)
-	assertLedgerSettles(t, ledger, ir.Unmodeled{
+	keepSettlement := ledgerOf(nil, ownTitle, ownMinimum)
+	keepSettlement.AddAll(*joined)
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:title":   ledgerKeptPlain(ownTitle),
 		"openapi:minimum": ledgerKeptPlain(ownMinimum),
 		"openapi:allOf/0": ledgerKeptAt(apart, `{"minimum":3}`, ir.ReasonDegradedLowering),
@@ -431,7 +431,7 @@ func TestSettle_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// {allOf: [{allOf: [{type: string, minimum: 3}], minimum: 2}], minimum: 1}
 		"every level otherwise": {
-			entries: twoThree, claims: []KeptKeywordClaim{positionOne, wrapperTwo, principalThree},
+			entries: twoThree, pendingKeeps: []KeptKeywordClaim{positionOne, wrapperTwo, principalThree},
 			want: ir.Unmodeled{
 				"openapi:minimum":         ledgerKeptPlain(positionOne),
 				"openapi:allOf/0":         ledgerKeptAt(twoThree[0], `{"minimum":2}`, ir.ReasonDegradedLowering),
@@ -443,7 +443,7 @@ func TestSettle_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 		},
 		// The same with no minimum beside the outer allOf, the principal claiming first.
 		"no value beside the allOf": {
-			entries: twoThree, claims: []KeptKeywordClaim{principalThree, wrapperTwo},
+			entries: twoThree, pendingKeeps: []KeptKeywordClaim{principalThree, wrapperTwo},
 			want: ir.Unmodeled{
 				"openapi:minimum":         ledgerKeptPlain(wrapperTwo),
 				"openapi:allOf/0/allOf/0": ledgerKeptAt(twoThree[1], `{"minimum":3}`, ir.ReasonDegradedLowering),
@@ -452,7 +452,7 @@ func TestSettle_ANestedPrincipalKeepsEachLevelOnce(t *testing.T) {
 		},
 		// {allOf: [{allOf: [{type: string, minimum: 2}], minimum: 3}], minimum: 2}
 		"the principal alike with the position": {
-			entries: threeTwo, claims: []KeptKeywordClaim{positionTwo, wrapperThree, principalTwo},
+			entries: threeTwo, pendingKeeps: []KeptKeywordClaim{positionTwo, wrapperThree, principalTwo},
 			want: ir.Unmodeled{
 				"openapi:minimum": ledgerKeptPlain(positionTwo),
 				"openapi:allOf/0": ledgerKeptAt(threeTwo[0], `{"minimum":3}`, ir.ReasonDegradedLowering),
@@ -476,26 +476,26 @@ func TestSettle_EntriesNoneAroundAnotherKeepOneValueOnceAtThePosition(t *testing
 		ledgerEntry(second, `{"description":"y","x-meta":{"a":1,"b":2}}`),
 		ledgerEntry(third, `{"x-meta":{"b":2,"a":1},"title":"m"}`),
 	}
-	claims := []KeptKeywordClaim{
+	pendingKeeps := []KeptKeywordClaim{
 		ledgerClaim(first, "x-meta", `{"b":2,"a":1}`),
 		ledgerClaim(second, "x-meta", `{"a":1,"b":2}`),
 		ledgerClaim(third, "x-meta", `{"b":2,"a":1}`),
 	}
-	kept := ledgerKeptPlain(claims[1])
+	kept := ledgerKeptPlain(pendingKeeps[1])
 	kept.Provenance = ledgerPlace(ledgerPositionPointer)
 	want := ir.Unmodeled{"openapi:x-meta": kept}
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The entries in the order written.
-		"in order": {entries: entries, claims: claims, want: want, reports: claims[1].Report},
+		"in order": {entries: entries, pendingKeeps: pendingKeeps, want: want, reports: pendingKeeps[1].Report},
 		// The same entries recorded and claiming in reverse.
-		"in reverse": {entries: ledgerReversed(entries), claims: ledgerReversed(claims), want: want, reports: claims[1].Report},
+		"in reverse": {entries: ledgerReversed(entries), pendingKeeps: ledgerReversed(pendingKeeps), want: want, reports: pendingKeeps[1].Report},
 	})
 }
 
 // TestSettle_AUseBindingKeywordWrittenAlikeIsKeptAtTheNearestEntry pins the
 // keywords that bind a use, default, readOnly, writeOnly and xml: written
 // alike by entries none of which stands around another, each is kept at the
-// nearest entry writing it, as it claims it, where a keyword binding no use is
+// nearest entry writing it, as it pending keeps it, where a keyword binding no use is
 // the position's. Order alone tells the two entries apart, so the one report
 // is drawn at the position.
 func TestSettle_AUseBindingKeywordWrittenAlikeIsKeptAtTheNearestEntry(t *testing.T) {
@@ -512,9 +512,9 @@ func TestSettle_AUseBindingKeywordWrittenAlikeIsKeptAtTheNearestEntry(t *testing
 			if atPosition {
 				want.Provenance = ledgerPlace(ledgerPositionPointer)
 			}
-			ledger := ledgerOf([]KeptEntry{ledgerEntry(farther, whole), ledgerEntry(nearest, whole)},
+			keepSettlement := ledgerOf([]KeptEntry{ledgerEntry(farther, whole), ledgerEntry(nearest, whole)},
 				ledgerClaim(farther, keyword, "true"), kept)
-			assertLedgerSettles(t, ledger, ir.Unmodeled{"openapi:" + keyword: want}, ledgerReportedAtPosition(kept.Report...))
+			assertLedgerSettles(t, keepSettlement, ir.Unmodeled{"openapi:" + keyword: want}, ledgerReportedAtPosition(kept.Report...))
 		})
 	}
 }
@@ -536,9 +536,9 @@ func TestSettle_EntriesWrittenAlikeReportTheirOneValueAtThePosition(t *testing.T
 	}
 	unworded := ledgerKeeping(map[string]string{"minimum": "1"})
 	keptBy := func(site WritingSite, keeping *KeptKeywordKeeping) KeptKeywordClaim {
-		claim := ledgerClaim(site, "minimum", "1")
-		claim.Report, claim.KeptBy = nil, keeping
-		return claim
+		pendingKeep := ledgerClaim(site, "minimum", "1")
+		pendingKeep.Report, pendingKeep.KeptBy = nil, keeping
+		return pendingKeep
 	}
 	kept := ledgerKeptByKeeping("1")
 	kept.Provenance = ledgerPlace(ledgerPositionPointer)
@@ -548,17 +548,17 @@ func TestSettle_EntriesWrittenAlikeReportTheirOneValueAtThePosition(t *testing.T
 	plain.Provenance = ledgerPlace(ledgerPositionPointer)
 	rows := map[string]ledgerSettleRow{}
 	for order, reverse := range map[string]bool{"in order": false, "in reverse": true} {
-		arrange := func(claims ...KeptKeywordClaim) []KeptKeywordClaim {
+		arrange := func(pendingKeeps ...KeptKeywordClaim) []KeptKeywordClaim {
 			if reverse {
-				return ledgerReversed(claims)
+				return ledgerReversed(pendingKeeps)
 			}
-			return claims
+			return pendingKeeps
 		}
-		rows[order+", reported as claimed"] = ledgerSettleRow{entries: entries, claims: arrange(claimed...),
+		rows[order+", reported as claimed"] = ledgerSettleRow{entries: entries, pendingKeeps: arrange(claimed...),
 			want: ir.Unmodeled{"openapi:minimum": plain}, reports: ledgerReportedAtPosition(claimed[0].Report...)}
-		rows[order+", worded for the position"] = ledgerSettleRow{entries: entries, claims: arrange(keptBy(first, worded), keptBy(second, worded)),
+		rows[order+", worded for the position"] = ledgerSettleRow{entries: entries, pendingKeeps: arrange(keptBy(first, worded), keptBy(second, worded)),
 			want: want, reports: ledgerReportedAtPosition(beside)}
-		rows[order+", worded alike there"] = ledgerSettleRow{entries: entries, claims: arrange(keptBy(first, unworded), keptBy(second, unworded)),
+		rows[order+", worded alike there"] = ledgerSettleRow{entries: entries, pendingKeeps: arrange(keptBy(first, unworded), keptBy(second, unworded)),
 			want: want, reports: ledgerReportedAtPosition(ledgerKeepingReport([]string{"minimum"}))}
 	}
 	runLedgerSettleRows(t, rows)
@@ -578,17 +578,17 @@ func TestSettle_AValueThePositionWritesAlikeIsKeptAsThePositionKeepsIt(t *testin
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// One value spelled alike.
 		"one spelling": {
-			entries: []KeptEntry{entry(`"A"`)}, claims: []KeptKeywordClaim{text, ledgerClaim(beside, "example", `"A"`)},
+			entries: []KeptEntry{entry(`"A"`)}, pendingKeeps: []KeptKeywordClaim{text, ledgerClaim(beside, "example", `"A"`)},
 			want: ir.Unmodeled{"openapi:example": ledgerKeptPlain(text)}, reports: text.Report,
 		},
 		// Two writings alike but for the order of their members.
 		"members in another order": {
-			entries: []KeptEntry{entry(`{"b":2,"a":1}`)}, claims: []KeptKeywordClaim{object, ledgerClaim(beside, "example", `{"b":2,"a":1}`)},
+			entries: []KeptEntry{entry(`{"b":2,"a":1}`)}, pendingKeeps: []KeptKeywordClaim{object, ledgerClaim(beside, "example", `{"b":2,"a":1}`)},
 			want: ir.Unmodeled{"openapi:example": ledgerKeptPlain(object)}, reports: object.Report,
 		},
 		// 1 and 1.0 are two values.
 		"a number spelled two ways": {
-			entries: []KeptEntry{entry("1.0")}, claims: []KeptKeywordClaim{number, ledgerClaim(beside, "example", "1.0")},
+			entries: []KeptEntry{entry("1.0")}, pendingKeeps: []KeptKeywordClaim{number, ledgerClaim(beside, "example", "1.0")},
 			want: ir.Unmodeled{
 				"openapi:example": ledgerKeptPlain(number), "openapi:allOf/1": ledgerKeptWhole(entry("1.0"), ir.ReasonDegradedLowering),
 			},
@@ -607,11 +607,11 @@ func TestSettle_AValueEveryWriterReadsIsWrittenNowhere(t *testing.T) {
 	first, second := ledgerEntrySite("allOf/0", WritesBeside, 0), ledgerEntrySite("allOf/1", WritesBeside, 1)
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The position alone reads it.
-		"read by the position": {claims: []KeptKeywordClaim{ledgerRead(position, "title", `"A"`)}},
+		"read by the position": {pendingKeeps: []KeptKeywordClaim{ledgerRead(position, "title", `"A"`)}},
 		// Two entries read it alike.
 		"read alike by two entries": {
-			entries: []KeptEntry{ledgerEntry(first, `{"title":"A"}`), ledgerEntry(second, `{"title":"A"}`)},
-			claims:  []KeptKeywordClaim{ledgerRead(first, "title", `"A"`), ledgerRead(second, "title", `"A"`)},
+			entries:      []KeptEntry{ledgerEntry(first, `{"title":"A"}`), ledgerEntry(second, `{"title":"A"}`)},
+			pendingKeeps: []KeptKeywordClaim{ledgerRead(first, "title", `"A"`), ledgerRead(second, "title", `"A"`)},
 		},
 	})
 }
@@ -624,8 +624,8 @@ func TestSettle_AValueReadIntoTheNodePartsAnotherWritersOtherwise(t *testing.T) 
 	t.Parallel()
 	position, principal := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesLoweredFrom, 0)
 	entry := ledgerEntry(principal, `{"minimum":3,"type":"string"}`)
-	ledger := ledgerOf([]KeptEntry{entry}, ledgerRead(position, "minimum", "1"), ledgerClaim(principal, "minimum", "3"))
-	assertLedgerSettles(t, ledger, ir.Unmodeled{
+	keepSettlement := ledgerOf([]KeptEntry{entry}, ledgerRead(position, "minimum", "1"), ledgerClaim(principal, "minimum", "3"))
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:allOf/0": ledgerKeptAt(entry, `{"minimum":3}`, ir.ReasonDegradedLowering),
 	}, []ir.Diagnostic{ledgerApartReport(principal, []string{"minimum"})})
 }
@@ -643,14 +643,14 @@ func TestSettle_AValueAReaderWritesAlikeIsKeptWhereTheReaderStands(t *testing.T)
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The position reads what the principal keeps alike.
 		"the position reading": {
-			entries: []KeptEntry{ledgerEntry(principal, `{"minimum":3,"type":"string"}`)},
-			claims:  []KeptKeywordClaim{ledgerRead(position, "minimum", "3"), kept},
-			want:    ir.Unmodeled{"openapi:minimum": ledgerKeptPlain(kept)}, reports: kept.Report,
+			entries:      []KeptEntry{ledgerEntry(principal, `{"minimum":3,"type":"string"}`)},
+			pendingKeeps: []KeptKeywordClaim{ledgerRead(position, "minimum", "3"), kept},
+			want:         ir.Unmodeled{"openapi:minimum": ledgerKeptPlain(kept)}, reports: kept.Report,
 		},
 		// A wrapper reads what the principal inside it keeps alike, the position otherwise.
 		"a wrapper reading": {
 			entries: []KeptEntry{wrapperEntry, ledgerEntry(nested, `{"example":{"a":1,"b":2}}`)},
-			claims: []KeptKeywordClaim{
+			pendingKeeps: []KeptKeywordClaim{
 				own, ledgerRead(wrapper, "example", `{"a":1,"b":2}`), ledgerClaim(nested, "example", `{"a":1,"b":2}`),
 			},
 			want: ir.Unmodeled{
@@ -664,8 +664,8 @@ func TestSettle_AValueAReaderWritesAlikeIsKeptWhereTheReaderStands(t *testing.T)
 
 // TestSettle_AValueKeptApartIsSpelledAsTheEntryHoldingItWritesIt pins the
 // object an entry key holds apart: each keyword as the entry holding it is
-// written, where its JSON writes the keyword, else as claimed, for the
-// entry's own claim and for one it holds for a writer inside it.
+// written, where its JSON writes the keyword, else as pending, for the
+// entry's own pending keep and for one it holds for a writer inside it.
 func TestSettle_AValueKeptApartIsSpelledAsTheEntryHoldingItWritesIt(t *testing.T) {
 	t.Parallel()
 	position, principal := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesLoweredFrom, 0)
@@ -678,7 +678,7 @@ func TestSettle_AValueKeptApartIsSpelledAsTheEntryHoldingItWritesIt(t *testing.T
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The entry's JSON spells the keyword's members in another order.
 		"the entry writing it": {
-			entries: []KeptEntry{spelled}, claims: []KeptKeywordClaim{own, claimed},
+			entries: []KeptEntry{spelled}, pendingKeeps: []KeptKeywordClaim{own, claimed},
 			want: ir.Unmodeled{
 				"openapi:example": ledgerKeptPlain(own),
 				"openapi:allOf/0": ledgerKeptAt(spelled, `{"example":{"b":2,"a":1}}`, ir.ReasonDegradedLowering),
@@ -687,7 +687,7 @@ func TestSettle_AValueKeptApartIsSpelledAsTheEntryHoldingItWritesIt(t *testing.T
 		},
 		// The entry's JSON writes no such keyword.
 		"the entry writing it not": {
-			entries: []KeptEntry{unwritten}, claims: []KeptKeywordClaim{own, claimed},
+			entries: []KeptEntry{unwritten}, pendingKeeps: []KeptKeywordClaim{own, claimed},
 			want: ir.Unmodeled{
 				"openapi:example": ledgerKeptPlain(own),
 				"openapi:allOf/0": ledgerKeptAt(unwritten, `{"example":{"a":1,"b":2}}`, ir.ReasonDegradedLowering),
@@ -697,7 +697,7 @@ func TestSettle_AValueKeptApartIsSpelledAsTheEntryHoldingItWritesIt(t *testing.T
 		// A wrapper reading the keyword holds what the principal inside it keeps alike.
 		"a wrapper holding it for the principal": {
 			entries: []KeptEntry{wrapperEntry, ledgerEntry(nested, `{"example":{"a":1,"b":2}}`)},
-			claims: []KeptKeywordClaim{
+			pendingKeeps: []KeptKeywordClaim{
 				own, ledgerRead(wrapper, "example", `{"b":2,"a":1}`), ledgerClaim(nested, "example", `{"a":1,"b":2}`),
 			},
 			want: ir.Unmodeled{
@@ -726,18 +726,18 @@ func TestSettle_AnEntryBesideWritingAKeywordOtherwiseIsKeptWhole(t *testing.T) {
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The position keeps its value.
 		"a value kept otherwise": {
-			entries: []KeptEntry{entry}, claims: []KeptKeywordClaim{kept, besides},
+			entries: []KeptEntry{entry}, pendingKeeps: []KeptKeywordClaim{kept, besides},
 			want:    ir.Unmodeled{"openapi:minimum": ledgerKeptPlain(kept), "openapi:allOf/1": whole},
 			reports: []ir.Diagnostic{kept.Report[0], wholeReport},
 		},
 		// The position reads its value into the node.
 		"a value read otherwise": {
-			entries: []KeptEntry{entry}, claims: []KeptKeywordClaim{read, besides},
+			entries: []KeptEntry{entry}, pendingKeeps: []KeptKeywordClaim{read, besides},
 			want: ir.Unmodeled{"openapi:allOf/1": whole}, reports: []ir.Diagnostic{wholeReport},
 		},
 		// An entry measured only against what is kept, the position keeping its value.
 		"against kept, a value kept otherwise": {
-			entries: []KeptEntry{againstKept}, claims: []KeptKeywordClaim{kept, besides},
+			entries: []KeptEntry{againstKept}, pendingKeeps: []KeptKeywordClaim{kept, besides},
 			want:    ir.Unmodeled{"openapi:minimum": ledgerKeptPlain(kept), "openapi:allOf/1": whole},
 			reports: []ir.Diagnostic{kept.Report[0], wholeReport},
 		},
@@ -767,21 +767,21 @@ func TestSettle_AnEntryBesideNotKeptWholeHoldsWhatItKeepsApart(t *testing.T) {
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// Measured only against what is kept, beside a value the position reads.
 		"against kept, a value read otherwise": {
-			entries: []KeptEntry{againstKept}, claims: []KeptKeywordClaim{ledgerRead(position, "minimum", "1"), besides},
+			entries: []KeptEntry{againstKept}, pendingKeeps: []KeptKeywordClaim{ledgerRead(position, "minimum", "1"), besides},
 			want:    ir.Unmodeled{"openapi:allOf/1": ledgerKeptAt(entry, `{"minimum":2}`, ir.ReasonDegradedLowering)},
 			reports: apart[1:],
 		},
 		// No JSON holds the entry whole.
 		"no JSON holding the entry": {
-			entries: []KeptEntry{unheld}, claims: []KeptKeywordClaim{kept, besides}, want: keptAndApart(unheld), reports: apart,
+			entries: []KeptEntry{unheld}, pendingKeeps: []KeptKeywordClaim{kept, besides}, want: keptAndApart(unheld), reports: apart,
 		},
 		// Kept whole for a cause, but no JSON holds it.
 		"kept whole for a cause no JSON holds": {
-			entries: []KeptEntry{causeUnheld}, claims: []KeptKeywordClaim{kept, besides}, want: keptAndApart(causeUnheld), reports: apart,
+			entries: []KeptEntry{causeUnheld}, pendingKeeps: []KeptKeywordClaim{kept, besides}, want: keptAndApart(causeUnheld), reports: apart,
 		},
 		// A folding entry writes what every conjunct agrees on.
 		"a folding entry": {
-			entries: []KeptEntry{entry}, claims: []KeptKeywordClaim{kept, folded}, want: keptAndApart(entry), reports: apart,
+			entries: []KeptEntry{entry}, pendingKeeps: []KeptKeywordClaim{kept, folded}, want: keptAndApart(entry), reports: apart,
 		},
 	})
 }
@@ -796,8 +796,8 @@ func TestSettle_EntriesNoneAroundAnotherWritingOneValueOtherwiseKeepItEachUnderI
 	first, second := ledgerEntrySite("allOf/1", WritesBeside, 1), ledgerEntrySite("allOf/2", WritesBeside, 2)
 	firstEntry, secondEntry := ledgerEntry(first, ""), ledgerEntry(second, "")
 	kept := ledgerClaim(position, "minimum", "1")
-	ledger := ledgerOf([]KeptEntry{firstEntry, secondEntry}, kept, ledgerClaim(first, "minimum", "2"), ledgerClaim(second, "minimum", "2"))
-	assertLedgerSettles(t, ledger, ir.Unmodeled{
+	keepSettlement := ledgerOf([]KeptEntry{firstEntry, secondEntry}, kept, ledgerClaim(first, "minimum", "2"), ledgerClaim(second, "minimum", "2"))
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:minimum": ledgerKeptPlain(kept),
 		"openapi:allOf/1": ledgerKeptAt(firstEntry, `{"minimum":2}`, ir.ReasonDegradedLowering),
 		"openapi:allOf/2": ledgerKeptAt(secondEntry, `{"minimum":2}`, ir.ReasonDegradedLowering),
@@ -809,7 +809,7 @@ func TestSettle_EntriesNoneAroundAnotherWritingOneValueOtherwiseKeepItEachUnderI
 // TestSettle_AnEntryKeptWholeForACauseWritesNoKeywordForAnother pins an entry
 // kept whole for a cause read before lowering: it holds what it writes, and
 // another entry's value of the same keyword, alike or otherwise, is that
-// entry's, kept at its keyword as it claims it.
+// entry's, kept at its keyword as it pending keeps it.
 func TestSettle_AnEntryKeptWholeForACauseWritesNoKeywordForAnother(t *testing.T) {
 	t.Parallel()
 	cause, other := ledgerEntrySite("allOf/0", WritesBeside, 0), ledgerEntrySite("allOf/1", WritesBeside, 1)
@@ -822,13 +822,13 @@ func TestSettle_AnEntryKeptWholeForACauseWritesNoKeywordForAnother(t *testing.T)
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The other entry writes it alike.
 		"another entry writing it alike": {
-			entries: []KeptEntry{whole, ledgerEntry(other, `{"title":"A"}`)}, claims: []KeptKeywordClaim{causes, alike},
+			entries: []KeptEntry{whole, ledgerEntry(other, `{"title":"A"}`)}, pendingKeeps: []KeptKeywordClaim{causes, alike},
 			want:    ir.Unmodeled{"openapi:allOf/0": keptWhole, "openapi:title": ledgerKeptPlain(alike)},
 			reports: []ir.Diagnostic{wholeReport, alike.Report[0]},
 		},
 		// The other entry writes it otherwise.
 		"another entry writing it otherwise": {
-			entries: []KeptEntry{whole, ledgerEntry(other, `{"title":"B"}`)}, claims: []KeptKeywordClaim{causes, otherwise},
+			entries: []KeptEntry{whole, ledgerEntry(other, `{"title":"B"}`)}, pendingKeeps: []KeptKeywordClaim{causes, otherwise},
 			want:    ir.Unmodeled{"openapi:allOf/0": keptWhole, "openapi:title": ledgerKeptPlain(otherwise)},
 			reports: []ir.Diagnostic{wholeReport, otherwise.Report[0]},
 		},
@@ -855,13 +855,13 @@ func TestSettle_APromotedKeyAnEntryKeptWholeWritesIsKeptBesideIt(t *testing.T) {
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The entry alone writes the key.
 		"written by the entry alone": {
-			entries: []KeptEntry{whole}, claims: []KeptKeywordClaim{unevaluated, promoted},
+			entries: []KeptEntry{whole}, pendingKeeps: []KeptKeywordClaim{unevaluated, promoted},
 			want:    ir.Unmodeled{"openapi:allOf/0": keptWhole, "openapi:x-promoted": ledgerKeptPlain(promoted)},
 			reports: []ir.Diagnostic{wholeReport, promoted.Report[0]},
 		},
 		// The position writes the key otherwise.
 		"written by the position too": {
-			entries: []KeptEntry{whole}, claims: []KeptKeywordClaim{positions, unevaluated, promoted},
+			entries: []KeptEntry{whole}, pendingKeeps: []KeptKeywordClaim{positions, unevaluated, promoted},
 			want:    ir.Unmodeled{"openapi:allOf/0": keptWhole, "openapi:x-promoted": ledgerKeptPlain(positions)},
 			reports: []ir.Diagnostic{positions.Report[0], wholeReport},
 		},
@@ -883,22 +883,22 @@ func TestSettle_APrincipalKeptWholeHoldsTheOneWritingOfWhatItWrites(t *testing.T
 	alike, otherwise := ledgerClaim(position, "title", `"A"`), ledgerClaim(position, "title", `"B"`)
 	promoted, description := alike, ledgerClaim(position, "description", `"D"`)
 	promoted.KeptAtEveryWritingSite = true
-	besideWhole := func(claim KeptKeywordClaim) ledgerSettleRow {
+	besideWhole := func(pendingKeep KeptKeywordClaim) ledgerSettleRow {
 		return ledgerSettleRow{
-			entries: []KeptEntry{whole}, claims: []KeptKeywordClaim{claim, principals},
-			want:    ir.Unmodeled{claim.Key: ledgerKeptPlain(claim), "openapi:allOf/0": keptWhole},
-			reports: []ir.Diagnostic{claim.Report[0], wholeReport},
+			entries: []KeptEntry{whole}, pendingKeeps: []KeptKeywordClaim{pendingKeep, principals},
+			want:    ir.Unmodeled{pendingKeep.Key: ledgerKeptPlain(pendingKeep), "openapi:allOf/0": keptWhole},
+			reports: []ir.Diagnostic{pendingKeep.Report[0], wholeReport},
 		}
 	}
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The position writes the title alike.
 		"written alike": {
-			entries: []KeptEntry{whole}, claims: []KeptKeywordClaim{alike, principals},
+			entries: []KeptEntry{whole}, pendingKeeps: []KeptKeywordClaim{alike, principals},
 			want: ir.Unmodeled{"openapi:allOf/0": keptWhole}, reports: []ir.Diagnostic{wholeReport},
 		},
 		// The position reads the title alike.
 		"read alike": {
-			entries: []KeptEntry{whole}, claims: []KeptKeywordClaim{ledgerRead(position, "title", `"A"`), principals},
+			entries: []KeptEntry{whole}, pendingKeeps: []KeptKeywordClaim{ledgerRead(position, "title", `"A"`), principals},
 			want: ir.Unmodeled{"openapi:allOf/0": keptWhole}, reports: []ir.Diagnostic{wholeReport},
 		},
 		// The position writes the title otherwise.
@@ -924,9 +924,9 @@ func TestSettle_AWriterInsideAnEntryKeptWholeWritesNothingOfItsOwn(t *testing.T)
 	extension.Reason = ir.ReasonVendorExtension
 	content := ledgerClaim(nested, "contentMediaType", `"text/plain"`)
 	content.Source = KeptByBuild{}
-	ledger := ledgerOf([]KeptEntry{wrapperEntry, ledgerEntry(nested, principal)},
+	keepSettlement := ledgerOf([]KeptEntry{wrapperEntry, ledgerEntry(nested, principal)},
 		extension, ledgerClaim(nested, "minimum", "3"), content)
-	assertLedgerSettles(t, ledger, ir.Unmodeled{
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:allOf/0": ledgerKeptWhole(wrapperEntry, ir.ReasonVendorExtension),
 	}, []ir.Diagnostic{ledgerWholeReport(wrapper, []string{"x-w"}, ir.ReasonVendorExtension), content.Report[0]})
 }
@@ -941,16 +941,16 @@ func TestSettle_AnEntryKeptWholeTakesTheReasonItsKeywordsShare(t *testing.T) {
 	entry := ledgerEntry(beside, `{"contentMediaType":"text/plain","if":{},"unevaluatedProperties":false,"x-a":1}`)
 	entry.KeptWhole = true
 	withReason := func(keyword, value string, reason ir.UnmodeledReason) KeptKeywordClaim {
-		claim := ledgerClaim(beside, keyword, value)
-		claim.Reason = reason
-		return claim
+		pendingKeep := ledgerClaim(beside, keyword, value)
+		pendingKeep.Reason = reason
+		return pendingKeep
 	}
 	unevaluated, conditional := withReason("unevaluatedProperties", "false", ir.ReasonValidationOnly), withReason("if", "{}", ir.ReasonValidationOnly)
 	content, folded := withReason("contentMediaType", `"text/plain"`, ir.ReasonNoIRHome), withReason("x-a", "1", ir.ReasonVendorExtension)
 	folded.Source = KeptByFold{}
-	row := func(reason ir.UnmodeledReason, held []string, claims ...KeptKeywordClaim) ledgerSettleRow {
+	row := func(reason ir.UnmodeledReason, held []string, pendingKeeps ...KeptKeywordClaim) ledgerSettleRow {
 		return ledgerSettleRow{
-			entries: []KeptEntry{entry}, claims: claims, want: ir.Unmodeled{"openapi:allOf/1": ledgerKeptWhole(entry, reason)},
+			entries: []KeptEntry{entry}, pendingKeeps: pendingKeeps, want: ir.Unmodeled{"openapi:allOf/1": ledgerKeptWhole(entry, reason)},
 			reports: []ir.Diagnostic{ledgerWholeReport(beside, held, reason)},
 		}
 	}
@@ -963,13 +963,13 @@ func TestSettle_AnEntryKeptWholeTakesTheReasonItsKeywordsShare(t *testing.T) {
 		"a folded keyword beside": row(ir.ReasonValidationOnly, []string{"unevaluatedProperties", "x-a"}, unevaluated, folded),
 		// Only a keyword the entry's fold keeps.
 		"only a folded keyword": row(ir.ReasonDegradedLowering, []string{"x-a"}, folded),
-		// No keyword claimed at all.
+		// No keyword pending at all.
 		"no keyword": row(ir.ReasonDegradedLowering, nil),
 	})
 }
 
-// TestSettle_AKeywordReportedWhereKeptIsNamedByItsOwnReport pins a claim whose
-// keeper reports it wherever it is kept: its report is drawn there, after the
+// TestSettle_AKeywordReportedWhereKeptIsNamedByItsOwnReport pins a pending keep whose
+// chosen writing reports it wherever it is kept: its report is drawn there, after the
 // entry's, which names it neither kept whole nor kept apart, while its reason
 // counts as any kept keyword's.
 func TestSettle_AKeywordReportedWhereKeptIsNamedByItsOwnReport(t *testing.T) {
@@ -987,7 +987,7 @@ func TestSettle_AKeywordReportedWhereKeptIsNamedByItsOwnReport(t *testing.T) {
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// Kept inside an entry kept whole.
 		"kept whole": {
-			entries: []KeptEntry{whole}, claims: []KeptKeywordClaim{unevaluated, wholeContent},
+			entries: []KeptEntry{whole}, pendingKeeps: []KeptKeywordClaim{unevaluated, wholeContent},
 			want: ir.Unmodeled{"openapi:allOf/1": ledgerKeptWhole(whole, ir.ReasonDegradedLowering)},
 			reports: []ir.Diagnostic{
 				ledgerWholeReport(beside, []string{"unevaluatedProperties"}, ir.ReasonDegradedLowering), wholeContent.Report[0],
@@ -995,8 +995,8 @@ func TestSettle_AKeywordReportedWhereKeptIsNamedByItsOwnReport(t *testing.T) {
 		},
 		// Kept apart under the principal's entry key.
 		"kept apart": {
-			entries: []KeptEntry{apart},
-			claims:  []KeptKeywordClaim{ownContent, ownExtension, apartContent, ledgerClaim(principal, "x-a", "1")},
+			entries:      []KeptEntry{apart},
+			pendingKeeps: []KeptKeywordClaim{ownContent, ownExtension, apartContent, ledgerClaim(principal, "x-a", "1")},
 			want: ir.Unmodeled{
 				"openapi:contentMediaType": ledgerKeptPlain(ownContent), "openapi:x-a": ledgerKeptPlain(ownExtension),
 				"openapi:allOf/0": ledgerKeptAt(apart, `{"contentMediaType":"text/plain","x-a":1}`, ir.ReasonDegradedLowering),
@@ -1022,7 +1022,7 @@ func TestSettle_KeywordsKeptApartTakeTheReasonTheyShare(t *testing.T) {
 		extension := ledgerClaim(principal, "x-a", "1")
 		extension.Reason = extensionReason
 		return ledgerSettleRow{
-			entries: []KeptEntry{entry}, claims: []KeptKeywordClaim{ownMinimum, ownExtension, minimum, extension},
+			entries: []KeptEntry{entry}, pendingKeeps: []KeptKeywordClaim{ownMinimum, ownExtension, minimum, extension},
 			want: ir.Unmodeled{
 				"openapi:minimum": ledgerKeptPlain(ownMinimum), "openapi:x-a": ledgerKeptPlain(ownExtension),
 				"openapi:allOf/0": ledgerKeptAt(entry, `{"x-a":1,"minimum":3}`, reason),
@@ -1040,18 +1040,18 @@ func TestSettle_KeywordsKeptApartTakeTheReasonTheyShare(t *testing.T) {
 
 // TestSettle_EachReadingOfAnEntryNamesWhatItKeepsApartInOneReport pins the
 // reports of what an entry keeps apart: one per reading, in the order first
-// claimed, each keeping's keywords together, a reading marked as one
+// pending, each keeping's keywords together, a reading marked as one
 // together, the rest as one, and none naming a keyword reported where kept.
 func TestSettle_EachReadingOfAnEntryNamesWhatItKeepsApartInOneReport(t *testing.T) {
 	t.Parallel()
 	position, principal := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesLoweredFrom, 0)
 	written := `{"x-f":1,"x-e":1,"x-d":1,"x-c":1,"x-b":1,"x-a":1,"type":"string"}`
 	entry := ledgerEntry(principal, written)
-	ledger := ledgerOf([]KeptEntry{entry})
+	keepSettlement := ledgerOf([]KeptEntry{entry})
 	keywords := []string{"x-a", "x-b", "x-c", "x-d", "x-e", "x-f"}
 	reports := make([]ir.Diagnostic, 0, len(keywords)+4)
 	for _, keyword := range keywords {
-		ledger.Add(ledgerClaim(position, keyword, "0"))
+		keepSettlement.Add(ledgerClaim(position, keyword, "0"))
 		reports = append(reports, ledgerClaimReport(position, keyword))
 	}
 	keeping := ledgerKeeping(nil)
@@ -1059,13 +1059,13 @@ func TestSettle_EachReadingOfAnEntryNamesWhatItKeepsApartInOneReport(t *testing.
 	kept.KeptBy, keptToo.KeptBy = keeping, keeping
 	reportedWhereKept := ledgerClaim(principal, "x-f", "1")
 	reportedWhereKept.Source = KeptByBuild{}
-	for _, claim := range []KeptKeywordClaim{ledgerClaim(principal, "x-a", "1"), kept, keptToo, ledgerClaim(principal, "x-e", "1"), reportedWhereKept} {
-		ledger.Add(claim)
+	for _, pendingKeep := range []KeptKeywordClaim{ledgerClaim(principal, "x-a", "1"), kept, keptToo, ledgerClaim(principal, "x-e", "1"), reportedWhereKept} {
+		keepSettlement.Add(pendingKeep)
 	}
 	var reading KeptKeywordClaims
 	reading.Add(ledgerClaim(principal, "x-d", "1"))
 	reading.AsOneReading()
-	ledger.AddAll(reading)
+	keepSettlement.AddAll(reading)
 	want := ir.Unmodeled{"openapi:allOf/0": ledgerKeptAt(entry, `{"x-f":1,"x-e":1,"x-d":1,"x-c":1,"x-b":1,"x-a":1}`, ir.ReasonDegradedLowering)}
 	for _, keyword := range keywords {
 		want["openapi:"+keyword] = ledgerKeptPlain(ledgerClaim(position, keyword, "0"))
@@ -1073,7 +1073,7 @@ func TestSettle_EachReadingOfAnEntryNamesWhatItKeepsApartInOneReport(t *testing.
 	reports = append(reports,
 		ledgerApartReport(principal, []string{"x-e", "x-a"}), ledgerApartReport(principal, []string{"x-c", "x-b"}),
 		ledgerApartReport(principal, []string{"x-d"}), reportedWhereKept.Report[0])
-	assertLedgerSettles(t, ledger, want, reports)
+	assertLedgerSettles(t, keepSettlement, want, reports)
 }
 
 // ledgerReportsAs is the record of the entry site writes, whole as JSON,
@@ -1110,26 +1110,26 @@ func TestSettle_ALaterRecordOfAnEntryCompletesTheFirst(t *testing.T) {
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The later record holds the JSON and the cause, and gives the report.
 		"kept whole where the later says": {
-			entries: []KeptEntry{unheld, later}, claims: []KeptKeywordClaim{title},
+			entries: []KeptEntry{unheld, later}, pendingKeeps: []KeptKeywordClaim{title},
 			want:    ir.Unmodeled{"openapi:allOf/1": ledgerKeptWhole(later, ir.ReasonDegradedLowering)},
 			reports: []ir.Diagnostic{ledgerLabelledReport(beside, "second whole", []string{"title"})},
 		},
 		// The earlier record holds the JSON, the cause and the report.
 		"the earlier JSON and report standing": {
-			entries: []KeptEntry{cause, laterWhole}, claims: []KeptKeywordClaim{title},
+			entries: []KeptEntry{cause, laterWhole}, pendingKeeps: []KeptKeywordClaim{title},
 			want:    ir.Unmodeled{"openapi:allOf/1": ledgerKeptWhole(cause, ir.ReasonDegradedLowering)},
 			reports: []ir.Diagnostic{ledgerLabelledReport(beside, "first whole", []string{"title"})},
 		},
 		// The later record says the entry is measured only against what is kept.
 		"against kept where the later says": {
-			entries: []KeptEntry{ledgerReportsAs(beside, written, "first"), against},
-			claims:  []KeptKeywordClaim{ledgerRead(position, "title", `"B"`), title},
-			want:    ir.Unmodeled{"openapi:allOf/1": ledgerKeptAt(cause, `{"title":"A"}`, ir.ReasonDegradedLowering)},
-			reports: []ir.Diagnostic{ledgerLabelledReport(beside, "first apart", []string{"title"})},
+			entries:      []KeptEntry{ledgerReportsAs(beside, written, "first"), against},
+			pendingKeeps: []KeptKeywordClaim{ledgerRead(position, "title", `"B"`), title},
+			want:         ir.Unmodeled{"openapi:allOf/1": ledgerKeptAt(cause, `{"title":"A"}`, ir.ReasonDegradedLowering)},
+			reports:      []ir.Diagnostic{ledgerLabelledReport(beside, "first apart", []string{"title"})},
 		},
 		// Both records give a report of what the entry keeps apart.
 		"the later apart report": {
-			entries: []KeptEntry{unheld, unheldLater}, claims: []KeptKeywordClaim{ownTitle, title},
+			entries: []KeptEntry{unheld, unheldLater}, pendingKeeps: []KeptKeywordClaim{ownTitle, title},
 			want: ir.Unmodeled{
 				"openapi:title": ledgerKeptPlain(ownTitle), "openapi:allOf/1": ledgerKeptAt(unheld, `{"title":"A"}`, ir.ReasonDegradedLowering),
 			},
@@ -1139,25 +1139,25 @@ func TestSettle_ALaterRecordOfAnEntryCompletesTheFirst(t *testing.T) {
 }
 
 // TestSettle_ALaterRecordsDroppedReportsAreTheEntrys pins a later record of
-// one entry made in a ledger whose reports are dropped: the entry takes the
+// one entry made in a pending keeps whose reports are dropped: the entry takes the
 // later record's dropping, so what it keeps apart is reported by no one.
 func TestSettle_ALaterRecordsDroppedReportsAreTheEntrys(t *testing.T) {
 	t.Parallel()
 	position, beside := ledgerPositionSite(), ledgerEntrySite("allOf/1", WritesBeside, 1)
 	earlier := ledgerReportsAs(beside, "", "first")
 	ownTitle := ledgerClaim(position, "title", `"B"`)
-	ledger := ledgerOf([]KeptEntry{earlier}, ownTitle, ledgerClaim(beside, "title", `"A"`))
+	keepSettlement := ledgerOf([]KeptEntry{earlier}, ownTitle, ledgerClaim(beside, "title", `"A"`))
 	later := ledgerOf([]KeptEntry{ledgerReportsAs(beside, "", "second")})
 	later.DropReports(func(ir.Diagnostic) bool { return true })
-	ledger.AddAll(*later)
-	assertLedgerSettles(t, ledger, ir.Unmodeled{
+	keepSettlement.AddAll(*later)
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:title": ledgerKeptPlain(ownTitle), "openapi:allOf/1": ledgerKeptAt(earlier, `{"title":"A"}`, ir.ReasonDegradedLowering),
 	}, ownTitle.Report)
 }
 
-// TestSettle_AValueNoJSONHoldsIsRefusedAsWrittenFlat pins a claim written as a
+// TestSettle_AValueNoJSONHoldsIsRefusedAsWrittenFlat pins a pending keep written as a
 // node no JSON holds: it is kept nowhere, refused as written flat, by its
-// keeper where a keeping keeps it, its reports drawn where they would be, and
+// chosen writing where a keeping keeps it, its reports drawn where they would be, and
 // alike to nothing, so another entry's value is kept under the key.
 func TestSettle_AValueNoJSONHoldsIsRefusedAsWrittenFlat(t *testing.T) {
 	t.Parallel()
@@ -1174,20 +1174,20 @@ func TestSettle_AValueNoJSONHoldsIsRefusedAsWrittenFlat(t *testing.T) {
 	entries := []KeptEntry{ledgerEntry(beside, "")}
 	want := ir.Unmodeled{"openapi:title": ledgerKeptPlain(besides)}
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
-		// A claim no keeping keeps.
+		// A pending keep no keeping keeps.
 		"kept as claimed": {
-			entries: entries, claims: []KeptKeywordClaim{refused, besides}, want: want,
+			entries: entries, pendingKeeps: []KeptKeywordClaim{refused, besides}, want: want,
 			reports: []ir.Diagnostic{refused.Report[0], besides.Report[0]},
 		},
-		// A claim a keeping keeps.
+		// A pending keep a keeping keeps.
 		"kept by a keeping": {
-			entries: entries, claims: []KeptKeywordClaim{keptBy, besides}, want: want,
+			entries: entries, pendingKeeps: []KeptKeywordClaim{keptBy, besides}, want: want,
 			reports: []ir.Diagnostic{ledgerKeepingReport([]string{"title"}), besides.Report[0]},
 		},
 	})
 }
 
-// TestSettle_AValueWrittenAsANodeIsComparedAsItRenders pins a claim written as
+// TestSettle_AValueWrittenAsANodeIsComparedAsItRenders pins a pending keep written as
 // a node: it is compared with the other writers' values as the node renders,
 // so the principal's value written alike is that one writing and one
 // otherwise is kept apart, the position's kept by its keeping.
@@ -1204,13 +1204,13 @@ func TestSettle_AValueWrittenAsANodeIsComparedAsItRenders(t *testing.T) {
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The principal writes the value the node renders to.
 		"written alike": {
-			entries: []KeptEntry{ledgerEntry(principal, `{"minimum":3,"type":"string"}`)},
-			claims:  []KeptKeywordClaim{node, ledgerClaim(principal, "minimum", "3")},
-			want:    ir.Unmodeled{"openapi:minimum": ledgerKeptByKeeping("3")}, reports: []ir.Diagnostic{keepingReport},
+			entries:      []KeptEntry{ledgerEntry(principal, `{"minimum":3,"type":"string"}`)},
+			pendingKeeps: []KeptKeywordClaim{node, ledgerClaim(principal, "minimum", "3")},
+			want:         ir.Unmodeled{"openapi:minimum": ledgerKeptByKeeping("3")}, reports: []ir.Diagnostic{keepingReport},
 		},
 		// The principal writes another value.
 		"written otherwise": {
-			entries: []KeptEntry{otherwise}, claims: []KeptKeywordClaim{node, ledgerClaim(principal, "minimum", "4")},
+			entries: []KeptEntry{otherwise}, pendingKeeps: []KeptKeywordClaim{node, ledgerClaim(principal, "minimum", "4")},
 			want: ir.Unmodeled{
 				"openapi:minimum": ledgerKeptByKeeping("3"), "openapi:allOf/0": ledgerKeptAt(otherwise, `{"minimum":4}`, ir.ReasonDegradedLowering),
 			},
@@ -1222,9 +1222,9 @@ func TestSettle_AValueWrittenAsANodeIsComparedAsItRenders(t *testing.T) {
 // ledgerFlag is site's boolean exclusiveMinimum, value as JSON, which modifies
 // the minimum it settles with.
 func ledgerFlag(site WritingSite, value string) KeptKeywordClaim {
-	claim := ledgerClaim(site, "exclusiveMinimum", value)
-	claim.Modifies = "openapi:minimum"
-	return claim
+	pendingKeep := ledgerClaim(site, "exclusiveMinimum", value)
+	pendingKeep.Modifies = "openapi:minimum"
+	return pendingKeep
 }
 
 // TestSettle_ABoundAndItsFlagSettleAsOneUnit pins a boolean exclusive flag
@@ -1245,30 +1245,30 @@ func TestSettle_ABoundAndItsFlagSettleAsOneUnit(t *testing.T) {
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The principal writes the bound alike and the flag otherwise.
 		"a flag otherwise": {
-			entries: []KeptEntry{otherwise},
-			claims:  []KeptKeywordClaim{minimum, flag, ledgerClaim(principal, "minimum", "1"), ledgerFlag(principal, "false")},
-			want:    withApart(`{"exclusiveMinimum":false,"minimum":1}`),
-			reports: []ir.Diagnostic{minimum.Report[0], flag.Report[0], ledgerApartReport(principal, []string{"exclusiveMinimum", "minimum"})},
+			entries:      []KeptEntry{otherwise},
+			pendingKeeps: []KeptKeywordClaim{minimum, flag, ledgerClaim(principal, "minimum", "1"), ledgerFlag(principal, "false")},
+			want:         withApart(`{"exclusiveMinimum":false,"minimum":1}`),
+			reports:      []ir.Diagnostic{minimum.Report[0], flag.Report[0], ledgerApartReport(principal, []string{"exclusiveMinimum", "minimum"})},
 		},
 		// The principal writes both alike.
 		"a flag alike": {
-			entries: []KeptEntry{ledgerEntry(principal, `{"exclusiveMinimum":true,"minimum":1,"type":"number"}`)},
-			claims:  []KeptKeywordClaim{minimum, flag, ledgerClaim(principal, "minimum", "1"), ledgerFlag(principal, "true")},
-			want:    own, reports: []ir.Diagnostic{minimum.Report[0], flag.Report[0]},
+			entries:      []KeptEntry{ledgerEntry(principal, `{"exclusiveMinimum":true,"minimum":1,"type":"number"}`)},
+			pendingKeeps: []KeptKeywordClaim{minimum, flag, ledgerClaim(principal, "minimum", "1"), ledgerFlag(principal, "true")},
+			want:         own, reports: []ir.Diagnostic{minimum.Report[0], flag.Report[0]},
 		},
 		// The principal reads its bound and keeps its flag otherwise.
 		"a bound read": {
-			entries: []KeptEntry{otherwise},
-			claims:  []KeptKeywordClaim{minimum, flag, ledgerRead(principal, "minimum", "3"), ledgerFlag(principal, "false")},
-			want:    withApart(`{"exclusiveMinimum":false}`),
-			reports: []ir.Diagnostic{minimum.Report[0], flag.Report[0], ledgerApartReport(principal, []string{"exclusiveMinimum"})},
+			entries:      []KeptEntry{otherwise},
+			pendingKeeps: []KeptKeywordClaim{minimum, flag, ledgerRead(principal, "minimum", "3"), ledgerFlag(principal, "false")},
+			want:         withApart(`{"exclusiveMinimum":false}`),
+			reports:      []ir.Diagnostic{minimum.Report[0], flag.Report[0], ledgerApartReport(principal, []string{"exclusiveMinimum"})},
 		},
 	})
 }
 
 // TestSettle_AWriterReadingAndKeepingOneKeyKeepsIt pins one writer reading and
 // keeping one key, in either order: what it keeps stands for what it reads, so
-// its value otherwise is kept apart, and its second claim of the key adds
+// its value otherwise is kept apart, and its second pending keep of the key adds
 // nothing.
 func TestSettle_AWriterReadingAndKeepingOneKeyKeepsIt(t *testing.T) {
 	t.Parallel()
@@ -1281,22 +1281,22 @@ func TestSettle_AWriterReadingAndKeepingOneKeyKeepsIt(t *testing.T) {
 	reports := []ir.Diagnostic{own.Report[0], ledgerApartReport(principal, []string{"minimum"})}
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// The writer reads the key, then keeps it.
-		"read, then kept": {entries: []KeptEntry{entry}, claims: []KeptKeywordClaim{own, read, kept}, want: want, reports: reports},
+		"read, then kept": {entries: []KeptEntry{entry}, pendingKeeps: []KeptKeywordClaim{own, read, kept}, want: want, reports: reports},
 		// The writer keeps the key, then reads it.
-		"kept, then read": {entries: []KeptEntry{entry}, claims: []KeptKeywordClaim{own, kept, read}, want: want, reports: reports},
+		"kept, then read": {entries: []KeptEntry{entry}, pendingKeeps: []KeptKeywordClaim{own, kept, read}, want: want, reports: reports},
 	})
 }
 
 // TestSettle_AKeywordKeptApartByAWriterNoEntryRecordsIsAnInternalError pins a
-// keyword kept apart by a writer the ledger records no entry of: nothing is
+// keyword kept apart by a writer the pending keeps records no entry of: nothing is
 // kept for it, and an internal-invariant error at the position names the
 // writer whose keyword has no entry to be kept under.
 func TestSettle_AKeywordKeptApartByAWriterNoEntryRecordsIsAnInternalError(t *testing.T) {
 	t.Parallel()
 	position, beside := ledgerPositionSite(), ledgerEntrySite("allOf/1", WritesBeside, 1)
 	own := ledgerClaim(position, "minimum", "1")
-	ledger := ledgerOf(nil, own, ledgerClaim(beside, "minimum", "2"))
-	assertLedgerSettles(t, ledger, ir.Unmodeled{"openapi:minimum": ledgerKeptPlain(own)}, []ir.Diagnostic{
+	keepSettlement := ledgerOf(nil, own, ledgerClaim(beside, "minimum", "2"))
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{"openapi:minimum": ledgerKeptPlain(own)}, []ir.Diagnostic{
 		own.Report[0],
 		diag.Newf(ir.SeverityError, diag.InternalInvariant, ledgerPlace(ledgerPositionPointer),
 			"internal: a keyword kept apart from %s names no entry the node holds", beside.Pointer),
@@ -1312,10 +1312,10 @@ func TestSettle_AKeywordNoJSONNamesRefusesTheObjectKeptApart(t *testing.T) {
 	position, beside := ledgerPositionSite(), ledgerEntrySite("allOf/1", WritesBeside, 1)
 	entry := ledgerEntry(beside, "")
 	own := ledgerClaim(position, "\xff", "1")
-	ledger := ledgerOf([]KeptEntry{entry}, own, ledgerClaim(beside, "\xff", "2"))
+	keepSettlement := ledgerOf([]KeptEntry{entry}, own, ledgerClaim(beside, "\xff", "2"))
 	_, quoteErr := jsontext.AppendQuote(nil, "\xff")
 	require.Error(t, quoteErr, "the keyword is no JSON string")
-	assertLedgerSettles(t, ledger, ir.Unmodeled{"openapi:\xff": ledgerKeptPlain(own)}, []ir.Diagnostic{
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{"openapi:\xff": ledgerKeptPlain(own)}, []ir.Diagnostic{
 		own.Report[0],
 		unpreservableDiag("openapi:allOf/1", entry.Provenance, fmt.Errorf("render kept keyword %q: %w", "\xff", quoteErr)),
 	})
@@ -1334,12 +1334,12 @@ func TestSettle_AnEntryRecordedWithNoReportDrawsNone(t *testing.T) {
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		// An entry kept whole.
 		"kept whole": {
-			entries: []KeptEntry{whole}, claims: []KeptKeywordClaim{ledgerClaim(beside, "title", `"A"`)},
+			entries: []KeptEntry{whole}, pendingKeeps: []KeptKeywordClaim{ledgerClaim(beside, "title", `"A"`)},
 			want: ir.Unmodeled{"openapi:allOf/1": ledgerKeptWhole(whole, ir.ReasonDegradedLowering)},
 		},
 		// An entry keeping a keyword apart.
 		"kept apart": {
-			entries: []KeptEntry{apart}, claims: []KeptKeywordClaim{own, ledgerClaim(principal, "minimum", "3")},
+			entries: []KeptEntry{apart}, pendingKeeps: []KeptKeywordClaim{own, ledgerClaim(principal, "minimum", "3")},
 			want: ir.Unmodeled{
 				"openapi:minimum": ledgerKeptPlain(own), "openapi:allOf/0": ledgerKeptAt(apart, `{"minimum":3}`, ir.ReasonDegradedLowering),
 			},
@@ -1349,23 +1349,23 @@ func TestSettle_AnEntryRecordedWithNoReportDrawsNone(t *testing.T) {
 }
 
 // TestKeptUnderOwnKeyAt_NamesWhatTheSchemaAtAPointerKeepsUnderItsOwnKey holds
-// the keywords the position keeps plain to those its own writings claim: a
+// the keywords the position keeps plain to those its own writings pending keep: a
 // keyword it only reads, one an entry writes and one kept under an entry key
-// are none of them, and a keyword claimed twice is named once.
+// are none of them, and a keyword pending twice is named once.
 func TestKeptUnderOwnKeyAt_NamesWhatTheSchemaAtAPointerKeepsUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	position, entry := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesBeside, 0)
 	underEntryKey := ledgerClaim(position, "y", "2")
 	underEntryKey.Key = "openapi:allOf/0"
-	var claims KeptKeywordClaims
-	for _, claim := range []KeptKeywordClaim{
+	var pendingKeeps KeptKeywordClaims
+	for _, pendingKeep := range []KeptKeywordClaim{
 		ledgerClaim(position, "x", "1"), ledgerRead(position, "r", "1"), ledgerClaim(entry, "z", "1"),
 		underEntryKey, ledgerClaim(position, "x", "1"),
 	} {
-		claims.Add(claim)
+		pendingKeeps.Add(pendingKeep)
 	}
-	assert.Equal(t, []string{"x"}, claims.KeptUnderOwnKeyAt(ledgerPositionPointer))
-	assert.Empty(t, claims.KeptUnderOwnKeyAt(ledgerPositionPointer+"/other"), "nothing is written there")
+	assert.Equal(t, []string{"x"}, pendingKeeps.KeptUnderOwnKeyAt(ledgerPositionPointer))
+	assert.Empty(t, pendingKeeps.KeptUnderOwnKeyAt(ledgerPositionPointer+"/other"), "nothing is written there")
 }
 
 // TestSettle_AnEntryKeptWholeNamesWhatItsWriterReads pins the report of an
@@ -1377,8 +1377,8 @@ func TestSettle_AnEntryKeptWholeNamesWhatItsWriterReads(t *testing.T) {
 	first := ledgerEntrySite("allOf/0", WritesBeside, 0)
 	entry := ledgerEntry(first, `{"x-k":1,"enum":["a"]}`)
 	entry.KeptWhole = true
-	ledger := ledgerOf([]KeptEntry{entry}, ledgerClaim(first, "x-k", "1"), ledgerRead(first, "enum", `["a"]`))
-	assertLedgerSettles(t, ledger, ir.Unmodeled{"openapi:allOf/0": ledgerKeptWhole(entry, ir.ReasonDegradedLowering)},
+	keepSettlement := ledgerOf([]KeptEntry{entry}, ledgerClaim(first, "x-k", "1"), ledgerRead(first, "enum", `["a"]`))
+	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{"openapi:allOf/0": ledgerKeptWhole(entry, ir.ReasonDegradedLowering)},
 		[]ir.Diagnostic{ledgerWholeReport(first, []string{"x-k", "enum"}, ir.ReasonDegradedLowering)})
 }
 
@@ -1386,7 +1386,7 @@ func TestSettle_AnEntryKeptWholeNamesWhatItsWriterReads(t *testing.T) {
 // kept apart, whose node writes a vendor extension no JSON holds, to the
 // extension's own warning, at the keyword its writer writes and credited as
 // the entry it settled under is, beside the entry's report: kept as the
-// keeper's value with the node it renders from or as the node alone.
+// chosen writing's value with the node it renders from or as the node alone.
 func TestSettle_AValueKeptApartWarnsOfTheExtensionsItLeavesOut(t *testing.T) {
 	t.Parallel()
 	position, principal := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesLoweredFrom, 0)
@@ -1402,11 +1402,11 @@ func TestSettle_AValueKeptApartWarnsOfTheExtensionsItLeavesOut(t *testing.T) {
 	asNode.Value = nil
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		"a value with the node it renders from": {
-			entries: []KeptEntry{apart}, claims: []KeptKeywordClaim{own, withValue}, want: kept,
+			entries: []KeptEntry{apart}, pendingKeeps: []KeptKeywordClaim{own, withValue}, want: kept,
 			reports: []ir.Diagnostic{own.Report[0], warning, ledgerApartReport(principal, []string{"foo"})},
 		},
 		"the node alone": {
-			entries: []KeptEntry{apart}, claims: []KeptKeywordClaim{own, asNode}, want: kept,
+			entries: []KeptEntry{apart}, pendingKeeps: []KeptKeywordClaim{own, asNode}, want: kept,
 			reports: []ir.Diagnostic{own.Report[0], warning, ledgerApartReport(principal, []string{"foo"})},
 		},
 	})

@@ -173,18 +173,18 @@ func (ConsumedIntoNode) keptKeywordSource() {}
 func (ConsumedIntoNode) Kind() KeptKeywordSourceKind { return KindConsumedIntoNode }
 
 // KeptKeywordClaim is what one writer of a node keeps of one key, until the
-// node settles (KeptKeywordClaims): kept as claimed where the writer is the
+// node settles (KeptKeywordClaims): kept as written where the writer is the
 // node's only one, and otherwise as the settlement places it, under its own
 // key, apart under its writer's entry key, or in its writer's entry kept
 // whole.
 type KeptKeywordClaim struct {
-	// Key is the Unmodeled key the value is kept under where kept as claimed
+	// Key is the Unmodeled key the value is kept under where kept as written
 	// (EntryKey).
 	Key string
 	// Keyword is the keyword the value is written under.
 	Keyword string
 	// Modifies is the key of the bound a boolean exclusive flag modifies, with
-	// whose claims it settles as one, and empty for any other value.
+	// whose pending keeps it settles as one, and empty for any other value.
 	Modifies string
 	// Value is the value as the writer keeps it written flat, empty where
 	// Written alone holds it.
@@ -195,11 +195,11 @@ type KeptKeywordClaim struct {
 	Written *yaml.Node
 	// Reason is why the value is kept.
 	Reason ir.UnmodeledReason
-	// Report is what the writer reports of the value kept as claimed, unless
+	// Report is what the writer reports of the value kept as written, unless
 	// KeptBy reports it.
 	Report []ir.Diagnostic
 	// Source is where the value comes from, which says how the settlement
-	// places and reports it. Add records a claim naming none as KeptByReader.
+	// places and reports it. Add records a pending keep naming none as KeptByReader.
 	Source KeptKeywordSource
 	// KeptBy is the keeping that writes the value and reports it with the
 	// others it keeps, nil where the value is kept under Key as written.
@@ -213,23 +213,23 @@ type KeptKeywordClaim struct {
 	// it, never dropped because another writer's entry, kept whole or standing
 	// around it, holds the same value: a promotion reads its key at each.
 	KeptAtEveryWritingSite bool
-	// reading names the one reading the claim is reported with where kept
+	// reading names the one reading the pending keep is reported with where kept
 	// apart (AsOneReading), nil for its keeping's own.
 	reading *reading
 	// muted holds the reports another report stands for (DropReports).
 	muted func(ir.Diagnostic) bool
 }
 
-// reading is one reading of one writer, the claims of which are reported
+// reading is one reading of one writer, the pending keeps of which are reported
 // together where kept apart.
 type reading struct{ _ byte }
 
-// AsOneReading marks every claim claims holds as one reading of its writer,
+// AsOneReading marks every pending keep in pendingKeeps as one reading of its writer,
 // reported together where kept apart.
-func (claims *KeptKeywordClaims) AsOneReading() {
+func (pendingKeeps *KeptKeywordClaims) AsOneReading() {
 	one := &reading{}
-	for i := range claims.claims {
-		claims.claims[i].reading = one
+	for i := range pendingKeeps.pendingKeeps {
+		pendingKeeps.pendingKeeps[i].reading = one
 	}
 }
 
@@ -253,38 +253,38 @@ type KeptEntry struct {
 	muted func(ir.Diagnostic) bool
 }
 
-// KeptKeywordClaims is a node's ledger: what each of its writers keeps,
+// KeptKeywordClaims is a node's pending keeps: what each of its writers keeps,
 // settled once into the node's Unmodeled and the reports of what it holds
 // (docs/compilers/openapi.md#allof-inline-residue). The zero value is empty.
 // It settles once: Add and AddEntry record nothing after Settle.
 type KeptKeywordClaims struct {
-	claims  []KeptKeywordClaim
-	entries []KeptEntry
-	settled bool
+	pendingKeeps []KeptKeywordClaim
+	entries      []KeptEntry
+	settled      bool
 }
 
-// Add records claim, one naming no Source as KeptByReader. A claim with no
-// value keeps nothing and is refused, and so is every claim once claims has
+// Add records pendingKeep, one naming no Source as KeptByReader. A pending keep with no
+// value keeps nothing and is refused, and so is every pending keep once pendingKeeps has
 // settled.
-func (claims *KeptKeywordClaims) Add(claim KeptKeywordClaim) {
-	if claims.settled || len(claim.Value) == 0 && claim.Written == nil || claim.Key == "" {
+func (pendingKeeps *KeptKeywordClaims) Add(pendingKeep KeptKeywordClaim) {
+	if pendingKeeps.settled || len(pendingKeep.Value) == 0 && pendingKeep.Written == nil || pendingKeep.Key == "" {
 		return
 	}
-	if claim.Source == nil {
-		claim.Source = KeptByReader{}
+	if pendingKeep.Source == nil {
+		pendingKeep.Source = KeptByReader{}
 	}
-	claims.claims = append(claims.claims, claim)
+	pendingKeeps.pendingKeeps = append(pendingKeeps.pendingKeeps, pendingKeep)
 }
 
-// AddEntry records entry, unless claims has settled. A second record of one
-// site completes the first where the claims settle, which merges the records
+// AddEntry records entry, unless pendingKeeps has settled. A second record of one
+// site completes the first where the pending keeps settle, which merges the records
 // by pointer once (completeEntry): scanning the entries for each record's site
 // is quadratic in them.
-func (claims *KeptKeywordClaims) AddEntry(entry KeptEntry) {
-	if claims.settled {
+func (pendingKeeps *KeptKeywordClaims) AddEntry(entry KeptEntry) {
+	if pendingKeeps.settled {
 		return
 	}
-	claims.entries = append(claims.entries, entry)
+	pendingKeeps.entries = append(pendingKeeps.entries, entry)
 }
 
 // completeEntry is held, a record of one site, completed by entry, a later
@@ -310,25 +310,25 @@ func completeEntry(held, entry KeptEntry) KeptEntry {
 	return held
 }
 
-// AddAll records what other holds after what claims holds, in order: each of
-// its entries as AddEntry records one, and each of its claims as Add does.
-func (claims *KeptKeywordClaims) AddAll(other KeptKeywordClaims) {
+// AddAll records what other holds after what pendingKeeps holds, in order: each of
+// its entries as AddEntry records one, and each of its pending keeps as Add does.
+func (pendingKeeps *KeptKeywordClaims) AddAll(other KeptKeywordClaims) {
 	for _, entry := range other.entries {
-		claims.AddEntry(entry)
+		pendingKeeps.AddEntry(entry)
 	}
-	for _, claim := range other.claims {
-		claims.Add(claim)
+	for _, pendingKeep := range other.pendingKeeps {
+		pendingKeeps.Add(pendingKeep)
 	}
 }
 
-// DropReports drops each report drop holds of what claims would report once
+// DropReports drops each report drop holds of what pendingKeeps would report once
 // settled, for a writer whose reports another report stands for.
-func (claims *KeptKeywordClaims) DropReports(drop func(ir.Diagnostic) bool) {
-	for i := range claims.claims {
-		claims.claims[i].muted = drop
+func (pendingKeeps *KeptKeywordClaims) DropReports(drop func(ir.Diagnostic) bool) {
+	for i := range pendingKeeps.pendingKeeps {
+		pendingKeeps.pendingKeeps[i].muted = drop
 	}
-	for i := range claims.entries {
-		claims.entries[i].muted = drop
+	for i := range pendingKeeps.entries {
+		pendingKeeps.entries[i].muted = drop
 	}
 }
 
@@ -341,54 +341,54 @@ func unmuted(diags []ir.Diagnostic, muted func(ir.Diagnostic) bool) []ir.Diagnos
 	return slices.DeleteFunc(slices.Clone(diags), muted)
 }
 
-// Keywords returns the keywords claims keeps, by its writers' claims, each
-// once, in the order first claimed.
-func (claims *KeptKeywordClaims) Keywords() []string {
+// Keywords returns the keywords pendingKeeps keeps, by its writers' pending keeps, each
+// once, in the order first added.
+func (pendingKeeps *KeptKeywordClaims) Keywords() []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, claim := range claims.claims {
-		if claim.Source.Kind() != KindConsumedIntoNode && !seen[claim.Keyword] {
-			seen[claim.Keyword] = true
-			out = append(out, claim.Keyword)
+	for _, pendingKeep := range pendingKeeps.pendingKeeps {
+		if pendingKeep.Source.Kind() != KindConsumedIntoNode && !seen[pendingKeep.Keyword] {
+			seen[pendingKeep.Keyword] = true
+			out = append(out, pendingKeep.Keyword)
 		}
 	}
 	return out
 }
 
-// KeptUnderOwnKeyAt returns the keywords claims holds written on the schema at
+// KeptUnderOwnKeyAt returns the keywords pendingKeeps holds written on the schema at
 // pointer and kept there under their own key, each once, in the order first
-// claimed: a writer's own reading of a keyword is no keep.
-func (claims *KeptKeywordClaims) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []string {
+// pending: a writer's own reading of a keyword is no keep.
+func (pendingKeeps *KeptKeywordClaims) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []string {
 	var out []string
-	for _, claim := range claims.claims {
-		if claim.Source.Kind() != KindConsumedIntoNode && claim.Key == EntryKey("", claim.Keyword) && claim.Provenance.Pointer == pointer+ids.Ptr(claim.Keyword) &&
-			!slices.Contains(out, claim.Keyword) {
-			out = append(out, claim.Keyword)
+	for _, pendingKeep := range pendingKeeps.pendingKeeps {
+		if pendingKeep.Source.Kind() != KindConsumedIntoNode && pendingKeep.Key == EntryKey("", pendingKeep.Keyword) && pendingKeep.Provenance.Pointer == pointer+ids.Ptr(pendingKeep.Keyword) &&
+			!slices.Contains(out, pendingKeep.Keyword) {
+			out = append(out, pendingKeep.Keyword)
 		}
 	}
 	return out
 }
 
-// keepPlain keeps claim under its key, as claimed, or by its keeping with
+// keepPlain keeps pendingKeep under its key, as written, or by its keeping with
 // the others it keeps, which pending holds until kept, and returns the
 // reports drawn: at position where it is not nil, as the node reports there a
 // value several entries keep alike (settlement.settleAlike).
-func keepPlain(out *ir.Unmodeled, claim KeptKeywordClaim, pending map[pendingKeeping][]string, position *ir.Provenance) []ir.Diagnostic {
-	if claim.KeptBy == nil {
-		PreserveInto(out, claim.Key, claim.Value, claim.Reason, claim.Provenance)
-		return reportedAt(unmuted(claim.Report, claim.muted), position)
+func keepPlain(out *ir.Unmodeled, pendingKeep KeptKeywordClaim, pending map[pendingKeeping][]string, position *ir.Provenance) []ir.Diagnostic {
+	if pendingKeep.KeptBy == nil {
+		PreserveInto(out, pendingKeep.Key, pendingKeep.Value, pendingKeep.Reason, pendingKeep.Provenance)
+		return reportedAt(unmuted(pendingKeep.Report, pendingKeep.muted), position)
 	}
-	key := pendingKeeping{keeping: claim.KeptBy, atPosition: position != nil}
+	key := pendingKeeping{keeping: pendingKeep.KeptBy, atPosition: position != nil}
 	keys, waiting := pending[key]
 	if !waiting {
 		return nil
 	}
 	delete(pending, key)
-	keep := claim.KeptBy.Keep
-	if position != nil && claim.KeptBy.KeepAtPosition != nil {
-		keep = claim.KeptBy.KeepAtPosition
+	keep := pendingKeep.KeptBy.Keep
+	if position != nil && pendingKeep.KeptBy.KeepAtPosition != nil {
+		keep = pendingKeep.KeptBy.KeepAtPosition
 	}
-	return reportedAt(unmuted(keep(out, keys), claim.muted), position)
+	return reportedAt(unmuted(keep(out, keys), pendingKeep.muted), position)
 }
 
 // reportedAt returns diags drawn at position, a copy, or diags where position
@@ -404,37 +404,37 @@ func reportedAt(diags []ir.Diagnostic, position *ir.Provenance) []ir.Diagnostic 
 	return out
 }
 
-// Empty reports whether claims holds nothing.
-func (claims *KeptKeywordClaims) Empty() bool {
-	return len(claims.claims) == 0 && len(claims.entries) == 0
+// Empty reports whether pendingKeeps holds nothing.
+func (pendingKeeps *KeptKeywordClaims) Empty() bool {
+	return len(pendingKeeps.pendingKeeps) == 0 && len(pendingKeeps.entries) == 0
 }
 
-// Settle groups the claims by key, a bound with its boolean flag as one unit,
+// Settle groups the pending keeps by key, a bound with its boolean flag as one unit,
 // and compares the writers' values by rendering, member order aside. One value
 // is one entry, the outermost writer's, at position where no writer stands
 // around the others; several are the outermost's under the plain key and each
 // other writer's under its entry key, whole for an entry nothing lowers from.
 // It returns the Unmodeled entries and the reports of what they hold, and
-// leaves claims settled, refusing what is added to it after.
-func (claims *KeptKeywordClaims) Settle(position ir.Provenance) (ir.Unmodeled, []ir.Diagnostic) {
-	claims.settled = true
-	if claims.Empty() {
+// leaves pendingKeeps settled, refusing what is added to it after.
+func (pendingKeeps *KeptKeywordClaims) Settle(position ir.Provenance) (ir.Unmodeled, []ir.Diagnostic) {
+	pendingKeeps.settled = true
+	if pendingKeeps.Empty() {
 		return nil, nil
 	}
-	ledger := newSettlement(claims, position)
-	ledger.markWhole()
-	for _, unit := range ledger.units {
-		ledger.settleUnit(unit)
+	keepSettlement := newSettlement(pendingKeeps, position)
+	keepSettlement.markWhole()
+	for _, unit := range keepSettlement.units {
+		keepSettlement.settleUnit(unit)
 	}
-	return ledger.write()
+	return keepSettlement.write()
 }
 
 // settlement is one Settle's working state: the writings of each unit, in the
-// order first claimed, the entries by pointer, the claims each site makes,
-// which sites are kept whole, and what each claim settled as (settled, by the
-// claim's index).
+// order first added, the entries by pointer, the pending keeps each site makes,
+// which sites are kept whole, and what each pending keep settled as (settled, by the
+// pending keep's index).
 type settlement struct {
-	claims       []KeptKeywordClaim
+	pendingKeeps []KeptKeywordClaim
 	entries      map[jsontext.Pointer]KeptEntry
 	order        []jsontext.Pointer
 	units        [][]*writing
@@ -442,7 +442,7 @@ type settlement struct {
 	whole        map[jsontext.Pointer]bool
 	collided     map[jsontext.Pointer]bool
 	wholeLowered []WritingSite
-	settled      []claimSettlement
+	settled      []pendingKeepSettlement
 	apartBy      map[jsontext.Pointer][]int
 	// wholeRendering is each entry's Whole as rendered for comparison, by
 	// its site's pointer, rendered where first compared (renderedWhole).
@@ -450,12 +450,12 @@ type settlement struct {
 	position       ir.Provenance
 }
 
-// claimSettlement is what one claim settled as: its placement, the pointer
+// pendingKeepSettlement is what one pending keep settled as: its placement, the pointer
 // of the entry whose key holds it where placed apart, whether its reports are
 // drawn at the position (reportAtPosition) and its entry placed there
 // (relocate), whether no JSON holds its value, and the vendor extensions its
 // value, rendered from the node it is written as, leaves out.
-type claimSettlement struct {
+type pendingKeepSettlement struct {
 	apartAt    jsontext.Pointer
 	dropped    []jsontext.Pointer
 	placed     placement
@@ -464,7 +464,7 @@ type claimSettlement struct {
 	unrendered bool
 }
 
-// writing is what one writer writes of one unit: the claims, by index, and
+// writing is what one writer writes of one unit: the pending keeps, by index, and
 // their rendering, member order aside.
 type writing struct {
 	site     WritingSite
@@ -474,17 +474,17 @@ type writing struct {
 	consumed bool
 }
 
-// placement is what a claim settled as.
+// placement is what a pending keep settled as.
 type placement uint8
 
 const (
-	// placedNowhere is a claim dropped as one writing of a value kept elsewhere.
+	// placedNowhere is a pending keep dropped as one writing of a value kept elsewhere.
 	placedNowhere placement = iota
-	// placedPlain is a claim kept under its own key.
+	// placedPlain is a pending keep kept under its own key.
 	placedPlain
-	// placedApart is a claim kept under its writer's entry key.
+	// placedApart is a pending keep kept under its writer's entry key.
 	placedApart
-	// placedWhole is a claim its writer's entry holds, kept whole.
+	// placedWhole is a pending keep its writer's entry holds, kept whole.
 	placedWhole
 )
 
@@ -494,93 +494,93 @@ type unitSite struct {
 	site jsontext.Pointer
 }
 
-// newSettlement groups claims into writings by unit and writer.
-func newSettlement(claims *KeptKeywordClaims, position ir.Provenance) *settlement {
-	ledger := &settlement{
-		claims:         claims.claims,
-		entries:        make(map[jsontext.Pointer]KeptEntry, len(claims.entries)),
+// newSettlement groups pending keeps into writings by unit and writer.
+func newSettlement(pendingKeeps *KeptKeywordClaims, position ir.Provenance) *settlement {
+	keepSettlement := &settlement{
+		pendingKeeps:   pendingKeeps.pendingKeeps,
+		entries:        make(map[jsontext.Pointer]KeptEntry, len(pendingKeeps.entries)),
 		bySite:         map[jsontext.Pointer][]int{},
 		whole:          map[jsontext.Pointer]bool{},
 		collided:       map[jsontext.Pointer]bool{},
-		settled:        make([]claimSettlement, len(claims.claims)),
+		settled:        make([]pendingKeepSettlement, len(pendingKeeps.pendingKeeps)),
 		wholeRendering: map[jsontext.Pointer]string{},
 		position:       position,
 	}
-	for _, entry := range claims.entries {
-		if held, seen := ledger.entries[entry.Site.Pointer]; seen {
-			ledger.entries[entry.Site.Pointer] = completeEntry(held, entry)
+	for _, entry := range pendingKeeps.entries {
+		if held, seen := keepSettlement.entries[entry.Site.Pointer]; seen {
+			keepSettlement.entries[entry.Site.Pointer] = completeEntry(held, entry)
 			continue
 		}
-		ledger.entries[entry.Site.Pointer] = entry
-		ledger.order = append(ledger.order, entry.Site.Pointer)
+		keepSettlement.entries[entry.Site.Pointer] = entry
+		keepSettlement.order = append(keepSettlement.order, entry.Site.Pointer)
 	}
 	byUnit := map[string]int{}
 	writings := map[unitSite]*writing{}
-	for i, claim := range claims.claims {
-		ledger.bySite[claim.WrittenBy.Pointer] = append(ledger.bySite[claim.WrittenBy.Pointer], i)
-		ledger.settled[i].apartAt = claim.WrittenBy.Pointer
-		unit := cmp.Or(claim.Modifies, claim.Key)
+	for i, pendingKeep := range pendingKeeps.pendingKeeps {
+		keepSettlement.bySite[pendingKeep.WrittenBy.Pointer] = append(keepSettlement.bySite[pendingKeep.WrittenBy.Pointer], i)
+		keepSettlement.settled[i].apartAt = pendingKeep.WrittenBy.Pointer
+		unit := cmp.Or(pendingKeep.Modifies, pendingKeep.Key)
 		at, seen := byUnit[unit]
 		if !seen {
-			at = len(ledger.units)
+			at = len(keepSettlement.units)
 			byUnit[unit] = at
-			ledger.units = append(ledger.units, nil)
+			keepSettlement.units = append(keepSettlement.units, nil)
 		}
-		key := unitSite{unit: unit, site: claim.WrittenBy.Pointer}
-		if w, held := writings[key]; held {
-			ledger.join(w, i)
+		key := unitSite{unit: unit, site: pendingKeep.WrittenBy.Pointer}
+		if written, held := writings[key]; held {
+			keepSettlement.join(written, i)
 			continue
 		}
-		w := &writing{site: claim.WrittenBy, members: []int{i}, every: claim.KeptAtEveryWritingSite, consumed: claim.Source.Kind() == KindConsumedIntoNode}
-		writings[key] = w
-		ledger.units[at] = append(ledger.units[at], w)
+		written := &writing{site: pendingKeep.WrittenBy, members: []int{i}, every: pendingKeep.KeptAtEveryWritingSite, consumed: pendingKeep.Source.Kind() == KindConsumedIntoNode}
+		writings[key] = written
+		keepSettlement.units[at] = append(keepSettlement.units[at], written)
 	}
-	for i, claim := range ledger.claims {
-		if claim.Written == nil {
+	for i, pendingKeep := range keepSettlement.pendingKeeps {
+		if pendingKeep.Written == nil {
 			continue
 		}
-		raw, dropped, err := RenderDroppingExtensions(claim.Written)
-		ledger.settled[i].dropped = dropped
-		if len(claim.Value) == 0 {
-			ledger.claims[i].Value, ledger.settled[i].unrendered = raw, err != nil || len(raw) == 0
+		raw, dropped, err := RenderDroppingExtensions(pendingKeep.Written)
+		keepSettlement.settled[i].dropped = dropped
+		if len(pendingKeep.Value) == 0 {
+			keepSettlement.pendingKeeps[i].Value, keepSettlement.settled[i].unrendered = raw, err != nil || len(raw) == 0
 		}
 	}
-	for _, unit := range ledger.units {
-		for _, w := range unit {
-			w.render = ledger.renderOf(w)
+	for _, unit := range keepSettlement.units {
+		for _, written := range unit {
+			written.render = keepSettlement.renderOf(written)
 		}
 	}
-	return ledger
+	return keepSettlement
 }
 
-// join adds the claim at index i to w, its writer's writing of the claim's
+// join adds the pending keep at index i to w, its writer's writing of the pending keep's
 // unit: what a writer keeps of a key stands for what it reads of it, and a
 // second reading of a key it holds already adds nothing.
-func (ledger *settlement) join(w *writing, i int) {
-	claim := ledger.claims[i]
-	at := slices.IndexFunc(w.members, func(j int) bool { return ledger.claims[j].Key == claim.Key })
+func (keepSettlement *settlement) join(written *writing, i int) {
+	pendingKeep := keepSettlement.pendingKeeps[i]
+	at := slices.IndexFunc(written.members, func(j int) bool { return keepSettlement.pendingKeeps[j].Key == pendingKeep.Key })
 	switch {
 	case at < 0:
-		w.members = append(w.members, i)
-		w.every = w.every && claim.KeptAtEveryWritingSite
-		w.consumed = w.consumed && claim.Source.Kind() == KindConsumedIntoNode
-	case ledger.claims[w.members[at]].Source.Kind() == KindConsumedIntoNode && claim.Source.Kind() != KindConsumedIntoNode:
-		w.members[at] = i
-		w.consumed = !slices.ContainsFunc(w.members, func(j int) bool { return ledger.claims[j].Source.Kind() != KindConsumedIntoNode })
+		written.members = append(written.members, i)
+		written.every = written.every && pendingKeep.KeptAtEveryWritingSite
+		written.consumed = written.consumed && pendingKeep.Source.Kind() == KindConsumedIntoNode
+	case keepSettlement.pendingKeeps[written.members[at]].Source.Kind() == KindConsumedIntoNode && pendingKeep.Source.Kind() != KindConsumedIntoNode:
+		written.members[at] = i
+		written.consumed = !slices.ContainsFunc(written.members, func(j int) bool { return keepSettlement.pendingKeeps[j].Source.Kind() != KindConsumedIntoNode })
 	default:
 	}
 }
 
 // renderOf renders w's members, each as key and canonical value, by key.
-func (ledger *settlement) renderOf(w *writing) string {
-	if len(w.members) == 1 {
-		claim := ledger.claims[w.members[0]]
-		return claim.Key + "=" + CanonicalRendering(claim.Value)
+func (keepSettlement *settlement) renderOf(written *writing) string {
+	if len(written.members) == 1 {
+		pendingKeep := keepSettlement.pendingKeeps[written.members[0]]
+		return pendingKeep.Key + "=" + CanonicalRendering(pendingKeep.Value)
 	}
-	parts := make([]string, 0, len(w.members))
-	for _, i := range w.members {
-		claim := ledger.claims[i]
-		parts = append(parts, claim.Key+"="+CanonicalRendering(claim.Value))
+	parts := make([]string, 0, len(written.members))
+	for _, i := range written.members {
+		pendingKeep := keepSettlement.pendingKeeps[i]
+		parts = append(parts, pendingKeep.Key+"="+CanonicalRendering(pendingKeep.Value))
 	}
 	slices.Sort(parts)
 	return strings.Join(parts, "\x00")
@@ -590,50 +590,50 @@ func (ledger *settlement) renderOf(w *writing) string {
 // as an entry nothing lowers from keeping a unit another writer writes
 // otherwise, where JSON holds it whole. An entry kept whole writes no keyword
 // for anyone else, and one folding writes what every conjunct agrees on.
-func (ledger *settlement) markWhole() {
-	for _, pointer := range ledger.order {
-		if entry := ledger.entries[pointer]; entry.KeptWhole && len(entry.Whole) > 0 {
-			ledger.whole[pointer] = true
+func (keepSettlement *settlement) markWhole() {
+	for _, pointer := range keepSettlement.order {
+		if entry := keepSettlement.entries[pointer]; entry.KeptWhole && len(entry.Whole) > 0 {
+			keepSettlement.whole[pointer] = true
 		}
 	}
-	ledger.noteWholeLowered()
+	keepSettlement.noteWholeLowered()
 	var collided []jsontext.Pointer
-	for _, unit := range ledger.units {
-		live := slices.DeleteFunc(slices.Clone(unit), func(w *writing) bool { return ledger.heldWhole(w.site) })
+	for _, unit := range keepSettlement.units {
+		live := slices.DeleteFunc(slices.Clone(unit), func(written *writing) bool { return keepSettlement.heldWhole(written.site) })
 		if distinctRenders(live) < 2 {
 			continue
 		}
-		kept := slices.DeleteFunc(slices.Clone(live), func(w *writing) bool { return w.consumed })
-		for _, w := range kept {
-			entry, ok := ledger.entries[w.site.Pointer]
-			if !ok || w.site.Role != WritesBeside || len(entry.Whole) == 0 || foldedOnly(ledger.claims, w) || entry.AgainstKept && distinctRenders(kept) < 2 {
+		kept := slices.DeleteFunc(slices.Clone(live), func(written *writing) bool { return written.consumed })
+		for _, written := range kept {
+			entry, ok := keepSettlement.entries[written.site.Pointer]
+			if !ok || written.site.Role != WritesBeside || len(entry.Whole) == 0 || foldedOnly(keepSettlement.pendingKeeps, written) || entry.AgainstKept && distinctRenders(kept) < 2 {
 				continue
 			}
-			collided = append(collided, w.site.Pointer)
+			collided = append(collided, written.site.Pointer)
 		}
 	}
 	for _, pointer := range collided {
-		ledger.whole[pointer] = true
-		ledger.collided[pointer] = true
+		keepSettlement.whole[pointer] = true
+		keepSettlement.collided[pointer] = true
 	}
-	ledger.noteWholeLowered()
+	keepSettlement.noteWholeLowered()
 }
 
 // noteWholeLowered lists the entries kept whole the position lowers from, each
 // holding what is written inside it.
-func (ledger *settlement) noteWholeLowered() {
-	ledger.wholeLowered = ledger.wholeLowered[:0]
-	for _, pointer := range ledger.order {
-		if entry := ledger.entries[pointer]; ledger.whole[pointer] && entry.Site.Role == WritesLoweredFrom {
-			ledger.wholeLowered = append(ledger.wholeLowered, entry.Site)
+func (keepSettlement *settlement) noteWholeLowered() {
+	keepSettlement.wholeLowered = keepSettlement.wholeLowered[:0]
+	for _, pointer := range keepSettlement.order {
+		if entry := keepSettlement.entries[pointer]; keepSettlement.whole[pointer] && entry.Site.Role == WritesLoweredFrom {
+			keepSettlement.wholeLowered = append(keepSettlement.wholeLowered, entry.Site)
 		}
 	}
 }
 
-// foldedOnly reports whether every claim of w, indices into claims, is its
+// foldedOnly reports whether every pending keep of w, indices into pending keeps, is its
 // writer's fold's.
-func foldedOnly(claims []KeptKeywordClaim, w *writing) bool {
-	return !slices.ContainsFunc(w.members, func(i int) bool { return claims[i].Source.Kind() != KindKeptByFold })
+func foldedOnly(pendingKeeps []KeptKeywordClaim, written *writing) bool {
+	return !slices.ContainsFunc(written.members, func(i int) bool { return pendingKeeps[i].Source.Kind() != KindKeptByFold })
 }
 
 // distinctRenders counts the values the writings of unit write.
@@ -642,93 +642,93 @@ func distinctRenders(unit []*writing) int {
 		return len(unit)
 	}
 	seen := make(map[string]bool, len(unit))
-	for _, w := range unit {
-		seen[w.render] = true
+	for _, written := range unit {
+		seen[written.render] = true
 	}
 	return len(seen)
 }
 
 // heldWhole reports whether what site writes is held by an entry kept whole:
 // its own, or one it lowers from that stands around it.
-func (ledger *settlement) heldWhole(site WritingSite) bool {
-	if ledger.whole[site.Pointer] {
+func (keepSettlement *settlement) heldWhole(site WritingSite) bool {
+	if keepSettlement.whole[site.Pointer] {
 		return true
 	}
-	return slices.ContainsFunc(ledger.wholeLowered, func(around WritingSite) bool { return around.contains(site) })
+	return slices.ContainsFunc(keepSettlement.wholeLowered, func(around WritingSite) bool { return around.contains(site) })
 }
 
 // settleUnit places each writing of unit (Settle).
-func (ledger *settlement) settleUnit(unit []*writing) {
+func (keepSettlement *settlement) settleUnit(unit []*writing) {
 	var live, held []*writing
-	for _, w := range unit {
-		if slices.ContainsFunc(w.members, func(i int) bool { return ledger.settled[i].unrendered }) {
-			// A value no JSON holds is alike to nothing: its keeper refuses it
+	for _, written := range unit {
+		if slices.ContainsFunc(written.members, func(i int) bool { return keepSettlement.settled[i].unrendered }) {
+			// A value no JSON holds is alike to nothing: its chosen writing refuses it
 			// as written flat.
-			ledger.place(w, placedPlain)
+			keepSettlement.place(written, placedPlain)
 			continue
 		}
-		if ledger.heldWhole(w.site) && !w.every {
-			held = append(held, w)
-			ledger.place(w, placedWhole)
+		if keepSettlement.heldWhole(written.site) && !written.every {
+			held = append(held, written)
+			keepSettlement.place(written, placedWhole)
 			continue
 		}
-		live = append(live, w)
+		live = append(live, written)
 	}
-	live = ledger.leftAround(ledger.unheld(live), held)
+	live = keepSettlement.leftAround(keepSettlement.unheld(live), held)
 	if len(live) == 0 {
 		return
 	}
 	// An entry kept whole for what it writes otherwise still writes it; one
 	// kept whole for another cause writes it for no one else.
-	writers := slices.Concat(live, slices.DeleteFunc(slices.Clone(held), func(w *writing) bool { return !ledger.collided[w.site.Pointer] }))
+	writers := slices.Concat(live, slices.DeleteFunc(slices.Clone(held), func(written *writing) bool { return !keepSettlement.collided[written.site.Pointer] }))
 	if distinctRenders(writers) == 1 {
-		ledger.settleAlike(live)
+		keepSettlement.settleAlike(live)
 		return
 	}
 	outer := outermost(writers)
 	for _, group := range groupByRender(live) {
-		keeper := outermost(group)
+		chosenWriting := outermost(group)
 		switch {
-		case keeper == nil:
+		case chosenWriting == nil:
 			// No writer of the value stands around the others, so none holds
 			// another's writing: each keeps its own.
-			for _, w := range group {
-				ledger.placeFor(w, []*writing{w}, placedApart)
+			for _, written := range group {
+				keepSettlement.placeFor(written, []*writing{written}, placedApart)
 			}
-		case outer != nil && keeper.site.Pointer == outer.site.Pointer, keeper.site.Role == WritesAtPosition:
-			ledger.placeFor(keeper, group, placedPlain)
+		case outer != nil && chosenWriting.site.Pointer == outer.site.Pointer, chosenWriting.site.Role == WritesAtPosition:
+			keepSettlement.placeFor(chosenWriting, group, placedPlain)
 		default:
-			ledger.placeFor(keeper, group, placedApart)
+			keepSettlement.placeFor(chosenWriting, group, placedApart)
 		}
 	}
 }
 
-// placeFor settles keeper, the writing group keeps its one value by, as p:
-// where keeper reads the value into the node, by the first writing of group
-// keeping it, under keeper's key, so a value a field holds is written nowhere
+// placeFor settles chosen writing, the writing group keeps its one value by, as p:
+// where chosen writing reads the value into the node, by the first writing of group
+// keeping it, under chosen writing's key, so a value a field holds is written nowhere
 // and one written alike by a writer that reads it is kept where that writer
 // stands.
-func (ledger *settlement) placeFor(keeper *writing, group []*writing, p placement) {
-	if !keeper.consumed {
-		ledger.place(keeper, p)
+func (keepSettlement *settlement) placeFor(chosenWriting *writing, group []*writing, where placement) {
+	if !chosenWriting.consumed {
+		keepSettlement.place(chosenWriting, where)
 		return
 	}
-	at := slices.IndexFunc(group, func(w *writing) bool { return !w.consumed })
+	at := slices.IndexFunc(group, func(written *writing) bool { return !written.consumed })
 	if at < 0 {
 		return
 	}
-	ledger.place(group[at], p)
+	keepSettlement.place(group[at], where)
 	for _, i := range group[at].members {
-		ledger.settled[i].apartAt = keeper.site.Pointer
+		keepSettlement.settled[i].apartAt = chosenWriting.site.Pointer
 	}
 }
 
 // unheld returns live less what a writer kept whole writes, kept at every
 // writer, where another writer writes the unit too: an entry kept whole is no
 // writer of what it folds, which it holds, but a key no other writer writes.
-func (ledger *settlement) unheld(live []*writing) []*writing {
-	whole := func(w *writing) bool { return ledger.heldWhole(w.site) }
-	if !slices.ContainsFunc(live, whole) || !slices.ContainsFunc(live, func(w *writing) bool { return !whole(w) }) {
+func (keepSettlement *settlement) unheld(live []*writing) []*writing {
+	whole := func(written *writing) bool { return keepSettlement.heldWhole(written.site) }
+	if !slices.ContainsFunc(live, whole) || !slices.ContainsFunc(live, func(written *writing) bool { return !whole(written) }) {
 		return live
 	}
 	return slices.DeleteFunc(live, whole)
@@ -738,8 +738,8 @@ func (ledger *settlement) unheld(live []*writing) []*writing {
 // the position lowers from, holds kept whole alike, but a key kept at every
 // writer: that entry holds the one writing
 // (docs/compilers/openapi.md#allof-refinement).
-func (ledger *settlement) leftAround(live, held []*writing) []*writing {
-	if len(ledger.wholeLowered) == 0 {
+func (keepSettlement *settlement) leftAround(live, held []*writing) []*writing {
+	if len(keepSettlement.wholeLowered) == 0 {
 		return live
 	}
 	inside := map[string][]WritingSite{}
@@ -751,70 +751,70 @@ func (ledger *settlement) leftAround(live, held []*writing) []*writing {
 	if len(inside) == 0 {
 		return live
 	}
-	return slices.DeleteFunc(live, func(w *writing) bool {
-		return !w.every && !w.consumed && slices.ContainsFunc(inside[w.render], func(h WritingSite) bool { return w.site.contains(h) })
+	return slices.DeleteFunc(live, func(written *writing) bool {
+		return !written.every && !written.consumed && slices.ContainsFunc(inside[written.render], func(h WritingSite) bool { return written.site.contains(h) })
 	})
 }
 
 // settleAlike places live, writings of one value, as one entry: the outermost
 // writer's, else, written by entries none of which stands around another, the
 // nearest's for a keyword binding a use and the first's at the position for any
-// other. Its one report is the keeper's, at the position where nothing but
-// order tells the keeper from another writer: it binds a use, or another
+// other. Its one report is the chosen writing's, at the position where nothing but
+// order tells the chosen writing from another writer: it binds a use, or another
 // entry is written alike.
-func (ledger *settlement) settleAlike(live []*writing) {
-	if keeper := outermost(live); keeper != nil {
-		ledger.placeFor(keeper, live, placedPlain)
+func (keepSettlement *settlement) settleAlike(live []*writing) {
+	if chosenWriting := outermost(live); chosenWriting != nil {
+		keepSettlement.placeFor(chosenWriting, live, placedPlain)
 		return
 	}
-	live = slices.DeleteFunc(slices.Clone(live), func(w *writing) bool { return w.consumed })
+	live = slices.DeleteFunc(slices.Clone(live), func(written *writing) bool { return written.consumed })
 	if len(live) == 0 {
 		return
 	}
-	keeper := live[0]
-	if useBinding(ledger.claims[keeper.members[0]].Keyword) {
-		for _, w := range live {
-			if w.site.Order < keeper.site.Order {
-				keeper = w
+	chosenWriting := live[0]
+	if useBinding(keepSettlement.pendingKeeps[chosenWriting.members[0]].Keyword) {
+		for _, written := range live {
+			if written.site.Order < chosenWriting.site.Order {
+				chosenWriting = written
 			}
 		}
-		ledger.place(keeper, placedPlain)
-		reportAtPosition(ledger.settled, keeper, len(live) > 1)
+		keepSettlement.place(chosenWriting, placedPlain)
+		reportAtPosition(keepSettlement.settled, chosenWriting, len(live) > 1)
 		return
 	}
 	// Which of several alike reports the one writing turns on the entries as
 	// written, and where two are written alike, on the position.
-	keeper = slices.MinFunc(live, func(a, b *writing) int {
-		return cmp.Or(strings.Compare(ledger.renderedWhole(a.site.Pointer), ledger.renderedWhole(b.site.Pointer)),
+	chosenWriting = slices.MinFunc(live, func(a, b *writing) int {
+		return cmp.Or(strings.Compare(keepSettlement.renderedWhole(a.site.Pointer), keepSettlement.renderedWhole(b.site.Pointer)),
 			strings.Compare(string(a.site.Pointer), string(b.site.Pointer)))
 	})
-	ledger.place(keeper, placedPlain)
-	for _, i := range keeper.members {
-		ledger.settled[i].relocated = true
+	keepSettlement.place(chosenWriting, placedPlain)
+	for _, i := range chosenWriting.members {
+		keepSettlement.settled[i].relocated = true
 	}
-	whole := ledger.renderedWhole(keeper.site.Pointer)
-	reportAtPosition(ledger.settled, keeper, slices.ContainsFunc(live, func(w *writing) bool {
-		return w != keeper && ledger.renderedWhole(w.site.Pointer) == whole
+	whole := keepSettlement.renderedWhole(chosenWriting.site.Pointer)
+	reportAtPosition(keepSettlement.settled, chosenWriting, slices.ContainsFunc(live, func(written *writing) bool {
+		return written != chosenWriting && keepSettlement.renderedWhole(written.site.Pointer) == whole
 	}))
 }
 
-// reportAtPosition says in settled, by claim, that keeper's claims report at
-// the position where tied says nothing but order tells keeper from another
+// reportAtPosition says in settled, by pending keep, that chosen writing's pending keeps report at
+// the position where tied says nothing but order tells chosen writing from another
 // writer of its value.
-func reportAtPosition(settled []claimSettlement, keeper *writing, tied bool) {
-	for _, i := range keeper.members {
+func reportAtPosition(settled []pendingKeepSettlement, chosenWriting *writing, tied bool) {
+	for _, i := range chosenWriting.members {
 		settled[i].atPosition = tied
 	}
 }
 
 // renderedWhole is the Whole of the entry written at pointer as rendered for
 // comparison (CanonicalRendering), rendered once per settlement.
-func (ledger *settlement) renderedWhole(pointer jsontext.Pointer) string {
-	if rendered, seen := ledger.wholeRendering[pointer]; seen {
+func (keepSettlement *settlement) renderedWhole(pointer jsontext.Pointer) string {
+	if rendered, seen := keepSettlement.wholeRendering[pointer]; seen {
 		return rendered
 	}
-	rendered := CanonicalRendering(ledger.entries[pointer].Whole)
-	ledger.wholeRendering[pointer] = rendered
+	rendered := CanonicalRendering(keepSettlement.entries[pointer].Whole)
+	keepSettlement.wholeRendering[pointer] = rendered
 	return rendered
 }
 
@@ -828,118 +828,118 @@ func useBinding(keyword string) bool {
 // outermost returns the writing of ws whose writer stands around every other,
 // nil where none does: the position's, else the one nearest the position of
 // writers each standing around those below it.
-func outermost(ws []*writing) *writing {
-	if len(ws) == 1 {
-		return ws[0]
+func outermost(writings []*writing) *writing {
+	if len(writings) == 1 {
+		return writings[0]
 	}
 	var candidate *writing
-	for _, w := range ws {
+	for _, written := range writings {
 		switch {
-		case w.site.Role == WritesAtPosition:
-			return w
-		case candidate == nil || len(w.site.Pointer) < len(candidate.site.Pointer):
-			candidate = w
+		case written.site.Role == WritesAtPosition:
+			return written
+		case candidate == nil || len(written.site.Pointer) < len(candidate.site.Pointer):
+			candidate = written
 		}
 	}
-	if slices.ContainsFunc(ws, func(other *writing) bool { return !candidate.site.contains(other.site) }) {
+	if slices.ContainsFunc(writings, func(other *writing) bool { return !candidate.site.contains(other.site) }) {
 		return nil
 	}
 	return candidate
 }
 
 // groupByRender groups ws by the value each writes, in the order first met.
-func groupByRender(ws []*writing) [][]*writing {
+func groupByRender(writings []*writing) [][]*writing {
 	var out [][]*writing
-	at := make(map[string]int, len(ws))
-	for _, w := range ws {
-		i, seen := at[w.render]
+	at := make(map[string]int, len(writings))
+	for _, written := range writings {
+		i, seen := at[written.render]
 		if !seen {
-			at[w.render] = len(out)
-			out = append(out, []*writing{w})
+			at[written.render] = len(out)
+			out = append(out, []*writing{written})
 			continue
 		}
-		out[i] = append(out[i], w)
+		out[i] = append(out[i], written)
 	}
 	return out
 }
 
-// place settles each claim of w as p.
-func (ledger *settlement) place(w *writing, p placement) {
-	for _, i := range w.members {
-		ledger.settled[i].placed = p
+// place settles each pending keep of w as p.
+func (keepSettlement *settlement) place(written *writing, where placement) {
+	for _, i := range written.members {
+		keepSettlement.settled[i].placed = where
 	}
 }
 
-// write writes what settled and draws its reports, in the order claimed: each
-// claim kept plain under its key with its reports, or by its keeping with the
+// write writes what settled and draws its reports, in the order added: each
+// pending keep kept plain under its key with its reports, or by its keeping with the
 // others it keeps, and each entry kept whole or apart under its entry key with
 // its own.
-func (ledger *settlement) write() (ir.Unmodeled, []ir.Diagnostic) {
+func (keepSettlement *settlement) write() (ir.Unmodeled, []ir.Diagnostic) {
 	out := ir.Unmodeled{}
-	pending := ledger.index()
+	pending := keepSettlement.index()
 	written := map[jsontext.Pointer]bool{}
 	var diags []ir.Diagnostic
-	for i := range ledger.claims {
-		diags = append(diags, ledger.writeClaim(&out, i, pending, written)...)
+	for i := range keepSettlement.pendingKeeps {
+		diags = append(diags, keepSettlement.writePendingKeep(&out, i, pending, written)...)
 	}
-	for _, pointer := range ledger.order {
-		if ledger.whole[pointer] && !written[pointer] {
-			diags = append(diags, ledger.writeEntry(&out, ledger.entries[pointer].Site)...)
+	for _, pointer := range keepSettlement.order {
+		if keepSettlement.whole[pointer] && !written[pointer] {
+			diags = append(diags, keepSettlement.writeEntry(&out, keepSettlement.entries[pointer].Site)...)
 		}
 	}
-	relocate(out, ledger.claims, ledger.settled, ledger.position)
+	relocate(out, keepSettlement.pendingKeeps, keepSettlement.settled, keepSettlement.position)
 	return out, diags
 }
 
-// index settles what a reading claims as nowhere, lists the claims kept apart
+// index settles what a reading pending keeps as nowhere, lists the pending keeps kept apart
 // by the entry key holding them, and returns the keywords each keeping keeps
 // plain.
-func (ledger *settlement) index() map[pendingKeeping][]string {
+func (keepSettlement *settlement) index() map[pendingKeeping][]string {
 	pending := map[pendingKeeping][]string{}
-	ledger.apartBy = map[jsontext.Pointer][]int{}
-	for i, claim := range ledger.claims {
-		if claim.Source.Kind() == KindConsumedIntoNode {
-			ledger.settled[i].placed = placedNowhere
+	keepSettlement.apartBy = map[jsontext.Pointer][]int{}
+	for i, pendingKeep := range keepSettlement.pendingKeeps {
+		if pendingKeep.Source.Kind() == KindConsumedIntoNode {
+			keepSettlement.settled[i].placed = placedNowhere
 		}
 		switch {
-		case ledger.settled[i].placed == placedApart:
-			ledger.apartBy[ledger.settled[i].apartAt] = append(ledger.apartBy[ledger.settled[i].apartAt], i)
-		case ledger.settled[i].placed == placedPlain && claim.KeptBy != nil:
-			key := pendingKeeping{keeping: claim.KeptBy, atPosition: ledger.settled[i].atPosition}
-			pending[key] = appendNew(pending[key], claim.Keyword)
+		case keepSettlement.settled[i].placed == placedApart:
+			keepSettlement.apartBy[keepSettlement.settled[i].apartAt] = append(keepSettlement.apartBy[keepSettlement.settled[i].apartAt], i)
+		case keepSettlement.settled[i].placed == placedPlain && pendingKeep.KeptBy != nil:
+			key := pendingKeeping{keeping: pendingKeep.KeptBy, atPosition: keepSettlement.settled[i].atPosition}
+			pending[key] = appendNew(pending[key], pendingKeep.Keyword)
 		default:
 		}
 	}
 	return pending
 }
 
-// writeClaim writes the claim at index i as it settled: plain (keepPlain),
+// writePendingKeep writes the pending keep at index i as it settled: plain (keepPlain),
 // or with the entry its key holds, which written says is written already. A
 // writer held by an entry around it kept whole writes nothing of its own.
-func (ledger *settlement) writeClaim(out *ir.Unmodeled, i int, pending map[pendingKeeping][]string, written map[jsontext.Pointer]bool) []ir.Diagnostic {
-	claim := ledger.claims[i]
-	switch ledger.settled[i].placed {
+func (keepSettlement *settlement) writePendingKeep(out *ir.Unmodeled, i int, pending map[pendingKeeping][]string, written map[jsontext.Pointer]bool) []ir.Diagnostic {
+	pendingKeep := keepSettlement.pendingKeeps[i]
+	switch keepSettlement.settled[i].placed {
 	case placedPlain:
 		var position *ir.Provenance
-		if ledger.settled[i].atPosition {
-			position = &ledger.position
+		if keepSettlement.settled[i].atPosition {
+			position = &keepSettlement.position
 		}
-		return keepPlain(out, claim, pending, position)
+		return keepPlain(out, pendingKeep, pending, position)
 	case placedApart, placedWhole:
 		var diags []ir.Diagnostic
-		site := claim.WrittenBy
-		if ledger.settled[i].placed == placedApart {
-			site = WritingSite{Pointer: ledger.settled[i].apartAt}
-			if entry, known := ledger.entries[site.Pointer]; known {
+		site := pendingKeep.WrittenBy
+		if keepSettlement.settled[i].placed == placedApart {
+			site = WritingSite{Pointer: keepSettlement.settled[i].apartAt}
+			if entry, known := keepSettlement.entries[site.Pointer]; known {
 				site = entry.Site
 			}
 		}
-		if own := ledger.settled[i].placed == placedApart || ledger.whole[site.Pointer]; own && !written[site.Pointer] {
+		if own := keepSettlement.settled[i].placed == placedApart || keepSettlement.whole[site.Pointer]; own && !written[site.Pointer] {
 			written[site.Pointer] = true
-			diags = ledger.writeEntry(out, site)
+			diags = keepSettlement.writeEntry(out, site)
 		}
-		if claim.Source.Kind() == KindKeptByBuild {
-			diags = append(diags, unmuted(claim.Report, claim.muted)...)
+		if pendingKeep.Source.Kind() == KindKeptByBuild {
+			diags = append(diags, unmuted(pendingKeep.Report, pendingKeep.muted)...)
 		}
 		return diags
 	default:
@@ -947,14 +947,14 @@ func (ledger *settlement) writeClaim(out *ir.Unmodeled, i int, pending map[pendi
 	}
 }
 
-// relocate places at position each entry of out a claim settled relocated
+// relocate places at position each entry of out a pending keep settled relocated
 // writes, one written alike by entries none of which stands around another,
 // as no one writer's (settleAlike).
-func relocate(out ir.Unmodeled, claims []KeptKeywordClaim, settled []claimSettlement, position ir.Provenance) {
-	for i, claim := range claims {
-		if entry, ok := out[claim.Key]; ok && settled[i].relocated {
+func relocate(out ir.Unmodeled, pendingKeeps []KeptKeywordClaim, settled []pendingKeepSettlement, position ir.Provenance) {
+	for i, pendingKeep := range pendingKeeps {
+		if entry, ok := out[pendingKeep.Key]; ok && settled[i].relocated {
 			entry.Provenance = position
-			out[claim.Key] = entry
+			out[pendingKeep.Key] = entry
 		}
 	}
 }
@@ -970,15 +970,15 @@ func appendNew(keywords []string, keyword string) []string {
 // writeEntry writes under site's entry key what its entry holds: the entry
 // whole where kept so, else the keywords it keeps apart, and draws the report
 // of that one writing.
-func (ledger *settlement) writeEntry(out *ir.Unmodeled, site WritingSite) []ir.Diagnostic {
-	entry, known := ledger.entries[site.Pointer]
+func (keepSettlement *settlement) writeEntry(out *ir.Unmodeled, site WritingSite) []ir.Diagnostic {
+	entry, known := keepSettlement.entries[site.Pointer]
 	if !known {
-		return []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.InternalInvariant, ledger.position,
+		return []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.InternalInvariant, keepSettlement.position,
 			"internal: a keyword kept apart from %s names no entry the node holds", site.Pointer)}
 	}
-	if ledger.whole[site.Pointer] {
-		_, held, reason := ledger.keywordsOf(site, placedWhole)
-		held = append(held, readAt(ledger.claims, ledger.bySite[site.Pointer], held)...)
+	if keepSettlement.whole[site.Pointer] {
+		_, held, reason := keepSettlement.keywordsOf(site, placedWhole)
+		held = append(held, readAt(keepSettlement.pendingKeeps, keepSettlement.bySite[site.Pointer], held)...)
 		PreserveInto(out, site.EntryKey, entry.Whole, reason, entry.Provenance)
 		var diags []ir.Diagnostic
 		if entry.ReportWhole != nil {
@@ -986,53 +986,53 @@ func (ledger *settlement) writeEntry(out *ir.Unmodeled, site WritingSite) []ir.D
 		}
 		return append(diags, DroppedExtensionDiags(entry.Provenance, entry.Dropped)...)
 	}
-	apart, _, reason := ledger.keywordsOf(site, placedApart)
-	members, err := ledger.apartObject(site, apart, entry.Whole)
+	apart, _, reason := keepSettlement.keywordsOf(site, placedApart)
+	members, err := keepSettlement.apartObject(site, apart, entry.Whole)
 	if err != nil {
 		return []ir.Diagnostic{unpreservableDiag(site.EntryKey, entry.Provenance, err)}
 	}
 	PreserveInto(out, site.EntryKey, members, reason, entry.Provenance)
-	diags := droppedApart(ledger, site, entry.Provenance)
+	diags := droppedApart(keepSettlement, site, entry.Provenance)
 	if entry.ReportApart == nil {
 		return diags
 	}
 	var reports []ir.Diagnostic
-	for _, keys := range ledger.apartReadings(site) {
+	for _, keys := range keepSettlement.apartReadings(site) {
 		reports = append(reports, entry.ReportApart(orderedBy(keys, entry.Whole))...)
 	}
 	return append(diags, unmuted(reports, entry.muted)...)
 }
 
-// droppedApart warns of each vendor extension that a claim ledger keeps apart
+// droppedApart warns of each vendor extension that a pending keep in pendingKeeps keeps apart
 // under site's key leaves out of the value written (claimSettlement.dropped),
 // at the keyword its writer writes, credited as the entry kept at held, the
 // entry it settled under, is.
-func droppedApart(ledger *settlement, site WritingSite, held ir.Provenance) []ir.Diagnostic {
-	apart := ledger.claimsAt(site, placedApart)
+func droppedApart(keepSettlement *settlement, site WritingSite, held ir.Provenance) []ir.Diagnostic {
+	apart := keepSettlement.pendingKeepsAt(site, placedApart)
 	diags := make([]ir.Diagnostic, 0, len(apart))
 	for _, i := range apart {
-		claim := ledger.claims[i]
+		pendingKeep := keepSettlement.pendingKeeps[i]
 		at := held
-		at.Pointer = claim.WrittenBy.Pointer + ids.Ptr(claim.Keyword)
-		diags = append(diags, DroppedExtensionDiags(at, ledger.settled[i].dropped)...)
+		at.Pointer = pendingKeep.WrittenBy.Pointer + ids.Ptr(pendingKeep.Keyword)
+		diags = append(diags, DroppedExtensionDiags(at, keepSettlement.settled[i].dropped)...)
 	}
 	return diags
 }
 
-// apartReadings returns the keywords site keeps apart that no keeper reported
-// where kept, by the reading keeping them, in the order claimed: each keeping's
+// apartReadings returns the keywords site keeps apart that no chosen writing reported
+// where kept, by the reading keeping them, in the order added: each keeping's
 // own, and the rest as one.
-func (ledger *settlement) apartReadings(site WritingSite) [][]string {
+func (keepSettlement *settlement) apartReadings(site WritingSite) [][]string {
 	var out [][]string
 	at := map[any]int{}
-	for _, i := range ledger.claimsAt(site, placedApart) {
-		claim := ledger.claims[i]
-		if ledger.settled[i].placed != placedApart || claim.Source.Kind() == KindKeptByBuild {
+	for _, i := range keepSettlement.pendingKeepsAt(site, placedApart) {
+		pendingKeep := keepSettlement.pendingKeeps[i]
+		if keepSettlement.settled[i].placed != placedApart || pendingKeep.Source.Kind() == KindKeptByBuild {
 			continue
 		}
-		var group any = claim.KeptBy
-		if claim.reading != nil {
-			group = claim.reading
+		var group any = pendingKeep.KeptBy
+		if pendingKeep.reading != nil {
+			group = pendingKeep.reading
 		}
 		n, seen := at[group]
 		if !seen {
@@ -1040,34 +1040,34 @@ func (ledger *settlement) apartReadings(site WritingSite) [][]string {
 			at[group] = n
 			out = append(out, nil)
 		}
-		out[n] = appendNew(out[n], claim.Keyword)
+		out[n] = appendNew(out[n], pendingKeep.Keyword)
 	}
 	return out
 }
 
-// keywordsOf returns the keywords of the claims site settled as p, in the
-// order claimed, all of them and those no keeper reported where kept, and the
+// keywordsOf returns the keywords of the pending keeps site settled as p, in the
+// order pending, all of them and those no chosen writing reported where kept, and the
 // reason they share, else degraded_lowering: of an entry kept whole, the
 // reason what it leaves unread shares, what its fold keeps typed as any
 // entry's is.
-func (ledger *settlement) keywordsOf(site WritingSite, p placement) (all, unreported []string, reason ir.UnmodeledReason) {
+func (keepSettlement *settlement) keywordsOf(site WritingSite, where placement) (all, unreported []string, reason ir.UnmodeledReason) {
 	counted := 0
-	for _, i := range ledger.claimsAt(site, p) {
-		claim := ledger.claims[i]
-		if ledger.settled[i].placed != p {
+	for _, i := range keepSettlement.pendingKeepsAt(site, where) {
+		pendingKeep := keepSettlement.pendingKeeps[i]
+		if keepSettlement.settled[i].placed != where {
 			continue
 		}
-		all = appendNew(all, claim.Keyword)
-		if claim.Source.Kind() != KindKeptByBuild {
-			unreported = appendNew(unreported, claim.Keyword)
+		all = appendNew(all, pendingKeep.Keyword)
+		if pendingKeep.Source.Kind() != KindKeptByBuild {
+			unreported = appendNew(unreported, pendingKeep.Keyword)
 		}
-		if p == placedWhole && claim.Source.Kind() == KindKeptByFold {
+		if where == placedWhole && pendingKeep.Source.Kind() == KindKeptByFold {
 			continue
 		}
 		switch {
 		case counted == 0:
-			reason = claim.Reason
-		case reason != claim.Reason:
+			reason = pendingKeep.Reason
+		case reason != pendingKeep.Reason:
 			reason = ir.ReasonDegradedLowering
 		}
 		counted++
@@ -1078,39 +1078,39 @@ func (ledger *settlement) keywordsOf(site WritingSite, p placement) (all, unrepo
 	return all, unreported, reason
 }
 
-// readAt returns the keywords the claims at, indices into claims of one
+// readAt returns the keywords the pending keeps at, indices into pending keeps of one
 // writer's, read into the node, but those of named: the writer's entry kept
 // whole holds them too, so its report names them.
-func readAt(claims []KeptKeywordClaim, at []int, named []string) []string {
+func readAt(pendingKeeps []KeptKeywordClaim, at []int, named []string) []string {
 	var out []string
 	for _, i := range at {
-		if keyword := claims[i].Keyword; claims[i].Source.Kind() == KindConsumedIntoNode && !slices.Contains(named, keyword) {
+		if keyword := pendingKeeps[i].Keyword; pendingKeeps[i].Source.Kind() == KindConsumedIntoNode && !slices.Contains(named, keyword) {
 			out = appendNew(out, keyword)
 		}
 	}
 	return out
 }
 
-// claimsAt returns the indices of the claims site holds as p: its own kept
+// pendingKeepsAt returns the indices of the pending keeps site holds as p: its own kept
 // whole, or those kept apart under its key, its own and another writer's it
 // stands in for (placeFor).
-func (ledger *settlement) claimsAt(site WritingSite, p placement) []int {
-	if p != placedApart {
-		return ledger.bySite[site.Pointer]
+func (keepSettlement *settlement) pendingKeepsAt(site WritingSite, where placement) []int {
+	if where != placedApart {
+		return keepSettlement.bySite[site.Pointer]
 	}
-	return ledger.apartBy[site.Pointer]
+	return keepSettlement.apartBy[site.Pointer]
 }
 
 // apartObject renders the keywords apart that site keeps as one object, each
 // member spelled as whole, the entry as written, holds it, though another
-// writer's alike reading stands in for it there (placeFor), else as claimed,
+// writer's alike reading stands in for it there (placeFor), else as pending,
 // in the order whole writes them.
-func (ledger *settlement) apartObject(site WritingSite, apart []string, whole jsontext.Value) (jsontext.Value, error) {
+func (keepSettlement *settlement) apartObject(site WritingSite, apart []string, whole jsontext.Value) (jsontext.Value, error) {
 	members := wholeMembers(whole)
-	for _, i := range ledger.claimsAt(site, placedApart) {
-		claim := ledger.claims[i]
-		if _, held := members[claim.Keyword]; !held {
-			members[claim.Keyword] = claim.Value
+	for _, i := range keepSettlement.pendingKeepsAt(site, placedApart) {
+		pendingKeep := keepSettlement.pendingKeeps[i]
+		if _, held := members[pendingKeep.Keyword]; !held {
+			members[pendingKeep.Keyword] = pendingKeep.Value
 		}
 	}
 	buf := []byte{'{'}

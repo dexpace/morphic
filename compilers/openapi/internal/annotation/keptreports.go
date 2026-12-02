@@ -6,8 +6,8 @@ package annotation
 import "github.com/dexpace/morphic/ir"
 
 // KeptReport is one report a keeping draws, paired by the keeping with the
-// Unmodeled key of the entry it reports: a node's ledger draws it with that
-// entry's claim, where the claim settles. A report of no entry the keeping
+// Unmodeled key of the entry it reports: a node's pending keeps draws it with that
+// entry's pending keep, where the pending keep settles. A report of no entry the keeping
 // keeps, its key "" or a key it holds no entry under, stands where it is drawn.
 type KeptReport struct {
 	Key        string

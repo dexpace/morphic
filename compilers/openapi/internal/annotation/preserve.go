@@ -144,7 +144,7 @@ func PreserveValidationOnlyKeyword(unmodeled *ir.Unmodeled, schema *statement.Sc
 //
 // The vendor-extension reader (ExtensionsFrom) reports the same conversion
 // failure as a warning and is deliberately left alone: it already branches on the
-// error and never claimed to have kept anything, so it is not the defect this
+// error and never pending to have kept anything, so it is not the defect this
 // code exists for.
 func unpreservableDiag(key string, prov ir.Provenance, err error) ir.Diagnostic {
 	return diag.Newf(ir.SeverityError, diag.UnpreservableConstruct, prov,
@@ -168,7 +168,7 @@ func preserveValidationOnlyInto(unmodeled *ir.Unmodeled, key string, raw ir.RawV
 }
 
 // validationOnlyNote announces the validation-only entry named label at note,
-// the schema that wrote it: one info per entry kept, whichever keeper kept it.
+// the schema that wrote it: one info per entry kept, whichever chosen writing kept it.
 func validationOnlyNote(note ir.Provenance, label string) ir.Diagnostic {
 	return diag.Newf(ir.SeverityInfo, diag.ValidationOnlyKeyword, note, "%s", validationOnlyMessage(label))
 }
@@ -211,7 +211,7 @@ func CopyEntriesInto(unmodeled *ir.Unmodeled, src ir.Unmodeled) []ir.Diagnostic 
 }
 
 // refusedCopyDiag reports an entry CopyEntriesInto left off a carrier that
-// already holds its key. Unlike occupiedEntryDiag it claims no loss from the IR,
+// already holds its key. Unlike occupiedEntryDiag it pending keeps no loss from the IR,
 // since the other carriers the entry is copied onto may hold it.
 func refusedCopyDiag(entry string, at ir.Provenance, held jsontext.Pointer) ir.Diagnostic {
 	return diag.Newf(ir.SeverityWarning, diag.UnknownKeyEntryAlreadyClaimed, at,
