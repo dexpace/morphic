@@ -26,7 +26,7 @@ type builder struct {
 }
 
 // mint registers node at pointer, its parts carried where carried says and
-// placed as the field is (folding.assembled; FieldDeclarationContext.Mint), or
+// placed as the field is (fieldFold.assembled; FieldDeclarationContext.Mint), or
 // in a dry run names nothing.
 func (b *builder) mint(pointer jsontext.Pointer, node ir.TypeDef, partPointers []jsontext.Pointer) ir.TypeID {
 	if b.dry {
@@ -380,7 +380,7 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 	}
 }
 
-// disagree is folding.disagree, heard only where the build is not a dry run.
+// disagree is fieldFold.disagree, heard only where the build is not a dry run.
 func (b *builder) disagree(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees func(declarationIndex) bool) {
 	if !b.dry {
 		b.f.disagree(i, chosenIndex, reportedField, disagreesOver, agrees)

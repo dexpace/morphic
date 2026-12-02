@@ -92,7 +92,7 @@ func cycleEntryDeclarations(cycleModels []*ModelPropertyDeclarations, merger Mer
 
 // cycleOwnDeclarations returns, by wire name, every declaration the component's
 // members make themselves, the first of each member's read off its model, each
-// naming the member as its owner (foldedSoFar).
+// naming the member as its owner.
 func cycleOwnDeclarations(cycleModels []*ModelPropertyDeclarations) map[string][]declaration {
 	out := map[string][]declaration{}
 	for _, member := range cycleModels {

@@ -229,7 +229,7 @@ func writtenAt(node ir.TypeDef, places [][]ir.Provenance) (ir.Provenance, bool) 
 	return ir.Provenance{}, false
 }
 
-// heldTypes returns the types td holds values of: a list's element, a map's
+// heldTypes returns the types typeDef holds values of: a list's element, a map's
 // value, a tuple's positions and what follows them, and what a model or an
 // alias composes (ir.ComposedOf).
 func heldTypes(typeDef ir.TypeDef) []ir.TypeID {
@@ -283,7 +283,7 @@ func assembledFrom(decls []declaration) []jsontext.Pointer {
 	return out
 }
 
-// isFromEntry reports whether declarationValue is a declaration an entry brings,
+// isFromEntry reports whether declaration is one an entry brings,
 // which another model holds.
 func isFromEntry(declaration declaration) bool { return declaration.via != nil }
 

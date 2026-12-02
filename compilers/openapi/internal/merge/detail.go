@@ -211,7 +211,7 @@ func adoptField(own, out reflect.Value, theirs []reflect.Value, i int, name stri
 	}
 }
 
-// jsonName is the name a document spells f with, its JSON member's.
+// jsonName is the name a document spells structField with, its JSON member's.
 func jsonName(structField reflect.StructField) string {
 	name, _, _ := strings.Cut(structField.Tag.Get("json"), ",")
 	return name

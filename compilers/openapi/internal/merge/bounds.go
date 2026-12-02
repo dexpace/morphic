@@ -72,8 +72,8 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 	return beyond
 }
 
-// boundsOf returns the constraints td's own node holds. A node of any other kind
-// than the five the judgment can intersect holds none it reads.
+// boundsOf returns the constraints typeDef's own node holds. A node of any
+// other kind than the five the judgment can intersect holds none it reads.
 func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 	switch node := typeDef.(type) {
 	case *ir.Union:
@@ -91,9 +91,9 @@ func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 	}
 }
 
-// withBounds returns a copy of td holding constraints, and td itself where
-// boundsOf reads none of its kind. The copy shares the rest of td, which is
-// read and never written: an editor clones a node before changing it.
+// withBounds returns a copy of typeDef holding constraints, and typeDef itself
+// where boundsOf reads none of its kind. The copy shares the rest of typeDef,
+// which is read and never written: an editor clones a node before changing it.
 func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 	switch node := typeDef.(type) {
 	case *ir.Union:

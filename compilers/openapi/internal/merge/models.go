@@ -143,7 +143,8 @@ func extractTargets(refs []ir.TypeRef, extractTarget func(ir.TypeRef) ir.TypeRef
 }
 
 // additionalSkeleton is modelSkeleton's reading of a catch-all: each type it
-// names, value, key and each pattern's value in that order, taken by take.
+// names, value, key and each pattern's value in that order, taken by
+// extractTarget.
 func additionalSkeleton(additional ir.AdditionalProperties, extractTarget func(ir.TypeRef) ir.TypeRef) *ir.AdditionalProperties {
 	if additional.Value != nil {
 		additional.Value = new(extractTarget(*additional.Value))
