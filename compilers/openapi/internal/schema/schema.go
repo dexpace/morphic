@@ -910,9 +910,9 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 	var reports annotation.KeptReports
 	written := make([]string, 0, len(dispatchValue.skipped))
 	named := make([]string, 0, len(dispatchValue.skipped))
-	apart := dispatchValue.lowered == "const" && emptySetNode(td) && setsApartAt(loweringContext, schema)
+	apart := dispatchValue.lowered == "const" && emptySetNode(td) && constEnumDisjointAt(loweringContext, schema)
 	for _, keyword := range dispatchValue.skipped {
-		if keyword == "enum" && dispatchValue.lowered == "const" && ownSetsApart(loweringContext, schema) == setsEnumEmpty {
+		if keyword == "enum" && dispatchValue.lowered == "const" && constEnumOverlapOf(loweringContext, schema) == constBesideEmptyEnum {
 			// The empty enum is the node the const lowered to (lowerConst).
 			continue
 		}
@@ -950,11 +950,12 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 	return append(reports, annotation.ReportsOf("", diagDisjointConjuncts(loweringContext, schema, readAllOf(loweringContext, schema, pointer), "its "+dispatchValue.lowered)...)...)
 }
 
-// setsApartAt reports whether the const and the enum schema writes share no
-// member, and the node they lower to admits no value (ownSetsApart).
-func setsApartAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	apart := ownSetsApart(loweringContext, schema)
-	return apart == setsEmpty || apart == setsBottom
+// constEnumDisjointAt reports whether the const and the enum schema writes
+// share no member, and the node they lower to admits no value
+// (constEnumOverlapOf).
+func constEnumDisjointAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+	apart := constEnumOverlapOf(loweringContext, schema)
+	return apart == constEnumEmpty || apart == constEnumBottom
 }
 
 // emptySetNode reports whether td admits no value: a closed Enum with no

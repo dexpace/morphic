@@ -309,8 +309,8 @@ func isKind(td ir.TypeDef, typeKind ir.TypeKind) bool {
 // (keepUnreadKeys), saying what the position lowered to, its shape. Where a
 // bound cut the read of schema's allOf, the keywords beside it are a conjunct
 // the bound's one report names (outcomeKeeps.reportCut), and at the bottom
-// (bottomAt, setsBottom), which reads none, its one warning reports them, as
-// the warning that no value satisfies schema reports a union it keeps
+// (bottomAt, constEnumBottom), which reads none, its one warning reports them,
+// as the warning that no value satisfies schema reports a union it keeps
 // (unionsFolded).
 func recordUnread(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, unhomed []string, shape string, pointer jsontext.Pointer) []ir.Diagnostic {
 	kept, diags := keepUnreadKeys(loweringContext, unmodeled, schema, unhomed, pointer)
@@ -318,7 +318,7 @@ func recordUnread(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema 
 		// The warning that no value satisfies schema says it keeps them.
 		kept = slices.DeleteFunc(kept, isUnionKeyword)
 	}
-	if len(kept) == 0 || decisionOf(loweringContext, schema).refinement.cutBy != "" || bottomAt(loweringContext, schema) || ownSetsApart(loweringContext, schema) == setsBottom {
+	if len(kept) == 0 || decisionOf(loweringContext, schema).refinement.cutBy != "" || bottomAt(loweringContext, schema) || constEnumOverlapOf(loweringContext, schema) == constEnumBottom {
 		return diags
 	}
 	if typeExcludesEnumMember(schema) && slices.Contains(kept, "enum") {

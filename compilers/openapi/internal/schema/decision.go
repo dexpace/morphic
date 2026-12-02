@@ -724,7 +724,7 @@ func bottomAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 
 // statesEmptySet reports whether an inline conjunct states a value set with
 // no member, `enum: []`, which is the closed empty Enum rather than the bottom:
-// a const and an enum sharing no member state none (ownSetsApart).
+// a const and an enum sharing no member state none (constEnumOverlapOf).
 func statesEmptySet(conjuncts []conjunct) bool {
 	return slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool {
 		return !conjunct.writesRef() && writesEmptyEnum(conjunct.schema)
@@ -820,11 +820,11 @@ func writesEmptyEnum(schema *statement.Schema) bool {
 }
 
 // pairsBottom reports whether an inline conjunct writes a const and an enum
-// sharing no member that type no Enum (setsBottom), which the position is the
-// bottom of, as that schema written flat is.
+// sharing no member that type no Enum (constEnumBottom), which the position is
+// the bottom of, as that schema written flat is.
 func pairsBottom(loweringContext lowering.Ctx, conjuncts []conjunct) bool {
 	return slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool {
-		return !conjunct.writesRef() && ownSetsApart(loweringContext, conjunct.schema) == setsBottom
+		return !conjunct.writesRef() && constEnumOverlapOf(loweringContext, conjunct.schema) == constEnumBottom
 	})
 }
 

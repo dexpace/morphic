@@ -561,15 +561,15 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 		built, diags := emptyConstSet(loweringContext, ts, site, site.literalType(loweringContext, val))
 		return built, append(diags, refusedSetMemberReports(loweringContext, site)...)
 	}
-	if err == nil && ownSetsApart(loweringContext, site.schema) == setsEnumEmpty {
+	if err == nil && constEnumOverlapOf(loweringContext, site.schema) == constBesideEmptyEnum {
 		// The empty enum is the one fact, its warning the one report, typed as
 		// a Literal of the const is, the top type where no primitive types it
 		// (docs/compilers/openapi.md#enum-const).
 		built, diags := emptyConstSet(loweringContext, ts, site, cmp.Or(site.literalType(loweringContext, val), ir.PrimitiveAny))
 		return built, append(diags, emptyEnumFinding(loweringContext, site.pointer))
 	}
-	if err == nil && ownSetsApart(loweringContext, site.schema) == setsBottom {
-		return ownSetsBottom(loweringContext, ts, site), nil
+	if err == nil && constEnumOverlapOf(loweringContext, site.schema) == constEnumBottom {
+		return lowerConstEnumBottom(loweringContext, ts, site), nil
 	}
 	built, diags := hoistLiteral(loweringContext, ts, site, constant)
 	if err != nil {
@@ -583,13 +583,13 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 	return built, diags
 }
 
-// ownSetsBottom lowers the const site's schema writes beside an enum sharing
-// no member with it, which types no Enum (setsBottom): the
+// lowerConstEnumBottom lowers the const site's schema writes beside an enum sharing
+// no member with it, which types no Enum (constEnumBottom): the
 // closed Model with no member a false schema lowers to, which reads none of
 // schema's keywords, so each is kept under its own key, the enum passed over
 // among them (recordSkippedFamilies), as the bottom of an allOf keeps the
 // keywords beside it (composeBottom).
-func ownSetsBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
+func lowerConstEnumBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
 	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		return &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}, 0
 	})
@@ -597,9 +597,9 @@ func ownSetsBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 
 // emptyConstSet lowers the const site's schema writes where the sets its
 // position's conjuncts state share no member (refinement.sharesNoMember), or
-// its own const and enum do (setsEmpty), or its enum is `enum: []`
-// (setsEnumEmpty): the closed Enum of valueType with no member, keeping the
-// const (keepChosenSet), as an enum there lowers.
+// its own const and enum do (constEnumEmpty), or its enum is `enum: []`
+// (constBesideEmptyEnum): the closed Enum of valueType with no member, keeping
+// the const (keepChosenSet), as an enum there lowers.
 func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, valueType ir.PrimitiveKind) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var claims annotation.KeptKeywordClaims

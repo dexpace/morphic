@@ -85,7 +85,7 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 // and no member's (memberSite), lowers the value set of a position whose
 // conjuncts state sets sharing no member (refinement.sharesNoMember), or, at a
 // position that does not refine, whose own const and enum do, of one value
-// type (setsEmpty).
+// type (constEnumEmpty).
 func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 	position := vs.schema
 	if vs.placement.position != nil {
@@ -95,7 +95,7 @@ func (vs valueSetSite) sharesNoMember(loweringContext lowering.Ctx) bool {
 	if refines {
 		return refinement.sharesNoMember
 	}
-	return ownSetsApart(loweringContext, vs.schema) == setsEmpty
+	return constEnumOverlapOf(loweringContext, vs.schema) == constEnumEmpty
 }
 
 // sharedMembers returns what the value sets vs's position states share where
@@ -130,60 +130,60 @@ func (vs valueSetSite) enumMembers(loweringContext lowering.Ctx) []*yaml.Node {
 	})
 }
 
-// setsApart is how the const and the enum one schema writes stand, where
-// they share no member (ownSetsApart).
-type setsApart uint8
+// constEnumOverlap is how the const and the enum one schema writes overlap,
+// where they share no member (constEnumOverlapOf).
+type constEnumOverlap uint8
 
 const (
-	// setsShare marks no such pair: a const or an enum alone, a null const,
-	// sets sharing a member, or one the read cannot answer.
-	setsShare setsApart = iota
-	// setsExcluded marks sets of one value type the schema's type excludes,
-	// which lower as the const as written (enumEntries, lowerConst).
-	setsExcluded
-	// setsEmpty marks sets of one value type a primitive names: the closed
+	// constEnumNotDisjoint marks no such pair: a const or an enum alone, a null
+	// const, sets sharing a member, or one the read cannot answer.
+	constEnumNotDisjoint constEnumOverlap = iota
+	// constEnumExcludedByType marks sets of one value type the schema's type
+	// excludes, which lower as the const as written (enumEntries, lowerConst).
+	constEnumExcludedByType
+	// constEnumEmpty marks sets of one value type a primitive names: the closed
 	// empty Enum of that type (emptyConstSet).
-	setsEmpty
-	// setsEnumEmpty marks `enum: []` beside a const it lies within: the closed
-	// empty Enum the const's value types, the empty enum the one fact, keeping
-	// the const (lowerConst).
-	setsEnumEmpty
-	// setsBottom marks sets of lists, of objects or of differing value types,
-	// which type no Enum: the bottom a false schema lowers to (ownSetsBottom).
-	setsBottom
+	constEnumEmpty
+	// constBesideEmptyEnum marks `enum: []` beside a const it lies within: the
+	// closed empty Enum the const's value types, the empty enum the one fact,
+	// keeping the const (lowerConst).
+	constBesideEmptyEnum
+	// constEnumBottom marks sets of lists, of objects or of differing value types,
+	// which type no Enum: the bottom a false schema lowers to (lowerConstEnumBottom).
+	constEnumBottom
 )
 
-// ownSetsApart returns how the const and the enum schema writes itself stand,
-// their members read as an election reads them (memberSetOf), once a run, so
-// the two written flat lower as the same sets on two allOf entries do
-// (docs/compilers/openapi.md#enum-const). A set past the members one read
-// takes is no pair, as the read is cut there.
-func ownSetsApart(loweringContext lowering.Ctx, schema *statement.Schema) setsApart {
+// constEnumOverlapOf returns how the const and the enum schema writes itself
+// overlap, their members read as a refinement reads them (memberSetOf), once a
+// run, so the two written flat lower as the same sets on two allOf entries do
+// (docs/compilers/openapi.md#enum-const). A set past the members one read takes
+// is no pair, as the read is cut there.
+func constEnumOverlapOf(loweringContext lowering.Ctx, schema *statement.Schema) constEnumOverlap {
 	constant := schema.Const()
 	if constant == nil || !enumWritten(schema) || len(schema.Enum()) >= maxAdmissionMembers {
-		return setsShare
+		return constEnumNotDisjoint
 	}
 	constSet := memberSetOf(loweringContext, valueSetOf{schema, "const"}, []*yaml.Node{constant})
 	enumSet := memberSetOf(loweringContext, valueSetOf{schema, "enum"}, schema.Enum())
 	if constSet.unread || enumSet.unread || constSet.kinds&kindNull != 0 {
-		return setsShare
+		return constEnumNotDisjoint
 	}
 	if len(schema.Enum()) == 0 {
-		return setsEnumEmpty
+		return constBesideEmptyEnum
 	}
 	for key := range constSet.values {
 		if _, shared := enumSet.values[key]; shared {
-			return setsShare
+			return constEnumNotDisjoint
 		}
 	}
 	kinds := constSet.kinds & enumSet.kinds
 	switch {
 	case kinds == 0 || kinds == kindArray || kinds == kindObject:
-		return setsBottom
+		return constEnumBottom
 	case kinds&writtenKinds(schema, false) == 0:
-		return setsExcluded
+		return constEnumExcludedByType
 	default:
-		return setsEmpty
+		return constEnumEmpty
 	}
 }
 
