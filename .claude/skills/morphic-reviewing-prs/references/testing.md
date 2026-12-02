@@ -184,9 +184,9 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   tests included.
 - **Why.** At 4a7a384c9 the OpenAPI end-to-end suite passed a `panic` planted in `allOfIn`'s nil
   guard, which only a unit test calling `allOfIn(nil)` failed on (#2385).
-- **Probe.** At 4a7a384c9, that run over `./compilers/openapi/...` lists `branch.go:132.3,133.1`,
-  whose `panic` plant leaves `./compilers/openapi/e2e` green and fails
-  `TestConjunctsIn_ANilSchemaWritesNone`.
+- **Probe.** At 4a7a384c9, that run's profile over `./compilers/openapi/...` has
+  `branch.go:132.3,133.1` unreached, whose `panic` plant leaves `./compilers/openapi/e2e` green
+  and fails `TestConjunctsIn_ANilSchemaWritesNone`.
 
 ## A guard no input observes stands where it keeps a reading whole
 `guard-no-input-observes`
