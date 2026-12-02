@@ -196,7 +196,7 @@ ones.
 - **Rule.** The plan's owner and joint-review rules bind its own pull requests. Another
   contributor's open pull request reading or writing a fact the plan touches is named in the plan
   and in each touching pull request's body, with the fact; the plan assigns it no owner, does not
-  wait on, edit or rebase onto it unasked, and whichever merges second takes the other's change by
+  wait on, edit or build on it unasked, and whichever merges second takes the other's change by
   `.claude/skills/morphic-shipping-prs/references/merging-main.md#merge-main-first`.
   `.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-open-prs` still holds
   where its conditions do.
