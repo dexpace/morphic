@@ -182,8 +182,8 @@ func (search *admissionSearch) CloseComponent(members []TypeID) {
 
 // edgeVerdicts returns the verdict of each edge of frame, a type its edge
 // opened joined by what that type was judged. A component alone has judged
-// each type its edges opened before it closes, and one not judged answers
-// unknown.
+// each type its edges opened before it closes; a verdict not held is the zero
+// one, which is unknown.
 func (search *admissionSearch) edgeVerdicts(frame *admissionFrame) []verdict {
 	verdicts := make([]verdict, len(frame.outcomes))
 	opened := frame.opened
@@ -192,11 +192,7 @@ func (search *admissionSearch) edgeVerdicts(frame *admissionFrame) []verdict {
 		if !outcome.opens {
 			continue
 		}
-		settled, closed := search.call.memo[admissionKey{opened[0], search.value}]
-		if !closed {
-			settled = undecided()
-		}
-		verdicts[i] = outcome.judged.and(settled)
+		verdicts[i] = outcome.judged.and(search.call.memo[admissionKey{opened[0], search.value}])
 		opened = opened[1:]
 	}
 	return verdicts
