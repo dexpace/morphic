@@ -451,8 +451,8 @@ func entryAdmissionIn(loweringContext lowering.Ctx, store *admissions, inPlace b
 // conjunct (dynamicRefSiblings), and each hop of the chain writes its one
 // entry and no other conjunct, so their keywords are all the chain says. An
 // `if` the chain writes is not followed (unreadCondition), its branches read
-// as store holds them (branchReadIn): the reading is kept once a run, and may
-// be asked while a cycle holding the `if` settles.
+// as store holds them (branchReadIn): the reading may be asked while a cycle
+// holding the `if` settles.
 func readUnexpanded(loweringContext lowering.Ctx, store *admissions, entry *statement.Statement) *admission {
 	unfollowed := func(schemaStatement *statement.Statement) conditional {
 		logic := logicOf(loweringContext, schemaStatement)
