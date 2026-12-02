@@ -11,9 +11,7 @@ command beside it does not derive, bar a Why's evidence, measured as the Probe a
 issue, a merged PR or a revision, never an open PR. A Why may cite the PR that adds the citation,
 when that PR's own work showed the failure: the citation lands only if that PR merges, so by then
 it cites a merged PR. `gh pr view <N> --json state --jq .state` prints `OPEN` or `CLOSED` for an
-unmerged PR. Cite a rule as `references/<file>.md#<key>`, from another skill by its full path;
-after an edit, its heading follows its Rule (`references/rule-format.md#heading-matches-the-rule`)
-and a citation or topic line still reaches it (`references/rule-format.md#each-rule-is-routed`).
+unmerged PR. Cite a rule as `references/<file>.md#<key>`, from another skill by its full path.
 
 ## Hold a rule's heading and key to its Rule's scope after every edit to either
 `heading-matches-the-rule`
