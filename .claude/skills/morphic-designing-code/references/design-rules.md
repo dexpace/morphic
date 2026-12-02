@@ -186,8 +186,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   function literal, a struct field, a `:=` or `var` local) to
   `references/design-rules.md#name-what-it-holds`. The probe passes a receiver, a `for` counter,
   a leading comparison pair and `t *testing.T`. Reading lines, it misses a wrapped signature's
-  parameter not opening its line. An `internal/lintrules` analyzer waits: it needs a baseline of
-  the tree's one-letter names or their rename, a separate decision.
+  parameter not opening its line. An `internal/lintrules` analyzer waits on #2410.
 - **Why.** The probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
   one-letter names.
 - **Probe.** `git diff origin/main -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
