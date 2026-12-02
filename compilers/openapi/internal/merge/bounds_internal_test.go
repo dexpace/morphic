@@ -412,8 +412,9 @@ func TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner(t *testing.T
 // value a declaration wrote: every one at its position, whether another
 // declaration brought it or the declaration states it itself, and a value one
 // refuses stays off the field, reported and kept at the declaration, in both
-// orders. Both declarations have the field's type, so a pattern, which nothing
-// evaluates, refuses a value only where another brought it.
+// orders. Both declarations have the field's type, and the field takes a value
+// only on a yes, so a pattern outside the subset ir reads refuses a value only
+// where another brought it, and one inside it wherever it is written.
 func TestFold_AValueIsHeldToEveryBoundAtItsPosition(t *testing.T) {
 	t.Parallel()
 	big := func(v string) *ir.BigVal { return new(ir.BigVal(v)) }
@@ -435,8 +436,11 @@ func TestFold_AValueIsHeldToEveryBoundAtItsPosition(t *testing.T) {
 		{name: "a string past its own bound, another's being looser", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(3)}, another: &ir.Constraints{MaxLength: count(9)}, value: hello},
 		{name: "a string within its own bound", kind: ir.PrimitiveString, own: &ir.Constraints{MaxLength: count(5)}, value: hello, taken: true},
 		{name: "a number past its own maximum", kind: ir.PrimitiveNumber, own: &ir.Constraints{Max: big("5")}, value: number("9")},
-		{name: "a string under another's pattern, which nothing evaluates", kind: ir.PrimitiveString, another: &ir.Constraints{Pattern: "^h"}, value: hello},
-		{name: "a string under its own pattern", kind: ir.PrimitiveString, own: &ir.Constraints{Pattern: "^x"}, value: hello, taken: true},
+		{name: "a string under another's pattern it matches", kind: ir.PrimitiveString, another: &ir.Constraints{Pattern: "^h"}, value: hello, taken: true},
+		{name: "a string under another's pattern it misses", kind: ir.PrimitiveString, another: &ir.Constraints{Pattern: "^x"}, value: hello},
+		{name: "a string under another's pattern ir does not read", kind: ir.PrimitiveString, another: &ir.Constraints{Pattern: "^(?=h)"}, value: hello},
+		{name: "a string under its own pattern it misses", kind: ir.PrimitiveString, own: &ir.Constraints{Pattern: "^x"}, value: hello},
+		{name: "a string under its own pattern ir does not read", kind: ir.PrimitiveString, own: &ir.Constraints{Pattern: "^(?=x)"}, value: hello, taken: true},
 		{name: "a number below another's minimum", kind: ir.PrimitiveNumber, another: &ir.Constraints{Min: big("5")}, value: number("1")},
 		{name: "a number within another's minimum", kind: ir.PrimitiveNumber, another: &ir.Constraints{Min: big("5")}, value: number("9"), taken: true},
 		{name: "a number at another's exclusive bound", kind: ir.PrimitiveNumber, another: &ir.Constraints{ExclusiveMax: big("5")}, value: number("5")},

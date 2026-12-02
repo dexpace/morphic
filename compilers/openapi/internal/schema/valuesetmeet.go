@@ -191,7 +191,8 @@ func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
 // bodyJudge judges a member of a union of value sets by the body beside it:
 // by the kinds the rest of its conjunction admits, and by the bounds schema
 // and its inline entries write (ir.ConstraintsAdmit), which refuse only what a
-// bound ir reads refuses, a pattern it reads none of leaving the member in.
+// bound ir reads refuses, a pattern outside the subset it reads leaving the
+// member in.
 type bodyJudge struct {
 	kinds  kindSet
 	bounds []*ir.Constraints

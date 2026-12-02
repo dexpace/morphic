@@ -71,7 +71,8 @@ func TestCheckValues_ReadsEachChainOnceAcrossManyDefaults(t *testing.T) {
 // ir.ConstraintIntersection meets them: the lengths they agree on, whatever
 // their patterns, which no one value states. Its own maximum crossing the far
 // alias's minimum admits no string, and a default too long for its own
-// maximum lies outside its bounds; a pattern alone judges nothing.
+// maximum lies outside its bounds; its own pattern refuses a default, worded
+// by the type as the patterns disagree, and the chain's judge nothing.
 func TestAliasChains_JudgeTheKeywordsTheirSetsAgreeOn(t *testing.T) {
 	t.Parallel()
 	text := ir.PrimitiveTypeID(ir.PrimitiveString)
@@ -87,7 +88,9 @@ func TestAliasChains_JudgeTheKeywordsTheirSetsAgreeOn(t *testing.T) {
 		chains.unsatisfiable(crossing, "type/A2", shapeNotChecked))
 	site := valueSite{chains: chains, node: "property/p", ref: ir.TypeRef{Target: "type/A2"}, own: &ir.Constraints{MaxLength: new(int64(4)), Pattern: "^b"}}
 	assert.Equal(t, "lies outside the bounds declared for it", site.fits(&ir.Value{Kind: ir.ValueString, String: "abcde"}))
-	assert.Empty(t, site.fits(&ir.Value{Kind: ir.ValueString, String: "zzz"}), "no pattern is judged")
+	assert.Equal(t, "is no value type/A2 admits", site.fits(&ir.Value{Kind: ir.ValueString, String: "zzz"}),
+		"the position's own pattern")
+	assert.Empty(t, site.fits(&ir.Value{Kind: ir.ValueString, String: "bzz"}), "the chain's patterns, which disagree")
 }
 
 // TestAliasChains_LeaveAKeywordTheirSetsConflictOnOut pins both readings pass

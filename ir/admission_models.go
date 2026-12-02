@@ -84,12 +84,12 @@ func (call *admissionCall) modelVerdict(id TypeID, value *Value, depth int) (ver
 	}
 	reader := call.reader
 	facts := reader.modelFactsOf(id)
-	judged := constraintsVerdict(facts.flat.MemberCountBounds, value, depth)
+	judged := constraintsVerdict(facts.flat.MemberCountBounds, value, depth, reader.patterns)
 	for _, model := range facts.composition {
 		judged = judged.and(keptEntryVerdict(reader.nodeOf(model).Common().Unmodeled, reader.sourceFormats, value))
 	}
 	for _, chain := range facts.aliases {
-		judged = judged.and(chain.judge(reader.sourceFormats, value, depth))
+		judged = judged.and(chain.judge(reader, value, depth))
 	}
 	judged = judged.and(requiredVerdict(facts.required, &objectMembers{value: value}))
 	for i := range value.Object {
@@ -164,7 +164,7 @@ func (call *admissionCall) memberVerdict(facts *modelFacts, field *Field, depth 
 func (call *admissionCall) declarationVerdict(property *Property, value *Value, depth int) verdict {
 	sourceFormats := call.reader.sourceFormats
 	judged := call.judgeRef(property.Type, value, depth+1)
-	judged = judged.and(constraintsVerdict(property.Constraints, value, depth+1))
+	judged = judged.and(constraintsVerdict(property.Constraints, value, depth+1, call.reader.patterns))
 	if property.Encoding != nil {
 		judged = judged.and(askEncoding(sourceFormats, property.Encoding, value))
 	}

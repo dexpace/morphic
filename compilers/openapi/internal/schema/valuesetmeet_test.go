@@ -20,11 +20,11 @@ import (
 // TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits holds a union of value
 // sets beside a body stating none to the Enum of its members the body admits:
 // an anyOf's every branch's, consts and nested unions among them, a oneOf's
-// those one branch alone holds, 2 and 2.0 one; the value reader refusing a
-// member a bound excludes, reported where written, and leaving one a pattern
-// bounds; an entry's bounds held too. Two kinds make the Union of literals,
-// minted apart from their branches, and null is the reference's. A member
-// converting to no value leaves the union; a body refusing every member
+// those one branch alone holds, 2 and 2.0 one; a member a bound or a pattern
+// refuses left out and reported, one only an unread pattern bounds kept; an
+// entry's bounds held too. Two kinds make the Union of
+// literals, minted apart from their branches, and null is the reference's. A
+// member converting to no value leaves the union; a body refusing every member
 // leaves the empty Enum.
 func TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits(t *testing.T) {
 	t.Parallel()
@@ -36,12 +36,13 @@ func TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits(t *testing.T) {
     Refused: {type: string, maxLength: 1, oneOf: [{enum: [a]}, {enum: [bb]}]}
     Entry: {allOf: [{type: integer, maximum: 2}], anyOf: [{enum: [1, 3]}, {enum: [2]}]}
     Pattern: {type: string, pattern: '^a', anyOf: [{enum: [ab]}, {enum: [b]}]}
+    PatternUnread: {type: string, pattern: '^(?=a)', anyOf: [{enum: [ab]}, {enum: [b]}]}
     Mixed: {maxLength: 3, anyOf: [{enum: [a]}, {enum: [1]}]}
     Null: {type: [string, 'null'], anyOf: [{enum: [a]}, {enum: [null]}]}
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for name, want := range map[string][]string{
-		"Any": {"a", "b", "c", "d", "e"}, "One": {"1", "3"}, "Refused": {"a"}, "Entry": {"1", "2"}, "Pattern": {"ab", "b"},
+		"Any": {"a", "b", "c", "d", "e"}, "One": {"1", "3"}, "Refused": {"a"}, "Entry": {"1", "2"}, "Pattern": {"ab"}, "PatternUnread": {"ab", "b"},
 		"EntryBound": {"a"}, "None": nil, "Null": {"a"},
 	} {
 		enum, ok := typeByName(doc, name).(*ir.Enum)
@@ -58,6 +59,7 @@ func TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits(t *testing.T) {
 	assert.Equal(t, ir.BigVal("2"), *entry.Constraints.Max, "the entry's bound is the Enum's")
 	assert.Equal(t, ir.ReasonDegradedLowering, typeByName(doc, "Refused").Common().Unmodeled["openapi:oneOf"].Reason)
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Refused/oneOf/1/enum/0"))
+	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Pattern/anyOf/1/enum/0"))
 	assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnsatisfiableSchema, "/components/schemas/Entry/anyOf/0/enum/1"))
 	mixed, ok := typeByName(doc, "Mixed").(*ir.Union)
 	require.True(t, ok, "members of two kinds are a Union of literals; got %T", typeByName(doc, "Mixed"))

@@ -90,7 +90,7 @@ func propertyOf(owner ir.TypeID, name string, typ ir.TypeRef, required bool) ir.
 func TestValueAdmissionReader_CountsAUnionsVariants(t *testing.T) {
 	t.Parallel()
 	short := aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(3))})
-	patterned := aliasOf("type/patterned", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"})
+	patterned := aliasOf("type/patterned", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^(?=a)"})
 	registry := admissionTypes(short, patterned,
 		admissionUnion("type/anyOf", false, primitiveRef(ir.PrimitiveString), primitiveRef(ir.PrimitiveInteger)),
 		admissionUnion("type/oneOf", true, primitiveRef(ir.PrimitiveString), primitiveRef(ir.PrimitiveInteger)),
@@ -111,9 +111,9 @@ func TestValueAdmissionReader_CountsAUnionsVariants(t *testing.T) {
 		{"oneOf, none admitting", "type/oneOf", boolValue(true), ir.AdmitsNo},
 		{"oneOf, two admitting", "type/overlap", textValue("ab"), ir.AdmitsNo},
 		{"oneOf, one admitting and one refusing by its bound", "type/overlap", textValue("abcd"), ir.AdmitsYes},
-		{"oneOf, a pattern beside a yes", "type/unread", textValue("ab"), ir.AdmitsUnknown},
-		{"anyOf, a pattern beside a no", "type/unreadAny", textValue("ab"), ir.AdmitsUnknown},
-		{"anyOf, a yes beside a pattern", "type/unreadAny", numberValue("3"), ir.AdmitsYes},
+		{"oneOf, an unread pattern beside a yes", "type/unread", textValue("ab"), ir.AdmitsUnknown},
+		{"anyOf, an unread pattern beside a no", "type/unreadAny", textValue("ab"), ir.AdmitsUnknown},
+		{"anyOf, a yes beside an unread pattern", "type/unreadAny", numberValue("3"), ir.AdmitsYes},
 	} {
 		assert.Equal(t, tc.want, reader.Admits(refTo(tc.union), tc.value), "%s", tc.name)
 	}
@@ -147,13 +147,15 @@ func TestValueAdmissionReader_ReadsNullFromTheReferenceJudged(t *testing.T) {
 	}
 }
 
-// TestValueAdmissionReader_JudgesAValueByItsConstraints pins a bound that
-// excludes the value as a no and a pattern as unknown, which never refuses.
+// TestValueAdmissionReader_JudgesAValueByItsConstraints pins a bound or a
+// pattern that excludes the value as a no, and a pattern outside the subset
+// ir reads as unknown, which never refuses.
 func TestValueAdmissionReader_JudgesAValueByItsConstraints(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
 		aliasOf("type/short", primitiveRef(ir.PrimitiveString), &ir.Constraints{MaxLength: new(int64(3))}),
 		aliasOf("type/patterned", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}),
+		aliasOf("type/lookahead", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^(?=a)"}),
 		aliasOf("type/atLeast3", primitiveRef(ir.PrimitiveInteger), &ir.Constraints{Min: new(ir.BigVal("3"))}),
 	)
 	reader := readerOver(registry, nil)
@@ -165,8 +167,10 @@ func TestValueAdmissionReader_JudgesAValueByItsConstraints(t *testing.T) {
 	}{
 		{"a length within", refTo("type/short"), textValue("abc"), ir.AdmitsYes},
 		{"a length past", refTo("type/short"), textValue("abcd"), ir.AdmitsNo},
-		{"a pattern the value matches", refTo("type/patterned"), textValue("ab"), ir.AdmitsUnknown},
-		{"a pattern the value does not match", refTo("type/patterned"), textValue("b"), ir.AdmitsUnknown},
+		{"a pattern the value matches", refTo("type/patterned"), textValue("ab"), ir.AdmitsYes},
+		{"a pattern the value does not match", refTo("type/patterned"), textValue("b"), ir.AdmitsNo},
+		{"a pattern outside the subset, matched", refTo("type/lookahead"), textValue("ab"), ir.AdmitsUnknown},
+		{"a pattern outside the subset, unmatched", refTo("type/lookahead"), textValue("b"), ir.AdmitsUnknown},
 		{"a minimum met", refTo("type/atLeast3"), numberValue("3"), ir.AdmitsYes},
 		{"a minimum missed", refTo("type/atLeast3"), numberValue("2"), ir.AdmitsNo},
 		{"another kind", refTo("type/atLeast3"), textValue("3"), ir.AdmitsNo},
@@ -732,9 +736,9 @@ func TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh(t *testing.T) {
 // TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType pins
 // AdmitsAtPosition: a value is judged against the type, as Admits judges it,
 // and against the bounds the position declares beside it, each binding a
-// value of its kind, a pattern ir does not read leaving a yes unknown, over a
-// leaf, an enum whose own bound refuses one of its members, and a list a
-// walk of the value judges.
+// value of its kind, a pattern outside the subset ir reads leaving a yes
+// unknown, over a leaf, an enum whose own bound refuses one of its members,
+// and a list a walk of the value judges.
 func TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
@@ -755,7 +759,9 @@ func TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType(t *testing.
 		{"within the position's bound", primitiveRef(ir.PrimitiveInteger), atMostOne, numberValue("1"), ir.AdmitsYes},
 		{"past it, though the type admits it", primitiveRef(ir.PrimitiveInteger), atMostOne, numberValue("2"), ir.AdmitsNo},
 		{"of a kind the type refuses, within it", primitiveRef(ir.PrimitiveInteger), atMostOne, textValue("1"), ir.AdmitsNo},
-		{"a pattern ir does not read", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}, textValue("a"), ir.AdmitsUnknown},
+		{"a pattern the value matches", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}, textValue("a"), ir.AdmitsYes},
+		{"a pattern the value does not match", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}, textValue("b"), ir.AdmitsNo},
+		{"a pattern outside the subset ir reads", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^(?=a)"}, textValue("a"), ir.AdmitsUnknown},
 		{"null at a nullable reference, which no bound binds", nullableTo(ir.PrimitiveTypeID(ir.PrimitiveString)),
 			&ir.Constraints{MinLength: new(int64(1))}, nullValue(), ir.AdmitsYes},
 		{"an enum's member its own bound refuses", refTo("type/capped"), nil, numberValue("2"), ir.AdmitsNo},

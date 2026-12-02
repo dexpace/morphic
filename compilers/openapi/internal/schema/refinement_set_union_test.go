@@ -21,14 +21,14 @@ import (
 // in either order and beside the allOf: the node the set lowers to holds no
 // union, so in every spelling it is kept under its keyword with one reason and
 // reported, where the entry's was consumed in silence as said by the set. A
-// pattern leaves whether the set's member satisfies the union unknown, so the
-// union is not said by the set's member.
+// pattern outside the subset ir reads leaves whether the set's member
+// satisfies the union unknown, so the union is not said by the set's member.
 func TestRefinementSetUnion_AUnionTheValueSetStandsBesideIsKept(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/U'}"
 	for _, union := range []string{"oneOf", "anyOf"} {
 		for _, set := range []string{"enum: [a]", "const: a"} {
-			words := union + ": [{type: string, pattern: '^a'}, {type: boolean}], " + set
+			words := union + ": [{type: string, pattern: '^(?=a)'}, {type: boolean}], " + set
 			spellings := map[string]struct{ schema, at string }{
 				"entry":    {"{allOf: [" + ref + ", {" + words + "}]}", "/allOf/1/" + union},
 				"reversed": {"{allOf: [{" + words + "}, " + ref + "]}", "/allOf/0/" + union},

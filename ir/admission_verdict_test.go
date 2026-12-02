@@ -22,8 +22,8 @@ func nestedListValue(depth int) ir.Value {
 
 // TestConstraintsAdmit_JudgesEachKeyword pins each constraint keyword at its
 // boundary, the last value in and the first out, a keyword that does not apply
-// to the value's kind, and the keywords ir does not read, which answer unknown
-// where they apply.
+// to the value's kind, a pattern by whether the text holds a match, and what ir
+// does not read, which answers unknown where it applies.
 func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
 	t.Parallel()
 	bytesValue := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("abc")}
@@ -56,7 +56,9 @@ func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
 		{"maxLength, past it", &ir.Constraints{MaxLength: new(int64(3))}, textValue("hello"), ir.AdmitsNo},
 		{"minLength, short of it", &ir.Constraints{MinLength: new(int64(2))}, textValue("a"), ir.AdmitsNo},
 		{"a length on a number", &ir.Constraints{MaxLength: new(int64(1))}, numberValue("12345"), ir.AdmitsYes},
-		{"a pattern, which ir does not read", &ir.Constraints{Pattern: "^a"}, textValue("a"), ir.AdmitsUnknown},
+		{"a pattern the text matches", &ir.Constraints{Pattern: "^a"}, textValue("a"), ir.AdmitsYes},
+		{"a pattern the text does not match", &ir.Constraints{Pattern: "^a"}, textValue("b"), ir.AdmitsNo},
+		{"a pattern outside the subset ir reads", &ir.Constraints{Pattern: "^(?=a)"}, textValue("a"), ir.AdmitsUnknown},
 		{"a pattern beside a length the text breaks", &ir.Constraints{Pattern: "^a", MaxLength: new(int64(1))}, textValue("ab"), ir.AdmitsNo},
 		{"a pattern on a number", &ir.Constraints{Pattern: "^a"}, numberValue("1"), ir.AdmitsYes},
 		{"maxLength on bytes", &ir.Constraints{MaxLength: new(int64(2))}, bytesValue, ir.AdmitsNo},

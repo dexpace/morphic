@@ -1317,6 +1317,15 @@ it sees. Changes made together in one bump are listed together under it.
       of every member they refuse, and draw `pass/bounds-admit-no-value` alone: neither
       `pass/enum-member-outside-bounds` nor the all-refused `openapi/unsatisfiable-schema`
       (`{type: string, enum: [abcd], minLength: 5, maxLength: 3}`; corpus and golden spec: none).
+    - A `pattern` is read: the value admission reader judges a text against one in the subset of
+      ECMA-262 that Go's regexp reads alike, as a search for a match, yes or no, where it answered
+      unknown ([values](./values.md#patterns)). A pattern outside the subset, a text holding a
+      character past the Basic Multilingual Plane and a judgment past the reader's work bound stay
+      unknown. So `pass` reports a default or an example a pattern refuses, the fold adopts a value
+      beside a pattern it matches and refuses one it does not, a value set's member a pattern
+      refuses is left out and reported, and an `Enum` whose pattern refuses every member it lists is
+      unsatisfiable. Golden spec: of the 1,018 strings written beside a `pattern`, 999 are judged
+      and 2 refused, both an example `2024-01-15T00:00:00Z` beside `^\d{4}-\d{2}-\d{2}$`.
     - A scalar's `Base.Nullable` is what its own schema admits, and a use's null is its reference's
       bit alone ([scalars](./scalars.md#aliases)). Golden spec: 30 references gain `inferred:
       nullable-inference`, 2 turn nullable and 3 non-nullable.
@@ -1401,6 +1410,10 @@ it sees. Changes made together in one bump are listed together under it.
       golden spec, and each is held by its own test; the last two are `irverify` violations, not
       findings of a compile. A fold's reports sit at, and name, a place writing what they speak of
       and carry the places they decided in `Related` ([provenance](./provenance.md#related-places)).
+    - `pass/default-outside-type` and `pass/example-outside-type` draw where a `pattern` refuses
+      the value, `openapi/unsatisfiable-schema` where it refuses every member an `Enum` lists, and
+      `pass/enum-member-outside-bounds` where it refuses some. Golden spec: 2 examples, the ones
+      above.
   - **Codes**, disappearing:
     - `pass/discriminator-missing-variant` for a route to a type that is no variant: corpus 3 to 0,
       the route kept verbatim as above.
