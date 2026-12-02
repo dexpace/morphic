@@ -424,7 +424,9 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		lowerUnion = lowerSubtypeUnion
 	}
 	built, diags = lowerUnion(loweringContext, ts, depth, schema, unionAt, pointer)
-	if built.node != nil {
+	if built.node != nil && how != unionRoutedSubtype {
+		// A routed subtype's mixin keeps the unions it passes over
+		// (keepMixinPassedUnions).
 		diags = append(diags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 	}
 	ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))

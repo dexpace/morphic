@@ -5065,7 +5065,13 @@ its last `Mixin` names a `Union` of the union's branches, each lowered as a unio
 lowers it. No schema occupies that `Union`, so it is minted at the keyword writing the union,
 `…/Cat/oneOf` beside the `allOf` or `…/Dog/allOf/1/oneOf` on an entry, in the `composed`
 namespace, apart from the entry's own node, which an outside `$ref` to the entry still finds. The
-`Model` keeps nothing of the union, what an entry writes beside it merging as any entry does, and a
+`Model` keeps nothing of the union, what an entry writes beside it merging as any entry does, nor of
+a union the conjunction passes over: wherever it is written, on the entry holding the other, on an
+entry of its own at any depth or beside the `allOf`, the `Union` keeps it once under its keyword,
+as one entry writing both keeps it: as `validation_only` with an info
+`openapi/validation-only-keyword` where its branches declare no shape against the position, else as
+`degraded_lowering` with an info `openapi/degraded-construct`, its provenance and its info where it
+is written, so every spelling of the pair lowers alike. A
 `discriminator` standing with the union is the `Union`'s, routing its variants, so the `Model`
 holds none, but for one naming the empty string as its tag, which the `Union` cannot hold and the
 `Model` lowers and keeps as [`discriminator`](#discriminator) says. It is reported as an info `openapi/composition-lowering` at the schema. Whether a route
@@ -5275,6 +5281,7 @@ judged as one whose branches declare shape.
   `e2e.TestElection_TwoAnyOfUnionsBesideABodyDistributeNeither`,
   `e2e.TestElection_TwoOneOfUnionsBesideABodyDistributeNeither`,
   `schema.TestUnion_ARoutedSubtypeComposesItsUnionAsAMixin`,
+  `schema.TestUnion_ARoutedSubtypeKeepsAUnionItPassesOverOnItsMixin`,
   `schema.TestUnion_ARoutedSubtypeSharedByTwoOperationsComposesItsUnionOnce`,
   `schema.TestComposeMixin_NeedsAModel`, `schema.TestUnion_AnEntryUnionNoRouteNamesDistributesAsBeside`,
   `schema.TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside`,
@@ -5377,7 +5384,8 @@ are read against the one passed over and the body, as
 them is dead, where every branch is the position lowers as its other conjuncts say, keeping both,
 and where only null survives it is the closed empty `Enum` behind a nullable reference
 ([`union-null-only`](#union-null-only)); the union passed over is kept once, on the node the
-position lowers to, a distributed `Union` included. The two are conjuncts for
+position lowers to, a distributed `Union` included, or on the `Union` a subtype a discriminator
+routes to composes as a mixin ([`union-beside-structure`](#union-beside-structure)). The two are conjuncts for
 null too: the reference to the position admits null only where each may, so
 `{$ref: T, oneOf: [{type: object, properties: {x: {type: string}}}], anyOf: [{type: object},
 {type: 'null'}]}`, over an object `T`, is not nullable and draws no `openapi/inferred-nullable`,

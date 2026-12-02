@@ -272,8 +272,11 @@ func TestElection_AnEntryWritingBothBesideAnotherOneOfDistributesNeither(t *test
 // TestElection_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside holds
 // that a subtype a discriminator routes to, writing a oneOf and an anyOf on one
 // entry of its allOf, composes the oneOf as a mixin keeping the anyOf as the
-// same keywords beside the allOf do: as validation logic where its branches
-// restate what the position declares, though they say more than the entry.
+// same keywords beside the allOf do, and so does every spelling, the two on
+// entries of their own or one beside the allOf among them: the Union keeps the
+// anyOf, as validation logic where its branches restate what the position
+// declares, though they say more than the entry, and degraded where they
+// declare shape, and the Model keeps nothing of either.
 func TestElection_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *testing.T) {
 	t.Parallel()
 	base := "Base: {type: object, properties: {kind: {type: string}}, required: [kind], " +
@@ -282,23 +285,30 @@ func TestElection_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *
 		return bothKeywordsDoc(version, "", reversed, base, "P: "+schema)
 	}}
 	ref := "{$ref: '#/components/schemas/Base'}"
-	oneOf, anyOf := "oneOf: "+bothKeywordsOneOf, "anyOf: [{type: object}, {properties: {kind: {type: string}}}]"
+	anyOfs := []struct {
+		name, schema string
+		reason       ir.UnmodeledReason
+	}{
+		{"restating the body", "[{type: object}, {properties: {kind: {type: string}}}]", ir.ReasonValidationOnly},
+		{"declaring shape", "[{type: object, properties: {d: {type: string}}}, {type: object, properties: {e: {type: string}}}]",
+			ir.ReasonDegradedLowering},
+	}
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
-		t.Run(version, func(t *testing.T) {
-			t.Parallel()
-			spellings := openapitest.Except(pairPlacements(ref, oneOf, anyOf),
-				"defect: a routed subtype writing its oneOf and its anyOf apart keeps the anyOf on the Model, "+
-					"not on the Union its oneOf composes, as the two on one entry do",
-				"Split", "SplitRev", "SplitRevBefore", "SplitDeep", "Mixed", "MixedRev")
-			doc, diags := compileSpellingsAlike(t, site, version, spellings)
-			requireErrorsAndWarnings(t, diags, nil)
-			model, ok := kindNode(t, doc, componentID("P")).(*ir.Model)
-			require.True(t, ok, "the subtype stays a model")
-			require.Len(t, model.Mixins, 1)
-			union, isUnion := kindNode(t, doc, model.Mixins[0].Target).(*ir.Union)
-			require.True(t, isUnion, "the model composes the oneOf")
-			assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": ir.ReasonValidationOnly}, keptOn(union))
-		})
+		for _, anyOf := range anyOfs {
+			t.Run(version+"/"+anyOf.name, func(t *testing.T) {
+				t.Parallel()
+				spellings := pairPlacements(ref, "oneOf: "+bothKeywordsOneOf, "anyOf: "+anyOf.schema)
+				doc, diags := compileSpellingsAlike(t, site, version, spellings)
+				requireErrorsAndWarnings(t, diags, nil)
+				model, ok := kindNode(t, doc, componentID("P")).(*ir.Model)
+				require.True(t, ok, "the subtype stays a model")
+				assert.Empty(t, keptOn(model), "the model keeps nothing of either union")
+				require.Len(t, model.Mixins, 1)
+				union, isUnion := kindNode(t, doc, model.Mixins[0].Target).(*ir.Union)
+				require.True(t, isUnion, "the model composes the oneOf")
+				assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:anyOf": anyOf.reason}, keptOn(union))
+			})
+		}
 	}
 }
 
