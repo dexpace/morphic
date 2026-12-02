@@ -21,8 +21,8 @@ type typeParts struct {
 	args     []ir.TypeID
 }
 
-// read replaces p with the parts of td, keeping the storage of its slices. A nil
-// or typed-nil td has none.
+// read replaces p with the parts of typeDef, keeping the storage of its slices.
+// A nil or typed-nil typeDef has none.
 func (p *typeParts) read(typeDef ir.TypeDef) {
 	p.held, p.composed, p.args, p.alias = p.held[:0], p.composed[:0], p.args[:0], ""
 	if ir.IsNilTypeDef(typeDef) {

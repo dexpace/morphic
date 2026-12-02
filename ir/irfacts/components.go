@@ -35,7 +35,7 @@ type components struct {
 	recursive map[ir.TypeID]bool        // types whose shape lies on a cycle
 }
 
-// newComponents condenses typeGraphValue. A shape lies on a cycle when its
+// newComponents condenses typeGraph. A shape lies on a cycle when its
 // component has another vertex, or it has an edge to itself.
 func newComponents(typeGraph *typeGraph) *components {
 	components := &components{of: make(map[ir.TypeID][]ir.TypeID, len(typeGraph.ids)), recursive: map[ir.TypeID]bool{}}
