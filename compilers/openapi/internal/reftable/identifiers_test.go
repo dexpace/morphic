@@ -116,7 +116,7 @@ func TestBind_ReadsBelowAnIDOfAnotherDocument(t *testing.T) {
 		withDocuments(map[string]string{"o.yaml": other}))
 	doc := docNamed(t, table, "o.yaml")
 	for _, site := range []jsontext.Pointer{"/Pet/properties/a", "/Pet/properties/b"} {
-		referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: doc, Pointer: site})
+		referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: site})
 		require.True(t, ok, site)
 		require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 		assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/Pet/$defs/Tag"}, referenceSite.Hop.Target)
@@ -156,7 +156,7 @@ func TestBind_AnIdentifierIsNoLocationToFetch(t *testing.T) {
 		cfg, reads := recordingDocuments(t, map[string]string{"o.yaml": declaring})
 		table := bound(t, head+"components:\n  schemas:\n"+schemas, cfg)
 		assert.Equal(t, []string{"o.yaml"}, *reads, "an identifier is never read as a location")
-		for _, referenceSite := range table.Entries() {
+		for _, referenceSite := range table.ReferenceSites() {
 			assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 		}
 	}
@@ -378,7 +378,7 @@ func TestBind_DeclarationOrderReachesNoAnswer(t *testing.T) {
 		cfg := resolving
 		cfg.Open = func(name, _ string) (*yaml.Node, error) { return openapitest.YAMLDocument(t, docs[name]), nil }
 		table := bound(t, src, cfg)
-		entries := table.Entries()
+		entries := table.ReferenceSites()
 		got := make([]reftable.Status, 0, len(entries))
 		for _, referenceSite := range entries {
 			got = append(got, referenceSite.Hop.Status)
@@ -418,7 +418,7 @@ func TestBind_LandsOnTheAnchorAnotherDocumentsDynamicRefNames(t *testing.T) {
 			assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/E"}, landing.Site)
 		}
 	}
-	referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: doc, Pointer: "/T/properties/p"})
+	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: "/T/properties/p"})
 	require.True(t, ok, "what the anchor's schema holds is read")
 	assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 

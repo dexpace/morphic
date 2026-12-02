@@ -114,8 +114,8 @@ func (m *sameMeaning) textPairs(a, b reftable.DocumentPointer, text ir.RawValue)
 	sites, read := annotation.ReferenceSites(text)
 	var pairs [][2]ir.TypeID
 	for _, site := range sites {
-		atA, heldA := table.Entry(reftable.DocumentPointer{Doc: a.Doc, Pointer: a.Pointer + site})
-		atB, heldB := table.Entry(reftable.DocumentPointer{Doc: b.Doc, Pointer: b.Pointer + site})
+		atA, heldA := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: a.Doc, Pointer: a.Pointer + site})
+		atB, heldB := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: b.Doc, Pointer: b.Pointer + site})
 		pair, lands := m.targets(atA.Hop.Target, atB.Hop.Target)
 		if !heldA || !heldB || atA.Hop.Status != reftable.Resolved || atB.Hop.Status != reftable.Resolved ||
 			atA.Keyword != atB.Keyword || !lands {

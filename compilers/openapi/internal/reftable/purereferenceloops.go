@@ -54,10 +54,10 @@ func closePureReferenceLoops(binder *binder, referenceTargetTable *ReferenceTarg
 	if len(onLoop) == 0 {
 		return
 	}
-	for site, referenceSite := range referenceTargetTable.entries {
+	for site, referenceSite := range referenceTargetTable.referenceSites {
 		if chain, ends := endsOnPureReferenceLoop(referenceSite.Chain, site, onLoop); ends {
 			referenceSite.Chain = chain
-			referenceTargetTable.entries[site] = referenceSite
+			referenceTargetTable.referenceSites[site] = referenceSite
 		}
 	}
 	for site, chain := range binder.chains {
@@ -110,7 +110,7 @@ func pureReferenceGraphOf(binder *binder, referenceTargetTable *ReferenceTargetT
 			graph.successors[holder], graph.pureReferences[holder] = conjuncts, true
 		}
 	}
-	for site, referenceSite := range referenceTargetTable.entries {
+	for site, referenceSite := range referenceTargetTable.referenceSites {
 		var next []DocumentPointer
 		if referenceSite.Hop.Status == Resolved {
 			next = []DocumentPointer{referenceSite.Hop.Target}
@@ -129,7 +129,7 @@ func pureReferenceGraphOf(binder *binder, referenceTargetTable *ReferenceTargetT
 // read after each holder its entries are.
 func pureReferenceHolders(binder *binder, referenceTargetTable *ReferenceTargetTable) []DocumentPointer {
 	seen := map[DocumentPointer]bool{}
-	for site := range referenceTargetTable.entries {
+	for site := range referenceTargetTable.referenceSites {
 		for holder, ok := allOfHolder(site); ok && !seen[holder]; holder, ok = allOfHolder(holder) {
 			seen[holder] = true
 		}
@@ -177,7 +177,7 @@ func pureLinkConjuncts(binder *binder, referenceTargetTable *ReferenceTargetTabl
 	var conjuncts []DocumentPointer
 	for i, item := range items {
 		entry := allOfEntryAt(holder, i)
-		referenceSite, isSite := referenceTargetTable.entries[entry]
+		referenceSite, isSite := referenceTargetTable.referenceSites[entry]
 		switch {
 		case links[entry]:
 			conjuncts = append(conjuncts, entry)

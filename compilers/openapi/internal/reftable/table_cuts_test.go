@@ -35,7 +35,7 @@ func TestBind_AStaticDynamicRefAChainPassedInAnotherDocumentIsWordedAsOneAtEvery
 		if !ok {
 			continue
 		}
-		referenceSite, ok := cut.Entry(reftable.DocumentPointer{Doc: docID, Pointer: "/S"})
+		referenceSite, ok := cut.ReferenceSiteAt(reftable.DocumentPointer{Doc: docID, Pointer: "/S"})
 		if !ok {
 			continue
 		}
@@ -45,7 +45,7 @@ func TestBind_AStaticDynamicRefAChainPassedInAnotherDocumentIsWordedAsOneAtEvery
 	assert.Positive(t, seen, "some cut holds an entry for it")
 	docID, ok := full.Find("o.yaml")
 	require.True(t, ok)
-	referenceSite, ok := full.Entry(reftable.DocumentPointer{Doc: docID, Pointer: "/S"})
+	referenceSite, ok := full.ReferenceSiteAt(reftable.DocumentPointer{Doc: docID, Pointer: "/S"})
 	require.True(t, ok)
 	assert.Equal(t, reftable.Unresolved, referenceSite.Hop.Status)
 }

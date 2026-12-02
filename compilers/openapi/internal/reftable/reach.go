@@ -54,7 +54,7 @@ func reachOf(binder *binder, referenceTargetTable *ReferenceTargetTable) reach {
 			link(DocumentPointer{Doc: res.root.Doc, Pointer: res.root.Pointer.Parent()}, res.root)
 		}
 	}
-	for _, referenceSite := range referenceTargetTable.entryList {
+	for _, referenceSite := range referenceTargetTable.referenceSiteList {
 		if referenceSite.Hop.Status == Resolved {
 			link(referenceSite.Site, referenceSite.Hop.Target)
 		}

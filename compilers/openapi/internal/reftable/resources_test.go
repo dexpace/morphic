@@ -351,7 +351,7 @@ func TestBind_AReferenceInANetworkDocumentReadsOnlyTheNetwork(t *testing.T) {
 	back := withDocuments(map[string]string{"https://h/b.yaml": "B: {$ref: 'file:///dir/spec.yaml#/components/schemas/T'}\n"})
 	back.Self, back.Locate = "file:///dir/spec.yaml", resolving.Locate
 	table = bound(t, head+"components:\n  schemas:\n    A: {$ref: 'https://h/b.yaml#/B'}\n    T: {type: string}\n", back)
-	referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: 1, Pointer: "/B"})
+	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: 1, Pointer: "/B"})
 	require.True(t, ok)
 	assert.Equal(t, "the document it names could not be read: "+reftable.OffNetwork, referenceSite.Hop.Why(),
 		"the source, named back from the network by its own location")

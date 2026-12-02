@@ -66,7 +66,7 @@ func TestBind_StopsAtItsBudget(t *testing.T) {
 	assert.Equal(t, budget.Unbounded(), full.Limit(), "an unset limit is unbounded")
 	assert.False(t, bound(t, budgetSpec, budgetConfig(budget.AtMost(full.Steps()))).Exhausted(), "the cost itself suffices")
 	want := map[reftable.DocumentPointer]reftable.ReferenceSite{}
-	for _, referenceSite := range full.Entries() {
+	for _, referenceSite := range full.ReferenceSites() {
 		want[referenceSite.Site] = referenceSite
 	}
 	disc := documentPointerAt("/components/schemas/P/discriminator")
@@ -77,9 +77,9 @@ func TestBind_StopsAtItsBudget(t *testing.T) {
 		cut := bound(t, budgetSpec, budgetConfig(budget.AtMost(limit)))
 		require.True(t, cut.Exhausted(), "limit %d", limit)
 		assert.Equal(t, budget.AtMost(limit), cut.Limit())
-		assert.Equal(t, cut.Entries(), bound(t, budgetSpec, budgetConfig(budget.AtMost(limit))).Entries(), "limit %d", limit)
-		missing += len(want) - len(cut.Entries())
-		for _, referenceSite := range cut.Entries() {
+		assert.Equal(t, cut.ReferenceSites(), bound(t, budgetSpec, budgetConfig(budget.AtMost(limit))).ReferenceSites(), "limit %d", limit)
+		missing += len(want) - len(cut.ReferenceSites())
+		for _, referenceSite := range cut.ReferenceSites() {
 			if referenceSite.Hop.Status == reftable.OverBudget || referenceSite.Chain.Status == reftable.OverBudget {
 				stopped++
 				continue
@@ -140,7 +140,7 @@ func TestBind_ThePassTheBudgetRunsOutInStands(t *testing.T) {
 	require.Equal(t, 1, first.Passes())
 	a := docNamed(t, first, "/a.yaml")
 	assert.False(t, first.Document(a).Unreached, "the first pass stands, a.yaml reached in it")
-	referenceSite, ok := first.Entry(reftable.DocumentPointer{Pointer: "/components/schemas/Y"})
+	referenceSite, ok := first.ReferenceSiteAt(reftable.DocumentPointer{Pointer: "/components/schemas/Y"})
 	require.True(t, ok)
 	assert.NotEqual(t, reftable.DocumentPointer{Doc: docNamed(t, first, "/z.yaml"), Pointer: "/S"}, referenceSite.Hop.Target,
 		"no answer of a second pass")
@@ -196,7 +196,7 @@ func TestBind_CountsWorkLinearAcrossHeldDocuments(t *testing.T) {
 				i, i-1, tail(i, count, fmt.Sprintf(", n: {$ref: '%s#/S'}", name(i+1))))
 		}, func(t *testing.T, table *reftable.ReferenceTargetTable, count int) {
 			t.Helper()
-			referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: docNamed(t, table, name(count)), Pointer: "/S/properties/p"})
+			referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: docNamed(t, table, name(count)), Pointer: "/S/properties/p"})
 			require.True(t, ok)
 			assert.Equal(t, reftable.DocumentPointer{Doc: docNamed(t, table, name(count-1)), Pointer: "/S"}, referenceSite.Hop.Target)
 		}},
@@ -334,7 +334,7 @@ func TestTable_SaysWhyARefWentUnread(t *testing.T) {
 	require.Equal(t, 2, other.Documents())
 	assert.True(t, other.Truncated(), "a document read cleanly after the source keeps its verdict")
 	assert.Equal(t, "it is past a `<<` merge chain deeper than the 64 levels the compiler expands", deep.Unread())
-	_, ok := deep.Entry(documentPointerAt("/components/schemas/A"))
+	_, ok := deep.ReferenceSiteAt(documentPointerAt("/components/schemas/A"))
 	assert.False(t, ok, "A's $ref is past the bound")
 	assert.Equal(t, documentPointerAt("/components/schemas/T"), entryAt(t, deep, "/components/schemas/B").Hop.Target)
 }
@@ -462,7 +462,7 @@ func TestBind_AnswersAlikeInEitherOrder(t *testing.T) {
 	reversed := slices.Clone(lines)
 	slices.Reverse(reversed)
 	forward, backward := build(lines), build(reversed)
-	assert.Equal(t, forward.Entries(), backward.Entries())
+	assert.Equal(t, forward.ReferenceSites(), backward.ReferenceSites())
 	assert.Equal(t, forward.Loops(), backward.Loops())
 	assert.Equal(t, forward.Landings(), backward.Landings())
 	disc := documentPointerAt("/components/schemas/P/discriminator")

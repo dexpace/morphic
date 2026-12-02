@@ -272,7 +272,7 @@ func ReserveNodesAtReferenceTargets(loweringContext lowering.Ctx, ts *compile.Ty
 	promiseKeptTargets(loweringContext, ts, runTrackersOf(loweringContext))
 	table := loweringContext.Bindings().Table()
 	var sites []reftable.ReferenceSite
-	for _, entry := range table.Entries() {
+	for _, entry := range table.ReferenceSites() {
 		if entry.Lands() {
 			sites = append(sites, entry)
 		}
@@ -402,7 +402,7 @@ func recordKeptDiscriminatorRoutes(loweringContext lowering.Ctx, pointer jsontex
 // compile.Types.Finish so every deferred route is recorded.
 func ReferenceLandings(loweringContext lowering.Ctx) map[LandingSite][]Landing {
 	out := map[LandingSite][]Landing{}
-	for _, referenceSite := range loweringContext.Bindings().Table().Entries() {
+	for _, referenceSite := range loweringContext.Bindings().Table().ReferenceSites() {
 		if !referenceSite.Lands() {
 			continue
 		}

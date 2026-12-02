@@ -63,7 +63,7 @@ func TestBind_ALoopOfAllOfLinksIsALoop(t *testing.T) {
 			table := bound(t, linkSpec(tc.schemas, reversed), self)
 			require.Len(t, table.Loops(), 1, "%s reversed=%t", tc.name, reversed)
 			loop := table.Loops()[0]
-			if use, ok := table.Entry(documentPointerAt("/components/schemas/U")); ok {
+			if use, ok := table.ReferenceSiteAt(documentPointerAt("/components/schemas/U")); ok {
 				assert.Equal(t, reftable.Resolved, use.Chain.Status, "%s: a $ref no loop holds keeps its chain", tc.name)
 			}
 			members := make([]jsontext.Pointer, 0, len(loop.Members))

@@ -122,7 +122,7 @@ func TestBind_AChainOfDeclaringDocumentsCostsWorkLinearInItsLength(t *testing.T)
 
 	table := laddered(t, 100, "", &askLog{})
 	assert.Equal(t, 101, table.Documents(), "the source and one document per rung")
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		assert.Equal(t, reftable.Resolved, referenceSite.Chain.Status, "%v", referenceSite.Site)
 	}
 	assert.Zero(t, table.Passes()-1, "the chain is answered in one pass, not one per link")
@@ -140,7 +140,7 @@ func TestBind_AChainOfDeclaringURLsCostsWorkLinearAndEachIsRequestedOnce(t *test
 
 	var log askLog
 	table := laddered(t, 50, base, &log)
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		assert.Equal(t, reftable.Resolved, referenceSite.Chain.Status, "%v", referenceSite.Site)
 	}
 	count := map[string]int{}

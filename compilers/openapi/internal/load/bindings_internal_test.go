@@ -225,7 +225,7 @@ func TestBindSchemas_AChainEndsInTheDocumentItEndsIn(t *testing.T) {
 	} {
 		js, ok := doc.Components.Schemas.Get(name)
 		require.True(t, ok, name)
-		referenceSite, ok := bindings.Entry(js)
+		referenceSite, ok := bindings.ReferenceSiteAt(js)
 		require.True(t, ok, name)
 		require.Equal(t, reftable.Resolved, referenceSite.Chain.Status, name)
 		assert.Equal(t, want.doc, table.Document(referenceSite.Chain.End.Doc).Name, name)

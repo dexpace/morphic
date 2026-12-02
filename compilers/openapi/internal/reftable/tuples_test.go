@@ -51,13 +51,13 @@ func TestTuples_AListOfItemsHoldsSchemas(t *testing.T) {
 		referenceSite := entryAt(t, table, site)
 		assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
 	}
-	_, ok := table.Entry(documentPointerAt("/components/schemas/U/additionalItems"))
+	_, ok := table.ReferenceSiteAt(documentPointerAt("/components/schemas/U/additionalItems"))
 	assert.False(t, ok, "beside one items schema additionalItems is no schema the table reads")
 
 	plain := bound(t, src, self)
 	assert.Empty(t, landingsAt(t, plain), "2020-12 reads no tuple in a list of items")
 	for _, site := range []jsontext.Pointer{tuple + "/items/1", tuple + "/additionalItems"} {
-		_, ok := plain.Entry(documentPointerAt(site))
+		_, ok := plain.ReferenceSiteAt(documentPointerAt(site))
 		assert.False(t, ok, "%s is no schema 2020-12 reads", site)
 	}
 }
@@ -233,7 +233,7 @@ func TestDialectRule_ReadsWhatADialectSpellsOtherwise(t *testing.T) {
 	for _, site := range []jsontext.Pointer{"/components/schemas/T/properties/a", "/components/schemas/T/properties/b"} {
 		assert.NotEqual(t, reftable.Resolved, entryAt(t, plain, site).Hop.Status, "%s reads as 2020-12 does", site)
 	}
-	_, ok := plain.Entry(documentPointerAt("/components/schemas/T/definitions/Foo/properties/c"))
+	_, ok := plain.ReferenceSiteAt(documentPointerAt("/components/schemas/T/definitions/Foo/properties/c"))
 	assert.False(t, ok, "a definitions entry is no schema 2020-12 reads")
 }
 
@@ -280,7 +280,7 @@ func TestDialectRule_AWalkStartsInTheDialectAboveIt(t *testing.T) {
 	table := bound(t, head+"components:\n  schemas:\n    S: {$ref: 'o.yaml#/definitions/A'}\n",
 		draftRule(withDocuments(map[string]string{"o.yaml": other})))
 	doc := docNamed(t, table, "o.yaml")
-	referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: doc, Pointer: "/definitions/A/definitions/B"})
+	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: "/definitions/A/definitions/B"})
 	require.True(t, ok, "the nested entry is a schema of the draft 4 document")
 	assert.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 }
@@ -313,7 +313,7 @@ func TestDialectRule_ANestedSchemaNamesItsDialectAtAResourceRoot(t *testing.T) {
 	}
 	assert.NotEqual(t, reftable.Resolved, entryAt(t, table, "/components/schemas/A/properties/u").Hop.Status,
 		"a fragment id roots no resource, so its $schema names nothing and 2020-12 reads no anchor in it")
-	_, ok := table.Entry(documentPointerAt("/components/schemas/A/properties/p/definitions/X"))
+	_, ok := table.ReferenceSiteAt(documentPointerAt("/components/schemas/A/properties/p/definitions/X"))
 	assert.False(t, ok, "a schema rooting no resource holds no definitions")
 }
 
@@ -330,7 +330,7 @@ func TestDialectRule_AWalkEntersARootBelowWhereItStarts(t *testing.T) {
 		draftRule(withDocuments(map[string]string{"o.yaml": other})))
 	doc := docNamed(t, table, "o.yaml")
 	const x = "/$defs/A/properties/x"
-	referenceSite, ok := table.Entry(reftable.DocumentPointer{Doc: doc, Pointer: x + "/definitions/Y"})
+	referenceSite, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: x + "/definitions/Y"})
 	require.True(t, ok, "the definitions entry is a schema of the draft 4 resource")
 	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: x + "/definitions/Z"}, referenceSite.Hop.Target)
@@ -392,7 +392,7 @@ func TestDialectRule_ADocumentOfSchemasReadsItsDraftAtItsRoot(t *testing.T) {
 	referenceSite := entryAt(t, table, "/components/schemas/S")
 	require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/items/0"}, referenceSite.Hop.Target)
-	dep, ok := table.Entry(reftable.DocumentPointer{Doc: doc, Pointer: "/dependencies/a"})
+	dep, ok := table.ReferenceSiteAt(reftable.DocumentPointer{Doc: doc, Pointer: "/dependencies/a"})
 	require.True(t, ok, "a schema in dependencies is one the table reads")
 	assert.Equal(t, reftable.Resolved, dep.Hop.Status, dep.Hop.Why())
 }

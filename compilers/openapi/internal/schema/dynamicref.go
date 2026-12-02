@@ -339,7 +339,7 @@ func sameResource(loweringContext lowering.Ctx, from, at reftable.DocumentPointe
 // else ends the chain: a position that lowers to a shape rather than to
 // another reference cannot extend a cycle of references.
 func dynamicHop(loweringContext lowering.Ctx, at reftable.DocumentPointer) (reftable.DocumentPointer, bool) {
-	if referenceSite, ok := loweringContext.Bindings().Table().Entry(at); ok {
+	if referenceSite, ok := loweringContext.Bindings().Table().ReferenceSiteAt(at); ok {
 		return referenceSite.Chain.End, referenceSite.Chain.Status == reftable.Resolved
 	}
 	schema := annotation.At(loweringContext.Statements().At(at)).Node
@@ -427,7 +427,7 @@ type referrersOfRun struct{}
 func firstReferrers(loweringContext lowering.Ctx) map[reftable.DocumentPointer]reftable.DocumentPointer {
 	return lowering.ReadOncePerRun(loweringContext, referrersOfRun{}, func() map[reftable.DocumentPointer]reftable.DocumentPointer {
 		out := map[reftable.DocumentPointer]reftable.DocumentPointer{}
-		for _, entry := range loweringContext.Bindings().Table().Entries() {
+		for _, entry := range loweringContext.Bindings().Table().ReferenceSites() {
 			if _, seen := out[entry.Hop.Target]; entry.Lands() && !seen {
 				out[entry.Hop.Target] = entry.Site
 			}

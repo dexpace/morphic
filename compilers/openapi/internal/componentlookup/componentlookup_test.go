@@ -33,7 +33,7 @@ func TestScope_InDocument_ReadsTheDocumentItNames(t *testing.T) {
 	assert.Empty(t, home.Holder)
 	assert.True(t, foreign.Foreign, "the scope it was asked from is left as it was")
 
-	referenceSite, ok := bound.doc.Bindings.Entry(bound.component(t, "Other"))
+	referenceSite, ok := bound.doc.Bindings.ReferenceSiteAt(bound.component(t, "Other"))
 	require.True(t, ok && referenceSite.Lands(), "Other's $ref lands in ext.yaml")
 	there := bound.scope.InDocument(referenceSite.Hop.Target.Doc)
 	assert.True(t, there.Foreign, "ext.yaml holds E")

@@ -95,7 +95,7 @@ func TestBindings_AnswerByTheSchemaTheLoweringHolds(t *testing.T) {
 
 	assert.Nil(t, b.Declared(u))
 	assert.Nil(t, b.End(u))
-	_, ok = b.Entry(a)
+	_, ok = b.ReferenceSiteAt(a)
 	assert.False(t, ok, "a schema writing no $ref has no entry")
 	stranger := oas3.NewJSONSchemaFromReference("#/components/schemas/A")
 	_, ok = b.Site(stranger)

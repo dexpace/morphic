@@ -125,7 +125,7 @@ func (n *Namer) through(documentPointer reftable.DocumentPointer, hops int) stri
 	if n.table == nil || hops >= MaxHops {
 		return ""
 	}
-	referenceSite, ok := n.table.Entry(documentPointer)
+	referenceSite, ok := n.table.ReferenceSiteAt(documentPointer)
 	switch {
 	case !ok:
 		return ""

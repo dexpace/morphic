@@ -62,14 +62,14 @@ func (b *Bindings) Site(js *schemaRef) (reftable.DocumentPointer, bool) {
 	return documentPointer, ok
 }
 
-// Entry returns the table's entry for the $ref js writes, and false for a
-// schema b does not know or one the table read no $ref at.
-func (b *Bindings) Entry(js *schemaRef) (reftable.ReferenceSite, bool) {
+// ReferenceSiteAt returns the table's reference site of the $ref js writes,
+// and false for a schema b does not know or one the table read no $ref at.
+func (b *Bindings) ReferenceSiteAt(js *schemaRef) (reftable.ReferenceSite, bool) {
 	documentPointer, ok := b.Site(js)
 	if !ok {
 		return reftable.ReferenceSite{}, false
 	}
-	return b.table.Entry(documentPointer)
+	return b.table.ReferenceSiteAt(documentPointer)
 }
 
 // RefKeyword returns the keyword js is a reference site under, which the
@@ -87,7 +87,7 @@ func (b *Bindings) RefKeyword(js *schemaRef) string {
 	if js.GetSchema().Ref != nil {
 		return "$ref"
 	}
-	if referenceSite, ok := b.Entry(js); ok && referenceSite.Keyword == "$dynamicRef" {
+	if referenceSite, ok := b.ReferenceSiteAt(js); ok && referenceSite.Keyword == "$dynamicRef" {
 		return referenceSite.Keyword
 	}
 	return ""
@@ -108,7 +108,7 @@ func (b *Bindings) Declared(js *schemaRef) *schemaRef {
 // which names the document holding it; the zero position where it lands on
 // none.
 func (b *Bindings) DeclaredAt(js *schemaRef) (*schemaRef, reftable.DocumentPointer) {
-	referenceSite, ok := b.Entry(js)
+	referenceSite, ok := b.ReferenceSiteAt(js)
 	if !ok || referenceSite.Hop.Status != reftable.Resolved {
 		return nil, reftable.DocumentPointer{}
 	}
@@ -118,7 +118,7 @@ func (b *Bindings) DeclaredAt(js *schemaRef) (*schemaRef, reftable.DocumentPoint
 // End returns the schema the chain of $refs from js ends on, in whichever
 // document, or nil where it does not end on one.
 func (b *Bindings) End(js *schemaRef) *schemaRef {
-	referenceSite, ok := b.Entry(js)
+	referenceSite, ok := b.ReferenceSiteAt(js)
 	if !ok || referenceSite.Chain.Status != reftable.Resolved {
 		return nil
 	}

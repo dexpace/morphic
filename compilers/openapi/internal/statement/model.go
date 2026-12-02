@@ -89,7 +89,7 @@ func (t *MemoizingSchemaReader) read(js *model) *Schema {
 		dropOutranked(schema, oasSchema)
 	}
 	if keyword := t.src.Bindings.RefKeyword(js); keyword != "" {
-		referenceSite, bound := t.src.Bindings.Entry(js)
+		referenceSite, bound := t.src.Bindings.ReferenceSiteAt(js)
 		schema.Ref = &Reference{Keyword: keyword, Text: string(oasSchema.GetRef()), Entry: referenceSite, Bound: bound}
 	}
 	fill(schema, oasSchema)

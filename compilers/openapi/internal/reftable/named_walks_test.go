@@ -246,7 +246,7 @@ func broughtTotals(t *testing.T, text string) (weighed, entries, spelled int) {
 	require.True(t, complete, "the total is whole")
 	table := reftable.Bind(t.Context(), doc, self)
 	require.False(t, table.Exhausted() || table.Truncated(), "the table is whole")
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		entries++
 		for token := range referenceSite.Site.Pointer.Tokens() {
 			spelled += len(token) + 1

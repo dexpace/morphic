@@ -204,7 +204,7 @@ func bindingDiags(sites places, table *reftable.ReferenceTargetTable) []ir.Diagn
 				"unresolved $ref %q: %s", reference.Hop.Ref, reference.Hop.Why()))
 		}
 	}
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		if referenceSite.Hop.Status == reftable.Unresolved {
 			diags = append(diags, diag.Newf(ir.SeverityError, diag.UnresolvedRef, sites.position(referenceSite.Site),
 				"unresolved %s %q: %s", referenceSite.Keyword, referenceSite.Hop.Ref, referenceSite.Hop.Why()))

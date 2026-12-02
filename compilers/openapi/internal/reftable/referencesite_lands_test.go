@@ -11,10 +11,10 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 )
 
-// TestEntry_LandsWhereItsHopResolvesOffALoop pins Lands: a hop that resolves
+// TestReferenceSiteAt_LandsWhereItsHopResolvesOffALoop pins Lands: a hop that resolves
 // lands, unless its position is a member of a loop of $refs, whose chain
 // resolves nowhere, and a hop that does not resolve lands nowhere.
-func TestEntry_LandsWhereItsHopResolvesOffALoop(t *testing.T) {
+func TestReferenceSiteAt_LandsWhereItsHopResolvesOffALoop(t *testing.T) {
 	t.Parallel()
 	resolved := reftable.Hop{Status: reftable.Resolved}
 	assert.True(t, reftable.ReferenceSite{Hop: resolved, Chain: reftable.Chain{Status: reftable.Resolved}}.Lands())

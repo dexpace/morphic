@@ -232,7 +232,7 @@ func newBinder(cfg Config, docs *docs, work *work, ids *identifiers, asked *read
 func run(binder *binder) *ReferenceTargetTable {
 	binder.find.walk(rootOf(Source, sDocument), false)
 	binder.ids.begin()
-	referenceTargetTable := &ReferenceTargetTable{entries: map[DocumentPointer]ReferenceSite{}, mappings: map[mappingKey]Mapping{}, references: map[objectKey]Reference{}}
+	referenceTargetTable := &ReferenceTargetTable{referenceSites: map[DocumentPointer]ReferenceSite{}, mappings: map[mappingKey]Mapping{}, references: map[objectKey]Reference{}}
 	for {
 		for more := true; more && !binder.work.over(); more = binder.find.walkPending() {
 			binder.settle(referenceTargetTable)
@@ -369,7 +369,7 @@ func (b *binder) settle(referenceTargetTable *ReferenceTargetTable) {
 		if chain, waits := b.chain(site); waits {
 			b.wait.sites[site] = true
 		} else {
-			referenceTargetTable.entries[site] = ReferenceSite{Site: site, Hop: b.hops[site], Chain: chain, Keyword: keywordAt(b, site)}
+			referenceTargetTable.referenceSites[site] = ReferenceSite{Site: site, Hop: b.hops[site], Chain: chain, Keyword: keywordAt(b, site)}
 		}
 	}
 	slices.SortFunc(keys, mappingOrder(b.docs))
@@ -438,8 +438,8 @@ func mappingOrder(docs *docs) func(mappingKeyValue, otherMappingKey mappingKey) 
 // loops, the landings, and the verdicts of the budget and of the merge bound.
 func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTargetTable {
 	for documentPointer, chain := range b.chains {
-		if _, found := referenceTargetTable.entries[documentPointer]; !found {
-			referenceTargetTable.entries[documentPointer] = ReferenceSite{Site: documentPointer, Hop: b.hops[documentPointer], Chain: chain, Keyword: keywordAt(b, documentPointer)}
+		if _, found := referenceTargetTable.referenceSites[documentPointer]; !found {
+			referenceTargetTable.referenceSites[documentPointer] = ReferenceSite{Site: documentPointer, Hop: b.hops[documentPointer], Chain: chain, Keyword: keywordAt(b, documentPointer)}
 		}
 	}
 	for objectKey, chain := range b.objs.chains {
@@ -450,8 +450,8 @@ func (b *binder) table(referenceTargetTable *ReferenceTargetTable) *ReferenceTar
 		}
 	}
 	keys := positionSortKeyWriterOf(b.docs)
-	referenceTargetTable.entryList = slices.Collect(maps.Values(referenceTargetTable.entries))
-	sortByKeys(referenceTargetTable.entryList, func(key []byte, referenceSite ReferenceSite) []byte { return keys.append(key, referenceSite.Site) })
+	referenceTargetTable.referenceSiteList = slices.Collect(maps.Values(referenceTargetTable.referenceSites))
+	sortByKeys(referenceTargetTable.referenceSiteList, func(key []byte, referenceSite ReferenceSite) []byte { return keys.append(key, referenceSite.Site) })
 	referenceTargetTable.roots, referenceTargetTable.bases, referenceTargetTable.ids = b.find.roots, newBases(b.resources, b.ids), b.ids
 	shared := sharedNames(b.ids)
 	var graph reach
@@ -503,7 +503,7 @@ func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[Docum
 			starts = append(starts, start{from: from, first: hop.Target})
 		}
 	}
-	for _, referenceSite := range referenceTargetTable.entries {
+	for _, referenceSite := range referenceTargetTable.referenceSites {
 		add(referenceSite.Site, referenceSite.Hop)
 	}
 	for _, mapping := range referenceTargetTable.mappings {
@@ -557,21 +557,21 @@ type ReferencedDocument struct {
 // make (bases), so one is not safe for concurrent use. Each list it gives is
 // sorted once, as it is built, in the order docs.compare reads positions in.
 type ReferenceTargetTable struct {
-	entries     map[DocumentPointer]ReferenceSite
-	references  map[objectKey]Reference
-	roots       map[DocumentPointer]state
-	mappings    map[mappingKey]Mapping
-	loops       []Loop
-	landings    []Landing
-	objLandings []ObjectLanding
-	entryList   []ReferenceSite
-	refList     []Reference
-	docs        []ReferencedDocument
-	steps       int
-	passes      int
-	limit       budget.Limit
-	exhausted   bool
-	truncated   bool
+	referenceSites    map[DocumentPointer]ReferenceSite
+	references        map[objectKey]Reference
+	roots             map[DocumentPointer]state
+	mappings          map[mappingKey]Mapping
+	loops             []Loop
+	landings          []Landing
+	objLandings       []ObjectLanding
+	referenceSiteList []ReferenceSite
+	refList           []Reference
+	docs              []ReferencedDocument
+	steps             int
+	passes            int
+	limit             budget.Limit
+	exhausted         bool
+	truncated         bool
 	// bases remembers each walk Base and Resource make, filled as they
 	// ask. It changes no answer, each being what a walk from the root gives,
 	// and nothing guards it, as only the lowering asks, on one goroutine.
@@ -581,19 +581,21 @@ type ReferenceTargetTable struct {
 	dynamic   map[dynamicKey]DynamicAnchor
 }
 
-// Entry returns the entry of the $ref written at site, and false for a
-// position the table read no $ref at: one writing none, or one the budget
-// left unread. A nil table read none.
-func (t *ReferenceTargetTable) Entry(site DocumentPointer) (ReferenceSite, bool) {
+// ReferenceSiteAt returns the reference site of the $ref written at site, and
+// false for a position the table read no $ref at: one writing none, or one the
+// budget left unread. A nil table read none.
+func (t *ReferenceTargetTable) ReferenceSiteAt(site DocumentPointer) (ReferenceSite, bool) {
 	if t == nil {
 		return ReferenceSite{}, false
 	}
-	referenceSite, ok := t.entries[site]
+	referenceSite, ok := t.referenceSites[site]
 	return referenceSite, ok
 }
 
-// Entries returns every entry, ordered by site.
-func (t *ReferenceTargetTable) Entries() []ReferenceSite { return slices.Clone(t.entryList) }
+// ReferenceSites returns every reference site, ordered by site.
+func (t *ReferenceTargetTable) ReferenceSites() []ReferenceSite {
+	return slices.Clone(t.referenceSiteList)
+}
 
 // Mapping returns where the mapping value written by the discriminator at at
 // lands, and false for one the table did not read: a value naming a schema

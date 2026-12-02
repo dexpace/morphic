@@ -153,7 +153,7 @@ func TestResolvesAt_AnswersAsResolvePointerDoes(t *testing.T) {
 		for _, landing := range table.Landings() {
 			positions = append(positions, landing.At)
 		}
-		for _, referenceSite := range table.Entries() {
+		for _, referenceSite := range table.ReferenceSites() {
 			positions = append(positions, referenceSite.Site, referenceSite.Hop.Target)
 		}
 		for _, at := range positions {
@@ -233,7 +233,7 @@ func TestResolvesAt_ResolvesNothingInADocumentTheCompileDidNotRead(t *testing.T)
 	require.NoError(t, err)
 	require.NotNil(t, doc)
 	read := LowererOver(service.New(0, doc, service.Policy{}))
-	referenceSite, ok := read.Ctx.Bindings().Table().Entry(reftable.DocumentPointer{Pointer: "/components/schemas/A"})
+	referenceSite, ok := read.Ctx.Bindings().Table().ReferenceSiteAt(reftable.DocumentPointer{Pointer: "/components/schemas/A"})
 	require.True(t, ok)
 	require.True(t, resolvesAt(read.Ctx, referenceSite.Hop.Target), "sanity: the document the compile read resolves")
 	none := *doc

@@ -323,6 +323,6 @@ func TestBind_AReferenceToADynamicRefThatReadsAsARefEndsWhereItEnds(t *testing.T
 
 	// A truly dynamic reference is no entry.
 	dyn := bound(t, head+"components:\n  schemas:\n    Pet: {$dynamicAnchor: pet}\n    D: {$dynamicRef: '#pet'}\n", self)
-	_, ok := dyn.Entry(documentPointerAt("/components/schemas/D"))
+	_, ok := dyn.ReferenceSiteAt(documentPointerAt("/components/schemas/D"))
 	assert.False(t, ok, "a reference naming a dynamic anchor is dynamic")
 }

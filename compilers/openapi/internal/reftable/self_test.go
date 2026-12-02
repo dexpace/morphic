@@ -80,7 +80,7 @@ func TestBind_AMappedLocationIsJudgedWhereAFetchedDocumentReadsIt(t *testing.T) 
 			}})
 
 	var why string
-	for _, referenceSite := range table.Entries() {
+	for _, referenceSite := range table.ReferenceSites() {
 		if referenceSite.Hop.Status == reftable.Unresolved {
 			why = referenceSite.Hop.Why()
 		}

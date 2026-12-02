@@ -66,7 +66,7 @@ func TestBind_ReadsADynamicRefAsTheRefItSpellsUnlessItNamesADynamicAnchor(t *tes
 	assert.Equal(t, documentPointer, entryAt(t, table, "/components/schemas/ByAnchor").Hop.Target)
 	assert.Equal(t, reftable.DuplicateAnchor, entryAt(t, table, "/components/schemas/Twinned").Hop.Reason)
 	for _, name := range []string{"Dynamic", "Duplicated", "Mixed", "Null", "Listed"} {
-		_, ok := table.Entry(documentPointerAt(jsontext.Pointer("/components/schemas/" + name)))
+		_, ok := table.ReferenceSiteAt(documentPointerAt(jsontext.Pointer("/components/schemas/" + name)))
 		assert.False(t, ok, "%s is no $ref site", name)
 	}
 	for _, name := range []string{"Beside", "BesidePointer"} {
@@ -74,7 +74,7 @@ func TestBind_ReadsADynamicRefAsTheRefItSpellsUnlessItNamesADynamicAnchor(t *tes
 		assert.Equal(t, "$ref", referenceSite.Keyword, "%s: the $ref beside it is the entry", name)
 		assert.Equal(t, documentPointer, referenceSite.Hop.Target, name)
 	}
-	_, ok := (*reftable.ReferenceTargetTable)(nil).Entry(documentPointer)
+	_, ok := (*reftable.ReferenceTargetTable)(nil).ReferenceSiteAt(documentPointer)
 	assert.False(t, ok, "a nil table read none")
 
 	toDynamic := entryAt(t, table, "/components/schemas/ToDynamic")
@@ -94,7 +94,7 @@ func TestBind_ReadsADynamicRefIntoAnotherDocumentOnceItIsRead(t *testing.T) {
 	documentPointer := documentPointerAt("/components/schemas/A")
 
 	dynamic := bound(t, src, withDocuments(map[string]string{"o.yaml": "T: {$dynamicAnchor: n}\n"}))
-	_, ok := dynamic.Entry(documentPointer)
+	_, ok := dynamic.ReferenceSiteAt(documentPointer)
 	assert.False(t, ok, "it lands on a $dynamicAnchor of its name")
 	assert.Equal(t, reftable.Chain{End: documentPointer, Hops: 1, Status: reftable.Resolved}, entryAt(t, dynamic, "/components/schemas/S").Chain)
 
@@ -114,7 +114,7 @@ func TestBind_ReadsADynamicRefIntoAnotherDocumentOnceItIsRead(t *testing.T) {
 func TestBind_ReadsADynamicRefAMergeMayHideTheAnchorOfAsDynamic(t *testing.T) {
 	t.Parallel()
 	const ref = "    D: {$dynamicRef: '#n'}\n"
-	_, ok := bound(t, deepMerge()+ref, self).Entry(documentPointerAt("/components/schemas/D"))
+	_, ok := bound(t, deepMerge()+ref, self).ReferenceSiteAt(documentPointerAt("/components/schemas/D"))
 	assert.False(t, ok)
 	assert.Equal(t, "$dynamicRef", entryAt(t, bound(t, head+"components:\n  schemas:\n"+ref, self),
 		"/components/schemas/D").Keyword)
@@ -129,13 +129,13 @@ func TestBind_ADynamicRefTheBudgetCutsIsNoOtherEntry(t *testing.T) {
 	full := bound(t, dynamicSpec, self)
 	require.False(t, full.Exhausted())
 	want := map[reftable.DocumentPointer]reftable.ReferenceSite{}
-	for _, referenceSite := range full.Entries() {
+	for _, referenceSite := range full.ReferenceSites() {
 		want[referenceSite.Site] = referenceSite
 	}
 	for limit := 1; limit < full.Steps(); limit++ {
 		cfg := self
 		cfg.Limit = budget.AtMost(limit)
-		for _, referenceSite := range bound(t, dynamicSpec, cfg).Entries() {
+		for _, referenceSite := range bound(t, dynamicSpec, cfg).ReferenceSites() {
 			whole, ok := want[referenceSite.Site]
 			require.True(t, ok, "limit %d: %s holds no entry read whole", limit, referenceSite.Site.Pointer)
 			if referenceSite.Hop.Status != reftable.OverBudget && referenceSite.Chain.Status != reftable.OverBudget {
