@@ -1281,7 +1281,7 @@ it sees. Changes made together in one bump are listed together under it.
 - **0.74.0** — two members, and the values and IDs the OpenAPI compiler writes change with them. A
   consumer pinned to 0.73.0 refuses a document carrying either member. Each count is of the 301
   documents compiled from `testdata` (corpus) or of the golden spec (cloudflare/api-schemas
-  @904c5434, which @fc15c3b6 counts alike), compiled by morphic @4a7a384c9 and @97b71d9c1 with types
+  @904c5434, which @fc15c3b6 counts alike), compiled by morphic @4a7a384c9 and @0c457e650 with types
   paired by source pointer and kind. By what a consumer does about it:
   - **Shape**, to decode:
     - `Discriminator.DecodeOnlyRoutes` (`decodeOnlyRoutes`, omitted when empty) maps a wire value to
@@ -1398,15 +1398,16 @@ it sees. Changes made together in one bump are listed together under it.
       whose `then` or `else` is `false` admits none of the other's kind
       ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
     - An `openapi/degraded-construct` a fold reported for a value it could not judge, beside a
-      `pattern` or a step past the digits it reads, is gone: the value is adopted.
+      `pattern` or a step past the digits it reads, is gone: the value is adopted. Golden spec: 2,
+      an `errors` example 14 response types now carry.
     - `openapi/degraded-construct` is an info where it was a warning, at 3 corpus pointers
       (`allof-inline-residue`, `codeclared-keywords`, `merge-depth-bound`).
   - **Codes**, by count, base to head:
     - Golden spec: `openapi/conflicting-redeclaration` 20 to 202, `openapi/unsatisfiable-schema` 0
       to 28, `openapi/unhomed-construct` 0 to 51, `openapi/unwidened-nullable` 0 to 2,
       `openapi/inferred-nullable` 212 to 222, `pass/enum-member-outside-bounds` 0 to 1,
-      `pass/default-outside-type` 1 to 34, `pass/example-outside-type` 2,159 to 2,186,
-      `openapi/degraded-construct` 1,766 to 1,227.
+      `pass/default-outside-type` 1 to 34, `pass/example-outside-type` 2,159 to 2,188,
+      `openapi/degraded-construct` 1,766 to 1,225.
     - Corpus: `openapi/unsatisfiable-schema` 0 to 31, `openapi/unhomed-construct` 4 to 17,
       `pass/discriminator-unrouted-variant` 0 to 14, `pass/enum-member-outside-bounds` 0 to 1,
       `pass/default-outside-type` 3 to 1, `openapi/degraded-construct` 327 to 297.
