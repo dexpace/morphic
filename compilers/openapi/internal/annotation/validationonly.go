@@ -276,12 +276,12 @@ func jsonObject(members []rawMember) (ir.RawValue, error) {
 // validationOnlyAt collects the validation-only keywords
 // (docs/ir/boundaries.md#validation-only-constructs) a schema declares that the
 // IR does not model, keeping each verbatim and announcing it, `dependencies`
-// among them where dialect defines it. own says s is the schema written at the
-// position rather than a voice, whose unevaluated keywords stay with its entry
-// (schema.foldEntry), and typed is unevaluatedKept's.
+// among them where dialect defines it. role says whether schema is the schema
+// written at the position or a folded allOf entry, whose unevaluated keywords
+// stay with the entry (schema.foldEntry), and typed is unevaluatedKept's.
 //
 // Site-only: these constrain the value at the position that wrote them.
-func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect, own bool, typed Typed) (ir.Unmodeled, []ir.Provenance, KeptReports) {
+func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect, role SchemaRole, typed Typed) (ir.Unmodeled, []ir.Provenance, KeptReports) {
 	var unmodeled ir.Unmodeled
 	var unpreserved []ir.Provenance
 	var reports KeptReports
@@ -334,7 +334,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 		reports = append(reports, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
 			key, craw, cErr, validationOnlyMessage(containsLabel), cKeys...)...)
 	}
-	if !own {
+	if role != PositionSchema {
 		return unmodeled, unpreserved, reports
 	}
 	kept := unevaluatedKept(schema, typed, dialect)
@@ -355,7 +355,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 // entry is always unread, so none is dropped.
 func ValidationOnlyOf(schema *statement.Schema, residue []string, pointer jsontext.Pointer, doc provenance.Doc, dialect Dialect,
 ) (ir.Unmodeled, []ir.Provenance, KeptReports) {
-	kept, unpreserved, reports := validationOnlyAt(schema, pointer, doc, dialect, true, Typed{})
+	kept, unpreserved, reports := validationOnlyAt(schema, pointer, doc, dialect, PositionSchema, Typed{})
 	for key := range kept {
 		if !slices.ContainsFunc(ValidationOnlyKeywordsOf(key), func(keyword string) bool { return slices.Contains(residue, keyword) }) {
 			delete(kept, key)

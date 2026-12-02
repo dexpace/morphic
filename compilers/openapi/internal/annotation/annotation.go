@@ -161,6 +161,19 @@ const (
 // references another type and may carry annotations of its own.
 type Kind int
 
+// SchemaRole is the part a schema plays in a position's conjunction: the
+// schema written at the position, or one of its allOf entries. A reader takes
+// some keywords from one part and not the other.
+type SchemaRole int
+
+// The two parts a schema plays at a position.
+const (
+	// PositionSchema is the schema written at the position, beside its allOf.
+	PositionSchema SchemaRole = iota
+	// AllOfEntrySchema is an allOf entry of the schema written at the position.
+	AllOfEntrySchema
+)
+
 // SchemaPositionAnnotationSources is what a schema position declares: Node is
 // the schema written there, FoldedAllOfEntries the inline allOf entries read as
 // written beside it, and Referents, honoured only for a reference site, what a
@@ -319,9 +332,9 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 // This is the one place the site-versus-referent choice is made, so no
 // position attaching annotations makes it apart.
 func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc provenance.Doc) (Set, KeptReports) {
-	out, reports := readLocal(st.Node, pointer, doc, true, st.Dialect, st.Typed)
+	out, reports := readLocal(st.Node, pointer, doc, PositionSchema, st.Dialect, st.Typed)
 	for _, foldedAllOfEntry := range st.FoldedAllOfEntries {
-		foldedEntry, foldedEntryReports := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, false, Dialect{Dependencies: foldedAllOfEntry.Dependencies}, Typed{})
+		foldedEntry, foldedEntryReports := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, AllOfEntrySchema, Dialect{Dependencies: foldedAllOfEntry.Dependencies}, Typed{})
 		out.Unpreserved = append(out.Unpreserved, foldedEntry.Unpreserved...)
 		if out.XML == nil {
 			out.XML = foldedEntry.XML
@@ -366,13 +379,13 @@ type VoiceKept struct {
 }
 
 // readLocal reads what schema, written at pointer, says of the position alone:
-// the annotations no use inherits. own says schema is the schema written at the
-// position, rather than a folded entry, whose dialect keywords, discriminator
-// and unevaluated keywords no fold reads and whose residue keeps them, dialect
-// is what its dialect spells otherwise
+// the annotations no use inherits. role says whether schema is the schema
+// written at the position or a folded allOf entry, whose dialect keywords,
+// discriminator and unevaluated keywords no fold reads and whose residue keeps
+// them, dialect is what its dialect spells otherwise
 // (SchemaPositionAnnotationSources.Dialect), and typed is
 // SchemaPositionAnnotationSources.Typed.
-func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, own bool, dialect Dialect, typed Typed) (Set, KeptReports) {
+func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, role SchemaRole, dialect Dialect, typed Typed) (Set, KeptReports) {
 	var out Set
 	out.XML = XMLHints(schema.XML())
 
@@ -380,8 +393,8 @@ func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenanc
 	out.Examples = examples
 
 	ext, extDiags := SchemaExtensions(extensionsIn(schema), doc, pointer, "")
-	sub, subReports := subObjectKeys(schema, out.XML, pointer, doc, own)
-	kept, unpreserved, keptReports := unmodeledAt(schema, pointer, doc, own, dialect, typed)
+	sub, subReports := subObjectKeys(schema, out.XML, pointer, doc, role == PositionSchema)
+	kept, unpreserved, keptReports := unmodeledAt(schema, pointer, doc, role, dialect, typed)
 
 	reports := slices.Concat(ReportsOf("", exDiags...), ReportsOf("", extDiags...), subReports, keptReports)
 	out.Unmodeled = MergeUnmodeled(MergeUnmodeled(ext, sub), kept)
@@ -483,7 +496,7 @@ func definedNodeType(v string) bool {
 // instead of modelling, each under the reason saying which it is
 // (docs/ir/unmodeled.md#reasons): validation logic the IR draws a boundary
 // against (docs/ir/boundaries.md#validation-only-constructs), and JSON Schema
-// resource/dialect metadata the IR excludes on purpose. own and typed are
+// resource/dialect metadata the IR excludes on purpose. role and typed are
 // readLocal's.
 //
 // The content vocabulary is not read here even though it is data with an IR
@@ -491,11 +504,11 @@ func definedNodeType(v string) bool {
 // ir.Encoding depends on what the position lowered to, which only the schema
 // package can answer — schema.recordUnplacedContent asks the node that was
 // built rather than the keyword that was written.
-func unmodeledAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, own bool, dialect Dialect,
+func unmodeledAt(schema *statement.Schema, pointer jsontext.Pointer, doc provenance.Doc, role SchemaRole, dialect Dialect,
 	typed Typed,
 ) (ir.Unmodeled, []ir.Provenance, KeptReports) {
-	vOnly, unpreserved, reports := validationOnlyAt(schema, pointer, doc, dialect, own, typed)
-	if !own {
+	vOnly, unpreserved, reports := validationOnlyAt(schema, pointer, doc, dialect, role, typed)
+	if role != PositionSchema {
 		return vOnly, unpreserved, reports
 	}
 	kept, dialectReports := dialectAt(schema, pointer, doc, dialect)
