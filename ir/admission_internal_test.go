@@ -133,3 +133,38 @@ func TestEnumMembers_AnswerAsEachMemberComparedInTurn(t *testing.T) {
 	}
 	require.Positive(t, compared)
 }
+
+// TestLacksOwnRequired_AnswersAsTheFlatteningRequires holds a model composing
+// nothing, its members read alone, to its flattening's required members, over
+// objects holding each member and none: a property each declaration requires,
+// one redeclared and required by one declaration of it, and names Requires
+// lists, declared and not.
+func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
+	t.Parallel()
+	property := func(wire string, required bool) Property {
+		return Property{ID: PropertyID("property/m/" + wire), WireName: wire, Required: required,
+			Type: TypeRef{Target: PrimitiveTypeID(PrimitiveString)}}
+	}
+	holding := func(names ...string) Value {
+		object := Value{Kind: ValueObject}
+		for _, name := range names {
+			object.Object = append(object.Object, Field{Name: name, Value: Value{Kind: ValueNull}})
+		}
+		return object
+	}
+	objects := []Value{holding(), holding("a"), holding("b"), holding("z"), holding("a", "z")}
+	for _, model := range []*Model{
+		{ID: "type/m"},
+		{ID: "type/m", Properties: []Property{property("a", true), property("b", false)}},
+		{ID: "type/m", Properties: []Property{property("a", false), property("a", true)}},
+		{ID: "type/m", Properties: []Property{property("a", false)}, Requires: []string{"a", "z"}},
+	} {
+		types := TypeRegistry{model.ID: model}
+		reader := NewValueAdmissionReader(types.Lookup, NewAliasChainIndex(types.Lookup), nil)
+		required := reader.modelFactsOf(model.ID).required
+		for i := range objects {
+			want := requiredVerdict(required, &objectMembers{value: &objects[i]}).admission == AdmitsNo
+			assert.Equal(t, want, lacksOwnRequired(model, &objectMembers{value: &objects[i]}), "%+v over %+v", model, objects[i])
+		}
+	}
+}

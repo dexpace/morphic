@@ -95,13 +95,13 @@ type registry struct {
 	// staged holds what the steps of a cycle's fold have staged, which no
 	// reading of the run holds (stagedMints), nil for any other fold.
 	staged *stagedMints
-	// admission is the run's value admission reader
+	// admission is the fold's value admission reader
 	// (Merger.ValueAdmissionReader), nil where a cycle's fold staged nodes.
 	admission *ir.ValueAdmissionReader
 }
 
 // valueAdmission returns the value admission reader r judges values through:
-// the run's, or, for a registry naming none, one of its own over resolve, as
+// the fold's, or, for a registry naming none, one of its own over resolve, as
 // a step of a cycle's fold reads the nodes it staged, which no reader held for
 // the run reads.
 func valueAdmission(r registry) *ir.ValueAdmissionReader {
