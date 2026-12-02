@@ -5,6 +5,7 @@ package operation
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 	"strconv"
 
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
@@ -298,7 +299,9 @@ func fillParamDetail(serviceContext service.Ctx, param *ir.Parameter, parameter 
 		param.Deprecation = &ir.Deprecation{}
 	}
 	own, diags := exampleList(serviceContext, parameter.GetExample(), parameter.GetExamples(), pptr)
-	if ex := positionExamples(own, chosen.examples); len(ex) > 0 {
+	// The examples a position writes and its media type writes replace the
+	// schema's, neither replacing the other (GitHub #611).
+	if ex := slices.Concat(own, chosen.examples); len(ex) > 0 {
 		param.Examples = ex
 	}
 	pExt, extDiags := annotation.ExtensionsFrom(parameter.GetExtensions(), serviceContext.Place(), pptr)

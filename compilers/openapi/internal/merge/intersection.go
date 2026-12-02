@@ -46,7 +46,7 @@ func (b *builder) intersectionNode(base member, partners []member, pointer jsont
 	}
 	all := append([]member{base}, partners...)
 	nodes, written := make([]ir.TypeDef, len(all)), make([]ir.Provenance, len(all))
-	reg := b.f.g.registry()
+	reg := b.f.g.registryReader()
 	for k, member := range all {
 		typeDef, ok := reg.resolve(member.ref.Target)
 		if !ok {
@@ -307,7 +307,7 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 			markApart(b.f, position, all, target, depth+1)
 		}
 	}
-	ref := position.null(b.f.g.registry(), all, depth+1)
+	ref := position.null(b.f.g.registryReader(), all, depth+1)
 	ref.Target = target
 	return ref
 }
@@ -342,7 +342,7 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 	})
 	enum, isEnum := built.(*ir.Enum)
 	typeCommon.Unmodeled = b.intersectionEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0,
-		bindsText(b.f.g.registry(), built))
+		bindsText(b.f.g.registryReader(), built))
 	b.keepExamples(typeCommon.Examples, all, nodes)
 	if list, ok := built.(*ir.List); ok && list.Encoding == nil {
 		b.adoptEncoding(list, all, nodes)

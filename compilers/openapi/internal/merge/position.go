@@ -57,7 +57,7 @@ func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) posi
 		}
 	}
 	positionValue.chosen = positionValue.widestCone()
-	positionValue.conjuncts = positionValue.composition(g.registry())
+	positionValue.conjuncts = positionValue.composition(g.registryReader())
 	return positionValue
 }
 
@@ -148,7 +148,7 @@ func (p position) intersecting(cone, unheldCopy func(k int) bool) (member, []mem
 // of them does (intersectNull), as foldNullVerdicts states for a single schema.
 // The top type admits null whatever its bit says, so a member of it below a
 // chosen member of another type says nothing of null.
-func (p position) null(reg registry, cone func(k int) bool, depth int) ir.TypeRef {
+func (p position) null(reg registryReader, cone func(k int) bool, depth int) ir.TypeRef {
 	var merged ir.TypeRef
 	seeded := false
 	for k, member := range p.members {
@@ -166,7 +166,7 @@ func (p position) null(reg registry, cone func(k int) bool, depth int) ir.TypeRe
 
 // targetsTop reports whether ref, a member's type at depth, targets the
 // schemaless top type as the judgment reads one (registry.topAt).
-func targetsTop(reg registry, ref ir.TypeRef, depth int) bool {
+func targetsTop(reg registryReader, ref ir.TypeRef, depth int) bool {
 	typeDef, ok := reg.resolve(ref.Target)
 	return ok && reg.topAt(typeDef, depth)
 }

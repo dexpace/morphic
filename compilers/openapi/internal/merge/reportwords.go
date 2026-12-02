@@ -36,7 +36,7 @@ func listed(names []string) string {
 // name its source gives it (sourceNamed), or else by that of what its alias
 // chain ends in (registry.unaliased), or else by that end's kind in words
 // (kindInWords). One reg does not hold is "a type".
-func typeNamed(reg registry, id ir.TypeID) string {
+func typeNamed(reg registryReader, id ir.TypeID) string {
 	typeDef, held := reg.resolve(id)
 	if !held || ir.IsNilTypeDef(typeDef) {
 		return "a type"

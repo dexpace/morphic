@@ -33,10 +33,10 @@ func unionArms(typeJudgeValue typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeR
 	}
 	if bUnion {
 		against := func(typeRef ir.TypeRef) relation { return typeJudgeValue.relateAt(a, typeRef, depth+1) }
-		return byVariants(typeJudgeValue, against, bu, !boundsBeside(typeJudgeValue.registry, bt, typeJudgeValue.typeKinds(a, at)))
+		return byVariants(typeJudgeValue, against, bu, !boundsBeside(typeJudgeValue.registryReader, bt, typeJudgeValue.typeKinds(a, at)))
 	}
 	against := func(typeRef ir.TypeRef) relation { return typeJudgeValue.relateAt(typeRef, b, depth+1).flipped() }
-	return byVariants(typeJudgeValue, against, au, !boundsBeside(typeJudgeValue.registry, at, typeJudgeValue.typeKinds(b, bt))).flipped()
+	return byVariants(typeJudgeValue, against, au, !boundsBeside(typeJudgeValue.registryReader, at, typeJudgeValue.typeKinds(b, bt))).flipped()
 }
 
 // unionsAlike relates two untagged unions alike in all but their bounds: of one
@@ -77,7 +77,7 @@ func variantTypes(union *ir.Union) []ir.TypeRef {
 // (docs/ir/unions.md#bounds-beside-a-union), which the variants do not say, so
 // a type of those kinds within one of them is not shown to be within td, and a
 // field taking it would lose them. A bound of another kind says nothing of it.
-func boundsBeside(registryValue registry, typeDef ir.TypeDef, kinds typeformat.JSONInstanceKinds) bool {
+func boundsBeside(registryValue registryReader, typeDef ir.TypeDef, kinds typeformat.JSONInstanceKinds) bool {
 	if union, ok := registryValue.unaliased(typeDef).(*ir.Union); ok && boundKinds(union.Constraints)&kinds != 0 {
 		return true
 	}

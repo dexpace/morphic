@@ -156,7 +156,7 @@ func intersectConstraints(sets []*ir.Constraints, before func(i, j int) bool, di
 	kept = spellAsWrittenFirst(kept, sets, before)
 	for _, conflict := range conflicts {
 		by, agrees := keptValueGivers(sets, conflict.keyword, kept, conflict.lost, setBy[conflict.keyword])
-		name, _, _ := keywordValue(sets[conflict.lost], conflict.keyword)
+		name := keywordName(conflict.keyword)
 		disagree(conflict.lost, by, name, keptDifference(conflict.keyword, kept, sets[conflict.lost], conflict.detail), agrees)
 	}
 	return kept

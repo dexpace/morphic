@@ -76,7 +76,7 @@ func viewRegistry() map[ir.TypeID]ir.TypeDef {
 // are named. A chain the view cannot read so represents itself.
 func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
 	t.Parallel()
-	registryValue := registry{resolve: stubResolve(viewRegistry())}
+	registryValue := registryReader{resolve: stubResolve(viewRegistry())}
 	read := func(id ir.TypeID) ir.TypeDef {
 		typeDef, ok := registryValue.resolve(id)
 		require.True(t, ok, id)
@@ -148,7 +148,7 @@ func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
 // an alias naming it is the node, and a chain past it reads to its own end.
 func TestView_StopsAtTheNodeTheChainsShare(t *testing.T) {
 	t.Parallel()
-	registryValue := registry{resolve: stubResolve(viewRegistry())}
+	registryValue := registryReader{resolve: stubResolve(viewRegistry())}
 	maxDocs, _ := registryValue.resolve("type/L-max-docs")
 	maxOnly, _ := registryValue.resolve("type/L-max")
 
@@ -165,7 +165,7 @@ func TestView_StopsAtTheNodeTheChainsShare(t *testing.T) {
 // none, or no node all of them name.
 func TestSharedLink_NamesTheFirstNodeEveryChainNames(t *testing.T) {
 	t.Parallel()
-	registryValue := registry{resolve: stubResolve(viewRegistry())}
+	registryValue := registryReader{resolve: stubResolve(viewRegistry())}
 	node := func(id ir.TypeID) ir.TypeDef { typeDef, _ := registryValue.resolve(id); return typeDef }
 	for _, tc := range []struct {
 		name string
@@ -202,7 +202,7 @@ func TestAliasedNode_ReadsAChainToItsEnd(t *testing.T) {
 			reg[id] = &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: next}}
 			next = id
 		}
-		registryValue := registry{resolve: stubResolve(reg)}
+		registryValue := registryReader{resolve: stubResolve(reg)}
 
 		_, isList := registryValue.view(reg[next], "").(*ir.List)
 
@@ -220,7 +220,7 @@ func TestAliasedNode_ReadsAChainToItsEnd(t *testing.T) {
 func TestStandsFor_ReadsOnlyAnAliasChain(t *testing.T) {
 	t.Parallel()
 	reg := nullableAliases(viewRegistry())
-	registryValue := registry{resolve: stubResolve(reg)}
+	registryValue := registryReader{resolve: stubResolve(reg)}
 	for _, tc := range []struct {
 		typeDef     ir.TypeID
 		id          ir.TypeID

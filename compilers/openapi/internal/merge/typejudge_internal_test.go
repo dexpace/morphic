@@ -979,7 +979,7 @@ func TestComposes_AsksTheWalk(t *testing.T) {
 		}
 		stubbed, _ := stubMerger(reg)
 
-		assert.True(t, judge(stubbed).composes(next, "type/end"), "%d links", links)
+		assert.True(t, judge(stubbed).sites.walk.IsComposedOf(next, "type/end"), "%d links", links)
 	}
 
 	reg := map[ir.TypeID]ir.TypeDef{
@@ -994,8 +994,8 @@ func TestComposes_AsksTheWalk(t *testing.T) {
 		return id == "type/unlinked"
 	}
 
-	assert.True(t, judge(stubbed).composes("type/unlinked", "type/base"), "the walk's yes, which no link of the registry gives")
-	assert.False(t, judge(stubbed).composes("type/linked", "type/base"), "the walk's no, though the registry links them")
+	assert.True(t, judge(stubbed).sites.walk.IsComposedOf("type/unlinked", "type/base"), "the walk's yes, which no link of the registry gives")
+	assert.False(t, judge(stubbed).sites.walk.IsComposedOf("type/linked", "type/base"), "the walk's no, though the registry links them")
 	assert.Equal(t, [][2]ir.TypeID{{"type/unlinked", "type/base"}, {"type/linked", "type/base"}}, asked)
 }
 
@@ -1011,8 +1011,8 @@ func TestComposes_ReadsEachPartOnce(t *testing.T) {
 		"type/alone":  declaring("type/alone"),
 	})
 
-	assert.True(t, judge(stubbed).composes("type/root", "type/shared"))
-	assert.False(t, judge(stubbed).composes("type/root", "type/alone"))
+	assert.True(t, judge(stubbed).sites.walk.IsComposedOf("type/root", "type/shared"))
+	assert.False(t, judge(stubbed).sites.walk.IsComposedOf("type/root", "type/alone"))
 }
 
 // TestSaysOnlyObject_ReadsEveryFieldThatSaysSomething pins what a bare object is:

@@ -5,7 +5,6 @@ package operation
 
 import (
 	"encoding/json/jsontext"
-	"slices"
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/speakeasy-api/openapi/sequencedmap"
@@ -155,13 +154,4 @@ func keepExampleSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, no
 	}
 	return true, append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 		"%s; kept verbatim under Unmodeled", why))
-}
-
-// positionExamples returns the examples a parameter or header writes for
-// itself: its own, then those of the media type its content spelling chose.
-// Together they replace the schema's, as OpenAPI says a position's example
-// overrides its schema's, but neither replaces the other: OpenAPI orders them
-// nowhere, and keeping one would drop the other in silence (GitHub #611).
-func positionExamples(own, media []ir.Example) []ir.Example {
-	return slices.Concat(own, media)
 }

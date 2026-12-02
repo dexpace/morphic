@@ -170,12 +170,12 @@ func (g *Merger) resolve(id ir.TypeID) (ir.TypeDef, bool) {
 // judgeAt is the judgment over g's registry of two declarations whose types
 // are written at a and b (declaration.sites).
 func (g *Merger) judgeAt(a, b []ir.Provenance) typeJudge {
-	return typeJudge{registry: g.registry(), sites: declarationSites{walk: g.Walk, written: [2][]ir.Provenance{a, b}}}
+	return typeJudge{registryReader: g.registryReader(), sites: declarationSites{walk: g.Walk, written: [2][]ir.Provenance{a, b}}}
 }
 
-// registry is what g's judgments read of the registry and its alias chains.
-func (g *Merger) registry() registry {
-	return registry{resolve: g.resolve, readings: g.AliasChainReadings, admission: g.ValueAdmissionReader}
+// registryReader is what g's judgments read of the registryReader and its alias chains.
+func (g *Merger) registryReader() registryReader {
+	return registryReader{resolve: g.resolve, readings: g.AliasChainReadings, admission: g.ValueAdmissionReader}
 }
 
 // declaration is one declaration of a field, as the walk lowered it, and how
@@ -425,7 +425,7 @@ func newFieldFold(merger *Merger, decls []declaration, field jsontext.Pointer) *
 // its type (drop).
 func (f *fieldFold) foldType() {
 	target := f.intersectionField()
-	f.merged.Type = f.pos.null(f.g.registry(), func(i int) bool { return f.cone[i] }, 0)
+	f.merged.Type = f.pos.null(f.g.registryReader(), func(i int) bool { return f.cone[i] }, 0)
 	f.merged.Type.Target = target
 	for i := range f.decls {
 		if !f.cone[i] {
@@ -493,7 +493,7 @@ func (f *fieldFold) drop(i int) {
 	chosenType, passedOverType := f.merged.Type.Target, f.decls[i].property.Type.Target
 	switch f.rel[f.chosen][i] {
 	case relDisjoint:
-		registry := f.g.registry()
+		registry := f.g.registryReader()
 		disagreesOver := fmt.Sprintf("incompatible types %s and %s", typeNamed(registry, chosenType), typeNamed(registry, passedOverType))
 		f.disagree(i, f.chosen, fieldGivenTogether, disagreesOver, typedAs(f, f.chosen))
 	case relOverlap, secondTypeIsNarrower, relIntersect:
@@ -594,7 +594,7 @@ func annotatedApart(fieldFold *fieldFold, i int) (int, bool) {
 func reportLoss(fold *fieldFold, i, chosenIndex int, chosenType, passedOverType ir.TypeID, relation string) {
 	chosenFirst := chosenDeclaration(fold, chosenIndex, typedAs(fold, chosenIndex), fieldGivenTogether)
 	lostAt, chosenPlace := fieldPlace(fold.g, fold.decls[i], fieldGivenTogether), fieldPlace(fold.g, fold.decls[chosenFirst], fieldGivenTogether)
-	registry := fold.g.registry()
+	registry := fold.g.registryReader()
 	gives := fmt.Sprintf("give types %s and %s %s", typeNamed(registry, chosenType), typeNamed(registry, passedOverType), relation)
 	fold.notes[i] = append(fold.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, chosenAt: &chosenPlace,
 		message: aboutPair(fold, i, lostAt, chosenPlace, gives, "the type the first gives")})
@@ -855,7 +855,7 @@ func (f *fieldFold) adopts(i int, value ir.Value) bool {
 	judge := f.g.judgeAt(f.typeAt, f.decls[i].sites())
 	beyond := boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own))
 	return ir.ConstraintsAdmit(beyond, value) != ir.AdmitsNo && othersEntriesAdmit(f, i, value) &&
-		valueAdmission(f.g.registry()).AdmitsAtPosition(f.merged.Type, own.Constraints, value) != ir.AdmitsNo
+		valueAdmission(f.g.registryReader()).AdmitsAtPosition(f.merged.Type, own.Constraints, value) != ir.AdmitsNo
 }
 
 // othersEntriesAdmit reports whether each keyword a declaration of the cone
@@ -1058,7 +1058,7 @@ func (f *fieldFold) foldUnmodeled() {
 		declaration := f.decls[i]
 		given := declaration.property.Unmodeled
 		if f.cone[i] && declaration.property.Type.Target != f.merged.Type.Target {
-			given = withNarrowedStructureReferences(f.g.registry(), declaration.property.Type.Target, given)
+			given = withNarrowedStructureReferences(f.g.registryReader(), declaration.property.Type.Target, given)
 		}
 		if !f.cone[i] {
 			given = withoutShapeEntries(declaration.property.Provenance, given)
@@ -1095,7 +1095,7 @@ func (f *fieldFold) foldUnmodeled() {
 // keeps, with the references a structure target represents keeps verbatim
 // (keptReferences): the field's type narrows the structure, which no node
 // then holds.
-func withNarrowedStructureReferences(reg registry, target ir.TypeID, given ir.Unmodeled) ir.Unmodeled {
+func withNarrowedStructureReferences(reg registryReader, target ir.TypeID, given ir.Unmodeled) ir.Unmodeled {
 	typeDef, ok := reg.resolve(target)
 	if !ok {
 		return given

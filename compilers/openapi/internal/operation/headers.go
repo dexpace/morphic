@@ -5,6 +5,7 @@ package operation
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/speakeasy-api/openapi/sequencedmap"
@@ -111,7 +112,9 @@ func applyHeaderAnnotations(serviceContext service.Ctx, property *ir.Property, h
 		property.Deprecation = &ir.Deprecation{}
 	}
 	own, diags := exampleList(serviceContext, header.GetExample(), header.GetExamples(), hdecl)
-	if ex := positionExamples(own, media); len(ex) > 0 {
+	// The examples a position writes and its media type writes replace the
+	// schema's, neither replacing the other (GitHub #611).
+	if ex := slices.Concat(own, media); len(ex) > 0 {
 		property.Examples = ex
 	}
 	hExt, extDiags := annotation.ExtensionsFrom(header.GetExtensions(), serviceContext.Place(), hdecl)

@@ -26,7 +26,7 @@ func TestView_ReadsEveryEndThroughOneJoin(t *testing.T) {
 	reg["type/L-pattern-b"] = &ir.Scalar{ID: "type/L-pattern-b", Base: &ir.TypeRef{Target: "type/L-pattern-a"}, Constraints: &ir.Constraints{Pattern: "^b"}}
 	reg["type/O"] = &ir.Scalar{ID: "type/O", Constraints: &ir.Constraints{MaxLength: new(int64(3))}}
 	reg["type/O-min"] = &ir.Scalar{ID: "type/O-min", Base: &ir.TypeRef{Target: "type/O"}, Constraints: &ir.Constraints{MinLength: new(int64(1))}}
-	registryValue := registry{resolve: stubResolve(reg)}
+	registryValue := registryReader{resolve: stubResolve(reg)}
 
 	list, ok := registryValue.view(reg["type/L-max-docs"], "type/E").(*ir.List)
 	require.True(t, ok, "a stop the chain does not name reads as no stop")
@@ -60,8 +60,8 @@ func TestBoundsBeside_ReadsEveryAliasOfTheChain(t *testing.T) {
 		"type/U": false, "type/UB": true, "type/UU": true, "type/U-max": true, "type/U-bare": false, "type/U-over-max": true,
 		"type/UB-bare": true,
 	} {
-		assert.Equal(t, want, boundsBeside(stubbed.registry(), reg[id], typeformat.InstanceArray), "%s against an array", id)
-		assert.False(t, boundsBeside(stubbed.registry(), reg[id], typeformat.InstanceText|typeformat.InstanceInteger),
+		assert.Equal(t, want, boundsBeside(stubbed.registryReader(), reg[id], typeformat.InstanceArray), "%s against an array", id)
+		assert.False(t, boundsBeside(stubbed.registryReader(), reg[id], typeformat.InstanceText|typeformat.InstanceInteger),
 			"%s against text or an integer", id)
 	}
 }
@@ -239,7 +239,7 @@ func TestKindOf_ReadsAnEnumEndAsItStandsWhenAsked(t *testing.T) {
 		"type/E-alias": &ir.Scalar{ID: "type/E-alias", Base: &ir.TypeRef{Target: "type/E"}},
 	}
 	stubbed, _ := stubMerger(reg)
-	registryValue := stubbed.registry()
+	registryValue := stubbed.registryReader()
 	kind, ok := registryValue.kindOf(ir.TypeRef{Target: "type/E-alias"})
 	require.True(t, ok)
 	assert.Equal(t, ir.PrimitiveString, kind.primitive)

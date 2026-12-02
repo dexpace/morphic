@@ -107,23 +107,22 @@ func TestSameNumber_SeparatesOneValueFromTwo(t *testing.T) {
 	}
 }
 
-// TestKeywordValue_NamesEachKeywordByTheOneItLowersFrom holds the name a
+// TestKeywordName_NamesEachKeywordByTheOneItLowersFrom holds the name a
 // report gives each keyword ir.ConstraintKeywords yields to the JSON Schema
 // keyword it lowers from, so a keyword ir adds is not reported unnamed, and
 // names the zero value, which no keyword is, by its number.
-func TestKeywordValue_NamesEachKeywordByTheOneItLowersFrom(t *testing.T) {
+func TestKeywordName_NamesEachKeywordByTheOneItLowersFrom(t *testing.T) {
 	t.Parallel()
 	var names []string
 	for keyword := range ir.ConstraintKeywords() {
-		name, _, _ := keywordValue(&ir.Constraints{}, keyword)
-		names = append(names, name)
+		names = append(names, keywordName(keyword))
 	}
 	assert.Equal(t, []string{
 		"minimum", "exclusiveMinimum", "maximum", "exclusiveMaximum", "multipleOf", "precision", "scale",
 		"minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "pattern", "patternMessage",
 	}, names)
-	name, value, quoted := keywordValue(&ir.Constraints{}, 0)
-	assert.Equal(t, []any{"keyword 0", "", false}, []any{name, value, quoted}, "the zero value, which names no keyword")
+	assert.Equal(t, "keyword 0", keywordName(0), "the zero value, which names no keyword")
+	assert.Equal(t, writtenKeyword{}, keywordValue(&ir.Constraints{}, 0), "and sets it to nothing")
 }
 
 // TestSame_SaysOneThingOfEveryKeyword pins Same: two sets saying one value of

@@ -180,7 +180,7 @@ func TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows(t *testing.T) {
 		{"no alias", &ir.Scalar{ID: "type/alias"}, ir.PrimitiveString, ""},
 		{"no scalar", &ir.Model{ID: "type/alias"}, ir.PrimitiveString, ""},
 	} {
-		met, ok := formatIntersectionKind(stubbed.registry(), tc.typeDef, tc.kind)
+		met, ok := formatIntersectionKind(stubbed.registryReader(), tc.typeDef, tc.kind)
 		assert.Equal(t, tc.want, met, tc.name)
 		assert.Equal(t, tc.want != "", ok, tc.name)
 	}

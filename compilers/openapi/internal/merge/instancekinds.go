@@ -46,7 +46,7 @@ func primitiveKinds(primitiveKind ir.PrimitiveKind) typeformat.JSONInstanceKinds
 // scalarKinds is the set of JSON instance kinds the values of scalar are:
 // those of the kind they travel as (travelsAs, registry.kindOf), every kind
 // where the walk reads none.
-func (r registry) scalarKinds(scalar *ir.Scalar) typeformat.JSONInstanceKinds {
+func (r registryReader) scalarKinds(scalar *ir.Scalar) typeformat.JSONInstanceKinds {
 	if scalar.Base == nil {
 		return typeformat.EveryInstanceKind
 	}
@@ -92,7 +92,7 @@ func judgedAgainst(unmodeled ir.Unmodeled, kinds typeformat.JSONInstanceKinds) i
 // bareKind's JSON type pairs with in the format table, and keeping nothing
 // else that applies to it, no encoding and no bound, so `{format: uuid}`
 // beside `string` intersects at `uuid`.
-func formatIntersectionKind(registry registry, typeDef ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
+func formatIntersectionKind(registry registryReader, typeDef ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
 	scalar, ok := typeDef.(*ir.Scalar)
 	if !ok || scalar.Base == nil || scalar.Encoding != nil || scalar.Constraints != nil {
 		return "", false
@@ -139,7 +139,7 @@ func bareJSONType(primitiveKind ir.PrimitiveKind) (string, bool) {
 // then held by that primitive and no longer kept. The field's reference says
 // what null it admits. It is false where the two intersect at none.
 func (b *builder) formatIntersection(alias *ir.Scalar, bare *ir.Primitive) (ir.TypeDef, bool) {
-	met, ok := formatIntersectionKind(b.f.g.registry(), alias, bare.PrimitiveKind)
+	met, ok := formatIntersectionKind(b.f.g.registryReader(), alias, bare.PrimitiveKind)
 	if !ok {
 		return nil, false
 	}
@@ -158,7 +158,7 @@ func (b *builder) formatIntersection(alias *ir.Scalar, bare *ir.Primitive) (ir.T
 }
 
 // boundKinds is the set of JSON instance kinds the bounds constraints holds
-// apply to, each read by the keyword it lowers from (keywordValue), none for
+// apply to, each read by the keyword it lowers from (keywordName), none for
 // nil.
 func boundKinds(constraints *ir.Constraints) typeformat.JSONInstanceKinds {
 	if constraints == nil {
@@ -169,8 +169,8 @@ func boundKinds(constraints *ir.Constraints) typeformat.JSONInstanceKinds {
 		kinds |= typeformat.InstanceKindsKeywordAppliesTo("uniqueItems", nil)
 	}
 	for keyword := range ir.ConstraintKeywords() {
-		if name, value, _ := keywordValue(constraints, keyword); value != "" {
-			kinds |= typeformat.InstanceKindsKeywordAppliesTo(name, nil)
+		if keywordValue(constraints, keyword).value != "" {
+			kinds |= typeformat.InstanceKindsKeywordAppliesTo(keywordName(keyword), nil)
 		}
 	}
 	return kinds
