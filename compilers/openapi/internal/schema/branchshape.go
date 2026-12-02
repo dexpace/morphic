@@ -88,7 +88,7 @@ func readOwnBody(loweringContext lowering.Ctx, schema *statement.Schema) *bodyRe
 }
 
 // declared returns what the body declares of its properties and elements, read
-// the first time a branch nests a restated schema, so a verdict needing none
+// the first time a branch nests a restated schema, so an answer needing none
 // spends none of the budget on them.
 func (r *bodyReading) declared() declarationSet {
 	if r.decls == nil {
@@ -172,7 +172,7 @@ func ownRestatements(loweringContext lowering.Ctx, schema *statement.Schema, bra
 // shape beside the body body reads, its schemas read from
 // memoizingSchemaReader. A boolean never does, and any other does where one
 // keyword it writes does: bare or beside a repeated `type`, a keyword is judged
-// alike, so restating the body changes no verdict. A branch writing no key
+// alike, so restating the body changes no answer. A branch writing no key
 // judged against the body, `required` alone the commonest, leaves it unread.
 func branchDeclaresShape(loweringContext lowering.Ctx, body func() *bodyReading, branch *statement.Statement) bool {
 	if branch.Truth != statement.Stated {

@@ -574,10 +574,10 @@ func statedBounds(t *testing.T, doc *ir.Document, wire string) bounds {
 	return out
 }
 
-// TestCollectionBound_OnAnEntryMeetsInEveryOrder pins that the conjuncts writing
-// one collection bound agree by meeting, as value bounds do: the tightest count
-// lands, and a uniqueItems any of them writes holds.
-func TestCollectionBound_OnAnEntryMeetsInEveryOrder(t *testing.T) {
+// TestCollectionBound_OnAnEntryIntersectsInEveryOrder pins that the conjuncts
+// writing one collection bound agree by intersecting, as value bounds do: the
+// tightest count lands, and a uniqueItems any of them writes holds.
+func TestCollectionBound_OnAnEntryIntersectsInEveryOrder(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Tags'}"
 	a, b := "{minItems: 1, maxItems: 5}", "{minItems: 3, maxItems: 4, uniqueItems: true}"
@@ -685,7 +685,7 @@ func TestCollectionBound_BesideARefIn30IsReadAsIn31(t *testing.T) {
 
 // TestCollectionBound_ARedeclaredFieldFoldsIt pins the merge over a bound the
 // carrier holds (docs/compilers/openapi.md#allof-redeclared-property): as a
-// value bound does, it joins the intersection of the declarations, the larger
+// value bound does, it takes the intersection of the declarations, the larger
 // minItems and the smaller maxItems in either order, and is not also kept.
 func TestCollectionBound_ARedeclaredFieldFoldsIt(t *testing.T) {
 	t.Parallel()
@@ -717,8 +717,8 @@ func TestCollectionBound_ARedeclaredFieldFoldsIt(t *testing.T) {
 
 // TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds pins what
 // an element alias's bound now gives the fold: two lists alike in all but it
-// are judged by it, the narrower winning in either order, and two that meet
-// overlap, keeping the first and reporting the other.
+// are judged by it, the narrower winning in either order, and two that
+// intersect overlap, keeping the first and reporting the other.
 func TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds(t *testing.T) {
 	t.Parallel()
 	list := func(bound string) string {
@@ -745,7 +745,7 @@ func TestCollectionBound_RedeclaredListsAreJudgedByTheirElementsBounds(t *testin
 	}
 	doc, _ := settledSpec(t, tagsSchema, list("minItems: 1"), list("maxItems: 3"))
 	irList, ok := doc.Types["type/composed/components/schemas/T/allOf/properties/v"].(*ir.List)
-	require.True(t, ok, "two lists whose elements meet stand on a list built of both")
+	require.True(t, ok, "two lists whose elements intersect sit on a list built of both")
 	element, ok := doc.Types[irList.ElementType.Target].(*ir.Scalar)
 	require.True(t, ok, "whose element is built of both elements")
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(1)), MaxItems: new(int64(3))}, element.Constraints)
@@ -772,9 +772,9 @@ func TestCollectionBound_ADefaultIsJudgedAgainstTheAliasHoldingIt(t *testing.T) 
 	}
 }
 
-// TestCollectionBound_BesideAValueBoundReachesOneConstraints pins the join: a
-// position writing both kinds holds both, on one ir.Constraints, where the
-// schema it names declares no type and so excludes neither.
+// TestCollectionBound_BesideAValueBoundReachesOneConstraints pins the
+// combination: a position writing both kinds holds both, on one ir.Constraints,
+// where the schema it names declares no type and so excludes neither.
 func TestCollectionBound_BesideAValueBoundReachesOneConstraints(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(

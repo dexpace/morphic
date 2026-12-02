@@ -257,12 +257,12 @@ func listedKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet
 func withValueSetBounds(loweringContext lowering.Ctx, site valueSetSite, unmodeled *ir.Unmodeled, homes boundHomes, diags []ir.Diagnostic,
 	keeps builtKeeps,
 ) (*ir.Constraints, []ir.Diagnostic) {
-	foldedEntries := site.placement.foldedEntries(loweringContext, site.schema, site.pointer)
+	flattenedEntries := site.placement.flattenedEntries(loweringContext, site.schema, site.pointer)
 	reached := referredOf(loweringContext, site.placement.positionOrSchema(site.schema))
 	var cons *ir.Constraints
 	diags = append(diags, keeps.keep(loweringContext, unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
-		bounds, kept, reports := boundsKept(loweringContext, *unmodeled, site.schema, foldedEntries, site.pointer, homes.value)
-		text, textReports := heldTextKept(loweringContext, site.schema, foldedEntries, site.pointer, homes)
+		bounds, kept, reports := boundsKept(loweringContext, *unmodeled, site.schema, flattenedEntries, site.pointer, homes.value)
+		text, textReports := heldTextKept(loweringContext, site.schema, flattenedEntries, site.pointer, homes)
 		referredText, referredReports := reached.textKept(loweringContext, homes, site.nodePointer())
 		*unmodeled = annotation.MergeUnmodeled(annotation.MergeUnmodeled(annotation.MergeUnmodeled(*unmodeled, kept), text), referredText)
 		cons = merge.Constraints(bounds, reached.constraints(loweringContext, homes.value))
@@ -412,7 +412,7 @@ func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCo
 		Closed:     true,
 	}
 	if site.sharesNoMember(loweringContext) {
-		// Elected among sets sharing no member, it is kept as every set is
+		// Chosen among sets sharing no member, it is kept as every set is
 		// (emptySetApart).
 		diags = append(diags, keepChosenSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 	}
@@ -619,7 +619,7 @@ func emptyConstSet(loweringContext lowering.Ctx, types *compile.Types, site valu
 // beside it refuses the rest (judgeSetMembers): the Enum then holds every value
 // an instance is. It is kept under its keyword's key, as written there, where
 // keeps says; one an entry writes is the principal's build's keep, which the
-// node's settlement places as any writer's (addBuiltPendingKeeps,
+// node's settlement places as any conjunct's (addBuiltPendingKeeps,
 // docs/compilers/openapi.md#allof-refinement).
 func keepChosenSet(loweringContext lowering.Ctx, keeps builtKeeps, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
 	reason := ir.ReasonDegradedLowering
@@ -654,8 +654,8 @@ func nullConst(loweringContext lowering.Ctx, types *compile.Types, site valueSet
 // of a value set of any other value, so the member draws none of its own
 // (docs/compilers/openapi.md#enum-const).
 func nullExcludedOnlyBeside(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(schema))
-	return !ownNull(loweringContext, schema, nullSkip{}, nullVerdictStore(loweringContext).settled).forbids(loweringContext)
+	nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(schema))
+	return !ownNull(loweringContext, schema, nullSkip{}, nullAnswerMemoOf(loweringContext).settled).forbids(loweringContext)
 }
 
 // lowerNullAlone hoists at the site's position the node its schema, whose own

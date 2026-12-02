@@ -14,7 +14,7 @@ import (
 )
 
 // TestUnion_NoLiveBranchDrawsOneFindingSayingWhatItKeeps pins that a position
-// whose conjunction elects a union no branch of which lives draws one
+// whose conjunction chooses a union no branch of which lives draws one
 // finding, the warning at the position that no value satisfies it, which
 // names the culprits, says what it lowered as and which unions it keeps by
 // their paths, and asks for one to be corrected; no union draws an info of
@@ -42,7 +42,7 @@ func TestUnion_NoLiveBranchDrawsOneFindingSayingWhatItKeeps(t *testing.T) {
 			`it refuses (oneOf/0: b; oneOf/1: c); lowered as a node of kind "model", its oneOf kept verbatim under Unmodeled`,
 		"Principal": `; lowered as a node of kind "scalar", its allOf/0/oneOf kept verbatim under Unmodeled — `,
 		"Entry":     `; lowered as a node of kind "model", its allOf/1/oneOf and allOf/1/anyOf kept verbatim under Unmodeled — `,
-		// An allOf electing no entry is what was built, not the rule.
+		// An allOf choosing no entry is what was built, not the rule.
 		"Undecided":      `; lowered as the top type, its allOf/0/oneOf and allOf/1/anyOf kept verbatim under Unmodeled — `,
 		"UndecidedTyped": `; lowered as a uuid, its anyOf and allOf/0/oneOf kept verbatim under Unmodeled — `,
 		"UndecidedList":  `; lowered as a node of kind "list", its anyOf and allOf/0/oneOf kept verbatim under Unmodeled — `,

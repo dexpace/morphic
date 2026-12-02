@@ -17,19 +17,19 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// maxUnevaluatedReach bounds how many schemas the reach of an unevaluated
+// maxUnevaluatedScope bounds how many schemas the scope of an unevaluated
 // keyword is read across, and how many branches a oneOf it reaches is read
-// for exclusive tags: a reach past it is read as meeting an evaluator the IR
+// for exclusive tags: a scope past it is read as meeting an evaluator the IR
 // does not type, so the keyword is kept as written.
-const maxUnevaluatedReach = 256
+const maxUnevaluatedScope = 256
 
-// unevaluatedReachKey keys the run's reading of the reach of the unevaluated
-// keywords a schema writes (unevaluatedReachOf).
-type unevaluatedReachKey struct{ schema *statement.Schema }
+// unevaluatedScopeKey keys the run's reading of the scope of the unevaluated
+// keywords a schema writes (unevaluatedScopeOf).
+type unevaluatedScopeKey struct{ schema *statement.Schema }
 
-// unevaluatedReach is what the unevaluated keywords a schema writes reach,
+// unevaluatedScope is the scope of the unevaluated keywords a schema writes,
 // beside it and through each composition.
-type unevaluatedReach struct {
+type unevaluatedScope struct {
 	// typed says every evaluator reached is one the IR types.
 	typed bool
 	// pastTheFlattening says a schema reached evaluates members a catch-all
@@ -47,37 +47,37 @@ type unevaluatedReach struct {
 // type, so the keyword is kept verbatim
 // (docs/compilers/openapi.md#validation-only).
 func typesUnevaluatedCatchAll(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return unevaluatedReachOf(loweringContext, schema).typed
+	return unevaluatedScopeOf(loweringContext, schema).typed
 }
 
-// unevaluatedReachOf returns what schema's unevaluated keywords reach, read
+// unevaluatedScopeOf returns the scope of schema's unevaluated keywords, read
 // once a run.
-func unevaluatedReachOf(loweringContext lowering.Ctx, schema *statement.Schema) unevaluatedReach {
-	return lowering.ReadOncePerRun(loweringContext, unevaluatedReachKey{schema}, func() unevaluatedReach {
-		return readUnevaluatedReach(loweringContext, schema)
+func unevaluatedScopeOf(loweringContext lowering.Ctx, schema *statement.Schema) unevaluatedScope {
+	return lowering.ReadOncePerRun(loweringContext, unevaluatedScopeKey{schema}, func() unevaluatedScope {
+		return readUnevaluatedScope(loweringContext, schema)
 	})
 }
 
-// readUnevaluatedReach reads what unevaluatedReachOf remembers, each schema
+// readUnevaluatedScope reads what unevaluatedScopeOf remembers, each schema
 // the composition brings once, the first way it is reached, its walk bounded
-// by maxUnevaluatedReach.
-func readUnevaluatedReach(loweringContext lowering.Ctx, schema *statement.Schema) unevaluatedReach {
-	var out unevaluatedReach
+// by maxUnevaluatedScope.
+func readUnevaluatedScope(loweringContext lowering.Ctx, schema *statement.Schema) unevaluatedScope {
+	var out unevaluatedScope
 	seen := map[*statement.Schema]bool{schema: true}
 	queue := []composedReach{{schema: schema}}
 	for len(queue) > 0 {
 		at := queue[0]
 		queue = queue[1:]
 		if writesUntypedEvaluator(loweringContext, at) {
-			return unevaluatedReach{}
+			return unevaluatedScope{}
 		}
 		out.pastTheFlattening = out.pastTheFlattening || at.schema != schema && at.evaluatesPastTheFlattening()
 		for _, next := range at.brought(loweringContext) {
 			if seen[next.schema] {
 				continue
 			}
-			if len(seen) == maxUnevaluatedReach {
-				return unevaluatedReach{}
+			if len(seen) == maxUnevaluatedScope {
+				return unevaluatedScope{}
 			}
 			seen[next.schema] = true
 			queue = append(queue, next)
@@ -117,9 +117,9 @@ func writesUntypedEvaluator(loweringContext lowering.Ctx, reached composedReach)
 // whatever an unevaluated keyword beside them says: each pair requires one
 // property whose const or enum tags share no value. A discriminator alone
 // does not, since every branch is still validated. More branches than
-// maxUnevaluatedReach are read as overlapping.
+// maxUnevaluatedScope are read as overlapping.
 func oneOfExclusive(loweringContext lowering.Ctx, branches []statement.Subschema) bool {
-	if len(branches) > maxUnevaluatedReach {
+	if len(branches) > maxUnevaluatedScope {
 		return false
 	}
 	tags := make([]map[string]map[string]kindSet, len(branches))
@@ -139,14 +139,14 @@ func oneOfExclusive(loweringContext lowering.Ctx, branches []statement.Subschema
 
 // branchSchema returns the schema a union branch writes, or the one its chain
 // of references lands on, read through each schema writing its reference
-// alone up to maxUnevaluatedReach of them, nil for none; and whether a
+// alone up to maxUnevaluatedScope of them, nil for none; and whether a
 // reference brought it.
 func branchSchema(loweringContext lowering.Ctx, branch statement.Subschema) (*statement.Schema, bool) {
 	schemaStatement := loweringContext.Statements().Subschema(branch)
 	if schemaStatement.Ref == nil {
 		return schemaStatement.Schema, false
 	}
-	for range maxUnevaluatedReach {
+	for range maxUnevaluatedScope {
 		target, _ := declaredOf(loweringContext, schemaStatement)
 		if target == nil {
 			return nil, true
@@ -160,7 +160,7 @@ func branchSchema(loweringContext lowering.Ctx, branch statement.Subschema) (*st
 }
 
 // writesItsReferenceAlone reports whether schemaStatement is a reference its
-// schema writes nothing beside, so what it stands for is what the reference
+// schema writes nothing beside, so what it names is what the reference
 // lands on.
 func writesItsReferenceAlone(schemaStatement *statement.Statement) bool {
 	return schemaStatement.Ref != nil && stated(schemaStatement.Schema) && !slices.ContainsFunc(schemaStatement.Keys, func(key statement.Key) bool { return key.Name != refKeyword(schemaStatement) })
@@ -242,7 +242,7 @@ func unevaluatedTyped(loweringContext lowering.Ctx, schema *statement.Schema, bu
 
 // unevaluatedItemsTyped reports whether the array schema writes lowers its
 // unevaluatedItems as the elements past its prefixItems, or past none: no
-// items beside it, which would evaluate each and leave it inert, no
+// items beside it, which would evaluate each and leave it saying nothing, no
 // composition it reaches through, which is kept as at the base, one type, and
 // no evaluator it reaches the IR does not type (typesUnevaluatedCatchAll).
 func unevaluatedItemsTyped(loweringContext lowering.Ctx, schema *statement.Schema) bool {
@@ -266,8 +266,8 @@ func elementsPast(loweringContext lowering.Ctx, schema *statement.Schema) (state
 }
 
 // catchAllTyped reports whether the model schema lowers to holds its
-// unevaluatedProperties schema as its catch-all: no additionalProperties
-// beside it, which would leave it inert, and every evaluator it reaches one
+// unevaluatedProperties schema as its catch-all: no additionalProperties beside
+// it, which leaves it saying nothing, and every evaluator it reaches one
 // the IR types, none of them evaluating members past the flattening: an
 // additionalProperties or an unevaluatedProperties anywhere it reaches, which
 // evaluates every member its own schema leaves, and, through a $ref, a
@@ -280,13 +280,13 @@ func catchAllTyped(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 	if form == statement.Unwritten || form.ReadsFalse() || schema.ObjectKeywords().AdditionalProperties.SchemaValueForm() != statement.Unwritten {
 		return false
 	}
-	reach := unevaluatedReachOf(loweringContext, schema)
-	return reach.typed && !reach.pastTheFlattening
+	scope := unevaluatedScopeOf(loweringContext, schema)
+	return scope.typed && !scope.pastTheFlattening
 }
 
 // composedReach is a schema a composition brings, whether a $ref on the way
 // brought it, which the model composes rather than flattens, and whether it
-// is an allOf entry standing beside another conjunct, where no position
+// is an allOf entry beside another conjunct, where no position
 // expands a dynamic reference it writes (entryAdmissionIn).
 type composedReach struct {
 	schema     *statement.Schema

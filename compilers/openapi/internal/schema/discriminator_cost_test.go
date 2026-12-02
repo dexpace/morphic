@@ -17,8 +17,8 @@ import (
 
 // settledModels declares a chain C0 to Cn and n models, each discriminated
 // beside a union of validation-only branches it keeps verbatim, whose mapping
-// names the chain's deepest link, GitHub #1008's shape: every model's
-// settlement asks whether that link is a subtype of it, of the whole chain.
+// names the chain's deepest hop, GitHub #1008's shape: every model's
+// settlement asks whether that hop is a subtype of it, of the whole chain.
 func settledModels(n int) string {
 	var builder strings.Builder
 	builder.WriteString("    C0: {type: object, properties: {kind: {type: string}}}\n")
@@ -48,7 +48,7 @@ func TestDiscriminatorSettlement_BuildsOneIndexARun(t *testing.T) {
 
 // TestDiscriminatorValue_ClimbsAHierarchyLinearly pins that each schema's
 // discriminated ancestors are read once a run, so the climb's steps over a
-// chain, and over one whose every link composes the two above it, grow by
+// chain, and over one whose every hop composes the two above it, grow by
 // about a doubling per doubling of the levels. The sizes are the smallest
 // showing the growth; a climb per schema costs a pass per level.
 func TestDiscriminatorValue_ClimbsAHierarchyLinearly(t *testing.T) {
@@ -74,7 +74,7 @@ func TestDiscriminatorValue_ClimbsAHierarchyLinearly(t *testing.T) {
 	}
 }
 
-// twoParentHierarchy declares Pet, discriminated, and links C1 to Cn, each
+// twoParentHierarchy declares Pet, discriminated, and hops C1 to Cn, each
 // composing the two before it.
 func twoParentHierarchy(levels int) string {
 	var builder strings.Builder

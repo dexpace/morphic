@@ -12,7 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
 
-// entriesCut decides schema, whose allOf's entries comp an election cannot
+// entriesCut decides schema, whose allOf's entries comp a choice cannot
 // compare: one nests past the flattening depth, which cuts the read of the
 // kinds themselves, so the position is the top type keeping its allOf whole;
 // or there are more than maxRefinedConjuncts, so what the conjuncts say
@@ -24,7 +24,7 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		return refinementDecision{}
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.capped }):
 		return refinementDecision{outcome: decisionRefinesKeepingAllOfWhole,
-			refinement: refinement{refKeptReasons: make([]refKeptReason, len(comp.entries)), admittedTogether: admitted{kinds: kindAny}, loweredAdmits: admitted{kinds: kindAny}}}
+			refinement: refinement{refChoiceReasons: make([]refChoiceReason, len(comp.entries)), admittedTogether: admitted{kinds: kindAny}, loweredAdmits: admitted{kinds: kindAny}}}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
 	admissionReader.nullable = definesNullableFor(loweringContext, schema)
@@ -33,9 +33,9 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 }
 
 // cutRead decides schema, whose reading of its conjuncts the bound named
-// cut short, by what they say, electing nothing from what the bound let in
+// cut short, by what they say, choosing nothing from what the bound let in
 // (docs/compilers/openapi.md#allof-refinement). The kinds are read whole. A
-// value set an inline conjunct alone states is elected by its keyword, as
+// value set an inline conjunct alone states is chosen by its keyword, as
 // beside the allOf. Else a conjunct writing nothing past its kinds says
 // nothing: one left is the position, as if written alone; none or several
 // left, the position is what the kinds name, keeping each one left, unless
@@ -60,7 +60,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		}
 		return composed
 	}
-	refinementValue := refinement{refKeptReasons: make([]refKeptReason, entries), admittedTogether: whole, loweredAdmits: whole}
+	refinementValue := refinement{refChoiceReasons: make([]refChoiceReason, entries), admittedTogether: whole, loweredAdmits: whole}
 	out := refinementDecision{outcome: decisionRefines}
 	switch {
 	case len(remaining) == 1:
@@ -79,9 +79,9 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		if hasPrincipal && conjunct.entryIndex == principal {
 			out.refAt, out.readsThrough = conjunct.entryIndex, true
 		} else if !principalIsEntry {
-			// A principal the keywords beside the allOf are elects no entry,
+			// A principal the keywords beside the allOf are chooses no entry,
 			// as no principal does: each $ref is kept as the cut read leaves it.
-			refinementValue.refKeptReasons[conjunct.entryIndex] = refCut
+			refinementValue.refChoiceReasons[conjunct.entryIndex] = refCut
 		}
 	}
 	out.refinement = refinementValue

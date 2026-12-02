@@ -43,11 +43,11 @@ func TestAllOf_ASplitEntrysReferenceIsNamedWhateverIsBesideIt(t *testing.T) {
 }
 
 // TestAllOf_ValueSetsSharingNoMemberWarnOnce holds the report of an allOf
-// whose conjuncts share no value to the election's: value sets sharing no
+// whose conjuncts share no value to the choice's: value sets sharing no
 // member, a format excluding a member, and an enum beside the allOf each draw
 // one warning naming every set by its members, no entry reporting a set.
 // Sets of one value type sharing no member are the closed empty Enum of that
-// type, keeping every set under its own key, the elected one included. Two bare
+// type, keeping every set under its own key, the chosen one included. Two bare
 // consts are typed number, as {enum: [1, 2]} is: one reader decides a value
 // set's type whichever keyword writes it.
 func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
@@ -119,7 +119,7 @@ func TestAllOf_ValueSetsSharingNoMemberWarnOnce(t *testing.T) {
 
 // TestAllOf_ValueSetsSharingAValueDrawNoWarning holds the reading to what it
 // says: sets sharing a member, a null among them, share a value, so nothing
-// warns, and a set within the other is elected as before.
+// warns, and a set within the other is chosen as before.
 func TestAllOf_ValueSetsSharingAValueDrawNoWarning(t *testing.T) {
 	t.Parallel()
 	for name, schema := range map[string]string{
@@ -229,7 +229,7 @@ func TestAllOf_ARefAmongValueSetsSharingNoMemberIsKept(t *testing.T) {
 // TestAllOf_AnEntryKeptWholeNamesTheSetItWrites holds two entries kept whole
 // for an extension they write otherwise, each beside a value set the two share
 // no member of: each report names every keyword its entry holds, the set the
-// reading elected among them, in either order of the entries.
+// reading chosen among them, in either order of the entries.
 func TestAllOf_AnEntryKeptWholeNamesTheSetItWrites(t *testing.T) {
 	t.Parallel()
 	const first, second = "{enum: [a], x-k: 1}", "{enum: [b], x-k: 2}"

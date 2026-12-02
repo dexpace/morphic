@@ -28,10 +28,10 @@ const (
 	// besideRefRestricts marks a keyword selecting no primitive of its own:
 	// the position restricts the reference, carrying the twin's Encoding.
 	besideRefRestricts
-	// besideRefWriterIsPrincipal marks a format selecting a primitive narrower than
-	// the target's root, or a contentEncoding beside a root read from the text: the
-	// conjunct writing it is the principal, the $ref kept.
-	besideRefWriterIsPrincipal
+	// besideRefConjunctIsPrincipal marks a format selecting a primitive narrower
+	// than the target's root, or a contentEncoding beside a root read from the
+	// text: the conjunct writing it is the principal, the $ref kept.
+	besideRefConjunctIsPrincipal
 	// besideRefRestates marks a format the target's root already is, or lies
 	// within: it says nothing.
 	besideRefRestates
@@ -48,29 +48,29 @@ const (
 // another, and where it is; where the $ref is, the target's JSON type and the
 // schema of its chain writing those two (scalarRoot.media), what the flat twin
 // lowers to, the outcome, and whether the $ref's chain lands on more than
-// maxScalarChainLinks schemas, which leaves the keyword unread against the
+// maxScalarChainNodes schemas, which leaves the keyword unread against the
 // scalar it ends on.
 type keywordBesideRef struct {
-	writer     *statement.Schema
-	media      *statement.Schema
-	chainMedia *statement.Schema
-	jsonType   statement.JSONSchemaTypeName
-	flatShape  scalarShape
-	writerAt   annotation.ConjunctIndex
-	mediaAt    annotation.ConjunctIndex
-	refAt      annotation.ConjunctIndex
-	outcome    besideRefOutcome
-	cut        bool
+	conjunctSchema *statement.Schema
+	media          *statement.Schema
+	chainMedia     *statement.Schema
+	jsonType       statement.JSONSchemaTypeName
+	flatShape      scalarShape
+	conjunctAt     annotation.ConjunctIndex
+	mediaAt        annotation.ConjunctIndex
+	refAt          annotation.ConjunctIndex
+	outcome        besideRefOutcome
+	cut            bool
 }
 
-// writes reports whether schema writes a keyword r reads: it is the writer,
+// writes reports whether schema writes a keyword r reads: it is the conjunct,
 // or the conjunct writing contentMediaType or contentSchema.
 func (r keywordBesideRef) writes(schema *statement.Schema) bool {
-	return schema != nil && (schema == r.writer || schema == r.media)
+	return schema != nil && (schema == r.conjunctSchema || schema == r.media)
 }
 
 // consumes reports whether the outcome reads key, a keyword schema writes, as
-// said: the writer's keyword where it restricts the reference or restates it.
+// said: the conjunct's keyword where it restricts the reference or restates it.
 func (r keywordBesideRef) consumes(schema *statement.Schema, key string) bool {
 	if !r.writes(schema) || r.outcome != besideRefRestricts && r.outcome != besideRefRestates {
 		return false
@@ -79,10 +79,10 @@ func (r keywordBesideRef) consumes(schema *statement.Schema, key string) bool {
 }
 
 // principalAt returns where the conjunct the position lowers from is among the
-// conjuncts: the writer where it is elected, else the $ref.
+// conjuncts: the conjunct where it is chosen, else the $ref.
 func (r keywordBesideRef) principalAt() annotation.ConjunctIndex {
-	if r.outcome == besideRefWriterIsPrincipal {
-		return r.writerAt
+	if r.outcome == besideRefConjunctIsPrincipal {
+		return r.conjunctAt
 	}
 	return r.refAt
 }
@@ -101,14 +101,14 @@ type scalarRoot struct {
 	enum     bool
 }
 
-// linkConjuncts is a conjunction holding one $ref beside conjuncts that write
-// nothing of a shape but a type naming one kind: where that $ref is, each type
-// a conjunct names, and the conjuncts writing a format, a contentEncoding and
-// contentMediaType or contentSchema, each by one conjunct at most, with where
-// each is among the conjuncts, read only where it is written. A link writes a
-// format beside none of the content vocabulary (linkConjunctsOf); a target
-// holding no $ref may (conjoinedRoot).
-type linkConjuncts struct {
+// chainNodeConjuncts is a conjunction holding one $ref beside conjuncts that
+// write nothing of a shape but a type naming one kind: where that $ref is, each
+// type a conjunct names, and the conjuncts writing a format, a contentEncoding
+// and contentMediaType or contentSchema, each by one conjunct at most, with
+// where each is among the conjuncts, read only where it is written. A hop
+// writes a format beside none of the content vocabulary (chainNodeConjunctsOf);
+// a target holding no $ref may (conjoinedRoot).
+type chainNodeConjuncts struct {
 	ref        *statement.Statement
 	format     *statement.Schema
 	encoding   *statement.Schema
@@ -120,10 +120,10 @@ type linkConjuncts struct {
 	mediaAt    annotation.ConjunctIndex
 }
 
-// writer returns the conjunct whose keyword decides the reading, the format's,
-// else contentEncoding's, else the content vocabulary's, and where it is among
-// the conjuncts, nil where none writes one.
-func (l linkConjuncts) writer() (*statement.Schema, annotation.ConjunctIndex) {
+// conjunct returns the conjunct whose keyword decides the reading, the
+// format's, else contentEncoding's, else the content vocabulary's, and where it
+// is among the conjuncts, nil where none writes one.
+func (l chainNodeConjuncts) conjunctSchema() (*statement.Schema, annotation.ConjunctIndex) {
 	switch {
 	case l.format != nil:
 		return l.format, l.formatAt
@@ -135,7 +135,7 @@ func (l linkConjuncts) writer() (*statement.Schema, annotation.ConjunctIndex) {
 }
 
 // encodingName returns the contentEncoding the conjuncts write, "" for none.
-func (l linkConjuncts) encodingName() string {
+func (l chainNodeConjuncts) encodingName() string {
 	if l.encoding == nil {
 		return ""
 	}
@@ -147,7 +147,7 @@ func (l linkConjuncts) encodingName() string {
 type besideRefsOfRun struct{}
 
 // besideRefStore is what a run has read of keywords beside a $ref: each
-// position's reading, and what the chain from each link or end it walked
+// position's reading, and what the chain from each hop or end it walked
 // reaches.
 type besideRefStore struct {
 	read  map[*statement.Schema]keywordBesideRef
@@ -178,28 +178,28 @@ func besideRefOf(loweringContext lowering.Ctx, schema *statement.Schema) keyword
 }
 
 // readBesideRef reads what besideRefOf remembers. The target is read through
-// its chain of $refs and the links writing beside them, which no bound of an
+// its chain of $refs and the hops writing beside them, which no bound of an
 // admission's read cuts, so a long chain follows the same outcome, up to
-// maxScalarChainLinks schemas.
+// maxScalarChainNodes schemas.
 func readBesideRef(loweringContext lowering.Ctx, schema *statement.Schema) keywordBesideRef {
-	link, ok := linkConjunctsOf(loweringContext, schema)
-	writer, _ := link.writer()
-	if !ok || writer == nil {
+	chainNode, ok := chainNodeConjunctsOf(loweringContext, schema)
+	conjunctSchema, _ := chainNode.conjunctSchema()
+	if !ok || conjunctSchema == nil {
 		return keywordBesideRef{}
 	}
-	target, within := scalarChainOf(loweringContext, link.ref)
+	target, within := scalarChainOf(loweringContext, chainNode.ref)
 	if !within {
-		return keywordBesideRef{writer: writer, cut: true}
+		return keywordBesideRef{conjunctSchema: conjunctSchema, cut: true}
 	}
-	if !target.ok || !link.typesWithin(target.root.jsonType) {
+	if !target.ok || !chainNode.typesWithin(target.root.jsonType) {
 		return keywordBesideRef{}
 	}
-	return link.read(target.root)
+	return chainNode.read(target.root)
 }
 
 // scalarChainPastBound returns the error schema, written at pointer, draws
 // where the chain of $refs beside whose one $ref it writes a format or content
-// keyword lands on more than maxScalarChainLinks schemas
+// keyword lands on more than maxScalarChainNodes schemas
 // (keywordBesideRef.cut): the keyword is then not read against the scalar the
 // chain ends on.
 func scalarChainPastBound(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
@@ -208,45 +208,45 @@ func scalarChainPastBound(loweringContext lowering.Ctx, schema *statement.Schema
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, pointer,
 		"the chain of $refs beside which this schema writes a format or content keyword lands on more than %d schemas, "+
-			"past which the keyword is not read against the scalar the chain ends on", maxScalarChainLinks)}
+			"past which the keyword is not read against the scalar the chain ends on", maxScalarChainNodes)}
 }
 
-// linkConjunctsOf reads schema's flattened conjunction as linkConjuncts, and
-// false where it holds no $ref, scalarConjunctsOf reads none, or a format is
-// written beside the content vocabulary.
-func linkConjunctsOf(loweringContext lowering.Ctx, schema *statement.Schema) (linkConjuncts, bool) {
-	link, ok := scalarConjunctsOf(loweringContext, schema)
-	return link, ok && link.ref != nil && !link.formatBesideContent()
+// chainNodeConjunctsOf reads schema's flattened conjunction as
+// chainNodeConjuncts, and false where it holds no $ref, scalarConjunctsOf reads
+// none, or a format is written beside the content vocabulary.
+func chainNodeConjunctsOf(loweringContext lowering.Ctx, schema *statement.Schema) (chainNodeConjuncts, bool) {
+	chainNode, ok := scalarConjunctsOf(loweringContext, schema)
+	return chainNode, ok && chainNode.ref != nil && !chainNode.formatBesideContent()
 }
 
 // formatBesideContent reports whether the conjuncts write a format and any of
 // the content vocabulary, on one conjunct or several.
-func (l linkConjuncts) formatBesideContent() bool {
+func (l chainNodeConjuncts) formatBesideContent() bool {
 	return l.format != nil && (l.encoding != nil || l.media != nil)
 }
 
-// scalarConjunctsOf reads schema's flattened conjunction as linkConjuncts, and false
-// where it holds more than one $ref, a boolean `false`, an allOf nested past
-// the flattening depth, or a conjunct writing more.
-func scalarConjunctsOf(loweringContext lowering.Ctx, schema *statement.Schema) (linkConjuncts, bool) {
-	var link linkConjuncts
-	if !link.take(schema, annotation.BesideAllOf) {
-		return linkConjuncts{}, false
+// scalarConjunctsOf reads schema's flattened conjunction as chainNodeConjuncts,
+// and false where it holds more than one $ref, a boolean `false`, an allOf
+// nested past the flattening depth, or a conjunct writing more.
+func scalarConjunctsOf(loweringContext lowering.Ctx, schema *statement.Schema) (chainNodeConjuncts, bool) {
+	var chainNode chainNodeConjuncts
+	if !chainNode.take(schema, annotation.BesideAllOf) {
+		return chainNodeConjuncts{}, false
 	}
 	for i, entry := range allOfEntries(loweringContext, schema, "").entries {
 		switch {
 		case entry.capped || entry.schema.Truth.ReadsFalse():
-			return linkConjuncts{}, false
+			return chainNodeConjuncts{}, false
 		case entry.schema.Truth != statement.Stated:
-		case entry.schema.Ref != nil && link.ref != nil:
-			return linkConjuncts{}, false
+		case entry.schema.Ref != nil && chainNode.ref != nil:
+			return chainNodeConjuncts{}, false
 		case entry.schema.Ref != nil:
-			link.ref, link.refAt = entry.schema, annotation.ConjunctIndex(i)
-		case !link.take(entry.schema.Schema, annotation.ConjunctIndex(i)):
-			return linkConjuncts{}, false
+			chainNode.ref, chainNode.refAt = entry.schema, annotation.ConjunctIndex(i)
+		case !chainNode.take(entry.schema.Schema, annotation.ConjunctIndex(i)):
+			return chainNodeConjuncts{}, false
 		}
 	}
-	return link, true
+	return chainNode, true
 }
 
 // conjoinedRoot returns the scalar schema, whose conjunction l reads, lowers
@@ -255,7 +255,7 @@ func scalarConjunctsOf(loweringContext lowering.Ctx, schema *statement.Schema) (
 // vocabulary the others write, each read off the conjunct writing it; and
 // false where it holds a $ref or they name no kind, several, an object or an
 // array.
-func (l linkConjuncts) conjoinedRoot(schema *statement.Schema) (scalarRoot, bool) {
+func (l chainNodeConjuncts) conjoinedRoot(schema *statement.Schema) (scalarRoot, bool) {
 	if l.ref != nil || len(l.types) == 0 || !l.typesWithin(l.types[0]) || l.types[0] == statement.KindObject || l.types[0] == statement.KindArray {
 		return scalarRoot{}, false
 	}
@@ -264,7 +264,7 @@ func (l linkConjuncts) conjoinedRoot(schema *statement.Schema) (scalarRoot, bool
 		format = writtenFormat(l.format)
 	}
 	content := cmp.Or(l.encoding, l.media, l.format, schema)
-	return rootOfWriters(content, format, l.media, l.types[0]), true
+	return rootOfConjuncts(content, format, l.media, l.types[0]), true
 }
 
 // take reads schema, a conjunct but the $ref, at at among the conjuncts: it
@@ -272,7 +272,7 @@ func (l linkConjuncts) conjoinedRoot(schema *statement.Schema) (scalarRoot, bool
 // naming one kind alone where it writes one, and a format, a contentEncoding
 // or contentMediaType with contentSchema no other conjunct writes where it
 // writes one.
-func (l *linkConjuncts) take(schema *statement.Schema, at annotation.ConjunctIndex) bool {
+func (l *chainNodeConjuncts) take(schema *statement.Schema, at annotation.ConjunctIndex) bool {
 	if declaresUnion(schema) || declaresDynamicRef(schema) || slices.ContainsFunc(siblingKeywords(schema), func(key string) bool {
 		return key != "type" && key != "allOf"
 	}) {
@@ -302,23 +302,23 @@ func (l *linkConjuncts) take(schema *statement.Schema, at annotation.ConjunctInd
 }
 
 // typesWithin reports whether every type the conjuncts name is jsonType.
-func (l linkConjuncts) typesWithin(jsonType statement.JSONSchemaTypeName) bool {
+func (l chainNodeConjuncts) typesWithin(jsonType statement.JSONSchemaTypeName) bool {
 	return !slices.ContainsFunc(l.types, func(named statement.JSONSchemaTypeName) bool { return named != jsonType })
 }
 
-// read returns how the writer's keyword reads beside a $ref to target.
-func (l linkConjuncts) read(target scalarRoot) keywordBesideRef {
-	writer, writerAt := l.writer()
-	out := keywordBesideRef{writer: writer, writerAt: writerAt, refAt: l.refAt, jsonType: target.jsonType, chainMedia: target.media}
-	if l.media != writer {
+// read returns how the conjunct's keyword reads beside a $ref to target.
+func (l chainNodeConjuncts) read(target scalarRoot) keywordBesideRef {
+	conjunctSchema, conjunctAt := l.conjunctSchema()
+	out := keywordBesideRef{conjunctSchema: conjunctSchema, conjunctAt: conjunctAt, refAt: l.refAt, jsonType: target.jsonType, chainMedia: target.media}
+	if l.media != conjunctSchema {
 		out.media, out.mediaAt = l.media, l.mediaAt
 	}
 	if target.enum {
-		out.flatShape = scalarShape{base: target.root, format: writtenFormat(writer)}
-		out.outcome = enumOutcome(target, writer, scalarShapeOf(writer, target.jsonType, writtenFormat(writer)))
+		out.flatShape = scalarShape{base: target.root, format: writtenFormat(conjunctSchema)}
+		out.outcome = enumOutcome(target, conjunctSchema, scalarShapeOf(conjunctSchema, target.jsonType, writtenFormat(conjunctSchema)))
 		return out
 	}
-	out.flatShape = scalarShapeOf(writer, target.jsonType, writtenFormat(writer))
+	out.flatShape = scalarShapeOf(conjunctSchema, target.jsonType, writtenFormat(conjunctSchema))
 	if l.format == nil {
 		out.outcome = contentOutcome(target, l.encodingName())
 		return out
@@ -327,23 +327,23 @@ func (l linkConjuncts) read(target scalarRoot) keywordBesideRef {
 	return out
 }
 
-// enumOutcome is how the keyword writer writes reads beside a $ref to target,
+// enumOutcome is how the keyword conjunct writes reads beside a $ref to target,
 // an enum, whose flat twin lowers to flatShape: a format selecting no primitive
 // of its own restricts the reference with an Encoding naming it, as it
 // restricts one to a scalar, so the enum's members stay the target's alone,
-// unless a link nearer the enum carries an Encoding, which one of the same name
+// unless a hop nearer the enum carries an Encoding, which one of the same name
 // restates and one of another keeps beside it. A format selecting a primitive
 // no use of the enum is rooted at is kept, as is the content vocabulary, as at
 // any use.
-func enumOutcome(target scalarRoot, writer *statement.Schema, flatShape scalarShape) besideRefOutcome {
+func enumOutcome(target scalarRoot, conjunctSchema *statement.Schema, flatShape scalarShape) besideRefOutcome {
 	switch {
-	case declaresContentVocabulary(writer):
+	case declaresContentVocabulary(conjunctSchema):
 		return besideRefNone
 	case !flatShape.selectsNoPrimitive(target.jsonType):
 		return besideRefKept
 	case !target.carries:
 		return besideRefRestricts
-	case target.encoding == writtenFormat(writer):
+	case target.encoding == writtenFormat(conjunctSchema):
 		return besideRefRestates
 	default:
 		return besideRefKept
@@ -353,7 +353,7 @@ func enumOutcome(target scalarRoot, writer *statement.Schema, flatShape scalarSh
 // contentOutcome is how the content vocabulary, content its contentEncoding,
 // reads beside a $ref to target, as its flat twin, the vocabulary over the
 // target, reads: a contentEncoding of another name over a root read from the
-// text makes the string that encoding's text, its writer elected; otherwise a
+// text makes the string that encoding's text, its conjunct chosen; otherwise a
 // restriction, unless target carries an Encoding naming another encoding,
 // where it is kept, and none beside a root no string is, which takes no
 // content.
@@ -362,7 +362,7 @@ func contentOutcome(target scalarRoot, content string) besideRefOutcome {
 	case target.jsonType != statement.KindString:
 		return besideRefNone
 	case encodesTextRoot(target, content):
-		return besideRefWriterIsPrincipal
+		return besideRefConjunctIsPrincipal
 	case target.carries && target.encoding != "" && target.encoding != content:
 		return besideRefKept
 	default:
@@ -393,7 +393,7 @@ func (s scalarShape) selectsNoPrimitive(jsonType statement.JSONSchemaTypeName) b
 // selecting no primitive of its own, it restricts the reference where target
 // carries no Encoding, restates the one of its own name and is kept beside
 // another; selecting the target's root, or one wider than a format root, it
-// says nothing; one narrower, or another over a plain root, is elected; any
+// says nothing; one narrower, or another over a plain root, is chosen; any
 // other is kept.
 func formatOutcome(target scalarRoot, flatShape scalarShape) besideRefOutcome {
 	plain := baseForType(target.jsonType)
@@ -408,7 +408,7 @@ func formatOutcome(target scalarRoot, flatShape scalarShape) besideRefOutcome {
 	case flatShape.base == target.root:
 		return besideRefRestates
 	case target.root == plain, typeformat.Relate(flatShape.base, target.root) == typeformat.ANarrower:
-		return besideRefWriterIsPrincipal
+		return besideRefConjunctIsPrincipal
 	case typeformat.Relate(target.root, flatShape.base) == typeformat.ANarrower:
 		return besideRefRestates
 	default:
@@ -416,96 +416,96 @@ func formatOutcome(target scalarRoot, flatShape scalarShape) besideRefOutcome {
 	}
 }
 
-// maxScalarChainLinks bounds the schemas a chain of $refs to a scalar target
-// may land on, its links and its end, for a keyword beside its first $ref to
+// maxScalarChainNodes bounds the schemas a chain of $refs to a scalar target
+// may land on, its hops and its end, for a keyword beside its first $ref to
 // read it (scalarChainOf), as the compiler bounds nesting at 1024: an
-// admission's bounds do not cut the chain, and each link's reading is kept
-// once a run, so the reads of a document's chains are linear in their links
+// admission's bounds do not cut the chain, and each hop's reading is kept
+// once a run, so the reads of a document's chains are linear in their hops
 // together.
-const maxScalarChainLinks = 1024
+const maxScalarChainNodes = 1024
 
-// chainedRoot is a link's reading kept once a run: the scalar its chain ends
+// chainedRoot is a hop's reading kept once a run: the scalar its chain ends
 // on, whether it ends on one, and the schemas its chain lands on from it,
 // itself included, which a chain through it counts against
-// maxScalarChainLinks.
+// maxScalarChainNodes.
 type chainedRoot struct {
-	root  scalarRoot
-	links int
-	ok    bool
+	root      scalarRoot
+	nodeCount int
+	ok        bool
 }
 
-// scalarChainOf returns what the chain of $refs from ref reaches: the scalar
-// it ends on, read through each link writing a conjunction of one $ref
-// (linkConjunctsOf), and not ok where it ends on anything else, lands nowhere
-// or closes a loop; and false where it lands on more than maxScalarChainLinks
-// schemas, counted whole, so no other reading decides where it is cut. A
-// link's keyword moves the root or the Encoding (readLinks). The walk goes
-// forward to the first schema the run has read, then reads back, each schema
-// once a run.
+// scalarChainOf returns what the chain of $refs from ref reaches: the scalar it
+// ends on, read through each hop writing a conjunction of one $ref
+// (chainNodeConjunctsOf), and not ok where it ends on anything else, lands
+// nowhere or closes a loop; and false where it lands on more than
+// maxScalarChainNodes schemas, counted whole, so no other reading decides where
+// it is cut. A hop's keyword moves the root or the Encoding (readChainNodes).
+// The walk goes forward to the first schema the run has read, then reads back,
+// each schema once a run.
 func scalarChainOf(loweringContext lowering.Ctx, ref *statement.Statement) (chainedRoot, bool) {
 	store := besideRefsOf(loweringContext).roots
-	var links []*statement.Schema
+	var chainNodes []*statement.Schema
 	seen := map[*statement.Schema]bool{}
-	for schemaStatement := ref; len(links) < maxScalarChainLinks; {
+	for schemaStatement := ref; len(chainNodes) < maxScalarChainNodes; {
 		end, ok := runEnd(loweringContext, schemaStatement)
 		if !ok || end.Truth != statement.Stated || seen[end.Schema] {
-			return readLinks(loweringContext, store, links, chainedRoot{}), true
+			return readChainNodes(loweringContext, store, chainNodes, chainedRoot{}), true
 		}
 		if read, known := store[end.Schema]; known {
-			return readLinks(loweringContext, store, links, read), len(links)+read.links <= maxScalarChainLinks
+			return readChainNodes(loweringContext, store, chainNodes, read), len(chainNodes)+read.nodeCount <= maxScalarChainNodes
 		}
 		seen[end.Schema] = true
 		if !writesConjuncts(end.Schema) {
 			root, ok := scalarRootOf(end.Schema)
-			store[end.Schema] = chainedRoot{root: root, links: 1, ok: ok}
-			return readLinks(loweringContext, store, links, store[end.Schema]), true
+			store[end.Schema] = chainedRoot{root: root, nodeCount: 1, ok: ok}
+			return readChainNodes(loweringContext, store, chainNodes, store[end.Schema]), true
 		}
-		link, ok := scalarConjunctsOf(loweringContext, end.Schema)
-		if !ok || link.ref == nil || link.formatBesideContent() {
-			root, scalar := link.conjoinedRoot(end.Schema)
-			store[end.Schema] = chainedRoot{root: root, links: 1, ok: ok && scalar}
-			return readLinks(loweringContext, store, links, store[end.Schema]), true
+		chainNode, ok := scalarConjunctsOf(loweringContext, end.Schema)
+		if !ok || chainNode.ref == nil || chainNode.formatBesideContent() {
+			root, scalar := chainNode.conjoinedRoot(end.Schema)
+			store[end.Schema] = chainedRoot{root: root, nodeCount: 1, ok: ok && scalar}
+			return readChainNodes(loweringContext, store, chainNodes, store[end.Schema]), true
 		}
-		links = append(links, end.Schema)
-		schemaStatement = link.ref
+		chainNodes = append(chainNodes, end.Schema)
+		schemaStatement = chainNode.ref
 	}
 	return chainedRoot{}, false
 }
 
-// readLinks reads links, each writing one $ref to the next and the last to
+// readChainNodes reads hops, each writing one $ref to the next and the last to
 // what read says its chain reaches, back from the last, keeping each one's
-// reading in store, and returns the first's: each link's types within the
-// root's, a restriction carrying its Encoding and an elected format rooting
+// reading in store, and returns the first's: each hop's types within the
+// root's, a restriction carrying its Encoding and a chosen format rooting
 // it at its primitive, and the schemas from it counted.
-func readLinks(loweringContext lowering.Ctx, store map[*statement.Schema]chainedRoot, links []*statement.Schema, read chainedRoot) chainedRoot {
-	count := read.links
-	for _, schema := range slices.Backward(links) {
-		link, _ := linkConjunctsOf(loweringContext, schema)
+func readChainNodes(loweringContext lowering.Ctx, store map[*statement.Schema]chainedRoot, chainNodes []*statement.Schema, read chainedRoot) chainedRoot {
+	count := read.nodeCount
+	for _, schema := range slices.Backward(chainNodes) {
+		chainNode, _ := chainNodeConjunctsOf(loweringContext, schema)
 		count++
-		read = linkOver(link, read)
-		read.links = count
+		read = chainNodeOver(chainNode, read)
+		read.nodeCount = count
 		store[schema] = read
 	}
 	return read
 }
 
-// linkOver returns what the chain from link reaches, read being what its $ref's
-// chain does.
-func linkOver(link linkConjuncts, read chainedRoot) chainedRoot {
-	if !read.ok || !link.typesWithin(read.root.jsonType) {
+// chainNodeOver returns what the chain from chainNode reaches, read being what
+// its $ref's chain does.
+func chainNodeOver(chainNode chainNodeConjuncts, read chainedRoot) chainedRoot {
+	if !read.ok || !chainNode.typesWithin(read.root.jsonType) {
 		return chainedRoot{}
 	}
-	if writer, _ := link.writer(); writer == nil {
+	if conjunctSchema, _ := chainNode.conjunctSchema(); conjunctSchema == nil {
 		return read
 	}
-	switch over := link.read(read.root); over.outcome {
+	switch over := chainNode.read(read.root); over.outcome {
 	case besideRefRestricts:
 		read.root.encoding, read.root.carries = restrictionName(over), true
-		read.root.media = over.mediaWriter()
-	case besideRefWriterIsPrincipal:
-		if link.format == nil {
+		read.root.media = over.mediaConjunct()
+	case besideRefConjunctIsPrincipal:
+		if chainNode.format == nil {
 			read.root.root, read.root.encoding, read.root.carries = ir.PrimitiveString, restrictionName(over), true
-			read.root.media = over.mediaWriter()
+			read.root.media = over.mediaConjunct()
 			break
 		}
 		read.root.root, read.root.encoding, read.root.carries = over.flatShape.base, over.flatShape.format, !over.flatShape.shared
@@ -514,16 +514,16 @@ func linkOver(link linkConjuncts, read chainedRoot) chainedRoot {
 	return read
 }
 
-// mediaWriter returns the schema whose contentMediaType and contentSchema a
-// restriction or an elected contentEncoding beside the $ref carries: the
+// mediaConjunct returns the schema whose contentMediaType and contentSchema a
+// restriction or a chosen contentEncoding beside the $ref carries: the
 // conjunct writing them, else the nearest schema of the target's chain, nil
 // for none.
-func (r keywordBesideRef) mediaWriter() *statement.Schema {
+func (r keywordBesideRef) mediaConjunct() *statement.Schema {
 	switch {
 	case r.media != nil:
 		return r.media
-	case r.writer != nil && writesMedia(r.writer):
-		return r.writer
+	case r.conjunctSchema != nil && writesMedia(r.conjunctSchema):
+		return r.conjunctSchema
 	default:
 		return r.chainMedia
 	}
@@ -536,9 +536,9 @@ func writesMedia(schema *statement.Schema) bool {
 }
 
 // restrictionName is the name the Encoding a restriction carries holds: its
-// writer's contentEncoding, else the format.
+// conjunct's contentEncoding, else the format.
 func restrictionName(read keywordBesideRef) string {
-	if content := read.writer.TextKeywords().ContentEncoding; content != "" {
+	if content := read.conjunctSchema.TextKeywords().ContentEncoding; content != "" {
 		return content
 	}
 	return read.flatShape.format
@@ -565,22 +565,22 @@ func scalarRootOf(schema *statement.Schema) (scalarRoot, bool) {
 }
 
 // rootOfShape returns the root a scalar of jsonType that schema writes, with
-// its format and content vocabulary, is (rootOfWriters).
+// its format and content vocabulary, is (rootOfConjuncts).
 func rootOfShape(schema *statement.Schema, jsonType statement.JSONSchemaTypeName) scalarRoot {
 	var media *statement.Schema
 	if writesMedia(schema) {
 		media = schema
 	}
-	return rootOfWriters(schema, writtenFormat(schema), media, jsonType)
+	return rootOfConjuncts(schema, writtenFormat(schema), media, jsonType)
 }
 
-// rootOfWriters returns the root a scalar of jsonType is, its format given
+// rootOfConjuncts returns the root a scalar of jsonType is, its format given
 // and content writing its contentEncoding, or else the rest of its content
 // vocabulary, as scalarShapeOf reads them: where its type and format select,
 // carrying the Encoding its Scalar holds where it is no shared primitive, and
 // media, the schema writing contentMediaType or contentSchema, nil for none,
 // for a type that takes them.
-func rootOfWriters(content *statement.Schema, format string, media *statement.Schema, jsonType statement.JSONSchemaTypeName) scalarRoot {
+func rootOfConjuncts(content *statement.Schema, format string, media *statement.Schema, jsonType statement.JSONSchemaTypeName) scalarRoot {
 	shape := scalarShapeOf(content, jsonType, format)
 	root := scalarRoot{jsonType: jsonType, root: shape.base, carries: !shape.shared}
 	if media != nil && takesContent(kindsOfTypeNameOrAny(jsonType)) {
@@ -611,7 +611,7 @@ func enumRootOf(schema *statement.Schema, jsonType statement.JSONSchemaTypeName)
 // besideRefDecision returns the decision on schema, whose conjuncts, comp's
 // as admissionReader read them, write a format or content keyword beside one
 // $ref to a scalar (besideRefOf), and false where they write none. The $ref is
-// the principal, or the conjunct writing a format it elects, read as its flat
+// the principal, or the conjunct writing a format it chooses, read as its flat
 // twin, the $ref then kept as a beaten conjunct; on both sides of a bound of
 // the read alike, as the chain's root is read whole.
 func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct) (refinementDecision, bool) {
@@ -623,9 +623,9 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	if at < 0 {
 		return refinementDecision{}, false
 	}
-	refKeptReasons := make([]refKeptReason, len(comp.entries))
-	if read.outcome == besideRefWriterIsPrincipal {
-		refKeptReasons[read.refAt] = refKeptReasonBesideWriter(read)
+	refChoiceReasons := make([]refChoiceReason, len(comp.entries))
+	if read.outcome == besideRefConjunctIsPrincipal {
+		refChoiceReasons[read.refAt] = refChoiceReasonBesideConjunct(read)
 		conjuncts[at].read = flatSpellingRead(conjuncts[at].read, read)
 	}
 	admittedTogether := conjuncts[0].read
@@ -633,40 +633,40 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 		admittedTogether = admittedTogether.and(conjunct.read)
 	}
 	principal := &conjuncts[at]
-	refinementValue := refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, loweredAdmits: loweredAdmitsOf(loweringContext, schema, principal), besideRef: read}
+	refinementValue := refinement{refChoiceReasons: refChoiceReasons, admittedTogether: admittedTogether, loweredAdmits: loweredAdmitsOf(loweringContext, schema, principal), besideRef: read}
 	refAt, readsThrough := readThrough(conjuncts, principal)
 	return refinementDecision{refinement: refinementValue, principalAt: principal.entryIndex, refAt: refAt, outcome: decisionRefines, hasPrincipal: true, readsThrough: readsThrough}, true
 }
 
-// refKeptReasonBesideWriter returns how the $ref an elected writer beat stood:
-// beside a format narrowing its target's root, or beside a contentEncoding
-// making the string the text its root is read from.
-func refKeptReasonBesideWriter(read keywordBesideRef) refKeptReason {
-	if declaresContentVocabulary(read.writer) {
+// refChoiceReasonBesideConjunct returns how the $ref a chosen conjunct passed
+// over fared: beside a format narrowing its target's root, or beside a
+// contentEncoding making the string the text its root is read from.
+func refChoiceReasonBesideConjunct(read keywordBesideRef) refChoiceReason {
+	if declaresContentVocabulary(read.conjunctSchema) {
 		return refContentEncodesText
 	}
 	return refFormatNarrows
 }
 
-// flatSpellingRead is what an elected writer's conjunct, read as admitted,
+// flatSpellingRead is what a chosen conjunct's conjunct, read as admitted,
 // admits as its flat twin does: the kinds of the target's JSON type, null as it
 // reads it, held to the format the twin's primitive is where it writes one.
 func flatSpellingRead(read admitted, besideRefValue keywordBesideRef) admitted {
 	read.kinds &= kindsOfTypeName(besideRefValue.jsonType) | kindNull
-	format := writtenFormat(besideRefValue.writer)
+	format := writtenFormat(besideRefValue.conjunctSchema)
 	if format == "" {
 		return read
 	}
 	primitive, listed := typeformat.Lookup(string(besideRefValue.jsonType) + "/" + format)
-	read.forms = []scalarForm{{writer: besideRefValue.writer, spelled: format, primitive: primitive, listed: listed}}
+	read.forms = []scalarForm{{conjunctSchema: besideRefValue.conjunctSchema, spelled: format, primitive: primitive, listed: listed}}
 	return read
 }
 
 // flatSpellingTypeOf returns the type schema, the principal, lowers by as its
-// flat twin: the target's JSON type where schema is the elected format's writer
-// writing no type, and "" for any other.
+// flat twin: the target's JSON type where schema is the chosen format's
+// conjunct writing no type, and "" for any other.
 func (r keywordBesideRef) flatSpellingTypeOf(schema *statement.Schema) statement.JSONSchemaTypeName {
-	if r.outcome != besideRefWriterIsPrincipal || schema != r.writer || writesType(schema) {
+	if r.outcome != besideRefConjunctIsPrincipal || schema != r.conjunctSchema || writesType(schema) {
 		return ""
 	}
 	return r.jsonType
@@ -684,10 +684,10 @@ func typingOfFlatSpelling(typingValue typing, flatSpellingType statement.JSONSch
 
 // restrictionEncoding returns the Encoding schema, written at pointer,
 // restricts its reference with (besideRefRestricts), built as the flat twin's
-// is (scalarEncoding): named by the writer, its media type and content schema,
-// lowered at depth, those the conjuncts write, else the target's chain's
-// (mediaWriter); nil for none. A format is written beside none of the content
-// vocabulary, so no name of the one is kept for the other's.
+// is (scalarEncoding): named by the conjunct, its media type and content
+// schema, lowered at depth, those the conjuncts write, else the target's
+// chain's (mediaConjunct); nil for none. A format is written beside none of the
+// content vocabulary, so no name of the one is kept for the other's.
 func restrictionEncoding(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 ) (*ir.Encoding, []ir.Diagnostic) {
 	read := besideRefOf(loweringContext, schema)
@@ -698,7 +698,7 @@ func restrictionEncoding(loweringContext lowering.Ctx, types *compile.Types, dep
 		return &ir.Encoding{Name: read.flatShape.format}, nil
 	}
 	enc := &ir.Encoding{Name: restrictionName(read)}
-	media := read.mediaWriter()
+	media := read.mediaConjunct()
 	if media == nil {
 		return enc, nil
 	}
@@ -706,8 +706,8 @@ func restrictionEncoding(loweringContext lowering.Ctx, types *compile.Types, dep
 	switch media {
 	case read.media:
 		writing.media.At = conjunctPointer(loweringContext, schema, pointer, read.mediaAt)
-	case read.writer:
-		writing.media.At = conjunctPointer(loweringContext, schema, pointer, read.writerAt)
+	case read.conjunctSchema:
+		writing.media.At = conjunctPointer(loweringContext, schema, pointer, read.conjunctAt)
 	default:
 	}
 	content, diags := writing.contentSchema(loweringContext, types, depth)
@@ -727,11 +727,11 @@ func conjunctPointer(loweringContext lowering.Ctx, schema *statement.Schema, poi
 }
 
 // chosenEncodingMedia returns the schema of the target's chain writing
-// contentMediaType or contentSchema that a contentEncoding elected beside the
+// contentMediaType or contentSchema that a contentEncoding chosen beside the
 // $ref reads where no conjunct writes them, as its flat twin reads the
-// target's, nil where none does or the reading elects no contentEncoding.
+// target's, nil where none does or the reading chooses no contentEncoding.
 func (r keywordBesideRef) chosenEncodingMedia() *statement.Schema {
-	if r.outcome != besideRefWriterIsPrincipal || r.writer == nil || writtenFormat(r.writer) != "" {
+	if r.outcome != besideRefConjunctIsPrincipal || r.conjunctSchema == nil || writtenFormat(r.conjunctSchema) != "" {
 		return nil
 	}
 	return r.chainMedia
@@ -786,5 +786,5 @@ func RestrictionContentEncoding(loweringContext lowering.Ctx, schema *statement.
 	if read.outcome != besideRefRestricts {
 		return ""
 	}
-	return read.writer.TextKeywords().ContentEncoding
+	return read.conjunctSchema.TextKeywords().ContentEncoding
 }

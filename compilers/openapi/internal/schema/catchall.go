@@ -37,7 +37,7 @@ func (c catchAllSource) entryAt(at jsontext.Pointer) bool {
 // catch-all has one source; two entries writing one type neither. The model is
 // the closed subtype its author means, whatever members the composition brings
 // beside that object's own, which its keyword also applies to
-// (diagCatchAllReach).
+// (diagCatchAllScope).
 func catchAllSourceOf(schema *statement.Schema, comp allOfComposition) catchAllSource {
 	if writesCatchAll(schema) {
 		return catchAllSource{schema: schema, at: comp.pointer, own: true}
@@ -81,8 +81,8 @@ func catchAllKeyword(keyword string) bool {
 // another object declares, and its additionalProperties is kept
 // (keepUnclosing). The additionalProperties of an entry closing the model
 // evaluates every member it could apply to, which leaves an
-// unevaluatedProperties: false beside the allOf inert (JSON Schema 2020-12
-// §11.3), as one beside it would be.
+// unevaluatedProperties: false beside the allOf saying nothing (JSON Schema
+// 2020-12 §11.3), as one beside it would be.
 func fillComposedAdditional(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
 	if comp.catchAll.own && closedByFalseBesideMembers(comp) {
 		return keepUnclosing(loweringContext, model, schema, comp.pointer)
@@ -113,7 +113,7 @@ func closedByFalseBesideMembers(comp allOfComposition) bool {
 
 // diagComposedCatchAll keeps and says what the closure typing model, which
 // composes comp, the allOf schema writes, reads of the members the composition
-// brings (diagCatchAllReach), and reports a model a $ref entry brings closed by
+// brings (diagCatchAllScope), and reports a model a $ref entry brings closed by
 // its own closure that refuses a member another conjunct requires
 // (diagClosedTargets).
 func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
@@ -121,7 +121,7 @@ func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema 
 	if comp.catchAll.own && closedByFalseBesideMembers(comp) {
 		return diags
 	}
-	return append(diags, diagCatchAllReach(loweringContext, &model.Unmodeled, comp.catchAll, func() composedMembers {
+	return append(diags, diagCatchAllScope(loweringContext, &model.Unmodeled, comp.catchAll, func() composedMembers {
 		return membersOfConjunction(loweringContext, schema)
 	})...)
 }

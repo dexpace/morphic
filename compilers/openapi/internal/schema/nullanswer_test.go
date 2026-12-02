@@ -374,11 +374,11 @@ func TestAllOf_NullabilityFollowsTheConjuncts(t *testing.T) {
 	assert.False(t, isModel, "a conjunct admitting no object composes nothing")
 }
 
-// TestNullableInference_AnEntryWidensTheAllOfHoldingIt pins `nullable: true` on an
-// inline entry writing no properties: under the policy it says what the keyword
-// beside the allOf says, with one report at the keyword, whichever spelling of the
-// entry admits it, its conjuncts disagreeing on another keyword or not, and the
-// declared reading stays conjoined.
+// TestNullableInference_AnEntryWidensTheAllOfHoldingIt pins `nullable: true` on
+// an inline entry writing no properties: under the policy it says what the
+// keyword beside the allOf says, with one report at the keyword, whichever
+// spelling of the entry admits it, its conjuncts disagreeing on another keyword
+// or not, and the declared reading stays conjoined.
 func TestNullableInference_AnEntryWidensTheAllOfHoldingIt(t *testing.T) {
 	t.Parallel()
 	const at = "/components/schemas/Holder/properties/p/allOf/1/nullable"
@@ -509,9 +509,10 @@ func doc0Model(doc *ir.Document) (*ir.Model, bool) {
 // admission the way a non-empty `enum` does — it is the one-member spelling of
 // the same keyword.
 //
-// `{type: [string, "null"], const: "a"}` is the const form of the enum case that
-// used to overstate: the type array puts null in the type space and the const
-// takes it back out of the value space, so the position does not admit it.
+// `{type: [string, "null"], const: "a"}` is the const form of the enum case
+// that used to overstate: the type array puts null in the type space and the
+// const takes it back out of the value space, so the position does not admit
+// it.
 func TestConst_FixesWhetherTheValueSpaceHoldsNull(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    S:
@@ -1000,8 +1001,8 @@ oneOf: [{type: string}, {type: "null"}]`
 	assert.Equal(t, ir.Inferred("nullable-inference"), properties["viaRef"].Type.Inferred, "the policy's null is marked")
 }
 
-// TestSchema_RefNullableAtNonPropertyPosition pins that the lifted bit reaches a
-// $ref used as a list element, not just a model property.
+// TestSchema_RefNullableAtNonPropertyPosition pins that the lifted bit reaches
+// a $ref used as a list element, not just a model property.
 func TestSchema_RefNullableAtNonPropertyPosition(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Owner:

@@ -29,7 +29,7 @@ type nodePlacement struct {
 	// principal the position keeps whole under its entry's key (keptWhole), so
 	// it keeps none of its bounds verbatim.
 	keptWholeByPosition bool
-	// flatSpellingType is the type the node's schema, an elected format writing
+	// flatSpellingType is the type the node's schema, a chosen format writing
 	// none, lowers by: its flat twin's over the $ref it passed over
 	// (keywordBesideRef).
 	flatSpellingType statement.JSONSchemaTypeName
@@ -56,22 +56,23 @@ func (placement nodePlacement) pointer(written jsontext.Pointer) jsontext.Pointe
 	return placement.positionPointer
 }
 
-// foldedEntries returns what the node of schema, written at written, reads
-// beside schema: the foldedEntries of its position (positionFoldedEntries),
-// where it stands at another, that position's own keywords and each folded
-// branch of its allOf but schema, whose keywords the node reads as its own.
-func (placement nodePlacement) foldedEntries(loweringContext lowering.Ctx, schema *statement.Schema, written jsontext.Pointer) []annotation.FlattenedAllOfEntry {
+// flattenedEntries returns what the node of schema, written at written, reads
+// beside schema: the flattenedEntries of its position
+// (positionFlattenedEntries), where it sits at another, that position's own
+// keywords and each folded branch of its allOf but schema, whose keywords the
+// node reads as its own.
+func (placement nodePlacement) flattenedEntries(loweringContext lowering.Ctx, schema *statement.Schema, written jsontext.Pointer) []annotation.FlattenedAllOfEntry {
 	if placement.position == nil {
-		return positionFoldedEntries(loweringContext, schema, written, ir.TypeRef{})
+		return positionFlattenedEntries(loweringContext, schema, written, ir.TypeRef{})
 	}
-	foldedEntries := positionFoldedEntries(loweringContext, placement.position, placement.positionPointer, ir.TypeRef{})
-	out := make([]annotation.FlattenedAllOfEntry, 0, len(foldedEntries)+1)
-	beside := foldedEntryAt(loweringContext, placement.position, placement.positionPointer)
+	flattenedEntries := positionFlattenedEntries(loweringContext, placement.position, placement.positionPointer, ir.TypeRef{})
+	out := make([]annotation.FlattenedAllOfEntry, 0, len(flattenedEntries)+1)
+	beside := flattenedEntryAt(loweringContext, placement.position, placement.positionPointer)
 	beside.Beside = true
 	out = append(out, beside)
-	for _, foldedAllOfEntry := range foldedEntries {
-		if foldedAllOfEntry.Node != schema || foldedAllOfEntry.At != written {
-			out = append(out, foldedAllOfEntry)
+	for _, flattenedAllOfEntry := range flattenedEntries {
+		if flattenedAllOfEntry.Node != schema || flattenedAllOfEntry.At != written {
+			out = append(out, flattenedAllOfEntry)
 		}
 	}
 	return out

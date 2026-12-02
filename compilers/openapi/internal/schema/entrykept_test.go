@@ -21,8 +21,8 @@ import (
 // TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason pins an entry
 // kept whole for a keyword another entry writes otherwise: each is kept under
 // its index with the reason its keywords share, content vocabulary's here, and
-// reported at itself as disagreeing, since the vocabulary folds by its writers,
-// in either order of the entries.
+// reported at itself as disagreeing, since the vocabulary folds by its
+// conjuncts, in either order of the entries.
 func TestEntryKept_ContentTwoEntriesWriteApartIsKeptWholeAsItsReason(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []string{
@@ -105,7 +105,7 @@ func TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce(t *testing.T) {
 }
 
 // TestEntryKept_AnEntryOfAnUndecidedAllOfIsReportedAgainstTheKeywordsBesideIt
-// pins the report of what an entry keeps where no entry is elected: the
+// pins the report of what an entry keeps where no entry is chosen: the
 // position lowered by the kinds its entries admit together, a string here,
 // and says so, not that it is a use of a conjunct. The entry's type naming
 // that string the node restates, so that entry keeps and reports nothing.

@@ -15,17 +15,17 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestCatchAllReach_WhatItRefusesOfComposedMembersIsSaid holds a closure over
+// TestCatchAllScope_WhatItRefusesOfComposedMembersIsSaid holds a closure over
 // the members a composition brings
 // (docs/compilers/openapi.md#additional-properties): a typed catch-all refusing
 // a required member's type, or false refusing a required member, admits no
 // instance, warned at the keyword; one refusing a member no conjunct requires
 // draws the info; a closure refusing a name only an entry requires, declared
 // nowhere and matching no pattern, warns too; a pattern is kept where a
-// composed member matches it and is silent where none does; and a closed model
-// a $ref brings, declaring no member another entry requires, draws one warning
-// at the position.
-func TestCatchAllReach_WhatItRefusesOfComposedMembersIsSaid(t *testing.T) {
+// composed member matches it and reports nothing where none does; and a closed
+// model a $ref brings, declaring no member another entry requires, draws one
+// warning at the position.
+func TestCatchAllScope_WhatItRefusesOfComposedMembersIsSaid(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    N: {type: object, properties: {n: {type: integer}}}
     Shut: {type: object, properties: {s: {type: string}}, additionalProperties: false}
@@ -55,7 +55,7 @@ func TestCatchAllReach_WhatItRefusesOfComposedMembersIsSaid(t *testing.T) {
 		assert.Contains(t, typeByName(doc, name).Common().Unmodeled, want.kept, name)
 	}
 	assert.NotContains(t, typeByName(doc, "Unmatched").Common().Unmodeled, "openapi:patternProperties",
-		"a pattern no member matches is silent")
+		"a pattern no member matches reports nothing")
 	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Unmatched/patternProperties"))
 	closed := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/ClosedTarget")
 	require.Len(t, closed, 1, "the closed target refuses the member the entry requires")
@@ -133,7 +133,7 @@ func TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds(t *testing.T) {
 }
 
 // TestUnionByKind_NoSourcePointerNamesATypesNode holds that the node a split
-// type list lowers a type to, standing at /type/-/<index> beneath the
+// type list lowers a type to, at /type/-/<index> beneath the
 // variant's key, is named by no pointer the source writes: a $ref to it
 // resolves to nothing, reported, at a component and a property alike
 // (docs/ir/identity.md#the-id-grammar).
@@ -147,7 +147,7 @@ func TestUnionByKind_NoSourcePointerNamesATypesNode(t *testing.T) {
       minLength: 3
       oneOf: [{type: [object, string]}, {type: integer}]
 `))
-	require.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/U/oneOf/0/type/-/0"), "the split stands its object there")
+	require.Contains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/U/oneOf/0/type/-/0"), "the split puts its object there")
 	for _, at := range []string{"/components/schemas/R", "/components/schemas/H/properties/r"} {
 		assert.True(t, openapitest.HasDiagCodeAt(diags, diag.UnresolvedRef, at), "%s names nothing", at)
 	}
@@ -158,12 +158,12 @@ func TestUnionByKind_NoSourcePointerNamesATypesNode(t *testing.T) {
 		"no reference reaches the split's node")
 }
 
-// TestCatchAllReach_EveryBranchRefusedLeavesTheModel holds a union every
+// TestCatchAllScope_EveryBranchRefusedLeavesTheModel holds a union every
 // branch of which requires a member the closure beside it refuses, beside the
 // object or beside an allOf of it: the position is the closed model keeping
 // the union, with one warning naming each branch and the members it requires
 // (docs/compilers/openapi.md#union-beside-structure).
-func TestCatchAllReach_EveryBranchRefusedLeavesTheModel(t *testing.T) {
+func TestCatchAllScope_EveryBranchRefusedLeavesTheModel(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Flat: {type: object, properties: {a: {type: string}}, additionalProperties: false, oneOf: [{required: [z]}, {required: [y]}]}
     Beside: {allOf: [{type: object, properties: {a: {type: string}}}], additionalProperties: false, oneOf: [{required: [z]}, {required: [y]}]}
@@ -179,12 +179,12 @@ func TestCatchAllReach_EveryBranchRefusedLeavesTheModel(t *testing.T) {
 	}
 }
 
-// TestUnionBeside_WhatAnEntryWritesStandsWithTheUnion holds what an inline
+// TestUnionBeside_WhatAnEntryWritesSitsWithTheUnion holds what an inline
 // allOf entry writes beside a union at the schema: its discriminator routes
 // the union, its bound is the string branch's under the split by kind, and
 // its type naming null leaves null alone beside a $ref to null
 // (docs/compilers/openapi.md#union-beside-structure).
-func TestUnionBeside_WhatAnEntryWritesStandsWithTheUnion(t *testing.T) {
+func TestUnionBeside_WhatAnEntryWritesSitsWithTheUnion(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Obj: {type: object, properties: {a: {type: string}}}
     Null: {type: 'null'}

@@ -64,7 +64,7 @@ func noneLowered() loweredNodes {
 }
 
 // declarations reports whether the declarations at a and at b admit alike:
-// their lowered nodes where a node stands at each, else the text each
+// their lowered nodes where a node sits at each, else the text each
 // writes. A site no document the compile read places is no match.
 func (m *sameMeaning) declarations(a, b ir.Provenance) bool {
 	ina, placedA := lowering.InDocumentOf(m.loweringContext, a)
@@ -352,7 +352,7 @@ func meaningText(typeDef ir.TypeDef, edges []ir.TypeID) (string, bool) {
 	return out.String(), true
 }
 
-// tokenPlace is where in a node's encoding a token stands (encodingTokens).
+// tokenPlace is where in a node's encoding a token sits (encodingTokens).
 type tokenPlace uint8
 
 const (
@@ -380,7 +380,7 @@ func newEncodingTokens(raw []byte) *encodingTokens {
 	return &encodingTokens{dec: jsontext.NewDecoder(bytes.NewReader(raw)), verbatimAt: -1}
 }
 
-// next reads the next token, and where it stands.
+// next reads the next token, and where it sits.
 func (t *encodingTokens) next() (jsontext.Token, tokenPlace, error) {
 	token, err := t.dec.ReadToken()
 	depth := t.dec.StackDepth()
@@ -402,7 +402,7 @@ func (t *encodingTokens) next() (jsontext.Token, tokenPlace, error) {
 }
 
 // keptVerbatimAt reports whether at is where an Unmodeled entry's value
-// stands, which holds the source's own text.
+// sits, which holds the source's own text.
 func keptVerbatimAt(at jsontext.Pointer) bool {
 	return at.LastToken() == "value" && at.Parent().Parent().LastToken() == "unmodeled"
 }

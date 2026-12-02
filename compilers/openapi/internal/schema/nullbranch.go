@@ -27,20 +27,20 @@ func nullBranch(loweringContext lowering.Ctx, schemaStatement *statement.Stateme
 }
 
 // restNull is what body says of null by all it writes but the union of
-// holder it elects at body, keyword, holder being body or an entry of its
-// allOf: read at the holder from its conjuncts' verdicts, so the union holder
+// holder it chooses at body, keyword, holder being body or an entry of its
+// allOf: read at the holder from its conjuncts' answers, so the union holder
 // passes over among it is a conjunct of that rest wherever it is written
 // (docs/compilers/openapi.md#union-beside-structure).
-func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) nullVerdictReadings {
+func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) nullAnswerReadings {
 	keyword := loweredKeyword(loweringContext, body, holder)
-	return settledNullRead(loweringContext, loweringContext.Statements().Read(body), nullSkip{schema: holder, keyword: keyword}).verdict()
+	return settledNullRead(loweringContext, loweringContext.Statements().Read(body), nullSkip{schema: holder, keyword: keyword}).answer()
 }
 
 // bodyNull is what schema says of null outside every union its conjunction
 // holds: its other conjuncts conjoined, each reference what it lands on, and
 // widened where the policy widens the whole conjunction (policyWidens). No
 // depth cuts it.
-func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullVerdictReadings {
+func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullAnswerReadings {
 	out := settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{every: true}).total
 	if policyWidens(loweringContext, schema) {
 		out.underInference = nullAdmittedByReference
@@ -58,12 +58,12 @@ func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 }
 
 // settledNullRead is readNull of schemaStatement over the run's settled
-// verdicts, a view it only reads: schemaStatement's own verdict is settled
-// first (nullVerdictReadingsOf), which settles every verdict its reading asks
+// answers, a view it only reads: schemaStatement's own answer is settled
+// first (nullAnswerReadingsOf), which settles every answer its reading asks
 // (nullReadsOf), so the reading settles nothing itself.
 func settledNullRead(loweringContext lowering.Ctx, schemaStatement *statement.Statement, skip nullSkip) nullConjunctionRead {
-	nullVerdictReadingsOf(loweringContext, schemaStatement)
-	return readNull(loweringContext, schemaStatement, skip, nullVerdictStore(loweringContext).settled)
+	nullAnswerReadingsOf(loweringContext, schemaStatement)
+	return readNull(loweringContext, schemaStatement, skip, nullAnswerMemoOf(loweringContext).settled)
 }
 
 // inlineBranch reports whether schemaStatement is a schema written in place: no
@@ -81,7 +81,7 @@ type liftedNull struct {
 	key    string
 }
 
-// liftedNulls returns the null branches of the union unionBranches elects of
+// liftedNulls returns the null branches of the union unionBranches chooses of
 // schema at position, schema written at pointer, in source order.
 func liftedNulls(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []liftedNull {
 	key := loweredKeyword(loweringContext, position, schema)

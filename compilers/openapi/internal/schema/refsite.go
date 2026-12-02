@@ -20,7 +20,7 @@ import (
 )
 
 // refSiteRef resolves a $ref position, a schema writing its reference beside
-// nothing it reads but what a reference leaves silent: any key read beside a
+// nothing it reads but what a reference leaves unsaid: any key read beside a
 // $ref makes a conjunction (statement.MemoizingSchemaReader), lowered as its
 // allOf spelling is, and an allOf entry whose reference names nothing, read
 // whole, is no position a reference reaches, as one to it reads on through its
@@ -32,7 +32,7 @@ func refSiteRef(loweringContext lowering.Ctx, types *compile.Types, schemaStatem
 	return ref, append(diags, homeDiags...)
 }
 
-// KeepRefSiteKeywords claims, on a carrier's pending keeps, the keywords a
+// KeepRefSiteKeywords adds, to a carrier's pending keeps, the keywords a
 // position lowered to a reference as a $ref site is declared that the reference
 // cannot hold (referenceOutcome): a collapsed union, an expanded
 // $dynamicRef and a refinement, schemaBody's other half where an
@@ -168,7 +168,7 @@ func resolveAt(loweringContext lowering.Ctx, types *compile.Types, at reftable.D
 // settlement.
 type runTrackers struct {
 	keptDiscriminatorRoutes map[LandingSite][]Landing
-	keptTargets             []link
+	keptTargets             []chainNode
 	reachedSchemas          map[reftable.DocumentPointer]bool
 	pendingReached          []reftable.DocumentPointer
 	reserver                *refReserver

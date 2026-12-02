@@ -164,7 +164,7 @@ func TestOneOf_CoDeclaredCompositionDistributes(t *testing.T) {
 		model := doc.Types[union.Variants[i].Type.Target].(*ir.Model)
 		require.NotNil(t, model.Base, "the enclosing allOf's sole $ref stays Base (docs/compilers/openapi.md#allof-classification)")
 		assert.Equal(t, componentID("Base"), model.Base.Target)
-		require.Len(t, model.Mixins, 1, "the branch joins as a mixin, the composition already having a base")
+		require.Len(t, model.Mixins, 1, "the branch is added as a mixin, the composition already having a base")
 		assert.Equal(t, componentID(branch), model.Mixins[0].Target)
 		assert.Equal(t, ir.CanonicalWords(branch), union.Variants[i].Name.Hint,
 			"the variant is named after its branch, in the neutral words every name channel carries")
@@ -243,7 +243,7 @@ func TestOneOf_CoDeclaredVariantNotStolenByRefToBranch(t *testing.T) {
 			}
 
 			// The outside reference gets the branch schema, which is what its
-			// pointer names — never the conjunction the variant stands for.
+			// pointer names — never the conjunction the variant names.
 			outsider, ok := typeByName(doc, "Outsider").(*ir.Model)
 			require.True(t, ok)
 			require.Len(t, outsider.Properties, 1)
@@ -1420,8 +1420,8 @@ func TestOneOf_CoDeclaredBranchSayingMoreBesideANonModel(t *testing.T) {
 }
 
 // TestOneOf_CoDeclaredBranchKeywordIsJudgedAloneAsBesideTheType holds every
-// keyword of the 2020-12 vocabularies, and OpenAPI's own, to one verdict in a
-// branch written alone and in one beside the body's `type`, and that verdict to
+// keyword of the 2020-12 vocabularies, and OpenAPI's own, to one answer in a
+// branch written alone and in one beside the body's `type`, and that answer to
 // whether the keyword declares shape. The list below is the decision for each
 // keyword as the vocabulary table writes it, beside a body writing no element.
 // $schema, $vocabulary and an $id with no relative reference beneath it name
@@ -1470,7 +1470,7 @@ func TestOneOf_CoDeclaredBranchKeywordIsJudgedAloneAsBesideTheType(t *testing.T)
 // past a budget, in its body or in value sets its branches write together, to
 // the degraded lowering: a reading cut short says nothing, and a value set cut
 // short would otherwise read as admitting nothing, which every keyword restates.
-// What a verdict does not need is not read: a branch writing only what is
+// What an answer does not need is not read: a branch writing only what is
 // judged without the body leaves it unread, one restating the body's own
 // keywords reads nothing it composes, one nesting nothing reads no declarations
 // below it, and a place many branches restate is read once.
@@ -1490,7 +1490,7 @@ func TestOneOf_CoDeclaredUnionReadPastItsBudgetDeclaresShape(t *testing.T) {
 	halfMembers := strings.Join(members[:schema.MaxAdmissionMembers/2+1], ", ")
 	conjuncts := "      allOf: [" + strings.Repeat("{description: c}, ", schema.MaxAdmissionReads) + "{description: c}]\n"
 	// 80 conjuncts, 62 declaring `a`: reading what `a` nests would take the
-	// verdict past the read budget, which reading only what it needs does not.
+	// answer past the read budget, which reading only what it needs does not.
 	var elsewhere string
 	for i := range 18 {
 		elsewhere += fmt.Sprintf("{properties: {z%d: {type: string}}}, ", i)
@@ -1593,16 +1593,16 @@ func TestOneOf_CoDeclaredRestatementOfTheBodyItselfOutlastsItsComposition(t *tes
 		"own type":     "{type: object, required: [a]}",
 		"composed":     "{required: [b], properties: {b: {type: integer}}}",
 	}
-	for _, links := range []int{50, 100, 128, 130, 300} {
+	for _, hops := range []int{50, 100, 128, 130, 300} {
 		for shape, branch := range branches {
-			t.Run(fmt.Sprintf("%s at %d links", shape, links), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s at %d hops", shape, hops), func(t *testing.T) {
 				t.Parallel()
 				doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", "    S:\n      type: object\n"+
 					"      properties: {a: {type: string}}\n      allOf: [{$ref: '#/components/schemas/C1'}]\n"+
-					"      oneOf: ["+branch+", {required: [b]}]\n"+chainOf(links, "C")))
+					"      oneOf: ["+branch+", {required: [b]}]\n"+chainOf(hops, "C")))
 				openapitest.RequireNoErrorDiags(t, diags)
 				want := string(ir.ReasonValidationOnly)
-				if shape == "composed" && links > 50 {
+				if shape == "composed" && hops > 50 {
 					want = readDistributed
 				}
 				assert.Equal(t, want, unionReading(doc, "S"))
@@ -1651,19 +1651,19 @@ func TestOneOf_CoDeclaredOwnReadingSettlesInAnyBranchOrder(t *testing.T) {
 	}
 }
 
-// chainOf declares links schemas named prefix and their index from 1, each
+// chainOf declares hops schemas named prefix and their index from 1, each
 // composing the next, the last an object with an integer property b.
-func chainOf(links int, prefix string) string {
+func chainOf(hops int, prefix string) string {
 	var out strings.Builder
-	for i := 1; i < links; i++ {
+	for i := 1; i < hops; i++ {
 		fmt.Fprintf(&out, "    %s%d: {allOf: [{$ref: '#/components/schemas/%s%d'}]}\n", prefix, i, prefix, i+1)
 	}
-	fmt.Fprintf(&out, "    %s%d: {type: object, properties: {b: {type: integer}}}\n", prefix, links)
+	fmt.Fprintf(&out, "    %s%d: {type: object, properties: {b: {type: integer}}}\n", prefix, hops)
 	return out.String()
 }
 
 // TestOneOf_CoDeclaredShapelessBranchesAreValidationLogicAtEachPosition holds
-// a union whose branches declare no shape to one verdict at a property, an
+// a union whose branches declare no shape to one answer at a property, an
 // element, a parameter, a request body and a response body, and one whose
 // branch declares shape to the other: a branch ruling out the other's property,
 // one narrowing and documenting beside the body's type, one repeating what the

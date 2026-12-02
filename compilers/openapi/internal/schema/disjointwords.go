@@ -147,7 +147,7 @@ func deadBranchWords(loweringContext lowering.Ctx, schemaStatement *statement.St
 	switch kinds, _ := lowersTo(loweringContext, schemaStatement); {
 	case kinds != 0:
 		return instanceWords(kinds)
-	case nullVerdictReadingsOf(loweringContext, schemaStatement).mayAdmit(loweringContext):
+	case nullAnswerReadingsOf(loweringContext, schemaStatement).mayAdmit(loweringContext):
 		return "null"
 	default:
 		return noValue

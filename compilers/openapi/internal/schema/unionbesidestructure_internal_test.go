@@ -26,7 +26,7 @@ func conjunctionSchema(t *testing.T, lowerer *Lowerer, name string) *statement.S
 }
 
 // TestConjunction_ReadersOfNoUnionReadNothing holds the readers of a
-// conjunction to what they say where it elects no union, or no schema writes
+// conjunction to what they say where it chooses no union, or no schema writes
 // one: no union passed over, and none written.
 func TestConjunction_ReadersOfNoUnionReadNothing(t *testing.T) {
 	t.Parallel()
@@ -58,12 +58,12 @@ func TestConjunction_ACutRestReadsWhatItsEntriesDeclare(t *testing.T) {
 	assert.Equal(t, statement.KindString, kind)
 }
 
-// TestConjunction_AUnionStandingAloneLowersAsWrittenAlone holds the lowering of
-// a union beside a body to the union written alone where the conjunction
-// reading says it stands alone, which lowerConjunctionUnion routes there
-// first, a collapsed one standing as its reference, and deadBranches to marking no branch of a union no conjunction
-// elects.
-func TestConjunction_AUnionStandingAloneLowersAsWrittenAlone(t *testing.T) {
+// TestConjunction_AUnionAloneLowersAsWrittenAlone holds the lowering of a union
+// beside a body to the union written alone where the conjunction reading says
+// it is alone, which lowerConjunctionUnion routes there first, a collapsed one
+// being its reference, and deadBranches to marking no branch of a union no
+// conjunction chooses.
+func TestConjunction_AUnionAloneLowersAsWrittenAlone(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    Plain: {type: string}
     U: {oneOf: [{type: string}, {type: integer}]}
@@ -90,12 +90,12 @@ func TestConjunctsIn_ANilSchemaWritesNone(t *testing.T) {
 	assert.Empty(t, conjunctsIn(lowerer.Ctx, nil))
 }
 
-// TestConjunction_AUnionTheConjunctionDoesNotElectIsReadAsWritten holds the
-// readers asked of a union their position's conjunction does not elect, a
+// TestConjunction_AUnionTheConjunctionDoesNotChooseIsReadAsWritten holds the
+// readers asked of a union their position's conjunction does not choose, a
 // principal's read at another position among them: no kind conjoins it, it
-// stands as written beside its body, and which of its keywords is elected
+// is written beside its body, and which of its keywords is chosen
 // is read off its own branches.
-func TestConjunction_AUnionTheConjunctionDoesNotElectIsReadAsWritten(t *testing.T) {
+func TestConjunction_AUnionTheConjunctionDoesNotChooseIsReadAsWritten(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    U: {type: string, oneOf: [{format: uuid}, {format: email}]}
     V: {oneOf: [{required: [a]}], anyOf: [{type: object}, {type: string}]}
@@ -104,13 +104,13 @@ func TestConjunction_AUnionTheConjunctionDoesNotElectIsReadAsWritten(t *testing.
 	assert.Equal(t, statement.JSONSchemaTypeName(""), conjoinedKind(lowerer.Ctx, position, other))
 	at := unionAtPlacement(lowerer.Ctx, other, "/components/schemas/V", nodePlacement{position: position})
 	assert.Equal(t, other, at.holder)
-	assert.Equal(t, position, at.schema, "it stands at the position read")
+	assert.Equal(t, position, at.schema, "it sits at the position read")
 	assert.True(t, anyOfChosen(lowerer.Ctx, position, other), "of V, only the anyOf declares shape")
 }
 
 // TestConjunction_ReportsAskedOfNoSuchUnionSayNothing holds the reports of a
 // union's dead or refused branches to saying nothing where asked of a schema
-// they do not describe: one electing no union, one whose branches the
+// they do not describe: one choosing no union, one whose branches the
 // closure refuses none of, one writing an allOf, whose conjuncts report it,
 // and one whose union is written on no entry.
 func TestConjunction_ReportsAskedOfNoSuchUnionSayNothing(t *testing.T) {

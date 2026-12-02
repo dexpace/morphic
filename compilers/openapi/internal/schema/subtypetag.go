@@ -32,7 +32,7 @@ func deferSubtypeTag(loweringContext lowering.Ctx, types *compile.Types, tag sub
 
 // subtypeTagReading settles the tag of the subtype id under the
 // discriminator-inference policy. What it reads no settlement after it
-// changes (tagReadings), so the settling order changes no answer. One is
+// changes (tagSetMemo), so the settling order changes no answer. One is
 // deferred per subtype, and the types they share are read once a run.
 type subtypeTagReading struct {
 	loweringContext lowering.Ctx
@@ -55,7 +55,7 @@ func (t subtypeTagReading) Settle(_ context.Context, reg ir.TypeRegistry, aliase
 	}
 	flat := ir.FlattenedProperties(reg, t.id)
 	flatProperty, declared := flatMember(flat, t.property)
-	got := readingsOf(t.loweringContext).object(aliasedTypes{registry: reg, aliases: aliases}, flat, flatProperty, declared, t.property)
+	got := tagSetMemoOf(t.loweringContext).object(aliasedTypes{registry: reg, aliases: aliases}, flat, flatProperty, declared, t.property)
 	if got.admits(t.name) {
 		return nil
 	}

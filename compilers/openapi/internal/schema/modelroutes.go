@@ -48,7 +48,7 @@ type storedDiscriminator struct {
 	schema          *statement.Schema // writes discriminator: the model's schema or an inline entry of its allOf
 	discriminator   *statement.Discriminator
 	pointer         jsontext.Pointer // where schema is written
-	besideUnion     bool             // it stands beside a union kept verbatim
+	besideUnion     bool             // it sits beside a union kept verbatim
 	branches        []namedBranch    // the components that union's $ref branches name
 }
 
@@ -76,7 +76,7 @@ func holdModelDiscriminator(loweringContext lowering.Ctx, types *compile.Types, 
 		return
 	}
 	store := modelDiscriminatorsOf(loweringContext)
-	store.stored[model.ID] = &storedDiscriminator{loweringContext: loweringContext, model: model, schema: written.writer,
+	store.stored[model.ID] = &storedDiscriminator{loweringContext: loweringContext, model: model, schema: written.conjunctSchema,
 		discriminator: written.discriminator, pointer: pointer + written.rel}
 	if !store.deferred {
 		store.deferred = true
@@ -92,7 +92,7 @@ func (s *modelDiscriminators) forget(model *ir.Model) {
 	}
 }
 
-// besideKeptUnion marks the discriminator the model id holds as standing
+// besideKeptUnion marks the discriminator the model id holds as written
 // beside the union holder writes, kept verbatim, whose $ref branches it routes
 // by name (routesByName).
 func (s *modelDiscriminators) besideKeptUnion(loweringContext lowering.Ctx, id ir.TypeID, schema, holder *statement.Schema) {
@@ -398,7 +398,7 @@ func (t *routeTable) refusesName(id ir.TypeID, name string) bool {
 // declarationRefuses reports whether a declaration of the tag member of id,
 // the one its flattening takes or one it overrides, refuses name as a string
 // value at its position, as the value admission reader judges it: an instance
-// meets every declaration.
+// satisfies every declaration.
 func (t *routeTable) declarationRefuses(id ir.TypeID, name string) bool {
 	member, declared := flatMember(ir.FlattenedProperties(t.reg, id), t.property)
 	if !declared {
@@ -433,7 +433,7 @@ func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 func (t *routeTable) tagOf(id ir.TypeID) tagSet {
 	flat := ir.FlattenedProperties(t.reg, id)
 	member, declared := flatMember(flat, t.property)
-	return readingsOf(t.stored.loweringContext).object(aliasedTypes{registry: t.reg, aliases: t.aliases}, flat, member, declared, t.property)
+	return tagSetMemoOf(t.stored.loweringContext).object(aliasedTypes{registry: t.reg, aliases: t.aliases}, flat, member, declared, t.property)
 }
 
 // keep keeps what judge set aside verbatim on the model, the entries under

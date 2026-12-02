@@ -45,14 +45,14 @@ var loweringRecursions = [][]string{
 	// policy may lift a null branch of its union, or its oneOf may refuse a
 	// null two branches leave in, the schema reads that union
 	// (settleUnionNull), which reads the answers of what its conjunction holds,
-	// settled before it, through nullVerdictReadingsOf and the settled reading
+	// settled before it, through nullAnswerReadingsOf and the settled reading
 	// of its conjunction (settledNullRead), and so does the reading of a value
 	// set against a union a $ref names (judgeReferencedUnions). A union reading
 	// asked while another is under way is not read and is reported
-	// (nullVerdictCache.readingUnionNull), so the walk nests once.
+	// (nullAnswerMemo.readingUnionNull), so the walk nests once.
 	{
 		"NullAlone", "admitsBodyNull", "bodyNull", "branchOverlapOf", "cutRest", "judgeReferencedUnions",
-		"loweredUnionBranchOverlap", "nullBranch", "nullVerdictReadingsOf", "oneOfLeavesNullTwice",
+		"loweredUnionBranchOverlap", "nullAnswerReadingsOf", "nullBranch", "oneOfLeavesNullTwice",
 		"policyWidens", "readBranchOverlaps", "readConjunctionRest", "readLoweredUnion",
 		"readUnionBesideRest", "restOfConjunction", "schemaAdmitsNull", "settleNullComponent",
 		"settleUnionNull", "settledNullRead",
@@ -677,7 +677,7 @@ func TestLoweringCallGraph_RecordsAHandoffAsAnEdge(t *testing.T) {
 	graph := loweringCallGraph(t)
 
 	handoffs := map[string]string{
-		"enumNullVerdict":  "isNullValue",
+		"enumNullAnswer":   "isNullValue",
 		"setsDeclareShape": "branchDeclaresShape",
 	}
 	for from, to := range handoffs {

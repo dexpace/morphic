@@ -17,13 +17,13 @@ import (
 
 // scalarForm is one `format` a reading holds: as written, the primitive the
 // type and format beside each other select where the table has a row for them,
-// and the schema writing it, which a Scalar's format is elected among
-// (formatWriter).
+// and the schema writing it, which a Scalar's format is chosen among
+// (formatConjunct).
 type scalarForm struct {
-	writer    *statement.Schema
-	spelled   string
-	primitive ir.PrimitiveKind
-	listed    bool
+	conjunctSchema *statement.Schema
+	spelled        string
+	primitive      ir.PrimitiveKind
+	listed         bool
 }
 
 // narrows reports whether f is the form scalarFormValue is, or a narrower one.
@@ -160,7 +160,7 @@ func sharedValues(a, b admitted) map[string]kindSet {
 }
 
 // or is what either of a and b admits: a union, whose branches hold no one
-// format or element schema an instance is held to, and whose value set joins
+// format or element schema an instance is held to, and whose value set combines
 // theirs. Each is a settled reading, whose root the union's holds.
 func (a admitted) or(b admitted) admitted {
 	out := admitted{kinds: a.kinds | b.kinds, fixed: a.fixed && b.fixed, root: a.root | b.root}
@@ -179,8 +179,8 @@ func (a admitted) branchesRead() admitted {
 	return a
 }
 
-// maxUnionedSets bounds the sets a value set joins beside its first, so asking
-// whether it holds a member reads at most that many more maps.
+// maxUnionedSets bounds the sets a value set combines beside its first, so
+// asking whether it holds a member reads at most that many more maps.
 const maxUnionedSets = 8
 
 // unionOfValueSets returns the sets the union of a's and b's value sets holds:

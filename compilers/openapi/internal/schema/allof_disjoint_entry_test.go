@@ -18,7 +18,7 @@ import (
 // union it writes are each a conjunct, as beside the allOf, so a set saying
 // where it is written that it holds no value draws no report. A const and an
 // enum of two value types on one entry are the bottom, named as admitting no
-// value. An empty enum on an entry is elected as beside the allOf, drawing
+// value. An empty enum on an entry is chosen as beside the allOf, drawing
 // only its own warning.
 func TestAllOf_AnEntryLoweringAsItsValueSetIsReadAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
@@ -32,7 +32,7 @@ func TestAllOf_AnEntryLoweringAsItsValueSetIsReadAsBesideTheAllOf(t *testing.T) 
 			"allOf/1/const: 1, allOf/1/oneOf: string or boolean)"},
 		{"a const and an enum of two kinds", `{allOf: [{$ref: '#/components/schemas/U'}, {const: 1, enum: [a]}]}`,
 			"allOf/1: no value)"},
-		{"an empty enum, elected as beside the allOf", `{allOf: [` + refString + `, {enum: []}]}`, ""},
+		{"an empty enum, chosen as beside the allOf", `{allOf: [` + refString + `, {enum: []}]}`, ""},
 	} {
 		doc, diags := parseFull(t, disjointSpec(testCase.s, ""))
 		require.NotNil(t, doc, testCase.name)

@@ -783,10 +783,10 @@ func TestNullSchema_AnEntryIsTheEmptySchemaAndAKeywordIsLeftOut(t *testing.T) {
 		model := asKind[*ir.Model](t, typeByName(lowerer.Document(t), "A"))
 		require.Len(t, model.Properties, 1)
 		assert.Equal(t, ir.TypeID("type/anonymous/components/schemas/A/allOf/1/properties/p"), model.Properties[0].Type.Target,
-			"the later declaration stands")
-		const loser = "openapi:conflicting-redeclaration/components/schemas/A/allOf/0/properties/p"
-		assert.Equal(t, []string{loser}, unmodeledKeys(model.Properties[0].Unmodeled))
-		kept := model.Properties[0].Unmodeled[loser]
+			"the later declaration remains")
+		const passedOver = "openapi:conflicting-redeclaration/components/schemas/A/allOf/0/properties/p"
+		assert.Equal(t, []string{passedOver}, unmodeledKeys(model.Properties[0].Unmodeled))
+		kept := model.Properties[0].Unmodeled[passedOver]
 		assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 		assert.Equal(t, ir.RawValue("null"), kept.Value, "as written: a null, not the false the parser decodes it as")
 		assert.False(t, openapitest.HasDiag(diags, diag.FalseSchema), "%+v", diags)

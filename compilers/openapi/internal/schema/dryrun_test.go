@@ -18,19 +18,19 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestAliasDryRun_APrincipalsDiscriminatorKeysStand holds the alias standing
+// TestAliasDryRun_APrincipalsDiscriminatorKeysRemain holds the alias set up
 // for an inline principal's position to what the position keeps on it of the
-// principal's discriminator: an extension it keeps makes the alias stand
+// principal's discriminator: an extension it keeps makes the alias remain
 // though the discriminator whole cannot be kept, and one no JSON value holds is
-// reported once where no alias stands, at items and at a component.
-func TestAliasDryRun_APrincipalsDiscriminatorKeysStand(t *testing.T) {
+// reported once where no alias remains, at items and at a component.
+func TestAliasDryRun_APrincipalsDiscriminatorKeysRemain(t *testing.T) {
 	t.Parallel()
 	const principal = "{allOf: [{type: string, discriminator: {propertyName: k, %s}}]}"
 	kept := openapitest.ComponentSpecVer("3.1.0", "    S: {type: array, items: {allOf: [{type: string, "+
 		"discriminator: {propertyName: k, x-k: 1, mapping: {a: .nan}}}]}}\n")
 	doc, _ := parseFull(t, kept)
 	alias, hoisted := doc.Types["type/anonymous/components/schemas/S/items"]
-	if assert.True(t, hoisted, "the extension kept makes the alias stand") {
+	if assert.True(t, hoisted, "the extension kept makes the alias remain") {
 		assert.Contains(t, alias.Common().Unmodeled, "openapi:discriminator/x-k")
 	}
 
@@ -64,7 +64,7 @@ func TestAliasDryRun_AUseHomeOverAnObjectIsAModel(t *testing.T) {
 	home, hoisted := doc.Types["type/anonymous/components/schemas/S/items"]
 	require.True(t, hoisted, "the kept keyword needs a home")
 	model, isModel := home.(*ir.Model)
-	require.True(t, isModel, "no Scalar stands over a model")
+	require.True(t, isModel, "no Scalar sits over a model")
 	require.NotNil(t, model.Base)
 	assert.Equal(t, ir.TypeID("type/openapi/components/schemas/T"), model.Base.Target)
 	assert.Contains(t, model.Unmodeled, "openapi:unknownWord")
@@ -112,7 +112,7 @@ func TestAliasDryRun_ADynamicReferenceOverAnObjectComposesIt(t *testing.T) {
 	doc, _ := parseFull(t, src)
 	for _, id := range []ir.TypeID{"type/anonymous/components/schemas/S/items", "type/openapi/components/schemas/C"} {
 		model, isModel := doc.Types[id].(*ir.Model)
-		if assert.True(t, isModel, "%s: no Scalar stands over a model", id) {
+		if assert.True(t, isModel, "%s: no Scalar sits over a model", id) {
 			require.NotNil(t, model.Base, id)
 			assert.Equal(t, ir.TypeID("type/openapi/components/schemas/T"), model.Base.Target, id)
 			assert.NotEmpty(t, model.Docs.Description, id)

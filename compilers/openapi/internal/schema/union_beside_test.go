@@ -171,7 +171,7 @@ func TestOneOf_CoDeclaredInlineBranchIsConjoinedByItsNode(t *testing.T) {
 // each variant requires the names of its branch, which keeps its null, an
 // `items` beside it among what the union keeps, and a branch read past the
 // reading's caps still names its kind. A branch declaring an object over Cyc,
-// a loop of one link and reported as one, distributes, and a branch of another
+// a loop of one hop and reported as one, distributes, and a branch of another
 // kind, which no body keyword applies to, is its own node beside the object's
 // composed variant (docs/compilers/openapi.md#union-beside-structure, GitHub
 // #2046).
@@ -194,7 +194,7 @@ func TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches(t *testing.T) {
 			errs = append(errs, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
 		}
 	}
-	assert.Equal(t, []string{diag.CyclicRef + " /components/schemas/Cyc"}, errs, "the one error is Cyc's loop of a link to itself")
+	assert.Equal(t, []string{diag.CyclicRef + " /components/schemas/Cyc"}, errs, "the one error is Cyc's loop of a hop to itself")
 
 	required, ok := typeByName(doc, "Required").(*ir.Union)
 	require.True(t, ok)
@@ -429,7 +429,7 @@ func TestAllOf_AUnionEntryDistributesAsBesideTheAllOf(t *testing.T) {
 
 	enum, ok := typeByName(doc, "EnumBeside").(*ir.Enum)
 	require.True(t, ok, "the enum beside the allOf decides it; got %T", typeByName(doc, "EnumBeside"))
-	assert.Contains(t, enum.Unmodeled, "openapi:oneOf", "each conjunct the value set beat is kept under its keyword")
+	assert.Contains(t, enum.Unmodeled, "openapi:oneOf", "each conjunct the value set was chosen over is kept under its keyword")
 	annotated, ok := typeByName(doc, "Annotated").(*ir.Union)
 	require.True(t, ok)
 	assert.Equal(t, "mine", annotated.Docs.Description, "another branch folds onto the union, as beside the allOf")
@@ -443,12 +443,12 @@ func TestAllOf_AUnionEntryDistributesAsBesideTheAllOf(t *testing.T) {
 	assert.Contains(t, dynamic.Unmodeled, "openapi:$dynamicRef")
 	besideToo, ok := typeByName(doc, "BesideToo").(*ir.Union)
 	require.True(t, ok)
-	assert.True(t, besideToo.Exclusive, "the entry's oneOf is elected over the anyOf beside the allOf")
+	assert.True(t, besideToo.Exclusive, "the entry's oneOf is chosen over the anyOf beside the allOf")
 	assert.Contains(t, besideToo.Unmodeled, "openapi:anyOf", "which is kept once, under its keyword")
 }
 
 // TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside pins a union on an allOf
-// entry standing with a discriminator, on its entry or beside the allOf
+// entry beside a discriminator, on its entry or beside the allOf
 // (docs/compilers/openapi.md#union-beside-structure): it distributes as the
 // same union beside the body does, the discriminator routing the composed
 // variants, a mapping's entries and the routes implied by name alike, its
@@ -501,7 +501,7 @@ func TestAllOf_ADiscriminatedEntryUnionDistributesAsBeside(t *testing.T) {
 		}
 		assert.Equal(t, map[string]ir.TypeID{"card": componentID("Card"), "Bank": componentID("Bank")},
 			routedBases(t, doc, "Mapped"), "a mapping entry routes beside the route a name implies")
-		// Two discriminators written alike are one writing, standing with the
+		// Two discriminators written alike are one writing, beside the
 		// union beside it.
 		both, ok := typeByName(doc, "Both").(*ir.Union)
 		require.True(t, ok, "Both distributes; got %T", typeByName(doc, "Both"))
@@ -635,7 +635,7 @@ func routedBases(t *testing.T, doc *ir.Document, name string) map[string]ir.Type
 // subtype a discriminator routes to keeps the union its conjunction passes
 // over on the Union it composes as a mixin, wherever that union is written, on
 // an entry of its own, beside the allOf, on an entry beside the union the
-// allOf elects or with that union on one entry: degraded with an info where
+// allOf chooses or with that union on one entry: degraded with an info where
 // its branches declare shape, and
 // as validation logic where they restate the body, its provenance and its
 // report where it is written, the Model keeping nothing of either
@@ -1272,7 +1272,7 @@ func TestUnionBeside_AnEntryObjectOrNullReadsItsNullAsFlat(t *testing.T) {
 }
 
 // TestUnion_SeveralOneOfsReadEachAgainstTheRest holds two oneOfs on one
-// conjunction, which no rule elects between, on two entries in either order
+// conjunction, which no rule chooses between, on two entries in either order
 // and one beside the allOf, to the kinds they share, each union kept and each
 // naming at its keyword the branch sharing no kind with the other, and two
 // sharing no value to the one report that the conjuncts share none
@@ -1349,7 +1349,7 @@ func TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin(t *testing.T) {
 // and a discriminator of its own: the Union is routed by the entry's, and the
 // one beside the allOf is kept on it verbatim, its route resolved and one info
 // said at the schema, whether the union distributes over the allOf, another
-// entry declaring members, or stands alone, in either declaration order. It was
+// entry declaring members, or is alone, in either declaration order. It was
 // dropped where the union distributes, with no report.
 func TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot(t *testing.T) {
 	t.Parallel()
@@ -1393,13 +1393,13 @@ func countContaining(messages []string, text string) int {
 	return count
 }
 
-// TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat holds a
+// TestUnionBeside_ADiscriminatorOnAnEntryIsAsWrittenFlat holds a
 // discriminator on an allOf entry, the union beside the allOf or on another
 // entry, in either order of the entries, at 3.0 and 3.1, to the flat
 // spelling's Union routed by it; two entries writing it alike to that one, and
 // two disagreeing to none, each entry kept, in either order alike
 // (docs/compilers/openapi.md#union-beside-structure).
-func TestUnionBeside_ADiscriminatorOnAnEntryStandsAsWrittenFlat(t *testing.T) {
+func TestUnionBeside_ADiscriminatorOnAnEntryIsAsWrittenFlat(t *testing.T) {
 	t.Parallel()
 	const union = "oneOf: [{$ref: '#/components/schemas/X'}, {$ref: '#/components/schemas/Y'}]"
 	disc := func(name string) string { return "{discriminator: {propertyName: " + name + "}}" }

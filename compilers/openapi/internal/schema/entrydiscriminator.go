@@ -14,9 +14,9 @@ import (
 // writing it, and that object's pointer below the model's schema, empty for
 // the schema's own.
 type writtenDiscriminator struct {
-	discriminator *statement.Discriminator
-	writer        *statement.Schema
-	rel           jsontext.Pointer
+	discriminator  *statement.Discriminator
+	conjunctSchema *statement.Schema
+	rel            jsontext.Pointer
 }
 
 // modelDiscriminatorOf keys modelDiscriminator's reading of one schema.
@@ -25,7 +25,7 @@ type modelDiscriminatorOf struct {
 }
 
 // modelDiscriminator returns the discriminator the model schema lowers to
-// holds: the one schema writes, else, where no union stands with the
+// holds: the one schema writes, else, where no union sits with the
 // conjunction, the first an inline entry of its allOf writes, which lowers as
 // one written beside the allOf, whether or not the conjunction declares its
 // propertyName (docs/compilers/openapi.md#discriminator).
@@ -33,7 +33,7 @@ type modelDiscriminatorOf struct {
 // is read once a run.
 func modelDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema) writtenDiscriminator {
 	if discriminator := schema.Discriminator(); discriminator != nil {
-		return writtenDiscriminator{discriminator: discriminator, writer: schema}
+		return writtenDiscriminator{discriminator: discriminator, conjunctSchema: schema}
 	}
 	return lowering.ReadOncePerRun(loweringContext, modelDiscriminatorOf{schema}, func() writtenDiscriminator {
 		return entryDiscriminator(loweringContext, schema)
@@ -51,7 +51,7 @@ func entryDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema) 
 			continue
 		}
 		if discriminator := entry.Discriminator(); discriminator != nil {
-			return writtenDiscriminator{discriminator: discriminator, writer: entry.Schema, rel: entry.Rel}
+			return writtenDiscriminator{discriminator: discriminator, conjunctSchema: entry.Schema, rel: entry.Rel}
 		}
 	}
 	return writtenDiscriminator{}

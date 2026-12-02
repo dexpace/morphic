@@ -291,7 +291,7 @@ func TestUnion_AOneOfRefusesANullItsBranchesShare(t *testing.T) {
 
 // TestUnion_AOneOfReadsALongBranchToItsEnd holds a oneOf whose third branch
 // is a chain of 300 allOf references ending on a string, beside a string
-// admitting null, to the null verdict, which no depth cuts: the chain keeps
+// admitting null, to the null answer, which no depth cuts: the chain keeps
 // null out, the two format branches leave it in, so the oneOf refuses it, the
 // reference admits none, and the one warning names those two branches.
 func TestUnion_AOneOfReadsALongBranchToItsEnd(t *testing.T) {

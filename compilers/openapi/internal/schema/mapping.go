@@ -25,11 +25,11 @@ import (
 // $ref: a loop breaks the chain where the binding finds it, long before.
 const maxChainHops = 64
 
-// link is one position of a mapping value's chain, the schema held there,
+// chainNode is one position of a mapping value's chain, the schema held there,
 // which a reference object the position's $ref passes may have the bindings
 // read in another document (reftable.Hop.Target), and the ID of the type
 // declared there (declaredAt).
-type link struct {
+type chainNode struct {
 	at   reftable.DocumentPointer
 	decl *statement.Statement
 	id   ir.TypeID
@@ -40,12 +40,12 @@ type link struct {
 // every one a position a type is declared at. broken reports that the last
 // writes a $ref landing on no such position, or lies on a loop.
 type valueChain struct {
-	links  []link
-	broken bool
+	chainNodes []chainNode
+	broken     bool
 }
 
 // end is the last position of v, which holds at least one.
-func (v valueChain) end() link { return v.links[len(v.links)-1] }
+func (v valueChain) end() chainNode { return v.chainNodes[len(v.chainNodes)-1] }
 
 // chainFrom keys the chain read from a position and the schema held there
 // (follow).
@@ -71,7 +71,7 @@ func chainOf(loweringContext lowering.Ctx, discriminator *statement.Discriminato
 		return valueChain{}, false
 	}
 	return lowering.ReadOncePerRun(loweringContext, chainFrom{at, decl}, func() valueChain {
-		return follow(loweringContext, link{at: at, decl: decl, id: id})
+		return follow(loweringContext, chainNode{at: at, decl: decl, id: id})
 	}), true
 }
 
@@ -94,8 +94,8 @@ func valuePosition(loweringContext lowering.Ctx, discriminator *statement.Discri
 // to a use of what it names, which is no subtype or variant, so a route
 // naming it means what its $ref names, written beside other keys too
 // (referenceOf).
-func follow(loweringContext lowering.Ctx, start link) valueChain {
-	chain := valueChain{links: []link{start}}
+func follow(loweringContext lowering.Ctx, start chainNode) valueChain {
+	chain := valueChain{chainNodes: []chainNode{start}}
 	for range maxChainHops {
 		decl := referenceOf(loweringContext, chain.end().decl)
 		if decl == nil || !decl.Ref.Bound {
@@ -103,15 +103,15 @@ func follow(loweringContext lowering.Ctx, start link) valueChain {
 		}
 		at, ok := landsAt(decl)
 		next, _ := declaredOf(loweringContext, decl)
-		linkValue := link{at: at, decl: next}
+		chainNodeValue := chainNode{at: at, decl: next}
 		if ok {
-			linkValue.id, ok = declaredAt(loweringContext, linkValue.at, linkValue.decl)
+			chainNodeValue.id, ok = declaredAt(loweringContext, chainNodeValue.at, chainNodeValue.decl)
 		}
 		if !ok {
 			chain.broken = true
 			break
 		}
-		chain.links = append(chain.links, linkValue)
+		chain.chainNodes = append(chain.chainNodes, chainNodeValue)
 	}
 	return chain
 }
@@ -209,9 +209,9 @@ func (x *branchIndex) key(loweringContext lowering.Ctx, schemaStatement *stateme
 	if id, ok := declaredAt(loweringContext, own, schemaStatement); ok {
 		keepFirst(x.is, id, i)
 	}
-	for _, linkValue := range follow(loweringContext, link{at: own, decl: schemaStatement}).links[1:] {
-		keepFirst(x.passes, linkValue.id, i)
-		x.several[linkValue.id] = append(x.several[linkValue.id], i)
+	for _, chainNodeValue := range follow(loweringContext, chainNode{at: own, decl: schemaStatement}).chainNodes[1:] {
+		keepFirst(x.passes, chainNodeValue.id, i)
+		x.several[chainNodeValue.id] = append(x.several[chainNodeValue.id], i)
 	}
 }
 
@@ -235,12 +235,12 @@ func keepFirst(index map[ir.TypeID]int, id ir.TypeID, i int) {
 // type it is, else the first whose chain passes it, beside every branch
 // passing it where several do. It is false where no branch meets the chain.
 func (x *branchIndex) route(chain valueChain) (int, []int, bool) {
-	for _, link := range chain.links {
-		if i, ok := x.is[link.id]; ok {
+	for _, hop := range chain.chainNodes {
+		if i, ok := x.is[hop.id]; ok {
 			return i, nil, true
 		}
-		if i, ok := x.passes[link.id]; ok {
-			return i, x.several[link.id], true
+		if i, ok := x.passes[hop.id]; ok {
+			return i, x.several[hop.id], true
 		}
 	}
 	return 0, nil, false
@@ -349,7 +349,7 @@ type tagsOf struct {
 }
 
 // mappingTagsFor returns every key discriminator's mapping spells for the type
-// id, sorted in byte order, as the caller elects the first and a mapping's key
+// id, sorted in byte order, as the caller chooses the first and a mapping's key
 // order is no property of the document. They are the keys whose chain ends on
 // id unbroken, as hierarchyRoute routes them, so a base's Mapping and its
 // subtypes' tags cannot disagree. Nothing sends the caller to the implicit

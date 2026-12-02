@@ -23,7 +23,7 @@ import (
 
 // deadBranches marks, by index, each branch of the union holder writes that no
 // instance of the conjunction of body satisfies, as the union reading reads it
-// (readLoweredUnion) where holder writes the union that conjunction elects,
+// (readLoweredUnion) where holder writes the union that conjunction chooses,
 // read against everything else in it; none for any other union.
 func deadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema) []bool {
 	if loweredUnionWrittenBy(loweringContext, body, holder) {
@@ -172,7 +172,7 @@ func (r deadReport) withLiveBranches() string {
 // (readLoweredUnion).
 func (r deadReport) withoutLiveBranch(loweringContext lowering.Ctx, body *statement.Schema) string {
 	but := ""
-	if len(r.branches) > r.deadCount && nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(body)).mayAdmit(loweringContext) {
+	if len(r.branches) > r.deadCount && nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(body)).mayAdmit(loweringContext) {
 		but = " but its null ones"
 	}
 	return fmt.Sprintf("none of the %d branches of the %s on %s%s admits a value the rest of the allOf admits "+
@@ -183,9 +183,9 @@ func (r deadReport) withoutLiveBranch(loweringContext lowering.Ctx, body *statem
 // diagDeadEntryUnion is the one warning schema, written at pointer, draws where
 // unionSite, the union on an entry of its allOf, keeps no branch beside the
 // rest of it (unionLeavesNoBranch) and the report of conjuncts sharing no value
-// (docs/compilers/openapi.md#allof-disjoint-conjuncts) is silent, as where a
-// null branch of unionSite takes a null the rest admits, which the two then
-// share; schema lowered as shape.
+// (docs/compilers/openapi.md#allof-disjoint-conjuncts) reports nothing, as
+// where a null branch of unionSite takes a null the rest admits, which the two
+// then share; schema lowered as shape.
 func diagDeadEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	if len(disjointNames(loweringContext, schema, allOfEntries(loweringContext, schema, pointer))) > 0 {
 		return nil
@@ -196,7 +196,7 @@ func diagDeadEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, 
 	return diagDeadBranches(loweringContext, schema, unionSite, deadBranches(loweringContext, schema, unionSite.holder), pointer, false)
 }
 
-// deadRouteKind is how the discriminator standing with a union routes to a
+// deadRouteKind is how the discriminator beside a union routes to a
 // dead branch of it.
 type deadRouteKind uint8
 
@@ -210,7 +210,7 @@ const (
 	routeByComponentName
 )
 
-// deadRoute is a route the discriminator standing with a union takes to a
+// deadRoute is a route the discriminator beside a union takes to a
 // dead branch of it, which routes to no variant, as kind says, by tag to
 // target.
 type deadRoute struct {
@@ -218,7 +218,7 @@ type deadRoute struct {
 	kind        deadRouteKind
 }
 
-// deadRoutesOf returns the routes the discriminator standing with unionSite
+// deadRoutesOf returns the routes the discriminator beside unionSite
 // takes to a dead branch: each value of its mapping and its defaultMapping
 // whose chain a dead branch meets first, every branch but a null one indexed as
 // indexBranches indexes a variant's, and the name of each dead branch's

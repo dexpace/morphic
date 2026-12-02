@@ -153,13 +153,13 @@ func TestComponent_AnAllOfOfOneRefOverAnObjectIsTheModelThatOwnsIt(t *testing.T)
 	assert.NotContains(t, doc.Types, ir.TypeID("type/anonymous/components/schemas/W/allOf/0"))
 }
 
-// TestAllOf_TwoDiscriminatedBasesElectAndTagAlikeInEitherOrder pins the Base
+// TestAllOf_TwoDiscriminatedBasesChooseAndTagAlikeInEitherOrder pins the Base
 // and the tag of a schema composing two $refs whose discriminators each map
 // it: the base is one whose mapping routes the schema, of those the least
 // reference text, and its hierarchy gives the tag, whichever entry and
 // whichever declaration is written first. A base whose mapping does not route
 // the schema yields to one whose does, whatever their texts.
-func TestAllOf_TwoDiscriminatedBasesElectAndTagAlikeInEitherOrder(t *testing.T) {
+func TestAllOf_TwoDiscriminatedBasesChooseAndTagAlikeInEitherOrder(t *testing.T) {
 	t.Parallel()
 	a := "    A: {type: object, properties: {k: {type: string}}, discriminator: {propertyName: k, mapping: {sa: '#/components/schemas/S'}}}\n"
 	b := "    B: {type: object, properties: {k: {type: string}}, discriminator: {propertyName: k, mapping: {sb: '#/components/schemas/S'}}}\n"
@@ -308,13 +308,13 @@ func TestConjunction_AnEntryUnionNoBranchOfWhichLivesWarnsOnce(t *testing.T) {
 	}
 }
 
-// TestConjunction_UnionsNoElectionPicksAreKept holds two readings of unions
-// the conjunction does not lower: two oneOfs, which elect none, are kept,
+// TestConjunction_UnionsNoChoicePicksAreKept holds two readings of unions
+// the conjunction does not lower: two oneOfs, which choose none, are kept,
 // each a conjunct, the position lowering as the keywords beside them say;
-// and an anyOf the schema writes beside a oneOf an entry writes, elected over
+// and an anyOf the schema writes beside a oneOf an entry writes, chosen over
 // it, narrowing the body, is kept once on the Union as validation logic
 // (docs/compilers/openapi.md#competing-keywords).
-func TestConjunction_UnionsNoElectionPicksAreKept(t *testing.T) {
+func TestConjunction_UnionsNoChoicePicksAreKept(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    A: {type: object, properties: {a: {type: string}}}
     B: {type: object, properties: {b: {type: string}}}
@@ -335,8 +335,8 @@ func TestConjunction_UnionsNoElectionPicksAreKept(t *testing.T) {
 }
 
 // TestConjunction_ANullOnlyConjunctionIsTheNullType holds a conjunction whose
-// kinds meet in null alone, one conjunct writing a union, to the null type in
-// every spelling: the closed empty Enum a `type: 'null'` lowers to, never a
+// kinds intersect in null alone, one conjunct writing a union, to the null type
+// in every spelling: the closed empty Enum a `type: 'null'` lowers to, never a
 // Model, keeping the union once with its one report, an object branch dead
 // beside it among them (docs/compilers/openapi.md#union-null-only).
 func TestConjunction_ANullOnlyConjunctionIsTheNullType(t *testing.T) {
@@ -362,12 +362,12 @@ func TestConjunction_ANullOnlyConjunctionIsTheNullType(t *testing.T) {
 	}
 }
 
-// TestConjunction_ANarrowingUnionNoElectionLowersIsValidationLogic holds a
+// TestConjunction_ANarrowingUnionNoChoiceLowersIsValidationLogic holds a
 // union that narrows what its position declares and that the position does
-// not lower from to validation logic: two oneOfs beside a $ref, which elect
+// not lower from to validation logic: two oneOfs beside a $ref, which choose
 // neither, and an anyOf on an entry beside the oneOf a union written alone
-// elects (docs/compilers/openapi.md#competing-keywords).
-func TestConjunction_ANarrowingUnionNoElectionLowersIsValidationLogic(t *testing.T) {
+// chooses (docs/compilers/openapi.md#competing-keywords).
+func TestConjunction_ANarrowingUnionNoChoiceLowersIsValidationLogic(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}
     BesideRef: {allOf: [{$ref: '#/components/schemas/Str'}, {oneOf: [{maxLength: 3}]}], oneOf: [{minLength: 1}]}

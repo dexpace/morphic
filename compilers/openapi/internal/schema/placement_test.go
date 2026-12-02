@@ -13,13 +13,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestPlacement_AUnionKeptBesideAPrincipalsBodyStandsAtThePosition pins an
+// TestPlacement_AUnionKeptBesideAPrincipalsBodySitsAtThePosition pins an
 // inline principal writing a union whose branches declare no shape beside a
-// body that lowers to a shared primitive: the alias keeping the union stands at
+// body that lowers to a shared primitive: the alias keeping the union sits at
 // the position, as it does where the same keywords are written beside each
 // other, the union kept where it is written
 // (docs/compilers/openapi.md#allof-refinement).
-func TestPlacement_AUnionKeptBesideAPrincipalsBodyStandsAtThePosition(t *testing.T) {
+func TestPlacement_AUnionKeptBesideAPrincipalsBodySitsAtThePosition(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
 		"    Beside: {description: d, type: string, oneOf: [{minLength: 1}, {maxLength: 3}]}\n"+
@@ -37,7 +37,7 @@ func TestPlacement_AUnionKeptBesideAPrincipalsBodyStandsAtThePosition(t *testing
 		assert.Equal(t, at, string(kept.Provenance.Pointer), "%s: kept where it is written", name)
 	}
 	_, atEntry := doc.Types["type/anonymous/components/schemas/Entry/allOf/1"]
-	assert.False(t, atEntry, "nothing stands at the entry")
+	assert.False(t, atEntry, "nothing sits at the entry")
 }
 
 // TestPlacement_ContentVocabularyIsReadWhereThePrincipalsNodeHoldsIt pins the
@@ -102,7 +102,7 @@ func TestPlacement_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
 // builds a Scalar holding an Encoding of its own: the vocabulary reaches any
 // conjunct, so the Encoding holds what the entry writes and what the position
 // does, as written flat, and nothing is kept, as where the keywords beside an
-// allOf electing no entry build the Encoding
+// allOf choosing no entry build the Encoding
 // (docs/compilers/openapi.md#content-vocabulary).
 func TestPlacement_ContentBesideTheAllOfReachesThePrincipalsEncoding(t *testing.T) {
 	t.Parallel()
@@ -118,7 +118,7 @@ func TestPlacement_ContentBesideTheAllOfReachesThePrincipalsEncoding(t *testing.
 	sc, ok := typeByName(doc, "Beside").(*ir.Scalar)
 	require.True(t, ok, "Beside is the scalar, not %T", typeByName(doc, "Beside"))
 	require.NotNil(t, sc.Encoding)
-	assert.Equal(t, "base64", sc.Encoding.Name, "the entry's name stands")
+	assert.Equal(t, "base64", sc.Encoding.Name, "the entry's name remains")
 	assert.Equal(t, "text/plain", sc.Encoding.MediaType, "beside the position's media type")
 	assert.Empty(t, sc.Unmodeled, "nothing is kept")
 }

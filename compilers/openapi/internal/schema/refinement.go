@@ -17,10 +17,11 @@ import (
 // lowerPrincipal lowers the entry r uses where s, written at pointer, refines.
 // A $ref goes through Ref, as fillRefEntry's does, keeping the alias what is
 // written beside it always has, in a frame of its own. An inline entry lowers
-// by its own keywords, its node standing at pointer for the whole conjunction
-// so outer frames finish it, its children and the reports on what it writes
-// where they are written (docs/compilers/openapi.md#allof-refinement). A $ref
-// the principal beat is still resolved: nothing else may lower what it names.
+// by its own keywords, its node at pointer for the whole conjunction so outer
+// frames finish it, its children and the reports on what it writes where they
+// are written (docs/compilers/openapi.md#allof-refinement). A $ref the
+// principal was chosen over is still resolved: nothing else may lower what it
+// names.
 func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refinementValue refinement,
 ) (builtPosition, []ir.Diagnostic) {
 	entry := refinementValue.principal
@@ -44,7 +45,8 @@ func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth in
 }
 
 // resolvePassedOverRefs resolves each $ref of refinementValue but its
-// principal: nothing else may lower what a $ref the principal beat names.
+// principal: nothing else may lower what a $ref the principal was chosen over
+// names.
 func resolvePassedOverRefs(loweringContext lowering.Ctx, types *compile.Types, refinementValue refinement) {
 	for _, entry := range refinementValue.comp.entries {
 		if entry.schema.Ref != nil && !refinementValue.principalIs(entry) {
@@ -55,9 +57,9 @@ func resolvePassedOverRefs(loweringContext lowering.Ctx, types *compile.Types, r
 
 // refinedShape describes what the position the refinement of comp decides
 // lowered to, for the reports of what it keeps and of conjuncts sharing no
-// value, principal being the entry elected and positionNode the node the
+// value, principal being the entry chosen and positionNode the node the
 // position owns, nil for none. Only a $ref principal makes it a use of a
-// conjunct, named as comp's subject names them; electing none lowers by the
+// conjunct, named as comp's subject names them; choosing none lowers by the
 // keywords beside them (undecidedShape); an inline principal is named as
 // written alone: the reference it collapses or expands to (referenceOutcome),
 // its node as its builder names it (named), else the node at the position or
@@ -76,7 +78,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 		return "a use of one of its allOf conjuncts"
 	}
 	if entryUnionPassesOverAnother(loweringContext, schema) {
-		// The union passed over conjoins, so the elected one collapses no more
+		// The union passed over conjoins, so the chosen one collapses no more
 		// than one schema writing both does (passesOverAnother).
 		if _, ok := positionNode.(*ir.Union); ok {
 			key := loweredKeyword(loweringContext, schema, principal.schema.Schema)
@@ -100,17 +102,17 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 // primitiveKinds are the kinds a primitive holds.
 const primitiveKinds = kindString | kindNumber | kindBoolean
 
-// undecidedTypes returns the types s lowers by where its allOf refines electing
+// undecidedTypes returns the types s lowers by where its allOf refines choosing
 // no entry: the kinds its conjuncts admit together, null aside (lowersTo), and
 // where they state value sets of the members those share (sharedKinds), in one
 // order whatever the order written. It returns none, the top type, where those
 // are none, every kind, or read by the kind-inference policy, or hold an
-// object or an array no entry was elected to shape, but for a read a bound cut,
+// object or an array no entry was chosen to shape, but for a read a bound cut,
 // which names its kinds (cutRead). The decision turns on no pointer.
 func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []statement.JSONSchemaTypeName {
 	decision := decisionOf(loweringContext, schema)
-	// A principal the keywords beside the allOf are elects no entry, so the
-	// types are read here as where none is elected.
+	// A principal the keywords beside the allOf are chooses no entry, so the
+	// types are read here as where none is chosen.
 	if _, principalIsEntry := namedEntry(decision.principal()); !decision.refines() || principalIsEntry || decision.outcome == decisionRefinesKeepingAllOfWhole {
 		return nil
 	}
@@ -144,9 +146,9 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 }
 
 // sharedKinds returns the kinds of what admittedTogether, what the conjuncts of
-// a refinement admit together as its election reads them, holds: where they
+// a refinement admit together as its choice reads them, holds: where they
 // state value sets, the kinds of the members every set shares, as an instance
-// meets each set only as a member of it; else its kinds.
+// satisfies each set only as a member of it; else its kinds.
 func sharedKinds(admittedTogether admitted) kindSet {
 	if !admittedTogether.fixed {
 		return admittedTogether.kinds
@@ -158,7 +160,7 @@ func sharedKinds(admittedTogether admitted) kindSet {
 	return out
 }
 
-// undecidedShape describes what a refinement electing no entry lowers to, for
+// undecidedShape describes what a refinement choosing no entry lowers to, for
 // the report of what an entry of it keeps.
 const undecidedShape = "what the keywords beside it say, as no entry of it is the one it lowers from " +
 	"(where they name no kind, the primitive kinds its entries admit together, else the top type)"

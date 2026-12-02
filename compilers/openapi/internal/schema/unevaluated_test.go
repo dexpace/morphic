@@ -32,15 +32,15 @@ func manyBranches(n int) string {
 	return "[" + strings.Join(branches, ", ") + "]"
 }
 
-// TestUnevaluated_TheReachIsReadToItsBound pins the reading of what an
-// unevaluated keyword reaches: a schema two entries bring is read once, and a
-// reach past maxUnevaluatedReach schemas, a oneOf's branches among them, meets
+// TestUnevaluated_TheScopeIsReadToItsBound pins the reading of the scope
+// of an unevaluated keyword: a schema two entries bring is read once, and a
+// scope past maxUnevaluatedScope schemas, a oneOf's branches among them, meets
 // an evaluator the IR does not type, keeping the keyword, as do a oneOf whose
 // branches share a tag value, require tags of other names or land on nothing,
 // a dynamic reference no position expands, an allOf entry beside another
 // conjunct among them, or an allOf kept whole past the flattening depth. One
 // expanding is read through, and disjoint tags close their variants.
-func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
+func TestUnevaluated_TheScopeIsReadToItsBound(t *testing.T) {
 	t.Parallel()
 	const body = "type: object, properties: {k: {type: string}}, "
 	for _, testCase := range []struct {
@@ -83,9 +83,9 @@ func TestUnevaluated_TheReachIsReadToItsBound(t *testing.T) {
 
 // TestUnevaluated_ACatchAllReadsTheMembersTheCompositionLeaves pins an
 // unevaluatedProperties schema as the catch-all: a composition bringing one
-// schema twice is read once, and one whose entry writes an
-// additionalProperties or an unevaluatedProperties, inline or through a $ref,
-// each evaluating every member its own schema leaves, leaves it inert, kept.
+// schema twice is read once, and one whose entry writes an additionalProperties
+// or an unevaluatedProperties, inline or through a $ref, each evaluating every
+// member its own schema leaves, leaves it saying nothing, kept.
 func TestUnevaluated_ACatchAllReadsTheMembersTheCompositionLeaves(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    O: {type: object, properties: {o: {type: string}}}
@@ -111,14 +111,14 @@ func TestUnevaluated_ACatchAllReadsTheMembersTheCompositionLeaves(t *testing.T) 
 	}
 }
 
-// TestUnevaluated_TheReachReadsThroughEachReferenceAndBranch pins the reach
+// TestUnevaluated_TheScopeReadsThroughEachReferenceAndBranch pins the scope
 // of an unevaluated keyword through a schema writing its reference alone, a
 // $ref or an expanded $dynamicRef, in the allOf and the beside spellings and
 // as a catch-all, and through the branches of a oneOf, a branch's chain of
-// references included: an if the reach lands on there keeps the keyword, as
+// references included: an if the scope lands on there keeps the keyword, as
 // written directly; branches requiring disjoint tags through a chain close the
 // model as written directly.
-func TestUnevaluated_TheReachReadsThroughEachReferenceAndBranch(t *testing.T) {
+func TestUnevaluated_TheScopeReadsThroughEachReferenceAndBranch(t *testing.T) {
 	t.Parallel()
 	const ref = "$ref: '#/components/schemas/"
 	conditional := "{type: object, required: [k], properties: {k: {const: a}, x: {type: string}}, if: {required: [x]}, then: {properties: {w: {type: integer}}}}"

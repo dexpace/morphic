@@ -36,7 +36,7 @@ var refBoundSchemas = []string{
 
 // TestRefBounds_AValueSetHoldsTheBoundsItsRefsReach pins that a value set
 // beside a $ref holds the bounds the $ref reaches, along an alias, a $ref
-// with the bound beside it and an allOf's entries, met with its own, in
+// with the bound beside it and an allOf's entries, intersected with its own, in
 // either order of the components: the Enum's Constraints hold them, each $ref
 // kept verbatim, and a union of value sets beside the $ref leaves out the
 // member they refuse, reported where it is written.
@@ -54,7 +54,7 @@ func TestRefBounds_AValueSetHoldsTheBoundsItsRefsReach(t *testing.T) {
 			assert.Contains(t, enum.Unmodeled, "openapi:$ref", name)
 			enums[name] = enum
 		}
-		assert.Equal(t, new(int64(2)), enums["ByEntries"].Constraints.MinLength, "the set's own bound meets the target's")
+		assert.Equal(t, new(int64(2)), enums["ByEntries"].Constraints.MinLength, "the set's own bound intersects the target's")
 		assert.Len(t, enums["Meet"].Members, 1, "the member the target's length refuses is left out")
 		refused := withCode(diags, diag.UnsatisfiableSchema)
 		require.Len(t, refused, 1)
@@ -62,13 +62,13 @@ func TestRefBounds_AValueSetHoldsTheBoundsItsRefsReach(t *testing.T) {
 	}
 }
 
-// TestRefBounds_ATextBoundReachesTheEnumWhereOneWriterWritesIt pins a length
+// TestRefBounds_ATextBoundReachesTheEnumWhereOneConjunctWritesIt pins a length
 // beside an instant, which the Enum keeps verbatim: reached from a $ref's
 // target alone, it is kept where it is written, with one info at the
 // position; beside the set's own, the Enum keeps that one; and where two
 // targets write it, neither, as two allOf entries writing it are each kept
 // whole. Each $ref stays kept verbatim, in either order of the components.
-func TestRefBounds_ATextBoundReachesTheEnumWhereOneWriterWritesIt(t *testing.T) {
+func TestRefBounds_ATextBoundReachesTheEnumWhereOneConjunctWritesIt(t *testing.T) {
 	t.Parallel()
 	const instant = "enum: ['2020-01-01T00:00:00Z']"
 	schemas := []string{

@@ -13,7 +13,7 @@ package schema
 type unionBesideRest uint8
 
 const (
-	// unionNoneLowered marks a conjunction electing no union.
+	// unionNoneLowered marks a conjunction choosing no union.
 	unionNoneLowered unionBesideRest = iota
 	// unionAlone marks a union that is the position: the body writes
 	// nothing a variant would carry that every branch does not say.

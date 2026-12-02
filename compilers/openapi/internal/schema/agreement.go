@@ -16,15 +16,15 @@ import (
 )
 
 // agreement is what the conjuncts of one allOf write for the position holding
-// it, entry by entry: the first writer's rendering of each, the entries two
-// writers render apart, and what the writers of each bound say of it together.
-// It is a set over the conjuncts, so no order decides what agrees.
+// it, entry by entry: the first conjunct's rendering of each, the entries two
+// conjuncts render apart, and what the conjuncts of each bound say of it
+// together. It is a set over the conjuncts, so no order decides what agrees.
 type agreement struct {
 	loweringContext lowering.Ctx
 	first           map[string]foldRendering
 	split           map[string]bool
 	bounds          map[string]*boundReading
-	// formats is each writer's format, which agree where they nest
+	// formats is each conjunct's format, which agree where they nest
 	// (formatsNest).
 	formats []*statement.Schema
 	// unrendered is, for each conjunct, the entries it writes that render to
@@ -41,10 +41,10 @@ func newAgreement(loweringContext lowering.Ctx) *agreement {
 }
 
 // write records what conjunct writes for the position and returns its entries,
-// rendering each once: the first writer's is compared with every later one's.
+// rendering each once: the first conjunct's is compared with every later one's.
 // An extension no JSON holds folds, to be left out with its warning where its
 // fold keeps it, and is compared with nothing, as every keeping leaves it out
-// (annotation.ExtensionNoJSONHolds), so it cannot set two writers apart; like
+// (annotation.ExtensionNoJSONHolds), so it cannot set two conjuncts apart; like
 // a value rendering to none, it folds nothing beside what disagrees.
 func (a *agreement) write(conjunct *statement.Schema) []string {
 	var entries []string
@@ -81,7 +81,7 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 }
 
 // render returns entry, which conjunct writes under keyword, rendered for the
-// comparison of its writers, and false where it is compared with nothing, as
+// comparison of its conjuncts, and false where it is compared with nothing, as
 // an extension no JSON holds is. One rendering to no value, that extension
 // among them, is noted unrendered (agreement.unrendered).
 func (a *agreement) render(conjunct *statement.Schema, keyword, entry string) (foldRendering, bool) {
@@ -100,20 +100,20 @@ func (a *agreement) render(conjunct *statement.Schema, keyword, entry string) (f
 }
 
 // writtenBounds returns the bounds conjunct writes, read in its dialect
-// (exclusiveIsBoolean), as the writers of each bound meet them. A bound no
-// decimal spells, or in the other form than the dialect's, is the rule table's
-// to report (docs/compilers/openapi.md#constraints). What else it warns of and
-// keeps, the lowering does where it reads an entry that folds; an entry kept
-// apart is kept whole instead. Nothing this reading places is kept, so it
+// (exclusiveIsBoolean), as the conjuncts of each bound intersect them. A bound
+// no decimal spells, or in the other form than the dialect's, is the rule
+// table's to report (docs/compilers/openapi.md#constraints). What else it warns
+// of and keeps, the lowering does where it reads an entry that folds; an entry
+// kept apart is kept whole instead. Nothing this reading places is kept, so it
 // places at the zero Doc.
 func writtenBounds(loweringContext lowering.Ctx, conjunct *statement.Schema) *ir.Constraints {
 	cons, _, _ := annotation.Constraints(conjunct, annotation.AllBounds, exclusiveIsBoolean(loweringContext, conjunct), "", provenance.Doc{})
 	return merge.Constraints(cons, heldCollectionBounds(conjunct))
 }
 
-// isBound reports whether entry is a bound whose writers agree by meeting: a
+// isBound reports whether entry is a bound whose conjuncts agree by intersecting: a
 // value bound or a count. A uniqueItems that folds is `true` (referenceHolds),
-// so its writers agree by rendering it alike.
+// so its conjuncts agree by rendering it alike.
 func isBound(entry string) bool {
 	return slices.Contains(valueConstraintKeywords, entry) || entry == "minItems" || entry == "maxItems"
 }
@@ -128,10 +128,10 @@ func (a *agreement) bound(entry string) *boundReading {
 	return reading
 }
 
-// apart reports whether the writers of entry disagree, so none of them folds: a
-// bound agrees where the values its writers state meet, as a redeclared field's
-// bounds do (merge.Constraints), and any entry agrees where every writer renders
-// it alike.
+// apart reports whether the conjuncts of entry disagree, so none of them folds:
+// a bound agrees where the values its conjuncts state intersect, as a
+// redeclared field's bounds do (merge.Constraints), and any entry agrees where
+// every conjunct renders it alike.
 func (a *agreement) apart(entry string) bool {
 	if reading, ok := a.bounds[entry]; ok && reading.valuesIntersect() {
 		return false
@@ -142,13 +142,13 @@ func (a *agreement) apart(entry string) bool {
 	return a.split[entry]
 }
 
-// formatsNest reports whether the formats writers write nest: of each two, the
-// primitive one selects lies within the other's (typeformat.Relate), or, where
-// either selects none, they are one format. The narrowest then stands for them
-// all (formatWriter), as a narrower bound does for a wider one.
-func formatsNest(writers []*statement.Schema) bool {
-	for i, a := range writers {
-		for _, b := range writers[i+1:] {
+// formatsNest reports whether the formats conjuncts write nest: of each two,
+// the primitive one selects lies within the other's (typeformat.Relate), or,
+// where either selects none, they are one format. The narrowest then names them
+// all (formatConjunct), as a narrower bound does for a wider one.
+func formatsNest(conjunctList []*statement.Schema) bool {
+	for i, a := range conjunctList {
+		for _, b := range conjunctList[i+1:] {
 			if !formatsRelate(a, b) {
 				return false
 			}
@@ -178,7 +178,7 @@ func writtenFormatPrimitive(schema *statement.Schema) (ir.PrimitiveKind, bool) {
 	return typelessFormatPrimitive(schema, func(ir.PrimitiveKind) bool { return true })
 }
 
-// boundReading is what the writers of one bound say of it together.
+// boundReading is what the conjuncts of one bound say of it together.
 type boundReading struct {
 	// intersection is what they say together, nil before one states a value.
 	intersection *ir.Constraints
@@ -186,10 +186,11 @@ type boundReading struct {
 	disjoint bool
 }
 
-// add records one writer's reading of the bound. A writer whose keyword fills no
-// field, a 3.0 exclusive modifier with no bound beside it, one of false, or a
-// value the reader refused, states nothing a value needs to meet, so it parts no
-// writer: where its entry folds, its own reading is reported and kept there.
+// add records one conjunct's reading of the bound. A conjunct whose keyword
+// fills no field, a 3.0 exclusive modifier with no bound beside it, one of
+// false, or a value the reader refused, states nothing a value needs to
+// intersect, so it parts no conjunct: where its entry folds, its own reading is
+// reported and kept there.
 func (b *boundReading) add(bound ir.Constraints) {
 	switch {
 	case bound == ir.Constraints{}:
@@ -202,10 +203,10 @@ func (b *boundReading) add(bound ir.Constraints) {
 	}
 }
 
-// valuesIntersect reports whether the values the writers state meet. Whether
-// two meet is a set's answer: an ordered bound always valuesIntersect another,
-// and one with no order, or a literal no decimal holds, valuesIntersect only
-// one written alike.
+// valuesIntersect reports whether the values the conjuncts state intersect.
+// Whether two intersect is a set's answer: an ordered bound always
+// valuesIntersect another, and one with no order, or a literal no decimal
+// holds, valuesIntersect only one written alike.
 func (b *boundReading) valuesIntersect() bool { return !b.disjoint }
 
 // boundOf returns the fields of cons the bound keyword entry fills. A 3.0

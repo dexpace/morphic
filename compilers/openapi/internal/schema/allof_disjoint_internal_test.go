@@ -94,11 +94,11 @@ func TestInstanceWords_NamesEverySetOfKinds(t *testing.T) {
 	}
 }
 
-// TestReadElectedUnion_ReadsKindsAndACutReadSharesOne holds that a union beside a
-// string body leaves no branch where its branches admit integers, leaves one
-// where they admit a string, and leaves one where a branch's read is cut
-// short on a cycle, which admits more than it reads.
-func TestReadElectedUnion_ReadsKindsAndACutReadSharesOne(t *testing.T) {
+// TestReadChosenUnion_ReadsKindsAndACutReadSharesOne holds that a union beside
+// a string body leaves no branch where its branches admit integers, leaves one
+// where they admit a string, and leaves one where a branch's read is cut short
+// on a cycle, which admits more than it reads.
+func TestReadChosenUnion_ReadsKindsAndACutReadSharesOne(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    Cyc: {allOf: [{$ref: '#/components/schemas/Cyc'}]}
     Apart: {type: string, anyOf: [{type: integer}]}

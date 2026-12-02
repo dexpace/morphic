@@ -121,12 +121,12 @@ components:
 
 // aliasChain returns n aliases, A0 to A(n-1), each naming the next, and the
 // schema An they end on, which writes a default and a description. A hop at
-// index writer, where there is one, writes a description beside its $ref too.
-func aliasChain(n, writer int) string {
+// index conjunct, where there is one, writes a description beside its $ref too.
+func aliasChain(n, writingAt int) string {
 	var builder strings.Builder
 	for i := range n {
 		fmt.Fprintf(&builder, "    A%d: {$ref: '#/components/schemas/A%d'", i, i+1)
-		if i == writer {
+		if i == writingAt {
 			builder.WriteString(", description: from-alias")
 		}
 		builder.WriteString("}\n")
@@ -204,9 +204,9 @@ func TestUseOf_AnAliasHopIsNoReadThroughAcrossTwoDocuments(t *testing.T) {
 }
 
 // readThroughChainSpec returns n schemas that each narrow the next by an enum
-// written beside an allOf naming it, so a use passes over one $ref per link,
+// written beside an allOf naming it, so a use passes over one $ref per hop,
 // and the last, whose description is what a use that reached it reads. Where
-// aliases is above zero, that many aliases stand between each link and the
+// aliases is above zero, that many aliases sit between each hop and the
 // next.
 func readThroughChainSpec(n, aliases int) string {
 	var builder strings.Builder
@@ -225,16 +225,16 @@ func readThroughChainSpec(n, aliases int) string {
 }
 
 // TestUseOf_ReadThroughsAreBoundedAndAliasesSpendNone pins the bound on the
-// read-throughs one use reads on through, which an alias between two links does
-// not move: a chain of links under it ends on the schema that describes it, and
-// one at or past it stops short, with the same verdict whether or not aliases
-// stand between the links.
+// read-throughs one use reads on through, which an alias between two hops does
+// not move: a chain of hops under it ends on the schema that describes it, and
+// one at or past it stops short, with the same answer whether or not aliases
+// sit between the hops.
 func TestUseOf_ReadThroughsAreBoundedAndAliasesSpendNone(t *testing.T) {
 	t.Parallel()
 	const readThroughs = 64
 	for _, aliases := range []int{0, 3} {
 		for _, n := range []int{1, 2, readThroughs - 1, readThroughs, readThroughs + 1} {
-			t.Run(fmt.Sprintf("%d links, %d aliases between", n, aliases), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%d hops, %d aliases between", n, aliases), func(t *testing.T) {
 				t.Parallel()
 				doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", readThroughChainSpec(n, aliases)))
 				openapitest.RequireNoErrorDiags(t, diags)

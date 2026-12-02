@@ -27,7 +27,7 @@ func nullFindings(loweringContext lowering.Ctx, schemaStatement *statement.State
 		return nil
 	}
 	read := settledNullRead(loweringContext, schemaStatement, nullSkip{})
-	store := nullVerdictStore(loweringContext)
+	store := nullAnswerMemoOf(loweringContext)
 	// A oneOf refusing the null its branches share takes it out of the
 	// declared reading too (settleUnionNull).
 	read.total.asDeclared = store.of[schemaStatement].asDeclared
@@ -36,7 +36,7 @@ func nullFindings(loweringContext lowering.Ctx, schemaStatement *statement.State
 		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
 			continue
 		}
-		reader := nullWhy{loweringContext: loweringContext, schemaStatement: schemaStatement, conjunct: conjunctValue, read: read, verdictOf: store.settled}
+		reader := nullWhy{loweringContext: loweringContext, schemaStatement: schemaStatement, conjunct: conjunctValue, read: read, answerOf: store.settled}
 		at := pointer + conjunctValue.Rel
 		if reader.keywordsFinding() {
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", reader.besideReferenceFinding()))
@@ -50,11 +50,11 @@ func nullFindings(loweringContext lowering.Ctx, schemaStatement *statement.State
 
 // liftedFinding is the info at the branch, written below pointer, whose null
 // the nullable-inference policy lifts for the whole of schemaStatement
-// (settleUnionNull), where schemaStatement's verdict admits null that read,
+// (settleUnionNull), where schemaStatement's answer admits null that read,
 // what its conjuncts conjoin to, does not; none where it lifts none, as a union
 // of value sets the body meets lifts none (filteredMembersNull).
 func liftedFinding(loweringContext lowering.Ctx, schemaStatement *statement.Statement, read nullConjunctionRead, pointer jsontext.Pointer) []ir.Diagnostic {
-	if nullVerdictStore(loweringContext).of[schemaStatement].underInference != nullAdmittedByReference || read.verdict().underInference == nullAdmittedByReference {
+	if nullAnswerMemoOf(loweringContext).of[schemaStatement].underInference != nullAdmittedByReference || read.answer().underInference == nullAdmittedByReference {
 		return nil
 	}
 	reading := readLoweredUnion(loweringContext, schemaStatement.Schema)
@@ -74,14 +74,14 @@ const liftedBranchFinding = "this branch admits null alone and the rest of the s
 	"reference whose null rests on it is marked inferred"
 
 // nullWhy reads one conjunct of schemaStatement's conjunction for a null the
-// policy reads in: read is what the conjunction says, and verdictOf the settled
-// verdicts.
+// policy reads in: read is what the conjunction says, and answerOf the settled
+// answers.
 type nullWhy struct {
 	loweringContext lowering.Ctx
 	schemaStatement *statement.Statement
 	conjunct        statement.AllOfConjunct
 	read            nullConjunctionRead
-	verdictOf       func(*statement.Statement) nullVerdictReadings
+	answerOf        func(*statement.Statement) nullAnswerReadings
 }
 
 // own reports whether the conjunct is the keywords st's own object writes.
@@ -111,7 +111,7 @@ func (reason nullWhy) nullableFinding() (string, string, bool) {
 		return diag.UnwidenedNullable, reason.unwidenedFinding(), reason.read.total.underInference != nullAdmittedByReference
 	case reason.read.total.asDeclared == nullAdmittedByReference && (reason.own() || reason.read.references > 0):
 		return "", "", false
-	case reason.own(), ownNull(reason.loweringContext, schema, nullSkip{}, reason.verdictOf).asDeclared != nullAdmittedByReference:
+	case reason.own(), ownNull(reason.loweringContext, schema, nullSkip{}, reason.answerOf).asDeclared != nullAdmittedByReference:
 		return diag.InferredNullable, nullableFinding(reason.why()), true
 	default:
 		return diag.InferredNullable, anotherConjunctFinding, reason.read.total.asDeclared != nullAdmittedByReference
@@ -132,7 +132,7 @@ func nullableSeverity(code string) ir.Severity {
 // nullable-inference policy widens nothing by: it names each conjunct keeping
 // null out (nullExcluders) and the reference left without a null.
 func (reason nullWhy) unwidenedFinding() string {
-	excluders := nullExcluders(reason.loweringContext, reason.schemaStatement, reason.verdictOf)
+	excluders := nullExcluders(reason.loweringContext, reason.schemaStatement, reason.answerOf)
 	verb := "excludes"
 	if len(excluders) > 1 {
 		verb = "exclude"
@@ -149,19 +149,19 @@ func (reason nullWhy) unwidenedFinding() string {
 // conjunct of schemaStatement's conjunction that keeps null out under the
 // lenient reading, as readNull conjoins them: a reference with the target it
 // names, and each keyword of another conjunct that keeps null out. A
-// $dynamicRef schemaStatement expands stands beside keywords saying null alone,
+// $dynamicRef schemaStatement expands sits beside keywords saying null alone,
 // which the policy widens it by, so it is none.
-func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Statement, verdictOf func(*statement.Statement) nullVerdictReadings) []string {
+func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Statement, answerOf func(*statement.Statement) nullAnswerReadings) []string {
 	var out []string
 	for _, conjunctValue := range nullConjuncts(schemaStatement) {
 		path := strings.TrimPrefix(string(conjunctValue.Rel), "/")
 		switch {
 		case conjunctValue.Ref != nil:
-			if target := nullTargetOf(loweringContext, conjunctValue.Schema); target != nil && verdictOf(target).underInference == nullForbidden {
+			if target := nullTargetOf(loweringContext, conjunctValue.Schema); target != nil && answerOf(target).underInference == nullForbidden {
 				out = append(out, joinedPath(path, "$ref")+" ("+conjunctValue.Ref.Text+")")
 			}
 		case stated(conjunctValue.Schema):
-			out = append(out, keywordsExcludingNull(loweringContext, conjunctValue, path, verdictOf)...)
+			out = append(out, keywordsExcludingNull(loweringContext, conjunctValue, path, answerOf)...)
 		}
 	}
 	return out
@@ -172,20 +172,20 @@ func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Stat
 // true` beside it does not widen, a const, an enum, a union none of whose
 // branches admits null, and the allOf it writes past the flattening depth.
 func keywordsExcludingNull(loweringContext lowering.Ctx, conjunctValue statement.AllOfConjunct, path string,
-	verdictOf func(*statement.Statement) nullVerdictReadings,
+	answerOf func(*statement.Statement) nullAnswerReadings,
 ) []string {
 	schema := conjunctValue.Schema
 	excludes := map[string]bool{
-		"type":  !nullableTrue(schema) && typeNullVerdict(schema) == nullForbidden,
-		"const": constNullVerdict(schema) == nullForbidden,
-		"enum":  enumNullVerdict(schema) == nullForbidden,
+		"type":  !nullableTrue(schema) && typeNullAnswer(schema) == nullForbidden,
+		"const": constNullAnswer(schema) == nullForbidden,
+		"enum":  enumNullAnswer(schema) == nullForbidden,
 		"allOf": conjunctValue.Capped && slices.ContainsFunc(conjunctValue.AllOf, func(entry statement.Subschema) bool {
-			return verdictOf(loweringContext.Statements().Subschema(entry)).underInference == nullForbidden
+			return answerOf(loweringContext.Statements().Subschema(entry)).underInference == nullForbidden
 		}),
 	}
 	for _, union := range unionKeywords {
 		branches := union.branchesOf(schema)
-		excludes[string(union)] = len(branches) > 0 && branchesNull(loweringContext, branches, verdictOf).underInference == nullForbidden
+		excludes[string(union)] = len(branches) > 0 && branchesNull(loweringContext, branches, answerOf).underInference == nullForbidden
 	}
 	var out []string
 	for _, keyword := range []string{"type", "const", "enum", string(oneOfKeyword), string(anyOfKeyword), "allOf"} {
@@ -244,9 +244,9 @@ func (reason nullWhy) why() string {
 		return "the dialect this schema is read in defines no nullable keyword"
 	case !writesType(schema):
 		return "OpenAPI 3.0 applies nullable only to a type written in the same Schema Object, and this schema writes none"
-	case enumNullVerdict(schema) == nullForbidden:
+	case enumNullAnswer(schema) == nullForbidden:
 		return "this schema's enum lists no null, and OpenAPI 3.0's nullable does not override it"
-	case constNullVerdict(schema) == nullForbidden:
+	case constNullAnswer(schema) == nullForbidden:
 		return "this schema's const is not null, and OpenAPI 3.0's nullable does not override it"
 	}
 	if readLoweredUnion(reason.loweringContext, reason.schemaStatement.Schema).refusesNull {
@@ -265,7 +265,7 @@ func (reason nullWhy) why() string {
 func (reason nullWhy) unionExcludingNull() (unionKeyword, bool) {
 	for _, union := range unionKeywords {
 		branches := union.branchesOf(reason.conjunct.Schema)
-		if len(branches) > 0 && branchesNull(reason.loweringContext, branches, reason.verdictOf).asDeclared == nullForbidden {
+		if len(branches) > 0 && branchesNull(reason.loweringContext, branches, reason.answerOf).asDeclared == nullForbidden {
 			return union, true
 		}
 	}

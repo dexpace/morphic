@@ -49,7 +49,7 @@ func undecidedTargets(t *testing.T, doc *ir.Document) []ir.TypeRef {
 }
 
 // TestRefinementUndecided_ThePositionIsTheKindsItsEntriesAdmit pins an allOf
-// electing no entry, with no keyword beside it naming a kind: in either order
+// choosing no entry, with no keyword beside it naming a kind: in either order
 // of its entries, at a component, a property and a parameter, it is the
 // primitive its entries admit together, where it was the top type, each entry
 // kept with one report at it, as before.
@@ -112,7 +112,7 @@ func TestRefinementUndecided_SeveralSharedKindsAreTheirUnion(t *testing.T) {
 }
 
 // TestRefinementUndecided_ANullTheEntriesAllAdmitStays pins that the kinds a
-// position electing no entry is typed by leave null aside: one every entry
+// position choosing no entry is typed by leave null aside: one every entry
 // admits makes its use nullable, and one only an entry admits does not.
 func TestRefinementUndecided_ANullTheEntriesAllAdmitStays(t *testing.T) {
 	t.Parallel()
@@ -124,10 +124,10 @@ func TestRefinementUndecided_ANullTheEntriesAllAdmitStays(t *testing.T) {
 	assert.Equal(t, ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}, propertyOf(t, doc, "Holder", "one").Type)
 }
 
-// TestRefinementUndecided_AnElectionOrNoSharedValueIsUnchanged pins what is no
-// election of none: an integer and a number elect the integer, and two kinds
+// TestRefinementUndecided_AChoiceOrNoSharedValueIsUnchanged pins what is no
+// choice of none: an integer and a number choose the integer, and two kinds
 // sharing no value compose with the warning saying so, in either order.
-func TestRefinementUndecided_AnElectionOrNoSharedValueIsUnchanged(t *testing.T) {
+func TestRefinementUndecided_AChoiceOrNoSharedValueIsUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, order := range [][2]string{{"{type: integer}", "{type: number}"}, {"{type: number}", "{type: integer}"}} {
 		doc, diags := parseFull(t, undecidedSpec(order[0], order[1]))

@@ -24,10 +24,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// foldedEntriesDoc is a document of Base, A and B, objects, Meta, an object
+// flattenedEntriesDoc is a document of Base, A and B, objects, Meta, an object
 // anchored dynamically, Holder, an object using S through a $ref, and a
 // component S written as written.
-func foldedEntriesDoc(written string) string {
+func flattenedEntriesDoc(written string) string {
 	return openapitest.ComponentSpecVer("3.1.0", "    Base: {type: object, properties: {id: {type: string}}}\n"+
 		"    A: {type: object, properties: {a: {type: string}}}\n"+
 		"    B: {type: object, properties: {b: {type: string}}}\n"+
@@ -84,8 +84,8 @@ func TestAllOfEntryFolding_AKeywordFoldsWhereTheAllOfWouldKeepIt(t *testing.T) {
 			t.Run(shape+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				ref := "{$ref: '#/components/schemas/Base'}"
-				want, wantDiags := parseFull(t, foldedEntriesDoc("{allOf: ["+ref+"], "+keyword+testCase.beside+"}"))
-				got, gotDiags := parseFull(t, foldedEntriesDoc("{allOf: ["+ref+", {"+keyword+"}]"+testCase.beside+"}"))
+				want, wantDiags := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+"], "+keyword+testCase.beside+"}"))
+				got, gotDiags := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+", {"+keyword+"}]"+testCase.beside+"}"))
 				if testCase.code != "" {
 					require.True(t, openapitest.HasDiagCodeAt(gotDiags, testCase.code, "/components/schemas/S"+testCase.at),
 						"the outcome this row names; got %v", gotDiags)
@@ -139,12 +139,13 @@ func severityCodes(diags []ir.Diagnostic) []string {
 	return out
 }
 
-// TestFlattenedAllOfEntries_KeptAndIntersectedEntriesHoldAtEveryOutcome pins that what
-// keeps an entry whole, or meets two, holds at each outcome besideTheAllOf
-// names as it does alone (docs/compilers/openapi.md#allof-inline-residue): an
-// entry disagreeing with a conjunct, or reading a $ref against another base,
-// stays whole on each Model the composition lowers to, with one report saying
-// why and nothing it writes folded, and two bounds meet there in either order.
+// TestFlattenedAllOfEntries_KeptAndIntersectedEntriesHoldAtEveryOutcome pins
+// that what keeps an entry whole, or intersects two, holds at each outcome
+// besideTheAllOf names as it does alone
+// (docs/compilers/openapi.md#allof-inline-residue): an entry disagreeing with a
+// conjunct, or reading a $ref against another base, stays whole on each Model
+// the composition lowers to, with one report saying why and nothing it writes
+// folded, and two bounds intersect there in either order.
 func TestFlattenedAllOfEntries_KeptAndIntersectedEntriesHoldAtEveryOutcome(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Base'}"
@@ -168,7 +169,7 @@ func TestFlattenedAllOfEntries_KeptAndIntersectedEntriesHoldAtEveryOutcome(t *te
 		for shape, outcome := range besideTheAllOf {
 			t.Run(shape+"/"+name, func(t *testing.T) {
 				t.Parallel()
-				doc, diags := parseFull(t, foldedEntriesDoc("{allOf: ["+testCase.entries+"]"+outcome.beside+"}"+n))
+				doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: ["+testCase.entries+"]"+outcome.beside+"}"+n))
 				openapitest.RequireNoErrorDiags(t, diags)
 				if outcome.code != "" {
 					require.True(t, openapitest.HasDiagCodeAt(diags, outcome.code, "/components/schemas/S"+outcome.at),
@@ -179,15 +180,15 @@ func TestFlattenedAllOfEntries_KeptAndIntersectedEntriesHoldAtEveryOutcome(t *te
 					assert.Contains(t, got, testCase.why, path)
 				}
 				assert.Empty(t, typeByName(doc, "S").Common().Docs.Description, "nothing a kept entry writes folds")
-				keeper := typeByName(doc, "S")
+				holder := typeByName(doc, "S")
 				for _, model := range composedModels(t, doc) {
-					if model.ID != keeper.Common().ID {
+					if model.ID != holder.Common().ID {
 						// A distributed union keeps what its entries keep once, on itself.
 						assert.Empty(t, keptEntries(model), model.ID)
 					}
 					assert.Equal(t, testCase.cons, model.Constraints, model.ID)
 				}
-				assert.ElementsMatch(t, testCase.kept, keptEntries(keeper), keeper.Common().ID)
+				assert.ElementsMatch(t, testCase.kept, keptEntries(holder), holder.Common().ID)
 			})
 		}
 	}
@@ -235,7 +236,7 @@ func TestAllOfEntryFolding_AFalseFlagAgreesWithATrue(t *testing.T) {
 		"{deprecated: false}, {deprecated: true}", "{writeOnly: false}, {writeOnly: true}"} {
 		t.Run(flags, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, foldedEntriesDoc("{allOf: ["+ref+", "+flags+"]}"))
+			doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+", "+flags+"]}"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok)
@@ -246,10 +247,10 @@ func TestAllOfEntryFolding_AFalseFlagAgreesWithATrue(t *testing.T) {
 	}
 }
 
-// TestFlattenedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder pins that a
-// keyword two conjuncts write differently has no winner: the keywords beside
-// the allOf stand, and each entry writing another value stays whole, whichever
-// comes first, folding only what no conjunct writes otherwise.
+// TestFlattenedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder pins
+// that a keyword two conjuncts write differently has no chosen one: the
+// keywords beside the allOf remain, and each entry writing another value stays
+// whole, whichever comes first, folding only what no conjunct writes otherwise.
 func TestFlattenedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Base'}"
@@ -277,7 +278,7 @@ func TestFlattenedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder(t *tes
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, diags := parseFull(t, foldedEntriesDoc(testCase.schema))
+			doc, diags := parseFull(t, flattenedEntriesDoc(testCase.schema))
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok)
@@ -292,8 +293,8 @@ func TestFlattenedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder(t *tes
 		})
 	}
 	// A disagreeing entry folds what no conjunct writes otherwise, and only
-	// that: a keyword folds or not by its own writers.
-	doc, diags := parseFull(t, foldedEntriesDoc("{allOf: ["+ref+", {description: a, title: only}, {description: b}]}"))
+	// that: a keyword folds or not by its own conjuncts.
+	doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+", {description: a, title: only}, {description: b}]}"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	irModel, ok := typeByName(doc, "S").(*ir.Model)
 	require.True(t, ok)
@@ -301,15 +302,15 @@ func TestFlattenedAllOfEntries_AnEntryDisagreeingFoldsNothingInEveryOrder(t *tes
 	assert.Empty(t, irModel.Docs.Description, "no precedence chooses between two descriptions")
 }
 
-// TestAllOfEntryFolding_BoundsMeetInEveryOrder pins value bounds two conjuncts
-// write apart: they meet as a redeclared field's do, each taking what they say
-// together, in either order. A writer stating no value, as a 3.0 exclusive
-// modifier with no bound beside it or one of false, parts none (GitHub #1494):
-// both fold, and the modifier that bounds nothing is kept and warned of at its
-// own entry. A count folds into the model a Base declaring no type composes,
-// and a numeric bound into the scalar a refinement of a number lowers to, the
-// node of a kind that takes it.
-func TestAllOfEntryFolding_BoundsMeetInEveryOrder(t *testing.T) {
+// TestAllOfEntryFolding_BoundsIntersectInEveryOrder pins value bounds two
+// conjuncts write apart: they intersect as a redeclared field's do, each taking
+// what they say together, in either order. A conjunct stating no value, as a
+// 3.0 exclusive modifier with no bound beside it or one of false, parts none
+// (GitHub #1494): both fold, and the modifier that bounds nothing is kept and
+// warned of at its own entry. A count folds into the model a Base declaring no
+// type composes, and a numeric bound into the scalar a refinement of a number
+// lowers to, the node of a kind that takes it.
+func TestAllOfEntryFolding_BoundsIntersectInEveryOrder(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Base'}"
 	const (
@@ -340,10 +341,10 @@ func TestAllOfEntryFolding_BoundsMeetInEveryOrder(t *testing.T) {
 		}
 	}
 
-	doc, _ := parseFull(t, foldedEntriesDoc("{maxProperties: 3, allOf: ["+ref+", {maxProperties: 5}]}"))
+	doc, _ := parseFull(t, flattenedEntriesDoc("{maxProperties: 3, allOf: ["+ref+", {maxProperties: 5}]}"))
 	model, ok := typeByName(doc, "S").(*ir.Model)
 	require.True(t, ok)
-	assert.Equal(t, &ir.Constraints{MaxProperties: new(int64(3))}, model.Constraints, "a bound beside the allOf meets one on an entry")
+	assert.Equal(t, &ir.Constraints{MaxProperties: new(int64(3))}, model.Constraints, "a bound beside the allOf intersects one on an entry")
 	assert.Empty(t, model.Unmodeled)
 
 	for i, order := range []string{"{exclusiveMinimum: true}, {exclusiveMinimum: false}", "{exclusiveMinimum: false}, {exclusiveMinimum: true}"} {
@@ -393,13 +394,13 @@ func TestFlattenedAllOfEntries_ABoundTheComposedModelCannotTakeKeepsItsEntry(t *
 	}
 }
 
-// TestAllOfEntryFolding_ARefusedBoundPartsNoWriter pins a bound beside one the
-// rule table refuses, in either order (GitHub #1494): the refused value states
-// nothing, so both entries fold, the stated bound reaches the node, and the
-// refusal is reported once, at the keyword, as it is beside the allOf. Base is
-// a number, so the node the entries fold into, a scalar over it, takes the
+// TestAllOfEntryFolding_ARefusedBoundPartsNoConjunct pins a bound beside one
+// the rule table refuses, in either order (GitHub #1494): the refused value
+// states nothing, so both entries fold, the stated bound reaches the node, and
+// the refusal is reported once, at the keyword, as it is beside the allOf. Base
+// is a number, so the node the entries fold into, a scalar over it, takes the
 // bound.
-func TestAllOfEntryFolding_ARefusedBoundPartsNoWriter(t *testing.T) {
+func TestAllOfEntryFolding_ARefusedBoundPartsNoConjunct(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Base'}"
 	for i, order := range []string{"{exclusiveMinimum: 5}, {exclusiveMinimum: true}", "{exclusiveMinimum: true}, {exclusiveMinimum: 5}"} {
@@ -420,7 +421,7 @@ func TestAllOfEntryFolding_ARefusedBoundPartsNoWriter(t *testing.T) {
 // conjuncts write alike is one statement: it folds, once.
 func TestAllOfEntryFolding_AgreeingConjunctsSayItOnce(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, foldedEntriesDoc("{description: same, example: {id: a}, allOf: ["+
+	doc, diags := parseFull(t, flattenedEntriesDoc("{description: same, example: {id: a}, allOf: ["+
 		"{$ref: '#/components/schemas/Base'}, {description: same, example: {id: a}}, {description: same}]}"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, withCode(diags, diag.DegradedConstruct))
@@ -437,7 +438,7 @@ func TestAllOfEntryFolding_AgreeingConjunctsSayItOnce(t *testing.T) {
 func TestAllOfEntryFolding_ANullKeywordWritesNothing(t *testing.T) {
 	t.Parallel()
 	for _, entries := range []string{"{description: null}, {description: d}", "{description: d}, {description: null}"} {
-		doc, _ := parseFull(t, foldedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+entries+"]}"))
+		doc, _ := parseFull(t, flattenedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+entries+"]}"))
 		model, ok := typeByName(doc, "S").(*ir.Model)
 		require.True(t, ok, entries)
 		assert.Equal(t, "d", model.Docs.Description, entries)
@@ -507,7 +508,7 @@ func TestAllOfEntryFolding_ADisagreementIsReportedAsOne(t *testing.T) {
 // with nothing.
 func TestAllOfEntryFolding_AnExampleRenderingNothingStillAgrees(t *testing.T) {
 	t.Parallel()
-	doc, diags := parseFull(t, foldedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+
+	doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+
 		"{example: null, description: d}, {example: null}]}"))
 	for _, at := range []string{"/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2"} {
 		assert.False(t, openapitest.HasDiagCodeAt(diags, diag.DegradedConstruct, at), at)
@@ -527,12 +528,12 @@ func TestAllOfEntryFolding_AnExampleRenderingNothingStillAgrees(t *testing.T) {
 func TestAllOfEntryFolding_AValueThatWillNotRenderAgreesWithNothing(t *testing.T) {
 	t.Parallel()
 	const bad = "{foo: " + unpreservableValue + "}"
-	_, diags := parseFull(t, foldedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+bad+", "+bad+"]}"))
+	_, diags := parseFull(t, flattenedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+bad+", "+bad+"]}"))
 	assert.Equal(t, []jsontext.Pointer{"/components/schemas/S/allOf/1/foo", "/components/schemas/S/allOf/2/foo"},
 		openapitest.PointersOf(diags, diag.UnpreservableConstruct))
 
 	const extension = "{description: d" + unconvertibleExtension + "}"
-	doc := requireKeptWithoutExtension(t, parseFull, foldedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+extension+", "+extension+"]}"),
+	doc := requireKeptWithoutExtension(t, parseFull, flattenedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base'}, "+extension+", "+extension+"]}"),
 		unconvertibleExtension, "/components/schemas/S/allOf/1", "/components/schemas/S/allOf/2")
 	assert.Equal(t, "d", typeByName(doc, "S").Common().Docs.Description, "the entries agree on the rest, so they fold")
 }
@@ -552,14 +553,14 @@ func TestAllOfEntryFolding_KeywordsOneEntryHoldsDisagreeAsOne(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			doc, _ := parseFull(t, foldedEntriesDoc("{allOf: ["+ref+", "+entries+"]}"))
+			doc, _ := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+", "+entries+"]}"))
 			model, ok := typeByName(doc, "S").(*ir.Model)
 			require.True(t, ok)
 			assert.NotContains(t, model.Unmodeled, "openapi:if-then-else")
 			assert.NotContains(t, model.Unmodeled, "openapi:contains")
 		})
 	}
-	doc, diags := parseFull(t, foldedEntriesDoc("{allOf: ["+ref+", {if: {required: [a]}}, {if: {required: [a]}}]}"))
+	doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: ["+ref+", {if: {required: [a]}}, {if: {required: [a]}}]}"))
 	openapitest.RequireNoErrorDiags(t, diags)
 	irModel, ok := typeByName(doc, "S").(*ir.Model)
 	require.True(t, ok)
@@ -575,15 +576,15 @@ func TestFlattenedAllOfEntries_AnUnevaluatedKeywordStaysWithItsEntry(t *testing.
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/Base'}"
 	for name, entry := range map[string]string{
-		"a closure":                   "{unevaluatedProperties: false}",
-		"a closure beside what folds": "{description: d, unevaluatedProperties: false}",
-		"a schema":                    "{unevaluatedProperties: {type: string}}",
-		"a schema beside what folds":  "{description: d, unevaluatedProperties: {type: string}}",
-		"items":                       "{unevaluatedItems: false}",
-		"items beside what folds":     "{description: d, unevaluatedItems: false}",
-		"inert beside its catch-all":  "{description: d, additionalProperties: true, unevaluatedProperties: false}",
-		"inert beside its items":      "{description: d, items: true, unevaluatedItems: false}",
-		"both":                        "{description: d, unevaluatedProperties: false, unevaluatedItems: true}",
+		"a closure":                           "{unevaluatedProperties: false}",
+		"a closure beside what folds":         "{description: d, unevaluatedProperties: false}",
+		"a schema":                            "{unevaluatedProperties: {type: string}}",
+		"a schema beside what folds":          "{description: d, unevaluatedProperties: {type: string}}",
+		"items":                               "{unevaluatedItems: false}",
+		"items beside what folds":             "{description: d, unevaluatedItems: false}",
+		"saying nothing beside its catch-all": "{description: d, additionalProperties: true, unevaluatedProperties: false}",
+		"saying nothing beside its items":     "{description: d, items: true, unevaluatedItems: false}",
+		"both":                                "{description: d, unevaluatedProperties: false, unevaluatedItems: true}",
 	} {
 		for shape, testCase := range map[string]struct{ schema, at string }{
 			"a model":         {"{allOf: [" + ref + ", " + entry + "]}", "allOf/1"},
@@ -593,7 +594,7 @@ func TestFlattenedAllOfEntries_AnUnevaluatedKeywordStaysWithItsEntry(t *testing.
 		} {
 			t.Run(shape+"/"+name, func(t *testing.T) {
 				t.Parallel()
-				doc, diags := parseFull(t, foldedEntriesDoc(testCase.schema))
+				doc, diags := parseFull(t, flattenedEntriesDoc(testCase.schema))
 				openapitest.RequireNoErrorDiags(t, diags)
 				common := typeByName(doc, "S").Common()
 				require.Contains(t, common.Unmodeled, "openapi:"+testCase.at, "the entry is kept whole")
@@ -693,7 +694,7 @@ func TestAllOfEntryFolding_AnEntrysKeywordsBesideItsRefAreAFlattenedEntry(t *tes
 			if testCase.kept != nil {
 				other = "other"
 			}
-			doc, diags := parseFull(t, foldedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base', description: "+testCase.beside+
+			doc, diags := parseFull(t, flattenedEntriesDoc("{allOf: [{$ref: '#/components/schemas/Base', description: "+testCase.beside+
 				"}, {title: mine, description: "+other+"}]}"))
 			openapitest.RequireNoErrorDiags(t, diags)
 			model, ok := typeByName(doc, "S").(*ir.Model)
@@ -709,7 +710,7 @@ func TestAllOfEntryFolding_AnEntrysKeywordsBesideItsRefAreAFlattenedEntry(t *tes
 
 // TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy holds a 3.0
 // entry's `nullable: true` beside its `type`, a declared fact, to the null
-// reader's verdict under either policy, never kept as unread: beside a
+// reader's answer under either policy, never kept as unread: beside a
 // description it admits null, and beside an entry or a $ref excluding null it
 // does not with the policy off, nor beside the $ref with it on, where the entry
 // writes properties. The policy's widening of the entry beside a string is

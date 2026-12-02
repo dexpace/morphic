@@ -205,7 +205,7 @@ func TestNullIdiom_WithThePolicyOffAValueSetOfNullBesideAReferenceDrawsOneReport
 // that null alone, the one report naming the oneOf's dead string branch at its
 // keyword, as every null-alone outcome names its dead branches, none the
 // position, and the reference admits it, marked inferred; with the policy off
-// they share nothing, and the report at the position stands.
+// they share nothing, and the report at the position remains.
 func TestUnionPair_SharingANullThePolicyReadsIsNotApart(t *testing.T) {
 	t.Parallel()
 	src := openapitest.HolderSpec("3.1.0", "{$ref: '#/components/schemas/P1'}",

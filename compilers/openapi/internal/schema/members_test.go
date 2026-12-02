@@ -53,8 +53,8 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 		"    B: {type: object, properties: {p: {type: integer}}}\n"
 	const id = "property/composed/components/schemas/AB/allOf/properties/p"
 	for entries, testCase := range map[string]struct {
-		later ir.TypeID
-		lost  string
+		later      ir.TypeID
+		passedOver string
 	}{
 		"[{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]": {"type/primitive/integer", "/components/schemas/A/properties/p"},
 		"[{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/A'}]": {"type/primitive/string", "/components/schemas/B/properties/p"},
@@ -69,7 +69,7 @@ func TestMembers_TwoEntriesDeclaringAMemberApartDeclareItOnTheComposition(t *tes
 		require.Len(t, flat.Properties, 1)
 		assert.Equal(t, property.ID, flat.Properties[0].Property.ID, "the flattening takes the composition's own")
 		require.Len(t, diags, 1, "%+v", diags)
-		found := diagsAtPointer(diags, diag.ConflictingRedecl, testCase.lost)
+		found := diagsAtPointer(diags, diag.ConflictingRedecl, testCase.passedOver)
 		require.Len(t, found, 1, entries)
 		assert.True(t, decides(found[0], id), entries)
 	}
@@ -135,7 +135,7 @@ func TestMembers_ARefAndTheSchemaItNamesWrittenInlineFoldAlike(t *testing.T) {
 // the schema it names written inline fold apart: the entry's schema declares
 // the member as a string and then an integer, a tie its settlement gives the
 // later. Beside one more string, the entry brings the integer alone, which
-// ties again and stands as the later, while the inline spelling counts two
+// ties again and is the later, while the inline spelling counts two
 // strings against one integer. Each spelling reports its tie.
 func TestMembers_ATieAnEntrySettledIsNotCountedAgain(t *testing.T) {
 	t.Parallel()
@@ -191,15 +191,15 @@ func TestMembers_AMemberAPartSettledIsJudgedWhereItsTypeIsWritten(t *testing.T) 
 	}
 }
 
-// TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds pins a member
-// an entry brings met, in either entry order. The part declares it as a list
-// of strings, then of an enum, each holding a bound, so its member is a list
-// the fold built, whose element the second declaration hoisted. Folded with
-// another entry's list of that enum, the element reads as written at the
-// part's declaration: the lists meet in the tightest bounds, and the other
-// entry's default, listing a value the enum lacks, is refused by that type,
-// reported where it is written and not adopted, as written inline.
-func TestMembers_AMemberAPartMeetsIsJudgedAtEachDeclarationItHolds(t *testing.T) {
+// TestMembers_AMemberAPartIntersectsIsJudgedAtEachDeclarationItHolds pins a
+// member an entry brings intersected, in either entry order. The part declares
+// it as a list of strings, then of an enum, each holding a bound, so its member
+// is a list the fold built, whose element the second declaration hoisted.
+// Folded with another entry's list of that enum, the element reads as written
+// at the part's declaration: the lists intersect in the tightest bounds, and
+// the other entry's default, listing a value the enum lacks, is refused by that
+// type, reported where it is written and not adopted, as written inline.
+func TestMembers_AMemberAPartIntersectsIsJudgedAtEachDeclarationItHolds(t *testing.T) {
 	t.Parallel()
 	list := func(rest string) string { return "{type: object, properties: {b: {type: array, " + rest + "}}}" }
 	const enum = "items: {type: string, enum: [x, y]}"
@@ -351,7 +351,7 @@ func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 // member with no type and then as an inline object, so the member keeps the
 // first declaration's identity and the model the second hoisted. No $ref names
 // that model, so the composition lists it among its Mixins, as it lists the
-// other entry's, and elects no Base (SelectBase).
+// other entry's, and chooses no Base (SelectBase).
 func TestMembers_ASettledMembersInlineTypeIsNoBaseOfWhatComposesIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",
@@ -443,7 +443,7 @@ func TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten(t *testing
 // TestMembers_AModelIsSettledAfterWhatItComposes pins a model composing one
 // whose member a fold settles: it reads that member settled, through an
 // alias entry too, whichever is declared first, so Mid's integer, not its own
-// number, is what Top's string meets. Each conflict sits where Base writes
+// number, is what Top's string intersects. Each conflict sits where Base writes
 // that integer, not where Mid writes the member it keeps the identity of,
 // which says number: a report about a type names a place writing it
 // (docs/compilers/openapi.md#allof-redeclared-property).
@@ -490,8 +490,8 @@ func TestMembers_AModelAFoldComposesIsSettledInTheNextRound(t *testing.T) {
     B: {type: object, properties: {q: {$ref: '#/components/schemas/B1'}}}
 `
 	for entries, testCase := range map[string]struct {
-		later ir.TypeID
-		lost  string
+		later      ir.TypeID
+		passedOver string
 	}{
 		"[{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]": {"type/primitive/integer", "/components/schemas/A1/properties/r"},
 		"[{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/A'}]": {"type/primitive/string", "/components/schemas/B1/properties/r"},
@@ -503,7 +503,7 @@ func TestMembers_AModelAFoldComposesIsSettledInTheNextRound(t *testing.T) {
 		require.True(t, ok, "got %T", doc.Types[property.Type.Target])
 		require.Len(t, composed.Properties, 1, "its own r")
 		assert.Equal(t, testCase.later, composed.Properties[0].Type.Target, entries)
-		assert.Len(t, diagsAtPointer(diags, diag.ConflictingRedecl, testCase.lost), 1, "%s: %+v", entries, diags)
+		assert.Len(t, diagsAtPointer(diags, diag.ConflictingRedecl, testCase.passedOver), 1, "%s: %+v", entries, diags)
 	}
 }
 

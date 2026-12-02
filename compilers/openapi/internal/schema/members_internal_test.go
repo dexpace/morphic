@@ -158,7 +158,7 @@ func TestMembers_ReadsAPartThroughItsAliasesAndNothingElse(t *testing.T) {
 	assert.Equal(t, ir.TypeID("type/M"), got["p"].Owner)
 	assert.Contains(t, rec.tables, ir.TypeID("type/M"), "a model the walks did not note is read once")
 	assert.Len(t, rec.tableOf(reg, "type/N", "type/X"), 1)
-	assert.NotContains(t, rec.tables, ir.TypeID("type/N"), "a noted model is read as it stands until settled")
+	assert.NotContains(t, rec.tables, ir.TypeID("type/N"), "a noted model is read as it is until settled")
 	for _, target := range []ir.TypeID{"type/loop", "type/bare", "type/u", "type/missing"} {
 		assert.Nil(t, rec.tableOf(reg, target, "type/X"), target)
 	}
@@ -166,7 +166,7 @@ func TestMembers_ReadsAPartThroughItsAliasesAndNothingElse(t *testing.T) {
 }
 
 // TestMembers_ReadingAModelNotSettledChargesItsComposition pins what reading a
-// model as it stands costs: its flattening walks each type its composition
+// model as it is costs: its flattening walks each type its composition
 // reaches and each entry naming one, besides the declarations it reads, so
 // the reads charge both. N composes M through an alias and M2 beside it: four
 // types, three entries, one name read with its two overridden declarations,
@@ -209,7 +209,7 @@ func deepLeaf(depth int) string {
 
 // TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth pins a
 // model composing a hierarchy and its base again: the base's declaration
-// stands within the hierarchy however deep it nests, so the model declares
+// sits within the hierarchy however deep it nests, so the model declares
 // nothing, reports nothing, and its flattening takes Leaf's declaration.
 func TestMembers_ABaseComposedBesideItsHierarchyBringsNothingAtAnyDepth(t *testing.T) {
 	t.Parallel()
@@ -302,11 +302,11 @@ func clique(n int) string {
 	return builder.String()
 }
 
-// TestMembers_ACycleReadsNoMemberAsItStands pins a cycle of compositions
-// settled as one unit: no model of it reads another as it stands, so a clique of
+// TestMembers_ACycleReadsNoMemberAsItIs pins a cycle of compositions
+// settled as one unit: no model of it reads another as it is, so a clique of
 // 6 or 12 models, each composing every other, spends none of the run's reads,
 // settles under a budget of none without a cut, and gives every model one x.
-func TestMembers_ACycleReadsNoMemberAsItStands(t *testing.T) {
+func TestMembers_ACycleReadsNoMemberAsItIs(t *testing.T) {
 	t.Parallel()
 	for _, n := range []int{6, 12} {
 		doc, diags, reads := settledUnder(t, clique(n), budget.AtMost(0))

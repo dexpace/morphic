@@ -136,8 +136,8 @@ func TestCompareCounts_OrdersLiteralsExactly(t *testing.T) {
 // decides once which value, collection, and number-as-text bounds a position's
 // own node holds, and which node keywords its builder reads off a flattened
 // entry: a string's format and content vocabulary, a number as text's format,
-// an array's `items` group. collectionBoundsIntersectedWithFoldedEntries honors
-// homes.collection directly.
+// an array's `items` group. collectionBoundsIntersectedWithFlattenedEntries
+// honors homes.collection directly.
 func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	t.Parallel()
 	lowerer := NewRawLowerer(&soa.OpenAPI{})
@@ -167,17 +167,18 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, valErrs)
 	entry := []annotation.FlattenedAllOfEntry{{Node: StandaloneSchema(jsonSchema.GetSchema()), At: "/components/schemas/Arr/allOf/0"}}
-	assert.Nil(t, collectionBoundsIntersectedWithFoldedEntries(nil, entry, boundHomes{}))
-	got := collectionBoundsIntersectedWithFoldedEntries(nil, entry, boundHomes{collection: true})
+	assert.Nil(t, collectionBoundsIntersectedWithFlattenedEntries(nil, entry, boundHomes{}))
+	got := collectionBoundsIntersectedWithFlattenedEntries(nil, entry, boundHomes{collection: true})
 	require.NotNil(t, got)
 	assert.Equal(t, new(int64(2)), got.MinItems)
 }
 
-// TestIntersectTextBounds_WritersMeetingInNoValueGiveNone holds the reading of
-// a text variant's bounds to the fold's: two flattened entries writing patterns
-// no one value holds meet in none, so the variant takes neither, and a bound
-// one flattened entry writes alone it takes from that flattened entry.
-func TestIntersectTextBounds_WritersMeetingInNoValueGiveNone(t *testing.T) {
+// TestIntersectTextBounds_ConjunctsIntersectingInNoValueGiveNone holds the
+// reading of a text variant's bounds to the fold's: two flattened entries
+// writing patterns no one value holds intersect in none, so the variant takes
+// neither, and a bound one flattened entry writes alone it takes from that
+// flattened entry.
+func TestIntersectTextBounds_ConjunctsIntersectingInNoValueGiveNone(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", ""+
 		"    L: {type: [string, boolean], format: int64}\n"+
@@ -192,11 +193,11 @@ func TestIntersectTextBounds_WritersMeetingInNoValueGiveNone(t *testing.T) {
 	assert.Equal(t, map[string]int{"minLength": 0}, got.kept)
 }
 
-// TestBoundValue_SpellsTheValueABoundStatesInItsOneField pins the value a met
-// bound no writer writes is kept as: a number or a count its field holds, and
-// none where its field is unset, where the pair's other field is set beside
-// it, as a 3.0 bound met with its exclusive modifier, or for a pattern, which
-// meets only one written alike.
+// TestBoundValue_SpellsTheValueABoundStatesInItsOneField pins the value an
+// intersected bound no conjunct writes is kept as: a number or a count its
+// field holds, and none where its field is unset, where the pair's other field
+// is set beside it, as a 3.0 bound intersected with its exclusive modifier, or
+// for a pattern, which intersects only one written alike.
 func TestBoundValue_SpellsTheValueABoundStatesInItsOneField(t *testing.T) {
 	t.Parallel()
 	six, four := ir.BigVal("6"), ir.BigVal("4")

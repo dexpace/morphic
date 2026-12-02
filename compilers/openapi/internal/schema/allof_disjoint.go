@@ -21,7 +21,7 @@ import (
 // conjunctAtom is one conjunct of an allOf, as a disjoint report names it:
 // its name below the composing schema, what it admits, and whether its read
 // was cut short. Its null is the statement schemaStatement's, or, for keywords
-// read apart from a $ref or an allOf they stand beside, those of the schema
+// read apart from a $ref or an allOf they sit beside, those of the schema
 // keywordsSchema.
 // written is where the conjunct is written apart from the allOf, whose report
 // of admitting nothing would be its own (toldWhereWritten): what a $ref entry
@@ -47,7 +47,7 @@ const noValue = "no value"
 
 // disjointNames names what each conjunct of comp, the allOf schema writes,
 // states where they share no value: what their kinds leave (disjointAtoms),
-// else, where those share a kind, what the election found apart
+// else, where those share a kind, what the choice found apart
 // (conjunctsApart).
 func disjointNames(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) []string {
 	if names := disjointAtoms(loweringContext, schema, conjunctAtoms(loweringContext, schema, comp)); len(names) > 0 {
@@ -57,7 +57,7 @@ func disjointNames(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 }
 
 // conjunctsApart names what each conjunct of the allOf schema writes states
-// where the election reads them sharing no value though their kinds share one,
+// where the choice reads them sharing no value though their kinds share one,
 // as two enums sharing no member do: a value set by its member count
 // (decision.apart). A null they share (nullShared) is a value, so it names none
 // there.
@@ -72,7 +72,7 @@ func conjunctsApart(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	return names
 }
 
-// apartNames names what each conjunct of schema, as the election reads it,
+// apartNames names what each conjunct of schema, as the choice reads it,
 // states where their reads share no value, the null included, admittedTogether
 // being what they admit together: a value set by its members, any other by the
 // kinds and formats it admits (conjunctWords), one admitting every kind left
@@ -164,14 +164,14 @@ func readWords(read admitted) string {
 
 // contradictionShape describes what the refinement refinementValue of schema,
 // whose conjuncts share no value, lowered as, for diagDisjointConjuncts: the
-// closed empty Enum of sets sharing no member, else the value set elected
+// closed empty Enum of sets sharing no member, else the value set chosen
 // before them, else what the keywords beside the allOf write, a family or a
 // type, else the top type, where they write neither. No union is the principal
 // of conjuncts sharing no value: decideRefinement reads them so only where none
 // is (unionPrincipal).
 func contradictionShape(refinementValue refinement, schema *statement.Schema) string {
 	if refinementValue.sharesNoMember {
-		// The set elected lowers to the closed empty Enum, a const among them.
+		// The set chosen lowers to the closed empty Enum, a const among them.
 		return "a closed enum with no member"
 	}
 	if chosenSet := chosenSetKeyword(refinementValue, schema); chosenSet != "" {
@@ -183,7 +183,7 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 	return "the top type"
 }
 
-// builtShape names what a position electing no allOf entry lowered as, for
+// builtShape names what a position choosing no allOf entry lowered as, for
 // diagDisjointConjuncts: target, the reference it lowered to, where that is a
 // primitive, the top type for any, and else positionNode, the node it built and
 // target names, by its kind (nodeShape).
@@ -250,7 +250,7 @@ func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms
 // beside it that shares no kind with the rest (unionLeavesNoBranch) or declares no
 // shape, else the one it passes over (passedOver), and each flattened entry:
 // a wrapper by its own `type`, an entry nested past statement.MaxFlattenDepth
-// as cut, an inline entry writing two unions as the one it elects and the
+// as cut, an inline entry writing two unions as the one it chooses and the
 // other, and a $ref entry writing keywords that narrow what it admits as the
 // reference and the keywords beside it.
 func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) []conjunctAtom {
@@ -381,7 +381,7 @@ func conjunctsShareNothing(loweringContext lowering.Ctx, schema *statement.Schem
 
 // entryAtomWithChosenUnion is the inline entry allOfEntryValue of schema's
 // allOf, named name, writing two unions, as a conjunct beside the one it passes
-// over: its own keywords and the union it elects.
+// over: its own keywords and the union it chooses.
 func entryAtomWithChosenUnion(loweringContext lowering.Ctx, schema *statement.Schema, allOfEntryValue allOfEntry, name string, ref *statement.Statement) conjunctAtom {
 	admissionReader := newAdmissionReader(loweringContext)
 	chosenBranches := loweredKeyword(loweringContext, schema, allOfEntryValue.schema.Schema).branchesOf(allOfEntryValue.schema.Schema)
@@ -417,11 +417,11 @@ func unionAtoms(loweringContext lowering.Ctx, keyword string, branches []stateme
 }
 
 // nullShared reports whether the conjuncts of the allOf schema writes may share
-// a null: the schema's verdict admits it wherever the IR holds it, so one
+// a null: the schema's answer admits it wherever the IR holds it, so one
 // keeping it out, a union none of whose branches admits it among them, leaves
 // none to share.
 func nullShared(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
+	return nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
 }
 
 // admitsNoValue reports whether atom admits no value by itself, the null
@@ -433,13 +433,13 @@ func admitsNoValue(loweringContext lowering.Ctx, atom conjunctAtom) bool {
 	}
 	switch {
 	case atom.schemaStatement != nil:
-		return !nullVerdictReadingsOf(loweringContext, atom.schemaStatement).mayAdmit(loweringContext)
+		return !nullAnswerReadingsOf(loweringContext, atom.schemaStatement).mayAdmit(loweringContext)
 	case atom.union != nil:
 		return !slices.ContainsFunc(atom.union, func(branch statement.Subschema) bool {
-			return nullVerdictReadingsOf(loweringContext, loweringContext.Statements().Subschema(branch)).mayAdmit(loweringContext)
+			return nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Subschema(branch)).mayAdmit(loweringContext)
 		})
 	default:
-		return typeNullVerdict(atom.keywordsSchema) != nullAdmittedByReference
+		return typeNullAnswer(atom.keywordsSchema) != nullAdmittedByReference
 	}
 }
 
@@ -502,7 +502,7 @@ const composedShape = `a node of kind "model"`
 const bottomShape = "the closed model with no member a false schema lowers to"
 
 // unionShape is the shape schema, a position lowering to the union its
-// conjunction elects of two, lowers to, for diagDisjointConjuncts: that union,
+// conjunction chooses of two, lowers to, for diagDisjointConjuncts: that union,
 // by its path from the position.
 func unionShape(loweringContext lowering.Ctx, schema *statement.Schema) string {
 	loweredUnion, _ := readConjunction(loweringContext, schema).loweredUnion()

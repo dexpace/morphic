@@ -31,7 +31,7 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 		holder string   // the node its folded bounds land on, if not the position's
 		min    string   // the bound that folds there, by Constraints field
 	}{
-		"object variant takes a voice's bound": {
+		"object variant takes a conjunct's bound": {
 			schema: "{type: [object, array], minProperties: 1, allOf: [{maxProperties: 2}]}",
 			holder: "/type/0", min: "maxProperties",
 		},

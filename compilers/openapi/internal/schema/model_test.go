@@ -242,7 +242,7 @@ func TestModel_PatternPropertiesOrder(t *testing.T) {
 
 // TestModel_UnevaluatedPropertiesClosedAfterComposition pins where
 // `unevaluatedProperties: false` is a model's openness: only where no
-// additionalProperties stands beside it, which would evaluate every property it
+// additionalProperties sits beside it, which would evaluate every property it
 // could apply to (docs/compilers/openapi.md#additional-properties). Beside one,
 // the openness is additionalProperties' alone and the keyword is kept with it;
 // beside patterns alone, nothing types a key no pattern matches.
@@ -297,10 +297,11 @@ func TestModel_UnevaluatedPropertiesClosedAfterComposition(t *testing.T) {
 	}
 }
 
-// TestObject_AnInertClosureLeavesAMap pins that an inert closure leaves a map a
-// map: an object whose one member fact is its catch-all is a MapT, which holds
-// the keyword beside the catch-all that leaves it inert.
-func TestObject_AnInertClosureLeavesAMap(t *testing.T) {
+// TestObject_AClosureSayingNothingLeavesAMap pins that a closure saying nothing
+// leaves a map a map: an object whose one member fact is its catch-all is a
+// MapT, which holds the keyword beside the catch-all that leaves it saying
+// nothing.
+func TestObject_AClosureSayingNothingLeavesAMap(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    S: {type: object, additionalProperties: {type: integer}, unevaluatedProperties: false}\n"))

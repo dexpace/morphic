@@ -28,8 +28,9 @@ func componentOf(t *testing.T, components, name string) (*Lowerer, *statement.St
 }
 
 // TestAddPendingKeeping_AddsOnlyAKeyTheSchemaWrites pins a keeping listing keys
-// its schema does not write, an exclusive flag among them, whose bound a claim
-// reads off what is written: nothing is claimed of them, the keys written are.
+// its schema does not write, an exclusive flag among them, whose bound a
+// pending keep reads off what is written: nothing is added for them, the keys
+// written are.
 func TestAddPendingKeeping_AddsOnlyAKeyTheSchemaWrites(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
@@ -37,25 +38,25 @@ func TestAddPendingKeeping_AddsOnlyAKeyTheSchemaWrites(t *testing.T) {
 	keepingValue := keeping{keys: []string{"exclusiveMinimum", "maxLength", "readOnly"}, reason: ir.ReasonDegradedLowering,
 		keep: func(*ir.Unmodeled, []string) []ir.Diagnostic { return nil }}
 	addPendingKeeping(lowerer.Ctx, &pendingKeeps, positionSite(at), schema, keepingValue)
-	assert.Equal(t, []string{"readOnly"}, pendingKeeps.Keywords(), "what S does not write is no claim")
+	assert.Equal(t, []string{"readOnly"}, pendingKeeps.Keywords(), "what S does not write is no pending keep")
 }
 
-// TestWriterOf_NamesTheEntryWritingAKeptValue pins who writes what a principal's
-// build keeps, by where it is written: the principal, an entry beside it, or
-// the position.
-func TestWriterOf_NamesTheEntryWritingAKeptValue(t *testing.T) {
+// TestConjunctSiteAt_NamesTheEntryWritingAKeptValue pins who writes what a
+// principal's build keeps, by where it is written: the principal, an entry
+// beside it, or the position.
+func TestConjunctSiteAt_NamesTheEntryWritingAKeptValue(t *testing.T) {
 	t.Parallel()
 	lowerer, schemaStatement, at := componentOf(t, "    S: {allOf: [{type: string}, {description: d}], description: e}\n", "S")
 	comp := allOfEntries(lowerer.Ctx, schemaStatement.Schema, at)
 	principal := at + "/allOf/0"
 
-	beside := writerOf(comp, at+"/allOf/1/description", principal)
+	beside := conjunctSiteAt(comp, at+"/allOf/1/description", principal)
 	assert.Equal(t, annotation.WritesBeside, beside.Role)
 	assert.Equal(t, at+"/allOf/1", beside.Pointer)
-	lowered := writerOf(comp, principal+"/type", principal)
+	lowered := conjunctSiteAt(comp, principal+"/type", principal)
 	assert.Equal(t, annotation.WritesLoweredFrom, lowered.Role)
 	assert.Equal(t, principal, lowered.Pointer)
-	assert.Equal(t, positionSite(at), writerOf(comp, at+"/description", principal))
+	assert.Equal(t, positionSite(at), conjunctSiteAt(comp, at+"/description", principal))
 }
 
 // TestKeptAllOfEntrySite_ReportsWhatItKeepsApartByItsConjuncts pins the report a kept

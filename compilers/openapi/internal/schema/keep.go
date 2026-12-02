@@ -139,7 +139,7 @@ func unknownTaken(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	}
 	if rules.Defines("$recursiveRef") {
 		// 2019-09's dynamic reference, which recordUnexpandedDynamicRef decides
-		// where no $dynamicRef stands beside it, and the anchor it reads, which
+		// where no $dynamicRef sits beside it, and the anchor it reads, which
 		// the binder consumes as a $dynamicAnchor.
 		taken = append(taken, "$recursiveAnchor")
 		if !hasKey(schema, "$dynamicRef") {

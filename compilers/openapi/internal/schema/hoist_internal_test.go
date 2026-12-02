@@ -154,10 +154,10 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 	}
 }
 
-// TestMarkKindInferred_JoinsWhatTheNodeNames pins that the kind-inference
-// marker joins what a node's provenance already names, once however often it
+// TestMarkKindInferred_CombinesWhatTheNodeNames pins that the kind-inference
+// marker adds to what a node's provenance already names, once however often it
 // is written.
-func TestMarkKindInferred_JoinsWhatTheNodeNames(t *testing.T) {
+func TestMarkKindInferred_CombinesWhatTheNodeNames(t *testing.T) {
 	t.Parallel()
 	node := &ir.Model{Provenance: ir.Provenance{Inferred: lowering.NullableInferenceHeuristic}}
 	markKindInferred(node)

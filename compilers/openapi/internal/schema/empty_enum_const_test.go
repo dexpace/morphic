@@ -17,7 +17,7 @@ import (
 )
 
 // emptyBeside is a spelling of `enum: []` beside another value set: where its
-// one finding stands below the schema, and the key and value the other set
+// one finding sits below the schema, and the key and value the other set
 // is kept under.
 type emptyBeside struct{ at, key, kept string }
 
@@ -26,7 +26,7 @@ type emptyBeside struct{ at, key, kept string }
 // allOf and the other on its entry, each in both orders: the empty enum lies
 // within the other set, so the position is the closed empty Enum its values
 // type, the node `{type: string, enum: []}` lowers to, keeping the other set
-// verbatim under its writer's key, and the one finding is the empty enum's,
+// verbatim under its conjunct's key, and the one finding is the empty enum's,
 // where it is written (docs/compilers/openapi.md#enum-const).
 func TestEmptyEnum_BesideASetIsTheClosedEmptyEnumOfItsValues(t *testing.T) {
 	t.Parallel()
@@ -150,7 +150,7 @@ func TestEmptyEnum_BesideARefIsTheClosedEmptyEnumOfItsTarget(t *testing.T) {
 // of GitHub #2066: an empty enum on an allOf entry beside a $ref to an object
 // or a string lowers as the same enum beside the allOf does, the closed empty
 // Enum keeping nothing, with the empty enum's warning alone, and an entry's
-// enum with members is still elected keeping the $ref it narrows.
+// enum with members is still chosen keeping the $ref it narrows.
 func TestEmptyEnum_TheEntrySpellingLowersAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    O: {type: object, properties: {a: {type: string}}}

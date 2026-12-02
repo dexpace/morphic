@@ -22,8 +22,8 @@ import (
 
 // TestUseDefault_PlacesEachSchemaOfTheChain pins where defaultAt places the
 // default each schema of a use's chain writes: the site's own at the carrier, a
-// folded entry's at the folded entry, a referent's where the bindings place
-// it, and one they place nowhere at the carrier, which reads it.
+// flattened entry's at the flattened entry, a referent's where the bindings
+// place it, and one they place nowhere at the carrier, which reads it.
 func TestUseDefault_PlacesEachSchemaOfTheChain(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    T: {type: string}\n"))

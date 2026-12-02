@@ -111,7 +111,7 @@ func nodeBoundsRead(schema *statement.Schema, held kindSet, cons *ir.Constraints
 func countsAttempted(schema *statement.Schema, held kindSet) keySet {
 	var out keySet
 	for _, keyword := range valueCountKeywords {
-		if keptCount(schema, keyword, countOf(schema, keyword)) && taken(writerTakes(held, schema), keyword) {
+		if keptCount(schema, keyword, countOf(schema, keyword)) && taken(conjunctTakes(held, schema), keyword) {
 			out |= keyBit(keyword)
 		}
 	}

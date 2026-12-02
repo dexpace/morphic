@@ -16,14 +16,14 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestRefinementSetUnion_AUnionTheValueSetStandsBesideIsKept pins a oneOf or
-// anyOf written with the value set that stands at the position, on an entry
+// TestRefinementSetUnion_AUnionTheValueSetSitsBesideIsKept pins a oneOf or
+// anyOf written with the value set that sits at the position, on an entry
 // in either order and beside the allOf: the node the set lowers to holds no
 // union, so in every spelling it is kept under its keyword with one reason and
 // reported, where the entry's was consumed in silence as said by the set. A
 // pattern outside the subset ir reads leaves whether the set's member
 // satisfies the union unknown, so the union is not said by the set's member.
-func TestRefinementSetUnion_AUnionTheValueSetStandsBesideIsKept(t *testing.T) {
+func TestRefinementSetUnion_AUnionTheValueSetSitsBesideIsKept(t *testing.T) {
 	t.Parallel()
 	const ref = "{$ref: '#/components/schemas/U'}"
 	for _, union := range []string{"oneOf", "anyOf"} {

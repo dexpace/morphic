@@ -69,7 +69,7 @@ func dynamicTarget(loweringContext lowering.Ctx, schema *statement.Schema, point
 // expansions is irreducible (dynamicChainAnswer). One naming no
 // $dynamicAnchor is a reference site (typed.Bindings.RefKeyword).
 func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (at reftable.DocumentPointer, why string, ok bool) {
-	schema, pointer = dynamicWriter(loweringContext, schema, pointer)
+	schema, pointer = dynamicRefConjunct(loweringContext, schema, pointer)
 	ref, why, ok := expandableRef(loweringContext, schema, pointer)
 	if !ok {
 		return reftable.DocumentPointer{}, why, false
@@ -99,17 +99,17 @@ func narrowsExpansionToNull(loweringContext lowering.Ctx, schema *statement.Sche
 	}
 	target := loweringContext.Statements().At(at)
 	consumed := idiomWidens(loweringContext, loweringContext.Statements().Read(schema), true) && target != nil &&
-		nullVerdictReadingsOf(loweringContext, target).forbids(loweringContext)
+		nullAnswerReadingsOf(loweringContext, target).forbids(loweringContext)
 	return !consumed
 }
 
-// dynamicWriter returns the schema writing the dynamic reference that schema,
-// written at pointer, expands through, and where it is written: schema itself,
-// or, where schema writes none, the one entry its allOf holds in place, as
-// written at schema (entryInPlace, docs/compilers/openapi.md#dynamic-ref),
+// dynamicRefConjunct returns the schema writing the dynamic reference that
+// schema, written at pointer, expands through, and where it is written: schema
+// itself, or, where schema writes none, the one entry its allOf holds in place,
+// as written at schema (entryInPlace, docs/compilers/openapi.md#dynamic-ref),
 // read so down each such entry, as flattening nests at most
 // statement.MaxFlattenDepth deep.
-func dynamicWriter(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (*statement.Schema, jsontext.Pointer) {
+func dynamicRefConjunct(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (*statement.Schema, jsontext.Pointer) {
 	for range statement.MaxFlattenDepth + 1 {
 		if declaresDynamicRef(schema) || !entryInPlace(schema) {
 			break
@@ -120,8 +120,8 @@ func dynamicWriter(loweringContext lowering.Ctx, schema *statement.Schema, point
 }
 
 // expandsInPlace reports whether schema expands the dynamic reference the one
-// entry its allOf holds in place writes (dynamicWriter), read at its own site,
-// so its allOf neither composes nor refines: it is that expansion.
+// entry its allOf holds in place writes (dynamicRefConjunct), read at its own
+// site, so its allOf neither composes nor refines: it is that expansion.
 func expandsInPlace(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, placed := siteOf(schema)
 	if !placed || declaresDynamicRef(schema) || !entryInPlace(schema) {
@@ -153,7 +153,7 @@ func expandableRef(loweringContext lowering.Ctx, schema *statement.Schema, point
 // from, names, or why it names none that expands: for a $dynamicRef the one
 // $dynamicAnchor of its name its document declares, in its own resource, and
 // for a $recursiveRef the root of its resource (recursiveTarget); each where a
-// schema stands to resolve to.
+// schema is to resolve to.
 func dynamicTargetOf(loweringContext lowering.Ctx, ref dynamicRef, from reftable.DocumentPointer) (reftable.DocumentPointer, string, bool) {
 	if ref.keyword == "$recursiveRef" {
 		return recursiveTarget(loweringContext, ref.node.Value, from)
@@ -290,7 +290,7 @@ func soleAnchorSite(loweringContext lowering.Ctx, name string) (reftable.Documen
 // declared at at, following the target's own expansions in turn, and the
 // chain of each reference site it meets (dynamicHop). A chain returning to
 // from would make the position's own type its base, a loop no emitter can
-// resolve; every member of such a cycle reaches this verdict independently,
+// resolve; every member of such a cycle reaches this answer independently,
 // so the whole cycle is preserved.
 //
 // The loop is bounded: each turn returns or adds a position to seen.
@@ -393,7 +393,7 @@ func unexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema
 // that reached it where an allOf entry is read alone (readAlone).
 func dynamicExpanded(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeID) ir.Diagnostic {
 	reached := readAlone(loweringContext, schema)
-	schema, pointer = dynamicWriter(loweringContext, schema, pointer)
+	schema, pointer = dynamicRefConjunct(loweringContext, schema, pointer)
 	ref, _ := dynamicRefOf(loweringContext, schema, pointer)
 	what := "the one matching $dynamicAnchor in this document"
 	if ref.keyword == "$recursiveRef" {

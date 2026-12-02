@@ -22,7 +22,7 @@ import (
 // binds only the kind its node's value is, so a holder keeps verbatim a bound
 // of a marked kind; its keepers (keepTextBounds) and homes call each marked
 // kind text of another kind, a number carrying another value among them. A
-// reading of several conjuncts or branches joins their marks.
+// reading of several conjuncts or branches combines their marks.
 type boundRoot uint8
 
 // rootIsValue marks no kind: a string is the text itself, a string's, the top
@@ -92,7 +92,7 @@ func shapeBoundRoot(content *statement.Schema, typeName statement.JSONSchemaType
 // conjunction writes (formRoot), over the format a Scalar takes of those its
 // conjuncts write (settledFormat) and the first contentEncoding written, own
 // where none is, whichever conjunct writes each, as the build reads them
-// (contentWriters). A conjunction writing no type names no Scalar.
+// (contentConjuncts). A conjunction writing no type names no Scalar.
 func (a admitted) settledRoot(own *statement.Schema) boundRoot {
 	if a.fixed || !a.typed {
 		return a.marks
@@ -102,18 +102,18 @@ func (a admitted) settledRoot(own *statement.Schema) boundRoot {
 
 // settledFormat returns the format the Scalar a's conjunction lowers to takes:
 // of those it writes, the first, but one narrower written after it, as
-// formatWriter elects one among conjuncts.
+// formatConjunct chooses one among conjuncts.
 func (a admitted) settledFormat() string {
-	var chosenWriter *statement.Schema
+	var chosenConjunct *statement.Schema
 	for _, form := range a.forms {
-		if chosenWriter == nil || narrowerFormat(form.writer, chosenWriter) {
-			chosenWriter = form.writer
+		if chosenConjunct == nil || narrowerFormat(form.conjunctSchema, chosenConjunct) {
+			chosenConjunct = form.conjunctSchema
 		}
 	}
-	if chosenWriter == nil {
+	if chosenConjunct == nil {
 		return ""
 	}
-	return writtenFormat(chosenWriter)
+	return writtenFormat(chosenConjunct)
 }
 
 // formRoot returns the boundRoot of the string and number instances of the

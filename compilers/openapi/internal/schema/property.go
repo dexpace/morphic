@@ -63,13 +63,13 @@ func fillPropertyVisibility(loweringContext lowering.Ctx, property *ir.Property,
 // carrier at this position: a property's schema is read through CarriedRef, so
 // it hoists no node of its own to hold either.
 //
-// It reads ref and its foldedEntries and never the $ref target, which is why
+// It reads ref and its flattenedEntries and never the $ref target, which is why
 // no referent reaches it: bounds conjoin rather than override, so a referent's
 // bound merged here under use-site precedence would publish the wider of the
 // two as the whole truth. It stays on the node the reference points at instead
 // (docs/ir/annotations.md#what-a-reference-carries-down).
-func fillPropertyConstraints(loweringContext lowering.Ctx, property *ir.Property, ref *statement.Schema, foldedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer) []ir.Diagnostic {
-	cons, diags := CarrierConstraintsOf(loweringContext, &property.Unmodeled, ref, foldedEntries, property.Type, pointer)
+func fillPropertyConstraints(loweringContext lowering.Ctx, property *ir.Property, ref *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+	cons, diags := CarrierConstraintsOf(loweringContext, &property.Unmodeled, ref, flattenedEntries, property.Type, pointer)
 	property.Constraints = cons
 	return diags
 }
@@ -123,9 +123,9 @@ func AddCarrierPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, flattenedEntries)...)
 }
 
-// SettleCarrier settles what the writers of a carrier, the schema written at
+// SettleCarrier settles what the conjuncts of a carrier, the schema written at
 // pointer and its allOf's entries, added to pendingKeeps, onto unmodeled, the
-// carrier's Unmodeled, what it holds already standing as its schema's.
+// carrier's Unmodeled, what it holds already, as its schema's.
 func SettleCarrier(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer) []ir.Diagnostic {
 	return settleOn(loweringContext, unmodeled, pendingKeeps, pointer)
 }

@@ -99,7 +99,7 @@ func TestDiscriminatorInference_MapsAnUnmappedDiscriminator(t *testing.T) {
 				require.NotNil(t, union.Discriminator)
 				assert.False(t, union.Discriminator.Inferred, "the discriminator is declared")
 				if c.want == nil {
-					assert.Nil(t, union.Discriminator.Mapping, "the implicit mapping stands")
+					assert.Nil(t, union.Discriminator.Mapping, "the implicit mapping remains")
 					assert.Empty(t, union.Provenance.Inferred)
 					assert.False(t, openapitest.HasDiagCodeAt(doc.Diagnostics, diag.InferredDiscriminator, unionAt+"/discriminator"))
 					continue
@@ -269,12 +269,12 @@ func TestDiscriminatorInference_DisabledReadsNothing(t *testing.T) {
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.InferredDiscriminator, ir.SeverityInfo))
 }
 
-// TestDiscriminatorInference_JoinsTheMarksANodeCarries pins that the policy's
-// mark joins the marks other heuristics left on the node it reads in, rather
-// than replacing them: a union whose mapping it fills, one whose discriminator
-// it reads in, and a subtype whose tag it reads, each deprecated by an
-// extension the promotion policy reads.
-func TestDiscriminatorInference_JoinsTheMarksANodeCarries(t *testing.T) {
+// TestDiscriminatorInference_CombinesTheMarksANodeCarries pins that the
+// policy's mark adds to the marks other heuristics left on the node it reads
+// in, rather than replacing them: a union whose mapping it fills, one whose
+// discriminator it reads in, and a subtype whose tag it reads, each deprecated
+// by an extension the promotion policy reads.
+func TestDiscriminatorInference_CombinesTheMarksANodeCarries(t *testing.T) {
 	t.Parallel()
 	const deprecated = "      x-stability: deprecated\n"
 	const variants = "[{$ref: '#/components/schemas/Json'}, {$ref: '#/components/schemas/Text'}]\n"
@@ -300,7 +300,7 @@ func TestDiscriminatorInference_JoinsTheMarksANodeCarries(t *testing.T) {
 
 // TestDiscriminatorInference_ReadsADistributedUnion pins that the reading
 // meets a union whose variants compose the body beside it: each variant's tag
-// is read across its composition, the branch's pin standing where the body
+// is read across its composition, the branch's pin holding where the body
 // redeclares the tag as a string, and the mapping read off them replaces the
 // implicit one written out for the composed variants, or tags a union
 // declaring no discriminator.

@@ -20,16 +20,16 @@ import (
 
 // nodeHoldsIgnores names each field the alias dry run's judge (nodeHolds)
 // deliberately does not read, with why: every node a dry run builds has it,
-// or it is the use the node stands for.
+// or it is the use the node names.
 var nodeHoldsIgnores = map[string]string{
 	"TypeCommon.ID":         "every node has its identity",
 	"TypeCommon.Name":       "every node has the hint its position names it by",
 	"TypeCommon.Anonymous":  "every node a position hoists is inline",
-	"TypeCommon.Provenance": "every node records where it stands; a heuristic it names read a field held",
+	"TypeCommon.Provenance": "every node records where it sits; a heuristic it names read a field held",
 	"Scalar.TypeCommon":     "judged field by field",
-	"Scalar.Base":           "the use the alias stands for",
+	"Scalar.Base":           "the use the alias names",
 	"Model.TypeCommon":      "judged field by field",
-	"Model.Base":            "the use the Model stands for",
+	"Model.Base":            "the use the Model names",
 }
 
 // TestNodeHolds_ReadsEveryFieldItDoesNotName holds nodeHolds to every field

@@ -17,11 +17,11 @@ import (
 
 // A position's reading of what a schema admits is cut twice: past
 // maxAdmissionReads schemas taken in, each counted per path to it, and past
-// maxAdmissionMembers value-set members. Past either, what an election compares
+// maxAdmissionMembers value-set members. Past either, what a choice compares
 // says nothing (admission.past), and the position stays the composition it would
 // be with no reading at all, which loses nothing; the kinds the read admits and
 // lowers to stay whole. What each statement admits is read once a run
-// (admissionOf), and a position spends what that read takes in, so its verdict
+// (admissionOf), and a position spends what that read takes in, so its answer
 // is the one a read of its own would reach.
 const (
 	maxAdmissionReads   = 256
@@ -40,12 +40,12 @@ type admissionReader struct {
 	nullable bool
 	reads    budget.Budget
 	members  budget.Budget
-	// walked hears how many members each value set comparison of the election
+	// walked hears how many members each value set comparison of the choice
 	// looks up, for a test to hold it to the sets it compares; a compile leaves
 	// it nil.
 	walked func(int)
 	// compared hears each comparison of two readings (within), for a test to
-	// hold an election to one per pair of conjuncts; a compile leaves it nil.
+	// hold a choice to one per pair of conjuncts; a compile leaves it nil.
 	compared func()
 }
 
@@ -86,7 +86,7 @@ func (reader *admissionReader) take(admission *admission) admitted {
 // lowered is what schemaStatement admits as the node it lowers to does: what
 // admissionReaderValue reads of it, narrowed to the kinds the kind-inference
 // policy read off shape keywords where nothing schemaStatement declares names a
-// kind (asLowered). An election weighs what each conjunct declares, and reads
+// kind (asLowered). A choice weighs what each conjunct declares, and reads
 // admissionReader.of; a reader asking whether a position already says what a
 // keyword does reads this.
 func lowered(admissionReaderValue *admissionReader, schemaStatement *statement.Statement) admitted {
@@ -113,7 +113,7 @@ func asLowered(admission *admission, read admitted) admitted {
 
 // lowersTo returns the kinds schemaStatement lowers to, null aside, and whether
 // the kind-inference policy read them: what the run's admission of it settles
-// (settleKinds), read whole at any size. The election, the readers of what a
+// (settleKinds), read whole at any size. The choice, the readers of what a
 // position already says and the lowering of a schema naming no kind each read a
 // statement's kinds here.
 func lowersTo(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (kindSet, bool) {
@@ -332,7 +332,7 @@ func formOf(schema *statement.Schema) (scalarForm, bool) {
 		return scalarForm{}, false
 	}
 	primitive, listed := formatPrimitive(schema)
-	return scalarForm{writer: schema, spelled: format, primitive: primitive, listed: listed}, true
+	return scalarForm{conjunctSchema: schema, spelled: format, primitive: primitive, listed: listed}, true
 }
 
 // valueSetOf keys the members one keyword of one schema writes.
@@ -351,7 +351,7 @@ type memberSet struct {
 
 // valueSet reads the members of an enum or a const. Reading them is remembered,
 // so a shared enum costs its members once and not at each position naming it, but
-// spending is not: a read's verdict turns on what it spends, so a remembered set
+// spending is not: a read's answer turns on what it spends, so a remembered set
 // must cut a read as reading it would, or lowering order would decide. A set no
 // reading converts is no conjunct of the reading, which it leaves every kind
 // (docs/compilers/openapi.md#allof-refinement).

@@ -13,7 +13,7 @@ import (
 )
 
 // TestThroughAliases_ReadsAChainToItsEnd pins the alias scalars a tag's type
-// is read through: a chain of any length reaches what it stands over, past the
+// is read through: a chain of any length reaches what it sits over, past the
 // 64 aliases a walk once stopped at, while a loop stops on an alias, which
 // bounds no tag.
 func TestThroughAliases_ReadsAChainToItsEnd(t *testing.T) {
@@ -43,7 +43,7 @@ func TestThroughAliases_ReadsAChainToItsEnd(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, testCase.bound, valueOf(newReadings(t), aliasedTypesOf(testCase.reg), to("type/x")).fixesTags())
+			assert.Equal(t, testCase.bound, valueOf(newTagSetMemo(t), aliasedTypesOf(testCase.reg), to("type/x")).fixesTags())
 		})
 	}
 }

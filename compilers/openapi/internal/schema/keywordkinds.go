@@ -59,13 +59,13 @@ func declaresBound(schema *statement.Schema) bool {
 	return declaresValueConstraints(schema) || hasAnyKey(schema, collectionBoundKeywords)
 }
 
-// writerTakes returns the kinds whose value bounds a reader of the kinds takes
-// reads of w, a position's schema or an allOf entry folding there: those w's
-// own types admit too, as an entry declaring a type bounds no value of another
-// kind. A reader's kinds are those its position admits (boundKinds), within
-// what the position's own schema declares, so that schema leaves them as they
-// are.
-func writerTakes(takes kindSet, schema *statement.Schema) kindSet {
+// conjunctTakes returns the kinds whose value bounds a reader of the kinds
+// takes reads of w, a position's schema or an allOf entry folding there: those
+// w's own types admit too, as an entry declaring a type bounds no value of
+// another kind. A reader's kinds are those its position admits (boundKinds),
+// within what the position's own schema declares, so that schema leaves them as
+// they are.
+func conjunctTakes(takes kindSet, schema *statement.Schema) kindSet {
 	return takes & declaredInstanceTypes(schema)
 }
 

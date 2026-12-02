@@ -34,7 +34,7 @@ func positionSite(pointer jsontext.Pointer) annotation.ConjunctSite {
 }
 
 // entrySiteAt is the conjunct site of the entry of comp written at pointer, as
-// role says it stands to the position, keyed by its path from comp's schema.
+// role says it relates to the position, keyed by its path from comp's schema.
 func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotation.ConjunctRole) annotation.ConjunctSite {
 	order := annotation.UnlistedEntry
 	if i, found := comp.entryIndex(pointer); found {
@@ -117,7 +117,7 @@ func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotatio
 
 // keyedReports returns, by index, the reports among reports paired with a key
 // kept holds, by key, and the rest, in order: those paired with none, or with
-// a key kept holds no entry under, which stand where they are drawn.
+// a key kept holds no entry under, which remain where they are drawn.
 func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string][]int, []ir.Diagnostic) {
 	out := make(map[string][]int, len(kept))
 	var rest []ir.Diagnostic
@@ -131,14 +131,14 @@ func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string
 	return out, rest
 }
 
-// addWritingPendingKeeps adds as pending keeps what each writer of the node of
-// comp, the allOf schema writes, writes of a keyword an entry of kept or
-// another writer keeps (pendingKept) and reads into the node, as the one value
-// its key holds (annotation.ConsumedIntoNode): the position and each inline
-// entry, as principal, the inline principal or nil, says it stands. Each writer
-// is read once, but for a writing of a bound the value its writers meet in
-// replaces (textBoundIntersection.consumedFrom), which the node holds as no
-// value of its own.
+// addWritingPendingKeeps adds as pending keeps what each conjunct of the node
+// of comp, the allOf schema writes, writes of a keyword an entry of kept or
+// another conjunct keeps (pendingKept) and reads into the node, as the one
+// value its key holds (annotation.ConsumedIntoNode): the position and each
+// inline entry, as principal, the inline principal or nil, says it is. Each
+// conjunct is read once, but for a writing of a bound the value its conjuncts
+// intersect in replaces (textBoundIntersection.consumedFrom), which the node
+// holds as no value of its own.
 func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
 	principal *allOfEntry, textIntersection textBoundIntersection, pendingKept ...string,
 ) {
@@ -171,15 +171,15 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 	}
 }
 
-// recordFoldedEntry records on pendingKeeps the entry of comp written at site,
-// a folded entry claiming what its fold keeps, as written: of several entries
-// keeping a value alike, the settlement reports it at the one whose entry as
-// written sorts first, so the order of entries written otherwise decides
-// nothing (docs/compilers/openapi.md#allof-inline-residue). A folded entry
-// keeps nothing another writer writes otherwise, which keeps its entry, so its
-// record words no apart report. An entry comp does not hold is recorded by no
-// one.
-func recordFoldedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition, site annotation.ConjunctSite) {
+// recordFlattenedEntry records on pendingKeeps the entry of comp written at
+// site, a flattened entry claiming what its fold keeps, as written: of several
+// entries keeping a value alike, the settlement reports it at the one whose
+// entry as written sorts first, so the order of entries written otherwise
+// decides nothing (docs/compilers/openapi.md#allof-inline-residue). A flattened
+// entry keeps nothing another conjunct writes otherwise, which keeps its entry,
+// so its record words no apart report. An entry comp does not hold is recorded
+// by no one.
+func recordFlattenedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition, site annotation.ConjunctSite) {
 	if i, listed := site.Order.Entry(); listed {
 		entry := comp.entries[i]
 		whole, _ := renderedWhole(entry.schema.Node)
@@ -189,8 +189,8 @@ func recordFoldedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.Pe
 
 // addWrittenPendingKeeps adds a pending keep of each of keywords schema,
 // written at site, writes, as read into the node (addWritingPendingKeeps): a
-// value written as the keyword left out says nothing, and claims none, nor does
-// one of replaced.
+// value written as the keyword left out says nothing, and adds no pending keep,
+// nor does one of replaced.
 func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
 	keywords map[string]bool, replaced keySet,
 ) bool {
@@ -269,7 +269,7 @@ func boundModified(key, keyword string, value ir.RawValue) string {
 }
 
 // settleOn settles pendingKeeps onto unmodeled, a node's or a carrier's
-// Unmodeled, what it holds already standing as written by its position, whose
+// Unmodeled, what it holds already as written by its position, whose
 // reports were drawn as it kept them, provenance the position's.
 func settleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.PendingKeeps, at jsontext.Pointer) []ir.Diagnostic {
 	if pendingKeeps.Empty() {

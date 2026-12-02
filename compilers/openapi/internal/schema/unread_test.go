@@ -170,7 +170,7 @@ func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 
 			typeDef := typeByName(doc, "S")
 			require.NotNil(t, typeDef, "the position still lowers")
-			assert.Equal(t, testCase.kind, typeDef.Kind(), "and lowers to the form the election picked")
+			assert.Equal(t, testCase.kind, typeDef.Kind(), "and lowers to the form the choice picked")
 			assert.Equal(t, testCase.kept, unmodeledKeys(typeDef.Common().Unmodeled))
 
 			want := 1

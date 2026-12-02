@@ -168,11 +168,11 @@ func TestUnion_APairReadPastTheCapsDrawsNoDisjointReport(t *testing.T) {
 	assert.Contains(t, union.Unmodeled, "openapi:anyOf")
 }
 
-// TestAllOf_TwoValueSetsInACutReadElectNeither holds an allOf whose conjuncts
-// pass the election's bound, two of them inline value sets: no one value set
-// is elected, so the position is what the kinds name, a string, keeping each
+// TestAllOf_TwoValueSetsInACutReadChooseNeither holds an allOf whose conjuncts
+// pass the choice's bound, two of them inline value sets: no one value set
+// is chosen, so the position is what the kinds name, a string, keeping each
 // conjunct saying more verbatim, with the one info naming the bound.
-func TestAllOf_TwoValueSetsInACutReadElectNeither(t *testing.T) {
+func TestAllOf_TwoValueSetsInACutReadChooseNeither(t *testing.T) {
 	t.Parallel()
 	entries := strings.Repeat("{type: string, minLength: 1}, ", 65) + "{enum: [a]}, {enum: [a, b]}"
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", "    M: {allOf: ["+entries+"]}\n"))
@@ -190,7 +190,7 @@ func TestAllOf_TwoValueSetsInACutReadElectNeither(t *testing.T) {
 }
 
 // TestAllOf_ACutReadNamingAnObjectAndAStringIsTheirUnion holds an allOf whose
-// conjuncts pass the election's bound, each naming an object or a string: the
+// conjuncts pass the choice's bound, each naming an object or a string: the
 // kinds are no object alone, so the position is what they name, the union of
 // the two, keeping each conjunct verbatim, with the one info naming the bound.
 func TestAllOf_ACutReadNamingAnObjectAndAStringIsTheirUnion(t *testing.T) {
@@ -247,12 +247,12 @@ func TestAllOf_ARefWithNotesOverABottomIsItsAlias(t *testing.T) {
 		"the target alone reports that it is empty")
 }
 
-// TestAllOf_AnElectionPastTheMemberBoundElectsTheValueSet holds an entry whose
-// value set holds more members than the election compares, beside a string:
-// the read is cut, and the value set, elected by its keyword before any read,
+// TestAllOf_AChoicePastTheMemberBoundChoosesTheValueSet holds an entry whose
+// value set holds more members than the choice compares, beside a string:
+// the read is cut, and the value set, chosen by its keyword before any read,
 // is the node, a string Enum of every member keeping the entry's integer type,
 // each member drawing its own finding.
-func TestAllOf_AnElectionPastTheMemberBoundElectsTheValueSet(t *testing.T) {
+func TestAllOf_AChoicePastTheMemberBoundChoosesTheValueSet(t *testing.T) {
 	t.Parallel()
 	members := make([]string, 0, 2100)
 	for i := range 2100 {
@@ -272,9 +272,9 @@ func TestAllOf_AnElectionPastTheMemberBoundElectsTheValueSet(t *testing.T) {
 
 // TestAllOf_RefValueSetsSharingNoMemberAreTheClosedEmptyEnum holds two $ref
 // entries whose targets are string value sets sharing no member: the closed
-// empty Enum of strings, keeping each $ref, which stands for its set, under
+// empty Enum of strings, keeping each $ref, which names its set, under
 // its own key, and the one warning that no instance satisfies the schema, no
-// entry reporting the set it stands for, as the flat twin's sets draw nothing
+// entry reporting the set it names, as the flat twin's sets draw nothing
 // beside its warning.
 func TestAllOf_RefValueSetsSharingNoMemberAreTheClosedEmptyEnum(t *testing.T) {
 	t.Parallel()
@@ -332,11 +332,11 @@ func TestAllOf_TwoRefsWrittenAlikeAreOneConjunct(t *testing.T) {
 	assert.Empty(t, scalar.Unmodeled)
 }
 
-// TestAllOf_TiedRefsElectTheLeastEntryTextInEitherOrder holds two $ref entries
+// TestAllOf_TiedRefsChooseTheLeastEntryTextInEitherOrder holds two $ref entries
 // writing one reference text that their $ids resolve to two alike schemas:
 // each lies within as many conjuncts, so the tie goes to the least text of the
 // entry, the one under .../a/, in either order the entries are written.
-func TestAllOf_TiedRefsElectTheLeastEntryTextInEitherOrder(t *testing.T) {
+func TestAllOf_TiedRefsChooseTheLeastEntryTextInEitherOrder(t *testing.T) {
 	t.Parallel()
 	const (
 		underA = "{$id: 'https://ex.test/a/', $ref: n.json}"

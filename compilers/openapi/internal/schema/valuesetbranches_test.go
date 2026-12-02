@@ -80,8 +80,8 @@ func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 			"PastSchemas": {"{enum: [a], anyOf: [" + branches(257) + "]}", []string{"a"}, true, ""},
 		},
 		"3.0.3": {
-			"Later":   {"{enum: [a, b], oneOf: [{const: a}, {type: integer}]}", both, true, ""},
-			"Residue": {"{enum: [1, 2], oneOf: [{type: number, exclusiveMinimum: true}, {type: string}]}", nil, true, ""},
+			"Later":          {"{enum: [a, b], oneOf: [{const: a}, {type: integer}]}", both, true, ""},
+			"UnreadKeywords": {"{enum: [1, 2], oneOf: [{type: number, exclusiveMinimum: true}, {type: string}]}", nil, true, ""},
 		},
 	} {
 		t.Run(version, func(t *testing.T) {
@@ -257,7 +257,7 @@ func TestReferencedUnions_AWholeRefusalNamesEachRefusingUnion(t *testing.T) {
 
 // TestReferencedUnions_ARefusalNamesOneUnionInEitherOrder holds the union a
 // member's report names, where two unions $refs name both refuse it, to the
-// one standing first, whichever $ref the allOf writes first.
+// one written first, whichever $ref the allOf writes first.
 func TestReferencedUnions_ARefusalNamesOneUnionInEitherOrder(t *testing.T) {
 	t.Parallel()
 	refU, refW := "{$ref: '#/components/schemas/U'}", "{$ref: '#/components/schemas/W'}"

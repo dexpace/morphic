@@ -55,11 +55,11 @@ func deadNullSpec() string {
 	fmt.Fprintf(&builder, "    DownAChainToNoNull: {allOf: [%s], %s}\n", ref("B0"), union("T"))
 	fmt.Fprintf(&builder, "    KeptOutDownAChain: {type: object, allOf: [%s], %s}\n", ref("B0"), union("T"))
 	fmt.Fprintf(&builder, "    DownAChainToNull: {allOf: [%s], %s}\n", ref("N0"), union("T"))
-	const links = 300
-	for i := range links {
+	const hops = 300
+	for i := range hops {
 		fmt.Fprintf(&builder, "    B%d: {allOf: [%s]}\n", i, ref(fmt.Sprintf("B%d", i+1)))
 		fmt.Fprintf(&builder, "    N%d: {allOf: [%s]}\n", i, ref(fmt.Sprintf("N%d", i+1)))
 	}
-	fmt.Fprintf(&builder, "    B%d: {type: object}\n    N%d: {type: [object, 'null']}\n", links, links)
+	fmt.Fprintf(&builder, "    B%d: {type: object}\n    N%d: {type: [object, 'null']}\n", hops, hops)
 	return builder.String()
 }

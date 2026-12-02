@@ -132,7 +132,7 @@ func TestAllOf_RedeclarationOrsSecret(t *testing.T) {
 			require.NotNil(t, tok.Constraints, "the other entry's bound is folded, not dropped")
 			assert.Equal(t, new(int64(3)), tok.Constraints.MinLength)
 			assert.Equal(t, "the token", tok.Docs.Description)
-			assert.Empty(t, tok.Unmodeled, "no declaration was kept as a loser")
+			assert.Empty(t, tok.Unmodeled, "no declaration was kept as a passed-over one")
 		})
 	}
 }
@@ -231,14 +231,14 @@ func TestAllOf_ConflictingRedeclaredTypeDiagnosedAndKept(t *testing.T) {
 
 	// A diagnostic is not part of the document, so the losing declaration is
 	// also kept where a consumer reading the IR will reach it (GitHub #424).
-	lost, ok := model.Properties[0].Unmodeled["openapi:conflicting-redeclaration"+
+	passedOver, ok := model.Properties[0].Unmodeled["openapi:conflicting-redeclaration"+
 		"/components/schemas/Conflictish/allOf/0/properties/id"]
 	require.True(t, ok,
-		"the discarded type is kept beside the winner; got %v", model.Properties[0].Unmodeled)
-	assert.Equal(t, ir.ReasonDegradedLowering, lost.Reason)
-	assert.JSONEq(t, `{"type":"string"}`, string(lost.Value),
+		"the discarded type is kept beside the chosen one; got %v", model.Properties[0].Unmodeled)
+	assert.Equal(t, ir.ReasonDegradedLowering, passedOver.Reason)
+	assert.JSONEq(t, `{"type":"string"}`, string(passedOver.Value),
 		"and it is the declaration the first entry wrote, not the one that won")
-	assert.Equal(t, jsontext.Pointer("/components/schemas/Conflictish/allOf/0/properties/id"), lost.Provenance.Pointer)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/Conflictish/allOf/0/properties/id"), passedOver.Provenance.Pointer)
 }
 
 // TestAllOf_OverlappingPrimitivesAreReportedNotConflicting pins that two
@@ -332,11 +332,12 @@ func TestAllOf_EnumPairsAreJudgedByKind(t *testing.T) {
 	}
 }
 
-// TestAllOf_ALosingRedeclarationIsKeptAsWritten pins what the entry holds at
-// the two property shapes that have no schema node of their own to speak of: a
-// `$ref` is kept as the `$ref` the position wrote, not as the target it names,
-// and a boolean schema — which has no source node to render — is kept as its value.
-func TestAllOf_ALosingRedeclarationIsKeptAsWritten(t *testing.T) {
+// TestAllOf_APassedOverRedeclarationIsKeptAsWritten pins what the entry holds
+// at the two property shapes that have no schema node of their own to speak of:
+// a `$ref` is kept as the `$ref` the position wrote, not as the target it
+// names, and a boolean schema — which has no source node to render — is kept as
+// its value.
+func TestAllOf_APassedOverRedeclarationIsKeptAsWritten(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Str: {type: string}
     Referred:
@@ -367,16 +368,16 @@ func TestAllOf_ALosingRedeclarationIsKeptAsWritten(t *testing.T) {
 		require.True(t, ok, "%s should be a model", testCase.model)
 		require.Len(t, model.Properties, 1)
 		key := "openapi:conflicting-redeclaration/components/schemas/" + testCase.model + "/allOf/0/properties/id"
-		lost, ok := model.Properties[0].Unmodeled[key]
+		passedOver, ok := model.Properties[0].Unmodeled[key]
 		require.True(t, ok, "%s keeps its losing declaration; got %v", testCase.model, model.Properties[0].Unmodeled)
-		assert.JSONEq(t, testCase.want, string(lost.Value))
+		assert.JSONEq(t, testCase.want, string(passedOver.Value))
 	}
 }
 
 func TestAllOf_ConflictingRedeclaredConstraintDiagnosed(t *testing.T) {
 	t.Parallel()
 	// Same target type, but the two entries pin a keyword with no order to
-	// different values. The chosen winner is arbitrary source order, so the
+	// different values. The chosen declaration is arbitrary source order, so the
 	// dropped pattern is surfaced rather than silently discarded.
 	spec := openapitest.ComponentSpec(`    Boundish:
       allOf:
@@ -405,10 +406,10 @@ func TestAllOf_ConflictingRedeclaredConstraintDiagnosed(t *testing.T) {
 	assert.Contains(t, diagnostic.Message, "allOf/1")
 }
 
-func TestAllOf_CompatibleRedeclarationStaysSilent(t *testing.T) {
+func TestAllOf_CompatibleRedeclarationReportsNothing(t *testing.T) {
 	t.Parallel()
 	// The reconcilable case: identical target type, the second entry only adds
-	// `required`. This must stay silent — a redeclaration is not by itself a
+	// `required`. This must report nothing — a redeclaration is not by itself a
 	// conflict, only an incompatible one is.
 	spec := openapitest.ComponentSpec(`    Compatish:
       allOf:
@@ -554,7 +555,7 @@ func TestAllOf_UntypedRedeclarationDoesNotConflict(t *testing.T) {
 func TestAllOf_EquivalentNumericBoundsDoNotConflict(t *testing.T) {
 	t.Parallel()
 	// The same bound spelled two ways (10 and 10.0) denotes one value, so it must
-	// compare equal by magnitude and stay silent.
+	// compare equal by magnitude and report nothing.
 	spec := openapitest.ComponentSpec(`    Boundish:
       allOf:
         - type: object
@@ -663,7 +664,7 @@ func TestAllOf_ConstraintAndFormatConflictsDiagnosed(t *testing.T) {
 	}
 }
 
-func TestAllOf_CompatibleConstraintRedeclarationsStaySilent(t *testing.T) {
+func TestAllOf_CompatibleConstraintRedeclarationsReportNothing(t *testing.T) {
 	t.Parallel()
 	// The false-positive guards for the constraint path: a keyword present on
 	// only one entry (both entries still carry constraints) is intersected,
@@ -794,7 +795,7 @@ func TestAllOf_ThreeWayRedeclarationProducesTwoDiagnostics(t *testing.T) {
 	require.Len(t, conflicts, 2, "three-way redeclaration produces two diagnostics")
 }
 
-func TestAllOf_ThreeWayCompatibleRedeclarationStaysSilent(t *testing.T) {
+func TestAllOf_ThreeWayCompatibleRedeclarationReportsNothing(t *testing.T) {
 	t.Parallel()
 	// When three allOf entries declare the same field with compatible types
 	// (all the same), no conflict is reported.
@@ -813,10 +814,10 @@ func TestAllOf_ThreeWayCompatibleRedeclarationStaysSilent(t *testing.T) {
 	_, diags := schema.LowerSpec(t, spec)
 	openapitest.RequireNoErrorDiags(t, diags)
 	assert.Empty(t, conflictDiags(diags),
-		"three-way compatible redeclaration stays silent")
+		"three-way compatible redeclaration reports nothing")
 }
 
-func TestAllOf_SatisfiableNarrowingsStaySilent(t *testing.T) {
+func TestAllOf_SatisfiableNarrowingsReportNothing(t *testing.T) {
 	t.Parallel()
 	// Each case narrows a base type to a stricter but satisfiable shape under
 	// allOf intersection (enum of the base's own primitive, const pinning a
@@ -992,12 +993,12 @@ func TestAllOf_AComposedFieldKeepsADiscriminatedBase(t *testing.T) {
 	assert.Equal(t, componentID("Plain"), model.Mixins[0].Target)
 }
 
-// TestAllOf_AComposedFieldElectsTheBaseAWrittenAllOfDoes pins a field declared
+// TestAllOf_AComposedFieldChoosesTheBaseAWrittenAllOfDoes pins a field declared
 // as Plain and as a member of a hierarchy whose discriminator a union holds: one
-// standing with a union on its allOf entry, or an ancestor's beside its oneOf.
-// The minted model's Base is the one a written allOf of the two elects, in
+// beside a union on its allOf entry, or an ancestor's beside its oneOf.
+// The minted model's Base is the one a written allOf of the two chooses, in
 // either declaration order.
-func TestAllOf_AComposedFieldElectsTheBaseAWrittenAllOfDoes(t *testing.T) {
+func TestAllOf_AComposedFieldChoosesTheBaseAWrittenAllOfDoes(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "{$ref: '#/components/schemas/" + name + "'}" }
 	field := func(name string) string {
@@ -1080,10 +1081,10 @@ func TestAllOf_EveryDistributedVariantSharesOneComposedField(t *testing.T) {
 	assert.Equal(t, componentID("B"), body.Mixins[1].Target)
 }
 
-// TestAllOf_AnAliasIsJudgedAsTheTypeItStandsFor pins the judgment through an alias
+// TestAllOf_AnAliasIsJudgedAsTheTypeItNames pins the judgment through an alias
 // component, in either order: an alias of a model composes as that model does,
 // and against a kind it is the conflict that model would be.
-func TestAllOf_AnAliasIsJudgedAsTheTypeItStandsFor(t *testing.T) {
+func TestAllOf_AnAliasIsJudgedAsTheTypeItNames(t *testing.T) {
 	t.Parallel()
 	alias, other, kind := "{$ref: '#/components/schemas/Z'}", "{$ref: '#/components/schemas/B'}", "{type: string}"
 	for _, testCase := range []struct {
@@ -1209,10 +1210,10 @@ func TestAllOf_ATypeHoldingAnotherTakesTheField(t *testing.T) {
 }
 
 // TestAllOf_AnObjectSayingMoreThanItsTypeComposes pins what keeps a declaration
-// from being taken for a bare object. A type the winner composes stays reachable
-// through it, and a bare object it narrows does not, so a declaration saying
-// anything else, or an alias that may, composes with a model in either order,
-// and the composition reaches what it says.
+// from being taken for a bare object. A type the chosen declaration composes
+// stays reachable through it, and a bare object it narrows does not, so a
+// declaration saying anything else, or an alias that may, composes with a model
+// in either order, and the composition reaches what it says.
 func TestAllOf_AnObjectSayingMoreThanItsTypeComposes(t *testing.T) {
 	t.Parallel()
 	const spec = `    A:
@@ -1420,7 +1421,7 @@ func TestAllOf_RedeclarationsWritingNoRelativeReferenceFoldUnderAnyBase(t *testi
 }
 
 // TestAllOf_AnAliasOfTheTopTypeAddsNoConjunct pins GitHub #1194 wherever the
-// alias stands among the declarations: a component that is `{}` with a
+// alias sits among the declarations: a component that is `{}` with a
 // description is the top type, so beside two models it adds no conjunct and the
 // field composes the models, as a bare `{}` does, with nothing kept or reported.
 // The description reaches the field, which a reference carries it down to. An
@@ -1634,7 +1635,7 @@ func TestAllOf_AnUntypedReadPassingOverAKeywordKeepsTheConflict(t *testing.T) {
 		assert.Len(t, property.Unmodeled, 1, "the structure is kept: %s", entry)
 	}
 
-	// An enum of objects is elected before the composition, as written without
+	// An enum of objects is chosen before the composition, as written without
 	// the allOf: a union of literals, which the merge does not compare either.
 	irProperty, diags = compile("{enum: [{a: x}]}")
 	openapitest.RequireNoErrorDiags(t, diags)
@@ -1794,7 +1795,7 @@ func TestAllOf_AModelComposesWithAMapOrAUnion(t *testing.T) {
 }
 
 // TestAllOf_ContainersOfDifferentModelsComposeTheirMembers pins GitHub #1180 in
-// both entry orders: lists, maps or tuples of two different models stand on
+// both entry orders: lists, maps or tuples of two different models sit on
 // one container whose member is a model composing both, each minted at a
 // position of its own, so both models' properties are reached, with nothing
 // kept or reported.
@@ -1837,12 +1838,12 @@ func TestAllOf_ContainersOfDifferentModelsComposeTheirMembers(t *testing.T) {
 	}
 }
 
-// TestAllOf_AMemberBehindAnAliasIsJudgedByWhatItStandsFor pins GitHub #1365 in
+// TestAllOf_AMemberBehindAnAliasIsJudgedByWhatItNames pins GitHub #1365 in
 // both entry orders: a list's or a map's member written as an enum or a const
 // beside a bound is an alias of it, judged by its members, so against a uuid no
 // member is, beside a container never empty, the field draws the conflict its
 // direct spelling draws.
-func TestAllOf_AMemberBehindAnAliasIsJudgedByWhatItStandsFor(t *testing.T) {
+func TestAllOf_AMemberBehindAnAliasIsJudgedByWhatItNames(t *testing.T) {
 	t.Parallel()
 	const components = `    E: {type: string, enum: [a, b]}
     C: {const: a}
@@ -1917,18 +1918,18 @@ func TestAllOf_ADistributedVariantIsReadWithItsUnion(t *testing.T) {
 		model, ok := typeByName(doc, "Coll").(*ir.Model)
 		require.True(t, ok)
 		require.Len(t, model.Properties, 1)
-		assert.True(t, model.Properties[0].Type.Nullable, "the list's null stands")
+		assert.True(t, model.Properties[0].Type.Nullable, "the list's null remains")
 		assert.Empty(t, findingsOf(diags, diag.ConflictingRedecl))
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
 			"/components/schemas/Common/properties/r"), "that the merge does not compare")
 	}
 }
 
-// TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration holds a member
-// one entry declares as a 3.0 `{type: string, nullable: true, format: email}`
-// and the other as `{type: string}`, as github.json's webhook-status commit
-// committer and author declare email, to their meet in either order: the
-// email restriction, whose Base keeps its schema's null, named by a use
+// TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration holds a member one
+// entry declares as a 3.0 `{type: string, nullable: true, format: email}` and
+// the other as `{type: string}`, as github.json's webhook-status commit
+// committer and author declare email, to their intersection in either order:
+// the email restriction, whose Base keeps its schema's null, named by a use
 // admitting none, the two bits intersecting, with nothing kept or reported.
 func TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration(t *testing.T) {
 	t.Parallel()
@@ -1942,7 +1943,7 @@ func TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration(t *testing.T) {
 		model, ok := typeByName(doc, "C").(*ir.Model)
 		require.True(t, ok)
 		email := openapitest.PropertiesByWire(model.Properties)["email"]
-		assert.False(t, email.Type.Nullable, "the meet admits no null")
+		assert.False(t, email.Type.Nullable, "the intersection admits no null")
 		assert.Empty(t, email.Unmodeled, "no declaration is kept")
 		scalar, ok := doc.Types[email.Type.Target].(*ir.Scalar)
 		require.True(t, ok, "the email restriction wins; got %v", email.Type.Target)

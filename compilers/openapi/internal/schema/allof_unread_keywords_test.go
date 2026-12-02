@@ -21,13 +21,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestAllOf_InlineEntryResidueKeptVerbatim covers GitHub #123: what an inline
-// allOf entry writes that neither the merge nor the position reads used to be
-// dropped without a diagnostic. The entry now survives whole beside the composed
-// model, and what the position does read lands where it would beside the allOf,
-// what it would keep verbatim kept once, inside the entry, and the entry's one
-// report names every keyword it holds that nothing reads.
-func TestAllOf_InlineEntryResidueKeptVerbatim(t *testing.T) {
+// TestAllOf_InlineEntryUnreadKeywordsKeptVerbatim covers GitHub #123: what an
+// inline allOf entry writes that neither the merge nor the position reads used
+// to be dropped without a diagnostic. The entry now survives whole beside the
+// composed model, and what the position does read lands where it would beside
+// the allOf, what it would keep verbatim kept once, inside the entry, and the
+// entry's one report names every keyword it holds that nothing reads.
+func TestAllOf_InlineEntryUnreadKeywordsKeptVerbatim(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    S:
       allOf:
@@ -99,14 +99,15 @@ func TestAllOf_InlineEntryNonObjectTypeSharingOnlyNullIsTheNull(t *testing.T) {
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.UnsatisfiableSchema, ir.SeverityWarning))
 }
 
-// TestAllOf_EntryWrittenByReferenceStillDerivesResidue pins the residue against
-// the two ways YAML lets an entry be written by reference rather than in place.
-// An entry spelled `*anchor` writes no keys of its own and one spelled
-// `<<: *anchor` writes only `<<`, so reading the literal text reports either no
-// residue at all — merging an entry that declares plenty to an empty model, in
-// silence, which is exactly the loss #123 closed for entries written in place —
-// or a residue named `<<`, which names nothing a reader can act on.
-func TestAllOf_EntryWrittenByReferenceStillDerivesResidue(t *testing.T) {
+// TestAllOf_EntryWrittenByReferenceStillDerivesUnreadKeywords pins the unread
+// keywords against the two ways YAML lets an entry be written by reference
+// rather than in place. An entry spelled `*anchor` writes no keys of its own
+// and one spelled `<<: *anchor` writes only `<<`, so reading the literal text
+// reports either no unread keywords at all — merging an entry that declares
+// plenty to an empty model, in silence, which is exactly the loss #123 closed
+// for entries written in place — or an unread keyword named `<<`, which names
+// nothing a reader can act on.
+func TestAllOf_EntryWrittenByReferenceStillDerivesUnreadKeywords(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    O: {type: object, properties: {o: {type: string}}}
     Shared: &br {unevaluatedProperties: false, type: string, maxLength: 3}
@@ -156,15 +157,15 @@ func TestAllOf_EntryWrittenByReferenceStillDerivesResidue(t *testing.T) {
 	}
 }
 
-// TestAllOf_MergedEntryKeywordsAreNotResidue guards the opposite direction: the
+// TestAllOf_MergedEntryKeywordsAreNotUnread guards the opposite direction: the
 // keywords the merge does consume must not be preserved, or every allOf in the
-// corpus would grow an Unmodeled entry restating what the composed model already
-// holds. `type: object` counts as consumed because the composed node is a Model
-// already. TypedBranch is the shape allof-inline-merge.yaml writes and
+// corpus would grow an Unmodeled entry restating what the composed model
+// already holds. `type: object` counts as consumed because the composed node is
+// a Model already. TypedBranch is the shape allof-inline-merge.yaml writes and
 // RequiredOnlyBranch is allof-required-only.yaml's last entry; UntypedBranch —
 // properties with no `type` at all — is written out here rather than borrowed
 // from the corpus, which writes no such entry.
-func TestAllOf_MergedEntryKeywordsAreNotResidue(t *testing.T) {
+func TestAllOf_MergedEntryKeywordsAreNotUnread(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Base: {type: object, properties: {id: {type: string}}}
     TypedBranch:
@@ -189,20 +190,20 @@ func TestAllOf_MergedEntryKeywordsAreNotResidue(t *testing.T) {
 		model, ok := typeByName(doc, name).(*ir.Model)
 		require.True(t, ok, "%s should be a model", name)
 		assert.Empty(t, model.Unmodeled,
-			"%s: properties, required and a bare `type: object` are merged, not residue", name)
+			"%s: properties, required and a bare `type: object` are merged, not unread", name)
 	}
 	assert.Zero(t, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
 		"an entry the merge fully consumes announces nothing; got %+v", diags)
 }
 
-// TestAllOf_EntryResidueDerivedFromDeclaredKeys pins that the residue is derived
-// from the entry's own declared keys rather than from a list of keywords worth
-// keeping — a keyword this compiler models nothing for still counts, so a keyword
-// a later dialect adds needs no change here to survive. A `type` list naming
-// `object`, null aside, is consumed as one beside the allOf is, the Model
-// restating it and the null reading reading its null, so a use of it admits
-// null and nothing keeps the keyword.
-func TestAllOf_EntryResidueDerivedFromDeclaredKeys(t *testing.T) {
+// TestAllOf_EntryUnreadKeywordsDerivedFromDeclaredKeys pins that the unread
+// keywords are derived from the entry's own declared keys rather than from a
+// list of keywords worth keeping — a keyword this compiler models nothing for
+// still counts, so a keyword a later dialect adds needs no change here to
+// survive. A `type` list naming `object`, null aside, is consumed as one beside
+// the allOf is, the Model restating it and the null reading reading its null,
+// so a use of it admits null and nothing keeps the keyword.
+func TestAllOf_EntryUnreadKeywordsDerivedFromDeclaredKeys(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Unknown:
       allOf:
@@ -244,9 +245,9 @@ func TestAllOf_EntryResidueDerivedFromDeclaredKeys(t *testing.T) {
 	}
 }
 
-// TestAllOf_EachInlineEntryKeyedSeparately: two entries that both leave residue
-// must not overwrite each other's Unmodeled entry, and each is reported at its
-// own entry.
+// TestAllOf_EachInlineEntryKeyedSeparately: two entries that both leave unread
+// keywords must not overwrite each other's Unmodeled entry, and each is
+// reported at its own entry.
 func TestAllOf_EachInlineEntryKeyedSeparately(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Multi:
@@ -270,18 +271,18 @@ func TestAllOf_EachInlineEntryKeyedSeparately(t *testing.T) {
 	for i, want := range []string{"additionalProperties", "patternProperties"} {
 		at := fmt.Sprintf("/components/schemas/Multi/allOf/%d", i)
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, at), want,
-			"entry %d is reported at its own pointer, naming its own residue", i)
+			"entry %d is reported at its own pointer, naming its own unread keywords", i)
 	}
 }
 
-// TestAllOf_EntryResidueIsKeptOnceOnTheDistributedUnion holds that the
-// residue of an entry beside a union written beside the allOf, the keyword the
-// IR has no home for, is kept once, on the Union standing at the position, and
-// on no variant the composition rides on, as a keyword written beside the
-// allOf is: one fact is said on one node, where a reader of the position
-// looks, whichever spelling writes it. What the entry folds reaches the
-// Union, and the diagnostic is announced once (GitHub #2054).
-func TestAllOf_EntryResidueIsKeptOnceOnTheDistributedUnion(t *testing.T) {
+// TestAllOf_EntryUnreadKeywordsAreKeptOnceOnTheDistributedUnion holds that the
+// unread keyword of an entry beside a union written beside the allOf, the
+// keyword the IR has no home for, is kept once, on the Union at the position,
+// and on no variant the composition rides on, as a keyword written beside the
+// allOf is: one fact is said on one node, where a reader of the position looks,
+// whichever spelling writes it. What the entry folds reaches the Union, and the
+// diagnostic is announced once (GitHub #2054).
+func TestAllOf_EntryUnreadKeywordsAreKeptOnceOnTheDistributedUnion(t *testing.T) {
 	t.Parallel()
 	spec := openapitest.ComponentSpec(`    Base: {type: object, properties: {id: {type: string}}}
     A: {type: object, properties: {a: {type: string}}}
@@ -306,17 +307,17 @@ func TestAllOf_EntryResidueIsKeptOnceOnTheDistributedUnion(t *testing.T) {
 	for i, irVariant := range union.Variants {
 		variant, ok := doc.Types[irVariant.Type.Target].(*ir.Model)
 		require.True(t, ok, "variant %d is a composed model", i)
-		assert.Empty(t, keptResidue(variant.Unmodeled), "variant %d keeps no residue", i)
+		assert.Empty(t, keptUnreadKeywords(variant.Unmodeled), "variant %d keeps no unread keywords", i)
 	}
-	assert.Len(t, keptResidue(union.Unmodeled), 1, "the Union keeps the residue once; got %+v", union.Unmodeled)
+	assert.Len(t, keptUnreadKeywords(union.Unmodeled), 1, "the Union keeps the unread keywords once; got %+v", union.Unmodeled)
 	assert.Equal(t, "BranchDoc", union.Docs.Description)
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.ValidationOnlyKeyword, ir.SeverityInfo),
 		"one entry, one diagnostic; got %+v", diags)
 }
 
-// keptResidue lists the keys of unmodeled keeping the entry's
+// keptUnreadKeywords lists the keys of unmodeled keeping the entry's
 // unevaluatedProperties, under its own key or inside the entry kept whole.
-func keptResidue(unmodeled ir.Unmodeled) []string {
+func keptUnreadKeywords(unmodeled ir.Unmodeled) []string {
 	var keys []string
 	for key, entry := range unmodeled {
 		if strings.HasSuffix(key, "unevaluatedProperties") || strings.Contains(string(entry.Value), `"unevaluatedProperties"`) {
@@ -433,9 +434,10 @@ func TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced(t *testing.T) {
 }
 
 // TestAllOf_ANullTypeExcludesNoObject pins that an entry's `type: null` is the
-// keyword left out, so what it keeps as residue is reported as an info, not as
-// the warning a type excluding object draws. An entry writing properties keeps
-// the allOf a composition, where an entry's type is weighed against an object.
+// keyword left out, so what it keeps as unread keywords is reported as an info,
+// not as the warning a type excluding object draws. An entry writing properties
+// keeps the allOf a composition, where an entry's type is weighed against an
+// object.
 func TestAllOf_ANullTypeExcludesNoObject(t *testing.T) {
 	t.Parallel()
 	_, diags := parseFull(t, openapitest.ComponentSpec(`    S: {allOf: [{type: null, minItems: 1}, {properties: {p: {}}}]}
@@ -457,10 +459,10 @@ const rebasedEntryTargets = `    A: {$id: 'https://ex.test/a/n.json', type: stri
 
 // TestAllOf_AnEntryReadAgainstAnotherBaseFoldsNothing holds an inline entry
 // under an $id naming another URI to keeping what it writes, wherever the $id
-// is written: `n.json` names A there and B at the position, so folding its `not`
-// would read it as B's. Spelled shows the outer entry folding as it does when
-// its $ref names B outright, and Annotated that the rule holds for a keyword
-// with no $ref in it.
+// is written: `n.json` names A there and B at the position, so folding its
+// `not` would read it as B's. Spelled shows the outer entry folding as it does
+// when its $ref names B outright, and Annotated that the rule holds for a
+// keyword with no $ref in it.
 func TestAllOf_AnEntryReadAgainstAnotherBaseFoldsNothing(t *testing.T) {
 	t.Parallel()
 	// code is the report's: an entry holding validation logic alone is kept as
@@ -549,7 +551,7 @@ func TestAllOf_AnEntryWritingNoRelativeReferenceFoldsUnderAnyBase(t *testing.T) 
 }
 
 // TestAllOf_AFlattenedEntrysReportsTravelWithWhatEachKeeps holds each report a
-// folded entry's reading draws to the entry it reports: the entry's own
+// flattened entry's reading draws to the entry it reports: the entry's own
 // validation-only `not`, written alike beside the allOf, is one value, kept
 // once and reported once, by the keywords beside the allOf, however its
 // report reads beside the if/then the entry keeps alone at the same pointer.

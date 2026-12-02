@@ -251,39 +251,39 @@ func TestDiscriminatorMapping_ToAPureRefNamesItsTarget(t *testing.T) {
 func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 	t.Parallel()
 	const hopCap = schema.MaxChainHops
-	// Each kind writes a chain of links $refs from its first position, which
+	// Each kind writes a chain of hops $refs from its first position, which
 	// first names, to Dog, and names its i-th position.
 	kinds := []struct {
 		name, first string
-		chain       func(links int) string
+		chain       func(hops int) string
 		at          func(i int) ir.TypeID
 	}{
-		{"positions", "'#/components/schemas/Kennel/properties/a0'", func(links int) string {
+		{"positions", "'#/components/schemas/Kennel/properties/a0'", func(hops int) string {
 			var kennel strings.Builder
 			kennel.WriteString("    Kennel:\n      type: object\n      properties:\n")
-			for i := range links - 1 {
+			for i := range hops - 1 {
 				fmt.Fprintf(&kennel, "        a%d: {$ref: '#/components/schemas/Kennel/properties/a%d'}\n", i, i+1)
 			}
-			fmt.Fprintf(&kennel, "        a%d: {$ref: '#/components/schemas/Dog'}\n", links-1)
+			fmt.Fprintf(&kennel, "        a%d: {$ref: '#/components/schemas/Dog'}\n", hops-1)
 			return kennel.String()
 		}, func(i int) ir.TypeID {
 			return ir.TypeID(fmt.Sprintf("type/anonymous/components/schemas/Kennel/properties/a%d", i))
 		}},
-		{"components", "C0", func(links int) string {
+		{"components", "C0", func(hops int) string {
 			var chain strings.Builder
-			for i := range links - 1 {
+			for i := range hops - 1 {
 				fmt.Fprintf(&chain, "    C%d: {$ref: '#/components/schemas/C%d'}\n", i, i+1)
 			}
-			fmt.Fprintf(&chain, "    C%d: {$ref: '#/components/schemas/Dog'}\n", links-1)
+			fmt.Fprintf(&chain, "    C%d: {$ref: '#/components/schemas/Dog'}\n", hops-1)
 			return chain.String()
 		}, func(i int) ir.TypeID { return componentID(fmt.Sprintf("C%d", i)) }},
 	}
 	for _, kind := range kinds {
 		for _, testCase := range []struct {
-			name  string
-			links int
-			want  ir.TypeID
-			tag   string
+			name string
+			hops int
+			want ir.TypeID
+			tag  string
 		}{
 			{"as long as the cap", hopCap, componentID("Dog"), "woofer"},
 			{"beyond the cap", hopCap + 1, kind.at(hopCap), "Dog"},
@@ -293,13 +293,13 @@ func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 				spec := "    Pet:\n      type: object\n      required: [kind]\n      properties: {kind: {type: string}}\n" +
 					"      discriminator: {propertyName: kind, mapping: {woofer: " + kind.first + "}}\n" +
 					"    Dog: {allOf: [{$ref: '#/components/schemas/Pet'}], type: object, properties: {woof: {type: string}}}\n" +
-					kind.chain(testCase.links)
+					kind.chain(testCase.hops)
 
 				doc, diags := parseFull(t, openapitest.ComponentSpec(spec))
 
 				openapitest.RequireNoErrorDiags(t, diags)
 				mapping := discriminatorOf(t, doc, componentID("Pet")).Mapping
-				assert.Equal(t, testCase.want, mapping["woofer"], "the first is %d $refs above Dog", testCase.links)
+				assert.Equal(t, testCase.want, mapping["woofer"], "the first is %d $refs above Dog", testCase.hops)
 				assert.Equal(t, componentID("Pet"), mapping["Pet"], "the base routes itself by its name")
 				dog, ok := doc.Types[componentID("Dog")].(*ir.Model)
 				require.True(t, ok)
@@ -1102,7 +1102,7 @@ func TestDiscriminatorMapping_RoutesToTheNearestVariant(t *testing.T) {
 				"    CatAlias: {$ref: '#/components/schemas/Cat'}\n"}
 			for _, reversed := range []bool{false, true} {
 				doc, diags := parseFull(t, rawSpec("3.1.0", blocks, "", reversed))
-				assert.Empty(t, withCode(diags, diag.DegradedConstruct), "nothing is elected")
+				assert.Empty(t, withCode(diags, diag.DegradedConstruct), "nothing is chosen")
 				openapitest.RequireNoErrorDiags(t, diags)
 				assert.Empty(t, validated(t, doc), "the route is a variant")
 				assert.Equal(t, c.want, discriminatorOf(t, doc, componentID("Pet")).Mapping["c"], "reversed %t", reversed)

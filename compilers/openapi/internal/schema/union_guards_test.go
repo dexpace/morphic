@@ -15,11 +15,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestValueSetsIntersect_ARefPrincipalLowersNoIntersection holds the election
-// to the $ref it elects where value sets beside it share members, none lying
+// TestValueSetsIntersect_ARefPrincipalLowersNoIntersection holds the choice to
+// the $ref it chooses where value sets beside it share members, none lying
 // within the other: the position is a use of the $ref, keeping each set, and no
-// Enum of what the sets share, which the meet of inline sets alone lowers to
-// (valueSetsIntersect).
+// Enum of what the sets share, which the intersection of inline sets alone
+// lowers to (valueSetsIntersect).
 func TestValueSetsIntersect_ARefPrincipalLowersNoIntersection(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Str: {type: string}

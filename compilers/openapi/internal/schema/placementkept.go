@@ -29,10 +29,10 @@ type keeping struct {
 }
 
 // keepAround records keepingValue for one reader of schema, written at pointer,
-// on built. On the schema's own node it keeps immediately. On the node standing
-// for placement's position the reader claims what it keeps, which the frame
-// owning that node settles with what every other writer of it claims
-// (docs/compilers/openapi.md#allof-inline-residue).
+// on built. On the schema's own node it keeps immediately. On the node set up
+// for placement's position the reader adds what it keeps as pending keeps,
+// which the frame owning that node settles with what every other conjunct of it
+// adds (docs/compilers/openapi.md#allof-inline-residue).
 func keepAround(loweringContext lowering.Ctx, placement nodePlacement, built *builtPosition, schema *statement.Schema, pointer jsontext.Pointer, keepingValue keeping) []ir.Diagnostic {
 	if placement.position == nil {
 		return keepingValue.keep(&built.node.Common().Unmodeled, keepingValue.keys)
@@ -75,11 +75,12 @@ func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOf
 // addBuiltPendingKeeps adds to pendingKeeps, the pending keeps of the node
 // placed where placement says, each entry of kept, what the build of the schema
 // written at pointer keeps on that node, with the reports its keeping paired
-// with its key, and returns the reports of none. Each entry's writer claims it:
+// with its key, and returns the reports of none. Each entry's conjunct adds it:
 // on an inline principal's node, the allOf entry written at or above it, else
-// the position (writerOf); on the schema's own node, the position. The build
-// reports what it kept wherever it is kept, so the report of an entry kept
-// whole names it not again (docs/compilers/openapi.md#allof-inline-residue).
+// the position (conjunctSiteAt); on the schema's own node, the position. The
+// build reports what it kept wherever it is kept, so the report of an entry
+// kept whole names it not again
+// (docs/compilers/openapi.md#allof-inline-residue).
 func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer, kept ir.Unmodeled,
 	keptReports annotation.KeptReports,
 ) []ir.Diagnostic {
@@ -93,7 +94,7 @@ func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement,
 		entry := kept[key]
 		site := positionSite(placement.pointer(pointer))
 		if placement.position != nil {
-			site = writerOf(comp, entry.Provenance.Pointer, pointer)
+			site = conjunctSiteAt(comp, entry.Provenance.Pointer, pointer)
 		}
 		if i, listed := site.Order.Entry(); listed {
 			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
@@ -110,7 +111,7 @@ func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement,
 
 // builtKeeps is where the build of the schema written at pointer keeps what no
 // field of the node placed where placement says holds: on the node itself where
-// it stands for its own schema, which keeps immediately as keepAround does,
+// it names its own schema, which keeps immediately as keepAround does,
 // else added to pendingKeeps, the pending keeps the frame owning the node
 // settles.
 type builtKeeps struct {
@@ -120,8 +121,8 @@ type builtKeeps struct {
 }
 
 // keep runs write, one keeping of the build, on unmodeled, the node's own
-// Unmodeled, or on a scratch it claims (addBuiltPendingKeeps), and returns the
-// reports it claimed with no entry.
+// Unmodeled, or on a scratch it adds to (addBuiltPendingKeeps), and returns the
+// reports it added with no entry.
 func (k builtKeeps) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, write func(*ir.Unmodeled) annotation.KeptReports) []ir.Diagnostic {
 	if k.placement.position == nil {
 		return write(unmodeled).Diagnostics()
@@ -131,10 +132,10 @@ func (k builtKeeps) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 	return addBuiltPendingKeeps(loweringContext, k.placement, k.pendingKeeps, k.pointer, kept, reports)
 }
 
-// writerOf returns the conjunct site of what is written at at, among the
+// conjunctSiteAt returns the conjunct site of what is written at at, among the
 // entries of comp, principal being the inline principal's pointer: the entry
 // written at or above at, else the position.
-func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.ConjunctSite {
+func conjunctSiteAt(comp allOfComposition, at, principal jsontext.Pointer) annotation.ConjunctSite {
 	best := -1
 	for i, entry := range comp.entries {
 		if entry.pointer.Contains(at) && (best < 0 || len(entry.pointer) > len(comp.entries[best].pointer)) {
@@ -151,9 +152,9 @@ func writerOf(comp allOfComposition, at, principal jsontext.Pointer) annotation.
 	}
 }
 
-// keyWrittenAlike reports whether a and b write key with one value, as the
-// ledger compares two writings (annotation.RenderedAlike); one that cannot
-// render is alike to nothing.
+// keyWrittenAlike reports whether a and b write key with one value, as the a
+// pending keep compares two writings (annotation.RenderedAlike); one that
+// cannot render is alike to nothing.
 func keyWrittenAlike(a, b *statement.Schema, key string) bool {
 	if !hasKey(a, key) || !hasKey(b, key) {
 		return false
