@@ -176,8 +176,8 @@ func primitiveRoot(primitive ir.PrimitiveKind) boundRoot {
 // const's Literal's each member's (literalValueType). A set past the enum
 // budget lowers as the top type, and one a member of which converts to no
 // value is no set the admission reading holds (valueSet). A conjunct's format
-// narrowing the ValueType (valueSetSite.valueType) is not read here, so a
-// reference to a set so narrowed reads its own keywords' type.
+// narrowing the ValueType (valueSetSite.valueType) is read where the set is
+// written, by a reader of a reference to it (referentRoot).
 func writtenSetRoot(loweringContext lowering.Ctx, schema *statement.Schema) (boundRoot, bool) {
 	members, enum := schema.Enum(), enumWritten(schema)
 	switch {

@@ -423,3 +423,66 @@ func chainEnd(doc *ir.Document, node ir.TypeDef) string {
 	}
 	return string(primitive.PrimitiveKind) + " as " + encoding.Name + " over " + string(wire)
 }
+
+// referencedSetSpellings are groups spelling a value set with a format, the
+// first with the set flat, the rest reaching it through a $ref, a union's
+// branch or both, the format on another conjunct of the set or on the set
+// itself, and the bound beside the reference. A const's first is a reference,
+// as a Literal holds no bound. Members that are no instant are a control.
+var referencedSetSpellings = []struct {
+	name, at  string
+	spellings [][]string
+}{
+	{name: "enum of instants", at: "P", spellings: [][]string{
+		{"P: {type: string, enum: ['2020-01-01T00:00:00Z'], format: date-time, maxLength: 30}"},
+		{"U: {type: string, enum: ['2020-01-01T00:00:00Z'], format: date-time}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
+		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
+		{"U: {enum: ['2020-01-01T00:00:00Z'], allOf: [{format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
+		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}", "P: {allOf: [{$ref: '#/components/schemas/U'}], maxLength: 30}"},
+		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}",
+			"V: {$ref: '#/components/schemas/U'}", "P: {$ref: '#/components/schemas/V', maxLength: 30}"},
+	}},
+	{name: "const instant", at: "P", spellings: [][]string{
+		{"U: {type: string, const: '2020-01-01T00:00:00Z', format: date-time}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
+		{"U: {allOf: [{type: string, const: '2020-01-01T00:00:00Z'}, {format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 30}"},
+	}},
+	{name: "enum of text", at: "P", spellings: [][]string{
+		{"P: {type: string, enum: [abc], format: date-time, maxLength: 3}"},
+		{"U: {type: string, enum: [abc], format: date-time}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
+		{"U: {allOf: [{type: string, enum: [abc]}, {format: date-time}]}", "P: {$ref: '#/components/schemas/U', maxLength: 3}"},
+	}},
+	{name: "union branch", at: "P", spellings: [][]string{
+		{"U: {type: string, enum: ['2020-01-01T00:00:00Z'], format: date-time}", "P: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}], maxLength: 30}"},
+		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}",
+			"P: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}], maxLength: 30}"},
+	}},
+	{name: "reference to a union branch", at: "P", spellings: [][]string{
+		{"U: {type: string, enum: ['2020-01-01T00:00:00Z'], format: date-time}", "T: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}]}",
+			"P: {$ref: '#/components/schemas/T', maxLength: 30}"},
+		{"U: {allOf: [{type: string, enum: ['2020-01-01T00:00:00Z']}, {format: date-time}]}",
+			"T: {oneOf: [{$ref: '#/components/schemas/U'}, {type: integer}]}", "P: {$ref: '#/components/schemas/T', maxLength: 30}"},
+	}},
+}
+
+// TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite pins that a
+// bound beside a reference to a value set, or a union holding one, binds the
+// kind the set's node's ValueType is, as every conjunct of the set narrows it,
+// whichever writes the format: each spelling places the bound as the flat set
+// does, in both declaration orders
+// (docs/compilers/openapi.md#constraints).
+func TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite(t *testing.T) {
+	t.Parallel()
+	for _, group := range referencedSetSpellings {
+		t.Run(group.name, func(t *testing.T) {
+			t.Parallel()
+			want := placementOf(t, group.spellings[0], group.at)
+			for _, spelling := range group.spellings {
+				reversed := slices.Clone(spelling)
+				slices.Reverse(reversed)
+				for _, written := range [][]string{spelling, reversed} {
+					assert.Equal(t, want, placementOf(t, written, group.at), "%s", strings.Join(written, "; "))
+				}
+			}
+		})
+	}
+}

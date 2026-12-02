@@ -100,10 +100,14 @@ func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.T
 	if _, set := valueSetPrincipal(refinement); refined && set {
 		refPrincipal = false
 	}
+	referenced := loweringContext.Statements().Read(schema)
+	if refPrincipal {
+		referenced = refinement.principal.schema
+	}
 	if refPrincipal && LoweredToOwnNode(loweringContext, pointer, target) {
 		// That alias takes the value bounds alone; a collection bound is kept.
 		takes := boundKinds(loweringContext, schema)
-		return boundHomes{value: takes}.heldOver(boundRootOf(loweringContext, schema), takes)
+		return boundHomes{value: takes}.heldOver(boundRootOf(loweringContext, schema)|referentRoot(loweringContext, referenced), takes)
 	}
 	if !LoweredToOwnNode(loweringContext, pointer, target) {
 		takes := boundKinds(loweringContext, schema)
@@ -111,7 +115,7 @@ func homesAt(loweringContext lowering.Ctx, schema *statement.Schema, target ir.T
 		kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 		homes := boundHomes{value: takes, collection: refined && refinement.principal != nil && takes&kindArray != 0,
 			format: inline && scalarKindsOnly(kinds)}
-		return homes.heldOver(targetRootOf(loweringContext, schema, target), takes)
+		return homes.heldOver(targetRootOf(loweringContext, schema, target)|referentRoot(loweringContext, referenced), takes)
 	}
 	return boundsHeldAt(loweringContext, schema, pointer)
 }
@@ -128,13 +132,14 @@ func scalarKindsOnly(kinds kindSet) bool {
 // built it, that principal's (nodeHomes), none for a $ref's or a value set's
 // but an enum's, and otherwise what schema's own dispatch builds.
 func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) boundHomes {
-	takes, root := boundKinds(loweringContext, schema), boundRootOf(loweringContext, schema)
+	takes, root := boundKinds(loweringContext, schema), boundRootOf(loweringContext, schema)|referentRoot(loweringContext, loweringContext.Statements().Read(schema))
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if refined && refinement.principal != nil {
 		entry := refinement.principal
 		if _, set := valueSetPrincipal(refinement); set && principalDispatch(*entry).won != "enum" || entry.schema.Ref != nil {
 			return boundHomes{}
 		}
+		root |= referentRoot(loweringContext, entry.schema)
 		voices := stand{of: schema, at: pointer}.foldedEntries(loweringContext, entry.schema.Schema, entry.pointer)
 		writers := contentWriters(entry.schema.Schema, entry.pointer, voices)
 		if twin := refinement.besideRef.twinOf(entry.schema.Schema); twin != "" {

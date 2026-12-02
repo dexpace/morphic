@@ -6710,7 +6710,8 @@ writes `{allOf: [{type: integer}, {format: unixtime}]}`, each keep the `minimum`
 literals' each `Literal`'s, so what its members are, not the `format` beside them, decides:
 `{type: string, format: date-time, enum: [abc], maxLength: 3}`, whose member is no instant, is an
 `Enum` of `string` holding the length, a reference to it holds one beside it, and an enum an `allOf`
-entry's `format` alone types as instants keeps one. The types a position admits are those its node lowers from: the kinds its own
+entry's `format` alone types as instants keeps one, as does a reference to it or a union branch
+naming it, each read as the set's own node is. The types a position admits are those its node lowers from: the kinds its own
 `type` declares and the members of its `enum` or `const` have, that every schema it names admits
 too: what its `$ref` lands on, the keywords beside each `$ref` of the chain read with it, each
 `allOf` entry, a `oneOf` or `anyOf`, which admits what any of its branches does, a branch of null
@@ -6800,6 +6801,7 @@ bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
   `openapi/degraded-construct`, `openapi/unhomed-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,
   `schema.TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes`,
+  `schema.TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite`,
   `schema.TestBoundRoot_AnEnumsRootIsItsValueType`,
   `schema.TestBoundRoot_AReferencedValueSetIsReadByItsNodesType`,
   `e2e.TestValueAdmission_AValueSetsTextBoundJudgesItsTextMembers`,
