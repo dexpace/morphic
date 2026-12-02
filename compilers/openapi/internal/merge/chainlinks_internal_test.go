@@ -189,8 +189,8 @@ func TestSegmentJoins_IntersectsAChainOfDistinctPatternsToOneConflict(t *testing
 	joined, ok := joins.summaryBetween(chainLink(119), integerPrimitive)
 
 	require.True(t, ok)
-	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, joined.ConflictingKeywords())
-	constraints := joined.ConstraintsKeepingReceiverOnConflict()
+	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, joined.DisagreeingKeywords())
+	constraints := joined.ConstraintsKeepingReceiverOnDisagreement()
 	require.NotNil(t, constraints)
 	assert.Equal(t, "^p119", constraints.Pattern, "the nearest alias's")
 	assert.Equal(t, new(int64(2)), constraints.MaxLength, "the far alias's bound joins beside")

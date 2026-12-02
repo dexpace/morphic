@@ -4,9 +4,10 @@
 package ir
 
 // ConstraintIntersection is the intersection of sets of [Constraints]: each
-// keyword's intersection where its values agree, and the keywords no one value
-// holds, which stay conflicting whatever is intersected after, each keeping
-// the receiver's value. It is a value: intersecting writes to neither side,
+// keyword's intersection where its values agree, and the keywords whose values
+// disagree, which no one value of the keyword states and which stay
+// disagreeing whatever is intersected after, each keeping the receiver's
+// value. It is a value: intersecting writes to neither side,
 // and its zero value says nothing. Every reader that intersects two sets of
 // bounds does so through it, so the same sets intersect alike in every
 // grouping, through an alias chain or written flat.
@@ -14,18 +15,20 @@ type ConstraintIntersection struct {
 	// constraints holds the keywords intersected so far, nil where none. It is
 	// never written through once built, so intersections share its pointers.
 	constraints *Constraints
-	// conflicting holds the conflictBit of each ConstraintKeyword no one value
-	// holds.
-	conflicting uint16
+	// disagreeing holds the disagreementBit of each ConstraintKeyword whose
+	// values disagree.
+	disagreeing uint16
 }
 
-// The last keyword's conflictBit is a constant, so a keyword past the sixteen
-// that conflicting holds fails to compile here rather than losing its bit.
+// The last keyword's disagreementBit is a constant, so a keyword past the
+// sixteen that disagreeing holds fails to compile here rather than losing its
+// bit.
 const _ uint16 = 1 << (ConstraintKeywordPatternMessage - ConstraintKeywordMin)
 
-// conflictBit is keyword's bit in a ConstraintIntersection's conflicting: the
-// bit of its position in ConstraintKeywords, the first keyword's the lowest.
-func conflictBit(keyword ConstraintKeyword) uint16 {
+// disagreementBit is keyword's bit in a ConstraintIntersection's disagreeing:
+// the bit of its position in ConstraintKeywords, the first keyword's the
+// lowest.
+func disagreementBit(keyword ConstraintKeyword) uint16 {
 	return uint16(1) << (keyword - ConstraintKeywordMin)
 }
 
@@ -36,63 +39,66 @@ func ConstraintIntersectionOf(constraints *Constraints) ConstraintIntersection {
 }
 
 // Intersect is the intersection of intersection and other, modifying neither:
-// associative, and commutative but for the value a conflicting keyword keeps,
+// associative, and commutative but for the value a disagreeing keyword keeps,
 // which is the receiver's. Two values of a keyword intersect to the largest
 // minimum, the smallest maximum, a length or a count the same way, the common
-// multiple of two steps (stepMeet), and one value of a keyword with no order;
+// multiple of two steps (stepIntersection), and one value of a keyword with no
+// order;
 // uniqueItems holds where either side holds it.
 func (intersection ConstraintIntersection) Intersect(other ConstraintIntersection) ConstraintIntersection {
-	conflicting := intersection.conflicting | other.conflicting
+	disagreeing := intersection.disagreeing | other.disagreeing
 	switch {
 	case other.constraints == nil:
-		return ConstraintIntersection{constraints: intersection.constraints, conflicting: conflicting}
+		return ConstraintIntersection{constraints: intersection.constraints, disagreeing: disagreeing}
 	case intersection.constraints == nil:
-		return ConstraintIntersection{constraints: other.constraints, conflicting: conflicting}
+		return ConstraintIntersection{constraints: other.constraints, disagreeing: disagreeing}
 	}
-	met := *intersection.constraints
+	intersected := *intersection.constraints
 	for keyword := range ConstraintKeywords() {
-		bit := conflictBit(keyword)
-		mine, theirs := met.slotOf(keyword), other.constraints.slotOf(keyword)
+		bit := disagreementBit(keyword)
+		mine, theirs := intersected.slotOf(keyword), other.constraints.slotOf(keyword)
 		switch {
 		case !theirs.holdsValue():
 		case !mine.holdsValue():
 			mine.adopt(theirs)
-		case conflicting&bit == 0 && !mine.meet(theirs):
-			conflicting |= bit
+		case disagreeing&bit == 0 && !mine.intersectWith(theirs):
+			disagreeing |= bit
 		}
 	}
-	met.UniqueItems = met.UniqueItems || other.constraints.UniqueItems
-	return ConstraintIntersection{constraints: &met, conflicting: conflicting}
+	intersected.UniqueItems = intersected.UniqueItems || other.constraints.UniqueItems
+	return ConstraintIntersection{constraints: &intersected, disagreeing: disagreeing}
 }
 
 // AgreedConstraints is a new value holding every keyword the intersected sets
-// agree on, a conflicting one left out, as no one value states it, and nil
+// agree on, a disagreeing one left out, as no one value states it, and nil
 // where it holds none: what a value is held to.
 func (intersection ConstraintIntersection) AgreedConstraints() *Constraints {
-	agreed := intersection.constraints.WithoutKeywords(intersection.ConflictingKeywords()...)
+	agreed := intersection.constraints.WithoutKeywords(intersection.DisagreeingKeywords()...)
 	if agreed.holdsNothing() {
 		return nil
 	}
 	return agreed
 }
 
-// ConstraintsKeepingReceiverOnConflict is a new value holding every keyword, a
-// conflicting one at the receiver's value, which no other set agrees on, and
-// nil where it holds none: what a node keeping the receiver's value of each
-// conflicting keyword holds. A value is held to AgreedConstraints instead.
-func (intersection ConstraintIntersection) ConstraintsKeepingReceiverOnConflict() *Constraints {
+// ConstraintsKeepingReceiverOnDisagreement is a new value holding every
+// keyword, a disagreeing one at the receiver's value, which no other set
+// agrees on, and nil where it holds none: what a node keeping the receiver's
+// value of each disagreeing keyword holds. A value is held to
+// AgreedConstraints instead.
+func (intersection ConstraintIntersection) ConstraintsKeepingReceiverOnDisagreement() *Constraints {
 	if intersection.constraints.holdsNothing() {
 		return nil
 	}
 	return intersection.constraints.copied()
 }
 
-// ConflictingKeywords is the keywords no one value holds, in ConstraintKeyword
+// DisagreeingKeywords is the keywords whose values the intersected sets
+// disagree on, which no one value of the keyword states, in ConstraintKeyword
 // order, and nil where there are none.
-func (intersection ConstraintIntersection) ConflictingKeywords() []ConstraintKeyword {
+func (intersection ConstraintIntersection) DisagreeingKeywords() []ConstraintKeyword {
 	var keywords []ConstraintKeyword
 	for keyword := range ConstraintKeywords() {
-		if intersection.conflicting&conflictBit(keyword) != 0 {
+		if intersection.disagreeing&disagreementBit(keyword) != 0 {
 			keywords = append(keywords, keyword)
 		}
 	}
@@ -112,17 +118,17 @@ func (slot keywordSlot) adopt(other keywordSlot) {
 	}
 }
 
-// meet writes into the slot the value saying what it and other, both set, say,
-// and reports false, leaving its own value, where no one value does.
-func (slot keywordSlot) meet(other keywordSlot) bool {
+// intersectWith writes into the slot the value saying what it and other, both
+// set, say, and reports false, leaving its own value, where no one value does.
+func (slot keywordSlot) intersectWith(other keywordSlot) bool {
 	switch {
 	case slot.number != nil:
-		met, ok := slot.numberMeet(*slot.number, *other.number)
-		*slot.number = met
+		intersected, ok := slot.numberIntersection(*slot.number, *other.number)
+		*slot.number = intersected
 		return ok
 	case slot.count != nil:
-		met, ok := slot.countMeet(*slot.count, *other.count)
-		*slot.count = met
+		intersected, ok := slot.countIntersection(*slot.count, *other.count)
+		*slot.count = intersected
 		return ok
 	default:
 		return *slot.text == *other.text
@@ -149,12 +155,12 @@ func smallerNumber(x, y *BigVal) (*BigVal, bool) {
 	return x, ordered
 }
 
-// commonStep returns the step two multipleOf values intersect to (stepMeet),
+// commonStep returns the step two multipleOf values intersect to (stepIntersection),
 // and false, with the first, where they intersect to none.
 func commonStep(x, y *BigVal) (*BigVal, bool) {
-	step, met := stepMeet(*x, *y)
+	step, intersected := stepIntersection(*x, *y)
 	switch {
-	case !met:
+	case !intersected:
 		return x, false
 	case step == *x:
 		return x, true

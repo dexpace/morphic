@@ -68,15 +68,15 @@ func isMultipleOf(decimal, step Decimal) bool {
 	return new(big.Int).Rem(scaled(decimal, k), coefficient(step)).Sign() == 0
 }
 
-// stepMeet returns the step whose multiples are exactly the multiples of both
-// x and y, the multipleOf two multipleOf values intersect to: one magnitude
+// stepIntersection returns the step whose multiples are exactly the multiples
+// of both x and y, the multipleOf two multipleOf values intersect to: one magnitude
 // written twice, whatever its length, or whichever of them is a multiple of
 // the other, as written, or else their least common multiple, a number
 // neither wrote. It returns false where no step is read: a literal no Decimal
 // holds, a step that is not positive, or a step or common multiple stepBound
 // refuses, a bound each step an intersection takes in is held to as well, so
 // the intersection is associative.
-func stepMeet(x, y BigVal) (BigVal, bool) {
+func stepIntersection(x, y BigVal) (BigVal, bool) {
 	if x == y {
 		return x, true
 	}

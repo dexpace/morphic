@@ -105,11 +105,11 @@ func (keyword ConstraintKeyword) String() string {
 // number or a count by its function, which returns the value saying what both
 // say and false where no one value does, and a text only where both are one.
 type keywordSlot struct {
-	number     **BigVal
-	count      **int64
-	text       *string
-	numberMeet func(x, y *BigVal) (*BigVal, bool)
-	countMeet  func(x, y *int64) (*int64, bool)
+	number             **BigVal
+	count              **int64
+	text               *string
+	numberIntersection func(x, y *BigVal) (*BigVal, bool)
+	countIntersection  func(x, y *int64) (*int64, bool)
 }
 
 // slotOf returns where constraints stores keyword. A value no constant names
@@ -117,31 +117,31 @@ type keywordSlot struct {
 func (constraints *Constraints) slotOf(keyword ConstraintKeyword) keywordSlot {
 	switch keyword {
 	case ConstraintKeywordMin:
-		return keywordSlot{number: &constraints.Min, numberMeet: largerNumber}
+		return keywordSlot{number: &constraints.Min, numberIntersection: largerNumber}
 	case ConstraintKeywordExclusiveMin:
-		return keywordSlot{number: &constraints.ExclusiveMin, numberMeet: largerNumber}
+		return keywordSlot{number: &constraints.ExclusiveMin, numberIntersection: largerNumber}
 	case ConstraintKeywordMax:
-		return keywordSlot{number: &constraints.Max, numberMeet: smallerNumber}
+		return keywordSlot{number: &constraints.Max, numberIntersection: smallerNumber}
 	case ConstraintKeywordExclusiveMax:
-		return keywordSlot{number: &constraints.ExclusiveMax, numberMeet: smallerNumber}
+		return keywordSlot{number: &constraints.ExclusiveMax, numberIntersection: smallerNumber}
 	case ConstraintKeywordMultipleOf:
-		return keywordSlot{number: &constraints.MultipleOf, numberMeet: commonStep}
+		return keywordSlot{number: &constraints.MultipleOf, numberIntersection: commonStep}
 	case ConstraintKeywordPrecision:
-		return keywordSlot{count: &constraints.Precision, countMeet: equalCount}
+		return keywordSlot{count: &constraints.Precision, countIntersection: equalCount}
 	case ConstraintKeywordScale:
-		return keywordSlot{count: &constraints.Scale, countMeet: equalCount}
+		return keywordSlot{count: &constraints.Scale, countIntersection: equalCount}
 	case ConstraintKeywordMinLength:
-		return keywordSlot{count: &constraints.MinLength, countMeet: largerCount}
+		return keywordSlot{count: &constraints.MinLength, countIntersection: largerCount}
 	case ConstraintKeywordMaxLength:
-		return keywordSlot{count: &constraints.MaxLength, countMeet: smallerCount}
+		return keywordSlot{count: &constraints.MaxLength, countIntersection: smallerCount}
 	case ConstraintKeywordMinItems:
-		return keywordSlot{count: &constraints.MinItems, countMeet: largerCount}
+		return keywordSlot{count: &constraints.MinItems, countIntersection: largerCount}
 	case ConstraintKeywordMaxItems:
-		return keywordSlot{count: &constraints.MaxItems, countMeet: smallerCount}
+		return keywordSlot{count: &constraints.MaxItems, countIntersection: smallerCount}
 	case ConstraintKeywordMinProperties:
-		return keywordSlot{count: &constraints.MinProperties, countMeet: largerCount}
+		return keywordSlot{count: &constraints.MinProperties, countIntersection: largerCount}
 	case ConstraintKeywordMaxProperties:
-		return keywordSlot{count: &constraints.MaxProperties, countMeet: smallerCount}
+		return keywordSlot{count: &constraints.MaxProperties, countIntersection: smallerCount}
 	case ConstraintKeywordPattern:
 		return keywordSlot{text: &constraints.Pattern}
 	case ConstraintKeywordPatternMessage:

@@ -56,8 +56,8 @@ func TestIntersectionAnswer_CapsAValueEachConflictingKeywordBinds(t *testing.T) 
 	t.Parallel()
 	patterns := ConstraintIntersectionOf(&Constraints{Pattern: "^a"}).Intersect(ConstraintIntersectionOf(&Constraints{Pattern: "^b"}))
 	scales := ConstraintIntersectionOf(&Constraints{Scale: new(int64(2))}).Intersect(ConstraintIntersectionOf(&Constraints{Scale: new(int64(3))}))
-	require.NotZero(t, patterns.conflicting)
-	require.NotZero(t, scales.conflicting)
+	require.NotZero(t, patterns.disagreeing)
+	require.NotZero(t, scales.disagreeing)
 	for _, tc := range []struct {
 		name   string
 		bounds ConstraintIntersection

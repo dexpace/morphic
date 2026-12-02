@@ -23,32 +23,33 @@ func Constraints(dst, src *ir.Constraints) *ir.Constraints {
 	if src == nil {
 		return dst
 	}
-	if met := ir.ConstraintIntersectionOf(dst).Intersect(ir.ConstraintIntersectionOf(src)).ConstraintsKeepingReceiverOnConflict(); met != nil {
-		return met
+	if intersected := ir.ConstraintIntersectionOf(dst).Intersect(ir.ConstraintIntersectionOf(src)).ConstraintsKeepingReceiverOnDisagreement(); intersected != nil {
+		return intersected
 	}
 	return &ir.Constraints{}
 }
 
-// Same reports whether a and b say one thing of every keyword, two spellings
-// of one number being one value (sameBounds); nil is the same as nil alone.
-func Same(a, b *ir.Constraints) bool {
+// SameConstraints reports whether a and b say one thing of every keyword, two
+// spellings of one number being one value (sameBounds); nil is the same as nil
+// alone.
+func SameConstraints(a, b *ir.Constraints) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
 	return sameBounds(a, b)
 }
 
-// Meets reports whether one set of constraints says what a and b both do: no
-// keyword both pin to values no one value holds (constraintsConflict), so
-// Constraints folds them losing nothing.
-func Meets(a, b *ir.Constraints) bool {
-	return len(conflictingKeywords(a, b)) == 0
+// IntersectsWithoutDisagreement reports whether one set of constraints says
+// what a and b both do: no keyword both give values no one value of it states
+// (constraintsConflict), so Constraints folds them losing nothing.
+func IntersectsWithoutDisagreement(a, b *ir.Constraints) bool {
+	return len(disagreeingKeywords(a, b)) == 0
 }
 
-// conflictingKeywords returns the keywords a and b pin to values no one value
-// holds, in ir.ConstraintKeyword order.
-func conflictingKeywords(a, b *ir.Constraints) []ir.ConstraintKeyword {
-	return ir.ConstraintIntersectionOf(a).Intersect(ir.ConstraintIntersectionOf(b)).ConflictingKeywords()
+// disagreeingKeywords returns the keywords a and b give values no one value of
+// the keyword states, in ir.ConstraintKeyword order.
+func disagreeingKeywords(a, b *ir.Constraints) []ir.ConstraintKeyword {
+	return ir.ConstraintIntersectionOf(a).Intersect(ir.ConstraintIntersectionOf(b)).DisagreeingKeywords()
 }
 
 // constraintsConflict reports the first keyword, in ir.ConstraintKeyword
@@ -57,7 +58,7 @@ func conflictingKeywords(a, b *ir.Constraints) []ir.ConstraintKeyword {
 // conflict, and neither is a bound both set, since Constraints takes what
 // holds both.
 func constraintsConflict(a, b *ir.Constraints) (keyword ir.ConstraintKeyword, detail string, conflict bool) {
-	conflicting := conflictingKeywords(a, b)
+	conflicting := disagreeingKeywords(a, b)
 	if len(conflicting) == 0 {
 		return 0, "", false
 	}

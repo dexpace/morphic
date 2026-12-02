@@ -123,7 +123,7 @@ func TestLargerAndSmallerNumber_OrderMagnitudesAtAnyScale(t *testing.T) {
 			require.NoError(t, err, "%q is a literal a schema may write", tc.b)
 
 			for _, pair := range [][2]ir.BigVal{{a, b}, {b, a}} {
-				require.True(t, Meets(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]}), "%s and %s have an order", pair[0], pair[1])
+				require.True(t, IntersectsWithoutDisagreement(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]}), "%s and %s have an order", pair[0], pair[1])
 				larger := Constraints(&ir.Constraints{Min: &pair[0]}, &ir.Constraints{Min: &pair[1]}).Min
 				assert.Equal(t, ir.BigVal(tc.larger), *larger, "larger of %s and %s", pair[0], pair[1])
 
@@ -344,13 +344,14 @@ func TestClassify_ALiteralOverlapsWhatHoldsValues(t *testing.T) {
 	assert.Equal(t, relUnrelated, judge(stubbed).relate(ref("type/primitive/string"), ref("type/absent")))
 }
 
-// TestMeets_ANoOrderPairIsNoMeet pins what Meets asks of constraintsConflict: two
-// ordered bounds always intersect, and two values of a keyword with no order intersect only
+// TestIntersectsWithoutDisagreement_ANoOrderPairDisagrees pins what
+// IntersectsWithoutDisagreement asks of constraintsConflict: two ordered bounds
+// always intersect, and two values of a keyword with no order intersect only
 // where they are one.
-func TestMeets_ANoOrderPairIsNoMeet(t *testing.T) {
+func TestIntersectsWithoutDisagreement_ANoOrderPairDisagrees(t *testing.T) {
 	t.Parallel()
-	assert.True(t, Meets(&ir.Constraints{MaxLength: new(int64(3))}, &ir.Constraints{MaxLength: new(int64(5))}))
-	assert.True(t, Meets(&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "a"}))
-	assert.False(t, Meets(&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "b"}))
-	assert.True(t, Meets(nil, &ir.Constraints{Pattern: "b"}), "nothing conflicts with nothing")
+	assert.True(t, IntersectsWithoutDisagreement(&ir.Constraints{MaxLength: new(int64(3))}, &ir.Constraints{MaxLength: new(int64(5))}))
+	assert.True(t, IntersectsWithoutDisagreement(&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "a"}))
+	assert.False(t, IntersectsWithoutDisagreement(&ir.Constraints{Pattern: "a"}, &ir.Constraints{Pattern: "b"}))
+	assert.True(t, IntersectsWithoutDisagreement(nil, &ir.Constraints{Pattern: "b"}), "nothing conflicts with nothing")
 }

@@ -182,7 +182,7 @@ func writtenFormatPrimitive(schema *statement.Schema) (ir.PrimitiveKind, bool) {
 type boundReading struct {
 	// intersection is what they say together, nil before one states a value.
 	intersection *ir.Constraints
-	// disjoint marks two values no one value holds (merge.Meets).
+	// disjoint marks two values no one value states (merge.IntersectsWithoutDisagreement).
 	disjoint bool
 }
 
@@ -195,7 +195,7 @@ func (b *boundReading) add(bound ir.Constraints) {
 	case bound == ir.Constraints{}:
 	case b.intersection == nil:
 		b.intersection = &bound
-	case !merge.Meets(b.intersection, &bound):
+	case !merge.IntersectsWithoutDisagreement(b.intersection, &bound):
 		b.disjoint = true
 	default:
 		b.intersection = merge.Constraints(b.intersection, &bound)

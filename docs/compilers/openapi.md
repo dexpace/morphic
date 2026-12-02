@@ -4233,7 +4233,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `openapi.TestFoldReports_AStepNamesOneDeclarationInEitherOrder`,
   `merge.TestFold_ABoundTakesItsTightestValueInEveryOrder`,
   `merge.TestFold_AKeywordNoOneValueStatesIsKeptAndReported`,
-  `ir.TestConstraintIntersection_MeetsTwoStepsToTheirCommonMultiple`,
+  `ir.TestConstraintIntersection_IntersectsTwoStepsToTheirCommonMultiple`,
   `ir.TestConstraintIntersection_BoundsAStepByItsNumerator`,
   `e2e.TestSteps_TwoLongStepsOneTwiceTheOtherMeetToTheLarger`,
   `e2e.TestSteps_AStepWhoseNumeratorPassesTheBoundIsRefused`,

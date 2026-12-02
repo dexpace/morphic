@@ -377,7 +377,7 @@ func intersectionWriter(loweringContext lowering.Ctx, keyword string, list *stat
 		if flattenedEntryIndex, isFlattenedEntry := writer.flattenedEntryIndex(); isFlattenedEntry {
 			schema, bounds = flattenedEntries[flattenedEntryIndex].Node, flattenedEntryBounds[flattenedEntryIndex]
 		}
-		if own := ownBound(loweringContext, schema, keyword, bounds); merge.Same(&own, reading.intersection) {
+		if own := ownBound(loweringContext, schema, keyword, bounds); merge.SameConstraints(&own, reading.intersection) {
 			others := slices.DeleteFunc(slices.Clone(stating), func(other boundWriter) bool { return other == writer })
 			return intersectionWriting{writer: writer, consumed: others}, true
 		}

@@ -147,7 +147,8 @@ func NewEditorWithin(limit int, doc *Document) *Editor {
 }
 
 // StepBoundWork is stepBound over text, for the cost rows that hold a step
-// meet's refusal to bounded work: whether a meet refuses the step unread, and
+// intersection's refusal to bounded work: whether an intersection refuses the
+// step unread, and
 // the digits and divisions it read to say so.
 func StepBoundWork(text string) (passes bool, work int, err error) {
 	decimal, err := ParseDecimal(text)

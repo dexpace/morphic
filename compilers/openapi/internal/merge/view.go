@@ -68,7 +68,7 @@ func (memos *AliasChainAnswerMemos) viewDownTo(scalar *ir.Scalar, stop ir.TypeID
 		return scalar, true
 	}
 	bounds := joined.lastBounds.Intersect(joined.bounds)
-	if len(bounds.ConflictingKeywords()) > 0 {
+	if len(bounds.DisagreeingKeywords()) > 0 {
 		return scalar, true
 	}
 	out := *joined.last
@@ -95,7 +95,7 @@ func (memos *AliasChainAnswerMemos) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
 		return scalar
 	}
 	met := ir.ConstraintIntersectionOf(boundsOf(node)).Intersect(joined.bounds.Intersect(joined.lastBounds))
-	if len(met.ConflictingKeywords()) > 0 {
+	if len(met.DisagreeingKeywords()) > 0 {
 		return scalar
 	}
 	bounds, ok := endBounds(node, met.AgreedConstraints())

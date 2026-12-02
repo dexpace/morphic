@@ -108,11 +108,11 @@ func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value
 // to a value of its kind and it would otherwise say yes. patterns holds the
 // patterns read before.
 func intersectionAnswer(bounds ConstraintIntersection, value *Value, depth int, patterns patternMatchers) admissionAnswer {
-	if bounds.conflicting == 0 {
+	if bounds.disagreeing == 0 {
 		return constraintsAnswer(bounds.constraints, value, depth, patterns)
 	}
 	judged := constraintsAnswer(bounds.AgreedConstraints(), value, depth, patterns)
-	for _, keyword := range bounds.ConflictingKeywords() {
+	for _, keyword := range bounds.DisagreeingKeywords() {
 		if keyword.Binds(value.Kind) {
 			judged = judged.yesToUnknown()
 		}

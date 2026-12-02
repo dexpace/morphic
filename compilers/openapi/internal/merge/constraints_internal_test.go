@@ -125,11 +125,12 @@ func TestKeywordName_NamesEachKeywordByTheOneItLowersFrom(t *testing.T) {
 	assert.Equal(t, writtenKeyword{}, keywordValue(&ir.Constraints{}, 0), "and sets it to nothing")
 }
 
-// TestSame_SaysOneThingOfEveryKeyword pins Same: two sets saying one value of
-// every keyword, two spellings of one number included, are the same; a value
-// one sets and the other does not, a different value, or a uniqueItems one
-// holds are not, and nil is the same as nil alone.
-func TestSame_SaysOneThingOfEveryKeyword(t *testing.T) {
+// TestSameConstraints_SaysOneThingOfEveryKeyword pins SameConstraints: two
+// sets saying one value of every keyword, two spellings of one number
+// included, are the same; a value one sets and the other does not, a
+// different value, or a uniqueItems one holds are not, and nil is the same as
+// nil alone.
+func TestSameConstraints_SaysOneThingOfEveryKeyword(t *testing.T) {
 	t.Parallel()
 	forty, fortyPointZero, fortyOne := ir.BigVal("40"), ir.BigVal("40.0"), ir.BigVal("41")
 	for name, tc := range map[string]struct {
@@ -145,6 +146,6 @@ func TestSame_SaysOneThingOfEveryKeyword(t *testing.T) {
 		"uniqueItems on one":   {&ir.Constraints{UniqueItems: true}, &ir.Constraints{}, false},
 		"alike":                {&ir.Constraints{MaxLength: new(int64(3)), Pattern: "a"}, &ir.Constraints{MaxLength: new(int64(3)), Pattern: "a"}, true},
 	} {
-		assert.Equal(t, tc.same, Same(tc.a, tc.b), name)
+		assert.Equal(t, tc.same, SameConstraints(tc.a, tc.b), name)
 	}
 }

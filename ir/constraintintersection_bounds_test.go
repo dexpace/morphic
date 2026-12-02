@@ -34,9 +34,9 @@ func TestConstraintKeyword_AnUndeclaredKeywordIsSetByNone(t *testing.T) {
 // set for one holding uniqueItems alone, which says something.
 func TestConstraintIntersection_HoldsUniqueItemsAlone(t *testing.T) {
 	t.Parallel()
-	assert.Nil(t, ir.ConstraintIntersectionOf(&ir.Constraints{}).ConstraintsKeepingReceiverOnConflict())
+	assert.Nil(t, ir.ConstraintIntersectionOf(&ir.Constraints{}).ConstraintsKeepingReceiverOnDisagreement())
 	assert.Equal(t, &ir.Constraints{UniqueItems: true},
-		intersectionOf(&ir.Constraints{}, &ir.Constraints{UniqueItems: true}).ConstraintsKeepingReceiverOnConflict())
+		intersectionOf(&ir.Constraints{}, &ir.Constraints{UniqueItems: true}).ConstraintsKeepingReceiverOnDisagreement())
 }
 
 // TestConstraintIntersection_RefusesLiteralsNoDecimalHolds pins a bound or a
@@ -55,13 +55,13 @@ func TestConstraintIntersection_RefusesLiteralsNoDecimalHolds(t *testing.T) {
 		"a step":    {ir.ConstraintKeywordMultipleOf, func(value ir.BigVal) *ir.Constraints { return &ir.Constraints{MultipleOf: &value} }},
 	} {
 		keyword, set := tc.keyword, tc.set
-		assert.Empty(t, intersectionOf(set(unread), set(unread)).ConflictingKeywords(), "%s written twice", name)
+		assert.Empty(t, intersectionOf(set(unread), set(unread)).DisagreeingKeywords(), "%s written twice", name)
 		assert.True(t, ir.SameKeywordValue(set(unread), set(unread), keyword), "%s written twice", name)
 		assert.False(t, ir.SameKeywordValue(set(unread), set(other), keyword), name)
 		for _, pair := range [][2]ir.BigVal{{unread, other}, {other, unread}} {
 			met := intersectionOf(set(pair[0]), set(pair[1]))
-			assert.Equal(t, []ir.ConstraintKeyword{keyword}, met.ConflictingKeywords(), "%s: %s and %s", name, pair[0], pair[1])
-			assert.True(t, ir.SameKeywordValue(set(pair[0]), met.ConstraintsKeepingReceiverOnConflict(), keyword), "%s: the receiver's kept", name)
+			assert.Equal(t, []ir.ConstraintKeyword{keyword}, met.DisagreeingKeywords(), "%s: %s and %s", name, pair[0], pair[1])
+			assert.True(t, ir.SameKeywordValue(set(pair[0]), met.ConstraintsKeepingReceiverOnDisagreement(), keyword), "%s: the receiver's kept", name)
 		}
 	}
 }
@@ -85,7 +85,7 @@ func TestConstraintIntersection_ReadsAStepsNumeratorInLowestTerms(t *testing.T) 
 		"a power of two over a power of ten it outweighs":    {twosOverTen, "1", twos},
 		"a long numerator": {long, "2", ""},
 	} {
-		got, met := stepMeet(t, tc.x, tc.y)
+		got, met := intersectSteps(t, tc.x, tc.y)
 		require.Equal(t, tc.want != "", met, name)
 		if met {
 			assert.True(t, ir.SameKeywordValue(&ir.Constraints{MultipleOf: bigValOf(t, tc.want)}, got,
@@ -120,7 +120,7 @@ func TestConstraintIntersection_RefusesALongCoefficientInBoundedWork(t *testing.
 		require.NoError(t, err, name)
 		assert.Equal(t, tc.refused, refused, name)
 		assert.LessOrEqual(t, work, mostWork, "%s: the work a refusal reads", name)
-		_, met := stepMeet(t, tc.step, tc.beside)
+		_, met := intersectSteps(t, tc.step, tc.beside)
 		assert.Equal(t, !tc.refused, met, "%s: whether it meets %s", name, tc.beside)
 	}
 }

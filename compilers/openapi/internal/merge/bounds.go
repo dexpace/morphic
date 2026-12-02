@@ -21,7 +21,7 @@ func boundsRelation(a, b *ir.Constraints) relation {
 		return relSame
 	}
 	met := ir.ConstraintIntersectionOf(a).Intersect(ir.ConstraintIntersectionOf(b))
-	if len(met.ConflictingKeywords()) > 0 {
+	if len(met.DisagreeingKeywords()) > 0 {
 		return relIntersect
 	}
 	aHolds, bHolds := sameBounds(met.AgreedConstraints(), a), sameBounds(met.AgreedConstraints(), b)
@@ -172,7 +172,7 @@ func intersectConstraints(sets []*ir.Constraints, before func(i, j declarationIn
 // for no keyword the intersection folds.
 func keptDifference(keyword ir.ConstraintKeyword, met, lost *ir.Constraints, earlier string) string {
 	detail := ""
-	if slices.Contains(conflictingKeywords(met, lost), keyword) {
+	if slices.Contains(disagreeingKeywords(met, lost), keyword) {
 		detail = keywordDifference(keyword, met, lost)
 	}
 	return cmp.Or(detail, earlier)
