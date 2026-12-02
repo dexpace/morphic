@@ -39,31 +39,31 @@ type setMember struct {
 	key   string
 }
 
-// judgeSetMembers is out, the reading of elected, a union of typed branches
-// the conjunction c of schema elects, decided by the members of the value set
-// rest states, each judged against it (judgeMembers): where every member
-// satisfies it, it says nothing, unless a branch says what the set does not
-// (branchesSayNothingBeside); where it refuses some, or all, the position's
+// judgeSetMembers is out, the reading of loweredUnion, a union of typed
+// branches the conjunction c of schema elects, decided by the members of the
+// value set rest states, each judged against it (judgeMembers): where every
+// member satisfies it, it says nothing, unless a branch says what the set does
+// not (branchesSayNothingBeside); where it refuses some, or all, the position's
 // node holds the others, the union kept and each refusal reported
 // (docs/compilers/openapi.md#union-beside-structure). An unknown member is no
-// refusal: where none is refused, or the judgments pass their bound, out
-// stands as the branches' kinds read it.
-func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, elected conjunctionUnion,
+// refusal: where none is refused, or the judgments pass their bound, out stands
+// as the branches' kinds read it.
+func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, loweredUnion conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
 	if !rest.set.fixed || len(c.passed()) > 0 || (out.besideRest != unionKeptByRest && out.besideRest != unionConjoined) ||
-		!writesTypedBranch(loweringContext, elected.branches()) {
+		!writesTypedBranch(loweringContext, loweredUnion.branches()) {
 		return out
 	}
 	members, read := restSetMembers(loweringContext, schema, rest)
 	if !read {
 		return out
 	}
-	judgments, judged := judgeMembers(loweringContext, elected, members, false)
+	judgments, judged := judgeMembers(loweringContext, loweredUnion, members, false)
 	switch {
 	case !judged, len(judgments.refused) == 0 && judgments.unknown:
 		return out
-	case len(judgments.refused) == 0 && !branchesSayNothingBeside(loweringContext, elected.branches()):
+	case len(judgments.refused) == 0 && !branchesSayNothingBeside(loweringContext, loweredUnion.branches()):
 		// Every member satisfies the union, but a branch says what the set
 		// does not, a note or an extension: the union is kept.
 		out.besideRest, out.kind = unionKeptByRest, ""
@@ -226,16 +226,16 @@ type memberJudgments struct {
 	unknown bool
 }
 
-// judgeMembers returns how elected, a union members are conjoined with, which
-// a $ref names where referenced, judges each, as the value reader judges it
-// against a Union of the union's branches (memberJudge), whatever kinds of
+// judgeMembers returns how loweredUnion, a union members are conjoined with,
+// which a $ref names where referenced, judges each, as the value reader judges
+// it against a Union of the union's branches (memberJudge), whatever kinds of
 // value they are, and false where the judgments pass maxMemberJudgments.
-func judgeMembers(loweringContext lowering.Ctx, elected conjunctionUnion, members []setMember, referenced bool) (memberJudgments, bool) {
+func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, members []setMember, referenced bool) (memberJudgments, bool) {
 	spent := budget.New(budget.AtMost(maxMemberJudgments))
-	if !spent.Spend(len(members) * len(elected.branches())) {
+	if !spent.Spend(len(members) * len(loweredUnion.branches())) {
 		return memberJudgments{}, false
 	}
-	judge := newMemberJudge(loweringContext, elected)
+	judge := newMemberJudge(loweringContext, loweredUnion)
 	var out memberJudgments
 	for _, member := range members {
 		switch judge.reader.Admits(judge.union, member.value) {
@@ -246,7 +246,7 @@ func judgeMembers(loweringContext lowering.Ctx, elected conjunctionUnion, member
 			out.kept, out.unknown = append(out.kept, member), true
 		case ir.AdmitsNo:
 			out.refused = append(out.refused, refusedMember{setMember: member, admittedBy: judge.admittedBy(member.value),
-				by: refusingUnion{keyword: elected.keyword, referenced: referenced}})
+				by: refusingUnion{keyword: loweredUnion.keyword, referenced: referenced}})
 		}
 	}
 	return out, true
@@ -266,14 +266,14 @@ type memberJudge struct {
 // judgePrimitives are the primitives a memberJudge's nodes name.
 var judgePrimitives = []ir.PrimitiveKind{ir.PrimitiveAny, ir.PrimitiveString, ir.PrimitiveInteger, ir.PrimitiveNumber, ir.PrimitiveBool}
 
-// newMemberJudge returns the judge of elected's branches.
-func newMemberJudge(loweringContext lowering.Ctx, elected conjunctionUnion) *memberJudge {
+// newMemberJudge returns the judge of loweredUnion's branches.
+func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion) *memberJudge {
 	judge := &memberJudge{}
 	for _, primitive := range judgePrimitives {
 		judge.nodes = append(judge.nodes, &ir.Primitive{ID: ir.PrimitiveTypeID(primitive), PrimitiveKind: primitive})
 	}
-	union := &ir.Union{ID: compile.TypeID("union-judge", "union"), Exclusive: elected.keyword.Exclusive(), Closed: true}
-	for i, branch := range elected.branches() {
+	union := &ir.Union{ID: compile.TypeID("union-judge", "union"), Exclusive: loweredUnion.keyword.Exclusive(), Closed: true}
+	for i, branch := range loweredUnion.branches() {
 		ref := judge.branchRef(loweringContext, "branch/"+strconv.Itoa(i), loweringContext.Statements().Subschema(branch))
 		judge.branches = append(judge.branches, ref)
 		union.Variants = append(union.Variants, ir.Variant{Type: ref})
@@ -481,7 +481,7 @@ func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMe
 	if vs.placement.position != nil {
 		position = vs.placement.position
 	}
-	meet := readElectedUnion(loweringContext, position).setMeet
+	meet := readLoweredUnion(loweringContext, position).setMeet
 	if meet == nil {
 		return nil, true
 	}
@@ -555,7 +555,7 @@ func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []
 		if !ok || landed.Truth != statement.Stated {
 			continue
 		}
-		if union, elects := readConjunction(at, landed.Schema).electedUnion(); elects {
+		if union, lowersUnion := readConjunction(at, landed.Schema).loweredUnion(); lowersUnion {
 			site, _ := siteOf(landed.Schema)
 			out = append(out, landedUnion{at: at, union: union, site: site})
 		}

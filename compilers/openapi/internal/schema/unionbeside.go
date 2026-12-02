@@ -27,9 +27,9 @@ func hasUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schema) bo
 
 // unionLoweredAlone reports whether the union position's conjunction elects
 // is holder's and the position: standing alone, leaving null alone, or a
-// Union of its live branches conjoined with the body's kind (readElectedUnion).
+// Union of its live branches conjoined with the body's kind (readLoweredUnion).
 func unionLoweredAlone(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
-	return electedHeldBy(loweringContext, position, holder) && readElectedUnion(loweringContext, position).besideRest.loweredAlone()
+	return loweredUnionWrittenBy(loweringContext, position, holder) && readLoweredUnion(loweringContext, position).besideRest.loweredAlone()
 }
 
 // restatableKeywords are the keywords beside a union that its branches can say
@@ -132,7 +132,7 @@ const (
 )
 
 // lowerCoDeclaredUnion lowers schema, writing the union its conjunction elects
-// beside its body, as its union reading decides (readElectedUnion), or, where
+// beside its body, as its union reading decides (readLoweredUnion), or, where
 // placement says schema is a principal, as its position's conjunction does,
 // returning the built node placed where placement says. A union distributed
 // over its body composes an object, which no refinement's principal is, so only
@@ -149,8 +149,8 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 		}
 		return lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, keptUnionsWhy(schema, why), placement)
 	}
-	unionAtValue, _ := electedUnionAt(loweringContext, position, at)
-	switch readElectedUnion(loweringContext, position).besideRest {
+	unionAtValue, _ := loweredUnionAt(loweringContext, position, at)
+	switch readLoweredUnion(loweringContext, position).besideRest {
 	case unionDistributed, unionSplitByKind:
 		return lowerDistributedUnion(loweringContext, ts, depth, schema, unionAtValue, pointer)
 	case unionValidationOnly, unionKeptAsValidation:
@@ -225,7 +225,7 @@ func unionsFolded(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // (unionApartFromBodyNames), or as one branch of each a closure refuses, or
 // two a null matches, says so (diagNoLiveBranch).
 func reportsNoValue(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	reading := readElectedUnion(loweringContext, schema)
+	reading := readLoweredUnion(loweringContext, schema)
 	comp := allOfEntries(loweringContext, schema, "")
 	refinementValue, refines := refinementOf(loweringContext, schema, "")
 	switch {
@@ -251,7 +251,7 @@ func keptDeadUnions(loweringContext lowering.Ctx, schema *statement.Schema) stri
 	c := readConjunction(loweringContext, schema)
 	var paths []string
 	switch {
-	case c.lowersUnion && readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
+	case c.lowersUnion && readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
 		for _, union := range c.unions {
 			paths = append(paths, strings.TrimPrefix(string(union.rel)+"/"+string(union.keyword), "/"))
 		}
@@ -321,8 +321,8 @@ func keptUnionsWhy(schema *statement.Schema, why string) string {
 // beside it, passed over (preserveUnusedCombinator); an entry writing both
 // keeps the other as its residue.
 func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement, built *builtPosition) []ir.Diagnostic {
-	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
-	if !ok || built.node == nil || readElectedUnion(loweringContext, schema).besideRest != unionLiftsNull {
+	unionAtValue, ok := loweredUnionAt(loweringContext, schema, pointer)
+	if !ok || built.node == nil || readLoweredUnion(loweringContext, schema).besideRest != unionLiftsNull {
 		return nil
 	}
 	var diags []ir.Diagnostic
@@ -348,7 +348,7 @@ const noLiveBranchWhy = "none of its branches shares a kind with the rest of thi
 // lower, the union it elects being an entry's or none: as the union reading
 // keeps it (keptUnionReason), and reports those kept degraded once.
 func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	if !declaresUnion(schema) || electedHeldBy(loweringContext, schema, schema) {
+	if !declaresUnion(schema) || loweredUnionWrittenBy(loweringContext, schema, schema) {
 		return nil
 	}
 	var diags []ir.Diagnostic
@@ -377,10 +377,11 @@ func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 }
 
 // diagDeadBesideBody is the one warning the union the conjunction of schema,
-// written at pointer, elects draws where some of its branches are dead beside
-// a rest holding no object (readElectedUnion), at the union's keyword: it names each
-// by its path from there with the kinds it admits. The union is kept whole, as
-// no variant of it stands (docs/compilers/openapi.md#union-beside-structure).
+// written at pointer, elects draws where some of its branches are dead beside a
+// rest holding no object (readLoweredUnion), at the union's keyword: it names
+// each by its path from there with the kinds it admits. The union is kept
+// whole, as no variant of it stands
+// (docs/compilers/openapi.md#union-beside-structure).
 func diagDeadBesideBody(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	return diagDeadAtUnion(loweringContext, schema, pointer, false)
 }
@@ -392,7 +393,7 @@ func diagDeadBesideBody(loweringContext lowering.Ctx, schema *statement.Schema, 
 // object too, since the Enum keeps each union whole, and none for the
 // position, which admits that null.
 func diagWidenedDead(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	reading := readElectedUnion(loweringContext, schema)
+	reading := readLoweredUnion(loweringContext, schema)
 	if !reading.widened {
 		return nil
 	}
@@ -426,13 +427,13 @@ func passedDead(loweringContext lowering.Ctx, branches []statement.Subschema) []
 
 // diagDeadAtUnion is the one warning the union the conjunction of schema,
 // written at pointer, elects draws where some of its branches are dead
-// (readElectedUnion), at the union's keyword, naming each by its path from
+// (readLoweredUnion), at the union's keyword, naming each by its path from
 // there with the kinds it admits; none where none is, nor beside a rest
 // holding an object unless besideObject says the position keeps the union
 // there too, as one the policy leaves null alone does.
 func diagDeadAtUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, besideObject bool) []ir.Diagnostic {
-	reading := readElectedUnion(loweringContext, schema)
-	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
+	reading := readLoweredUnion(loweringContext, schema)
+	unionAtValue, ok := loweredUnionAt(loweringContext, schema, pointer)
 	if !ok || reading.restKinds&kindObject != 0 && !besideObject {
 		return nil
 	}
@@ -464,13 +465,13 @@ func diagDeadBranchesAt(loweringContext lowering.Ctx, branches []statement.Subsc
 			"the %s is kept verbatim under Unmodeled", len(names), len(branches), key, verb, strings.Join(names, ", "), pronoun, key)}
 }
 
-// diagUnelectedDead is the warning each union of schema's conjunction, written
-// at pointer, draws where the conjunction elects none of several: the branches
-// of it sharing no kind with the rest, the body and the other unions, at its
-// keyword, as a passed-over union's are read against the elected one
+// diagDeadWhereNoUnionChosen is the warning each union of schema's conjunction,
+// written at pointer, draws where the conjunction elects none of several: the
+// branches of it sharing no kind with the rest, the body and the other unions,
+// at its keyword, as a passed-over union's are read against the elected one
 // (docs/compilers/openapi.md#union-beside-structure). Where the conjunction
 // admits no value the report of conjuncts sharing none says so instead.
-func diagUnelectedDead(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+func diagDeadWhereNoUnionChosen(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	c := readConjunction(loweringContext, schema)
 	if c.lowersUnion || len(c.unions) < 2 {
 		return nil
@@ -506,8 +507,8 @@ func diagUnelectedDead(loweringContext lowering.Ctx, schema *statement.Schema, p
 // at the keyword the branches null matches, as a null shared twice is named
 // (docs/compilers/openapi.md#union-null-only).
 func diagNullRefusedTwice(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	reading := readElectedUnion(loweringContext, schema)
-	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
+	reading := readLoweredUnion(loweringContext, schema)
+	unionAtValue, ok := loweredUnionAt(loweringContext, schema, pointer)
 	if !ok || !reading.refusesNull || schemaAdmitsNull(loweringContext, schema) {
 		return nil
 	}
@@ -538,7 +539,7 @@ func deadAgainst(loweringContext lowering.Ctx, branches []statement.Subschema, r
 // them (diagUnionApartFromBody), or, where their kinds share one, the
 // branches a closure beside them refuses (diagRefusedBranches).
 func diagNoLiveBranch(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
-	if readElectedUnion(loweringContext, schema).nullTwice {
+	if readLoweredUnion(loweringContext, schema).nullTwice {
 		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,
 			"no value satisfies this schema: no branch of its oneOf shares a value with the rest of it but null, and "+
 				"null matches more than one of them, which a oneOf refuses; lowered as %s%s — let one branch alone admit null",
@@ -586,7 +587,7 @@ func diagRefusedBranches(loweringContext lowering.Ctx, schema *statement.Schema,
 // requires that a closure beside it refuses, with the union's keyword and
 // where it is written; none where no closure stands beside it.
 func refusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) ([]string, unionKeyword, jsontext.Pointer) {
-	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
+	unionAtValue, ok := loweredUnionAt(loweringContext, schema, pointer)
 	closer := closerOf(schema, allOfEntries(loweringContext, schema, pointer))
 	if !ok || closer.schema == nil {
 		return nil, "", ""

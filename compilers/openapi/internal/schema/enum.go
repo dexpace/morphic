@@ -55,7 +55,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		if _, meets := site.meet(loweringContext); meets && len(members) == 0 {
 			// The value sets share no member: no value satisfies the position.
 			enum := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
-			diags = append(diags, keepElectedSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
+			diags = append(diags, keepChosenSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 			diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
 			return enum
 		}
@@ -77,7 +77,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			if _, meets := site.meet(loweringContext); meets {
 				// The Union of literals holds what the sets share, as an Enum
 				// would below, so the set is kept.
-				diags = append(diags, keepElectedSet(loweringContext, keeps, &union.Unmodeled, site, "enum")...)
+				diags = append(diags, keepChosenSet(loweringContext, keeps, &union.Unmodeled, site, "enum")...)
 				diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
 			}
 		}
@@ -88,11 +88,11 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 			// The sets the conjuncts state share no member: no value of the
 			// type satisfies the position (refinement.sharesNoMember).
 			enum.Members = nil
-			diags = append(diags, keepElectedSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
+			diags = append(diags, keepChosenSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 		}
 		if _, meets := site.meet(loweringContext); meets {
 			// The node holds what the sets share, so each set is kept.
-			diags = append(diags, keepElectedSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
+			diags = append(diags, keepChosenSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 			diags = append(diags, refusedSetMemberReports(loweringContext, site)...)
 		}
 		enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, valueSetHomes(takes, primitiveRoot(enum.ValueType)), diags, keeps)
@@ -414,7 +414,7 @@ func emptyEnum(loweringContext lowering.Ctx, site valueSetSite, common ir.TypeCo
 	if site.sharesNoMember(loweringContext) {
 		// Elected among sets sharing no member, it is kept as every set is
 		// (emptySetApart).
-		diags = append(diags, keepElectedSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
+		diags = append(diags, keepChosenSet(loweringContext, keeps, &enum.Unmodeled, site, "enum")...)
 	}
 	return enum, diags
 }
@@ -599,21 +599,21 @@ func ownSetsBottom(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 // position's conjuncts state share no member (refinement.sharesNoMember), or
 // its own const and enum do (setsEmpty), or its enum is `enum: []`
 // (setsEnumEmpty): the closed Enum of valueType with no member, keeping the
-// const (keepElectedSet), as an enum there lowers.
+// const (keepChosenSet), as an enum there lowers.
 func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, valueType ir.PrimitiveKind) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var claims annotation.KeptKeywordClaims
 	keeps := builtKeeps{claims: &claims, pointer: site.pointer, placement: site.placement}
 	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
-		diags = keepElectedSet(loweringContext, keeps, &td.Unmodeled, site, "const")
+		diags = keepChosenSet(loweringContext, keeps, &td.Unmodeled, site, "const")
 		return td, valueSetReads(loweringContext, site.schema, td)
 	})
 	built.claims.AddAll(claims)
 	return built, diags
 }
 
-// keepElectedSet keeps verbatim on unmodeled the value set site lowers, which
+// keepChosenSet keeps verbatim on unmodeled the value set site lowers, which
 // its keyword writes, where the node holds only some of its members, or none,
 // as degraded_lowering, but as validation_only where a union of typed branches
 // beside it refuses the rest (judgeSetMembers): the Enum then holds every value
@@ -621,7 +621,7 @@ func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 // keeps says; one an entry writes is the principal's build's keep, which the
 // node's settlement places as any writer's (claimBuilt,
 // docs/compilers/openapi.md#allof-refinement).
-func keepElectedSet(loweringContext lowering.Ctx, keeps builtKeeps, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
+func keepChosenSet(loweringContext lowering.Ctx, keeps builtKeeps, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
 	reason := ir.ReasonDegradedLowering
 	if refused, _ := site.refusedByUnion(loweringContext); len(refused) > 0 {
 		reason = ir.ReasonValidationOnly

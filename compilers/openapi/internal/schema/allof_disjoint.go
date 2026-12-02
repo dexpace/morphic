@@ -35,8 +35,8 @@ type conjunctAtom struct {
 	// whose null is any branch's.
 	union []statement.Subschema
 	cut   bool
-	// null marks an atom whose own read admits null, which admits holds
-	// apart from (electedAtom), so it admits a value whatever st reads.
+	// null marks an atom whose own read admits null, which admits holds apart from
+	// (entryAtomWithChosenUnion), so it admits a value whatever st reads.
 	null bool
 }
 
@@ -172,7 +172,7 @@ func contradictionShape(refinementValue refinement, schema *statement.Schema) st
 		// The set elected lowers to the closed empty Enum, a const among them.
 		return "a closed enum with no member"
 	}
-	if chosenSet := electedSet(refinementValue, schema); chosenSet != "" {
+	if chosenSet := chosenSetKeyword(refinementValue, schema); chosenSet != "" {
 		return "its " + chosenSet
 	}
 	if kinds := declaredInstanceTypes(schema); kinds != anyInstance {
@@ -257,7 +257,7 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 	if set, ok := valueSetAtom(loweringContext, schema); ok {
 		out = append(out, set)
 	}
-	if readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch || declaresUnion(schema) && !unionBranchesDeclareShape(loweringContext, schema) {
+	if readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNoBranch || declaresUnion(schema) && !unionBranchesDeclareShape(loweringContext, schema) {
 		out = append(out, writtenUnionAtoms(loweringContext, "", schema)...)
 	} else if passed, ok := passedOver(loweringContext, schema, schema); ok {
 		out = append(out, unionAtoms(loweringContext, string(passed), passed.branchesOf(schema))...)
@@ -273,7 +273,7 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 		case entry.split && comp.writesBeside(entry.pointer):
 			out = append(out, conjunctAtom{name: name + "/$ref", admits: admission.admits, st: entry.schema, written: ref})
 		case passes && entry.schema.Ref == nil:
-			out = append(out, electedAtom(loweringContext, schema, entry, name, ref))
+			out = append(out, entryAtomWithChosenUnion(loweringContext, schema, entry, name, ref))
 			out = append(out, unionAtoms(loweringContext, joinedPath(name, string(passed)), passed.branchesOf(entry.schema.Schema))...)
 		default:
 			a := conjunctAtom{name: name, admits: admission.admits, st: entry.schema, cut: entry.capped, written: ref}
@@ -291,7 +291,7 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 // leave it no kind, which is read as the same keywords beside the allOf are:
 // its `type`, its set and each union it writes, a set holding no value its own
 // type admits saying so where it is written (valueSetAtom), as the dispatch of
-// competing keywords lowers it there (setElected).
+// competing keywords lowers it there (chosenSetConjunct).
 func refinedAtoms(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement) []conjunctAtom {
 	atoms := conjunctAtoms(loweringContext, schema, refinementValue.comp)
 	entry, ok := valueSetPrincipal(refinementValue)
@@ -376,13 +376,13 @@ func conjunctsShareNothing(loweringContext lowering.Ctx, schema *statement.Schem
 	return joint == 0
 }
 
-// electedAtom is the inline entry allOfEntryValue of schema's allOf, named
-// name, writing two unions, as a conjunct beside the one it passes over: its
-// own keywords and the union it elects.
-func electedAtom(loweringContext lowering.Ctx, schema *statement.Schema, allOfEntryValue allOfEntry, name string, ref *statement.Statement) conjunctAtom {
+// entryAtomWithChosenUnion is the inline entry allOfEntryValue of schema's
+// allOf, named name, writing two unions, as a conjunct beside the one it passes
+// over: its own keywords and the union it elects.
+func entryAtomWithChosenUnion(loweringContext lowering.Ctx, schema *statement.Schema, allOfEntryValue allOfEntry, name string, ref *statement.Statement) conjunctAtom {
 	admissionReader := newAdmissionReader(loweringContext)
-	elected := loweredKeyword(loweringContext, schema, allOfEntryValue.schema.Schema).branchesOf(allOfEntryValue.schema.Schema)
-	read := admissionReader.written(allOfEntryValue.schema.Schema, admissionReader.nullable).and(admissionReader.union(elected))
+	chosenBranches := loweredKeyword(loweringContext, schema, allOfEntryValue.schema.Schema).branchesOf(allOfEntryValue.schema.Schema)
+	read := admissionReader.written(allOfEntryValue.schema.Schema, admissionReader.nullable).and(admissionReader.union(chosenBranches))
 	return conjunctAtom{name: name, admits: read.kinds &^ kindNull, null: read.kinds&kindNull != 0, st: allOfEntryValue.schema,
 		cut: admissionReader.incomplete() || allOfEntryValue.capped, written: ref}
 }
@@ -502,8 +502,8 @@ const bottomShape = "the closed model with no member a false schema lowers to"
 // conjunction elects of two, lowers to, for diagDisjointConjuncts: that union,
 // by its path from the position.
 func unionShape(loweringContext lowering.Ctx, schema *statement.Schema) string {
-	elected, _ := readConjunction(loweringContext, schema).electedUnion()
-	return "its " + strings.TrimPrefix(string(elected.rel)+"/"+string(elected.keyword), "/")
+	loweredUnion, _ := readConjunction(loweringContext, schema).loweredUnion()
+	return "its " + strings.TrimPrefix(string(loweredUnion.rel)+"/"+string(loweredUnion.keyword), "/")
 }
 
 // diagUnionsShareNothing is the warning schema, written at pointer and writing
@@ -621,7 +621,7 @@ func (p *pairReads) read(admissionReaderValue *admissionReader, at string, schem
 		p.joint = p.joint.and(read)
 		p.nullUnion = p.nullUnion || read.reachable() && read.kinds == kindNull
 		// A union admitting no value leaves every branch of the other dead,
-		// so no union read here is one (readElectedUnion).
+		// so no union read here is one (readLoweredUnion).
 		if word := unionWords(admissionReaderValue.c, branches, read); word != "" {
 			p.names = append(p.names, strings.TrimPrefix(at+"/"+string(union), "/")+": "+word)
 		}

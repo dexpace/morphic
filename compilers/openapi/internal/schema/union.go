@@ -20,7 +20,7 @@ import (
 )
 
 // lowerOneOfAnyOf lowers a oneOf/anyOf schema, or the union its position's
-// conjunction elects standing alone or conjoined there (readElectedUnion). A
+// conjunction elects standing alone or conjoined there (readLoweredUnion). A
 // union leaving the position null alone lowers as a schema of null alone does
 // (lowerNullOnlyUnion); one non-null branch X beside null branches collapses to
 // nullable X (docs/ir/type-graph.md#type-references); else it is a Union of one
@@ -195,19 +195,20 @@ func keepEntryUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, sche
 
 // leavesNullAlone reports whether the union schema writes leaves position null
 // alone: every branch is a null branch (allNullUnion), or schema writes the
-// union position's conjunction elects and that leaves null alone (readElectedUnion).
+// union position's conjunction elects and that leaves null alone
+// (readLoweredUnion).
 func leavesNullAlone(loweringContext lowering.Ctx, position, schema *statement.Schema) bool {
 	if allNullUnion(loweringContext, position, schema) {
 		return true
 	}
-	return electedHeldBy(loweringContext, position, schema) && readElectedUnion(loweringContext, position).besideRest == unionLeavesNullAlone
+	return loweredUnionWrittenBy(loweringContext, position, schema) && readLoweredUnion(loweringContext, position).besideRest == unionLeavesNullAlone
 }
 
 // leavesDead reports whether schema writes the union position's conjunction
-// elects and some branch of it is dead (readElectedUnion): its null is then no
+// elects and some branch of it is dead (readLoweredUnion): its null is then no
 // branch to lift onto a reference.
 func leavesDead(loweringContext lowering.Ctx, position, schema *statement.Schema) bool {
-	return electedHeldBy(loweringContext, position, schema) && slices.Contains(readElectedUnion(loweringContext, position).dead, true)
+	return loweredUnionWrittenBy(loweringContext, position, schema) && slices.Contains(readLoweredUnion(loweringContext, position).dead, true)
 }
 
 // conjoinedKind returns the kind the live branches of the union schema writes
@@ -215,10 +216,10 @@ func leavesDead(loweringContext lowering.Ctx, position, schema *statement.Schema
 // the Union of its live branches conjoined with the body's one kind
 // (unionConjoined), and "" for none.
 func conjoinedKind(loweringContext lowering.Ctx, position, schema *statement.Schema) statement.JSONSchemaTypeName {
-	if !electedHeldBy(loweringContext, position, schema) {
+	if !loweredUnionWrittenBy(loweringContext, position, schema) {
 		return ""
 	}
-	if reading := readElectedUnion(loweringContext, position); reading.besideRest == unionConjoined {
+	if reading := readLoweredUnion(loweringContext, position); reading.besideRest == unionConjoined {
 		return reading.kind
 	}
 	return ""
@@ -301,7 +302,7 @@ func keepPlacedUnionDeadBranches(loweringContext lowering.Ctx, unmodeled *ir.Unm
 		return nil
 	}
 	positionPointer := placement.pointer(unionAt.at)
-	if readElectedUnion(loweringContext, position).restKinds&kindObject != 0 {
+	if readLoweredUnion(loweringContext, position).restKinds&kindObject != 0 {
 		// The report names an entry's union by the entry it is written on.
 		reported := unionAt
 		reported.entry = placement.position != nil
@@ -326,19 +327,19 @@ func deadAdmitNullAlone(loweringContext lowering.Ctx, unionAt unionAt) bool {
 // unionAtPlacement is the union schema writes, at pointer, as the position
 // placement names lowers it: the union that position's conjunction
 // elects, with the discriminator standing with it (conjunctionUnionAt) and the
-// branches the conjunction leaves dead (readElectedUnion), nil where none is;
+// branches the conjunction leaves dead (readLoweredUnion), nil where none is;
 // else schema's own, as written alone.
 func unionAtPlacement(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement) unionAt {
 	position, at := placement.positionOrSchema(schema), placement.pointer(pointer)
-	elected, ok := readConjunction(loweringContext, position).electedUnion()
-	if !ok || elected.holder != schema {
+	loweredUnion, ok := readConjunction(loweringContext, position).loweredUnion()
+	if !ok || loweredUnion.holder != schema {
 		out := besideUnion(schema, pointer)
 		out.schema = position
 		return out
 	}
-	out := conjunctionUnionAt(loweringContext, position, at, elected)
+	out := conjunctionUnionAt(loweringContext, position, at, loweredUnion)
 	out.at = pointer
-	if dead := readElectedUnion(loweringContext, position).dead; slices.Contains(dead, true) {
+	if dead := readLoweredUnion(loweringContext, position).dead; slices.Contains(dead, true) {
 		out.dead = dead
 	}
 	return out
@@ -386,10 +387,10 @@ func passesOverAnother(loweringContext lowering.Ctx, position, holder *statement
 	})
 }
 
-// electsOneOfPair reports whether schema refines to the inline entry writing
-// the union its conjunction elects (unionPrincipal), passing over another
-// that schema or another entry writes.
-func electsOneOfPair(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+// entryUnionPassesOverAnother reports whether schema refines to the inline
+// entry writing the union its conjunction elects (unionPrincipal), passing over
+// another that schema or another entry writes.
+func entryUnionPassesOverAnother(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	holder := unionPrincipal(loweringContext, schema)
 	return holder != nil && slices.ContainsFunc(readConjunction(loweringContext, schema).passed(), func(u conjunctionUnion) bool {
 		return u.holder != holder
@@ -440,7 +441,7 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 			})...)
 		}
 	}
-	if position := placement.positionOrSchema(schema); !readElectedUnion(loweringContext, position).widened {
+	if position := placement.positionOrSchema(schema); !readLoweredUnion(loweringContext, position).widened {
 		// A union leaving null alone names its dead branches, as every union
 		// keeping one does (diagDeadBesideBody); where the policy widens the
 		// conjunction, the node's reading names each union's (diagWidenedDead).
@@ -491,7 +492,7 @@ func preserveNullOnlyUnion(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 	// preserveUnusedCombinator, are never reached from this arm, so this is the
 	// only place either combinator gets a home.
 	why := "every branch admits only the null value"
-	reading := readElectedUnion(loweringContext, position)
+	reading := readLoweredUnion(loweringContext, position)
 	_, lifted := reading.liftedBranch()
 	switch {
 	case lifted:
@@ -539,24 +540,24 @@ func preserveBranchSets(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, s
 	return kept, reports
 }
 
-// unionElectionOf keys what anyOfElected read of a holder at a position.
-type unionElectionOf struct {
+// anyOfChosenKey keys what anyOfChosen read of a holder at a position.
+type anyOfChosenKey struct {
 	position, holder *statement.Schema
 }
 
-// anyOfElected reports whether holder, writing a oneOf and an anyOf, elects its
-// anyOf at position: as the conjunction of position elects, where holder
-// writes the union it elects (readConjunction), else as that election elects
-// between holder's two alone (electUnion). Read once a run, as every reader of
+// anyOfChosen reports whether holder, writing a oneOf and an anyOf, elects its
+// anyOf at position: as the conjunction of position elects, where holder writes
+// the union it elects (readConjunction), else as that election elects between
+// holder's two alone (chooseLoweredUnion). Read once a run, as every reader of
 // the union asks.
-func anyOfElected(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
-	return lowering.ReadOncePerRun(loweringContext, unionElectionOf{position, holder}, func() bool {
-		if elected, ok := readConjunction(loweringContext, position).electedUnion(); ok && elected.holder == holder {
-			return elected.keyword == anyOfKeyword
+func anyOfChosen(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
+	return lowering.ReadOncePerRun(loweringContext, anyOfChosenKey{position, holder}, func() bool {
+		if loweredUnion, ok := readConjunction(loweringContext, position).loweredUnion(); ok && loweredUnion.holder == holder {
+			return loweredUnion.keyword == anyOfKeyword
 		}
 		unions := unionsOf(holder, "")
-		at, elects := electUnion(loweringContext, position, unions)
-		return elects && unions[at].keyword == anyOfKeyword
+		at, lowersUnion := chooseLoweredUnion(loweringContext, position, unions)
+		return lowersUnion && unions[at].keyword == anyOfKeyword
 	})
 }
 
@@ -824,18 +825,18 @@ func besideUnion(schema *statement.Schema, pointer jsontext.Pointer) unionAt {
 }
 
 // entryUnion returns the union an inline entry of schema's allOf writes that
-// schema's conjunction elects (readConjunction), as schema, written at
-// pointer, lowers it with the rest of its composition, as it would the same
-// union written beside the allOf (docs/compilers/openapi.md#union-beside-structure),
-// and how it stands (readElectedUnion). ok is false where the union stays with
-// its entry, as for the base of a hierarchy the discriminator routes, and
-// where no entry writes the union the conjunction elects.
+// schema's conjunction elects (readConjunction), as schema, written at pointer,
+// lowers it with the rest of its composition, as it would the same union
+// written beside the allOf (docs/compilers/openapi.md#union-beside-structure),
+// and how it stands (readLoweredUnion). ok is false where the union stays with
+// its entry, as for the base of a hierarchy the discriminator routes, and where
+// no entry writes the union the conjunction elects.
 func entryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (unionAt, unionBesideRest, bool) {
-	unionAtValue, elected := electedUnionAt(loweringContext, schema, pointer)
-	if !elected || !unionAtValue.entry {
+	unionAtValue, lowersUnion := loweredUnionAt(loweringContext, schema, pointer)
+	if !lowersUnion || !unionAtValue.entry {
 		return unionAt{}, unionNoneLowered, false
 	}
-	how := readElectedUnion(loweringContext, schema).besideRest
+	how := readLoweredUnion(loweringContext, schema).besideRest
 	return unionAtValue, how, how == unionDistributed || how == unionRoutedSubtype || how == unionSplitByKind
 }
 

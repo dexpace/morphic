@@ -14,38 +14,39 @@ import (
 // branches and the unions they nest.
 const maxValueSetSchemas = 256
 
-// readValueSetUnion is the reading of elected, the union the conjunction c
+// readValueSetUnion is the reading of loweredUnion, the union the conjunction c
 // elects, where every branch is a value set (pureValueSets) and rest, the rest
-// of c, states one: the union is one value-set conjunct, its branches'
-// members, a oneOf's those one branch alone holds. Where the rest's members
-// all satisfy it, it says nothing, unless a branch says what the set does not
+// of c, states one: the union is one value-set conjunct, its branches' members,
+// a oneOf's those one branch alone holds. Where the rest's members all satisfy
+// it, it says nothing, unless a branch says what the set does not
 // (branchesSayNothingBeside); else the body's node holds what the two share,
-// each branch sharing no member dead (docs/compilers/openapi.md#allof-refinement).
-// It returns false for any other union, which the branches' kinds decide.
-func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, elected conjunctionUnion, rest conjunctionRest,
+// each branch sharing no member dead
+// (docs/compilers/openapi.md#allof-refinement). It returns false for any other
+// union, which the branches' kinds decide.
+func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, loweredUnion conjunctionUnion, rest conjunctionRest,
 ) (unionReading, bool) {
-	if len(c.passed()) > 0 || !pureValueSets(loweringContext, elected.branches()) {
+	if len(c.passed()) > 0 || !pureValueSets(loweringContext, loweredUnion.branches()) {
 		return unionReading{}, false
 	}
 	if !rest.set.fixed {
-		return readValueSetMeet(loweringContext, schema, elected, rest)
+		return readValueSetMeet(loweringContext, schema, loweredUnion, rest)
 	}
 	admissionReaderValue := newAdmissionReader(loweringContext)
-	union := admissionReaderValue.union(elected.branches())
-	if elected.keyword.Exclusive() {
-		union = admissionReaderValue.matchedOnce(elected.branches(), union)
+	union := admissionReaderValue.union(loweredUnion.branches())
+	if loweredUnion.keyword.Exclusive() {
+		union = admissionReaderValue.matchedOnce(loweredUnion.branches(), union)
 	}
 	if admissionReaderValue.incomplete() {
 		// A read past the admission's bounds weighs the branches by kind.
 		return unionReading{}, false
 	}
-	out := unionReading{dead: make([]bool, len(elected.branches()))}
+	out := unionReading{dead: make([]bool, len(loweredUnion.branches()))}
 	within := admissionReaderValue.setWithin(rest.set, union)
-	if within && branchesSayNothingBeside(loweringContext, elected.branches()) {
+	if within && branchesSayNothingBeside(loweringContext, loweredUnion.branches()) {
 		out.besideRest = unionSaysNothing
 		return out, true
 	}
-	for i, b := range elected.branches() {
+	for i, b := range loweredUnion.branches() {
 		out.dead[i] = admissionReaderValue.of(loweringContext.Statements().Subschema(b)).and(rest.set).size() == 0
 	}
 	out.besideRest = unionKeptByRest

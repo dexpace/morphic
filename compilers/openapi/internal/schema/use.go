@@ -456,8 +456,8 @@ func (p referentPlace) beneath(below jsontext.Pointer) referentPlace {
 func DecidingSchema(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Schema {
 	for range maxFallbackReferenceHops {
 		decision := decisionOf(loweringContext, schema)
-		i, electsEntry := namedEntry(decision.principal())
-		if !decision.refines() || !electsEntry {
+		i, principalIsEntry := namedEntry(decision.principal())
+		if !decision.refines() || !principalIsEntry {
 			// A principal the keywords beside the allOf are is schema's own.
 			break
 		}

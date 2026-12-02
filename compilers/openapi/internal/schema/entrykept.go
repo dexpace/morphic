@@ -261,14 +261,14 @@ func readsElsewhere(loweringContext lowering.Ctx, comp allOfComposition, allOfEn
 
 // keptUnionReason is the reason u, a union the conjunction of schema writes
 // that a node keeps verbatim, is kept under, as one written beside the allOf
-// would be (docs/compilers/openapi.md#union-beside-structure): where the
-// union the conjunction elects is kept beside its body, every union is kept
-// as that one is (electedKeptReason); otherwise a union passed over, or of a
+// would be (docs/compilers/openapi.md#union-beside-structure): where the union
+// the conjunction elects is kept beside its body, every union is kept as that
+// one is (loweredUnionKeptReason); otherwise a union passed over, or of a
 // conjunction electing none, is validation logic where its branches declare no
 // shape against the body, and degraded where they do
 // (docs/compilers/openapi.md#competing-keywords).
 func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, u conjunctionUnion) ir.UnmodeledReason {
-	if reason, kept := electedKeptReason(loweringContext, schema); kept {
+	if reason, kept := loweredUnionKeptReason(loweringContext, schema); kept {
 		return reason
 	}
 	if setsDeclareShape(loweringContext, schema, u.branches()) {
@@ -277,12 +277,12 @@ func keptUnionReason(loweringContext lowering.Ctx, schema *statement.Schema, u c
 	return ir.ReasonValidationOnly
 }
 
-// electedKeptReason returns the reason the union schema's conjunction elects
-// is kept under beside its body, and false where it is not kept but lowered:
-// validation logic where its branches declare no shape against the body and
-// none is dead, else degraded.
-func electedKeptReason(loweringContext lowering.Ctx, schema *statement.Schema) (ir.UnmodeledReason, bool) {
-	switch readElectedUnion(loweringContext, schema).besideRest {
+// loweredUnionKeptReason returns the reason the union schema's conjunction
+// elects is kept under beside its body, and false where it is not kept but
+// lowered: validation logic where its branches declare no shape against the
+// body and none is dead, else degraded.
+func loweredUnionKeptReason(loweringContext lowering.Ctx, schema *statement.Schema) (ir.UnmodeledReason, bool) {
+	switch readLoweredUnion(loweringContext, schema).besideRest {
 	case unionLeavesNoBranch, unionLeavesNullAlone, unionKeptByRest, unionKeptWithDeadBranch, unionUnresolvedBranch, unionHierarchyBase:
 		return ir.ReasonDegradedLowering, true
 	case unionKeptAsValidation, unionValidationOnly:

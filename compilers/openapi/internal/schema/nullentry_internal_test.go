@@ -45,7 +45,7 @@ func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 `)
 	read := func(loweringContext lowering.Ctx, name string) unionNullSettled {
 		st := heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name))
-		reading := readElectedUnion(loweringContext, st.Schema)
+		reading := readLoweredUnion(loweringContext, st.Schema)
 		lifted, lifts := reading.liftedBranch()
 		return unionNullSettled{verdict: nullVerdictOf(loweringContext, st), besideRest: reading.besideRest, lifted: lifted, lifts: lifts,
 			refusesNull: reading.refusesNull, unlifted: nullVerdictStore(loweringContext).unlifted[st]}
@@ -55,7 +55,7 @@ func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 			nullVerdictOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)))
 		},
 		"union reading first": func(loweringContext lowering.Ctx, name string) {
-			readElectedUnion(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)).Schema)
+			readLoweredUnion(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name)).Schema)
 		},
 		"referrer first": func(loweringContext lowering.Ctx, name string) {
 			nullVerdictOf(loweringContext, heldAt(loweringContext, jsontext.Pointer("/components/schemas/To"+name)))

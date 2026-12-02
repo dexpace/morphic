@@ -53,7 +53,7 @@ var loweringRecursions = [][]string{
 	{
 		"NullAlone", "admitsBodyNull", "bodyNull", "branchFate", "cutRest", "electedBranchFate",
 		"judgeReferencedUnions", "nullBranch", "nullVerdictOf", "oneOfLeavesNullTwice", "policyWidens",
-		"readConjunctionRest", "readElectedUnion", "readFates", "readUnionBesideRest", "restOfConjunction",
+		"readConjunctionRest", "readFates", "readLoweredUnion", "readUnionBesideRest", "restOfConjunction",
 		"schemaAdmitsNull", "settleNullComponent", "settleUnionNull", "settledNullRead",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item

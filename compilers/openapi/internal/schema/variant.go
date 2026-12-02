@@ -48,7 +48,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		comp := readAllOf(loweringContext, schema, pointer)
 		body := composedBody{schema: schema, comp: comp, homes: comp.homes,
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionAtValue,
-			byKind: readElectedUnion(loweringContext, schema).besideRest == unionSplitByKind}
+			byKind: readLoweredUnion(loweringContext, schema).besideRest == unionSplitByKind}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, schema, body.comp, distributedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer).Diagnostics()...)
 		diags = append(diags, keepEntryResidue(loweringContext, &claims, schema, comp)...)
@@ -212,7 +212,7 @@ func mintUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, union
 // (mixinPassedUnions, docs/compilers/openapi.md#union-beside-structure).
 func keepMixinPassedUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, unionAtValue unionAt, pointer jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	elected := unionAtValue.loweredKeyword(loweringContext)
+	chosen := unionAtValue.loweredKeyword(loweringContext)
 	for _, passed := range readConjunction(loweringContext, unionAtValue.schema).passed() {
 		if passed.holder == unionAtValue.holder {
 			continue
@@ -227,7 +227,7 @@ func keepMixinPassedUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 		if kept {
 			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
 				"%s written here conjoins with the %s this subtype composes as a mixin, and one Union carries one branch set; "+
-					"kept verbatim under that Union's Unmodeled", passed.keyword, elected))
+					"kept verbatim under that Union's Unmodeled", passed.keyword, chosen))
 		}
 	}
 	return diags
@@ -259,7 +259,7 @@ func composeMixin(loweringContext lowering.Ctx, ts *compile.Types, depth int, td
 // other position.
 func mixinPassedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []conjunctionUnion {
 	passed := readConjunction(loweringContext, schema).passed()
-	if len(passed) == 0 || readElectedUnion(loweringContext, schema).besideRest != unionRoutedSubtype {
+	if len(passed) == 0 || readLoweredUnion(loweringContext, schema).besideRest != unionRoutedSubtype {
 		return nil
 	}
 	return passed
@@ -368,11 +368,11 @@ func composedCommon(loweringContext lowering.Ctx, body composedBody, vptr jsonte
 // object keywords, a property or a closure, apply to no kind the union admits
 // and are kept.
 func composesNoObject(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	elected, ok := readConjunction(loweringContext, schema).electedUnion()
-	if !ok || readElectedUnion(loweringContext, schema).besideRest != unionSplitByKind {
+	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
+	if !ok || readLoweredUnion(loweringContext, schema).besideRest != unionSplitByKind {
 		return false
 	}
-	return !slices.ContainsFunc(elected.branches(), func(b statement.Subschema) bool {
+	return !slices.ContainsFunc(loweredUnion.branches(), func(b statement.Subschema) bool {
 		st := loweringContext.Statements().Subschema(b)
 		kinds, _ := lowersTo(loweringContext, st)
 		return !splitsOff(loweringContext, st) || kinds&kindObject != 0

@@ -104,16 +104,16 @@ func (a admitted) settledRoot(own *statement.Schema) boundRoot {
 // of those it writes, the first, but one narrower written after it, as
 // formatWriter elects one among conjuncts.
 func (a admitted) settledFormat() string {
-	var elected *statement.Schema
+	var chosenWriter *statement.Schema
 	for _, form := range a.forms {
-		if elected == nil || narrowerFormat(form.writer, elected) {
-			elected = form.writer
+		if chosenWriter == nil || narrowerFormat(form.writer, chosenWriter) {
+			chosenWriter = form.writer
 		}
 	}
-	if elected == nil {
+	if chosenWriter == nil {
 		return ""
 	}
-	return writtenFormat(elected)
+	return writtenFormat(chosenWriter)
 }
 
 // formRoot returns the boundRoot of the string and number instances of the

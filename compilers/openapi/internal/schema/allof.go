@@ -705,11 +705,11 @@ func (a allOfComposition) keptOnMixin(holder *statement.Schema, keyword string) 
 // entry of its allOf writes it and its null branches lift onto the reference
 // to the body (unionLiftsNull), which says all of it; "" where none is.
 func liftedEntryUnion(loweringContext lowering.Ctx, position *statement.Schema, pointer jsontext.Pointer) (jsontext.Pointer, string) {
-	elected, ok := readConjunction(loweringContext, position).electedUnion()
-	if !ok || elected.holder == position || readElectedUnion(loweringContext, position).besideRest != unionLiftsNull {
+	loweredUnion, ok := readConjunction(loweringContext, position).loweredUnion()
+	if !ok || loweredUnion.holder == position || readLoweredUnion(loweringContext, position).besideRest != unionLiftsNull {
 		return "", ""
 	}
-	return elected.keyword.keywordAt(pointer + elected.rel), string(elected.keyword)
+	return loweredUnion.keyword.keywordAt(pointer + loweredUnion.rel), string(loweredUnion.keyword)
 }
 
 // diagUnmergedEntry builds the diagnostic announcing the entry k keeps whole,
@@ -814,9 +814,9 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 }
 
 // givenToTheUnion reports whether keyword is one an entry whose union the
-// position lowers gives up to that union: the union itself (isUnionKeyword), and
-// the discriminator, read with the conjunction's union wherever it is written
-// (electedUnionAt).
+// position lowers gives up to that union: the union itself (isUnionKeyword),
+// and the discriminator, read with the conjunction's union wherever it is
+// written (loweredUnionAt).
 func givenToTheUnion(keyword string) bool {
 	return isUnionKeyword(keyword) || keyword == "discriminator"
 }

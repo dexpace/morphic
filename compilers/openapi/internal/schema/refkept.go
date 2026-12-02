@@ -108,7 +108,7 @@ func refinedKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refine
 	admissionReader := newAdmissionReader(loweringContext)
 	position := refinedPosition{loweringContext: loweringContext, admissionReader: &admissionReader, schema: schema, pointer: pointer,
 		refinement: refinement, homes: homes, typed: typed, foldedEntries: allOfEntryFoldingOf(loweringContext, schema), principalBuiltPositionNode: principalBuiltPositionNode,
-		collapsed: collapsedPrincipal(loweringContext, refinement, schema), constElected: electedSet(refinement, schema) == "const"}
+		collapsed: collapsedPrincipal(loweringContext, refinement, schema), constChosen: chosenSetKeyword(refinement, schema) == "const"}
 	if refinement.principal != nil {
 		degraded, validation := keptUnion(loweringContext, schema)
 		if principalBuiltPositionNode {
@@ -177,7 +177,7 @@ func inlineEntryResidue(position refinedPosition, entry allOfEntry, at int, unde
 	bs := entry.schema.Schema
 	entryBuiltPositionNode := position.principalBuiltPositionNode && position.refinement.principalIs(entry)
 	read := residueRead(position, entry, at)
-	if !entryBuiltPositionNode && (passesOverEnum(bs) || position.constElected && !position.refinement.principalIs(entry)) {
+	if !entryBuiltPositionNode && (passesOverEnum(bs) || position.constChosen && !position.refinement.principalIs(entry)) {
 		// The principal's node keeps what it passes over (preserveUnusedCombinator).
 		// An enum a const passes over, the conjunct's own or one chosen
 		// elsewhere, is kept as the same schema written alone keeps it,
@@ -206,15 +206,15 @@ func inlineEntryResidue(position refinedPosition, entry allOfEntry, at int, unde
 // (collapsedPrincipal), whether a const chosen passes an enum over, and the
 // reader of what conjuncts admit.
 type refinedPosition struct {
-	loweringContext                                     lowering.Ctx
-	admissionReader                                     *admissionReader
-	schema                                              *statement.Schema
-	pointer                                             jsontext.Pointer
-	refinement                                          refinement
-	homes                                               boundHomes
-	typed                                               setType
-	foldedEntries                                       allOfEntryFolding
-	principalBuiltPositionNode, collapsed, constElected bool
+	loweringContext                                    lowering.Ctx
+	admissionReader                                    *admissionReader
+	schema                                             *statement.Schema
+	pointer                                            jsontext.Pointer
+	refinement                                         refinement
+	homes                                              boundHomes
+	typed                                              setType
+	foldedEntries                                      allOfEntryFolding
+	principalBuiltPositionNode, collapsed, constChosen bool
 }
 
 // keepsRef reports whether the refinement refinementValue keeps the $ref
@@ -248,7 +248,7 @@ func finishEntryKeeps(position refinedPosition, entries []keptEntry) {
 		entries[i].text, entries[i].root = homes.otherText|homes.heldText, homes.root
 		entries[i].contentKeptBeside = position.refinement.besideRef.keepsContentOf(entries[i].entry.schema.Schema)
 		entries[i].unionWhy = entryUnionWhy(position.loweringContext, position.schema, position.refinement, entries[i], pair)
-		if position.constElected {
+		if position.constChosen {
 			entries[i].passedOverAt = position.pointer
 		}
 	}
@@ -265,7 +265,7 @@ func finishEntryKeeps(position refinedPosition, entries []keptEntry) {
 func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, keptEntryValue keptEntry, pair bool) string {
 	set, isSet := valueSetPrincipal(refinementValue)
 	switch {
-	case readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
+	case readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
 		return foldedUnionWhy(loweringContext, schema, keptEntryValue.entry.schema.Schema)
 	case pair || !slices.ContainsFunc(keptEntryValue.own, isUnionKeyword), !isSet || set.pointer != keptEntryValue.entry.pointer:
 		return ""
@@ -324,20 +324,20 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 	_, set := valueSetPrincipal(refinementValue)
 	return func(key string) bool {
 		switch {
-		case readUnionResidue(loweringContext, schema, bs, position.homes, key) != unionResidueByElection:
+		case readUnionResidue(loweringContext, schema, bs, position.homes, key) != unionResidueByRefinement:
 			return readUnionResidue(loweringContext, schema, bs, position.homes, key) == unionResidueRead
 		case key == "allOf" && entry.wrapper, speaks(key) && folds(loweringContext, bs, key, position.homes), collapsed && isUnionKeyword(key):
 			return true
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, bs),
 			listComposesMembers(loweringContext, refinementValue, schema, key):
 			return true
-		case isUnionKeyword(key) && readElectedUnion(loweringContext, schema).besideRest.addsNothing():
+		case isUnionKeyword(key) && readLoweredUnion(loweringContext, schema).besideRest.addsNothing():
 			// A union the rest's members all satisfy says nothing, whichever
 			// conjunct writes it.
 			return true
 		case entryBuiltPositionNode && isUnionKeyword(key):
 			return !set
-		case isUnionKeyword(key) && readElectedUnion(loweringContext, schema).membersPastBudget() > 0:
+		case isUnionKeyword(key) && readLoweredUnion(loweringContext, schema).membersPastBudget() > 0:
 			// One listing more members than the enum budget admits is refused
 			// whole, as an enum past it is (lowerMeetPastBudget).
 			return true
@@ -503,14 +503,14 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	var held keySet
 	for _, key := range nodeKeywords {
 		if residue := readUnionResidue(loweringContext, schema, schema, homes, key); residue == unionResidueRead ||
-			residue == unionResidueByElection && said(&admissionReader, refinementValue, typed, schema, schema, key) {
+			residue == unionResidueByRefinement && said(&admissionReader, refinementValue, typed, schema, schema, key) {
 			held |= keyBit(key)
 		}
 	}
 	if routesUnion(loweringContext, schema, schema) {
 		held |= keyBit("discriminator")
 	}
-	if readElectedUnion(loweringContext, schema).besideRest == unionLeavesNullAlone {
+	if readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNullAlone {
 		// The position is null alone, which a type beside the union admits
 		// or the policy reads it as admitting: it says nothing more.
 		held |= keySetOf("type", "nullable")
@@ -555,7 +555,7 @@ func keptUnion(loweringContext lowering.Ctx, schema *statement.Schema) (degraded
 	if !declaresUnion(schema) {
 		return nil, nil
 	}
-	if electedHeldBy(loweringContext, schema, schema) {
+	if loweredUnionWrittenBy(loweringContext, schema, schema) {
 		return nil, nil
 	}
 	for _, union := range unionKeywords {

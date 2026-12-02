@@ -91,7 +91,7 @@ func admitAlike(admissionReaderValue *admissionReader, tied []*conjunct) bool {
 // position lowers from: the one there is, else the pick untieWords makes. A
 // tie of no conjunct leaves the keywords beside the allOf to decide
 // (docs/compilers/openapi.md#allof-refinement). A union is no conjunct of the
-// election: the union reading decides it (readElectedUnion).
+// election: the union reading decides it (readLoweredUnion).
 func untie(admissionReaderValue *admissionReader, conjuncts []conjunct, tied []*conjunct) *conjunct {
 	switch len(tied) {
 	case 0:

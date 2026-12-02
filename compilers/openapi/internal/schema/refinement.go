@@ -75,7 +75,7 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 	case principal.schema.Ref != nil:
 		return "a use of one of its allOf conjuncts"
 	}
-	if electsOneOfPair(loweringContext, schema) {
+	if entryUnionPassesOverAnother(loweringContext, schema) {
 		// The union passed over conjoins, so the elected one collapses no more
 		// than one schema writing both does (passesOverAnother).
 		if _, ok := positionNode.(*ir.Union); ok {
@@ -111,7 +111,7 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	decision := decisionOf(loweringContext, schema)
 	// A principal the keywords beside the allOf are elects no entry, so the
 	// types are read here as where none is elected.
-	if _, electsEntry := namedEntry(decision.principal()); !decision.refines() || electsEntry || decision.outcome == decisionRefinesKeepingAllOfWhole {
+	if _, principalIsEntry := namedEntry(decision.principal()); !decision.refines() || principalIsEntry || decision.outcome == decisionRefinesKeepingAllOfWhole {
 		return nil
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))

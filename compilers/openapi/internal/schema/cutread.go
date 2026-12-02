@@ -64,21 +64,21 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	out := decision{outcome: decisionRefines}
 	switch {
 	case len(left) == 1:
-		out.principalAt, out.elects = left[0].at, true
+		out.principalAt, out.hasPrincipal = left[0].at, true
 	case len(left) > 1:
 		refinementValue.cutBy, refinementValue.kindsNamed = bound, true
 	default:
 		refinementValue.kindsNamed = true
 	}
-	principal, elects := out.principal()
-	_, electsEntry := namedEntry(principal, elects)
+	principal, hasPrincipal := out.principal()
+	_, principalIsEntry := namedEntry(principal, hasPrincipal)
 	for _, cj := range conjuncts {
 		if !cj.writesRef() {
 			continue
 		}
-		if elects && cj.at == principal {
+		if hasPrincipal && cj.at == principal {
 			out.refAt, out.readsThrough = cj.at, true
-		} else if !electsEntry {
+		} else if !principalIsEntry {
 			// A principal the keywords beside the allOf are elects no entry,
 			// as no principal does: each $ref is kept as the cut read leaves it.
 			refinementValue.refKeptReasons[cj.at] = refCut

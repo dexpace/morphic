@@ -23,11 +23,11 @@ import (
 
 // deadBranches marks, by index, each branch of the union holder writes that no
 // instance of the conjunction of body satisfies, as the union reading reads it
-// (readElectedUnion) where holder writes the union that conjunction elects, read
-// against everything else in it; none for any other union.
+// (readLoweredUnion) where holder writes the union that conjunction elects,
+// read against everything else in it; none for any other union.
 func deadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema) []bool {
-	if electedHeldBy(loweringContext, body, holder) {
-		return readElectedUnion(loweringContext, body).dead
+	if loweredUnionWrittenBy(loweringContext, body, holder) {
+		return readLoweredUnion(loweringContext, body).dead
 	}
 	branches := loweredKeyword(loweringContext, body, holder).branchesOf(holder)
 	return make([]bool, len(branches))
@@ -88,7 +88,7 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+deadBranchWords(loweringContext, deadBranchAt.st))
 	}
 	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls, kept: kept,
-		admits: readElectedUnion(loweringContext, body).restKinds &^ kindNull}
+		admits: readLoweredUnion(loweringContext, body).restKinds &^ kindNull}
 	deadReportValue.key = unionAtValue.loweredKeyword(loweringContext)
 	deadReportValue.branches = deadReportValue.key.branchesOf(unionAtValue.holder)
 	if unionAtValue.entry {
@@ -168,7 +168,7 @@ func (r deadReport) some() string {
 // none is the report of a union on an allOf entry no branch of which lives,
 // each but its null ones dead: the schema lowers as the rest of its allOf. A
 // null branch that rest's null leaves is a oneOf's two sharing it, which the
-// oneOf refuses, so no instance satisfies the schema (readElectedUnion).
+// oneOf refuses, so no instance satisfies the schema (readLoweredUnion).
 func (r deadReport) none(loweringContext lowering.Ctx, body *statement.Schema) string {
 	but := ""
 	if len(r.branches) > r.dead && nullVerdictOf(loweringContext, loweringContext.Statements().Read(body)).mayAdmit(loweringContext) {
@@ -355,7 +355,7 @@ func keepsDeadUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return hasUnionSiblings(loweringContext, schema) && readElectedUnion(in, schema).besideRest == unionLeavesNoBranch
+	return hasUnionSiblings(loweringContext, schema) && readLoweredUnion(in, schema).besideRest == unionLeavesNoBranch
 }
 
 // unionBranchKey is the Unmodeled key a branch of a distributed union, written

@@ -239,7 +239,7 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		baseRef := ts.PrimitiveRef(shape.base)
 		writers := contentWriters(schema, pointer, foldedEntries)
-		if chain := besideRefOf(loweringContext, placement.positionOrSchema(schema)).electedMedia(); chain != nil && !writesMedia(writers.media.Node) {
+		if chain := besideRefOf(loweringContext, placement.positionOrSchema(schema)).chosenEncodingMedia(); chain != nil && !writesMedia(writers.media.Node) {
 			// The contentEncoding elected beside a $ref reads the target's media
 			// type and content schema, as its flat twin does.
 			writers.media, writers.chained = annotation.FoldedAllOfEntry{Node: chain}, true

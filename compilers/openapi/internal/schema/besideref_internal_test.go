@@ -65,7 +65,7 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	uses := map[string]besideRefOutcome{
 		"{" + ref("S") + ", format: x-fmt}":                                             besideRefRestricts,
-		"{allOf: [{" + ref("S") + "}, {format: uuid}]}":                                 besideRefElects,
+		"{allOf: [{" + ref("S") + "}, {format: uuid}]}":                                 besideRefWriterIsPrincipal,
 		"{" + ref("SU") + ", format: uuid}":                                             besideRefRestates,
 		"{" + ref("SX") + ", format: x-other}":                                          besideRefRestates,
 		"{" + ref("I32") + ", format: int64}":                                           besideRefRestates,
@@ -75,15 +75,15 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 		"{" + ref("B64") + ", contentEncoding: base64}":                                 besideRefRestricts,
 		"{" + ref("SX") + ", contentEncoding: base64}":                                  besideRefKept,
 		"{" + ref("I") + ", contentEncoding: base64}":                                   besideRefNone,
-		"{" + ref("DT") + ", contentEncoding: base64}":                                  besideRefElects,
-		"{" + ref("SU") + ", contentEncoding: base64}":                                  besideRefElects,
-		"{" + ref("N64") + ", contentEncoding: base64}":                                 besideRefElects,
-		"{" + ref("TextLink") + ", contentEncoding: base64}":                            besideRefElects,
+		"{" + ref("DT") + ", contentEncoding: base64}":                                  besideRefWriterIsPrincipal,
+		"{" + ref("SU") + ", contentEncoding: base64}":                                  besideRefWriterIsPrincipal,
+		"{" + ref("N64") + ", contentEncoding: base64}":                                 besideRefWriterIsPrincipal,
+		"{" + ref("TextLink") + ", contentEncoding: base64}":                            besideRefWriterIsPrincipal,
 		"{" + ref("DT") + ", contentMediaType: text/plain}":                             besideRefRestricts,
 		"{" + ref("N64") + ", contentMediaType: text/plain}":                            besideRefKept,
 		"{" + ref("EncodedText") + ", contentEncoding: base64}":                         besideRefRestricts,
 		"{" + ref("EncodedText") + ", format: x-fmt}":                                   besideRefKept,
-		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}":                        besideRefElects,
+		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}":                        besideRefWriterIsPrincipal,
 		"{" + ref("FormatLink") + ", format: x-other}":                                  besideRefKept,
 		"{" + ref("ContentLink") + ", format: x-fmt}":                                   besideRefKept,
 		"{" + ref("TextLink") + ", format: x-fmt}":                                      besideRefKept,
@@ -94,11 +94,11 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 		"{" + ref("E") + ", format: email}":                                             besideRefRestricts,
 		"{" + ref("SN") + ", format: x-fmt}":                                            besideRefRestricts,
 		"{" + ref("Conjoined") + ", format: x-fmt}":                                     besideRefRestricts,
-		"{allOf: [{" + ref("Conjoined") + "}, {format: uuid}]}":                         besideRefElects,
-		"{" + ref("ConjoinedText") + ", contentEncoding: base64}":                       besideRefElects,
+		"{allOf: [{" + ref("Conjoined") + "}, {format: uuid}]}":                         besideRefWriterIsPrincipal,
+		"{" + ref("ConjoinedText") + ", contentEncoding: base64}":                       besideRefWriterIsPrincipal,
 		"{" + ref("ConjoinedContent") + ", contentEncoding: base64}":                    besideRefRestricts,
-		"{" + ref("ConjoinedFormatMedia") + ", contentEncoding: base64}":                besideRefElects,
-		"{" + ref("ConjoinedMediaFormat") + ", contentEncoding: base64}":                besideRefElects,
+		"{" + ref("ConjoinedFormatMedia") + ", contentEncoding: base64}":                besideRefWriterIsPrincipal,
+		"{" + ref("ConjoinedMediaFormat") + ", contentEncoding: base64}":                besideRefWriterIsPrincipal,
 		"{" + ref("MixedLink") + ", format: x-fmt}":                                     besideRefNone,
 		"{allOf: [{" + ref("S") + "}, {format: uuid}, {contentMediaType: text/plain}]}": besideRefNone,
 		"{" + ref("NoKind") + ", format: x-fmt}":                                        besideRefNone,
@@ -154,7 +154,7 @@ func TestBesideRef_AChainIsReadToItsBound(t *testing.T) {
 		return b.String()
 	}
 	for _, links := range []int{maxScalarChainLinks, maxScalarChainLinks + 1} {
-		want, cut := besideRefElects, false
+		want, cut := besideRefWriterIsPrincipal, false
 		if links > maxScalarChainLinks {
 			want, cut = besideRefNone, true
 		}
@@ -166,7 +166,7 @@ func TestBesideRef_AChainIsReadToItsBound(t *testing.T) {
 			}
 			assert.Equal(t, want, reads["F"].outcome, "%d schemas, read in order %v", links, order)
 			assert.Equal(t, cut, reads["F"].cut, "%d schemas, read in order %v", links, order)
-			assert.Equal(t, besideRefElects, reads["Mid"].outcome, "%d schemas, read in order %v: Mid lands on one fewer", links, order)
+			assert.Equal(t, besideRefWriterIsPrincipal, reads["Mid"].outcome, "%d schemas, read in order %v: Mid lands on one fewer", links, order)
 			assert.False(t, reads["Mid"].cut, "%d schemas, read in order %v", links, order)
 		}
 	}

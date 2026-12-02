@@ -105,7 +105,7 @@ func TestConjunction_AUnionTheConjunctionDoesNotElectIsReadAsWritten(t *testing.
 	at := unionAtPlacement(lowerer.Ctx, other, "/components/schemas/V", nodePlacement{position: position})
 	assert.Equal(t, other, at.holder)
 	assert.Equal(t, position, at.schema, "it stands at the position read")
-	assert.True(t, anyOfElected(lowerer.Ctx, position, other), "of V, only the anyOf declares shape")
+	assert.True(t, anyOfChosen(lowerer.Ctx, position, other), "of V, only the anyOf declares shape")
 }
 
 // TestConjunction_ReportsAskedOfNoSuchUnionSayNothing holds the reports of a

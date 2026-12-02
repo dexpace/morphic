@@ -32,12 +32,12 @@ type refBody struct {
 // of the body and itself (refConjoinedVariant), wherever each is written.
 func refBodyOf(loweringContext lowering.Ctx, schema *statement.Schema) (refBody, bool) {
 	c := readConjunction(loweringContext, schema)
-	elected, ok := c.electedUnion()
+	loweredUnion, ok := c.loweredUnion()
 	if !ok || len(c.passed()) > 0 {
 		return refBody{}, false
 	}
-	holder := elected.rel
-	if elected.holder == schema {
+	holder := loweredUnion.rel
+	if loweredUnion.holder == schema {
 		holder = ""
 	}
 	ref, one := oneRefEntry(loweringContext, schema)
@@ -130,7 +130,7 @@ func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []s
 // elects lowers as the Union of its live branches, each conjoined with a body
 // holding one $ref (refBodyOf), and false otherwise.
 func conjoinedRefBody(loweringContext lowering.Ctx, schema *statement.Schema) (refBody, bool) {
-	if readElectedUnion(loweringContext, schema).besideRest != unionConjoined {
+	if readLoweredUnion(loweringContext, schema).besideRest != unionConjoined {
 		return refBody{}, false
 	}
 	return refBodyOf(loweringContext, schema)
@@ -171,8 +171,8 @@ func conjoinedEntry(loweringContext lowering.Ctx, schema *statement.Schema, entr
 	if _, conjoined := conjoinedRefBody(loweringContext, schema); !conjoined {
 		return false
 	}
-	elected, _ := readConjunction(loweringContext, schema).electedUnion()
-	return entry.schema.Schema != elected.holder
+	loweredUnion, _ := readConjunction(loweringContext, schema).loweredUnion()
+	return entry.schema.Schema != loweredUnion.holder
 }
 
 // refConjoinedVariant is the variant over b, a live branch written at vptr,

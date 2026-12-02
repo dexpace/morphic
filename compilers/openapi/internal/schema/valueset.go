@@ -66,7 +66,7 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	if vs.placement.position != nil {
 		position = vs.placement.position
 	}
-	if readElectedUnion(loweringContext, position).besideRest == unionLeavesNullAlone {
+	if readLoweredUnion(loweringContext, position).besideRest == unionLeavesNullAlone {
 		// The conjunction admits null alone, as `{type: 'null'}` does, which
 		// types its node by no kind, whatever kind the body names.
 		return ir.PrimitiveAny
@@ -108,7 +108,7 @@ func (vs valueSetSite) meet(loweringContext lowering.Ctx) (admitted, bool) {
 	if vs.placement.position != nil {
 		position = vs.placement.position
 	}
-	if meet := readElectedUnion(loweringContext, position).setMeet; meet != nil {
+	if meet := readLoweredUnion(loweringContext, position).setMeet; meet != nil {
 		return meet.members, true
 	}
 	refinement, refines := refinementOf(loweringContext, position, vs.nodePointer())
@@ -203,11 +203,11 @@ func valueSetPrincipal(refinementValue refinement) (allOfEntry, bool) {
 	return allOfEntry{}, false
 }
 
-// electedSet names the keyword of the value set refinementValue, a refinement
-// of schema whose conjuncts share no value, is elected for: its inline
-// principal's, else the one written beside the allOf, an enum or a const either
-// way (setElected).
-func electedSet(refinementValue refinement, schema *statement.Schema) string {
+// chosenSetKeyword names the keyword of the value set refinementValue, a
+// refinement of schema whose conjuncts share no value, is elected for: its
+// inline principal's, else the one written beside the allOf, an enum or a const
+// either way (chosenSetConjunct).
+func chosenSetKeyword(refinementValue refinement, schema *statement.Schema) string {
 	if entry, ok := valueSetPrincipal(refinementValue); ok {
 		return principalDispatch(entry).lowered
 	}
@@ -270,7 +270,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 			case apart || refinementValue.emptyEnumType != "":
 				// Sets sharing no member are each kept, the position's as its
 				// node holds none of their members, and none passed over.
-				ownDiags = append(ownDiags, keepElectedSet(loweringContext, builtKeeps{}, &built.node.Common().Unmodeled, placedValueSet(schema, pointer, nodePlacement{}), rival)...)
+				ownDiags = append(ownDiags, keepChosenSet(loweringContext, builtKeeps{}, &built.node.Common().Unmodeled, placedValueSet(schema, pointer, nodePlacement{}), rival)...)
 				ownBuilt.read |= keyBit(rival)
 			case rival != dispatch.lowered && dispatch.lowered != "":
 				ownDispatch.lowered, ownDispatch.skipped = dispatch.lowered, append(ownDispatch.skipped, rival)

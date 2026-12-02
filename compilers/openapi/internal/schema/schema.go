@@ -350,7 +350,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		ref, nullDiags := schemaNullRef(loweringContext, target, schema, pointer)
 		return builtPosition{}, ref, []ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags
 	}
-	if placement.position == nil && readElectedUnion(loweringContext, schema).besideRest == unionMembersFilteredByRest {
+	if placement.position == nil && readLoweredUnion(loweringContext, schema).besideRest == unionMembersFilteredByRest {
 		built, diags := lowerValueSetMeet(loweringContext, ts, schema, pointer, placement)
 		ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 		return built, ref, diags, nullDiags
@@ -370,7 +370,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		bodyDiags = append(bodyDiags, keepOwnUnions(loweringContext, &built.node.Common().Unmodeled, schema, pointer)...)
 	}
 	if placement.position == nil {
-		afterDiags = append(afterDiags, diagUnelectedDead(loweringContext, schema, pointer)...)
+		afterDiags = append(afterDiags, diagDeadWhereNoUnionChosen(loweringContext, schema, pointer)...)
 		afterDiags = append(afterDiags, diagNullRefusedTwice(loweringContext, schema, pointer)...)
 	}
 	if placement.position == nil && keepsEntryUnion(loweringContext, schema) {
@@ -390,7 +390,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 
 // lowerConjunctionUnion lowers the union schema's conjunction elects
 // (readConjunction), written at pointer, where its lowering is the union's:
-// schema's own, lowered as its union reading says (readElectedUnion), or
+// schema's own, lowered as its union reading says (readLoweredUnion), or
 // schema as the principal its position's conjunction elects standing alone
 // (lowerCoDeclaredUnion); an entry's distributed across the rest of the
 // composition (lowerDistributedUnion), or composed as a routed subtype's mixin
@@ -410,7 +410,7 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		built, ref, diags = lowerOneOfAnyOf(loweringContext, ts, depth, schema, pointer, placement)
 		return built, ref, diags, nil, true
 	}
-	if declaresUnion(schema) && (placement.position != nil || electedHeldBy(loweringContext, schema, schema)) {
+	if declaresUnion(schema) && (placement.position != nil || loweredUnionWrittenBy(loweringContext, schema, schema)) {
 		built, diags = lowerCoDeclaredUnion(loweringContext, ts, depth, schema, pointer, placement)
 		ref, afterDiags = schemaNullRef(loweringContext, built.id, schema, pointer)
 		return built, ref, diags, afterDiags, true
@@ -435,13 +435,13 @@ func lowerConjunctionUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 
 // keepsEntryUnion reports whether an inline entry of schema's allOf writes the
 // union its conjunction elects, which the body's node keeps
-// (electedKeptReason).
+// (loweredUnionKeptReason).
 func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	elected, ok := readConjunction(loweringContext, schema).electedUnion()
-	if !ok || elected.holder == schema {
+	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
+	if !ok || loweredUnion.holder == schema {
 		return false
 	}
-	_, kept := electedKeptReason(loweringContext, schema)
+	_, kept := loweredUnionKeptReason(loweringContext, schema)
 	return kept
 }
 
@@ -451,11 +451,11 @@ func keepsEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema) boo
 // with the union stays on that node, held to its routes as one beside a kept
 // union is, and the union's dead branches are reported as beside the allOf.
 func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
-	unionAtValue, elected := electedUnionAt(loweringContext, schema, pointer)
-	if !elected || !unionAtValue.entry {
+	unionAtValue, lowersUnion := loweredUnionAt(loweringContext, schema, pointer)
+	if !lowersUnion || !unionAtValue.entry {
 		return nil
 	}
-	besideRest := readElectedUnion(loweringContext, schema).besideRest
+	besideRest := readLoweredUnion(loweringContext, schema).besideRest
 	if built.node != nil && besideRest != unionNoneLowered && besideRest != unionAlone {
 		deferDiscriminatorBesideUnion(loweringContext, schema, unionAtValue.holder, built.node)
 	}
@@ -547,7 +547,7 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 	comp.disjoint = refinedDisjointNames(loweringContext, schema, refinementValue)
 	shape := refinedShape(loweringContext, schema, refinementValue.comp, refinementValue.principal, positionNode, named)
 	switch {
-	case readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
+	case readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
 	case refinementValue.contradicts:
 		shape = contradictionShape(refinementValue, schema)
 	default:
@@ -568,8 +568,8 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 // read as one beside the allOf (lowerOneOfAnyOf).
 func refinedDisjointNames(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement) []string {
 	switch {
-	case readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch, refinementValue.contradicts:
-	case unionPrincipal(loweringContext, schema) != nil && !slices.Contains(readElectedUnion(loweringContext, schema).dead, true):
+	case readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNoBranch, refinementValue.contradicts:
+	case unionPrincipal(loweringContext, schema) != nil && !slices.Contains(readLoweredUnion(loweringContext, schema).dead, true):
 	default:
 		return nil
 	}

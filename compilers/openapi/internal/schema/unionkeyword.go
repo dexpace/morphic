@@ -67,7 +67,7 @@ func (k unionKeyword) branchPath(i int) string {
 // loweredKeyword is the keyword of the union holder lowers at the position
 // written by position, holder itself or the schema writing the allOf holding
 // it. Of both, the oneOf wins unless only the anyOf declares shape against the
-// position (anyOfElected), so every caller owns the set it passed over:
+// position (anyOfChosen), so every caller owns the set it passed over:
 // buildUnion keeps it on the Union (preserveUnusedCombinator),
 // nullUnionCollapse declines to collapse past it, and the verbatim lowering
 // keeps both keywords (lowerBesideUnmodeledUnion). Reading the preference as
@@ -75,7 +75,7 @@ func (k unionKeyword) branchPath(i int) string {
 // (GitHub #35).
 func loweredKeyword(loweringContext lowering.Ctx, position, holder *statement.Schema) unionKeyword {
 	choice := holder.ChoiceKeywords()
-	if len(choice.OneOf) > 0 && (len(choice.AnyOf) == 0 || !anyOfElected(loweringContext, position, holder)) {
+	if len(choice.OneOf) > 0 && (len(choice.AnyOf) == 0 || !anyOfChosen(loweringContext, position, holder)) {
 		return oneOfKeyword
 	}
 	return anyOfKeyword

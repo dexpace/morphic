@@ -137,16 +137,16 @@ func unionNodeRoot(loweringContext lowering.Ctx, position *statement.Schema) (bo
 	if !declaresUnion(position) && !writesConjuncts(position) && position.Ref == nil {
 		return rootIsValue, false
 	}
-	elected, ok := readConjunction(loweringContext, position).electedUnion()
-	if !ok || !unionLoweredAlone(loweringContext, position, elected.holder) {
+	loweredUnion, ok := readConjunction(loweringContext, position).loweredUnion()
+	if !ok || !unionLoweredAlone(loweringContext, position, loweredUnion.holder) {
 		return rootIsValue, false
 	}
 	if root, conjoined := conjoinedUnionRoot(loweringContext, position); conjoined {
 		return root, true
 	}
-	dead := readElectedUnion(loweringContext, position).dead
+	dead := readLoweredUnion(loweringContext, position).dead
 	var out boundRoot
-	for i, b := range elected.branches() {
+	for i, b := range loweredUnion.branches() {
 		if i < len(dead) && dead[i] {
 			continue
 		}
@@ -180,8 +180,8 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 	if !declaresUnion(position) && !writesConjuncts(position) && position.Ref == nil {
 		return rootIsValue, nil, false
 	}
-	reading := readElectedUnion(loweringContext, position)
-	elected, ok := readConjunction(loweringContext, position).electedUnion()
+	reading := readLoweredUnion(loweringContext, position)
+	loweredUnion, ok := readConjunction(loweringContext, position).loweredUnion()
 	if !ok || reading.besideRest != unionConjoined {
 		return rootIsValue, nil, false
 	}
@@ -191,7 +191,7 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 	}
 	var out boundRoot
 	var refs []*statement.Statement
-	for i, b := range elected.branches() {
+	for i, b := range loweredUnion.branches() {
 		if reading.dead[i] {
 			continue
 		}

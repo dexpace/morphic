@@ -79,7 +79,7 @@ func memberText(node *yaml.Node) string {
 // disjoint report, holds: the one st writes, read through its $refs
 // (writtenSet), as setWords spells it, and else, where it is held another way,
 // as by an allOf of sets, by its size. A union of sets on an entry is the
-// union's to report (readElectedUnion), so none is read here.
+// union's to report (readLoweredUnion), so none is read here.
 func fixedWords(loweringContext lowering.Ctx, st *statement.Statement, read admitted) string {
 	if keyword, members, ok := writtenSet(loweringContext, st); ok {
 		return setWords(keyword, members)

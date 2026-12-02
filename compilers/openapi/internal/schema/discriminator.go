@@ -180,11 +180,11 @@ func standingUnion(loweringContext lowering.Ctx, a *statement.Schema) *statement
 	if declaresUnion(a) {
 		return a
 	}
-	elected, ok := readConjunction(loweringContext, a).electedUnion()
-	if !ok || elected.holder.Discriminator() != nil {
+	loweredUnion, ok := readConjunction(loweringContext, a).loweredUnion()
+	if !ok || loweredUnion.holder.Discriminator() != nil {
 		return nil
 	}
-	return elected.holder
+	return loweredUnion.holder
 }
 
 // discriminatedAncestors returns s's composition ancestors declaring a

@@ -28,10 +28,10 @@ const (
 	// besideRefRestricts marks a keyword selecting no primitive of its own:
 	// the position restricts the reference, carrying the twin's Encoding.
 	besideRefRestricts
-	// besideRefElects marks a format selecting a primitive narrower than the
-	// target's root, or a contentEncoding beside a root read from the text:
-	// the conjunct writing it is the principal, the $ref kept.
-	besideRefElects
+	// besideRefWriterIsPrincipal marks a format selecting a primitive narrower than
+	// the target's root, or a contentEncoding beside a root read from the text: the
+	// conjunct writing it is the principal, the $ref kept.
+	besideRefWriterIsPrincipal
 	// besideRefRestates marks a format the target's root already is, or lies
 	// within: it says nothing.
 	besideRefRestates
@@ -81,7 +81,7 @@ func (r keywordBesideRef) consumes(schema *statement.Schema, key string) bool {
 // principalAt returns where the conjunct the position lowers from is among the
 // conjuncts: the writer where it is elected, else the $ref.
 func (r keywordBesideRef) principalAt() annotation.ConjunctIndex {
-	if r.outcome == besideRefElects {
+	if r.outcome == besideRefWriterIsPrincipal {
 		return r.writerAt
 	}
 	return r.refAt
@@ -361,7 +361,7 @@ func contentOutcome(target scalarRoot, content string) besideRefOutcome {
 	case target.jsonType != statement.KindString:
 		return besideRefNone
 	case encodesTextRoot(target, content):
-		return besideRefElects
+		return besideRefWriterIsPrincipal
 	case target.carries && target.encoding != "" && target.encoding != content:
 		return besideRefKept
 	default:
@@ -407,7 +407,7 @@ func formatOutcome(target scalarRoot, twin scalarShape) besideRefOutcome {
 	case twin.base == target.root:
 		return besideRefRestates
 	case target.root == plain, typeformat.Relate(twin.base, target.root) == typeformat.ANarrower:
-		return besideRefElects
+		return besideRefWriterIsPrincipal
 	case typeformat.Relate(target.root, twin.base) == typeformat.ANarrower:
 		return besideRefRestates
 	default:
@@ -501,7 +501,7 @@ func linkOver(link linkConjuncts, read chainedRoot) chainedRoot {
 	case besideRefRestricts:
 		read.root.encoding, read.root.carries = restrictionName(over), true
 		read.root.media = over.mediaWriter()
-	case besideRefElects:
+	case besideRefWriterIsPrincipal:
 		if link.format == nil {
 			read.root.root, read.root.encoding, read.root.carries = ir.PrimitiveString, restrictionName(over), true
 			read.root.media = over.mediaWriter()
@@ -623,7 +623,7 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 		return decision{}, false
 	}
 	refKeptReasons := make([]refKeptReason, len(comp.entries))
-	if read.outcome == besideRefElects {
+	if read.outcome == besideRefWriterIsPrincipal {
 		refKeptReasons[read.refAt] = refKeptReasonBesideWriter(read)
 		conjuncts[at].read = twinRead(conjuncts[at].read, read)
 	}
@@ -634,7 +634,7 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	principal := &conjuncts[at]
 	refinementValue := refinement{refKeptReasons: refKeptReasons, joint: joint, held: heldBy(loweringContext, schema, principal), besideRef: read}
 	refAt, readsThrough := readThrough(conjuncts, principal)
-	return decision{r: refinementValue, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, elects: true, readsThrough: readsThrough}, true
+	return decision{r: refinementValue, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, hasPrincipal: true, readsThrough: readsThrough}, true
 }
 
 // refKeptReasonBesideWriter returns how the $ref an elected writer beat stood:
@@ -665,7 +665,7 @@ func twinRead(read admitted, besideRefValue keywordBesideRef) admitted {
 // the target's JSON type where schema is the elected format's writer writing
 // no type, and "" for any other.
 func (r keywordBesideRef) twinOf(schema *statement.Schema) statement.JSONSchemaTypeName {
-	if r.outcome != besideRefElects || schema != r.writer || writesType(schema) {
+	if r.outcome != besideRefWriterIsPrincipal || schema != r.writer || writesType(schema) {
 		return ""
 	}
 	return r.jsonType
@@ -724,12 +724,12 @@ func conjunctPointer(loweringContext lowering.Ctx, schema *statement.Schema, poi
 	return allOfEntries(loweringContext, schema, pointer).entries[i].pointer
 }
 
-// electedMedia returns the schema of the target's chain writing
+// chosenEncodingMedia returns the schema of the target's chain writing
 // contentMediaType or contentSchema that a contentEncoding elected beside the
 // $ref reads where no conjunct writes them, as its flat twin reads the
 // target's, nil where none does or the reading elects no contentEncoding.
-func (r keywordBesideRef) electedMedia() *statement.Schema {
-	if r.outcome != besideRefElects || r.writer == nil || writtenFormat(r.writer) != "" {
+func (r keywordBesideRef) chosenEncodingMedia() *statement.Schema {
+	if r.outcome != besideRefWriterIsPrincipal || r.writer == nil || writtenFormat(r.writer) != "" {
 		return nil
 	}
 	return r.chainMedia

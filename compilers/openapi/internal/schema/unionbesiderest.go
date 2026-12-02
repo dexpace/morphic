@@ -9,7 +9,7 @@ package schema
 // read, then null alone, then no live branch, then whether the body says
 // anything the union does not and what kind of body says it, then the shape
 // judgment of a union the body would keep or compose (judgeShape). The union
-// reading decides it once (readElectedUnion).
+// reading decides it once (readLoweredUnion).
 type unionBesideRest uint8
 
 const (

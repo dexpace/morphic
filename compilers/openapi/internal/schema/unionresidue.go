@@ -15,8 +15,8 @@ import (
 type unionResidue uint8
 
 const (
-	// unionResidueByElection leaves the key to the refinement's own reading.
-	unionResidueByElection unionResidue = iota
+	// unionResidueByRefinement leaves the key to the refinement's own reading.
+	unionResidueByRefinement unionResidue = iota
 	// unionResidueRead marks a key the union's lowering reads.
 	unionResidueRead
 	// unionResidueKept marks a key the union's lowering reads none of.
@@ -33,21 +33,21 @@ const (
 // one; beside one the position writes itself, as residueBesideOwnUnion says.
 // Any other key is the election's to read.
 func readUnionResidue(loweringContext lowering.Ctx, position, bs *statement.Schema, homes boundHomes, key string) unionResidue {
-	elected, elects := readConjunction(loweringContext, position).electedUnion()
-	if !elects {
-		return unionResidueByElection
+	loweredUnion, lowersUnion := readConjunction(loweringContext, position).loweredUnion()
+	if !lowersUnion {
+		return unionResidueByRefinement
 	}
-	besideRest := readElectedUnion(loweringContext, position).besideRest
-	collapses := unionLoweredAlone(loweringContext, position, elected.holder) && unionCollapses(loweringContext, position, elected.holder)
+	besideRest := readLoweredUnion(loweringContext, position).besideRest
+	collapses := unionLoweredAlone(loweringContext, position, loweredUnion.holder) && unionCollapses(loweringContext, position, loweredUnion.holder)
 	switch {
 	case collapses && keyBit(key) != 0:
-		return residueOf(keySetOf(branchesSay(loweringContext, elected.holder, bs)...)|readElsewhere(bs)|referenceReads(bs, homes), key)
+		return residueOf(keySetOf(branchesSay(loweringContext, loweredUnion.holder, bs)...)|readElsewhere(bs)|referenceReads(bs, homes), key)
 	case besideRest == unionLeavesNullAlone && (key == "enum" || key == "const"):
 		return unionResidueRead
-	case !collapses && elected.holder == position && bs != position && (besideRest == unionAlone || besideRest == unionConjoined):
+	case !collapses && loweredUnion.holder == position && bs != position && (besideRest == unionAlone || besideRest == unionConjoined):
 		return residueBesideOwnUnion(loweringContext, position, bs, key)
 	default:
-		return unionResidueByElection
+		return unionResidueByRefinement
 	}
 }
 
@@ -62,7 +62,7 @@ func residueBesideOwnUnion(loweringContext lowering.Ctx, position, bs *statement
 	case slices.Contains(contentKeywords, key):
 		return unionResidueKept
 	case keyBit(key) == 0, slices.Contains(valueConstraintKeywords, key):
-		return unionResidueByElection
+		return unionResidueByRefinement
 	}
 	read := keySetOf(branchesSay(loweringContext, position, bs)...) | readElsewhere(bs)
 	if conjoinedKind(loweringContext, position, position) != "" {

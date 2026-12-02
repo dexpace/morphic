@@ -57,13 +57,13 @@ func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read n
 	if nullVerdictStore(loweringContext).of[st].lenient != nullAdmittedByReference || read.verdict().lenient == nullAdmittedByReference {
 		return nil
 	}
-	reading := readElectedUnion(loweringContext, st.Schema)
+	reading := readLoweredUnion(loweringContext, st.Schema)
 	index, lifted := reading.liftedBranch()
 	if reading.besideRest == unionMembersFilteredByRest || !lifted {
 		return nil
 	}
-	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
-	at := elected.keyword.branchAt(pointer+elected.rel, index)
+	loweredUnion, _ := readConjunction(loweringContext, st.Schema).loweredUnion()
+	at := loweredUnion.keyword.branchAt(pointer+loweredUnion.rel, index)
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", liftedBranchFinding)}
 }
 
@@ -245,7 +245,7 @@ func (w nullWhy) why() string {
 	case constNullVerdict(schema) == nullForbidden:
 		return "this schema's const is not null, and OpenAPI 3.0's nullable does not override it"
 	}
-	if readElectedUnion(w.c, w.st.Schema).refusesNull {
+	if readLoweredUnion(w.c, w.st.Schema).refusesNull {
 		return "null matches more than one branch of the oneOf beside it, which a oneOf refuses, and OpenAPI 3.0's " +
 			"nullable does not override it"
 	}
