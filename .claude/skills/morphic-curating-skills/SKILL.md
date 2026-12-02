@@ -55,7 +55,7 @@ Word caps, evidence, citations, headings and routing live in `references/rule-fo
 
 - Run `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py`, which no gate
   runs, and
-  `go test ./internal/archtest -run '^TestDocuments_LinksResolve$|^TestDocuments_NameOnlyTestsThatExist$'`
+  `go test ./internal/archtest -run '^TestDocuments_LinksResolve$|^TestDocuments_NameOnlyTestsThatExist$|^TestDocuments_OpenNoLineWithAPlus$|^TestDocuments_CiteNoRetiredPage$|^TestAgentFiles_ReachAntigravity$'`
   after every edit.
 - After changing a Why, confirm each item it cites is the work its clause describes.
 - A lesson failing again means its skill failed: sharpen the wording or trigger, not add a copy.
