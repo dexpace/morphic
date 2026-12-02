@@ -1419,7 +1419,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the format another conjunct of this allOf writes, read over this $ref's target's type, selects a primitive narrower than the one the target is rooted at, and one node is rooted at one primitive, so the $ref is kept verbatim under Unmodeled",
+      "message": "format: int32 on allOf/1 makes this allOf an int32, while the $ref target \"#/components/schemas/Port\" is a plain integer; lowered as an int32 with the $ref kept under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Zone/properties/width/allOf/0"

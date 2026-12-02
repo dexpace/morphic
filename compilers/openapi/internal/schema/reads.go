@@ -79,7 +79,7 @@ func scalarTypeRead(schema *statement.Schema) keySet {
 
 // boundsRead returns the value bounds schema writes that a reader of the kinds
 // held reads: those of its kinds, a count the load phase refuses, which no
-// reader holds, and one the reader kept on its node, unmodeled (keepCounts,
+// reader holds, and one the reader kept on its node, unmodeled (keptCounts,
 // keepTextBounds).
 func boundsRead(schema *statement.Schema, held kindSet, unmodeled ir.Unmodeled) keySet {
 	var out keySet
@@ -106,7 +106,7 @@ func nodeBoundsRead(schema *statement.Schema, held kindSet, cons *ir.Constraints
 
 // countsAttempted returns the counts schema writes past what a field states
 // (keptCount) that a reader of the kinds held keeps verbatim, or reports where
-// no JSON value holds them (keepCounts), so no other keeper attempts one
+// no JSON value holds them (keptCounts), so no other keeper attempts one
 // again and each is reported once (GitHub #1895).
 func countsAttempted(schema *statement.Schema, held kindSet) keySet {
 	var out keySet

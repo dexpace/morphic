@@ -324,11 +324,10 @@ func valueSetAtom(loweringContext lowering.Ctx, schema *statement.Schema) (conju
 // and admitting no value, says so where it is written, so the allOf need not:
 // it reads as `false` (docs/compilers/openapi.md#allof-false-branch), its
 // value set holds no value its own type admits (docs/compilers/openapi.md#enum-const),
-// its allOf's conjuncts share no kind, which this report reads at it, no
-// branch of a union beside its object body lives (keepsDeadUnion), or a union
-// shares no kind with a body that is no Model (keepsUnionApartFromBody). A $ref
-// to a schema admitting no value is read through, up to maxAdmissionReads
-// hops; nothing else is reported elsewhere.
+// its allOf's conjuncts share no kind, which this report reads at it, or no
+// branch of a union beside its body lives, of whatever kind the body is
+// (keepsDeadUnion). A $ref to a schema admitting no value is read through, up
+// to maxAdmissionReads hops; nothing else is reported elsewhere.
 func toldWhereWritten(loweringContext lowering.Ctx, st *statement.Statement) bool {
 	for range maxAdmissionReads {
 		switch {

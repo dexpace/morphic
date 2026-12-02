@@ -35,11 +35,10 @@ func (d Discriminators) Within(pointer jsontext.Pointer) Discriminators {
 	})
 	var out Discriminators
 	for _, written := range d[from:] {
-		rest, prefixed := strings.CutPrefix(string(written.At.Pointer), string(pointer))
-		if !prefixed {
+		if !strings.HasPrefix(string(written.At.Pointer), string(pointer)) {
 			break
 		}
-		if rest == "" || rest[0] == '/' {
+		if pointer.Contains(written.At.Pointer) {
 			out = append(out, written)
 		}
 	}

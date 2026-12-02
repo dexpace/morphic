@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
@@ -67,6 +68,6 @@ func TestLinkRefOf_ReadsALinkAsAPureLinkIs(t *testing.T) {
 func TestKeptWhy_ALoopAloneIsTheTopType(t *testing.T) {
 	t.Parallel()
 	b := wholeRefEntry{vote: refAround}
-	assert.Contains(t, keptWhy(allOfComposition{}, b, true), "nothing beside it says more, so the position is the top type")
-	assert.Contains(t, keptWhy(allOfComposition{}, b, false), "so what its other conjuncts say decides")
+	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, allOfComposition{}, b, true), "nothing beside it says more, so the position is the top type")
+	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, allOfComposition{}, b, false), "so what its other conjuncts say decides")
 }

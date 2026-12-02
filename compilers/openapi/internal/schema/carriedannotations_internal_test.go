@@ -4,8 +4,8 @@
 package schema
 
 import (
-	"encoding/json/jsontext"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,28 +13,29 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestAnnotationsOf_ReadsWhatTheEncodingDocuments pins the annotations a node
-// gives: each member of a docs object, its own or a property's, and a
-// deprecation, each at its place, and not a member spelt docs inside text
-// kept verbatim, which is the source's; a node not held, or not encoding,
+// TestAnnotationsOf_ReadsEachDocsMemberAndDeprecation pins the annotations a
+// node gives: each member of a docs object its encoding writes, its own or a
+// property's, and a deprecation, empty or not, each at its place with its
+// value's encoding, and not a member spelt docs inside text kept verbatim,
+// which is the source's, nor one the encoding cannot write; a node not held
 // gives none.
-func TestAnnotationsOf_ReadsWhatTheEncodingDocuments(t *testing.T) {
+func TestAnnotationsOf_ReadsEachDocsMemberAndDeprecation(t *testing.T) {
 	t.Parallel()
 	model := &ir.Model{ID: "type/m", Docs: ir.Docs{Summary: "title", Description: "about"},
 		Deprecation: &ir.Deprecation{}, Unmodeled: ir.Unmodeled{"openapi:x-note": {Reason: ir.ReasonVendorExtension,
 			Value: ir.RawValue(`{"docs":{"description":"verbatim"}}`)}},
-		Properties: []ir.Property{{ID: "property/m/a", WireName: "a", Type: ir.TypeRef{Target: "type/primitive/string"},
-			Docs: ir.Docs{Description: "member"}}}}
+		Properties: []ir.Property{
+			{ID: "property/m/a", WireName: "a", Type: ir.TypeRef{Target: "type/primitive/string"}, Docs: ir.Docs{Description: "member"}},
+			{ID: "property/m/b", WireName: "b", Type: ir.TypeRef{Target: "type/primitive/string"}, Docs: ir.Docs{Description: "\xff"}},
+		}}
 
 	items := annotationsOf(model, true)
-	places := make([]jsontext.Pointer, 0, len(items))
-	for _, item := range items {
-		places = append(places, item.at)
-	}
-
-	slices.Sort(places)
-	assert.Equal(t, []jsontext.Pointer{"/deprecation", "/docs/description", "/docs/summary", "/properties/0/docs/description"}, places)
+	slices.SortFunc(items, func(a, b givenAnnotation) int { return strings.Compare(a.at, b.at) })
+	assert.Equal(t, []givenAnnotation{
+		{at: ".Deprecation", value: `{}`},
+		{at: ".Docs.Description", value: `"about"`},
+		{at: ".Docs.Summary", value: `"title"`},
+		{at: ".Properties[0].Docs.Description", value: `"member"`},
+	}, items)
 	assert.Empty(t, annotationsOf(nil, false), "a node not held")
-	odd := &ir.Scalar{ID: "type/odd", Unmodeled: ir.Unmodeled{"openapi:x": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{`)}}}
-	assert.Empty(t, annotationsOf(odd, true), "a node that does not encode")
 }

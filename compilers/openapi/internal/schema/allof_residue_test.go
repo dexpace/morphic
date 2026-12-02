@@ -388,6 +388,21 @@ func TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	}
 }
 
+// TestAllOf_AKeywordKeptApartIsKeptWithoutAnExtensionNoJSONHolds holds a
+// keyword the inline principal keeps apart, under its entry's key, as the
+// keywords beside the allOf write it otherwise, whose value writes an
+// extension no JSON holds: the keyword is kept without the extension, which
+// draws its own warning where written, as the same keyword written flat does.
+func TestAllOf_AKeywordKeptApartIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
+	t.Parallel()
+	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpecVer("3.1.0",
+		"    S: {foo: {a: 2}, allOf: [{type: string, foo: {a: 1"+unconvertibleExtension+"}}]}\n"),
+		unconvertibleExtension, "/components/schemas/S/allOf/0/foo")
+	unmodeled := typeByName(doc, "S").Common().Unmodeled
+	require.Contains(t, unmodeled, "openapi:allOf/0", "the principal's keyword is kept apart")
+	assert.JSONEq(t, `{"foo":{"a":1}}`, string(unmodeled["openapi:allOf/0"].Value))
+}
+
 // TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced pins an entry writing
 // beside a $ref to a string an extension no JSON holds, beside an object: the
 // two share no kind, so the position is the bottom. The extension alone is
@@ -531,4 +546,29 @@ func TestAllOf_AnEntryWritingNoRelativeReferenceFoldsUnderAnyBase(t *testing.T) 
 	for _, diagnostic := range diags {
 		assert.NotContains(t, diagnostic.Message, "against another base")
 	}
+}
+
+// TestAllOf_AFoldedEntrysReportsTravelWithWhatEachKeeps holds each report a
+// folded entry's reading draws to the entry it reports: the entry's own
+// validation-only `not`, written alike beside the allOf, is one value, kept
+// once and reported once, by the keywords beside the allOf, however its
+// report reads beside the if/then the entry keeps alone at the same pointer.
+func TestAllOf_AFoldedEntrysReportsTravelWithWhatEachKeeps(t *testing.T) {
+	t.Parallel()
+	_, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    S:
+      type: string
+      not: {const: a}
+      allOf:
+        - {if: {minLength: 1}, then: {maxLength: 3}, not: {const: a}}
+`))
+	var notes []string
+	for _, diagnostic := range diags {
+		if diagnostic.Code == diag.ValidationOnlyKeyword {
+			notes = append(notes, string(diagnostic.Provenance.Pointer)+": "+diagnostic.Message)
+		}
+	}
+	assert.Equal(t, []string{
+		`/components/schemas/S: validation-only keyword "not" kept verbatim under Unmodeled`,
+		`/components/schemas/S/allOf/0: validation-only keyword "if/then/else" kept verbatim under Unmodeled`,
+	}, notes)
 }

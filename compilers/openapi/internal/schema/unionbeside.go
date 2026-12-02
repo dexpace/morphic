@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
@@ -268,8 +269,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 	st stand,
 ) (builtPosition, []ir.Diagnostic) {
 	beside := func(reason ir.UnmodeledReason, why string) (builtPosition, []ir.Diagnostic) {
-		built, diags, kept := lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, st)
-		return built, append(diags, keptUnionsInfo(loweringContext, schema, pointer, kept, why)...)
+		return lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, keptUnionsWhy(schema, why), st)
 	}
 	position, at := st.position(schema), st.pointer(pointer)
 	unionAtValue, _ := electedUnionAt(loweringContext, position, at)
@@ -293,7 +293,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 		return lowerNoLiveUnion(loweringContext, ts, depth, schema, pointer, st)
 	case unionSaidByBody:
 		built, bodyDiags, afterDiags := lower(loweringContext, ts, depth, schema, pointer, st)
-		keptDiags := keepLiftedNulls(loweringContext, schema, pointer, built)
+		keptDiags := keepLiftedNulls(loweringContext, schema, pointer, st, &built)
 		return built, slices.Concat(bodyDiags, keptDiags, afterDiags)
 	case unionHierarchyBase:
 		return beside(ir.ReasonDegradedLowering,
@@ -316,7 +316,11 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 func lowerNoLiveUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 	st stand,
 ) (builtPosition, []ir.Diagnostic) {
-	built, diags, kept := lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, ir.ReasonDegradedLowering, st)
+	why := keptUnionsWhy(schema, noLiveBranchWhy)
+	if unionsFolded(loweringContext, st.position(schema)) {
+		why = ""
+	}
+	built, diags := lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, ir.ReasonDegradedLowering, why, st)
 	switch {
 	case st.of != nil:
 	case writesConjuncts(schema):
@@ -325,10 +329,7 @@ func lowerNoLiveUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int
 		// The one report of conjuncts sharing no value reads the union as one.
 		diags = append(diags, diagNoLiveBranch(loweringContext, schema, pointer, keptBodyShape(built))...)
 	}
-	if unionsFolded(loweringContext, st.position(schema)) {
-		kept = nil
-	}
-	return built, append(diags, keptUnionsInfo(loweringContext, schema, pointer, kept, noLiveBranchWhy)...)
+	return built, diags
 }
 
 // unionsFolded reports whether schema keeps the unions its conjunction writes
@@ -396,42 +397,42 @@ func foldedUnionWhy(loweringContext lowering.Ctx, schema, holder *statement.Sche
 // position's warning says so (foldedUnionWhy).
 const unionKeptInReport = "kept as its position's warning says"
 
-// keptUnionsInfo is the info schema, written at pointer, draws where it keeps
-// verbatim the unions kept, a degraded lowering, saying why: beside the
-// structural keywords it writes, or beside the rest of the schema where it
-// writes none. A validation-only union keeps none here, its finding being
-// that of its keyword.
-func keptUnionsInfo(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, kept []string, why string) []ir.Diagnostic {
-	if len(kept) == 0 {
-		return nil
+// keptUnionsWhy is the sentence the info of a union schema keeps beside its
+// body says, why being why: that the union intersects with the structural
+// keywords schema writes, or with the rest of the schema where it writes
+// none; and none where why is none, as a validation-only union's is.
+func keptUnionsWhy(schema *statement.Schema, why string) string {
+	if why == "" {
+		return ""
 	}
-	opening := coDeclaredUnionWhyPrefix
 	if !writesSiblingKeyword(schema) {
-		opening = unionBesideRestPrefix
+		return unionBesideRestPrefix + why
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
-		"%s%s; union branches kept verbatim under Unmodeled", opening, why)}
+	return coDeclaredUnionWhyPrefix + why
 }
 
 // keepLiftedNulls keeps on built, the node schema, written at pointer, lowered
-// to by its body where its conjunction's union lifts its null branches onto
-// the reference (unionLiftsNull), what those branches write beside their null,
-// as a union collapsed to a reference keeps them
-// (docs/compilers/openapi.md#union-null-variant), and the union schema writes
-// beside it, passed over (preserveUnusedCombinator); an entry writing both
-// keeps the other as its residue.
-func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, built builtPosition) []ir.Diagnostic {
+// to by its body standing where st says, where its conjunction's union lifts
+// its null branches onto the reference (unionLiftsNull), what those branches
+// write beside their null, claimed on built's ledger, as a union collapsed to
+// a reference keeps them (docs/compilers/openapi.md#union-null-variant), and
+// the union schema writes beside it, passed over (preserveUnusedCombinator);
+// an entry writing both keeps the other as its residue.
+func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, st stand, built *builtPosition) []ir.Diagnostic {
 	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
 	if !ok || built.node == nil || readElectedUnion(loweringContext, schema).standing != unionLiftsNull {
 		return nil
 	}
-	unmodeled := &built.node.Common().Unmodeled
 	var diags []ir.Diagnostic
 	if unionAtValue.holder == schema {
 		_, key, _ := unionAtValue.branches(loweringContext)
-		diags = preserveUnusedCombinator(loweringContext, unmodeled, unionAtValue, key)
+		keeps := builtKeeps{claims: &built.claims, pointer: pointer, st: st}
+		diags = keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+			return preserveUnusedCombinator(loweringContext, unmodeled, unionAtValue, key)
+		})
 	}
-	return append(diags, recordNullBranches(loweringContext, unmodeled, nullBranchKeeps(loweringContext, schema, unionAtValue.holder, unionAtValue.at))...)
+	kept, reports := nullBranchesKept(loweringContext, nullBranchKeeps(loweringContext, schema, unionAtValue.holder, unionAtValue.at))
+	return append(diags, claimBuilt(loweringContext, st, &built.claims, pointer, kept, reports)...)
 }
 
 // noLiveBranchWhy says why no branch of a union lives where an info says so:
@@ -759,15 +760,15 @@ func diagUnresolvedBranches(loweringContext lowering.Ctx, schema *statement.Sche
 
 // lowerBesideUnmodeledUnion lowers the structural body of a schema that
 // co-declares oneOf/anyOf and keeps the union verbatim beside it, so neither the
-// structural shape nor the union is dropped, and returns the union keywords it
-// kept degraded, which its caller reports (keptUnionsInfo). reason says which
-// kind of union it is; a validation-only union joins the validation-only
-// keywords and is reported with them. A discriminator the body's model holds is
-// settled once every node is interned (discriminatorBesideUnion). The node
-// stands where st says.
+// structural shape nor the union is dropped. reason says which kind of union it
+// is and why says what stopped a classified lowering, empty where the warning
+// that no value satisfies the position says it (unionsFolded); lowerCoDeclaredUnion
+// picks both from classifyUnionSiblings' verdict. A discriminator the body's
+// model holds is settled once every node is interned
+// (deferDiscriminatorBesideUnion). The node stands where st says.
 func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
-	reason ir.UnmodeledReason, st stand,
-) (builtPosition, []ir.Diagnostic, []string) {
+	reason ir.UnmodeledReason, why string, st stand,
+) (builtPosition, []ir.Diagnostic) {
 	built, bodyDiags, disjointDiags := lower(loweringContext, ts, depth, schema, pointer, st)
 	diags := slices.Concat(bodyDiags, disjointDiags)
 	if built.node == nil && !LoweredToOwnNode(loweringContext, st.pointer(pointer), ir.TypeRef{Target: built.id}) {
@@ -778,12 +779,28 @@ func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, 
 		built, aliasDiags = internAlias(loweringContext, ts, schema, pointer, scalarBase(loweringContext, schema, st, built.id), st)
 		diags = append(diags, aliasDiags...)
 	}
-	var kept []string
 	if built.node != nil {
 		deferDiscriminatorBesideUnion(loweringContext, schema, schema, built.node)
-		var keptDiags []ir.Diagnostic
-		kept, keptDiags = preserveBranchSets(loweringContext, &built.node.Common().Unmodeled, schema, reason, pointer)
-		diags = append(diags, keptDiags...)
+		keeps := builtKeeps{claims: &built.claims, pointer: pointer, st: st}
+		diags = append(diags, keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+			return preserveUnionSiblingsAt(loweringContext, unmodeled, schema, pointer, reason, why)
+		})...)
 	}
-	return built, diags, kept
+	return built, diags
+}
+
+// preserveUnionSiblingsAt stores the raw oneOf/anyOf of schema under unmodeled,
+// the Unmodeled of the node standing at the position. A validation-only union
+// joins the validation-only keywords and is reported with it; anything else is
+// a degraded lowering and says so where why, the caller's complete sentence,
+// says why, the report paired with the first set's key.
+func preserveUnionSiblingsAt(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, reason ir.UnmodeledReason,
+	why string,
+) annotation.KeptReports {
+	kept, reports := preserveBranchSets(loweringContext, unmodeled, schema, reason, pointer)
+	if reason == ir.ReasonValidationOnly || len(kept) == 0 || why == "" {
+		return reports
+	}
+	return append(reports, annotation.ReportsOf(annotation.EntryKey("", kept[0]), loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer,
+		"%s; union branches kept verbatim under Unmodeled", why))...)
 }

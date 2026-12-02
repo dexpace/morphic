@@ -31,7 +31,8 @@ func TestAnnotations_SiteOverridesReferent(t *testing.T) {
 	ref := &oas3.Schema{Description: new("SiteDesc")}
 	tgt := &oas3.Schema{Description: new("TargetDesc"), Deprecated: new(true)}
 
-	got, diags := Read(SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(ref), Referents: []*statement.Schema{standaloneSchema(tgt)}}, "/p", sourced(0))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Reference, Node: standaloneSchema(ref), Referents: []*statement.Schema{standaloneSchema(tgt)}}, "/p", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	assert.Empty(t, diags)
 	assert.Equal(t, "SiteDesc", got.Docs.Description, "the site's own description wins")
@@ -96,7 +97,8 @@ func TestAnnotations_RedactionFromTheSiteOrItsReferent(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, diags := Read(tc.site, "/p", sourced(0))
+			got, diagsReports := Read(tc.site, "/p", sourced(0))
+			diags := diagsReports.Diagnostics()
 			assert.Empty(t, diags)
 			assert.Equal(t, tc.want, got.Sensitive)
 		})
@@ -111,7 +113,8 @@ func TestAnnotations_ReadsEverySiteLocalAspect(t *testing.T) {
 		XML:         &oas3.XML{Name: new("Q")},
 		Example:     openapitest.YAMLNode(t, "hello"),
 	}
-	got, diags := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(node)}, "/components/schemas/S", sourced(0))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(node)}, "/components/schemas/S", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	assert.Equal(t, "D", got.Docs.Description)
 	require.NotNil(t, got.XML)
@@ -143,7 +146,8 @@ func TestDialectAt_KeepsEachKeywordOutOfScope(t *testing.T) {
 	t.Parallel()
 	s := schemaFromYAML(t, "$id: 'urn:example:a'\n$schema: 'https://example.com/dialect'\ntype: string\n")
 
-	got, diags := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{})
+	got, diagsReports := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{})
+	diags := diagsReports.Diagnostics()
 
 	require.Len(t, got, 2, "one entry per keyword written")
 	for _, keyword := range []string{"$id", "$schema"} {
@@ -164,7 +168,8 @@ func TestDialectAt_SaysWhatEachKeywordIsReadFor(t *testing.T) {
 	t.Parallel()
 	s := schemaFromYAML(t, "$id: 'urn:example:a'\n$schema: 'https://example.com/dialect'\n"+
 		"$vocabulary: {'https://example.com/v': true}\ntype: string\n")
-	_, diags := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{})
+	_, diagsReports := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{})
+	diags := diagsReports.Diagnostics()
 	require.Len(t, diags, 3)
 	said := map[jsontext.Pointer]string{}
 	for _, diagnostic := range diags {
@@ -185,7 +190,8 @@ func TestDialectAt_ReadsTheIdentifierTheDialectSpells(t *testing.T) {
 	t.Parallel()
 	s := schemaFromYAML(t, "id: 'urn:example:a'\n$id: 'urn:example:b'\ntype: string\n")
 	saidOf := func(dialect Dialect) (ir.Unmodeled, map[jsontext.Pointer]string) {
-		got, diags := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), dialect)
+		got, diagsReports := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), dialect)
+		diags := diagsReports.Diagnostics()
 		said := map[jsontext.Pointer]string{}
 		for _, diagnostic := range diags {
 			said[diagnostic.Provenance.Pointer] = diagnostic.Message
@@ -213,7 +219,8 @@ func TestDialectAt_AttributesTheKeywordRatherThanTheSchema(t *testing.T) {
 	t.Parallel()
 	s := schemaFromYAML(t, "$id: 'urn:example:a'\ntype: string\n")
 
-	got, diags := dialectAt(standaloneSchema(s), "/components/schemas/S", overlaid("/components/schemas/S/$id"), Dialect{})
+	got, diagsReports := dialectAt(standaloneSchema(s), "/components/schemas/S", overlaid("/components/schemas/S/$id"), Dialect{})
+	diags := diagsReports.Diagnostics()
 
 	entry, ok := got["openapi:$id"]
 	require.True(t, ok)
@@ -265,7 +272,8 @@ func TestRead_NodeTypeIsReadFromTheRawXMLObject(t *testing.T) {
 	t.Parallel()
 	s := schemaFromYAML(t, "type: string\nxml:\n  name: q\n  nodeType: attribute\n")
 
-	got, diags := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/components/schemas/S", sourced(0))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/components/schemas/S", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	require.NotNil(t, got.XML)
 	assert.Equal(t, "q", got.XML.Name, "the modelled fields still come from the model")
@@ -281,7 +289,8 @@ func TestRead_NodeTypeWithNoXMLObjectHasNothingToFill(t *testing.T) {
 	t.Parallel()
 	s := schemaFromYAML(t, "type: string\n")
 
-	got, diags := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/components/schemas/S", sourced(0))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/components/schemas/S", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	assert.Nil(t, got.XML)
 	assert.Empty(t, diags)
@@ -320,7 +329,8 @@ func TestRead_NodeTypeOnlyADefinedValueIsPlaced(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := schemaFromYAML(t, "type: string\nxml: "+tc.xml+"\n")
-			got, diags := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/components/schemas/S", sourced(0))
+			got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/components/schemas/S", sourced(0))
+			diags := diagsReports.Diagnostics()
 			require.NotNil(t, got.XML)
 			assert.Equal(t, tc.nodeType, got.XML.NodeType)
 			assert.Equal(t, tc.attr, got.XML.Attribute, "the attribute flag, placed only where no nodeType contradicts it")
@@ -347,7 +357,8 @@ func TestRead_SubObjectsKeepTheKeysTheirModelsLeaveOut(t *testing.T) {
 	t.Parallel()
 	s := schemaFromYAML(t, "type: object\nxml: {name: s, a: 1}\n"+
 		"discriminator: {propertyName: k, b: 2}\nexternalDocs: {url: 'https://x', c: 3}\n")
-	got, diags := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/S", sourced(0))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/S", sourced(0))
+	diags := diagsReports.Diagnostics()
 	for key, want := range map[string]string{
 		"openapi:xml/a": "1", "openapi:discriminator/b": "2", "openapi:externalDocs/c": "3",
 	} {
@@ -401,7 +412,8 @@ func TestAt_ClassifiesEveryPositionShape(t *testing.T) {
 		assert.Equal(t, Declaration, got.Kind)
 		assert.Nil(t, statement.Parsed(got.Node))
 		assert.Nil(t, got.Referents)
-		set, diags := Read(got, "/p", sourced(0))
+		set, diagsReports := Read(got, "/p", sourced(0))
+		diags := diagsReports.Diagnostics()
 		assert.Empty(t, set.Unmodeled, "and reads as declaring nothing")
 		assert.Empty(t, diags)
 	})

@@ -34,7 +34,8 @@ func TestUnknownKeywordsIn_KeepsWhatTheModelDoesNotName(t *testing.T) {
 	s := schemaFromYAML(t, "type: string\nx-ray: kept\nnotAKeyword: 7\n")
 
 	var got ir.Unmodeled
-	unpreserved, diags := UnknownKeywordsIn(&got, standaloneSchema(s), "/components/schemas/A", sourced(3))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, standaloneSchema(s), "/components/schemas/A", sourced(3))
+	diags := diagsReports.Diagnostics()
 	assert.Empty(t, unpreserved)
 
 	require.Len(t, got, 1, "the x-* is the extension reader's, not the census's; got %v", got)
@@ -58,7 +59,8 @@ func TestUndefinedKeywordsIn_KeepsWhatTheCallerNames(t *testing.T) {
 	s := schemaFromYAML(t, "type: string\nnullable: false\n")
 
 	var got ir.Unmodeled
-	diags := UndefinedKeywordsIn(&got, standaloneSchema(s), []string{"nullable"}, "/components/schemas/A", sourced(2))
+	diagsReports := UndefinedKeywordsIn(&got, standaloneSchema(s), []string{"nullable"}, "/components/schemas/A", sourced(2))
+	diags := diagsReports.Diagnostics()
 
 	require.Len(t, got, 1)
 	entry := got["openapi:nullable"]
@@ -93,7 +95,8 @@ func TestUnknownKeywordsIn_DecidedKeywordsAreLeftAlone(t *testing.T) {
 	s := schemaFromYAML(t, body.String())
 
 	var got ir.Unmodeled
-	unpreserved, diags := UnknownKeywordsIn(&got, standaloneSchema(s), "/components/schemas/A", sourced(0))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, standaloneSchema(s), "/components/schemas/A", sourced(0))
+	diags := diagsReports.Diagnostics()
 	assert.Empty(t, unpreserved)
 
 	assert.Empty(t, got, "each is decided about elsewhere, so the census keeps none of them")
@@ -115,7 +118,8 @@ func TestUnknownKeywordsIn_AlreadyRecordedKeyIsLeftAlone(t *testing.T) {
 	}
 	got := ir.Unmodeled{"openapi:dependentRequired": already}
 
-	unpreserved, diags := UnknownKeywordsIn(&got, standaloneSchema(s), "/A", sourced(0))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, standaloneSchema(s), "/A", sourced(0))
+	diags := diagsReports.Diagnostics()
 	assert.Empty(t, unpreserved)
 
 	assert.Equal(t, ir.Unmodeled{"openapi:dependentRequired": already}, got)
@@ -130,7 +134,8 @@ func TestUnknownKeywordsIn_UnpreservableValueIsReportedNotKept(t *testing.T) {
 	s := schemaFromYAML(t, "type: string\nnotAKeyword: .nan\n")
 
 	var got ir.Unmodeled
-	unpreserved, diags := UnknownKeywordsIn(&got, standaloneSchema(s), "/A", sourced(0))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, standaloneSchema(s), "/A", sourced(0))
+	diags := diagsReports.Diagnostics()
 
 	assert.Empty(t, got)
 	assert.Equal(t, []ir.Provenance{{Source: 0, Pointer: "/A/notAKeyword"}}, unpreserved)
@@ -151,7 +156,8 @@ func TestUnknownKeywordsIn_AKeywordMergedPastTheBoundIsUnreachable(t *testing.T)
 	require.False(t, listed, "the statement's keys stop at the bound")
 
 	var got ir.Unmodeled
-	unpreserved, diags := UnknownKeywordsIn(&got, schema, "/A", sourced(0))
+	unpreserved, diagsReports := UnknownKeywordsIn(&got, schema, "/A", sourced(0))
+	diags := diagsReports.Diagnostics()
 	assert.Empty(t, unpreserved)
 
 	assert.Empty(t, got, "no node of it is reached")

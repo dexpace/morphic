@@ -36,7 +36,7 @@ func TestClaimKeeping_ClaimsOnlyAKeyTheSchemaWrites(t *testing.T) {
 	var claims annotation.KeptKeywordClaims
 	keepingValue := keeping{keys: []string{"exclusiveMinimum", "maxLength", "readOnly"}, reason: ir.ReasonDegradedLowering,
 		keep: func(*ir.Unmodeled, []string) []ir.Diagnostic { return nil }}
-	assert.Empty(t, claimKeeping(lowerer.Ctx, &claims, positionSite(at), schema, keepingValue))
+	claimKeeping(lowerer.Ctx, &claims, positionSite(at), schema, keepingValue)
 	assert.Equal(t, []string{"readOnly"}, claims.Keywords(), "what S does not write is no claim")
 }
 
@@ -56,14 +56,6 @@ func TestWriterOf_NamesTheEntryWritingAKeptValue(t *testing.T) {
 	assert.Equal(t, annotation.WritesLoweredFrom, lowered.Role)
 	assert.Equal(t, principal, lowered.Pointer)
 	assert.Equal(t, positionSite(at), writerOf(comp, at+"/description", principal))
-}
-
-// TestNamesWord_NamesNoEmptyKeyword pins that a report names no keyword spelt
-// "", which every message contains, so a kept "" claims no report beside it.
-func TestNamesWord_NamesNoEmptyKeyword(t *testing.T) {
-	t.Parallel()
-	assert.False(t, namesWord(`keyword "" has no field`, ""))
-	assert.True(t, namesWord("write minimum otherwise", "minimum"))
 }
 
 // TestKeptEntrySite_ReportsWhatItKeepsApartByItsWriters pins the report a kept

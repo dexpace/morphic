@@ -288,7 +288,7 @@ func applyPathItem(serviceContext service.Ctx, into carrier, pi *soa.PathItem, d
 	*into.unmodeled = annotation.MergeUnmodeled(*into.unmodeled, ext)
 	diags = append(diags, extDiags...)
 	return append(diags, annotation.UnknownKeysNamed(into.unmodeled, keptKeys(undeclaredPathItemKeys(pi), cedes),
-		pi.GetRootNode(), serviceContext.Place(), declPtr, into.scope)...)
+		pi.GetRootNode(), serviceContext.Place(), declPtr, into.scope).Diagnostics()...)
 }
 
 // carrier is where a path item's own declarations are kept, and under what key

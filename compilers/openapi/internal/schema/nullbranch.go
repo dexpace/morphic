@@ -154,24 +154,34 @@ func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.S
 	return out
 }
 
-// recordNullBranches keeps each of kept whole in unmodeled under its key, as
-// no_ir_home: nothing is degraded, the null being typed exactly, and only what
-// else the branch says of that alternative has no field. One stored is reported
-// at its branch, and one the keeper cannot convert is reported by it instead.
-// An extension no JSON holds is left out, the branch's own reading reporting
-// it (liftedNullFindings) and the keeper one written deeper.
-func recordNullBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, kept []keptNullBranch) []ir.Diagnostic {
-	var diags []ir.Diagnostic
+// nullBranchesKept returns each of kept whole under its key, as no_ir_home:
+// nothing is degraded, the null being typed exactly, and only what else the
+// branch says of that alternative has no field. One stored is reported at its
+// branch, and one the keeper cannot convert is reported by it instead, each
+// report paired with the branch's key. An extension no JSON holds is left out,
+// the branch's own reading reporting it (liftedNullFindings) and the keeper
+// one written deeper.
+func nullBranchesKept(loweringContext lowering.Ctx, kept []keptNullBranch) (ir.Unmodeled, annotation.KeptReports) {
+	var held ir.Unmodeled
+	reports := make(annotation.KeptReports, 0, len(kept))
 	for _, b := range kept {
-		stored, keptDiags := preserveNullBranch(loweringContext, unmodeled, b)
-		diags = append(diags, keptDiags...)
+		stored, keptDiags := preserveNullBranch(loweringContext, &held, b)
 		if stored {
-			diags = append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.at,
+			keptDiags = append(keptDiags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, b.at,
 				"this branch admits null alone, which the reference to this position holds, so it is no variant; "+
 					"the branch (%s) is kept verbatim under Unmodeled", strings.Join(b.written, ", ")))
 		}
+		reports = append(reports, annotation.ReportsOf(b.key, keptDiags...)...)
 	}
-	return diags
+	return held, reports
+}
+
+// recordNullBranches keeps each of kept on unmodeled and returns the reports,
+// each paired with its branch's key (nullBranchesKept).
+func recordNullBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, kept []keptNullBranch) annotation.KeptReports {
+	held, reports := nullBranchesKept(loweringContext, kept)
+	*unmodeled = annotation.MergeUnmodeled(*unmodeled, held)
+	return reports
 }
 
 // preserveNullBranch keeps b whole in unmodeled under its key, but each
@@ -189,7 +199,7 @@ func preserveNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, b
 	}
 	annotation.PreserveInto(unmodeled, b.key, whole, reason, loweringContext.Place().At(b.at))
 	deeper := slices.DeleteFunc(dropped, func(at jsontext.Pointer) bool { return at.Parent() == "" })
-	return true, droppedOf(loweringContext, b.at, deeper)
+	return true, annotation.DroppedExtensionDiags(loweringContext.Place().At(b.at), deeper)
 }
 
 // liftedNullFindings returns what reading each null branch of schema's union,

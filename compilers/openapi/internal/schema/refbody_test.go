@@ -183,11 +183,11 @@ func TestUnionBeside_ARefBodysNotesStayThePositions(t *testing.T) {
 	assert.Equal(t, "b", doc.Types[own.Variants[1].Type.Target].Common().Docs.Description, "a branch's notes are its variant's")
 }
 
-// TestUnionBeside_AHolderWritingMoreIsNoRefBody holds a union written on an
-// allOf entry that writes a $ref or an allOf of its own beside it to no body
-// of one $ref: the conjunction of each branch would leave that entry out, and
-// with it what it writes, so the position lowers as before, losing neither.
-func TestUnionBeside_AHolderWritingMoreIsNoRefBody(t *testing.T) {
+// TestUnionBeside_AHolderWritingMoreIsReadAsTheBody holds a union written on
+// an allOf entry beside a second $ref to no body of one $ref, the entry's
+// $ref kept, and one whose entry writes an allOf of its own to the body that
+// allOf is a conjunct of: the Union keeps its bound, as written beside it.
+func TestUnionBeside_AHolderWritingMoreIsReadAsTheBody(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    B: {type: string, maxLength: 40}
     X: {type: string, pattern: '^x'}
@@ -200,10 +200,12 @@ func TestUnionBeside_AHolderWritingMoreIsNoRefBody(t *testing.T) {
 	kept, isKept := two.Unmodeled["openapi:$ref"]
 	require.True(t, isKept, "the entry's $ref is kept")
 	assert.JSONEq(t, `"#/components/schemas/X"`, string(kept.Value))
-	wrap, ok := typeByName(doc, "Wrap").(*ir.Scalar)
+	wrap, ok := typeByName(doc, "Wrap").(*ir.Union)
 	require.True(t, ok, "Wrap; got %T", typeByName(doc, "Wrap"))
-	require.NotNil(t, wrap.Constraints)
-	assert.Equal(t, int64(5), *wrap.Constraints.MaxLength, "the entry's own allOf is read")
+	assert.Len(t, wrap.Variants, 2)
+	kept, isKept = wrap.Unmodeled["openapi:maxLength"]
+	require.True(t, isKept, "the entry's own allOf is read")
+	assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, "a length binds no uuid's or date's value")
 }
 
 // TestUnionBeside_ABodyTypedApartIsNoRefBody holds a body whose type, written

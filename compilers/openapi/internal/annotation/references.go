@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/fragment"
 	"github.com/dexpace/morphic/ir"
@@ -19,6 +20,18 @@ import (
 // base URI, 2019-09's $recursiveRef among them whatever the dialect, as asking
 // more often errs safely.
 var referenceKeywords = []string{"$ref", "$dynamicRef", "$recursiveRef"}
+
+// KeptReferenceKey reports whether key keeps verbatim a reference naming no
+// schema, as a lowering keeps one it reads no target through: under the key
+// of the keyword it is written with, openapi:$ref, openapi:$dynamicRef or
+// openapi:$recursiveRef, or, where several are kept, under that key and its
+// rank, as openapi:$ref/1. Such an entry admits every kind and narrows
+// nothing.
+func KeptReferenceKey(key string) bool {
+	rest, ours := strings.CutPrefix(key, entryPrefix)
+	keyword, rank, ranked := strings.Cut(rest, "/")
+	return ours && slices.Contains(referenceKeywords, keyword) && (!ranked || entryIndex(rank))
+}
 
 // WritesReference reports whether raw, a schema or keyword value rendered as
 // JSON, names a member referenceKeywords lists at any depth whose value is no

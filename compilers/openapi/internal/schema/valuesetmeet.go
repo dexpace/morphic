@@ -259,11 +259,11 @@ func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *
 	}
 	var diags []ir.Diagnostic
 	built := internNode(loweringContext, ts, st.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes)
+		td, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes, builtKeeps{})
 		diags = append(diags, nodeDiags...)
 		homes := valueSetHomes(takes, valueSetNodeRoot(loweringContext, site, td, entries))
 		if enum, isEnum := td.(*ir.Enum); isEnum {
-			enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, homes, diags)
+			enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, homes, diags, builtKeeps{})
 		}
 		diags = append(diags, keepMeetUnion(loweringContext, &td.Common().Unmodeled, pointer, elected, reading)...)
 		return td, meetRead(loweringContext, schema, td, homes, keyBit("type")|keyBit(elected.keyword))

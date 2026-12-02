@@ -126,12 +126,12 @@ func TestConjunction_ReportsAskedOfNoSuchUnionSayNothing(t *testing.T) {
 	assert.Empty(t, keptEntryUnion(lowerer.Ctx, kept, "/components/schemas/Kept", builtPosition{}))
 }
 
-// TestKeptUnionsInfo_SaysWhatTheUnionIntersectsWith pins the opening of the
+// TestKeptUnionsWhy_SaysWhatTheUnionIntersectsWith pins the opening of the
 // info a union kept beside a schema's body draws: the structural keywords
 // beside it where the schema writes one, and the rest of the schema where it
-// writes none, as a oneOf and an anyOf alone do, and none where nothing is
-// kept (docs/compilers/openapi.md#union-beside-structure).
-func TestKeptUnionsInfo_SaysWhatTheUnionIntersectsWith(t *testing.T) {
+// writes none, as a oneOf and an anyOf alone do, and none where no why is
+// given (docs/compilers/openapi.md#union-beside-structure).
+func TestKeptUnionsWhy_SaysWhatTheUnionIntersectsWith(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    Bare: {description: d, oneOf: [{type: string}], anyOf: [{type: integer}]}
     Bodied: {type: string, oneOf: [{type: integer}]}
@@ -140,10 +140,7 @@ func TestKeptUnionsInfo_SaysWhatTheUnionIntersectsWith(t *testing.T) {
 		"Bare":   "oneOf/anyOf written here intersects with the rest of the schema, and ",
 		"Bodied": "oneOf/anyOf co-declared with structural keywords intersects with them, and ",
 	} {
-		at := jsontext.Pointer("/components/schemas/" + name)
-		got := keptUnionsInfo(lowerer.Ctx, conjunctionSchema(t, lowerer, name), at, []string{"oneOf"}, "why")
-		require.Len(t, got, 1, name)
-		assert.Equal(t, opening+"why; union branches kept verbatim under Unmodeled", got[0].Message, name)
-		assert.Empty(t, keptUnionsInfo(lowerer.Ctx, conjunctionSchema(t, lowerer, name), at, nil, "why"), name)
+		assert.Equal(t, opening+"why", keptUnionsWhy(conjunctionSchema(t, lowerer, name), "why"), name)
+		assert.Empty(t, keptUnionsWhy(conjunctionSchema(t, lowerer, name), ""), name)
 	}
 }

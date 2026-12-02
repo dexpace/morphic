@@ -36,11 +36,11 @@ type conjunctionOf struct {
 }
 
 // conjunction is what one position's schema says beside its unions, read once
-// per run (docs/compilers/openapi.md#union-beside-structure): every union its
-// conjuncts write, in the order the statement lists them, the position's own
-// first, and the one the pair election elects among them, -1 where none is:
-// where none is written, or more than a oneOf and an anyOf, which no rule
-// ranks.
+// per run (docs/compilers/openapi.md#union-beside-structure): the unions its
+// conjuncts write that readConjunction lists, in the order the statement lists
+// them, the position's own first, and the index of the one electUnion elects
+// among them, -1 where it elects none: where none is listed, or several are and
+// they are not one oneOf beside anyOfs, which no rule ranks.
 type conjunction struct {
 	unions  []conjunctionUnion
 	elected int
@@ -118,7 +118,8 @@ func writesUnevaluated(schema *statement.Schema) bool {
 // written, the oneOf, unless only the anyOf's branches declare shape against
 // the position's body, so the oneOf narrows what it declares and types
 // nothing (docs/compilers/openapi.md#competing-keywords); the one oneOf beside
-// several anyOfs; and -1 for none, or for several of one keyword alone.
+// several anyOfs; and -1 for none, for several oneOfs, or for several anyOfs
+// and no oneOf.
 func electUnion(loweringContext lowering.Ctx, schema *statement.Schema, unions []conjunctionUnion) int {
 	oneOf, anyOf, oneOfs := -1, -1, 0
 	for i, u := range unions {
@@ -786,11 +787,11 @@ func routesUnion(loweringContext lowering.Ctx, schema, writer *statement.Schema)
 
 // unionCollapses reports whether the union holder writes, elected by the
 // conjunction of position, lowers as the nullable reference to its one
-// non-null branch (nullUnionCollapse): it passes over no other union, and no
-// branch of it is dead.
+// non-null branch (nullUnionCollapse): it passes over no union another schema
+// writes (passesOverAnother), and no branch of it is dead.
 func unionCollapses(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
 	_, _, collapses := nullUnionCollapse(loweringContext, holder, "")
-	return collapses && !electsOneOfPair(loweringContext, position) && !leavesDead(loweringContext, position, holder) &&
+	return collapses && !passesOverAnother(loweringContext, position, holder) && !leavesDead(loweringContext, position, holder) &&
 		!leavesNullAlone(loweringContext, position, holder)
 }
 
