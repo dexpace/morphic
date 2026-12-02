@@ -55,9 +55,9 @@ func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 // elementConjunct returns the conjunct the node reads its elements off, and
 // where it is written: schema where it writes a keyword of the `items` group,
 // else the first flattened entry writing one, as the group reaches any conjunct
-// whole (docs/compilers/openapi.md#allof-refinement). Taking the first is sound:
-// an entry writing the group otherwise than another conjunct is not folded
-// (foldingNode).
+// whole (docs/compilers/openapi.md#allof-refinement). Taking the first is
+// sound: an entry writing the group otherwise than another conjunct is not
+// folded (foldingNode).
 func elementConjunct(schema *statement.Schema, pointer jsontext.Pointer, flattenedEntries []annotation.FlattenedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
 	writes := func(conjunctSchema *statement.Schema) bool {
 		return slices.ContainsFunc(itemsGroup, func(keyword string) bool { return hasKey(conjunctSchema, keyword) })
@@ -231,13 +231,13 @@ func buildTuple(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	return tuple, diags
 }
 
-// ownCollectionConstraints reads the collection bounds schema itself writes, which
-// bound the whole instance whether it lowers to a List or a Tuple, and nil
-// where it states none. Only the integer and boolean bounds are read here, as
-// the statement holds the model's, each count where the model holds the
-// number its literal states (annotation.ExactCount); one it does not
-// is kept unread (keptCount). A uniqueItems the statement does not read bounds
-// nothing (hasKey).
+// ownCollectionConstraints reads the collection bounds schema itself writes,
+// which bound the whole instance whether it lowers to a List or a Tuple, and
+// nil where it states none. Only the integer and boolean bounds are read here,
+// as the statement holds the model's, each count where the model holds the
+// number its literal states (annotation.ExactCount); one it does not is kept
+// unread (keptCount). A uniqueItems the statement does not read bounds nothing
+// (hasKey).
 func ownCollectionConstraints(schema *statement.Schema) *ir.Constraints {
 	array := schema.ArrayKeywords()
 	minItems, maxItems := annotation.ExactCount(schema, "minItems", array.MinItems), annotation.ExactCount(schema, "maxItems", array.MaxItems)

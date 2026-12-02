@@ -23,9 +23,9 @@ const (
 	unionKeyKept
 )
 
-// readUnionKeyOutcome says how key, written by the conjunct entrySchema, is read
-// where position lowers to the union its conjunction chooses: as the same key
-// written flat beside that union is
+// readUnionKeyOutcome says how key, written by the conjunct entrySchema, is
+// read where position lowers to the union its conjunction chooses: as the same
+// key written flat beside that union is
 // (docs/compilers/openapi.md#allof-inline-residue). Beside a union leaving null
 // alone a value set is read, as its closed empty Enum reads one.
 func readUnionKeyOutcome(loweringContext lowering.Ctx, position, entrySchema *statement.Schema, homes boundHomes, key string) unionKeyOutcome {

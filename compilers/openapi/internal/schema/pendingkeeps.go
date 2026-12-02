@@ -124,10 +124,10 @@ func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string
 	return out, rest
 }
 
-// addWritingPendingKeeps adds as pending keeps what each conjunct of comp's node
-// writes of a keyword an entry of kept or another conjunct keeps (pendingKept)
-// and the node reads in (annotation.ConsumedIntoNode), in the role principal
-// gives it. A bound the conjuncts' intersection replaces
+// addWritingPendingKeeps adds as pending keeps what each conjunct of comp's
+// node writes of a keyword an entry of kept or another conjunct keeps
+// (pendingKept) and the node reads in (annotation.ConsumedIntoNode), in the
+// role principal gives it. A bound the conjuncts' intersection replaces
 // (textBoundIntersection.consumedFrom) is no value of the node's, so adds none.
 func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
 	principal *allOfEntry, textIntersection textBoundIntersection, pendingKept ...string,
@@ -175,9 +175,9 @@ func recordFlattenedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation
 	}
 }
 
-// addWrittenPendingKeeps adds a pending keep of each of keywords schema, written
-// at site, writes, as read into the node, and reports whether it added one. A
-// value spelling the keyword left out, or one of replaced, adds none.
+// addWrittenPendingKeeps adds a pending keep of each of keywords schema,
+// written at site, writes, as read into the node, and reports whether it added
+// one. A value spelling the keyword left out, or one of replaced, adds none.
 func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
 	keywords map[string]bool, replaced keySet,
 ) bool {

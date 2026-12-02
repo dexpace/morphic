@@ -73,9 +73,9 @@ type conjunctKeeps struct {
 	beside  bool
 }
 
-// keepsOnce returns what keepsPerConjunct keep, each key kept and reported once,
-// by the outermost conjunct, the position's own schema first, and a key held
-// already holds by none; the reports stay in the order the conjuncts read.
+// keepsOnce returns what keepsPerConjunct keep, each key kept and reported
+// once, by the outermost conjunct, the position's own schema first, and a key
+// held already holds by none; the reports stay in the order the conjuncts read.
 func keepsOnce(held ir.Unmodeled, keepsPerConjunct []conjunctKeeps) (ir.Unmodeled, annotation.KeptReports) {
 	order := make([]int, 0, len(keepsPerConjunct))
 	for i, keeps := range keepsPerConjunct {
@@ -113,8 +113,8 @@ func modelTakes(takes kindSet) kindSet {
 }
 
 // keepTextBounds keeps each of bounds, value bounds schema writes, verbatim on
-// unmodeled under openapi:<keyword> with no_ir_home, with an info at each, for a
-// position whose value is text of another kind, root says which, so its
+// unmodeled under openapi:<keyword> with no_ir_home, with an info at each, for
+// a position whose value is text of another kind, root says which, so its
 // Constraints hold none (boundRoot). Only the node or carrier holding the
 // position's bounds keeps them.
 func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, bounds []string, pointer jsontext.Pointer,
@@ -435,8 +435,8 @@ func referenceBoundsKept(loweringContext lowering.Ctx, held ir.Unmodeled, schema
 // heldTextKept returns, each report paired with its key, the bounds of
 // homes.heldText that schema and the position's own schema beside its allOf
 // write, kept as keepTextBounds keeps them. The position, the outermost
-// conjunct, takes the plain key; a principal writing a bound otherwise takes its
-// entry key. An allOf entry keeps its own (addOwnKeywordPendingKeeps).
+// conjunct, takes the plain key; a principal writing a bound otherwise takes
+// its entry key. An allOf entry keeps its own (addOwnKeywordPendingKeeps).
 func heldTextKept(loweringContext lowering.Ctx, schema *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer,
 	homes boundHomes,
 ) (ir.Unmodeled, annotation.KeptReports) {
