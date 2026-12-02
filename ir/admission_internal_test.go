@@ -4,37 +4,74 @@
 package ir
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// TestKeywordBinds_NamesTheKindEachKeywordBounds pins which value each keyword
+// TestConstraintKeyword_BindsTheKindsOfItsTable pins which values each keyword
 // bounds, the arms no conflict reaches among them, since a length or a count
 // meets any other: a conflicting one would cap only a value of its own kind.
-func TestKeywordBinds_NamesTheKindEachKeywordBounds(t *testing.T) {
+// Every keyword has a row, and a value no constant names has none.
+func TestConstraintKeyword_BindsTheKindsOfItsTable(t *testing.T) {
 	t.Parallel()
-	for keyword, kinds := range map[ConstraintKeyword][]ValueKind{
-		ConstraintKeywordMin:                {ValueNumber},
-		ConstraintKeywordPrecision:          {ValueNumber},
-		ConstraintKeywordMinLength:          {ValueString, ValueBytes},
-		ConstraintKeywordMaxLength:          {ValueString, ValueBytes},
-		ConstraintKeywordPattern:            {ValueString},
-		ConstraintKeywordPatternMessage:     {ValueString},
+	numbers := []ValueKind{ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN}
+	text := []ValueKind{ValueString, ValueSymbol, ValueBytes}
+	want := map[ConstraintKeyword][]ValueKind{
+		ConstraintKeywordMin:                numbers,
+		ConstraintKeywordExclusiveMin:       numbers,
+		ConstraintKeywordMax:                numbers,
+		ConstraintKeywordExclusiveMax:       numbers,
+		ConstraintKeywordMultipleOf:         numbers,
+		ConstraintKeywordPrecision:          numbers,
+		ConstraintKeywordScale:              numbers,
+		ConstraintKeywordMinLength:          text,
+		ConstraintKeywordMaxLength:          text,
+		ConstraintKeywordPattern:            text,
+		ConstraintKeywordPatternMessage:     text,
 		ConstraintKeywordMinItems:           {ValueList},
 		ConstraintKeywordMaxItems:           {ValueList},
 		ConstraintKeywordMinProperties:      {ValueObject},
 		ConstraintKeywordMaxProperties:      {ValueObject},
 		ConstraintKeywordPatternMessage + 1: nil,
-	} {
-		for _, kind := range []ValueKind{ValueNumber, ValueString, ValueBytes, ValueList, ValueObject, ValueNull} {
-			want := false
-			for _, binds := range kinds {
-				want = want || binds == kind
-			}
-			assert.Equal(t, want, keywordBinds(keyword, kind), "keyword %d on %s", keyword, kind)
+	}
+	for keyword := range ConstraintKeywords() {
+		assert.Contains(t, want, keyword, "the test lists %s", keyword)
+	}
+	for keyword, kinds := range want {
+		for _, kind := range []ValueKind{ValueNumber, ValueInfinity, ValueNegativeInfinity, ValueNaN, ValueString, ValueSymbol,
+			ValueBytes, ValueList, ValueObject, ValueNull, ValueBool, ValueRefKind, ValueConstructor, ValueKind("unheard-of")} {
+			assert.Equal(t, slices.Contains(kinds, kind), keyword.Binds(kind), "keyword %d on %s", keyword, kind)
 		}
+	}
+}
+
+// TestIntersectionVerdict_CapsAValueEachConflictingKeywordBinds pins that a
+// conflicting pattern or scale, which no one value holds, leaves unknown a yes
+// for every kind of value it bounds, a symbol and bytes beside a string, and
+// leaves a value of another kind admitted.
+func TestIntersectionVerdict_CapsAValueEachConflictingKeywordBinds(t *testing.T) {
+	t.Parallel()
+	patterns := ConstraintIntersectionOf(&Constraints{Pattern: "^a"}).Intersect(ConstraintIntersectionOf(&Constraints{Pattern: "^b"}))
+	scales := ConstraintIntersectionOf(&Constraints{Scale: new(int64(2))}).Intersect(ConstraintIntersectionOf(&Constraints{Scale: new(int64(3))}))
+	require.NotZero(t, patterns.conflicting)
+	require.NotZero(t, scales.conflicting)
+	for _, tc := range []struct {
+		name   string
+		bounds ConstraintIntersection
+		value  Value
+		want   Admission
+	}{
+		{"a pattern, a string", patterns, Value{Kind: ValueString}, AdmitsUnknown},
+		{"a pattern, a symbol", patterns, Value{Kind: ValueSymbol}, AdmitsUnknown},
+		{"a pattern, bytes", patterns, Value{Kind: ValueBytes}, AdmitsUnknown},
+		{"a pattern, a number", patterns, Value{Kind: ValueNumber, Number: "1"}, AdmitsYes},
+		{"a scale, a number", scales, Value{Kind: ValueNumber, Number: "1"}, AdmitsUnknown},
+		{"a scale, a symbol", scales, Value{Kind: ValueSymbol}, AdmitsYes},
+	} {
+		assert.Equal(t, tc.want, intersectionVerdict(tc.bounds, &tc.value, 0, nil).admission, tc.name)
 	}
 }
 
