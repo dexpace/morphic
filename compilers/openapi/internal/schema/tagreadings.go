@@ -83,38 +83,25 @@ func (r *tagReadings) member(reg ir.TypeRegistry, flatProperty ir.FlatProperty) 
 	return r.memberOf(tags, flatProperty)
 }
 
-// fold reads root and each reading it reaches not read yet, once a run, on
-// stacks of its own rather than by recursion: Tarjan's strongly connected
-// components, each read once the components it reaches are (readComponent),
-// so a cycle reads alike from wherever it is entered. Each reading is entered
+// fold reads root and each reading it reaches not read yet, once a run, by
+// walkComponents rather than by recursion: Tarjan's strongly connected
+// components, each read once the components it reaches are (readComponent), so
+// a cycle reads alike from wherever it is entered. Each reading is entered
 // once, which bounds the walk.
 func (r *tagReadings) fold(types ir.TypeRegistry, root readKey) tagSet {
 	if got, read := r.read[root]; read {
 		return got
 	}
 	reg := r.over(types)
-	componentWalkValue := componentWalk{index: map[readKey]int{}, low: map[readKey]int{}, opened: map[readKey]readFrame{}}
-	componentWalkValue.enter(reg, root)
-	for len(componentWalkValue.path) > 0 {
-		readFrame := &componentWalkValue.path[len(componentWalkValue.path)-1]
-		if readFrame.next < len(readFrame.kids) {
-			kid := readFrame.kids[readFrame.next]
-			readFrame.next++
-			if _, read := r.read[kid]; read {
-				continue
-			}
-			if _, seen := componentWalkValue.index[kid]; !seen {
-				componentWalkValue.enter(reg, kid)
-				continue
-			}
-			componentWalkValue.low[readFrame.key] = min(componentWalkValue.low[readFrame.key], componentWalkValue.index[kid]) // on the stack, as no component holding it is read
-			continue
-		}
-		done := componentWalkValue.leave()
-		if componentWalkValue.low[done.key] == componentWalkValue.index[done.key] {
-			r.readComponent(reg, &componentWalkValue, done.key)
-		}
-	}
+	flats := map[readKey]ir.Flattening{}
+	walkComponents(root,
+		func(key readKey) []readKey {
+			kids, flat := children(reg, key)
+			flats[key] = flat
+			return kids
+		},
+		func(key readKey) bool { _, read := r.read[key]; return read },
+		func(component closedComponent[readKey]) { r.readComponent(reg, flats, component.members) })
 	return r.read[root]
 }
 
@@ -124,47 +111,41 @@ func (r *tagReadings) fold(types ir.TypeRegistry, root readKey) tagSet {
 // read in a few.
 const maxComponentSweeps = 64
 
-// readComponent reads the component whose first reading entered is root, off
-// the walk's stack. Value readings name only value readings, so a component
-// holds one kind. A union on a cycle of unions bounds nothing, as a value
-// another member admits is taken as any. Object readings meet and join, which
-// keep their order, so each sweep reads every member off the sweep before,
-// from any value down: each is sound, the last is the answer, and none turns
-// on the order of the members.
-func (r *tagReadings) readComponent(reg tagRegistry, componentWalkValue *componentWalk, root readKey) {
-	i := len(componentWalkValue.stack) - 1
-	for componentWalkValue.stack[i] != root {
-		i--
-	}
-	component := componentWalkValue.stack[i:]
-	if root.object {
-		r.sweep(reg, componentWalkValue, component)
+// readComponent reads the component whose first reading entered is its first
+// member, flats holding each member's flattening. Value readings name only
+// value readings, so a component holds one kind. A union on a cycle of unions
+// bounds nothing, as a value another member admits is taken as any. Object
+// readings meet and join, which keep their order, so each sweep reads every
+// member off the sweep before, from any value down: each is sound, the last is
+// the answer, and none turns on the order of the members.
+func (r *tagReadings) readComponent(reg tagRegistry, flats map[readKey]ir.Flattening, component []readKey) {
+	if component[0].object {
+		r.sweep(reg, flats, component)
 	} else {
 		cycle := make(map[readKey]bool, len(component))
 		for _, readKey := range component {
 			cycle[readKey] = true
 		}
 		for _, readKey := range component {
-			r.read[readKey] = r.combine(reg, componentWalkValue.opened[readKey], cycle)
+			r.read[readKey] = r.combine(reg, readKey, flats[readKey], cycle)
 		}
 	}
 	for _, readKey := range component {
-		delete(componentWalkValue.opened, readKey)
+		delete(flats, readKey)
 	}
-	componentWalkValue.stack = componentWalkValue.stack[:i]
 }
 
 // sweep reads each member of the component of object readings off what the
 // sweep before read, the first off any value, until a sweep changes none or
 // maxComponentSweeps are made.
-func (r *tagReadings) sweep(reg tagRegistry, componentWalkValue *componentWalk, component []readKey) {
+func (r *tagReadings) sweep(reg tagRegistry, flats map[readKey]ir.Flattening, component []readKey) {
 	for _, readKey := range component {
 		r.read[readKey] = anything()
 	}
 	next := make([]tagSet, len(component))
 	for range maxComponentSweeps {
 		for i, readKey := range component {
-			next[i] = r.combine(reg, componentWalkValue.opened[readKey], nil)
+			next[i] = r.combine(reg, readKey, flats[readKey], nil)
 		}
 		changed := false
 		for i, readKey := range component {
@@ -183,13 +164,13 @@ func sameSet(a, b tagSet) bool {
 	return a.closed == b.closed && a.null == b.null && slices.Equal(a.strings, b.strings)
 }
 
-// combine returns what the reading readFrameValue opened admits, once each
-// reading it names is read, or is in its component and read as far as
-// readComponent has. A value reading naming a union in cycle, its component,
-// bounds nothing.
-func (r *tagReadings) combine(reg tagRegistry, readFrameValue readFrame, cycle map[readKey]bool) tagSet {
-	if !readFrameValue.key.object {
-		union := unionNode(reg.types, readFrameValue.key.id)
+// combine returns what the reading key admits, flat being its flattening
+// where it is an object reading of a model, once each reading it names is read,
+// or is in its component and read as far as readComponent has. A value reading
+// naming a union in cycle, its component, bounds nothing.
+func (r *tagReadings) combine(reg tagRegistry, key readKey, flat ir.Flattening, cycle map[readKey]bool) tagSet {
+	if !key.object {
+		union := unionNode(reg.types, key.id)
 		sets := make([]tagSet, len(union.Variants))
 		for i, variant := range union.Variants {
 			if id := throughAliases(reg.aliases, variant.Type.Target); cycle[readKey{id: id}] {
@@ -199,21 +180,21 @@ func (r *tagReadings) combine(reg tagRegistry, readFrameValue readFrame, cycle m
 		}
 		return closedJoin(union, sets)
 	}
-	if union := unionNode(reg.types, readFrameValue.key.id); union != nil {
+	if union := unionNode(reg.types, key.id); union != nil {
 		sets := make([]tagSet, len(union.Variants))
 		for i, variant := range union.Variants {
 			sets[i] = anything()
-			if readKey, ok := instanceKey(reg, variant.Type.Target, readFrameValue.key.name); ok {
+			if readKey, ok := instanceKey(reg, variant.Type.Target, key.name); ok {
 				sets[i] = r.read[readKey]
 			}
 		}
 		return closedJoin(union, sets)
 	}
 	got := anything() // a model's, as no object reading keys another node
-	if flatProperty, ok := flatMember(readFrameValue.flat, readFrameValue.key.name); ok {
+	if flatProperty, ok := flatMember(flat, key.name); ok {
 		got = r.memberOf(reg, flatProperty)
 	}
-	for _, readKey := range conjunctKeys(reg, readFrameValue.flat, readFrameValue.key.name) {
+	for _, readKey := range conjunctKeys(reg, flat, key.name) {
 		got = meet(got, r.read[readKey])
 	}
 	return got
@@ -253,47 +234,6 @@ func (r *tagReadings) memberOf(reg tagRegistry, flatProperty ir.FlatProperty) ta
 		got = meet(got, r.refOf(reg.types, propertyDecl.Property.Type))
 	}
 	return got
-}
-
-// componentWalk is fold's state: Tarjan's index and low link of each reading
-// entered, its stack, the path of readings being entered, and what each
-// reading entered and not yet read named.
-type componentWalk struct {
-	index, low map[readKey]int
-	stack      []readKey
-	path       []readFrame
-	opened     map[readKey]readFrame
-}
-
-// readFrame is a reading entered: the readings it names, how many of them the
-// walk has visited, and, for an object reading of a model, its flattening.
-type readFrame struct {
-	key  readKey
-	kids []readKey
-	next int
-	flat ir.Flattening
-}
-
-// enter numbers readKeyValue, stacks it, and puts what it names on the path.
-func (w *componentWalk) enter(reg tagRegistry, readKeyValue readKey) {
-	w.index[readKeyValue], w.low[readKeyValue] = len(w.index), len(w.index)
-	w.stack = append(w.stack, readKeyValue)
-	w.path = append(w.path, readFrame{key: readKeyValue, kids: nil})
-	readFrameValue := &w.path[len(w.path)-1]
-	readFrameValue.kids, readFrameValue.flat = children(reg, readKeyValue)
-}
-
-// leave takes the reading every kid of which is visited off the path, keeps
-// what it named for its component, and passes its low link to its parent.
-func (w *componentWalk) leave() readFrame {
-	done := w.path[len(w.path)-1]
-	w.path = w.path[:len(w.path)-1]
-	w.opened[done.key] = done
-	if len(w.path) > 0 {
-		parent := w.path[len(w.path)-1].key
-		w.low[parent] = min(w.low[parent], w.low[done.key])
-	}
-	return done
 }
 
 // children returns the readings readKeyValue names, and a model's flattening

@@ -45,7 +45,7 @@ func addAliasFacts(scalar *Scalar, next *aliasChainFacts) *aliasChainFacts {
 		encodings: next.encodings, entries: next.entries,
 		unreadAssertion: next.unreadAssertion, rewritesWire: next.rewritesWire,
 	}
-	if scalar.Encoding != nil {
+	if scalar.Encoding.Encodes() {
 		facts.encodings = &encodingLink{encoding: scalar.Encoding, next: facts.encodings}
 		wire := scalar.Encoding.WireType
 		facts.rewritesWire = facts.rewritesWire || wire != nil && wire.Target != scalar.Base.Target
@@ -181,7 +181,7 @@ func (call *admissionCall) listVerdict(list *List, value *Value, depth int) verd
 		return kindRefused(list)
 	}
 	judged := constraintsVerdict(list.Constraints, value, depth, call.reader.patterns)
-	if list.Encoding != nil {
+	if list.Encoding.Encodes() {
 		judged = judged.and(askEncoding(call.reader.sourceFormats, list.Encoding, value))
 	}
 	for i := range value.List {

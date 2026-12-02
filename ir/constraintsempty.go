@@ -7,26 +7,24 @@ package ir
 // value of kind (docs/ir/constraints.md#constraints): a number where the
 // tighter lower end, of Min and ExclusiveMin, lies above the tighter upper
 // end, of Max and ExclusiveMax, or meets it where either is exclusive; a
-// string or bytes where MinLength passes MaxLength; a list where MinItems
-// passes MaxItems; an object where MinProperties passes MaxProperties. A bound
-// no Decimal holds is passed over, and no other kind is judged. An exclusive
-// pair with no integer between, and a MultipleOf with no multiple in range,
-// are not judged: Decimal compares and does no arithmetic.
+// string, symbol or bytes where MinLength passes MaxLength; a list where
+// MinItems passes MaxItems; an object where MinProperties passes MaxProperties.
+// A bound no Decimal holds is passed over, and no other kind is judged. An
+// exclusive pair with no integer between, and a MultipleOf with no multiple in
+// range, are not judged: Decimal compares and does no arithmetic.
 func ConstraintsAdmitNoValue(constraints *Constraints, kind ValueKind) bool {
 	if constraints == nil {
 		return false
 	}
-	switch kind {
-	case ValueNumber:
+	switch {
+	case kind == ValueNumber:
 		return numberRangeEmpty(constraints)
-	case ValueString, ValueBytes:
+	case ConstraintKeywordMinLength.Binds(kind):
 		return countsCross(constraints.MinLength, constraints.MaxLength)
-	case ValueList:
+	case ConstraintKeywordMinItems.Binds(kind):
 		return countsCross(constraints.MinItems, constraints.MaxItems)
-	case ValueObject:
+	case ConstraintKeywordMinProperties.Binds(kind):
 		return countsCross(constraints.MinProperties, constraints.MaxProperties)
-	case ValueNull, ValueBool, ValueSymbol, ValueRefKind, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
-		return false
 	default:
 		return false
 	}

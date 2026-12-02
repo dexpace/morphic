@@ -273,7 +273,7 @@ func (rec *members) settleCycle(reg ir.TypeRegistry, component []ir.TypeID, sour
 // first model settled.
 func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields, sources []ir.SourceInfo) merge.Merger {
 	if rec.readings == nil {
-		rec.readings = merge.NewAliasChainReadings(registryLookup(reg), rec.aliases, modelFieldsValue)
+		rec.readings = merge.NewAliasChainReadings(reg.Lookup, rec.aliases, modelFieldsValue)
 	}
 	trackers := runTrackersOf(modelFieldsValue.c)
 	return merge.Merger{
@@ -297,7 +297,7 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 // values read is read once.
 func runValueAdmissionReader(rec *members, reg ir.TypeRegistry) *ir.ValueAdmissionReader {
 	if rec.valueAdmission == nil {
-		rec.valueAdmission = merge.NewFoldValueAdmissionReader(registryLookup(reg), rec.aliases)
+		rec.valueAdmission = merge.NewFoldValueAdmissionReader(reg.Lookup, rec.aliases)
 	}
 	return rec.valueAdmission
 }

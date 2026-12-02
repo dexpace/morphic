@@ -274,3 +274,53 @@ func TestValueAdmissionReader_JudgesEachTypeOncePerValueNode(t *testing.T) {
 	}
 	assert.Equal(t, [3]int{2, 2, 2}, asks, "the leaf is one value node, its type judged once beside each reference")
 }
+
+// TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes pins
+// that an encoding naming no scheme, one stating only a media type, says what
+// the value holds and not how it is written, so a scalar or a list under it asks
+// the source format nothing, and one naming a scheme asks it once.
+func TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		encoding *ir.Encoding
+		asks     int
+	}{
+		{"a media type alone", &ir.Encoding{MediaType: "application/json"}, 0},
+		{"a scheme", &ir.Encoding{Name: "base64", MediaType: "application/json"}, 1},
+	} {
+		registry := admissionTypes()
+		registry["type/S"] = &ir.Scalar{ID: "type/S", Base: new(primitiveRef(ir.PrimitiveString)), Encoding: tc.encoding}
+		registry["type/L"] = &ir.List{ID: "type/L", ElementType: primitiveRef(ir.PrimitiveString), Encoding: tc.encoding}
+		for id, value := range map[ir.TypeID]ir.Value{"type/S": textValue("x"), "type/L": listValueOf()} {
+			var asked int
+			reader := readerOver(registry, countingSourceFormat{asked: &asked})
+			assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo(id), value), "%s: %s", tc.name, id)
+			assert.Equal(t, tc.asks, asked, "%s: %s", tc.name, id)
+		}
+	}
+}
+
+// TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnVerdict
+// pins that a type reaching itself answers unknown, though what it decides of
+// the value itself is no: a union naming itself as a variant, held to a
+// length the text breaks, is no more refused than a pair of unions naming each
+// other.
+func TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnVerdict(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes()
+	short := &ir.Union{ID: "type/Self", Closed: true, Constraints: &ir.Constraints{MinLength: new(int64(5))},
+		Variants: []ir.Variant{{Type: refTo("type/Self")}}}
+	registry[short.ID] = short
+	for _, id := range []ir.TypeID{"type/Left", "type/Right"} {
+		other := ir.TypeID("type/Right")
+		if id == "type/Right" {
+			other = "type/Left"
+		}
+		registry[id] = &ir.Union{ID: id, Closed: true, Constraints: &ir.Constraints{MinLength: new(int64(5))},
+			Variants: []ir.Variant{{Type: refTo(other)}}}
+	}
+	for _, id := range []ir.TypeID{"type/Self", "type/Left"} {
+		assert.Equal(t, ir.AdmitsUnknown, readerOver(registry, nil).Admits(refTo(id), textValue("ab")), id)
+	}
+}
