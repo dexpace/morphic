@@ -8,8 +8,8 @@ the position is a use of `Status` as the 3.1 spelling is
 ([models](../../ir/models.md#an-allof-no-object-satisfies)). 3.1's spelling of the same use,
 `{$ref: Status, description: …}`, is the same conjunction and lowers as that `allOf` does
 ([`ref-use-site`](../../compilers/openapi.md#ref-use-site)), to the same `Model` at a property or
-parameter too; where no `Model` stands it hoists an anonymous `Scalar` alias over `Status` wherever
-no property or parameter holds the annotations
+parameter too; where there is no `Model` it hoists an anonymous `Scalar` alias over `Status`
+wherever no property or parameter holds the annotations
 ([annotations](../../ir/annotations.md#one-structural-home-per-declaration)), and so does an
 annotation alone on a non-carrier position, `items: {type: string, example: x}`. None of these nodes
 says anything about a value that its `Base` does not. Lowered as written, each would be a type of
@@ -43,8 +43,8 @@ reference to its `Alias`, keeping the referring reference's `Nullable`, which an
 decorator
 ([type-graph](../../ir/type-graph.md#type-references)). The decorators' annotations fold onto the
 carrier holding the reference — a property, a parameter, a header or a union variant, each of which
-has a field for all three — so the reference documents its input exactly as the 3.1 `$ref` it stands
-for does:
+has a field for all three — so the reference documents its input exactly as the 3.1 `$ref` it takes
+the place of does:
 
 - **`Docs` and `Deprecation`**, each field from the first that sets it, a `Description` and its
   `Refs` counting as one since each span indexes its own description

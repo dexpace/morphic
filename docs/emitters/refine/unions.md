@@ -31,10 +31,10 @@ variant too, a declaration of its flattened properties.
 Variant identity (`Variant.Name`) survives for named accessors / constructors; `WireName`/`WireID`
 survive for (de)serialization. **Unions never degrade to optional-field merges** — flattening a
 *body* union into method arguments is an opt-in `ShapeHint` ([shaping
-hints](../contract/shaping-hints.md)), never a silent loss (the oagen counterexample, prior-art §1).
-A future TS/Python target lowers the *same* facts to a native `A | B | C`; the decision differs, the
-fact base is identical. What a union holds when several variants of an `anyOf` admit one value is
-[below](#a-value-several-variants-admit).
+hints](../contract/shaping-hints.md)), never a loss that reports nothing (the oagen counterexample,
+prior-art §1). A future TS/Python target lowers the *same* facts to a native `A | B | C`; the
+decision differs, the fact base is identical. What a union holds when several variants of an `anyOf`
+admit one value is [below](#a-value-several-variants-admit).
 
 Within the untagged case, choosing *how* a variant is recognized on decode is refine's job, and
 ogen's `schema_gen_sum.go` is the battle-tested enumeration to lift: try, in order, explicit
@@ -153,12 +153,12 @@ its own value, which a variant decides with its own codec alone: the text, decod
 type and encoded again, is what the variant itself writes there. A `datetime_offset` variant may
 write `2025-01-01T00:00:00Z` for a timestamp that arrived as `2025-01-01T00:00:00.000+00:00`, which
 a `string` variant beside it holds as it arrived: the string's text is the one both read back, so it
-is the one written. A position with no such text is an encode error, never a silent pick, as a
-member two variants hold at different values is. The merged value is then checked against each set
-variant's admission, as a decoded one is: a member one variant writes that a closed one beside it
-cannot hold, as after a caller adds it to the open one, is an encode error too, since the closed
-variant would no longer read the value back. A union with no variant set refuses to encode and
-fails validation, and the fallback is never set beside a variant.
+is the one written. A position with no such text is an encode error, never a pick that reports
+nothing, as a member two variants hold at different values is. The merged value is then checked
+against each set variant's admission, as a decoded one is: a member one variant writes that a closed
+one beside it cannot hold, as after a caller adds it to the open one, is an encode error too, since
+the closed variant would no longer read the value back. A union with no variant set refuses to
+encode and fails validation, and the fallback is never set beside a variant.
 
 An inclusive union within the nesting limits ([how deep a value
 nests](models.md#how-deep-a-value-nests)) is valid when one set variant is, which is all `anyOf`
@@ -275,7 +275,7 @@ since no encoder writes it.
   routes. A variant with several, as an alias in the mapping gives one, writes the tag its value
   holds, and a value holding none of them is a coded encode error, never a pick among them; in an
   envelope, where no member says which, it writes the first in the byte order of their texts, as the
-  compiler elects a subtype's `DiscriminatorValue`. A variant with none, one `Default` names or one
+  compiler chooses a subtype's `DiscriminatorValue`. A variant with none, one `Default` names or one
   no tag routes to, writes its value as held, and a value whose tag routes to another variant is a
   coded encode error, since decoding would hand it to that one, as is a value of `Default`'s that a
   variant no tag routes to admits. So an encoded value decodes back to the variant that wrote it. A
@@ -306,8 +306,8 @@ variants own several tags, 50 between them.
 Writing the tag a value holds, as an encoder that only copies the member does, was the rule this
 replaces: a `nsc_Interconnect` variant built with `type` unset went out as `"type": ""`, which no
 route reads, and one synthesized from the member's own set carried a string routing nowhere, or, for
-`infra_ServiceConfig`, the other variant's tag. Electing one tag among several, the first in byte
-order as the compiler elects a subtype's `DiscriminatorValue`, would serve an example but not the
+`infra_ServiceConfig`, the other variant's tag. Choosing one tag among several, the first in byte
+order as the compiler chooses a subtype's `DiscriminatorValue`, would serve an example but not the
 encoder of a value whose member says which, which would send a tag the caller did not choose. T-56
 holds the rule.
 

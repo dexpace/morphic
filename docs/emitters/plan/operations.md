@@ -8,8 +8,8 @@ type OpPlan struct {
     PrimaryResponse *ir.Response      // SDK-ergonomic pick; IR keeps ALL responses
     Return          ResponsePlan      // how the primary response is read
     Others          []PlannedResponse // every other response the operation declares (responses.md)
-    RequestContent  *ir.Content       // the request content elected; nil = no body
-    RequestText     map[string]TextPlan // by Content.MediaType as written, what of the elected
+    RequestContent  *ir.Content       // the request content chosen; nil = no body
+    RequestText     map[string]TextPlan // by Content.MediaType as written, what of the chosen
                                       // content, and of every content of an operation the API
                                       // sends, holds a value no style arranges (responses.md);
                                       // a content holding none has no entry
@@ -72,7 +72,7 @@ How `Return`, `Others` and `Errors` read a response is in [responses](responses.
 `StreamPlan` is in [streams](streams.md). An operation the API sends keeps each field's meaning, its
 responses written rather than read ([operations the API sends](../operations/inbound.md)).
 
-`PrimaryResponse` and the contents a `ResponsePlan` elects are the *one legitimate home* for the
+`PrimaryResponse` and the contents a `ResponsePlan` chooses are the *one legitimate home* for the
 collapse oagen performs destructively in its compiler and Morphic forbids there (INV2): the IR keeps
 every response and content type whole; "pick a primary for the ergonomic method" happens here,
 lowered late. The content ranking (`json > form > multipart > binary`) is a shared, overridable plan

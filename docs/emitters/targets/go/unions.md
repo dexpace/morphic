@@ -112,7 +112,7 @@ its copy and writes that straight to the encoder. For any other variant with one
 its wrapper holds through a pointer, which a copy would write through to the caller's value, or one
 declaring no such member, it encodes the variant under `enc.Options()` and writes the object out
 again with the tag at its member, or first where the object has none, reading it once and decoding
-nothing beneath it. A variant with several own tags, or with none, is written as it stands once its
+nothing beneath it. A variant with several own tags, or with none, is written as it is once its
 tag is checked.
 
 ## `Payment` in Go
@@ -124,8 +124,8 @@ The IR and the plan are in [unions](../../refine/unions.md#a-discriminated-union
   `PaymentBankTransfer` implementing an unexported marker. `LowerDiscriminator` reads `Mapping`
   (keyed by **TypeID**) and generates, on the struct, an `UnmarshalJSONFrom` that peeks the `"type"`
   wire key and dispatches; a tag that selects no variant, with no `Default`, lands in
-  `PaymentUnknown` on an open union and is a coded decode error on a closed one, never a silent nil.
-  Variant identity survives → `NewPaymentCard(...)`.
+  `PaymentUnknown` on an open union and is a coded decode error on a closed one, never a nil that
+  reports nothing. Variant identity survives → `NewPaymentCard(...)`.
 - **emit.** Printer emits the struct, the interface, the wrappers and markers, and the
   `UnmarshalJSONFrom`/`MarshalJSONTo` pair keyed on the **wire** name `"type"`. The
   switch-completeness test guarantees every variant is handled.
