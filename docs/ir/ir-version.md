@@ -30,6 +30,12 @@ the form of its value is a change of meaning at an unmoved shape, versioned as a
 A vendor extension's own name, a name the document gives and an array index in a key move only with
 the source ([what a key promises](./unmodeled.md#what-a-key-promises)).
 
+**A bump's entry names the IDs and codes its change moves.** Neither move changes the shape, yet a
+consumer keys state by ID ([across revisions](./identity.md#across-revisions)), and a triage rule
+names a finding's code exactly and its node by ID ([triage](../cli.md#triage)). So the bump's
+[history](./version-history.md) entry lists each ID form the change moves, as the old and the new
+pattern, and each diagnostic code findings move from or to, with the construct that moved.
+
 **What a bump implies.** Pre-1.0 (`0.MINOR.PATCH`), MINOR is the breaking position and every bump
 so far has been breaking. There is no non-breaking bump in the history and nothing distinguishes
 one, so PATCH carries no promise a consumer may read compatibility into. Moving off `0.` is a

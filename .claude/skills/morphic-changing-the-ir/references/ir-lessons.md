@@ -32,6 +32,22 @@ design.
   while `morphic-changing-the-ir` named `IRVersion` alone (#2129).
 - **Probe.** `go test ./engine/report -run TestSchemaVersion_PinsTheEncodedShape`.
 
+## A history entry lists the ID forms and diagnostic codes its change moves
+`entry-lists-moved-ids-and-codes`
+
+- **Rule.** A bump's entry in `docs/ir/version-history.md` lists each ID form the change moves, as
+  the old and new pattern, and each diagnostic code findings move from or to, with the construct
+  that moved (`docs/ir/ir-version.md`).
+- **Why.** Nothing asked an entry to list either move (#2399): 0.69.0 (#1977) names neither form of
+  its moved property IDs, nor 0.70.0 (#1996) a finding moved to `openapi/composition-lowering`.
+- **Probe.** IDs, indices reduced:
+  `git diff origin/main... -- testdata | perl -lne 'print "$1 $2" =~ s{/\d+(?![^/])}{/<n>}gr if /^([-+]).*"id": "([^"]*)"/' | sort | uniq -c`;
+  codes:
+  `git diff origin/main... -- testdata | perl -lne 'print "$1 $2" if /^([-+]).*"code": "([^"]+)"/' | sort | uniq -c`.
+  A form or code printed with `-` moved or went; its hunks name the construct. On `9562ea46d^!`
+  the first prints `p/openapi/<model>/properties/<p>` going and
+  `p/composed/<model>/oneOf/<n>/allOf/allOf/properties/<p>` coming.
+
 ## Classify every field you add to package ir, walker state included
 `classify-ir-fields`
 

@@ -38,8 +38,10 @@ Passes: architecture §2.2.
   lowering that starts filling a member, or a hint moved at a position
   `testdata/golden/openapi/hint_positions.yaml` does not write, is the bump no test sees: make it,
   with the row's `meaning`. `git diff origin/main... -- testdata | grep -E '^-\s*"(canonical|hint)"'`
-  lists the names a branch moved. A diagnostic shape change can also move `engine/report`'s
-  `SchemaVersion` (`references/ir-lessons.md#report-schema-version`).
+  lists the names a branch moved. The bump's history entry lists each ID form and diagnostic code
+  the change moves (`references/ir-lessons.md#entry-lists-moved-ids-and-codes`). A diagnostic shape
+  change can also move `engine/report`'s `SchemaVersion`
+  (`references/ir-lessons.md#report-schema-version`).
 - **Other PRs.** After each merge moving a version, check no version repeats
   (`references/ir-lessons.md#version-collisions`).
 - **Mentions.** A position only mentioning a type needs more than classifying
