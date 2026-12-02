@@ -1,7 +1,8 @@
 # Deciding once
 
-Where a fact is decided, once and by one implementation, and how several declarations of one
-thing fold into it. `references/design-rules.md` holds the other design rules.
+Where a fact is decided, once and by one implementation, what a remembered reading's key holds of
+what it is handed, and how several declarations of one thing fold into it.
+`references/design-rules.md` holds the other design rules.
 
 ## Decide a fact once, or ask the code that decides
 `decide-once`
@@ -61,3 +62,16 @@ thing fold into it. `references/design-rules.md` holds the other design rules.
 - **Probe.** `references/deciding-once.md#fold-the-whole-set`'s triple sweep compiles with no
   `compile/registry-refused` and to one registry; with a plant registering each step's node, it
   reports that code.
+
+## Key a remembered reading on what a function or interface it is handed answers by
+`handed-in-answers-join-the-key`
+
+- **Rule.** A function or interface a remembered reading is handed, as a parameter of the function
+  calling `ReadOncePerRun` or a field of one, is read too: the key holds what its answers vary by,
+  or it answers alike for every caller.
+- **Why.** `merge` reads through a handed-in `FieldDeclarationContext` answering per asking
+  document, which no context read shows (#2319).
+- **Probe.** `t=$(git grep -hE '^type [[:alnum:]_]+(\[[^]]*\])? (func|interface)' -- '*.go' | awk '{sub(/\[.*/, "", $2); print $2}' | paste -sd'|' -)`,
+  then `git grep -p -F 'ReadOncePerRun(' -- '*.go' ':!*_test.go' | grep -E "=func .*[[:alnum:]_]+ (func\(|any[,)]|\*?([[:alnum:]_]+\.)?($t)[,)])"`
+  prints the first line of each function calling it with a parameter of a function, `any` or an
+  interface the module declares; a struct parameter's fields are read at its type.
