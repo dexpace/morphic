@@ -284,12 +284,12 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 ## Resolve a joint claim's conflicted apply by hand only where it is mechanical
 `resolve-a-claims-apply-conflict`
 
-- **Rule.** Where the apply `references/merging-main.md#claim-on-the-other-heads-tree` runs exits 1
-  leaving unmerged paths, which `git diff --name-only --diff-filter=U` lists, resolve each by hand
-  where the resolution is mechanical, as the review's setup resolves a merge's
-  (`.claude/skills/morphic-reviewing-prs/references/rounds.md`), `git add` it, then run the claim
-  there and report the resolution as the review's own. Where one is a design choice,
-  `git reset -q --hard` and report that no test ran.
+- **Rule.** Where a joint claim's apply (`references/merging-main.md#claim-on-the-other-heads-tree`)
+  exits 1 leaving unmerged paths, which `git diff --name-only --diff-filter=U` lists, resolve by
+  hand each whose resolution is mechanical, as
+  `.claude/skills/morphic-reviewing-prs/references/rounds.md` resolves and reports a merge's,
+  `git add` it and run the claim there. Where one is a design choice, `git reset -q --hard` and
+  report that no test ran.
 - **Why.** The joint-claim rule gave a step for a diff that applies and one that applies nothing,
   none for one stopping on a conflict, whose file then holds both sides between markers (#2379).
 - **Probe.** In a scratch repository, a two-file diff conflicting with the other head in one file
