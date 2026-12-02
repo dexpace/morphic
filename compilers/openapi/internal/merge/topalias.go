@@ -7,14 +7,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// topAliasAgainstKind is the answer on td, written at sites, against a type
-// whose values are instances of kind, from td's side, where td, read as tdKind,
-// is an alias of the top type saying something of its values, by what td's
-// source and each alias below it admit (FieldDeclarationContext.Admits):
-// the other narrower where each admits every instance of kind and a type
-// replacing td loses nothing it says (replacedLosesNothing), and otherwise as
-// instanceRelation reads them, the other type holding every instance of kind
-// where otherWhole. It reads nothing for another td.
+// topAliasAgainstKind relates typeDef, written at sites and read as tdKind, to
+// a type whose values are instances of kind, where typeDef is an alias of the
+// top type: by what its source and each alias below it admit
+// (instanceRelation), otherWhole saying the other type holds every instance of
+// kind. It reads nothing for another typeDef.
 func topAliasAgainstKind(j typeJudge, typeDef ir.TypeDef, tdKind valueKind, sites []ir.Provenance, depth int,
 	kind JSONInstanceKind, otherWhole bool,
 ) (relation, bool) {
@@ -46,11 +43,9 @@ func topAliasAgainstKindNode(j typeJudge, at ir.TypeDef, ak valueKind, aSites []
 }
 
 // replacedLosesNothing reports whether a type replacing scalar, an alias of the
-// top type whose source admits every value of that type, loses nothing it says:
-// it holds nothing but its base and where it was declared, and, where carried,
-// what a reference carries down to its use (aliasAddsNothingBeyondItsUse). What
-// a node declared apart keeps verbatim, which the walk read whole, it keeps
-// where it sits.
+// top type whose source admits every value of that type, loses nothing it
+// says. What a node declared apart keeps verbatim, which the walk read whole,
+// it keeps where it sits.
 func replacedLosesNothing(scalar *ir.Scalar, carried bool) bool {
 	if !scalar.Anonymous {
 		bare := *scalar

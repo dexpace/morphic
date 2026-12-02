@@ -12,13 +12,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// markApart marks each declaration whose member at the position p judges, at
-// depth, is a node declared apart from target, the node the position names,
-// yet alike to it (sameNodes): nothing there names the member's node, so
-// keepApart keeps that declaration verbatim. The member naming target is
-// judged against (naming), whichever member won, and the chosen member where the fold
-// minted target, its node representing target. held says which members the
-// position's node holds; a dry run marks nothing.
+// markApart marks each declaration whose member at position is a node
+// declared apart from target, the node the position names, yet alike to it
+// (alikeApart): nothing there names the member's node, so keepApart keeps
+// that declaration verbatim. held says which members the position's node holds.
 func markApart(fieldFold *fieldFold, position position, held func(k int) bool, target ir.TypeID, depth int) {
 	named := position.naming(target)
 	for k, member := range position.members {
@@ -29,9 +26,9 @@ func markApart(fieldFold *fieldFold, position position, held func(k int) bool, t
 	}
 }
 
-// naming returns the member of p whose type is target, the chosen member where it
-// is one or none is, as where the fold minted target: a intersect names the least
-// of the nodes it equals (reusedNode), which need not be the chosen member's.
+// naming returns the member of p whose type is target, the chosen member where
+// it is one or none is: an intersection names the least of the nodes it equals
+// (reusedNode), which need not be the chosen member's.
 func (p position) naming(target ir.TypeID) int {
 	if p.members[p.chosen].ref.Target == target {
 		return p.chosen
@@ -65,12 +62,10 @@ func alikeApart(fieldFold *fieldFold, position position, named, k, depth int) bo
 	}
 }
 
-// keepApart keeps verbatim beside the field each declaration the model holds
-// alone that markApart marked and the fold passed over nothing else of, as one
-// position keeps each $ref of its allOf it does not name: under the key its
-// pointer below the schema holding every declaration names
-// (chosenDeclarationKey), with an info. One another model's declaration brings
-// stays declared there, naming its node.
+// keepApart keeps verbatim beside the field, under chosenDeclarationKey and
+// with an info, each declaration the model holds alone that markApart marked
+// and the fold passed over nothing else of. One another model's declaration
+// brings stays declared there, naming its node.
 func keepApart(fieldFold *fieldFold) {
 	for i, declaration := range fieldFold.decls {
 		if !fieldFold.apart[i] || fieldFold.passedOver[i] || declaration.via != nil {
@@ -89,9 +84,9 @@ func keepApart(fieldFold *fieldFold) {
 }
 
 // chosenDeclarationKey is the Unmodeled key a fold keeps the declaration written
-// at at under: its pointer below the schema holding every declaration, which
-// field, the fold's key <schema>/allOf/properties/<name>, names (fieldSpan), so
-// no two declarations of the field share one.
+// at at under: its pointer below the schema fieldPointer,
+// <schema>/allOf/properties/<name>, names, so no two declarations of the field
+// share one.
 func chosenDeclarationKey(fieldPointer, at jsontext.Pointer) string {
 	schema := fieldPointer.Parent().Parent().Parent()
 	return annotation.EntryKey("", "") + strings.TrimPrefix(strings.TrimPrefix(string(at), string(schema)), "/")

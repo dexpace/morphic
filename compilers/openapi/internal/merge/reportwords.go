@@ -13,11 +13,8 @@ import (
 
 // aboutPair is the message of a report at decls[passedOver], written at
 // passedOverAt, about a field it and the declaration written at chosenPlace
-// give otherwise: the field, the two places, the chosen one's first, what they
-// give (gives), what the field took of the first (chosenWhat), and what becomes
-// of the second (declaration.keptAs). It names no model: every model composing
-// the two draws it alike, and the run names them as it says it once
-// (ReportOnce).
+// give otherwise. It names no model: every model composing the two draws it
+// alike, and the run names them as it says it once (ReportOnce).
 func aboutPair(fieldFold *fieldFold, passedOver declarationIndex, passedOverAt, chosenPlace ir.Provenance, gives, chosenWhat string) string {
 	return fmt.Sprintf("field %q: %s and %s %s; kept %s, and the second %s", fieldFold.merged.WireName,
 		placeName(fieldFold.g.Sources, chosenPlace, passedOverAt.Source), placeName(fieldFold.g.Sources, passedOverAt, passedOverAt.Source), gives, chosenWhat,
@@ -33,10 +30,9 @@ func listed(names []string) string {
 }
 
 // typeNamed is how a report names the type id refers to, as an author wrote
-// it, never by its ID, which no author wrote and pruning may remove: by the
-// name its source gives it (sourceNamed), or else by that of what its alias
-// chain ends in (registry.unaliased), or else by that end's kind in words
-// (kindInWords). One reg does not hold is "a type".
+// it, never by its ID, which no author wrote and pruning may remove: by its
+// source name, or else by that of its alias chain's end, or else by that end's
+// kind in words.
 func typeNamed(reg registryReader, id ir.TypeID) string {
 	typeDef, held := reg.resolve(id)
 	if !held || ir.IsNilTypeDef(typeDef) {
@@ -52,9 +48,9 @@ func typeNamed(reg registryReader, id ir.TypeID) string {
 	return kindInWords(end)
 }
 
-// sourceNamed returns the name a report gives td where it has one: a
+// sourceNamed returns the name a report gives typeDef where it has one: a
 // primitive's kind, as `string`, or, quoted, the name the source gives a type
-// it declares, as a component schema's key. An anonymous type has none.
+// it declares. An anonymous type has none.
 func sourceNamed(typeDef ir.TypeDef) (string, bool) {
 	if primitive, isPrimitive := typeDef.(*ir.Primitive); isPrimitive {
 		return string(primitive.PrimitiveKind), true
@@ -67,9 +63,7 @@ func sourceNamed(typeDef ir.TypeDef) (string, bool) {
 }
 
 // kindInWords names an anonymous type by its kind, as a reader of the schema
-// would: "an object", "a list", "an enum". A primitive, which sourceNamed
-// names, and an opaque scalar, which ends no alias chain in a kind, read as
-// "a scalar".
+// would.
 func kindInWords(typeDef ir.TypeDef) string {
 	switch typeDef.(type) {
 	case *ir.Model:

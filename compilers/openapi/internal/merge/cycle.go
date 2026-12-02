@@ -15,14 +15,13 @@ import (
 
 // SettleCompositionCycle settles the members of a cyclic composition component
 // as one unit: one fold per wire name over every member's declarations, own and
-// carried, each member taking its result, the reports said once with each
-// member's field as decided. tables holds the settled table of each type a
-// member composes outside the component. It returns each member's table.
+// carried, each member taking its result. tables holds the settled table of
+// each type a member composes outside the component. It returns each member's
+// table.
 //
 // merger is built for the member of least type ID, and a fold mints at that
 // member's carried form, <member>/allOf/properties/<name> (composedMember): one
-// model belongs to one component. The declarations fold in the order they are
-// written (settleAcross).
+// model belongs to one component.
 func SettleCompositionCycle(cycleModels []*ModelPropertyDeclarations, merger Merger,
 	tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool,
 ) ([]ir.Diagnostic, map[ir.TypeID]RedeclaredWireNameTable) {
@@ -43,12 +42,11 @@ func SettleCompositionCycle(cycleModels []*ModelPropertyDeclarations, merger Mer
 	return diags, cycleTables(cycleModels, own, inherited, shared)
 }
 
-// cycleEntryDeclarations returns, by wire name, the declarations the parts of the
-// component's members outside it bring, each carried once (candidatesNotReadElsewhere) through the
-// entry naming its part in the member composing it, and the one declaration
-// each name its parts leave one of. A part outside the component brings no
-// declaration a member makes, since a part composing a member is in the
-// component: one that does is an internal error, and is not carried.
+// cycleEntryDeclarations returns, by wire name, the declarations the parts of
+// the component's members outside it bring, each carried once through the
+// entry naming its part, and the one declaration each name its parts leave one
+// of. A part outside the component bringing a member's declaration is an
+// internal error, since a part composing a member is in the component.
 func cycleEntryDeclarations(cycleModels []*ModelPropertyDeclarations, merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable,
 	inCycle map[ir.TypeID]bool,
 ) (map[string][]declaration, RedeclaredWireNameTable, []ir.Diagnostic) {
@@ -112,11 +110,9 @@ func cycleOwnDeclarations(cycleModels []*ModelPropertyDeclarations) map[string][
 }
 
 // settleAcross folds decls, every declaration of one wire name the component
-// holds, where at least two are, every member taking the result at an identity
-// of its own (take), each report listing every member's field as decided. They
-// fold in one flat fold, as a model's own do, in the order they are written:
-// the cycle keeps and reports what that fold keeps and reports, the fold's
-// bound (maxFoldDeclarations) cutting the declarations written after it alike.
+// holds, where at least two are, in one flat fold in the order they are
+// written, every member taking the result at an identity of its own
+// (adoptSettled) and each report listing every member's field as decided.
 func settleAcross(cycleModels []*ModelPropertyDeclarations, merger Merger, decls []declaration) []ir.Diagnostic {
 	if len(decls) < 2 {
 		return nil
@@ -144,8 +140,8 @@ func inWrittenOrder(merger *Merger, decls []declaration) []declaration {
 	return out
 }
 
-// adoptSettled places merged, the member a component's fold settled, on the model at
-// the identity its own declarations give it (settleAcross), and returns that
+// adoptSettled places merged, the member a component's fold settled, on the
+// model at the identity its own declarations give it, and returns that
 // identity.
 func (idx *ModelPropertyDeclarations) adoptSettled(merger Merger, merged ir.Property, assembled []jsontext.Pointer) ir.PropertyID {
 	wire := merged.WireName

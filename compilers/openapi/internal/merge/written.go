@@ -18,9 +18,8 @@ func writtenBefore(a, b ir.Provenance) bool {
 }
 
 // writtenOrder returns the indices of decls in the order their places are
-// written (fieldPlace, compareSourceOrder), one written before another
-// first and two written at one place as decls holds them: the one order a
-// fold's cut and a cycle's fold read declarations in.
+// written, two at one place as decls holds them: the one order a fold's cut
+// and a cycle's fold read declarations in.
 func writtenOrder(merger *Merger, decls []declaration) []int {
 	places, order := make([]ir.Provenance, len(decls)), make([]int, len(decls))
 	for i, declaration := range decls {
