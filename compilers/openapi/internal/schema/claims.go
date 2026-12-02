@@ -306,14 +306,6 @@ func settleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, claims *ann
 	if claims.Empty() {
 		return nil
 	}
-	if claims.OnlyAt(at) {
-		// The position alone writes the node, so what it holds stands beside
-		// what it claims.
-		kept, diags := claims.Settle(loweringContext.Place().At(at))
-		*claims = annotation.KeptKeywordClaims{}
-		*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
-		return diags
-	}
 	var settled annotation.KeptKeywordClaims
 	position := positionSite(at)
 	for _, key := range slices.Sorted(maps.Keys(*unmodeled)) {
