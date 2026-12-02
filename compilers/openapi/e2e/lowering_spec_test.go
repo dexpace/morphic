@@ -34,8 +34,8 @@ const specRoot = "../../.."
 const specDoc = "docs/compilers/openapi.md"
 
 // specCitedAs is how a citation spells the specification, before the "#" and
-// the key.
-const specCitedAs = "compilers/openapi.md"
+// the key: its file's name, so a citation bare of the directories is read too.
+const specCitedAs = "openapi.md"
 
 // diagPackage declares the codes the compiler reports under.
 const diagPackage = "github.com/dexpace/morphic/compilers/openapi/internal/diag"

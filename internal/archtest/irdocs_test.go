@@ -64,8 +64,8 @@ func TestDocuments_CiteNoRetiredPage(t *testing.T) {
 }
 
 // retiredCitations reports each use under root of a design tree's former name,
-// in a Go, Markdown or YAML file of the documentTrees. This test's own file is
-// left unread.
+// in a Go, Markdown or YAML file of the keydoc.DocumentTrees. This test's own
+// file is left unread.
 func retiredCitations(root string) ([]string, error) {
 	var problems []string
 	visit := func(path string) error {
@@ -86,7 +86,7 @@ func retiredCitations(root string) ([]string, error) {
 		}
 		return nil
 	}
-	if err := walkDocumentTrees(root, visit); err != nil {
+	if err := keydoc.WalkDocuments(root, visit); err != nil {
 		return nil, err
 	}
 	return problems, nil

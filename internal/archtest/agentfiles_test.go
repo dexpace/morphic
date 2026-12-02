@@ -23,7 +23,7 @@ import (
 
 const (
 	// skillsTree is where the repository keeps its skills, one directory each.
-	skillsTree = ".claude/skills"
+	skillsTree = keydoc.SkillsTree
 	// skillFileName is the file that makes a directory a skill.
 	skillFileName = "SKILL.md"
 	// skillsManifestPath is the file naming skillsTree for Antigravity, which

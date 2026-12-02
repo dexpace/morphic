@@ -27,9 +27,9 @@ func writeTree(t *testing.T, root string, files map[string]string) {
 }
 
 // TestCitations_ReadsEachKindOfFile plants citations in each kind of file
-// read, one on a later line of a block comment, and in what is not read: a Go
-// string, a YAML value, a text file, a directory whose name starts with a dot,
-// and a link another document makes to its own entries.
+// read, one on a later line of a block comment and one in a skill, and in what
+// is not read: a Go string, a YAML value, a text file, a directory whose name
+// starts with a dot, and a link another document makes to its own entries.
 func TestCitations_ReadsEachKindOfFile(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -45,6 +45,10 @@ func TestCitations_ReadsEachKindOfFile(t *testing.T) {
 		"other/f.yml":   "# d.md#six\n",
 		"other/.e/g.md": "d.md#unread-nested-hidden\n",
 	})
+	writeTree(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree)), map[string]string{
+		"s/SKILL.md": "Cite d.md#eight.\n",
+		"s/.h/a.md":  "d.md#unread-hidden-in-a-skill\n",
+	})
 	got, err := keydoc.Citations(root, "d.md", "d.md")
 	require.NoError(t, err)
 	want := []keydoc.Citation{
@@ -56,6 +60,7 @@ func TestCitations_ReadsEachKindOfFile(t *testing.T) {
 		{Path: "a/a.yaml", Line: 1, Key: "four"},
 		{Path: "d.md", Line: 3, Key: "one"},
 		{Path: "other/f.yml", Line: 1, Key: "six"},
+		{Path: keydoc.SkillsTree + "/s/SKILL.md", Line: 1, Key: "eight"},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("citations (-want +got):\n%s", diff)
@@ -64,7 +69,7 @@ func TestCitations_ReadsEachKindOfFile(t *testing.T) {
 
 // TestCitations_FailsOnAFileItCannotRead requires an error, not a shorter
 // list, for a Go file that does not parse and for a Markdown or YAML file that
-// cannot be read, and for a root that does not exist.
+// cannot be read, and for a root, or a root's skills, that does not exist.
 //
 // The unreadable files are symbolic links to nothing rather than files with no
 // permission, since permission bits are advisory to root, and a link with no
@@ -73,6 +78,11 @@ func TestCitations_FailsOnAFileItCannotRead(t *testing.T) {
 	t.Parallel()
 	_, err := keydoc.Citations(filepath.Join(t.TempDir(), "absent"), "d.md", "d.md")
 	require.Error(t, err)
+
+	unskilled := t.TempDir()
+	writeTree(t, unskilled, map[string]string{"a.md": "d.md#one\n"})
+	_, err = keydoc.Citations(unskilled, "d.md", "d.md")
+	require.ErrorIs(t, err, fs.ErrNotExist)
 
 	broken := t.TempDir()
 	writeTree(t, broken, map[string]string{"a.go": "package\n"})

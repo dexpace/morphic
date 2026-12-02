@@ -20,24 +20,6 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// documentTrees returns the trees a check of every document walks: the root,
-// whose walk passes over each directory whose name starts with a dot, and the
-// skills, which sit beneath one.
-func documentTrees() []string {
-	return []string{".", skillsTree}
-}
-
-// walkDocumentTrees calls visit with each file of the documentTrees under
-// root, as keydoc.Walk does for one tree, and returns the first error.
-func walkDocumentTrees(root string, visit func(path string) error) error {
-	for _, tree := range documentTrees() {
-		if err := keydoc.Walk(root, tree, visit); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // plusMarker is a line GitHub renders as a list item, even inside a paragraph.
 // No document writes a list with it, so it is a sum a reflow left at the start
 // of a line, which turns the rest of the paragraph into a list. Every other
@@ -51,7 +33,7 @@ var plusMarker = regexp.MustCompile(`^ {0,3}\+ `)
 func TestDocuments_OpenNoLineWithAPlus(t *testing.T) {
 	t.Parallel()
 	root := irtest.RepoRoot(t)
-	for _, tree := range documentTrees() {
+	for _, tree := range keydoc.DocumentTrees() {
 		var documents int
 		err := keydoc.Walk(root, tree, func(path string) error {
 			rel := keydoc.Rel(root, path)

@@ -100,9 +100,10 @@ func TestDocuments_NameOnlyTestsThatExist(t *testing.T) {
 }
 
 // testNameProblems reports each test a Markdown document in the
-// documentTrees under root names that declared lacks, and counts the names it
-// read. A span naming a family by its prefix, `TestLoweringSpec` for the
-// TestLoweringSpec_ tests, names a test when declaredIn finds one in that family.
+// keydoc.DocumentTrees under root names that declared lacks, and counts the
+// names it read. A span naming a family by its prefix, `TestLoweringSpec` for
+// the TestLoweringSpec_ tests, names a test when declaredIn finds one in that
+// family.
 func testNameProblems(root string, declared map[string]map[string]bool) ([]string, int, error) {
 	var problems []string
 	named := 0
@@ -119,7 +120,7 @@ func testNameProblems(root string, declared map[string]map[string]bool) ([]strin
 		problems, named = append(problems, found...), named+read
 		return nil
 	}
-	if err := walkDocumentTrees(root, visit); err != nil {
+	if err := keydoc.WalkDocuments(root, visit); err != nil {
 		return nil, 0, err
 	}
 	return problems, named, nil

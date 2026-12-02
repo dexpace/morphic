@@ -73,9 +73,9 @@ func TestDocuments_LinksResolve(t *testing.T) {
 }
 
 // linkProblems reports each broken link and document citation in the
-// documentTrees under root, and counts the links it read. Under testdata it
-// reads a YAML comment alone, since a conformance spec cites the rule it
-// witnesses.
+// keydoc.DocumentTrees under root, and counts the links it read. Under
+// testdata it reads a YAML comment alone, since a conformance spec cites the
+// rule it witnesses.
 func linkProblems(root string) ([]string, int, error) {
 	var problems []string
 	links := 0
@@ -98,7 +98,7 @@ func linkProblems(root string) ([]string, int, error) {
 		problems = append(problems, found...)
 		return err
 	}
-	if err := walkDocumentTrees(root, visit); err != nil {
+	if err := keydoc.WalkDocuments(root, visit); err != nil {
 		return nil, 0, err
 	}
 	return problems, links, nil
