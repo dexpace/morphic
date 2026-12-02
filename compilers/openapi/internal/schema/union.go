@@ -35,7 +35,8 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	if leavesNullAlone(loweringContext, at, schema) {
 		return lowerNullOnlyUnion(loweringContext, ts, schema, pointer, st)
 	}
-	if inner, ip, ok := nullUnionCollapse(loweringContext, schema, pointer); ok && !pairedPrincipal(loweringContext, st) && !leavesDead(loweringContext, at, schema) {
+	if unionCollapses(loweringContext, at, schema) {
+		inner, ip, _ := nullUnionCollapse(loweringContext, schema, pointer)
 		ref, diags := Ref(loweringContext, ts, depth, inner, ip)
 		// The null branches say the null, so the reference admits it whatever
 		// the branch it names says, and declares it where theirs or that
@@ -85,9 +86,9 @@ func buildStandingUnion(loweringContext lowering.Ctx, ts *compile.Types, depth i
 	variants, exclusive, variantDiags := buildVariants(loweringContext, unionAt, &common, variantType)
 	if kind != "" && unionAt.disc == nil && len(variants) == 1 {
 		// One live branch conjoined with the body's kind is the choice the
-		// union leaves, so the position is that branch's node; the reference
-		// to the position holds what it admits of null.
-		scalar := &ir.Scalar{TypeCommon: common, Base: &ir.TypeRef{Target: variants[0].Type.Target}}
+		// union leaves, so the position is that branch's node; the Scalar's
+		// Base, as the reference to the position, holds what it admits of null.
+		scalar := &ir.Scalar{TypeCommon: common, Base: new(scalarBase(loweringContext, schema, st, variants[0].Type.Target))}
 		cons, read, keptDiags := keepBesideStandingUnion(loweringContext, schema, pointer, st, unionAt, &scalar.Unmodeled)
 		scalar.Constraints = cons
 		return scalar, read, slices.Concat(diags, variantDiags, keptDiags)
@@ -339,12 +340,15 @@ func nullUnionCollapse(loweringContext lowering.Ctx, schema *statement.Schema, p
 	return nonNull, pointer + ids.Ptr(key, strconv.Itoa(nonNullIdx)), true
 }
 
-// pairedPrincipal reports whether the union lowering where st says is the
-// principal of a refinement passing over another entry's union
-// (electsOneOfPair), which conjoins with it as a co-declared anyOf does, so it
-// collapses no more than one schema writing both does.
-func pairedPrincipal(loweringContext lowering.Ctx, st stand) bool {
-	return st.of != nil && electsOneOfPair(loweringContext, st.of)
+// passesOverAnother reports whether the conjunction of position, electing the
+// union holder writes, passes over a union another schema writes, the
+// position or an entry of its allOf, which conjoins with the elected one as a
+// co-declared anyOf does, so it collapses no more than one schema writing both
+// does (docs/compilers/openapi.md#union-beside-structure).
+func passesOverAnother(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
+	return slices.ContainsFunc(readConjunction(loweringContext, position).passed(), func(u conjunctionUnion) bool {
+		return u.holder != holder
+	})
 }
 
 // electsOneOfPair reports whether schema refines to the inline entry writing

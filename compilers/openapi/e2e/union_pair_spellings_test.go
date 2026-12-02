@@ -87,9 +87,7 @@ func pairSpellings(body, oneOf, anyOf string, reversed bool) map[string]string {
 	if reversed {
 		spellings = openapitest.Reversed(body, "oneOf: "+oneOf, "anyOf: "+anyOf)
 	}
-	return openapitest.Except(spellings,
-		"defect: MixedRev, an anyOf of a null and a $ref beside an allOf whose entry holds the oneOf, "+
-			"admits null on the position's reference where the other spellings do not", "MixedRev")
+	return spellings
 }
 
 // pairView is what a spelling's position is held to: its node's kind, each
