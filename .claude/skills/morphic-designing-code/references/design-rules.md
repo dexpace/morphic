@@ -97,10 +97,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** A remembered reading's key (`ReadOncePerRun` in
   `compilers/openapi/internal/lowering/lowering.go`) holds everything the reading reads that can
-  differ between callers: the context's document, and through it its dialect, as `admissionsIn` in
-  `compilers/openapi/internal/schema/admission.go` keys admissions by the asking dialect, and what
-  a function or interface it is handed answers by
-  (`references/deciding-once.md#handed-in-answers-join-the-key`).
+  differ between callers: the context's document, through it its dialect, and what a function or
+  interface it is handed answers by (`references/deciding-once.md#handed-in-answers-join-the-key`).
+  `admissionsIn` in `compilers/openapi/internal/schema/admission.go` keys admissions by the asking
+  dialect.
 - **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
   the first caller's dialect across documents (#2093).
 - **Probe.** List what the reading and its callees read off the context
