@@ -204,17 +204,17 @@ func adoptField(own, out reflect.Value, theirs []reflect.Value, i int, name stri
 ) {
 	set, setter := !own.IsZero(), -1
 	gives := func(k int) bool {
-		v := theirs[k].Field(i)
-		return !v.IsZero() && reflect.DeepEqual(v.Interface(), out.Interface())
+		theirField := theirs[k].Field(i)
+		return !theirField.IsZero() && reflect.DeepEqual(theirField.Interface(), out.Interface())
 	}
 	for k := range theirs {
-		v := theirs[k].Field(i)
+		theirField := theirs[k].Field(i)
 		switch {
-		case v.IsZero():
+		case theirField.IsZero():
 		case !set:
-			out.Set(v)
+			out.Set(theirField)
 			set, setter = true, k
-		case !reflect.DeepEqual(v.Interface(), out.Interface()):
+		case !reflect.DeepEqual(theirField.Interface(), out.Interface()):
 			differ(k, setter, name, gives)
 		}
 	}

@@ -56,7 +56,7 @@ func (e *Editor) authSchemes() registry[AuthID, AuthScheme] {
 
 // authSchemeKind is what an update knows of an auth scheme.
 func authSchemeKind() nodeKind[*AuthScheme] {
-	return nodeKind[*AuthScheme]{method: "UpdateAuthScheme", id: func(a *AuthScheme) string { return string(a.ID) }}
+	return nodeKind[*AuthScheme]{method: "UpdateAuthScheme", id: func(scheme *AuthScheme) string { return string(scheme.ID) }}
 }
 
 // Server returns the server the edit holds at id. It is shared, so it is read
@@ -122,8 +122,8 @@ func (e *Editor) RemoveMessage(id MessageID) {
 // AuthScheme returns the auth scheme the edit holds at id. It is shared, so it
 // is read and never changed; UpdateAuthScheme changes a copy.
 func (e *Editor) AuthScheme(id AuthID) (AuthScheme, bool) {
-	a, held := e.out.Auth[id]
-	return a, held
+	scheme, held := e.out.Auth[id]
+	return scheme, held
 }
 
 // UpdateAuthScheme hands change a deep copy of the auth scheme at id, to alter
@@ -176,11 +176,11 @@ func entryAt[K ~string, V any](editor *Editor, registry registry[K, V], verb str
 		var none V
 		return none, false
 	}
-	v, held := (*registry.held)[id]
+	node, held := (*registry.held)[id]
 	if !held {
 		editor.refuse("%s rejected: no %s %q to %s; an edit adds no %s", verb, registry.noun, id, verb, registry.noun)
 	}
-	return v, held
+	return node, held
 }
 
 // write returns the map r views, copying it at the first write so the edited

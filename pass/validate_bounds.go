@@ -73,19 +73,19 @@ type bounds struct {
 // of a bound and its exclusive form, the tighter. A numeric bound that does
 // not parse is passed over: irverify reports it.
 func boundsOf(constraints *ir.Constraints) bounds {
-	b := bounds{source: constraints}
+	read := bounds{source: constraints}
 	if constraints == nil {
-		return b
+		return read
 	}
-	b.raise(constraints.Min, false)
-	b.raise(constraints.ExclusiveMin, true)
-	b.lower(constraints.Max, false)
-	b.lower(constraints.ExclusiveMax, true)
-	b.minLen, b.maxLen = constraints.MinLength, constraints.MaxLength
-	b.minItems, b.maxItems = constraints.MinItems, constraints.MaxItems
-	b.minProperties, b.maxProperties = constraints.MinProperties, constraints.MaxProperties
-	b.step = constraints.MultipleOf
-	return b
+	read.raise(constraints.Min, false)
+	read.raise(constraints.ExclusiveMin, true)
+	read.lower(constraints.Max, false)
+	read.lower(constraints.ExclusiveMax, true)
+	read.minLen, read.maxLen = constraints.MinLength, constraints.MaxLength
+	read.minItems, read.maxItems = constraints.MinItems, constraints.MaxItems
+	read.minProperties, read.maxProperties = constraints.MinProperties, constraints.MaxProperties
+	read.step = constraints.MultipleOf
+	return read
 }
 
 // raise takes bigVal as the lower end where it is greater than the one held, or
@@ -98,7 +98,7 @@ func (b *bounds) raise(bigVal *ir.BigVal, exclusive bool) {
 	if err != nil {
 		return
 	}
-	if c := decimal.Cmp(b.lo); !b.loSet || c > 0 || (c == 0 && exclusive) {
+	if order := decimal.Cmp(b.lo); !b.loSet || order > 0 || (order == 0 && exclusive) {
 		b.lo, b.loText, b.loSet, b.loExclusive = decimal, *bigVal, true, exclusive
 	}
 }
@@ -113,7 +113,7 @@ func (b *bounds) lower(bigVal *ir.BigVal, exclusive bool) {
 	if err != nil {
 		return
 	}
-	if c := decimal.Cmp(b.hi); !b.hiSet || c < 0 || (c == 0 && exclusive) {
+	if order := decimal.Cmp(b.hi); !b.hiSet || order < 0 || (order == 0 && exclusive) {
 		b.hi, b.hiText, b.hiSet, b.hiExclusive = decimal, *bigVal, true, exclusive
 	}
 }
@@ -187,11 +187,11 @@ func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, 
 	if alone := chain.bounds(); alone.empty(shape) {
 		return ""
 	}
-	b := chain.then(boundSetsOf(own)).bounds()
-	if !b.empty(shape) {
+	bounds := chain.then(boundSetsOf(own)).bounds()
+	if !bounds.empty(shape) {
 		return ""
 	}
-	return b.describe(shape)
+	return bounds.describe(shape)
 }
 
 // checkBounds reports each position and type whose bounds, together with those
@@ -253,8 +253,8 @@ func (chains *aliasChains) memberCounts(id ir.TypeID, model *ir.Model) *ir.Const
 // leaves none, which that model tells, as a chain's first part is left to the
 // type holding it.
 func (chains *aliasChains) modelUnsatisfiable(id ir.TypeID, model *ir.Model) string {
-	b := boundsOf(chains.memberCounts(id, model))
-	if !b.empty(shapeObject) {
+	bounds := boundsOf(chains.memberCounts(id, model))
+	if !bounds.empty(shapeObject) {
 		return ""
 	}
 	for _, part := range ir.ComposedOf(model) {
@@ -263,7 +263,7 @@ func (chains *aliasChains) modelUnsatisfiable(id ir.TypeID, model *ir.Model) str
 			return ""
 		}
 	}
-	return b.describe(shapeObject)
+	return bounds.describe(shapeObject)
 }
 
 // partCounts returns the member counts an instance of the model part names,
@@ -274,8 +274,8 @@ func (chains *aliasChains) partCounts(part ir.TypeID) *ir.Constraints {
 	if !isModel || model == nil {
 		return nil
 	}
-	b := reading.bounds.bounds()
-	return &ir.Constraints{MinProperties: b.minProperties, MaxProperties: b.maxProperties}
+	bounds := reading.bounds.bounds()
+	return &ir.Constraints{MinProperties: bounds.minProperties, MaxProperties: bounds.maxProperties}
 }
 
 // unionShapes are the shapes a union's own bounds are judged for, one per kind
@@ -290,10 +290,10 @@ func unionUnsatisfiable(own *ir.Constraints) string {
 	if own == nil {
 		return ""
 	}
-	b := boundsOf(own)
+	bounds := boundsOf(own)
 	for _, shape := range unionShapes {
-		if b.empty(shape) {
-			return b.describe(shape)
+		if bounds.empty(shape) {
+			return bounds.describe(shape)
 		}
 	}
 	return ""

@@ -189,9 +189,9 @@ func assertWordRunesPreserved(t *testing.T, name, got string) {
 
 // wordRunesOf returns the lowercased word characters of s, in order, with
 // everything the grammar treats as a separator removed.
-func wordRunesOf(s string) string {
+func wordRunesOf(text string) string {
 	var b strings.Builder
-	for _, r := range strings.ToLower(s) {
+	for _, r := range strings.ToLower(text) {
 		if isWordRune(r) {
 			b.WriteRune(r)
 		}
@@ -203,7 +203,7 @@ func wordRunesOf(s string) string {
 // restated from Unicode's tables rather than from the implementation: a letter,
 // digit or mark that is not default-ignorable. Of the terms that property is
 // built from, only these two hold a letter, a digit or a mark, Cf holding none.
-func isWordRune(r rune) bool {
-	return (unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)) &&
-		!unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && !unicode.Is(unicode.Variation_Selector, r)
+func isWordRune(character rune) bool {
+	return (unicode.IsLetter(character) || unicode.IsDigit(character) || unicode.IsMark(character)) &&
+		!unicode.Is(unicode.Other_Default_Ignorable_Code_Point, character) && !unicode.Is(unicode.Variation_Selector, character)
 }

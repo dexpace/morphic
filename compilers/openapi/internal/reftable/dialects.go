@@ -159,8 +159,8 @@ func heldAt(docs *docs, at DocumentPointer) bool {
 // node, so a node an alias places under two roots reads each one's at each.
 func DialectAt[V any](roots map[DocumentPointer]V, documentPointer DocumentPointer) (V, bool) {
 	for ptr := documentPointer.Pointer; len(roots) > 0; ptr = ptr.Parent() {
-		if r, ok := roots[DocumentPointer{Doc: documentPointer.Doc, Pointer: ptr}]; ok {
-			return r, true
+		if root, ok := roots[DocumentPointer{Doc: documentPointer.Doc, Pointer: ptr}]; ok {
+			return root, true
 		}
 		if ptr == "" {
 			break

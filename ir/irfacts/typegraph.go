@@ -77,8 +77,8 @@ func (g *typeGraph) addType(i int, typeParts *typeParts, children []ir.TypeID) {
 		g.linkTo(whole, id, true)
 	}
 	for _, id := range typeParts.args {
-		if v, ok := g.reference(id); ok {
-			g.args[shape] = append(g.args[shape], v)
+		if vertex, ok := g.reference(id); ok {
+			g.args[shape] = append(g.args[shape], vertex)
 		}
 	}
 }
@@ -124,8 +124,8 @@ func (g *typeGraph) reference(id ir.TypeID) (int, bool) {
 }
 
 // typeOf returns the type vertex v belongs to.
-func (g *typeGraph) typeOf(v int) ir.TypeID {
-	return g.ids[v/2]
+func (g *typeGraph) typeOf(vertex int) ir.TypeID {
+	return g.ids[vertex/2]
 }
 
 // link adds an edge from one vertex to another.

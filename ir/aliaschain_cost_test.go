@@ -31,9 +31,9 @@ func assertMarginalGrowth(t *testing.T, counts [3]int, what string) {
 
 // manyUsesOfOneChain is aliasChain(n) with n uses of its head: an alias over
 // each link, as the fields of many models typed by one chain read it.
-func manyUsesOfOneChain(n int) ir.TypeRegistry {
-	types := aliasChain(n)
-	for i := range n {
+func manyUsesOfOneChain(count int) ir.TypeRegistry {
+	types := aliasChain(count)
+	for i := range count {
 		use := ir.TypeID(fmt.Sprintf("type/use%d", i))
 		types[use] = irtest.ScalarOf(use, linkAt(i))
 	}

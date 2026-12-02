@@ -80,19 +80,19 @@ func (t *MemoizingSchemaReader) read(js *model) *Schema {
 		schema.Node = nodeview.Deref(js.GetCore().GetRootNode())
 		return schema
 	}
-	m := js.GetSchema()
-	schema.Node = nodeview.Deref(nodeview.DocumentRoot(m.GetRootNode()))
-	schema.Unknown = m.GetCore().GetUnknownProperties()
-	schema.Extensions = listedExtensions(m.GetExtensions().Len(), m.GetExtensions().All())
+	oasSchema := js.GetSchema()
+	schema.Node = nodeview.Deref(nodeview.DocumentRoot(oasSchema.GetRootNode()))
+	schema.Unknown = oasSchema.GetCore().GetUnknownProperties()
+	schema.Extensions = listedExtensions(oasSchema.GetExtensions().Len(), oasSchema.GetExtensions().All())
 	readKeys(schema, t.src.Rules.At(schema.At))
 	if schema.Truncated {
-		dropOutranked(schema, m)
+		dropOutranked(schema, oasSchema)
 	}
 	if keyword := t.src.Bindings.RefKeyword(js); keyword != "" {
 		referenceSite, bound := t.src.Bindings.Entry(js)
-		schema.Ref = &Reference{Keyword: keyword, Text: string(m.GetRef()), Entry: referenceSite, Bound: bound}
+		schema.Ref = &Reference{Keyword: keyword, Text: string(oasSchema.GetRef()), Entry: referenceSite, Bound: bound}
 	}
-	fill(schema, m)
+	fill(schema, oasSchema)
 	return schema
 }
 
@@ -118,11 +118,11 @@ func (s *Schema) Property(name string) (Subschema, bool) {
 	if s == nil || s.Object == nil || len(s.Object.Properties) == 0 {
 		return Subschema{}, false
 	}
-	p, ok := s.m.GetSchema().GetProperties().Get(name)
+	property, ok := s.m.GetSchema().GetProperties().Get(name)
 	if !ok {
 		return Subschema{}, false
 	}
-	return Subschema{Name: name, m: p}, true
+	return Subschema{Name: name, m: property}, true
 }
 
 // truthOf returns what js states. The parser reads a value written as no
@@ -158,21 +158,21 @@ func truthOf(js *model) SchemaValueForm {
 // (docs/compilers/openapi.md#nullable), and the key's Slot carries the rows'
 // verdict. A listed key whose value is not read opens its slot and fills
 // nothing.
-func fill(schema *Schema, m *oas3.Schema) {
+func fill(schema *Schema, oasSchema *oas3.Schema) {
 	if schema.Truncated {
-		m = listedOnly(m, schema)
+		oasSchema = listedOnly(oasSchema, schema)
 	}
-	schema.AllOf = listed(m.AllOf)
-	schema.Kinds = kindsOf(m)
-	schema.Number = numberOf(m)
-	schema.Values = valuesOf(m)
-	schema.Format = formatOf(m)
-	schema.Text = textOf(m)
-	schema.Array = arrayOf(m)
-	schema.Object = objectOf(m, schema.At)
-	schema.Choice = choiceOf(m)
-	schema.Logic = logicOf(m)
-	schema.Notes = notesOf(m)
+	schema.AllOf = listed(oasSchema.AllOf)
+	schema.Kinds = kindsOf(oasSchema)
+	schema.Number = numberOf(oasSchema)
+	schema.Values = valuesOf(oasSchema)
+	schema.Format = formatOf(oasSchema)
+	schema.Text = textOf(oasSchema)
+	schema.Array = arrayOf(oasSchema)
+	schema.Object = objectOf(oasSchema, schema.At)
+	schema.Choice = choiceOf(oasSchema)
+	schema.Logic = logicOf(oasSchema)
+	schema.Notes = notesOf(oasSchema)
 	for _, key := range schema.Keys {
 		open(schema, specrules.SlotOf(key.Name))
 		if key.read() {
@@ -343,11 +343,11 @@ func keywordRow(name string) (fillKeyword, bool) {
 // holds no node for is kept only where schema writes it itself, as no merge
 // outranks that (docs/parser-library.md#merge-keys); one left out leaves
 // schema.Unknown too, so that no census reads it.
-func dropOutranked(schema *Schema, m *oas3.Schema) {
+func dropOutranked(schema *Schema, oasSchema *oas3.Schema) {
 	own := nodeview.WrittenChildren(schema.Node)
 	kept := make([]Key, 0, len(schema.Keys))
 	for _, key := range schema.Keys {
-		if !outranked(key, own, m) {
+		if !outranked(key, own, oasSchema) {
 			kept = append(kept, key)
 			continue
 		}
@@ -379,8 +379,8 @@ func outranked(key Key, own map[string]*yaml.Node, schema *oas3.Schema) bool {
 // keys list only where the parser read it from that key. The model's extensions
 // and the keys it holds no field for stay, which the census of unknown keys
 // reports.
-func listedOnly(m *oas3.Schema, schema *Schema) *oas3.Schema {
-	kept := *m
+func listedOnly(oasSchema *oas3.Schema, schema *Schema) *oas3.Schema {
+	kept := *oasSchema
 	for _, fillKeyword := range fillKeywords {
 		if i, _ := schema.find(fillKeyword.name); i < 0 && fillKeyword.clear != nil {
 			fillKeyword.clear(&kept)
@@ -494,8 +494,8 @@ func discriminatorOf(discriminator *oas3.Discriminator, at reftable.DocumentPoin
 	if at != (reftable.DocumentPointer{}) {
 		out.At = reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer + "/discriminator"}
 	}
-	if n := discriminator.GetMapping().Len(); n > 0 {
-		out.Mapping = make([]MappingEntry, 0, n)
+	if count := discriminator.GetMapping().Len(); count > 0 {
+		out.Mapping = make([]MappingEntry, 0, count)
 		for value, target := range discriminator.GetMapping().All() {
 			out.Mapping = append(out.Mapping, MappingEntry{Value: value, Target: target})
 		}
@@ -567,11 +567,11 @@ func listed(list []*model) []Subschema {
 // listedExtensions returns the n extensions all yields, in its order, nil for
 // none. They are the model's past nodeview.MergeDepthLimit too, which
 // listedOnly leaves, so the list names a key merged in there, which Keys lack.
-func listedExtensions(n int, all iter.Seq2[string, *yaml.Node]) []Extension {
-	if n == 0 {
+func listedExtensions(count int, all iter.Seq2[string, *yaml.Node]) []Extension {
+	if count == 0 {
 		return nil
 	}
-	out := make([]Extension, 0, n)
+	out := make([]Extension, 0, count)
 	for name, node := range all {
 		out = append(out, Extension{Name: name, Node: node})
 	}
@@ -580,11 +580,11 @@ func listedExtensions(n int, all iter.Seq2[string, *yaml.Node]) []Extension {
 
 // named returns the n schemas of a mapping keyword, each under its name, in
 // source order.
-func named(n int, all iter.Seq2[string, *model]) []Subschema {
-	if n == 0 {
+func named(count int, all iter.Seq2[string, *model]) []Subschema {
+	if count == 0 {
 		return nil
 	}
-	out := make([]Subschema, 0, n)
+	out := make([]Subschema, 0, count)
 	for name, js := range all {
 		out = append(out, Subschema{Name: name, m: js})
 	}

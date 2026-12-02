@@ -56,8 +56,8 @@ func TestValidate_AModelComposingTheUnionThatListsItHasAFiniteValue(t *testing.T
 	}
 	listing := func(id string, variants ...string) *ir.Union {
 		union := &ir.Union{ID: ir.TypeID(id), Provenance: provAt(id)}
-		for _, v := range variants {
-			union.Variants = append(union.Variants, ir.Variant{Type: ref(v)})
+		for _, variant := range variants {
+			union.Variants = append(union.Variants, ir.Variant{Type: ref(variant)})
 		}
 		return union
 	}

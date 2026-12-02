@@ -57,7 +57,7 @@ func modelOf(properties ...ir.Property) *ir.Document {
 }
 
 // big is the decimal s as written.
-func big(s string) *ir.BigVal { return new(ir.BigVal(s)) }
+func big(text string) *ir.BigVal { return new(ir.BigVal(text)) }
 
 // numeric is the Constraints of the numeric bounds that are not empty.
 func numeric(minimum, exclusiveMin, maximum, exclusiveMax string) *ir.Constraints {
@@ -74,8 +74,8 @@ func numeric(minimum, exclusiveMin, maximum, exclusiveMax string) *ir.Constraint
 }
 
 // withMultiple sets the multiple constraints is a multiple of.
-func withMultiple(constraints *ir.Constraints, s string) *ir.Constraints {
-	constraints.MultipleOf = big(s)
+func withMultiple(constraints *ir.Constraints, text string) *ir.Constraints {
+	constraints.MultipleOf = big(text)
 	return constraints
 }
 

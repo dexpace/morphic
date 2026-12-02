@@ -956,19 +956,19 @@ func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, typeDef ir.TypeDef, sites []i
 			return relUnrelated
 		}
 	}
-	valueKindValue, ok := j.kindOf(ref)
+	kind, ok := j.kindOf(ref)
 	if !ok {
 		return relUnrelated
 	}
 	bareK := valueKind{primitive: bareKind}
-	rel := relateKinds(valueKindValue, bareK)
+	rel := relateKinds(kind, bareK)
 	if rel == relSame {
 		return firstTypeIsNarrower
 	}
 	if _, met := formatIntersectionKind(j.registryReader, typeDef, bareKind); met {
 		return relIntersect
 	}
-	if rel, read := topAliasAgainstKind(j, typeDef, valueKindValue, sites, depth, primitiveInstance(bareKind), wholeInstanceKind(bareKind)); read {
+	if rel, read := topAliasAgainstKind(j, typeDef, kind, sites, depth, primitiveInstance(bareKind), wholeInstanceKind(bareKind)); read {
 		return rel
 	}
 	if rel == secondTypeIsNarrower {
@@ -1264,9 +1264,9 @@ func relateKinds(a, b valueKind) relation {
 // octets may spell, and disjoint from any other kind, a string format or
 // another family, since no string satisfies two formats' grammars
 // (TestAdmitsFormat_SharesNoStringWithAKind).
-func formatAgainst(f string, valueKind valueKind) relation {
+func formatAgainst(format string, valueKind valueKind) relation {
 	switch {
-	case valueKind.format == f:
+	case valueKind.format == format:
 		return relSame
 	case valueKind.format == "" && (valueKind.primitive == ir.PrimitiveString || valueKind.primitive == ir.PrimitiveAny):
 		return firstTypeIsNarrower

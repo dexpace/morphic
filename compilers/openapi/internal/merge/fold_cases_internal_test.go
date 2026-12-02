@@ -365,9 +365,9 @@ func assertTheTopTypeKeepsANull(t *testing.T) {
 }
 
 // permutations returns every ordering of 0..n-1.
-func permutations(n int) [][]int {
+func permutations(count int) [][]int {
 	all := [][]int{{}}
-	for k := range n {
+	for k := range count {
 		next := make([][]int, 0, len(all)*(k+1))
 		for _, rest := range all {
 			for at := 0; at <= len(rest); at++ {

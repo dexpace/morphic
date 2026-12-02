@@ -136,12 +136,12 @@ func (s *pathKeyScan) read() {
 // than a brace, then "}". A "{" that opens none is stray, and reading resumes
 // just past it, so what follows is read as path.
 func (s *pathKeyScan) expression(i int) int {
-	n := strings.IndexAny(s.key[i+1:], "{}")
-	if n <= 0 || s.key[i+1+n] == '{' {
+	offset := strings.IndexAny(s.key[i+1:], "{}")
+	if offset <= 0 || s.key[i+1+offset] == '{' {
 		s.strayBrace = true
 		return i + 1
 	}
-	name := s.key[i+1 : i+1+n]
+	name := s.key[i+1 : i+1+offset]
 	if s.uses == nil {
 		s.uses = make(map[string]int)
 	}
@@ -149,7 +149,7 @@ func (s *pathKeyScan) expression(i int) int {
 	if s.uses[name] == 2 {
 		s.repeated = append(s.repeated, name)
 	}
-	return i + n + 2
+	return i + offset + 2
 }
 
 // percent reads the "%" at key[i] and returns where reading resumes. It must
@@ -231,6 +231,6 @@ func quotedList(items []string, prefix, suffix string) string {
 
 // isHexDigit reports whether b is one of the sixteen hexadecimal digits, in
 // either case.
-func isHexDigit(b byte) bool {
-	return b >= '0' && b <= '9' || b >= 'a' && b <= 'f' || b >= 'A' && b <= 'F'
+func isHexDigit(character byte) bool {
+	return character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
 }

@@ -67,12 +67,12 @@ func (v semver) String() string { return fmt.Sprintf("%d.%d.%d", v[0], v[1], v[2
 // parseVersion reads s as MAJOR.MINOR.PATCH: three decimal numbers with no sign
 // and no leading zero (semver 2.0.0 §2), and nothing more. Each has at most
 // nine digits, so a successor computed from one cannot overflow an int.
-func parseVersion(s string) (semver, bool) {
-	parts := strings.Split(s, ".")
+func parseVersion(text string) (semver, bool) {
+	parts := strings.Split(text, ".")
 	if len(parts) != len(semver{}) {
 		return semver{}, false
 	}
-	var semverValue semver
+	var version semver
 	for i, part := range parts {
 		if part == "" || len(part) > 9 || (len(part) > 1 && part[0] == '0') || strings.Trim(part, "0123456789") != "" {
 			return semver{}, false
@@ -81,9 +81,9 @@ func parseVersion(s string) (semver, bool) {
 		if err != nil {
 			return semver{}, false
 		}
-		semverValue[i] = n
+		version[i] = n
 	}
-	return semverValue, true
+	return version, true
 }
 
 // compareVersions orders two versions by precedence. One that does not parse

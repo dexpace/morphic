@@ -146,8 +146,8 @@ type work struct {
 }
 
 // spend charges n steps and reports whether the binding may go on.
-func (w *work) spend(n int) bool {
-	w.steps.Spend(n)
+func (w *work) spend(amount int) bool {
+	w.steps.Spend(amount)
 	return !w.over()
 }
 
@@ -204,11 +204,11 @@ func Bind(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable
 	ids := newIdentifiers(resources{docs}.document(Source))
 	asked := newReads()
 	for passes := 1; ; passes++ {
-		b := newBinder(cfg, docs, work, ids, asked)
-		referenceTargetTable := run(b)
-		if !reread(b) {
+		binder := newBinder(cfg, docs, work, ids, asked)
+		referenceTargetTable := run(binder)
+		if !reread(binder) {
 			referenceTargetTable.passes = passes
-			return b.table(referenceTargetTable)
+			return binder.table(referenceTargetTable)
 		}
 	}
 }
@@ -218,37 +218,37 @@ func Bind(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable
 func newBinder(cfg Config, docs *docs, work *work, ids *identifiers, asked *reads) *binder {
 	docs.reached, docs.fresh = map[DocID]bool{Source: true}, nil
 	clear(asked.held)
-	b := &binder{cfg: cfg, docs: docs, work: work, defs: definitions{docs: docs, work: work}, resources: resources{docs},
+	created := &binder{cfg: cfg, docs: docs, work: work, defs: definitions{docs: docs, work: work}, resources: resources{docs},
 		find: newFinder(docs, work, ids), ids: ids, reads: asked, wait: newWaits(), hops: map[DocumentPointer]Hop{},
 		chains: map[DocumentPointer]Chain{}, dyn: newDynamicRefs()}
-	b.objs = &objects{b: b, hops: map[DocumentPointer]objectHop{}, chains: map[objectKey]Chain{}}
-	return b
+	created.objs = &objects{b: created, hops: map[DocumentPointer]objectHop{}, chains: map[objectKey]Chain{}}
+	return created
 }
 
 // run answers every reference the pass b reaches, going on past what it held
 // for as long as that changes no answer it gave (goOn). A site still waiting
 // when the pass ends, as the budget or a change stopped it, has no entry: the
 // table says why (ReferenceTargetTable.Unread), or the pass is read again.
-func run(b *binder) *ReferenceTargetTable {
-	b.find.walk(rootOf(Source, sDocument), false)
-	b.ids.begin()
+func run(binder *binder) *ReferenceTargetTable {
+	binder.find.walk(rootOf(Source, sDocument), false)
+	binder.ids.begin()
 	referenceTargetTable := &ReferenceTargetTable{entries: map[DocumentPointer]ReferenceSite{}, mappings: map[mappingKey]Mapping{}, references: map[objectKey]Reference{}}
 	for {
-		for more := true; more && !b.work.over(); more = b.find.walkPending() {
-			b.settle(referenceTargetTable)
+		for more := true; more && !binder.work.over(); more = binder.find.walkPending() {
+			binder.settle(referenceTargetTable)
 		}
-		if b.work.over() {
-			b.placeLoops()
+		if binder.work.over() {
+			binder.placeLoops()
 			return referenceTargetTable
 		}
-		if !goOn(b) {
+		if !goOn(binder) {
 			break
 		}
 	}
-	if !b.stale {
-		closePureReferenceLoops(b, referenceTargetTable)
+	if !binder.stale {
+		closePureReferenceLoops(binder, referenceTargetTable)
 	}
-	b.placeLoops()
+	binder.placeLoops()
 	return referenceTargetTable
 }
 
@@ -259,26 +259,26 @@ func run(b *binder) *ReferenceTargetTable {
 // once nothing is held or waits so, to settle what waited. A change ends it,
 // to be read again. Each round is a step of the work, so one that changes
 // nothing ends on the budget rather than going on unbounded.
-func goOn(b *binder) bool {
-	b.work.steps.Spend(1)
-	if !settled(b) {
-		b.stale = true
+func goOn(binder *binder) bool {
+	binder.work.steps.Spend(1)
+	if !settled(binder) {
+		binder.stale = true
 		return false
 	}
 	switch {
-	case len(b.reads.held) > 0:
-		readHeld(b)
-	case len(b.wait.held) > 0 || len(b.wait.heldObjects) > 0 || len(b.wait.heldMappings) > 0:
+	case len(binder.reads.held) > 0:
+		readHeld(binder)
+	case len(binder.wait.held) > 0 || len(binder.wait.heldObjects) > 0 || len(binder.wait.heldMappings) > 0:
 		// What waits, waits for a declaration of a document read and not yet
 		// reached: while a drain reaches one, ask again. Once one reaches none,
 		// the documents declaring what waits are reached, as a read reaches the
 		// document it reads; once that reaches none either, what still waits is
 		// read as a location.
-		b.wait.unwaited = b.wait.unwaited || !b.grew && !reachDeclaring(b)
+		binder.wait.unwaited = binder.wait.unwaited || !binder.grew && !reachDeclaring(binder)
 	default:
-		return b.wait.release(b.find)
+		return binder.wait.release(binder.find)
 	}
-	b.wait.requeue(b.find, b.hops, b.objs.hops)
+	binder.wait.requeue(binder.find, binder.hops, binder.objs.hops)
 	return true
 }
 
@@ -288,17 +288,17 @@ func goOn(b *binder) bool {
 // longer be. A pass only adds to what it reaches, so a later drain grows by
 // what it reached since (identifiers.grow), and commits only to judge a change.
 // Each document a drain counts is a step.
-func settled(b *binder) bool {
-	b.find.identifyAll()
-	fresh := b.docs.takeFresh()
-	b.grew = len(fresh) > 0
-	b.work.spend(len(fresh))
-	if b.committed && !b.ids.grow(fresh) {
+func settled(binder *binder) bool {
+	binder.find.identifyAll()
+	fresh := binder.docs.takeFresh()
+	binder.grew = len(fresh) > 0
+	binder.work.spend(len(fresh))
+	if binder.committed && !binder.ids.grow(fresh) {
 		return true
 	}
-	b.committed = true
-	b.work.spend(len(b.docs.reached))
-	return !b.ids.commit(b.docs.reached)
+	binder.committed = true
+	binder.work.spend(len(binder.docs.reached))
+	return !binder.ids.commit(binder.docs.reached)
 }
 
 // reread reports whether the pass b, ended, must be run again: what the
@@ -308,36 +308,36 @@ func settled(b *binder) bool {
 // its answers stand, so no pass begins with nothing to spend. Only a location
 // whose own content leads to a declaration of its URI reads a pass again: a
 // reference a declaration may answer waits for it (goOn).
-func reread(b *binder) bool {
-	return b.stale && !b.work.over()
+func reread(binder *binder) bool {
+	return binder.stale && !binder.work.over()
 }
 
 // readHeld reads the documents the pass b held back, as no document it read
 // answers for their names (OAS 3.1 §4.3.1), in a drain's two tiers
 // (reads.drain): a URL a document open declares to its asker is not read
 // while what waits for that declaration may wait.
-func readHeld(b *binder) {
-	b.reads.drain(b.docs, b.find.identifyAll, func(uri string, from DocID) bool {
-		return !b.wait.unwaited && declaredFor(b, uri, from)
+func readHeld(binder *binder) {
+	binder.reads.drain(binder.docs, binder.find.identifyAll, func(uri string, from DocID) bool {
+		return !binder.wait.unwaited && declaredFor(binder, uri, from)
 	})
 }
 
 // reachDeclaring reaches each document whose declaration a hop waits for, and
 // reports whether one was not reached before.
-func reachDeclaring(b *binder) bool {
+func reachDeclaring(binder *binder) bool {
 	reached := false
-	for _, id := range b.wait.declaring {
-		reached = reached || !b.docs.reached[id]
-		b.docs.reach(id)
+	for _, id := range binder.wait.declaring {
+		reached = reached || !binder.docs.reached[id]
+		binder.docs.reach(id)
 	}
 	return reached
 }
 
 // declaredFor reports whether a document open declares uri to the document
 // asker (admitted, reads.admits).
-func declaredFor(b *binder, uri string, asker DocID) bool {
-	for _, documentPointer := range b.ids.declared[uri] {
-		if admitted(b.docs, documentPointer.Doc, asker, uri) && b.reads.admits(b.docs, documentPointer.Doc, asker) {
+func declaredFor(binder *binder, uri string, asker DocID) bool {
+	for _, documentPointer := range binder.ids.declared[uri] {
+		if admitted(binder.docs, documentPointer.Doc, asker, uri) && binder.reads.admits(binder.docs, documentPointer.Doc, asker) {
 			return true
 		}
 	}
@@ -396,28 +396,28 @@ func (b *binder) settle(referenceTargetTable *ReferenceTargetTable) {
 // dynamic. A hop left unresolved lands nowhere. A name is asked only of a
 // document open, whose identifiers are read whole. It asks no context
 // between sites (GitHub #1968).
-func landDynamic(b *binder) {
-	dynamic, recursive := b.find.freshDynamic, b.find.freshRecursive
-	b.find.freshDynamic, b.find.freshRecursive = nil, nil
+func landDynamic(binder *binder) {
+	dynamic, recursive := binder.find.freshDynamic, binder.find.freshRecursive
+	binder.find.freshDynamic, binder.find.freshRecursive = nil, nil
 	for _, dynamicSite := range dynamic {
 		name, _, ok := DynamicFragment(dynamicSite.value)
 		if !ok {
 			continue
 		}
-		b.find.identify(dynamicSite.at.Doc)
-		at := b.ids.dynamic[dynamicKey{doc: dynamicSite.at.Doc, name: name}]
+		binder.find.identify(dynamicSite.at.Doc)
+		at := binder.ids.dynamic[dynamicKey{doc: dynamicSite.at.Doc, name: name}]
 		if len(at) != 1 {
 			continue
 		}
-		path, _ := b.docs.path(dynamicSite.at)
-		if hop := b.resolve(dynamicSite.at, path, "#"+url.PathEscape(name), true); hop.Status == Resolved && hop.Target == at[0] {
-			b.find.landOn(dynamicSite.at, hop)
+		path, _ := binder.docs.path(dynamicSite.at)
+		if hop := binder.resolve(dynamicSite.at, path, "#"+url.PathEscape(name), true); hop.Status == Resolved && hop.Target == at[0] {
+			binder.find.landOn(dynamicSite.at, hop)
 		}
 	}
 	for _, site := range recursive {
-		path, _ := b.docs.path(site)
-		if hop := b.resolve(site, path, "#", true); hop.Status == Resolved {
-			b.find.landOn(site, hop)
+		path, _ := binder.docs.path(site)
+		if hop := binder.resolve(site, path, "#", true); hop.Status == Resolved {
+			binder.find.landOn(site, hop)
 		}
 	}
 }
@@ -426,8 +426,8 @@ func landDynamic(b *binder) {
 // docsValue, then by value.
 func mappingOrder(docs *docs) func(mappingKeyValue, otherMappingKey mappingKey) int {
 	return func(mappingKey, otherMappingKey mappingKey) int {
-		if c := docs.compare(mappingKey.at, otherMappingKey.at); c != 0 {
-			return c
+		if order := docs.compare(mappingKey.at, otherMappingKey.at); order != 0 {
+			return order
 		}
 		return cmp.Compare(mappingKey.value, otherMappingKey.value)
 	}
@@ -650,8 +650,8 @@ func (t *ReferenceTargetTable) DynamicAnchor(id DocID, name string) DynamicAncho
 	if t == nil {
 		return DynamicAnchor{Complete: true}
 	}
-	if a, ok := t.dynamic[dynamicKey{doc: id, name: name}]; ok {
-		return a
+	if anchor, ok := t.dynamic[dynamicKey{doc: id, name: name}]; ok {
+		return anchor
 	}
 	return DynamicAnchor{Complete: !t.exhausted && !t.ids.truncated[id]}
 }
@@ -698,7 +698,7 @@ type recursiveAnchors struct {
 // the resource of each read from b once, and which resource another declaring
 // one reaches read over reachValue in one walk, so a $recursiveRef asks a
 // lookup rather than a read of every declaration.
-func recursiveAnchorsOf(ids *identifiers, b *bases, reach reach) map[DocID]recursiveAnchors {
+func recursiveAnchorsOf(ids *identifiers, bases *bases, reach reach) map[DocID]recursiveAnchors {
 	out := make(map[DocID]recursiveAnchors, len(ids.recursive))
 	var origins []DocumentPointer
 	for id, sites := range ids.recursive {
@@ -709,7 +709,7 @@ func recursiveAnchorsOf(ids *identifiers, b *bases, reach reach) map[DocID]recur
 			if !reach.known {
 				continue // no verdict is known, so none is read
 			}
-			res, known := b.holding(site)
+			res, known := bases.holding(site)
 			recursiveAnchors.reached[res.root] = false
 			recursiveAnchors.unplaced = recursiveAnchors.unplaced || !known
 			origins = append(origins, res.root)

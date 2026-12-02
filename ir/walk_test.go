@@ -73,9 +73,9 @@ func TestWalkValues_MapEntriesAreVisitedInRenderedKeyOrder(t *testing.T) {
 
 	paths, _ := walkPaths(doc)
 	var entries []string
-	for _, p := range paths {
-		if strings.HasPrefix(p, "document.Types[") && strings.HasSuffix(p, ir.MapKeySuffix) {
-			entries = append(entries, p)
+	for _, path := range paths {
+		if strings.HasPrefix(path, "document.Types[") && strings.HasSuffix(path, ir.MapKeySuffix) {
+			entries = append(entries, path)
 		}
 	}
 	require.Len(t, entries, 4)
@@ -320,9 +320,9 @@ func TestWalkValues_SharedPointerIsDescendedIntoFromEachHolder(t *testing.T) {
 	paths, truncated := walkPaths(doc)
 	require.False(t, truncated, "two template arguments are not deep")
 	var reached []string
-	for _, p := range paths {
-		if strings.HasSuffix(p, ".Target") {
-			reached = append(reached, p)
+	for _, path := range paths {
+		if strings.HasSuffix(path, ".Target") {
+			reached = append(reached, path)
 		}
 	}
 	assert.Len(t, reached, 2, "each argument holds the pointer, and the walk reads it from both: %v", reached)
@@ -483,8 +483,8 @@ type (
 )
 
 // walkHolders returns n holders, each map of three entries.
-func walkHolders(n int) []walkHolder {
-	holders := make([]walkHolder, n)
+func walkHolders(count int) []walkHolder {
+	holders := make([]walkHolder, count)
 	for i := range holders {
 		holders[i] = walkHolder{Structs: map[string]walkEntry{}, Boxed: map[string]any{}}
 		for _, k := range []string{"a", "b", "c"} {
@@ -517,9 +517,9 @@ type walkNode struct {
 }
 
 // walkKids returns n nodes keyed "k00" on, numbered from first.
-func walkKids(first, n int) map[string]walkNode {
+func walkKids(first, count int) map[string]walkNode {
 	kids := map[string]walkNode{}
-	for i := range n {
+	for i := range count {
 		kids[fmt.Sprintf("k%02d", i)] = walkNode{N: first + i}
 	}
 	return kids
@@ -653,12 +653,12 @@ func TestWalkValues_MapBehindAnUnexportedFieldIsReached(t *testing.T) {
 // growingMaps returns maps of one type sized 1 to n, smallest first, so each
 // needs more storage than any before it. Keys are strings, which label
 // themselves; an integer key from 100 up allocates its label.
-func growingMaps(n int) []map[string]int {
-	keys := make([]string, n)
+func growingMaps(count int) []map[string]int {
+	keys := make([]string, count)
 	for k := range keys {
 		keys[k] = strconv.Itoa(k)
 	}
-	sized := make([]map[string]int, n)
+	sized := make([]map[string]int, count)
 	for i := range sized {
 		sized[i] = map[string]int{}
 		for k := range i + 1 {
@@ -676,8 +676,8 @@ func growingMaps(n int) []map[string]int {
 // AllocsPerRun measures the process.
 func TestWalkValues_MapStorageGrowsByDoubling(t *testing.T) {
 	visit := ir.VisitFunc(func(reflect.Value, ir.WalkPath) bool { return true })
-	allocs := func(n int) float64 {
-		sized := growingMaps(n)
+	allocs := func(count int) float64 {
+		sized := growingMaps(count)
 		return testing.AllocsPerRun(5, func() { _ = ir.WalkValues(sized, "document", visit) })
 	}
 	small, medium, large := allocs(32), allocs(64), allocs(128)

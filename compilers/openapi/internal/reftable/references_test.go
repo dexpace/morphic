@@ -213,27 +213,27 @@ func TestBind_CountsReferenceObjectWorkLinear(t *testing.T) {
 	t.Parallel()
 	alias := func(i int) string { return fmt.Sprintf("    P%d: {$ref: '#/components/parameters/P%d'}\n", i, i+1) }
 	shapes := map[string]func(b *strings.Builder, n int){
-		"a chain": func(b *strings.Builder, n int) {
-			for i := range n {
+		"a chain": func(b *strings.Builder, count int) {
+			for i := range count {
 				b.WriteString(alias(i))
 			}
-			fmt.Fprintf(b, "    P%d: {name: q, in: query}\n", n)
+			fmt.Fprintf(b, "    P%d: {name: q, in: query}\n", count)
 		},
-		"references into one chain": func(b *strings.Builder, n int) {
+		"references into one chain": func(b *strings.Builder, count int) {
 			for i := range 64 {
 				b.WriteString(alias(i))
 			}
 			b.WriteString("    P64: {name: q, in: query}\n")
-			for i := range n {
+			for i := range count {
 				fmt.Fprintf(b, "    U%d: {$ref: '#/components/parameters/P0'}\n", i)
 			}
 		},
 	}
 	for name, shape := range shapes {
-		steps := func(n int) int {
+		steps := func(count int) int {
 			var b strings.Builder
 			b.WriteString(head + "components:\n  parameters:\n")
-			shape(&b, n)
+			shape(&b, count)
 			table := bound(t, b.String(), self)
 			require.False(t, table.Exhausted(), name)
 			return table.Steps()

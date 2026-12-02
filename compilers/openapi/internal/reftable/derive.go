@@ -37,8 +37,8 @@ var (
 // (TestObjectFields_ReadsEveryObjectOfTheTable).
 func objectFields(spec specrules.Spec) map[state]map[string]state {
 	out := make(map[state]map[string]state, len(kindStates))
-	for kind, stateValue := range kindStates {
-		if _, container := entries[stateValue]; container || stateValue == sSchema {
+	for kind, kindState := range kindStates {
+		if _, container := entries[kindState]; container || kindState == sSchema {
 			continue
 		}
 		object, _ := spec.Object(kind)
@@ -46,7 +46,7 @@ func objectFields(spec specrules.Spec) map[state]map[string]state {
 		for _, field := range object.Fields {
 			fs[field.Name] = leads(field.Shape, field.Of)
 		}
-		out[stateValue] = fs
+		out[kindState] = fs
 	}
 	return out
 }

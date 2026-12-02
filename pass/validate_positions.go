@@ -57,16 +57,16 @@ func eachPosition(doc *ir.Document, live []ir.TypeID, keys *[]ir.PropertyID, vis
 
 // propertyPosition fills positionValue from pr, a property of owner, which
 // stands in for the property's own ID where that is empty.
-func propertyPosition(positionValue *position, pr *ir.Property, owner string) *position {
+func propertyPosition(parent *position, pr *ir.Property, owner string) *position {
 	node := string(pr.ID)
 	if node == "" {
 		node = owner
 	}
-	*positionValue = position{
+	*parent = position{
 		node: node, from: pr.Provenance, typ: pr.Type, own: pr.Constraints,
 		encoded: pr.Encoding != nil, def: pr.Default, examples: pr.Examples,
 	}
-	return positionValue
+	return parent
 }
 
 // headerPositions visits each of headers, which belong to owner.
@@ -77,34 +77,34 @@ func headerPositions(position *position, headers []ir.Header, owner string, visi
 }
 
 // operationPositions visits the positions of operation.
-func operationPositions(positionValue *position, operation *ir.Operation, keys *[]ir.PropertyID, visit func(*position)) {
+func operationPositions(parent *position, operation *ir.Operation, keys *[]ir.PropertyID, visit func(*position)) {
 	for i := range operation.Params {
 		pm := &operation.Params[i]
-		*positionValue = position{
+		*parent = position{
 			node: string(pm.ID), from: pm.Provenance, typ: pm.Type, own: pm.Constraints,
 			def: pm.Default, examples: pm.Examples,
 		}
-		visit(positionValue)
+		visit(parent)
 	}
 	owner := string(operation.ID)
 	for i := range operation.Responses {
-		headerPositions(positionValue, operation.Responses[i].Headers, owner, visit)
+		headerPositions(parent, operation.Responses[i].Headers, owner, visit)
 	}
 	if operation.Default != nil {
-		headerPositions(positionValue, operation.Default.Headers, owner, visit)
+		headerPositions(parent, operation.Default.Headers, owner, visit)
 	}
 	for i := range operation.Errors {
-		headerPositions(positionValue, operation.Errors[i].Headers, owner, visit)
+		headerPositions(parent, operation.Errors[i].Headers, owner, visit)
 	}
-	partPositions(positionValue, operation.Request, owner, keys, visit)
+	partPositions(parent, operation.Request, owner, keys, visit)
 	for i := range operation.Responses {
-		partPositions(positionValue, operation.Responses[i].Payload, owner, keys, visit)
+		partPositions(parent, operation.Responses[i].Payload, owner, keys, visit)
 	}
 	if operation.Default != nil {
-		partPositions(positionValue, operation.Default.Payload, owner, keys, visit)
+		partPositions(parent, operation.Default.Payload, owner, keys, visit)
 	}
 	for i := range operation.Errors {
-		partPositions(positionValue, operation.Errors[i].Payload, owner, keys, visit)
+		partPositions(parent, operation.Errors[i].Payload, owner, keys, visit)
 	}
 }
 

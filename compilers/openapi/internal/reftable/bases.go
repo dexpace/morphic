@@ -105,16 +105,16 @@ func (b *bases) walk(at []DocumentPointer) (int, bool) {
 // walk remembers every position on its way, so those walked are a run from the
 // first, and a search halving it finds its end.
 func (b *bases) deepest(at []DocumentPointer) int {
-	n := len(at) - 1
-	if _, ok := b.walks[at[n]]; ok {
-		return n
+	depth := len(at) - 1
+	if _, ok := b.walks[at[depth]]; ok {
+		return depth
 	}
-	lo, hi := -1, n
-	if n > 0 {
-		if _, ok := b.walks[at[n-1]]; ok {
-			return n - 1 // the parent of a position asked, as a deep schema's levels ask
+	lo, hi := -1, depth
+	if depth > 0 {
+		if _, ok := b.walks[at[depth-1]]; ok {
+			return depth - 1 // the parent of a position asked, as a deep schema's levels ask
 		}
-		hi = n - 1
+		hi = depth - 1
 	}
 	for hi-lo > 1 {
 		mid := lo + (hi-lo)/2

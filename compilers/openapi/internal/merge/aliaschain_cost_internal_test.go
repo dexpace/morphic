@@ -26,14 +26,14 @@ func chainLink(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/I%d", i)) }
 // usesOfOneChain is a registry holding a chain of n aliases of integer, I0 over
 // integer and each I(i) over I(i-1), each with a description of its own, and
 // the alias K over I0, as a chain of $refs with descriptions lowers.
-func usesOfOneChain(n int) ir.TypeRegistry {
+func usesOfOneChain(count int) ir.TypeRegistry {
 	reg := ir.TypeRegistry{
 		"type/primitive/integer": &ir.Primitive{ID: "type/primitive/integer", PrimitiveKind: ir.PrimitiveInteger},
 		"type/primitive/number":  &ir.Primitive{ID: "type/primitive/number", PrimitiveKind: ir.PrimitiveNumber},
 		"type/K":                 &ir.Scalar{ID: "type/K", Docs: ir.Docs{Description: "k"}, Base: &ir.TypeRef{Target: chainLink(0)}},
 	}
 	below := ir.TypeID("type/primitive/integer")
-	for i := range n {
+	for i := range count {
 		reg[chainLink(i)] = &ir.Scalar{ID: chainLink(i), Docs: ir.Docs{Description: fmt.Sprintf("alias %d", i)}, Base: &ir.TypeRef{Target: below}}
 		below = chainLink(i)
 	}
@@ -45,7 +45,7 @@ func usesOfOneChain(n int) ir.TypeRegistry {
 // default on whichever declaration defaulted names, through one Merger whose
 // alias index and readings count their reads, and returns the reads, each
 // model's f and the codes each model's folds report.
-func foldPerUse(t *testing.T, reg ir.TypeRegistry, n int, other ir.TypeID, defaulted int) (int, []ir.Property, [][]string) {
+func foldPerUse(t *testing.T, reg ir.TypeRegistry, count int, other ir.TypeID, defaulted int) (int, []ir.Property, [][]string) {
 	t.Helper()
 	reads := 0
 	stubbed, _ := stubMergerOver(reg, func(id ir.TypeID) (ir.TypeDef, bool) {
@@ -53,9 +53,9 @@ func foldPerUse(t *testing.T, reg ir.TypeRegistry, n int, other ir.TypeID, defau
 		typeDef, ok := reg[id]
 		return typeDef, ok
 	})
-	fields := make([]ir.Property, 0, n)
-	codes := make([][]string, 0, n)
-	for i := range n {
+	fields := make([]ir.Property, 0, count)
+	codes := make([][]string, 0, count)
+	for i := range count {
 		at := fmt.Sprintf("/W%d", i)
 		model := &ir.Model{ID: ir.TypeID("type" + at), Provenance: ptrAt(jsontext.Pointer(at))}
 		reg[model.ID] = model

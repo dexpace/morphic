@@ -171,14 +171,14 @@ func leastCommonMultiple(a, b Decimal) string {
 
 // scaled returns decimal's coefficient times 10^k.
 func scaled(decimal Decimal, k int64) *big.Int {
-	c := coefficient(decimal)
-	return c.Mul(c, new(big.Int).Exp(big.NewInt(10), big.NewInt(k), nil))
+	scaled := coefficient(decimal)
+	return scaled.Mul(scaled, new(big.Int).Exp(big.NewInt(10), big.NewInt(k), nil))
 }
 
 // coefficient returns decimal's significant digits as an integer.
 func coefficient(decimal Decimal) *big.Int {
-	c, _ := new(big.Int).SetString(decimal.Digits(), 10) // Digits is a digit run, by Decimal's invariant
-	return c
+	parsed, _ := new(big.Int).SetString(decimal.Digits(), 10) // Digits is a digit run, by Decimal's invariant
+	return parsed
 }
 
 // lowestExponent returns the power of ten decimal's last significant digit

@@ -743,9 +743,9 @@ func (keepSettlement *settlement) leftAround(live, held []*writing) []*writing {
 		return live
 	}
 	inside := map[string][]WritingSite{}
-	for _, h := range held {
-		if h.site.Role == WritesLoweredFrom {
-			inside[h.render] = append(inside[h.render], h.site)
+	for _, heldWriting := range held {
+		if heldWriting.site.Role == WritesLoweredFrom {
+			inside[heldWriting.render] = append(inside[heldWriting.render], heldWriting.site)
 		}
 	}
 	if len(inside) == 0 {
@@ -1034,13 +1034,13 @@ func (keepSettlement *settlement) apartReadings(site WritingSite) [][]string {
 		if pendingKeep.reading != nil {
 			group = pendingKeep.reading
 		}
-		n, seen := at[group]
+		order, seen := at[group]
 		if !seen {
-			n = len(out)
-			at[group] = n
+			order = len(out)
+			at[group] = order
 			out = append(out, nil)
 		}
-		out[n] = appendNew(out[n], pendingKeep.Keyword)
+		out[order] = appendNew(out[order], pendingKeep.Keyword)
 	}
 	return out
 }
@@ -1114,12 +1114,12 @@ func (keepSettlement *settlement) apartObject(site WritingSite, apart []string, 
 		}
 	}
 	buf := []byte{'{'}
-	for n, keyword := range orderedBy(apart, whole) {
+	for index, keyword := range orderedBy(apart, whole) {
 		name, err := jsontext.AppendQuote(nil, keyword)
 		if err != nil {
 			return nil, fmt.Errorf("render kept keyword %q: %w", keyword, err)
 		}
-		if n > 0 {
+		if index > 0 {
 			buf = append(buf, ',')
 		}
 		buf = append(append(append(buf, name...), ':'), members[keyword]...)

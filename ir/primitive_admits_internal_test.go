@@ -10,7 +10,7 @@ import (
 )
 
 // numberOf is s as a number value.
-func numberOf(s string) Value { return Value{Kind: ValueNumber, Number: BigVal(s)} }
+func numberOf(text string) Value { return Value{Kind: ValueNumber, Number: BigVal(text)} }
 
 // TestDecimalOf_DeclinesWhatIsNoReadableNumber pins that a value with no number
 // to read is declined rather than read as zero: a literal outside the grammar, one

@@ -22,7 +22,7 @@ import (
 )
 
 // stringValue is the string value s.
-func stringValue(s string) ir.Value { return ir.Value{Kind: ir.ValueString, String: s} }
+func stringValue(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
 
 // lit is the anonymous string Literal at id holding value, as a compiler
 // lowers a const branch.
@@ -760,9 +760,9 @@ func TestConstUnions_IsDeterministic(t *testing.T) {
 // chain is a document of n unions, each naming the next and a value of its
 // own, the value first where valueFirst, and the last naming a value of its
 // own and the value last.
-func chain(n int, valueFirst bool) *ir.Document {
-	types := make([]ir.TypeDef, 0, 2*n+1)
-	for i := range n {
+func chain(count int, valueFirst bool) *ir.Document {
+	types := make([]ir.TypeDef, 0, 2*count+1)
+	for i := range count {
 		id, next := ir.TypeID(fmt.Sprintf("type/x/X%d", i)), ir.TypeID(fmt.Sprintf("type/x/X%d", i+1))
 		value := id + "/v"
 		irUnion := union(id, next, value)
@@ -774,15 +774,15 @@ func chain(n int, valueFirst bool) *ir.Document {
 		}
 		types = append(types, irUnion, lit(value, fmt.Sprintf("a%d", i)))
 	}
-	return constDoc(append(types, lit(ir.TypeID(fmt.Sprintf("type/x/X%d", n)), "last"))...)
+	return constDoc(append(types, lit(ir.TypeID(fmt.Sprintf("type/x/X%d", count)), "last"))...)
 }
 
 // caterpillar is chain(n, valueFirst) with each link's value a union of two
 // values, so each link takes two unions of several values, the next link the
 // larger.
-func caterpillar(n int, valueFirst bool) *ir.Document {
-	doc := chain(n, valueFirst)
-	for i := range n {
+func caterpillar(count int, valueFirst bool) *ir.Document {
+	doc := chain(count, valueFirst)
+	for i := range count {
 		value := ir.TypeID(fmt.Sprintf("type/x/X%d/v", i))
 		doc.Types[value] = anonymousUnion(value, value+"/0", value+"/1")
 		doc.Types[value+"/0"], doc.Types[value+"/1"] = lit(value+"/0", fmt.Sprintf("b%d", i)), lit(value+"/1", fmt.Sprintf("c%d", i))
@@ -856,14 +856,14 @@ func TestConstUnions_ReadsASetManyUnionsNameOnce(t *testing.T) {
 
 // fanIn is a document of n unions, each naming one Enum of n values they all
 // share and a value of its own.
-func fanIn(n int) *ir.Document {
-	values := make([]string, n)
+func fanIn(count int) *ir.Document {
+	values := make([]string, count)
 	for i := range values {
 		values[i] = fmt.Sprintf("s%d", i)
 	}
-	types := make([]ir.TypeDef, 0, 1+2*n)
+	types := make([]ir.TypeDef, 0, 1+2*count)
 	types = append(types, pinned("type/x/S", values...))
-	for i := range n {
+	for i := range count {
 		id := ir.TypeID(fmt.Sprintf("type/x/U%d", i))
 		types = append(types, union(id, "type/x/S", id+"/v"), lit(id+"/v", fmt.Sprintf("u%d", i)))
 	}

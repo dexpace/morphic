@@ -91,12 +91,12 @@ func TestBind_ReadsADynamicRefIntoAnotherDocumentOnceItIsRead(t *testing.T) {
 	t.Parallel()
 	const src = head + "components:\n  schemas:\n    S: {$ref: '#/components/schemas/A'}\n" +
 		"    A: {$dynamicRef: 'o.yaml#n'}\n"
-	a := documentPointerAt("/components/schemas/A")
+	documentPointer := documentPointerAt("/components/schemas/A")
 
 	dynamic := bound(t, src, withDocuments(map[string]string{"o.yaml": "T: {$dynamicAnchor: n}\n"}))
-	_, ok := dynamic.Entry(a)
+	_, ok := dynamic.Entry(documentPointer)
 	assert.False(t, ok, "it lands on a $dynamicAnchor of its name")
-	assert.Equal(t, reftable.Chain{End: a, Hops: 1, Status: reftable.Resolved}, entryAt(t, dynamic, "/components/schemas/S").Chain)
+	assert.Equal(t, reftable.Chain{End: documentPointer, Hops: 1, Status: reftable.Resolved}, entryAt(t, dynamic, "/components/schemas/S").Chain)
 
 	static := bound(t, src, withDocuments(map[string]string{"o.yaml": "T: {$anchor: n}\n"}))
 	referenceSite := entryAt(t, static, "/components/schemas/A")

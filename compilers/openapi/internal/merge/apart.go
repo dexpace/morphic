@@ -48,7 +48,7 @@ func (p position) naming(target ir.TypeID) int {
 // member named's (hoistedAt) that admits the same values: the two are one
 // type, or would be but for which of the two admits null.
 func alikeApart(fieldFold *fieldFold, position position, named, k, depth int) bool {
-	member, namedValue := position.members[k], position.members[named]
+	member, namedMember := position.members[k], position.members[named]
 	typeDef, ok := fieldFold.g.resolve(member.ref.Target)
 	if !ok || hoistedAt(typeDef, fieldFold.decls[member.decl].sites()) {
 		return false
@@ -57,9 +57,9 @@ func alikeApart(fieldFold *fieldFold, position position, named, k, depth int) bo
 	case relSame:
 		return true
 	case firstTypeIsNarrower:
-		namedValue.ref.Nullable = member.ref.Nullable
-		judge := fieldFold.g.judgeAt(fieldFold.decls[namedValue.decl].sites(), fieldFold.decls[member.decl].sites())
-		return judge.relateFrom(namedValue.ref, member.ref, depth) == relSame
+		namedMember.ref.Nullable = member.ref.Nullable
+		judge := fieldFold.g.judgeAt(fieldFold.decls[namedMember.decl].sites(), fieldFold.decls[member.decl].sites())
+		return judge.relateFrom(namedMember.ref, member.ref, depth) == relSame
 	default:
 		return false
 	}

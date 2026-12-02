@@ -16,9 +16,9 @@ import (
 )
 
 // wide returns a component W writing n extension keys, x-0 to x-(n-1).
-func wide(n int) string {
-	keys := make([]string, n)
-	for i := range n {
+func wide(count int) string {
+	keys := make([]string, count)
+	for i := range count {
 		keys[i] = fmt.Sprintf("x-%d: %d", i, i)
 	}
 	return document("3.1.0", "W: {"+strings.Join(keys, ", ")+"}")
@@ -171,9 +171,9 @@ func TestKey_DefinedTellsAKeywordTheRowsDefine(t *testing.T) {
 		table, loweringContext := tableOver(t, src, rulesAt(t, "3.1.0", tc.named))
 		a := table.At(component(loweringContext, "A"))
 		for key, want := range tc.want {
-			keyValue, read := a.Key(key)
+			readKey, read := a.Key(key)
 			require.True(t, read, key)
-			assert.Equal(t, want, keyValue.Defined(), "%q reading %q", key, tc.named)
+			assert.Equal(t, want, readKey.Defined(), "%q reading %q", key, tc.named)
 		}
 	}
 }

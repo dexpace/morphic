@@ -151,7 +151,7 @@ func TestFold_ADroppedFirstDeclarationIsKept(t *testing.T) {
 // one sets none, and the same one in either order of those agreeing.
 func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 	t.Parallel()
-	pattern := func(p string) *ir.Constraints { return &ir.Constraints{Pattern: p} }
+	pattern := func(path string) *ir.Constraints { return &ir.Constraints{Pattern: path} }
 	d := func(at string, constraints *ir.Constraints) declaration {
 		return declaration{
 			property: ir.Property{WireName: "p", Type: primitiveRef(ir.PrimitiveString), Constraints: constraints, Provenance: ptrAt(jsontext.Pointer(at))},

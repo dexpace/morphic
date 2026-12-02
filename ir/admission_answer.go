@@ -251,8 +251,8 @@ func multipleOfAnswer(multipleOf BigVal, kind ValueKind, decimal Decimal) admiss
 
 // within reports whether n lies between the inclusive counts low and high,
 // either of which may be absent.
-func within(n int64, low, high *int64) bool {
-	return (low == nil || n >= *low) && (high == nil || n <= *high)
+func within(count int64, low, high *int64) bool {
+	return (low == nil || count >= *low) && (high == nil || count <= *high)
 }
 
 // distinctAnswer judges whether no two of values are one JSON value: unknown

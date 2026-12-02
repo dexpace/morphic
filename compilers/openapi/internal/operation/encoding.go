@@ -159,8 +159,8 @@ func splitContentTypes(raw string) []string {
 	}
 	var out []string
 	for part := range strings.SplitSeq(raw, ",") {
-		if s := strings.TrimSpace(part); s != "" {
-			out = append(out, s)
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
 		}
 	}
 	return out

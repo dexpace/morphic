@@ -83,18 +83,18 @@ func newFinder(docs *docs, work *work, ids *identifiers) *finder {
 // as the parser reads it. With mark, each position read at a state is noted, so
 // a later root inside one already read is not read again; the source's own walk
 // from its root notes none, and reads its identifiers the first time it runs.
-func (w *finder) walk(rootValue root, mark bool) {
-	if prev, seen := w.roots[rootValue.at]; !seen || rootValue.state < prev {
-		w.roots[rootValue.at] = rootValue.state
+func (w *finder) walk(from root, mark bool) {
+	if prev, seen := w.roots[from.at]; !seen || from.state < prev {
+		w.roots[from.at] = from.state
 	}
-	declaring := !mark && !w.ids.read[rootValue.at.Doc]
+	declaring := !mark && !w.ids.read[from.at.Doc]
 	if !declaring {
 		// The dialect roots a walk reads are those its document declares.
-		w.identify(rootValue.at.Doc)
+		w.identify(from.at.Doc)
 	}
-	w.ids.read[rootValue.at.Doc] = w.ids.read[rootValue.at.Doc] || declaring
-	node := w.docs.node(rootValue.at)
-	stack := []frame{{node: node, at: rootValue.at, state: rootValue.state, dialect: startDialect(w, rootValue.at, node)}}
+	w.ids.read[from.at.Doc] = w.ids.read[from.at.Doc] || declaring
+	node := w.docs.node(from.at)
+	stack := []frame{{node: node, at: from.at, state: from.state, dialect: startDialect(w, from.at, node)}}
 	for len(stack) > 0 && w.work.spend(1) {
 		frame := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -327,22 +327,22 @@ func mappingValues(view *nodeview.View, node *yaml.Node) []*yaml.Node {
 // and declares no identifier. Every frame a walk reads past its root is pushed
 // here, which is where a test counts the pointers the walks spell
 // (Config.pushed).
-func (w *finder) pushChildren(stack []frame, node *yaml.Node, frameValue frame) []frame {
-	if w.refsOnly(node, frameValue) {
+func (w *finder) pushChildren(stack []frame, node *yaml.Node, parent frame) []frame {
+	if w.refsOnly(node, parent) {
 		return stack
 	}
 	from := len(stack)
 	switch node.Kind {
 	case yaml.MappingNode:
-		for _, pair := range w.docs.list[frameValue.at.Doc].view.MappingPairs(node) {
-			stack = append(stack, frame{node: pair.Val, at: frameValue.at.below(pair.Key),
-				state: stepIn(w.docs, frameValue.at.Doc, node, frameValue.state, pair.Key, frameValue.dialect), res: frameValue.res, dialect: frameValue.dialect})
+		for _, pair := range w.docs.list[parent.at.Doc].view.MappingPairs(node) {
+			stack = append(stack, frame{node: pair.Val, at: parent.at.below(pair.Key),
+				state: stepIn(w.docs, parent.at.Doc, node, parent.state, pair.Key, parent.dialect), res: parent.res, dialect: parent.dialect})
 		}
 	case yaml.SequenceNode:
 		for i, child := range node.Content {
 			token := strconv.Itoa(i)
-			stack = append(stack, frame{node: child, at: frameValue.at.below(token), state: step(frameValue.state, token), res: frameValue.res,
-				dialect: frameValue.dialect})
+			stack = append(stack, frame{node: child, at: parent.at.below(token), state: step(parent.state, token), res: parent.res,
+				dialect: parent.dialect})
 		}
 	}
 	if note := w.docs.cfg.pushed; note != nil {

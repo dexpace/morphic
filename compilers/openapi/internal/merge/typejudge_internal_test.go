@@ -699,10 +699,10 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 		require.True(t, ok, "%s", id)
 		assert.Equal(t, want, got, "%s", id)
 	}
-	stringValue, _ := typeJudge.kindOf(primitiveRef(ir.PrimitiveString))
+	stringKind, _ := typeJudge.kindOf(primitiveRef(ir.PrimitiveString))
 	number, _ := typeJudge.kindOf(primitiveRef(ir.PrimitiveInt64))
 	text, _ := typeJudge.kindOf(ref("type/num-text"))
-	assert.Equal(t, relSame, relateKinds(stringValue, text), "a string and a number as text share their instances")
+	assert.Equal(t, relSame, relateKinds(stringKind, text), "a string and a number as text share their instances")
 	assert.Equal(t, relDisjoint, relateKinds(number, text), "a JSON number is no string")
 }
 
@@ -1071,7 +1071,7 @@ func TestTypeJudge_UnrelatedPrimitivesAreDisjoint(t *testing.T) {
 func TestSameValue_ComparesJSONValues(t *testing.T) {
 	t.Parallel()
 	obj := func(fs ...ir.Field) ir.Value { return ir.Value{Kind: ir.ValueObject, Object: fs} }
-	sym := func(s string) ir.Value { return ir.Value{Kind: ir.ValueSymbol, String: s} }
+	sym := func(text string) ir.Value { return ir.Value{Kind: ir.ValueSymbol, String: text} }
 	for _, tc := range []struct {
 		name string
 		a, b ir.Value

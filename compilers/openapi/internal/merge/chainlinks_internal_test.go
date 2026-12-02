@@ -24,7 +24,7 @@ var integerPrimitive = ir.PrimitiveTypeID(ir.PrimitiveInteger)
 // type/m, the opaque scalar type/opaque, the cycle type/A ⇄ type/B entered from
 // type/X, the self-naming type/self, type/dangling naming no type, and the
 // scalars type/P and type/Q over type/m.
-func linkChain(n int) ir.TypeRegistry {
+func linkChain(count int) ir.TypeRegistry {
 	types := irtest.DocOf(
 		&ir.Primitive{ID: integerPrimitive, PrimitiveKind: ir.PrimitiveInteger},
 		irtest.ModelOf("type/m", nil),
@@ -35,7 +35,7 @@ func linkChain(n int) ir.TypeRegistry {
 		irtest.ScalarOf("type/P", "type/m"), irtest.ScalarOf("type/Q", "type/m"),
 	).Types
 	below := integerPrimitive
-	for i := range n {
+	for i := range count {
 		types[chainLink(i)] = irtest.ScalarOf(chainLink(i), below)
 		below = chainLink(i)
 	}
@@ -159,10 +159,10 @@ func TestSegmentJoins_JoinsTheAliasesBetweenTwo(t *testing.T) {
 
 // patternChain is linkChain(n) with every alias writing a pattern of its own,
 // the far one a maxLength of 2 beside it.
-func patternChain(t *testing.T, n int) ir.TypeRegistry {
+func patternChain(t *testing.T, count int) ir.TypeRegistry {
 	t.Helper()
-	types := linkChain(n)
-	for i := range n {
+	types := linkChain(count)
+	for i := range count {
 		scalar, ok := types[chainLink(i)].(*ir.Scalar)
 		require.True(t, ok)
 		scalar.Constraints = &ir.Constraints{Pattern: fmt.Sprintf("^p%d", i)}
@@ -198,9 +198,9 @@ func TestSegmentJoins_IntersectsAChainOfDistinctPatternsToOneConflict(t *testing
 
 // usesOfLinkChain is linkChain(n) with n uses of its head: an alias over each
 // link, as the fields of many models typed by one chain read it.
-func usesOfLinkChain(n int) ir.TypeRegistry {
-	types := linkChain(n)
-	for i := range n {
+func usesOfLinkChain(count int) ir.TypeRegistry {
+	types := linkChain(count)
+	for i := range count {
 		use := ir.TypeID(fmt.Sprintf("type/use%d", i))
 		types[use] = irtest.ScalarOf(use, chainLink(i))
 	}

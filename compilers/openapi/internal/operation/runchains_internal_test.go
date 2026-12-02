@@ -29,11 +29,11 @@ func chainsThrough(reg ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDef, bool
 
 // bytesDownAChain is a chain of n aliases over bytes, the one at encoded,
 // where encoded is below n, naming base64, and a list of each alias.
-func bytesDownAChain(n, encoded int) ir.TypeRegistry {
+func bytesDownAChain(count, encoded int) ir.TypeRegistry {
 	bytes := ir.PrimitiveTypeID(ir.PrimitiveBytes)
 	reg := ir.TypeRegistry{bytes: &ir.Primitive{ID: bytes, PrimitiveKind: ir.PrimitiveBytes}}
 	base := bytes
-	for i := range n {
+	for i := range count {
 		id := ir.TypeID(fmt.Sprintf("type/B%d", i))
 		alias := &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: base}}
 		if i == encoded {

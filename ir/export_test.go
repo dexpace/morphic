@@ -35,12 +35,12 @@ func CountingIDReader(reads *int) *IDReader {
 
 // JSONSpelling returns what jsonSpelling makes of s and whether spelledForJSON
 // reads s as that already, or false for ok when s is no decimal literal.
-func JSONSpelling(s string) (spelling string, spelled, ok bool) {
-	decimalLiteral, ok := scanDecimal(s)
+func JSONSpelling(text string) (spelling string, spelled, ok bool) {
+	decimalLiteral, ok := scanDecimal(text)
 	if !ok {
 		return "", false, false
 	}
-	return jsonSpelling(decimalLiteral), decimalLiteral.spelledForJSON(s), true
+	return jsonSpelling(decimalLiteral), decimalLiteral.spelledForJSON(text), true
 }
 
 // IDClasses returns idClasses, for the external tests.

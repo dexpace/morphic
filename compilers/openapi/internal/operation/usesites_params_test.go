@@ -48,9 +48,9 @@ func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, conformanceSpecsDir, "carried-keys"))
 	assert.Equal(t, []string{"openapi/unpromoted-extension info /tags/1/x-stability"}, findings(diags))
-	a := operationTree(t, doc, "a")
+	operationTree := operationTree(t, doc, "a")
 
-	p := namedItem(t, valueAtPath(a, "params"), "p")
+	p := namedItem(t, valueAtPath(operationTree, "params"), "p")
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-a":                `vendor_extension "FROM_PARAMETER" /paths/~1a/get/parameters/0/x-a`,
 		"openapi:schema/x-a":         `vendor_extension "FROM_SCHEMA" /paths/~1a/get/parameters/0/schema/x-a`,
@@ -60,7 +60,7 @@ func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
 	assert.Equal(t, "extension-promotion", valueAtPath(p, "provenance", "inferred"))
 
 	const media = "/paths/~1a/get/parameters/1/content/application~1json"
-	c := namedItem(t, valueAtPath(a, "params"), "c")
+	c := namedItem(t, valueAtPath(operationTree, "params"), "c")
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:content/application~1json/x-a":         `vendor_extension "FROM_MEDIA" ` + media + `/x-a`,
 		"openapi:content/application~1json/x-sensitive": `vendor_extension true ` + media + `/x-sensitive`,
@@ -70,7 +70,7 @@ func TestParameter_SchemaEntriesAreScoped(t *testing.T) {
 	assert.Equal(t, "extension-promotion", valueAtPath(c, "provenance", "inferred"))
 
 	const header = "/paths/~1a/get/responses/200/headers/X-H"
-	h := namedItem(t, valueAtPath(a, "responses", "0", "headers"), "X-H")
+	h := namedItem(t, valueAtPath(operationTree, "responses", "0", "headers"), "X-H")
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-a": `vendor_extension "FROM_HEADER" ` + header + `/x-a`,
 		"openapi:content/text~1plain/x-sensitive": `vendor_extension true ` + header +
@@ -113,12 +113,12 @@ func TestParameter_SchemaAndObjectSpellOneKey(t *testing.T) {
 		// The format beside r's $ref restricts it, keeping nothing.
 		assert.Len(t, findings(diags), 5, "%s: three table findings, two schema keywords", name)
 
-		a := operationTree(t, doc, "a")
+		operationTree := operationTree(t, doc, "a")
 		for param, entry := range want {
-			assert.Empty(t, cmp.Diff(entry, entries(t, valueAtPath(namedItem(t, valueAtPath(a, "params"), param), "unmodeled"))),
+			assert.Empty(t, cmp.Diff(entry, entries(t, valueAtPath(namedItem(t, valueAtPath(operationTree, "params"), param), "unmodeled"))),
 				"%s: %s", name, param)
 		}
-		h := namedItem(t, valueAtPath(a, "responses", "0", "headers"), "X-H")
+		h := namedItem(t, valueAtPath(operationTree, "responses", "0", "headers"), "X-H")
 		assert.Empty(t, cmp.Diff(wantHeader, entries(t, valueAtPath(h, "unmodeled"))), name)
 	}
 	assert.Empty(t, cmp.Diff(withoutSources(t, docs["object key first"]), withoutSources(t, docs["schema first"])),
@@ -171,16 +171,16 @@ func TestParameter_RedactionIsSingleSided(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, specFrom(t, specsDir, "param_redaction_single_sided"))
 	assert.Empty(t, diags)
-	a := operationTree(t, doc, "a")
+	operationTree := operationTree(t, doc, "a")
 
-	inl := namedItem(t, valueAtPath(a, "params"), "inl")
+	inl := namedItem(t, valueAtPath(operationTree, "params"), "inl")
 	assert.Equal(t, true, valueAtPath(inl, "secret"))
 	assert.Equal(t, "extension-promotion", valueAtPath(inl, "provenance", "inferred"))
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-sensitive":        `vendor_extension false /paths/~1a/get/parameters/0/x-sensitive`,
 		"openapi:schema/x-sensitive": `vendor_extension true /paths/~1a/get/parameters/0/schema/x-sensitive`,
 	}, entries(t, valueAtPath(inl, "unmodeled"))))
-	assert.Equal(t, true, valueAtPath(namedItem(t, valueAtPath(a, "params"), "ref"), "secret"))
+	assert.Equal(t, true, valueAtPath(namedItem(t, valueAtPath(operationTree, "params"), "ref"), "secret"))
 
 	var found bool
 	for _, typeDef := range doc.Types {
@@ -216,14 +216,14 @@ func TestGroups_ARepeatedTagNameTakesItsFirstDeclaration(t *testing.T) {
 		"openapi:x-stability": `vendor_extension "alpha" /tags/1/x-stability`,
 	}, entries(t, valueAtPath(d, "tagDefs", "1", "unmodeled"))))
 
-	g := tree(t, doc.Services[0].Groups[0])
-	assert.Equal(t, "operation-group/tags/T", valueAtPath(g, "id"))
-	assert.Equal(t, "beta", valueAtPath(g, "stability"))
-	assert.Equal(t, "extension-promotion", valueAtPath(g, "inferred"))
+	tree := tree(t, doc.Services[0].Groups[0])
+	assert.Equal(t, "operation-group/tags/T", valueAtPath(tree, "id"))
+	assert.Equal(t, "beta", valueAtPath(tree, "stability"))
+	assert.Equal(t, "extension-promotion", valueAtPath(tree, "inferred"))
 	assert.Empty(t, cmp.Diff(map[string]string{
 		"openapi:x-first":     `vendor_extension 1 /tags/0/x-first`,
 		"openapi:x-stability": `vendor_extension "beta" /tags/0/x-stability`,
-	}, entries(t, valueAtPath(g, "unmodeled"))))
+	}, entries(t, valueAtPath(tree, "unmodeled"))))
 }
 
 // TestParameter_AContentEntrysRedactionIsSingleSided holds a content

@@ -40,13 +40,13 @@ func TestFillParamSchema_EmptyEitherNoOp(t *testing.T) {
 func TestPreserveParamXML_ModelSetWithoutRawSourceRecordsNothing(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := loweredFor(t, openapitest.ComponentSpec("    A: {type: string}\n"))
-	s := &oas3.Schema{XML: &oas3.XML{}}
-	require.NotNil(t, s.GetXML(), "the model reports the hint as set")
-	_, backed := standaloneSchema(s).Key("xml")
+	schema := &oas3.Schema{XML: &oas3.XML{}}
+	require.NotNil(t, schema.GetXML(), "the model reports the hint as set")
+	_, backed := standaloneSchema(schema).Key("xml")
 	require.False(t, backed, "and no raw node backs it")
 
 	var written ir.Unmodeled
-	diags := preserveParamXML(lowerer.ctx, &written, standaloneSchema(s), "/paths/~1x/get/parameters/0/schema")
+	diags := preserveParamXML(lowerer.ctx, &written, standaloneSchema(schema), "/paths/~1x/get/parameters/0/schema")
 
 	assert.Nil(t, written, "no entry is recorded when there are no bytes to record")
 	assert.Empty(t, diags, "and nothing is announced, so the two channels agree")

@@ -321,15 +321,15 @@ func (w *walker) scalar(frame frame, fld Field, node *yaml.Node, ptr jsontext.Po
 
 // enumerated checks text against the values the field admits.
 func (w *walker) enumerated(frame frame, fld Field, text string, ptr jsontext.Pointer) {
-	for _, valueValue := range fld.Values {
-		if valueValue.Name != text || frame.test(valueValue.When) == answerNo {
+	for _, allowed := range fld.Values {
+		if allowed.Name != text || frame.test(allowed.When) == answerNo {
 			continue
 		}
-		if valueValue.Span.Holds(w.minor) {
+		if allowed.Span.Holds(w.minor) {
 			return
 		}
-		if valueValue.Span.Later(w.minor) {
-			w.laterField(frame.obj, fld.Name, text, valueValue.Span.Since, ptr)
+		if allowed.Span.Later(w.minor) {
+			w.laterField(frame.obj, fld.Name, text, allowed.Span.Since, ptr)
 			return
 		}
 	}
@@ -345,9 +345,9 @@ func (w *walker) enumerated(frame frame, fld Field, text string, ptr jsontext.Po
 // own fields stand.
 func (f frame) admitted(fld Field, minor Minor) string {
 	var names []string
-	for _, valueValue := range fld.Values {
-		if valueValue.Span.Holds(minor) && f.test(valueValue.When) != answerNo {
-			names = append(names, strconv.Quote(valueValue.Name))
+	for _, allowed := range fld.Values {
+		if allowed.Span.Holds(minor) && f.test(allowed.When) != answerNo {
+			names = append(names, strconv.Quote(allowed.Name))
 		}
 	}
 	return strings.Join(names, ", ")

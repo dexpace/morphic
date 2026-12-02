@@ -147,9 +147,9 @@ func (g *Merger) discardDropped(decls []declaration, merged ir.Property) {
 	if g.Discarded == nil {
 		return
 	}
-	for _, d := range decls {
-		if d.property.Type.Target != merged.Type.Target {
-			g.Discarded[d.property.Type.Target] = true
+	for _, declared := range decls {
+		if declared.property.Type.Target != merged.Type.Target {
+			g.Discarded[declared.property.Type.Target] = true
 		}
 	}
 }

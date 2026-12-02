@@ -102,8 +102,8 @@ func unknownNestedKeys(serviceContext service.Ctx, part bodyPart, entry *yaml.No
 	}
 	declared := map[string]bool{}
 	for _, js := range part.schemas {
-		if s := schemaOf(serviceContext.Bindings(), js); isArraySchema(s) {
-			js = s.GetItems()
+		if oasSchema := schemaOf(serviceContext.Bindings(), js); isArraySchema(oasSchema) {
+			js = oasSchema.GetItems()
 		}
 		partWalk := walkBodyParts(serviceContext.Ctx, js)
 		if !partWalk.decidesKeys() {
@@ -393,9 +393,9 @@ func (k partKeys) keepWhole(keyedPart keyedPart) []ir.Diagnostic {
 // dropped when a form part's encoding is kept whole rather than keyed on
 // Content.Encoding.
 func discardPartHeaders(ctx lowering.Ctx, headers []ir.Header) {
-	for _, h := range headers {
-		schema.RecordDiscarded(ctx, h.Type.Target)
-		for _, entry := range h.Unmodeled {
+	for _, header := range headers {
+		schema.RecordDiscarded(ctx, header.Type.Target)
+		for _, entry := range header.Unmodeled {
 			schema.RecordDiscardedSite(ctx, entry.Provenance)
 		}
 	}
@@ -463,9 +463,9 @@ type partVisits struct {
 
 // markCapped records the allOf entries of b, an inline entry past the
 // flattening depth, as targets the walk did not follow.
-func (v partVisits) markCapped(b *oas3.Schema) {
-	for _, c := range b.GetAllOf() {
-		if cs := schemaOf(v.c.Bindings(), c); cs != nil {
+func (v partVisits) markCapped(oasSchema *oas3.Schema) {
+	for _, entry := range oasSchema.GetAllOf() {
+		if cs := schemaOf(v.c.Bindings(), entry); cs != nil {
 			v.capped[cs] = true
 		}
 	}
@@ -485,13 +485,13 @@ func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refere
 		catchAllValues: &catchAllValues,
 	}
 	partWalk := bodyParts(js, 0, partVisits)
-	for s := range partVisits.cut {
-		if _, ok := partVisits.entered[s]; !ok {
+	for oasSchema := range partVisits.cut {
+		if _, ok := partVisits.entered[oasSchema]; !ok {
 			partWalk.hopsSpent = true
 		}
 	}
-	for s := range partVisits.capped {
-		if _, ok := partVisits.entered[s]; !ok {
+	for oasSchema := range partVisits.capped {
+		if _, ok := partVisits.entered[oasSchema]; !ok {
 			partWalk.capped = true
 		}
 	}
@@ -509,20 +509,20 @@ func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refere
 // so one met again by no shorter path yields no parts, and the bounds that cut
 // the walk.
 func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisits partVisits) partWalk {
-	s := schemaOf(partVisits.c.Bindings(), js)
-	if s == nil || hops > maxPartRefHops {
-		if s != nil {
-			partVisits.cut[s] = true
+	oasSchema := schemaOf(partVisits.c.Bindings(), js)
+	if oasSchema == nil || hops > maxPartRefHops {
+		if oasSchema != nil {
+			partVisits.cut[oasSchema] = true
 		}
 		return partWalk{}
 	}
-	if prev, ok := partVisits.entered[s]; ok && prev <= hops {
+	if prev, ok := partVisits.entered[oasSchema]; ok && prev <= hops {
 		return partWalk{}
 	}
-	partVisits.entered[s] = hops
-	partVisits.note(js, s)
-	partWalk := partWalk{parts: propertyParts(s)}
-	branches := []*oas3.Schema{s}
+	partVisits.entered[oasSchema] = hops
+	partVisits.note(js, oasSchema)
+	partWalk := partWalk{parts: propertyParts(oasSchema)}
+	branches := []*oas3.Schema{oasSchema}
 	for _, br := range schema.FlattenedAllOf(partVisits.c, statementOf(partVisits.c, js)) {
 		if br.Ref {
 			partWalk.parts = append(partWalk.parts, bodyParts(statement.ParsedAt(br.Schema), hops+1, partVisits).parts...)
@@ -536,8 +536,8 @@ func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisits par
 			partVisits.markCapped(bs)
 		}
 	}
-	for _, b := range branches {
-		for _, union := range slices.Concat(b.GetOneOf(), b.GetAnyOf()) {
+	for _, branch := range branches {
+		for _, union := range slices.Concat(branch.GetOneOf(), branch.GetAnyOf()) {
 			partWalk.parts = append(partWalk.parts, bodyParts(union, hops+1, partVisits).parts...)
 		}
 	}
@@ -901,8 +901,8 @@ func buildPartEncoding(serviceContext service.Ctx, loweringState operationLoweri
 // refs resolves them: where any declares an array (declaresArray).
 func declaredMulti(refs *typed.Bindings, schemas []*oas3.JSONSchema[oas3.Referenceable]) bool {
 	return slices.ContainsFunc(schemas, func(js *oas3.JSONSchema[oas3.Referenceable]) bool {
-		s := schemaOf(refs, js)
-		return s != nil && declaresArray(refs, s)
+		oasSchema := schemaOf(refs, js)
+		return oasSchema != nil && declaresArray(refs, oasSchema)
 	})
 }
 

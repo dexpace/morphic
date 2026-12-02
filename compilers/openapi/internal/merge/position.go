@@ -36,10 +36,10 @@ type position struct {
 // pair at the sites its two declarations were written, and picks the chosen member
 // (widestCone) and the conjuncts (composition).
 func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) position {
-	n := len(ms)
-	position := position{members: ms, rel: make([][]relation, n), written: make([]ir.Provenance, n)}
-	for i := range n {
-		position.rel[i] = make([]relation, n)
+	memberCount := len(ms)
+	position := position{members: ms, rel: make([][]relation, memberCount), written: make([]ir.Provenance, memberCount)}
+	for i := range memberCount {
+		position.rel[i] = make([]relation, memberCount)
 		position.rel[i][i] = relSame
 		if typeDef, ok := g.resolve(ms[i].ref.Target); ok {
 			position.written[i] = typeDef.Common().Provenance
@@ -49,8 +49,8 @@ func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) posi
 	for _, member := range ms {
 		sites[member.decl] = decls[member.decl].sites()
 	}
-	for i := range n {
-		for j := i + 1; j < n; j++ {
+	for i := range memberCount {
+		for j := i + 1; j < memberCount; j++ {
 			judge := g.judgeAt(sites[ms[i].decl], sites[ms[j].decl])
 			rel := judge.relateFrom(ms[i].ref, ms[j].ref, depth)
 			position.rel[i][j], position.rel[j][i] = rel, rel.flipped()

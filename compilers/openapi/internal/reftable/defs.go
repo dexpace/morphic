@@ -41,20 +41,20 @@ type definitions struct {
 // resolve reads instead; where schema says site's own hold the key, the reason
 // says so. A read the merge bound stopped answers MergeBound.
 func (d definitions) definition(site DocumentPointer, path []*yaml.Node, pointer jsontext.Pointer, schema bool,
-	readingValue reading, reason Reason,
+	found reading, reason Reason,
 ) (reading, Reason) {
 	switch {
-	case reason == NoReason && answers(readingValue.role(), readingValue.node):
-		return readingValue, NoReason
+	case reason == NoReason && answers(found.role(), found.node):
+		return found, NoReason
 	case reason == MergeBound:
 		return reading{}, MergeBound
 	}
-	readingValue, why := d.ancestorDefinition(site, path, pointer)
+	found, why := d.ancestorDefinition(site, path, pointer)
 	if key, single := singleKey(pointer); schema && single && (why == NoDefinition || why == RawDefinition) &&
 		d.holds(site.Doc, path[len(path)-1], []string{"$defs", key}) {
 		why = OwnDefinition // the nearer definition left unread
 	}
-	return readingValue, why
+	return found, why
 }
 
 // ancestorDefinition is the definition the nearest object above site that
@@ -140,18 +140,18 @@ func answers(role Role, node *yaml.Node) bool {
 
 // prefix is the pointer to pointer's first n tokens: pointer up to the '/'
 // opening the token after them, since an escaped token holds none.
-func prefix(pointer jsontext.Pointer, n int) string {
-	s := string(pointer)
-	for i := range len(s) {
-		if s[i] != '/' {
+func prefix(pointer jsontext.Pointer, count int) string {
+	text := string(pointer)
+	for i := range len(text) {
+		if text[i] != '/' {
 			continue
 		}
-		if n == 0 {
-			return s[:i]
+		if count == 0 {
+			return text[:i]
 		}
-		n--
+		count--
 	}
-	return s
+	return text
 }
 
 // singleKey is the one key "/$defs/key" names, and whether pointer names one

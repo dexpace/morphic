@@ -41,19 +41,19 @@ func newComponents(typeGraph *typeGraph) *components {
 	components := &components{of: make(map[ir.TypeID][]ir.TypeID, len(typeGraph.ids)), recursive: map[ir.TypeID]bool{}}
 	for _, vertices := range stronglyconnected.Components(typeGraph.next) {
 		var shapes []int
-		for _, v := range vertices {
-			if v%2 == 0 {
-				shapes = append(shapes, v)
+		for _, vertex := range vertices {
+			if vertex%2 == 0 {
+				shapes = append(shapes, vertex)
 			}
 		}
 		slices.Sort(shapes) // shape order is ID order.
 		members := make([]ir.TypeID, len(shapes))
-		for k, v := range shapes {
-			members[k] = typeGraph.typeOf(v)
+		for k, vertex := range shapes {
+			members[k] = typeGraph.typeOf(vertex)
 		}
-		for k, v := range shapes {
+		for k, vertex := range shapes {
 			components.of[members[k]] = members
-			if len(vertices) > 1 || typeGraph.loops[v] {
+			if len(vertices) > 1 || typeGraph.loops[vertex] {
 				components.recursive[members[k]] = true
 			}
 		}

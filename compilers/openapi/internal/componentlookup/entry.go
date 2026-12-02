@@ -25,8 +25,8 @@ type Referenced[T any] interface {
 func Object[T, S any, R interface {
 	*S
 	Referenced[T]
-}](b *typed.Bindings, ref R) *T {
-	obj, _ := objectAt[T, S](b, ref)
+}](bindings *typed.Bindings, ref R) *T {
+	obj, _ := objectAt[T, S](bindings, ref)
 	return obj
 }
 
@@ -57,18 +57,18 @@ func ObjectAt[T, S any, R interface {
 func objectAt[T, S any, R interface {
 	*S
 	Referenced[T]
-}](b *typed.Bindings, ref R) (*T, *reftable.Reference) {
+}](bindings *typed.Bindings, ref R) (*T, *reftable.Reference) {
 	if ref == nil {
 		return nil, nil
 	}
-	reference, ok := b.Reference(ref)
+	reference, ok := bindings.Reference(ref)
 	if !ok {
 		return ref.GetObject(), nil
 	}
 	if reference.Chain.Status != reftable.Resolved {
 		return nil, &reference
 	}
-	end, ok := b.ObjectAt(reference.Chain.End, reference.Kind).(R)
+	end, ok := bindings.ObjectAt(reference.Chain.End, reference.Kind).(R)
 	if !ok {
 		return nil, &reference
 	}

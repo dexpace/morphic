@@ -26,7 +26,7 @@ func linkAt(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/I%d", i)) }
 // type/m, the opaque scalar type/opaque, the cycle type/A ⇄ type/B entered from
 // type/X, the self-naming type/self, type/dangling naming no type, and the
 // scalars type/P and type/Q over type/m.
-func aliasChain(n int) ir.TypeRegistry {
+func aliasChain(count int) ir.TypeRegistry {
 	types := irtest.DocOf(
 		&ir.Primitive{ID: integerID, PrimitiveKind: ir.PrimitiveInteger},
 		irtest.ModelOf("type/m", nil),
@@ -37,7 +37,7 @@ func aliasChain(n int) ir.TypeRegistry {
 		irtest.ScalarOf("type/P", "type/m"), irtest.ScalarOf("type/Q", "type/m"),
 	).Types
 	below := integerID
-	for i := range n {
+	for i := range count {
 		types[linkAt(i)] = irtest.ScalarOf(linkAt(i), below)
 		below = linkAt(i)
 	}
@@ -210,8 +210,8 @@ func TestAliasChainAnswers_ReadsEachAliasOncePerQuestion(t *testing.T) {
 }
 
 // ascending is 0 to n-1.
-func ascending(n int) []int {
-	out := make([]int, n)
+func ascending(count int) []int {
+	out := make([]int, count)
 	for i := range out {
 		out[i] = i
 	}
@@ -219,8 +219,8 @@ func ascending(n int) []int {
 }
 
 // descending is n-1 to 0.
-func descending(n int) []int {
-	out := ascending(n)
+func descending(count int) []int {
+	out := ascending(count)
 	slices.Reverse(out)
 	return out
 }

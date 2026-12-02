@@ -101,8 +101,8 @@ func corpusTypeDefs(t *testing.T) []ir.TypeDef {
 		files = append(files, matches...)
 	}
 	defs := make([]ir.TypeDef, 0, len(files))
-	for _, f := range files {
-		doc, err := irtest.ReadGolden(f)
+	for _, file := range files {
+		doc, err := irtest.ReadGolden(file)
 		require.NoError(t, err)
 		for _, typeDef := range doc.Types {
 			defs = append(defs, typeDef)

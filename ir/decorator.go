@@ -12,17 +12,17 @@ package ir
 func Decorated(typeDef TypeDef) (TypeRef, bool) {
 	var base *TypeRef
 	var common *TypeCommon
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *Model:
-		if n == nil || !modelAddsNothing(n) {
+		if node == nil || !modelAddsNothing(node) {
 			return TypeRef{}, false
 		}
-		base, common = n.Base, &n.TypeCommon
+		base, common = node.Base, &node.TypeCommon
 	case *Scalar:
-		if n == nil || n.Constraints != nil || n.Encoding != nil {
+		if node == nil || node.Constraints != nil || node.Encoding != nil {
 			return TypeRef{}, false
 		}
-		base, common = n.Base, &n.TypeCommon
+		base, common = node.Base, &node.TypeCommon
 	default:
 		return TypeRef{}, false
 	}

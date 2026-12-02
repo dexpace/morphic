@@ -89,14 +89,14 @@ func checkCatchAlls(doc *ir.Document) []Violation {
 // holding it, or nil when td types none: a MapT's Key, or the Key of a Model's
 // AdditionalProperties.
 func catchAllKey(typeDef ir.TypeDef) (*ir.TypeRef, string) {
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.MapT:
-		if n != nil {
-			return n.Key, "Key"
+		if node != nil {
+			return node.Key, "Key"
 		}
 	case *ir.Model:
-		if n != nil && n.AdditionalProperties != nil {
-			return n.AdditionalProperties.Key, "AdditionalProperties.Key"
+		if node != nil && node.AdditionalProperties != nil {
+			return node.AdditionalProperties.Key, "AdditionalProperties.Key"
 		}
 	default:
 		// No other kind types its members under a key.

@@ -88,17 +88,17 @@ func routeKey(operation *ir.Operation) string {
 	if len(operation.Bindings.HTTP) == 0 {
 		return ""
 	}
-	b := &operation.Bindings.HTTP[0]
-	if b.Inbound == ir.HTTPInboundWebhook {
-		return segment("webhook", b.Method+" "+b.WebhookName)
+	binding := &operation.Bindings.HTTP[0]
+	if binding.Inbound == ir.HTTPInboundWebhook {
+		return segment("webhook", binding.Method+" "+binding.WebhookName)
 	}
-	return segment("route", b.Method+" "+eraseVariables(b.URITemplate))
+	return segment("route", binding.Method+" "+eraseVariables(binding.URITemplate))
 }
 
 // eraseVariables writes each expression of an RFC 6570 template as {}, so a
 // route keeps its key when a variable is renamed.
 func eraseVariables(template string) string {
-	var b strings.Builder
+	var builder strings.Builder
 	for {
 		open := strings.IndexByte(template, '{')
 		if open < 0 {
@@ -108,12 +108,12 @@ func eraseVariables(template string) string {
 		if end < 0 {
 			break
 		}
-		b.WriteString(template[:open])
-		b.WriteString("{}")
+		builder.WriteString(template[:open])
+		builder.WriteString("{}")
 		template = template[open+end+1:]
 	}
-	b.WriteString(template)
-	return b.String()
+	builder.WriteString(template)
+	return builder.String()
 }
 
 // offerOperation offers key to operation, and, when operation takes it, keys
@@ -186,8 +186,8 @@ type callbackTarget struct {
 // document declares with an HTTP binding, in the order operation lists them.
 func (c *correlator) callbackTargets(operation *ir.Operation) []callbackTarget {
 	var targets []callbackTarget
-	for _, b := range operation.Bindings.HTTP {
-		for _, cb := range b.Callbacks {
+	for _, binding := range operation.Bindings.HTTP {
+		for _, cb := range binding.Callbacks {
 			for _, id := range cb.Operations {
 				target, ok := c.operations[id]
 				if !ok || len(target.Bindings.HTTP) == 0 {
@@ -221,8 +221,8 @@ func (c *correlator) params(key string, operation *ir.Operation) {
 // by where it travels and its prefix, in a segment of another kind than a wire
 // name's (docs/ir/http-binding.md#prefix-bindings).
 func paramKey(key string, operation *ir.Operation, parameter *ir.Parameter) string {
-	for _, b := range operation.Bindings.HTTP {
-		for _, pb := range b.ParamBindings {
+	for _, binding := range operation.Bindings.HTTP {
+		for _, pb := range binding.ParamBindings {
 			if pb.Param != parameter.ID || pb.Location == ir.HTTPLocationHost {
 				continue
 			}

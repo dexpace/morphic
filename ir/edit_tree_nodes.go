@@ -198,18 +198,18 @@ func (t *serviceTree) serviceOf(treeNode *treeNode) Service {
 // groupOf returns treeNodeValue's group as the edit holds it, building what is
 // stale in it first. It recurses no deeper than index read, which MaxGroupDepth
 // bounds.
-func (t *serviceTree) groupOf(treeNodeValue *treeNode) OperationGroup {
-	if !treeNodeValue.groups.stale && !treeNodeValue.operations.stale {
-		return *treeNodeValue.group
+func (t *serviceTree) groupOf(node *treeNode) OperationGroup {
+	if !node.groups.stale && !node.operations.stale {
+		return *node.group
 	}
-	operationGroup := *treeNodeValue.group
-	if treeNodeValue.groups.stale {
-		operationGroup.Groups = built(t, &treeNodeValue.groups, t.groupOf)
+	operationGroup := *node.group
+	if node.groups.stale {
+		operationGroup.Groups = built(t, &node.groups, t.groupOf)
 	}
-	if treeNodeValue.operations.stale {
-		operationGroup.Operations = built(t, &treeNodeValue.operations, func(otherTreeNode *treeNode) Operation { return *otherTreeNode.operation })
+	if node.operations.stale {
+		operationGroup.Operations = built(t, &node.operations, func(otherTreeNode *treeNode) Operation { return *otherTreeNode.operation })
 	}
-	treeNodeValue.group = &operationGroup
+	node.group = &operationGroup
 	return operationGroup
 }
 

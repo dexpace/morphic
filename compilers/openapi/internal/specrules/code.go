@@ -108,8 +108,8 @@ func cycles(names []string, parent map[string]string) map[string]bool {
 				break
 			}
 			if i, seen := at[name]; seen {
-				for _, n := range path[i:] {
-					on[n] = true
+				for _, token := range path[i:] {
+					on[token] = true
 				}
 				break
 			}
@@ -121,15 +121,15 @@ func cycles(names []string, parent map[string]string) map[string]bool {
 			}
 			name = up
 		}
-		for _, n := range path {
-			done[n] = true
+		for _, token := range path {
+			done[token] = true
 		}
 	}
 	return on
 }
 
 // quote spells a name in the double quotes a message uses.
-func quote(s string) string { return `"` + s + `"` }
+func quote(text string) string { return `"` + text + `"` }
 
 // operationAt is one operation of a path item, where it is written.
 type operationAt struct {
@@ -141,9 +141,9 @@ type operationAt struct {
 // entries of additionalOperations.
 func operationsOf(ruler ruler, item map[string]*yaml.Node, ptr jsontext.Pointer) []operationAt {
 	var out []operationAt
-	for _, m := range standardMethods() {
-		if operation, ok := item[m]; ok {
-			out = append(out, operationAt{node: operation, ptr: ptr.AppendToken(m)})
+	for _, method := range standardMethods() {
+		if operation, ok := item[method]; ok {
+			out = append(out, operationAt{node: operation, ptr: ptr.AppendToken(method)})
 		}
 	}
 	extra := ptr.AppendToken("additionalOperations")
@@ -174,8 +174,8 @@ func fragmentAt(path string) int {
 			}
 			return len(path)
 		case '{':
-			if n := strings.IndexAny(path[i+1:], "{}"); n > 0 && path[i+1+n] == '}' {
-				i += n + 1
+			if offset := strings.IndexAny(path[i+1:], "{}"); offset > 0 && path[i+1+offset] == '}' {
+				i += offset + 1
 			}
 		}
 	}
@@ -184,9 +184,9 @@ func fragmentAt(path string) int {
 
 // braced returns the text of each {group} s writes, up to the first brace no
 // group closes.
-func braced(s string) []string {
+func braced(text string) []string {
 	var out []string
-	rest := s
+	rest := text
 	for {
 		_, after, ok := strings.Cut(rest, "{")
 		if !ok {
@@ -485,9 +485,9 @@ func dependentRequired(ruler ruler, rule Rule) {
 			ruler.fail(rule, classType, ptr, "field \"dependentRequired\" entry "+quote(pair.Key)+" must be a list of strings")
 			continue
 		}
-		repeats(list, textOf, func(i, first int, s string) {
+		repeats(list, textOf, func(i, first int, text string) {
 			ruler.fail(rule, classDuplicate, itemPointer(ptr, i), "field \"dependentRequired\" entry "+quote(pair.Key)+
-				" repeats "+quote(s)+" first written at "+string(ruler.w.placed(itemPointer(ptr, first))))
+				" repeats "+quote(text)+" first written at "+string(ruler.w.placed(itemPointer(ptr, first))))
 		})
 	}
 }
@@ -539,8 +539,8 @@ func propertyDependency(ruler ruler, rule Rule, key string, list *yaml.Node, ptr
 	case len(list.Content) < rule.Min:
 		ruler.fail(rule, classCount, ptr, what+" must hold at least "+plural(rule.Min))
 	}
-	repeats(list, textOf, func(i, first int, s string) {
-		ruler.fail(rule, classDuplicate, itemPointer(ptr, i), what+" repeats "+quote(s)+" first written at "+
+	repeats(list, textOf, func(i, first int, text string) {
+		ruler.fail(rule, classDuplicate, itemPointer(ptr, i), what+" repeats "+quote(text)+" first written at "+
 			string(ruler.w.placed(itemPointer(ptr, first))))
 	})
 }

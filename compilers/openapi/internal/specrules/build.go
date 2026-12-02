@@ -117,8 +117,8 @@ func val(name string) Value { return Value{Name: name, Span: Always()} }
 // vals returns the values every minor admits.
 func vals(names ...string) []Value {
 	out := make([]Value, len(names))
-	for i, n := range names {
-		out[i] = val(n)
+	for i, name := range names {
+		out[i] = val(name)
 	}
 	return out
 }

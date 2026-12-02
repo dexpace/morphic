@@ -80,9 +80,9 @@ type pathOperation struct {
 // reports it.
 func pathOperations(pi *soa.PathItem) []pathOperation {
 	operations := make([]pathOperation, 0, len(httpMethods))
-	for _, m := range httpMethods {
-		if src := m.get(pi); src != nil {
-			operations = append(operations, pathOperation{method: strings.ToUpper(m.name), seg: ids.Ptr(m.name), src: src})
+	for _, method := range httpMethods {
+		if src := method.get(pi); src != nil {
+			operations = append(operations, pathOperation{method: strings.ToUpper(method.name), seg: ids.Ptr(method.name), src: src})
 		}
 	}
 	extra := pi.GetAdditionalOperations()
@@ -494,10 +494,10 @@ func keepItemParams(serviceContext service.Ctx, into carrier, pi *soa.PathItem, 
 		if !ok || cedes(paramConstruct(slot)) {
 			continue
 		}
-		p := componentlookup.Object[soa.Parameter](serviceContext.Bindings(), rp)
+		parameter := componentlookup.Object[soa.Parameter](serviceContext.Bindings(), rp)
 		entry := declPtr + ids.Ptr("parameters", strconv.Itoa(i))
-		occurrence := numbering.count(p.GetName(), string(p.GetIn()))
-		key := "openapi:" + into.scope + string(ids.ParamPath(p.GetName(), string(p.GetIn()), occurrence))
+		occurrence := numbering.count(parameter.GetName(), string(parameter.GetIn()))
+		key := "openapi:" + into.scope + string(ids.ParamPath(parameter.GetName(), string(parameter.GetIn()), occurrence))
 		kept, keepDiags := annotation.PreserveNodeInto(into.unmodeled, key, rp.GetCore().GetRootNode(),
 			ir.ReasonNoIRHome, serviceContext.Place().At(entry))
 		diags = append(diags, keepDiags...)

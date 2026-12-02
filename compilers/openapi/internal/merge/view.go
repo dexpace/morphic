@@ -151,16 +151,16 @@ func combineViews(near, far aliasView) aliasView {
 // declarations do. An open enum's bounds also constrain the values it does not
 // list, which no node of its kind holds, so false is returned for any.
 func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
-	switch n := end.(type) {
+	switch node := end.(type) {
 	case *ir.Enum:
-		if !n.Closed && !sameBounds(bounds, nil) {
+		if !node.Closed && !sameBounds(bounds, nil) {
 			return nil, false
 		}
-		return nil, !slices.ContainsFunc(n.Members, func(enumMember ir.EnumMember) bool {
+		return nil, !slices.ContainsFunc(node.Members, func(enumMember ir.EnumMember) bool {
 			return ir.ConstraintsAdmit(bounds, enumMember.Value) != ir.AdmitsYes
 		})
 	case *ir.Literal:
-		return nil, ir.ConstraintsAdmit(bounds, n.Value) == ir.AdmitsYes
+		return nil, ir.ConstraintsAdmit(bounds, node.Value) == ir.AdmitsYes
 	default:
 		return bounds, true
 	}
@@ -232,8 +232,8 @@ func nearerCommon(near, far ir.TypeCommon) ir.TypeCommon {
 	unmodeled, docs := far.Unmodeled, nearerDocs(far.Docs, near.Docs)
 	fields, said := reflect.ValueOf(&out).Elem(), reflect.ValueOf(near)
 	for i := range fields.NumField() {
-		if f := said.Field(i); !f.IsZero() {
-			fields.Field(i).Set(f)
+		if setField := said.Field(i); !setField.IsZero() {
+			fields.Field(i).Set(setField)
 		}
 	}
 	out.Docs, out.Unmodeled = docs, unmodeled
@@ -279,29 +279,29 @@ func nearerDocs(far, near ir.Docs) ir.Docs {
 // bounds, and false where end is of a kind the merge builds no node of: a model,
 // a union or what the judgment reads otherwise.
 func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (ir.TypeDef, bool) {
-	switch n := end.(type) {
+	switch node := end.(type) {
 	case *ir.Enum:
-		out := *n
+		out := *node
 		out.TypeCommon = typeCommon
 		return &out, true
 	case *ir.Literal:
-		out := *n
+		out := *node
 		out.TypeCommon = typeCommon
 		return &out, true
 	case *ir.Scalar:
-		out := *n
+		out := *node
 		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
 	case *ir.List:
-		out := *n
+		out := *node
 		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
 	case *ir.MapT:
-		out := *n
+		out := *node
 		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
 	case *ir.Tuple:
-		out := *n
+		out := *node
 		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
 	default:

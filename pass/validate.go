@@ -173,11 +173,11 @@ type walked struct {
 // ctx's error alone if the walk stopped at it.
 func walkDocument(ctx context.Context, doc *ir.Document, walk walkFunc) (walked, error) {
 	refs := ir.NewIDReferences(doc)
-	walkedValue := walked{refs: refs, properties: &propertyIDSites{refs: refs}, empty: &ir.EmptyReferences{}}
-	truncated, err := walk(ctx, doc, ir.DocumentPath, walkedValue.refs, walkedValue.properties, walkedValue.empty)
+	state := walked{refs: refs, properties: &propertyIDSites{refs: refs}, empty: &ir.EmptyReferences{}}
+	truncated, err := walk(ctx, doc, ir.DocumentPath, state.refs, state.properties, state.empty)
 	if err != nil {
 		return walked{}, err
 	}
-	walkedValue.truncated = truncated
-	return walkedValue, nil
+	state.truncated = truncated
+	return state, nil
 }

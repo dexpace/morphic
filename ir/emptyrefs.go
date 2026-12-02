@@ -81,28 +81,28 @@ func (e *EmptyReferences) List() []EmptyReference {
 // appendEmpty records each empty ID the field refFieldValue of owner holds; at
 // is where owner sits.
 func (e *EmptyReferences) appendEmpty(owner reflect.Value, refField refField, at WalkPath) {
-	v := owner.Field(refField.index)
+	field := owner.Field(refField.index)
 	switch refField.shape {
 	case idScalar:
-		if v.String() == "" && !emptyAllowed(owner, refField.rule) {
+		if field.String() == "" && !emptyAllowed(owner, refField.rule) {
 			e.record(refField, fieldPath(at, refField), refField.rule == idLocator)
 		}
 	case idPointer:
-		if !v.IsNil() && v.Elem().String() == "" {
+		if !field.IsNil() && field.Elem().String() == "" {
 			e.record(refField, fieldPath(at, refField), false)
 		}
 	case idSlice:
-		for i := range v.Len() {
-			if v.Index(i).String() == "" {
+		for i := range field.Len() {
+			if field.Index(i).String() == "" {
 				e.record(refField, fieldPath(at, refField)+"["+strconv.Itoa(i)+"]", false)
 			}
 		}
 	case idMapKey:
-		if v.MapIndex(reflect.Zero(v.Type().Key())).IsValid() {
+		if field.MapIndex(reflect.Zero(field.Type().Key())).IsValid() {
 			e.record(refField, fieldPath(at, refField)+"[]"+MapKeySuffix, false)
 		}
 	case idMap:
-		e.appendEmptyValues(v, refField, at)
+		e.appendEmptyValues(field, refField, at)
 	}
 }
 

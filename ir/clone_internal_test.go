@@ -23,9 +23,9 @@ type cloneProbe struct {
 }
 
 // chainTo returns a chain of n links ending at tail.
-func chainTo(n int, tail *cloneLink) *cloneLink {
+func chainTo(count int, tail *cloneLink) *cloneLink {
 	link := tail
-	for range n {
+	for range count {
 		link = &cloneLink{Next: link}
 	}
 	return link
@@ -65,8 +65,8 @@ func TestCloner_CopiesMapEntriesInKeyOrder(t *testing.T) {
 }
 
 // chainEnd returns the link n steps along from link.
-func chainEnd(link *cloneLink, n int) *cloneLink {
-	for range n {
+func chainEnd(link *cloneLink, count int) *cloneLink {
+	for range count {
 		link = link.Next
 	}
 	return link

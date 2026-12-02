@@ -157,9 +157,9 @@ func TestVerify_ExampleArmsAreHeldAtEveryCarrier(t *testing.T) {
 
 // exampleGrowth is a document of n models, each with the two examples a clean
 // document carries, and a property with one.
-func exampleGrowth(n int) *ir.Document {
+func exampleGrowth(count int) *ir.Document {
 	doc := scenarioBase()
-	for i := range n {
+	for i := range count {
 		id := ir.TypeID(fmt.Sprintf("type/x/G%d", i))
 		model := &ir.Model{ID: id, Name: named("g"), Properties: []ir.Property{{
 			ID: ir.PropertyID(fmt.Sprintf("property/x/G%d/a", i)), Name: named("a"), Type: ir.TypeRef{Target: "type/primitive/string"},

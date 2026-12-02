@@ -15,8 +15,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func number(s string) ir.Value      { return ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(s)} }
-func stringValue(s string) ir.Value { return ir.Value{Kind: ir.ValueString, String: s} }
+func number(text string) ir.Value      { return ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(text)} }
+func stringValue(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
 
 // TestAdmitsFormat_JudgesTimeAsAFullTime pins the boundary of the one format
 // judged by name: time, RFC 3339's full-time, which carries the offset the time

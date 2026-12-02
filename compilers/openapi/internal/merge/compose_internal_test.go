@@ -64,8 +64,8 @@ func composeRegistry() map[ir.TypeID]ir.TypeDef {
 
 // declaredAt is where the nth declaration of a field is written, each in an
 // allOf entry of one schema.
-func declaredAt(n int) jsontext.Pointer {
-	return jsontext.Pointer(fmt.Sprintf("/s/allOf/%d/properties/data", n))
+func declaredAt(count int) jsontext.Pointer {
+	return jsontext.Pointer(fmt.Sprintf("/s/allOf/%d/properties/data", count))
 }
 
 // foldKey is where a fold of declarations at declaredAt mints its node: the
@@ -74,9 +74,9 @@ func declaredAt(n int) jsontext.Pointer {
 const foldKey jsontext.Pointer = "/s/allOf/properties/data"
 
 // nthDecl is the nth declaration of a field, of target.
-func nthDecl(n int, target ir.TypeID) declaration {
+func nthDecl(count int, target ir.TypeID) declaration {
 	return declaration{
-		property: ir.Property{WireName: "data", Type: ir.TypeRef{Target: target}, Provenance: ptrAt(declaredAt(n))},
+		property: ir.Property{WireName: "data", Type: ir.TypeRef{Target: target}, Provenance: ptrAt(declaredAt(count))},
 		source:   written(`{}`),
 	}
 }
@@ -347,7 +347,7 @@ func TestFold_AliasesOfOneModelComposeThoughTheirBoundsMeet(t *testing.T) {
 // model refuses, which is reported and kept, whichever declaration wrote it.
 func TestFold_AComposedFieldAdoptsWhatItsCompositionAdmits(t *testing.T) {
 	t.Parallel()
-	text := func(s string) ir.Value { return ir.Value{Kind: ir.ValueString, String: s} }
+	text := func(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
 	object := func(names ...string) ir.Value {
 		value := ir.Value{Kind: ir.ValueObject}
 		for _, name := range names {

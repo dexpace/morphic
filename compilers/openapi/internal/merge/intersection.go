@@ -162,37 +162,37 @@ func sitelessCopy(a, b ir.TypeDef) bool {
 // and what else they say adopted (adopt), or false where the nodes are of
 // kinds no node holds together.
 func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Pointer, depth int) (ir.TypeDef, bool) {
-	switch n := nodes[0].(type) {
+	switch node := nodes[0].(type) {
 	case *ir.Literal:
-		out := *n
+		out := *node
 		return &out, len(nodes) == 2
 	case *ir.Scalar:
 		if bare, ok := nodes[len(nodes)-1].(*ir.Primitive); ok && len(nodes) == 2 {
-			return b.formatIntersection(n, bare)
+			return b.formatIntersection(node, bare)
 		}
-		out := *n
+		out := *node
 		return &out, sameKind[*ir.Scalar](nodes)
 	case *ir.Union:
 		// Unions intersect only where their variants are the same (unionsAlike), so
 		// the node is the first's, holding the bounds every one says.
-		out := *n
+		out := *node
 		return &out, sameKind[*ir.Union](nodes)
 	case *ir.Enum:
-		out := *n
-		out.Members = sharedBy(n.Members, nodes[1:])
+		out := *node
+		out.Members = sharedBy(node.Members, nodes[1:])
 		valueType, narrowest := narrowestValueType(nodes)
 		out.ValueType = valueType
 		return &out, narrowest && (len(out.Members) > 0 || everyAdmitsNull(all))
 	case *ir.List:
-		out := *n
+		out := *node
 		out.ElementType = b.settle(membersOf(all, nodes, func(list *ir.List) ir.TypeRef { return list.ElementType }), pointer+"/items", depth)
 		return &out, sameKind[*ir.List](nodes)
 	case *ir.MapT:
-		out := *n
+		out := *node
 		out.Value = b.settle(membersOf(all, nodes, func(mapT *ir.MapT) ir.TypeRef { return mapT.Value }), pointer+"/additionalProperties", depth)
 		return &out, sameKind[*ir.MapT](nodes)
 	case *ir.Tuple:
-		return b.tuple(n, all, nodes, pointer, depth)
+		return b.tuple(node, all, nodes, pointer, depth)
 	default:
 		return nil, false
 	}
@@ -240,8 +240,8 @@ func sameKind[T ir.TypeDef](nodes []ir.TypeDef) bool {
 func membersOf[T ir.TypeDef](all []member, nodes []ir.TypeDef, of func(T) ir.TypeRef) []member {
 	out := make([]member, 0, len(nodes))
 	for k, typeDef := range nodes {
-		if n, ok := typeDef.(T); ok {
-			out = append(out, member{ref: of(n), decl: all[k].decl})
+		if typed, ok := typeDef.(T); ok {
+			out = append(out, member{ref: of(typed), decl: all[k].decl})
 		}
 	}
 	return out

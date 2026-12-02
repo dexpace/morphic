@@ -142,7 +142,7 @@ func TestVerify_ScenarioBodyIsStatedOneWay(t *testing.T) {
 	t.Parallel()
 	const code = "ir/input-body-twice"
 	object := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: scenario}}}
-	stringValue := scenario
+	text := scenario
 	for _, tc := range []struct {
 		name  string
 		bind  ir.HTTPParamBinding
@@ -158,7 +158,7 @@ func TestVerify_ScenarioBodyIsStatedOneWay(t *testing.T) {
 		{
 			name:  "a parameter bound as the whole body, valued beside the Body",
 			bind:  ir.HTTPParamBinding{Param: "parameter/x/o/q", Location: ir.HTTPLocationBody},
-			input: ir.ScenarioInput{Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenario}, Body: &stringValue},
+			input: ir.ScenarioInput{Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenario}, Body: &text},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

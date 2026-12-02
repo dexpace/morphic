@@ -210,13 +210,13 @@ func schemaOf(refs *typed.Bindings, js *oas3.JSONSchema[oas3.Referenceable]) *oa
 	if js == nil || !js.IsSchema() {
 		return nil
 	}
-	s := js.GetSchema()
+	oasSchema := js.GetSchema()
 	if refs.RefSite(js) {
 		if end := refs.End(js); end != nil {
 			return end.GetSchema()
 		}
 	}
-	return s
+	return oasSchema
 }
 
 // statementOf is schemaOf read as a statement: the schema whose object

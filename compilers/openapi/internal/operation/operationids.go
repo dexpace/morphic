@@ -236,9 +236,9 @@ type disjointSets struct {
 	members [][]int // set → its items; empty once merged into another
 }
 
-func newDisjointSets(n int) *disjointSets {
-	disjointSets := &disjointSets{set: make([]int, n), members: make([][]int, n)}
-	for i := range n {
+func newDisjointSets(count int) *disjointSets {
+	disjointSets := &disjointSets{set: make([]int, count), members: make([][]int, count)}
+	for i := range count {
 		disjointSets.set[i], disjointSets.members[i] = i, []int{i}
 	}
 	return disjointSets

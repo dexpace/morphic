@@ -61,15 +61,15 @@ func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bo
 	if !ok {
 		return SchemaRules{}, false
 	}
-	dialectValue, unread := dialectOf(minor, dialect)
-	rows := &schemaRows{minor: minor, ignoresRefFields: dialectValue.ignoresRefFields, draft: dialectValue.keywords != nil,
+	read, unread := dialectOf(minor, dialect)
+	rows := &schemaRows{minor: minor, ignoresRefFields: read.ignoresRefFields, draft: read.keywords != nil,
 		booleans: obj.Boolean.Holds(minor)}
 	rows.object = obj
-	rows.object.Fields = definedAt(obj, minor, dialectValue)
+	rows.object.Fields = definedAt(obj, minor, read)
 	if rows.draft {
-		rows.booleans = dialectValue.booleans
-		if dialectValue.rules != nil {
-			rows.object.Rules = slices.Concat(obj.Rules, dialectValue.rules())
+		rows.booleans = read.booleans
+		if read.rules != nil {
+			rows.object.Rules = slices.Concat(obj.Rules, read.rules())
 		}
 	}
 	rows.object.Boolean = MinorVersionRange{}
@@ -138,7 +138,7 @@ func laterThan(obj Object, minor Minor, draft bool, fields map[string]Field) map
 // has rows for, and whether id is an absolute URI the table has no rows for. A
 // dialect is compared without a trailing empty fragment, which draft 4's id
 // writes and 2020-12's does not, as `$schema` values spell both.
-func dialectOf(minor Minor, id string) (dialectValue dialect, unread bool) {
+func dialectOf(minor Minor, id string) (read dialect, unread bool) {
 	if id == "" || minor == V30 {
 		return dialect{}, false
 	}
@@ -224,8 +224,8 @@ func (r SchemaRules) Takes(name string, shape Shape) bool {
 	if !ok {
 		return false
 	}
-	return field.Shape == shape || slices.ContainsFunc(field.Alts, func(a Alt) bool {
-		return a.Shape == shape && a.Span.Holds(r.rows.minor)
+	return field.Shape == shape || slices.ContainsFunc(field.Alts, func(alt Alt) bool {
+		return alt.Shape == shape && alt.Span.Holds(r.rows.minor)
 	})
 }
 

@@ -56,26 +56,26 @@ var lags = map[state][]string{
 // of lags is one the model names, so a release adding one fails here.
 func TestGrammar_FieldsAreTheModels(t *testing.T) {
 	t.Parallel()
-	for model, stateValue := range modelStates {
+	for model, expected := range modelStates {
 		want := map[string]state{}
 		for f := range model.Fields() {
 			if key := f.Tag.Get("key"); key != "" && key != "extensions" && key != "$ref" {
 				want[key] = modelState(t, f.Type)
 			}
 		}
-		if state, isContainer := entries[stateValue]; isContainer {
+		if state, isContainer := entries[expected]; isContainer {
 			for key, ws := range want {
 				assert.Equal(t, class(ws), class(state), "%s.%s is read as an entry", model.Name(), key)
 			}
 			continue
 		}
-		got := maps.Clone(fields[stateValue])
+		got := maps.Clone(fields[expected])
 		delete(got, "$ref")
-		for _, lag := range lags[stateValue] {
+		for _, lag := range lags[expected] {
 			assert.NotContains(t, want, lag, "%s.%s is a field the model names", model.Name(), lag)
 			delete(got, lag)
 		}
-		if stateValue == sPathItem {
+		if expected == sPathItem {
 			for key, ks := range got {
 				if ks == sOperation {
 					assert.True(t, soa.IsStandardMethod(key), "%s is no method the model reads", key)

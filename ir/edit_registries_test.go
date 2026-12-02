@@ -222,7 +222,7 @@ func TestEditor_ReadsTheRegistriesAsTheEditHoldsThem(t *testing.T) {
 	channel, cHeld := editor.Channel("c/a")
 	_, mHeld := editor.Message("m/a")
 	message, otherHeld := editor.Message("m/b")
-	a, aHeld := editor.AuthScheme("a/b")
+	authScheme, aHeld := editor.AuthScheme("a/b")
 	_, absent := editor.AuthScheme("a/x")
 
 	assert.True(t, sHeld)
@@ -234,7 +234,7 @@ func TestEditor_ReadsTheRegistriesAsTheEditHoldsThem(t *testing.T) {
 	assert.True(t, otherHeld)
 	assert.Equal(t, doc.Messages["m/b"].Docs, message.Docs)
 	assert.True(t, aHeld)
-	assert.Equal(t, "changed", a.Docs.Summary)
+	assert.Equal(t, "changed", authScheme.Docs.Summary)
 	assert.False(t, absent)
 }
 
@@ -283,15 +283,15 @@ func TestEditor_RefusesRegistryWritesOnlyABugMakes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc, control := registriesDoc(), registriesDoc()
-			editor, editorValue := ir.NewEditor(doc), ir.NewEditor(control)
+			editor, controlEditor := ir.NewEditor(doc), ir.NewEditor(control)
 			if tt.before != nil {
 				tt.before(editor)
-				tt.before(editorValue)
+				tt.before(controlEditor)
 			}
 			tt.refused(editor)
 
 			out, diags := editor.Finish()
-			want, ctrl := editorValue.Finish()
+			want, ctrl := controlEditor.Finish()
 
 			require.Empty(t, ctrl, "a write before the refused one was refused as well, so the case tests the wrong write")
 			got := refusals(t, diags)

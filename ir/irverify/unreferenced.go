@@ -33,13 +33,13 @@ func noUnreferencedReports(declarations) []Violation { return nil }
 // Targets). A truncated walk reports nothing here, as ir/walk-truncated
 // already notes the incomplete check.
 func checkUnreferencedAnonymousTypes(doc *ir.Document) walkCheck {
-	g := newAnonGraph(doc.Types)
-	if g == nil {
+	graph := newAnonGraph(doc.Types)
+	if graph == nil {
 		return walkCheck{report: noUnreferencedReports}
 	}
 	return walkCheck{
-		visit:  g.visit,
-		report: g.report,
+		visit:  graph.visit,
+		report: graph.report,
 	}
 }
 
@@ -58,32 +58,32 @@ type anonGraph struct {
 // newAnonGraph indexes the anonymous types of types, or returns nil when none
 // exist.
 func newAnonGraph(types ir.TypeRegistry) *anonGraph {
-	var n int
+	var count int
 	for _, typeDef := range types {
 		if !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous {
-			n++
+			count++
 		}
 	}
-	if n == 0 {
+	if count == 0 {
 		return nil
 	}
-	ids := make([]ir.TypeID, 0, n)
+	ids := make([]ir.TypeID, 0, count)
 	for id, typeDef := range types {
 		if !ir.IsNilTypeDef(typeDef) && typeDef.Common().Anonymous {
 			ids = append(ids, id)
 		}
 	}
 	slices.Sort(ids)
-	index := make(map[ir.TypeID]int, n)
+	index := make(map[ir.TypeID]int, count)
 	for i, id := range ids {
 		index[id] = i
 	}
 	return &anonGraph{
 		anonIDs:    ids,
 		anonIndex:  index,
-		reached:    make([]bool, n),
-		stack:      make([]int, 0, n),
-		edges:      make([]anonEdge, 0, max(16, 4*n)),
+		reached:    make([]bool, count),
+		stack:      make([]int, 0, count),
+		edges:      make([]anonEdge, 0, max(16, 4*count)),
 		ownerIndex: -1,
 	}
 }
@@ -143,11 +143,11 @@ func (g *anonGraph) record(id ir.TypeID) {
 // report propagates reachability across anonymous-to-anonymous edges and
 // returns a violation for every anonymous type left unreachable.
 func (g *anonGraph) report(decls declarations) []Violation {
-	n := len(g.anonIDs)
-	if decls.truncated || len(g.stack) == n {
+	count := len(g.anonIDs)
+	if decls.truncated || len(g.stack) == count {
 		return nil
 	}
-	if g.propagate() == n {
+	if g.propagate() == count {
 		return nil
 	}
 	var vs []Violation
@@ -170,19 +170,19 @@ func (g *anonGraph) propagate() int {
 	if reachedCount == 0 || len(g.edges) == 0 {
 		return reachedCount
 	}
-	n := len(g.anonIDs)
-	offsets := make([]int, n+1)
-	for _, e := range g.edges {
-		offsets[e.from+1]++
+	count := len(g.anonIDs)
+	offsets := make([]int, count+1)
+	for _, edge := range g.edges {
+		offsets[edge.from+1]++
 	}
-	for i := 1; i <= n; i++ {
+	for i := 1; i <= count; i++ {
 		offsets[i] += offsets[i-1]
 	}
 	adj := make([]int, len(g.edges))
-	cursor := slices.Clone(offsets[:n])
-	for _, e := range g.edges {
-		adj[cursor[e.from]] = e.to
-		cursor[e.from]++
+	cursor := slices.Clone(offsets[:count])
+	for _, edge := range g.edges {
+		adj[cursor[edge.from]] = edge.to
+		cursor[edge.from]++
 	}
 	for len(g.stack) > 0 {
 		cur := g.stack[len(g.stack)-1]

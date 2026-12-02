@@ -238,9 +238,9 @@ func factsBaseID(k int) ir.TypeID  { return ir.TypeID(fmt.Sprintf("m%06d", k)) }
 
 // factsChain returns n+1 models chained by Base, factsChainID(0) at the top,
 // each shaped by mutate.
-func factsChain(n int, mutate func(i int, model *ir.Model)) []ir.TypeDef {
-	defs := make([]ir.TypeDef, 0, n+1)
-	for i := 0; i <= n; i++ {
+func factsChain(count int, mutate func(i int, model *ir.Model)) []ir.TypeDef {
+	defs := make([]ir.TypeDef, 0, count+1)
+	for i := 0; i <= count; i++ {
 		defs = append(defs, irtest.ModelOf(factsChainID(i), func(model *ir.Model) {
 			if i > 0 {
 				model.Base = &ir.TypeRef{Target: factsChainID(i - 1)}
@@ -271,11 +271,11 @@ type factsIDs struct {
 }
 
 // newFactsIDs makes the IDs of size n.
-func newFactsIDs(n int) factsIDs {
-	ids := factsIDs{chain: make([]ir.TypeID, n+1), bases: make([]ir.TypeID, n), properties: make([]ir.PropertyID, n+1)}
-	for i := range n + 1 {
+func newFactsIDs(count int) factsIDs {
+	ids := factsIDs{chain: make([]ir.TypeID, count+1), bases: make([]ir.TypeID, count), properties: make([]ir.PropertyID, count+1)}
+	for i := range count + 1 {
 		ids.chain[i], ids.properties[i] = factsChainID(i), factsPropertyID(i)
-		if i < n {
+		if i < count {
 			ids.bases[i] = factsBaseID(i)
 		}
 	}
@@ -292,89 +292,91 @@ func newFactsIDs(n int) factsIDs {
 func factsWorkShapes() map[string]factsWorkShape {
 	return map[string]factsWorkShape{
 		"each level of a chain asked of the fresh mixin above it": {
-			doc: func(n int) *ir.Document {
-				defs := factsChain(n, func(i int, model *ir.Model) {
+			doc: func(count int) *ir.Document {
+				defs := factsChain(count, func(i int, model *ir.Model) {
 					if i > 0 {
 						model.Mixins = []ir.TypeRef{{Target: factsBaseID(i - 1)}}
 					}
 				})
-				for k := range n {
+				for k := range count {
 					defs = append(defs, irtest.ModelOf(factsBaseID(k), nil))
 				}
 				return irtest.DocOf(defs...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) (yes int) {
-				for i := 1; i <= n; i++ {
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := 1; i <= count; i++ {
 					yes += factsCount(documentFacts.CompositionReaches(ids.chain[i-1], ids.bases[i-1]))
 				}
 				return yes
 			},
 		},
 		"many bases routing to the bottom of one chain": {
-			doc: func(n int) *ir.Document {
-				defs := factsChain(n, nil)
-				for k := range n {
+			doc: func(count int) *ir.Document {
+				defs := factsChain(count, nil)
+				for k := range count {
 					defs = append(defs, irtest.ModelOf(factsBaseID(k), nil))
 				}
 				return irtest.DocOf(defs...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) (yes int) {
-				for k := range n {
-					yes += factsCount(documentFacts.IsSubtype(ids.chain[n], ids.bases[k]))
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for k := range count {
+					yes += factsCount(documentFacts.IsSubtype(ids.chain[count], ids.bases[k]))
 				}
 				return yes
 			},
 		},
 		"each model of a chain routing to the next": {
-			doc: func(n int) *ir.Document { return irtest.DocOf(factsChain(n, nil)...) },
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) (yes int) {
-				for i := range n {
+			doc: func(count int) *ir.Document { return irtest.DocOf(factsChain(count, nil)...) },
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := range count {
 					yes += factsCount(documentFacts.IsSubtype(ids.chain[i+1], ids.chain[i]))
 				}
 				return yes
 			},
 		},
 		"the top of a chain routing to every model below it": {
-			doc: func(n int) *ir.Document { return irtest.DocOf(factsChain(n, nil)...) },
+			doc: func(count int) *ir.Document { return irtest.DocOf(factsChain(count, nil)...) },
 			ask: factsAskTopOfChain,
 		},
 		"the same beside an unrelated model naming two supertypes": {
-			doc: func(n int) *ir.Document { return irtest.DocOf(append(factsChain(n, nil), factsDiamond("x")...)...) },
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(append(factsChain(count, nil), factsDiamond("x")...)...)
+			},
 			ask: factsAskTopOfChain,
 		},
 		"the top's tag asked of every model of a chain": {
-			doc: func(n int) *ir.Document {
-				return irtest.DocOf(factsChain(n, func(i int, model *ir.Model) {
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(factsChain(count, func(i int, model *ir.Model) {
 					if i == 0 {
 						model.Properties = []ir.Property{{ID: factsPropertyID(0)}}
 					}
 				})...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) (yes int) {
-				for i := 1; i <= n; i++ {
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := 1; i <= count; i++ {
 					yes += factsCount(documentFacts.Exposes(ids.chain[i], ids.properties[0]))
 				}
 				return yes
 			},
 		},
 		"every model's property asked of the bottom of a chain": {
-			doc: func(n int) *ir.Document {
-				return irtest.DocOf(factsChain(n, func(i int, model *ir.Model) { model.Properties = []ir.Property{{ID: factsPropertyID(i)}} })...)
+			doc: func(count int) *ir.Document {
+				return irtest.DocOf(factsChain(count, func(i int, model *ir.Model) { model.Properties = []ir.Property{{ID: factsPropertyID(i)}} })...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) (yes int) {
-				for i := range n {
-					yes += factsCount(documentFacts.Exposes(ids.chain[n], ids.properties[i]))
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := range count {
+					yes += factsCount(documentFacts.Exposes(ids.chain[count], ids.properties[i]))
 				}
 				return yes
 			},
 		},
 		"usage of a chain of discriminated bases": {
-			doc: func(n int) *ir.Document {
-				defs := factsChain(n, func(_ int, model *ir.Model) { model.Discriminator = &ir.Discriminator{PropertyName: "k"} })
+			doc: func(count int) *ir.Document {
+				defs := factsChain(count, func(_ int, model *ir.Model) { model.Discriminator = &ir.Discriminator{PropertyName: "k"} })
 				return useDoc(ir.Operation{Responses: []ir.Response{{Payload: useBody("application/json", factsChainID(0))}}}, defs...)
 			},
-			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) (yes int) {
-				for i := 0; i <= n; i++ {
+			ask: func(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+				for i := 0; i <= count; i++ {
 					yes += factsCount(documentFacts.Usage(ids.chain[i]) == irfacts.UsageOutput)
 				}
 				return yes - 1
@@ -385,8 +387,8 @@ func factsWorkShapes() map[string]factsWorkShape {
 
 // factsAskTopOfChain asks whether each model of a chain of n below its top is
 // a subtype of the top.
-func factsAskTopOfChain(documentFacts *irfacts.DocumentFacts, ids factsIDs, n int) (yes int) {
-	for i := 1; i <= n; i++ {
+func factsAskTopOfChain(documentFacts *irfacts.DocumentFacts, ids factsIDs, count int) (yes int) {
+	for i := 1; i <= count; i++ {
 		yes += factsCount(documentFacts.IsSubtype(ids.chain[i], ids.chain[0]))
 	}
 	return yes

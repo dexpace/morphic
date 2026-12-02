@@ -126,11 +126,11 @@ func TestVerify_ACleanComponentCostsNothing(t *testing.T) {
 // scaledDocument compiles a spec of n components, each an operation and the
 // schema it returns, which reach every walking check, and requires the
 // document to be clean.
-func scaledDocument(t *testing.T, n int) *ir.Document {
+func scaledDocument(t *testing.T, count int) *ir.Document {
 	t.Helper()
 	var spec strings.Builder
 	spec.WriteString("openapi: 3.1.0\ninfo: {title: scaled, version: '1'}\npaths:\n")
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&spec, `  /pets%[1]d/{id}:
     get:
       operationId: getPet%[1]d
@@ -146,7 +146,7 @@ func scaledDocument(t *testing.T, n int) *ir.Document {
 	}
 	spec.WriteString("components:\n  responses:\n    Missing:\n      description: missing\n" +
 		"      headers: {X-Rate: {schema: {type: integer}}}\n  schemas:\n")
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&spec, `    Pet%d:
       type: object
       x-kept: {a: [1, b]}

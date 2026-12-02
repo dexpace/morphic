@@ -56,11 +56,11 @@ func NamedPointerBytes(ctx context.Context, root *yaml.Node, maxSteps int) (byte
 
 // pointerBytes is the bytes of pointer as its tokens are written.
 func pointerBytes(pointer jsontext.Pointer) int {
-	n := 0
+	count := 0
 	for token := range pointer.Tokens() {
-		n = sat(n, len(token)+1)
+		count = sat(count, len(token)+1)
 	}
-	return n
+	return count
 }
 
 // namedKey is a node read at a state of the grammar.
@@ -150,14 +150,14 @@ func (w *named) shapeOf(ctx context.Context, top namedKey) namedShape {
 // below returns the (node, state) pairs namedKeyValue's shape is made of, and
 // notes the references namedKeyValue writes. A scalar read raw holds none, so a
 // raw value costs a step for each mapping and list it holds.
-func (w *named) below(namedKeyValue namedKey) []namedFrame {
-	node := namedKeyValue.n
+func (w *named) below(at namedKey) []namedFrame {
+	node := at.n
 	if node == nil {
 		return nil
 	}
-	w.noteRefs(namedKeyValue)
+	w.noteRefs(at)
 	var out []namedFrame
-	w.eachNamedChild(node, namedKeyValue.s, func(child *yaml.Node, state state, _ int) {
+	w.eachNamedChild(node, at.s, func(child *yaml.Node, state state, _ int) {
 		if state == sRaw && (child == nil || child.Kind == yaml.ScalarNode) {
 			return
 		}
@@ -171,19 +171,19 @@ func (w *named) below(namedKeyValue namedKey) []namedFrame {
 // measured is namedKeyValue's shape once what it is made of is measured. A node
 // read raw names what a compile names inside it and not itself, which the node
 // holding it adds (rawNamed).
-func (w *named) measured(namedKeyValue namedKey) namedShape {
-	node := namedKeyValue.n
+func (w *named) measured(at namedKey) namedShape {
+	node := at.n
 	if node == nil {
 		return namedShape{}
 	}
 	out := namedShape{nodes: 1}
-	if namedKeyValue.s == sRaw {
+	if at.s == sRaw {
 		out = rawNamed(node)
 	}
-	member := node.Kind == yaml.MappingNode && namedKeyValue.s != sRaw
-	w.eachNamedChild(node, namedKeyValue.s, func(child *yaml.Node, state state, edge int) {
+	member := node.Kind == yaml.MappingNode && at.s != sRaw
+	w.eachNamedChild(node, at.s, func(child *yaml.Node, state state, edge int) {
 		got := w.memo[namedKey{n: child, s: state}]
-		if state == sRaw && namedKeyValue.s != sRaw {
+		if state == sRaw && at.s != sRaw {
 			// A raw value's root, which a compile names alone.
 			got.nodes = sat(got.nodes, 1)
 		}

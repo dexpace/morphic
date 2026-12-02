@@ -23,17 +23,17 @@ import (
 // so none is a copy of another, and the models A and B.
 func meetRegistry() map[ir.TypeID]ir.TypeDef {
 	reg := narrowingRegistry()
-	at := func(n int) ir.Provenance { return ptrAt(declaredAt(n)) }
-	members := func(n int, values ...string) []ir.EnumMember {
+	at := func(count int) ir.Provenance { return ptrAt(declaredAt(count)) }
+	members := func(count int, values ...string) []ir.EnumMember {
 		out := make([]ir.EnumMember, len(values))
 		for i, v := range values {
-			out[i] = ir.EnumMember{ID: ir.EnumMemberID("enum-member/anonymous" + string(declaredAt(n)) + "/s:" + v), Value: stringValue(v)}
+			out[i] = ir.EnumMember{ID: ir.EnumMemberID("enum-member/anonymous" + string(declaredAt(count)) + "/s:" + v), Value: stringValue(v)}
 		}
 		return out
 	}
-	enum := func(id ir.TypeID, n int, values ...string) {
-		reg[id] = &ir.Enum{ID: id, Anonymous: true, Provenance: at(n), Closed: true,
-			ValueType: ir.PrimitiveString, Members: members(n, values...)}
+	enum := func(id ir.TypeID, count int, values ...string) {
+		reg[id] = &ir.Enum{ID: id, Anonymous: true, Provenance: at(count), Closed: true,
+			ValueType: ir.PrimitiveString, Members: members(count, values...)}
 	}
 	enum("type/ab", 0, "a", "b")
 	enum("type/a", 1, "a")
@@ -47,8 +47,8 @@ func meetRegistry() map[ir.TypeID]ir.TypeDef {
 	enum("type/ba", 1, "b", "a")
 	enum("type/abc-described", 0, "a", "b", "c")
 	reg["type/abc-described"].Common().Docs.Description = "d"
-	list := func(id ir.TypeID, n int, element ir.TypeRef, typeCommon ir.TypeCommon) {
-		typeCommon.ID, typeCommon.Anonymous, typeCommon.Provenance = id, true, at(n)
+	list := func(id ir.TypeID, count int, element ir.TypeRef, typeCommon ir.TypeCommon) {
+		typeCommon.ID, typeCommon.Anonymous, typeCommon.Provenance = id, true, at(count)
 		reg[id] = &ir.List{TypeCommon: typeCommon, ElementType: element}
 	}
 	described := func(d string) ir.TypeCommon { return ir.TypeCommon{Docs: ir.Docs{Description: d}} }
@@ -155,8 +155,8 @@ func TestFold_ANarrowerListAdoptsTheBroadersEncoding(t *testing.T) {
 	}
 
 	reg := meetRegistry()
-	encoded := func(id ir.TypeID, n int, element ir.PrimitiveKind, enc *ir.Encoding, constraints *ir.Constraints) {
-		reg[id] = &ir.List{ID: id, Anonymous: true, Provenance: ptrAt(declaredAt(n)),
+	encoded := func(id ir.TypeID, count int, element ir.PrimitiveKind, enc *ir.Encoding, constraints *ir.Constraints) {
+		reg[id] = &ir.List{ID: id, Anonymous: true, Provenance: ptrAt(declaredAt(count)),
 			ElementType: primitiveRef(element), Encoding: enc, Constraints: constraints}
 	}
 	encoded("type/ints-min", 0, ir.PrimitiveInteger, nil, &ir.Constraints{MinItems: new(int64(1))})
@@ -340,15 +340,15 @@ func TestFold_EnumsSharingNoValueTogetherKeepTheWinner(t *testing.T) {
 func TestFold_AFailedMeetingReportsOnlyItsDrops(t *testing.T) {
 	t.Parallel()
 	reg := meetRegistry()
-	list := func(id ir.TypeID, n int, element ir.TypeRef, constraints *ir.Constraints) {
-		reg[id] = &ir.List{ID: id, Anonymous: true, Provenance: ptrAt(declaredAt(n) + "/prefixItems/0"),
+	list := func(id ir.TypeID, count int, element ir.TypeRef, constraints *ir.Constraints) {
+		reg[id] = &ir.List{ID: id, Anonymous: true, Provenance: ptrAt(declaredAt(count) + "/prefixItems/0"),
 			ElementType: element, Constraints: constraints}
 	}
 	list("type/l0", 0, primitiveRef(ir.PrimitiveAny), &ir.Constraints{Pattern: "^a$"})
 	list("type/l1", 1, primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^b$"})
 	list("type/l2", 2, primitiveRef(ir.PrimitiveAny), &ir.Constraints{MaxItems: new(int64(3))})
-	tuple := func(id ir.TypeID, n int, first ir.TypeID, second ir.TypeRef) {
-		reg[id] = &ir.Tuple{ID: id, Anonymous: true, Provenance: ptrAt(declaredAt(n)),
+	tuple := func(id ir.TypeID, count int, first ir.TypeID, second ir.TypeRef) {
+		reg[id] = &ir.Tuple{ID: id, Anonymous: true, Provenance: ptrAt(declaredAt(count)),
 			ElementTypes: []ir.TypeRef{ref(first), second}}
 	}
 	tuple("type/t0", 0, "type/l0", primitiveRef(ir.PrimitiveAny))

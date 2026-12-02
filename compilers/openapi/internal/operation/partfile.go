@@ -79,8 +79,8 @@ func untypedPartFile(serviceContext service.Ctx, least fileReading) partFile {
 // but for an array branch of a union it writes, read through its elements too
 // (readPartBranch).
 func readDeclaration(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) fileReading {
-	if s := schemaOf(serviceContext.Bindings(), js); isArraySchema(s) {
-		return readElements(serviceContext, js, s)
+	if oasSchema := schemaOf(serviceContext.Bindings(), js); isArraySchema(oasSchema) {
+		return readElements(serviceContext, js, oasSchema)
 	}
 	return readSchema(serviceContext, js, branchReading{read: readPartBranch, part: true})
 }
@@ -89,8 +89,8 @@ func readDeclaration(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Refere
 // body's union branch is read (readBranch), but an array through its elements
 // (readElements), as the part repeats where the branch holds.
 func readPartBranch(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Referenceable]) fileReading {
-	if s := schemaOf(serviceContext.Bindings(), branch); isArraySchema(s) {
-		return readElements(serviceContext, branch, s)
+	if oasSchema := schemaOf(serviceContext.Bindings(), branch); isArraySchema(oasSchema) {
+		return readElements(serviceContext, branch, oasSchema)
 	}
 	return readBranch(serviceContext, branch)
 }
@@ -106,12 +106,12 @@ func isArraySchema(oasSchema *oas3.Schema) bool {
 // rest of false admitting none. An array writing no rest reads as other, as
 // one admitting no element does: what its elements past its prefix are is
 // left unsaid, not said to be anything.
-func readElements(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable], s *oas3.Schema) fileReading {
+func readElements(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referenceable], oasSchema *oas3.Schema) fileReading {
 	elements, rest, tuple := schema.ListedTuple(serviceContext.Ctx, serviceContext.Statements().Of(js))
 	if !tuple {
-		rest = serviceContext.Statements().Of(s.GetItems())
-		for _, e := range s.GetPrefixItems() {
-			elements = append(elements, serviceContext.Statements().Of(e))
+		rest = serviceContext.Statements().Of(oasSchema.GetItems())
+		for _, item := range oasSchema.GetPrefixItems() {
+			elements = append(elements, serviceContext.Statements().Of(item))
 		}
 	}
 	if rest.Truth == statement.Unwritten {

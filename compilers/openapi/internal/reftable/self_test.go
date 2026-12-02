@@ -156,8 +156,8 @@ func TestBind_AMappedURLUnderABaseIsJudgedWhereItLands(t *testing.T) {
 	referenceSite := entryAt(t, table, "/components/schemas/S")
 	require.Equal(t, reftable.Resolved, referenceSite.Chain.Status)
 	assert.Equal(t, "/files/b.yaml", table.Document(referenceSite.Chain.End.Doc).Name, "read where the mapping puts it")
-	referenceSiteValue := entryAt(t, table, "/components/schemas/F")
-	assert.Equal(t, reftable.Unresolved, referenceSiteValue.Chain.Status, "a fetched document is mapped onto no file")
+	siteF := entryAt(t, table, "/components/schemas/F")
+	assert.Equal(t, reftable.Unresolved, siteF.Chain.Status, "a fetched document is mapped onto no file")
 	assert.Equal(t, []string{"/files/b.yaml", "https://n.test/net.yaml"}, opened)
 }
 
@@ -181,7 +181,7 @@ func TestBind_AMappedNameIsOpenedWhereMapPutsIt(t *testing.T) {
 				return openapitest.YAMLDocument(t, "B: {type: string}\n"), nil
 			}})
 
-	a := entryAt(t, table, "/components/schemas/A")
-	assert.Equal(t, reftable.Resolved, a.Chain.Status)
+	entry := entryAt(t, table, "/components/schemas/A")
+	assert.Equal(t, reftable.Resolved, entry.Chain.Status)
 	assert.Equal(t, []string{"/local/b.yaml"}, opened)
 }

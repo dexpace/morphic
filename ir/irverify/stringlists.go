@@ -119,8 +119,8 @@ func checkStringLists(doc *ir.Document) walkCheck {
 				return true
 			}
 			if value.Type() == availabilityType {
-				if a, ok := reflect.TypeAssert[ir.Availability](value); ok {
-					vs = appendAvailabilityViolations(vs, a, at, positions)
+				if availability, ok := reflect.TypeAssert[ir.Availability](value); ok {
+					vs = appendAvailabilityViolations(vs, availability, at, positions)
 				}
 				return true
 			}

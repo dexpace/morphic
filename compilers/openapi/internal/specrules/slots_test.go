@@ -101,11 +101,11 @@ func TestSlots_EveryKeywordReadsIntoItsSlotAndNoOther(t *testing.T) {
 				assert.NotEqual(t, specrules.SlotUnknown, key.Slot, row)
 				assert.Equal(t, slot, key.Slot, row)
 				assert.Equal(t, isLater, key.DefinedOnlyInLaterMinor, row)
-				for slotValue, holds := range slots(st) {
+				for slotName, holds := range slots(st) {
 					switch {
-					case slotValue != slot:
-						assert.False(t, holds, "%s fills slot %d", row, slotValue)
-					case slotValue != specrules.SlotReference || field.Name == "$ref":
+					case slotName != slot:
+						assert.False(t, holds, "%s fills slot %d", row, slotName)
+					case slotName != specrules.SlotReference || field.Name == "$ref":
 						assert.True(t, holds, "%s fills its slot", row)
 					}
 				}

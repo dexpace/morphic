@@ -47,20 +47,20 @@ const (
 )
 
 // appendKey renders a key held in form onto b, as fmt's %v spells it.
-func appendKey(b []byte, form keyForm, number uint64, label string) []byte {
+func appendKey(buffer []byte, form keyForm, number uint64, label string) []byte {
 	switch form {
 	case signedKey:
-		return strconv.AppendInt(b, int64(number), 10)
+		return strconv.AppendInt(buffer, int64(number), 10)
 	case unsignedKey:
-		return strconv.AppendUint(b, number, 10)
+		return strconv.AppendUint(buffer, number, 10)
 	case labelledKey:
 	}
-	return append(b, label...)
+	return append(buffer, label...)
 }
 
 // appendLabel renders e's key onto b, as a path spells it.
-func (e mapEntry) appendLabel(b []byte) []byte {
-	return appendKey(b, e.form, e.number, e.label)
+func (e mapEntry) appendLabel(buffer []byte) []byte {
+	return appendKey(buffer, e.form, e.number, e.label)
 }
 
 // compareEntries orders two entries of one map by their keys' spellings, byte
@@ -94,10 +94,10 @@ type entryFrame struct {
 // one.
 func (s *entryStack) push(value reflect.Value) entryFrame {
 	entryFrame := entryFrame{base: len(s.entries)}
-	n := value.Len()
-	if n > 0 && value.CanInterface() {
+	length := value.Len()
+	if length > 0 && value.CanInterface() {
 		entryFrame.store = s.storeFor(value.Type())
-		entryFrame.slot = entryFrame.store.reserve(n)
+		entryFrame.slot = entryFrame.store.reserve(length)
 	}
 	form := formOf(value.Type().Key())
 	// MapRange rather than v.Seq2(), which puts the loop body on the heap.
@@ -176,14 +176,14 @@ type entryStore struct {
 // reserve claims n slots after those in use and returns the first. When they
 // do not fit, it moves to new slices twice the size or more: an entry already
 // copied keeps reading the old ones, which nothing writes again.
-func (st *entryStore) reserve(n int) int {
+func (st *entryStore) reserve(count int) int {
 	first := st.used
-	if size := st.keys.Len(); first+n > size {
-		size = max(2*size, first+n)
+	if size := st.keys.Len(); first+count > size {
+		size = max(2*size, first+count)
 		st.keys = reflect.MakeSlice(st.keys.Type(), size, size)
 		st.values = reflect.MakeSlice(st.values.Type(), size, size)
 	}
-	st.used = first + n
+	st.used = first + count
 	return first
 }
 

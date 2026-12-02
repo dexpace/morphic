@@ -253,14 +253,14 @@ func appendGrammarViolation(vs []Violation, source, canon string, at ir.WalkPath
 // It overlaps appendGrammarViolation wherever a Source is present, and is kept
 // because it does not need one: a Canonical carried without a Source is measured
 // by this and by nothing else.
-func isSegmented(s string) bool {
-	for word := range strings.SplitSeq(s, "_") {
+func isSegmented(text string) bool {
+	for word := range strings.SplitSeq(text, "_") {
 		var prev rune
-		for i, r := range word {
-			if i > 0 && straddlesLetterDigit(prev, r) {
+		for i, character := range word {
+			if i > 0 && straddlesLetterDigit(prev, character) {
 				return false
 			}
-			prev = r
+			prev = character
 		}
 	}
 	return true
@@ -269,9 +269,9 @@ func isSegmented(s string) bool {
 // straddlesLetterDigit reports whether prev and r sit either side of a boundary
 // the grammar splits on. A combining mark is transparent: it belongs to the
 // letter it follows rather than starting a run of its own.
-func straddlesLetterDigit(prev, r rune) bool {
-	return (unicode.IsLetter(prev) && unicode.IsDigit(r)) ||
-		(unicode.IsDigit(prev) && unicode.IsLetter(r))
+func straddlesLetterDigit(prev, character rune) bool {
+	return (unicode.IsLetter(prev) && unicode.IsDigit(character)) ||
+		(unicode.IsDigit(prev) && unicode.IsLetter(character))
 }
 
 // isWordSequence reports whether s is the shape a neutral name channel
@@ -283,16 +283,16 @@ func straddlesLetterDigit(prev, r rune) bool {
 // It says nothing about where the boundaries fall inside a run of word
 // characters: "foo2bar" and "foo_2_bar" are both word sequences by this test.
 // isSegmented is what holds that line.
-func isWordSequence(s string) bool {
-	if s == "" {
+func isWordSequence(text string) bool {
+	if text == "" {
 		return true
 	}
-	for word := range strings.SplitSeq(s, "_") {
+	for word := range strings.SplitSeq(text, "_") {
 		if word == "" {
 			return false // a leading, trailing, or doubled separator
 		}
-		for _, r := range word {
-			if !ir.IsWordRune(r) {
+		for _, character := range word {
+			if !ir.IsWordRune(character) {
 				return false
 			}
 		}
@@ -311,9 +311,9 @@ func isWordSequence(s string) bool {
 //
 // U+2800 BRAILLE PATTERN BLANK is outside that set, so it is left alone:
 // judging it would need the grammar the name is read under.
-func isBlankName(s string) bool {
-	for _, r := range s {
-		if !isInvisible(r) {
+func isBlankName(text string) bool {
+	for _, character := range text {
+		if !isInvisible(character) {
 			return false
 		}
 	}
@@ -324,14 +324,14 @@ func isBlankName(s string) bool {
 // default-ignorable (ir.IsDefaultIgnorable), the set the blank rules take as
 // carrying no visible mark. U+1680 OGHAM SPACE MARK renders a line and stays
 // in, as white space (GitHub #832).
-func isInvisible(r rune) bool {
-	return unicode.IsSpace(r) || unicode.IsControl(r) || ir.IsDefaultIgnorable(r)
+func isInvisible(character rune) bool {
+	return unicode.IsSpace(character) || unicode.IsControl(character) || ir.IsDefaultIgnorable(character)
 }
 
 // isCased reports whether s still carries casing an emitter should own. The test
 // is lowercase-idempotence, not unicode.IsUpper: a compiler neutralizes names
 // with strings.ToLower, so a rune that has no lowercase form (double-struck ℤ,
 // Mathematical Bold 𝐀) is already neutral though IsUpper reports true for it.
-func isCased(s string) bool {
-	return strings.ToLower(s) != s
+func isCased(text string) bool {
+	return strings.ToLower(text) != text
 }

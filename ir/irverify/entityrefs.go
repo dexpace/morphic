@@ -50,8 +50,8 @@ func carriersOf(types ...reflect.Type) map[reflect.Type]replacementCarrier {
 
 // fieldIndex is the index of t's field name, which t declares itself.
 func fieldIndex(t reflect.Type, name string) int {
-	f, _ := t.FieldByName(name)
-	return f.Index[0]
+	field, _ := t.FieldByName(name)
+	return field.Index[0]
 }
 
 // checkEntityRefs asserts every ir.EntityRef names one entity, setting exactly

@@ -53,18 +53,18 @@ func (o *objects) hopAt(documentPointer DocumentPointer) (objectHop, objectKey) 
 		return o.hops[documentPointer], objectKey{}
 	}
 	ref := o.refAt(documentPointer)
-	objectHopValue, need := o.readRef(documentPointer.Doc, ref)
+	landed, need := o.readRef(documentPointer.Doc, ref)
 	if need.kind != 0 {
 		return objectHop{}, need
 	}
 	if o.b.work.over() {
-		objectHopValue = objectHop{hop: Hop{Ref: ref, Status: OverBudget}}
+		landed = objectHop{hop: Hop{Ref: ref, Status: OverBudget}}
 	}
-	o.hops[documentPointer] = objectHopValue
-	if objectHopValue.hop.Reason == PendingExternalDocumentRead {
+	o.hops[documentPointer] = landed
+	if landed.hop.Reason == PendingExternalDocumentRead {
 		o.b.wait.heldObjects = append(o.b.wait.heldObjects, documentPointer)
 	}
-	return objectHopValue, objectKey{}
+	return landed, objectKey{}
 }
 
 // readRef reads ref, a reference object's $ref written in document id: its
@@ -182,12 +182,12 @@ func (o *objects) chain(key objectKey) (DocumentPointer, objectKey) {
 	on := map[DocumentPointer]int{}
 	var end Chain
 	for documentPointer := key.at; ; {
-		objectKeyValue := objectKey{at: documentPointer, kind: key.kind}
-		if chain, done := o.chains[objectKeyValue]; done {
+		keyed := objectKey{at: documentPointer, kind: key.kind}
+		if chain, done := o.chains[keyed]; done {
 			end = chain
 			break
 		}
-		if o.b.wait.onObjects[objectKeyValue] {
+		if o.b.wait.onObjects[keyed] {
 			o.waitOn(path, key.kind)
 			return DocumentPointer{}, objectKey{}
 		}
@@ -309,11 +309,11 @@ func (o *objects) landings(referenceTargetTable *ReferenceTargetTable) []ObjectL
 		site, reached := reach[objectKey]
 		out = append(out, ObjectLanding{At: objectKey.at, Kind: objectKey.kind, Name: referenceTargetTable.docs[objectKey.at.Doc].Name, Site: site, Reached: reached})
 	}
-	slices.SortFunc(out, func(objectLanding, objectLandingValue ObjectLanding) int {
-		if c := o.b.docs.compare(objectLanding.At, objectLandingValue.At); c != 0 {
-			return c
+	slices.SortFunc(out, func(objectLanding, otherLanding ObjectLanding) int {
+		if order := o.b.docs.compare(objectLanding.At, otherLanding.At); order != 0 {
+			return order
 		}
-		return int(objectLanding.Kind) - int(objectLandingValue.Kind)
+		return int(objectLanding.Kind) - int(otherLanding.Kind)
 	})
 	return out
 }

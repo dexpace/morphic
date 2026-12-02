@@ -276,15 +276,15 @@ func TestEditor_RefusesWritesOnlyABugMakes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc, control := editedDoc(), editedDoc()
-			editor, editorValue := ir.NewEditor(doc), ir.NewEditor(control)
+			editor, controlEditor := ir.NewEditor(doc), ir.NewEditor(control)
 			if tt.before != nil {
 				tt.before(editor, doc)
-				tt.before(editorValue, control)
+				tt.before(controlEditor, control)
 			}
 			tt.refused(editor, doc)
 
 			out, diags := editor.Finish()
-			want, ctrl := editorValue.Finish()
+			want, ctrl := controlEditor.Finish()
 
 			require.Empty(t, ctrl, "a write before the refused one was refused as well, so the case tests the wrong write")
 			got := refusals(t, diags)
@@ -324,19 +324,19 @@ func TestEditor_UpdateRefusesAChangeWritingOrEndingTheEdit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			doc := editedDoc()
-			editor, editorValue := ir.NewEditor(doc), ir.NewEditor(editedDoc())
+			editor, controlEditor := ir.NewEditor(doc), ir.NewEditor(editedDoc())
 			editor.RemoveType("type/absent")
 			editor.UpdateType("type/model", func(typeDef ir.TypeDef) {
 				typeDef.Common().Docs.Summary = "changed"
 				tt.call(editor)
 			})
-			for _, ed := range []*ir.Editor{editor, editorValue} {
+			for _, ed := range []*ir.Editor{editor, controlEditor} {
 				ed.RemoveType("type/scalar")
 				ed.UpdateType("type/list", func(typeDef ir.TypeDef) { typeDef.Common().Tags = append(typeDef.Common().Tags, "after") })
 			}
 
 			out, diags := editor.Finish()
-			want, ctrl := editorValue.Finish()
+			want, ctrl := controlEditor.Finish()
 
 			require.Empty(t, ctrl)
 			got := refusals(t, diags)
@@ -562,10 +562,10 @@ func TestEditor_FinishRefusesANodeMovedAfterTheEditTookIt(t *testing.T) {
 		want  string
 	}{
 		{"one value replaced at two IDs", func(editor *ir.Editor) {
-			anyValue := &ir.Any{ID: "type/list"}
-			editor.ReplaceType(anyValue)
-			anyValue.ID = "type/scalar"
-			editor.ReplaceType(anyValue)
+			anyType := &ir.Any{ID: "type/list"}
+			editor.ReplaceType(anyType)
+			anyType.ID = "type/scalar"
+			editor.ReplaceType(anyType)
 		}, "type/list", `finish: "type/list" holds a node moved to "type/scalar" after the edit took it, ` +
 			`so the edited document's node stays; a type keeps its ID`},
 		{"an updated node kept", func(editor *ir.Editor) {
@@ -1025,9 +1025,9 @@ func ExampleNewEditor() {
 
 // wireNames returns n wire-name overrides, a map whose entries the copy keeps
 // nothing of its own for.
-func wireNames(n int) map[string]string {
+func wireNames(count int) map[string]string {
 	names := map[string]string{}
-	for i := range n {
+	for i := range count {
 		names["format"+strconv.Itoa(i)] = "name"
 	}
 	return names

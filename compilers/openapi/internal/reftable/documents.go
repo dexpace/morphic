@@ -107,8 +107,8 @@ func (d *docs) selfOf(doc *document) (string, bool) {
 	if !doc.openapi || !ok || strings.Contains(written, "#") {
 		return "", false
 	}
-	if u, err := url.Parse(written); err == nil && len(u.Scheme) > 1 {
-		return NormalURI(u), true
+	if parsed, err := url.Parse(written); err == nil && len(parsed.Scheme) > 1 {
+		return NormalURI(parsed), true
 	}
 	uri, ok := resources{d}.resolveURI(written, doc.name)
 	if !ok {
@@ -272,8 +272,8 @@ func (d *docs) node(documentPointer DocumentPointer) *yaml.Node {
 
 // compare orders positions as a table reads them: the source's first,
 // another document's by its name, then by pointer (comparePositions).
-func (d *docs) compare(documentPointer, documentPointerValue DocumentPointer) int {
-	return compareNamed(documentPointer, documentPointerValue, d.name)
+func (d *docs) compare(documentPointer, otherDocumentPointer DocumentPointer) int {
+	return compareNamed(documentPointer, otherDocumentPointer, d.name)
 }
 
 // name returns the name of the document id names.
@@ -331,8 +331,8 @@ type reading struct {
 }
 
 // spelledAs is r at the pointer spelled in b.
-func (r reading) spelledAs(b []byte) reading {
-	r.at.Pointer = jsontext.Pointer(b)
+func (r reading) spelledAs(spelling []byte) reading {
+	r.at.Pointer = jsontext.Pointer(spelling)
 	return r
 }
 

@@ -60,7 +60,7 @@ func TestFold_TitleAndExternalDocsFoldLikeDescription(t *testing.T) {
 	t.Parallel()
 	linkA := []ir.Link{{URL: "https://a.example"}}
 	linkB := []ir.Link{{URL: "https://b.example"}}
-	summary := func(s string) ir.Docs { return ir.Docs{Summary: s} }
+	summary := func(text string) ir.Docs { return ir.Docs{Summary: text} }
 	links := func(links []ir.Link) ir.Docs { return ir.Docs{ExternalDocs: links} }
 
 	tests := []struct {

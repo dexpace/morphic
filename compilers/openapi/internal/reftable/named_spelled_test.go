@@ -84,9 +84,9 @@ func spelledBy(t *testing.T, text string) spelled {
 // anchored schema, each written by mount, which returns its line and the
 // fragment naming the schema in it, and named by a $ref.
 func landedOn(name string, mount func(id, i string) (line, fragment string)) bringer {
-	return bringer{name: name, bring: func(id string, n int, inner string) brought {
-		lines, refs := make([]string, 0, n), make([]string, 0, n)
-		for i := range n {
+	return bringer{name: name, bring: func(id string, count int, inner string) brought {
+		lines, refs := make([]string, 0, count), make([]string, 0, count)
+		for i := range count {
 			line, fragment := mount(id, strconv.Itoa(i))
 			lines, refs = append(lines, line+"\n"), append(refs, "{$ref: '"+fragment+"'}")
 		}

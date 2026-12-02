@@ -76,11 +76,11 @@ func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) 
 // composition brings.
 func countedChains() map[string]func(n int) *ir.Document {
 	model := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/m%05d", i)) }
-	build := func(n int, compose func(composer *ir.Model, i int, types ir.TypeRegistry)) *ir.Document {
+	build := func(count int, compose func(composer *ir.Model, i int, types ir.TypeRegistry)) *ir.Document {
 		types := ir.TypeRegistry{}
-		for i := range n {
+		for i := range count {
 			composer := countedModel(model(i), "", new(int64(i)), nil)
-			if i == n-1 {
+			if i == count-1 {
 				composer.Constraints.MaxProperties = new(int64(0))
 			}
 			if i > 0 {
@@ -91,13 +91,13 @@ func countedChains() map[string]func(n int) *ir.Document {
 		return &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: types}
 	}
 	return map[string]func(n int) *ir.Document{
-		"a chain of bases": func(n int) *ir.Document {
-			return build(n, func(composer *ir.Model, i int, _ ir.TypeRegistry) {
+		"a chain of bases": func(count int) *ir.Document {
+			return build(count, func(composer *ir.Model, i int, _ ir.TypeRegistry) {
 				composer.Base = &ir.TypeRef{Target: model(i - 1)}
 			})
 		},
-		"a chain of mixins through aliases": func(n int) *ir.Document {
-			return build(n, func(composer *ir.Model, i int, types ir.TypeRegistry) {
+		"a chain of mixins through aliases": func(count int) *ir.Document {
+			return build(count, func(composer *ir.Model, i int, types ir.TypeRegistry) {
 				alias := ir.TypeID(fmt.Sprintf("type/a%05d", i))
 				types[alias] = &ir.Scalar{ID: alias, Base: &ir.TypeRef{Target: model(i - 1)}, Provenance: provAt(string(alias))}
 				composer.Mixins = []ir.TypeRef{{Target: alias}}

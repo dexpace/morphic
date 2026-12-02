@@ -292,10 +292,10 @@ func (c *rawConv) mapping(dst jsontext.Value, node *yaml.Node, depth int) (jsont
 // escaping, matching the IR's canonical form. Text that is not valid UTF-8
 // fails the conversion rather than reaching the IR as U+FFFD, which a source
 // could also have written itself.
-func appendString(dst jsontext.Value, s string) (jsontext.Value, error) {
-	b, err := jsontext.AppendQuote(dst, s)
+func appendString(dst jsontext.Value, text string) (jsontext.Value, error) {
+	quoted, err := jsontext.AppendQuote(dst, text)
 	if err != nil {
-		return nil, fmt.Errorf("string %q: %w", s, err)
+		return nil, fmt.Errorf("string %q: %w", text, err)
 	}
-	return b, nil
+	return quoted, nil
 }

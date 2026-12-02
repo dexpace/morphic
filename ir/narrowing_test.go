@@ -417,12 +417,12 @@ func TestNarrowedShapes_StepsCountWhatEachWalkReads(t *testing.T) {
 // contrast, cost linear steps.
 func TestNarrowedShapes_CountsWhatNestedUnionsMultiply(t *testing.T) {
 	t.Parallel()
-	nested := func(n int) ir.TypeRegistry {
+	nested := func(count int) ir.TypeRegistry {
 		doc := irtest.DocOf(owning("m", based(unionAt(0)), wired("m.a", "a")))
-		for i := range n {
+		for i := range count {
 			leaf := ir.TypeID(fmt.Sprintf("leaf%04d", i))
 			doc.Types[leaf] = owning(leaf, nil, wired(ir.PropertyID(leaf), "b"))
-			if i == n-1 {
+			if i == count-1 {
 				doc.Types[unionAt(i)] = unionOf(unionAt(i), leaf)
 				continue
 			}
@@ -444,20 +444,20 @@ func TestNarrowedShapes_CountsWhatNestedUnionsMultiply(t *testing.T) {
 	_, _, ok := ir.NarrowedShapes(nested(1000), "m", 100_000)
 	assert.False(t, ok, "unions nested 1,000 deep pass a limit their entries and members alone stay under")
 
-	wide := func(n int) ir.TypeRegistry {
+	wide := func(count int) ir.TypeRegistry {
 		union := unionOf("u")
 		doc := irtest.DocOf(union, owning("m", based("u"), wired("m.a", "a")))
-		for i := range n {
+		for i := range count {
 			typeID := ir.TypeID(fmt.Sprintf("v%04d", i))
 			doc.Types[typeID] = owning(typeID, nil, wired(ir.PropertyID(typeID), "b"))
 			union.Variants = append(union.Variants, ir.Variant{Type: ir.TypeRef{Target: typeID}})
 		}
 		return doc.Types
 	}
-	fanIn := func(n int) ir.TypeRegistry {
+	fanIn := func(count int) ir.TypeRegistry {
 		doc := irtest.DocOf(unionOf("u", "v", "w"), owning("v", nil, wired("v.a", "a")),
 			owning("w", nil, wired("w.a", "a")))
-		names := make([]ir.TypeID, n)
+		names := make([]ir.TypeID, count)
 		for i := range names {
 			names[i] = ir.TypeID(fmt.Sprintf("x%04d", i))
 			doc.Types[names[i]] = owning(names[i], based("u"), wired(ir.PropertyID(names[i]), "b"))

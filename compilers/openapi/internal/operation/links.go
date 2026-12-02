@@ -93,11 +93,11 @@ func draftLinks(serviceContext service.Ctx, response *soa.Response, rptr jsontex
 	var diags []ir.Diagnostic
 	for name, rl := range links.All() {
 		use := rptr + ids.Ptr("links", name)
-		l, lc, lptr := service.Declared[soa.Link](serviceContext, rl, use)
-		if l == nil {
+		link, lc, lptr := service.Declared[soa.Link](serviceContext, rl, use)
+		if link == nil {
 			continue
 		}
-		linkDraft, draftDiags := draftLink(lc, l, lptr, name)
+		linkDraft, draftDiags := draftLink(lc, link, lptr, name)
 		linkDraft.docs = componentlookup.UseDocs[soa.Link](serviceContext.Bindings(), rl, linkDraft.docs)
 		beside, besideDiags := service.Beside[soa.Link](serviceContext, rl, use, true)
 		linkDraft.extra = annotation.MergeUnmodeled(linkDraft.extra, beside)

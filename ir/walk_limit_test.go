@@ -16,8 +16,8 @@ import (
 )
 
 // stringValues returns n string values, each its own.
-func stringValues(n int) []ir.Value {
-	list := make([]ir.Value, n)
+func stringValues(count int) []ir.Value {
+	list := make([]ir.Value, count)
 	for i := range list {
 		list[i] = ir.Value{Kind: ir.ValueString, String: "s"}
 	}
@@ -205,9 +205,9 @@ func (p *pruneAtRoot) Visit(reflect.Value, ir.WalkPath) bool {
 
 // countersOf returns n counting visitors, each its own, and the same as
 // visitors.
-func countersOf(n int) ([]*shownCounter, []ir.Visitor) {
-	counters := make([]*shownCounter, n)
-	visitors := make([]ir.Visitor, n)
+func countersOf(count int) ([]*shownCounter, []ir.Visitor) {
+	counters := make([]*shownCounter, count)
+	visitors := make([]ir.Visitor, count)
 	for i := range counters {
 		counters[i] = &shownCounter{}
 		visitors[i] = counters[i]

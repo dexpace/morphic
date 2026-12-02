@@ -96,7 +96,7 @@ func TestRegistryChecks_ACleanEntryCostsNothing(t *testing.T) {
 // holds, discriminators spelling no route twice, one over more type names than
 // a map holds unallocated, an OAuth scheme with as many scopes, a server, a
 // declared namespace and a source.
-func cleanRegistry(n int) *ir.Document {
+func cleanRegistry(count int) *ir.Document {
 	doc := &ir.Document{
 		IRVersion: ir.IRVersion,
 		Types:     ir.TypeRegistry{},
@@ -116,7 +116,7 @@ func cleanRegistry(n int) *ir.Document {
 		doc.Types[named.ID] = named
 		tagged = append(tagged, ir.Variant{Type: ir.TypeRef{Target: named.ID}})
 	}
-	for i := range n {
+	for i := range count {
 		suffix := fmt.Sprintf("%04d", i)
 		model := &ir.Model{ID: ir.TypeID("type/x/M" + suffix), Constraints: &ir.Constraints{MinProperties: new(int64(1))}}
 		model.Discriminator = &ir.Discriminator{

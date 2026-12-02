@@ -188,11 +188,11 @@ func (b *binder) placeLoops() {
 	for i := range b.loops {
 		b.loops[i].Site = b.loops[i].Members[0]
 	}
-	slices.SortFunc(b.loops, func(loop, loopValue Loop) int {
-		if c := b.docs.compare(loop.Site, loopValue.Site); c != 0 {
-			return c
+	slices.SortFunc(b.loops, func(loop, otherLoop Loop) int {
+		if order := b.docs.compare(loop.Site, otherLoop.Site); order != 0 {
+			return order
 		}
-		return int(loop.Kind) - int(loopValue.Kind)
+		return int(loop.Kind) - int(otherLoop.Kind)
 	})
-	b.loops = slices.CompactFunc(b.loops, func(loop, loopValue Loop) bool { return loop.Site == loopValue.Site })
+	b.loops = slices.CompactFunc(b.loops, func(loop, otherLoop Loop) bool { return loop.Site == otherLoop.Site })
 }

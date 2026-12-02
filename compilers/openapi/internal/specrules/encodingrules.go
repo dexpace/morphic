@@ -47,9 +47,9 @@ func (s Spec) EncodingRules(version string) EncodingRules {
 		return EncodingRules{}
 	}
 	rows := &encodingRows{defaults: map[defaultKey]string{}, limited: map[string]bool{}, within: map[withinKey]bool{}}
-	for _, defaultValue := range obj.Defaults {
-		if defaultValue.Span.Holds(minor) {
-			rows.defaults[defaultKey{field: defaultValue.Field, k: defaultValue.Case}] = defaultValue.Value
+	for _, row := range obj.Defaults {
+		if row.Span.Holds(minor) {
+			rows.defaults[defaultKey{field: row.Field, k: row.Case}] = row.Value
 		}
 	}
 	for _, field := range obj.Fields {
@@ -70,8 +70,8 @@ func (r EncodingRules) ContentType(defaultCase DefaultCase) (string, bool) {
 	if r.rows == nil {
 		return "", false
 	}
-	v, ok := r.rows.defaults[defaultKey{field: "contentType", k: defaultCase}]
-	return v, ok
+	defaultRow, ok := r.rows.defaults[defaultKey{field: "contentType", k: defaultCase}]
+	return defaultRow, ok
 }
 
 // TakesEffect reports whether the Encoding Object's field takes effect under

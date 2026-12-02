@@ -146,9 +146,9 @@ func itemConstructs(layer layer) []itemConstruct {
 	}
 	for i, rp := range layer.item.GetParameters() {
 		if slot, ok := paramKey(layer.in.Bindings(), rp); ok {
-			p := componentlookup.Object[soa.Parameter](layer.in.Bindings(), rp)
+			parameter := componentlookup.Object[soa.Parameter](layer.in.Bindings(), rp)
 			out = append(out, itemConstruct{key: paramConstruct(slot),
-				label: fmt.Sprintf("the parameter %q in %s", p.GetName(), p.GetIn()),
+				label: fmt.Sprintf("the parameter %q in %s", parameter.GetName(), parameter.GetIn()),
 				rel:   ids.Ptr("parameters", strconv.Itoa(i))})
 		}
 	}
@@ -305,8 +305,8 @@ func mountedOperations(layers []layer) []layerOperation {
 			}
 		}
 	}
-	for _, m := range httpMethods {
-		take(ids.Ptr(m.name))
+	for _, method := range httpMethods {
+		take(ids.Ptr(method.name))
 	}
 	for _, seg := range extra {
 		take(seg)

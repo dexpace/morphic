@@ -59,8 +59,8 @@ func repeating(b bringer) bringer {
 }
 
 // each writes item for every index below n, joined by sep.
-func each(n int, sep string, item func(i string) string) string {
-	items := make([]string, n)
+func each(count int, sep string, item func(i string) string) string {
+	items := make([]string, count)
 	for i := range items {
 		items[i] = item(strconv.Itoa(i))
 	}
@@ -70,9 +70,9 @@ func each(n int, sep string, item func(i string) string) string {
 // anchored returns a bringer whose n positions are properties, each written by
 // use around an alias of the anchored schema, beside the anchors more adds.
 func anchored(name, more string, use func(alias, i string) string) bringer {
-	return bringer{name: name, bring: func(id string, n int, inner string) brought {
+	return bringer{name: name, bring: func(id string, count int, inner string) brought {
 		defs := "a" + id + ": &a" + id + " " + inner + strings.ReplaceAll(more, "@", id)
-		return brought{defs: defs, schema: "{type: object, properties: {" + each(n, ", ", func(i string) string {
+		return brought{defs: defs, schema: "{type: object, properties: {" + each(count, ", ", func(i string) string {
 			return strings.ReplaceAll(use("a"+id, i), "@", id)
 		}) + "}}"}
 	}}
@@ -82,12 +82,12 @@ func anchored(name, more string, use func(alias, i string) string) bringer {
 // schema, each named by the reference site writes around its pointer, the
 // sites held as within writes them.
 func landed(name string, within func(sites string) string, site func(ref, i string) string) bringer {
-	return bringer{name: name, bring: func(id string, n int, inner string) brought {
+	return bringer{name: name, bring: func(id string, count int, inner string) brought {
 		mount := func(i string) string { return "x-r" + id + "-" + i }
 		return brought{
 			defs:   "a" + id + ": &a" + id + " " + inner,
-			mounts: each(n, "", func(i string) string { return mount(i) + ": *a" + id + "\n" }),
-			schema: within(each(n, ", ", func(i string) string { return site("'#/"+mount(i)+"'", i) })),
+			mounts: each(count, "", func(i string) string { return mount(i) + ": *a" + id + "\n" }),
+			schema: within(each(count, ", ", func(i string) string { return site("'#/"+mount(i)+"'", i) })),
 		}
 	}}
 }
@@ -102,11 +102,11 @@ var bringers = []bringer{
 	anchored("alias", "", func(a, i string) string { return "q" + i + ": *" + a }),
 	anchored("merge", "", func(a, i string) string { return "q" + i + ": {<<: *" + a + "}" }),
 	repeating(anchored("twice", "", func(a, i string) string { return "q" + i + ": {type: string}, q" + i + ": *" + a })),
-	{name: "list", bring: func(id string, n int, inner string) brought {
+	{name: "list", bring: func(id string, count int, inner string) brought {
 		return brought{defs: "a" + id + ": &a" + id + " " + inner,
-			schema: "{allOf: [" + each(n, ", ", func(string) string { return "*a" + id }) + "]}"}
+			schema: "{allOf: [" + each(count, ", ", func(string) string { return "*a" + id }) + "]}"}
 	}},
-	landed("ref", func(s string) string { return "{allOf: [" + s + "]}" },
+	landed("ref", func(text string) string { return "{allOf: [" + text + "]}" },
 		func(ref, _ string) string { return "{$ref: " + ref + "}" }),
 	anchored("merge list", ", b@: &b@ {description: b}",
 		func(a, i string) string { return "q" + i + ": {<<: [*b@, *" + a + "]}" }),
@@ -114,23 +114,23 @@ var bringers = []bringer{
 		func(_, i string) string { return "q" + i + ": {<<: *b@}" }),
 	repeating(anchored("twice in a merged source", ", s@: &s@ {type: object, properties: {p: *a@}, properties: {}}",
 		func(_, i string) string { return "q" + i + ": {<<: *s@}" })),
-	landed("dynamic ref", func(s string) string { return "{allOf: [" + s + "]}" },
+	landed("dynamic ref", func(text string) string { return "{allOf: [" + text + "]}" },
 		func(ref, _ string) string { return "{$dynamicRef: " + ref + "}" }),
-	landed("mapping", func(s string) string {
-		return "{type: object, discriminator: {propertyName: t, mapping: {" + s + ", n: T}}}"
+	landed("mapping", func(text string) string {
+		return "{type: object, discriminator: {propertyName: t, mapping: {" + text + ", n: T}}}"
 	}, func(ref, i string) string { return "m" + i + ": " + ref }),
-	landed("default mapping", func(s string) string { return "{anyOf: [" + s + "]}" }, func(ref, _ string) string {
+	landed("default mapping", func(text string) string { return "{anyOf: [" + text + "]}" }, func(ref, _ string) string {
 		return "{type: object, discriminator: {propertyName: t, defaultMapping: " + ref + "}}"
 	}),
-	landed("mapping tagged null", func(s string) string {
-		return "{type: object, discriminator: {propertyName: t, mapping: {" + s + "}}}"
+	landed("mapping tagged null", func(text string) string {
+		return "{type: object, discriminator: {propertyName: t, mapping: {" + text + "}}}"
 	}, func(ref, i string) string { return "m" + i + ": !!null " + ref }),
-	{name: "ref into a landing", bring: func(id string, n int, inner string) brought {
+	{name: "ref into a landing", bring: func(id string, count int, inner string) brought {
 		mount := func(i string) string { return "x-n" + id + "-" + i }
 		return brought{
 			defs:   "a" + id + ": &a" + id + " {x-in: " + inner + "}",
-			mounts: each(n, "", func(i string) string { return mount(i) + ": *a" + id + "\n" }),
-			schema: "{allOf: [" + each(n, ", ", func(i string) string {
+			mounts: each(count, "", func(i string) string { return mount(i) + ": *a" + id + "\n" }),
+			schema: "{allOf: [" + each(count, ", ", func(i string) string {
 				// The mount is named on both sides, so it is read before in either order.
 				return "{$ref: '#/" + mount(i) + "'}, {$ref: '#/" + mount(i) + "/x-in'}, {$ref: '#/" + mount(i) + "'}"
 			}) + "]}",
@@ -191,8 +191,8 @@ func broughtChains() [][]bringer {
 	}
 	for _, a := range bringers[:coreBringers] {
 		for _, b := range bringers[:coreBringers] {
-			for _, bringerValue := range bringers[:coreBringers] {
-				chains = append(chains, []bringer{a, b, bringerValue})
+			for _, core := range bringers[:coreBringers] {
+				chains = append(chains, []bringer{a, b, core})
 			}
 		}
 	}
@@ -221,8 +221,8 @@ func broughtDocument(chain []bringer, at int, wide bool) string {
 		id := strconv.Itoa(i)
 		objects = append(objects, "x-o"+id+": &o"+id+" "+strings.ReplaceAll(o.object, "@", held[3+i])+
 			"\nx-o"+id+"-0: *o"+id+"\nx-o"+id+"-1: *o"+id+"\n")
-		for _, c := range o.components {
-			named = append(named, c+": {A: {$ref: '#/x-o"+id+"-0'}, B: {$ref: '#/x-o"+id+"-1'}}")
+		for _, component := range o.components {
+			named = append(named, component+": {A: {$ref: '#/x-o"+id+"-0'}, B: {$ref: '#/x-o"+id+"-1'}}")
 		}
 	}
 	return "openapi: 3.2.0\ninfo: {title: t, version: '1'}\nx-defs: {" + strings.Join(defs, ", ") + "}\n" +

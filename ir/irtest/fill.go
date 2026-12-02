@@ -20,18 +20,18 @@ const fillDepth = 3
 // allocated, and every slice and string-keyed map gets one element. Numbers,
 // bools, byte slices, other maps and other strings are left zero. It fails the
 // test unless v is a non-nil pointer.
-func Fill(t *testing.T, v any) {
+func Fill(t *testing.T, target any) {
 	t.Helper()
-	fill(t, v)
+	fill(t, target)
 }
 
 // fill holds Fill's logic against the minimal testingT surface, so its refusal
 // can be driven by a stub.
-func fill(testingT testingT, v any) {
+func fill(testingT testingT, target any) {
 	testingT.Helper()
-	rv := reflect.ValueOf(v)
+	rv := reflect.ValueOf(target)
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
-		testingT.Fatalf("irtest: fill: want a non-nil pointer, got %T", v)
+		testingT.Fatalf("irtest: fill: want a non-nil pointer, got %T", target)
 	}
 	filler := &filler{stack: map[reflect.Type]int{}}
 	filler.fill(rv.Elem())

@@ -332,10 +332,10 @@ func TestPartTypeFlags_AUnionReadsThroughItsMembers(t *testing.T) {
 	lowerer.types.Register("type/inner", unionOf("type/inner", bytes, files))
 	lowerer.types.Register("type/self", unionOf("type/self", bytes, ir.TypeRef{Target: "type/self"}))
 	lowerer.types.Register("type/diamond", unionOf("type/diamond", ir.TypeRef{Target: "type/inner"}, ir.TypeRef{Target: "type/inner"}))
-	chain := func(id string, n int) ir.TypeID {
-		for i := n - 1; i >= 0; i-- {
+	chain := func(id string, count int) ir.TypeID {
+		for i := count - 1; i >= 0; i-- {
 			variants := []ir.TypeRef{bytes}
-			if i < n-1 {
+			if i < count-1 {
 				variants = append(variants, ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("%s/%d", id, i+1))})
 			}
 			at := ir.TypeID(fmt.Sprintf("%s/%d", id, i))
@@ -534,10 +534,10 @@ func TestPartWalk_ReadsARefChainToItsEnd(t *testing.T) {
 // quadruple it. It is not run in parallel: AllocsPerRun measures the process.
 func TestDeclarationSchemas_PlacesEachSchemaOnce(t *testing.T) {
 	unplaced := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{})
-	read := func(n int) (map[ir.PropertyID][]*oas3.JSONSchema[oas3.Referenceable], []*ir.Property, float64) {
+	read := func(count int) (map[ir.PropertyID][]*oas3.JSONSchema[oas3.Referenceable], []*ir.Property, float64) {
 		var b strings.Builder
 		b.WriteString("    U:\n      oneOf:\n")
-		for range n {
+		for range count {
 			b.WriteString("        - {type: object, properties: {file: {type: string}}}\n")
 		}
 		lowerer, _ := loweredFor(t, openapitest.ComponentSpec(b.String()))
@@ -546,10 +546,10 @@ func TestDeclarationSchemas_PlacesEachSchemaOnce(t *testing.T) {
 		partWalk := walkBodyParts(lowerer.ctx.Ctx, js)
 		require.Len(t, partWalk.parts, 1)
 		part := partWalk.parts[0]
-		require.Len(t, part.schemas, n)
-		decls := make([]*ir.Property, 0, n)
-		for _, s := range part.schemas {
-			id, placed := declaredProperty(lowerer.ctx, s)
+		require.Len(t, part.schemas, count)
+		decls := make([]*ir.Property, 0, count)
+		for _, schema := range part.schemas {
+			id, placed := declaredProperty(lowerer.ctx, schema)
 			require.True(t, placed)
 			decls = append(decls, &ir.Property{ID: id})
 		}

@@ -76,17 +76,17 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 // boundsOf returns the constraints td's own node holds. A node of any other kind
 // than the five the judgment can intersect holds none it reads.
 func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Union:
-		return n.Constraints
+		return node.Constraints
 	case *ir.Scalar:
-		return n.Constraints
+		return node.Constraints
 	case *ir.List:
-		return n.Constraints
+		return node.Constraints
 	case *ir.MapT:
-		return n.Constraints
+		return node.Constraints
 	case *ir.Tuple:
-		return n.Constraints
+		return node.Constraints
 	default:
 		return nil
 	}
@@ -96,25 +96,25 @@ func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 // boundsOf reads none of its kind. The copy shares the rest of td, which is
 // read and never written: an editor clones a node before changing it.
 func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Union:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	case *ir.Scalar:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	case *ir.List:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	case *ir.MapT:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	case *ir.Tuple:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	default:

@@ -72,14 +72,14 @@ func TestFold_ACopyAnnotatedApartIsKeptVerbatim(t *testing.T) {
 }
 
 // permutationsOf returns every order of 0..n-1.
-func permutationsOf(n int) [][]int {
-	if n == 1 {
+func permutationsOf(count int) [][]int {
+	if count == 1 {
 		return [][]int{{0}}
 	}
 	var out [][]int
-	for _, rest := range permutationsOf(n - 1) {
-		for at := range n {
-			out = append(out, slices.Insert(slices.Clone(rest), at, n-1))
+	for _, rest := range permutationsOf(count - 1) {
+		for at := range count {
+			out = append(out, slices.Insert(slices.Clone(rest), at, count-1))
 		}
 	}
 	return out

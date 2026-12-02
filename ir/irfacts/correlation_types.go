@@ -188,13 +188,13 @@ func (c *correlator) members(key string, enum *ir.Enum) {
 // property's type, what its encoding decodes to, the headers of a multipart
 // part encoding it and its field arguments.
 func (c *correlator) property(key string, property *ir.Property) {
-	c.offer(child(key, "prop", property.EffectiveWireName()), string(property.ID), func(correlatorValue *correlator, key string) {
-		correlatorValue.ref(part(key, "type"), &property.Type)
-		correlatorValue.decoded(key, property.Encoding)
-		correlatorValue.headers(key, correlatorValue.partHeaders[property.ID])
+	c.offer(child(key, "prop", property.EffectiveWireName()), string(property.ID), func(inner *correlator, key string) {
+		inner.ref(part(key, "type"), &property.Type)
+		inner.decoded(key, property.Encoding)
+		inner.headers(key, inner.partHeaders[property.ID])
 		for i := range property.Args {
 			arg := &property.Args[i]
-			correlatorValue.offer(child(key, "arg", arg.Name.Source), string(arg.ID), func(otherCorrelator *correlator, key string) {
+			inner.offer(child(key, "arg", arg.Name.Source), string(arg.ID), func(otherCorrelator *correlator, key string) {
 				otherCorrelator.ref(part(key, "schema"), &arg.Type)
 				otherCorrelator.decoded(key, arg.Encoding)
 			})

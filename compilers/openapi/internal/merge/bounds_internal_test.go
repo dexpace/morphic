@@ -52,7 +52,7 @@ func propertyBounds(t *testing.T, sets ...*ir.Constraints) []declaration {
 func TestFold_ABoundTakesItsTightestValueInEveryOrder(t *testing.T) {
 	t.Parallel()
 	big := func(v string) *ir.BigVal { return new(ir.BigVal(v)) }
-	count := func(n int64) *int64 { return new(n) }
+	count := func(count int64) *int64 { return new(count) }
 	for _, tc := range []struct {
 		name string
 		sets [3]*ir.Constraints
@@ -112,7 +112,7 @@ func TestFold_ABoundLeavesTheDeclarationsItFoldsAlone(t *testing.T) {
 func TestBoundsRelation_JudgesWhichSaysAllTheOtherDoes(t *testing.T) {
 	t.Parallel()
 	big := func(v string) *ir.BigVal { return new(ir.BigVal(v)) }
-	count := func(n int64) *int64 { return new(n) }
+	count := func(count int64) *int64 { return new(count) }
 	for _, tc := range []struct {
 		name string
 		a, b *ir.Constraints
@@ -181,24 +181,24 @@ func TestBoundsBeyond_KeepsWhatTheOtherDoesNotStateAtThatValue(t *testing.T) {
 // carry over.
 func boundedNodeKinds() map[string]func(n int, constraints *ir.Constraints) ir.TypeDef {
 	i32 := primitiveRef(ir.PrimitiveInt32)
-	site := func(n int) ir.TypeCommon {
+	site := func(count int) ir.TypeCommon {
 		return ir.TypeCommon{
-			ID: ir.TypeID(fmt.Sprintf("type/node/%d", n)), Anonymous: true, Provenance: ptrAt(declaredAt(n)),
+			ID: ir.TypeID(fmt.Sprintf("type/node/%d", count)), Anonymous: true, Provenance: ptrAt(declaredAt(count)),
 			Docs: ir.Docs{Description: "detail"},
 		}
 	}
 	return map[string]func(n int, constraints *ir.Constraints) ir.TypeDef{
-		"a scalar": func(n int, constraints *ir.Constraints) ir.TypeDef {
-			return &ir.Scalar{TypeCommon: site(n), Base: &i32, Encoding: &ir.Encoding{Name: "x"}, Constraints: constraints}
+		"a scalar": func(count int, constraints *ir.Constraints) ir.TypeDef {
+			return &ir.Scalar{TypeCommon: site(count), Base: &i32, Encoding: &ir.Encoding{Name: "x"}, Constraints: constraints}
 		},
-		"a list": func(n int, constraints *ir.Constraints) ir.TypeDef {
-			return &ir.List{TypeCommon: site(n), ElementType: i32, Constraints: constraints}
+		"a list": func(count int, constraints *ir.Constraints) ir.TypeDef {
+			return &ir.List{TypeCommon: site(count), ElementType: i32, Constraints: constraints}
 		},
-		"a map": func(n int, constraints *ir.Constraints) ir.TypeDef {
-			return &ir.MapT{TypeCommon: site(n), Value: i32, Constraints: constraints}
+		"a map": func(count int, constraints *ir.Constraints) ir.TypeDef {
+			return &ir.MapT{TypeCommon: site(count), Value: i32, Constraints: constraints}
 		},
-		"a tuple": func(n int, constraints *ir.Constraints) ir.TypeDef {
-			return &ir.Tuple{TypeCommon: site(n), ElementTypes: []ir.TypeRef{i32}, Constraints: constraints}
+		"a tuple": func(count int, constraints *ir.Constraints) ir.TypeDef {
+			return &ir.Tuple{TypeCommon: site(count), ElementTypes: []ir.TypeRef{i32}, Constraints: constraints}
 		},
 	}
 }
@@ -291,8 +291,8 @@ func TestFold_ADroppedDeclarationsBoundsStayOffAMintedNode(t *testing.T) {
 	t.Parallel()
 	reg := narrowingRegistry()
 	i32 := primitiveRef(ir.PrimitiveInt32)
-	decls := nodeDecls(t, reg, func(n int, constraints *ir.Constraints) ir.TypeDef {
-		return &ir.List{ID: ir.TypeID(fmt.Sprintf("type/lists/%d", n)), Anonymous: true, Provenance: ptrAt(declaredAt(n)), ElementType: i32, Constraints: constraints}
+	decls := nodeDecls(t, reg, func(count int, constraints *ir.Constraints) ir.TypeDef {
+		return &ir.List{ID: ir.TypeID(fmt.Sprintf("type/lists/%d", count)), Anonymous: true, Provenance: ptrAt(declaredAt(count)), ElementType: i32, Constraints: constraints}
 	}, &ir.Constraints{MinItems: new(int64(1))}, &ir.Constraints{MaxItems: new(int64(5))})
 	reg["type/strings"] = &ir.List{ID: "type/strings", Anonymous: true, Provenance: ptrAt(declaredAt(2)), ElementType: primitiveRef(ir.PrimitiveString),
 		Constraints: &ir.Constraints{MaxItems: new(int64(2))}}
@@ -418,7 +418,7 @@ func TestFold_NodesDifferingInAKeywordNoOneValueStatesKeepTheWinner(t *testing.T
 func TestFold_AValueIsHeldToEveryBoundAtItsPosition(t *testing.T) {
 	t.Parallel()
 	big := func(v string) *ir.BigVal { return new(ir.BigVal(v)) }
-	count := func(n int64) *int64 { return new(n) }
+	count := func(count int64) *int64 { return new(count) }
 	hello := stringValue("hello")
 	for _, tc := range []struct {
 		name         string
@@ -503,8 +503,8 @@ func TestFold_AnExampleIsHeldToTheBoundsOthersBringAsAWhole(t *testing.T) {
 func TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
-	node := func(n int, constraints *ir.Constraints) ir.TypeDef {
-		scalar, isScalar := boundedNodeKinds()["a scalar"](n, constraints).(*ir.Scalar)
+	node := func(count int, constraints *ir.Constraints) ir.TypeDef {
+		scalar, isScalar := boundedNodeKinds()["a scalar"](count, constraints).(*ir.Scalar)
 		require.True(t, isScalar)
 		scalar.Base = &text
 		return scalar
@@ -620,9 +620,9 @@ func TestTypeJudge_ATuplesPositionsCompareOnlyAtAFieldsOwnDepth(t *testing.T) {
 func TestFold_AValueOnAListInAnotherDocumentIsJudgedAsItsOwn(t *testing.T) {
 	t.Parallel()
 	const elsewhere = 1
-	at := func(n int) ir.Provenance { return ir.Provenance{Source: elsewhere, Pointer: declaredAt(n)} }
-	element := func(id string, n int) *ir.Scalar {
-		provenance := at(n)
+	at := func(count int) ir.Provenance { return ir.Provenance{Source: elsewhere, Pointer: declaredAt(count)} }
+	element := func(id string, count int) *ir.Scalar {
+		provenance := at(count)
 		provenance.Pointer += "/items"
 		return &ir.Scalar{ID: ir.TypeID(id), Anonymous: true, Provenance: provenance, Base: new(primitiveRef(ir.PrimitiveString)), Encoding: &ir.Encoding{Name: "x"}}
 	}

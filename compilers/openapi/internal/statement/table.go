@@ -245,21 +245,21 @@ func (t *MemoizingSchemaReader) flattenFrom(st *Statement, list []Subschema, rel
 	}
 	stack := []frame{{list: list, rels: rels}}
 	for len(stack) > 0 {
-		frameValue := &stack[len(stack)-1]
-		if frameValue.next == len(frameValue.list) {
-			owner, rel := frameValue.owner, frameValue.rel
+		top := &stack[len(stack)-1]
+		if top.next == len(top.list) {
+			owner, rel := top.owner, top.rel
 			stack = stack[:len(stack)-1]
 			if owner != nil {
 				st.Entries = append(st.Entries, AllOfConjunct{Schema: owner, Rel: rel, Wrapper: true})
 			}
 			continue
 		}
-		entry := t.read(frameValue.list[frameValue.next].m)
-		rel := frameValue.rel + "/allOf/" + jsontext.Pointer(strconv.Itoa(frameValue.next))
-		if frameValue.rels != nil {
-			rel = frameValue.rels[frameValue.next]
+		entry := t.read(top.list[top.next].m)
+		rel := top.rel + "/allOf/" + jsontext.Pointer(strconv.Itoa(top.next))
+		if top.rels != nil {
+			rel = top.rels[top.next]
 		}
-		frameValue.next++
+		top.next++
 		if conjoins(entry) {
 			st.Entries = append(st.Entries, AllOfConjunct{Schema: t.reference(entry), Rel: rel, Split: true})
 			entry = t.besideRefOf(entry)
@@ -372,9 +372,9 @@ func (t *MemoizingSchemaReader) own(js *model) *Schema {
 // reference (lessReference), and the reference as its BesideRef: the
 // position's statement lists the two. Of builds it once.
 func (t *MemoizingSchemaReader) wordsOf(schema *Schema) *Schema {
-	schemaValue := lessReference(schema)
-	schemaValue.BesideRef = t.reference(schema)
-	return schemaValue
+	lessened := lessReference(schema)
+	lessened.BesideRef = t.reference(schema)
+	return lessened
 }
 
 // besideRefOf returns s, an allOf entry that conjoins, less its reference
@@ -402,11 +402,11 @@ func (t *MemoizingSchemaReader) besideRefOf(schema *Schema) *Schema {
 // the one writing its reference, and every slot it fills. It shares schema's
 // values.
 func lessReference(schema *Schema) *Schema {
-	schemaValue := *schema
-	schemaValue.Ref, schemaValue.of = nil, nil
-	schemaValue.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(key Key) bool { return key.Name == schema.Ref.Keyword })
-	index(&schemaValue)
-	return &schemaValue
+	copied := *schema
+	copied.Ref, copied.of = nil, nil
+	copied.Keys = slices.DeleteFunc(slices.Clone(schema.Keys), func(key Key) bool { return key.Name == schema.Ref.Keyword })
+	index(&copied)
+	return &copied
 }
 
 // reference returns the reference schema, which conjoins, writes, as a schema

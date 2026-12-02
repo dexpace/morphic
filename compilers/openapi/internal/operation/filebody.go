@@ -188,13 +188,13 @@ func declaresBinary(oasSchema *oas3.Schema) bool {
 // untyped or other: other where it writes a keyword no file leaves open
 // (openKeyword), or a type other than string, alone or with null.
 func readOpen(serviceContext service.Ctx, statementSchema *statement.Schema, unions bool) fileReading {
-	m := statement.Parsed(statementSchema)
+	parsed := statement.Parsed(statementSchema)
 	if !writesOnlyOpenKeywords(serviceContext, statementSchema, unions) {
 		return readsOther
 	}
-	types := withoutNull(m.GetType())
+	types := withoutNull(parsed.GetType())
 	switch {
-	case len(m.GetType()) == 0:
+	case len(parsed.GetType()) == 0:
 		return readsUntyped
 	case len(types) == 1 && types[0] == oas3.SchemaTypeString:
 		return readsString

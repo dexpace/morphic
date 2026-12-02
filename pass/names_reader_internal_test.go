@@ -36,8 +36,8 @@ func TestNameReader_PlacesANameByItselfWhereOnlyItsHashAgrees(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			n := len(tt.parties)
-			nameReader := nameReader{parties: tt.parties, later: make([]int, n), last: make([]int, n), other: make([]int, n)}
+			count := len(tt.parties)
+			nameReader := nameReader{parties: tt.parties, later: make([]int, count), last: make([]int, count), other: make([]int, count)}
 			seen := map[uint64]int{}
 			for i := range tt.parties {
 				nameReader.later[i] = -1

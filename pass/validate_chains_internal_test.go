@@ -16,12 +16,12 @@ import (
 // defaultsDownAChain is a chain of n aliases over integer, the far one
 // bounding it by a maximum of 5, and a model holding a property of each alias
 // defaulting to 7, which every alias's bound refuses.
-func defaultsDownAChain(n int) *ir.Document {
+func defaultsDownAChain(count int) *ir.Document {
 	integer := ir.PrimitiveTypeID(ir.PrimitiveInteger)
 	types := ir.TypeRegistry{integer: &ir.Primitive{ID: integer, PrimitiveKind: ir.PrimitiveInteger}}
 	model := &ir.Model{ID: "type/M"}
 	base := integer
-	for i := range n {
+	for i := range count {
 		id := ir.TypeID(fmt.Sprintf("type/I%d", i))
 		alias := &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: base}}
 		if i == 0 {

@@ -408,18 +408,18 @@ type note struct {
 // declaration, marked by no heuristic: the field names one only for a fact it
 // keeps that one promoted (foldUse, foldAnnotations).
 func newFieldFold(merger *Merger, decls []declaration, field jsontext.Pointer) *fieldFold {
-	n := len(decls)
-	ms := make([]member, n)
+	declarationCount := len(decls)
+	ms := make([]member, declarationCount)
 	for i, declaration := range decls {
 		ms[i] = member{ref: declaration.property.Type, decl: declarationIndex(i)}
 	}
 	position := merger.judgePosition(decls, ms, 0)
 	folding := &fieldFold{
 		g: merger, decls: decls, fieldPointer: field, pos: position, rel: position.rel, chosen: declarationIndex(position.chosen), conjuncts: position.conjuncts,
-		cone: make([]bool, n), notes: make([][]note, n), lost: make([]bool, n), apart: make([]bool, n), merged: decls[0].property,
+		cone: make([]bool, declarationCount), notes: make([][]note, declarationCount), lost: make([]bool, declarationCount), apart: make([]bool, declarationCount), merged: decls[0].property,
 	}
 	folding.merged.Provenance.Inferred = ""
-	for i := range n {
+	for i := range declarationCount {
 		folding.cone[i] = len(folding.conjuncts) > 0 || position.subsumes(int(folding.chosen), i)
 	}
 	return folding
@@ -450,9 +450,9 @@ func (f *fieldFold) foldType() {
 // chosen declaration's type, and each declaration intersecting it leaves the cone, to be dropped
 // and reported as an overlap.
 func (f *fieldFold) intersectionField() ir.TypeID {
-	b := builder{f: f}
+	nodeBuilder := builder{f: f}
 	if len(f.conjuncts) > 0 {
-		return b.compose(f.conjuncts, f.fieldPointer)
+		return nodeBuilder.compose(f.conjuncts, f.fieldPointer)
 	}
 	cone := func(i int) bool { return f.cone[i] }
 	base, partners := f.pos.intersecting(cone, unheldCopy(f, f.pos))
@@ -464,7 +464,7 @@ func (f *fieldFold) intersectionField() ir.TypeID {
 		}
 		return base.ref.Target
 	}
-	return b.intersectionNode(base, partners, f.fieldPointer, 0)
+	return nodeBuilder.intersectionNode(base, partners, f.fieldPointer, 0)
 }
 
 // unheldCopy reports, of the members of p, whether member k is written by a
@@ -753,15 +753,15 @@ func (f *fieldFold) ownBounds(i declarationIndex) *ir.Constraints {
 	if !ok || !hoistedAt(typeDef, declaration.sites()) {
 		return nil
 	}
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		return n.Constraints
+		return node.Constraints
 	case *ir.MapT:
-		return n.Constraints
+		return node.Constraints
 	case *ir.Scalar:
-		return n.Constraints
+		return node.Constraints
 	case *ir.Union:
-		return n.Constraints
+		return node.Constraints
 	default:
 		return nil
 	}
@@ -1010,16 +1010,16 @@ func lastWritten[T any](folding *fieldFold, reportedField string, of func(i decl
 	var chosen T
 	at, found := declarationIndex(0), false
 	givesKept := func(j declarationIndex) bool {
-		w, givesToo := of(j, &folding.decls[j].property)
-		return givesToo && same(chosen, w)
+		otherValue, givesToo := of(j, &folding.decls[j].property)
+		return givesToo && same(chosen, otherValue)
 	}
 	for i := declarationIndex(len(folding.decls)) - 1; i >= 0; i-- {
-		v, gives := of(i, &folding.decls[i].property)
+		declaredValue, gives := of(i, &folding.decls[i].property)
 		switch {
 		case !gives:
 		case !found:
-			chosen, at, found = v, i, true
-		case !same(chosen, v):
+			chosen, at, found = declaredValue, i, true
+		case !same(chosen, declaredValue):
 			folding.lost[i] = true
 			chosenFirst := chosenDeclaration(folding, at, givesKept, reportedField)
 			lostAt, chosenPlace := fieldPlace(folding.g, folding.decls[i], reportedField), fieldPlace(folding.g, folding.decls[chosenFirst], reportedField)

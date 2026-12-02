@@ -318,9 +318,9 @@ func rowFindings(rows []generation, format int) []string {
 }
 
 // isDigest reports whether s is a lower-case hex SHA-256.
-func isDigest(s string) bool {
-	b, err := hex.DecodeString(s)
-	return err == nil && len(b) == sha256.Size && strings.ToLower(s) == s
+func isDigest(text string) bool {
+	b, err := hex.DecodeString(text)
+	return err == nil && len(b) == sha256.Size && strings.ToLower(text) == text
 }
 
 // stepFinding returns what is wrong with generationValue following prev, or ""

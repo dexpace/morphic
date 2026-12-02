@@ -84,7 +84,7 @@ func TestCheck_TheOpenAPIFieldIsAVersionNumber(t *testing.T) {
 // server URL takes: the characters a URL may hold, a variable's braces aside,
 // and a percent sign only as an escape.
 func TestCheck_AServerURLWritesOnlyWhatAURLHolds(t *testing.T) {
-	url := func(u string) string { return `{url: "` + u + `"}` }
+	url := func(uri string) string { return `{url: "` + uri + `"}` }
 	verify(t, []scenario{
 		{"variables in host and port", "3.0.3", specrules.Server,
 			`{url: "https://{host}:{port}/v1", variables: {host: {default: h}, port: {default: "1"}}}`, nil},

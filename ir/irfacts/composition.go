@@ -65,27 +65,27 @@ func newComposition(types ir.TypeRegistry) *composition {
 
 // vertexOf returns id's vertex, numbering it the first time it is named.
 func (c *composition) vertexOf(id ir.TypeID) int {
-	if v, named := c.vertex[id]; named {
-		return v
+	if index, named := c.vertex[id]; named {
+		return index
 	}
-	v := len(c.edges)
-	c.vertex[id] = v
+	index := len(c.edges)
+	c.vertex[id] = index
 	c.edges = append(c.edges, nil)
-	return v
+	return index
 }
 
 // reaches answers [DocumentFacts.CompositionReaches] from the intervals, and
 // searches the pair they leave open (searchBetween).
 func (c *composition) reaches(from, to ir.TypeID) bool {
-	f, fromNamed := c.vertex[from]
+	fromIndex, fromNamed := c.vertex[from]
 	t, toNamed := c.vertex[to]
 	if !fromNamed || !toNamed {
 		return false
 	}
-	if reached, settled := c.reach.below(f, t); settled {
+	if reached, settled := c.reach.below(fromIndex, t); settled {
 		return reached
 	}
-	return c.searchBetween(f, t)
+	return c.searchBetween(fromIndex, t)
 }
 
 // searchBetween searches a pair the intervals leave open from both ends in
@@ -160,10 +160,10 @@ func CompositionStronglyConnectedComponents(types ir.TypeRegistry, ids []ir.Type
 	}
 	components := stronglyconnected.Components(edges)
 	out := make([][]ir.TypeID, len(components))
-	for c, members := range components {
-		out[c] = make([]ir.TypeID, len(members))
-		for k, v := range members {
-			out[c][k] = ids[v]
+	for component, members := range components {
+		out[component] = make([]ir.TypeID, len(members))
+		for k, vertex := range members {
+			out[component][k] = ids[vertex]
 		}
 	}
 	return out

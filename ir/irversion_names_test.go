@@ -88,8 +88,8 @@ func writeCanonical(b *strings.Builder, name string) {
 
 // namesOver returns every string of up to three of witnesses, shortest first.
 func namesOver(witnesses []rune) []string {
-	n := len(witnesses)
-	names := make([]string, 1, 1+n+n*n+n*n*n)
+	count := len(witnesses)
+	names := make([]string, 1, 1+count+count*count+count*count*count)
 	last := names
 	for range 3 {
 		next := make([]string, 0, len(last)*len(witnesses))
@@ -110,11 +110,11 @@ const runeClasses = 1 << 8
 // classOf returns r's class: everything the grammar can ask of a rune, one bit a
 // question, whichever of these it asks today, so a change to which it asks is
 // seen.
-func classOf(r rune) uint8 {
+func classOf(character rune) uint8 {
 	var class uint8
 	for i, holds := range [...]bool{
-		unicode.IsLetter(r), unicode.IsDigit(r), unicode.IsMark(r), unicode.IsLower(r),
-		unicode.IsUpper(r), unicode.IsTitle(r), unicode.ToLower(r) != r, ir.IsWordRune(r),
+		unicode.IsLetter(character), unicode.IsDigit(character), unicode.IsMark(character), unicode.IsLower(character),
+		unicode.IsUpper(character), unicode.IsTitle(character), unicode.ToLower(character) != character, ir.IsWordRune(character),
 	} {
 		if holds {
 			class |= 1 << i

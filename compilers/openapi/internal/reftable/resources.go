@@ -431,8 +431,8 @@ func (r resources) names(id DocID, uri string) bool {
 	if uri == name || uri == r.docs.list[id].self {
 		return true
 	}
-	u, err := url.Parse(name)
-	return err == nil && len(u.Scheme) > 1 && uri == NormalURI(u)
+	parsed, err := url.Parse(name)
+	return err == nil && len(parsed.Scheme) > 1 && uri == NormalURI(parsed)
 }
 
 // identify is the URI an $id of id names, written where the base is base, and
@@ -458,19 +458,19 @@ func (r resources) identify(id, base string) (uri, part string, ok bool) {
 // location, such as a file's path. An absolute result is spelled as RFC 3986
 // §6.2.2 normalizes one (NormalURI), so two spellings of one identifier match.
 func (r resources) resolveURI(ref, base string) (string, bool) {
-	b, err := url.Parse(base)
-	if err != nil || len(b.Scheme) < 2 {
+	parsedBase, err := url.Parse(base)
+	if err != nil || len(parsedBase.Scheme) < 2 {
 		named, ok := r.docs.locate(ref, base)
-		if u, err := url.Parse(named); ok && err == nil && len(u.Scheme) > 1 {
-			return NormalURI(u), true
+		if parsed, err := url.Parse(named); ok && err == nil && len(parsed.Scheme) > 1 {
+			return NormalURI(parsed), true
 		}
 		return named, ok
 	}
-	u, err := url.Parse(ref)
+	parsed, err := url.Parse(ref)
 	if err != nil {
 		return "", false
 	}
-	return NormalURI(b.ResolveReference(u)), true
+	return NormalURI(parsedBase.ResolveReference(parsed)), true
 }
 
 // NormalURI is the absolute URI u spelled as RFC 3986 §6.2.2 normalizes it,
@@ -481,30 +481,30 @@ func (r resources) resolveURI(ref, base string) (string, bool) {
 // for http and https an empty path made "/", and an empty or default port
 // dropped. An empty query's "?" and a host's final dot stay.
 func NormalURI(uri *url.URL) string {
-	n := *uri
-	n.Host = strings.ToLower(n.Host)
-	if n.Opaque != "" {
-		return normalEscapes(n.String())
+	normal := *uri
+	normal.Host = strings.ToLower(normal.Host)
+	if normal.Opaque != "" {
+		return normalEscapes(normal.String())
 	}
-	path := removeDots(normalEscapes(n.EscapedPath()))
-	if n.Scheme == "http" || n.Scheme == "https" {
-		n.Host = strings.TrimSuffix(strings.TrimSuffix(n.Host, ":"), defaultPort(n.Scheme))
+	path := removeDots(normalEscapes(normal.EscapedPath()))
+	if normal.Scheme == "http" || normal.Scheme == "https" {
+		normal.Host = strings.TrimSuffix(strings.TrimSuffix(normal.Host, ":"), defaultPort(normal.Scheme))
 		path = cmp.Or(path, "/")
 	}
-	hasQuery, hasFragment := n.ForceQuery || n.RawQuery != "", n.Fragment != ""
-	rawQuery, rawFragment := n.RawQuery, n.EscapedFragment()
+	hasQuery, hasFragment := normal.ForceQuery || normal.RawQuery != "", normal.Fragment != ""
+	rawQuery, rawFragment := normal.RawQuery, normal.EscapedFragment()
 	// A path of "/" has String write the authority's "//" wherever the URL
 	// wrote one, an empty host's included, which is then trimmed to the "/".
-	n.Path, n.RawPath, n.RawQuery, n.ForceQuery, n.Fragment, n.RawFragment = "/", "", "", false, "", ""
-	var b strings.Builder
-	b.WriteString(strings.TrimSuffix(n.String(), "/") + path)
+	normal.Path, normal.RawPath, normal.RawQuery, normal.ForceQuery, normal.Fragment, normal.RawFragment = "/", "", "", false, "", ""
+	var builder strings.Builder
+	builder.WriteString(strings.TrimSuffix(normal.String(), "/") + path)
 	if hasQuery {
-		b.WriteString("?" + normalEscapes(rawQuery))
+		builder.WriteString("?" + normalEscapes(rawQuery))
 	}
 	if hasFragment {
-		b.WriteString("#" + normalEscapes(rawFragment))
+		builder.WriteString("#" + normalEscapes(rawFragment))
 	}
-	return b.String()
+	return builder.String()
 }
 
 // defaultPort is the port RFC 3986 §6.2.3 has an http or https URL default
@@ -520,18 +520,18 @@ func defaultPort(scheme string) string {
 // dot segments removed as RFC 3986 §5.2.4 removes them: "." is no segment,
 // ".." takes the one before it away, and either ending p leaves p ending in
 // "/".
-func removeDots(p string) string {
-	if !strings.Contains(p, ".") {
-		return p
+func removeDots(path string) string {
+	if !strings.Contains(path, ".") {
+		return path
 	}
-	segments := strings.Split(p, "/")
+	segments := strings.Split(path, "/")
 	out := make([]string, 0, len(segments))
-	for i, s := range segments {
+	for i, segment := range segments {
 		switch {
-		case s == "..":
+		case segment == "..":
 			out = out[:max(len(out)-1, min(len(out), 1))]
-		case s != ".":
-			out = append(out, s)
+		case segment != ".":
+			out = append(out, segment)
 			continue
 		}
 		if i == len(segments)-1 {
@@ -546,52 +546,52 @@ func removeDots(p string) string {
 // §6.2.2.2). An encoding of any other character, such as "%2F", keeps its
 // meaning, so it stays encoded, and a '%' opening none, which an opaque URI
 // or a query may hold, stays as written.
-func normalEscapes(s string) string {
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c, ok := escaped(s, i)
+func normalEscapes(text string) string {
+	var builder strings.Builder
+	for i := 0; i < len(text); i++ {
+		decoded, ok := escaped(text, i)
 		switch {
 		case !ok:
-			b.WriteByte(s[i])
+			builder.WriteByte(text[i])
 			continue
-		case unreserved(c):
-			b.WriteByte(c)
+		case unreserved(decoded):
+			builder.WriteByte(decoded)
 		default:
-			b.WriteString(strings.ToUpper(s[i : i+3]))
+			builder.WriteString(strings.ToUpper(text[i : i+3]))
 		}
 		i += 2
 	}
-	return b.String()
+	return builder.String()
 }
 
 // escaped is the byte the percent-encoding at s[i] spells, and false where
 // none starts there.
-func escaped(s string, i int) (byte, bool) {
-	if s[i] != '%' || i+2 >= len(s) {
+func escaped(text string, i int) (byte, bool) {
+	if text[i] != '%' || i+2 >= len(text) {
 		return 0, false
 	}
-	hi, okHi := hexValue(s[i+1])
-	lo, okLo := hexValue(s[i+2])
+	hi, okHi := hexValue(text[i+1])
+	lo, okLo := hexValue(text[i+2])
 	return hi<<4 | lo, okHi && okLo
 }
 
 // hexValue is the value of the hex digit c, and false for a byte that is none.
-func hexValue(c byte) (byte, bool) {
+func hexValue(digit byte) (byte, bool) {
 	switch {
-	case c >= '0' && c <= '9':
-		return c - '0', true
-	case c >= 'a' && c <= 'f':
-		return c - 'a' + 10, true
-	case c >= 'A' && c <= 'F':
-		return c - 'A' + 10, true
+	case digit >= '0' && digit <= '9':
+		return digit - '0', true
+	case digit >= 'a' && digit <= 'f':
+		return digit - 'a' + 10, true
+	case digit >= 'A' && digit <= 'F':
+		return digit - 'A' + 10, true
 	default:
 		return 0, false
 	}
 }
 
 // unreserved reports whether c is an unreserved character of RFC 3986 §2.3.
-func unreserved(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("-._~", c) >= 0
+func unreserved(character byte) bool {
+	return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || strings.IndexByte("-._~", character) >= 0
 }
 
 // idOf is the identifier node writes in document id under keyword, and whether

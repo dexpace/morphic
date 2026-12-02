@@ -20,12 +20,12 @@ import (
 // cutWalk returns a walk of the document as Validate takes it that shows each
 // visitor at most n values, as a walk cut short by the limit does, and says it
 // stopped once a visitor would have been shown another.
-func cutWalk(n int) func(context.Context, any, string, ...ir.Visitor) (bool, error) {
+func cutWalk(count int) func(context.Context, any, string, ...ir.Visitor) (bool, error) {
 	return func(ctx context.Context, root any, path string, visitors ...ir.Visitor) (bool, error) {
 		cut := false
 		held := make([]ir.Visitor, len(visitors))
 		for i, visitor := range visitors {
-			held[i] = &cutVisitor{inner: visitor, valuesLeft: n, cut: &cut}
+			held[i] = &cutVisitor{inner: visitor, valuesLeft: count, cut: &cut}
 		}
 		truncated, err := ir.WalkValuesContext(ctx, root, path, held...)
 		return truncated || cut, err

@@ -60,9 +60,9 @@ func (c *idCounts) scan(list []declaredID, root any) []declaredID {
 	}
 	c.pending = append(c.pending[:0], reflect.ValueOf(root))
 	for len(c.pending) > 0 {
-		v := c.pending[len(c.pending)-1]
+		last := c.pending[len(c.pending)-1]
 		c.pending = c.pending[:len(c.pending)-1]
-		list = c.enter(list, v)
+		list = c.enter(list, last)
 	}
 	return list
 }

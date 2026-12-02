@@ -86,12 +86,12 @@ func (u *partUnions) partDefault(chains *runChains, rules specrules.EncodingRule
 	if defaultRead, read := u.defaults[key]; read {
 		return defaultRead.types, defaultRead.ok
 	}
-	var defaultReadValue defaultRead
+	var read defaultRead
 	if values, ok := partValues(u, chains, []*ir.Property{decl}); ok {
-		defaultReadValue = defaultRead{types: defaultContentType(u, chains, rules, values, encodedBy), ok: true}
+		read = defaultRead{types: defaultContentType(u, chains, rules, values, encodedBy), ok: true}
 	}
-	u.defaults[key] = defaultReadValue
-	return defaultReadValue.types, defaultReadValue.ok
+	u.defaults[key] = read
+	return read.types, read.ok
 }
 
 // itemDefault returns the default content type of the items of type item a

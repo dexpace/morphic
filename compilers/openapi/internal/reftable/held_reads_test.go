@@ -61,12 +61,12 @@ func (l *askLog) names() []string {
 // d(K+1) and whose q names f(K+1). base prefixes each name ("" for paths, a
 // URL's origin for URLs). It returns the source and the documents by the name
 // a reference to them resolves to under prefix.
-func ladder(n int, base string) (src string, docs map[string]string) {
+func ladder(count int, base string) (src string, docs map[string]string) {
 	docs = map[string]string{}
 	src = head + "components:\n  schemas:\n    A: {$ref: 'f1.yaml'}\n    B: {$ref: 'd1.yaml#/T'}\n"
-	for k := 1; k <= n; k++ {
+	for k := 1; k <= count; k++ {
 		var body string
-		if k < n {
+		if k < count {
 			body = fmt.Sprintf("T: {type: string}\nS: {$id: 'f%d.yaml', properties: {p: {$ref: 'd%d.yaml#/T'}, q: {$ref: 'f%d.yaml'}}}\n", k, k+1, k+1)
 		} else {
 			body = fmt.Sprintf("T: {type: string}\nS: {$id: 'f%d.yaml', type: string}\n", k)
@@ -78,9 +78,9 @@ func ladder(n int, base string) (src string, docs map[string]string) {
 
 // laddered binds ladder(n, base) as the source named self reads it, through
 // log.
-func laddered(t *testing.T, n int, base string, log *askLog) *reftable.ReferenceTargetTable {
+func laddered(t *testing.T, count int, base string, log *askLog) *reftable.ReferenceTargetTable {
 	t.Helper()
-	src, docs := ladder(n, base)
+	src, docs := ladder(count, base)
 	cfg := resolving
 	cfg.Self = base + "spec.yaml"
 	if base == "" {
@@ -116,7 +116,7 @@ func assertLinear(t *testing.T, label string, steps func(n int) int, sizes ...in
 // resolving, in n+1 documents.
 func TestBind_AChainOfDeclaringDocumentsCostsWorkLinearInItsLength(t *testing.T) {
 	t.Parallel()
-	steps := func(n int) int { return laddered(t, n, "", &askLog{}).Steps() }
+	steps := func(count int) int { return laddered(t, count, "", &askLog{}).Steps() }
 	assertLinear(t, "paths", steps, 50, 100, 200)
 	assertLinear(t, "paths", steps, 100, 200, 400)
 
@@ -135,7 +135,7 @@ func TestBind_AChainOfDeclaringDocumentsCostsWorkLinearInItsLength(t *testing.T)
 func TestBind_AChainOfDeclaringURLsCostsWorkLinearAndEachIsRequestedOnce(t *testing.T) {
 	t.Parallel()
 	const base = "https://x.test/"
-	steps := func(n int) int { return laddered(t, n, base, &askLog{}).Steps() }
+	steps := func(count int) int { return laddered(t, count, base, &askLog{}).Steps() }
 	assertLinear(t, "https", steps, 50, 100, 200)
 
 	var log askLog

@@ -89,11 +89,11 @@ func (r *nameReader) spelledTwoWays(first int) bool {
 // entries counts the composition entries of model: its base, the interfaces it
 // implements and its mixins.
 func entries(model *ir.Model) int {
-	n := len(model.Implements) + len(model.Mixins)
+	composedCount := len(model.Implements) + len(model.Mixins)
 	if model.Base != nil {
-		n++
+		composedCount++
 	}
-	return n
+	return composedCount
 }
 
 // exposed reads the members the model id exposes as one scope and reports each

@@ -27,13 +27,13 @@ type BigVal string
 // high-precision decimal and an exponential literal are preserved verbatim,
 // and only JSON-invalid affixes are normalized. A literal in JSON form already
 // is returned as it is, allocating nothing.
-func NewBigVal(s string) (BigVal, error) {
-	decimalLiteral, _, err := readDecimal(s)
+func NewBigVal(text string) (BigVal, error) {
+	decimalLiteral, _, err := readDecimal(text)
 	if err != nil {
-		return "", fmt.Errorf("bigval: %q: %w", s, err)
+		return "", fmt.Errorf("bigval: %q: %w", text, err)
 	}
-	if decimalLiteral.spelledForJSON(s) {
-		return BigVal(s), nil
+	if decimalLiteral.spelledForJSON(text) {
+		return BigVal(text), nil
 	}
 	return BigVal(jsonSpelling(decimalLiteral)), nil
 }
@@ -43,9 +43,9 @@ func NewBigVal(s string) (BigVal, error) {
 // or opens with another digit, and a point only where digits follow it. Those
 // are the only affixes jsonSpelling rewrites, and it keeps every other part as
 // written.
-func (l decimalLiteral) spelledForJSON(s string) bool {
+func (l decimalLiteral) spelledForJSON(text string) bool {
 	whole := l.intPart == "0" || (l.intPart != "" && l.intPart[0] != '0')
-	return whole && s[0] != '+' && l.point == (l.frac != "")
+	return whole && text[0] != '+' && l.point == (l.frac != "")
 }
 
 // jsonSpelling rewrites the JSON-invalid affixes of a scanned literal into JSON
@@ -55,21 +55,21 @@ func (l decimalLiteral) spelledForJSON(s string) bool {
 // case are left as written. A leading zero is JSON-invalid rather than merely
 // unusual, so keeping it would break BigVal's round-trip guarantee.
 func jsonSpelling(decimalLiteral decimalLiteral) string {
-	var b strings.Builder
+	var builder strings.Builder
 	if decimalLiteral.neg {
-		b.WriteByte('-')
+		builder.WriteByte('-')
 	}
 	if whole := strings.TrimLeft(decimalLiteral.intPart, "0"); whole != "" {
-		b.WriteString(whole)
+		builder.WriteString(whole)
 	} else {
-		b.WriteByte('0')
+		builder.WriteByte('0')
 	}
 	if decimalLiteral.frac != "" {
-		b.WriteByte('.')
-		b.WriteString(decimalLiteral.frac)
+		builder.WriteByte('.')
+		builder.WriteString(decimalLiteral.frac)
 	}
-	b.WriteString(decimalLiteral.exponent)
-	return b.String()
+	builder.WriteString(decimalLiteral.exponent)
+	return builder.String()
 }
 
 // Decimal reads v as a [Decimal]. A BigVal built by [NewBigVal] always reads;

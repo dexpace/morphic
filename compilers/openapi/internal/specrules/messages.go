@@ -72,14 +72,14 @@ func (r *reporter) report(sev ir.Severity, class string, ptr jsontext.Pointer, f
 // is the document's and not the order a walk met its mounts in.
 func (r *reporter) add(diagnostic ir.Diagnostic, ptr jsontext.Pointer) {
 	read, key := r.rootAt+ptr, diagnostic.Key()
-	sayingValue, made := r.said[key]
+	said, made := r.said[key]
 	switch {
 	case !made:
 		r.said[key] = saying{at: len(r.diags), read: read}
 		r.diags = append(r.diags, r.readAs(diagnostic, read))
-	case provenance.ComparePointers(read, sayingValue.read) < 0:
-		r.said[key] = saying{at: sayingValue.at, read: read}
-		r.diags[sayingValue.at] = r.readAs(diagnostic, read)
+	case provenance.ComparePointers(read, said.read) < 0:
+		r.said[key] = saying{at: said.at, read: read}
+		r.diags[said.at] = r.readAs(diagnostic, read)
 	default:
 	}
 }

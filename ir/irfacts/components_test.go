@@ -175,21 +175,21 @@ func TestIndex_SelfContainmentIsRecursive(t *testing.T) {
 func TestIndex_ReferencesThatAreNoPartAreNotRecursive(t *testing.T) {
 	t.Parallel()
 	self := ir.TypeRef{Target: "x"}
-	selfValue := &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "x"}}
+	selfReference := &ir.Value{Kind: ir.ValueRefKind, Ref: &ir.ValueRef{Type: "x"}}
 	for name, typeDef := range map[string]ir.TypeDef{
 		"model discriminator mapping": irtest.ModelOf("x", func(model *ir.Model) {
 			model.Discriminator = &ir.Discriminator{Mapping: map[string]ir.TypeID{"a": "x"}, Default: "x"}
 		}),
 		"union discriminator mapping": &ir.Union{ID: "x", Discriminator: &ir.Discriminator{Mapping: map[string]ir.TypeID{"a": "x"}}},
-		"property default":            irtest.ModelOf("x", func(model *ir.Model) { model.Properties = []ir.Property{{Default: selfValue}} }),
+		"property default":            irtest.ModelOf("x", func(model *ir.Model) { model.Properties = []ir.Property{{Default: selfReference}} }),
 		"property wire type": irtest.ModelOf("x", func(model *ir.Model) {
 			model.Properties = []ir.Property{{Encoding: &ir.Encoding{WireType: &self}}}
 		}),
 		"field argument":       irtest.ModelOf("x", func(model *ir.Model) { model.Properties = []ir.Property{{Args: []ir.Parameter{{Type: self}}}} }),
 		"scalar wire type":     &ir.Scalar{ID: "x", Encoding: &ir.Encoding{WireType: &self}},
 		"list wire type":       &ir.List{ID: "x", Encoding: &ir.Encoding{WireType: &self}},
-		"literal value":        &ir.Literal{ID: "x", Value: *selfValue},
-		"example value":        &ir.Any{ID: "x", Examples: []ir.Example{{Value: selfValue}}},
+		"literal value":        &ir.Literal{ID: "x", Value: *selfReference},
+		"example value":        &ir.Any{ID: "x", Examples: []ir.Example{{Value: selfReference}}},
 		"template argument":    &ir.Any{ID: "x", Instantiation: &ir.TemplateInstantiation{Args: []ir.TemplateArg{{Type: &self}}}},
 		"availability history": &ir.Any{ID: "x", Availability: &ir.Availability{TypeChangedFrom: []ir.VersionedType{{Type: self}}}},
 	} {
@@ -318,11 +318,11 @@ func TestIndex_ComponentIsSortedAndTheCallersOwn(t *testing.T) {
 
 // factsLongContainment builds n models, t000000 first, each holding the next
 // through a property, and the last holding nothing.
-func factsLongContainment(n int) *ir.Document {
-	defs := make([]ir.TypeDef, 0, n)
-	for i := range n {
+func factsLongContainment(count int) *ir.Document {
+	defs := make([]ir.TypeDef, 0, count)
+	for i := range count {
 		defs = append(defs, irtest.ModelOf(factsLongID(i), func(model *ir.Model) {
-			if i+1 < n {
+			if i+1 < count {
 				model.Properties = []ir.Property{useProperty(factsLongID(i + 1))}
 			}
 		}))

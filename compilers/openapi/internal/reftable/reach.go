@@ -30,12 +30,12 @@ type reach struct {
 // bases, in the order referenceTargetTable lists them, so where the budget runs
 // out depends on no order of reading. Past the budget, or once the binding's
 // context is done, it links nothing more and is not known.
-func reachOf(b *binder, referenceTargetTable *ReferenceTargetTable) reach {
-	reach := reach{work: b.work, known: true}
+func reachOf(binder *binder, referenceTargetTable *ReferenceTargetTable) reach {
+	reach := reach{work: binder.work, known: true}
 	out := map[DocumentPointer][]DocumentPointer{}
 	cut := false
 	place := func(documentPointer DocumentPointer) DocumentPointer {
-		if cut = cut || b.work.over(); cut {
+		if cut = cut || binder.work.over(); cut {
 			return DocumentPointer{}
 		}
 		in, known := referenceTargetTable.bases.holding(documentPointer)
@@ -49,8 +49,8 @@ func reachOf(b *binder, referenceTargetTable *ReferenceTargetTable) reach {
 			out[inFrom] = append(out[inFrom], inTo)
 		}
 	}
-	for _, res := range b.ids.resources {
-		if res.root.Pointer != "" && b.docs.reached[res.root.Doc] {
+	for _, res := range binder.ids.resources {
+		if res.root.Pointer != "" && binder.docs.reached[res.root.Doc] {
 			link(DocumentPointer{Doc: res.root.Doc, Pointer: res.root.Pointer.Parent()}, res.root)
 		}
 	}
@@ -59,7 +59,7 @@ func reachOf(b *binder, referenceTargetTable *ReferenceTargetTable) reach {
 			link(referenceSite.Site, referenceSite.Hop.Target)
 		}
 	}
-	for _, mappingKey := range slices.SortedFunc(maps.Keys(referenceTargetTable.mappings), mappingOrder(b.docs)) {
+	for _, mappingKey := range slices.SortedFunc(maps.Keys(referenceTargetTable.mappings), mappingOrder(binder.docs)) {
 		if mapping := referenceTargetTable.mappings[mappingKey]; mapping.Hop.Status == Resolved {
 			link(mapping.At, mapping.Hop.Target)
 		}
@@ -228,14 +228,14 @@ type dynamicReach struct {
 // resource of the dynamic scope declaring the name wins). Once the graph is not
 // known, the budget is spent or the binding's context is done, nothing more is
 // known.
-func dynamicReachOf(ids *identifiers, b *bases, reach reach, shared map[string][]dynamicKey) dynamicReach {
+func dynamicReachOf(ids *identifiers, bases *bases, reach reach, shared map[string][]dynamicKey) dynamicReach {
 	out := dynamicReach{by: map[dynamicKey]bool{}, unknown: map[dynamicKey]bool{}}
 	stopped := !reach.known
 	place := func(documentPointer DocumentPointer) (DocumentPointer, bool) {
 		if stopped = stopped || reach.work.over(); stopped {
 			return DocumentPointer{}, false
 		}
-		res, placed := b.holding(documentPointer)
+		res, placed := bases.holding(documentPointer)
 		return res.root, placed
 	}
 	walk := newReachWalk(reach)

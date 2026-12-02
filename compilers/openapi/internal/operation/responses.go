@@ -59,8 +59,8 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		// operation to make the same mistake lost its warning to the first,
 		// since the diagnostic stream dedups on full identity.
 		entry := operationDeclPtr + ids.Ptr("responses", code)
-		r, rc, rptr := service.Declared[soa.Response](serviceContext, rr, entry)
-		if r == nil {
+		response, rc, rptr := service.Declared[soa.Response](serviceContext, rr, entry)
+		if response == nil {
 			continue
 		}
 		beside, besideDiags := service.Beside[soa.Response](serviceContext, rr, entry, true)
@@ -78,13 +78,13 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		// statusConditions lets the success side record no status at all.
 		// TestStatusRange_NamesNoStatus is what pins the pairing.
 		if isErrorRange(rng) {
-			ec, drafts, ecDiags := lowerErrorCase(rc, loweringState, r, code, rng, rptr, rr)
+			ec, drafts, ecDiags := lowerErrorCase(rc, loweringState, response, code, rng, rptr, rr)
 			ec.Unmodeled = annotation.MergeUnmodeled(ec.Unmodeled, beside)
 			diags = append(diags, ecDiags...)
 			loweringState.links.add(operation.ID, responseSlot{list: compileddoc.ListErrors, index: len(operation.Errors)}, drafts)
 			operation.Errors = append(operation.Errors, ec)
 		} else {
-			resp, drafts, respDiags := lowerResponse(rc, loweringState, r, code, statusConditions(rng, named), rptr, rr)
+			resp, drafts, respDiags := lowerResponse(rc, loweringState, response, code, statusConditions(rng, named), rptr, rr)
 			resp.Unmodeled = annotation.MergeUnmodeled(resp.Unmodeled, beside)
 			diags = append(diags, respDiags...)
 			loweringState.links.add(operation.ID, responseSlot{list: compileddoc.ListResponses, index: len(operation.Responses)}, drafts)
@@ -274,7 +274,7 @@ func statusRange(code string) (ir.StatusRange, bool) {
 // isWildcard reports whether b is the wildcard character of a status range.
 // OpenAPI writes it uppercase; lowercase is read too, because the reading is
 // unambiguous and documents in the wild spell it both ways.
-func isWildcard(b byte) bool { return b == 'X' || b == 'x' }
+func isWildcard(character byte) bool { return character == 'X' || character == 'x' }
 
 // twoDigits reads the tens and units of a status-code key, reporting false when
 // either character is not a digit. It is what separates "200" from "20A" and

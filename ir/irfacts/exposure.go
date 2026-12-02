@@ -58,8 +58,8 @@ func newExposure(types ir.TypeRegistry) *exposure {
 	for i, id := range ids {
 		sources = exposure.read(sources[:0], i, types[id])
 		for _, source := range sources {
-			if v, declared := exposure.vertex[source]; declared {
-				edges.add(i, v)
+			if index, declared := exposure.vertex[source]; declared {
+				edges.add(i, index)
 			}
 		}
 	}
@@ -132,16 +132,16 @@ func (e *exposure) own(property ir.PropertyID, i int) {
 // false when they cannot: several models declare property, or the intervals
 // leave open whether id reaches the one that does.
 func (e *exposure) exposes(id ir.TypeID, property ir.PropertyID) (exposed, settled bool) {
-	v, declared := e.vertex[id]
+	index, declared := e.vertex[id]
 	owner, owned := e.owner[property]
 	switch {
 	case !declared || !owned:
 		return false, true
 	case owner == sharedProperty:
 		return false, false
-	case owner == v:
+	case owner == index:
 		return true, true
 	default:
-		return e.reach.below(v, owner)
+		return e.reach.below(index, owner)
 	}
 }

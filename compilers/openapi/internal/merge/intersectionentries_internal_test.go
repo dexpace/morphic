@@ -20,8 +20,8 @@ import (
 
 // entryKeptAt is an entry kept verbatim holding value under reason, written at the
 // keyword below the nth declaration declsOf gives.
-func entryKeptAt(n int, keyword, value string, reason ir.UnmodeledReason) ir.UnmodeledEntry {
-	return ir.UnmodeledEntry{Reason: reason, Value: ir.RawValue(value), Provenance: ptrAt(declaredAt(n) + jsontext.Pointer("/"+keyword))}
+func entryKeptAt(count int, keyword, value string, reason ir.UnmodeledReason) ir.UnmodeledEntry {
+	return ir.UnmodeledEntry{Reason: reason, Value: ir.RawValue(value), Provenance: ptrAt(declaredAt(count) + jsontext.Pointer("/"+keyword))}
 }
 
 // entryRow is what a test reads of one entry: its value, reason and where it
@@ -114,10 +114,10 @@ func TestFold_NodesKeepingAKeywordApartKeepItUnderEachDeclaration(t *testing.T) 
 func TestMeetEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
-	node := func(n int, minimum string) ir.TypeDef {
+	node := func(count int, minimum string) ir.TypeDef {
 		return &ir.Scalar{Base: &text, Unmodeled: ir.Unmodeled{
-			"openapi:minimum": entryKeptAt(n, "minimum", minimum, ir.ReasonDegradedLowering),
-			"openapi:maximum": entryKeptAt(n, "maximum", "9", ir.ReasonDegradedLowering),
+			"openapi:minimum": entryKeptAt(count, "minimum", minimum, ir.ReasonDegradedLowering),
+			"openapi:maximum": entryKeptAt(count, "maximum", "9", ir.ReasonDegradedLowering),
 		}}
 	}
 	stubbed, _ := stubMerger(narrowingRegistry())
@@ -219,11 +219,11 @@ func TestKeptLength_ReadsALengthKeptAsACount(t *testing.T) {
 func TestTypeJudge_KeptLengthsAreReadAsBounds(t *testing.T) {
 	t.Parallel()
 	uuid, integer := primitiveRef(ir.PrimitiveUUID), primitiveRef(ir.PrimitiveInteger)
-	scalar := func(id ir.TypeID, n int, base ir.TypeRef, unmodeled ir.Unmodeled) *ir.Scalar {
-		return hoisted(n, &ir.Scalar{ID: id, Base: &base, Unmodeled: unmodeled})
+	scalar := func(id ir.TypeID, count int, base ir.TypeRef, unmodeled ir.Unmodeled) *ir.Scalar {
+		return hoisted(count, &ir.Scalar{ID: id, Base: &base, Unmodeled: unmodeled})
 	}
-	length := func(n int, value string) ir.Unmodeled {
-		return ir.Unmodeled{"openapi:maxLength": entryKeptAt(n, "maxLength", value, ir.ReasonNoIRHome)}
+	length := func(count int, value string) ir.Unmodeled {
+		return ir.Unmodeled{"openapi:maxLength": entryKeptAt(count, "maxLength", value, ir.ReasonNoIRHome)}
 	}
 	reg := narrowingRegistry()
 	reg["type/u40"], reg["type/u36"] = scalar("type/u40", 0, uuid, length(0, "40")), scalar("type/u36", 1, uuid, length(1, "36"))
@@ -256,8 +256,8 @@ func TestTypeJudge_KeptLengthsAreReadAsBounds(t *testing.T) {
 func TestMeetEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart(t *testing.T) {
 	t.Parallel()
 	uuid := primitiveRef(ir.PrimitiveUUID)
-	node := func(n int, value string) ir.TypeDef {
-		return &ir.Scalar{Base: &uuid, Unmodeled: ir.Unmodeled{"openapi:maxLength": entryKeptAt(n, "maxLength", value, ir.ReasonNoIRHome)}}
+	node := func(count int, value string) ir.TypeDef {
+		return &ir.Scalar{Base: &uuid, Unmodeled: ir.Unmodeled{"openapi:maxLength": entryKeptAt(count, "maxLength", value, ir.ReasonNoIRHome)}}
 	}
 	stubbed, _ := stubMerger(narrowingRegistry())
 	b := builder{f: &fieldFold{g: &stubbed.Merger, decls: declsOf("type/a", "type/b"), fieldPointer: foldKey, notes: make([][]note, 2)}}

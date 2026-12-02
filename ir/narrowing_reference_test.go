@@ -183,11 +183,11 @@ type narrowingRef struct {
 func (nr *narrowingRef) distribute(over []sub, union ir.TypeID, depth int) ir.Undistributed {
 	nr.t.Helper()
 	require.Less(nr.t, depth, 32, "no union repeats along a distribution")
-	unionValue := nr.types[union].(*ir.Union)
-	if unionValue.WireTagged && (unionValue.Discriminator == nil || unionValue.Discriminator.Envelope != "" || unionValue.Discriminator.TupleElementIndex != nil) {
+	unionNode := nr.types[union].(*ir.Union)
+	if unionNode.WireTagged && (unionNode.Discriminator == nil || unionNode.Discriminator.Envelope != "" || unionNode.Discriminator.TupleElementIndex != nil) {
 		return ir.UndistributedNotValues
 	}
-	for _, variant := range unionValue.Variants {
+	for _, variant := range unionNode.Variants {
 		if variant.Type.Target == "" {
 			continue
 		}
@@ -249,19 +249,19 @@ func (nr *narrowingRef) rewrite(over []sub) (ir.TypeRegistry, bool) {
 		if !ok || model == nil {
 			continue
 		}
-		modelValue := *model
+		modelCopy := *model
 		if model.Base != nil {
 			b := fix(*model.Base)
-			modelValue.Base = &b
+			modelCopy.Base = &b
 		}
-		modelValue.Implements, modelValue.Mixins = nil, nil
+		modelCopy.Implements, modelCopy.Mixins = nil, nil
 		for _, typeRef := range model.Implements {
-			modelValue.Implements = append(modelValue.Implements, fix(typeRef))
+			modelCopy.Implements = append(modelCopy.Implements, fix(typeRef))
 		}
 		for _, typeRef := range model.Mixins {
-			modelValue.Mixins = append(modelValue.Mixins, fix(typeRef))
+			modelCopy.Mixins = append(modelCopy.Mixins, fix(typeRef))
 		}
-		copied[id] = &modelValue
+		copied[id] = &modelCopy
 	}
 	return copied, unending && nr.reachesRewrite(copied, over)
 }

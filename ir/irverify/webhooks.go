@@ -44,8 +44,8 @@ func checkWebhookRoutes(*ir.Document) walkCheck {
 			if value.Type() != httpBindingType {
 				return webhookPath[value.Type()]
 			}
-			if b, ok := reflect.TypeAssert[ir.HTTPBinding](value); ok {
-				vs = appendStrayRoute(vs, b, at)
+			if binding, ok := reflect.TypeAssert[ir.HTTPBinding](value); ok {
+				vs = appendStrayRoute(vs, binding, at)
 			}
 			return false
 		},
@@ -57,26 +57,26 @@ func checkWebhookRoutes(*ir.Document) walkCheck {
 // field b fills that its Inbound does not select. A binding draws one at most:
 // the two route fields exclude each other, and an undeclared kind selects
 // neither.
-func appendStrayRoute(vs []Violation, b ir.HTTPBinding, at ir.WalkPath) []Violation {
-	webhook := b.Inbound == ir.HTTPInboundWebhook
+func appendStrayRoute(vs []Violation, binding ir.HTTPBinding, at ir.WalkPath) []Violation {
+	webhook := binding.Inbound == ir.HTTPInboundWebhook
 	switch {
-	case !b.Inbound.Valid():
+	case !binding.Inbound.Valid():
 		return append(vs, Violation{
 			Code:    "ir/unknown-http-inbound",
-			Message: "binding carries undeclared inbound kind " + strconv.Quote(string(b.Inbound)),
+			Message: "binding carries undeclared inbound kind " + strconv.Quote(string(binding.Inbound)),
 			Path:    at.String() + ".Inbound",
 		})
-	case webhook && b.URITemplate != "":
+	case webhook && binding.URITemplate != "":
 		return append(vs, Violation{
 			Code: "ir/webhook-route",
-			Message: "webhook binding carries URI template " + strconv.Quote(b.URITemplate) +
+			Message: "webhook binding carries URI template " + strconv.Quote(binding.URITemplate) +
 				"; a webhook names its event in WebhookName and has no template",
 			Path: at.String() + ".URITemplate",
 		})
-	case !webhook && b.WebhookName != "":
+	case !webhook && binding.WebhookName != "":
 		return append(vs, Violation{
 			Code: "ir/webhook-route",
-			Message: "binding that is not a webhook carries webhook name " + strconv.Quote(b.WebhookName) +
+			Message: "binding that is not a webhook carries webhook name " + strconv.Quote(binding.WebhookName) +
 				"; only a webhook binding names an event",
 			Path: at.String() + ".WebhookName",
 		})
@@ -112,11 +112,11 @@ func checkCallbacks(*ir.Document) walkCheck {
 // and where each operation its bindings list among their Callbacks is first
 // listed.
 func noteCallbacks(operation *ir.Operation, path ir.WalkPath, marked, listed map[ir.OperationID]string) {
-	for i, b := range operation.Bindings.HTTP {
-		if _, seen := marked[operation.ID]; b.Inbound == ir.HTTPInboundCallback && !seen {
+	for i, binding := range operation.Bindings.HTTP {
+		if _, seen := marked[operation.ID]; binding.Inbound == ir.HTTPInboundCallback && !seen {
 			marked[operation.ID] = path.String() + ".Bindings.HTTP"
 		}
-		for j, cb := range b.Callbacks {
+		for j, cb := range binding.Callbacks {
 			for k, id := range cb.Operations {
 				if _, seen := listed[id]; !seen {
 					listed[id] = path.String() + ".Bindings.HTTP[" + strconv.Itoa(i) + "].Callbacks[" +

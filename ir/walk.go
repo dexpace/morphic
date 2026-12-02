@@ -116,12 +116,12 @@ type walkEnd struct {
 // them, showing each at most limit values, and asking ask whether to stop as
 // WalkValuesContext says, or never for a nil ask.
 func walkValues(ask func() error, limit int, root any, path string, visitors []Visitor) walkEnd {
-	v := reflect.ValueOf(root)
+	rootValue := reflect.ValueOf(root)
 	var out walkEnd
 	for group := range slices.Chunk(visitors, maxSharedVisitors) {
 		valueWalk := newValueWalk(path, group)
 		valueWalk.ask, valueWalk.limit = ask, limit
-		valueWalk.walk(v, 0, valueWalk.all)
+		valueWalk.walk(rootValue, 0, valueWalk.all)
 		out.truncated = out.truncated || valueWalk.truncated
 		if valueWalk.refusal != nil {
 			out.err = valueWalk.refusal
@@ -166,15 +166,15 @@ func (p WalkPath) String() string {
 
 // AppendTo appends the rendered path to b and returns the extended buffer, so a
 // caller can look a path up without allocating one.
-func (p WalkPath) AppendTo(b []byte) []byte {
+func (p WalkPath) AppendTo(buffer []byte) []byte {
 	if p.walk == nil {
-		return b
+		return buffer
 	}
-	b = append(b, p.walk.root...)
+	buffer = append(buffer, p.walk.root...)
 	for _, pathStep := range p.walk.steps[:p.depth] {
-		b = pathStep.appendTo(b)
+		buffer = pathStep.appendTo(buffer)
 	}
-	return b
+	return buffer
 }
 
 // Field reports the struct field the path ends in, as String spells it: the
@@ -237,20 +237,20 @@ type pathStep struct {
 // appendTo renders the step onto b. A field read through an embedded struct is
 // promoted by Go and inlined by JSON, so the embedded field itself renders
 // nothing: "….TypeCommon.Examples[0]" would name a step neither encoding has.
-func (s pathStep) appendTo(b []byte) []byte {
+func (s pathStep) appendTo(buffer []byte) []byte {
 	switch s.kind {
 	case stepField:
-		if f := s.owner.Field(int(s.n)); !f.Anonymous {
-			b = append(append(b, '.'), f.Name...)
+		if field := s.owner.Field(int(s.n)); !field.Anonymous {
+			buffer = append(append(buffer, '.'), field.Name...)
 		}
 	case stepElement:
-		b = append(strconv.AppendUint(append(b, '['), s.n, 10), ']')
+		buffer = append(strconv.AppendUint(append(buffer, '['), s.n, 10), ']')
 	case stepMapKey:
-		b = append(append(appendKey(append(b, '['), s.form, s.n, s.label), ']'), MapKeySuffix...)
+		buffer = append(append(appendKey(append(buffer, '['), s.form, s.n, s.label), ']'), MapKeySuffix...)
 	case stepMap:
-		b = append(appendKey(append(b, '['), s.form, s.n, s.label), ']')
+		buffer = append(appendKey(append(buffer, '['), s.form, s.n, s.label), ']')
 	}
-	return b
+	return buffer
 }
 
 // embedded reports whether s is a step into an embedded struct, which a path
@@ -382,9 +382,9 @@ func (w *valueWalk) cutAt(active visitorSet) visitorSet {
 
 // prune adds n, the values shown beneath a value the visitors in pruning were
 // shown and pruned, to what each of them was not shown.
-func (w *valueWalk) prune(pruning visitorSet, n int) {
+func (w *valueWalk) prune(pruning visitorSet, count int) {
 	for set := pruning; set != 0; set &= set - 1 {
-		w.pruned[bits.TrailingZeros64(uint64(set))] += n
+		w.pruned[bits.TrailingZeros64(uint64(set))] += count
 	}
 }
 

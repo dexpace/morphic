@@ -39,7 +39,7 @@ func boundedEnum(valueType ir.PrimitiveKind, constraints *ir.Constraints, values
 func TestValidate_AMemberItsEnumsBoundsRefuseIsNamed(t *testing.T) {
 	t.Parallel()
 	maxThree := &ir.Constraints{MaxLength: new(int64(3))}
-	bytesOf := func(s string) ir.Value { return ir.Value{Kind: ir.ValueBytes, Bytes: []byte(s)} }
+	bytesOf := func(text string) ir.Value { return ir.Value{Kind: ir.ValueBytes, Bytes: []byte(text)} }
 	for _, tc := range []struct {
 		name string
 		doc  *ir.Document

@@ -24,10 +24,10 @@ var decimalSpellings = []string{
 }
 
 // mustParseDecimal reads a literal the caller knows is a decimal in range.
-func mustParseDecimal(t *testing.T, s string) ir.Decimal {
+func mustParseDecimal(t *testing.T, text string) ir.Decimal {
 	t.Helper()
-	decimal, err := ir.ParseDecimal(s)
-	require.NoError(t, err, "%q is a decimal literal in range", s)
+	decimal, err := ir.ParseDecimal(text)
+	require.NoError(t, err, "%q is a decimal literal in range", text)
 	return decimal
 }
 
