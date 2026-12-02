@@ -355,11 +355,11 @@ func TestRead_AKeywordMergedPastTheBoundHasNoKeyAndNoValue(t *testing.T) {
 	assert.False(t, found, "a property merged past the bound is no property")
 
 	for _, name := range []string{"L", "N"} {
-		schemaStatementValue := table.At(component(loweringContext, name))
-		assert.True(t, schemaStatementValue.Truncated, name)
-		require.NotNil(t, schemaStatementValue.Notes, name)
-		assert.Equal(t, "S", schemaStatementValue.Notes.Title, "%s: a source within the bound is read", name)
-		assert.Nil(t, schemaStatementValue.Kinds, name)
+		schemaStatement := table.At(component(loweringContext, name))
+		assert.True(t, schemaStatement.Truncated, name)
+		require.NotNil(t, schemaStatement.Notes, name)
+		assert.Equal(t, "S", schemaStatement.Notes.Title, "%s: a source within the bound is read", name)
+		assert.Nil(t, schemaStatement.Kinds, name)
 	}
 	twice := table.At(component(loweringContext, "R"))
 	assert.True(t, twice.Truncated, "one path to the anchor runs past the bound")

@@ -60,7 +60,7 @@ func leads(shape specrules.Shape, of specrules.Kind) state {
 	case specrules.AnyShapeUnchecked:
 		return sRaw
 	case specrules.String, specrules.Boolean, specrules.Number, specrules.PositiveNumber, specrules.Natural:
-		return sValue
+		return s
 	case specrules.RawMap, specrules.RawList:
 		return sRawEntries
 	case specrules.Nested:
@@ -79,8 +79,8 @@ func leads(shape specrules.Shape, of specrules.Kind) state {
 // of is read at, or sObject where the binder reads no such container.
 func containerOf(in map[state]state, of specrules.Kind) state {
 	if state, ok := kindStates[of]; ok {
-		if stateValue, ok := in[state]; ok {
-			return stateValue
+		if state, ok := in[state]; ok {
+			return state
 		}
 	}
 	return sObject

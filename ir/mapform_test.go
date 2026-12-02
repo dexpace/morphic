@@ -58,10 +58,10 @@ func TestAsMap_RefusesWhatIsNoMap(t *testing.T) {
 	patterned.AdditionalProperties.Patterns = []ir.PatternProperties{{Pattern: "^x-", Value: ir.TypeRef{Target: "type/primitive/string"}}}
 	noCatchAll := mapModel()
 	noCatchAll.AdditionalProperties = nil
-	noValue := mapModel()
-	noValue.AdditionalProperties.Value = nil
+	no := mapModel()
+	no.AdditionalProperties.Value = nil
 	for name, model := range map[string]*ir.Model{
-		"nil": nil, "no catch-all": noCatchAll, "patterned": patterned, "no value": noValue,
+		"nil": nil, "no catch-all": noCatchAll, "patterned": patterned, "no value": no,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

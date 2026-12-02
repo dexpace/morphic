@@ -93,43 +93,43 @@ type entryFrame struct {
 // an unexported field is copied entry by entry, as SetIterKey refuses to read
 // one.
 func (s *entryStack) push(value reflect.Value) entryFrame {
-	entryFrameValue := entryFrame{base: len(s.entries)}
+	entryFrame := entryFrame{base: len(s.entries)}
 	n := value.Len()
 	if n > 0 && value.CanInterface() {
-		entryFrameValue.store = s.storeFor(value.Type())
-		entryFrameValue.slot = entryFrameValue.store.reserve(n)
+		entryFrame.store = s.storeFor(value.Type())
+		entryFrame.slot = entryFrame.store.reserve(n)
 	}
 	form := formOf(value.Type().Key())
 	// MapRange rather than v.Seq2(), which puts the loop body on the heap.
 	for iter := value.MapRange(); iter.Next(); {
-		k, val := entryFrameValue.copyEntry(iter, len(s.entries)-entryFrameValue.base)
+		k, val := entryFrame.copyEntry(iter, len(s.entries)-entryFrame.base)
 		s.entries = append(s.entries, entryOf(k, val, form))
 	}
-	entryFrameValue.end = len(s.entries)
-	slices.SortFunc(s.entries[entryFrameValue.base:], compareEntries)
-	return entryFrameValue
+	entryFrame.end = len(s.entries)
+	slices.SortFunc(s.entries[entryFrame.base:], compareEntries)
+	return entryFrame
 }
 
 // entryOf pairs the key k and value val of a map whose keys are held in form.
 func entryOf(k, val reflect.Value, form keyForm) mapEntry {
-	mapEntryValue := mapEntry{key: k, value: val, form: form}
+	mapEntry := mapEntry{key: k, value: val, form: form}
 	switch form {
 	case signedKey:
-		mapEntryValue.number = uint64(k.Int())
+		mapEntry.number = uint64(k.Int())
 	case unsignedKey:
-		mapEntryValue.number = k.Uint()
+		mapEntry.number = k.Uint()
 	case labelledKey:
-		mapEntryValue.label = keyLabel(k)
+		mapEntry.label = keyLabel(k)
 	}
-	return mapEntryValue
+	return mapEntry
 }
 
 // pop takes entryFrameValue's entries off the stack, which must hold no frame
 // above entryFrameValue, and frees its slots for the next map of its type.
-func (s *entryStack) pop(entryFrameValue entryFrame) {
-	s.entries = s.entries[:entryFrameValue.base]
-	if entryFrameValue.store != nil {
-		entryFrameValue.store.used = entryFrameValue.slot
+func (s *entryStack) pop(entryFrame entryFrame) {
+	s.entries = s.entries[:entryFrame.base]
+	if entryFrame.store != nil {
+		entryFrame.store.used = entryFrame.slot
 	}
 }
 

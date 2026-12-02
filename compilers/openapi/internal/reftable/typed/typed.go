@@ -280,10 +280,10 @@ func (bd *Builder) Object(model any, kind reftable.RefKind, documentPointer reft
 	if model == nil || kind == 0 {
 		return
 	}
-	objectSiteValue := objectSite{at: documentPointer, kind: kind}
-	bd.b.objectSites[model] = objectSiteValue
-	if _, held := bd.b.objects[objectSiteValue]; !held {
-		bd.b.objects[objectSiteValue] = model
+	objectSite := objectSite{at: documentPointer, kind: kind}
+	bd.b.objectSites[model] = objectSite
+	if _, held := bd.b.objects[objectSite]; !held {
+		bd.b.objects[objectSite] = model
 	}
 }
 

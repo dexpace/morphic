@@ -11,8 +11,8 @@ import (
 // it, and through each reference object it passes, into what that object's
 // chain ends on (through), settling each such chain first.
 func (b *binder) readPointer(id DocID, pointer jsontext.Pointer) (reading, Reason) {
-	readingValue, reason, _ := b.readFrom(id, pointer, true)
-	return readingValue, reason
+	reading, reason, _ := b.readFrom(id, pointer, true)
+	return reading, reason
 }
 
 // readFrom is readPointer. With settle false it settles no chain: where it reaches a
@@ -54,8 +54,8 @@ func (b *binder) readFrom(id DocID, pointer jsontext.Pointer, settle bool) (read
 
 // writesRef reports whether readingValue, read at a reference object's state,
 // writes a $ref, which makes it a reference.
-func (d *docs) writesRef(readingValue reading) bool {
-	_, ok := d.refOf(readingValue.at.Doc, readingValue.node)
+func (d *docs) writesRef(reading reading) bool {
+	_, ok := d.refOf(reading.at.Doc, reading.node)
 	return ok
 }
 

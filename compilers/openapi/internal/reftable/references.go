@@ -112,11 +112,11 @@ func (o *objects) readRef(id DocID, ref string) (objectHop, objectKey) {
 // object of kind, or raw YAML it reads as one, and NotObject where it lands on
 // anything else, such as an object of another kind, a schema, a value, or no
 // mapping.
-func ofKind(objectHopValue objectHop, kind RefKind) Hop {
-	if objectHopValue.hop.Status != Resolved || objectHopValue.mapping && (objectHopValue.target == kind.state() || objectHopValue.target == sRaw) {
-		return objectHopValue.hop
+func ofKind(objectHop objectHop, kind RefKind) Hop {
+	if objectHop.hop.Status != Resolved || objectHop.mapping && (objectHop.target == kind.state() || objectHop.target == sRaw) {
+		return objectHop.hop
 	}
-	return Hop{Ref: objectHopValue.hop.Ref, Status: Unresolved, Reason: NotObject, Detail: kind.String()}
+	return Hop{Ref: objectHop.hop.Ref, Status: Unresolved, Reason: NotObject, Detail: kind.String()}
 }
 
 // settle settles the chain of the reference object key, and before it
@@ -262,20 +262,20 @@ func (o *objects) closeLoop(members []DocumentPointer, kind RefKind) {
 // reference is the entry of the reference object objectKeyValue, its chain
 // settled first, and reports that it waits for documents the pass has yet to
 // read. One the budget, or a cancel, left unsettled is OverBudget.
-func (o *objects) reference(objectKeyValue objectKey) (Reference, bool) {
-	if _, done := o.chains[objectKeyValue]; !done && !o.b.wait.onObjects[objectKeyValue] {
-		o.settle(objectKeyValue)
+func (o *objects) reference(objectKey objectKey) (Reference, bool) {
+	if _, done := o.chains[objectKey]; !done && !o.b.wait.onObjects[objectKey] {
+		o.settle(objectKey)
 	}
-	if o.b.wait.onObjects[objectKeyValue] {
+	if o.b.wait.onObjects[objectKey] {
 		return Reference{}, true
 	}
-	_, key := o.b.docs.keyRefs[objectKeyValue.at]
-	reference := Reference{Site: objectKeyValue.at, Kind: objectKeyValue.kind, Hop: Hop{Status: OverBudget}, Chain: Chain{Status: OverBudget}, IsSecurityRequirementKey: key}
-	if chain, done := o.chains[objectKeyValue]; done {
+	_, key := o.b.docs.keyRefs[objectKey.at]
+	reference := Reference{Site: objectKey.at, Kind: objectKey.kind, Hop: Hop{Status: OverBudget}, Chain: Chain{Status: OverBudget}, IsSecurityRequirementKey: key}
+	if chain, done := o.chains[objectKey]; done {
 		reference.Chain = chain
 	}
-	if objectHop, read := o.hops[objectKeyValue.at]; read {
-		reference.Hop = ofKind(objectHop, objectKeyValue.kind)
+	if objectHop, read := o.hops[objectKey.at]; read {
+		reference.Hop = ofKind(objectHop, objectKey.kind)
 	}
 	return reference, false
 }
@@ -284,8 +284,8 @@ func (o *objects) reference(objectKeyValue objectKey) (Reference, bool) {
 // in order of position and then kind, as settle answers sites.
 func (o *objects) settleAll(referenceTargetTable *ReferenceTargetTable, keys []objectKey) {
 	positions := positionSortKeyWriterOf(o.b.docs)
-	sortByKeys(keys, func(key []byte, objectKeyValue objectKey) []byte {
-		return positions.appendObject(key, objectKeyValue.at, objectKeyValue.kind)
+	sortByKeys(keys, func(key []byte, objectKey objectKey) []byte {
+		return positions.appendObject(key, objectKey.at, objectKey.kind)
 	})
 	for _, objectKey := range keys {
 		if o.b.work.cancelled() {
@@ -333,11 +333,11 @@ func (o *objects) attribute(referenceTargetTable *ReferenceTargetTable) map[obje
 	reach := map[objectKey]DocumentPointer{}
 	for _, reference := range starts {
 		for documentPointer := reference.Hop.Target; ; {
-			objectKeyValue := objectKey{at: documentPointer, kind: reference.Kind}
-			if _, seen := reach[objectKeyValue]; seen {
+			objectKey := objectKey{at: documentPointer, kind: reference.Kind}
+			if _, seen := reach[objectKey]; seen {
 				break
 			}
-			reach[objectKeyValue] = reference.Site
+			reach[objectKey] = reference.Site
 			objectHop, ok := o.hops[documentPointer]
 			if !ok || ofKind(objectHop, reference.Kind).Status != Resolved {
 				break

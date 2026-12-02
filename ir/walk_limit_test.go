@@ -145,11 +145,11 @@ func TestWalkValues_ASharedPointerIsReadFromEveryHolder(t *testing.T) {
 // the other in Value, each a constructor whose arguments are a list of 300
 // strings and the constructor itself, both through one pointer.
 func cycleExamples() []ir.Example {
-	constructorValue := &ir.ConstructorValue{Scalar: "type/s", Args: []ir.Value{{Kind: ir.ValueList, List: stringValues(300)}}}
-	constructorValue.Args = append(constructorValue.Args, ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue})
+	constructor := &ir.ConstructorValue{Scalar: "type/s", Args: []ir.Value{{Kind: ir.ValueList, List: stringValues(300)}}}
+	constructor.Args = append(constructor.Args, ir.Value{Kind: ir.ValueConstructor, Constructor: constructor})
 	return []ir.Example{
-		{Name: "h", Headers: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}},
-		{Name: "v", Value: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}},
+		{Name: "h", Headers: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}},
+		{Name: "v", Value: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}},
 	}
 }
 

@@ -453,10 +453,10 @@ func TestFold_AValueIsHeldToEveryBoundAtItsPosition(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			const source = `{"written":"value"}`
-			withValue, other := nthDecl(0, primitiveRef(tc.kind).Target), nthDecl(1, primitiveRef(tc.kind).Target)
-			withValue.property.Constraints, withValue.property.Default, withValue.source = tc.own, &tc.value, written(source)
+			with, other := nthDecl(0, primitiveRef(tc.kind).Target), nthDecl(1, primitiveRef(tc.kind).Target)
+			with.property.Constraints, with.property.Default, with.source = tc.own, &tc.value, written(source)
 			other.property.Constraints = tc.another
-			for _, order := range [][]declaration{{withValue, other}, {other, withValue}} {
+			for _, order := range [][]declaration{{with, other}, {other, with}} {
 				stubbed, recorded := stubMerger(narrowingRegistry())
 
 				got := stubbed.fold(order)
@@ -470,7 +470,7 @@ func TestFold_AValueIsHeldToEveryBoundAtItsPosition(t *testing.T) {
 				assert.Nil(t, got.Default, "the field does not take it")
 				require.Len(t, *recorded, 1)
 				assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
-				assert.Equal(t, withValue.property.Provenance.Pointer, (*recorded)[0].Provenance.Pointer)
+				assert.Equal(t, with.property.Provenance.Pointer, (*recorded)[0].Provenance.Pointer)
 				assert.Equal(t, ir.RawValue(source), got.Unmodeled[passedOverDeclarationKey+string(declaredAt(0))].Value)
 			}
 		})
@@ -584,7 +584,7 @@ func TestTypeJudge_ATupleOfTuplesCostsItsWidthNotItsWidthToTheDepth(t *testing.T
 		reg[leaf] = &ir.Primitive{ID: leaf, PrimitiveKind: ir.PrimitiveString}
 	}
 	reads := 0
-	typeJudgeValue := typeJudge{
+	typeJudge := typeJudge{
 		resolve: func(id ir.TypeID) (ir.TypeDef, bool) {
 			reads++
 			typeDef, ok := reg[id]
@@ -593,7 +593,7 @@ func TestTypeJudge_ATupleOfTuplesCostsItsWidthNotItsWidthToTheDepth(t *testing.T
 		sites: declarationSites{written: [2][]ir.Provenance{sitesAt("/a"), sitesAt("/b")}, walk: &stubWalk{}},
 	}
 
-	rel := typeJudgeValue.relate(ref("type/a/0"), ref("type/b/0"))
+	rel := typeJudge.relate(ref("type/a/0"), ref("type/b/0"))
 
 	assert.Equal(t, relUnrelated, rel, "a tuple holding tuples is compared by no position")
 	assert.LessOrEqual(t, reads, 2*width*depth, "the reads grow with the document, not with its width to the depth")
@@ -607,10 +607,10 @@ func TestTypeJudge_ATuplesPositionsCompareOnlyAtAFieldsOwnDepth(t *testing.T) {
 	reg := judgeRegistry()
 	reg["type/held-min"] = &ir.List{ID: "type/held-min", ElementType: ref("type/tuple-min")}
 	reg["type/held-bare"] = &ir.List{ID: "type/held-bare", ElementType: ref("type/tuple")}
-	typeJudgeValue := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{})}
+	typeJudge := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{})}
 
-	assert.Equal(t, firstTypeIsNarrower, typeJudgeValue.relate(ref("type/tuple-min"), ref("type/tuple")), "as a field's own type")
-	assert.Equal(t, relUnrelated, typeJudgeValue.relate(ref("type/held-min"), ref("type/held-bare")), "as what a list holds")
+	assert.Equal(t, firstTypeIsNarrower, typeJudge.relate(ref("type/tuple-min"), ref("type/tuple")), "as a field's own type")
+	assert.Equal(t, relUnrelated, typeJudge.relate(ref("type/held-min"), ref("type/held-bare")), "as what a list holds")
 }
 
 // TestFold_AValueOnAListInAnotherDocumentIsJudgedAsItsOwn pins whose copies a

@@ -29,22 +29,22 @@ func judge(t *testing.T, kind specrules.Kind, doc string) judgment {
 	t.Helper()
 	var parsed yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(doc), &parsed))
-	judgmentValue := judgment{referenced: map[specrules.Kind][]*yaml.Node{}}
-	judgmentValue.diags = specrules.NewChecker().Check(t.Context(), &parsed, "3.1.0", specrules.Options{
+	judgment := judgment{referenced: map[specrules.Kind][]*yaml.Node{}}
+	judgment.diags = specrules.NewChecker().Check(t.Context(), &parsed, "3.1.0", specrules.Options{
 		Start:  kind,
 		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
 		Judged: func(node *yaml.Node, refused bool) {
 			if refused {
-				judgmentValue.refused = append(judgmentValue.refused, node)
+				judgment.refused = append(judgment.refused, node)
 				return
 			}
-			judgmentValue.accepted = append(judgmentValue.accepted, node)
+			judgment.accepted = append(judgment.accepted, node)
 		},
 		Referenced: func(kind specrules.Kind, node *yaml.Node) {
-			judgmentValue.referenced[kind] = append(judgmentValue.referenced[kind], node)
+			judgment.referenced[kind] = append(judgment.referenced[kind], node)
 		},
 	})
-	return judgmentValue
+	return judgment
 }
 
 // values returns the Value of each node, for a comparison by what was written.

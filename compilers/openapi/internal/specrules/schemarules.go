@@ -93,10 +93,10 @@ func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bo
 // dialectValue, in table order: every one the minor defines where dialectValue
 // reads the minor's own keywords, else OpenAPI's own fields and then
 // dialectValue's keywords.
-func definedAt(obj Object, minor Minor, dialectValue dialect) []Field {
+func definedAt(obj Object, minor Minor, dialect dialect) []Field {
 	var keywords []Field
-	if dialectValue.keywords != nil {
-		keywords = readBounds(dialectValue.keywords())
+	if dialect.keywords != nil {
+		keywords = readBounds(dialect.keywords())
 	}
 	defined := make([]Field, 0, len(obj.Fields)+len(keywords))
 	for _, field := range obj.Fields {

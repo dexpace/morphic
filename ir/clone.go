@@ -15,12 +15,12 @@ import "reflect"
 // of one length node reaches twice is copied once, and a cycle comes out as the
 // same cycle.
 func cloneNode[N any](node N, ranging *entryStack) (N, bool) {
-	clonerValue := cloner{copies: map[refKey]reflect.Value{}, ranging: ranging}
+	cloner := cloner{copies: map[refKey]reflect.Value{}, ranging: ranging}
 	v := reflect.ValueOf(node)
 	out := reflect.New(v.Type()).Elem()
-	clonerValue.fill(out, v, 0)
+	cloner.fill(out, v, 0)
 	var cloned N
-	if clonerValue.truncated {
+	if cloner.truncated {
 		return cloned, false
 	}
 	reflect.ValueOf(&cloned).Elem().Set(out) // out has node's concrete type

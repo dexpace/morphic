@@ -316,10 +316,10 @@ func TestBind_AReferenceToADynamicRefThatReadsAsARefEndsWhereItEnds(t *testing.T
 		assert.Equal(t, reftable.Resolved, referenceSite.Chain.Status, site)
 		assert.Equal(t, pet, referenceSite.Chain.End, site)
 	}
-	referenceSiteValue := entryAt(t, table, "/components/schemas/S")
-	assert.Equal(t, "$ref", referenceSiteValue.Keyword)
-	assert.Equal(t, pet, referenceSiteValue.Chain.End, "the chain of a $ref onto the static $dynamicRef runs through it")
-	assert.Equal(t, 2, referenceSiteValue.Chain.Hops)
+	referenceSite := entryAt(t, table, "/components/schemas/S")
+	assert.Equal(t, "$ref", referenceSite.Keyword)
+	assert.Equal(t, pet, referenceSite.Chain.End, "the chain of a $ref onto the static $dynamicRef runs through it")
+	assert.Equal(t, 2, referenceSite.Chain.Hops)
 
 	// A truly dynamic reference is no entry.
 	dyn := bound(t, head+"components:\n  schemas:\n    Pet: {$dynamicAnchor: pet}\n    D: {$dynamicRef: '#pet'}\n", self)

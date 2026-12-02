@@ -101,15 +101,15 @@ components:
 	const (
 		paramMap    = "/paths/~1x/get/parameters/0/content"
 		headerMap   = "/paths/~1x/get/responses/200/headers/X-H/content"
-		xmlValue    = `{"schema":{"type":"boolean"}}`
-		plainValue  = `{"example":"hi","schema":{"$ref":"#/components/schemas/Str"},"x-kept":1}`
+		xml         = `{"schema":{"type":"boolean"}}`
+		plain       = `{"example":"hi","schema":{"$ref":"#/components/schemas/Str"},"x-kept":1}`
 		wantWarning = `"application/json" is lowered and "application/xml", "text/plain" kept verbatim under the document's Unmodeled`
 	)
 	wantValues := map[string]string{
-		"openapi:" + paramMap + "/application~1xml":  xmlValue,
-		"openapi:" + paramMap + "/text~1plain":       plainValue,
-		"openapi:" + headerMap + "/application~1xml": xmlValue,
-		"openapi:" + headerMap + "/text~1plain":      plainValue,
+		"openapi:" + paramMap + "/application~1xml":  xml,
+		"openapi:" + paramMap + "/text~1plain":       plain,
+		"openapi:" + headerMap + "/application~1xml": xml,
+		"openapi:" + headerMap + "/text~1plain":      plain,
 	}
 
 	for _, entries := range [][]string{

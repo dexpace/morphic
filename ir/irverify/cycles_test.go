@@ -33,8 +33,8 @@ func examplesDoc(values ...ir.Value) *ir.Document {
 }
 
 // constructorValueOf returns a constructor value over constructorValue.
-func constructorValueOf(constructorValue *ir.ConstructorValue) ir.Value {
-	return ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}
+func constructorValueOf(constructor *ir.ConstructorValue) ir.Value {
+	return ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}
 }
 
 // listValue returns a list value over values.
@@ -74,9 +74,9 @@ var cyclicDocs = []struct {
 	{
 		name: "a constructor that is both of its arguments",
 		doc: func() *ir.Document {
-			constructorValue := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
-			constructorValue.Args = []ir.Value{constructorValueOf(constructorValue), constructorValueOf(constructorValue)}
-			return examplesDoc(constructorValueOf(constructorValue))
+			constructor := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
+			constructor.Args = []ir.Value{constructorValueOf(constructor), constructorValueOf(constructor)}
+			return examplesDoc(constructorValueOf(constructor))
 		},
 		want: []string{
 			"document.Types[type/x/M].Examples[0].Value.Constructor.Args[0].Constructor",
@@ -158,9 +158,9 @@ var cyclicDocs = []struct {
 // selfArgumentDoc is GitHub #573's reproducer: a constructor whose one argument
 // is a value holding the same constructor, as the first example of a model.
 func selfArgumentDoc() *ir.Document {
-	constructorValue := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
-	constructorValue.Args = []ir.Value{constructorValueOf(constructorValue)}
-	return examplesDoc(constructorValueOf(constructorValue))
+	constructor := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
+	constructor.Args = []ir.Value{constructorValueOf(constructor)}
+	return examplesDoc(constructorValueOf(constructor))
 }
 
 // groupsDoc returns a document whose one service holds operationGroups as its
@@ -210,8 +210,8 @@ var sharedDocs = []struct {
 	{
 		name: "a constructor two examples share",
 		doc: func() *ir.Document {
-			constructorValue := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
-			return examplesDoc(constructorValueOf(constructorValue), constructorValueOf(constructorValue))
+			constructor := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
+			return examplesDoc(constructorValueOf(constructor), constructorValueOf(constructor))
 		},
 	},
 	{

@@ -37,22 +37,22 @@ type position struct {
 // which no compiler writes (#1413). A stop of ir.ForEachOperation is the one
 // Validate reports for each check that visits operations.
 func eachPosition(doc *ir.Document, live []ir.TypeID, keys *[]ir.PropertyID, visit func(*position)) {
-	var positionValue position
+	var position position
 	for _, id := range live {
 		model, ok := doc.Types[id].(*ir.Model)
 		if !ok {
 			continue
 		}
 		for i := range model.Properties {
-			visit(propertyPosition(&positionValue, &model.Properties[i], string(id)))
+			visit(propertyPosition(&position, &model.Properties[i], string(id)))
 		}
 	}
 	for i := range doc.Services {
 		for j := range doc.Services[i].CommonErrors {
-			headerPositions(&positionValue, doc.Services[i].CommonErrors[j].Headers, string(doc.Services[i].ID), visit)
+			headerPositions(&position, doc.Services[i].CommonErrors[j].Headers, string(doc.Services[i].ID), visit)
 		}
 	}
-	ir.ForEachOperation(doc, func(operation ir.Operation) { operationPositions(&positionValue, &operation, keys, visit) })
+	ir.ForEachOperation(doc, func(operation ir.Operation) { operationPositions(&position, &operation, keys, visit) })
 }
 
 // propertyPosition fills positionValue from pr, a property of owner, which
@@ -70,9 +70,9 @@ func propertyPosition(positionValue *position, pr *ir.Property, owner string) *p
 }
 
 // headerPositions visits each of headers, which belong to owner.
-func headerPositions(positionValue *position, headers []ir.Header, owner string, visit func(*position)) {
+func headerPositions(position *position, headers []ir.Header, owner string, visit func(*position)) {
 	for i := range headers {
-		visit(propertyPosition(positionValue, &headers[i].Property, owner))
+		visit(propertyPosition(position, &headers[i].Property, owner))
 	}
 }
 
@@ -110,14 +110,14 @@ func operationPositions(positionValue *position, operation *ir.Operation, keys *
 
 // partPositions visits the headers of the parts of each content of payload: the
 // item's, then each part's, in the order of its sorted keys.
-func partPositions(positionValue *position, payload *ir.Payload, owner string, keys *[]ir.PropertyID, visit func(*position)) {
+func partPositions(position *position, payload *ir.Payload, owner string, keys *[]ir.PropertyID, visit func(*position)) {
 	if payload == nil {
 		return
 	}
 	for i := range payload.Contents {
 		content := &payload.Contents[i]
 		if content.ItemEncoding != nil {
-			headerPositions(positionValue, content.ItemEncoding.Headers, owner, visit)
+			headerPositions(position, content.ItemEncoding.Headers, owner, visit)
 		}
 		*keys = (*keys)[:0]
 		for propertyID := range content.Encoding {
@@ -126,7 +126,7 @@ func partPositions(positionValue *position, payload *ir.Payload, owner string, k
 		slices.Sort(*keys)
 		for _, propertyID := range *keys {
 			part := content.Encoding[propertyID]
-			headerPositions(positionValue, part.Headers, owner, visit)
+			headerPositions(position, part.Headers, owner, visit)
 		}
 	}
 }

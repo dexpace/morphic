@@ -574,11 +574,11 @@ func placements(t *testing.T, groups []ir.OperationGroup) map[ir.GroupID]groupPl
 		next := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		require.NotContains(t, out, next.group.ID, "two groups share the ID %q", next.group.ID)
-		groupPlacementValue := groupPlacement{parent: next.parent, name: next.group.Name.Source}
+		groupPlacement := groupPlacement{parent: next.parent, name: next.group.Name.Source}
 		for _, operation := range next.group.Operations {
-			groupPlacementValue.operations = append(groupPlacementValue.operations, operation.ID)
+			groupPlacement.operations = append(groupPlacement.operations, operation.ID)
 		}
-		out[next.group.ID] = groupPlacementValue
+		out[next.group.ID] = groupPlacement
 		for _, child := range slices.Backward(next.group.Groups) {
 			stack = append(stack, pending{parent: next.group.ID, group: child})
 		}

@@ -70,30 +70,30 @@ func (t *MemoizingSchemaReader) read(js *model) *Schema {
 		return schema
 	}
 	t.reads++
-	schemaValue := &Schema{m: js, Truth: truthOf(js)}
-	t.schemas[js] = schemaValue
+	schema := &Schema{m: js, Truth: truthOf(js)}
+	t.schemas[js] = schema
 	if js == nil {
-		return schemaValue
+		return schema
 	}
-	schemaValue.At, _ = t.src.Bindings.Site(js)
-	if schemaValue.Truth != Stated {
-		schemaValue.Node = nodeview.Deref(js.GetCore().GetRootNode())
-		return schemaValue
+	schema.At, _ = t.src.Bindings.Site(js)
+	if schema.Truth != Stated {
+		schema.Node = nodeview.Deref(js.GetCore().GetRootNode())
+		return schema
 	}
 	m := js.GetSchema()
-	schemaValue.Node = nodeview.Deref(nodeview.DocumentRoot(m.GetRootNode()))
-	schemaValue.Unknown = m.GetCore().GetUnknownProperties()
-	schemaValue.Extensions = listedExtensions(m.GetExtensions().Len(), m.GetExtensions().All())
-	readKeys(schemaValue, t.src.Rules.At(schemaValue.At))
-	if schemaValue.Truncated {
-		dropOutranked(schemaValue, m)
+	schema.Node = nodeview.Deref(nodeview.DocumentRoot(m.GetRootNode()))
+	schema.Unknown = m.GetCore().GetUnknownProperties()
+	schema.Extensions = listedExtensions(m.GetExtensions().Len(), m.GetExtensions().All())
+	readKeys(schema, t.src.Rules.At(schema.At))
+	if schema.Truncated {
+		dropOutranked(schema, m)
 	}
 	if keyword := t.src.Bindings.RefKeyword(js); keyword != "" {
 		referenceSite, bound := t.src.Bindings.Entry(js)
-		schemaValue.Ref = &Reference{Keyword: keyword, Text: string(m.GetRef()), Entry: referenceSite, Bound: bound}
+		schema.Ref = &Reference{Keyword: keyword, Text: string(m.GetRef()), Entry: referenceSite, Bound: bound}
 	}
-	fill(schemaValue, m)
-	return schemaValue
+	fill(schema, m)
+	return schema
 }
 
 // SchemaValueForm returns what the schema s names states, as

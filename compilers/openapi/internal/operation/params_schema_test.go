@@ -579,11 +579,11 @@ func TestParams_RefSiteKeywordsAreKeptOnTheParameter(t *testing.T) {
 	assert.Equal(t, &ir.Encoding{Name: "email"}, restricted.Encoding)
 	assert.Empty(t, openapitest.PointersOf(diags, diag.DegradedConstruct), "nothing is kept")
 
-	parameterValue, ok := params["r"]
+	parameter, ok := params["r"]
 	require.True(t, ok)
-	assert.Empty(t, parameterValue.Unmodeled, "a bound at the same position always reached ir.Parameter.Constraints")
-	require.NotNil(t, parameterValue.Constraints)
-	assert.Equal(t, int64(3), *parameterValue.Constraints.MinLength)
+	assert.Empty(t, parameter.Unmodeled, "a bound at the same position always reached ir.Parameter.Constraints")
+	require.NotNil(t, parameter.Constraints)
+	assert.Equal(t, int64(3), *parameter.Constraints.MinLength)
 }
 
 // TestParams_CoDeclaredBoundsReachTheParameter covers the parameter carrier for

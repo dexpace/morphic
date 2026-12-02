@@ -184,21 +184,21 @@ func sized(s []int, n int) []int {
 
 // sum hashes the name by compares partyValue by: its words, joined where by
 // joins them, or else its spelling.
-func (r *nameReader) sum(by comparison, partyValue party) uint64 {
+func (r *nameReader) sum(by comparison, party party) uint64 {
 	r.hash.Reset()
 	switch {
-	case partyValue.words == "":
-		r.hash.WriteString(partyValue.source)
+	case party.words == "":
+		r.hash.WriteString(party.source)
 	case by == byJoinedWords:
 		r.hashedWords = r.hashedWords[:0]
-		for i := range len(partyValue.words) {
-			if partyValue.words[i] != '_' {
-				r.hashedWords = append(r.hashedWords, partyValue.words[i])
+		for i := range len(party.words) {
+			if party.words[i] != '_' {
+				r.hashedWords = append(r.hashedWords, party.words[i])
 			}
 		}
 		r.hash.Write(r.hashedWords)
 	default:
-		r.hash.WriteString(partyValue.words)
+		r.hash.WriteString(party.words)
 	}
 	return r.hash.Sum64()
 }

@@ -78,15 +78,15 @@ type edgeSink struct {
 	found   bool
 }
 
-func (s *edgeSink) add(edgeValue edge) {
+func (s *edgeSink) add(edge edge) {
 	if s.into != nil {
-		if !s.found && s.into[edgeValue.target] {
-			s.first, s.found = edgeValue, true
+		if !s.found && s.into[edge.target] {
+			s.first, s.found = edge, true
 		}
 		return
 	}
 	if s.targets != nil {
-		s.targets[s.count] = edgeValue.target
+		s.targets[s.count] = edge.target
 	}
 	s.count++
 }
@@ -342,18 +342,18 @@ func edgesOf(composition bool, cyclic []bool, i int) edgeSet {
 // buildGraph reads the edges of each of ix's types that edgesOf picks.
 func buildGraph(doc *ir.Document, ix typeIndex, composition bool, cyclic []bool) graph {
 	n := len(ix.ids)
-	graphValue := graph{starts: make([]int32, n+1)}
+	graph := graph{starts: make([]int32, n+1)}
 	var count edgeSink
 	for i, id := range ix.ids {
 		eachEdge(doc.Types[id], ix, edgesOf(composition, cyclic, i), &count)
-		graphValue.starts[i+1] = count.count
+		graph.starts[i+1] = count.count
 	}
-	graphValue.targets = make([]int32, count.count)
-	fill := edgeSink{targets: graphValue.targets}
+	graph.targets = make([]int32, count.count)
+	fill := edgeSink{targets: graph.targets}
 	for i, id := range ix.ids {
 		eachEdge(doc.Types[id], ix, edgesOf(composition, cyclic, i), &fill)
 	}
-	return graphValue
+	return graph
 }
 
 // checkCompositionCyclesAndInfiniteTypes reports each type that lies on a cycle

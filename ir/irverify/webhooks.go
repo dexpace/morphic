@@ -102,8 +102,8 @@ func checkCallbacks(*ir.Document) walkCheck {
 			}
 			return true
 		},
-		report: func(declarationsValue declarations) []Violation {
-			return callbackDisagreements(declarationsValue, marked, listed)
+		report: func(declarations declarations) []Violation {
+			return callbackDisagreements(declarations, marked, listed)
 		},
 	}
 }
@@ -131,8 +131,8 @@ func noteCallbacks(operation *ir.Operation, path ir.WalkPath, marked, listed map
 // binding lists, then each listed operation the walk declared that is not
 // marked, each in byte order of its ID. A walk cut short read part of the
 // bindings, so it claims neither, and the cut is reported.
-func callbackDisagreements(declarationsValue declarations, marked, listed map[ir.OperationID]string) []Violation {
-	if declarationsValue.truncated {
+func callbackDisagreements(declarations declarations, marked, listed map[ir.OperationID]string) []Violation {
+	if declarations.truncated {
 		return nil
 	}
 	var vs []Violation
@@ -149,7 +149,7 @@ func callbackDisagreements(declarationsValue declarations, marked, listed map[ir
 		return vs
 	}
 	held := map[ir.OperationID]bool{}
-	for _, decl := range declarationsValue.list() {
+	for _, decl := range declarations.list() {
 		if decl.Class == operationIDType {
 			held[ir.OperationID(decl.ID)] = true
 		}

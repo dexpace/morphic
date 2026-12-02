@@ -11,8 +11,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// scenarioValue is the string value a scenario's parameters and body hold.
-var scenarioValue = ir.Value{Kind: ir.ValueString, String: "v"}
+// scenario is the string value a scenario's parameters and body hold.
+var scenario = ir.Value{Kind: ir.ValueString, String: "v"}
 
 // scenarioOperationPath is the path of the first operation of scenarioBase.
 const scenarioOperationPath = "document.Services[0].Groups[0].Operations[0]"
@@ -77,14 +77,14 @@ func TestVerify_ScenarioKeyNamesADeclaredParameter(t *testing.T) {
 	const code = "ir/dangling-parameter-ref"
 	doc := scenarioBase()
 	scenarioOperation(doc).Examples = []ir.Example{{Name: "ex", Input: &ir.ScenarioInput{
-		Params: map[ir.ParameterID]ir.Value{"parameter/x/none": scenarioValue},
+		Params: map[ir.ParameterID]ir.Value{"parameter/x/none": scenario},
 	}}}
 
 	assert.Equal(t, []string{scenarioOperationPath + ".Examples[0].Input.Params[parameter/x/none].key"}, scenarioCodes(doc, code))
 
 	valid := scenarioBase()
 	scenarioOperation(valid).Examples = []ir.Example{{Name: "ex", Input: &ir.ScenarioInput{
-		Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenarioValue},
+		Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenario},
 	}}}
 	assert.Empty(t, scenarioCodes(valid, code))
 }
@@ -97,14 +97,14 @@ func TestVerify_ScenarioKeyIsNeverEmpty(t *testing.T) {
 	const code = "ir/empty-parameter-ref"
 	doc := scenarioBase()
 	scenarioOperation(doc).Examples = []ir.Example{{Name: "ex", Input: &ir.ScenarioInput{
-		Params: map[ir.ParameterID]ir.Value{"": scenarioValue},
+		Params: map[ir.ParameterID]ir.Value{"": scenario},
 	}}}
 
 	assert.Equal(t, []string{scenarioOperationPath + ".Examples[0].Input.Params[].key"}, scenarioCodes(doc, code))
 
 	valid := scenarioBase()
 	scenarioOperation(valid).Examples = []ir.Example{{Name: "ex", Input: &ir.ScenarioInput{
-		Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenarioValue},
+		Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenario},
 	}}}
 	assert.Empty(t, scenarioCodes(valid, code))
 }
@@ -115,7 +115,7 @@ func TestVerify_ScenarioKeyIsNeverEmpty(t *testing.T) {
 func TestVerify_ScenarioBodyNeedsARequest(t *testing.T) {
 	t.Parallel()
 	const code = "ir/input-body-absent"
-	body := scenarioValue
+	body := scenario
 	input := func() []ir.Example {
 		return []ir.Example{{Name: "ex", Input: &ir.ScenarioInput{Body: &body}}}
 	}
@@ -141,8 +141,8 @@ func TestVerify_ScenarioBodyNeedsARequest(t *testing.T) {
 func TestVerify_ScenarioBodyIsStatedOneWay(t *testing.T) {
 	t.Parallel()
 	const code = "ir/input-body-twice"
-	object := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: scenarioValue}}}
-	stringValue := scenarioValue
+	object := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "a", Value: scenario}}}
+	stringValue := scenario
 	for _, tc := range []struct {
 		name  string
 		bind  ir.HTTPParamBinding
@@ -158,7 +158,7 @@ func TestVerify_ScenarioBodyIsStatedOneWay(t *testing.T) {
 		{
 			name:  "a parameter bound as the whole body, valued beside the Body",
 			bind:  ir.HTTPParamBinding{Param: "parameter/x/o/q", Location: ir.HTTPLocationBody},
-			input: ir.ScenarioInput{Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenarioValue}, Body: &stringValue},
+			input: ir.ScenarioInput{Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenario}, Body: &stringValue},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -196,7 +196,7 @@ func TestVerify_ScenarioParamValueIsHeldAsAnyValue(t *testing.T) {
 
 	valid := scenarioBase()
 	scenarioOperation(valid).Examples = []ir.Example{{Name: "ex", Input: &ir.ScenarioInput{
-		Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenarioValue},
+		Params: map[ir.ParameterID]ir.Value{"parameter/x/o/q": scenario},
 	}}}
 	assert.Empty(t, scenarioCodes(valid, code))
 }
@@ -209,7 +209,7 @@ func TestVerify_ScenarioKeyOfAnotherOperationIsNotIrverifys(t *testing.T) {
 	t.Parallel()
 	doc := scenarioBase()
 	scenarioOperation(doc).Examples = []ir.Example{{Name: "ex", Input: &ir.ScenarioInput{
-		Params: map[ir.ParameterID]ir.Value{"parameter/x/p/z": scenarioValue},
+		Params: map[ir.ParameterID]ir.Value{"parameter/x/p/z": scenario},
 	}}}
 
 	got := verifyDeclared(doc)

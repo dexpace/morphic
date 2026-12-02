@@ -54,21 +54,21 @@ func (l decimalLiteral) spelledForJSON(s string) bool {
 // dot ("5." → "5", "5.e3" → "5e3"). Significant digits, the exponent and its
 // case are left as written. A leading zero is JSON-invalid rather than merely
 // unusual, so keeping it would break BigVal's round-trip guarantee.
-func jsonSpelling(decimalLiteralValue decimalLiteral) string {
+func jsonSpelling(decimalLiteral decimalLiteral) string {
 	var b strings.Builder
-	if decimalLiteralValue.neg {
+	if decimalLiteral.neg {
 		b.WriteByte('-')
 	}
-	if whole := strings.TrimLeft(decimalLiteralValue.intPart, "0"); whole != "" {
+	if whole := strings.TrimLeft(decimalLiteral.intPart, "0"); whole != "" {
 		b.WriteString(whole)
 	} else {
 		b.WriteByte('0')
 	}
-	if decimalLiteralValue.frac != "" {
+	if decimalLiteral.frac != "" {
 		b.WriteByte('.')
-		b.WriteString(decimalLiteralValue.frac)
+		b.WriteString(decimalLiteral.frac)
 	}
-	b.WriteString(decimalLiteralValue.exponent)
+	b.WriteString(decimalLiteral.exponent)
 	return b.String()
 }
 

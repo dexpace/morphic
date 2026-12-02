@@ -33,7 +33,7 @@ func exampleFindings(doc *ir.Document) []string {
 
 // scenarioErrorExample is the error a scenario ends in.
 func scenarioErrorExample() *ir.ErrorExample {
-	return &ir.ErrorExample{Type: ir.TypeRef{Target: "type/x/M"}, Content: scenarioValue}
+	return &ir.ErrorExample{Type: ir.TypeRef{Target: "type/x/M"}, Content: scenario}
 }
 
 // TestVerify_ExampleArms holds an example to the arms its carrier takes. Only an
@@ -53,7 +53,7 @@ func TestVerify_ExampleArms(t *testing.T) {
 		want  []string
 	}{
 		{"a model's example with a scenario's three arms", modelExamples, ir.Example{
-			Name: "ex", Input: &ir.ScenarioInput{}, Output: &scenarioValue, Error: scenarioErrorExample(),
+			Name: "ex", Input: &ir.ScenarioInput{}, Output: &scenario, Error: scenarioErrorExample(),
 		}, []string{
 			armMisplaced + " " + model + ".Error: example holds a scenario's error, and only an operation's example may",
 			armMisplaced + " " + model + ".Input: example holds a scenario's input, and only an operation's example may",
@@ -61,22 +61,22 @@ func TestVerify_ExampleArms(t *testing.T) {
 			outcomeTwice + " " + model + ".Error: example ends in both an output and an error",
 		}},
 		{"an operation's example with a value and headers", operationExamples, ir.Example{
-			Value: &scenarioValue, Headers: &scenarioValue, Output: &scenarioValue,
+			Value: &scenario, Headers: &scenario, Output: &scenario,
 		}, []string{
 			armMisplaced + " " + operation + ".Headers: operation's example holds headers, and a scenario states its input and its outcome",
 			armMisplaced + " " + operation + ".Value: operation's example holds a value, and a scenario states its input and its outcome",
 		}},
 		{"an operation's example ending in both", operationExamples, ir.Example{
-			Input: &ir.ScenarioInput{}, Output: &scenarioValue, Error: scenarioErrorExample(),
+			Input: &ir.ScenarioInput{}, Output: &scenario, Error: scenarioErrorExample(),
 		}, []string{
 			outcomeTwice + " " + operation + ".Error: example ends in both an output and an error",
 		}},
 		// The valid twins: each is what its carrier takes, and draws nothing.
 		{"a model's example holding a value and headers", modelExamples, ir.Example{
-			Name: "ex", Value: &scenarioValue, Headers: &scenarioValue,
+			Name: "ex", Value: &scenario, Headers: &scenario,
 		}, nil},
 		{"an operation's scenario ending in an output", operationExamples, ir.Example{
-			Input: &ir.ScenarioInput{}, Output: &scenarioValue,
+			Input: &ir.ScenarioInput{}, Output: &scenario,
 		}, nil},
 		{"an operation's scenario ending in an error", operationExamples, ir.Example{
 			Input: &ir.ScenarioInput{}, Error: scenarioErrorExample(),
@@ -109,7 +109,7 @@ func operationExamples(doc *ir.Document) *[]ir.Example {
 // struct alone misses the rest.
 func TestVerify_ExampleArmsAreHeldAtEveryCarrier(t *testing.T) {
 	t.Parallel()
-	example := []ir.Example{{Output: &scenarioValue}}
+	example := []ir.Example{{Output: &scenario}}
 	plant := map[string]func(doc *ir.Document){
 		"document.Types[type/x/M].Examples[0].Output": func(document *ir.Document) {
 			document.Types["type/x/M"].Common().Examples = example
@@ -163,9 +163,9 @@ func exampleGrowth(n int) *ir.Document {
 		id := ir.TypeID(fmt.Sprintf("type/x/G%d", i))
 		model := &ir.Model{ID: id, Name: named("g"), Properties: []ir.Property{{
 			ID: ir.PropertyID(fmt.Sprintf("property/x/G%d/a", i)), Name: named("a"), Type: ir.TypeRef{Target: "type/primitive/string"},
-			Examples: []ir.Example{{Value: &scenarioValue}},
+			Examples: []ir.Example{{Value: &scenario}},
 		}}}
-		model.Examples = []ir.Example{{Name: "a", Value: &scenarioValue}, {Name: "b", Value: &scenarioValue, Headers: &scenarioValue}}
+		model.Examples = []ir.Example{{Name: "a", Value: &scenario}, {Name: "b", Value: &scenario, Headers: &scenario}}
 		doc.Types[id] = model
 	}
 	return doc

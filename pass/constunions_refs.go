@@ -26,7 +26,7 @@ var (
 // Enum names, and each member of one that is an Enum, beside how many variants
 // of the registry's unions name each such type.
 func refsTo(types ir.TypeRegistry) *typeRefs {
-	typeRefsValue := &typeRefs{
+	typeRefs := &typeRefs{
 		watched: map[ir.TypeID]bool{},
 		members: map[ir.EnumMemberID]ir.TypeID{},
 		held:    map[ir.TypeID]int{},
@@ -40,15 +40,15 @@ func refsTo(types ir.TypeRegistry) *typeRefs {
 			continue
 		}
 		for _, variant := range union.Variants {
-			typeRefsValue.held[variant.Type.Target]++
+			typeRefs.held[variant.Type.Target]++
 		}
 		if union.ID == id && mayBeEnum(types, union) {
 			for _, variant := range union.Variants {
-				typeRefsValue.watch(types, variant.Type.Target)
+				typeRefs.watch(types, variant.Type.Target)
 			}
 		}
 	}
-	return typeRefsValue
+	return typeRefs
 }
 
 // mayBeEnum reports whether union may be read as an Enum: a closed union saying

@@ -22,9 +22,9 @@ type route struct {
 // callback's is a runtime expression, so neither is counted.
 func (g *serviceGroups) markSharedRoutes() {
 	routed := map[route]int{}
-	g.eachRoutedBinding(func(_ *ir.HTTPBinding, routeValue route) { routed[routeValue]++ })
-	g.eachRoutedBinding(func(hb *ir.HTTPBinding, routeValue route) {
-		if routed[routeValue] > 1 {
+	g.eachRoutedBinding(func(_ *ir.HTTPBinding, route route) { routed[route]++ })
+	g.eachRoutedBinding(func(hb *ir.HTTPBinding, route route) {
+		if routed[route] > 1 {
 			hb.SharedRoute = true
 		}
 	})

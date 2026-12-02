@@ -59,8 +59,8 @@ func atRoot(walk FieldDeclarationContext) declarationSites {
 
 // judge is the type judgment over the registry stubbedValue reads, its
 // declarations read against one base.
-func judge(stubbedValue *stubbed) typeJudge {
-	return typeJudge{resolve: stubbedValue.resolve, sites: atRoot(stubbedValue.walk)}
+func judge(stubbed *stubbed) typeJudge {
+	return typeJudge{resolve: stubbed.resolve, sites: atRoot(stubbed.walk)}
 }
 
 // untypedAt reports whether a node of a registry is written under /untyped,
@@ -264,8 +264,8 @@ func mintedProperty(pointer jsontext.Pointer) ir.PropertyID {
 // foldTwo folds src, rendered by source, into dst, a first declaration
 // rendered as firstSource: the pair the walk hands over for one redeclared
 // field.
-func foldTwo(stubbedValue *stubbed, dst, src ir.Property, source DeclarationConstructRenderer) ir.Property {
-	return stubbedValue.fold([]declaration{{property: dst, source: written(firstSource)}, {property: src, source: source}})
+func foldTwo(stubbed *stubbed, dst, src ir.Property, source DeclarationConstructRenderer) ir.Property {
+	return stubbed.fold([]declaration{{property: dst, source: written(firstSource)}, {property: src, source: source}})
 }
 
 // firstSource is how foldTwo renders its first declaration.
@@ -274,10 +274,10 @@ const firstSource = `{"declared":"first"}`
 // indexOver returns an index filling model, and settle, which folds what the
 // index queued through stubbedValue, recording what they report, as Finish
 // takes the compiler's completions once every lowering has returned.
-func indexOver(model *ir.Model, stubbedValue *stubbed) (idx *ModelPropertyDeclarations, settle func()) {
+func indexOver(model *ir.Model, stubbed *stubbed) (idx *ModelPropertyDeclarations, settle func()) {
 	idx = NewModelPropertyDeclarations(model)
 	return idx, func() {
-		*stubbedValue.recorded = append(*stubbedValue.recorded, settleFlat(stubbedValue, idx, stubbedValue.Reg)...)
+		*stubbed.recorded = append(*stubbed.recorded, settleFlat(stubbed, idx, stubbed.Reg)...)
 	}
 }
 

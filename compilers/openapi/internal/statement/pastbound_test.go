@@ -93,11 +93,11 @@ func pastBoundReports(diags []ir.Diagnostic, pointer string) int {
 
 // withoutReport returns compiledPValue without the warning that P merges past
 // the bound.
-func withoutReport(compiledPValue compiledP) compiledP {
-	compiledPValue.diags = slices.DeleteFunc(slices.Clone(compiledPValue.diags), func(d string) bool {
+func withoutReport(compiledP compiledP) compiledP {
+	compiledP.diags = slices.DeleteFunc(slices.Clone(compiledP.diags), func(d string) bool {
 		return strings.Contains(d, pastBoundReport)
 	})
-	return compiledPValue
+	return compiledP
 }
 
 // keywordSample is a leaf writing one keyword, what P writes beside the merge

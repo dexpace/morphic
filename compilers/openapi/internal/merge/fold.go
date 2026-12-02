@@ -311,9 +311,9 @@ func judgedFirst(merger *Merger, decls []declaration) (judged, past []declaratio
 		cut[i] = true
 		past = append(past, decls[i])
 	}
-	for i, declarationValue := range decls {
+	for i, declaration := range decls {
 		if !cut[i] {
-			judged = append(judged, declarationValue)
+			judged = append(judged, declaration)
 		}
 	}
 	return judged, past
@@ -414,15 +414,15 @@ func newFieldFold(merger *Merger, decls []declaration, field jsontext.Pointer) *
 		ms[i] = member{ref: declaration.property.Type, decl: declarationIndex(i)}
 	}
 	position := merger.judgePosition(decls, ms, 0)
-	foldingValue := &fieldFold{
+	folding := &fieldFold{
 		g: merger, decls: decls, fieldPointer: field, pos: position, rel: position.rel, chosen: declarationIndex(position.chosen), conjuncts: position.conjuncts,
 		cone: make([]bool, n), notes: make([][]note, n), lost: make([]bool, n), apart: make([]bool, n), merged: decls[0].property,
 	}
-	foldingValue.merged.Provenance.Inferred = ""
+	folding.merged.Provenance.Inferred = ""
 	for i := range n {
-		foldingValue.cone[i] = len(foldingValue.conjuncts) > 0 || position.subsumes(int(foldingValue.chosen), i)
+		folding.cone[i] = len(folding.conjuncts) > 0 || position.subsumes(int(folding.chosen), i)
 	}
-	return foldingValue
+	return folding
 }
 
 // foldType settles the field's type: the model composing the conjuncts, or the
@@ -549,11 +549,11 @@ var annotationFields = []string{"deprecation", "docs"}
 // the annotations they name, sorted, each once, for that one report to name.
 func annotationsHeldApart(fieldFold *fieldFold, i declarationIndex) []string {
 	var held []string
-	fieldFold.notes[i] = slices.DeleteFunc(fieldFold.notes[i], func(noteValue note) bool {
-		if !slices.Contains(annotationFields, noteValue.heldField) {
+	fieldFold.notes[i] = slices.DeleteFunc(fieldFold.notes[i], func(note note) bool {
+		if !slices.Contains(annotationFields, note.heldField) {
 			return false
 		}
-		held = append(held, noteValue.heldField)
+		held = append(held, note.heldField)
 		return true
 	})
 	slices.Sort(held)
@@ -616,7 +616,7 @@ func reportLoss(fold *fieldFold, i, chosenIndex declarationIndex, chosenType, pa
 // which, each placed where it writes field, a bound or the type (fieldPlace).
 func (f *fieldFold) disagree(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees func(declarationIndex) bool) {
 	f.lost[i] = true
-	if slices.ContainsFunc(f.notes[i], func(noteValue note) bool { return noteValue.disagreesOver == disagreesOver }) {
+	if slices.ContainsFunc(f.notes[i], func(note note) bool { return note.disagreesOver == disagreesOver }) {
 		return
 	}
 	chosenFirst := chosenDeclaration(f, chosenIndex, agrees, reportedField)
@@ -633,15 +633,15 @@ func (f *fieldFold) disagree(i, chosenIndex declarationIndex, reportedField, dis
 // the member is written, or, written nowhere, at the model settling it
 // (unwrittenOwner). A place in the composing model's document, or in none in
 // range, reads as g.Doc places it.
-func fieldPlace(merger *Merger, declarationValue declaration, field string) ir.Provenance {
-	written, single := declarationValue.valueWrittenAt[field]
+func fieldPlace(merger *Merger, declaration declaration, field string) ir.Provenance {
+	written, single := declaration.valueWrittenAt[field]
 	if !single {
-		written = declarationValue.property.Provenance
-		if declarationValue.via != nil && len(declarationValue.typeAt) == 1 {
-			written = declarationValue.typeAt[0]
+		written = declaration.property.Provenance
+		if declaration.via != nil && len(declaration.typeAt) == 1 {
+			written = declaration.typeAt[0]
 		}
-		if written.Pointer == declarationValue.property.Provenance.Pointer {
-			if owner, unwritten := unwrittenOwner(merger, declarationValue); unwritten {
+		if written.Pointer == declaration.property.Provenance.Pointer {
+			if owner, unwritten := unwrittenOwner(merger, declaration); unwritten {
 				written = owner.Provenance
 			}
 		}
@@ -711,16 +711,16 @@ func typedAs(fieldFold *fieldFold, chosenIndex declarationIndex) func(declaratio
 // unwrittenOwner returns the model declaring declarationValue, and whether
 // that is a member an entry brings that the model's composition settled where
 // no schema is written (settledAt).
-func unwrittenOwner(merger *Merger, declarationValue declaration) (*ir.Model, bool) {
-	if declarationValue.via == nil {
+func unwrittenOwner(merger *Merger, declaration declaration) (*ir.Model, bool) {
+	if declaration.via == nil {
 		return nil, false
 	}
-	typeDef, _ := merger.resolve(declarationValue.owner)
+	typeDef, _ := merger.resolve(declaration.owner)
 	model, isModel := typeDef.(*ir.Model)
 	if !isModel {
 		return nil, false
 	}
-	at, wire := declarationValue.property.Provenance.Pointer, declarationValue.property.WireName
+	at, wire := declaration.property.Provenance.Pointer, declaration.property.WireName
 	return model, at == settledAt(model, wire, false) || at == settledAt(model, wire, true)
 }
 
@@ -1006,31 +1006,31 @@ func (f *fieldFold) foldAnnotations() {
 // deeply, which tells a nil slice from an empty one, but every declaration was
 // lowered by the same code, so two spellings the source wrote alike cannot land
 // on opposite sides.
-func lastWritten[T any](foldingValue *fieldFold, reportedField string, of func(i declarationIndex, property *ir.Property) (T, bool), same func(a, b T) bool) T {
-	var chosenValue T
+func lastWritten[T any](folding *fieldFold, reportedField string, of func(i declarationIndex, property *ir.Property) (T, bool), same func(a, b T) bool) T {
+	var chosen T
 	at, found := declarationIndex(0), false
 	givesKept := func(j declarationIndex) bool {
-		w, givesToo := of(j, &foldingValue.decls[j].property)
-		return givesToo && same(chosenValue, w)
+		w, givesToo := of(j, &folding.decls[j].property)
+		return givesToo && same(chosen, w)
 	}
-	for i := declarationIndex(len(foldingValue.decls)) - 1; i >= 0; i-- {
-		v, gives := of(i, &foldingValue.decls[i].property)
+	for i := declarationIndex(len(folding.decls)) - 1; i >= 0; i-- {
+		v, gives := of(i, &folding.decls[i].property)
 		switch {
 		case !gives:
 		case !found:
-			chosenValue, at, found = v, i, true
-		case !same(chosenValue, v):
-			foldingValue.lost[i] = true
-			chosenFirst := chosenDeclaration(foldingValue, at, givesKept, reportedField)
-			lostAt, chosenPlace := fieldPlace(foldingValue.g, foldingValue.decls[i], reportedField), fieldPlace(foldingValue.g, foldingValue.decls[chosenFirst], reportedField)
-			foldingValue.notes[i] = append(foldingValue.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, chosenAt: &chosenPlace,
-				message: aboutPair(foldingValue, i, lostAt, chosenPlace, "give its "+reportedField+" differently", "the one the first gives")})
+			chosen, at, found = v, i, true
+		case !same(chosen, v):
+			folding.lost[i] = true
+			chosenFirst := chosenDeclaration(folding, at, givesKept, reportedField)
+			lostAt, chosenPlace := fieldPlace(folding.g, folding.decls[i], reportedField), fieldPlace(folding.g, folding.decls[chosenFirst], reportedField)
+			folding.notes[i] = append(folding.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, chosenAt: &chosenPlace,
+				message: aboutPair(folding, i, lostAt, chosenPlace, "give its "+reportedField+" differently", "the one the first gives")})
 		}
 	}
 	if found {
-		singleSource(foldingValue, reportedField, at, givesKept)
+		singleSource(folding, reportedField, at, givesKept)
 	}
-	return chosenValue
+	return chosen
 }
 
 // singleSource records that field's value is the one decls[kept] and those

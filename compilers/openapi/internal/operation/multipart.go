@@ -150,9 +150,9 @@ const (
 // with no parts, has no effect, so is out of scope; one the walk cannot
 // decide, as a catch-all may take it, has no IR home. An entry that is no
 // object, which load reports, is skipped.
-func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, mediaPtr jsontext.Pointer, partWalkValue partWalk, why string) (ir.Unmodeled, []ir.Diagnostic) {
-	walked := make(map[string]struct{}, len(partWalkValue.parts))
-	for _, part := range partWalkValue.parts {
+func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, mediaPtr jsontext.Pointer, partWalk partWalk, why string) (ir.Unmodeled, []ir.Diagnostic) {
+	walked := make(map[string]struct{}, len(partWalk.parts))
+	for _, part := range partWalk.parts {
 		walked[part.name] = struct{}{}
 	}
 	var kept ir.Unmodeled
@@ -167,12 +167,12 @@ func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, medi
 		// may take has no IR home yet. Under a media type that is neither
 		// multipart nor form, load reports the whole field as having no effect.
 		reason := ir.ReasonNoIRHome
-		if partWalkValue.decidesKeys() {
+		if partWalk.decidesKeys() {
 			reason = ir.ReasonOutOfScope
 		}
 		written, keepDiags := keepEntry(serviceContext, &kept, name, enc.GetRootNode(), at, why, reason)
 		diags = append(diags, keepDiags...)
-		if written && partWalkValue.decidesKeys() && why != unkeyedOtherEntry {
+		if written && partWalk.decidesKeys() && why != unkeyedOtherEntry {
 			diags = append(diags, unknownEncodingKey(serviceContext, name, "body", at))
 		}
 	}
@@ -318,13 +318,13 @@ func mayHoldParts(typeDef ir.TypeDef) bool {
 // written, with the structural flags and the default content type read off
 // property and part, the schemas declaring it (declarationSchemas), so a part
 // two variants declare apart reads as each declares it.
-func (k partKeys) declared(chains *runChains, keyedPartValue keyedPart, part bodyPart, property *ir.Property) ir.PartEncoding {
+func (k partKeys) declared(chains *runChains, keyedPart keyedPart, part bodyPart, property *ir.Property) ir.PartEncoding {
 	one := []*ir.Property{property}
 	multipart := isMultipart(k.mediaType)
 	unions := partUnionsOf(k.c)
-	pe := partFlags(unions, chains, k.c.Bindings(), one, part, keyedPartValue.encoding, multipart)
-	pe = readPartFile(k.c, part, keyedPartValue.encoding.ContentTypes, multipart).apply(pe)
-	if !keyedPartValue.defaulted {
+	pe := partFlags(unions, chains, k.c.Bindings(), one, part, keyedPart.encoding, multipart)
+	pe = readPartFile(k.c, part, keyedPart.encoding.ContentTypes, multipart).apply(pe)
+	if !keyedPart.defaulted {
 		return pe
 	}
 	return withDefaultContentType(unions, chains, service.EncodingRules(k.c), property, readContentEncoding(k.c, part.schemas), pe)
@@ -376,15 +376,15 @@ func declaredProperty(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Refer
 // what the lowering announced holds. A part with no entry keeps nothing: the
 // schema lowering kept the properties declaring it, which say what its flags
 // would.
-func (k partKeys) keepWhole(keyedPartValue keyedPart) []ir.Diagnostic {
-	if keyedPartValue.entry == nil {
+func (k partKeys) keepWhole(keyedPart keyedPart) []ir.Diagnostic {
+	if keyedPart.entry == nil {
 		return nil
 	}
-	discardPartHeaders(k.c.Ctx, keyedPartValue.encoding.Headers)
+	discardPartHeaders(k.c.Ctx, keyedPart.encoding.Headers)
 	kept := k.kept // the map partEncodings made, which the content holds
-	written, diags := keepEntry(k.c, &kept, keyedPartValue.part.name, keyedPartValue.entry, keyedPartValue.at, unkeyedPartEntry, ir.ReasonNoIRHome)
+	written, diags := keepEntry(k.c, &kept, keyedPart.part.name, keyedPart.entry, keyedPart.at, unkeyedPartEntry, ir.ReasonNoIRHome)
 	if !written {
-		maps.Copy(k.kept, keyedPartValue.unmodeled)
+		maps.Copy(k.kept, keyedPart.unmodeled)
 	}
 	return diags
 }
@@ -476,7 +476,7 @@ func (v partVisits) markCapped(b *oas3.Schema) {
 func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) partWalk {
 	open := false
 	var catchAllValues []*oas3.JSONSchema[oas3.Referenceable]
-	partVisitsValue := partVisits{
+	partVisits := partVisits{
 		c:              loweringContext,
 		entered:        map[*oas3.Schema]int{},
 		cut:            map[*oas3.Schema]bool{},
@@ -484,19 +484,19 @@ func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refere
 		open:           &open,
 		catchAllValues: &catchAllValues,
 	}
-	partWalkValue := bodyParts(js, 0, partVisitsValue)
-	for s := range partVisitsValue.cut {
-		if _, ok := partVisitsValue.entered[s]; !ok {
-			partWalkValue.hopsSpent = true
+	partWalk := bodyParts(js, 0, partVisits)
+	for s := range partVisits.cut {
+		if _, ok := partVisits.entered[s]; !ok {
+			partWalk.hopsSpent = true
 		}
 	}
-	for s := range partVisitsValue.capped {
-		if _, ok := partVisitsValue.entered[s]; !ok {
-			partWalkValue.capped = true
+	for s := range partVisits.capped {
+		if _, ok := partVisits.entered[s]; !ok {
+			partWalk.capped = true
 		}
 	}
-	partWalkValue.open, partWalkValue.catchAllValues = open, catchAllValues
-	return partWalkValue
+	partWalk.open, partWalk.catchAllValues = open, catchAllValues
+	return partWalk
 }
 
 // bodyParts returns the parts a form body declares: the properties written on
@@ -508,41 +508,41 @@ func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refere
 // up to maxPartRefHops. v records the fewest hops each target was entered at,
 // so one met again by no shorter path yields no parts, and the bounds that cut
 // the walk.
-func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisitsValue partVisits) partWalk {
-	s := schemaOf(partVisitsValue.c.Bindings(), js)
+func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisits partVisits) partWalk {
+	s := schemaOf(partVisits.c.Bindings(), js)
 	if s == nil || hops > maxPartRefHops {
 		if s != nil {
-			partVisitsValue.cut[s] = true
+			partVisits.cut[s] = true
 		}
 		return partWalk{}
 	}
-	if prev, ok := partVisitsValue.entered[s]; ok && prev <= hops {
+	if prev, ok := partVisits.entered[s]; ok && prev <= hops {
 		return partWalk{}
 	}
-	partVisitsValue.entered[s] = hops
-	partVisitsValue.note(js, s)
-	partWalkValue := partWalk{parts: propertyParts(s)}
+	partVisits.entered[s] = hops
+	partVisits.note(js, s)
+	partWalk := partWalk{parts: propertyParts(s)}
 	branches := []*oas3.Schema{s}
-	for _, br := range schema.FlattenedAllOf(partVisitsValue.c, statementOf(partVisitsValue.c, js)) {
+	for _, br := range schema.FlattenedAllOf(partVisits.c, statementOf(partVisits.c, js)) {
 		if br.Ref {
-			partWalkValue.parts = append(partWalkValue.parts, bodyParts(statement.ParsedAt(br.Schema), hops+1, partVisitsValue).parts...)
+			partWalk.parts = append(partWalk.parts, bodyParts(statement.ParsedAt(br.Schema), hops+1, partVisits).parts...)
 			continue
 		}
-		bs := schemaOf(partVisitsValue.c.Bindings(), statement.ParsedAt(br.Schema))
-		partVisitsValue.note(statement.ParsedAt(br.Schema), bs)
-		partWalkValue.parts = append(partWalkValue.parts, propertyParts(bs)...)
+		bs := schemaOf(partVisits.c.Bindings(), statement.ParsedAt(br.Schema))
+		partVisits.note(statement.ParsedAt(br.Schema), bs)
+		partWalk.parts = append(partWalk.parts, propertyParts(bs)...)
 		branches = append(branches, bs)
 		if br.Capped {
-			partVisitsValue.markCapped(bs)
+			partVisits.markCapped(bs)
 		}
 	}
 	for _, b := range branches {
 		for _, union := range slices.Concat(b.GetOneOf(), b.GetAnyOf()) {
-			partWalkValue.parts = append(partWalkValue.parts, bodyParts(union, hops+1, partVisitsValue).parts...)
+			partWalk.parts = append(partWalk.parts, bodyParts(union, hops+1, partVisits).parts...)
 		}
 	}
-	partWalkValue.parts = dedupeParts(partWalkValue.parts)
-	return partWalkValue
+	partWalk.parts = dedupeParts(partWalk.parts)
+	return partWalk
 }
 
 // note records in v.open that s, the schema js is entered as, leaves a key
@@ -641,14 +641,14 @@ func propertyParts(oasSchema *oas3.Schema) []bodyPart {
 // part past one, which gets no Content.Encoding key and no structural flags,
 // is not lost without a word; an entry written for it is kept whole
 // (keepUnkeyedEncodings).
-func diagPartWalkCut(serviceContext service.Ctx, partWalkValue partWalk, at jsontext.Pointer) []ir.Diagnostic {
+func diagPartWalkCut(serviceContext service.Ctx, partWalk partWalk, at jsontext.Pointer) []ir.Diagnostic {
 	var out []ir.Diagnostic
-	if partWalkValue.capped {
+	if partWalk.capped {
 		out = append(out, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"form body composition is nested past the flattening depth of %d, so a part reached only below it has no Content.Encoding key",
 			statement.MaxFlattenDepth))
 	}
-	if partWalkValue.hopsSpent {
+	if partWalk.hopsSpent {
 		out = append(out, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"form body composition follows $refs and union branches past %d hops, so a part reached only beyond them has no Content.Encoding key",
 			maxPartRefHops))

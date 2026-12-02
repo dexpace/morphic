@@ -145,7 +145,7 @@ func besideRefsOpen(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Referen
 // Where none does, decided is false and statementSchema is the schema whose
 // keywords the caller reads, never nil, as a position holding no schema reads
 // as a boolean.
-func readHead(serviceContext service.Ctx, js *statement.Statement) (statementSchema *statement.Schema, fileReadingValue fileReading, decided bool) {
+func readHead(serviceContext service.Ctx, js *statement.Statement) (statementSchema *statement.Schema, fileReading fileReading, decided bool) {
 	end := serviceContext.Statements().Of(refEnd(serviceContext.Bindings(), statement.ParsedAt(js)))
 	switch {
 	case end.Truth.ReadsFalse():
@@ -256,11 +256,11 @@ func readUnion(serviceContext service.Ctx, branches []*oas3.JSONSchema[oas3.Refe
 	}) {
 		return readsOther
 	}
-	return leastOf(serviceContext, branches, func(serviceContextValue service.Ctx, branch *oas3.JSONSchema[oas3.Referenceable]) fileReading {
-		if admitsNoBytes(serviceContextValue, branch) {
+	return leastOf(serviceContext, branches, func(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Referenceable]) fileReading {
+		if admitsNoBytes(serviceContext, branch) {
 			return readsBinary // the top, which leaves the least of the others
 		}
-		return read(serviceContextValue, branch)
+		return read(serviceContext, branch)
 	})
 }
 
@@ -305,12 +305,12 @@ func withoutNull(types []oas3.SchemaType) []oas3.SchemaType {
 // schema declares raw bytes, or where it leaves the media type to say and that
 // is application/octet-stream, which RFC 2046 defines as arbitrary octets;
 // marked where it leaves it to a media type the binary policy names.
-func bodyFile(serviceContext service.Ctx, mt string, fileReadingValue fileReading) *ir.FileInfo {
+func bodyFile(serviceContext service.Ctx, mt string, fileReading fileReading) *ir.FileInfo {
 	file := &ir.FileInfo{IsText: false, ContentTypes: []string{mt}}
 	switch {
-	case fileReadingValue == readsBinary:
+	case fileReading == readsBinary:
 		return file
-	case !fileReadingValue.open():
+	case !fileReading.open():
 		return nil
 	case service.NormalizeMediaType(mt) == octetStream:
 		return file

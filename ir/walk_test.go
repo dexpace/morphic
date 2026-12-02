@@ -180,7 +180,7 @@ func TestWalkValues_DeepValueTreeIsTruncated(t *testing.T) {
 			ID:       "type/m",
 			Examples: []ir.Example{{Value: &value}},
 		}}}
-		return walkDeepList(func(listVisitsValue *listVisits) bool { return ir.WalkValues(doc, "document", listVisitsValue) })
+		return walkDeepList(func(listVisits *listVisits) bool { return ir.WalkValues(doc, "document", listVisits) })
 	}
 
 	deep := walkDoc(ir.MaxWalkDepth)
@@ -527,9 +527,9 @@ func walkKids(first, n int) map[string]walkNode {
 
 // nodeNumbers records under each node's path the number it holds, read by
 // plain Go rather than by the walk.
-func nodeNumbers(path string, walkNodeValue walkNode, into map[string]int64) {
-	into[path+".N"] = int64(walkNodeValue.N)
-	for key, kid := range walkNodeValue.Kids {
+func nodeNumbers(path string, walkNode walkNode, into map[string]int64) {
+	into[path+".N"] = int64(walkNode.N)
+	for key, kid := range walkNode.Kids {
 		nodeNumbers(path+".Kids["+key+"]", kid, into)
 	}
 }

@@ -314,7 +314,7 @@ func TestValidate_BoundsAreJudgedAtEverySiteAPositionSits(t *testing.T) {
 	number := finding{message: "bounds admit no number: none is at least 10 and at most 5"}
 	obj := finding{message: "bounds admit no object: none has at least 2 members and at most 1"}
 	list := finding{message: "bounds admit no list: none has at least 2 items and at most 1"}
-	at := func(findingValue finding, node string) finding { findingValue.node = node; return findingValue }
+	at := func(finding finding, node string) finding { finding.node = node; return finding }
 
 	assert.Equal(t, []finding{
 		at(list, "type/l"), at(obj, "type/o"),

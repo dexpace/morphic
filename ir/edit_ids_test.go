@@ -36,9 +36,9 @@ func idsDoc() *ir.Document {
 // model returns the model td is, failing the test when it is none.
 func model(t *testing.T, typeDef ir.TypeDef) *ir.Model {
 	t.Helper()
-	modelValue, ok := typeDef.(*ir.Model)
+	model, ok := typeDef.(*ir.Model)
 	require.True(t, ok, "%T is no model", typeDef)
-	return modelValue
+	return model
 }
 
 // TestEditor_UpdateRefusesAChangeAddingAnID pins that a change may declare no
@@ -55,8 +55,8 @@ func TestEditor_UpdateRefusesAChangeAddingAnID(t *testing.T) {
 	}{
 		{"a property added", func(t *testing.T, editor *ir.Editor) {
 			editor.UpdateType("type/m", func(typeDef ir.TypeDef) {
-				modelValue := model(t, typeDef)
-				modelValue.Properties = append(modelValue.Properties, ir.Property{ID: "property/new"})
+				model := model(t, typeDef)
+				model.Properties = append(model.Properties, ir.Property{ID: "property/new"})
 			})
 		}, `the change of "type/m" declares the ir.PropertyID "property/new", which the node does not`},
 		{"a property's ID changed", func(t *testing.T, editor *ir.Editor) {
@@ -73,15 +73,15 @@ func TestEditor_UpdateRefusesAChangeAddingAnID(t *testing.T) {
 		}, `the change of "type/e" declares the ir.EnumMemberID "enum-member/b", which the node does not`},
 		{"the least of several added", func(t *testing.T, editor *ir.Editor) {
 			editor.UpdateType("type/m", func(typeDef ir.TypeDef) {
-				modelValue := model(t, typeDef)
-				modelValue.Properties = append(modelValue.Properties, ir.Property{ID: "property/z", Args: []ir.Parameter{{ID: "q/z"}}},
+				model := model(t, typeDef)
+				model.Properties = append(model.Properties, ir.Property{ID: "property/z", Args: []ir.Parameter{{ID: "q/z"}}},
 					ir.Property{ID: "property/y"})
 			})
 		}, `the change of "type/m" declares the ir.ParameterID "q/z", which the node does not`},
 		{"the least of several of one class added", func(t *testing.T, editor *ir.Editor) {
 			editor.UpdateType("type/m", func(typeDef ir.TypeDef) {
-				modelValue := model(t, typeDef)
-				modelValue.Properties = append(modelValue.Properties, ir.Property{ID: "property/z"}, ir.Property{ID: "property/y"})
+				model := model(t, typeDef)
+				model.Properties = append(model.Properties, ir.Property{ID: "property/z"}, ir.Property{ID: "property/y"})
 			})
 		}, `the change of "type/m" declares the ir.PropertyID "property/y", which the node does not`},
 		{"a parameter added", func(t *testing.T, editor *ir.Editor) {
@@ -118,8 +118,8 @@ func TestEditor_UpdateTakesAChangeAddingNoID(t *testing.T) {
 	t.Parallel()
 	editor := ir.NewEditor(idsDoc())
 	editor.UpdateType("type/m", func(typeDef ir.TypeDef) {
-		modelValue := model(t, typeDef)
-		modelValue.Properties = []ir.Property{modelValue.Properties[1], {}}
+		model := model(t, typeDef)
+		model.Properties = []ir.Property{model.Properties[1], {}}
 	})
 	editor.UpdateOperation("o/a", func(operation *ir.Operation) { operation.Params = nil })
 	out, diags := editor.Finish()

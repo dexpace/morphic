@@ -213,9 +213,9 @@ func TestNarrowedShapes_NarrowsNone(t *testing.T) {
 		assert.Equal(t, ir.Narrowing{}, narrowing, "root %q: a model its union lists is that variant, and nothing else narrows", root)
 		assert.Positive(t, spent, "root %q: finding so is a walk", root)
 	}
-	narrowingValue, _, ok := ir.NarrowedShapes(nil, "m", math.MaxInt)
+	narrowing, _, ok := ir.NarrowedShapes(nil, "m", math.MaxInt)
 	assert.True(t, ok)
-	assert.Equal(t, ir.Narrowing{}, narrowingValue, "no registry narrows nothing")
+	assert.Equal(t, ir.Narrowing{}, narrowing, "no registry narrows nothing")
 }
 
 func TestNarrowedShapes_NoVariantGivesNoShape(t *testing.T) {

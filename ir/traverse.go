@@ -80,11 +80,11 @@ func groupsWithin(limit int, doc *Document, fn func(OperationGroup, *stepLimit))
 	if doc == nil {
 		return false
 	}
-	groupWalkValue := groupWalk{steps: stepLimit{stepsLeft: limit}, fn: fn}
+	groupWalk := groupWalk{steps: stepLimit{stepsLeft: limit}, fn: fn}
 	for _, svc := range doc.Services {
-		groupWalkValue.groups(svc.Groups, 0)
+		groupWalk.groups(svc.Groups, 0)
 	}
-	return groupWalkValue.steps.cut
+	return groupWalk.steps.cut
 }
 
 // groupWalk is one walk of a document's groups: the steps it may still take,

@@ -144,13 +144,13 @@ func (ix *identifiers) readsDialects(id DocID) bool {
 // Another document than the source declares the URI its $self names at its
 // root, as an $id declares one; the source is named by its $self directly
 // (names).
-func (ix *identifiers) document(doc DocID, resourceValue resource) int32 {
+func (ix *identifiers) document(doc DocID, resource resource) int32 {
 	i := int32(len(ix.resources))
-	ix.resources = append(ix.resources, resourceValue)
+	ix.resources = append(ix.resources, resource)
 	ix.own[doc] = i
-	if resourceValue.based && doc != Source {
-		ix.declared[resourceValue.uri] = append(ix.declared[resourceValue.uri], resourceValue.root)
-		ix.byDoc[doc] = append(ix.byDoc[doc], resourceValue.uri)
+	if resource.based && doc != Source {
+		ix.declared[resource.uri] = append(ix.declared[resource.uri], resource.root)
+		ix.byDoc[doc] = append(ix.byDoc[doc], resource.uri)
 	}
 	return i
 }
@@ -160,9 +160,9 @@ func (ix *identifiers) document(doc DocID, resourceValue resource) int32 {
 // names among it where node roots a resource (enterIn), and returns the index
 // of the resource its content is in, its own where it writes an identifier
 // naming another URI, and the dialect that content is read in.
-func (ix *identifiers) declare(resourcesValue resources, in int32, at DocumentPointer, node *yaml.Node, enclosing string) (int32, string) {
+func (ix *identifiers) declare(resources resources, in int32, at DocumentPointer, node *yaml.Node, enclosing string) (int32, string) {
 	held := ix.resources[in]
-	entering := resourcesValue.enterIn(held, at, node, enclosing, func() bool { return heldAt(resourcesValue.docs, at) })
+	entering := resources.enterIn(held, at, node, enclosing, func() bool { return heldAt(resources.docs, at) })
 	res := entering.res
 	ix.truncated[at.Doc] = ix.truncated[at.Doc] || !entering.known
 	switch {
@@ -175,28 +175,28 @@ func (ix *identifiers) declare(resourcesValue resources, in int32, at DocumentPo
 	case res != held:
 		in = ix.own[at.Doc]
 	}
-	view := resourcesValue.docs.list[at.Doc].view
+	view := resources.docs.list[at.Doc].view
 	if entering.names {
 		ix.dialects[at] = DialectRoot{At: at, URI: entering.dialect, Node: nodeview.Deref(node)}
 		ix.named[at.Doc] = true
 	}
-	rule := dialectRule(resourcesValue.docs, at.Doc, entering.dialect)
+	rule := dialectRule(resources.docs, at.Doc, entering.dialect)
 	for _, keyword := range []string{"$anchor", "$dynamicAnchor", rule.Keyword} {
 		name, ok := scalarOf(view.ChildByToken(nodeview.Deref(node), keyword))
 		switch {
 		case keyword == rule.Keyword:
-			name, ok = fragmentName(rule, name, ok && rule.Fragments && !resourcesValue.ignoresIdentifier(at.Doc, node, rule))
+			name, ok = fragmentName(rule, name, ok && rule.Fragments && !resources.ignoresIdentifier(at.Doc, node, rule))
 		case ok:
 			ok = anchorNamed(rule, keyword, name)
 		}
 		if !ok {
 			continue
 		}
-		anchorKeyValue := anchorKey{root: res.root, name: name}
-		ix.anchors[anchorKeyValue] = append(ix.anchors[anchorKeyValue], at)
+		anchorKey := anchorKey{root: res.root, name: name}
+		ix.anchors[anchorKey] = append(ix.anchors[anchorKey], at)
 		if keyword == "$dynamicAnchor" {
-			dynamicKeyValue := dynamicKey{doc: at.Doc, name: name}
-			ix.dynamic[dynamicKeyValue] = append(ix.dynamic[dynamicKeyValue], at)
+			dynamicKey := dynamicKey{doc: at.Doc, name: name}
+			ix.dynamic[dynamicKey] = append(ix.dynamic[dynamicKey], at)
 		}
 	}
 	if rule.Recursive && recursiveAnchored(view, node) {
@@ -212,8 +212,8 @@ func (ix *identifiers) declare(resourcesValue resources, in int32, at DocumentPo
 // only for a URI of its own origin, scheme, host and port, so it supplies no
 // other host's content; and a document read over http(s) is answered by no
 // file, nor by a source that is one, which it reaches by no route.
-func admitted(docsValue *docs, decl, from DocID, uri string) bool {
-	declarer, asker := docsValue.list[decl].name, docsValue.list[from].name
+func admitted(docs *docs, decl, from DocID, uri string) bool {
+	declarer, asker := docs.list[decl].name, docs.list[from].name
 	switch {
 	case decl == from:
 		return true
@@ -663,18 +663,18 @@ func (r resources) holding(documentPointer DocumentPointer, path []*yaml.Node, s
 		if state != sSchema && state != sLoose && (i < len(path)-1 || !schema) {
 			continue
 		}
-		enteringValue := entering{dialect: dialect}
+		entering := entering{dialect: dialect}
 		if named {
-			enteringValue = r.enterIn(res, DocumentPointer{Doc: documentPointer.Doc}, node, dialect, func() bool { return held })
+			entering = r.enterIn(res, DocumentPointer{Doc: documentPointer.Doc}, node, dialect, func() bool { return held })
 		} else {
-			enteringValue = r.enter(res, node, rule)
-			enteringValue.dialect = dialect
+			entering = r.enter(res, node, rule)
+			entering.dialect = dialect
 		}
-		known = known && enteringValue.known
-		if enteringValue.rooted {
-			enteringValue.res.root = DocumentPointer{Doc: documentPointer.Doc, Pointer: jsontext.Pointer(prefix(documentPointer.Pointer, i))}
+		known = known && entering.known
+		if entering.rooted {
+			entering.res.root = DocumentPointer{Doc: documentPointer.Doc, Pointer: jsontext.Pointer(prefix(documentPointer.Pointer, i))}
 		}
-		res, dialect = enteringValue.res, enteringValue.dialect
+		res, dialect = entering.res, entering.dialect
 	}
 	return res, known
 }

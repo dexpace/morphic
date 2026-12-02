@@ -49,22 +49,22 @@ type exposure struct {
 // newExposure indexes the parts of the types in types.
 func newExposure(types ir.TypeRegistry) *exposure {
 	ids := slices.Sorted(maps.Keys(types))
-	exposureValue := &exposure{vertex: make(map[ir.TypeID]int, len(ids)), owner: map[ir.PropertyID]int{}}
+	exposure := &exposure{vertex: make(map[ir.TypeID]int, len(ids)), owner: map[ir.PropertyID]int{}}
 	for i, id := range ids {
-		exposureValue.vertex[id] = i
+		exposure.vertex[id] = i
 	}
 	edges := pairsOf[int](mostSources(types))
 	var sources []ir.TypeID
 	for i, id := range ids {
-		sources = exposureValue.read(sources[:0], i, types[id])
+		sources = exposure.read(sources[:0], i, types[id])
 		for _, source := range sources {
-			if v, declared := exposureValue.vertex[source]; declared {
+			if v, declared := exposure.vertex[source]; declared {
 				edges.add(i, v)
 			}
 		}
 	}
-	exposureValue.reach = newIntervals(edges.grouped(len(ids)))
-	return exposureValue
+	exposure.reach = newIntervals(edges.grouped(len(ids)))
+	return exposure
 }
 
 // mostSources returns how many part sources the types of types name at most:

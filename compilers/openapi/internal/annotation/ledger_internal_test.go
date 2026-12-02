@@ -1396,13 +1396,13 @@ func TestSettle_AValueKeptApartWarnsOfTheExtensionsItLeavesOut(t *testing.T) {
 	own := ledgerClaim(position, "foo", `{"a":2}`)
 	warning := ExtensionDroppedDiag(ir.Provenance{Pointer: ledgerKeywordPointer(principal, "foo") + "/x-bad", WrittenBy: 1})
 	kept := ir.Unmodeled{"openapi:foo": ledgerKeptPlain(own), "openapi:allOf/0": ledgerKeptAt(apart, `{"foo":{"a":1}}`, ir.ReasonDegradedLowering)}
-	withValue := ledgerClaim(principal, "foo", `{"a":1}`)
-	withValue.Written = node
-	asNode := withValue
+	with := ledgerClaim(principal, "foo", `{"a":1}`)
+	with.Written = node
+	asNode := with
 	asNode.Value = nil
 	runLedgerSettleRows(t, map[string]ledgerSettleRow{
 		"a value with the node it renders from": {
-			entries: []KeptEntry{apart}, pendingKeeps: []KeptKeywordClaim{own, withValue}, want: kept,
+			entries: []KeptEntry{apart}, pendingKeeps: []KeptKeywordClaim{own, with}, want: kept,
 			reports: []ir.Diagnostic{own.Report[0], warning, ledgerApartReport(principal, []string{"foo"})},
 		},
 		"the node alone": {

@@ -191,9 +191,9 @@ func TestKeyPlacer_ReadsTheMappingOnce(t *testing.T) {
 	located := func(pointer jsontext.Pointer) ir.Provenance {
 		return ir.Provenance{Pointer: pointer, Position: ir.Position{Line: 99}}
 	}
-	walkerValue := &walker{}
-	walkerValue.locate = located
-	places := newKeyPlacer(walkerValue, doc.Content[0], "")
+	walker := &walker{}
+	walker.locate = located
+	places := newKeyPlacer(walker, doc.Content[0], "")
 	assert.Equal(t, ir.Provenance{Pointer: "/a", Position: ir.Position{Line: 3, Column: 4}}, places.place("a"))
 	assert.Equal(t, ir.Provenance{Pointer: "/c", Position: ir.Position{Line: 99}}, places.place("c"))
 
@@ -212,13 +212,13 @@ func TestKeyPlacer_ReadsTheMappingOnce(t *testing.T) {
 func TestKeyPlacer_PlacesAKeyWhoseValueIsAnchoredAtItsOwn(t *testing.T) {
 	t.Parallel()
 	doc := openapitest.YAMLDocument(t, "b: &m 1\na: *m\n")
-	walkerValue := &walker{}
-	walkerValue.locate = func(pointer jsontext.Pointer) ir.Provenance {
+	walker := &walker{}
+	walker.locate = func(pointer jsontext.Pointer) ir.Provenance {
 		if pointer == "" {
 			return ir.Provenance{}
 		}
 		return ir.Provenance{Pointer: "/a"}
 	}
-	places := newKeyPlacer(walkerValue, doc.Content[0], "")
+	places := newKeyPlacer(walker, doc.Content[0], "")
 	assert.Equal(t, ir.Provenance{Pointer: "/b", Position: ir.Position{Line: 1, Column: 4}}, places.place("b"))
 }

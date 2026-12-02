@@ -199,12 +199,12 @@ type binder struct {
 // stands, so no declaration order reaches an answer (reread); each reads what
 // none before it did (identifiers.commit).
 func Bind(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable {
-	workValue := &work{ctx: ctx, steps: budget.New(cfg.Limit)}
-	docs := newDocs(src, cfg, workValue)
+	work := &work{ctx: ctx, steps: budget.New(cfg.Limit)}
+	docs := newDocs(src, cfg, work)
 	ids := newIdentifiers(resources{docs}.document(Source))
 	asked := newReads()
 	for passes := 1; ; passes++ {
-		b := newBinder(cfg, docs, workValue, ids, asked)
+		b := newBinder(cfg, docs, work, ids, asked)
 		referenceTargetTable := run(b)
 		if !reread(b) {
 			referenceTargetTable.passes = passes
@@ -215,11 +215,11 @@ func Bind(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable
 
 // newBinder returns a pass over docsValue, knowing what ids holds and who asked
 // for what (asked), and nothing else.
-func newBinder(cfg Config, docsValue *docs, workValue *work, ids *identifiers, asked *reads) *binder {
-	docsValue.reached, docsValue.fresh = map[DocID]bool{Source: true}, nil
+func newBinder(cfg Config, docs *docs, work *work, ids *identifiers, asked *reads) *binder {
+	docs.reached, docs.fresh = map[DocID]bool{Source: true}, nil
 	clear(asked.held)
-	b := &binder{cfg: cfg, docs: docsValue, work: workValue, defs: definitions{docs: docsValue, work: workValue}, resources: resources{docsValue},
-		find: newFinder(docsValue, workValue, ids), ids: ids, reads: asked, wait: newWaits(), hops: map[DocumentPointer]Hop{},
+	b := &binder{cfg: cfg, docs: docs, work: work, defs: definitions{docs: docs, work: work}, resources: resources{docs},
+		find: newFinder(docs, work, ids), ids: ids, reads: asked, wait: newWaits(), hops: map[DocumentPointer]Hop{},
 		chains: map[DocumentPointer]Chain{}, dyn: newDynamicRefs()}
 	b.objs = &objects{b: b, hops: map[DocumentPointer]objectHop{}, chains: map[objectKey]Chain{}}
 	return b
@@ -345,8 +345,8 @@ func declaredFor(b *binder, uri string, asker DocID) bool {
 }
 
 // rootOf is the root at the root of document id, read at stateValue.
-func rootOf(id DocID, stateValue state) root {
-	return root{at: DocumentPointer{Doc: id}, state: stateValue}
+func rootOf(id DocID, state state) root {
+	return root{at: DocumentPointer{Doc: id}, state: state}
 }
 
 // settle answers every site, mapping value and reference object noted since it
@@ -424,12 +424,12 @@ func landDynamic(b *binder) {
 
 // mappingOrder orders mapping values by their discriminator's position in
 // docsValue, then by value.
-func mappingOrder(docsValue *docs) func(mappingKeyValue, otherMappingKey mappingKey) int {
-	return func(mappingKeyValue, otherMappingKey mappingKey) int {
-		if c := docsValue.compare(mappingKeyValue.at, otherMappingKey.at); c != 0 {
+func mappingOrder(docs *docs) func(mappingKeyValue, otherMappingKey mappingKey) int {
+	return func(mappingKey, otherMappingKey mappingKey) int {
+		if c := docs.compare(mappingKey.at, otherMappingKey.at); c != 0 {
 			return c
 		}
-		return cmp.Compare(mappingKeyValue.value, otherMappingKey.value)
+		return cmp.Compare(mappingKey.value, otherMappingKey.value)
 	}
 }
 
@@ -513,8 +513,8 @@ func (b *binder) attribute(referenceTargetTable *ReferenceTargetTable) map[Docum
 		add(expansion.from, Hop{Status: Resolved, Target: expansion.to})
 	}
 	keys := positionSortKeyWriterOf(b.docs)
-	sortByKeys(starts, func(key []byte, startValue start) []byte {
-		return keys.append(keys.append(key, startValue.from), startValue.first)
+	sortByKeys(starts, func(key []byte, start start) []byte {
+		return keys.append(keys.append(key, start.from), start.first)
 	})
 	reach := map[DocumentPointer]DocumentPointer{}
 	for _, start := range starts {
@@ -698,25 +698,25 @@ type recursiveAnchors struct {
 // the resource of each read from b once, and which resource another declaring
 // one reaches read over reachValue in one walk, so a $recursiveRef asks a
 // lookup rather than a read of every declaration.
-func recursiveAnchorsOf(ids *identifiers, b *bases, reachValue reach) map[DocID]recursiveAnchors {
+func recursiveAnchorsOf(ids *identifiers, b *bases, reach reach) map[DocID]recursiveAnchors {
 	out := make(map[DocID]recursiveAnchors, len(ids.recursive))
 	var origins []DocumentPointer
 	for id, sites := range ids.recursive {
-		recursiveAnchorsValue := recursiveAnchors{sites: make(map[DocumentPointer]bool, len(sites)), reached: map[DocumentPointer]bool{},
-			unplaced: !reachValue.known}
+		recursiveAnchors := recursiveAnchors{sites: make(map[DocumentPointer]bool, len(sites)), reached: map[DocumentPointer]bool{},
+			unplaced: !reach.known}
 		for _, site := range sites {
-			recursiveAnchorsValue.sites[site] = true
-			if !reachValue.known {
+			recursiveAnchors.sites[site] = true
+			if !reach.known {
 				continue // no verdict is known, so none is read
 			}
 			res, known := b.holding(site)
-			recursiveAnchorsValue.reached[res.root] = false
-			recursiveAnchorsValue.unplaced = recursiveAnchorsValue.unplaced || !known
+			recursiveAnchors.reached[res.root] = false
+			recursiveAnchors.unplaced = recursiveAnchors.unplaced || !known
 			origins = append(origins, res.root)
 		}
-		out[id] = recursiveAnchorsValue
+		out[id] = recursiveAnchors
 	}
-	walk := newReachWalk(reachValue)
+	walk := newReachWalk(reach)
 	walk.from(origins)
 	for _, recursiveAnchors := range out {
 		for root := range recursiveAnchors.reached {

@@ -237,11 +237,11 @@ type disjointSets struct {
 }
 
 func newDisjointSets(n int) *disjointSets {
-	disjointSetsValue := &disjointSets{set: make([]int, n), members: make([][]int, n)}
+	disjointSets := &disjointSets{set: make([]int, n), members: make([][]int, n)}
 	for i := range n {
-		disjointSetsValue.set[i], disjointSetsValue.members[i] = i, []int{i}
+		disjointSets.set[i], disjointSets.members[i] = i, []int{i}
 	}
-	return disjointSetsValue
+	return disjointSets
 }
 
 // union merges the sets holding items a and b. The smaller set's items move, so

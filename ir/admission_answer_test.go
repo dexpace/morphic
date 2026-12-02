@@ -26,7 +26,7 @@ func nestedListValue(depth int) ir.Value {
 // does not read, which answers unknown where it applies.
 func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
 	t.Parallel()
-	bytesValue := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("abc")}
+	bytes := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("abc")}
 	for _, tc := range []struct {
 		name        string
 		constraints *ir.Constraints
@@ -61,7 +61,7 @@ func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
 		{"a pattern outside the subset ir reads", &ir.Constraints{Pattern: "^(?=a)"}, textValue("a"), ir.AdmitsUnknown},
 		{"a pattern beside a length the text breaks", &ir.Constraints{Pattern: "^a", MaxLength: new(int64(1))}, textValue("ab"), ir.AdmitsNo},
 		{"a pattern on a number", &ir.Constraints{Pattern: "^a"}, numberValue("1"), ir.AdmitsYes},
-		{"maxLength on bytes", &ir.Constraints{MaxLength: new(int64(2))}, bytesValue, ir.AdmitsNo},
+		{"maxLength on bytes", &ir.Constraints{MaxLength: new(int64(2))}, bytes, ir.AdmitsNo},
 		{"maxLength on a symbol, past it", &ir.Constraints{MaxLength: new(int64(2))}, ir.Value{Kind: ir.ValueSymbol, String: "abc"}, ir.AdmitsNo},
 		{"a pattern a symbol matches", &ir.Constraints{Pattern: "^a"}, ir.Value{Kind: ir.ValueSymbol, String: "abc"}, ir.AdmitsYes},
 		{"a pattern a symbol does not match", &ir.Constraints{Pattern: "^b"}, ir.Value{Kind: ir.ValueSymbol, String: "abc"}, ir.AdmitsNo},

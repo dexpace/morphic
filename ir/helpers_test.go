@@ -440,26 +440,26 @@ type testingT interface {
 // zero, and is asserted in both directions, so it cannot outlive its reason.
 // The walk reads the struct's own fields alone, not the fields of a value one
 // of them holds.
-func assertNoFieldZero(testingTValue testingT, v any, zeroOK ...zeroField) {
-	testingTValue.Helper()
+func assertNoFieldZero(testingT testingT, v any, zeroOK ...zeroField) {
+	testingT.Helper()
 	rv := reflect.Indirect(reflect.ValueOf(v))
-	require.Equal(testingTValue, reflect.Struct, rv.Kind(), "a populated value must be a struct or a pointer to one")
-	require.Positive(testingTValue, rv.NumField(), "a struct with no fields witnesses nothing")
+	require.Equal(testingT, reflect.Struct, rv.Kind(), "a populated value must be a struct or a pointer to one")
+	require.Positive(testingT, rv.NumField(), "a struct with no fields witnesses nothing")
 	exempt := make(map[string]string, len(zeroOK))
 	for _, zeroField := range zeroOK {
 		field, ok := rv.Type().FieldByName(zeroField.name)
-		require.Truef(testingTValue, ok && len(field.Index) == 1, "%s declares no field %s of its own", rv.Type().Name(), zeroField.name)
+		require.Truef(testingT, ok && len(field.Index) == 1, "%s declares no field %s of its own", rv.Type().Name(), zeroField.name)
 		exempt[zeroField.name] = zeroField.why
 	}
-	require.Len(testingTValue, exempt, len(zeroOK), "each field is listed once")
+	require.Len(testingT, exempt, len(zeroOK), "each field is listed once")
 	for field, value := range rv.Fields() {
 		if why, ok := exempt[field.Name]; ok {
-			assert.Truef(testingTValue, value.IsZero(),
+			assert.Truef(testingT, value.IsZero(),
 				"%s.%s is listed as deliberately zero (%s) but the value sets it; drop the entry",
 				rv.Type().Name(), field.Name, why)
 			continue
 		}
-		assert.Falsef(testingTValue, value.IsZero(), "%s.%s is left zero, so a round trip of the value says nothing of it",
+		assert.Falsef(testingT, value.IsZero(), "%s.%s is left zero, so a round trip of the value says nothing of it",
 			rv.Type().Name(), field.Name)
 	}
 }

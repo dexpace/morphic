@@ -30,25 +30,25 @@ func CheckFormat(ctx context.Context, root *yaml.Node, declared string, opts Opt
 	if !ok {
 		return nil
 	}
-	formatCheckValue := formatCheck{minor: minor, at: map[*yaml.Node]jsontext.Pointer{}, merged: map[*yaml.Node]bool{},
+	formatCheck := formatCheck{minor: minor, at: map[*yaml.Node]jsontext.Pointer{}, merged: map[*yaml.Node]bool{},
 		locate: opts.Locate, declared: declared, readAt: opts.ReadAt, rootAt: opts.Root, said: map[ir.DiagnosticKey]saying{}}
-	if formatCheckValue.locate == nil {
-		formatCheckValue.locate = func(jsontext.Pointer) ir.Provenance { return ir.Provenance{} }
+	if formatCheck.locate == nil {
+		formatCheck.locate = func(jsontext.Pointer) ir.Provenance { return ir.Provenance{} }
 	}
 	// Placing a finding costs a pointer per node, and most documents break
 	// neither rule, so a first walk only looks, and stops at the first break.
 	if !BreaksFormat(ctx, root, opts.Budget.Cap()) {
 		return nil
 	}
-	out := nodeview.Walk{Nodes: opts.Budget.Cap(), Visit: formatCheckValue.visit}.Run(ctx, nodeview.DocumentRoot(root))
+	out := nodeview.Walk{Nodes: opts.Budget.Cap(), Visit: formatCheck.visit}.Run(ctx, nodeview.DocumentRoot(root))
 	if ctx.Err() != nil {
 		return nil
 	}
 	if out.Cut {
-		formatCheckValue.diags = append(formatCheckValue.diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, formatCheckValue.locate(""),
+		formatCheck.diags = append(formatCheck.diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, formatCheck.locate(""),
 			"the OpenAPI %s check of the document's keys stopped at its work budget; what lies past it is unchecked", minor))
 	}
-	return formatCheckValue.diags
+	return formatCheck.diags
 }
 
 // BreaksFormat reports whether some mapping of the tree root breaks a rule

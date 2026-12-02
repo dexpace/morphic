@@ -23,9 +23,9 @@ type intervals struct {
 // newIntervals indexes the graph whose vertex v has an edge to each vertex in
 // edges[v].
 func newIntervals(edges [][]int) *intervals {
-	intervalsValue := &intervals{}
-	intervalsValue.number(intervalsValue.condense(edges))
-	return intervalsValue
+	intervals := &intervals{}
+	intervals.number(intervals.condense(edges))
+	return intervals
 }
 
 // condense records each vertex's component and whether each component holds a

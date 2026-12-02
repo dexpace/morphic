@@ -59,16 +59,16 @@ type usageStep struct {
 // newUsage derives the usage of every type of doc over typeGraphValue, the
 // graph of its registry. A vertex passes on only the flags it had not reached
 // before, so it is expanded at most once per flag and a cycle ends.
-func newUsage(doc *ir.Document, typeGraphValue *typeGraph) map[ir.TypeID]UsageFlags {
+func newUsage(doc *ir.Document, typeGraph *typeGraph) map[ir.TypeID]UsageFlags {
 	roots := usageRoots{}
 	roots.document(doc)
 	var pending []usageStep
 	for id, flags := range roots {
-		if v, ok := typeGraphValue.reference(id); ok && flags&spreadingUsage != 0 {
+		if v, ok := typeGraph.reference(id); ok && flags&spreadingUsage != 0 {
 			pending = append(pending, usageStep{vertex: v, flags: flags & spreadingUsage})
 		}
 	}
-	reached := make([]UsageFlags, len(typeGraphValue.next))
+	reached := make([]UsageFlags, len(typeGraph.next))
 	for len(pending) > 0 {
 		step := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
@@ -77,17 +77,17 @@ func newUsage(doc *ir.Document, typeGraphValue *typeGraph) map[ir.TypeID]UsageFl
 			continue
 		}
 		reached[step.vertex] |= fresh
-		for _, w := range typeGraphValue.next[step.vertex] {
+		for _, w := range typeGraph.next[step.vertex] {
 			pending = append(pending, usageStep{vertex: w, flags: fresh})
 		}
-		for _, w := range typeGraphValue.args[step.vertex] {
+		for _, w := range typeGraph.args[step.vertex] {
 			pending = append(pending, usageStep{vertex: w, flags: UsageInput})
 		}
 	}
 	usage := map[ir.TypeID]UsageFlags{}
 	for v, flags := range reached {
 		if flags != 0 {
-			usage[typeGraphValue.typeOf(v)] |= flags
+			usage[typeGraph.typeOf(v)] |= flags
 		}
 	}
 	for id, flags := range roots {

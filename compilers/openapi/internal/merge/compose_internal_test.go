@@ -316,8 +316,8 @@ func TestOwnBounds_ReadsTheNodeADeclarationOwns(t *testing.T) {
 		"type/model": bound, "type/map": bound, "type/scalar": length, "type/union": length,
 		"type/list": nil, "type/named": nil, "type/missing": nil,
 	} {
-		foldingValue := &fieldFold{g: &stubbed.Merger, decls: declsOf(target)}
-		assert.Equal(t, want, foldingValue.ownBounds(0), target)
+		folding := &fieldFold{g: &stubbed.Merger, decls: declsOf(target)}
+		assert.Equal(t, want, folding.ownBounds(0), target)
 	}
 }
 

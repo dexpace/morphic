@@ -49,9 +49,9 @@ func pathKeyDiags(serviceContext service.Ctx, key string) []ir.Diagnostic {
 // Only the path is judged. A "?" ends it in a query, and a "#" outside a
 // template expression in a fragment, each named whole and nothing in it read.
 func pathKeyDefects(key string) []string {
-	pathKeyScanValue := pathKeyScan{key: key, fragmentAt: -1}
-	pathKeyScanValue.read()
-	return pathKeyScanValue.defects()
+	pathKeyScan := pathKeyScan{key: key, fragmentAt: -1}
+	pathKeyScan.read()
+	return pathKeyScan.defects()
 }
 
 // pathRoute splits a Paths Object key into the route a request is sent to and
@@ -59,21 +59,21 @@ func pathKeyDefects(key string) []string {
 // which no request sends (RFC 3986 §3.5), without the "#". fragmented reports
 // whether the key carries one, empty or not.
 func pathRoute(key string) (route, fragment string, fragmented bool) {
-	pathKeyScanValue := pathKeyScan{key: key, fragmentAt: -1}
-	pathKeyScanValue.read()
-	if pathKeyScanValue.fragmentAt < 0 {
+	pathKeyScan := pathKeyScan{key: key, fragmentAt: -1}
+	pathKeyScan.read()
+	if pathKeyScan.fragmentAt < 0 {
 		return key, "", false
 	}
-	return key[:pathKeyScanValue.fragmentAt], key[pathKeyScanValue.fragmentAt+1:], true
+	return key[:pathKeyScan.fragmentAt], key[pathKeyScan.fragmentAt+1:], true
 }
 
 // pathOnly returns template, a URI template carrying no fragment, less the
 // query it carries: from the "?" a pathKeyScan reads as beginning one, so a
 // "?" inside a template expression begins none.
 func pathOnly(template string) string {
-	pathKeyScanValue := pathKeyScan{key: template, fragmentAt: -1}
-	pathKeyScanValue.read()
-	return template[:len(template)-len(pathKeyScanValue.query)]
+	pathKeyScan := pathKeyScan{key: template, fragmentAt: -1}
+	pathKeyScan.read()
+	return template[:len(template)-len(pathKeyScan.query)]
 }
 
 // pathKeyScan is one left-to-right reading of a Paths key, recording the path

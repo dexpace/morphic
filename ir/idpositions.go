@@ -166,11 +166,11 @@ var idPositions = map[string]idRule{
 type idShape int
 
 const (
-	idScalar   idShape = iota // an ID held directly
-	idPointer                 // *ID: nil is the absent reference
-	idSlice                   // []ID: every element a reference
-	idMapKey                  // map[ID]V: every key a reference
-	idMapValue                // map[K]ID: every value a reference
+	idScalar  idShape = iota // an ID held directly
+	idPointer                // *ID: nil is the absent reference
+	idSlice                  // []ID: every element a reference
+	idMapKey                 // map[ID]V: every key a reference
+	idMap                    // map[K]ID: every value a reference
 )
 
 // refField is one ID-typed field of a struct type: where it sits, how it holds
@@ -212,7 +212,7 @@ func idShapeOf(t reflect.Type, classes map[reflect.Type]bool) (idShape, reflect.
 	case t.Kind() == reflect.Map && classes[t.Key()]:
 		return idMapKey, t.Key(), true
 	case t.Kind() == reflect.Map && classes[t.Elem()]:
-		return idMapValue, t.Elem(), true
+		return idMap, t.Elem(), true
 	default:
 		return 0, nil, false
 	}

@@ -262,11 +262,11 @@ func TestDecimal_EqualityIsOneValue(t *testing.T) {
 		}
 	}
 
-	byValue := map[ir.Decimal]bool{}
+	by := map[ir.Decimal]bool{}
 	for _, s := range []string{"1500", "15e2", "1.5e3", "1500.000"} {
-		byValue[mustParseDecimal(t, s)] = true
+		by[mustParseDecimal(t, s)] = true
 	}
-	assert.Len(t, byValue, 1, "four spellings of one value are one key")
+	assert.Len(t, by, 1, "four spellings of one value are one key")
 }
 
 // TestDecimal_ZeroValueIsZero pins what a caller that drops ParseDecimal's

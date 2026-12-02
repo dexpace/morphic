@@ -45,12 +45,12 @@ func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 		diags = site.appendExamples(diags, typeCommon.Examples)
 	}
 	var keys []ir.PropertyID
-	eachPosition(doc, live, &keys, func(positionValue *position) {
-		site := valueSite{chains: chains, node: positionValue.node, from: positionValue.from, ref: positionValue.typ, own: positionValue.own, encoded: positionValue.encoded}
-		if why := site.fits(positionValue.def); why != "" {
+	eachPosition(doc, live, &keys, func(position *position) {
+		site := valueSite{chains: chains, node: position.node, from: position.from, ref: position.typ, own: position.own, encoded: position.encoded}
+		if why := site.fits(position.def); why != "" {
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
-		diags = site.appendExamples(diags, positionValue.examples)
+		diags = site.appendExamples(diags, position.examples)
 	})
 	var params []ir.ParameterID
 	ir.ForEachOperation(doc, func(operation ir.Operation) {

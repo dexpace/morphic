@@ -121,14 +121,14 @@ func (b *bounds) lower(bigVal *ir.BigVal, exclusive bool) {
 // empty reports whether the bounds b holds admit no value of shape shapeValue,
 // as ir reads them (ir.ConstraintsAdmitNoValue). A bound that does not apply
 // to shapeValue is not judged.
-func (b *bounds) empty(shapeValue shape) bool {
-	return ir.ConstraintsAdmitNoValue(b.source, shapeKind(shapeValue))
+func (b *bounds) empty(shape shape) bool {
+	return ir.ConstraintsAdmitNoValue(b.source, shapeKind(shape))
 }
 
 // shapeKind is the kind of value a type of shape shapeValue holds, of those
 // bounds are written for, and none for any other shape.
-func shapeKind(shapeValue shape) ir.ValueKind {
-	switch shapeValue {
+func shapeKind(shape shape) ir.ValueKind {
+	switch shape {
 	case shapeNumber, shapeInteger:
 		return ir.ValueNumber
 	case shapeText:
@@ -146,8 +146,8 @@ func shapeKind(shapeValue shape) ir.ValueKind {
 
 // describe says which values b admits none of, for a shape shapeValue that
 // b.empty holds.
-func (b *bounds) describe(shapeValue shape) string {
-	switch shapeValue {
+func (b *bounds) describe(shape shape) string {
+	switch shape {
 	case shapeText:
 		return fmt.Sprintf("bounds admit no string: none has at least %d characters and at most %d", *b.minLen, *b.maxLen)
 	case shapeBytes:
@@ -179,19 +179,19 @@ func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, 
 		return ""
 	}
 	var chain boundSets
-	shapeValue := self
-	if shapeValue == shapeNotChecked {
+	shape := self
+	if shape == shapeNotChecked {
 		reading := chains.settle(target)
-		shapeValue, chain = reading.shape, reading.bounds
+		shape, chain = reading.shape, reading.bounds
 	}
-	if alone := chain.bounds(); alone.empty(shapeValue) {
+	if alone := chain.bounds(); alone.empty(shape) {
 		return ""
 	}
 	b := chain.then(boundSetsOf(own)).bounds()
-	if !b.empty(shapeValue) {
+	if !b.empty(shape) {
 		return ""
 	}
-	return b.describe(shapeValue)
+	return b.describe(shape)
 }
 
 // checkBounds reports each position and type whose bounds, together with those
@@ -211,9 +211,9 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 	}
 	diags = append(diags, chains.crossedCompositionCycles(live)...)
 	var keys []ir.PropertyID
-	eachPosition(doc, live, &keys, func(positionValue *position) {
-		if why := chains.unsatisfiable(positionValue.own, positionValue.typ.Target, shapeNotChecked); why != "" {
-			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, positionValue.node, positionValue.from))
+	eachPosition(doc, live, &keys, func(position *position) {
+		if why := chains.unsatisfiable(position.own, position.typ.Target, shapeNotChecked); why != "" {
+			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, position.node, position.from))
 		}
 	})
 	return diags

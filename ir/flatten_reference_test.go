@@ -65,12 +65,12 @@ func cyclic(types ir.TypeRegistry, models map[ir.TypeID]*ir.Model) bool {
 // stating a deprecation is.
 func reference(t *testing.T, types ir.TypeRegistry, root ir.TypeID) (lines, undeclared []string, unflattened []ir.TypeID) {
 	t.Helper()
-	referenceWalkValue := referenceWalk{t: t, types: types, seen: map[ir.TypeID]bool{}, marked: map[ir.TypeID]bool{}}
+	referenceWalk := referenceWalk{t: t, types: types, seen: map[ir.TypeID]bool{}, marked: map[ir.TypeID]bool{}}
 	if model, ok := types[aliasChainEnd(types, root)].(*ir.Model); !ok || model == nil {
 		return []string{}, nil, nil
 	}
-	referenceWalkValue.visit(aliasChainEnd(types, root), 0)
-	return referenceWalkValue.result()
+	referenceWalk.visit(aliasChainEnd(types, root), 0)
+	return referenceWalk.result()
 }
 
 // referenceWalk is one reference walk: the models in the order it read them,

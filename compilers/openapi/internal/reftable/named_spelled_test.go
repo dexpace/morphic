@@ -62,22 +62,22 @@ type spelled struct {
 func spelledBy(t *testing.T, text string) spelled {
 	t.Helper()
 	doc := openapitest.YAMLDocument(t, text)
-	var spelledValue spelled
-	spelledValue.weighed, spelledValue.complete = reftable.NamedPointerBytes(t.Context(), doc, namedSteps)
+	var spelled spelled
+	spelled.weighed, spelled.complete = reftable.NamedPointerBytes(t.Context(), doc, namedSteps)
 	table := reftable.Bind(t.Context(), doc, compileConfig(doc).Spelling(func(at reftable.DocumentPointer, member bool) {
 		bytes := 0
 		for token := range at.Pointer.Tokens() {
 			bytes += len(token) + 1
 		}
-		spelledValue.walked += bytes
-		spelledValue.named += bytes
+		spelled.walked += bytes
+		spelled.named += bytes
 		if member {
-			spelledValue.named += bytes
+			spelled.named += bytes
 		}
 	}))
 	require.False(t, table.Exhausted() || table.Truncated(), "the table is whole")
 	require.Equal(t, 1, table.Passes(), "the table is read in one pass")
-	return spelledValue
+	return spelled
 }
 
 // landedOn returns a bringer whose n positions are raw values holding the
@@ -129,9 +129,9 @@ type spot struct {
 }
 
 // fully returns spotValue held to every chain.
-func fully(spotValue spot) spot {
-	spotValue.full = true
-	return spotValue
+func fully(spot spot) spot {
+	spot.full = true
+	return spot
 }
 
 // okResponses is the responses of an operation a spot writes.
@@ -266,7 +266,7 @@ const wideMember = ", x-wwwwwwwwwwwwwwwwwwwwwwww: {a: b}"
 // spotDocument writes the document of a minor holding, at each `@` of
 // spotValue, the leaf chain brings to broughtCopies positions by each bringer
 // in turn.
-func spotDocument(spotValue spot, version string, chain []bringer, wide bool) string {
+func spotDocument(spot spot, version string, chain []bringer, wide bool) string {
 	var defs, mounts []string
 	schema, more := broughtLeaf(wide), ""
 	for depth, by := range slices.Backward(chain) {
@@ -277,7 +277,7 @@ func spotDocument(spotValue spot, version string, chain []bringer, wide bool) st
 		more = wideMember
 	}
 	return "openapi: " + version + "\ninfo: {title: t, version: '1'}\nx-defs: {" + strings.Join(defs, ", ") + "}\n" +
-		strings.Join(mounts, "") + strings.NewReplacer("@", schema, "%", more).Replace(spotValue.body)
+		strings.Join(mounts, "") + strings.NewReplacer("@", schema, "%", more).Replace(spot.body)
 }
 
 // spotChains lists the chains a spot is held to: each bringer and landing

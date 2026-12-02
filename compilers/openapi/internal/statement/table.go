@@ -384,8 +384,8 @@ func (t *MemoizingSchemaReader) wordsOf(schema *Schema) *Schema {
 // the reference twice; it names it WrittenBeside, for a reader of how its
 // keys are spelt (docs/compilers/openapi.md#ref-use-site).
 func (t *MemoizingSchemaReader) besideRefOf(schema *Schema) *Schema {
-	if schemaValue, ok := t.besideRefs[schema]; ok {
-		return schemaValue
+	if schema, ok := t.besideRefs[schema]; ok {
+		return schema
 	}
 	otherSchema := lessReference(schema)
 	otherSchema.WrittenBeside = t.reference(schema)
@@ -413,8 +413,8 @@ func lessReference(schema *Schema) *Schema {
 // object writing it alone, its node too, and its statement, which lists no
 // entry. A reference no key of schema names is read from its text.
 func (t *MemoizingSchemaReader) reference(schema *Schema) *Schema {
-	if schemaValue, ok := t.references[schema]; ok {
-		return schemaValue
+	if schema, ok := t.references[schema]; ok {
+		return schema
 	}
 	otherSchema := &Schema{At: schema.At, Ref: schema.Ref, m: schema.m}
 	value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: schema.Ref.Text}

@@ -29,9 +29,9 @@ type typeGraph struct {
 
 // newTypeGraph builds the graph over types, reading subtypes and alias targets
 // from hierarchyValue, which indexes the same registry.
-func newTypeGraph(types ir.TypeRegistry, hierarchyValue *hierarchy) *typeGraph {
+func newTypeGraph(types ir.TypeRegistry, hierarchy *hierarchy) *typeGraph {
 	ids := slices.Sorted(maps.Keys(types))
-	typeGraphValue := &typeGraph{
+	typeGraph := &typeGraph{
 		ids:   ids,
 		index: make(map[ir.TypeID]int, len(ids)),
 		poly:  make([]bool, len(ids)),
@@ -40,15 +40,15 @@ func newTypeGraph(types ir.TypeRegistry, hierarchyValue *hierarchy) *typeGraph {
 		loops: make([]bool, 2*len(ids)),
 	}
 	for i, id := range ids {
-		typeGraphValue.index[id] = i
-		typeGraphValue.poly[i] = polymorphic(types, hierarchyValue.aliases.target(id))
+		typeGraph.index[id] = i
+		typeGraph.poly[i] = polymorphic(types, hierarchy.aliases.target(id))
 	}
-	var typePartsValue typeParts
+	var typeParts typeParts
 	for i, id := range ids {
-		typePartsValue.read(types[id])
-		typeGraphValue.addType(i, &typePartsValue, hierarchyValue.childrenOf(id))
+		typeParts.read(types[id])
+		typeGraph.addType(i, &typeParts, hierarchy.childrenOf(id))
 	}
-	return typeGraphValue
+	return typeGraph
 }
 
 // polymorphic reports whether a value declared as the type id names may hold
@@ -62,21 +62,21 @@ func polymorphic(types ir.TypeRegistry, id ir.TypeID) bool {
 // addType adds the edges out of type i's two vertices. Its shape reaches what
 // it holds, the shapes it composes and the shape it aliases; its range reaches
 // its own shape, the range it aliases and its direct subtypes' ranges.
-func (g *typeGraph) addType(i int, typePartsValue *typeParts, children []ir.TypeID) {
+func (g *typeGraph) addType(i int, typeParts *typeParts, children []ir.TypeID) {
 	shape, whole := 2*i, 2*i+1
-	for _, id := range typePartsValue.held {
+	for _, id := range typeParts.held {
 		g.linkReference(shape, id)
 	}
-	for _, id := range typePartsValue.composed {
+	for _, id := range typeParts.composed {
 		g.linkTo(shape, id, false)
 	}
-	g.linkTo(shape, typePartsValue.alias, false)
-	g.linkTo(whole, typePartsValue.alias, true)
+	g.linkTo(shape, typeParts.alias, false)
+	g.linkTo(whole, typeParts.alias, true)
 	g.link(whole, shape)
 	for _, id := range children {
 		g.linkTo(whole, id, true)
 	}
-	for _, id := range typePartsValue.args {
+	for _, id := range typeParts.args {
 		if v, ok := g.reference(id); ok {
 			g.args[shape] = append(g.args[shape], v)
 		}

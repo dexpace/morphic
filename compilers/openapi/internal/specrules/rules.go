@@ -73,11 +73,11 @@ func textOf(node *yaml.Node) (string, bool) {
 
 // rules applies the object's rules that hold at the declared minor, bar those
 // another package reports.
-func (w *walker) rules(frameValue frame) {
-	rulerValue := ruler{w: w, f: frameValue}
-	for _, rule := range frameValue.obj.Rules {
+func (w *walker) rules(frame frame) {
+	ruler := ruler{w: w, f: frame}
+	for _, rule := range frame.obj.Rules {
 		if rule.Span.Holds(w.minor) && rule.Owner == "" {
-			rulerValue.apply(rule)
+			ruler.apply(rule)
 		}
 	}
 }
@@ -364,27 +364,27 @@ func (r ruler) inapplicable(rule Rule) {
 // ignored, and the message says that and stops: the table runs before any
 // lowering decides what becomes of the definition, so it knows nothing of the
 // definition's fate, nor of what a later stage does with it.
-func reservedNames(rulerValue ruler, rule Rule) {
-	node := nodeview.Deref(rulerValue.f.byKey[rule.Field])
-	if node == nil || rulerValue.f.test(rule.When) != answerYes {
+func reservedNames(ruler ruler, rule Rule) {
+	node := nodeview.Deref(ruler.f.byKey[rule.Field])
+	if node == nil || ruler.f.test(rule.When) != answerYes {
 		return
 	}
-	ptr := rulerValue.f.at.ptr.AppendToken(rule.Field)
+	ptr := ruler.f.at.ptr.AppendToken(rule.Field)
 	if name, ok := textOf(node); ok {
 		if reserved, is := reservedName(name, rule.Names); is {
-			place := newKeyPlacer(rulerValue.w, rulerValue.f.at.node, rulerValue.f.at.ptr).place(rule.Field)
-			rulerValue.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, place, "header %s %q is reserved: OpenAPI "+
-				"says a definition for %s SHALL be ignored", rulerValue.f.obj.noun(), name, reserved), ptr)
+			place := newKeyPlacer(ruler.w, ruler.f.at.node, ruler.f.at.ptr).place(rule.Field)
+			ruler.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, place, "header %s %q is reserved: OpenAPI "+
+				"says a definition for %s SHALL be ignored", ruler.f.obj.noun(), name, reserved), ptr)
 		}
 		return
 	}
 	if node.Kind != yaml.MappingNode {
 		return
 	}
-	places := newKeyPlacer(rulerValue.w, node, ptr)
-	for _, pair := range rulerValue.w.view.MappingPairs(node) {
+	places := newKeyPlacer(ruler.w, node, ptr)
+	for _, pair := range ruler.w.view.MappingPairs(node) {
 		if reserved, is := reservedName(pair.Key, rule.Names); is {
-			rulerValue.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, places.place(pair.Key), "header %q is "+
+			ruler.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, places.place(pair.Key), "header %q is "+
 				"reserved: OpenAPI says a %s entry in a headers map SHALL be ignored", pair.Key, reserved),
 				ptr.AppendToken(pair.Key))
 		}

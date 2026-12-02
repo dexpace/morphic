@@ -52,13 +52,13 @@ func DeclaredAt(propertyDecl ir.PropertyDecl) Declared {
 func (idx *ModelPropertyDeclarations) Settle(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool) ([]ir.Diagnostic, RedeclaredWireNameTable) {
 	entryDeclarations, inherited := idx.entryDeclarations(merger, tables)
 	diags := make([]ir.Diagnostic, 0, len(idx.byWire))
-	for _, fieldValue := range slices.SortedFunc(maps.Values(idx.byWire), func(a, b *field) int { return cmp.Compare(a.pos, b.pos) }) {
-		decls := slices.Clone(fieldValue.decls)
-		decls[0].property = idx.m.Properties[fieldValue.pos]
+	for _, field := range slices.SortedFunc(maps.Values(idx.byWire), func(a, b *field) int { return cmp.Compare(a.pos, b.pos) }) {
+		decls := slices.Clone(field.decls)
+		decls[0].property = idx.m.Properties[field.pos]
 		wire := decls[0].property.WireName
 		decls = inOrder(decls, entryDeclarations[wire])
 		delete(entryDeclarations, wire)
-		diags = append(diags, idx.settle(merger, fieldValue.pos, decls)...)
+		diags = append(diags, idx.settle(merger, field.pos, decls)...)
 	}
 	for _, wire := range slices.Sorted(maps.Keys(entryDeclarations)) {
 		diags = append(diags, idx.settle(merger, -1, entryDeclarations[wire])...)
@@ -290,7 +290,7 @@ func assembledFrom(decls []declaration) []jsontext.Pointer {
 
 // isFromEntry reports whether declarationValue is a declaration an entry brings,
 // which another model holds.
-func isFromEntry(declarationValue declaration) bool { return declarationValue.via != nil }
+func isFromEntry(declaration declaration) bool { return declaration.via != nil }
 
 // heldAlone reports whether no model but this one holds declared, its own
 // declaration, so the member it decides may keep declared's identity: declared
@@ -396,11 +396,11 @@ func candidatesNotReadElsewhere(walk FieldDeclarationContext, cs []candidate) []
 	entryDeclarations := map[key]bool{}
 	var out []candidate
 	for _, cd := range cs {
-		keyValue := key{owner: cd.decl.Owner, id: cd.decl.Property.ID}
-		if entryDeclarations[keyValue] {
+		key := key{owner: cd.decl.Owner, id: cd.decl.Property.ID}
+		if entryDeclarations[key] {
 			continue
 		}
-		entryDeclarations[keyValue] = true
+		entryDeclarations[key] = true
 		within := func(by ir.TypeID) bool {
 			return by != cd.decl.Owner && walk.IsComposedOf(by, cd.decl.Owner) && !walk.IsComposedOf(cd.decl.Owner, by)
 		}
@@ -418,7 +418,7 @@ func candidatesNotReadElsewhere(walk FieldDeclarationContext, cs []candidate) []
 func (idx *ModelPropertyDeclarations) parts() []composedEntry {
 	var out []composedEntry
 	for _, target := range ir.ComposedOf(idx.m) {
-		at := slices.IndexFunc(idx.entries, func(composedEntryValue composedEntry) bool { return composedEntryValue.target == target })
+		at := slices.IndexFunc(idx.entries, func(composedEntry composedEntry) bool { return composedEntry.target == target })
 		if at < 0 {
 			out = append(out, composedEntry{target: target, at: idx.m.Provenance.Pointer})
 			continue
@@ -450,12 +450,12 @@ func TakenOutside(member ir.FlatProperty, from ir.TypeID) (ir.PropertyDecl, bool
 // its marker is read as covering that too (declaration.secretBy), as
 // foldAnnotations reads one covering a deprecation.
 func declarationFromEntry(from Declared, via *composedEntry) declaration {
-	declarationValue := declaration{property: *from.Property, order: via.order, via: via, typeAt: from.TypeAt, owner: from.Owner,
+	declaration := declaration{property: *from.Property, order: via.order, via: via, typeAt: from.TypeAt, owner: from.Owner,
 		valueWrittenAt: from.ValueAt}
-	if declarationValue.property.Secret {
-		declarationValue.secretBy = declarationValue.property.Provenance.Inferred
+	if declaration.property.Secret {
+		declaration.secretBy = declaration.property.Provenance.Inferred
 	}
-	return declarationValue
+	return declaration
 }
 
 // inOrder returns own and carried, the declarations of one member, in the

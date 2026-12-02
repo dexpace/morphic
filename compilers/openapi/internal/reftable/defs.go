@@ -90,9 +90,9 @@ func (d definitions) ancestorDefinition(site DocumentPointer, path []*yaml.Node,
 			continue
 		}
 		node, past := d.below(site.Doc, path[i], rest)
-		if readingValue := (reading{node: node, place: places[i].along(rest)}); node != nil && answers(readingValue.role(), node) {
-			readingValue.at = DocumentPointer{Doc: site.Doc, Pointer: jsontext.Pointer(prefix(site.Pointer, i)) + pointer}
-			return readingValue, NoReason
+		if reading := (reading{node: node, place: places[i].along(rest)}); node != nil && answers(reading.role(), node) {
+			reading.at = DocumentPointer{Doc: site.Doc, Pointer: jsontext.Pointer(prefix(site.Pointer, i)) + pointer}
+			return reading, NoReason
 		}
 		if past {
 			return reading{}, MergeBound

@@ -216,11 +216,11 @@ func TestMemberHolders_StopsPastItsBound(t *testing.T) {
 func TestBodyParts_RefHopBound(t *testing.T) {
 	t.Parallel()
 	js := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{})
-	partVisitsValue := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Ctx, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
-	partWalk := bodyParts(js, maxPartRefHops+1, partVisitsValue)
+	partVisits := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Ctx, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
+	partWalk := bodyParts(js, maxPartRefHops+1, partVisits)
 	assert.Nil(t, partWalk.parts,
 		"past the bound the walk stops rather than descending further")
-	assert.Len(t, partVisitsValue.cut, 1, "and records the target it stopped at")
+	assert.Len(t, partVisits.cut, 1, "and records the target it stopped at")
 }
 
 // TestPartTypeFlags_DecidesOnlyTheKindsItReads holds the type walk to what it
@@ -388,9 +388,9 @@ func unionOf(id ir.TypeID, variants ...ir.TypeRef) *ir.Union {
 }
 
 // registered registers node with lowererValue and returns its ID.
-func registered(lowererValue *lowerer, node ir.TypeDef) ir.TypeID {
+func registered(lowerer *lowerer, node ir.TypeDef) ir.TypeID {
 	id := node.Common().ID
-	lowererValue.types.Register(id, node)
+	lowerer.types.Register(id, node)
 	return id
 }
 

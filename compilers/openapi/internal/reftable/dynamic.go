@@ -32,11 +32,11 @@ func newDynamicRefs() *dynamicRefs {
 
 // dynamicRefValue is the $dynamicRef the schema node of document id writes,
 // read as refOf reads a $ref, and whether it writes a string one.
-func dynamicRefValue(docsValue *docs, id DocID, node *yaml.Node) (string, bool) {
+func dynamicRefValue(docs *docs, id DocID, node *yaml.Node) (string, bool) {
 	if node = nodeview.Deref(node); node == nil || node.Kind != yaml.MappingNode {
 		return "", false
 	}
-	dynamicRefNode := nodeview.Deref(docsValue.list[id].view.ChildByToken(node, "$dynamicRef"))
+	dynamicRefNode := nodeview.Deref(docs.list[id].view.ChildByToken(node, "$dynamicRef"))
 	if dynamicRefNode == nil || dynamicRefNode.Kind != yaml.ScalarNode || dynamicRefNode.Tag == "!!null" {
 		return "", false
 	}

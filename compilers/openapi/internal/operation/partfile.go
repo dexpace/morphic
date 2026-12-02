@@ -123,8 +123,8 @@ func readElements(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Reference
 	if len(elements) == 0 {
 		return readsOther
 	}
-	return leastOf(serviceContext, elements, func(serviceContextValue service.Ctx, schemaStatement *statement.Statement) fileReading {
-		return readFile(serviceContextValue, statement.ParsedAt(schemaStatement))
+	return leastOf(serviceContext, elements, func(serviceContext service.Ctx, schemaStatement *statement.Statement) fileReading {
+		return readFile(serviceContext, statement.ParsedAt(schemaStatement))
 	})
 }
 

@@ -44,17 +44,17 @@ func TestFold_ACopyAnnotatedApartIsKeptVerbatim(t *testing.T) {
 			} else {
 				reg["type/copy1"].Common().Docs.Description = tc.description
 			}
-			stubbedValue, recorded := stubMerger(reg)
-			stubbedValue.walk.alike = map[[2]ir.TypeID]bool{}
+			stubbed, recorded := stubMerger(reg)
+			stubbed.walk.alike = map[[2]ir.TypeID]bool{}
 			for _, pair := range tc.alike {
-				stubbedValue.walk.alike[pair], stubbedValue.walk.alike[[2]ir.TypeID{pair[1], pair[0]}] = true, true
+				stubbed.walk.alike[pair], stubbed.walk.alike[[2]ir.TypeID{pair[1], pair[0]}] = true, true
 			}
 			decls := make([]declaration, len(order))
 			for k, at := range order {
 				decls[k] = nthDecl(at, tc.targets[at])
 			}
 
-			merged := stubbedValue.fold(decls)
+			merged := stubbed.fold(decls)
 
 			reports := slices.DeleteFunc(slices.Clone(*recorded), func(diagnostic ir.Diagnostic) bool {
 				return !strings.Contains(diagnostic.Message, "annotated apart")
@@ -101,8 +101,8 @@ func TestAnnotationsHeldApart_TakesTheNotesOnAHeldTypesAnnotations(t *testing.T)
 
 	assert.Equal(t, []string{"deprecation", "docs"}, held)
 	left := make([]string, 0, len(f.notes[0]))
-	for _, noteValue := range f.notes[0] {
-		left = append(left, noteValue.message)
+	for _, note := range f.notes[0] {
+		left = append(left, note.message)
 	}
 	assert.Equal(t, []string{"examples", "plain"}, left)
 }

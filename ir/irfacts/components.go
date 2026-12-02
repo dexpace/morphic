@@ -37,9 +37,9 @@ type components struct {
 
 // newComponents condenses typeGraphValue. A shape lies on a cycle when its
 // component has another vertex, or it has an edge to itself.
-func newComponents(typeGraphValue *typeGraph) *components {
-	componentsValue := &components{of: make(map[ir.TypeID][]ir.TypeID, len(typeGraphValue.ids)), recursive: map[ir.TypeID]bool{}}
-	for _, vertices := range stronglyconnected.Components(typeGraphValue.next) {
+func newComponents(typeGraph *typeGraph) *components {
+	components := &components{of: make(map[ir.TypeID][]ir.TypeID, len(typeGraph.ids)), recursive: map[ir.TypeID]bool{}}
+	for _, vertices := range stronglyconnected.Components(typeGraph.next) {
 		var shapes []int
 		for _, v := range vertices {
 			if v%2 == 0 {
@@ -49,14 +49,14 @@ func newComponents(typeGraphValue *typeGraph) *components {
 		slices.Sort(shapes) // shape order is ID order.
 		members := make([]ir.TypeID, len(shapes))
 		for k, v := range shapes {
-			members[k] = typeGraphValue.typeOf(v)
+			members[k] = typeGraph.typeOf(v)
 		}
 		for k, v := range shapes {
-			componentsValue.of[members[k]] = members
-			if len(vertices) > 1 || typeGraphValue.loops[v] {
-				componentsValue.recursive[members[k]] = true
+			components.of[members[k]] = members
+			if len(vertices) > 1 || typeGraph.loops[v] {
+				components.recursive[members[k]] = true
 			}
 		}
 	}
-	return componentsValue
+	return components
 }

@@ -88,7 +88,7 @@ func (b *builder) intersectionNode(base member, partners []member, pointer jsont
 // everyAdmitsNull reports whether every member's reference admits null, so two
 // value sets sharing no other member intersect at null alone (typeJudge.nullIntersection).
 func everyAdmitsNull(all []member) bool {
-	return !slices.ContainsFunc(all, func(memberValue member) bool { return !memberValue.ref.Nullable })
+	return !slices.ContainsFunc(all, func(member member) bool { return !member.ref.Nullable })
 }
 
 // keepValueSets keeps on enum, the closed enum of no member value sets
@@ -100,18 +100,18 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 	if b.dry {
 		return
 	}
-	for _, memberValue := range all {
-		declaration := b.f.decls[memberValue.decl]
+	for _, member := range all {
+		declaration := b.f.decls[member.decl]
 		if declaration.via != nil {
 			continue
 		}
 		at := declaration.property.Provenance
 		for _, diagnostic := range b.f.g.keepVerbatim(&enum.Unmodeled, chosenDeclarationKey(b.f.fieldPointer, at.Pointer), at, declaration.source) {
-			b.f.notes[memberValue.decl] = append(b.f.notes[memberValue.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
+			b.f.notes[member.decl] = append(b.f.notes[member.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
 				message: diagnostic.Message, at: diagnostic.Provenance})
 		}
 		place := fieldPlace(b.f.g, declaration, fieldGivenTogether)
-		b.f.note(memberValue.decl, ir.SeverityInfo, diag.DegradedConstruct,
+		b.f.note(member.decl, ir.SeverityInfo, diag.DegradedConstruct,
 			"field %q admits null alone, the one value the value sets of its declarations share, as a closed enum "+
 				"of no member behind a nullable reference; the set the declaration at %s gives is kept verbatim "+
 				"under Unmodeled at that enum", b.f.merged.WireName, placeName(b.f.g.Sources, place, place.Source))
@@ -288,7 +288,7 @@ func heldByAll(indexes []memberIndex, value ir.Value) bool {
 // rest. ms are judged in declaration order, as a field's own types are, so a
 // tie goes to the later and what they compose is listed as they are written.
 func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.TypeRef {
-	ms = slices.SortedStableFunc(slices.Values(ms), func(memberValue, otherMember member) int { return cmp.Compare(memberValue.decl, otherMember.decl) })
+	ms = slices.SortedStableFunc(slices.Values(ms), func(member, otherMember member) int { return cmp.Compare(member.decl, otherMember.decl) })
 	position := b.f.g.judgePosition(b.f.decls, ms, depth+1)
 	all := func(int) bool { return true }
 	var target ir.TypeID
@@ -410,8 +410,8 @@ func (b *builder) differ(decl, chosenIndex declarationIndex, reportedField strin
 // all lists by their index there, names: those a member of all represents.
 func agreeingDeclarations(all []member, agrees func(k int) bool) func(declarationIndex) bool {
 	return func(j declarationIndex) bool {
-		for k, memberValue := range all {
-			if memberValue.decl == j && agrees(k) {
+		for k, member := range all {
+			if member.decl == j && agrees(k) {
 				return true
 			}
 		}

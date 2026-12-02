@@ -37,12 +37,12 @@ type position struct {
 // (widestCone) and the conjuncts (composition).
 func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) position {
 	n := len(ms)
-	positionValue := position{members: ms, rel: make([][]relation, n), written: make([]ir.Provenance, n)}
+	position := position{members: ms, rel: make([][]relation, n), written: make([]ir.Provenance, n)}
 	for i := range n {
-		positionValue.rel[i] = make([]relation, n)
-		positionValue.rel[i][i] = relSame
+		position.rel[i] = make([]relation, n)
+		position.rel[i][i] = relSame
 		if typeDef, ok := g.resolve(ms[i].ref.Target); ok {
-			positionValue.written[i] = typeDef.Common().Provenance
+			position.written[i] = typeDef.Common().Provenance
 		}
 	}
 	sites := make([][]ir.Provenance, len(decls))
@@ -53,12 +53,12 @@ func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) posi
 		for j := i + 1; j < n; j++ {
 			judge := g.judgeAt(sites[ms[i].decl], sites[ms[j].decl])
 			rel := judge.relateFrom(ms[i].ref, ms[j].ref, depth)
-			positionValue.rel[i][j], positionValue.rel[j][i] = rel, rel.flipped()
+			position.rel[i][j], position.rel[j][i] = rel, rel.flipped()
 		}
 	}
-	positionValue.chosen = positionValue.widestCone()
-	positionValue.conjuncts = positionValue.composition(g.registryReader())
-	return positionValue
+	position.chosen = position.widestCone()
+	position.conjuncts = position.composition(g.registryReader())
+	return position
 }
 
 // subsumes reports whether member i's type is the same as member j's or narrower,

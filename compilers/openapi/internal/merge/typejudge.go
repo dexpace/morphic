@@ -620,7 +620,7 @@ func (r registryReader) unaliased(typeDef ir.TypeDef) ir.TypeDef {
 // where it admits it, unless a held format narrows valueKindValue: then it is
 // narrower where kindRef says nothing more (saysOnlyFormat), and otherwise
 // judged by what else kindNode says (literalBesideDetail).
-func (j typeJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, valueKindValue valueKind) relation {
+func (j typeJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, valueKind valueKind) relation {
 	lit, ok := typeDef.(*ir.Literal)
 	if !ok {
 		return relUnrelated
@@ -632,7 +632,7 @@ func (j typeJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindNode 
 		return relUndecided
 	case ir.AdmitsYes:
 	}
-	if valueKindValue.format == "" {
+	if valueKind.format == "" {
 		return relOverlap
 	}
 	if saysOnlyFormat(kindNode) {
@@ -1179,8 +1179,8 @@ func (j typeJudge) contained(ae, be ir.TypeRef, ax, bx extras, depth int) relati
 // admitsEmpty reports whether a container with extrasValue admits the empty
 // one: true when extrasValue.Constraints is nil or holds neither MinItems nor
 // MinProperties above zero.
-func admitsEmpty(extrasValue extras) bool {
-	constraints := extrasValue.Constraints
+func admitsEmpty(extras extras) bool {
+	constraints := extras.Constraints
 	if constraints == nil {
 		return true
 	}
@@ -1264,13 +1264,13 @@ func relateKinds(a, b valueKind) relation {
 // octets may spell, and disjoint from any other kind, a string format or
 // another family, since no string satisfies two formats' grammars
 // (TestAdmitsFormat_SharesNoStringWithAKind).
-func formatAgainst(f string, valueKindValue valueKind) relation {
+func formatAgainst(f string, valueKind valueKind) relation {
 	switch {
-	case valueKindValue.format == f:
+	case valueKind.format == f:
 		return relSame
-	case valueKindValue.format == "" && (valueKindValue.primitive == ir.PrimitiveString || valueKindValue.primitive == ir.PrimitiveAny):
+	case valueKind.format == "" && (valueKind.primitive == ir.PrimitiveString || valueKind.primitive == ir.PrimitiveAny):
 		return firstTypeIsNarrower
-	case valueKindValue.format == "" && valueKindValue.primitive == ir.PrimitiveBytes:
+	case valueKind.format == "" && valueKind.primitive == ir.PrimitiveBytes:
 		return relOverlap
 	default:
 		return relDisjoint

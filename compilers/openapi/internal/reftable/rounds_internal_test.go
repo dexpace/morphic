@@ -23,9 +23,9 @@ func TestGoOn_ARoundThatChangesNothingEndsOnTheBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := Config{Self: "https://x.test/spec.yaml", Limit: budget.AtMost(100)}
-	workValue := &work{ctx: t.Context(), steps: budget.New(cfg.Limit)}
-	docs := newDocs(&src, cfg, workValue)
-	b := newBinder(cfg, docs, workValue, newIdentifiers(resources{docs}.document(Source)), newReads())
+	work := &work{ctx: t.Context(), steps: budget.New(cfg.Limit)}
+	docs := newDocs(&src, cfg, work)
+	b := newBinder(cfg, docs, work, newIdentifiers(resources{docs}.document(Source)), newReads())
 	rounds := 0
 	for ; rounds < 1_000 && !b.work.over(); rounds++ {
 		b.reads.hold("https://x.test/held.yaml", Source)

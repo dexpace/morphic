@@ -180,8 +180,8 @@ const OffNetwork = "a reference in a document read over http or https reads only
 // docsValue's documents, may read the document named name: judged by the
 // location in's document was read from, never by a URI an $id gives in, so that
 // no $id moves a reference in a document read over the network onto a file.
-func reachable(docsValue *docs, in resource, name string) bool {
-	return Reachable(docsValue.name(in.root.Doc), name)
+func reachable(docs *docs, in resource, name string) bool {
+	return Reachable(docs.name(in.root.Doc), name)
 }
 
 // Reachable reports whether a reference written in the document read from
@@ -247,11 +247,11 @@ func (b *binder) land(site DocumentPointer, path []*yaml.Node, to resource, ref 
 		reading, reason := b.readPointer(site.Doc, pointer)
 		return b.defs.definition(site, path, pointer, schema, reading, reason)
 	}
-	readingValue, reason := b.readPointer(to.root.Doc, to.root.Pointer+pointer)
+	reading, reason := b.readPointer(to.root.Doc, to.root.Pointer+pointer)
 	if reason == NoTarget && to.namedByDollarID {
 		reason, hop.Detail = NoResourceTarget, to.uri
 	}
-	return readingValue, reason
+	return reading, reason
 }
 
 // anchored reads the schema the resource to declares the plain name name in, as
@@ -288,18 +288,18 @@ func (b *binder) hop(documentPointer DocumentPointer) Hop {
 		ref, _ = dynamicRefValue(b.docs, documentPointer.Doc, path[len(path)-1])
 		b.dyn.spelled[documentPointer] = true
 	}
-	hopValue := b.resolve(documentPointer, path, ref, true)
+	hop := b.resolve(documentPointer, path, ref, true)
 	if b.work.over() {
-		hopValue = Hop{Ref: ref, Status: OverBudget}
+		hop = Hop{Ref: ref, Status: OverBudget}
 	}
-	b.hops[documentPointer] = hopValue
-	if hopValue.Status == Resolved {
-		b.find.landed(hopValue)
+	b.hops[documentPointer] = hop
+	if hop.Status == Resolved {
+		b.find.landed(hop)
 	}
-	if hopValue.Reason == PendingExternalDocumentRead {
+	if hop.Reason == PendingExternalDocumentRead {
 		b.wait.held = append(b.wait.held, documentPointer)
 	}
-	return hopValue
+	return hop
 }
 
 // DynamicFragment returns the anchor name a $dynamicRef written as ref

@@ -17,9 +17,9 @@ func (c *correlator) seedLayer() {
 	operations := c.seedGroups()
 	for i := range c.doc.Services {
 		svc := &c.doc.Services[i]
-		c.offer(named("service", svc.Name), string(svc.ID), func(correlatorValue *correlator, key string) {
-			correlatorValue.errorCases(key, svc.CommonErrors)
-			correlatorValue.servers(key, svc.Servers)
+		c.offer(named("service", svc.Name), string(svc.ID), func(correlator *correlator, key string) {
+			correlator.errorCases(key, svc.CommonErrors)
+			correlator.servers(key, svc.Servers)
 		})
 	}
 	c.partHeaders = indexPartHeaders(c.doc.Services, operations)
@@ -37,8 +37,8 @@ func (c *correlator) seedLayer() {
 	}
 	for id, scheme := range c.doc.Auth {
 		credentials := scheme.Credentials
-		c.offer(named("auth", scheme.Name), string(id), func(correlatorValue *correlator, key string) {
-			correlatorValue.ref(part(key, "credentials"), credentials)
+		c.offer(named("auth", scheme.Name), string(id), func(correlator *correlator, key string) {
+			correlator.ref(part(key, "credentials"), credentials)
 		})
 	}
 }
@@ -119,7 +119,7 @@ func eraseVariables(template string) string {
 // offerOperation offers key to operation, and, when operation takes it, keys
 // what operation names.
 func (c *correlator) offerOperation(key string, operation *ir.Operation) {
-	c.offer(key, string(operation.ID), func(correlatorValue *correlator, key string) { correlatorValue.operation(key, operation) })
+	c.offer(key, string(operation.ID), func(correlator *correlator, key string) { correlator.operation(key, operation) })
 }
 
 // operation offers the keys of what operation names: its parameters, request,
@@ -207,9 +207,9 @@ func (c *correlator) callbackTargets(operation *ir.Operation) []callbackTarget {
 func (c *correlator) params(key string, operation *ir.Operation) {
 	for i := range operation.Params {
 		parameter := &operation.Params[i]
-		c.offer(paramKey(key, operation, parameter), string(parameter.ID), func(correlatorValue *correlator, key string) {
-			correlatorValue.ref(part(key, "schema"), &parameter.Type)
-			correlatorValue.decoded(key, parameter.Encoding)
+		c.offer(paramKey(key, operation, parameter), string(parameter.ID), func(correlator *correlator, key string) {
+			correlator.ref(part(key, "schema"), &parameter.Type)
+			correlator.decoded(key, parameter.Encoding)
 		})
 	}
 }
@@ -367,9 +367,9 @@ func indexPartHeaders(services []ir.Service, operations []*ir.Operation) map[ir.
 func (c *correlator) headers(key string, hs []ir.Header) {
 	for i := range hs {
 		property := &hs[i].Property
-		c.offer(headerKey(key, &hs[i]), string(property.ID), func(correlatorValue *correlator, key string) {
-			correlatorValue.ref(part(key, "type"), &property.Type)
-			correlatorValue.decoded(key, property.Encoding)
+		c.offer(headerKey(key, &hs[i]), string(property.ID), func(correlator *correlator, key string) {
+			correlator.ref(part(key, "type"), &property.Type)
+			correlator.decoded(key, property.Encoding)
 		})
 	}
 }

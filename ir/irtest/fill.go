@@ -27,14 +27,14 @@ func Fill(t *testing.T, v any) {
 
 // fill holds Fill's logic against the minimal testingT surface, so its refusal
 // can be driven by a stub.
-func fill(testingTValue testingT, v any) {
-	testingTValue.Helper()
+func fill(testingT testingT, v any) {
+	testingT.Helper()
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
-		testingTValue.Fatalf("irtest: fill: want a non-nil pointer, got %T", v)
+		testingT.Fatalf("irtest: fill: want a non-nil pointer, got %T", v)
 	}
-	fillerValue := &filler{stack: map[reflect.Type]int{}}
-	fillerValue.fill(rv.Elem())
+	filler := &filler{stack: map[reflect.Type]int{}}
+	filler.fill(rv.Elem())
 }
 
 // typeIDType is the reflect.Type of ir.TypeID.

@@ -77,14 +77,14 @@ func newCorrelations(doc *ir.Document) *correlations {
 	if doc == nil {
 		return out
 	}
-	correlatorValue := &correlator{
+	correlator := &correlator{
 		doc: doc, settled: map[string]bool{}, out: out,
 		inline: inlineConjuncts(doc.Types), operations: map[ir.OperationID]*ir.Operation{},
 	}
-	correlatorValue.seedLayer()
-	correlatorValue.seedTypes()
-	for correlatorValue.pending.Len() > 0 {
-		correlatorValue.settle(correlatorValue.popLeast())
+	correlator.seedLayer()
+	correlator.seedTypes()
+	for correlator.pending.Len() > 0 {
+		correlator.settle(correlator.popLeast())
 	}
 	return out
 }

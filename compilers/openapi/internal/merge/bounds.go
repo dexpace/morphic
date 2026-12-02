@@ -244,8 +244,8 @@ func keptValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, met *
 }
 
 // nodeBounds returns the constraints on the node ref names.
-func nodeBounds(typeJudgeValue typeJudge, ref ir.TypeRef) *ir.Constraints {
-	typeDef, ok := typeJudgeValue.resolve(ref.Target)
+func nodeBounds(typeJudge typeJudge, ref ir.TypeRef) *ir.Constraints {
+	typeDef, ok := typeJudge.resolve(ref.Target)
 	if !ok {
 		return nil
 	}
@@ -254,7 +254,7 @@ func nodeBounds(typeJudgeValue typeJudge, ref ir.TypeRef) *ir.Constraints {
 
 // allBounds returns the bounds property holds and those on its type's node
 // together.
-func allBounds(typeJudgeValue typeJudge, property *ir.Property) *ir.Constraints {
+func allBounds(typeJudge typeJudge, property *ir.Property) *ir.Constraints {
 	var all ir.Constraints
-	return Constraints(Constraints(&all, property.Constraints), nodeBounds(typeJudgeValue, property.Type))
+	return Constraints(Constraints(&all, property.Constraints), nodeBounds(typeJudge, property.Type))
 }

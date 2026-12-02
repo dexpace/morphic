@@ -142,8 +142,8 @@ func (e *Editor) RemoveAuthScheme(id AuthID) {
 // updateEntry is UpdateServer, UpdateChannel, UpdateMessage and
 // UpdateAuthScheme over registryValue, and refuses a node off its own ID's key
 // besides what updated refuses.
-func updateEntry[K ~string, V any](editor *Editor, registryValue registry[K, V], kind nodeKind[*V], id K, change func(*V)) {
-	current, ok := entryAt(editor, registryValue, "update", id)
+func updateEntry[K ~string, V any](editor *Editor, registry registry[K, V], kind nodeKind[*V], id K, change func(*V)) {
+	current, ok := entryAt(editor, registry, "update", id)
 	if !ok {
 		return
 	}
@@ -152,33 +152,33 @@ func updateEntry[K ~string, V any](editor *Editor, registryValue registry[K, V],
 		return
 	}
 	if next, taken := updated(editor, kind, string(id), subjectAt(id), &current, change); taken {
-		registryValue.write()[id] = *next
+		registry.write()[id] = *next
 	}
 }
 
 // removeEntry removes the node the edit holds at id in registryValue.
-func removeEntry[K ~string, V any](editor *Editor, registryValue registry[K, V], id K) {
-	if _, ok := entryAt(editor, registryValue, "remove", id); !ok {
+func removeEntry[K ~string, V any](editor *Editor, registry registry[K, V], id K) {
+	if _, ok := entryAt(editor, registry, "remove", id); !ok {
 		return
 	}
-	held := registryValue.write()
+	held := registry.write()
 	delete(held, id)
 	if len(held) == 0 {
-		*registryValue.held = nil
+		*registry.held = nil
 	}
 }
 
 // entryAt returns the node the edit holds at id in registryValue for a write
 // verb names. It refuses one the edit does not take (acceptsWrite), and an id
 // it holds no node at: an edit adds no ID.
-func entryAt[K ~string, V any](editor *Editor, registryValue registry[K, V], verb string, id K) (V, bool) {
+func entryAt[K ~string, V any](editor *Editor, registry registry[K, V], verb string, id K) (V, bool) {
 	if !editor.acceptsWrite(verb, subjectAt(id)) {
 		var none V
 		return none, false
 	}
-	v, held := (*registryValue.held)[id]
+	v, held := (*registry.held)[id]
 	if !held {
-		editor.refuse("%s rejected: no %s %q to %s; an edit adds no %s", verb, registryValue.noun, id, verb, registryValue.noun)
+		editor.refuse("%s rejected: no %s %q to %s; an edit adds no %s", verb, registry.noun, id, verb, registry.noun)
 	}
 	return v, held
 }

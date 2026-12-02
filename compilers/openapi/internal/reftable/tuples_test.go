@@ -138,8 +138,8 @@ func TestDialectRule_AFragmentIdentifierDeclaresByItsDialectsGrammar(t *testing.
 	assert.Equal(t, reftable.DuplicateAnchor, twice.Hop.Reason, twice.Hop.Why())
 
 	plain := reftable.DialectRule{Keyword: "$id", Fragments: true, PlainFragments: true, Definitions: true}
-	referenceSiteValue := entryAt(t, bound(t, src("$id", ""), ruleFor(self, plain)), "/components/schemas/D/properties/x")
-	assert.Equal(t, reftable.BadPointer, referenceSiteValue.Hop.Reason, "a plain name opens with a letter: %s", referenceSiteValue.Hop.Why())
+	referenceSite := entryAt(t, bound(t, src("$id", ""), ruleFor(self, plain)), "/components/schemas/D/properties/x")
+	assert.Equal(t, reftable.BadPointer, referenceSite.Hop.Reason, "a plain name opens with a letter: %s", referenceSite.Hop.Why())
 }
 
 // TestDialectRule_AnEmbedderIgnoringARefsSiblingsRootsNothingThere pins a
@@ -192,13 +192,13 @@ func TestDialectRule_AnIdentifierBesideARefNamesNothing(t *testing.T) {
 			require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, referenceSite.Hop.Why())
 			assert.Equal(t, documentPointerAt(c.p), referenceSite.Hop.Target, "the base p's $ref resolves against")
 			for site, target := range map[jsontext.Pointer]jsontext.Pointer{"g": properties + "f", "h": properties + "p"} {
-				referenceSiteValue := entryAt(t, table, properties+site)
+				referenceSite := entryAt(t, table, properties+site)
 				if !c.ignores {
-					require.Equal(t, reftable.Resolved, referenceSiteValue.Hop.Status, "%s: %s", site, referenceSiteValue.Hop.Why())
-					assert.Equal(t, documentPointerAt(target), referenceSiteValue.Hop.Target, site)
+					require.Equal(t, reftable.Resolved, referenceSite.Hop.Status, "%s: %s", site, referenceSite.Hop.Why())
+					assert.Equal(t, documentPointerAt(target), referenceSite.Hop.Target, site)
 					continue
 				}
-				assert.NotEqual(t, reftable.Resolved, referenceSiteValue.Hop.Status, "%s names what an ignored id would", site)
+				assert.NotEqual(t, reftable.Resolved, referenceSite.Hop.Status, "%s names what an ignored id would", site)
 			}
 		})
 	}

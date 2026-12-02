@@ -22,12 +22,12 @@ type hierarchy struct {
 
 // newHierarchy indexes the subtype relation of the models in types.
 func newHierarchy(types ir.TypeRegistry) *hierarchy {
-	hierarchyValue := &hierarchy{
+	hierarchy := &hierarchy{
 		vertex:  make(map[ir.TypeID]int, len(types)),
 		aliases: newAliasTargets(types),
 	}
-	hierarchyValue.reach = newIntervals(hierarchyValue.supertypeEdges(types))
-	return hierarchyValue
+	hierarchy.reach = newIntervals(hierarchy.supertypeEdges(types))
+	return hierarchy
 }
 
 // childrenOf returns the declared models naming id among their supertypes.

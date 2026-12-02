@@ -38,8 +38,8 @@ type walked struct {
 
 // newBases returns bases over resourcesValue, whose documents' dialect roots
 // ids holds, having walked nothing.
-func newBases(resourcesValue resources, ids *identifiers) *bases {
-	return &bases{res: resourcesValue, walks: map[DocumentPointer]walked{}, ids: ids}
+func newBases(resources resources, ids *identifiers) *bases {
+	return &bases{res: resources, walks: map[DocumentPointer]walked{}, ids: ids}
 }
 
 // holding is resources.holding of documentPointer read as a schema, along what
@@ -148,9 +148,9 @@ func prefixes(documentPointer DocumentPointer, most int) []DocumentPointer {
 // stateValue: a schema, or a position of a document of schemas, is entered, so
 // an identifier it writes starts the resource the walk is in past it, and its
 // `$schema` the dialect (resources.holding).
-func (b *bases) past(from walked, node *yaml.Node, stateValue state, here DocumentPointer) walked {
-	out := walked{node: node, s: stateValue, in: from.in, known: from.known, dialect: from.dialect, held: heldBelow(from)}
-	if stateValue == sSchema || stateValue == sLoose {
+func (b *bases) past(from walked, node *yaml.Node, state state, here DocumentPointer) walked {
+	out := walked{node: node, s: state, in: from.in, known: from.known, dialect: from.dialect, held: heldBelow(from)}
+	if state == sSchema || state == sLoose {
 		entering := b.entered(from, node, here)
 		out.in, out.known, out.dialect = entering.res, entering.known, entering.dialect
 	}
@@ -161,19 +161,19 @@ func (b *bases) past(from walked, node *yaml.Node, stateValue state, here Docume
 // it is in past it, whether that is known, and the dialect what node holds is
 // read in, as resources.holding enters each schema on its way.
 func (b *bases) entered(from walked, node *yaml.Node, here DocumentPointer) entering {
-	enteringValue := entering{dialect: from.dialect}
+	entering := entering{dialect: from.dialect}
 	if b.ids.readsDialects(here.Doc) {
 		held := heldBelow(from)
-		enteringValue = b.res.enterIn(from.in, here, node, from.dialect, func() bool { return held })
+		entering = b.res.enterIn(from.in, here, node, from.dialect, func() bool { return held })
 	} else {
-		enteringValue = b.res.enter(from.in, node, dialectRule(b.res.docs, here.Doc, from.dialect))
-		enteringValue.dialect = from.dialect
+		entering = b.res.enter(from.in, node, dialectRule(b.res.docs, here.Doc, from.dialect))
+		entering.dialect = from.dialect
 	}
-	if enteringValue.rooted {
-		enteringValue.res.root = here
+	if entering.rooted {
+		entering.res.root = here
 	}
-	enteringValue.known = from.known && enteringValue.known
-	return enteringValue
+	entering.known = from.known && entering.known
+	return entering
 }
 
 // heldBelow reports whether a schema holds what lies directly below the walk

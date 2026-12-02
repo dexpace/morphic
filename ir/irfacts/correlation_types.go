@@ -44,7 +44,7 @@ func namespaced(namespace []string, key string) string {
 // offerType offers key to the type id, and, when it takes it, keys what td
 // names.
 func (c *correlator) offerType(key string, id ir.TypeID, typeDef ir.TypeDef) {
-	c.offer(key, string(id), func(correlatorValue *correlator, key string) { correlatorValue.typeParts(key, typeDef) })
+	c.offer(key, string(id), func(correlator *correlator, key string) { correlator.typeParts(key, typeDef) })
 }
 
 // ref offers key to the type ref names, when the type is anonymous: a named

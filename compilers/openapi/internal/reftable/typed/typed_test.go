@@ -162,9 +162,9 @@ func TestBuilder_BuildsEachLandingOnce(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer("/x-lib/S"), built[0].Landing.At.Pointer)
 	assert.Equal(t, jsontext.Pointer("/x-lib/S/properties/x"), built[1].Landing.At.Pointer)
 	assert.Equal(t, jsontext.Pointer("/x-lib/T"), built[2].Landing.At.Pointer)
-	for _, builtValue := range built {
-		require.NoError(t, builtValue.Err)
-		assert.Same(t, builtValue.Schema, b.At(builtValue.Landing.At))
+	for _, built := range built {
+		require.NoError(t, built.Err)
+		assert.Same(t, built.Schema, b.At(built.Landing.At))
 	}
 	x, ok := built[0].Schema.GetSchema().GetProperties().Get("x")
 	require.True(t, ok)

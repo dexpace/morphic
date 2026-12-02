@@ -76,14 +76,14 @@ func cycleEntryDeclarations(cycleModels []*ModelPropertyDeclarations, merger Mer
 	out, inherited := map[string][]declaration{}, RedeclaredWireNameTable{}
 	for _, wire := range slices.Sorted(maps.Keys(byWire)) {
 		candidates := make([]candidate, len(byWire[wire]))
-		for i, broughtValue := range byWire[wire] {
-			candidates[i] = broughtValue.candidate
+		for i, brought := range byWire[wire] {
+			candidates[i] = brought.candidate
 			candidates[i].listed = i
 		}
 		left := candidatesNotReadElsewhere(merger.Walk, candidates)
-		for _, leftValue := range left {
-			from := byWire[wire][leftValue.listed]
-			out[wire] = append(out[wire], declarationFromEntry(leftValue.decl, &from.parts[from.part]))
+		for _, left := range left {
+			from := byWire[wire][left.listed]
+			out[wire] = append(out[wire], declarationFromEntry(left.decl, &from.parts[from.part]))
 		}
 		if len(left) == 1 {
 			inherited[wire] = left[0].decl
@@ -98,9 +98,9 @@ func cycleEntryDeclarations(cycleModels []*ModelPropertyDeclarations, merger Mer
 func cycleOwnDeclarations(cycleModels []*ModelPropertyDeclarations) map[string][]declaration {
 	out := map[string][]declaration{}
 	for _, member := range cycleModels {
-		for _, fieldValue := range member.byWire {
-			decls := slices.Clone(fieldValue.decls)
-			decls[0].property = member.m.Properties[fieldValue.pos]
+		for _, field := range member.byWire {
+			decls := slices.Clone(field.decls)
+			decls[0].property = member.m.Properties[field.pos]
 			for i := range decls {
 				decls[i].owner = member.m.ID
 			}
@@ -151,8 +151,8 @@ func (idx *ModelPropertyDeclarations) adoptSettled(merger Merger, merged ir.Prop
 	wire := merged.WireName
 	pos := -1
 	var own []declaration
-	if fieldValue, declares := idx.byWire[wire]; declares {
-		pos, own = fieldValue.pos, fieldValue.decls
+	if field, declares := idx.byWire[wire]; declares {
+		pos, own = field.pos, field.decls
 	}
 	inferred := merged.Provenance.Inferred
 	var chosenIdentity ir.Property
@@ -184,8 +184,8 @@ func cycleTables(cycleModels []*ModelPropertyDeclarations, own map[string][]decl
 	single := maps.Clone(inherited)
 	for _, member := range cycleModels {
 		for wire, decls := range own {
-			if fieldValue, declares := member.byWire[wire]; declares && len(decls) == 1 && shared[wire] {
-				single[wire] = DeclaredAt(ir.PropertyDecl{Owner: member.m.ID, Property: &member.m.Properties[fieldValue.pos]})
+			if field, declares := member.byWire[wire]; declares && len(decls) == 1 && shared[wire] {
+				single[wire] = DeclaredAt(ir.PropertyDecl{Owner: member.m.ID, Property: &member.m.Properties[field.pos]})
 			}
 		}
 	}

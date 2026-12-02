@@ -150,16 +150,16 @@ func TestPartUnions_KeepsADefaultContentTypeByAllItTurnsOn(t *testing.T) {
 	v31, v32 := specrules.Table().EncodingRules("3.1.0"), specrules.Table().EncodingRules("3.2.0")
 	type reading = func(*testing.T, *partUnions, *runChains) []string
 	part := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
-		return func(t *testing.T, partUnionsValue *partUnions, chains *runChains) []string {
+		return func(t *testing.T, partUnions *partUnions, chains *runChains) []string {
 			t.Helper()
-			types, ok := partUnionsValue.partDefault(chains, rules, &ir.Property{Type: ir.TypeRef{Target: of}}, by)
+			types, ok := partUnions.partDefault(chains, rules, &ir.Property{Type: ir.TypeRef{Target: of}}, by)
 			require.True(t, ok, "the values of a part of %s are read", of)
 			return types
 		}
 	}
 	item := func(of ir.TypeID, rules specrules.EncodingRules, by contentEncoding) reading {
-		return func(_ *testing.T, partUnionsValue *partUnions, chains *runChains) []string {
-			return partUnionsValue.itemDefault(chains, rules, ir.TypeRef{Target: of}, by)
+		return func(_ *testing.T, partUnions *partUnions, chains *runChains) []string {
+			return partUnions.itemDefault(chains, rules, ir.TypeRef{Target: of}, by)
 		}
 	}
 	for name, pair := range map[string][2]reading{

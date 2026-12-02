@@ -412,9 +412,9 @@ func mergeDecls(t *testing.T, decls ...decl) (ir.Property, []ir.Diagnostic) {
 }
 
 // entry is the Unmodeled entry a kept declaration lands as.
-func entry(declValue decl) ir.Unmodeled {
-	return ir.Unmodeled{passedOverDeclarationKey + string(declValue.ptr): {
-		Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(declValue.raw), Provenance: ptrAt(declValue.ptr),
+func entry(decl decl) ir.Unmodeled {
+	return ir.Unmodeled{passedOverDeclarationKey + string(decl.ptr): {
+		Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(decl.raw), Provenance: ptrAt(decl.ptr),
 	}}
 }
 
@@ -461,13 +461,13 @@ func assertEveryWriterOfARefusedValueIsKept(t *testing.T) {
 	half, two := number("1.5"), number("2.5")
 	for _, keyword := range []string{"default", "examples"} {
 		writer := func(name string) decl {
-			declValue := decl{kind: ir.PrimitiveNumber, raw: `{"writer":"` + name + `"}`}
+			decl := decl{kind: ir.PrimitiveNumber, raw: `{"writer":"` + name + `"}`}
 			if keyword == "default" {
-				declValue.def = &half
+				decl.def = &half
 			} else {
-				declValue.examples = []ir.Value{two}
+				decl.examples = []ir.Value{two}
 			}
-			return declValue
+			return decl
 		}
 		decls := map[string]decl{"a": writer("a"), "b": writer("b"), "c": {kind: ir.PrimitiveInteger, raw: `{"type":"integer"}`}}
 		for _, order := range []string{"abc", "acb", "bac", "bca", "cab", "cba"} {

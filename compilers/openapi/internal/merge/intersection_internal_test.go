@@ -162,9 +162,9 @@ func TestFold_ANarrowerListAdoptsTheBroadersEncoding(t *testing.T) {
 	encoded("type/ints-min", 0, ir.PrimitiveInteger, nil, &ir.Constraints{MinItems: new(int64(1))})
 	encoded("type/i32s-csv", 1, ir.PrimitiveInt32, &ir.Encoding{Name: "csv"}, nil)
 	encoded("type/i32s-tsv", 2, ir.PrimitiveInt32, &ir.Encoding{Name: "tsv"}, nil)
-	stubbedValue, recorded := stubMerger(reg)
+	stubbed, recorded := stubMerger(reg)
 
-	got := stubbedValue.fold(declsOf("type/ints-min", "type/i32s-csv", "type/i32s-tsv"))
+	got := stubbed.fold(declsOf("type/ints-min", "type/i32s-csv", "type/i32s-tsv"))
 
 	irList, ok := reg[got.Type.Target].(*ir.List)
 	require.True(t, ok)
@@ -419,9 +419,9 @@ func TestFold_ANarrowerListAdoptsWhatTheBroaderKeeps(t *testing.T) {
 		reg[id] = &ir.List{ID: id, Anonymous: true, Provenance: ptrAt(declaredAt(n + 1)),
 			Unmodeled: kept(v), ElementType: primitiveRef(ir.PrimitiveInt32)}
 	}
-	stubbedValue, recorded := stubMerger(reg)
+	stubbed, recorded := stubMerger(reg)
 
-	got := stubbedValue.fold(declsOf("type/ints-min", "type/i32s-kept-1", "type/i32s-kept-2"))
+	got := stubbed.fold(declsOf("type/ints-min", "type/i32s-kept-1", "type/i32s-kept-2"))
 
 	irList, ok := reg[got.Type.Target].(*ir.List)
 	require.True(t, ok)

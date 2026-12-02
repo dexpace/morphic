@@ -28,8 +28,8 @@ func typeEdges(limit int, typeDef TypeDef) iter.Seq[TypeID] {
 		if IsNilTypeDef(typeDef) {
 			return
 		}
-		edgeWalkValue := edgeWalk{yield: yield, steps: stepLimit{stepsLeft: limit}}
-		edgeWalkValue.def(typeDef)
+		edgeWalk := edgeWalk{yield: yield, steps: stepLimit{stepsLeft: limit}}
+		edgeWalk.def(typeDef)
 	}
 }
 
@@ -137,9 +137,9 @@ func (w *edgeWalk) value(value *Value, depth int) {
 	if value.Ref != nil {
 		w.id(value.Ref.Type)
 	}
-	if constructorValue := value.Constructor; constructorValue != nil && w.path.enter(constructorValue, 0) {
-		w.id(constructorValue.Scalar)
-		w.values(constructorValue.Args, depth+1)
+	if constructor := value.Constructor; constructor != nil && w.path.enter(constructor, 0) {
+		w.id(constructor.Scalar)
+		w.values(constructor.Args, depth+1)
 		w.path.leave()
 	}
 }

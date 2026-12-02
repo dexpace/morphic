@@ -214,10 +214,10 @@ func (p WalkPath) IsMapKey() bool {
 type stepKind uint8
 
 const (
-	stepField    stepKind = iota // a struct field
-	stepElement                  // a slice or array element
-	stepMapKey                   // a map entry's key
-	stepMapValue                 // a map entry's value
+	stepField   stepKind = iota // a struct field
+	stepElement                 // a slice or array element
+	stepMapKey                  // a map entry's key
+	stepMap                     // a map entry's value
 )
 
 // pathStep is one step of a walk's path, held as what it was taken through
@@ -247,7 +247,7 @@ func (s pathStep) appendTo(b []byte) []byte {
 		b = append(strconv.AppendUint(append(b, '['), s.n, 10), ']')
 	case stepMapKey:
 		b = append(append(appendKey(append(b, '['), s.form, s.n, s.label), ']'), MapKeySuffix...)
-	case stepMapValue:
+	case stepMap:
 		b = append(appendKey(append(b, '['), s.form, s.n, s.label), ']')
 	}
 	return b
@@ -311,7 +311,7 @@ type valueWalk struct {
 // of which there are at most maxSharedVisitors. The step stack is sized up front
 // so that a walk deeper than a struct or two costs no allocation per level.
 func newValueWalk(root string, visitors []Visitor) *valueWalk {
-	valueWalkValue := &valueWalk{
+	valueWalk := &valueWalk{
 		root:     root,
 		visitors: visitors,
 		cycles:   make([]CycleVisitor, len(visitors)),
@@ -321,10 +321,10 @@ func newValueWalk(root string, visitors []Visitor) *valueWalk {
 		if visitor == nil {
 			continue
 		}
-		valueWalkValue.all |= 1 << i
-		valueWalkValue.cycles[i], _ = visitor.(CycleVisitor)
+		valueWalk.all |= 1 << i
+		valueWalk.cycles[i], _ = visitor.(CycleVisitor)
 	}
-	return valueWalkValue
+	return valueWalk
 }
 
 // here is the path to the value the walk is at.
@@ -404,8 +404,8 @@ func (w *valueWalk) refused() bool {
 }
 
 // step descends into child, reached from its parent by pathStepValue.
-func (w *valueWalk) step(pathStepValue pathStep, child reflect.Value, depth int, active visitorSet) {
-	w.steps = append(w.steps, pathStepValue)
+func (w *valueWalk) step(pathStep pathStep, child reflect.Value, depth int, active visitorSet) {
+	w.steps = append(w.steps, pathStep)
 	w.descend(child, depth, active)
 	w.steps = w.steps[:len(w.steps)-1]
 }
@@ -554,7 +554,7 @@ func (w *valueWalk) entries(value reflect.Value, depth int, active visitorSet) {
 		// Indexed afresh: a nested map can move the stack while stacking its own.
 		mapEntry := w.ranging.entries[i]
 		w.step(pathStep{kind: stepMapKey, form: mapEntry.form, n: mapEntry.number, label: mapEntry.label}, mapEntry.key, depth+1, active)
-		w.step(pathStep{kind: stepMapValue, form: mapEntry.form, n: mapEntry.number, label: mapEntry.label}, mapEntry.value, depth+1, active)
+		w.step(pathStep{kind: stepMap, form: mapEntry.form, n: mapEntry.number, label: mapEntry.label}, mapEntry.value, depth+1, active)
 	}
 	w.ranging.pop(entryFrame)
 }

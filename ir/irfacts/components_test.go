@@ -83,12 +83,12 @@ func walkParts(t *testing.T, typeKind ir.TypeKind, roles, notFields map[string]s
 	typeDef, ok := ir.NewTypeDef(typeKind)
 	require.True(t, ok, "no concrete type for kind %q", typeKind)
 	irtest.Fill(t, typeDef)
-	positionWalkValue := &positionWalk{types: notParts, fields: notFields, out: map[ir.TypeID]position{}}
-	positionWalkValue.walk(reflect.ValueOf(typeDef).Elem(), nil, "")
-	delete(positionWalkValue.out, typeDef.Common().ID)
+	positionWalk := &positionWalk{types: notParts, fields: notFields, out: map[ir.TypeID]position{}}
+	positionWalk.walk(reflect.ValueOf(typeDef).Elem(), nil, "")
+	delete(positionWalk.out, typeDef.Common().ID)
 
-	out := partWalk{typeDef: typeDef, want: map[string][]ir.TypeID{}, roles: map[string]bool{}, steps: positionWalkValue.read}
-	for id, at := range positionWalkValue.out {
+	out := partWalk{typeDef: typeDef, want: map[string][]ir.TypeID{}, roles: map[string]bool{}, steps: positionWalk.read}
+	for id, at := range positionWalk.out {
 		if at.excluded != "" {
 			continue
 		}
@@ -111,14 +111,14 @@ type readKeys struct {
 }
 
 // add records what one walk read.
-func (r *readKeys) add(partWalkValue partWalk) {
+func (r *readKeys) add(partWalk partWalk) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.roles == nil {
 		r.roles, r.steps = map[string]bool{}, map[string]bool{}
 	}
-	maps.Copy(r.roles, partWalkValue.roles)
-	maps.Copy(r.steps, partWalkValue.steps)
+	maps.Copy(r.roles, partWalk.roles)
+	maps.Copy(r.steps, partWalk.steps)
 }
 
 // TestIndex_EveryKindNamesItsPartsByRole fills every field of each kind and

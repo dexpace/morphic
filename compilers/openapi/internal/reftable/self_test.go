@@ -41,13 +41,13 @@ func TestBind_ASelfIsADocumentsBaseAndName(t *testing.T) {
 		require.Equal(t, reftable.Resolved, referenceSite.Chain.Status, site)
 		assert.Equal(t, reftable.Source, referenceSite.Chain.End.Doc, "%s names the source by its $self", site)
 	}
-	referenceSiteValue := entryAt(t, table, "/components/schemas/W")
-	require.Equal(t, reftable.Resolved, referenceSiteValue.Chain.Status, "a relative reference is read against the $self")
-	assert.Equal(t, "https://e.test/api/local/other.yaml", table.Document(referenceSiteValue.Chain.End.Doc).Name)
-	assert.Equal(t, "https://e.test/o/other.yaml", table.Document(referenceSiteValue.Chain.End.Doc).Self)
+	referenceSite := entryAt(t, table, "/components/schemas/W")
+	require.Equal(t, reftable.Resolved, referenceSite.Chain.Status, "a relative reference is read against the $self")
+	assert.Equal(t, "https://e.test/api/local/other.yaml", table.Document(referenceSite.Chain.End.Doc).Name)
+	assert.Equal(t, "https://e.test/o/other.yaml", table.Document(referenceSite.Chain.End.Doc).Self)
 	otherReferenceSite := entryAt(t, table, "/components/schemas/Y")
 	require.Equal(t, reftable.Resolved, otherReferenceSite.Chain.Status, "another document's $self is declared at its root")
-	assert.Equal(t, referenceSiteValue.Chain.End, otherReferenceSite.Chain.End)
+	assert.Equal(t, referenceSite.Chain.End, otherReferenceSite.Chain.End)
 
 	relative := bound(t, "openapi: 3.2.0\n$self: sub/x.yaml\n", reftable.Config{Self: "/r/spec.yaml", Locate: resolving.Locate})
 	assert.Equal(t, "/r/sub/x.yaml", relative.Document(reftable.Source).Self, "a relative $self is read against the document")
