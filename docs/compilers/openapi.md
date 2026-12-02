@@ -6002,7 +6002,7 @@ set's cardinality as against `Additional`'s openness, or to a `MapT`'s, which bo
 and to the node alone: a property, a parameter or a header naming the node holds neither
 ([`constraints`](#constraints)). Each model states its own, and an instance meets the counts of every
 model it composes, which a reader joins ([the flattening](../ir/models.md#the-flattening)); a cycle
-of models composing one another whose joined counts admit no object is reported once, as an
+of models composing one another whose intersected counts admit no object is reported once, as an
 `openapi/unsatisfiable-schema` warning at the member written first, since no member of it tells it
 as a model composing a crossed one does. Written with no `type` beside a union whose branches each declare
 an object, either is a body the union distributes into

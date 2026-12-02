@@ -27,11 +27,11 @@ func cycleModel(id ir.TypeID, pointer jsontext.Pointer, base ir.TypeID, minimum,
 }
 
 // TestCrossedCompositionCycles_ReportsEachCycleOnceAtItsFirstMember pins the
-// one report of a cycle of models composing one another whose joined member
-// counts admit no object: at the member written first, whatever its ID, for
-// a cycle of two and a model composing itself, and none for a cycle admitting
-// an object, one whose joined minimum equals its maximum among them, one
-// writing no count, or a model composing a crossed one.
+// one report of a cycle of models composing one another whose intersected
+// member counts admit no object: at the member written first, whatever its ID,
+// for a cycle of two and a model composing itself, and none for a cycle
+// admitting an object, one whose intersected minimum equals its maximum among
+// them, one writing no count, or a model composing a crossed one.
 func TestCrossedCompositionCycles_ReportsEachCycleOnceAtItsFirstMember(t *testing.T) {
 	t.Parallel()
 	one, two, three := new(int64(1)), new(int64(2)), new(int64(3))
@@ -51,7 +51,7 @@ func TestCrossedCompositionCycles_ReportsEachCycleOnceAtItsFirstMember(t *testin
 		types[model.ID] = model
 	}
 
-	const crossedCycle = "this model composes itself, alone or through other models, and the joined member counts of " +
+	const crossedCycle = "this model composes itself, alone or through other models, and the intersected member counts of " +
 		"that cycle admit no object: none has at least 3 members and at most 1"
 	got := map[jsontext.Pointer]string{}
 	for _, diagnostic := range crossedCompositionCycles(types) {

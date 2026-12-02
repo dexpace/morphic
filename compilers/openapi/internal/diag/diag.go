@@ -259,7 +259,7 @@ const (
 	// enum whose bounds refuse every member (schema.boundsRefuseEveryMember), an
 	// allOf entry declaring a type no object is beside the model it composes
 	// (schema.diagUnmergedEntry, schema.recordEntryUnhomed), and a composition
-	// cycle whose joined member counts admit no object, at its first member
+	// cycle whose intersected member counts admit no object, at its first member
 	// (openapi.crossedCompositionCycles).
 	//
 	// Warning: the document is valid, and what it describes holds no value.
