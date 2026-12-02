@@ -171,7 +171,7 @@ func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 		assert.Equal(t, "^x$", got.Constraints.Pattern, name)
 		require.Len(t, *recorded, 1, "%s: an agreeing declaration is no conflict", name)
 		assert.Equal(t, jsontext.Pointer("/a"), (*recorded)[0].Provenance.Pointer, name)
-		assert.Contains(t, (*recorded)[0].Message, `field "p": /b and /a disagree: conflicting pattern ("^x$" and "^y$"); kept what the first says`, name)
+		assert.Contains(t, (*recorded)[0].Message, `field "p": /b and /a disagree: conflicting pattern ("^x$" and "^y$"); chose what the first says`, name)
 		require.Len(t, (*recorded)[0].Related, 1, name)
 		assert.Equal(t, ir.Related{Role: ir.RelatedChosen, Provenance: ptrAt("/b")}, (*recorded)[0].Related[0], name)
 	}

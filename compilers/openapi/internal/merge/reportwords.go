@@ -16,7 +16,7 @@ import (
 // give otherwise. It names no model: every model composing the two draws it
 // alike, and the run names them as it says it once (ReportOnce).
 func aboutPair(fieldFold *fieldFold, passedOver declarationIndex, passedOverAt, chosenPlace ir.Provenance, gives, chosenWhat string) string {
-	return fmt.Sprintf("field %q: %s and %s %s; kept %s, and the second %s", fieldFold.merged.WireName,
+	return fmt.Sprintf("field %q: %s and %s %s; chose %s; the second %s", fieldFold.merged.WireName,
 		placeName(fieldFold.g.Sources, chosenPlace, passedOverAt.Source), placeName(fieldFold.g.Sources, passedOverAt, passedOverAt.Source), gives, chosenWhat,
 		fieldFold.decls[passedOver].keptAs())
 }

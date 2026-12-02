@@ -227,7 +227,7 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 				var reported []string
 				for _, diagnostic := range diags {
 					if diagnostic.Code == "openapi/conflicting-redeclaration" || diagnostic.Code == "openapi/degraded-construct" {
-						assert.Contains(t, diagnostic.Message, "and the second is kept verbatim under Unmodeled", "%v", order)
+						assert.Contains(t, diagnostic.Message, "; the second is kept verbatim under Unmodeled", "%v", order)
 						reported = append(reported, string(diagnostic.Provenance.Pointer))
 					}
 				}
@@ -249,11 +249,11 @@ func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 	t.Parallel()
 	at := func(name string) string { return "/components/schemas/" + name + "/properties/id" }
 	disagree := func(detail, kept, lost string) string {
-		return ": " + at(kept) + " and " + at(lost) + " disagree: " + detail + "; kept what the first says, and the second is kept " +
+		return ": " + at(kept) + " and " + at(lost) + " disagree: " + detail + "; chose what the first says; the second is kept " +
 			"verbatim under Unmodeled"
 	}
 	described := func(kept, lost string) string {
-		return ": " + at(kept) + " and " + at(lost) + " give its description differently; kept the one the first gives, and the " +
+		return ": " + at(kept) + " and " + at(lost) + " give its description differently; chose the one the first gives; the " +
 			"second is kept verbatim under Unmodeled"
 	}
 	for name, tc := range map[string]struct {

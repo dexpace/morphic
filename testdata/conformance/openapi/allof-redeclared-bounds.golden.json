@@ -1598,7 +1598,7 @@
     {
       "severity": "warning",
       "code": "openapi/conflicting-redeclaration",
-      "message": "field \"p\" of /components/schemas/PatternsAThenB: /components/schemas/PatternsAThenB/allOf/1/properties/p and /components/schemas/PatternsAThenB/allOf/0/properties/p disagree: conflicting pattern (\"^b\" and \"^a\"); kept what the first says, and the second is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/PatternsAThenB: /components/schemas/PatternsAThenB/allOf/1/properties/p and /components/schemas/PatternsAThenB/allOf/0/properties/p disagree: conflicting pattern (\"^b\" and \"^a\"); chose what the first says; the second is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/PatternsAThenB/allOf/0/properties/p"
@@ -1624,7 +1624,7 @@
     {
       "severity": "warning",
       "code": "openapi/conflicting-redeclaration",
-      "message": "field \"p\" of /components/schemas/PatternsBThenA: /components/schemas/PatternsBThenA/allOf/1/properties/p and /components/schemas/PatternsBThenA/allOf/0/properties/p disagree: conflicting pattern (\"^a\" and \"^b\"); kept what the first says, and the second is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/PatternsBThenA: /components/schemas/PatternsBThenA/allOf/1/properties/p and /components/schemas/PatternsBThenA/allOf/0/properties/p disagree: conflicting pattern (\"^a\" and \"^b\"); chose what the first says; the second is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/PatternsBThenA/allOf/0/properties/p"

@@ -113,7 +113,7 @@ func (b *builder) keepApart(out *ir.Unmodeled, decl declarationIndex, keywords m
 	b.f.note(decl, ir.SeverityInfo, diag.DegradedConstruct,
 		"field %q: the other declarations write %s differently from this one, and one Unmodeled entry under a "+
 			"keyword holds one value; this declaration's are kept verbatim under Unmodeled under the key naming "+
-			"it, %s, on the node the field's declarations meet in, the rest of it folded",
+			"it, %s, on the node built as the intersection of the field's declarations, the rest of it folded",
 		b.f.merged.WireName, strings.Join(slices.Sorted(maps.Keys(keywords)), ", "),
 		strings.TrimPrefix(key, annotation.EntryKey("", "")))
 }
