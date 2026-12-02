@@ -23,26 +23,22 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// ConstraintsOf returns the value constraints schema and flattenedEntries write
-// for the kinds takes names and each conjunct's (conjunctTakes), or nil where
-// none are written, at pointer (docs/compilers/openapi.md#constraints), and
-// keeps on unmodeled what no field holds (boundsKept), for a node whose builder
-// keeps it itself. takes is the value of the homes the node's frame decided,
-// carried down, or the kinds of its own bounds where it reads no flattened
-// entry.
+// ConstraintsOf returns the value constraints schema and flattenedEntries,
+// written at pointer, write for the kinds takes and each conjunct's
+// (conjunctTakes) name, nil where none are, and keeps on unmodeled what no
+// field holds (docs/compilers/openapi.md#constraints). takes is what the node's
+// frame decided its homes hold, or the kinds of its own bounds where it reads
+// no flattened entry.
 func ConstraintsOf(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer, takes kindSet) (*ir.Constraints, []ir.Diagnostic) {
 	cons, kept, reports := boundsKept(loweringContext, *unmodeled, schema, flattenedEntries, pointer, takes)
 	*unmodeled = annotation.MergeUnmodeled(*unmodeled, kept)
 	return cons, reports.Diagnostics()
 }
 
-// boundsKept returns ConstraintsOf's constraints, and what no field holds, each
-// report paired with its key: a 3.0 exclusive modifier with no bound beside it
-// (GitHub #286), once (keepsOnce), but one held holds already, and a count past
-// 64 bits (keptCounts). Conjuncts intersect (merge.Constraints): a flattened
-// entry speaks only where its bounds intersect every other conjunct's. Of two
-// patterns, the first conjunct's is taken: schema's, except the position's own
-// (annotation.FlattenedAllOfEntry.Beside) before an inline principal's
+// boundsKept returns ConstraintsOf's constraints and what no field holds, each
+// report paired with its key; a key held already holds is kept by none.
+// Conjuncts intersect (merge.Constraints), and of two patterns the first
+// conjunct's is taken, the position's own before an inline principal's
 // (patternBeside).
 func boundsKept(loweringContext lowering.Ctx, held ir.Unmodeled, schema *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer,
 	takes kindSet,
@@ -77,11 +73,9 @@ type conjunctKeeps struct {
 	beside  bool
 }
 
-// keepsOnce returns what keeps keep, a key several write alike, a flag
-// with no bound being written but true, kept once, by the outermost conjunct,
-// the position's own schema before the others, and reported once, but a key
-// held holds already, which is reported by none, with the reports in the
-// order the conjuncts read.
+// keepsOnce returns what keepsPerConjunct keep, each key kept and reported once,
+// by the outermost conjunct, the position's own schema first, and a key held
+// already holds by none; the reports stay in the order the conjuncts read.
 func keepsOnce(held ir.Unmodeled, keepsPerConjunct []conjunctKeeps) (ir.Unmodeled, annotation.KeptReports) {
 	order := make([]int, 0, len(keepsPerConjunct))
 	for i, keeps := range keepsPerConjunct {
@@ -119,12 +113,10 @@ func modelTakes(takes kindSet) kindSet {
 }
 
 // keepTextBounds keeps each of bounds, value bounds schema writes, verbatim on
-// unmodeled, under openapi:<keyword> with no_ir_home, for a position whose
-// value is text of another kind, root says which, whose Constraints hold none
-// (boundRoot), with an info at each: those written beside the position's own
-// keywords, and those an inline allOf entry keeps (addOwnKeywordPendingKeeps).
-// The node or carrier holding the position's bounds keeps them, and nothing
-// else does.
+// unmodeled under openapi:<keyword> with no_ir_home, with an info at each, for a
+// position whose value is text of another kind, root says which, so its
+// Constraints hold none (boundRoot). Only the node or carrier holding the
+// position's bounds keeps them.
 func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, bounds []string, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
@@ -157,10 +149,8 @@ func textBoundKept(loweringContext lowering.Ctx, keyword string, pointer jsontex
 }
 
 // keepIntersectedTextBound keeps intersectionValue, the value the conjuncts of
-// the bound keyword intersect in that none of them writes, on unmodeled under
-// openapi:<keyword> with no_ir_home, for a node whose value is text of another
-// kind, root says which, written at pointer, whose Constraints hold none
-// (keepTextBounds), with an info naming the value.
+// the bound keyword intersect in that none of them writes, as keepTextBounds
+// keeps a written one, with an info naming the value.
 func keepIntersectedTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keyword string, intersectionValue ir.RawValue, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
@@ -443,14 +433,10 @@ func referenceBoundsKept(loweringContext lowering.Ctx, held ir.Unmodeled, schema
 }
 
 // heldTextKept returns, each report paired with its key, the bounds of
-// homes.heldText that schema, written at pointer, and the position's own schema
-// beside its allOf (flattenedEntries' Beside) write, for the node or carrier
-// holding the bounds of the position or of its principal: its value is text of
-// another kind (boundRoot.heldKept), so its Constraints hold none
-// (keepTextBounds). The position, the outermost conjunct, takes the plain key;
-// a principal writing a bound alike is that one writing, and one writing it
-// otherwise takes its entry key. An allOf entry writing one keeps it as its own
-// (addOwnKeywordPendingKeeps).
+// homes.heldText that schema and the position's own schema beside its allOf
+// write, kept as keepTextBounds keeps them. The position, the outermost
+// conjunct, takes the plain key; a principal writing a bound otherwise takes its
+// entry key. An allOf entry keeps its own (addOwnKeywordPendingKeeps).
 func heldTextKept(loweringContext lowering.Ctx, schema *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer,
 	homes boundHomes,
 ) (ir.Unmodeled, annotation.KeptReports) {
@@ -504,9 +490,8 @@ func collectionBoundsIntersectedWithFlattenedEntries(cons *ir.Constraints, flatt
 }
 
 // referenceHoldsCollection reports whether the alias or carrier of a position
-// lowered to a reference, holding homes (homesAt), holds the collection bounds
-// the position writes itself (heldCollectionBounds): where homes admit an
-// array.
+// lowered to a reference holds the collection bounds the position writes:
+// where homes admit an array.
 func referenceHoldsCollection(homes boundHomes) bool {
 	return homes.value&kindArray != 0
 }
@@ -529,7 +514,7 @@ func heldCollectionBounds(schema *statement.Schema) *ir.Constraints {
 }
 
 // referenceHolds reports whether referenceConstraintsOf fills the collection
-// bound keyword from s, which is the whole test of what a reference keeps
+// bound keyword from schema, which is the whole test of what a reference keeps
 // unread, so a bound ir.Constraints cannot state stays verbatim: a count the
 // parser misread (annotation.CountIsExact). A uniqueItems holds only where
 // true: a false says nothing (statement.Key), and a plain bool cannot tell it

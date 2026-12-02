@@ -33,10 +33,9 @@ type members struct {
 	cut   ir.TypeID
 	// queued says settleMembers is queued, once a run.
 	queued bool
-	// reg is the registry the settlement reads, aliases the index of its alias
-	// chains the settlement is handed, and aliasChainMemos merge's memos of
-	// answers along them, built at the first model settled, whose fields are
-	// their walk.
+	// reg is the registry the settlement reads, aliases its alias-chain index,
+	// and aliasChainMemos merge's memos along those chains, built at the first
+	// model settled, whose fields walk them.
 	reg             ir.TypeRegistry
 	aliases         *ir.AliasChainIndex
 	aliasChainMemos *merge.AliasChainAnswerMemos
@@ -203,12 +202,10 @@ func (rec *members) settleOrder(pending []ir.TypeID) []ir.TypeID {
 	return order
 }
 
-// settleRound settles pending, the round's noted models, in settleOrder: a
-// model alone in its strongly connected component of the composition
-// (irfacts.CompositionStronglyConnectedComponents) where settleOrder reaches
-// it, and the members of a cyclic one together, once settleOrder has reached
-// every one, after each model they compose outside it. It reports false where
-// ctx ended the round.
+// settleRound settles pending in settleOrder: a model alone in its strongly
+// connected component of the composition where settleOrder reaches it, and a
+// cyclic component's members together once it has reached every one. It
+// reports false where ctx ended the round.
 func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pending []ir.TypeID, sources []ir.SourceInfo) ([]ir.Diagnostic, bool) {
 	components := irfacts.CompositionStronglyConnectedComponents(reg, pending)
 	componentOf, unsettled := make(map[ir.TypeID]int, len(pending)), make([]int, len(components))
@@ -246,7 +243,7 @@ func (rec *members) settle(reg ir.TypeRegistry, id ir.TypeID, sources []ir.Sourc
 	return append(diags, rec.readBefore(modelFields)...)
 }
 
-// narrowCycleKinds settles the members of component, a cyclic component of the
+// settleCycle settles the members of component, a cyclic component of the
 // composition, as one unit (merge.SettleCompositionCycle), through a Merger
 // built for its member of least ID, reading the table of each model they
 // compose outside it.
@@ -290,9 +287,8 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 	}
 }
 
-// runValueAdmissionReader returns the run's value admission reader each
-// fold's own is Fresh of (merge.NewFoldValueAdmissionReader), built at first
-// use over reg and the run's alias index, so a chain or an enum many folds'
+// runValueAdmissionReader returns the run's value admission reader, which each
+// fold's is Fresh of, built at first use so a chain or an enum many folds'
 // values read is read once.
 func runValueAdmissionReader(rec *members, reg ir.TypeRegistry) *ir.ValueAdmissionReader {
 	if rec.valueAdmission == nil {
@@ -313,10 +309,9 @@ func (rec *members) readBefore(modelFieldsValue modelFields) []ir.Diagnostic {
 			"have read them unsettled")}
 }
 
-// isComposedOf reports whether id is composed of target, from the round's
-// reach index (irfacts.DocumentFacts.CompositionReaches), a node a fold of the
-// round minted answered from its ir.ComposedOf edges, each minted one in turn,
-// once each, and every other asked of the index.
+// isComposedOf reports whether id is composed of target: a node a fold of the
+// round minted, which the round's reach index may not hold, through its
+// ir.ComposedOf edges, and every other node through the index.
 func (rec *members) isComposedOf(id, target ir.TypeID) bool {
 	if !rec.minted[id] {
 		return rec.reach.CompositionReaches(id, target)
