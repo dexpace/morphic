@@ -62,11 +62,11 @@ func lowerTypeList(loweringContext lowering.Ctx, types *compile.Types, depth int
 	return built, diags
 }
 
-// kindsInferredFromShape returns the kinds c's kind-inference policy reads off
-// the keywords s writes that give a type to the instances they apply to, a
-// member's, an element's or a value's (siblingKeyword.infers), and none where
-// the policy is off. The run's admission reads it as the kinds a statement
-// declaring none lowers to (readOne), which lowerTyping lowers by
+// kindsInferredFromShape returns the kinds the kind-inference policy reads off
+// the keywords schema writes that give a type to the instances they apply to,
+// a member's, an element's or a value's (siblingKeyword.infers), and none
+// where the policy is off. The run's admission reads it as the kinds a
+// statement declaring none lowers to (readOne), which lowerTyping lowers by
 // (untypedKinds).
 func kindsInferredFromShape(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
 	if !loweringContext.KindInference.Honours() {

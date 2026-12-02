@@ -75,8 +75,8 @@ type typeArray struct {
 	// whole, so a variant keeps none of its bounds verbatim
 	// (nodePlacement.keptWholeByPosition).
 	keptWholeByPosition bool
-	// conjuncts are the conjuncts beside the list whose members its object
-	// variant composes (objectConjunctsBeside).
+	// objectConjuncts are the conjuncts beside the list whose members its
+	// object variant composes (objectConjunctsBeside).
 	objectConjuncts []objectConjunct
 }
 

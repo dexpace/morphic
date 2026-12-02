@@ -13,10 +13,9 @@ import (
 )
 
 // sameText reports whether a and b write the same JSON and say one thing by
-// it, each read in its own document (sameMeaning.text): two copies in two
-// documents restate each other where they read alike, and not where a
-// reference they write lands apart. A schema placed nowhere, a nil one among
-// them, is written alike with none.
+// it, each read in its own document (sameMeaning.text), so copies in two
+// documents differ where a reference they write lands apart. A schema placed
+// nowhere, a nil one among them, is written alike with none.
 func sameText(loweringContext lowering.Ctx, a, b *statement.Statement) bool {
 	at, placed := siteOf(a.Schema)
 	bt, placedB := siteOf(b.Schema)

@@ -33,7 +33,8 @@ func deadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema) 
 	return make([]bool, len(branches))
 }
 
-// deadBranchAt is one branch of u that dead marks, with where it is written.
+// deadBranchAt is one branch of a union that dead marks, with where it is
+// written.
 type deadBranchAt struct {
 	schemaStatement *statement.Statement
 	at              jsontext.Pointer
@@ -126,8 +127,8 @@ type deadReport struct {
 
 // subject opens a report of a union beside its body, which admits the kinds
 // r.admits names, and null where it does not keep it out (r.forbidsNull), in
-// which case a dead branch admits no null either (deadBranch): it returns the
-// opening and how to say that a branch admits none of what the body admits.
+// which case a dead branch admits no null either: it returns the opening and
+// how to say that a branch admits none of what the body admits.
 func (r deadReport) subject() (opening, neither string) {
 	admits, none := "objects alone", "no object"
 	if r.admits != kindObject {
@@ -268,12 +269,12 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionSite loweredUnionSite) []de
 	return out
 }
 
-// keepDeadRoutes keeps on n, the Union of u, each route its discriminator
-// writes to a dead branch of u, which n's Discriminator leaves out: verbatim,
-// keyed by its path from n's position as the discriminator's extensions are
-// (discriminatorScope), `openapi:discriminator/mapping/<tag>` beside the
-// union, on unmodeled, each report paired with its key. Where n holds no
-// discriminator it is kept whole, unread.
+// keepDeadRoutes keeps on unmodeled each route the discriminator of union, the
+// Union of unionSite, writes to a dead branch, which union's Discriminator
+// leaves out: verbatim, keyed by its path from union's position as the
+// discriminator's extensions are (discriminatorScope),
+// `openapi:discriminator/mapping/<tag>` beside the union, each report paired
+// with its key. Where union holds no discriminator it is kept whole, unread.
 func keepDeadRoutes(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, union *ir.Union, unionSite loweredUnionSite) annotation.KeptReports {
 	if union.Discriminator == nil {
 		return nil
