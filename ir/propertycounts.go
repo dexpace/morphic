@@ -5,8 +5,8 @@ package ir
 
 import "github.com/dexpace/morphic/stronglyconnected"
 
-// PropertyCountBounds reads the property counts an instance of a model meets
-// (docs/ir/models.md#the-flattening): the intersection of the MinProperties
+// PropertyCountBounds reads the property counts an instance of a model is held
+// to (docs/ir/models.md#the-flattening): the intersection of the MinProperties
 // and MaxProperties of the model and of every model it composes along Base and
 // Mixins ([ComposedOf]), at any distance, each entry read through alias
 // scalars. It reads the composition's strongly connected components as they
@@ -42,13 +42,13 @@ func NewPropertyCountBounds(node func(TypeID) (TypeDef, bool), aliases *AliasCha
 	return &PropertyCountBounds{components: components, search: stronglyconnected.NewSearch[frame](components)}
 }
 
-// Of returns the property counts an instance of the model root names meets,
-// root read through alias scalars: nil where root names no model, or no model
-// its composition brings writes a count. For a shape [NarrowedShapes] lists,
-// over is its Over, and the counts intersect too those of each variant read in
-// a union's place and of every model it composes. A union, or another type an
-// entry names that is no model, intersects none. A caller writes nothing to the
-// value returned, which later calls share.
+// Of returns the property counts an instance of the model root names is held
+// to, root read through alias scalars: nil where root names no model, or no
+// model its composition brings writes a count. For a shape [NarrowedShapes]
+// lists, over is its Over, and the counts intersect too those of each variant
+// read in a union's place and of every model it composes. A union, or another
+// type an entry names that is no model, intersects none. A caller writes
+// nothing to the value returned, which later calls share.
 func (bounds *PropertyCountBounds) Of(root TypeID, over ...TypeID) *Constraints {
 	component, isModel := bounds.componentOf(root)
 	if !isModel {

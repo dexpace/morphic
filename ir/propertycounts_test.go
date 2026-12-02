@@ -202,7 +202,7 @@ func TestPropertyCountBounds_ReadsEveryModelInLinearWork(t *testing.T) {
 				}
 				end := bounds.Of(ir.TypeID(fmt.Sprintf("m%05d", n-1)))
 				require.Equal(t, &ir.Constraints{MinProperties: new(int64(n - 1))}, end,
-					"%s at %d: the chain's end meets the largest minimum, every model read", name, n)
+					"%s at %d: the chain's end is held to the largest minimum, every model read", name, n)
 			}
 			assert.LessOrEqual(t, float64(lookups[2]-lookups[1]), 2.5*float64(lookups[1]-lookups[0]),
 				"%s, from the end %t: lookups at 250, 500 and 1,000 models: %v", name, fromTheEnd, lookups)

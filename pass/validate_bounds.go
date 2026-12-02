@@ -236,7 +236,7 @@ func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, td ir.TypeDef) string
 }
 
 // memberCounts returns the member counts an instance of model, the type id
-// names, meets: the intersection of those of every model its composition
+// names, is held to: the intersection of those of every model its composition
 // brings along Base and Mixins, read through alias scalars
 // (ir.PropertyCountBounds), and the model's own where it composes none or no
 // model writes one, as that intersection then is its own.

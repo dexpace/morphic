@@ -62,12 +62,11 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 		judgments: maxValueJudgments, propertyCounts: ir.NewPropertyCountBounds(lookup, index), counted: counted}
 }
 
-// chainReading is what the chain of alias scalars from one type to its end
-// says of a value of it: the node the chain ends at, nil where it meets nothing
-// declared or repeats a scalar; the bound sets of every alias from the type
-// and of the end; the shape a value of it is; and whether a value of it is
-// encoded: an alias on the way names a scheme, or the list it ends at holds an
-// encoding.
+// chainReading is what the chain of alias scalars from one type to its end says
+// of a value of it: the node the chain ends at, nil where it reaches nothing
+// declared or repeats a scalar; the bound sets of every alias from the type and
+// of the end; the shape a value of it is; and whether a value of it is encoded:
+// an alias on the way names a scheme, or the list it ends at holds an encoding.
 type chainReading struct {
 	end     ir.TypeDef
 	bounds  boundSets
@@ -75,8 +74,8 @@ type chainReading struct {
 	encoded bool
 }
 
-// settle reads the chain of alias scalars from target to its end, however
-// long. The shape is shapeNotChecked where the chain meets nothing declared or
+// settle reads the chain of alias scalars from target to its end, however long.
+// The shape is shapeNotChecked where the chain reaches nothing declared or
 // repeats a scalar.
 func (chains *aliasChains) settle(target ir.TypeID) chainReading {
 	said, held := chains.aliases.AnswerFor(target)
@@ -118,9 +117,9 @@ func (chains *aliasChains) end(id ir.TypeID) ir.TypeID {
 	return end
 }
 
-// unionAt returns the union id stands for, read through its chain of alias
-// scalars however long, and nil where it stands for none: a cyclic chain ends
-// at one of its scalars.
+// unionAt returns the union id names, read through its chain of alias scalars
+// however long, and nil where it names none: a cyclic chain ends at one of its
+// scalars.
 func (chains *aliasChains) unionAt(id ir.TypeID) *ir.Union {
 	union, _ := chains.types[chains.end(id)].(*ir.Union)
 	return union

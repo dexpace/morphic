@@ -305,7 +305,7 @@ lists that no member declares and the composition entries that name no model. It
 - *Member counts.* `ir.PropertyCountBounds` reads, beside the flattening, the intersection of the
   `MinProperties` and `MaxProperties` of the model and of every model it composes along `Base` and
   `Mixins`, read through alias scalars: the largest minimum and the smallest maximum, as an
-  instance meets the bounds of each, and nil where none of them writes one. `Implements` is no
+  instance is held to the bounds of each, and nil where none of them writes one. `Implements` is no
   part, and a union the composition names intersects none; for a shape `ir.NarrowedShapes` lists,
   the counts intersect too those of each variant its `Over` reads in a union's place and of every
   model that one composes ([below](#the-shapes-of-a-model-narrowing-a-union)). One reader reads
