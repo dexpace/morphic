@@ -1155,10 +1155,10 @@ func refinableEntries(comp allOfComposition) bool {
 	})
 }
 
-// keptByTheBody reports whether the union schema's conjunction elects is kept
-// by the body's node (unionBesideRest.keptByRest) rather than lowered at the
-// position.
-func keptByTheBody(loweringContext lowering.Ctx, schema *statement.Schema) bool {
+// restKeepsLoweredUnion reports whether the union schema's conjunction elects
+// is kept by the body's node (unionBesideRest.keptByRest) rather than lowered
+// at the position.
+func restKeepsLoweredUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return readLoweredUnion(loweringContext, schema).besideRest.keptByRest()
 }
 
@@ -1177,7 +1177,7 @@ func (reader *admissionReader) conjuncts(schema *statement.Schema, comp allOfCom
 	// reading lowers it there; one the body's node keeps says nothing of the
 	// kind, which a conjunct writing it may.
 	own := conjunct{read: reader.written(schema, reader.nullable), schema: schema, entryIndex: annotation.BesideAllOf,
-		declaresKind: declaresReadKind(reader.loweringContext, schema) || writesEveryInferredKind(reader.loweringContext, schema, inferredKinds) || declaresUnion(schema) && !keptByTheBody(reader.loweringContext, schema)}
+		declaresKind: declaresReadKind(reader.loweringContext, schema) || writesEveryInferredKind(reader.loweringContext, schema, inferredKinds) || declaresUnion(schema) && !restKeepsLoweredUnion(reader.loweringContext, schema)}
 	if nullIdiomConsumes(reader.loweringContext, schema, schema) {
 		// The null is the reference's, which the policy widens (nullIdiomConsumes).
 		own.read, own.declaresKind = admitted{kinds: kindAny}, false

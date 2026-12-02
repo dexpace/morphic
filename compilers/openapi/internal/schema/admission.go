@@ -389,17 +389,17 @@ func (walk *admissionWalk) entryAdmission(schemaStatement, entry *statement.Stat
 
 // composedEntryAdmission returns what entry, an entry of the flattened allOf
 // schema writes, admits as schema reads it (entryAdmissionIn): in place where
-// it stands so at schema (standsInPlace).
+// it stands so at schema (endsInPlaceChain).
 func composedEntryAdmission(loweringContext lowering.Ctx, schema *statement.Schema, entry *statement.Statement) *admission {
-	inPlace := standsInPlace(loweringContext, schema, entry.Schema)
+	inPlace := endsInPlaceChain(loweringContext, schema, entry.Schema)
 	return entryAdmissionIn(loweringContext, admissionStore(loweringContext), inPlace, entry, admissionOf(loweringContext, entry))
 }
 
-// standsInPlace reports whether entry, listed in the flattened allOf schema
+// endsInPlaceChain reports whether entry, listed in the flattened allOf schema
 // writes, stands in place at schema: it ends the chain of one-entry allOfs
 // from schema each of which holds its entry in place (entryInPlace), which
 // flattening nests at most statement.MaxFlattenDepth deep.
-func standsInPlace(loweringContext lowering.Ctx, schema, entry *statement.Schema) bool {
+func endsInPlaceChain(loweringContext lowering.Ctx, schema, entry *statement.Schema) bool {
 	for depth := 0; depth <= statement.MaxFlattenDepth && entryInPlace(schema); depth++ {
 		schema = loweringContext.Statements().Subschema(schema.AllOf[0]).Schema
 		if schema == entry {

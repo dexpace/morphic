@@ -378,10 +378,10 @@ func (rec *members) partTables(reg ir.TypeRegistry, model *ir.Model, within map[
 }
 
 // tableOf returns the table of the model target names through alias scalars,
-// charged to the run's reads: the one its settlement left, or, for a model
-// not settled yet, which a cycle reaches or the walks did not note, what its
-// flattening takes as it stands but from's (asItStands). A model the walks did
-// not note composes nothing, so its table is kept. It returns none once the
+// charged to the run's reads: the one its settlement left, or, for a model not
+// settled yet, which a cycle reaches or the walks did not note, what its
+// flattening takes as it stands but from's (asRegistered). A model the walks
+// did not note composes nothing, so its table is kept. It returns none once the
 // reads run out, and none for a type naming no model.
 func (rec *members) tableOf(reg ir.TypeRegistry, target, from ir.TypeID) merge.RedeclaredWireNameTable {
 	id, isModel := rec.modelOf(reg, target)
@@ -391,7 +391,7 @@ func (rec *members) tableOf(reg ir.TypeRegistry, target, from ir.TypeID) merge.R
 	}
 	table, kept := rec.tables[id]
 	if !kept {
-		table = rec.asItStands(reg, id, from)
+		table = rec.asRegistered(reg, id, from)
 		if _, noted := rec.byID[id]; !noted {
 			rec.tables[id] = table
 		}
@@ -419,11 +419,11 @@ func (rec *members) modelOf(reg ir.TypeRegistry, target ir.TypeID) (ir.TypeID, b
 	return end, isModel
 }
 
-// asItStands returns the table of the model id as reg holds it: for each name
+// asRegistered returns the table of the model id as reg holds it: for each name
 // more than one model declares, the declaration its flattening takes but
 // from's (merge.TakenOutside), charging what the flattening walks and reads.
 // It returns none once the reads run out.
-func (rec *members) asItStands(reg ir.TypeRegistry, id, from ir.TypeID) merge.RedeclaredWireNameTable {
+func (rec *members) asRegistered(reg ir.TypeRegistry, id, from ir.TypeID) merge.RedeclaredWireNameTable {
 	if !rec.chargeComposition(reg, id) {
 		return nil
 	}

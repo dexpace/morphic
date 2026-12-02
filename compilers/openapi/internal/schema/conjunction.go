@@ -154,14 +154,14 @@ func chooseLoweredUnion(loweringContext lowering.Ctx, schema *statement.Schema, 
 // inline entry of the allOf writes.
 func conjunctionUnionAt(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, u conjunctionUnion) loweredUnionSite {
 	out := loweredUnionSite{holder: u.holder, pointer: pointer + u.rel, schema: schema, holderIsAllOfEntry: u.holder != schema}
-	out.discriminator, out.discriminatorPointer = standingDiscriminator(loweringContext, schema, pointer, u)
+	out.discriminator, out.discriminatorPointer = discriminatorBesideUnion(loweringContext, schema, pointer, u)
 	return out
 }
 
-// standingDiscriminator returns the discriminator standing with u, a union of
-// schema's conjunction written at pointer, and where it is written, nil where
-// none is (conjunctionUnionAt).
-func standingDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, u conjunctionUnion) (*statement.Discriminator, jsontext.Pointer) {
+// discriminatorBesideUnion returns the discriminator standing with u, a union
+// of schema's conjunction written at pointer, and where it is written, nil
+// where none is (conjunctionUnionAt).
+func discriminatorBesideUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, u conjunctionUnion) (*statement.Discriminator, jsontext.Pointer) {
 	if disc := u.holder.Discriminator(); disc != nil {
 		return disc, pointer + u.rel
 	}
@@ -817,14 +817,14 @@ func unionReadsType(loweringContext lowering.Ctx, schema *statement.Schema) bool
 
 // routesUnion reports whether writer, schema or an inline entry of its allOf,
 // writes the discriminator standing with the union schema's conjunction
-// elects (standingDiscriminator), which the union's lowering reads where it
+// elects (discriminatorBesideUnion), which the union's lowering reads where it
 // lowers the union (unionReadsType).
 func routesUnion(loweringContext lowering.Ctx, schema, writer *statement.Schema) bool {
 	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
 	if !ok || writer.Discriminator() == nil || !unionReadsType(loweringContext, schema) || unionCollapses(loweringContext, schema, loweredUnion.holder) {
 		return false
 	}
-	disc, _ := standingDiscriminator(loweringContext, schema, "", loweredUnion)
+	disc, _ := discriminatorBesideUnion(loweringContext, schema, "", loweredUnion)
 	return disc != nil && sameDiscriminator(loweringContext, disc, writer.Discriminator())
 }
 

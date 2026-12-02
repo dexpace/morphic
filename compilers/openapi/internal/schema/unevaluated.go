@@ -357,7 +357,7 @@ func (r composedReach) brought(loweringContext lowering.Ctx) []composedReach {
 			}
 		}
 		if stated(next) {
-			apart := conjunct.Ref == nil && !standsInPlace(loweringContext, r.schema, next)
+			apart := conjunct.Ref == nil && !endsInPlaceChain(loweringContext, r.schema, next)
 			out = append(out, composedReach{schema: next, composed: r.composed || conjunct.Ref != nil, entryApart: apart})
 		}
 	}

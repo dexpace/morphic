@@ -144,23 +144,23 @@ type listedBy struct {
 	schema *statement.Schema
 }
 
-// routesByName reports whether the discriminator the ancestor a declares routes
-// the component schema schema by its name, OpenAPI's implicit mapping. One
-// standing with no oneOf or anyOf routes every schema composing a through
-// allOf. One standing with either (standingUnion) routes the schemas that union
-// lists, every possible one listed there
+// routesByName reports whether the discriminator the ancestor declarer declares
+// routes the component schema schema by its name, OpenAPI's implicit mapping.
+// One standing with no oneOf or anyOf routes every schema composing declarer
+// through allOf. One standing with either (unionOfDiscriminator) routes the
+// schemas that union lists, every possible one listed there
 // (docs/compilers/openapi.md#discriminator-value): those a $ref branch of it
 // ends on, as discriminatedAncestors reads a $ref, read once a run, as every
-// subtype of a asks. Any other schema composing a narrows that union, each
-// instance carrying its variant's tag, and composes it as written
+// subtype of declarer asks. Any other schema composing declarer narrows that
+// union, each instance carrying its variant's tag, and composes it as written
 // (docs/ir/models.md#a-union-a-composition-names).
-func routesByName(loweringContext lowering.Ctx, a, schema *statement.Schema) bool {
-	holder := standingUnion(loweringContext, a)
+func routesByName(loweringContext lowering.Ctx, declarer, schema *statement.Schema) bool {
+	holder := unionOfDiscriminator(loweringContext, declarer)
 	if !stated(holder) {
 		return true
 	}
-	branches := loweredKeyword(loweringContext, a, holder).branchesOf(holder)
-	listed := lowering.ReadOncePerRun(loweringContext, listedBy{a}, func() map[*statement.Schema]bool {
+	branches := loweredKeyword(loweringContext, declarer, holder).branchesOf(holder)
+	listed := lowering.ReadOncePerRun(loweringContext, listedBy{declarer}, func() map[*statement.Schema]bool {
 		set := make(map[*statement.Schema]bool, len(branches))
 		for _, branch := range branches {
 			if target := refBranchTarget(loweringContext, loweringContext.Statements().Subschema(branch)); stated(target) {
@@ -172,15 +172,16 @@ func routesByName(loweringContext lowering.Ctx, a, schema *statement.Schema) boo
 	return listed[schema]
 }
 
-// standingUnion returns the schema writing the union the discriminator a
-// declares stands with: a where it writes one, else the entry of a's allOf
-// writing the union a's conjunction elects (readConjunction), which writes no
-// discriminator of its own beside a's, and nil for none, a hierarchy's base.
-func standingUnion(loweringContext lowering.Ctx, a *statement.Schema) *statement.Schema {
-	if declaresUnion(a) {
-		return a
+// unionOfDiscriminator returns the schema writing the union the discriminator
+// declarer declares stands with: declarer where it writes one, else the entry
+// of declarer's allOf writing the union declarer's conjunction elects
+// (readConjunction), which writes no discriminator of its own beside
+// declarer's, and nil for none, a hierarchy's base.
+func unionOfDiscriminator(loweringContext lowering.Ctx, declarer *statement.Schema) *statement.Schema {
+	if declaresUnion(declarer) {
+		return declarer
 	}
-	loweredUnion, ok := readConjunction(loweringContext, a).loweredUnion()
+	loweredUnion, ok := readConjunction(loweringContext, declarer).loweredUnion()
 	if !ok || loweredUnion.holder.Discriminator() != nil {
 		return nil
 	}
@@ -201,14 +202,14 @@ type composedByOf struct {
 	schema, holder *statement.Schema
 }
 
-// composedByBranch reports whether a branch of u, a union of s's, the combinator
-// unionBranches elects, composes s through allOf at any depth, so that s's
-// discriminator routes to a subtype of s: s is then the base of a hierarchy,
-// which a union of its subtypes would no longer be
+// composedByBranch reports whether a branch of u, a union of s's, the
+// combinator unionBranches elects, composes s through allOf at any depth, so
+// that s's discriminator routes to a subtype of s: s is then the base of a
+// hierarchy, which a union of its subtypes would no longer be
 // (docs/compilers/openapi.md#union-beside-structure). Such a branch finds s's
 // discriminator among its ancestors' (discriminatedAncestors). Where s writes
-// one, it is the one standing with u (standingDiscriminator). Every reader of the
-// position asks, so it is read once a run.
+// one, it is the one standing with u (discriminatorBesideUnion). Every reader
+// of the position asks, so it is read once a run.
 func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, unionSite loweredUnionSite) bool {
 	discriminator := schema.Discriminator()
 	if discriminator == nil {
