@@ -4,6 +4,7 @@
 package pass_test
 
 import (
+	"encoding/json/jsontext"
 	"fmt"
 	"testing"
 
@@ -127,5 +128,102 @@ func TestValidate_MemberCountsCostLinearWork(t *testing.T) {
 			"%s: allocations around 125, 250, 500: %v", name, allocs)
 		assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
 			"%s: bytes around 125, 250, 500: %v", name, bytes)
+	}
+}
+
+// cycleModel is a model at pointer in source, composing base where it is set,
+// of the member counts minimum and maximum, nil leaving one unset.
+func cycleModel(id ir.TypeID, source int, pointer jsontext.Pointer, base ir.TypeID, minimum, maximum *int64) *ir.Model {
+	model := countedModel(id, base, minimum, maximum)
+	model.Provenance = ir.Provenance{Source: source, Pointer: pointer}
+	return model
+}
+
+// crossedCycles is what pass.Validate reports of doc as
+// pass/bounds-admit-no-value, by the node each finding names, each held to be
+// a warning carrying that node's provenance.
+func crossedCycles(t *testing.T, doc *ir.Document) map[string]string {
+	t.Helper()
+	got := map[string]string{}
+	for _, diagnostic := range withCode(validated(t, doc), boundsCode) {
+		assert.Equal(t, ir.SeverityWarning, diagnostic.Severity, diagnostic.Message)
+		want := doc.Types[ir.TypeID(diagnostic.Provenance.Node)].Common().Provenance
+		want.Node = diagnostic.Provenance.Node
+		assert.Equal(t, want, diagnostic.Provenance, "a finding carries its model's provenance: %s", diagnostic.Message)
+		got[diagnostic.Provenance.Node] = diagnostic.Message
+	}
+	return got
+}
+
+// crossedCycleAt is the finding on a cycle whose intersected member counts
+// are at least minimum and at most maximum.
+func crossedCycleAt(minimum, maximum int) string {
+	return fmt.Sprintf("composes itself, alone or through other models, and the intersected member counts of that "+
+		"cycle admit no object: none has at least %d members and at most %d", minimum, maximum)
+}
+
+// TestValidate_ACrossedCompositionCycleIsToldOnceAtItsLeastMember pins the
+// one report of a cycle of models composing one another whose intersected
+// member counts admit no object: at the member whose provenance is least,
+// whatever its ID, for a cycle of two, a model composing itself and one doing
+// so through an alias; none for a cycle admitting an object, one whose
+// minimum equals its maximum among them, one writing no count, or a model
+// composing a crossed cycle; and a cycle composing a crossed model outside it
+// is left to that model, which tells its own.
+func TestValidate_ACrossedCompositionCycleIsToldOnceAtItsLeastMember(t *testing.T) {
+	t.Parallel()
+	one, two, three := new(int64(1)), new(int64(2)), new(int64(3))
+	doc := &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: ir.TypeRegistry{}}
+	composesCrossed := cycleModel("type/x/p", 0, "/components/schemas/P", "type/x/q", nil, nil)
+	composesCrossed.Mixins = []ir.TypeRef{{Target: "type/x/crossed"}}
+	for _, td := range []ir.TypeDef{
+		cycleModel("type/x/a", 0, "/components/schemas/Z", "type/x/b", three, nil),
+		cycleModel("type/x/b", 0, "/components/schemas/Y", "type/x/a", nil, one),
+		cycleModel("type/x/self", 0, "/components/schemas/Self", "type/x/self", three, one),
+		cycleModel("type/x/via", 0, "/components/schemas/Via", "type/x/alias", three, one),
+		&ir.Scalar{ID: "type/x/alias", Base: &ir.TypeRef{Target: "type/x/via"}, Provenance: ir.Provenance{Pointer: "/components/schemas/Alias"}},
+		cycleModel("type/x/c", 0, "/components/schemas/C", "type/x/d", one, three),
+		cycleModel("type/x/d", 0, "/components/schemas/D", "type/x/c", nil, nil),
+		cycleModel("type/x/g", 0, "/components/schemas/G", "type/x/h", two, nil),
+		cycleModel("type/x/h", 0, "/components/schemas/H", "type/x/g", nil, two),
+		cycleModel("type/x/e", 0, "/components/schemas/E", "type/x/f", nil, nil),
+		cycleModel("type/x/f", 0, "/components/schemas/F", "type/x/e", nil, nil),
+		cycleModel("type/x/outside", 0, "/components/schemas/Outside", "type/x/self", nil, nil),
+		composesCrossed,
+		cycleModel("type/x/q", 0, "/components/schemas/Q", "type/x/p", nil, nil),
+		cycleModel("type/x/crossed", 0, "/components/schemas/Crossed", "", three, one),
+	} {
+		doc.Types[td.Common().ID] = td
+	}
+
+	assert.Equal(t, map[string]string{
+		"type/x/b":       crossedCycleAt(3, 1),
+		"type/x/self":    crossedCycleAt(3, 1),
+		"type/x/via":     crossedCycleAt(3, 1),
+		"type/x/crossed": "bounds admit no object: none has at least 3 members and at most 1",
+	}, crossedCycles(t, doc))
+}
+
+// TestValidate_ACrossedCycleIsToldAtOneMemberInEitherDirection pins the site
+// and the message of a crossed cycle of three models to the cycle and not to
+// how it is written: composed one way round or the other, it is told at the
+// model of least Source, though its pointer is the greatest, and between two
+// of one provenance, at the least ID.
+func TestValidate_ACrossedCycleIsToldAtOneMemberInEitherDirection(t *testing.T) {
+	t.Parallel()
+	one, three := new(int64(1)), new(int64(3))
+	for _, tc := range []struct {
+		name  string
+		bases map[ir.TypeID]ir.TypeID
+	}{
+		{"k, l, m", map[ir.TypeID]ir.TypeID{"type/x/k": "type/x/l", "type/x/l": "type/x/m", "type/x/m": "type/x/k"}},
+		{"k, m, l", map[ir.TypeID]ir.TypeID{"type/x/k": "type/x/m", "type/x/m": "type/x/l", "type/x/l": "type/x/k"}},
+	} {
+		doc := &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: ir.TypeRegistry{
+			"type/x/k": cycleModel("type/x/k", 1, "/components/schemas/A", tc.bases["type/x/k"], three, nil),
+			"type/x/l": cycleModel("type/x/l", 0, "/components/schemas/Z", tc.bases["type/x/l"], nil, one),
+			"type/x/m": cycleModel("type/x/m", 0, "/components/schemas/Z", tc.bases["type/x/m"], nil, nil),
+		}}
+		assert.Equal(t, map[string]string{"type/x/l": crossedCycleAt(3, 1)}, crossedCycles(t, doc), "%s", tc.name)
 	}
 }

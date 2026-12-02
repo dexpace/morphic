@@ -258,9 +258,9 @@ const (
 	// type excludes (schema.enumEntries, schema.lowerConst, schema.nullConst), an
 	// enum whose bounds refuse every member (schema.boundsRefuseEveryMember), an
 	// allOf entry declaring a type no object is beside the model it composes
-	// (schema.diagUnmergedEntry, schema.recordEntryUnhomed), and a composition
-	// cycle whose joined member counts admit no object, at its first member
-	// (openapi.crossedCompositionCycles).
+	// (schema.diagUnmergedEntry, schema.recordEntryUnhomed). A composition cycle
+	// whose intersected member counts admit no object is pass.Validate's
+	// pass/bounds-admit-no-value.
 	//
 	// Warning: the document is valid, and what it describes holds no value.
 	UnsatisfiableSchema = "openapi/unsatisfiable-schema"

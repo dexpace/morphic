@@ -195,9 +195,10 @@ func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, 
 
 // checkBounds reports each position and type whose bounds, together with those
 // of the alias scalars its reference reaches, admit no value of the kind they
-// apply to (pass/bounds-admit-no-value, docs/ir/constraints.md). It does not
-// judge an exclusive pair with no integer between, nor a multiple none of the
-// range holds: ir.Decimal compares and does no arithmetic.
+// apply to, and each cycle of models composing one another whose member
+// counts admit no object (pass/bounds-admit-no-value, docs/ir/constraints.md).
+// It does not judge an exclusive pair with no integer between, nor a multiple
+// none of the range holds: ir.Decimal compares and does no arithmetic.
 func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
@@ -207,6 +208,7 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 				string(id), td.Common().Provenance))
 		}
 	}
+	diags = append(diags, chains.crossedCompositionCycles(live)...)
 	var keys []ir.PropertyID
 	eachPosition(doc, live, &keys, func(positionValue *position) {
 		if why := chains.unsatisfiable(positionValue.own, positionValue.typ.Target, shapeNotChecked); why != "" {
