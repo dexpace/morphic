@@ -197,39 +197,35 @@ func TestRun_RefusesAnythingButOneProfile(t *testing.T) {
 	}
 }
 
-func TestMain_ExitCode(t *testing.T) {
-	origArgs, origExit := os.Args, osExit
-	t.Cleanup(func() { os.Args, osExit = origArgs, origExit })
-
-	var got int
-	osExit = func(code int) { got = code }
-	os.Args = []string{"morphic-covergate"} // no profile → usage → exit 2
-
-	main()
-
-	assert.Equal(t, 2, got)
-}
-
-// TestMain_RefusesAFlagInItsOwnWordsAlone drives main with a flag it does not
-// define and reads the process's stderr whole. The flag package writes its own
+// TestMain_ExitsWithRunsCodeInItsOwnWordsAlone drives main as a process runs
+// it and reads the process's stderr whole. The flag package writes its own
 // message and usage there, not to run's writer, so only this reading sees them
-// beside the refusal.
-func TestMain_RefusesAFlagInItsOwnWordsAlone(t *testing.T) {
+// beside run's refusal.
+func TestMain_ExitsWithRunsCodeInItsOwnWordsAlone(t *testing.T) {
 	origArgs, origExit, origStderr := os.Args, osExit, os.Stderr
 	t.Cleanup(func() { os.Args, osExit, os.Stderr = origArgs, origExit, origStderr })
-	captured, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, captured.Close()) })
+	tests := []struct {
+		args []string
+		why  string // the refusal's line before the usage, empty when there is none
+	}{
+		{nil, ""},
+		{[]string{"-every", "a.out"}, "morphic-covergate: flag provided but not defined: -every\n"},
+	}
+	for _, tc := range tests {
+		captured, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, captured.Close()) })
 
-	var got int
-	osExit = func(code int) { got = code }
-	os.Args = []string{"morphic-covergate", "-every", "a.out"}
-	os.Stderr = captured
+		var got int
+		osExit = func(code int) { got = code }
+		os.Args = append([]string{"morphic-covergate"}, tc.args...)
+		os.Stderr = captured
 
-	main()
+		main()
 
-	written, err := os.ReadFile(captured.Name())
-	require.NoError(t, err)
-	assert.Equal(t, 2, got)
-	assert.Equal(t, "morphic-covergate: flag provided but not defined: -every\n"+usage+"\n", string(written))
+		written, err := os.ReadFile(captured.Name())
+		require.NoError(t, err)
+		assert.Equal(t, 2, got, "args %q", tc.args)
+		assert.Equal(t, tc.why+usage+"\n", string(written), "args %q", tc.args)
+	}
 }
