@@ -381,7 +381,7 @@ func TestDiscriminatorRoutes_TheChecksReachACompiledDocument(t *testing.T) {
 			require.Empty(t, validated(t, doc))
 
 			discriminator.Mapping["Dog"] = componentID("Dog")
-			assert.Equal(t, []string{"ir/discriminator-route-repeated"}, violationCodes(irverify.Verify(doc)),
+			assert.Equal(t, []string{"ir/discriminator-route-duplicate"}, violationCodes(irverify.Verify(doc)),
 				"a key both maps hold is a route spelled twice")
 			delete(discriminator.Mapping, "Dog")
 

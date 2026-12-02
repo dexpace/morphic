@@ -3,7 +3,11 @@
 
 package ir
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/dexpace/morphic/rfc3339"
+)
 
 // Bounds of the fixed-width integers, as the decimal literals inRange compares.
 const (
@@ -83,11 +87,11 @@ func PrimitiveAdmits(primitiveKind PrimitiveKind, value Value) Admission {
 	case PrimitiveDate:
 		return admissionOf(value.Kind == ValueString && parses("2006-01-02", value.String))
 	case PrimitiveTime:
-		return admissionOf(value.Kind == ValueString && ParsesRFC3339(value.String, RFC3339PartialTime))
+		return admissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.PartialTime))
 	case PrimitiveDatetime:
-		return admissionOf(value.Kind == ValueString && ParsesRFC3339(value.String, RFC3339LocalDateTime))
+		return admissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.LocalDateTime))
 	case PrimitiveDatetimeOffset:
-		return admissionOf(value.Kind == ValueString && ParsesRFC3339(value.String, RFC3339DateTime))
+		return admissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.DateTime))
 	case PrimitiveUUID:
 		return admissionOf(value.Kind == ValueString && isUUID(value.String))
 	case PrimitiveURL:

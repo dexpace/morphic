@@ -14,7 +14,8 @@ import (
 // space, a brace, a non-ASCII byte). The scan and ipLiteralPlaced own the
 // characters and where brackets sit; url.Parse owns the structure and the
 // IP-literal's content. An IPvFuture host ([v1.x]) is refused, since url.Parse
-// refuses it; a refused value is kept verbatim, never lost.
+// refuses it, though RFC 3986 allows one: the url primitive admits no such
+// value.
 func isAbsoluteURI(s string) bool {
 	if !uriBytesValid(s) {
 		return false
@@ -104,116 +105,6 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 func parses(layout, s string) bool {
 	_, err := time.Parse(layout, s)
 	return err == nil
-}
-
-// RFC3339Form names an RFC 3339 §5.6 production [ParsesRFC3339] reads: a
-// partial-time, or a full-date, T and partial-time, each with or without the
-// time-offset after it.
-type RFC3339Form uint8
-
-// The productions the IR's time primitives and a held time format are judged
-// against.
-const (
-	// RFC3339PartialTime is a time of day with no offset: OpenAPI's time-local,
-	// the IR's time.
-	RFC3339PartialTime RFC3339Form = iota
-	// RFC3339FullTime is a time of day with its offset: JSON Schema's time,
-	// which no primitive holds (docs/ir/primitives.md#offsets).
-	RFC3339FullTime
-	// RFC3339LocalDateTime is a date-time with no offset: OpenAPI's
-	// date-time-local, the IR's datetime.
-	RFC3339LocalDateTime
-	// RFC3339DateTime is a date-time with its offset, the IR's datetime_offset.
-	RFC3339DateTime
-)
-
-// ParsesRFC3339 reports whether text is the production form names: the grammar's
-// shape first, since time.Parse accepts a comma fraction and an offset hour
-// above 23, then time.Parse for the calendar and range. The T separator and
-// the Z offset may be lower case, which time.Parse refuses, so both are
-// upper-cased once the shape is known. A second of 60 is a leap second, which
-// time.Parse refuses, so it is parsed as 59. With an offset it is admitted
-// where the time in UTC is 23:59 (§5.7). Without one, an offset could put
-// 23:59 at any minute, so it is admitted at each.
-func ParsesRFC3339(text string, form RFC3339Form) bool {
-	s := text
-	layout, clock := "15:04:05", s
-	if form == RFC3339LocalDateTime || form == RFC3339DateTime {
-		if len(s) < len("2006-01-02T") || s[10] != 'T' && s[10] != 't' {
-			return false
-		}
-		layout, clock = "2006-01-02T15:04:05", s[11:]
-		s = s[:10] + "T" + clock
-	}
-	offset := form == RFC3339FullTime || form == RFC3339DateTime
-	if !clockShape(clock, offset) {
-		return false
-	}
-	if offset {
-		layout += "Z07:00"
-		if last := len(s) - 1; s[last] == 'z' {
-			s = s[:last] + "Z"
-		}
-	}
-	sec := len(s) - len(clock) + len("15:04:")
-	leap := s[sec:sec+2] == "60"
-	if leap {
-		s = s[:sec] + "59" + s[sec+2:]
-	}
-	t, err := time.Parse(layout, s)
-	return err == nil && (!leap || !offset || t.UTC().Hour() == 23 && t.UTC().Minute() == 59)
-}
-
-// clockShape reports whether s is hh:mm:ss and an optional fraction of a dot
-// and at least one digit, then an offset where offset is set and nothing where
-// it is not.
-func clockShape(s string, offset bool) bool {
-	const clockLength = len("15:04:05")
-	if len(s) < clockLength || s[2] != ':' || s[5] != ':' {
-		return false
-	}
-	for _, i := range []int{0, 1, 3, 4, 6, 7} {
-		if !isDigit(s[i]) {
-			return false
-		}
-	}
-	rest := s[clockLength:]
-	if strings.HasPrefix(rest, ".") {
-		end := 1
-		for end < len(rest) && isDigit(rest[end]) {
-			end++
-		}
-		if end == 1 {
-			return false
-		}
-		rest = rest[end:]
-	}
-	if offset {
-		return isOffset(rest)
-	}
-	return rest == ""
-}
-
-// isOffset reports whether s is Z, z or ±hh:mm with hh 00-23 and mm 00-59.
-func isOffset(s string) bool {
-	if s == "Z" || s == "z" {
-		return true
-	}
-	if len(s) != len("+05:30") || s[0] != '+' && s[0] != '-' || s[3] != ':' {
-		return false
-	}
-	hour, hourRead := twoDigits(s[1:3])
-	minute, minuteRead := twoDigits(s[4:6])
-	return hourRead && minuteRead && hour <= 23 && minute <= 59
-}
-
-// twoDigits reads s, two bytes, as a number, and false when either is not a
-// digit.
-func twoDigits(s string) (int, bool) {
-	if !isDigit(s[0]) || !isDigit(s[1]) {
-		return 0, false
-	}
-	return int(s[0]-'0')*10 + int(s[1]-'0'), true
 }
 
 // uuidLength is the length of the 8-4-4-4-12 form isUUID reads: 32

@@ -12,9 +12,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// codeRouteRepeated is the code of a tag one discriminator routes by two
+// codeRouteDuplicate is the code of a tag one discriminator routes by two
 // spellings.
-const codeRouteRepeated = "ir/discriminator-route-repeated"
+const codeRouteDuplicate = "ir/discriminator-route-duplicate"
 
 // TestVerify_ARouteSpeltTwiceIsAViolation holds a union's discriminator to one
 // spelling of each tag's route. A decoder routes by Mapping, or by a variant's
@@ -51,7 +51,7 @@ func TestVerify_ARouteSpeltTwiceIsAViolation(t *testing.T) {
 			union.WireTagged = true
 			union.Discriminator = &ir.Discriminator{PropertyName: "kind", Mapping: tc.mapping, DecodeOnlyRoutes: tc.decodeOnly}
 
-			got := unionViolations(t, doc, codeRouteRepeated)
+			got := unionViolations(t, doc, codeRouteDuplicate)
 
 			require.Len(t, got, len(tc.repeated), "one violation for each tag spelt twice")
 			for i, key := range tc.repeated {
@@ -78,7 +78,7 @@ func TestVerify_AVariantWhoseTypeIsUnnamedOrMissingRoutesNoName(t *testing.T) {
 		"": "type/x/Leaf", "type/x/Missing": "type/x/Leaf", "Missing": "type/x/Leaf",
 	}}
 
-	assert.Empty(t, unionViolations(t, doc, codeRouteRepeated))
+	assert.Empty(t, unionViolations(t, doc, codeRouteDuplicate))
 }
 
 // TestVerify_AModelDiscriminatorsRoutesAreHeldToo holds a model's
@@ -107,7 +107,7 @@ func TestVerify_AModelDiscriminatorsRoutesAreHeldToo(t *testing.T) {
 				},
 			})
 
-			got := unionViolations(t, doc, codeRouteRepeated)
+			got := unionViolations(t, doc, codeRouteDuplicate)
 
 			if !tc.repeated {
 				assert.Empty(t, got)

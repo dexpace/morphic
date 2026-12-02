@@ -116,7 +116,7 @@ func (readings *AliasChainReadings) admissionThrough(id ir.TypeID, kind JSONInst
 	if !read || !aliases.admits {
 		return instanceAdmission{}, read
 	}
-	end, _, _ := readings.index.ChainEnd(id)
+	end, _ := readings.index.End(id)
 	node, held := readings.node(end)
 	if !held || ir.IsNilTypeDef(node) || !isStructural(node) || !sourceAdmits(readings.walk, node.Common().Provenance, kind) {
 		return instanceAdmission{}, true
@@ -128,7 +128,7 @@ func (readings *AliasChainReadings) admissionThrough(id ir.TypeID, kind JSONInst
 // on, or scalar where the chain repeats a type or ends naming one the registry
 // lacks, which stands for itself.
 func (readings *AliasChainReadings) endOf(scalar *ir.Scalar) ir.TypeDef {
-	end, _, cyclic := readings.index.ChainEnd(scalar.Base.Target)
+	end, cyclic := readings.index.End(scalar.Base.Target)
 	if cyclic {
 		return scalar
 	}

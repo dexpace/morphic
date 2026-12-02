@@ -128,7 +128,7 @@ func finalAsKept(step Merger, final declaration, written []declaration, winner i
 	for i := range written {
 		bounds[i] = allBounds(judge, &written[i].property)
 	}
-	for keyword := range constraintKeywords() {
+	for keyword := range ir.ConstraintKeywords() {
 		giving := slices.IndexFunc(bounds, func(constraints *ir.Constraints) bool {
 			return ir.SameKeywordValue(constraints, kept, keyword)
 		})

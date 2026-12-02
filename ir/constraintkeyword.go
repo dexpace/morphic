@@ -3,16 +3,21 @@
 
 package ir
 
+import (
+	"iter"
+	"strconv"
+)
+
 // ConstraintKeyword is one keyword [Constraints] holds, named by its IR JSON
-// member, in the fixed order an intersection and its reports try them.
-// UniqueItems is none: it has no absent state, and an intersection holds it
-// wherever either side does.
+// member, in the fixed order an intersection and its reports try them. Its
+// zero value names none. UniqueItems is none: it has no absent state, and an
+// intersection holds it wherever either side does.
 type ConstraintKeyword uint8
 
 // The keywords of [Constraints], in the order an intersection tries them.
 const (
 	// ConstraintKeywordMin is Constraints.Min.
-	ConstraintKeywordMin ConstraintKeyword = iota
+	ConstraintKeywordMin ConstraintKeyword = iota + 1
 	// ConstraintKeywordExclusiveMin is Constraints.ExclusiveMin.
 	ConstraintKeywordExclusiveMin
 	// ConstraintKeywordMax is Constraints.Max.
@@ -43,14 +48,62 @@ const (
 	ConstraintKeywordPatternMessage
 )
 
-// constraintKeywordCount is how many keywords [ConstraintKeyword] names: one
-// past the last. It is no ConstraintKeyword, so no switch over one names it.
-const constraintKeywordCount = int(ConstraintKeywordPatternMessage) + 1
+// ConstraintKeywords yields every [ConstraintKeyword] once, in their fixed
+// order: ConstraintKeywordMin first, ConstraintKeywordPatternMessage last.
+func ConstraintKeywords() iter.Seq[ConstraintKeyword] {
+	return func(yield func(ConstraintKeyword) bool) {
+		for keyword := ConstraintKeywordMin; keyword <= ConstraintKeywordPatternMessage; keyword++ {
+			if !yield(keyword) {
+				return
+			}
+		}
+	}
+}
+
+// String is the IR JSON member of the [Constraints] field keyword names, as
+// min or patternMessage, and ConstraintKeyword(n) for a value n no constant
+// names.
+func (keyword ConstraintKeyword) String() string {
+	switch keyword {
+	case ConstraintKeywordMin:
+		return "min"
+	case ConstraintKeywordExclusiveMin:
+		return "exclusiveMin"
+	case ConstraintKeywordMax:
+		return "max"
+	case ConstraintKeywordExclusiveMax:
+		return "exclusiveMax"
+	case ConstraintKeywordMultipleOf:
+		return "multipleOf"
+	case ConstraintKeywordPrecision:
+		return "precision"
+	case ConstraintKeywordScale:
+		return "scale"
+	case ConstraintKeywordMinLength:
+		return "minLength"
+	case ConstraintKeywordMaxLength:
+		return "maxLength"
+	case ConstraintKeywordMinItems:
+		return "minItems"
+	case ConstraintKeywordMaxItems:
+		return "maxItems"
+	case ConstraintKeywordMinProperties:
+		return "minProperties"
+	case ConstraintKeywordMaxProperties:
+		return "maxProperties"
+	case ConstraintKeywordPattern:
+		return "pattern"
+	case ConstraintKeywordPatternMessage:
+		return "patternMessage"
+	default:
+		return "ConstraintKeyword(" + strconv.Itoa(int(keyword)) + ")"
+	}
+}
 
 // keywordSlot is where a [Constraints] stores one keyword, exactly one of a
-// number's, a count's or a text's, and how two values of it meet: a number or
-// a count by its meet, which returns the value saying what both say and false
-// where no one value does, and a text only where both are one.
+// number's, a count's or a text's, and how two values of it intersect: a
+// number or a count by its function, which returns the value saying what both
+// say and false where no one value does, and a text only where both are one.
 type keywordSlot struct {
 	number     **BigVal
 	count      **int64
@@ -59,9 +112,8 @@ type keywordSlot struct {
 	countMeet  func(x, y *int64) (*int64, bool)
 }
 
-// slotOf returns where constraints stores keyword. A keyword outside the
-// declared ones has no slot, which a caller never asks for: the keywords are
-// iterated up to constraintKeywordCount.
+// slotOf returns where constraints stores keyword. A value no constant names
+// has no slot, so it is set nowhere and clearing it clears nothing.
 func (constraints *Constraints) slotOf(keyword ConstraintKeyword) keywordSlot {
 	switch keyword {
 	case ConstraintKeywordMin:
@@ -171,7 +223,7 @@ func (constraints *Constraints) copied() *Constraints {
 		return nil
 	}
 	out := *constraints
-	for keyword := range ConstraintKeyword(constraintKeywordCount) {
+	for keyword := range ConstraintKeywords() {
 		slot := out.slotOf(keyword)
 		switch {
 		case slot.number != nil && *slot.number != nil:
@@ -190,7 +242,7 @@ func (constraints *Constraints) holdsNothing() bool {
 	if constraints == nil {
 		return true
 	}
-	for keyword := range ConstraintKeyword(constraintKeywordCount) {
+	for keyword := range ConstraintKeywords() {
 		if constraints.SetsKeyword(keyword) {
 			return false
 		}
@@ -200,7 +252,7 @@ func (constraints *Constraints) holdsNothing() bool {
 
 // compareNumbers orders a and b by magnitude, and returns false where either is
 // a literal no Decimal holds, unless they are one text. Reading such a literal
-// as zero would meet two bounds into one the source never wrote.
+// as zero would intersect two bounds into one the source never wrote.
 func compareNumbers(a, b BigVal) (int, bool) {
 	if a == b {
 		return 0, true

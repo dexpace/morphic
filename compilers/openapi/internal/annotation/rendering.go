@@ -31,8 +31,8 @@ func CanonicalRendering(value jsontext.Value) string {
 	return out.String()
 }
 
-// RenderedAlike reports whether a and b render alike (CanonicalRendering):
-// the one comparer of two writings of a keyword.
+// RenderedAlike reports whether a and b render alike (CanonicalRendering), as
+// two writings of one keyword are compared.
 func RenderedAlike(a, b jsontext.Value) bool {
 	return CanonicalRendering(a) == CanonicalRendering(b)
 }

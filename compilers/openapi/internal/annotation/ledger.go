@@ -81,26 +81,44 @@ type pendingKeeping struct {
 }
 
 // KeptKeywordClaim is what one writer of a node keeps of one key, until the
-// node settles: the value under Key as the writer keeps it written flat, the
-// keyword it is written under (Keyword), or the node it renders from where its
-// keeping writes it (Written), rendered only where another writer meets it,
-// its reason and provenance, and the
-// keeper's own reports, which stand wherever it is kept where
-// ReportedWhereKept says so, or the keeping that writes and reports it with
-// others (KeptBy). A boolean exclusive flag names its bound's key in Modifies,
-// and settles with it.
+// node settles (KeptKeywordClaims): kept as claimed where the writer is the
+// node's only one, and otherwise as the settlement places it, under its own
+// key, apart under its writer's entry key, or in its writer's entry kept
+// whole.
 type KeptKeywordClaim struct {
-	Key                    string
-	Keyword                string
-	Modifies               string
-	Value                  jsontext.Value
-	Written                *yaml.Node
-	Reason                 ir.UnmodeledReason
-	Report                 []ir.Diagnostic
-	ReportedWhereKept      bool
-	KeptBy                 *KeptKeywordKeeping
-	Provenance             ir.Provenance
-	WrittenBy              WritingSite
+	// Key is the Unmodeled key the value is kept under where kept as claimed
+	// (EntryKey).
+	Key string
+	// Keyword is the keyword the value is written under.
+	Keyword string
+	// Modifies is the key of the bound a boolean exclusive flag modifies, with
+	// whose claims it settles as one, and empty for any other value.
+	Modifies string
+	// Value is the value as the writer keeps it written flat, empty where
+	// Written holds it.
+	Value jsontext.Value
+	// Written is the node the value is written as, which the settlement renders
+	// into Value, nil where Value holds it.
+	Written *yaml.Node
+	// Reason is why the value is kept.
+	Reason ir.UnmodeledReason
+	// Report is what the writer reports of the value kept as claimed, unless
+	// KeptBy reports it.
+	Report []ir.Diagnostic
+	// ReportedWhereKept says Report stands wherever the value is kept, apart or
+	// whole too, so no report of its writer's entry names it.
+	ReportedWhereKept bool
+	// KeptBy is the keeping that writes the value and reports it with the
+	// others it keeps, nil where the value is kept under Key as written.
+	KeptBy *KeptKeywordKeeping
+	// Provenance is where the value is written, which the entry keeping it
+	// carries.
+	Provenance ir.Provenance
+	// WrittenBy is the writer of the node that keeps the value.
+	WrittenBy WritingSite
+	// KeptAtEveryWritingSite says the value is kept wherever a writer writes
+	// it, never dropped because another writer's entry, kept whole or standing
+	// around it, holds the same value: a promotion reads its key at each.
 	KeptAtEveryWritingSite bool
 	// Read says the writer's value is no keep but read into the node: it holds
 	// its key's one value, so another writer's otherwise is kept apart, and is

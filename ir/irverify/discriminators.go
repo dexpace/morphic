@@ -34,7 +34,7 @@ func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 				continue
 			}
 			vs = append(vs, Violation{
-				Code: "ir/discriminator-route-repeated",
+				Code: "ir/discriminator-route-duplicate",
 				Message: "discriminator routes the tag " + strconv.Quote(key) +
 					" in DecodeOnlyRoutes, a second spelling of the route " + first,
 				Path: typePath(id) + ".Discriminator.DecodeOnlyRoutes[" + key + "]",
