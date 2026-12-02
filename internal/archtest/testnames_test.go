@@ -33,6 +33,9 @@ var (
 	// runAlternative is an alternative of a -run pattern that is a test's name
 	// alone, anchored or not.
 	runAlternative = regexp.MustCompile(`^\^?(Test[A-Za-z0-9_]*)\$?$`)
+	// tableRow is a row of a Markdown table, which every table here opens
+	// with a pipe.
+	tableRow = regexp.MustCompile(`^ {0,3}\|`)
 )
 
 // testNamePlaceholders are the names written as a test's that stand for no
@@ -143,7 +146,7 @@ func documentTestProblems(rel, text string, declared map[string]map[string]bool)
 	named := 0
 	for i, line := range strings.Split(text, "\n") {
 		for _, span := range keydoc.Spans(line) {
-			for _, test := range spanTests(span) {
+			for _, test := range spanTests(renderedSpan(line, span)) {
 				if testNamePlaceholders[test.qualifiedName()] != "" {
 					continue
 				}
@@ -160,6 +163,16 @@ func documentTestProblems(rel, text string, declared map[string]map[string]bool)
 		}
 	}
 	return problems, named
+}
+
+// renderedSpan returns span as its line renders it: a table row writes a pipe
+// in a span as \|, which renders as the pipe a -run pattern's alternatives are
+// split by. Outside a table, \| stays as written.
+func renderedSpan(line, span string) string {
+	if !tableRow.MatchString(line) {
+		return span
+	}
+	return strings.ReplaceAll(span, `\|`, "|")
 }
 
 // spanTests returns each test a span of code names: the span itself where it
@@ -229,10 +242,10 @@ func takesTestingT(fn *ast.FuncDecl, testingNames []string) bool {
 // test declares, a family prefix, a subtest, a placeholder, a name inside a
 // longer span or another command's -run, and names nothing declares, in a
 // document, a skill and under testdata, each bare, qualified by its package,
-// the wrong one and one no file has, and in a go test command's -run pattern
-// of each form, among them a family's prefix anchored at its end, held to
-// what go test -list lists. A test file imports testing under another name, and
-// one imports a package that only shares testing's name.
+// the wrong one and one no file has, and in -run patterns of each form, among
+// them a family's prefix anchored at its end and a table row's escaped pipe,
+// held to what go test -list lists. A test file imports testing under another
+// name, and one imports a package that only shares testing's name.
 func TestTestNameProblems_ReportsANameNoTestDeclares(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -264,7 +277,9 @@ func TestImpostor(t *testing.T) {}
 		"`go test ./a -run '^TestFamily$'`, `go test ./a -run '^TestFamily_One$|^TestFamily'` and `go test ./a -run 'TestFamily$'`.\n"+
 		"`go test ./a -run 'TestReal|TestRea|Test.*Wide' -update`, `go test -run \"TestAliased|^TestGone$/^row$\"`,\n"+
 		"`go test ./x -run '^TestName$'`, `go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
-		"`go test ./a | grep -run TestGone`.\n")
+		"`go test ./a | grep -run TestGone`.\n"+
+		"| A row | `go test ./a -run 'TestGone\\|TestReal'` |\n"+
+		"Outside a table `go test ./a -run 'TestGone\\|TestReal'` escapes a pipe.\n")
 	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
 		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`.\n")
 	writeDocFile(t, filepath.Join(root, "x", "testdata", "fixture.md"), "`TestUnread`\n")
@@ -283,7 +298,7 @@ func TestImpostor(t *testing.T) {}
 
 	problems, named, err := testNameProblems(root, declared)
 	require.NoError(t, err)
-	assert.Equal(t, 27, named, "each name read is counted once")
+	assert.Equal(t, 30, named, "each name read is counted once")
 	assert.Equal(t, []string{
 		`GUIDE.md:3 names "TestGone", which no test file declares`,
 		`GUIDE.md:3 names "TestHelper", which no test file declares`,
@@ -294,6 +309,7 @@ func TestImpostor(t *testing.T) {}
 		`GUIDE.md:8 names "TestRea", which no test file declares`,
 		`GUIDE.md:8 names "^TestGone$", which no test file declares`,
 		`GUIDE.md:9 names "TestHelper", which no test file declares`,
+		`GUIDE.md:11 names "TestGone", which no test file declares`,
 		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
 		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
 	}, problems)
