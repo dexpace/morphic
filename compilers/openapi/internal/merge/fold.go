@@ -34,11 +34,9 @@ type Merger struct {
 	// Sources names the documents a declaration's Provenance.Source indexes,
 	// so a report names the one an entry brought a declaration from (at).
 	Sources []ir.SourceInfo
-	// AliasChainIndex is the run's index of its alias chains, over the
-	// registry its settlements receive, and AliasChainReadings what merge reads
-	// of them through it: each built once a run, so a chain many models' folds
-	// read is read once.
-	AliasChainIndex    *ir.AliasChainIndex
+	// AliasChainReadings is what merge reads of the run's alias chains,
+	// through the index the run's settlements are handed: built once a run,
+	// so a chain many models' folds read is read once.
 	AliasChainReadings *AliasChainReadings
 	// ValueAdmissionReader judges whether a type admits a value
 	// (NewFoldValueAdmissionReader), over the registry the run's readings

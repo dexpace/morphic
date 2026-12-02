@@ -33,9 +33,9 @@ type members struct {
 	cut   ir.TypeID
 	// queued says settleMembers is queued, once a run.
 	queued bool
-	// reg is the registry the settlement reads, aliases the run's index of
-	// its alias chains (RunAliasChainIndex), and readings merge's readings of
-	// them, built at the first model settled, whose fields are their walk.
+	// reg is the registry the settlement reads, aliases the index of its alias
+	// chains the settlement is handed, and readings merge's readings of them,
+	// built at the first model settled, whose fields are their walk.
 	reg      ir.TypeRegistry
 	aliases  *ir.AliasChainIndex
 	readings *merge.AliasChainReadings
@@ -107,8 +107,8 @@ const maxMemberReads = 1 << 24
 
 // Settle settles each noted model. What every model composing a member's
 // declarations reports alike is said once after pruning (merge.ReportOnce).
-func (k settleMembers) Settle(ctx context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
-	return k.inRounds(ctx, reg)
+func (k settleMembers) Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+	return k.inRounds(ctx, reg, aliases)
 }
 
 // inRounds settles each noted model in rounds, each round in settleOrder, so
@@ -118,9 +118,9 @@ func (k settleMembers) Settle(ctx context.Context, reg ir.TypeRegistry) []ir.Dia
 // its members is reached (settleRound). It asks ctx before each model, as one
 // fold may judge 64 declarations pair by pair, and returns once it is done:
 // the run then assembles no document.
-func (k settleMembers) inRounds(ctx context.Context, reg ir.TypeRegistry) []ir.Diagnostic {
+func (k settleMembers) inRounds(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	rec := membersOf(k.c)
-	rec.shared, rec.reg, rec.aliases = sharedNames(reg), reg, RunAliasChainIndex(k.c, reg)
+	rec.shared, rec.reg, rec.aliases = sharedNames(reg), reg, aliases
 	sources := k.c.Sources()
 	var diags []ir.Diagnostic
 	for range maxMemberRounds {
@@ -281,7 +281,6 @@ func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields,
 		IDs:                  modelFieldsValue.c.IDs(),
 		Doc:                  modelFieldsValue.c.Place(),
 		Sources:              sources,
-		AliasChainIndex:      rec.aliases,
 		AliasChainReadings:   rec.readings,
 		ValueAdmissionReader: runValueAdmissionReader(rec, reg),
 		PrunedDiagnostics:    &trackers.prunedDiagnostics,

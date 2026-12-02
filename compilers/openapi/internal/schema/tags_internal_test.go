@@ -33,7 +33,7 @@ func TestUnionTags_ReportsWhatItCannotSettle(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u", pointer: "/components/schemas/U"}
-			diags := tags.Settle(t.Context(), reg)
+			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			require.Len(t, diags, 1)
 			assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 			assert.Equal(t, ir.SeverityError, diags[0].Severity)
@@ -85,7 +85,7 @@ func TestUnionTags_ReadsOnlyWhatItWasDeferredFor(t *testing.T) {
 			if strings.HasPrefix(name, "a declared mapping") {
 				tags.entries = []string{"a"}
 			}
-			diags := tags.Settle(t.Context(), reg)
+			diags := tags.Settle(t.Context(), reg, ir.NewAliasChainIndex(reg.Lookup))
 			if tc.bug {
 				require.Len(t, diags, 1)
 				assert.Equal(t, diag.InternalInvariant, diags[0].Code)
@@ -168,9 +168,10 @@ func settleAllocs(t *testing.T, width, pinned int) float64 {
 
 	tags := unionTags{c: servicetest.Context(t, openapitest.EmptySpec, service.Policy{}).Ctx, id: "type/u",
 		pointer: "/components/schemas/U"}
+	aliases := ir.NewAliasChainIndex(reg.Lookup)
 	fewest := math.Inf(1)
 	for range 20 {
-		fewest = min(fewest, testing.AllocsPerRun(1, func() { tags.Settle(t.Context(), reg) }))
+		fewest = min(fewest, testing.AllocsPerRun(1, func() { tags.Settle(t.Context(), reg, aliases) }))
 	}
 	return fewest
 }

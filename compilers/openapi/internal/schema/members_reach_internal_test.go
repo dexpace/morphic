@@ -61,29 +61,6 @@ func TestMembers_ReadsGrowLinearlyWhereEachLevelBringsAFreshPart(t *testing.T) {
 	assert.LessOrEqual(t, float64(reads[2]-reads[1]), 2.5*float64(reads[1]-reads[0]), "reads at 100, 200, 400 levels: %v", reads)
 }
 
-// TestRunAliasChainIndex_IsOneIndexPerRun pins the run's alias index: one
-// index for every reader of one run, built over the registry the settlement
-// receives and reading it as it stands, and another for another run.
-func TestRunAliasChainIndex_IsOneIndexPerRun(t *testing.T) {
-	t.Parallel()
-	spec := openapitest.ComponentSpecVer("3.1.0", "    A: {type: string}\n")
-	first, _ := LoweredFor(t, spec)
-	second, _ := LoweredFor(t, spec)
-	reg := ir.TypeRegistry{
-		"type/a": &ir.Scalar{ID: "type/a", Base: &ir.TypeRef{Target: "type/b"}},
-		"type/b": &ir.Model{ID: "type/b"},
-	}
-
-	index := RunAliasChainIndex(first.Ctx, reg)
-
-	require.NotNil(t, index)
-	assert.Same(t, index, RunAliasChainIndex(first.Ctx, reg), "one index per run")
-	assert.NotSame(t, index, RunAliasChainIndex(second.Ctx, reg), "another run's")
-	end, cyclic := index.End("type/a")
-	assert.Equal(t, ir.TypeID("type/b"), end)
-	assert.False(t, cyclic)
-}
-
 // TestMembers_AModelMintedThisRoundIsComposedOfItsParts pins the reach a fold
 // asks of a node another fold of the same round minted, which the round's
 // index may not hold, read from its own edges and those of each minted node

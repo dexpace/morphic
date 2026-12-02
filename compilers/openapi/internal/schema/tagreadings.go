@@ -29,29 +29,22 @@ type readKey struct {
 // admitting any value either way.
 type tagReadings struct {
 	read map[readKey]tagSet
-	// c is the run's context, whose alias index the readings read chains
-	// through (RunAliasChainIndex).
-	c lowering.Ctx
 }
 
 // readingsOf returns the run's tagReadings, which every copy of loweringContext
 // shares.
 func readingsOf(loweringContext lowering.Ctx) *tagReadings {
 	return lowering.Settled(loweringContext, func() *tagReadings {
-		return &tagReadings{read: map[readKey]tagSet{}, c: loweringContext}
+		return &tagReadings{read: map[readKey]tagSet{}}
 	})
 }
 
-// tagRegistry is the registry a reading reads, and the run's index of its
-// alias chains (RunAliasChainIndex), through which it reads each chain once.
+// tagRegistry is the registry a reading reads, and the index of its alias
+// chains the settlements are handed (compile.Settlement), through which it
+// reads each chain once a run.
 type tagRegistry struct {
 	types   ir.TypeRegistry
 	aliases *ir.AliasChainIndex
-}
-
-// over returns the registry reg as the readings read it.
-func (r *tagReadings) over(reg ir.TypeRegistry) tagRegistry {
-	return tagRegistry{types: reg, aliases: RunAliasChainIndex(r.c, reg)}
 }
 
 // stored reports whether r holds a reading, which no settlement rewriting
@@ -62,12 +55,12 @@ func (r *tagReadings) stored() bool { return len(r.read) > 0 }
 // property name: what its member admits (member, or any value where ok is
 // false, as it declares none), met with what each union it composes admits
 // there (conjunctKeys).
-func (r *tagReadings) object(reg ir.TypeRegistry, flat ir.Flattening, member ir.FlatProperty, ok bool, name string) tagSet {
+func (r *tagReadings) object(reg tagRegistry, flat ir.Flattening, member ir.FlatProperty, ok bool, name string) tagSet {
 	got := anything()
 	if ok {
 		got = r.member(reg, member)
 	}
-	for _, readKey := range conjunctKeys(r.over(reg), flat, name) {
+	for _, readKey := range conjunctKeys(reg, flat, name) {
 		got = meet(got, r.fold(reg, readKey))
 	}
 	return got
@@ -75,12 +68,11 @@ func (r *tagReadings) object(reg ir.TypeRegistry, flat ir.Flattening, member ir.
 
 // member returns what every declaration of flatProperty admits, as an instance
 // meets them all: the one it takes and those it overrides.
-func (r *tagReadings) member(reg ir.TypeRegistry, flatProperty ir.FlatProperty) tagSet {
-	tags := r.over(reg)
-	for _, readKey := range memberKeys(tags, flatProperty) {
+func (r *tagReadings) member(reg tagRegistry, flatProperty ir.FlatProperty) tagSet {
+	for _, readKey := range memberKeys(reg, flatProperty) {
 		r.fold(reg, readKey)
 	}
-	return r.memberOf(tags, flatProperty)
+	return r.memberOf(reg, flatProperty)
 }
 
 // fold reads root and each reading it reaches not read yet, once a run, by
@@ -88,11 +80,10 @@ func (r *tagReadings) member(reg ir.TypeRegistry, flatProperty ir.FlatProperty) 
 // components, each read once the components it reaches are (readComponent), so
 // a cycle reads alike from wherever it is entered. Each reading is entered
 // once, which bounds the walk.
-func (r *tagReadings) fold(types ir.TypeRegistry, root readKey) tagSet {
+func (r *tagReadings) fold(reg tagRegistry, root readKey) tagSet {
 	if got, read := r.read[root]; read {
 		return got
 	}
-	reg := r.over(types)
 	flats := map[readKey]ir.Flattening{}
 	walkComponents(root,
 		func(key readKey) []readKey {
@@ -176,7 +167,7 @@ func (r *tagReadings) combine(reg tagRegistry, key readKey, flat ir.Flattening, 
 			if id := throughAliases(reg.aliases, variant.Type.Target); cycle[readKey{id: id}] {
 				return anything() // a union on a cycle of unions bounds nothing
 			}
-			sets[i] = r.refOf(reg.types, variant.Type)
+			sets[i] = r.refOf(reg, variant.Type)
 		}
 		return closedJoin(union, sets)
 	}
@@ -213,8 +204,7 @@ func closedJoin(union *ir.Union, sets []tagSet) tagSet {
 // with the null typeRef admits: what the value reading of a union holds, which
 // fold must have read, and leaf's for any other node, read once a run, as many
 // declarations name one Enum.
-func (r *tagReadings) refOf(types ir.TypeRegistry, typeRef ir.TypeRef) tagSet {
-	reg := r.over(types)
+func (r *tagReadings) refOf(reg tagRegistry, typeRef ir.TypeRef) tagSet {
 	id := throughAliases(reg.aliases, typeRef.Target)
 	readKeyValue := readKey{id: id}
 	got, read := r.read[readKeyValue]
@@ -229,9 +219,9 @@ func (r *tagReadings) refOf(types ir.TypeRegistry, typeRef ir.TypeRef) tagSet {
 // memberOf returns what every declaration of flatProperty admits, each as refOf
 // reads it.
 func (r *tagReadings) memberOf(reg tagRegistry, flatProperty ir.FlatProperty) tagSet {
-	got := r.refOf(reg.types, flatProperty.Property.Type)
+	got := r.refOf(reg, flatProperty.Property.Type)
 	for _, propertyDecl := range flatProperty.Overridden {
-		got = meet(got, r.refOf(reg.types, propertyDecl.Property.Type))
+		got = meet(got, r.refOf(reg, propertyDecl.Property.Type))
 	}
 	return got
 }
