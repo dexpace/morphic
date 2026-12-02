@@ -24,15 +24,15 @@ func countedModel(id ir.TypeID, base ir.TypeID, minimum, maximum *int64) *ir.Mod
 	return model
 }
 
-// TestValidate_AModelsCountsAreJoinedAcrossItsComposition holds pass.Validate
-// to the member counts an instance of a model meets, those of every model it
-// composes along Base and Mixins (ir.Flattening.MemberCountBounds): a model
-// whose join crosses admits no object, told by the first model whose join
-// does, so one composing it, directly or through an alias, draws nothing, one
-// composing what names no model tells its own, and
-// a default is judged against the join, the second default of one model read
-// off the join already read.
-func TestValidate_AModelsCountsAreJoinedAcrossItsComposition(t *testing.T) {
+// TestValidate_AModelsCountsAreIntersectedAcrossItsComposition holds
+// pass.Validate to the member counts an instance of a model meets, those of
+// every model it composes along Base and Mixins (ir.PropertyCountBounds): a
+// model whose intersection crosses admits no object, told by the first model
+// whose intersection does, so one composing it, directly or through an alias,
+// draws nothing, one composing what names no model tells its own, and a
+// default is judged against the intersection, the second default of one model
+// read off the intersection already read.
+func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) {
 	t.Parallel()
 	one, two := new(int64(1)), new(int64(2))
 	doc := modelOf(
@@ -65,3 +65,4 @@ func TestValidate_AModelsCountsAreJoinedAcrossItsComposition(t *testing.T) {
 		{"property/a/again", "default lies outside the bounds declared for it"},
 	}, found(t, doc, defaultCode))
 }
+

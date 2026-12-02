@@ -15,8 +15,8 @@ import (
 )
 
 // crossedCompositionCycles reports each cycle of models composing one another
-// along Base and Mixins whose joined member counts (ir.Flattening's
-// MemberCountBounds) admit no object, once, as an openapi/unsatisfiable-schema
+// along Base and Mixins whose intersected member counts
+// (ir.PropertyCountBounds) admit no object, once, as an openapi/unsatisfiable-schema
 // warning at the member written first (provenance.ComparePointers): every
 // member meets the one join, so no member tells it as a model composing a
 // crossed one does (docs/compilers/openapi.md#additional-properties).
@@ -29,11 +29,12 @@ func crossedCompositionCycles(types ir.TypeRegistry) []ir.Diagnostic {
 	}
 	slices.Sort(composing)
 	var out []ir.Diagnostic
+	propertyCounts := ir.NewPropertyCountBounds(types.Lookup, ir.NewAliasChainIndex(types.Lookup))
 	for _, component := range irfacts.CompositionStronglyConnectedComponents(types, composing) {
 		if len(component) < 2 && !slices.Contains(ir.ComposedOf(types[component[0]]), component[0]) {
 			continue
 		}
-		joined := ir.FlattenedProperties(types, component[0]).MemberCountBounds
+		joined := propertyCounts.Of(component[0])
 		if joined == nil || joined.MinProperties == nil || joined.MaxProperties == nil || *joined.MinProperties <= *joined.MaxProperties {
 			continue
 		}

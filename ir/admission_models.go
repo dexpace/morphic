@@ -75,16 +75,16 @@ func (reader *ValueAdmissionReader) modelFactsOf(id TypeID) *modelFacts {
 // no model, each of which must admit value too: an object holding every
 // required member, each member it holds admitted by every declaration of it,
 // each member a model of the composition declares none for admitted by that
-// model's closure, its member count within the composition's joined bounds,
-// and a yes unknown where a model or a declaration keeps an entry ir cannot
-// read.
+// model's closure, its member count within the composition's intersected
+// bounds (PropertyCountBounds), and a yes unknown where a model or a
+// declaration keeps an entry ir cannot read.
 func (call *admissionCall) modelVerdict(id TypeID, value *Value, depth int) (verdict, []admissionEdge) {
 	if value.Kind != ValueObject {
 		return kindRefused(call.reader.nodeOf(id)), nil
 	}
 	reader := call.reader
 	facts := reader.modelFactsOf(id)
-	judged := constraintsVerdict(facts.flat.MemberCountBounds, value, depth, reader.patterns)
+	judged := constraintsVerdict(reader.propertyCounts.Of(id), value, depth, reader.patterns)
 	for _, model := range facts.composition {
 		judged = judged.and(keptEntryVerdict(reader.nodeOf(model).Common().Unmodeled, reader.sourceFormats, value))
 	}

@@ -21,12 +21,12 @@ type aliasChains struct {
 	admission *ir.ValueAdmissionReader
 	judgments int
 	unjudged  *ir.Diagnostic
-	// joined holds the member counts of each model's composition read
-	// (memberCounts), by the type naming the model; counted says a model of
-	// types writes a member count, where none doing so leaves every join its
+	// propertyCounts reads the member counts of each model's composition
+	// (memberCounts) over the same index; counted says a model of types writes
+	// a member count, where none doing so leaves every intersection its
 	// model's own, so no composition is read.
-	joined  map[ir.TypeID]*ir.Constraints
-	counted bool
+	propertyCounts *ir.PropertyCountBounds
+	counted        bool
 }
 
 // aliasesSay is what the aliases of a chain from one of them to its end say:
@@ -61,7 +61,7 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 		}
 	}
 	return &aliasChains{types: types, index: index, aliases: aliases, admission: ir.NewValueAdmissionReader(lookup, index, nil),
-		judgments: maxValueJudgments, joined: map[ir.TypeID]*ir.Constraints{}, counted: counted}
+		judgments: maxValueJudgments, propertyCounts: ir.NewPropertyCountBounds(lookup, index), counted: counted}
 }
 
 // settle reads the chain of alias scalars from target to its end, however

@@ -266,7 +266,7 @@ func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 
 // TestValueAdmissionReader_ReadsRequiredNamesAndCounts pins the members an
 // object must hold, a declared one and one only Requires names, and the member
-// counts the model's composition joins (Flattening.MemberCountBounds).
+// counts the model's composition intersects (PropertyCountBounds).
 func TestValueAdmissionReader_ReadsRequiredNamesAndCounts(t *testing.T) {
 	t.Parallel()
 	undeclared := &ir.Model{ID: "type/Undeclared", Requires: []string{"q"}}
@@ -283,7 +283,7 @@ func TestValueAdmissionReader_ReadsRequiredNamesAndCounts(t *testing.T) {
 		{"a name only Requires lists, absent", "type/Undeclared", objectOf(), ir.AdmitsNo},
 		{"that name present", "type/Undeclared", objectOf("q", numberValue("1")), ir.AdmitsYes},
 		{"more members than a count admits", "type/Counted", objectOf("a", numberValue("1"), "b", numberValue("2")), ir.AdmitsNo},
-		{"a composed model's count joined with its own, met", "type/Composing", objectOf("a", numberValue("1")), ir.AdmitsYes},
+		{"a composed model's count intersected with its own, met", "type/Composing", objectOf("a", numberValue("1")), ir.AdmitsYes},
 		{"the composed model's maximum, past", "type/Composing", objectOf("a", numberValue("1"), "b", numberValue("2")), ir.AdmitsNo},
 		{"its own minimum, missed", "type/Composing", objectOf(), ir.AdmitsNo},
 	} {

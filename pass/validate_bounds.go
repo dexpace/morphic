@@ -233,20 +233,15 @@ func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, td ir.TypeDef) string
 }
 
 // memberCounts returns the member counts an instance of model, the type id
-// names, meets: those of every model its composition joins along Base and
-// Mixins, read through alias scalars (ir.Flattening.MemberCountBounds), and
-// the model's own where it composes none or no model writes one, as that join
-// then is its own.
+// names, meets: the intersection of those of every model its composition
+// brings along Base and Mixins, read through alias scalars
+// (ir.PropertyCountBounds), and the model's own where it composes none or no
+// model writes one, as that intersection then is its own.
 func (chains *aliasChains) memberCounts(id ir.TypeID, model *ir.Model) *ir.Constraints {
 	if !chains.counted || model.Base == nil && len(model.Mixins) == 0 {
 		return model.Constraints
 	}
-	if joined, read := chains.joined[id]; read {
-		return joined
-	}
-	joined := ir.FlattenedProperties(chains.types, id).MemberCountBounds
-	chains.joined[id] = joined
-	return joined
+	return chains.propertyCounts.Of(id)
 }
 
 // modelUnsatisfiable returns what the member counts an instance of model, the
