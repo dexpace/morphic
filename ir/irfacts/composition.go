@@ -11,13 +11,10 @@ import (
 	"github.com/dexpace/morphic/stronglyconnected"
 )
 
-// CompositionReaches reports whether from's composition reaches to: a path of
-// one edge or more along the edges ir.ComposedOf reads (a model's Base and
-// Mixins, an alias scalar's Base) leads from from to to, so a type reaches
-// itself only along a cycle, and an interface a model implements is no part.
-// It is answered from an index over those edges, built once beside the
-// exposure index, which keeps its own. An ID outside the index reaches
-// nothing.
+// CompositionReaches reports whether a path of one edge or more along the
+// edges ir.ComposedOf returns leads from from to to, so a type reaches itself
+// only along a cycle, and an interface a model implements is no part. It is
+// false for an ID the document neither declares nor composes.
 func (x *DocumentFacts) CompositionReaches(from, to ir.TypeID) bool {
 	return x.compositionIndex().reaches(from, to)
 }
@@ -89,11 +86,9 @@ func (c *composition) reaches(from, to ir.TypeID) bool {
 }
 
 // searchBetween searches a pair the intervals leave open from both ends in
-// turn, a vertex at a time: down from source along the edges, and up from
-// destination along the composers. It answers true once a side meets a vertex
-// the other has met, or one the intervals settle as on a path, and false once
-// either side runs out, so a pair where source reaches few vertices, or few
-// reach destination, costs that few steps whatever else the graph holds.
+// turn, down from source along the edges and up from destination along the
+// composers, until the sides meet or either runs out: a pair where source
+// reaches few vertices, or few reach destination, costs that few steps.
 func (c *composition) searchBetween(source, destination int) bool {
 	down := frontier{met: map[int]bool{source: true}, stack: []int{source}}
 	up := frontier{met: map[int]bool{destination: true}, stack: []int{destination}}
@@ -114,10 +109,8 @@ type frontier struct {
 	stack []int
 }
 
-// step steps from the last vertex queued to each neighbour adjacency names. A
-// neighbour the other side met, or one onPath settles as on a path, answers
-// true; one it settles as off every path is skipped, and any other not met
-// yet is met and queued.
+// step steps from the last vertex queued to its neighbours along adjacency,
+// and reports true at one the other side met or onPath settles as on a path.
 func (s *frontier) step(adjacency [][]int, other map[int]bool, onPath func(int) (reached, settled bool)) bool {
 	vertex := s.stack[len(s.stack)-1]
 	s.stack = s.stack[:len(s.stack)-1]
@@ -139,11 +132,10 @@ func (s *frontier) step(adjacency [][]int, other map[int]bool, onPath func(int) 
 }
 
 // CompositionStronglyConnectedComponents returns the strongly connected
-// components of the composition among ids, each in Tarjan's order: a component
-// after every one its edges reach. An edge of a type in ids is one
-// ir.ComposedOf returns, read to the type it names (aliasTargets): itself where
-// it names no alias, else its chain end, or on a cycle of aliases one of them.
-// It leads nowhere where that type is not among ids.
+// components of the composition among ids, in Tarjan's order: a component
+// after every one its edges reach. An edge is one ir.ComposedOf returns, read
+// through alias scalars (aliasTargets), and leads nowhere where the type it
+// names is not among ids.
 func CompositionStronglyConnectedComponents(types ir.TypeRegistry, ids []ir.TypeID) [][]ir.TypeID {
 	vertex := make(map[ir.TypeID]int, len(ids))
 	for i, id := range ids {
