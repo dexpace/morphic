@@ -192,9 +192,10 @@ the rule here rather than reading it across.
 
 - **Rule.** Rules 2.1 and 2.18 size a name to its scope, allowing one letter or `cfg` in a few
   lines. Here a name is long, literal and unabbreviated at any scope, bar the one-letter names
-  `.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds` allows and
-  the `ctx` and `err` that `CLAUDE.md` writes. Rule 2.18's point 5, no type information in a name,
-  still holds. `.golangci.yml` leaves off `varnamelen`, which both rules name, as it measures how
+  `.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds` allows,
+  such standard-library conventions as `r io.Reader` and `w io.Writer` among them, and the `ctx`
+  and `err` that `CLAUDE.md` writes. Rule 2.18's point 5, no type information in a name, still
+  holds. `.golangci.yml` leaves off `varnamelen`, which both rules name, as it measures how
   far a name is used from where it is declared.
 - **Why.** Names that needed their comments left the code unreadable to its owner (#2130); a
   reviewer reading chapter 02 could accept `ts *compile.Types` in a short function (#2394).
