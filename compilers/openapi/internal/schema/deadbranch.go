@@ -82,14 +82,7 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 	}
 	names := make([]string, 0, len(found))
 	for _, deadBranchAt := range found {
-		word := noValue
-		switch kinds, _ := lowersTo(loweringContext, deadBranchAt.st); {
-		case kinds != 0:
-			word = instanceWords(kinds)
-		case nullVerdictOf(loweringContext, deadBranchAt.st).mayAdmit(loweringContext):
-			word = "null"
-		}
-		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+word)
+		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+deadBranchWords(loweringContext, deadBranchAt.st))
 	}
 	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls,
 		admits: readElectedUnion(loweringContext, body).restKinds &^ kindNull}

@@ -59,7 +59,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
 	if st.of == nil && !leavesDead(loweringContext, at, schema) {
 		// A pair sharing no value, value sets read, with no branch dead by kind.
-		diags = append(diags, diagUnionsShareNothing(loweringContext, at, pointer, unionShape)...)
+		diags = append(diags, diagUnionsShareNothing(loweringContext, at, pointer, unionShape(loweringContext, at))...)
 	}
 	return built, ref, slices.Concat(diags, nullDiags, liftedNullFindings(loweringContext, at, schema, pointer))
 }

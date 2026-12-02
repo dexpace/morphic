@@ -252,7 +252,7 @@ func TestReferencedUnions_AWholeRefusalNamesEachRefusingUnion(t *testing.T) {
 	assert.Contains(t, several[0], `"ccc" satisfies none of the branches of the oneOf beside it`)
 	disjoint := at("Disjoint")
 	require.Len(t, disjoint, 1, "conjuncts sharing no kind draw their own report alone")
-	assert.Contains(t, disjoint[0], "share no value")
+	assert.Contains(t, disjoint[0], "no value satisfies")
 }
 
 // TestReferencedUnions_ARefusalNamesOneUnionInEitherOrder holds the union a

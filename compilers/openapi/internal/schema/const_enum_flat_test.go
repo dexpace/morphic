@@ -133,7 +133,7 @@ func TestAllOf_ATypeExcludingTheOneMemberSetsShareIsNamedInTheReport(t *testing.
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveString), scalar.Base.Target)
 	assert.Equal(t, []string{"openapi:allOf/0", "openapi:allOf/1"}, unmodeledKeys(scalar.Unmodeled))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.UnsatisfiableSchema, ir.SeverityWarning, "/components/schemas/S"),
-		"which the string it lowered as cannot state")
+		"; lowered as the string its type names — ")
 }
 
 // TestAllOf_AnEntryNotAnObjectBesideARefSharingNullIsTheNull holds an entry

@@ -296,7 +296,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 			return built, append(diags, diagNoLiveBeside(loweringContext, schema, pointer)...)
 		}
 		// The one report of conjuncts sharing no value reads the union as one.
-		return built, append(diags, diagNoLiveBranch(loweringContext, schema, pointer)...)
+		return built, append(diags, diagNoLiveBranch(loweringContext, schema, pointer, keptBodyShape(built))...)
 	case unionSaidByBody:
 		built, bodyDiags, afterDiags := lower(loweringContext, ts, depth, schema, pointer, st)
 		keptDiags := keepLiftedNulls(loweringContext, schema, pointer, built)
@@ -458,15 +458,7 @@ func diagDeadBranchesAt(loweringContext lowering.Ctx, branches []statement.Subsc
 		if !dead[i] {
 			continue
 		}
-		word := noValue
-		st := loweringContext.Statements().Subschema(b)
-		switch kinds, _ := lowersTo(loweringContext, st); {
-		case kinds != 0:
-			word = instanceWords(kinds)
-		case nullVerdictOf(loweringContext, st).mayAdmit(loweringContext):
-			word = "null"
-		}
-		names = append(names, key+"/"+strconv.Itoa(i)+": "+word)
+		names = append(names, key+"/"+strconv.Itoa(i)+": "+deadBranchWords(loweringContext, loweringContext.Statements().Subschema(b)))
 	}
 	if len(names) == 0 {
 		return nil
@@ -550,15 +542,15 @@ func deadAgainst(loweringContext lowering.Ctx, branches []statement.Subschema, r
 // diagNoLiveBranch is the one warning schema, written at pointer and writing
 // no conjunct, draws where no branch of the union it elects lives: the
 // conjuncts sharing no value, the union one of them (diagUnionApartFromBody),
-// or, where their kinds share one, the branches a closure beside them refuses
-// (diagRefusedBranches).
-func diagNoLiveBranch(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+// the schema having lowered as shape, or, where their kinds share one, the
+// branches a closure beside them refuses (diagRefusedBranches).
+func diagNoLiveBranch(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	if readElectedUnion(loweringContext, schema).nullTwice {
 		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,
 			"no branch of this oneOf shares a value with the rest of this schema but null, and null matches "+
 				"more than one of them, which a oneOf refuses, so no instance satisfies this schema")}
 	}
-	if diags := diagUnionApartFromBody(loweringContext, schema, pointer); len(diags) > 0 {
+	if diags := diagUnionApartFromBody(loweringContext, schema, pointer, shape); len(diags) > 0 {
 		return diags
 	}
 	// A body admitting null alone, its kinds read alike, keeps the union, its
@@ -615,16 +607,27 @@ func refusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, poi
 }
 
 // diagUnionApartFromBody is the warning schema, written at pointer beside a
-// body that is no Model, draws where the unions it writes share no kind with
-// that body (unionApartFromBodyNames) and no allOf it writes reports its
-// conjuncts.
-func diagUnionApartFromBody(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+// body that is no Model and lowered as shape, draws where the unions it writes
+// share no kind with that body (unionApartFromBodyNames) and no allOf it
+// writes reports its conjuncts.
+func diagUnionApartFromBody(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	if writesConjuncts(schema) {
 		return nil
 	}
 	comp := allOfComposition{pointer: pointer}
 	comp.disjoint = unionApartFromBodyNames(loweringContext, schema)
-	return diagDisjointConjuncts(loweringContext, comp, "its body alone")
+	return diagDisjointConjuncts(loweringContext, comp, shape)
+}
+
+// keptBodyShape names built, the node a position keeping its union beside its
+// body lowered to, for a report of what it lowered as: by its kind, and as
+// what its body lowers to where this visit built no node.
+func keptBodyShape(built builtPosition) string {
+	shape := "what its other keywords lower to"
+	if built.node != nil {
+		shape = nodeShape(built.node.Kind())
+	}
+	return shape
 }
 
 // unionApartFromBodyNames names the body schema writes and each union beside

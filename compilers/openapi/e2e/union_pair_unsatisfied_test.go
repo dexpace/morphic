@@ -64,7 +64,7 @@ func checkUnsatisfiedPair(t *testing.T, site bothKeywordsSite, version string, s
 	t.Helper()
 	doc, diags := compileSpellingsAlike(t, site, version, spellings)
 	requireErrorsAndWarnings(t, diags, []wantFinding{{code: diag.UnsatisfiableSchema, pointer: string(site.at),
-		contains: []string{"so no instance satisfies this schema"}}})
+		contains: []string{"no value satisfies", "; lowered as "}}})
 	model, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Model)
 	require.True(t, ok, "the position is the Model its body gives")
 	assert.Equal(t, map[string]ir.UnmodeledReason{

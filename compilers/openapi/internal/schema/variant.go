@@ -49,7 +49,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		body := composedBody{schema: schema, comp: comp, homes: comp.homes,
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionAtValue,
 			byKind: readElectedUnion(loweringContext, schema).standing == unionByKind}
-		diags = append(diags, diagDisjointConjuncts(loweringContext, body.comp, composedShape)...)
+		diags = append(diags, diagDisjointConjuncts(loweringContext, body.comp, distributedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer)...)
 		diags = append(diags, keepEntryResidue(loweringContext, &claims, schema, comp)...)
 		diags = append(diags, diagDistributedClosure(loweringContext, &common.Unmodeled, schema, comp, unionAtValue)...)

@@ -341,7 +341,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this schema share no value (oneOf: string or integer, $ref: object), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies both the $ref and the oneOf ($ref: object, oneOf: string or integer); lowered as a node of kind \"model\" — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/G"
@@ -359,7 +359,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this schema share no value (anyOf: string or integer, $ref: object), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies both the $ref and the anyOf ($ref: object, anyOf: string or integer); lowered as a node of kind \"model\" — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/H"
@@ -377,7 +377,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this schema share no value ($ref: object, allOf/0: string), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies both the $ref and every allOf entry ($ref: object, allOf/0: string); lowered as the closed model with no member a false schema lowers to — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/I"
@@ -386,7 +386,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this schema share no value (oneOf: string or integer, $ref: object), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies both the $ref and the oneOf ($ref: object, oneOf: string or integer); lowered as a node of kind \"model\" — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Carrier/properties/p"

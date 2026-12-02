@@ -429,7 +429,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this allOf share no value (type: object, allOf/0/$ref: object, allOf/0: string or integer), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies both the type and every allOf entry (type: object, allOf/0: string or integer, allOf/0/$ref: object); lowered as a node of kind \"model\" — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/UnionBranch"
@@ -447,7 +447,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this allOf share no value (type: object, allOf/0/$ref: object, allOf/0/allOf/0: string), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies both the type and every allOf entry (type: object, allOf/0/$ref: object, allOf/0/allOf/0: string); lowered as the closed model with no member a false schema lowers to — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NestedAllOfBranch"

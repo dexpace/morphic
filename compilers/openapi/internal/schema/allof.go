@@ -156,7 +156,7 @@ func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 // value are reported at pointer.
 func composeBottom(loweringContext lowering.Ctx, common ir.TypeCommon, comp allOfComposition, pointer jsontext.Pointer) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	model := &ir.Model{TypeCommon: common, Additional: ir.AdditionalClosed}
-	diags := diagDisjointConjuncts(loweringContext, comp, composedShape)
+	diags := diagDisjointConjuncts(loweringContext, comp, bottomShape)
 	whole := map[jsontext.Pointer]bool{}
 	for _, entry := range comp.entries {
 		if entry.schema.Ref == nil && entry.pointer.Parent() == pointer+"/allOf" && !dropsAllBeside(entry) {

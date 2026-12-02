@@ -78,7 +78,7 @@ func TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs(t *testing.T) {
 		"OneNulls": "null matches more than one of them, which a oneOf refuses, so no instance satisfies this schema",
 		"Entry": "1 of the 2 branches of the oneOf on allOf/1 admits no value the rest of the allOf admits " +
 			"(allOf/1/oneOf/1: boolean), so no instance satisfies it",
-		"EntryNull": "the conjuncts of this allOf share no value (allOf/0: object, allOf/1: string or boolean)",
+		"EntryNull": "no value satisfies every allOf entry (allOf/0: object, allOf/1: string or boolean)",
 	} {
 		reports := diagsAtPointer(diags, diag.UnsatisfiableSchema, "/components/schemas/"+name)
 		var warned []string

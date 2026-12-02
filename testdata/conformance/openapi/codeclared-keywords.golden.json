@@ -397,7 +397,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this allOf share no value (enum: string, allOf/0: object), so no instance satisfies this schema, which the enum it lowered as cannot state",
+      "message": "no value satisfies both the enum and every allOf entry (enum: [\"a\", \"b\"], allOf/0: object); lowered as its enum — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NarrowedEnum"
@@ -415,7 +415,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this allOf share no value (const: string, allOf/0: object), so no instance satisfies this schema, which the const it lowered as cannot state",
+      "message": "no value satisfies both the const and every allOf entry (const: \"a\", allOf/0: object); lowered as its const — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NarrowedConst"
@@ -469,7 +469,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this schema share no value (oneOf: string, anyOf: number or boolean), so no instance satisfies this schema, which its body alone cannot state",
+      "message": "no value satisfies both the oneOf and the anyOf (oneOf: string, anyOf: number or boolean); lowered as a node of kind \"scalar\" — remove or correct one of them",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NullableWithCombinators"

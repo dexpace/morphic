@@ -553,7 +553,7 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 	case unionPrincipal(loweringContext, schema) != nil && !slices.Contains(readElectedUnion(loweringContext, schema).dead, true):
 		// A pair the position lowers as its entry's union reads as one written
 		// beside the allOf reads (lowerOneOfAnyOf).
-		shape = unionShape
+		shape = unionShape(loweringContext, schema)
 	default:
 		return nil
 	}
@@ -931,7 +931,7 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 	// An allOf that refines is no rival of the value set (lower), so one passed
 	// over composes, and its conjuncts may share no value, as they are read where
 	// it wins (lowerAllOf), whether or not the allOf could be kept.
-	return append(diags, diagDisjointConjuncts(loweringContext, readAllOf(loweringContext, schema, pointer), "the "+dispatchValue.won+" it lowered as")...)
+	return append(diags, diagDisjointConjuncts(loweringContext, readAllOf(loweringContext, schema, pointer), "its "+dispatchValue.won)...)
 }
 
 // setsApartAt reports whether the const and the enum schema writes share no

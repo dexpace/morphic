@@ -4357,8 +4357,14 @@ An `allOf` whose conjuncts share no value admits no instance, as
 over a string and an object. Such a schema lowers as any composition does
 ([`allof-classification`](#allof-classification)), a distributed one included
 ([`union-beside-structure`](#union-beside-structure)), and draws one `openapi/unsatisfiable-schema`
-warning at the composing schema, naming each conjunct that narrows the instance types and what it
-states. An inline entry that [`allof-inline-residue`](#allof-inline-residue) would warn about
+warning at the composing schema, saying no value satisfies its conjuncts together, naming each one
+that narrows the instance types by its path from the schema, with what it states, saying what the
+schema lowered as, and asking for one of them to be removed or corrected. It lists the keywords
+beside the `allOf` first, the `type`, the value set, the `$ref`, the `oneOf` and the `anyOf`, then
+each entry in pointer order, an entry before its own keywords; a value set is named by its members,
+read through each `$ref` it is written behind, an `enum` by its first five and a count of the rest, a
+string quoted and a list or an object by its brackets alone, and a union of value sets by the members
+its branches write. An inline entry that [`allof-inline-residue`](#allof-inline-residue) would warn about
 reports its residue as an info there, so the contradiction is reported once however it is spelled.
 
 The reading is of the source, since a `Model` cannot say whether its source wrote `type: object`,
@@ -4440,11 +4446,12 @@ Where the kinds the conjuncts admit share one but the election of
 [`allof-refinement`](#allof-refinement) reads them sharing no value, the null included, as value
 sets sharing no member do, or a set none of whose members a `format` it reads as narrowing a number
 to an integer admits, the same warning is drawn, read by that election, and names each value set
-by its member count and each other conjunct by the kinds and formats it admits, one admitting every
-kind left out, listed by what each states and then by name, so no order written orders them:
-`{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` draws `allOf/0: 2 values, allOf/1: 2 values`, and
+by its members and each other conjunct by the kinds and formats it admits, one admitting every
+kind left out, in the order above: `{allOf: [{enum: [a, b]}, {enum: [c, d]}]}` draws
+`allOf/0: enum ["a", "b"], allOf/1: enum ["c", "d"]`, and
 `{allOf: [{type: number, format: int32}, {type: number, enum: [1.5]}]}` draws
-`allOf/1: 1 value, allOf/0: integer of format int32`, the format read as
+`allOf/0: integer of format int32, allOf/1: enum [1.5]`, a set no conjunct writes as one value set,
+as an `allOf` of sets holds one, being named by its size, the format read as
 [`numeric-formats`](#numeric-formats) reads it, where JSON Schema asserts none by default. A null
 every conjunct admits, a conjunct admitting no value by itself and a read cut short draw it nowhere,
 as above.
@@ -5373,7 +5380,8 @@ once, beside the info, whether or not it writes an `allOf`, and lowers as it wou
 do two sharing only a null that the body beside them keeps out, which leaves them no value with it.
 Whether they share a value is read once for the position, as the election reads its conjuncts,
 value sets included, so `oneOf: [{type: string, enum: [a]}]` and `anyOf: [{type: string, enum: [b]}]`
-share none, and each is named by what it admits, `oneOf: 1 value`. The elected union's branches
+share none, and each is named by what it admits, `oneOf: one of ["a"]`, the members its branches'
+value sets write, or the size of a set some branch holds otherwise. The elected union's branches
 are read against the one passed over and the body, as
 [`union-beside-structure`](#union-beside-structure) reads dead branches: one sharing no kind with
 them is dead, where every branch is the position lowers as its other conjuncts say, keeping both,

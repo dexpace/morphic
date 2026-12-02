@@ -475,7 +475,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	apart := contradicts && joint.fixed && joint.kinds&^kindNull != 0 && kinds != kindObject
 	var names []string
 	if contradicts {
-		names = apartNames(schema, comp, conjuncts, joint, emptySetApart(joint, conjuncts))
+		names = apartNames(loweringContext, schema, comp, conjuncts, joint, emptySetApart(joint, conjuncts))
 	}
 	read := electionRead{schema: schema, comp: comp, conjuncts: conjuncts, joint: joint, kinds: kinds, inferred: inferred,
 		one: one, aside: aside, contradicts: contradicts, apart: apart, names: names, emptyEnumType: emptyEnumType}
@@ -544,7 +544,7 @@ func nullJointDecision(loweringContext lowering.Ctx, conjuncts []conjunct, joint
 func (read electionRead) composing(loweringContext lowering.Ctx, admissionReaderValue *admissionReader) (*conjunct, decision, bool) {
 	emptySet := statesEmptySet(read.conjuncts)
 	if read.contradicts && !emptySet && (setsTypeNoEnum(read.joint) || pairsBottom(loweringContext, read.conjuncts)) {
-		return nil, decision{aside: read.aside, apart: apartNames(read.schema, read.comp, read.conjuncts, read.joint, true), bottom: true}, true
+		return nil, decision{aside: read.aside, apart: apartNames(loweringContext, read.schema, read.comp, read.conjuncts, read.joint, true), bottom: true}, true
 	}
 	principal := setElected(admissionReaderValue, read.schema, read.conjuncts)
 	if principal != nil || read.apart {

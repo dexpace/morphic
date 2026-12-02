@@ -204,7 +204,7 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	assert.Nil(t, bottom.Base, "I composes nothing")
 	assert.ElementsMatch(t, []string{"openapi:$ref", "openapi:allOf/0"}, slices.Collect(maps.Keys(bottom.Unmodeled)))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
-		"/components/schemas/I"), "share no value")
+		"/components/schemas/I"), "no value satisfies")
 	for name, key := range map[string]string{"G": "openapi:oneOf", "H": "openapi:anyOf"} {
 		model, ok := doc.Types[componentID(name)].(*ir.Model)
 		require.True(t, ok, name)
@@ -214,7 +214,7 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 		assert.Len(t, model.Unmodeled, 1, "%s keeps what shares no value once", name)
 		assert.Contains(t,
 			openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning, "/components/schemas/"+name),
-			"share no value", name)
+			"no value satisfies", name)
 	}
 	// At a property the conjunction is a node of the use's own over Base,
 	// keeping the oneOf there, once.
@@ -230,7 +230,7 @@ func assertUnionBesideRef(t *testing.T, doc *ir.Document, diags []ir.Diagnostic)
 	assert.Empty(t, property.Unmodeled, "the property keeps nothing the node holds")
 	assert.Contains(t,
 		openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
-			"/components/schemas/Carrier/properties/p"), "share no value")
+			"/components/schemas/Carrier/properties/p"), "no value satisfies")
 }
 
 // assertPickedLoweringKeywords pins the keywords the *winning* family's
@@ -816,7 +816,7 @@ func assertAllOfRefBranchUnion(t *testing.T, doc *ir.Document, diags []ir.Diagno
 		assert.Len(t, model.Unmodeled, 1, name)
 		assert.Contains(t,
 			openapitest.DiagMessageAt(t, diags, "openapi/unsatisfiable-schema", ir.SeverityWarning,
-				"/components/schemas/"+name), "share no value", name)
+				"/components/schemas/"+name), "no value satisfies", name)
 		assert.Equal(t, []ir.Severity{ir.SeverityInfo},
 			diagsAt(diags, "openapi/degraded-construct", "/components/schemas/"+name+want.at), name)
 	}

@@ -1437,7 +1437,7 @@
     {
       "severity": "warning",
       "code": "openapi/unsatisfiable-schema",
-      "message": "the conjuncts of this allOf share no value (allOf/0: integer, allOf/1: string), so no instance satisfies this schema, which a composition cannot state",
+      "message": "no value satisfies every allOf entry (allOf/0: integer, allOf/1: string); lowered as the closed model with no member a false schema lowers to — remove or correct one entry",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Disjoint"
