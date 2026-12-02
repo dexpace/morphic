@@ -177,7 +177,7 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 - **Rule.** Each package's own coverage hides code only unit tests reach. Profile the end-to-end
   suite alone over the packages it drives,
   `go test -count=1 -timeout=30m -coverpkg=<those> -coverprofile=<f> <end-to-end package>`, as
-  without `-coverpkg` the profile holds the suite's package alone, and list the changed files'
+  without `-coverpkg` the profile holds the suite's package alone. List the changed files'
   unreached blocks with `go run ./cmd/morphic-covergate -all <f>`, which merges each test
   package's copy of a block. Plant each guard or branch: one whose plant leaves that suite green is
   reached by unit tests alone, so ask of it what `references/testing.md#redundant-guard` asks, cost
