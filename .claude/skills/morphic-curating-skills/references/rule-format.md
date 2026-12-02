@@ -11,7 +11,7 @@ command beside it does not derive, bar a Why's evidence, measured as the Probe a
 is pinned by an issue, a merged PR or a revision
 (`references/rule-format.md#pin-a-revision-where-it-stays`), never by a claim resting on an open
 PR's moving head. A Why may name an open PR as its evidence's source when the pin is durable; the
-PR adding the citation is one, merged by the time the citation lands.
+PR adding the citation is such a pin, merged by the time the citation lands.
 `gh pr view <N> --json state --jq .state` prints a cited PR's `OPEN`, `CLOSED` or `MERGED`. Cite a
 rule as `references/<file>.md#<key>`, from another skill by its full path.
 
