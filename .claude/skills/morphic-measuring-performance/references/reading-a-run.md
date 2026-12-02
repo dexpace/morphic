@@ -95,9 +95,9 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
 - **Why.** On #1996 (`6630476ad`), three back-to-back runs of `openapicases.test` under load 6.4 to
   7.7 differed by 10% in wall time (6.22 to 6.88 s) while instructions agreed to 0.05%, and
   `go test` spanned 10.7 to 16.1 s (#2078).
-- **Probe.** Build with `go test -c ./<pkg>`, run the binary once unread
+- **Probe.** Build with `go test -c ./<pkg>` and, from `<pkg>`'s directory, run it once unread
   (`references/reading-a-run.md#fresh-binary-first-run-unread`), then three times under
-  `/usr/bin/time -l` with `uptime` at both ends, and report instructions, quiet rate and load.
+  `/usr/bin/time -l` with `uptime` at both ends, reporting instructions, quiet rate and load.
 
 ## Project a CI time from instruction counts, never a local share
 `project-ci-time-from-counts`
