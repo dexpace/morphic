@@ -142,9 +142,10 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   what it enforces. For a head behind `main`, list `main`'s commits touching its files
   (`references/rounds.md#recheck-reads-mains-added-lines`), run `go build ./...` on the merged tree,
   and name merging `main` next. Locally, run only what CI cannot: probes, mutants, differentials,
-  measurements, `make cases`
-  (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cases-before-done`), and the
-  skills lint and scripts' tests. Report a running gate, never wait on it; a conflicting PR or an
+  measurements, `make cases` and `-race`
+  (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cases-before-done`,
+  `.claude/skills/morphic-verifying-changes/references/toolchain.md#race-before-done`), skills lint
+  and scripts' tests. Report a running gate, never wait on it; a conflicting PR or an
   unpushed commit has none, its cell unreached
   (`references/claims-and-process.md#gate-claim-without-a-run`). Read job logs by
   `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#read-a-ci-jobs-log`.
