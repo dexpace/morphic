@@ -33,7 +33,7 @@ func componentOf(t *testing.T, components, name string) (*Lowerer, *statement.St
 func TestAddPendingKeeping_AddsOnlyAKeyTheSchemaWrites(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	keepingValue := keeping{keys: []string{"exclusiveMinimum", "maxLength", "readOnly"}, reason: ir.ReasonDegradedLowering,
 		keep: func(*ir.Unmodeled, []string) []ir.Diagnostic { return nil }}
 	addPendingKeeping(lowerer.Ctx, &pendingKeeps, positionSite(at), schema, keepingValue)
@@ -89,7 +89,7 @@ func TestPreserveRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 		keptAt = append(keptAt, pointer)
 		return nil
 	}}
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	PreserveRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, schemaStatement, target, at, keepers)
 	assert.Equal(t, []jsontext.Pointer{at + "/allOf/1"}, keptAt, "the entry's xml is the carrier's to keep")
 }

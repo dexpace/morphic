@@ -86,8 +86,8 @@ func (s ConjunctSite) contains(other ConjunctSite) bool {
 // once the node settles, onto unmodeled as written flat, and returns their
 // reports. KeepAtPosition is Keep for keys the node reports at its position,
 // as several entries keep them alike, worded as the same keys written beside
-// the allOf are, nil where Keep's reports read alike there. Claims share a
-// keeping by pointing at one.
+// the allOf are, nil where Keep's reports read alike there. Pending keeps
+// share a keeping by pointing at one.
 type KeptKeywordKeeping struct {
 	Keep           func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
 	KeepAtPosition func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
@@ -173,12 +173,12 @@ func (ConsumedIntoNode) keptKeywordSource() {}
 // Kind reports the KeptKeywordSourceKind of a ConsumedIntoNode.
 func (ConsumedIntoNode) Kind() KeptKeywordSourceKind { return KindConsumedIntoNode }
 
-// KeptKeywordClaim is what one writer of a node keeps of one key, until the
-// node settles (KeptKeywordClaims): kept as written where the writer is the
+// PendingKeep is what one conjunct writing a node keeps of one key, until the
+// node settles (PendingKeeps): kept as written where the conjunct is the
 // node's only one, and otherwise as the settlement places it, under its own
-// key, apart under its writer's entry key, or in its writer's entry kept
+// key, apart under its conjunct's entry key, or in its conjunct's entry kept
 // whole.
-type KeptKeywordClaim struct {
+type PendingKeep struct {
 	// Key is the Unmodeled key the value is kept under where kept as written
 	// (EntryKey).
 	Key string
@@ -227,7 +227,7 @@ type reading struct{ _ byte }
 
 // AsOneReading marks every pending keep in pendingKeeps as one reading of its writer,
 // reported together where kept apart.
-func (pendingKeeps *KeptKeywordClaims) AsOneReading() {
+func (pendingKeeps *PendingKeeps) AsOneReading() {
 	one := &reading{}
 	for i := range pendingKeeps.pendingKeeps {
 		pendingKeeps.pendingKeeps[i].reading = one
@@ -254,12 +254,12 @@ type KeptEntry struct {
 	muted func(ir.Diagnostic) bool
 }
 
-// KeptKeywordClaims is a node's pending keeps: what each of its writers keeps,
+// PendingKeeps is a node's pending keeps: what each of its conjuncts keeps,
 // settled once into the node's Unmodeled and the reports of what it holds
 // (docs/compilers/openapi.md#allof-inline-residue). The zero value is empty.
 // It settles once: Add and AddEntry record nothing after Settle.
-type KeptKeywordClaims struct {
-	pendingKeeps []KeptKeywordClaim
+type PendingKeeps struct {
+	pendingKeeps []PendingKeep
 	entries      []KeptEntry
 	settled      bool
 }
@@ -267,7 +267,7 @@ type KeptKeywordClaims struct {
 // Add records pendingKeep, one naming no Source as KeptByReader. A pending keep with no
 // value keeps nothing and is refused, and so is every pending keep once pendingKeeps has
 // settled.
-func (pendingKeeps *KeptKeywordClaims) Add(pendingKeep KeptKeywordClaim) {
+func (pendingKeeps *PendingKeeps) Add(pendingKeep PendingKeep) {
 	if pendingKeeps.settled || len(pendingKeep.Value) == 0 && pendingKeep.Written == nil || pendingKeep.Key == "" {
 		return
 	}
@@ -281,7 +281,7 @@ func (pendingKeeps *KeptKeywordClaims) Add(pendingKeep KeptKeywordClaim) {
 // site completes the first where the pending keeps settle, which merges the records
 // by pointer once (completeEntry): scanning the entries for each record's site
 // is quadratic in them.
-func (pendingKeeps *KeptKeywordClaims) AddEntry(entry KeptEntry) {
+func (pendingKeeps *PendingKeeps) AddEntry(entry KeptEntry) {
 	if pendingKeeps.settled {
 		return
 	}
@@ -313,7 +313,7 @@ func completeEntry(held, entry KeptEntry) KeptEntry {
 
 // AddAll records what other holds after what pendingKeeps holds, in order: each of
 // its entries as AddEntry records one, and each of its pending keeps as Add does.
-func (pendingKeeps *KeptKeywordClaims) AddAll(other KeptKeywordClaims) {
+func (pendingKeeps *PendingKeeps) AddAll(other PendingKeeps) {
 	for _, entry := range other.entries {
 		pendingKeeps.AddEntry(entry)
 	}
@@ -324,7 +324,7 @@ func (pendingKeeps *KeptKeywordClaims) AddAll(other KeptKeywordClaims) {
 
 // DropReports drops each report drop holds of what pendingKeeps would report once
 // settled, for a writer whose reports another report stands for.
-func (pendingKeeps *KeptKeywordClaims) DropReports(drop func(ir.Diagnostic) bool) {
+func (pendingKeeps *PendingKeeps) DropReports(drop func(ir.Diagnostic) bool) {
 	for i := range pendingKeeps.pendingKeeps {
 		pendingKeeps.pendingKeeps[i].muted = drop
 	}
@@ -344,7 +344,7 @@ func unmuted(diags []ir.Diagnostic, muted func(ir.Diagnostic) bool) []ir.Diagnos
 
 // Keywords returns the keywords pendingKeeps keeps, by its writers' pending keeps, each
 // once, in the order first added.
-func (pendingKeeps *KeptKeywordClaims) Keywords() []string {
+func (pendingKeeps *PendingKeeps) Keywords() []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, pendingKeep := range pendingKeeps.pendingKeeps {
@@ -359,7 +359,7 @@ func (pendingKeeps *KeptKeywordClaims) Keywords() []string {
 // KeptUnderOwnKeyAt returns the keywords pendingKeeps holds written on the schema at
 // pointer and kept there under their own key, each once, in the order first
 // pending: a writer's own reading of a keyword is no keep.
-func (pendingKeeps *KeptKeywordClaims) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []string {
+func (pendingKeeps *PendingKeeps) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []string {
 	var out []string
 	for _, pendingKeep := range pendingKeeps.pendingKeeps {
 		if pendingKeep.Source.Kind() != KindConsumedIntoNode && pendingKeep.Key == EntryKey("", pendingKeep.Keyword) && pendingKeep.Provenance.Pointer == pointer+ids.Ptr(pendingKeep.Keyword) &&
@@ -374,7 +374,7 @@ func (pendingKeeps *KeptKeywordClaims) KeptUnderOwnKeyAt(pointer jsontext.Pointe
 // the others it keeps, which pending holds until kept, and returns the
 // reports drawn: at position where it is not nil, as the node reports there a
 // value several entries keep alike (settlement.settleAlike).
-func keepPlain(out *ir.Unmodeled, pendingKeep KeptKeywordClaim, pending map[pendingKeeping][]string, position *ir.Provenance) []ir.Diagnostic {
+func keepPlain(out *ir.Unmodeled, pendingKeep PendingKeep, pending map[pendingKeeping][]string, position *ir.Provenance) []ir.Diagnostic {
 	if pendingKeep.KeptBy == nil {
 		PreserveInto(out, pendingKeep.Key, pendingKeep.Value, pendingKeep.Reason, pendingKeep.Provenance)
 		return reportedAt(unmuted(pendingKeep.Report, pendingKeep.muted), position)
@@ -406,7 +406,7 @@ func reportedAt(diags []ir.Diagnostic, position *ir.Provenance) []ir.Diagnostic 
 }
 
 // Empty reports whether pendingKeeps holds nothing.
-func (pendingKeeps *KeptKeywordClaims) Empty() bool {
+func (pendingKeeps *PendingKeeps) Empty() bool {
 	return len(pendingKeeps.pendingKeeps) == 0 && len(pendingKeeps.entries) == 0
 }
 
@@ -417,7 +417,7 @@ func (pendingKeeps *KeptKeywordClaims) Empty() bool {
 // other writer's under its entry key, whole for an entry nothing lowers from.
 // It returns the Unmodeled entries and the reports of what they hold, and
 // leaves pendingKeeps settled, refusing what is added to it after.
-func (pendingKeeps *KeptKeywordClaims) Settle(position ir.Provenance) (ir.Unmodeled, []ir.Diagnostic) {
+func (pendingKeeps *PendingKeeps) Settle(position ir.Provenance) (ir.Unmodeled, []ir.Diagnostic) {
 	pendingKeeps.settled = true
 	if pendingKeeps.Empty() {
 		return nil, nil
@@ -435,7 +435,7 @@ func (pendingKeeps *KeptKeywordClaims) Settle(position ir.Provenance) (ir.Unmode
 // which sites are kept whole, and what each pending keep settled as (settled, by the
 // pending keep's index).
 type settlement struct {
-	pendingKeeps []KeptKeywordClaim
+	pendingKeeps []PendingKeep
 	entries      map[jsontext.Pointer]KeptEntry
 	order        []jsontext.Pointer
 	units        [][]*writing
@@ -496,7 +496,7 @@ type unitSite struct {
 }
 
 // newSettlement groups pending keeps into writings by unit and writer.
-func newSettlement(pendingKeeps *KeptKeywordClaims, position ir.Provenance) *settlement {
+func newSettlement(pendingKeeps *PendingKeeps, position ir.Provenance) *settlement {
 	keepSettlement := &settlement{
 		pendingKeeps:   pendingKeeps.pendingKeeps,
 		entries:        make(map[jsontext.Pointer]KeptEntry, len(pendingKeeps.entries)),
@@ -633,7 +633,7 @@ func (keepSettlement *settlement) noteWholeLowered() {
 
 // foldedOnly reports whether every pending keep of w, indices into pending keeps, is its
 // writer's fold's.
-func foldedOnly(pendingKeeps []KeptKeywordClaim, written *writing) bool {
+func foldedOnly(pendingKeeps []PendingKeep, written *writing) bool {
 	return !slices.ContainsFunc(written.members, func(i int) bool { return pendingKeeps[i].Source.Kind() != KindKeptByFold })
 }
 
@@ -951,7 +951,7 @@ func (keepSettlement *settlement) writePendingKeep(out *ir.Unmodeled, i int, pen
 // relocate places at position each entry of out a pending keep settled relocated
 // writes, one written alike by entries none of which stands around another,
 // as no one writer's (settleAlike).
-func relocate(out ir.Unmodeled, pendingKeeps []KeptKeywordClaim, settled []pendingKeepSettlement, position ir.Provenance) {
+func relocate(out ir.Unmodeled, pendingKeeps []PendingKeep, settled []pendingKeepSettlement, position ir.Provenance) {
 	for i, pendingKeep := range pendingKeeps {
 		if entry, ok := out[pendingKeep.Key]; ok && settled[i].relocated {
 			entry.Provenance = position
@@ -1005,7 +1005,7 @@ func (keepSettlement *settlement) writeEntry(out *ir.Unmodeled, site ConjunctSit
 }
 
 // droppedApart warns of each vendor extension that a pending keep in pendingKeeps keeps apart
-// under site's key leaves out of the value written (claimSettlement.dropped),
+// under site's key leaves out of the value written (pendingKeepSettlement.dropped),
 // at the keyword its writer writes, credited as the entry kept at held, the
 // entry it settled under, is.
 func droppedApart(keepSettlement *settlement, site ConjunctSite, held ir.Provenance) []ir.Diagnostic {
@@ -1082,7 +1082,7 @@ func (keepSettlement *settlement) keywordsOf(site ConjunctSite, where placement)
 // readAt returns the keywords the pending keeps at, indices into pending keeps of one
 // writer's, read into the node, but those of named: the writer's entry kept
 // whole holds them too, so its report names them.
-func readAt(pendingKeeps []KeptKeywordClaim, at []int, named []string) []string {
+func readAt(pendingKeeps []PendingKeep, at []int, named []string) []string {
 	var out []string
 	for _, i := range at {
 		if keyword := pendingKeeps[i].Keyword; pendingKeeps[i].Source.Kind() == KindConsumedIntoNode && !slices.Contains(named, keyword) {

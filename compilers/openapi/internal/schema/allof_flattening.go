@@ -487,7 +487,7 @@ func declaresScoped(loweringContext lowering.Ctx, foldedEntries []annotation.Fol
 // reported at the keyword it wrote, each entry its own writer of the node, so
 // the pending keeps keep one writing of what several write alike at the
 // nearest.
-func recordFoldedEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+func recordFoldedEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
 	foldedEntries []annotation.FoldedAllOfEntry,
 ) []ir.Diagnostic {
 	if len(foldedEntries) == 0 {

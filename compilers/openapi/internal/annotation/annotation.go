@@ -325,7 +325,7 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 // Read reads every site-local annotation at st: what its schema writes at
 // pointer, and what each voice writes at its own (Set.Voices), each keeping
 // what its schema writes as written flat, for the node's pending keeps to settle with
-// the other writers of the node (KeptKeywordClaims). A voice's unevaluated
+// the other writers of the node (PendingKeeps). A voice's unevaluated
 // keywords fold nowhere (schema.foldKey): its entry, kept whole, is their one
 // record.
 //

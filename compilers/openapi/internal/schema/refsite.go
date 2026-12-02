@@ -40,7 +40,7 @@ func refSiteRef(loweringContext lowering.Ctx, ts *compile.Types, schemaStatement
 // (GitHub #406). A $ref site, or a schema owning a node, writes nothing for the
 // carrier to keep. carried keeps what an entry writes that the carrier has no
 // field for, as the carrier keeps its own.
-func PreserveRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, pendingKeeps *annotation.KeptKeywordClaims,
+func PreserveRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, pendingKeeps *annotation.PendingKeeps,
 	schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer, carried CarrierKeepers,
 ) []ir.Diagnostic {
 	// The one check covers an absent position, a boolean one, a $ref site and a

@@ -44,7 +44,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 	}
 	members := site.enumMembers(loweringContext)
 	var diags []ir.Diagnostic
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: written, placement: site.placement}
 	takes := site.boundTakes(loweringContext)
 	build := func(common ir.TypeCommon) ir.TypeDef {
@@ -602,7 +602,7 @@ func lowerConstEnumBottom(loweringContext lowering.Ctx, ts *compile.Types, site 
 // the const (keepChosenSet), as an enum there lowers.
 func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, valueType ir.PrimitiveKind) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: site.pointer, placement: site.placement}
 	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		enum := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}

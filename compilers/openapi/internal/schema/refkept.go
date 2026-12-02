@@ -729,7 +729,7 @@ var noteKeywords = []string{"title", "description", "example", "examples", "depr
 // carrier holding the position keeps what it has no field for, nil at a node. A
 // branch the IR cannot hold is reported by the keeper, and nothing here claims
 // it was kept.
-func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
 	positionNode ir.TypeDef, named string, carried CarrierKeepers,
 ) []ir.Diagnostic {
 	shape := k.shape
@@ -742,7 +742,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotat
 		return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(keptEntryValue), keptEntryValue.entry.pointer, "%s",
 			keptEntryWhy(k.comp, keptEntryValue, shape == undecidedShape, shape))
 	}
-	var entries annotation.KeptKeywordClaims
+	var entries annotation.PendingKeeps
 	principal, inline := inlinePrincipal(k.principal)
 	for _, keptEntryValue := range k.entries {
 		keptEntryValue.carried, keptEntryValue.setsApart = carried, k.setsApart || k.setsBesideEmpty
@@ -768,7 +768,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotat
 // written, the position's at the position and an entry's under that entry, as
 // the pending keeps keeps writers that part, report wording an entry's as it
 // does.
-func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema,
+func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema,
 	pointer jsontext.Pointer, report func(keptEntry) ir.Diagnostic,
 ) {
 	whole := k.principal != nil && slices.ContainsFunc(k.entries, func(keptEntryValue keptEntry) bool {
@@ -803,7 +803,7 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, pendi
 // position keeps, each under its own key, sorted: those pendingKeeps hold of
 // its writing and those positionNode, the node it owns, nil where it owns none,
 // holds already.
-func keptBeside(pendingKeeps *annotation.KeptKeywordClaims, positionNode ir.TypeDef, pointer jsontext.Pointer) []string {
+func keptBeside(pendingKeeps *annotation.PendingKeeps, positionNode ir.TypeDef, pointer jsontext.Pointer) []string {
 	out := pendingKeeps.KeptUnderOwnKeyAt(pointer)
 	if positionNode != nil {
 		for key, entry := range positionNode.Common().Unmodeled {
@@ -822,7 +822,7 @@ func keptBeside(pendingKeeps *annotation.KeptKeywordClaims, positionNode ir.Type
 // bounds text of another kind holds none of, the unions it keeps as validation
 // logic, the null branches a collapsed union lifts and the $ref conjuncts it
 // leaves unlowered, the last reported where written.
-func (k outcomeKeeps) addPositionPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema,
+func (k outcomeKeeps) addPositionPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema,
 	pointer jsontext.Pointer, positionNode ir.TypeDef, shape string,
 ) []ir.Diagnostic {
 	position := positionSite(pointer)

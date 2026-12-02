@@ -236,7 +236,7 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var text []string
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, placement: placement}
 	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		baseRef := ts.PrimitiveRef(shape.base)

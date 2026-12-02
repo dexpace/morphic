@@ -52,7 +52,7 @@ func homeDeclaration(loweringContext lowering.Ctx, ts *compile.Types, schema *st
 // of unread keywords first, so this reads none it also keeps. Its keepers run
 // on it before it is judged (hoistHolding).
 func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, enc *ir.Encoding,
-	pendingKeeps *annotation.KeptKeywordClaims,
+	pendingKeeps *annotation.PendingKeeps,
 ) (*ir.Scalar, []ir.Diagnostic) {
 	cons, kept, reports := referenceBoundsKept(loweringContext, nil, schema, positionFoldedEntries(loweringContext, schema, pointer, target), target, pointer)
 	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, target)
@@ -341,7 +341,7 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 // addFlattenedEntryPendingKeeps adds as pending keeps what each of
 // flattenedEntries, the folded entries of schema written at pointer, keeps,
 // each as the entry it is: one the position lowers from, or one beside it.
-func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
 	flattenedEntries []annotation.VoiceKept,
 ) []ir.Diagnostic {
 	if len(flattenedEntries) == 0 {
@@ -400,7 +400,7 @@ func ResidueKeywords() []string { return slices.Clone(residueKeywords) }
 // addResiduePendingKeeps adds a pending keep of each residue keyword schema,
 // written at pointer by site, declares, kept verbatim and reported at the
 // keyword's own pointer (recordResidue).
-func addResiduePendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.ConjunctSite, schema *statement.Schema,
+func addResiduePendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var kept ir.Unmodeled

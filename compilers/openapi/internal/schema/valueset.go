@@ -254,7 +254,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		// What the build claimed of the node follows what its readers claim,
 		// as the settlement orders them.
 		buildPendingKeeps := built.pendingKeeps
-		built.pendingKeeps = annotation.KeptKeywordClaims{}
+		built.pendingKeeps = annotation.PendingKeeps{}
 		keptDiags = keepUnread(loweringContext, entrySchema, allOfEntryValue.pointer, &built, dispatch, placement)
 		built.pendingKeeps.AddAll(buildPendingKeeps)
 		// The position's own keywords type the value set as a conjunct does, and

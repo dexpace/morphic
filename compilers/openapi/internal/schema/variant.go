@@ -40,7 +40,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var variantCloses bool
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	unionSite.distributed = true
 	unionSite.dead = deadBranches(loweringContext, schema, unionSite.holder)
 	unionSite.deadRoutes = deadRoutesOf(loweringContext, unionSite)
@@ -106,7 +106,7 @@ func keepPassedTag(loweringContext lowering.Ctx, schema *statement.Schema, union
 // comp, the allOf schema writes, keeps beside the composition the Union
 // distributes, once for every variant
 // (docs/compilers/openapi.md#allof-inline-residue).
-func keepEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition,
+func keepEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, comp allOfComposition,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for i, entry := range comp.entries {
@@ -579,7 +579,7 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	// What the entries keep the Union keeps (keepEntryResidue), and the
 	// variant what its failed $ref entries and its false entries do, settled
 	// there.
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &pendingKeeps)...)
 	addFalseEntryPendingKeeps(loweringContext, &pendingKeeps, body.comp)
 	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &pendingKeeps, body.comp.pointer)...)

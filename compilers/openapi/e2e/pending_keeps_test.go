@@ -54,13 +54,13 @@ func reportsNaming(diags []ir.Diagnostic, at jsontext.Pointer, keyword string) [
 	return out
 }
 
-// TestLedger_TheRecordedDoubleKeepsStand holds the three places a value is
+// TestPendingKeeps_TheRecordedDoubleKeepsHold holds the three places a value is
 // kept twice on purpose: an entry kept whole holds every key it writes, so
 // one the position writes alike is kept there and at the position; an
 // extension the promotion policy reads is kept at each writer; and an entry
 // inside a flattened entry kept whole is kept inside its copy and under its
 // own path.
-func TestLedger_TheRecordedDoubleKeepsStand(t *testing.T) {
+func TestPendingKeeps_TheRecordedDoubleKeepsHold(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseVerified(t, admissionSpec("3.1.0", "",
 		"A: {type: object, allOf: [{foo: 1, x-k: 1}, {x-k: 2}], foo: 1}",
@@ -80,10 +80,10 @@ func TestLedger_TheRecordedDoubleKeepsStand(t *testing.T) {
 	assert.Equal(t, []any{false}, flattened["allOf"], "and inside the flattened entry's copy")
 }
 
-// TestLedger_AnEntryKeptWholeIsReportedOnceNamingWhatItHolds holds an entry
+// TestPendingKeeps_AnEntryKeptWholeIsReportedOnceNamingWhatItHolds holds an entry
 // kept whole for one keyword that also writes a validation-only one: one
 // Unmodeled entry holds both, and one report at the entry names both.
-func TestLedger_AnEntryKeptWholeIsReportedOnceNamingWhatItHolds(t *testing.T) {
+func TestPendingKeeps_AnEntryKeptWholeIsReportedOnceNamingWhatItHolds(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
 		"T: {type: object, properties: {a: {type: string}}}",
@@ -102,12 +102,12 @@ func TestLedger_AnEntryKeptWholeIsReportedOnceNamingWhatItHolds(t *testing.T) {
 	assert.Contains(t, reports[0].Message, "not")
 }
 
-// TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt holds one report
+// TestPendingKeeps_AKeywordIsReportedAsItsFlatSpellingReportsIt holds one report
 // per keyword kept, worded as the flat spelling words it: a union kept beside
 // a value set is explained alike on an entry and beside the allOf, its dead
 // branch and the member of the set it refuses too, and an entry's unknown
 // keywords draw one report each, at the keyword, as written flat.
-func TestLedger_AKeywordIsReportedAsItsFlatSpellingReportsIt(t *testing.T) {
+func TestPendingKeeps_AKeywordIsReportedAsItsFlatSpellingReportsIt(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
 		"T: {type: string}",
@@ -151,12 +151,12 @@ func unmodeledKeySet(unmodeled ir.Unmodeled) []string {
 	return keys
 }
 
-// TestLedger_AValueABuildKeepsIsReportedOnceUnderOneKey holds what an inline
+// TestPendingKeeps_AValueABuildKeepsIsReportedOnceUnderOneKey holds what an inline
 // principal's build keeps, which an entry around it writes alike while the
 // keywords beside the outer allOf write it otherwise: kept once with one
 // report, as a passed-over union as a kept format, each under a key of the
 // same shape, the position's own under the plain key.
-func TestLedger_AValueABuildKeepsIsReportedOnceUnderOneKey(t *testing.T) {
+func TestPendingKeeps_AValueABuildKeepsIsReportedOnceUnderOneKey(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
 		"Build: {allOf: [{allOf: [{oneOf: [{type: string}, {type: integer}], anyOf: [{type: string}, {type: boolean}]}], "+
@@ -183,11 +183,11 @@ func TestLedger_AValueABuildKeepsIsReportedOnceUnderOneKey(t *testing.T) {
 		string(unmodeledEntry(t, typeByName(doc, "Build").Common().Unmodeled, "openapi:anyOf").Value))
 }
 
-// TestLedger_AnEntryKeptWholeTakesItsKeywordsReason holds an entry kept whole
+// TestPendingKeeps_AnEntryKeptWholeTakesItsKeywordsReason holds an entry kept whole
 // for a keyword another writer gives otherwise to the reason that keyword is
 // kept under alone, on that entry or beside the allOf; on a number as text,
 // two patterns, which meet in no value.
-func TestLedger_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
+func TestPendingKeeps_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 	t.Parallel()
 	paths := "paths:\n  /a:\n    get:\n      parameters:\n" +
 		"        - {name: r, in: query, schema: {allOf: [{type: string}, {xml: {name: a}}], xml: {name: b}}}\n" +
@@ -226,12 +226,12 @@ func TestLedger_AnEntryKeptWholeTakesItsKeywordsReason(t *testing.T) {
 		unmodeledEntry(t, byName["r"], "openapi:schema/allOf/1").Reason, "a parameter's xml")
 }
 
-// TestLedger_AKeywordWrittenAlikeIsKeptAndReportedOnce holds one writing of
+// TestPendingKeeps_AKeywordWrittenAlikeIsKeptAndReportedOnce holds one writing of
 // a keyword two writers of one node give alike to one keep and one report:
 // at a property, a parameter and a header as at a component, where the
 // principal is kept whole for an extension the conjuncts give otherwise; a
 // 3.0 exclusive flag with no bound; and a default two entries write.
-func TestLedger_AKeywordWrittenAlikeIsKeptAndReportedOnce(t *testing.T) {
+func TestPendingKeeps_AKeywordWrittenAlikeIsKeptAndReportedOnce(t *testing.T) {
 	t.Parallel()
 	const ev, nt, xm = "{allOf: [{type: string, x-v: 1, x-k: 1}, {x-k: 2}], x-v: 1}",
 		"{allOf: [{type: string, not: {minLength: 1}, x-k: 1}, {x-k: 2}], not: {minLength: 1}}",
@@ -288,11 +288,11 @@ func TestLedger_AKeywordWrittenAlikeIsKeptAndReportedOnce(t *testing.T) {
 	assert.Len(t, reportsNaming(diags, "/components/schemas/EE", "default"), 1, "reported once")
 }
 
-// TestLedger_AnEnumAConstPassesOverIsKeptAtEachWriter holds the enum an inline
+// TestPendingKeeps_AnEnumAConstPassesOverIsKeptAtEachConjunct holds the enum an inline
 // principal's const passes over where another writer writes the const or an
 // enum: kept, as written alone, at the plain key where it is the only enum,
 // and beside the position's own under the principal's entry key.
-func TestLedger_AnEnumAConstPassesOverIsKeptAtEachWriter(t *testing.T) {
+func TestPendingKeeps_AnEnumAConstPassesOverIsKeptAtEachConjunct(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
 		"Alone: {allOf: [{type: string, const: a, enum: [a, b]}]}",
@@ -329,12 +329,12 @@ func TestLedger_AnEnumAConstPassesOverIsKeptAtEachWriter(t *testing.T) {
 	}
 }
 
-// TestLedger_ANullOnAKeyNoDialectDefinesIsAValue holds a null written on a key
+// TestPendingKeeps_ANullOnAKeyNoDialectDefinesIsAValue holds a null written on a key
 // no dialect defines as a value another writer's collides with, in either
 // order of two entries and at a property: no internal error, each value kept
 // once, the position's under the plain key and an entry's under its entry key,
 // and two entries' each under its own, with one report per value kept.
-func TestLedger_ANullOnAKeyNoDialectDefinesIsAValue(t *testing.T) {
+func TestPendingKeeps_ANullOnAKeyNoDialectDefinesIsAValue(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseVerified(t, admissionSpec("3.1.0", "",
 		"Z1: {allOf: [{type: string, foo: null}], foo: 1}",

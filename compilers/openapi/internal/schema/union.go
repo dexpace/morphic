@@ -49,7 +49,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		return builtPosition{}, nullable, append(diags, nullDiags...)
 	}
 	var buildDiags []ir.Diagnostic
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	conjoined := conjoinedKind(loweringContext, at, schema)
 	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		def, read, defDiags := buildPlacedUnion(loweringContext, ts, depth, schema, pointer, placement, conjoined, common, &pendingKeeps)
@@ -84,7 +84,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 // dead branches leave, on a principal's node added to pendingKeeps
 // (builtKeeps).
 func buildPlacedUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
-	placement nodePlacement, kind statement.JSONSchemaTypeName, common ir.TypeCommon, pendingKeeps *annotation.KeptKeywordClaims,
+	placement nodePlacement, kind statement.JSONSchemaTypeName, common ir.TypeCommon, pendingKeeps *annotation.PendingKeeps,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	keeps := builtKeeps{pendingKeeps: pendingKeeps, pointer: pointer, placement: placement}
 	at := placement.positionOrSchema(schema)

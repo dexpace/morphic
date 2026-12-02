@@ -40,7 +40,7 @@ func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		return built, diags
 	}
 	var diags []ir.Diagnostic
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// The one flattened list; the readers composeModel calls take it, not
 		// schema.
@@ -103,7 +103,7 @@ func composesOneReference(loweringContext lowering.Ctx, schema *statement.Schema
 // its flattened conjuncts, adding to pendingKeeps what its entries keep beside
 // it, and returns what it read of schema.
 func composeModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
-	discriminated bool, common ir.TypeCommon, comp allOfComposition, pendingKeeps *annotation.KeptKeywordClaims,
+	discriminated bool, common ir.TypeCommon, comp allOfComposition, pendingKeeps *annotation.PendingKeeps,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
 	if bottomAt(loweringContext, schema) {
 		return composeBottom(loweringContext, schema, common, comp, pointer)
@@ -435,7 +435,7 @@ func compositionRequired(own []string, comp allOfComposition) []string {
 // of their own at its pointer, merged as above, a oneOf or anyOf among them
 // lowering as on any entry (docs/ir/models.md#composition-entries).
 func fillAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, model *ir.Model, fields modelFields, comp allOfComposition,
-	position *statement.Schema, base int, hasBase bool, pendingKeeps *annotation.KeptKeywordClaims,
+	position *statement.Schema, base int, hasBase bool, pendingKeeps *annotation.PendingKeeps,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var failed []int
@@ -602,7 +602,7 @@ func fillRefEntry(loweringContext lowering.Ctx, ts *compile.Types, fields modelF
 // build keeps (docs/compilers/openapi.md#allof-false-branch). The verbatim
 // entry tells the closed Model from a plain `additionalProperties: false`; a
 // diagnostic does not, being no part of the document.
-func addFalseEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, comp allOfComposition) {
+func addFalseEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition) {
 	for _, entry := range comp.entries {
 		if !entry.schema.Truth.ReadsFalse() {
 			continue // `true`, a null and any schema with a body close nothing.
@@ -646,7 +646,7 @@ func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOf
 // says: each keyword under its own key and reason, or the entry whole under a
 // key comp gives it, so sibling entries never overwrite one another
 // (docs/compilers/openapi.md#allof-inline-residue).
-func preserveUnmergedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, comp allOfComposition, i int, shape string,
+func preserveUnmergedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition, i int, shape string,
 ) []ir.Diagnostic {
 	keptEntryValue := comp.kept[i]
 	disjoint := len(comp.disjoint) > 0

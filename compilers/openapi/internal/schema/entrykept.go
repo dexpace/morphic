@@ -25,7 +25,7 @@ import (
 // keyword nothing read, claimed under the key and reason it has beside the
 // allOf, the entry whole where a keyword of it is read against the rest of it,
 // and the node's pending keeps settling what another writer writes alike or
-// otherwise (annotation.KeptKeywordClaims).
+// otherwise (annotation.PendingKeeps).
 type keptEntry struct {
 	entry allOfEntry
 	// residue is what the entry writes that nothing read, in the order written.
@@ -112,7 +112,7 @@ const (
 // wholeCauseOf names a cause, closure naming a keyword the position types no
 // closure from. allOfEntryFoldingValue is schema's folding, nil where its allOf
 // does not decide. What another writer of the node writes otherwise the
-// node's pending keeps settle (annotation.KeptKeywordClaims).
+// node's pending keeps settle (annotation.PendingKeeps).
 func entryKeeps(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, residueOf func(int) []string,
 	allOfEntryFoldingValue allOfEntryFolding, closure func(string) bool,
 ) []keptEntry {
@@ -298,7 +298,7 @@ func loweredUnionKeptReason(loweringContext lowering.Ctx, schema *statement.Sche
 // the node's pending keeps say, reported by report, and each keyword it keeps,
 // as written flat (addOwnKeywordPendingKeeps), warn turning the report of what
 // has no home into a warning.
-func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, comp allOfComposition,
+func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition,
 	keptEntryValue keptEntry, role annotation.ConjunctRole, shape string, warn bool, report func(keptEntry) ir.Diagnostic,
 ) []ir.Diagnostic {
 	if !keptEntryValue.keeps() {
@@ -306,7 +306,7 @@ func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annota
 	}
 	site := entrySiteAt(comp, keptEntryValue.entry.pointer, role)
 	pendingKeeps.AddEntry(keptEntrySite(loweringContext, comp, keptEntryValue, site, report))
-	var own annotation.KeptKeywordClaims
+	var own annotation.PendingKeeps
 	diags := addOwnKeywordPendingKeeps(loweringContext, &own, site, keptEntryValue, shape, warn)
 	own.AsOneReading()
 	pendingKeeps.AddAll(own)
@@ -425,7 +425,7 @@ func boundFoldKey(schema *statement.Schema, key string) string {
 // keyword at the keyword, a vendor extension in no finding, validation logic as
 // the validation-only reader keeps it, and the rest in one finding at the entry
 // (recordEntryUnhomed).
-func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.ConjunctSite,
+func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite,
 	keptEntryValue keptEntry, shape string, warn bool,
 ) []ir.Diagnostic {
 	entrySchema, at := keptEntryValue.entry.schema.Schema, keptEntryValue.entry.pointer
@@ -683,7 +683,7 @@ func wholeCode(keptEntryValue keptEntry) string {
 // apart, whose references keepUncomposedRefs keeps. The failure itself is
 // reported where the reference is written (fillRefEntry), so nothing here
 // reports it again.
-func keepFailedRefs(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, comp allOfComposition, failed []int,
+func keepFailedRefs(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition, failed []int,
 ) ([]keptRefEntry, []ir.Diagnostic) {
 	diags := make([]ir.Diagnostic, 0, len(failed))
 	var apart []keptRefEntry

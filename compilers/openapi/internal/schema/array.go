@@ -30,7 +30,7 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, placement: placement}
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
 	writer, written := elementWriter(schema, pointer, foldedEntries)

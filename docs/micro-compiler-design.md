@@ -466,7 +466,7 @@ compilers/openapi/                  the public face, and nothing else
     ids/         OpenAPI pointer arithmetic and ID derivation
     value/       value and BigVal lowering
     annotation/  the site model, the facet readers (+ constraints, from 3.2), and the
-                 pending keeps a node holds until it settles (KeptKeywordClaims)
+                 pending keeps a node holds until it settles (PendingKeeps)
     merge/       allOf property reconciliation
     resolve/     reference resolution
     schema/      schema ⇄ compose (⇄ hoist) — the recursive core

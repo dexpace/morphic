@@ -158,7 +158,7 @@ func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Pa
 	cons, consDiags := schema.CarrierConstraintsOf(serviceContext.Ctx, written, serviceContext.Statements().Of(js).Schema, use.FoldedAllOfEntries, param.Type, pointer)
 	param.Constraints = cons
 	diags = append(diags, consDiags...)
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	diags = append(diags, fillParamSchemaAnnotations(serviceContext, param, &pendingKeeps, serviceContext.Statements().Of(js).Schema, use, pointer)...)
 	// A parameter is the third annotation.HomeCarrier, so the keywords beside a
 	// $ref that the alias it resolves to cannot hold are kept here, exactly as a
@@ -181,7 +181,7 @@ func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Pa
 // back to (docs/compilers/openapi.md#ref-use-site); examples, xml and the
 // visibility keywords stay with the position, which they describe, and its
 // folded entries, each claimed on claims, the parameter's ledger, by its writer.
-func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter, pendingKeeps *annotation.KeptKeywordClaims,
+func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter, pendingKeeps *annotation.PendingKeeps,
 	statementSchema *statement.Schema, use schema.Use, pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	// Visibility is kept before the own-node guard, not after it. The guard exists
@@ -199,7 +199,7 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 	}
 	var own ir.Unmodeled
 	ownReports := preserveParamVisibility(serviceContext, &own, statementSchema, pointer)
-	diags := schema.ClaimCarried(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, own, entriesKept, ownReports)
+	diags := schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, own, entriesKept, ownReports)
 	if schema.LoweredToOwnNode(serviceContext.Ctx, pointer, param.Type) {
 		return diags
 	}
@@ -226,7 +226,7 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 	// Last, as it keeps only the keywords no reader above it kept, and everything
 	// annotation.Read recorded is already in kept by this line.
 	readReports = append(readReports, schema.PreserveCarriedKeywords(serviceContext.Ctx, &kept, statementSchema, pointer)...)
-	return append(diags, schema.ClaimCarried(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, kept, annotations.Voices, readReports)...)
+	return append(diags, schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, kept, annotations.Voices, readReports)...)
 }
 
 // preserveParamXML keeps a parameter schema's xml hints instead of dropping

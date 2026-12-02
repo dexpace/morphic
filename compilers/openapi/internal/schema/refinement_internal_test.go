@@ -31,10 +31,10 @@ func TestRecordFoldedEntryResidue_KeepsWhatItsFoldedEntriesWrite(t *testing.T) {
 	lowerer, schema, at := lowererDeclaringS(t)
 	foldedEntries := []annotation.FoldedAllOfEntry{{Node: schema, At: at}}
 	beside := StandaloneSchema(&oas3.Schema{})
-	var none annotation.KeptKeywordClaims
+	var none annotation.PendingKeeps
 	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &none, beside, at, nil), "no voice keeps nothing")
 	assert.True(t, none.Empty())
-	var pendingKeeps annotation.KeptKeywordClaims
+	var pendingKeeps annotation.PendingKeeps
 	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &pendingKeeps, beside, at, foldedEntries), "its reports are its claims'")
 	var node ir.Unmodeled
 	assert.NotEmpty(t, settleOn(lowerer.Ctx, &node, &pendingKeeps, at))

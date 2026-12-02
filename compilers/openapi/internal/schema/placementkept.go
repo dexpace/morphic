@@ -48,7 +48,7 @@ func keepAround(loweringContext lowering.Ctx, placement nodePlacement, built *bu
 // principalSite is the conjunct site of the inline principal written at pointer
 // of the allOf placement's position writes, an entry the position lowers from,
 // recorded on pendingKeeps with the report of what it keeps apart.
-func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.ConjunctSite {
+func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer) annotation.ConjunctSite {
 	comp := allOfEntries(loweringContext, placement.position, placement.positionPointer)
 	site := entrySiteAt(comp, pointer, annotation.WritesLoweredFrom)
 	if i, listed := site.Order.Entry(); listed {
@@ -80,7 +80,7 @@ func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOf
 // the position (writerOf); on the schema's own node, the position. The build
 // reports what it kept wherever it is kept, so the report of an entry kept
 // whole names it not again (docs/compilers/openapi.md#allof-inline-residue).
-func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.KeptKeywordClaims, pointer jsontext.Pointer, kept ir.Unmodeled,
+func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer, kept ir.Unmodeled,
 	keptReports annotation.KeptReports,
 ) []ir.Diagnostic {
 	reports, rest := keyedReports(kept, keptReports)
@@ -114,7 +114,7 @@ func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement,
 // else added to pendingKeeps, the pending keeps the frame owning the node
 // settles.
 type builtKeeps struct {
-	pendingKeeps *annotation.KeptKeywordClaims
+	pendingKeeps *annotation.PendingKeeps
 	pointer      jsontext.Pointer
 	placement    nodePlacement
 }

@@ -47,7 +47,7 @@ same change.
 | rest | The conjunction outside the union a position lowers. A *body* is only an HTTP body. |
 | flattened entry | An inline `allOf` entry merged into the node its position lowers to. [`allof-inline-residue`](#allof-inline-residue) is the rule for flattened entries and what they keep. |
 | keep, kept | Write verbatim into an Unmodeled entry, and nothing else. [`verbatim-preservation`](#verbatim-preservation) is the rule for what is kept. |
-| pending keep | One conjunct's keep of one keyword, decided when its node settles. `annotation.KeptKeywordClaims` holds a node's pending keeps. |
+| pending keep | One conjunct's keep of one keyword, decided when its node settles. `annotation.PendingKeeps` holds a node's pending keeps. |
 | chosen, passed over | What a rule takes over the others, and each it does not take. |
 | unread | Read by no lowering. |
 | unhomed | Without a field in the IR, and kept under `no_ir_home`. |
@@ -6757,7 +6757,7 @@ kept verbatim.
   `e2e.TestAbsentValue_AnEmptyPatternIsLeftOutAtEveryPosition`,
   `e2e.TestAbsentValue_AnyOtherValueSaysSomething`,
   `e2e.TestAbsentValue_ARedeclaredMemberFoldsAFloorOfZeroAsNothing`,
-  `e2e.TestLedger_ANullOnAKeyNoDialectDefinesIsAValue`,
+  `e2e.TestPendingKeeps_ANullOnAKeyNoDialectDefinesIsAValue`,
   `reftable.TestDynamicAnchor_ANullAnchorNamesNothing`,
   `specrules.TestCheck_NullIsReadAsAbsentWhereTheFieldIsOptional`,
   `e2e.TestCompile_ANullBeneathItsOwnNameLowersAsTheKeywordLeftOut`

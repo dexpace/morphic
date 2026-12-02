@@ -190,7 +190,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// The scratch is judged settled, as a declaration's home is
 	// (homeDeclaration): what no field holds of its bounds settles on it
 	// first, reported where it was read.
-	var scratchPendingKeeps annotation.KeptKeywordClaims
+	var scratchPendingKeeps annotation.PendingKeeps
 	boundsDiags := addBuiltPendingKeeps(loweringContext, placement, &scratchPendingKeeps, pointer, kept, reports)
 	boundsDiags = append(boundsDiags, settleOn(loweringContext, &scratch.Unmodeled, &scratchPendingKeeps, at)...)
 	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, &scratch.Unmodeled, schema, unread, shape, pointer),
