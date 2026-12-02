@@ -85,7 +85,7 @@ func (s *sharer) source() string {
 	return b.String()
 }
 
-// expansion writes the value src stands for with no node shared: every alias
+// expansion writes the value src names with no node shared: every alias
 // and merge written out, as decoding the source and encoding it again does.
 func expansion(t *testing.T, src string) string {
 	t.Helper()
@@ -113,7 +113,7 @@ var twinActions = []string{
 }
 
 // withoutInfo returns codes but the replaced-value infos, which turn on
-// whether the source writes a value where it stands, and nil for none.
+// whether the source writes a value where it is, and nil for none.
 func withoutInfo(codes []string) []string {
 	kept := slices.DeleteFunc(codes, func(c string) bool { return c == "info "+diag.OverlayReplacedValue })
 	if len(kept) == 0 {

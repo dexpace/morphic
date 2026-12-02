@@ -168,7 +168,7 @@ func (t *titles) componentNames() map[string]bool {
 	return t.components
 }
 
-// items returns the items of the sequence node stands for, none where it is no
+// items returns the items of the sequence node names, none where it is no
 // sequence: a oneOf or an allOf written as a mapping, which load reports, has
 // no branches to read.
 func items(node *yaml.Node) []*yaml.Node {

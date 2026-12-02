@@ -173,7 +173,7 @@ func condition(promoter promotion.Promoter, compiledDocumentView *compileddoc.Co
 	return append(diags, promotion.Unpromoted(st.Source.String(), st.At, why, noCondition))
 }
 
-// namesBoolean reports whether id stands for the boolean primitive.
+// namesBoolean reports whether id names the boolean primitive.
 func namesBoolean(compiledDocumentView *compileddoc.CompiledDocumentView, id ir.TypeID) bool {
 	primitive, ok := compiledDocumentView.ChainEndNode(id).(*ir.Primitive)
 	return ok && primitive.PrimitiveKind == ir.PrimitiveBool

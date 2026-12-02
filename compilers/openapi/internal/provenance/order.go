@@ -186,7 +186,7 @@ func compareTokenKeys(a, b tokenKey) int {
 
 // nextUnescaped splits token, a non-empty escaped JSON Pointer token, into
 // the byte its first character escapes, `~1` escaping `/` and `~0` `~`, and
-// what follows it. A `~` starting no escape stands for itself.
+// what follows it. A `~` starting no escape names itself.
 func nextUnescaped(token string) (byte, string) {
 	if token[0] == '~' && len(token) > 1 {
 		switch token[1] {

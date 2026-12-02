@@ -87,8 +87,8 @@ paths: {}
 // half: servers whose lowered names collide although the document never wrote
 // one name twice. A hint colliding with a hint, a declared name equal to
 // another entry's hint, and two names equal only once canonicalized are all
-// silent, since an emitter uniquifies them. Each row first proves its collision
-// is real.
+// unreported, since an emitter uniquifies them. Each row first proves its
+// collision is real.
 func TestDuplicateServerName_CanonicalCollisionsAreNotReported(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

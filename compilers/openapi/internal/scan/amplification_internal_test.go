@@ -151,7 +151,7 @@ func TestAliases_SyntheticWideBaseReuseIsNowRefused(t *testing.T) {
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 
 	unbounded := Aliases(t.Context(), provenance.Tree{}, ir.Provenance{}, indexOf(t, []byte(src)), budget.Unbounded(), budget.Unbounded())
-	require.NotEmpty(t, unbounded, "turning the alias budget off leaves the ratio rule standing")
+	require.NotEmpty(t, unbounded, "turning the alias budget off leaves the ratio rule in place")
 	assert.Equal(t, diag.AliasAmplification, unbounded[0].Code)
 }
 
@@ -344,7 +344,7 @@ func TestAliases_MergeChainWithinBoundIsClean(t *testing.T) {
 // nodeview.MergeDepthLimit and past the alias allowance with room to spare. The
 // scan does not read merge keys through the mapping view, whose depth bound
 // would make it report an incomplete scan beside the refusal, so the refusal
-// stands alone.
+// is alone.
 func TestAliases_MergeChainPastBoundIsRefused(t *testing.T) {
 	t.Parallel()
 	diags := scanBytes(t, []byte(ynode.MergeChainSpec(500)))

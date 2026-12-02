@@ -139,7 +139,7 @@ type selection struct {
 }
 
 // selected returns what a's selectors select in the value the tree now
-// stands for, each target location once. A view is made for the action,
+// names, each target location once. A view is made for the action,
 // since each write changes the tree.
 func (s *sequence) selected(ctx context.Context, a action) (selection, error) {
 	if a.kind == kindNone {
@@ -210,7 +210,7 @@ func (s *sequence) step(ctx context.Context, a action, sel selection) error {
 	payload := a.payload
 	if a.kind == kindCopy {
 		// A template is taken of the source first, so each target receives
-		// it as it stood when the action began, though the source may hold a
+		// it as it was when the action began, though the source may hold a
 		// target, or a target the source.
 		template, err := copyOf(sources[0].Node, nil, 0, nil)
 		if err != nil {

@@ -113,7 +113,7 @@ func TestRepairAliases_IsRefusedOnceTheContextIsDone(t *testing.T) {
 // TestRepairAliases_RunsOnlyOnceARemoveApplied pins the gate: nothing but a
 // remove detaches a node, so a grafter that removed none leaves the tree to
 // the actions, and an alias naming nothing, which no parse produces, refuses
-// a repair rather than stand for no value.
+// a repair rather than name no value.
 func TestRepairAliases_RunsOnlyOnceARemoveApplied(t *testing.T) {
 	t.Parallel()
 	root, grafter := detached()

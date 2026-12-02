@@ -30,7 +30,7 @@ const aliasedSource = head + `components:
 `
 
 // expandedSource is aliasedSource with every alias and merge written out by
-// hand: the value it stands for, with no node shared.
+// hand: the value it names, with no node shared.
 const expandedSource = head + `components:
   schemas:
     A: {type: object, properties: {x: {type: string}}}
@@ -39,7 +39,7 @@ const expandedSource = head + `components:
 `
 
 // schemasAfter returns the components.schemas the three schemas hold after an
-// overlay, each written as the flow mapping its position stands for.
+// overlay, each written as the flow mapping its position names.
 func schemasAfter(a, b, c string) string {
 	return head + "components:\n  schemas:\n    A: " + a + "\n    B: " + b + "\n    C: " + c + "\n"
 }
@@ -52,7 +52,7 @@ const (
 // holders returns the position of each mapping under root holding key with
 // the value value, each as the keys and indexes that reach it, joined by a
 // slash, in document order. An alias is read as the node it names, once for
-// each position it stands at.
+// each position it sits at.
 func holders(root *yaml.Node, key, value string) []string {
 	var out []string
 	var walk func(node *yaml.Node, at string)
@@ -84,7 +84,7 @@ func holders(root *yaml.Node, key, value string) []string {
 
 // nodesIn counts the nodes a Content walk reaches from root: an alias is one
 // node, and what it names is not entered, so the count is the size of the
-// tree the overlay left and not of the value it stands for.
+// tree the overlay left and not of the value it names.
 func nodesIn(root *yaml.Node) int {
 	count := 0
 	stack := []*yaml.Node{root}
@@ -191,7 +191,7 @@ func TestApply_GivesTheSharedValueTheSameTreeAsItsExpansion(t *testing.T) {
 
 // TestApply_LeavesAnAnchorsOtherUsesAsTheSourceWroteThem pins what an update of
 // the anchor leaves of the nodes that name it: B and C keep the value they
-// stood for, a merge key's members and its own description among them, which
+// named, a merge key's members and its own description among them, which
 // the overlay never wrote.
 func TestApply_LeavesAnAnchorsOtherUsesAsTheSourceWroteThem(t *testing.T) {
 	t.Parallel()

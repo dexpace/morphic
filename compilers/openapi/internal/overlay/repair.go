@@ -14,7 +14,7 @@ import (
 )
 
 // repairAliases replaces each alias the actions left naming a node outside the
-// tree, as a remove of its anchor leaves it, with a copy of the value it stands
+// tree, as a remove of its anchor leaves it, with a copy of the value it names
 // for, since readers here walk Content and read an alias as a leaf while the
 // parser follows it (GitHub #477). It runs once grafterValue removed a node,
 // the one way grafterValue detaches one, and is whole or refused: done is false
@@ -99,7 +99,7 @@ func substituteDetached(ctx context.Context, node *yaml.Node, reachable map[*yam
 //
 // A copy of a node the overlay wrote is the overlay's too, and a copy of one
 // the source declares is the source's, keeping the line and column the source
-// writes it at: it stands at the alias's position for what the source wrote
+// writes it at: it sits at the alias's position for what the source wrote
 // at the anchor.
 func substituteChildren(node *yaml.Node, reachable map[*yaml.Node]bool, work *budget.Budget, copies map[*yaml.Node]bool) bool {
 	for i, child := range node.Content {
