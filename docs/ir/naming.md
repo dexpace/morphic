@@ -113,9 +113,9 @@ What is left is decidable without any grammar, and `irverify` holds an alias to 
   `Hint` are names the IR derived for an emitter to render, never names a writer schema could have
   spelled.
 
-That such an entry is inert is also why a *source* declaring one is recorded once with a diagnostic
-rather than carried through: dropping it is not the lossy direction, since the same set of names
-resolves to the entity either way.
+That such an entry says nothing is also why a *source* declaring one is recorded once with a
+diagnostic rather than carried through: dropping it is not the lossy direction, since the same set
+of names resolves to the entity either way.
 
 An alias can also collide with *another* entity's name, and that is not a rule of the list:
 

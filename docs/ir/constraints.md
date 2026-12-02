@@ -28,16 +28,16 @@ type Constraints struct {
 
 Constraints speak of the value, the instance of the node's logical type, and never of its wire form
 ([the type table](../emitters/contract/type-table.md#a-row-keyed-by-an-encoding)). So a bound binds
-only the kind its node's value is: it reaches a node's `Constraints` only where the node's root kind
-is the bound's wire kind, the kind of instance the bound applies to. A length or a pattern reaches
-it where the value is that text: a `Scalar` whose chain's root is `string` or `any` and whose
-encodings name no `WireType`, or `bytes` no encoding names, whose length counts octets. A numeric
-bound reaches it where the value is that JSON number: a `Scalar` whose chain's root is a numeric
-primitive no `WireType` carries, or `any`. An `Enum`'s root is its `ValueType`, so an `Enum` of
-`string` or `bytes` takes the length and pattern, one of a numeric type the numeric bounds, and one
-of `any` both. A `Union` takes a bound where each variant of the bound's kind is such a value or a
-`Literal` whose `ValueType` is such a root. Wherever the instance is the written form of a value of
-another kind, the bound says nothing of the value, for every such root: one written as text (an
+only the kind its node's value is: it is held in a node's `Constraints` only where the node's root
+kind is the bound's wire kind, the kind of instance the bound applies to. A length or a pattern is
+held there where the value is that text: a `Scalar` whose chain's root is `string` or `any` and
+whose encodings name no `WireType`, or `bytes` no encoding names, whose length counts octets. A
+numeric bound is held there where the value is that JSON number: a `Scalar` whose chain's root is a
+numeric primitive no `WireType` carries, or `any`. An `Enum`'s root is its `ValueType`, so an `Enum`
+of `string` or `bytes` takes the length and pattern, one of a numeric type the numeric bounds, and
+one of `any` both. A `Union` takes a bound where each variant of the bound's kind is such a value or
+a `Literal` whose `ValueType` is such a root. Wherever the instance is the written form of a value
+of another kind, the bound says nothing of the value, for every such root: one written as text (an
 instant, a date, a time, a duration, a `uuid`, a `url`, bytes written as base64, a number written as
 its text) and one written as a number (an instant's seconds since the epoch). The length of the text
 an `int64` or an instant travels as bounds no `int64` and no instant, and a minimum of the seconds
@@ -50,7 +50,7 @@ which JSON Schema applies to no string. The OpenAPI compiler does so for every r
 
 A count field, `MinLength`, `MaxLength`, `MinItems`, `MaxItems`, `MinProperties` or `MaxProperties`,
 holds a count from 0 to 2^63−1. A source may write a larger one, as JSON Schema's counts have no
-upper limit: it reaches no field and is kept verbatim under `Unmodeled` with
+upper limit: it fits no field and is kept verbatim under `Unmodeled` with
 `ReasonDegradedLowering` ([degraded constructs](./boundaries.md#degraded-constructs)), so an absent
 count beside such an entry bounds nothing less than the entry does.
 
@@ -69,7 +69,7 @@ bound beside a set of strings nothing the set holds. An encoded value holds none
 above keeps: none of the text or the number a value of another kind is written as.
 
 A bound has one home, the node a use owns, else its carrier
-([annotations](./annotations.md#one-structural-home-per-declaration)), and stands only on a node
+([annotations](./annotations.md#one-structural-home-per-declaration)), and is held only on a node
 whose kind takes it: a `Model` or a `MapT` holds `MinProperties` and `MaxProperties` alone, whatever
 the source admits at that use, as its instances are objects, a `List` or a `Tuple` `MinItems`,
 `MaxItems` and `UniqueItems` alone, and an `Enum` those of the values its `ValueType` holds
@@ -79,15 +79,15 @@ the source admits at that use, as its instances are objects, a `List` or a `Tupl
 encoding, a `Union`'s on its variants and a carrier's on what it names, which a compiler's placement
 holds.
 
-**Bounds that admit no value.** `pass.Validate` reports a position or a type whose bounds, joined
+**Bounds that admit no value.** `pass.Validate` reports a position or a type whose bounds, combined
 with those of the alias scalars its reference reaches, admit no value of the kind they apply to,
-`pass/bounds-admit-no-value`, a warning: a `Min` above a `Max`, an exclusive bound that meets the
+`pass/bounds-admit-no-value`, a warning: a `Min` above a `Max`, an exclusive bound that equals the
 other end exactly, a `MinLength` above a `MaxLength`, and the same for items and members, as
 `ir.ConstraintsAdmitNoValue` reads them, the one reading of the fact a compiler asks too. It is told
 once, at the type or position where the contradiction completes, and an enum's members refused by
-such bounds draw no finding of their own ([enums](./enums.md#bounds)). A union's own bounds are judged
-kind by kind, the first kind of number, string, list and object they admit none of named, and a
-chain that reaches a union reads it no further ([unions](./unions.md#bounds-beside-a-union)). A
+such bounds draw no finding of their own ([enums](./enums.md#bounds)). A union's own bounds are
+judged kind by kind, the first kind of number, string, list and object they admit none of named, and
+a chain that reaches a union reads it no further ([unions](./unions.md#bounds-beside-a-union)). A
 model's member counts are judged across its composition, the intersection
 [`ir.PropertyCountBounds`](./models.md#the-flattening) reads, and told at the first model whose
 intersection admits none, not again at one composing it. Every model of a cycle of models composing
@@ -164,7 +164,7 @@ and emitters must act on it. Hints attach at both levels: `TypeCommon.XML` (root
 name/namespace of the shape itself) and `Property.XML`, overriding the type's field by field, as
 an encoding does: a field the property sets replaces the type's, and one it leaves unset takes it.
 So each field keeps what its source declared, a declared `false` included, and nothing a compiler
-writes stands for a value the source left unstated.
+writes takes the place of a value the source left unstated.
 
 `NodeType` and `Attribute` spell one fact, the node's kind: `NodeType` as OpenAPI 3.2 names it, and
 `Attribute` as a flag says it, OpenAPI's `attribute` or Smithy's `xmlAttribute`, the field a format

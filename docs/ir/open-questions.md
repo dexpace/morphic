@@ -7,7 +7,7 @@ Part of the [IR design](./README.md). Tracked for implementation.
 2. **Dedup aliasing mechanics** — alias table on Document vs ID rewriting with a redirect map;
    leaning alias table (IDs immutable, always).
 3. **Content negotiation in the plan layer** — settled: the IR keeps all media types, and one
-   shared plan helper elects among them for a success, a failure and a stream alike, by a ranking
+   shared plan helper chooses among them for a success, a failure and a stream alike, by a ranking
    the plan's policy holds ([one election](../emitters/plan/responses.md#one-election)).
 4. **Whether `UsageFlags` is stored or always recomputed** — settled: derived by `ir/irfacts`,
    not stored ([derived-facts](./derived-facts.md)). On the golden spec (`cloudflare/api-schemas` at

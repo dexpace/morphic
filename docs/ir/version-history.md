@@ -81,8 +81,8 @@ it sees. Changes made together in one bump are listed together under it.
     leaves open, read as closed, and one writing `items: false` was reported as open. That entry is
     no longer written. A consumer pinned to 0.9.0 finds no `rest` and reads every tuple as closed.
   - `Tuple` gained `Constraints`, the field `List` already had, so `minItems`, `maxItems` and
-    `uniqueItems` beside `prefixItems` reach it rather than `Unmodeled`, where a consumer pinned to
-    0.9.0 looks for them.
+    `uniqueItems` beside `prefixItems` land in it rather than `Unmodeled`, where a consumer pinned
+    to 0.9.0 looks for them.
 - **0.11.0** — `HTTPBinding` gained `WebhookName`, the OpenAPI `webhooks`-map key that declared a
   webhook operation, and a webhook binding stopped writing `uriTemplate`. The key names an event,
   not an RFC 6570 template, so a `{tenant}` in it read as a variable nothing binds. A consumer
@@ -216,12 +216,12 @@ it sees. Changes made together in one bump are listed together under it.
   declares under `idSpaces.auth`, whether or not it mints there. The OpenAPI compiler had dropped
   such a requirement, so an `Auth` left with no option read as inheriting and one left with others
   lost the option. It also read a name whose value reads as no list of strings as not written, so
-  `{name: null}` read as the empty option, and such a name now stands. A `securitySchemes` entry
+  `{name: null}` read as the empty option, and such a name now holds. A `securitySchemes` entry
   yielding no mechanism had lowered to nothing, and now lowers to that kind whether or not a
   requirement names it. A consumer pinned to 0.24.0 finds those operations naming a kind it has no
   reading for, where it read them as inheriting the service's credentials.
 - **0.26.0** — `MinItems`, `MaxItems` and a true `UniqueItems` written for one use of a shared
-  schema reach the `Constraints` of the `Property`, `Parameter` or alias `Scalar` holding that use
+  schema land in the `Constraints` of the `Property`, `Parameter` or alias `Scalar` holding that use
   ([annotations](./annotations.md#one-structural-home-per-declaration)), where a position that
   lowers to a reference had kept them verbatim under `Unmodeled`. No key changed. A consumer pinned
   to 0.25.0 that reads those entries no longer finds them, and a consumer that reads `ir.Decorated`
@@ -331,18 +331,19 @@ it sees. Changes made together in one bump are listed together under it.
   reading what an `allOf` conjunct writes as the OpenAPI compiler reads it written beside the `allOf`
   ([`allof-inline-residue`](../compilers/openapi.md#allof-inline-residue),
   [`allof-refinement`](../compilers/openapi.md#allof-refinement)):
-  - A `minItems`, `maxItems` or true `uniqueItems` on an inline branch reaches the `Constraints` one
-    written beside the `allOf` reaches: of the `Property`, `Parameter` or alias `Scalar` holding a
-    refinement's use of its principal, or of the `List` or `Tuple` the position lowers to. The branch
-    had been kept whole under `Unmodeled`. A collection bound on a branch beside a type list lands
-    on its `List` or `Tuple` variant.
+  - A `minItems`, `maxItems` or true `uniqueItems` on an inline branch lands in the `Constraints`
+    one written beside the `allOf` lands in: of the `Property`, `Parameter` or alias `Scalar`
+    holding a refinement's use of its principal, or of the `List` or `Tuple` the position lowers to.
+    The branch had been kept whole under `Unmodeled`. A collection bound on a branch beside a type
+    list lands on its `List` or `Tuple` variant.
   - An `enum` or a `const` beside an `allOf` that refines is one of its conjuncts rather than the
-    winner of the election of competing keywords, so the `allOf` is no longer kept whole under
+    one chosen among competing keywords, so the `allOf` is no longer kept whole under
     `Unmodeled`: its branches fold, a `$ref` it writes lowers, and a narrower branch is what the
-    position uses. One beside an `allOf` that composes still wins it, and conjuncts sharing no value
-    there draw the warning a composition's do. A union variant written as such a value set narrowing
-    a `$ref` takes the hint the `$ref` suggests, as the same conjunction written in its branches
-    does, where it took `variant_N`, so the symbol an emitter generates from it is renamed.
+    position uses. One beside an `allOf` that composes is still the one chosen, and conjuncts
+    sharing no value there draw the warning a composition's do. A union variant written as such a
+    value set narrowing a `$ref` takes the hint the `$ref` suggests, as the same conjunction written
+    in its branches does, where it took `variant_N`, so the symbol an emitter generates from it is
+    renamed.
   - The `ValueType` of the `Enum` or `Literal` a refinement lowers to reads the type and format every
     conjunct declares, where it read its own schema's alone, and a branch whose format it holds is
     no longer kept.
@@ -383,9 +384,9 @@ it sees. Changes made together in one bump are listed together under it.
   `Unmodeled["openapi:allOf/<n>"]`
   ([`allof-inline-residue`](../compilers/openapi.md#allof-inline-residue)). Where a union
   distributes ([models](./models.md#composition-beside-a-union)), the branch's docs, deprecation,
-  examples, secrecy and XML hints reach the `Union`, what a use binds its carriers, and a value
-  bound each composed variant, and a branch with no residue left is kept on no variant; beside a
-  union or a `$dynamicRef` kept verbatim they reach the `Model`, as in a composition with neither
+  examples, secrecy and XML hints go to the `Union`, what a use binds its carriers, and a value
+  bound each composed variant, and a branch with nothing left to keep is kept on no variant; beside
+  a union or a `$dynamicRef` kept verbatim they go to the `Model`, as in a composition with neither
   beside it. A consumer pinned to 0.37.0 that read the branch under that key no longer finds it, and
   refuses the document as another generation's.
 - **0.39.0** — no shape change. The OpenAPI compiler lowers four spellings of a union it had kept
@@ -528,8 +529,8 @@ it sees. Changes made together in one bump are listed together under it.
   ([`discriminator-inference`](../compilers/openapi.md#discriminator-inference)): a variant pinning
   its tag to several strings no other variant admits maps each to it, in a declared discriminator's
   `Mapping` and in an inferred one; a tag written as a union of string values bounds them as an
-  `enum` does; and what a schema composes as a union, its variants read as objects in turn, meets
-  what it declares. A consumer pinned to 0.49.0 that routed a variant a mapping left out by its
+  `enum` does; and what a schema composes as a union, its variants read as objects in turn, combines
+  with what it declares. A consumer pinned to 0.49.0 that routed a variant a mapping left out by its
   type's name finds the route in the `Mapping`, reads unions it read as untagged, or as routed by
   component names, as routed by the strings their variants pin, and finds no `DiscriminatorValue` on
   a subtype whose composed union rules its name out.
@@ -598,18 +599,18 @@ it sees. Changes made together in one bump are listed together under it.
   no `Constraints` field, where it wrote `0` or a number the source does not state, and keeps it
   verbatim under `openapi:<keyword>` (`degraded_lowering`) on the node or carrier the position owns
   ([`constraints`](../compilers/openapi.md#constraints)); a count literal that is no non-negative
-  integer, which the load phase refuses, reaches no field either. An inline `allOf` branch whose
+  integer, which the load phase refuses, lands in no field either. An inline `allOf` branch whose
   bound keyword states no value, a 3.0 `exclusiveMinimum` with no bound beside it, one of `false` or
   one the load phase refuses, parts no other branch, so it folds where nothing else parts it
   ([`allof-inline-residue`](../compilers/openapi.md#allof-inline-residue)), what it keeps landing
   under its keyword rather than under `openapi:allOf/<n>`. A field several `allOf` conjuncts
   declare ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)) now
-  holds two enums' shared values of the narrower value type, where it kept the first enum of
-  different value types, and holds what an alias of an enum, a `const`, a `Scalar`, a list, a map
-  or a tuple meets beside the node it stands for, where it kept the first; an alias adding only
-  null to a type beside it gives that type. A consumer pinned to 0.54.0 that read such a count's
-  field finds none there, one reading such a branch under `openapi:allOf/<n>` finds its keywords at
-  the position instead, and one reading such a field may find a node minted for it.
+  holds two enums' shared values of the narrower value type, where it took the first enum of
+  different value types, and holds what an alias of an enum, a `const`, a `Scalar`, a list, a map or
+  a tuple intersects with the node it names, where it took the first; an alias adding only null to a
+  type beside it gives that type. A consumer pinned to 0.54.0 that read such a count's field finds
+  none there, one reading such a branch under `openapi:allOf/<n>` finds its keywords at the position
+  instead, and one reading such a field may find a node minted for it.
 - **0.56.0** — three changes of meaning, the shape kept:
   - A schema admitting `null` and nothing else is a closed `Enum` with no member behind a nullable
     reference, whatever spells it ([enums](./enums.md#the-empty-enum)). The OpenAPI compiler had
@@ -662,16 +663,16 @@ it sees. Changes made together in one bump are listed together under it.
   [`validation-only`](../compilers/openapi.md#validation-only),
   [`allof-inline-residue`](../compilers/openapi.md#allof-inline-residue)):
   - `Model.Additional` is `closed_after_composition` only where no `additionalProperties` is written
-    beside the `unevaluatedProperties: false`, which would leave it inert. Beside one the model is
-    `closed` for `false`, and otherwise open with its catch-all, so `{type: object,
-    additionalProperties: {…}, unevaluatedProperties: false}` is a `MapT`. A consumer pinned to
-    0.58.0 read such a model as closed.
+    beside the `unevaluatedProperties: false`, which would leave it saying nothing. Beside one the
+    model is `closed` for `false`, and otherwise open with its catch-all, so
+    `{type: object, additionalProperties: {…}, unevaluatedProperties: false}` is a `MapT`. A
+    consumer pinned to 0.58.0 read such a model as closed.
   - A catch-all beside `closed_after_composition` holds its patterns and no `Value`, where it held
     the top type: a key no pattern matches is allowed only where composition evaluates it.
   - `openapi:unevaluated` holds an `unevaluatedProperties: false` wherever no model holds it as its
-    closure, where it was dropped, and holds an inert keyword together with the
-    `additionalProperties`, `items` or `additionalItems` beside it that leaves it inert. A consumer
-    pinned to 0.58.0 applying the entry read every keyword in it as live.
+    closure, where it was dropped, and holds a keyword that says nothing together with the
+    `additionalProperties`, `items` or `additionalItems` beside it that leaves it saying nothing. A
+    consumer pinned to 0.58.0 applying the entry read every keyword in it as live.
   - Neither keyword an inline `allOf` branch writes folds into the position's `openapi:unevaluated`
     any more: the branch is kept whole under `openapi:allOf/<n>`, as a branch writing
     `unevaluatedProperties: false` already was. At the position the keyword exempted what the other
@@ -712,7 +713,7 @@ it sees. Changes made together in one bump are listed together under it.
   beside `object` ([`constraints`](../compilers/openapi.md#constraints)). One beside another type
   is kept verbatim under `openapi:<keyword>` (`degraded_lowering`), on an alias hoisted where the
   position lowered to a shared primitive, which then holds the docs its property held, and the
-  content vocabulary beside a type other than `string` reaches no `Encoding`
+  content vocabulary beside a type other than `string` is held by no `Encoding`
   ([`content-vocabulary`](../compilers/openapi.md#content-vocabulary)). A type array's scalar
   variant holding a bound, an encoding or the content vocabulary is a `Scalar` at
   `<pointer>/type/<index>`, each bound and a format the table pairs with one listed type land on
@@ -762,7 +763,7 @@ it sees. Changes made together in one bump are listed together under it.
   names another, through a `$ref`, an `allOf` entry, a `oneOf` or `anyOf`, or an expanded dynamic
   reference, by the types the position admits, its own and those of every schema it names
   ([`constraints`](../compilers/openapi.md#constraints)). A value or collection bound none of them
-  takes, a `minLength` beside a reference to an array say, no longer reaches the `Constraints` of
+  takes, a `minLength` beside a reference to an array say, no longer lands in the `Constraints` of
   the alias, carrier, composition or variant holding it, and is kept verbatim under
   `openapi:<keyword>` (`degraded_lowering`) instead. No bound that was kept becomes typed. A
   consumer pinned to 0.65.0 that read such a bound as constraining the reference applied it to
@@ -794,7 +795,7 @@ it sees. Changes made together in one bump are listed together under it.
   ([`pagination-policy`](../compilers/openapi.md#pagination-policy)). `Parameter.Encoding`, a
   parameter's own encoding, overriding its type's field by field as `Property.Encoding` does
   ([encodings](./constraints.md#encodings)); the OpenAPI compiler writes `http-date` there on a
-  header parameter its HTTP-date reading reaches
+  header parameter its HTTP-date reading applies to
   ([`http-date-inference`](../compilers/openapi.md#http-date-inference)). `Content.Inferred`, the
   heuristics that filled a field from a key the content keeps, the marker a promotion from a content
   records ([promotion](./unmodeled.md#promotion)); the OpenAPI compiler writes for the first time a
@@ -810,7 +811,7 @@ it sees. Changes made together in one bump are listed together under it.
   `OperationGroup.Inferred`, the marker a promotion from a key the group keeps records
   ([carriers](./unmodeled.md#carriers), [promotion](./unmodeled.md#promotion)). What a parameter's or a
   header's schema writes is keyed beneath the schema's scope, `openapi:schema/<key>`, or
-  `openapi:content/<mt>/schema/<key>` under an elected content entry, where it was unscoped beside the
+  `openapi:content/<mt>/schema/<key>` under a chosen content entry, where it was unscoped beside the
   object's own keys ([keys](./unmodeled.md#keys)). What a Reference Object writes beside its `$ref`,
   dropped before, is kept on the node its use lowers to under `openapi:reference/<i>/<key>`; the
   `summary` and `description` a content entry's chain writes, kept under
@@ -865,7 +866,7 @@ it sees. Changes made together in one bump are listed together under it.
   the order the source writes them
   ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). A tie goes to
   the later declaration, as the flattening's override does, where the fold of two inline
-  declarations kept the first, and so does each detail and bound two declarations give differently.
+  declarations took the first, and so does each detail and bound two declarations give differently.
   A member an entry brings a declaration of is the model's own property, which the flattening takes:
   one it declares itself keeps that declaration's identity, and one only entries declare, or whose
   declaration another model holds too, takes one in the `composed` namespace; a name it carries as
@@ -896,12 +897,12 @@ it sees. Changes made together in one bump are listed together under it.
     composition, over an object too: `{allOf: [{$ref: Obj}, {enum: [{a: x}]}]}` is the `Union` of
     its `Literal`s keeping the `$ref`, where it was a `Model` over `Obj`. One its own keywords leave
     no value, a `const` outside its `type` say, lowers as
-    [`competing-keywords`](../compilers/openapi.md#competing-keywords) elects, keeping the `$ref`
+    [`competing-keywords`](../compilers/openapi.md#competing-keywords) chooses, keeping the `$ref`
     and the rest, each reported apart. Value sets sharing no member, whose kinds share one that is
     not an object alone, compose nothing: the keywords beside the `allOf` decide, else the top type
-    keeps each entry, and a warning names each set by its member count, where an empty `Model` stood
+    keeps each entry, and a warning names each set by its member count, where an empty `Model` went
     unreported.
-  - **An `allOf` electing no entry**, with no keyword beside it naming a kind, is the primitive its
+  - **An `allOf` choosing no entry**, with no keyword beside it naming a kind, is the primitive its
     entries admit together, or the `Union` of several where they are strings, numbers or booleans,
     of value sets the kinds of the members every set holds, and the top type keeping each entry
     where they admit an object or an array. It was a use of the entry written first, keeping the
@@ -910,7 +911,7 @@ it sees. Changes made together in one bump are listed together under it.
     `anyOf`, a union before words admitting as much, and among conjuncts admitting alike the least
     text, so an `Enum`'s member order can follow; among `$ref`s none of which is an object, the one
     within more conjuncts is the use, then the least reference text, the others kept. Two unions of
-    one keyword, or two conjuncts neither within the other, elect none, and a schema written twice
+    one keyword, or two conjuncts neither within the other, choose none, and a schema written twice
     is one conjunct. Each tie went to the first written.
   - **A `$ref` with keywords beside it** is one conjunction, lowered as the `allOf` of the two
     ([`ref-use-site`](../compilers/openapi.md#ref-use-site),
@@ -986,10 +987,10 @@ it sees. Changes made together in one bump are listed together under it.
     union kept whole whose branches each declare the kind the keywords speak of, such a schema
     lowers to that kind, unmarked.
   - **Type IDs and nodes.** The `Enum`, `Literal` or `Union` of `Literal`s an inline `allOf` entry's
-    value set lowers to stands at the position's pointer and ID, where it stood at the entry's
+    value set lowers to sits at the position's pointer and ID, where it sat at the entry's
     (`…/allOf/<n>`) behind an alias or a carrier. The node an `allOf` of one `$ref` hoisted, the
     alias a `$ref` with notes on an entry hoisted, and each dead variant with its branch's nodes are
-    gone; an anonymous `Model` stands where a `$ref` to an object has something beside it. A schema
+    gone; an anonymous `Model` appears where a `$ref` to an object has something beside it. A schema
     a reference lands on beneath a nested Encoding Object (OpenAPI 3.2) lowers to a node, where it
     was never lowered, and a pointer into another document that passes a Reference Object is read on
     to where that reference's chain ends, where it was unresolved
@@ -1008,7 +1009,7 @@ it sees. Changes made together in one bump are listed together under it.
     ([`allof-inline-residue`](../compilers/openapi.md#allof-inline-residue)). `openapi:$ref`, or
     `openapi:$ref/<i>` by reference text where a node keeps several, holds the reference's text: a
     `$ref` the position does not lower from, one a `Model` does not compose, and one naming no
-    schema, each keyword beside it under its own key. These stood under `openapi:allOf/<n>` or
+    schema, each keyword beside it under its own key. These were under `openapi:allOf/<n>` or
     `openapi:allOf` whole, a refinement's as the object `{$ref: …}`, and an unresolved entry's not
     at all. A `$dynamicRef` an entry writes, naming an anchor, is kept under `openapi:$dynamicRef`.
     `openapi:nullable` (`out_of_scope`) holds a `nullable` at OpenAPI 3.1 or 3.2 the
@@ -1023,9 +1024,9 @@ it sees. Changes made together in one bump are listed together under it.
     one that lost, saying how many models compose both, where each composing model drew it
     ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)). A member one
     entry declares as a kind and another as a structure admitting only part of it, a `Model` over a
-    target bounding that kind say, is such a conflict keeping the loser, where the fold took the
-    kind and dropped the structure. `openapi/degraded-construct` warns where the conjuncts share no
-    value and one is a union, or is a `type` beside a `$ref` at OpenAPI 3.0
+    target bounding that kind say, is such a conflict keeping the one passed over, where the fold
+    took the kind and dropped the structure. `openapi/degraded-construct` warns where the conjuncts
+    share no value and one is a union, or is a `type` beside a `$ref` at OpenAPI 3.0
     ([`allof-disjoint-conjuncts`](../compilers/openapi.md#allof-disjoint-conjuncts)), where a union
     beside a body has a dead branch, and at a schema merging through more than 64 `<<`. An `allOf`
     beside a value set with an entry no JSON renders keeps each `$ref` by its text, where it drew
@@ -1033,10 +1034,10 @@ it sees. Changes made together in one bump are listed together under it.
     at each `nullable` kept, and an entry kept whole as `validation_only` draws
     `openapi/validation-only-keyword` where it drew `openapi/degraded-construct`.
 - **0.71.0** — `Diagnostic.Related` is the one change of shape. The OpenAPI compiler changes where
-  the node of an inline `allOf` principal stands, what a `oneOf` and an `anyOf` written together
-  lower to, which nulls conjuncts share, what a schema no instance satisfies lowers to and draws,
-  and what a node keeps beside an inline principal; a consumer pinned to 0.70.0 refuses the
-  document. By what a consumer meets:
+  the node of an inline `allOf` principal sits, what a `oneOf` and an `anyOf` written together lower
+  to, which nulls conjuncts share, what a schema no instance satisfies lowers to and draws, and what
+  a node keeps beside an inline principal; a consumer pinned to 0.70.0 refuses the document. By what
+  a consumer meets:
   - **`Diagnostic.Related`**, new ([provenance](./provenance.md#related-places)): the other places
     and nodes a finding concerns, each a `Role` (`kept`, `decided`) and a `Provenance`, left out
     when empty. A consumer decoding a diagnostic strictly meets a member it does not know, and one
@@ -1051,11 +1052,11 @@ it sees. Changes made together in one bump are listed together under it.
   - **Type IDs move to the position**
     ([`allof-refinement`](../compilers/openapi.md#allof-refinement)). The node an inline `allOf`
     entry the position lowers from builds, a `Union`, a `type` list's union, a `List`, a `Tuple` or
-    a `Scalar`, stands at the position's pointer and ID, as a value set's already did, where it
-    stood at the entry's (`…/allOf/<n>`) behind an alias or a carrier; its children keep their
+    a `Scalar`, sits at the position's pointer and ID, as a value set's already did, where it
+    sat at the entry's (`…/allOf/<n>`) behind an alias or a carrier; its children keep their
     pointers. A `type` list's variants, which no pointer of the source names, and the nodes beneath
-    them stand under the position's (`<position>/type/<i>`), where the same keywords written flat
-    put them, where they stood under the entry's. The node holds the bounds, notes and kept keywords
+    them sit under the position's (`<position>/type/<i>`), where the same keywords written flat
+    put them, where they sat under the entry's. The node holds the bounds, notes and kept keywords
     written beside the `allOf`, which the alias, the property or the parameter held, a wrapper's
     once: each variant of a `type` list the bounds its type takes, its array variant the collection
     bounds, and a bound no part of the node reads, a collection bound beside a `oneOf` or an object
@@ -1070,7 +1071,7 @@ it sees. Changes made together in one bump are listed together under it.
     nodes, where each was a `Model` composed over its branch with an `openapi/composition-lowering`
     info: `{allOf: [{oneOf: [{$ref: X}, {type: 'null'}]}]}` is the nullable reference to `X`, where
     it was a nullable `Union` of one `Model` composed over `X`. The discriminator keys the compiler
-    does not read are kept under `openapi:discriminator/<key>`, where they stood under
+    does not read are kept under `openapi:discriminator/<key>`, where they were under
     `openapi:allOf/<n>/discriminator/<key>`. A union that collapses to a reference keeps no
     `openapi:oneOf`, and a null branch writing more than null is still kept under
     `openapi:oneOf/<i>`.
@@ -1079,7 +1080,7 @@ it sees. Changes made together in one bump are listed together under it.
     [`union-beside-structure`](../compilers/openapi.md#union-beside-structure)) lower alike on one
     schema, beside an `allOf`, on one of its inline entries, one each on two in either order and one
     `allOf` deeper, so kinds and variants change where they are written on entries. With nothing
-    beside them they are the `Union` of the one the election picks, keeping the other: `{allOf:
+    beside them they are the `Union` of the one chosen, keeping the other: `{allOf:
     [{oneOf: [P, Q]}, {anyOf: [X, Y]}]}` over objects is the `Union` of `P` and `Q` keeping the
     `anyOf`, where it was a `Union` of composed `Model`s each keeping it, and a `oneOf` of a string
     and null on one entry beside an `anyOf` of a string on another is a one-variant `Union` keeping
@@ -1091,16 +1092,17 @@ it sees. Changes made together in one bump are listed together under it.
     `Model` keeping both and the `oneOf` beside the body was distributed whatever its branches
     declared; where neither declares shape, both are kept as validation logic, as before. Shape is
     judged against the position, and between two union entries of an `allOf` that refines, that
-    preference elects whatever the kinds of the other entries: beside a string entry, `oneOf:
-    [{type: object, properties: {x}}, {$ref: S}]` on one entry and `anyOf: [{$ref: S}]` on another
-    are the `Union` of both `oneOf` branches keeping the `anyOf`, where the position was a use of
-    the `anyOf`'s entry keeping the `oneOf`. An elected union collapses no more on an entry than on
-    one schema writing both: `oneOf: [{required: [a]}]` on one entry and `anyOf: [{type: 'null'},
-    {$ref: S}]` on another, `S` a string, are a `Union` of `S` behind a nullable reference keeping
-    the `oneOf`, where they were a `Scalar` keeping both. Neither union is folded into a
-    refinement's principal: `{allOf: [{type: string}, {oneOf: [{type: string}]}, {anyOf: [{}]}]}`
-    keeps the `anyOf` as `validation_only`, where nothing kept it. The union passed over is a
-    conjunct of the rest wherever it is written (below).
+    preference chooses whatever the kinds of the other entries: beside a string entry,
+    `oneOf: [{type: object, properties: {x}}, {$ref: S}]` on one entry and `anyOf: [{$ref: S}]` on
+    another are the `Union` of both `oneOf` branches keeping the `anyOf`, where the position was a
+    use of the `anyOf`'s entry keeping the `oneOf`. A chosen union collapses no more on an entry
+    than on one schema writing both: `oneOf: [{required: [a]}]` on one entry and
+    `anyOf: [{type: 'null'}, {$ref: S}]` on another, `S` a string, are a `Union` of `S` behind a
+    nullable reference keeping the `oneOf`, where they were a `Scalar` keeping both. Neither union
+    is folded into a refinement's principal:
+    `{allOf: [{type: string}, {oneOf: [{type: string}]}, {anyOf: [{}]}]}` keeps the `anyOf` as
+    `validation_only`, where nothing kept it. The union passed over is a conjunct of the rest
+    wherever it is written (below).
   - **Nulls** ([`nullable`](../compilers/openapi.md#nullable),
     [`union-beside-structure`](../compilers/openapi.md#union-beside-structure)). `TypeRef.Nullable`
     is false at positions it was true at, and a union branch dropped as dead is a variant: conjuncts
@@ -1148,7 +1150,7 @@ it sees. Changes made together in one bump are listed together under it.
     and beside an `allOf` of the string or on its entries, each is the string keeping both, the two
     pairs holding a null as `validation_only`, where it was an empty `Model` keeping both and the
     body's `type`, the `enum` pair the top type keeping them on entries and the `Enum` of `a` beside
-    the `allOf`. The warning names an entry electing a union of null alone by what it admits,
+    the `allOf`. The warning names an entry choosing a union of null alone by what it admits,
     `allOf/1: null`, and its other union apart. With nothing beside them, such a pair draws the
     warning on the one schema writing both too, where that drew an info alone. Over a `Model`, a
     union of null alone beside a rest admitting no null shares no kind with it: `{allOf: [T], oneOf:
@@ -1163,8 +1165,8 @@ it sees. Changes made together in one bump are listed together under it.
     of null alone among them, the pair lowers, beside the body, beside its `allOf` or on its
     entries, to the body's `Model` keeping both, as `degraded_lowering` where one of them declares
     shape against the body and as validation logic where neither does, where two entries, and such a
-    pair beside the body, distributed the elected union; beside a body admitting null, where the
-    union passed over leaves it null alone and no branch of the elected one admits null, the pair
+    pair beside the body, distributed the chosen union; beside a body admitting null, where the
+    union passed over leaves it null alone and no branch of the chosen one admits null, the pair
     lowers so too, with the warning: beside `{type: [object, 'null'], properties: {a: …}}`, `oneOf:
     [{type: object, properties: {x: …}}]` and `anyOf: [{type: 'null'}]` are the body's `Model`
     keeping both, where written so, beside an `allOf` of the body and on two entries the `oneOf` was
@@ -1191,7 +1193,7 @@ it sees. Changes made together in one bump are listed together under it.
     under `openapi:<keyword>` and the principal's under the entry's key, one object holding every
     such keyword whichever reading of the principal keeps it, each reading naming its own in one
     report: `{allOf: [{type: string, format: int64, minimum: 1, required: [a]}], minimum: 2,
-    required: [b]}` holds `openapi:allOf/0: {"minimum": 1, "required": ["a"]}`, where both stood on
+    required: [b]}` holds `openapi:allOf/0: {"minimum": 1, "required": ["a"]}`, where both were on
     the entry's node `…/allOf/0`. What the principal's build keeps beside a field it could not fill
     is held the same way, as `openapi:allOf/0: {"format": "byte"}` beside `openapi:format: "uuid"`
     for `{allOf: [{type: string, format: byte, contentEncoding: base64url}], format: uuid}`, and so
@@ -1203,7 +1205,7 @@ it sees. Changes made together in one bump are listed together under it.
     writing, kept under the outermost key holding it. Written alike on both, a keyword is one
     writing whichever reading keeps it, read once, or kept once and reported once: one the
     principal's census, its build or its bounds on a number carried as text keeps is kept at the
-    entry's pointer, where it stood on the entry's node and, but the build's, on the position's too;
+    entry's pointer, where it was on the entry's node and, but the build's, on the position's too;
     a content keyword the node's `Encoding` holds is read there, where the position kept it too; a
     `default`, `readOnly`, `writeOnly` or validation-only keyword is kept at the position, where the
     entry reported it too; and where the position keeps the principal whole the entry holds it
@@ -1227,7 +1229,7 @@ it sees. Changes made together in one bump are listed together under it.
     ([`allof-refinement`](../compilers/openapi.md#allof-refinement)) is that use, where it was a
     `Model` keeping the `$ref`: an `allOf` whose read passes 256 schemas or 4,096 `enum` members but
     weighs one `$ref` alone, every other conjunct naming no kind and stating no value set, format or
-    `items`, is the use of its target it is within those bounds; with a second conjunct the election
+    `items`, is the use of its target it is within those bounds; with a second conjunct the choice
     weighs, it still composes.
 - **0.72.0** — names only: members, ID kinds, ID namespaces and values are spelled out, and nothing
   means anything it did not. A consumer pinned to 0.71.0 refuses the document; one that read the old
@@ -1350,7 +1352,7 @@ it sees. Changes made together in one bump are listed together under it.
       spec: 2; corpus: 4 documents, `allof-inheritance` among them.
     - A position that holds nothing hoists no node: a `type` restating its `$ref`'s kind (`allOf:
       [{$ref: R}], type: object`) leaves the reference where an anonymous `Model` whose `Base` is
-      `R` stood. Golden spec: 56 such `Model`s are gone, their positions naming `R`; a `$ref` or an
+      `R` was. Golden spec: 56 such `Model`s are gone, their positions naming `R`; a `$ref` or an
       expanded `$dynamicRef` beside keywords no node holds is the target
       ([`allof-classification`](../compilers/openapi.md#allof-classification),
       [`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). A property a model restates as its
@@ -1363,7 +1365,7 @@ it sees. Changes made together in one bump are listed together under it.
       at their ID (`model`->`enum` 2, `union`->`scalar` 2, `scalar`->`model` 3, `list`->`scalar` 2,
       `map`->`scalar` 1, `union`->`enum` 1, `scalar`->`union` 1, `model`->`scalar` 1); golden spec:
       none. `type/primitive/any` is newly named in 5 corpus documents.
-    - An unevaluated keyword is typed where every evaluator it reaches is one the IR types:
+    - An unevaluated keyword is typed where every evaluator it applies to is one the IR types:
       `unevaluatedItems: false` beside `prefixItems` alone is a closed `Tuple` with no `Rest`, where
       `Rest` was the top type and the keyword kept
       ([`validation-only`](../compilers/openapi.md#validation-only); corpus `tuples-prefixitems`).
@@ -1376,7 +1378,7 @@ it sees. Changes made together in one bump are listed together under it.
       0, `openapi:anyOf` `validation_only` 5 to 3.
     - A `decided` entry the OpenAPI member fold lists in a report's `Related` carries, beside the
       member's ID in `Node`, the source and pointer of the model declaring it, which the report's
-      message names, where it stood on `NoSource` ([provenance](./provenance.md#related-places)).
+      message names, where it was on `NoSource` ([provenance](./provenance.md#related-places)).
   - **ID paths**, to rekey what is keyed by an ID or `Provenance.Pointer`
     ([identity](./identity.md#the-id-grammar), [provenance](./provenance.md)); each type's
     properties and enum members follow it:
@@ -1384,13 +1386,13 @@ it sees. Changes made together in one bump are listed together under it.
       minted beneath the entry that brought a declaration (`.../allOf/1/properties/result`). Golden
       spec: 137 types and 45 properties; corpus: 41 types, 3 properties and 10 enum members
       ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
-    - A variant a position distributes from the union an inline entry `k` writes stands at
-      `<position>/allOf/-/k/...`, where it stood at `<position>/allOf/k/...`; `-` names no array
+    - A variant a position distributes from the union an inline entry `k` writes sits at
+      `<position>/allOf/-/k/...`, where it sat at `<position>/allOf/k/...`; `-` names no array
       element. Golden spec: 35 types; corpus: 16 (`allof-union-branch`).
     - A type list's variant reads its schema where it is written: 9 corpus properties move from
       beneath `<pointer>/type/<index>` to the places the source writes them, and 1 type from
       `type/anonymous/.../Vehicle/type/0` to `type/composed/.../Vehicle/oneOf/0`
-      (`discriminated-union-beside-model`). A split body's object stands at `.../type/-/<index>`,
+      (`discriminated-union-beside-model`). A split body's object sits at `.../type/-/<index>`,
       which a `$ref` cannot name ([`type-arrays`](../compilers/openapi.md#type-arrays)); the
       committed corpus holds none, so the witness is `{properties: {a: {type: string}}, minLength:
       3, oneOf: [{type: [object, string]}, {type: integer}]}`, a `Scalar` at 4a7a384c9 and a `Union`
