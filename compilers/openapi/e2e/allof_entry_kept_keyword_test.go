@@ -18,7 +18,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func TestKeptEntryKeyword_AValueKeywordThatLosesTheElectionIsKeptUnderItsOwnKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AValueKeywordPassedOverIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "enum-beside-const", principal: "{type: string}", keyword: "enum: [a, b], const: a", versions: keptOnly31,
@@ -27,7 +27,7 @@ func TestKeptEntryKeyword_AValueKeywordThatLosesTheElectionIsKeptUnderItsOwnKey(
 	}})
 }
 
-func TestKeptEntryKeyword_AClosureTheEntryCannotTypeKeepsTheEntryWhole(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AClosureTheEntryCannotTypeKeepsTheEntryWhole(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{
 		{
@@ -62,7 +62,7 @@ func TestKeptEntryKeyword_AClosureTheEntryCannotTypeKeepsTheEntryWhole(t *testin
 	})
 }
 
-func TestKeptEntryKeyword_ARelativeReferenceMergedInPlaceKeepsTheEntryApart(t *testing.T) {
+func TestAllOfEntryKeptKeyword_ARelativeReferenceMergedInPlaceKeepsTheEntryApart(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "merged-member", principal: keptObj, versions: keptOnly31,
@@ -80,7 +80,7 @@ func TestKeptEntryKeyword_ARelativeReferenceMergedInPlaceKeepsTheEntryApart(t *t
 	}})
 }
 
-func TestKeptEntryKeyword_AValidationOnlyKeywordIsKeptUnderItsOwnKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AValidationOnlyKeywordIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	vo := func(key string) map[string]ir.UnmodeledReason {
 		return map[string]ir.UnmodeledReason{key: ir.ReasonValidationOnly}
@@ -113,7 +113,7 @@ func TestKeptEntryKeyword_AValidationOnlyKeywordIsKeptUnderItsOwnKey(t *testing.
 	})
 }
 
-func TestKeptEntryKeyword_ANoteWithNoFieldIsKeptUnderItsOwnKeyAndTheRestAreTyped(t *testing.T) {
+func TestAllOfEntryKeptKeyword_ANoteWithNoFieldIsKeptUnderItsOwnKeyAndTheRestAreTyped(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "docs-and-visibility", principal: keptString, twin: true,
@@ -127,7 +127,7 @@ func TestKeptEntryKeyword_ANoteWithNoFieldIsKeptUnderItsOwnKeyAndTheRestAreTyped
 	}})
 }
 
-func TestKeptEntryKeyword_AVendorExtensionIsKeptUnderItsOwnKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AVendorExtensionIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "vendor-extension", principal: keptString, keyword: "x-a: 1", twin: true,
@@ -135,7 +135,7 @@ func TestKeptEntryKeyword_AVendorExtensionIsKeptUnderItsOwnKey(t *testing.T) {
 	}})
 }
 
-func TestKeptEntryKeyword_ABoundTheTypeTakesIsTypedAndKeptNowhere(t *testing.T) {
+func TestAllOfEntryKeptKeyword_ABoundTheTypeTakesIsTypedAndKeptNowhere(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "string-bound-on-a-string", principal: keptString, keyword: "minLength: 2", twin: true,
@@ -150,7 +150,7 @@ func TestKeptEntryKeyword_ABoundTheTypeTakesIsTypedAndKeptNowhere(t *testing.T) 
 	}})
 }
 
-func TestKeptEntryKeyword_AnEntryDisagreeingWithAnotherIsKeptWholeInEveryOrder(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AnEntryDisagreeingWithAnotherIsKeptWholeInEveryOrder(t *testing.T) {
 	t.Parallel()
 	for _, version := range keptKeywordVersions {
 		t.Run(version, func(t *testing.T) {
@@ -174,7 +174,7 @@ func TestKeptEntryKeyword_AnEntryDisagreeingWithAnotherIsKeptWholeInEveryOrder(t
 	}
 }
 
-func TestKeptEntryKeyword_ANullableNoPolicyAppliesIsKeptOutOfScopeUnderBothPolicies(t *testing.T) {
+func TestAllOfEntryKeptKeyword_ANullableNoPolicyAppliesIsKeptOutOfScopeUnderBothPolicies(t *testing.T) {
 	t.Parallel()
 	runKeptNullableCases(t, func(t *testing.T, doc *ir.Document) {
 		t.Helper()
@@ -183,7 +183,7 @@ func TestKeptEntryKeyword_ANullableNoPolicyAppliesIsKeptOutOfScopeUnderBothPolic
 	})
 }
 
-func TestKeptEntryKeyword_AKindKeywordIsKeptUnderItsOwnKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AKindKeywordIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "type-narrowing-a-number", principal: keptNumber, keyword: "type: integer", twin: true,
@@ -192,7 +192,7 @@ func TestKeptEntryKeyword_AKindKeywordIsKeptUnderItsOwnKey(t *testing.T) {
 	}})
 }
 
-func TestKeptEntryKeyword_APerKindBoundNoHomeTakesIsKeptUnderItsOwnKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_APerKindBoundNoHomeTakesIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{
 		{
@@ -223,11 +223,11 @@ func TestKeptEntryKeyword_APerKindBoundNoHomeTakesIsKeptUnderItsOwnKey(t *testin
 	})
 }
 
-// TestKeptEntryKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey holds a
+// TestAllOfEntryKeptKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey holds a
 // format beside a use of an object, which no type of it pairs with, kept under
 // its own key with one report. One beside a use of a string restricts it with
 // an Encoding instead (TestKeywordReach_AFormatBesideARefToAScalarReadsAsItsFlatTwin).
-func TestKeptEntryKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{
 		{
@@ -238,12 +238,12 @@ func TestKeptEntryKeyword_AFormatNoTypePairsWithIsKeptUnderItsOwnKey(t *testing.
 	})
 }
 
-// TestKeptEntryKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheKey
+// TestAllOfEntryKeptKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheKey
 // holds the content vocabulary beside a use of an object, which holds no
 // Encoding, kept under its own key and reported at the keyword. Beside a use
 // of a string it restricts the reference instead
 // (TestKeywordReach_TheContentVocabularyBesideARefToAStringRestrictsIt).
-func TestKeptEntryKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "media-type", principal: keptObj, keyword: "contentMediaType: text/html", versions: keptOnly31, twin: true,
@@ -252,7 +252,7 @@ func TestKeptEntryKeyword_ContentVocabularyIsKeptUnderItsOwnKeyAndReportedAtTheK
 	}})
 }
 
-func TestKeptEntryKeyword_AShapeKeywordOnAUseOfAStringIsKeptUnderItsOwnKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AShapeKeywordOnAUseOfAStringIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{
 		{
@@ -268,7 +268,7 @@ func TestKeptEntryKeyword_AShapeKeywordOnAUseOfAStringIsKeptUnderItsOwnKey(t *te
 	})
 }
 
-func TestKeptEntryKeyword_AChoiceIsKeptUnderItsKeywordWithItsReason(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AChoiceIsKeptUnderItsKeywordWithItsReason(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{
 		{
@@ -298,7 +298,7 @@ func TestKeptEntryKeyword_AChoiceIsKeptUnderItsKeywordWithItsReason(t *testing.T
 	})
 }
 
-func TestKeptEntryKeyword_ADynamicReferenceOnAnEntryOfAnItemIsKeptUnderItsOwnKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_ADynamicReferenceOnAnEntryOfAnItemIsKeptUnderItsOwnKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "dynamic-ref-at-items", principal: keptString, keyword: "$dynamicRef: '#m'", versions: keptOnly31,
@@ -308,7 +308,7 @@ func TestKeptEntryKeyword_ADynamicReferenceOnAnEntryOfAnItemIsKeptUnderItsOwnKey
 	}})
 }
 
-func TestKeptEntryKeyword_AScopedKeywordIsKeptOutOfScopeAndAConsumedOneNowhere(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AScopedKeywordIsKeptOutOfScopeAndAConsumedOneNowhere(t *testing.T) {
 	t.Parallel()
 	const commentText = "kept-comment-text"
 	oos := func(key string) map[string]ir.UnmodeledReason {
@@ -357,7 +357,7 @@ func TestKeptEntryKeyword_AScopedKeywordIsKeptOutOfScopeAndAConsumedOneNowhere(t
 	})
 }
 
-func TestKeptEntryKeyword_AnUnknownKeywordIsKeptOutOfScopeAndReportedAtTheKey(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AnUnknownKeywordIsKeptOutOfScopeAndReportedAtTheKey(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{
 		{
@@ -368,7 +368,7 @@ func TestKeptEntryKeyword_AnUnknownKeywordIsKeptOutOfScopeAndReportedAtTheKey(t 
 	})
 }
 
-func TestKeptEntryKeyword_AnEntryWritingSeveralKeywordsKeepsEachUnderItsOwnReason(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AnEntryWritingSeveralKeywordsKeepsEachUnderItsOwnReason(t *testing.T) {
 	t.Parallel()
 	runKeptCases(t, []keptKeywordCase{{
 		name: "mixed", principal: keptString, twin: true,
@@ -398,7 +398,7 @@ const keptEntryBuilder = `Builder: {type: object, additionalProperties: false,
       properties: {to: {type: string}, cc: {type: string}, text: {type: string}, html: {type: string}},
       allOf: [%s, %s]}`
 
-func TestKeptEntryKeyword_TwoUnionsDeclaringNoShapeAreKeptWholeAsValidationOnly(t *testing.T) {
+func TestAllOfEntryKeptKeyword_TwoUnionsDeclaringNoShapeAreKeptWholeAsValidationOnly(t *testing.T) {
 	t.Parallel()
 	first := "{anyOf: [{required: [to], type: object}, {required: [cc], type: object}]}"
 	second := "{anyOf: [{required: [text], type: object}, {required: [html], type: object}]}"
@@ -428,7 +428,7 @@ func TestKeptEntryKeyword_TwoUnionsDeclaringNoShapeAreKeptWholeAsValidationOnly(
 	}
 }
 
-func TestKeptEntryKeyword_AnEntryDisagreeingWithAnotherKeepsItsKeywordsReasonWhenKeptWhole(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AnEntryDisagreeingWithAnotherKeepsItsKeywordsReasonWhenKeptWhole(t *testing.T) {
 	t.Parallel()
 	for _, version := range keptKeywordVersions {
 		t.Run(version, func(t *testing.T) {
@@ -455,7 +455,7 @@ func TestKeptEntryKeyword_AnEntryDisagreeingWithAnotherKeepsItsKeywordsReasonWhe
 	}
 }
 
-func TestKeptEntryKeyword_TwoWritersOfOneKeywordAndValueKeepOneEntryAtThePosition(t *testing.T) {
+func TestAllOfEntryKeptKeyword_TwoWritersOfOneKeywordAndValueKeepOneEntryAtThePosition(t *testing.T) {
 	t.Parallel()
 	for _, version := range keptKeywordVersions {
 		t.Run(version, func(t *testing.T) {
@@ -482,11 +482,11 @@ func TestKeptEntryKeyword_TwoWritersOfOneKeywordAndValueKeepOneEntryAtThePositio
 	}
 }
 
-// TestKeptEntryKeyword_AKeywordWrittenAlikeBesideTheAllOfIsKeptAsThere holds a
+// TestAllOfEntryKeptKeyword_AKeywordWrittenAlikeBesideTheAllOfIsKeptAsThere holds a
 // keyword an entry writes as the keywords beside its allOf write it to what
 // those keep: one entry, at the keyword beside the allOf, with that keyword's
 // report alone, in both orders of the components.
-func TestKeptEntryKeyword_AKeywordWrittenAlikeBesideTheAllOfIsKeptAsThere(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AKeywordWrittenAlikeBesideTheAllOfIsKeptAsThere(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name, keyword, key string
@@ -528,12 +528,12 @@ func keptEntryIssueSchemas(schemas ...string) []string {
 	}, schemas)
 }
 
-// TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndReason
+// TestAllOfEntryKeptKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndReason
 // holds each spelling of a keyword beside a use of a string to one reading: an
 // unknown keyword is kept under one key and reason, reported once, and the
 // content vocabulary restricts the reference with the Encoding it reads as,
 // keeping nothing (docs/compilers/openapi.md#content-vocabulary).
-func TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndReason(t *testing.T) {
+func TestAllOfEntryKeptKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndReason(t *testing.T) {
 	t.Parallel()
 	const text = "{$ref: '#/components/schemas/Text'}"
 	schemas := keptEntryIssueSchemas(
@@ -580,7 +580,7 @@ func TestKeptEntryKeyword_EverySpellingOfAContentOrUnknownKeywordKeepsOneKeyAndR
 	})
 }
 
-func TestKeptEntryKeyword_ACommentAnchorOrDefsOnAnEntryReachesNoNode(t *testing.T) {
+func TestAllOfEntryKeptKeyword_ACommentAnchorOrDefsOnAnEntryReachesNoNode(t *testing.T) {
 	t.Parallel()
 	const obj = "{$ref: '#/components/schemas/Obj'}"
 	schemas := keptEntryIssueSchemas(
@@ -603,7 +603,7 @@ func TestKeptEntryKeyword_ACommentAnchorOrDefsOnAnEntryReachesNoNode(t *testing.
 	assert.NotContains(t, string(raw), "kept-comment-text", "a $comment no emitter may see reaches no node")
 }
 
-func TestKeptEntryKeyword_ANullableOnAnEntryNoPolicyAppliesIsKeptOutOfScopeUnderBothPolicies(t *testing.T) {
+func TestAllOfEntryKeptKeyword_ANullableOnAnEntryNoPolicyAppliesIsKeptOutOfScopeUnderBothPolicies(t *testing.T) {
 	t.Parallel()
 	runKeptNullableCases(t, func(t *testing.T, doc *ir.Document) {
 		t.Helper()
@@ -612,11 +612,11 @@ func TestKeptEntryKeyword_ANullableOnAnEntryNoPolicyAppliesIsKeptOutOfScopeUnder
 	})
 }
 
-// TestKeptEntryKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosition
+// TestAllOfEntryKeptKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosition
 // holds two entries writing one keyword alike beside a principal: one value
 // is one writing, so it is kept once, at the position's pointer since neither
 // entry is the same writer in every order, under one report.
-func TestKeptEntryKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosition(t *testing.T) {
+func TestAllOfEntryKeptKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosition(t *testing.T) {
 	t.Parallel()
 	for _, version := range keptKeywordVersions {
 		t.Run(version, func(t *testing.T) {
@@ -641,7 +641,7 @@ func TestKeptEntryKeyword_TwoEntriesKeepingOneKeywordAlikeKeepOneEntryAtThePosit
 	}
 }
 
-func TestKeptEntryKeyword_AValueSetPrincipalsEntryKeepsWhatTheBesideSpellingKeeps(t *testing.T) {
+func TestAllOfEntryKeptKeyword_AValueSetPrincipalsEntryKeepsWhatTheBesideSpellingKeeps(t *testing.T) {
 	t.Parallel()
 	for _, version := range keptKeywordVersions {
 		t.Run(version, func(t *testing.T) {

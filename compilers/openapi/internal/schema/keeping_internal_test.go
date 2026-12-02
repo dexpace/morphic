@@ -58,10 +58,10 @@ func TestWriterOf_NamesTheEntryWritingAKeptValue(t *testing.T) {
 	assert.Equal(t, positionSite(at), writerOf(comp, at+"/description", principal))
 }
 
-// TestKeptEntrySite_ReportsWhatItKeepsApartByItsWriters pins the report a kept
+// TestKeptAllOfEntrySite_ReportsWhatItKeepsApartByItsConjuncts pins the report a kept
 // entry draws of the keywords its key holds apart: who writes them otherwise,
 // at the entry.
-func TestKeptEntrySite_ReportsWhatItKeepsApartByItsWriters(t *testing.T) {
+func TestKeptAllOfEntrySite_ReportsWhatItKeepsApartByItsConjuncts(t *testing.T) {
 	t.Parallel()
 	lowerer, schemaStatement, at := componentOf(t, "    S: {allOf: [{type: string}, {x-k: 1}], x-k: 2}\n", "S")
 	comp := allOfEntries(lowerer.Ctx, schemaStatement.Schema, at)

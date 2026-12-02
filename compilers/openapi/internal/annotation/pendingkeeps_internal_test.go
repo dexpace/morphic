@@ -88,8 +88,8 @@ func fixtureJSON(text string) jsontext.Value {
 
 // fixtureEntry records the entry site writes, whole as JSON, "" where no JSON
 // holds it, drawing fixtureWholeReport and fixtureApartReport.
-func fixtureEntry(site ConjunctSite, whole string) KeptEntry {
-	return KeptEntry{
+func fixtureEntry(site ConjunctSite, whole string) KeptAllOfEntry {
+	return KeptAllOfEntry{
 		Site: site, Whole: fixtureJSON(whole), Provenance: fixturePlace(site.Pointer),
 		ReportWhole: func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic {
 			return []ir.Diagnostic{fixtureWholeReport(site, held, reason)}
@@ -141,12 +141,12 @@ func fixtureKeptPlain(pendingKeep PendingKeep) ir.UnmodeledEntry {
 
 // fixtureKeptAt is value, as JSON, kept under entry's key as reason, located at
 // the entry.
-func fixtureKeptAt(entry KeptEntry, value string, reason ir.UnmodeledReason) ir.UnmodeledEntry {
+func fixtureKeptAt(entry KeptAllOfEntry, value string, reason ir.UnmodeledReason) ir.UnmodeledEntry {
 	return ir.UnmodeledEntry{Reason: reason, Value: jsontext.Value(value), Provenance: entry.Provenance}
 }
 
 // fixtureKeptWhole is entry kept whole under its key as reason.
-func fixtureKeptWhole(entry KeptEntry, reason ir.UnmodeledReason) ir.UnmodeledEntry {
+func fixtureKeptWhole(entry KeptAllOfEntry, reason ir.UnmodeledReason) ir.UnmodeledEntry {
 	return fixtureKeptAt(entry, string(entry.Whole), reason)
 }
 
@@ -161,7 +161,7 @@ func fixtureReportedAtPosition(reports ...ir.Diagnostic) []ir.Diagnostic {
 }
 
 // fixturePendingKeeps is a pending keeps recording entries, then pending keeps, in the order given.
-func fixturePendingKeeps(entries []KeptEntry, pendingKeeps ...PendingKeep) *PendingKeeps {
+func fixturePendingKeeps(entries []KeptAllOfEntry, pendingKeeps ...PendingKeep) *PendingKeeps {
 	var keepSettlement PendingKeeps
 	for _, entry := range entries {
 		keepSettlement.AddEntry(entry)
@@ -182,7 +182,7 @@ func fixtureReversed[T any](values []T) []T {
 // fixtureSettleRow is a pending keeps's entries and pending keeps and what the rule says it
 // settles as: the Unmodeled entries and the reports, in the order drawn.
 type fixtureSettleRow struct {
-	entries      []KeptEntry
+	entries      []KeptAllOfEntry
 	pendingKeeps []PendingKeep
 	want         ir.Unmodeled
 	reports      []ir.Diagnostic
@@ -262,7 +262,7 @@ func TestAdd_APendingKeepNamingNoSourceIsAReadersKeep(t *testing.T) {
 	settled := func(source KeptKeywordSource) (ir.Unmodeled, []ir.Diagnostic) {
 		own, besides := fixturePendingKeep(position, "minimum", "1"), fixturePendingKeep(beside, "minimum", "2")
 		own.Source, besides.Source = source, source
-		return fixturePendingKeeps([]KeptEntry{fixtureEntry(beside, `{"minimum":2}`)}, own, besides).Settle(fixturePlace(fixturePositionPointer))
+		return fixturePendingKeeps([]KeptAllOfEntry{fixtureEntry(beside, `{"minimum":2}`)}, own, besides).Settle(fixturePlace(fixturePositionPointer))
 	}
 	wantUnmodeled, wantReports := settled(KeptByReader{})
 	require.NotEmpty(t, wantUnmodeled, "the readers' keeps keep something")
@@ -281,7 +281,7 @@ func TestAddEntry_SettledPendingKeepsRecordNoEntry(t *testing.T) {
 	keepSettlement.Settle(fixturePlace(fixturePositionPointer))
 	keepSettlement.AddEntry(entry)
 	assert.True(t, keepSettlement.Empty(), "an entry recorded alone")
-	keepSettlement.AddAll(*fixturePendingKeeps([]KeptEntry{entry}))
+	keepSettlement.AddAll(*fixturePendingKeeps([]KeptAllOfEntry{entry}))
 	assert.True(t, keepSettlement.Empty(), "an entry recorded through AddAll")
 }
 
@@ -331,7 +331,7 @@ func TestAddAll_TheOthersPendingKeepsFollowAndItsEntriesWriteToTheNode(t *testin
 	keepSettlement := fixturePendingKeeps(nil, title)
 	whole := fixtureEntry(beside, `{"minimum":2}`)
 	whole.KeptWhole = true
-	keepSettlement.AddAll(*fixturePendingKeeps([]KeptEntry{whole}, fixturePendingKeep(beside, "minimum", "2")))
+	keepSettlement.AddAll(*fixturePendingKeeps([]KeptAllOfEntry{whole}, fixturePendingKeep(beside, "minimum", "2")))
 	assert.Equal(t, []string{"title", "minimum"}, keepSettlement.Keywords())
 	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:title": fixtureKeptPlain(title), "openapi:allOf/0": fixtureKeptWhole(whole, ir.ReasonDegradedLowering),
@@ -393,7 +393,7 @@ func TestSettle_ReportsAddedPendingKeepsDropAreDrawnNowhere(t *testing.T) {
 	apart := fixtureEntry(principal, `{"minimum":3,"type":"string"}`)
 	besideTitle := fixturePendingKeep(beside, "title", `"B"`)
 	besideTitle.Source = KeptByBuild{}
-	joined := fixturePendingKeeps([]KeptEntry{apart, whole}, fixturePendingKeep(principal, "minimum", "3"), besideTitle)
+	joined := fixturePendingKeeps([]KeptAllOfEntry{apart, whole}, fixturePendingKeep(principal, "minimum", "3"), besideTitle)
 	joined.DropReports(func(ir.Diagnostic) bool { return true })
 	ownTitle, ownMinimum := fixturePendingKeep(position, "title", `"A"`), fixturePendingKeep(position, "minimum", "1")
 	keepSettlement := fixturePendingKeeps(nil, ownTitle, ownMinimum)
@@ -408,9 +408,9 @@ func TestSettle_ReportsAddedPendingKeepsDropAreDrawnNowhere(t *testing.T) {
 
 // fixtureNestedEntries records a wrapper at allOf/0 writing wrapperMinimum and
 // the principal flattened out of its allOf writing principalMinimum.
-func fixtureNestedEntries(wrapperMinimum, principalMinimum string) []KeptEntry {
+func fixtureNestedEntries(wrapperMinimum, principalMinimum string) []KeptAllOfEntry {
 	principal := fmt.Sprintf(`{"minimum":%s,"type":"string"}`, principalMinimum)
-	return []KeptEntry{
+	return []KeptAllOfEntry{
 		fixtureEntry(fixtureWrapperSite(), fmt.Sprintf(`{"allOf":[%s],"minimum":%s}`, principal, wrapperMinimum)),
 		fixtureEntry(fixtureNestedPrincipalSite(), principal),
 	}
@@ -471,7 +471,7 @@ func TestSettle_EntriesNoneAroundAnotherKeepOneValueOnceAtThePosition(t *testing
 	t.Parallel()
 	first, second := fixtureEntrySite("allOf/0", WritesBeside, 0), fixtureEntrySite("allOf/1", WritesBeside, 1)
 	third := fixtureEntrySite("allOf/2", WritesBeside, 2)
-	entries := []KeptEntry{
+	entries := []KeptAllOfEntry{
 		fixtureEntry(first, `{"x-meta":{"b":2,"a":1},"title":"z"}`),
 		fixtureEntry(second, `{"description":"y","x-meta":{"a":1,"b":2}}`),
 		fixtureEntry(third, `{"x-meta":{"b":2,"a":1},"title":"m"}`),
@@ -512,7 +512,7 @@ func TestSettle_AUseBindingKeywordWrittenAlikeIsKeptAtTheNearestEntry(t *testing
 			if atPosition {
 				want.Provenance = fixturePlace(fixturePositionPointer)
 			}
-			keepSettlement := fixturePendingKeeps([]KeptEntry{fixtureEntry(farther, whole), fixtureEntry(nearest, whole)},
+			keepSettlement := fixturePendingKeeps([]KeptAllOfEntry{fixtureEntry(farther, whole), fixtureEntry(nearest, whole)},
 				fixturePendingKeep(farther, keyword, "true"), kept)
 			assertLedgerSettles(t, keepSettlement, ir.Unmodeled{"openapi:" + keyword: want}, fixtureReportedAtPosition(kept.Report...))
 		})
@@ -527,7 +527,7 @@ func TestSettle_AUseBindingKeywordWrittenAlikeIsKeptAtTheNearestEntry(t *testing
 func TestSettle_EntriesWrittenAlikeReportTheirOneValueAtThePosition(t *testing.T) {
 	t.Parallel()
 	first, second := fixtureEntrySite("allOf/0", WritesBeside, 0), fixtureEntrySite("allOf/1", WritesBeside, 1)
-	entries := []KeptEntry{fixtureEntry(first, `{"minimum":1}`), fixtureEntry(second, `{"minimum":1}`)}
+	entries := []KeptAllOfEntry{fixtureEntry(first, `{"minimum":1}`), fixtureEntry(second, `{"minimum":1}`)}
 	beside := diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, fixturePlace(first.Pointer), "kept as written beside the allOf")
 	worded := fixtureKeeping(map[string]string{"minimum": "1"})
 	worded.KeepAtPosition = func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
@@ -572,23 +572,25 @@ func TestSettle_EntriesWrittenAlikeReportTheirOneValueAtThePosition(t *testing.T
 func TestSettle_AValueThePositionWritesAlikeIsKeptAsThePositionKeepsIt(t *testing.T) {
 	t.Parallel()
 	position, beside := fixturePositionSite(), fixtureEntrySite("allOf/1", WritesBeside, 1)
-	entry := func(value string) KeptEntry { return fixtureEntry(beside, `{"example":`+value+`,"type":"object"}`) }
+	entry := func(value string) KeptAllOfEntry {
+		return fixtureEntry(beside, `{"example":`+value+`,"type":"object"}`)
+	}
 	text, object, number := fixturePendingKeep(position, "example", `"A"`), fixturePendingKeep(position, "example", `{"a":1,"b":2}`),
 		fixturePendingKeep(position, "example", "1")
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// One value spelled alike.
 		"one spelling": {
-			entries: []KeptEntry{entry(`"A"`)}, pendingKeeps: []PendingKeep{text, fixturePendingKeep(beside, "example", `"A"`)},
+			entries: []KeptAllOfEntry{entry(`"A"`)}, pendingKeeps: []PendingKeep{text, fixturePendingKeep(beside, "example", `"A"`)},
 			want: ir.Unmodeled{"openapi:example": fixtureKeptPlain(text)}, reports: text.Report,
 		},
 		// Two writings alike but for the order of their members.
 		"members in another order": {
-			entries: []KeptEntry{entry(`{"b":2,"a":1}`)}, pendingKeeps: []PendingKeep{object, fixturePendingKeep(beside, "example", `{"b":2,"a":1}`)},
+			entries: []KeptAllOfEntry{entry(`{"b":2,"a":1}`)}, pendingKeeps: []PendingKeep{object, fixturePendingKeep(beside, "example", `{"b":2,"a":1}`)},
 			want: ir.Unmodeled{"openapi:example": fixtureKeptPlain(object)}, reports: object.Report,
 		},
 		// 1 and 1.0 are two values.
 		"a number spelled two ways": {
-			entries: []KeptEntry{entry("1.0")}, pendingKeeps: []PendingKeep{number, fixturePendingKeep(beside, "example", "1.0")},
+			entries: []KeptAllOfEntry{entry("1.0")}, pendingKeeps: []PendingKeep{number, fixturePendingKeep(beside, "example", "1.0")},
 			want: ir.Unmodeled{
 				"openapi:example": fixtureKeptPlain(number), "openapi:allOf/1": fixtureKeptWhole(entry("1.0"), ir.ReasonDegradedLowering),
 			},
@@ -610,7 +612,7 @@ func TestSettle_AValueEveryWriterReadsIsWrittenNowhere(t *testing.T) {
 		"read by the position": {pendingKeeps: []PendingKeep{fixtureRead(position, "title", `"A"`)}},
 		// Two entries read it alike.
 		"read alike by two entries": {
-			entries:      []KeptEntry{fixtureEntry(first, `{"title":"A"}`), fixtureEntry(second, `{"title":"A"}`)},
+			entries:      []KeptAllOfEntry{fixtureEntry(first, `{"title":"A"}`), fixtureEntry(second, `{"title":"A"}`)},
 			pendingKeeps: []PendingKeep{fixtureRead(first, "title", `"A"`), fixtureRead(second, "title", `"A"`)},
 		},
 	})
@@ -624,7 +626,7 @@ func TestSettle_AValueReadIntoTheNodePartsAnotherWritersOtherwise(t *testing.T) 
 	t.Parallel()
 	position, principal := fixturePositionSite(), fixtureEntrySite("allOf/0", WritesLoweredFrom, 0)
 	entry := fixtureEntry(principal, `{"minimum":3,"type":"string"}`)
-	keepSettlement := fixturePendingKeeps([]KeptEntry{entry}, fixtureRead(position, "minimum", "1"), fixturePendingKeep(principal, "minimum", "3"))
+	keepSettlement := fixturePendingKeeps([]KeptAllOfEntry{entry}, fixtureRead(position, "minimum", "1"), fixturePendingKeep(principal, "minimum", "3"))
 	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:allOf/0": fixtureKeptAt(entry, `{"minimum":3}`, ir.ReasonDegradedLowering),
 	}, []ir.Diagnostic{fixtureApartReport(principal, []string{"minimum"})})
@@ -643,13 +645,13 @@ func TestSettle_AValueAReaderWritesAlikeIsKeptWhereTheReaderStands(t *testing.T)
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The position reads what the principal keeps alike.
 		"the position reading": {
-			entries:      []KeptEntry{fixtureEntry(principal, `{"minimum":3,"type":"string"}`)},
+			entries:      []KeptAllOfEntry{fixtureEntry(principal, `{"minimum":3,"type":"string"}`)},
 			pendingKeeps: []PendingKeep{fixtureRead(position, "minimum", "3"), kept},
 			want:         ir.Unmodeled{"openapi:minimum": fixtureKeptPlain(kept)}, reports: kept.Report,
 		},
 		// A wrapper reads what the principal inside it keeps alike, the position otherwise.
 		"a wrapper reading": {
-			entries: []KeptEntry{wrapperEntry, fixtureEntry(nested, `{"example":{"a":1,"b":2}}`)},
+			entries: []KeptAllOfEntry{wrapperEntry, fixtureEntry(nested, `{"example":{"a":1,"b":2}}`)},
 			pendingKeeps: []PendingKeep{
 				own, fixtureRead(wrapper, "example", `{"a":1,"b":2}`), fixturePendingKeep(nested, "example", `{"a":1,"b":2}`),
 			},
@@ -678,7 +680,7 @@ func TestSettle_AValueKeptApartIsSpelledAsTheEntryHoldingItWritesIt(t *testing.T
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The entry's JSON spells the keyword's members in another order.
 		"the entry writing it": {
-			entries: []KeptEntry{spelled}, pendingKeeps: []PendingKeep{own, claimed},
+			entries: []KeptAllOfEntry{spelled}, pendingKeeps: []PendingKeep{own, claimed},
 			want: ir.Unmodeled{
 				"openapi:example": fixtureKeptPlain(own),
 				"openapi:allOf/0": fixtureKeptAt(spelled, `{"example":{"b":2,"a":1}}`, ir.ReasonDegradedLowering),
@@ -687,7 +689,7 @@ func TestSettle_AValueKeptApartIsSpelledAsTheEntryHoldingItWritesIt(t *testing.T
 		},
 		// The entry's JSON writes no such keyword.
 		"the entry writing it not": {
-			entries: []KeptEntry{unwritten}, pendingKeeps: []PendingKeep{own, claimed},
+			entries: []KeptAllOfEntry{unwritten}, pendingKeeps: []PendingKeep{own, claimed},
 			want: ir.Unmodeled{
 				"openapi:example": fixtureKeptPlain(own),
 				"openapi:allOf/0": fixtureKeptAt(unwritten, `{"example":{"a":1,"b":2}}`, ir.ReasonDegradedLowering),
@@ -696,7 +698,7 @@ func TestSettle_AValueKeptApartIsSpelledAsTheEntryHoldingItWritesIt(t *testing.T
 		},
 		// A wrapper reading the keyword holds what the principal inside it keeps alike.
 		"a wrapper holding it for the principal": {
-			entries: []KeptEntry{wrapperEntry, fixtureEntry(nested, `{"example":{"a":1,"b":2}}`)},
+			entries: []KeptAllOfEntry{wrapperEntry, fixtureEntry(nested, `{"example":{"a":1,"b":2}}`)},
 			pendingKeeps: []PendingKeep{
 				own, fixtureRead(wrapper, "example", `{"b":2,"a":1}`), fixturePendingKeep(nested, "example", `{"a":1,"b":2}`),
 			},
@@ -726,18 +728,18 @@ func TestSettle_AnEntryBesideWritingAKeywordOtherwiseIsKeptWhole(t *testing.T) {
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The position keeps its value.
 		"a value kept otherwise": {
-			entries: []KeptEntry{entry}, pendingKeeps: []PendingKeep{kept, besides},
+			entries: []KeptAllOfEntry{entry}, pendingKeeps: []PendingKeep{kept, besides},
 			want:    ir.Unmodeled{"openapi:minimum": fixtureKeptPlain(kept), "openapi:allOf/1": whole},
 			reports: []ir.Diagnostic{kept.Report[0], wholeReport},
 		},
 		// The position reads its value into the node.
 		"a value read otherwise": {
-			entries: []KeptEntry{entry}, pendingKeeps: []PendingKeep{read, besides},
+			entries: []KeptAllOfEntry{entry}, pendingKeeps: []PendingKeep{read, besides},
 			want: ir.Unmodeled{"openapi:allOf/1": whole}, reports: []ir.Diagnostic{wholeReport},
 		},
 		// An entry measured only against what is kept, the position keeping its value.
 		"against kept, a value kept otherwise": {
-			entries: []KeptEntry{againstKept}, pendingKeeps: []PendingKeep{kept, besides},
+			entries: []KeptAllOfEntry{againstKept}, pendingKeeps: []PendingKeep{kept, besides},
 			want:    ir.Unmodeled{"openapi:minimum": fixtureKeptPlain(kept), "openapi:allOf/1": whole},
 			reports: []ir.Diagnostic{kept.Report[0], wholeReport},
 		},
@@ -759,7 +761,7 @@ func TestSettle_AnEntryBesideNotKeptWholeHoldsWhatItKeepsApart(t *testing.T) {
 	folded := besides
 	folded.Source = KeptByFold{}
 	apart := []ir.Diagnostic{kept.Report[0], fixtureApartReport(beside, []string{"minimum"})}
-	keptAndApart := func(entry KeptEntry) ir.Unmodeled {
+	keptAndApart := func(entry KeptAllOfEntry) ir.Unmodeled {
 		return ir.Unmodeled{
 			"openapi:minimum": fixtureKeptPlain(kept), "openapi:allOf/1": fixtureKeptAt(entry, `{"minimum":2}`, ir.ReasonDegradedLowering),
 		}
@@ -767,21 +769,21 @@ func TestSettle_AnEntryBesideNotKeptWholeHoldsWhatItKeepsApart(t *testing.T) {
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// Measured only against what is kept, beside a value the position reads.
 		"against kept, a value read otherwise": {
-			entries: []KeptEntry{againstKept}, pendingKeeps: []PendingKeep{fixtureRead(position, "minimum", "1"), besides},
+			entries: []KeptAllOfEntry{againstKept}, pendingKeeps: []PendingKeep{fixtureRead(position, "minimum", "1"), besides},
 			want:    ir.Unmodeled{"openapi:allOf/1": fixtureKeptAt(entry, `{"minimum":2}`, ir.ReasonDegradedLowering)},
 			reports: apart[1:],
 		},
 		// No JSON holds the entry whole.
 		"no JSON holding the entry": {
-			entries: []KeptEntry{unheld}, pendingKeeps: []PendingKeep{kept, besides}, want: keptAndApart(unheld), reports: apart,
+			entries: []KeptAllOfEntry{unheld}, pendingKeeps: []PendingKeep{kept, besides}, want: keptAndApart(unheld), reports: apart,
 		},
 		// Kept whole for a cause, but no JSON holds it.
 		"kept whole for a cause no JSON holds": {
-			entries: []KeptEntry{causeUnheld}, pendingKeeps: []PendingKeep{kept, besides}, want: keptAndApart(causeUnheld), reports: apart,
+			entries: []KeptAllOfEntry{causeUnheld}, pendingKeeps: []PendingKeep{kept, besides}, want: keptAndApart(causeUnheld), reports: apart,
 		},
 		// A folding entry writes what every conjunct agrees on.
 		"a folding entry": {
-			entries: []KeptEntry{entry}, pendingKeeps: []PendingKeep{kept, folded}, want: keptAndApart(entry), reports: apart,
+			entries: []KeptAllOfEntry{entry}, pendingKeeps: []PendingKeep{kept, folded}, want: keptAndApart(entry), reports: apart,
 		},
 	})
 }
@@ -796,7 +798,7 @@ func TestSettle_EntriesNoneAroundAnotherWritingOneValueOtherwiseKeepItEachUnderI
 	first, second := fixtureEntrySite("allOf/1", WritesBeside, 1), fixtureEntrySite("allOf/2", WritesBeside, 2)
 	firstEntry, secondEntry := fixtureEntry(first, ""), fixtureEntry(second, "")
 	kept := fixturePendingKeep(position, "minimum", "1")
-	keepSettlement := fixturePendingKeeps([]KeptEntry{firstEntry, secondEntry}, kept, fixturePendingKeep(first, "minimum", "2"), fixturePendingKeep(second, "minimum", "2"))
+	keepSettlement := fixturePendingKeeps([]KeptAllOfEntry{firstEntry, secondEntry}, kept, fixturePendingKeep(first, "minimum", "2"), fixturePendingKeep(second, "minimum", "2"))
 	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:minimum": fixtureKeptPlain(kept),
 		"openapi:allOf/1": fixtureKeptAt(firstEntry, `{"minimum":2}`, ir.ReasonDegradedLowering),
@@ -822,13 +824,13 @@ func TestSettle_AnEntryKeptWholeForACauseWritesNoKeywordForAnother(t *testing.T)
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The other entry writes it alike.
 		"another entry writing it alike": {
-			entries: []KeptEntry{whole, fixtureEntry(other, `{"title":"A"}`)}, pendingKeeps: []PendingKeep{causes, alike},
+			entries: []KeptAllOfEntry{whole, fixtureEntry(other, `{"title":"A"}`)}, pendingKeeps: []PendingKeep{causes, alike},
 			want:    ir.Unmodeled{"openapi:allOf/0": keptWhole, "openapi:title": fixtureKeptPlain(alike)},
 			reports: []ir.Diagnostic{wholeReport, alike.Report[0]},
 		},
 		// The other entry writes it otherwise.
 		"another entry writing it otherwise": {
-			entries: []KeptEntry{whole, fixtureEntry(other, `{"title":"B"}`)}, pendingKeeps: []PendingKeep{causes, otherwise},
+			entries: []KeptAllOfEntry{whole, fixtureEntry(other, `{"title":"B"}`)}, pendingKeeps: []PendingKeep{causes, otherwise},
 			want:    ir.Unmodeled{"openapi:allOf/0": keptWhole, "openapi:title": fixtureKeptPlain(otherwise)},
 			reports: []ir.Diagnostic{wholeReport, otherwise.Report[0]},
 		},
@@ -855,13 +857,13 @@ func TestSettle_APromotedKeyAnEntryKeptWholeWritesIsKeptBesideIt(t *testing.T) {
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The entry alone writes the key.
 		"written by the entry alone": {
-			entries: []KeptEntry{whole}, pendingKeeps: []PendingKeep{unevaluated, promoted},
+			entries: []KeptAllOfEntry{whole}, pendingKeeps: []PendingKeep{unevaluated, promoted},
 			want:    ir.Unmodeled{"openapi:allOf/0": keptWhole, "openapi:x-promoted": fixtureKeptPlain(promoted)},
 			reports: []ir.Diagnostic{wholeReport, promoted.Report[0]},
 		},
 		// The position writes the key otherwise.
 		"written by the position too": {
-			entries: []KeptEntry{whole}, pendingKeeps: []PendingKeep{positions, unevaluated, promoted},
+			entries: []KeptAllOfEntry{whole}, pendingKeeps: []PendingKeep{positions, unevaluated, promoted},
 			want:    ir.Unmodeled{"openapi:allOf/0": keptWhole, "openapi:x-promoted": fixtureKeptPlain(positions)},
 			reports: []ir.Diagnostic{positions.Report[0], wholeReport},
 		},
@@ -885,7 +887,7 @@ func TestSettle_APrincipalKeptWholeHoldsTheOneWritingOfWhatItWrites(t *testing.T
 	promoted.KeptAtEveryConjunctSite = true
 	besideWhole := func(pendingKeep PendingKeep) fixtureSettleRow {
 		return fixtureSettleRow{
-			entries: []KeptEntry{whole}, pendingKeeps: []PendingKeep{pendingKeep, principals},
+			entries: []KeptAllOfEntry{whole}, pendingKeeps: []PendingKeep{pendingKeep, principals},
 			want:    ir.Unmodeled{pendingKeep.Key: fixtureKeptPlain(pendingKeep), "openapi:allOf/0": keptWhole},
 			reports: []ir.Diagnostic{pendingKeep.Report[0], wholeReport},
 		}
@@ -893,12 +895,12 @@ func TestSettle_APrincipalKeptWholeHoldsTheOneWritingOfWhatItWrites(t *testing.T
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The position writes the title alike.
 		"written alike": {
-			entries: []KeptEntry{whole}, pendingKeeps: []PendingKeep{alike, principals},
+			entries: []KeptAllOfEntry{whole}, pendingKeeps: []PendingKeep{alike, principals},
 			want: ir.Unmodeled{"openapi:allOf/0": keptWhole}, reports: []ir.Diagnostic{wholeReport},
 		},
 		// The position reads the title alike.
 		"read alike": {
-			entries: []KeptEntry{whole}, pendingKeeps: []PendingKeep{fixtureRead(position, "title", `"A"`), principals},
+			entries: []KeptAllOfEntry{whole}, pendingKeeps: []PendingKeep{fixtureRead(position, "title", `"A"`), principals},
 			want: ir.Unmodeled{"openapi:allOf/0": keptWhole}, reports: []ir.Diagnostic{wholeReport},
 		},
 		// The position writes the title otherwise.
@@ -924,7 +926,7 @@ func TestSettle_AWriterInsideAnEntryKeptWholeWritesNothingOfItsOwn(t *testing.T)
 	extension.Reason = ir.ReasonVendorExtension
 	content := fixturePendingKeep(nested, "contentMediaType", `"text/plain"`)
 	content.Source = KeptByBuild{}
-	keepSettlement := fixturePendingKeeps([]KeptEntry{wrapperEntry, fixtureEntry(nested, principal)},
+	keepSettlement := fixturePendingKeeps([]KeptAllOfEntry{wrapperEntry, fixtureEntry(nested, principal)},
 		extension, fixturePendingKeep(nested, "minimum", "3"), content)
 	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
 		"openapi:allOf/0": fixtureKeptWhole(wrapperEntry, ir.ReasonVendorExtension),
@@ -950,7 +952,7 @@ func TestSettle_AnEntryKeptWholeTakesTheReasonItsKeywordsShare(t *testing.T) {
 	folded.Source = KeptByFold{}
 	row := func(reason ir.UnmodeledReason, held []string, pendingKeeps ...PendingKeep) fixtureSettleRow {
 		return fixtureSettleRow{
-			entries: []KeptEntry{entry}, pendingKeeps: pendingKeeps, want: ir.Unmodeled{"openapi:allOf/1": fixtureKeptWhole(entry, reason)},
+			entries: []KeptAllOfEntry{entry}, pendingKeeps: pendingKeeps, want: ir.Unmodeled{"openapi:allOf/1": fixtureKeptWhole(entry, reason)},
 			reports: []ir.Diagnostic{fixtureWholeReport(beside, held, reason)},
 		}
 	}
@@ -987,7 +989,7 @@ func TestSettle_AKeywordReportedWhereKeptIsNamedByItsOwnReport(t *testing.T) {
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// Kept inside an entry kept whole.
 		"kept whole": {
-			entries: []KeptEntry{whole}, pendingKeeps: []PendingKeep{unevaluated, wholeContent},
+			entries: []KeptAllOfEntry{whole}, pendingKeeps: []PendingKeep{unevaluated, wholeContent},
 			want: ir.Unmodeled{"openapi:allOf/1": fixtureKeptWhole(whole, ir.ReasonDegradedLowering)},
 			reports: []ir.Diagnostic{
 				fixtureWholeReport(beside, []string{"unevaluatedProperties"}, ir.ReasonDegradedLowering), wholeContent.Report[0],
@@ -995,7 +997,7 @@ func TestSettle_AKeywordReportedWhereKeptIsNamedByItsOwnReport(t *testing.T) {
 		},
 		// Kept apart under the principal's entry key.
 		"kept apart": {
-			entries:      []KeptEntry{apart},
+			entries:      []KeptAllOfEntry{apart},
 			pendingKeeps: []PendingKeep{ownContent, ownExtension, apartContent, fixturePendingKeep(principal, "x-a", "1")},
 			want: ir.Unmodeled{
 				"openapi:contentMediaType": fixtureKeptPlain(ownContent), "openapi:x-a": fixtureKeptPlain(ownExtension),
@@ -1022,7 +1024,7 @@ func TestSettle_KeywordsKeptApartTakeTheReasonTheyShare(t *testing.T) {
 		extension := fixturePendingKeep(principal, "x-a", "1")
 		extension.Reason = extensionReason
 		return fixtureSettleRow{
-			entries: []KeptEntry{entry}, pendingKeeps: []PendingKeep{ownMinimum, ownExtension, minimum, extension},
+			entries: []KeptAllOfEntry{entry}, pendingKeeps: []PendingKeep{ownMinimum, ownExtension, minimum, extension},
 			want: ir.Unmodeled{
 				"openapi:minimum": fixtureKeptPlain(ownMinimum), "openapi:x-a": fixtureKeptPlain(ownExtension),
 				"openapi:allOf/0": fixtureKeptAt(entry, `{"x-a":1,"minimum":3}`, reason),
@@ -1047,7 +1049,7 @@ func TestSettle_EachReadingOfAnEntryNamesWhatItKeepsApartInOneReport(t *testing.
 	position, principal := fixturePositionSite(), fixtureEntrySite("allOf/0", WritesLoweredFrom, 0)
 	written := `{"x-f":1,"x-e":1,"x-d":1,"x-c":1,"x-b":1,"x-a":1,"type":"string"}`
 	entry := fixtureEntry(principal, written)
-	keepSettlement := fixturePendingKeeps([]KeptEntry{entry})
+	keepSettlement := fixturePendingKeeps([]KeptAllOfEntry{entry})
 	keywords := []string{"x-a", "x-b", "x-c", "x-d", "x-e", "x-f"}
 	reports := make([]ir.Diagnostic, 0, len(keywords)+4)
 	for _, keyword := range keywords {
@@ -1078,7 +1080,7 @@ func TestSettle_EachReadingOfAnEntryNamesWhatItKeepsApartInOneReport(t *testing.
 
 // fixtureReportsAs is the record of the entry site writes, whole as JSON,
 // whose reports, kept whole or apart, name label and what they hold.
-func fixtureReportsAs(site ConjunctSite, whole, label string) KeptEntry {
+func fixtureReportsAs(site ConjunctSite, whole, label string) KeptAllOfEntry {
 	entry := fixtureEntry(site, whole)
 	entry.ReportWhole = func(held []string, _ ir.UnmodeledReason) []ir.Diagnostic {
 		return []ir.Diagnostic{fixtureLabelledReport(site, label+" whole", held)}
@@ -1102,7 +1104,7 @@ func TestSettle_ALaterRecordOfAnEntryCompletesTheFirst(t *testing.T) {
 	t.Parallel()
 	position, beside := fixturePositionSite(), fixtureEntrySite("allOf/1", WritesBeside, 1)
 	written, other := `{"title":"A","type":"object"}`, `{"title":"A","type":"string"}`
-	bare := KeptEntry{Site: beside, Provenance: fixturePlace(beside.Pointer)}
+	bare := KeptAllOfEntry{Site: beside, Provenance: fixturePlace(beside.Pointer)}
 	cause, later, laterWhole, against := fixtureReportsAs(beside, written, "first"), fixtureReportsAs(beside, written, "second"), bare, bare
 	cause.KeptWhole, later.KeptWhole, laterWhole.Whole, against.AgainstKept = true, true, fixtureJSON(other), true
 	unheld, unheldLater := fixtureReportsAs(beside, "", "first"), fixtureReportsAs(beside, "", "second")
@@ -1110,26 +1112,26 @@ func TestSettle_ALaterRecordOfAnEntryCompletesTheFirst(t *testing.T) {
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The later record holds the JSON and the cause, and gives the report.
 		"kept whole where the later says": {
-			entries: []KeptEntry{unheld, later}, pendingKeeps: []PendingKeep{title},
+			entries: []KeptAllOfEntry{unheld, later}, pendingKeeps: []PendingKeep{title},
 			want:    ir.Unmodeled{"openapi:allOf/1": fixtureKeptWhole(later, ir.ReasonDegradedLowering)},
 			reports: []ir.Diagnostic{fixtureLabelledReport(beside, "second whole", []string{"title"})},
 		},
 		// The earlier record holds the JSON, the cause and the report.
 		"the earlier JSON and report standing": {
-			entries: []KeptEntry{cause, laterWhole}, pendingKeeps: []PendingKeep{title},
+			entries: []KeptAllOfEntry{cause, laterWhole}, pendingKeeps: []PendingKeep{title},
 			want:    ir.Unmodeled{"openapi:allOf/1": fixtureKeptWhole(cause, ir.ReasonDegradedLowering)},
 			reports: []ir.Diagnostic{fixtureLabelledReport(beside, "first whole", []string{"title"})},
 		},
 		// The later record says the entry is measured only against what is kept.
 		"against kept where the later says": {
-			entries:      []KeptEntry{fixtureReportsAs(beside, written, "first"), against},
+			entries:      []KeptAllOfEntry{fixtureReportsAs(beside, written, "first"), against},
 			pendingKeeps: []PendingKeep{fixtureRead(position, "title", `"B"`), title},
 			want:         ir.Unmodeled{"openapi:allOf/1": fixtureKeptAt(cause, `{"title":"A"}`, ir.ReasonDegradedLowering)},
 			reports:      []ir.Diagnostic{fixtureLabelledReport(beside, "first apart", []string{"title"})},
 		},
 		// Both records give a report of what the entry keeps apart.
 		"the later apart report": {
-			entries: []KeptEntry{unheld, unheldLater}, pendingKeeps: []PendingKeep{ownTitle, title},
+			entries: []KeptAllOfEntry{unheld, unheldLater}, pendingKeeps: []PendingKeep{ownTitle, title},
 			want: ir.Unmodeled{
 				"openapi:title": fixtureKeptPlain(ownTitle), "openapi:allOf/1": fixtureKeptAt(unheld, `{"title":"A"}`, ir.ReasonDegradedLowering),
 			},
@@ -1146,8 +1148,8 @@ func TestSettle_ALaterRecordsDroppedReportsAreTheEntrys(t *testing.T) {
 	position, beside := fixturePositionSite(), fixtureEntrySite("allOf/1", WritesBeside, 1)
 	earlier := fixtureReportsAs(beside, "", "first")
 	ownTitle := fixturePendingKeep(position, "title", `"B"`)
-	keepSettlement := fixturePendingKeeps([]KeptEntry{earlier}, ownTitle, fixturePendingKeep(beside, "title", `"A"`))
-	later := fixturePendingKeeps([]KeptEntry{fixtureReportsAs(beside, "", "second")})
+	keepSettlement := fixturePendingKeeps([]KeptAllOfEntry{earlier}, ownTitle, fixturePendingKeep(beside, "title", `"A"`))
+	later := fixturePendingKeeps([]KeptAllOfEntry{fixtureReportsAs(beside, "", "second")})
 	later.DropReports(func(ir.Diagnostic) bool { return true })
 	keepSettlement.AddAll(*later)
 	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{
@@ -1171,7 +1173,7 @@ func TestSettle_AValueNoJSONHoldsIsRefusedAsWrittenFlat(t *testing.T) {
 	keptBy := refused
 	keptBy.KeptBy = fixtureKeeping(nil)
 	besides := fixturePendingKeep(beside, "title", `"A"`)
-	entries := []KeptEntry{fixtureEntry(beside, "")}
+	entries := []KeptAllOfEntry{fixtureEntry(beside, "")}
 	want := ir.Unmodeled{"openapi:title": fixtureKeptPlain(besides)}
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// A pending keep no keeping keeps.
@@ -1204,13 +1206,13 @@ func TestSettle_AValueWrittenAsANodeIsComparedAsItRenders(t *testing.T) {
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The principal writes the value the node renders to.
 		"written alike": {
-			entries:      []KeptEntry{fixtureEntry(principal, `{"minimum":3,"type":"string"}`)},
+			entries:      []KeptAllOfEntry{fixtureEntry(principal, `{"minimum":3,"type":"string"}`)},
 			pendingKeeps: []PendingKeep{node, fixturePendingKeep(principal, "minimum", "3")},
 			want:         ir.Unmodeled{"openapi:minimum": fixtureKeptByKeeping("3")}, reports: []ir.Diagnostic{keepingReport},
 		},
 		// The principal writes another value.
 		"written otherwise": {
-			entries: []KeptEntry{otherwise}, pendingKeeps: []PendingKeep{node, fixturePendingKeep(principal, "minimum", "4")},
+			entries: []KeptAllOfEntry{otherwise}, pendingKeeps: []PendingKeep{node, fixturePendingKeep(principal, "minimum", "4")},
 			want: ir.Unmodeled{
 				"openapi:minimum": fixtureKeptByKeeping("3"), "openapi:allOf/0": fixtureKeptAt(otherwise, `{"minimum":4}`, ir.ReasonDegradedLowering),
 			},
@@ -1245,20 +1247,20 @@ func TestSettle_ABoundAndItsFlagSettleAsOneUnit(t *testing.T) {
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The principal writes the bound alike and the flag otherwise.
 		"a flag otherwise": {
-			entries:      []KeptEntry{otherwise},
+			entries:      []KeptAllOfEntry{otherwise},
 			pendingKeeps: []PendingKeep{minimum, flag, fixturePendingKeep(principal, "minimum", "1"), fixtureFlag(principal, "false")},
 			want:         withApart(`{"exclusiveMinimum":false,"minimum":1}`),
 			reports:      []ir.Diagnostic{minimum.Report[0], flag.Report[0], fixtureApartReport(principal, []string{"exclusiveMinimum", "minimum"})},
 		},
 		// The principal writes both alike.
 		"a flag alike": {
-			entries:      []KeptEntry{fixtureEntry(principal, `{"exclusiveMinimum":true,"minimum":1,"type":"number"}`)},
+			entries:      []KeptAllOfEntry{fixtureEntry(principal, `{"exclusiveMinimum":true,"minimum":1,"type":"number"}`)},
 			pendingKeeps: []PendingKeep{minimum, flag, fixturePendingKeep(principal, "minimum", "1"), fixtureFlag(principal, "true")},
 			want:         own, reports: []ir.Diagnostic{minimum.Report[0], flag.Report[0]},
 		},
 		// The principal reads its bound and keeps its flag otherwise.
 		"a bound read": {
-			entries:      []KeptEntry{otherwise},
+			entries:      []KeptAllOfEntry{otherwise},
 			pendingKeeps: []PendingKeep{minimum, flag, fixtureRead(principal, "minimum", "3"), fixtureFlag(principal, "false")},
 			want:         withApart(`{"exclusiveMinimum":false}`),
 			reports:      []ir.Diagnostic{minimum.Report[0], flag.Report[0], fixtureApartReport(principal, []string{"exclusiveMinimum"})},
@@ -1281,9 +1283,9 @@ func TestSettle_AWriterReadingAndKeepingOneKeyKeepsIt(t *testing.T) {
 	reports := []ir.Diagnostic{own.Report[0], fixtureApartReport(principal, []string{"minimum"})}
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// The writer reads the key, then keeps it.
-		"read, then kept": {entries: []KeptEntry{entry}, pendingKeeps: []PendingKeep{own, read, kept}, want: want, reports: reports},
+		"read, then kept": {entries: []KeptAllOfEntry{entry}, pendingKeeps: []PendingKeep{own, read, kept}, want: want, reports: reports},
 		// The writer keeps the key, then reads it.
-		"kept, then read": {entries: []KeptEntry{entry}, pendingKeeps: []PendingKeep{own, kept, read}, want: want, reports: reports},
+		"kept, then read": {entries: []KeptAllOfEntry{entry}, pendingKeeps: []PendingKeep{own, kept, read}, want: want, reports: reports},
 	})
 }
 
@@ -1312,7 +1314,7 @@ func TestSettle_AKeywordNoJSONNamesRefusesTheObjectKeptApart(t *testing.T) {
 	position, beside := fixturePositionSite(), fixtureEntrySite("allOf/1", WritesBeside, 1)
 	entry := fixtureEntry(beside, "")
 	own := fixturePendingKeep(position, "\xff", "1")
-	keepSettlement := fixturePendingKeeps([]KeptEntry{entry}, own, fixturePendingKeep(beside, "\xff", "2"))
+	keepSettlement := fixturePendingKeeps([]KeptAllOfEntry{entry}, own, fixturePendingKeep(beside, "\xff", "2"))
 	_, quoteErr := jsontext.AppendQuote(nil, "\xff")
 	require.Error(t, quoteErr, "the keyword is no JSON string")
 	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{"openapi:\xff": fixtureKeptPlain(own)}, []ir.Diagnostic{
@@ -1328,18 +1330,18 @@ func TestSettle_AnEntryRecordedWithNoReportDrawsNone(t *testing.T) {
 	t.Parallel()
 	position := fixturePositionSite()
 	beside, principal := fixtureEntrySite("allOf/1", WritesBeside, 1), fixtureEntrySite("allOf/0", WritesLoweredFrom, 0)
-	whole := KeptEntry{Site: beside, Whole: fixtureJSON(`{"title":"A","unevaluatedProperties":false}`), Provenance: fixturePlace(beside.Pointer), KeptWhole: true}
-	apart := KeptEntry{Site: principal, Whole: fixtureJSON(`{"minimum":3,"type":"string"}`), Provenance: fixturePlace(principal.Pointer)}
+	whole := KeptAllOfEntry{Site: beside, Whole: fixtureJSON(`{"title":"A","unevaluatedProperties":false}`), Provenance: fixturePlace(beside.Pointer), KeptWhole: true}
+	apart := KeptAllOfEntry{Site: principal, Whole: fixtureJSON(`{"minimum":3,"type":"string"}`), Provenance: fixturePlace(principal.Pointer)}
 	own := fixturePendingKeep(position, "minimum", "1")
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		// An entry kept whole.
 		"kept whole": {
-			entries: []KeptEntry{whole}, pendingKeeps: []PendingKeep{fixturePendingKeep(beside, "title", `"A"`)},
+			entries: []KeptAllOfEntry{whole}, pendingKeeps: []PendingKeep{fixturePendingKeep(beside, "title", `"A"`)},
 			want: ir.Unmodeled{"openapi:allOf/1": fixtureKeptWhole(whole, ir.ReasonDegradedLowering)},
 		},
 		// An entry keeping a keyword apart.
 		"kept apart": {
-			entries: []KeptEntry{apart}, pendingKeeps: []PendingKeep{own, fixturePendingKeep(principal, "minimum", "3")},
+			entries: []KeptAllOfEntry{apart}, pendingKeeps: []PendingKeep{own, fixturePendingKeep(principal, "minimum", "3")},
 			want: ir.Unmodeled{
 				"openapi:minimum": fixtureKeptPlain(own), "openapi:allOf/0": fixtureKeptAt(apart, `{"minimum":3}`, ir.ReasonDegradedLowering),
 			},
@@ -1377,7 +1379,7 @@ func TestSettle_AnEntryKeptWholeNamesWhatItsWriterReads(t *testing.T) {
 	first := fixtureEntrySite("allOf/0", WritesBeside, 0)
 	entry := fixtureEntry(first, `{"x-k":1,"enum":["a"]}`)
 	entry.KeptWhole = true
-	keepSettlement := fixturePendingKeeps([]KeptEntry{entry}, fixturePendingKeep(first, "x-k", "1"), fixtureRead(first, "enum", `["a"]`))
+	keepSettlement := fixturePendingKeeps([]KeptAllOfEntry{entry}, fixturePendingKeep(first, "x-k", "1"), fixtureRead(first, "enum", `["a"]`))
 	assertLedgerSettles(t, keepSettlement, ir.Unmodeled{"openapi:allOf/0": fixtureKeptWhole(entry, ir.ReasonDegradedLowering)},
 		[]ir.Diagnostic{fixtureWholeReport(first, []string{"x-k", "enum"}, ir.ReasonDegradedLowering)})
 }
@@ -1402,11 +1404,11 @@ func TestSettle_AValueKeptApartWarnsOfTheExtensionsItLeavesOut(t *testing.T) {
 	asNode.Value = nil
 	runLedgerSettleRows(t, map[string]fixtureSettleRow{
 		"a value with the node it renders from": {
-			entries: []KeptEntry{apart}, pendingKeeps: []PendingKeep{own, with}, want: kept,
+			entries: []KeptAllOfEntry{apart}, pendingKeeps: []PendingKeep{own, with}, want: kept,
 			reports: []ir.Diagnostic{own.Report[0], warning, fixtureApartReport(principal, []string{"foo"})},
 		},
 		"the node alone": {
-			entries: []KeptEntry{apart}, pendingKeeps: []PendingKeep{own, asNode}, want: kept,
+			entries: []KeptAllOfEntry{apart}, pendingKeeps: []PendingKeep{own, asNode}, want: kept,
 			reports: []ir.Diagnostic{own.Report[0], warning, fixtureApartReport(principal, []string{"foo"})},
 		},
 	})
@@ -1424,7 +1426,7 @@ func TestSettle_AnEntryKeptWholeWarnsOfTheExtensionsItLeavesOut(t *testing.T) {
 	later := first
 	later.Dropped = []jsontext.Pointer{"/x-bad"}
 	warning := ExtensionDroppedDiag(ir.Provenance{Pointer: beside.Pointer + "/x-bad", WrittenBy: 1})
-	for name, entries := range map[string][]KeptEntry{"one record": {later}, "a later record": {first, later}} {
+	for name, entries := range map[string][]KeptAllOfEntry{"one record": {later}, "a later record": {first, later}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			assertLedgerSettles(t, fixturePendingKeeps(entries, fixturePendingKeep(beside, "title", `"A"`)),

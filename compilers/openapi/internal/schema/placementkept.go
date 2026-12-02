@@ -61,9 +61,9 @@ func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendin
 // lowers from, written at site, as the node's pending keeps hold it before the
 // position says whether it keeps it whole: the entry as written and the report
 // of what it keeps apart.
-func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.ConjunctSite) annotation.KeptEntry {
+func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.ConjunctSite) annotation.KeptAllOfEntry {
 	whole, _ := renderedWhole(allOfEntryValue.schema.Node)
-	return annotation.KeptEntry{
+	return annotation.KeptAllOfEntry{
 		Site: site, Whole: whole, Provenance: loweringContext.Place().At(allOfEntryValue.pointer),
 		ReportApart: func(apart []string) []ir.Diagnostic {
 			return append([]ir.Diagnostic{otherwiseReport(loweringContext, comp, apart, allOfEntryValue.pointer)},

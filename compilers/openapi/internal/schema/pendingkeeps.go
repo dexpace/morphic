@@ -183,7 +183,7 @@ func recordFoldedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.Pe
 	if i, listed := site.Order.Entry(); listed {
 		entry := comp.entries[i]
 		whole, _ := renderedWhole(entry.schema.Node)
-		pendingKeeps.AddEntry(annotation.KeptEntry{Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer)})
+		pendingKeeps.AddEntry(annotation.KeptAllOfEntry{Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer)})
 	}
 }
 

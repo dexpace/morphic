@@ -78,7 +78,7 @@ type CarrierKeepers map[string]func(unmodeled *ir.Unmodeled, schema *statement.S
 func (k keptEntry) keeps() bool { return k.keptWhole() || len(k.own) > 0 }
 
 // keptWhole reports whether k is kept whole for a cause read before lowering,
-// holding what its entry writes (annotation.KeptEntry.KeptWhole).
+// holding what its entry writes (annotation.KeptAllOfEntry.KeptWhole).
 func (k keptEntry) keptWhole() bool { return k.whole != keptApart }
 
 // wholeCause is why an inline allOf entry is kept whole.
@@ -320,10 +320,10 @@ func addKeptEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annota
 // keyword it holds) or apart (otherwiseReport).
 func keptEntrySite(loweringContext lowering.Ctx, comp allOfComposition, keptEntryValue keptEntry, site annotation.ConjunctSite,
 	report func(keptEntry) ir.Diagnostic,
-) annotation.KeptEntry {
+) annotation.KeptAllOfEntry {
 	entry := keptEntryValue.entry
 	whole, dropped := renderedWhole(entry.schema.Node)
-	return annotation.KeptEntry{
+	return annotation.KeptAllOfEntry{
 		Site: site, Whole: whole, Dropped: dropped, Provenance: loweringContext.Place().At(entry.pointer), KeptWhole: keptEntryValue.keptWhole(),
 		AgainstKept: failedRef(loweringContext, entry),
 		ReportWhole: func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic {

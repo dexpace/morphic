@@ -376,12 +376,12 @@ func TestAllOf_NestedWrapperWithResidueKeptVerbatim(t *testing.T) {
 	}
 }
 
-// TestAllOf_KeptEntryOfAKeptWrapperIsKeptTwice pins the trade-off
+// TestAllOf_AKeptAllOfEntryOfAKeptWrapperIsKeptTwice pins the trade-off
 // docs/compilers/openapi.md#allof-inline-residue states: a wrapper kept for
 // its residue is kept whole, its entries included, so an entry kept itself, or
 // a false one, is in Unmodeled twice, inside the wrapper's copy and under its
 // own path.
-func TestAllOf_KeptEntryOfAKeptWrapperIsKeptTwice(t *testing.T) {
+func TestAllOf_AKeptAllOfEntryOfAKeptWrapperIsKeptTwice(t *testing.T) {
 	t.Parallel()
 	m := `    M:
       allOf:

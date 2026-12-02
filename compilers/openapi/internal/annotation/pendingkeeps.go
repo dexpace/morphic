@@ -234,14 +234,15 @@ func (pendingKeeps *PendingKeeps) AsOneReading() {
 	}
 }
 
-// KeptEntry is an allOf entry writing to a node: the entry as written (Whole,
-// nil where no JSON holds it), kept whole under its site's key where KeptWhole
-// says a cause read before lowering does or a keyword it keeps collides with
-// another writer's, only one another writer keeps where AgainstKept says so,
+// KeptAllOfEntry is an allOf entry writing to a node: the entry as written
+// (Whole, nil where no JSON holds it), kept whole under its site's key where
+// KeptWhole says a cause read before lowering does or a keyword it keeps
+// collides with another conjunct's, only one another conjunct keeps where
+// AgainstKept says so,
 // and the reports of what its key holds, whole or apart. Dropped lists the
 // vendor extensions Whole leaves out that no reading of the entry reports,
 // pointers from it, each warned of where the entry is kept whole.
-type KeptEntry struct {
+type KeptAllOfEntry struct {
 	Site        ConjunctSite
 	Whole       jsontext.Value
 	Dropped     []jsontext.Pointer
@@ -260,7 +261,7 @@ type KeptEntry struct {
 // It settles once: Add and AddEntry record nothing after Settle.
 type PendingKeeps struct {
 	pendingKeeps []PendingKeep
-	entries      []KeptEntry
+	entries      []KeptAllOfEntry
 	settled      bool
 }
 
@@ -281,7 +282,7 @@ func (pendingKeeps *PendingKeeps) Add(pendingKeep PendingKeep) {
 // site completes the first where the pending keeps settle, which merges the records
 // by pointer once (completeEntry): scanning the entries for each record's site
 // is quadratic in them.
-func (pendingKeeps *PendingKeeps) AddEntry(entry KeptEntry) {
+func (pendingKeeps *PendingKeeps) AddEntry(entry KeptAllOfEntry) {
 	if pendingKeeps.settled {
 		return
 	}
@@ -290,7 +291,7 @@ func (pendingKeeps *PendingKeeps) AddEntry(entry KeptEntry) {
 
 // completeEntry is held, a record of one site, completed by entry, a later
 // one: kept whole where either says, with the reports the later one gives.
-func completeEntry(held, entry KeptEntry) KeptEntry {
+func completeEntry(held, entry KeptAllOfEntry) KeptAllOfEntry {
 	held.KeptWhole = held.KeptWhole || entry.KeptWhole
 	held.AgainstKept = held.AgainstKept || entry.AgainstKept
 	if len(held.Whole) == 0 {
@@ -436,7 +437,7 @@ func (pendingKeeps *PendingKeeps) Settle(position ir.Provenance) (ir.Unmodeled, 
 // pending keep's index).
 type settlement struct {
 	pendingKeeps []PendingKeep
-	entries      map[jsontext.Pointer]KeptEntry
+	entries      map[jsontext.Pointer]KeptAllOfEntry
 	order        []jsontext.Pointer
 	units        [][]*writing
 	bySite       map[jsontext.Pointer][]int
@@ -499,7 +500,7 @@ type unitSite struct {
 func newSettlement(pendingKeeps *PendingKeeps, position ir.Provenance) *settlement {
 	keepSettlement := &settlement{
 		pendingKeeps:   pendingKeeps.pendingKeeps,
-		entries:        make(map[jsontext.Pointer]KeptEntry, len(pendingKeeps.entries)),
+		entries:        make(map[jsontext.Pointer]KeptAllOfEntry, len(pendingKeeps.entries)),
 		bySite:         map[jsontext.Pointer][]int{},
 		whole:          map[jsontext.Pointer]bool{},
 		collided:       map[jsontext.Pointer]bool{},
