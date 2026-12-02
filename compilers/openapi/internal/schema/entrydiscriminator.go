@@ -24,13 +24,11 @@ type modelDiscriminatorOf struct {
 	schema *statement.Schema
 }
 
-// modelDiscriminator returns the discriminator the model schema lowers to
-// holds: the one schema writes, else, where no union sits with the
-// conjunction, the first an inline entry of its allOf writes, which lowers as
-// one written beside the allOf, whether or not the conjunction declares its
-// propertyName (docs/compilers/openapi.md#discriminator).
-// Its discriminator is nil for none. Every reader of a hierarchy asks, so it
-// is read once a run.
+// modelDiscriminator returns the discriminator of the model schema lowers to:
+// its own, else, where no union sits with the conjunction, the first an inline
+// allOf entry writes, lowered as one written beside the allOf
+// (docs/compilers/openapi.md#discriminator). Every reader of a hierarchy asks,
+// so it is read once a run.
 func modelDiscriminator(loweringContext lowering.Ctx, schema *statement.Schema) writtenDiscriminator {
 	if discriminator := schema.Discriminator(); discriminator != nil {
 		return writtenDiscriminator{discriminator: discriminator, conjunctSchema: schema}

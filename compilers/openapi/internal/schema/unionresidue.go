@@ -23,15 +23,11 @@ const (
 	unionKeyKept
 )
 
-// readUnionKeyOutcome says how key, written by entrySchema, a conjunct of the
-// allOf position refines by, is read where the union position's conjunction
-// chooses is what it lowers to, as the same key written flat beside that union
-// is (docs/compilers/openapi.md#allof-inline-residue). Beside a union
-// collapsing to the nullable reference to its one non-null branch, a key every
-// branch says or the reference's alias or carrier, holding homes, holds is
-// read; beside one leaving null alone, a value set, as its closed empty Enum
-// reads one; beside one the position writes itself, as unionKeyBesideOwnUnion
-// says. Any other key is the choice's to read.
+// readUnionKeyOutcome says how key, written by the conjunct entrySchema, is read
+// where position lowers to the union its conjunction chooses: as the same key
+// written flat beside that union is
+// (docs/compilers/openapi.md#allof-inline-residue). Beside a union leaving null
+// alone a value set is read, as its closed empty Enum reads one.
 func readUnionKeyOutcome(loweringContext lowering.Ctx, position, entrySchema *statement.Schema, homes boundHomes, key string) unionKeyOutcome {
 	loweredUnion, lowersUnion := readConjunction(loweringContext, position).loweredUnion()
 	if !lowersUnion {
@@ -51,12 +47,10 @@ func readUnionKeyOutcome(loweringContext lowering.Ctx, position, entrySchema *st
 	}
 }
 
-// unionKeyBesideOwnUnion says how key, written by entrySchema, an entry of the
-// allOf of position, which writes the union at it alone or conjoined
-// with its body's kind, is read: a key every branch says, and the conjoined
-// type, read; the content vocabulary kept, as the Union, or the one live
-// branch's node, holds no encoding of the body; a bound left to each variant's
-// root, and any key outside what a node reads to the choice.
+// unionKeyBesideOwnUnion says how key, written by an allOf entry of position,
+// which writes the union alone or conjoined with its body's kind, is read. The
+// content vocabulary is kept, as neither the Union nor its one live branch's
+// node holds an encoding of the body, and a bound is left to each variant.
 func unionKeyBesideOwnUnion(loweringContext lowering.Ctx, position, entrySchema *statement.Schema, key string) unionKeyOutcome {
 	switch {
 	case slices.Contains(contentKeywords, key):

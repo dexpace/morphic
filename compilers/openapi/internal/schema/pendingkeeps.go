@@ -44,12 +44,8 @@ func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotatio
 }
 
 // addPendingKeeping records on pendingKeeps, as site's, a pending keep of each
-// of keepingValue's keys that schema writes, by the YAML node it is written as,
-// which the node renders when it settles. A key schema does not write is
-// skipped, so keepingValue never keeps it. The keys that settle under their own
-// key are handed to keepingValue's keep together, or to its keepAtPosition,
-// where it has one and the node reports them at its position
-// (annotation.KeptKeywordKeeping).
+// of keepingValue's keys schema writes, by the YAML node the node renders when
+// it settles; a key schema does not write is never kept.
 func addPendingKeeping(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
 	keepingValue keeping,
 ) {
@@ -87,12 +83,10 @@ func pendingKeepOf(loweringContext lowering.Ctx, site annotation.ConjunctSite, k
 }
 
 // addPendingKeepsKeptAs adds a pending keep of each entry of kept, what site
-// wrote, as from source, with the reports its keeping paired with its key, and
-// returns the reports of none. written, where it is not nil, is the schema site
-// writes, whose keyword an entry kept at that keyword's node renders from
-// (annotation.PendingKeep.Written). entryUnread says kept is what an allOf
-// entry leaves unread, which that entry kept whole holds, so no key of it is
-// kept at every conjunct site, not even an extension the promotion policy reads.
+// wrote, with the reports paired with its key, and returns the unpaired ones.
+// written, where not nil, is the schema an entry kept at its keyword's node
+// renders from. entryUnread marks what an allOf entry leaves unread, which the
+// entry kept whole holds, so none of it is kept at every conjunct site.
 func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, kept ir.Unmodeled,
 	keptReports annotation.KeptReports, source annotation.KeptKeywordSource, written *statement.Schema, entryUnread bool,
 ) []ir.Diagnostic {
@@ -115,9 +109,8 @@ func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotatio
 	return rest
 }
 
-// keyedReports returns, by index, the reports among reports paired with a key
-// kept holds, by key, and the rest, in order: those paired with none, or with
-// a key kept holds no entry under, which remain where they are drawn.
+// keyedReports returns, by key, the indices of the reports paired with a key
+// kept holds, and the rest in order, which remain where they are drawn.
 func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string][]int, []ir.Diagnostic) {
 	out := make(map[string][]int, len(kept))
 	var rest []ir.Diagnostic
@@ -131,14 +124,11 @@ func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string
 	return out, rest
 }
 
-// addWritingPendingKeeps adds as pending keeps what each conjunct of the node
-// of comp, the allOf schema writes, writes of a keyword an entry of kept or
-// another conjunct keeps (pendingKept) and reads into the node, as the one
-// value its key holds (annotation.ConsumedIntoNode): the position and each
-// inline entry, as principal, the inline principal or nil, says it is. Each
-// conjunct is read once, but for a writing of a bound the value its conjuncts
-// intersect in replaces (textBoundIntersection.consumedFrom), which the node
-// holds as no value of its own.
+// addWritingPendingKeeps adds as pending keeps what each conjunct of comp's node
+// writes of a keyword an entry of kept or another conjunct keeps (pendingKept)
+// and the node reads in (annotation.ConsumedIntoNode), in the role principal
+// gives it. A bound the conjuncts' intersection replaces
+// (textBoundIntersection.consumedFrom) is no value of the node's, so adds none.
 func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
 	principal *allOfEntry, textIntersection textBoundIntersection, pendingKept ...string,
 ) {
@@ -171,14 +161,12 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 	}
 }
 
-// recordFlattenedEntry records on pendingKeeps the entry of comp written at
-// site, a flattened entry claiming what its fold keeps, as written: of several
-// entries keeping a value alike, the settlement reports it at the one whose
-// entry as written sorts first, so the order of entries written otherwise
-// decides nothing (docs/compilers/openapi.md#allof-inline-residue). A flattened
-// entry keeps nothing another conjunct writes otherwise, which keeps its entry,
-// so its record words no apart report. An entry comp does not hold is recorded
-// by no one.
+// recordFlattenedEntry records on pendingKeeps the flattened entry of comp
+// written at site, as written, so of entries keeping a value alike the
+// settlement reports it at the one sorting first and their order decides
+// nothing (docs/compilers/openapi.md#allof-inline-residue). Its record carries
+// no report: a flattened entry keeps nothing another conjunct writes otherwise.
+// An entry comp does not hold is not recorded.
 func recordFlattenedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition, site annotation.ConjunctSite) {
 	if i, listed := site.Order.Entry(); listed {
 		entry := comp.entries[i]
@@ -187,10 +175,9 @@ func recordFlattenedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation
 	}
 }
 
-// addWrittenPendingKeeps adds a pending keep of each of keywords schema,
-// written at site, writes, as read into the node (addWritingPendingKeeps): a
-// value written as the keyword left out says nothing, and adds no pending keep,
-// nor does one of replaced.
+// addWrittenPendingKeeps adds a pending keep of each of keywords schema, written
+// at site, writes, as read into the node, and reports whether it added one. A
+// value spelling the keyword left out, or one of replaced, adds none.
 func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
 	keywords map[string]bool, replaced keySet,
 ) bool {
@@ -268,9 +255,9 @@ func boundModified(key, keyword string, value ir.RawValue) string {
 	}
 }
 
-// settleOn settles pendingKeeps onto unmodeled, a node's or a carrier's
-// Unmodeled, what it holds already as written by its position, whose
-// reports were drawn as it kept them, provenance the position's.
+// settleOn settles pendingKeeps onto unmodeled, a node's or a carrier's,
+// reading what unmodeled already holds as written at the position at, its
+// reports already drawn.
 func settleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.PendingKeeps, at jsontext.Pointer) []ir.Diagnostic {
 	if pendingKeeps.Empty() {
 		return nil
