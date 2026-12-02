@@ -312,27 +312,6 @@ func holderOf(loweringContext lowering.Ctx, at reftable.DocumentPointer, schemaS
 	return holder, keyword, true
 }
 
-// instanceKinds returns the kinds an instance of kind may be, none for the
-// null, which a reader of what a schema admits leaves to nulls.
-func instanceKinds(kind merge.JSONInstanceKind) kindSet {
-	switch kind {
-	case merge.InstanceString:
-		return kindString
-	case merge.InstanceInteger:
-		return kindInteger
-	case merge.InstanceNumber:
-		return kindNumber
-	case merge.InstanceBoolean:
-		return kindBoolean
-	case merge.InstanceArray:
-		return kindArray
-	case merge.InstanceObject:
-		return kindObject
-	default:
-		return 0
-	}
-}
-
 // Mint registers node, the type of the field the declaration at pointer names
 // (merge.FieldDeclarationContext.Mint). That pointer denotes the declaration's
 // own schema, so node takes the ID of a node no schema occupies
