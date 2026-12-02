@@ -111,11 +111,9 @@ func (read *variantTagReads) readingOf(chains *aliasChains, live []ir.TypeID, va
 }
 
 // readParts reads the closure of each type of read.parts for a member named
-// tag none of them declares, and returns the reading, nil where none could
-// refuse one. It reads the closure as docs/ir/models.md#catch-alls states it:
-// a catch-all's types where one is written, unread where a pattern might match
-// the name, else none where the model is closed and, closed after
-// composition, none its own composition leaves unevaluated.
+// tag none of them declares, as docs/ir/models.md#catch-alls states it, and
+// returns the reading, nil where none could refuse one. A catch-all with a
+// pattern is not read, as the pattern might match the name.
 func (read *variantTagReads) readParts(chains *aliasChains, live []ir.TypeID, tag string) *tagReading {
 	reading := &tagReading{}
 	for _, part := range read.parts {
@@ -222,9 +220,8 @@ func appendPart(chains *aliasChains, live []ir.TypeID, marks *visits, parts []ir
 	return append(parts, target)
 }
 
-// holdsClosure reports whether td can refuse a member it does not declare: a
-// map, whose value and key types bound every member, or a model with a
-// catch-all or a closure.
+// holdsClosure reports whether typeDef can refuse a member it does not
+// declare: a map, or a model with a catch-all or a closure.
 func holdsClosure(typeDef ir.TypeDef) bool {
 	switch t := typeDef.(type) {
 	case *ir.MapT:
@@ -236,9 +233,8 @@ func holdsClosure(typeDef ir.TypeDef) bool {
 	}
 }
 
-// closureOf returns what bounds the members td does not declare: a map's key
-// and value types as a catch-all, and a model's catch-all and openness. Any
-// other node, a typed nil among them, bounds none.
+// closureOf returns what bounds the members typeDef does not declare: a map's
+// key and value types as a catch-all, and a model's catch-all and openness.
 func closureOf(typeDef ir.TypeDef) (*ir.AdditionalProperties, ir.AdditionalMode) {
 	switch t := typeDef.(type) {
 	case *ir.MapT:
@@ -277,7 +273,7 @@ type visits struct {
 	walk  int32
 }
 
-// start begins a walk over n live types.
+// start begins a walk over count live types.
 func (v *visits) start(count int) {
 	if len(v.marks) != count {
 		v.marks = make([]int32, count)

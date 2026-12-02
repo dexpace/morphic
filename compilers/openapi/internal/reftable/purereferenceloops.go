@@ -17,26 +17,22 @@ import (
 	"github.com/dexpace/morphic/stronglyconnected"
 )
 
-// pureReferenceGraph is the graph a loop of pure references is read over: each
-// position writing a $ref, whose successor is where its hop lands, none where
-// it lands nowhere, and each pure reference, a schema writing nothing but an
-// allOf of such positions and keys saying nothing of the instance, whose
-// successors are its entries. pureReferences marks the pure references, and
-// order lists every node as the table reads them, so the walk turns on no map
-// order.
+// pureReferenceGraph is the graph a loop of pure references is read over: a
+// position writing a $ref leads where its hop lands, and a pure reference, a
+// schema writing only an allOf of such positions and keys saying nothing of
+// the instance, leads to its entries. order lists every node sorted, so the
+// walk turns on no map order.
 type pureReferenceGraph struct {
 	successors     map[DocumentPointer][]DocumentPointer
 	pureReferences map[DocumentPointer]bool
 	order          []DocumentPointer
 }
 
-// closePureReferenceLoops records each loop a chain of pure references closes
-// in the pass b, bare $refs among them
-// (docs/compilers/openapi.md#reference-cycles): a set of the graph's nodes, a
-// pure reference among them, none of which leads out of it, so it never reaches
-// a schema. Each is a loop as a chain of bare $refs is, and every chain into it
-// ends there as one into such a chain does. A loop of bare $refs alone is the
-// chains' own (closeLoop). Only the pass that remains reads them (run).
+// closePureReferenceLoops records each loop pure references close, bare $refs
+// among them (docs/compilers/openapi.md#reference-cycles): a set of the
+// graph's nodes, a pure reference among them, none leading out, so it never
+// reaches a schema. Every chain into one ends Cyclic, as one into a loop of
+// bare $refs does; a loop of bare $refs alone is closeLoop's.
 func closePureReferenceLoops(binder *binder, referenceTargetTable *ReferenceTargetTable) {
 	graph, read := pureReferenceGraphOf(binder, referenceTargetTable)
 	if !read || len(graph.pureReferences) == 0 {
@@ -82,10 +78,8 @@ func pureReferenceLoopMembers(graph pureReferenceGraph, members []DocumentPointe
 	})
 }
 
-// endsOnPureReferenceLoop returns the chain of the $ref at site where onLoop's
-// loops of pure references settle it: a member of one lies on it, and a chain
-// ending on one, a pure reference being a schema a bare chain ends on, leads
-// into it.
+// endsOnPureReferenceLoop returns the Cyclic chain of the $ref at site where
+// site lies on a loop of onLoop or its resolved chain ends on one.
 func endsOnPureReferenceLoop(chain Chain, site DocumentPointer, onLoop map[DocumentPointer]bool) (Chain, bool) {
 	switch {
 	case onLoop[site]:
@@ -97,11 +91,9 @@ func endsOnPureReferenceLoop(chain Chain, site DocumentPointer, onLoop map[Docum
 	}
 }
 
-// pureReferenceGraphOf reads the graph of referenceTargetTable's settled sites
-// and the pure references above them, the path to each holder of an entry and
-// each node a step of the work, and reports whether the work let it read them
-// all: a budget running out on the way leaves the graph unread. A table holding
-// no allOf entry has no pure reference, and its graph costs nothing.
+// pureReferenceGraphOf reads the graph of referenceTargetTable's sites and the
+// pure references above them, each node a step of the work, and reports false
+// where the budget runs out. A table holding no allOf entry costs nothing.
 func pureReferenceGraphOf(binder *binder, referenceTargetTable *ReferenceTargetTable) (pureReferenceGraph, bool) {
 	graph := pureReferenceGraph{successors: map[DocumentPointer][]DocumentPointer{}, pureReferences: map[DocumentPointer]bool{}}
 	holders := pureReferenceHolders(binder, referenceTargetTable)
@@ -159,13 +151,10 @@ func allOfHolder(site DocumentPointer) (DocumentPointer, bool) {
 	return DocumentPointer{Doc: site.Doc, Pointer: site.Pointer.Parent().Parent()}, true
 }
 
-// pureReferenceConjuncts returns the conjuncts of the schema at holder where it
-// is a pure reference: it writes an allOf and nothing else but keys saying
-// nothing (saysNothingAt), and each entry of the allOf is a pure reference that
-// pureReferences already holds, a position writing a $ref beside which it
-// writes only keys saying nothing, as a 3.0 $ref's siblings are read too, or a
-// schema saying nothing (schemaSaysNothingAt). The conjuncts are the entries of
-// the first two kinds, at least one.
+// pureReferenceConjuncts returns the entries of holder's allOf where holder is
+// a pure reference: each entry a pure reference already found, a $ref with
+// only keys saying nothing beside it, as a 3.0 $ref's siblings are read too,
+// or a schema saying nothing, which it leaves out. It returns at least one.
 func pureReferenceConjuncts(binder *binder, referenceTargetTable *ReferenceTargetTable, pureReferences map[DocumentPointer]bool,
 	holder DocumentPointer,
 ) ([]DocumentPointer, bool) {
@@ -269,9 +258,8 @@ func allOfEntryAt(holder DocumentPointer, i int) DocumentPointer {
 }
 
 // saysNothingAt reports whether pair, written in the schema at at, says nothing
-// of the instance: a key saying nothing of a pure reference
-// (saysNothingOfAPureReference), or one whose value is not read, as one its
-// keyword equates with its absence, in the dialect at is read in.
+// of the instance: a key saysNothingOfAPureReference admits, or one whose
+// value at's dialect does not read.
 func saysNothingAt(binder *binder, at DocumentPointer, pair nodeview.Pair) bool {
 	if saysNothingOfAPureReference(pair.Key) {
 		return true
@@ -279,12 +267,10 @@ func saysNothingAt(binder *binder, at DocumentPointer, pair nodeview.Pair) bool 
 	return !dialectRule(binder.docs, at.Doc, dialectAbove(binder.docs, binder.ids, at)).Schema.ReadsValue(pair.Key, pair.Val)
 }
 
-// saysNothingOfAPureReference reports whether key, written beside a pure
-// reference's allOf or a pure reference's $ref, says nothing of the instance: a
-// note, an identifier or meta keyword (an `$id`, a `$schema`, an anchor,
-// `$vocabulary`, `$defs`, `definitions`) or an extension. A loop of pure
-// references writing them is still a loop, and each keeps what it writes as a
-// bare loop's member does (docs/compilers/openapi.md#reference-cycles).
+// saysNothingOfAPureReference reports whether key, beside a pure reference's
+// allOf or $ref, says nothing of the instance: a note, an identifier or meta
+// keyword, or an extension. A loop writing them is still a loop
+// (docs/compilers/openapi.md#reference-cycles).
 func saysNothingOfAPureReference(key string) bool {
 	slot := specrules.SlotOf(key)
 	return slot == specrules.SlotNotes || slot == specrules.SlotResource || strings.HasPrefix(key, "x-")
@@ -300,9 +286,8 @@ func sequenceItems(val *yaml.Node) []*yaml.Node {
 }
 
 // closedComponents returns each strongly connected component of graph every
-// member of which leads only to members of it, in the order they close,
-// searched from graph's ordered nodes. A position that is no node of the graph,
-// a schema saying more than a pure reference, is no edge the search follows.
+// member of which leads somewhere and only within it. A successor that is no
+// node, a schema saying more than a pure reference, is no edge of the search.
 func closedComponents(graph pureReferenceGraph) [][]DocumentPointer {
 	vertex := make(map[DocumentPointer]int, len(graph.order))
 	for v, node := range graph.order {

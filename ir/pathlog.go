@@ -81,11 +81,11 @@ func sharedSteps(a, b []pathStep) int {
 	return shared
 }
 
-// appendGrowing appends vs to s, growing s's capacity five halves whenever it
-// fills. append grows a large slice by a quarter at a time, so a slice built
-// one entry at a time is copied several times over, where this copies each
-// entry less than once on average. slices.Grow grows about as far, but a race
-// build makes two allocations for each of its growths.
+// appendGrowing appends vs to slice, growing slice's capacity five halves
+// whenever it fills. append grows a large slice by a quarter at a time, so a
+// slice built one entry at a time is copied several times over, where this
+// copies each entry less than once on average. slices.Grow grows about as far,
+// but a race build makes two allocations for each of its growths.
 func appendGrowing[T any](slice []T, vs ...T) []T {
 	if need := len(slice) + len(vs); need > cap(slice) {
 		grown := make([]T, len(slice), max(need, cap(slice)*5/2))

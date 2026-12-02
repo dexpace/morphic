@@ -54,8 +54,8 @@ func checkWebhookRoutes(*ir.Document) walkCheck {
 }
 
 // appendStrayRoute reports an Inbound ir does not declare, or else the route
-// field b fills that its Inbound does not select. A binding draws one at most:
-// the two route fields exclude each other, and an undeclared kind selects
+// field binding fills that its Inbound does not select. A binding draws one at
+// most: the two route fields exclude each other, and an undeclared kind selects
 // neither.
 func appendStrayRoute(vs []Violation, binding ir.HTTPBinding, at ir.WalkPath) []Violation {
 	webhook := binding.Inbound == ir.HTTPInboundWebhook

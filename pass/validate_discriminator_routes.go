@@ -4,26 +4,24 @@
 package pass
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/ir/irfacts"
 	"github.com/dexpace/morphic/scratchstate"
 )
 
 // routeReads is what the route checks read every discriminator through, kept
-// for the run: the targets a union's routes reach, and, made at the first
-// model holding a discriminator, the index of the hierarchy and the walk down
-// it.
+// for the run: the targets a union's routes reach, and the walk down the
+// hierarchy.
 type routeReads struct {
 	routed scratchstate.Map[ir.TypeID, bool]
-	index  *subtypeIndex
 	walk   hierarchyWalk
 }
 
 // hierarchyWalk is the breadth-first walk down a run's hierarchy from every
-// model holding a discriminator, over the index's vertices: whether each
+// model holding a discriminator, over the run's live types: whether each
 // holds one, and for each vertex the walk reaches, the nearest holder above
 // it, the parent it was reached through, whether that holder's discriminator
 // routes it, and whether it routes a vertex reached through it below the same
@@ -40,10 +38,9 @@ type hierarchyWalk struct {
 // checkUnroutedVariants reports, as an info, each variant of union no route
 // of its discriminator reaches: no Mapping entry, decode-only route or Default
 // names its type, nor does the name an empty Mapping routes it by
-// (ir.VariantNameRoute), which a type with no name lacks
-// (docs/ir/models.md#discriminator). A decoder reaches such a variant only by
-// recognizing it. A variant admitting null alone carries no tag, and is left
-// alone.
+// (ir.VariantNameRoute, docs/ir/models.md#discriminator). A decoder reaches
+// such a variant only by recognizing it. A variant admitting null alone
+// carries no tag, and is left alone.
 func checkUnroutedVariants(chains *aliasChains, union *ir.Union, read *routeReads) []ir.Diagnostic {
 	if union.Discriminator == nil {
 		return nil
@@ -65,13 +62,11 @@ func checkUnroutedVariants(chains *aliasChains, union *ir.Union, read *routeRead
 
 // checkUnroutedSubtypes reports, as an info, each subtype, a model below one
 // holding a discriminator along ir.Supertypes, that no route of the
-// discriminator on its nearest such ancestor reaches: no Mapping entry,
-// decode-only route or Default of it names the subtype. Each is judged once,
-// by the holder a breadth-first walk down from every holder, in ID order,
-// reaches it from first, so a chain of discriminators costs one walk. One
-// whose holder routes a model reached through it is worded as routing only
-// through its subtypes. live is the run's sorted live types.
-func checkUnroutedSubtypes(chains *aliasChains, live []ir.TypeID, read *routeReads) []ir.Diagnostic {
+// discriminator on its nearest such ancestor names. Each is judged once, by
+// the holder a breadth-first walk down from every holder, in ID order,
+// reaches it from first, so a chain of discriminators costs one walk. live is
+// the run's sorted live types, and facts indexes the same document.
+func checkUnroutedSubtypes(chains *aliasChains, live []ir.TypeID, facts *irfacts.DocumentFacts, read *routeReads) []ir.Diagnostic {
 	walk := &read.walk
 	walk.start(len(live))
 	for vertex, id := range live {
@@ -80,10 +75,7 @@ func checkUnroutedSubtypes(chains *aliasChains, live []ir.TypeID, read *routeRea
 	if !slices.Contains(walk.holds, true) {
 		return nil
 	}
-	if read.index == nil {
-		read.index = newSubtypeIndex(chains, live)
-	}
-	walk.down(read.index)
+	walk.down(facts, live)
 	walk.markRouted(chains.types, live)
 	walk.markRoutedBelow()
 	var diags []ir.Diagnostic
@@ -99,8 +91,8 @@ func checkUnroutedSubtypes(chains *aliasChains, live []ir.TypeID, read *routeRea
 	return diags
 }
 
-// discriminatorOfModel returns the discriminator td holds where it is a
-// model, nil where it holds none or is no model.
+// discriminatorOfModel returns the discriminator typeDef holds where it is a
+// model, and nil otherwise.
 func discriminatorOfModel(typeDef ir.TypeDef) *ir.Discriminator {
 	if model, isModel := typeDef.(*ir.Model); isModel && model != nil {
 		return model.Discriminator
@@ -108,7 +100,7 @@ func discriminatorOfModel(typeDef ir.TypeDef) *ir.Discriminator {
 	return nil
 }
 
-// start readies the walk for a run of n vertices, none reached.
+// start readies the walk for count vertices, none reached.
 func (walk *hierarchyWalk) start(count int) {
 	walk.holds = filled(walk.holds, count, false)
 	walk.routed = filled(walk.routed, count, false)
@@ -118,7 +110,7 @@ func (walk *hierarchyWalk) start(count int) {
 	walk.order = walk.order[:0]
 }
 
-// filled returns values holding n copies of value, reusing its array.
+// filled returns values holding length copies of value, reusing its array.
 func filled[T any](values []T, length int, value T) []T {
 	values = slices.Grow(values[:0], length)[:length]
 	for i := range values {
@@ -132,10 +124,10 @@ func filled[T any](values []T, length int, value T) []T {
 // vertex reached hands its nearest holder on to its own children, but a
 // holder, whose children are its own. No holder is its own nearest, so a
 // cycle back to one ends there. Each vertex is reached once.
-func (walk *hierarchyWalk) down(index *subtypeIndex) {
+func (walk *hierarchyWalk) down(facts *irfacts.DocumentFacts, live []ir.TypeID) {
 	for vertex, holds := range walk.holds {
 		if holds {
-			walk.reach(index, int32(vertex), int32(vertex))
+			walk.reach(facts, live, int32(vertex), int32(vertex))
 		}
 	}
 	// order grows as the walk reaches more, so it is read as a queue.
@@ -143,15 +135,18 @@ func (walk *hierarchyWalk) down(index *subtypeIndex) {
 		vertex := walk.order[head]
 		head++
 		if !walk.holds[vertex] {
-			walk.reach(index, vertex, walk.nearest[vertex])
+			walk.reach(facts, live, vertex, walk.nearest[vertex])
 		}
 	}
 }
 
-// reach records each child of parent the walk has not reached, but holder
-// itself, as reached through parent, holder the nearest above it.
-func (walk *hierarchyWalk) reach(index *subtypeIndex, parent, holder int32) {
-	for _, child := range index.childrenOf(parent) {
+// reach records each direct subtype of parent the walk has not reached, but
+// holder itself, as reached through parent, holder the nearest above it. A
+// direct subtype is a declared model, so a live vertex.
+func (walk *hierarchyWalk) reach(facts *irfacts.DocumentFacts, live []ir.TypeID, parent, holder int32) {
+	for _, subtype := range facts.DirectSubtypes(live[parent]) {
+		found, _ := slices.BinarySearch(live, subtype)
+		child := int32(found)
 		if child == holder || walk.nearest[child] >= 0 {
 			continue
 		}
@@ -248,66 +243,4 @@ func admitsNullAlone(chains *aliasChains, ref ir.TypeRef) bool {
 	}
 	enum, isEnum := chains.types[chains.end(ref.Target)].(*ir.Enum)
 	return isEnum && enum != nil && enum.Closed && len(enum.Members) == 0
-}
-
-// subtypeIndex numbers a run's live types in sorted order and lists, for each,
-// the models naming it among their supertypes, as ir.Supertypes reads them,
-// in one list it slices, so a walk below a base allocates nothing.
-type subtypeIndex struct {
-	// first places the children of vertex v at children[first[v]:first[v+1]].
-	first    []int32
-	children []int32
-}
-
-// supertypeEdge is a live model, child, naming the live type parent among its
-// supertypes.
-type supertypeEdge struct {
-	parent, child int32
-}
-
-// newSubtypeIndex indexes the supertype edges of the models among live, the
-// sorted live types of types. A supertype a model names that is no live type
-// is left out, as no discriminator sits on it.
-func newSubtypeIndex(chains *aliasChains, live []ir.TypeID) *subtypeIndex {
-	var edges []supertypeEdge
-	for child, id := range live {
-		model, isModel := chains.types[id].(*ir.Model)
-		if !isModel || model == nil {
-			continue
-		}
-		if model.Base != nil {
-			edges = appendSupertypeEdge(edges, chains, live, model.Base.Target, int32(child))
-		}
-		for _, conformance := range model.Implements {
-			edges = appendSupertypeEdge(edges, chains, live, conformance.Target, int32(child))
-		}
-	}
-	slices.SortFunc(edges, func(a, b supertypeEdge) int {
-		return cmp.Or(cmp.Compare(a.parent, b.parent), cmp.Compare(a.child, b.child))
-	})
-	index := &subtypeIndex{first: make([]int32, len(live)+1), children: make([]int32, len(edges))}
-	for i, edge := range edges {
-		index.first[edge.parent+1]++
-		index.children[i] = edge.child
-	}
-	for vertex := range live {
-		index.first[vertex+1] += index.first[vertex]
-	}
-	return index
-}
-
-// appendSupertypeEdge appends the edge from the type target names, its alias
-// chain's end, to child, where that type is live.
-func appendSupertypeEdge(edges []supertypeEdge, chains *aliasChains, live []ir.TypeID, target ir.TypeID, child int32) []supertypeEdge {
-	parent, held := slices.BinarySearch(live, chains.end(target))
-	if !held {
-		return edges
-	}
-	return append(edges, supertypeEdge{parent: int32(parent), child: child})
-}
-
-// childrenOf returns the models naming the type at vertex among their
-// supertypes.
-func (index *subtypeIndex) childrenOf(vertex int32) []int32 {
-	return index.children[index.first[vertex]:index.first[vertex+1]]
 }

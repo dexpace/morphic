@@ -188,7 +188,7 @@ func (r ruler) count(rule Rule) {
 	}
 }
 
-// plural spells n entries.
+// plural spells count entries.
 func plural(count int) string {
 	return strconv.Itoa(count) + map[bool]string{true: " entry", false: " entries"}[count == 1]
 }

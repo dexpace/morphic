@@ -28,7 +28,7 @@ type typeGraph struct {
 }
 
 // newTypeGraph builds the graph over types, reading subtypes and alias targets
-// from hierarchyValue, which indexes the same registry.
+// from hierarchy, which indexes the same registry.
 func newTypeGraph(types ir.TypeRegistry, hierarchy *hierarchy) *typeGraph {
 	ids := slices.Sorted(maps.Keys(types))
 	typeGraph := &typeGraph{
@@ -123,7 +123,7 @@ func (g *typeGraph) reference(id ir.TypeID) (int, bool) {
 	return g.vertex(id, g.poly[i])
 }
 
-// typeOf returns the type vertex v belongs to.
+// typeOf returns the type vertex belongs to.
 func (g *typeGraph) typeOf(vertex int) ir.TypeID {
 	return g.ids[vertex/2]
 }

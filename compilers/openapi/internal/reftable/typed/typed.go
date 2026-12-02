@@ -331,7 +331,7 @@ func PointerOf[T any](locations walk.Locations[T]) jsontext.Pointer {
 	return jsontext.Pointer(out)
 }
 
-// appendToken appends token to the pointer spelled in b, escaped as
+// appendToken appends token to the pointer spelled in key, escaped as
 // jsontext.Pointer.AppendToken escapes one.
 func appendToken(key []byte, token string) []byte {
 	return append(key, jsontext.Pointer("").AppendToken(token)...)

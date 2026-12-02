@@ -129,8 +129,8 @@ func (r *typeRefs) onlyVariants(id ir.TypeID, variants int) bool {
 	return r != nil && r.held[id] == variants && r.sites[id] == variants
 }
 
-// Visit records a reference v makes to a watched type, and asks for what v
-// holds where it can hold one.
+// Visit records a reference value makes to a watched type, and asks for what
+// value holds where it can hold one.
 func (r *typeRefs) Visit(value reflect.Value, at ir.WalkPath) bool {
 	switch value.Type() {
 	case typeIDType:

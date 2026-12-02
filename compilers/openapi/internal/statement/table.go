@@ -72,13 +72,11 @@ type withoutKey struct {
 }
 
 // Without returns schema read less each key names, schema itself where it
-// writes none of them: a copy holding the other keys, their slots read from
-// the parser's model as a schema written with those keys alone would be, its
-// node a mapping of them, and a statement of its own listing no entry. A reader
-// handed it reads none of the keys left out, as an allOf entry folding only
-// what its conjuncts agree on is read
-// (docs/compilers/openapi.md#allof-inline-residue). It is built once per
-// schema and set of keys.
+// writes none of them: a copy read as a schema written with the other keys
+// alone would be, with a statement of its own listing no entry. A reader handed
+// it reads none of the keys left out, as an allOf entry folding only what its
+// conjuncts agree on is read (docs/compilers/openapi.md#allof-inline-residue).
+// It is built once per schema and set of keys.
 func (t *MemoizingSchemaReader) Without(schema *Schema, names []string) *Schema {
 	var left []string
 	for _, key := range schema.Keys {
@@ -156,13 +154,13 @@ func (t *MemoizingSchemaReader) Subschema(subschema Subschema) *Statement {
 	return t.Of(subschema.m)
 }
 
-// Read returns the statement of the schema object s, for a caller lowering
-// an entry as a position of its own: the one Of built over s, which s keeps,
-// so that a schema read once more costs no lookup, or, for the keywords beside
-// an allOf entry's reference (besideRefOf), one listing its own allOf and no
-// reference. A nil s reads as Unwritten, and so does one no table read, which
-// holds no value. s is one t read: a schema another table built a statement
-// over keeps that statement, whichever table is asked.
+// Read returns the statement of the schema object schema, for a caller
+// lowering an entry as a position of its own: the one Of built over schema,
+// which schema keeps, so that a schema read once more costs no lookup, or, for
+// the keywords beside an allOf entry's reference (besideRefOf), one listing its
+// own allOf and no reference. A nil schema reads as Unwritten, and so does one
+// no table read, which holds no value. schema is one t read: a schema another
+// table built a statement over keeps that statement, whichever table is asked.
 func (t *MemoizingSchemaReader) Read(schema *Schema) *Statement {
 	switch {
 	case schema == nil:
@@ -273,14 +271,11 @@ func (t *MemoizingSchemaReader) flattenFrom(st *Statement, list []Subschema, rel
 	}
 }
 
-// Conjoined returns the statement of the allOf of a position's body and
-// branch, one branch of a union, written at rel below position, the schema
-// the position's statement reads: position's keys but those drop names, the
-// reference it writes beside them, and its conjuncts but the keywords at
-// holder writing the union, each but a reference less the keys drop names,
-// then branch's, flattened as an allOf entry is. A reference or an allOf
-// written with the union stays. Its Rels stay position's, so each conjunct is
-// read where it is written. It is built once per position and branch.
+// Conjoined returns the statement of the allOf of position's body, less the
+// keys drop names and the keywords at holder writing the union, and branch,
+// one branch of that union written at rel below position. Its Rels stay
+// position's, so each conjunct is read where it is written. It is built once
+// per position and branch.
 func (t *MemoizingSchemaReader) Conjoined(position *Schema, drop []string, holder jsontext.Pointer, branch *Statement, rel jsontext.Pointer,
 ) *Statement {
 	key := conjoinedKey{position: position, rel: rel}
@@ -335,12 +330,12 @@ type conjoinedKey struct {
 	rel      jsontext.Pointer
 }
 
-// conjoins reports whether s writes a reference and a key beside it that it
-// reads. JSON Schema applies the keywords beside a $ref to the instance with
-// it (Core 2020-12 §8.2.3.1), so s says what an allOf of the two says: the
+// conjoins reports whether schema writes a reference and a key beside it that
+// it reads. JSON Schema applies the keywords beside a $ref to the instance with
+// it (Core 2020-12 §8.2.3.1), so schema says what an allOf of the two says: the
 // reference is one conjunct and the keywords beside it another
 // (docs/compilers/openapi.md#ref-use-site). A reference merged in past
-// nodeview.MergeDepthLimit, which no key of s names, conjoins as any does.
+// nodeview.MergeDepthLimit, which no key of schema names, conjoins as any does.
 func conjoins(schema *Schema) bool {
 	if schema.Truth != Stated || schema.Ref == nil {
 		return false
@@ -377,7 +372,7 @@ func (t *MemoizingSchemaReader) wordsOf(schema *Schema) *Schema {
 	return lessened
 }
 
-// besideRefOf returns s, an allOf entry that conjoins, less its reference
+// besideRefOf returns schema, an allOf entry that conjoins, less its reference
 // (lessReference): the conjunct its composition lists after that reference,
 // as `{allOf: [{$ref: …}, {…}]}` lists it. It writes no reference, its node
 // holding its keys alone, so no reader of the composition's conjuncts reads

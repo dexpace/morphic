@@ -36,81 +36,69 @@ const (
 )
 
 // PrimitiveAdmits judges whether value is a value of the primitive kind
-// primitiveKind, exactly, the one primitive admission check: a bounded read of
-// a number rather than a conversion, so an exponent no machine type holds is
-// refused, not overflowed. An IEEE 754 kind, a binary float or decimal128,
-// admits the infinities and NaN too. It answers unknown for a kind it holds no
-// judge of: bytes, whose values an encoding writes, and a kind ir does not
-// declare.
-//
-// A null is not judged here: whether null is a value depends on the
-// reference's nullability, not on a kind.
+// primitiveKind, exactly: a bounded read of a number rather than a conversion,
+// so an exponent no machine type holds is refused, not overflowed. An IEEE 754
+// kind admits the infinities and NaN too. It answers unknown for bytes, whose
+// values an encoding writes, and a kind ir does not declare. A null is not
+// judged here: the reference's nullability decides it.
 func PrimitiveAdmits(primitiveKind PrimitiveKind, value Value) Admission {
 	switch primitiveKind {
 	case PrimitiveAny:
 		return AdmitsYes
 	case PrimitiveBool:
-		return admissionOf(value.Kind == ValueBool)
+		return AdmissionOf(value.Kind == ValueBool)
 	case PrimitiveString:
-		return admissionOf(value.Kind == ValueString)
+		return AdmissionOf(value.Kind == ValueString)
 	case PrimitiveInt8:
-		return admissionOf(inRange(value, int8Min, int8Max))
+		return AdmissionOf(inRange(value, int8Min, int8Max))
 	case PrimitiveInt16:
-		return admissionOf(inRange(value, int16Min, int16Max))
+		return AdmissionOf(inRange(value, int16Min, int16Max))
 	case PrimitiveInt32:
-		return admissionOf(inRange(value, int32Min, int32Max))
+		return AdmissionOf(inRange(value, int32Min, int32Max))
 	case PrimitiveInt64:
-		return admissionOf(inRange(value, int64Min, int64Max))
+		return AdmissionOf(inRange(value, int64Min, int64Max))
 	case PrimitiveUint8:
-		return admissionOf(inRange(value, "0", uint8Max))
+		return AdmissionOf(inRange(value, "0", uint8Max))
 	case PrimitiveUint16:
-		return admissionOf(inRange(value, "0", uint16Max))
+		return AdmissionOf(inRange(value, "0", uint16Max))
 	case PrimitiveUint32:
-		return admissionOf(inRange(value, "0", uint32Max))
+		return AdmissionOf(inRange(value, "0", uint32Max))
 	case PrimitiveUint64:
-		return admissionOf(inRange(value, "0", uint64Max))
+		return AdmissionOf(inRange(value, "0", uint64Max))
 	case PrimitiveInteger:
 		decimal, ok := decimalOf(value)
-		return admissionOf(ok && decimal.IsInt())
+		return AdmissionOf(ok && decimal.IsInt())
 	case PrimitiveNumber, PrimitiveDecimal:
 		_, ok := decimalOf(value)
-		return admissionOf(ok)
+		return AdmissionOf(ok)
 	case PrimitiveFloat:
 		_, ok := decimalOf(value)
-		return admissionOf(ok || isNonFinite(value.Kind))
+		return AdmissionOf(ok || isNonFinite(value.Kind))
 	case PrimitiveDecimal128:
-		return admissionOf(admitsDecimal128(value))
+		return AdmissionOf(admitsDecimal128(value))
 	case PrimitiveFloat32:
-		return admissionOf(admitsFloat(value, float32Bits))
+		return AdmissionOf(admitsFloat(value, float32Bits))
 	case PrimitiveFloat64:
-		return admissionOf(admitsFloat(value, float64Bits))
+		return AdmissionOf(admitsFloat(value, float64Bits))
 	case PrimitiveDate:
-		return admissionOf(value.Kind == ValueString && parses("2006-01-02", value.String))
+		return AdmissionOf(value.Kind == ValueString && parses("2006-01-02", value.String))
 	case PrimitiveTime:
-		return admissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.PartialTime))
+		return AdmissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.PartialTime))
 	case PrimitiveDatetime:
-		return admissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.LocalDateTime))
+		return AdmissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.LocalDateTime))
 	case PrimitiveDatetimeOffset:
-		return admissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.DateTime))
+		return AdmissionOf(value.Kind == ValueString && rfc3339.Parses(value.String, rfc3339.DateTime))
 	case PrimitiveUUID:
-		return admissionOf(value.Kind == ValueString && isUUID(value.String))
+		return AdmissionOf(value.Kind == ValueString && isUUID(value.String))
 	case PrimitiveURL:
-		return admissionOf(value.Kind == ValueString && isAbsoluteURI(value.String))
+		return AdmissionOf(value.Kind == ValueString && isAbsoluteURI(value.String))
 	case PrimitiveDuration:
-		return admissionOf(value.Kind == ValueString && isDuration(value.String))
+		return AdmissionOf(value.Kind == ValueString && isDuration(value.String))
 	case PrimitiveBytes:
 		return AdmitsUnknown
 	default:
 		return AdmitsUnknown
 	}
-}
-
-// admissionOf is a judged answer: yes where holds, no otherwise.
-func admissionOf(holds bool) Admission {
-	if holds {
-		return AdmitsYes
-	}
-	return AdmitsNo
 }
 
 // decimalOf reads value as a number, reporting false for any other kind of
@@ -133,8 +121,8 @@ func inRange(value Value, lo, hi BigVal) bool {
 	return ok && lowErr == nil && highErr == nil && decimal.IsInt() && decimal.Cmp(low) >= 0 && decimal.Cmp(high) <= 0
 }
 
-// isNonFinite reports whether a value of kind is an infinity or NaN, which the
-// IEEE 754 kinds alone hold (docs/ir/primitives.md#containment).
+// isNonFinite reports whether a value of kind is an infinity or NaN
+// (docs/ir/primitives.md#containment).
 func isNonFinite(kind ValueKind) bool {
 	return kind == ValueInfinity || kind == ValueNegativeInfinity || kind == ValueNaN
 }
@@ -159,10 +147,9 @@ func admitsDecimal128(value Value) bool {
 }
 
 // admitsFloat reports whether value is an infinity or NaN, or a number that
-// rounds to a finite value of a binary float of the given width, which strconv
-// settles exactly: rounding is allowed, as OpenAPI floats round, and a
-// magnitude at or past the point where round-to-nearest overflows is a range
-// error. The float it returns is not kept, so no value passes through one.
+// rounds to a finite value of a binary float of the given width: rounding is
+// allowed, as OpenAPI floats round. The float strconv returns is not kept, so
+// no value passes through one.
 func admitsFloat(value Value, bits int) bool {
 	if isNonFinite(value.Kind) {
 		return true

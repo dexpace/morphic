@@ -9,24 +9,20 @@ import (
 )
 
 // AliasChainAnswerMemos holds merge's answers about a run's alias chains, each
-// chain read once for the run however many models and fields ask: its memos
-// over an ir.AliasChainIndex, one per question, where each kind walk ends, and
-// what the aliases between two add, combined, which view reads. Every Merger
-// of a run reads one (Merger.AliasChainAnswerMemos). Of a chain's end it holds only
-// what compile/alias-base-rewritten guards, its ID and kind and a primitive's
-// kind, reading the rest when asked. Like its index, it is not safe for
-// concurrent use.
+// chain read once for the run however many models and fields ask. Of a chain's
+// end it holds only what compile/alias-base-rewritten guards, its ID and kind
+// and a primitive's kind, reading the rest when asked. Like its index, it is
+// not safe for concurrent use.
 type AliasChainAnswerMemos struct {
 	node  func(ir.TypeID) (ir.TypeDef, bool)
 	index *ir.AliasChainIndex
 	// walk is the first asker's, whose Admits reads a site in the site's own
 	// document, so its answer is a function of the site and the kind alone.
 	walk FieldDeclarationContext
-	// endsOnTopType answers whether a chain, read from its second alias, ends
-	// on the top type with every alias on it adding nothing (registry.topAt);
-	// kindsBoundBeside the kinds the bounds an alias on a chain holds apply to
-	// (boundsBeside); aliasesAdd what the aliases between two aliases add
-	// beyond their Bases (relateAliasChainTo).
+	// endsOnTopType answers whether a chain ends on the top type with every
+	// alias on it adding nothing; kindsBoundBeside the kinds the bounds an
+	// alias on a chain holds apply to; aliasesAdd what the aliases between two
+	// aliases add beyond their Bases.
 	endsOnTopType    *ir.AliasChainAnswers[bool]
 	kindsBoundBeside *ir.AliasChainAnswers[typeformat.JSONInstanceKinds]
 	aliasesAdd       *aliasRunSummaries[aliasAdds]
@@ -76,10 +72,9 @@ func combineAdds(near, far aliasAdds) aliasAdds {
 }
 
 // instanceAdmission is what a chain says of an instance of one kind: whether
-// every site of it admits every instance of the kind
-// (FieldDeclarationContext.Admits), its end a structure, and whether each of
-// them says nothing beyond its Base, none carried; and whether a site of it
-// admits none.
+// every site of it, its end a structure, admits every instance of the kind,
+// and whether each of them says nothing beyond its Base; and whether a site of
+// it admits none.
 type instanceAdmission struct {
 	admits, saysNothing, none bool
 }
@@ -111,9 +106,8 @@ func (memos *AliasChainAnswerMemos) admissionOf(kind JSONInstanceKind) *ir.Alias
 
 // admissionThrough returns what the chain from id says of an instance of
 // kind: what its aliases say, read once a run, and what the node it ends on
-// says, read as it is now: admitting every instance, none, or neither
-// shown. It is false where the chain repeats a type or names one the registry
-// lacks.
+// says, read as it is now. It is false where the chain repeats a type or names
+// one the registry lacks.
 func (memos *AliasChainAnswerMemos) admissionThrough(id ir.TypeID, kind JSONInstanceKind) (instanceAdmission, bool) {
 	aliases, read := memos.admissionOf(kind).AnswerFor(id)
 	if !read || !aliases.admits {
@@ -155,9 +149,8 @@ func (memos *AliasChainAnswerMemos) endOf(scalar *ir.Scalar) ir.TypeDef {
 }
 
 // kindWalkEnd is where the kind walk from one type ends (registry.kindOf): the
-// type it ends on, none where it ends in no kind, and the first Encoding it
-// encounters on the way, which decides how a primitive's values are read. What
-// the end is, a primitive or an enum, is read when asked (kindWalkEndAtEnd).
+// type it ends on, none where it ends in no kind, and the first Encoding met on
+// the way, which decides how a primitive's values are read.
 type kindWalkEnd struct {
 	end      ir.TypeID
 	encoding *ir.Encoding
@@ -182,9 +175,8 @@ func kindWalkEndAtChainEnd(id ir.TypeID, typeDef ir.TypeDef) kindWalkEnd {
 }
 
 // kindWalkEndFrom is where the kind walk from the alias scalar ends, next where
-// it ends from scalar's Base: next, or, where scalar's values travel as the
-// type its Encoding's WireType names (travelsAs), that type; scalar's Encoding,
-// where it encodes, is the first met on the way to a type the walk ends on.
+// it ends from scalar's Base: next, or the type scalar's values travel as
+// (travelsAs).
 func kindWalkEndFrom(node func(ir.TypeID) (ir.TypeDef, bool), scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
 	if travels := travelsAs(node, scalar); travels != scalar.Base.Target {
 		next = kindWalkEnd{end: travels}

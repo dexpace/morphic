@@ -77,7 +77,7 @@ func newFinder(docs *docs, work *work, ids *identifiers) *finder {
 		roots: map[DocumentPointer]state{}}
 }
 
-// walk reads every position below rootValue by the grammar, noting each schema position
+// walk reads every position below from by the grammar, noting each schema position
 // that writes a $ref (a site), each discriminator mapping value that can name a
 // position (mapping), and each reference object (objects). A node an alias places at several positions is read at each,
 // as the parser reads it. With mark, each position read at a state is noted, so
@@ -157,8 +157,8 @@ func (w *finder) identifyAll() {
 	}
 }
 
-// declared notes the identifiers the schema at frameValue, holding node,
-// declares, and returns frameValue as its children read it: in the resource its
+// declared notes the identifiers the schema at frame, holding node,
+// declares, and returns frame as its children read it: in the resource its
 // content is in.
 func (w *finder) declared(node *yaml.Node, frame frame) frame {
 	if frame.state == sSchema || frame.state == sLoose {
@@ -167,7 +167,7 @@ func (w *finder) declared(node *yaml.Node, frame frame) frame {
 	return frame
 }
 
-// visit notes what the position frameValue, holding node, gives the table.
+// visit notes what the position frame, holding node, gives the table.
 func (w *finder) visit(node *yaml.Node, frame frame) {
 	if frame.state == sSecurityRequirement {
 		w.requirementKeys(node, frame)
@@ -184,7 +184,7 @@ func (w *finder) visit(node *yaml.Node, frame frame) {
 	w.mappingsOf(node, frame.at)
 }
 
-// objectOf notes the position frameValue, holding node, as a reference object
+// objectOf notes the position frame, holding node, as a reference object
 // of the kind its state reads, where it writes a $ref: a string one, read as
 // the model reads the mapping, a `<<` merging it in included.
 func (w *finder) objectOf(node *yaml.Node, frame frame) {
@@ -202,7 +202,7 @@ func (w *finder) objectOf(node *yaml.Node, frame frame) {
 }
 
 // requirementKeys notes each key of the Security Requirement Object node, at
-// frameValue, that names no securitySchemes component of the source, as a
+// frame, that names no securitySchemes component of the source, as a
 // reference to a Security Scheme Object written where the key is, the key its
 // URI, where the document holding it reads a key as a URI (Config.KeysByURI).
 func (w *finder) requirementKeys(node *yaml.Node, frame frame) {
@@ -222,8 +222,8 @@ func (w *finder) requirementKeys(node *yaml.Node, frame frame) {
 	}
 }
 
-// tupleOf notes each schema the schema at frameValue, holding node and read in
-// frameValue's dialect, writes where the parser's model has no member to hold
+// tupleOf notes each schema the schema at frame, holding node and read in
+// frame's dialect, writes where the parser's model has no member to hold
 // one: each entry of an `items` written as a list the dialect reads as a tuple,
 // and the `additionalItems` beside it, its rest. The table builds a schema for
 // each, as for a landing, held by the schema writing it.
@@ -257,8 +257,8 @@ type expansion struct {
 	from, to DocumentPointer
 }
 
-// dynamicOf notes the dynamic reference the schema at frameValue, holding node
-// and read in frameValue's dialect, writes: a $dynamicRef, which settle reads
+// dynamicOf notes the dynamic reference the schema at frame, holding node
+// and read in frame's dialect, writes: a $dynamicRef, which settle reads
 // as the $ref it spells or as dynamic (staticSites), and a $recursiveRef of "#"
 // where the dialect defines one (DialectRule.Recursive). Nothing but a
 // reference builds a schema the model does not hold, another document's or raw
@@ -320,7 +320,7 @@ func mappingValues(view *nodeview.View, node *yaml.Node) []*yaml.Node {
 	return slices.DeleteFunc(values, func(otherNode *yaml.Node) bool { return otherNode == nil || otherNode.Kind != yaml.ScalarNode })
 }
 
-// pushChildren returns stack with the positions directly below frameValue,
+// pushChildren returns stack with the positions directly below parent,
 // whose node is node, appended in order, so a walk reads its children with no
 // slice of their own. Nothing beside a reference object's $ref is read but a
 // path item's fields (refsOnly): OpenAPI ignores it, so it holds no reference
@@ -353,7 +353,7 @@ func (w *finder) pushChildren(stack []frame, node *yaml.Node, parent frame) []fr
 	return stack
 }
 
-// refsOnly reports whether frameValue, holding node, is a reference object
+// refsOnly reports whether frame, holding node, is a reference object
 // other than a path item, whose fields beside its $ref OpenAPI gives a meaning
 // (docs/compilers/openapi.md#path-item-ref-fields): one whose $ref is all of it
 // the specification reads.
@@ -419,7 +419,7 @@ type mappingKey struct {
 	value string
 }
 
-// mapping is where the mapping value mappingKeyValue names, read as a $ref
+// mapping is where the mapping value mappingKey names, read as a $ref
 // written at the discriminator: a hop, and the chain on from where it lands. It
 // reports waits where either waits for a document the pass has yet to read
 // (waits).

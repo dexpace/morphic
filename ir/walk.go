@@ -164,8 +164,8 @@ func (p WalkPath) String() string {
 	return string(p.AppendTo(buf[:0]))
 }
 
-// AppendTo appends the rendered path to b and returns the extended buffer, so a
-// caller can look a path up without allocating one.
+// AppendTo appends the rendered path to buffer and returns the extended buffer,
+// so a caller can look a path up without allocating one.
 func (p WalkPath) AppendTo(buffer []byte) []byte {
 	if p.walk == nil {
 		return buffer
@@ -234,9 +234,10 @@ type pathStep struct {
 	form  keyForm
 }
 
-// appendTo renders the step onto b. A field read through an embedded struct is
-// promoted by Go and inlined by JSON, so the embedded field itself renders
-// nothing: "….TypeCommon.Examples[0]" would name a step neither encoding has.
+// appendTo renders the step onto buffer. A field read through an embedded
+// struct is promoted by Go and inlined by JSON, so the embedded field itself
+// renders nothing: "….TypeCommon.Examples[0]" would name a step neither
+// encoding has.
 func (s pathStep) appendTo(buffer []byte) []byte {
 	switch s.kind {
 	case stepField:
@@ -332,9 +333,9 @@ func (w *valueWalk) here() WalkPath {
 	return WalkPath{walk: w, depth: len(w.steps)}
 }
 
-// walk shows v to the visitors in active and descends into what it holds for
-// those that ask. A visitor shown its limit is shown nothing more, which cuts
-// the walk short. The invalid zero Value — a nil root, a nil interface's
+// walk shows value to the visitors in active and descends into what it holds
+// for those that ask. A visitor shown its limit is shown nothing more, which
+// cuts the walk short. The invalid zero Value — a nil root, a nil interface's
 // dynamic value — is not shown, so no visitor has to guard against calling
 // Type() on one.
 func (w *valueWalk) walk(value reflect.Value, depth int, active visitorSet) {
@@ -380,8 +381,8 @@ func (w *valueWalk) cutAt(active visitorSet) visitorSet {
 	return active &^ w.cut
 }
 
-// prune adds n, the values shown beneath a value the visitors in pruning were
-// shown and pruned, to what each of them was not shown.
+// prune adds count, the values shown beneath a value the visitors in pruning
+// were shown and pruned, to what each of them was not shown.
 func (w *valueWalk) prune(pruning visitorSet, count int) {
 	for set := pruning; set != 0; set &= set - 1 {
 		w.pruned[bits.TrailingZeros64(uint64(set))] += count
@@ -403,7 +404,7 @@ func (w *valueWalk) refused() bool {
 	return false
 }
 
-// step descends into child, reached from its parent by pathStepValue.
+// step descends into child, reached from its parent by pathStep.
 func (w *valueWalk) step(pathStep pathStep, child reflect.Value, depth int, active visitorSet) {
 	w.steps = append(w.steps, pathStep)
 	w.descend(child, depth, active)
@@ -422,10 +423,10 @@ func (w *valueWalk) descend(child reflect.Value, depth int, active visitorSet) {
 	w.walk(child, depth, active)
 }
 
-// children descends into every child of v. It is where the walk's shape lives —
-// what counts as a child of a pointer, an interface, a struct, a sequence and a
-// map, and which step reaches each child. Numbers, bools, strings, funcs and
-// channels have none.
+// children descends into every child of value. It is where the walk's shape
+// lives — what counts as a child of a pointer, an interface, a struct, a
+// sequence and a map, and which step reaches each child. Numbers, bools,
+// strings, funcs and channels have none.
 func (w *valueWalk) children(value reflect.Value, depth int, active visitorSet) {
 	switch value.Kind() {
 	case reflect.Pointer:

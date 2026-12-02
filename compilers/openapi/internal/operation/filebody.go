@@ -173,7 +173,7 @@ func refEnd(refs *typed.Bindings, js *oas3.JSONSchema[oas3.Referenceable]) *oas3
 	return js
 }
 
-// declaresBinary reports whether s declares raw bytes: format binary on a
+// declaresBinary reports whether oasSchema declares raw bytes: format binary on a
 // schema whose type includes string or is unwritten, and that names no
 // contentEncoding, which makes the bytes text as the type lowering reads it.
 func declaresBinary(oasSchema *oas3.Schema) bool {
@@ -301,7 +301,7 @@ func withoutNull(types []oas3.SchemaType) []oas3.SchemaType {
 }
 
 // bodyFile returns the FileInfo of a content entry under mt whose schema reads
-// as fileReadingValue, or nil where it is no file body: declared where the
+// as fileReading, or nil where it is no file body: declared where the
 // schema declares raw bytes, or where it leaves the media type to say and that
 // is application/octet-stream, which RFC 2046 defines as arbitrary octets;
 // marked where it leaves it to a media type the binary policy names.

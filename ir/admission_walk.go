@@ -60,11 +60,10 @@ type admissionSearch struct {
 
 // judgeNode judges value against the type id names, an end no alias chain
 // passes, by a walk over the types its edges reach at the same value node,
-// committing answers by strongly connected component in Tarjan's order. Every
-// edge is judged, with no early exit, no answer is read before its component
-// closes, every member of a component holding a cycle answers unknown, and
-// each closed one is kept for the call. Each type it opens takes a judgment,
-// and one it has none left for answers unknown.
+// committing answers by strongly connected component. Every edge is judged
+// with no early exit, no answer is read before its component closes, and a
+// component holding a cycle answers unknown. Each type opened takes a
+// judgment, and one with none left answers unknown.
 func (call *admissionCall) judgeNode(id TypeID, value *Value, depth int) admissionAnswer {
 	if judged, settled := call.memo[admissionKey{id, value}]; settled {
 		return judged
@@ -144,10 +143,9 @@ func (frame *admissionFrame) record(judged admissionAnswer, opens bool) {
 }
 
 // lacksRequired reports whether the value, an object, lacks a member edge
-// requires: opening the model the edge ends on would judge it no whatever else
-// holds, its required members unmet and no edge of its own able to place it
-// in a cycle, so the edge's answer is a plain no. A frame is open only within
-// the depth a walk judges at (throughChain).
+// requires. Opening the model the edge ends on would then judge it no whatever
+// else holds, as no edge of its own can place it in a cycle. A frame is open
+// only within the depth a walk judges at (throughChain).
 func (search *admissionSearch) lacksRequired(edge *admissionEdge) bool {
 	switch {
 	case search.value.Kind != ValueObject:
@@ -213,13 +211,10 @@ func (search *admissionSearch) combineEdges(done *admissionFrame) admissionAnswe
 	return judged
 }
 
-// unionAnswer counts a union's variants: an anyOf admits on any yes and
-// refuses where every variant refuses, but where one refuses only members it
-// leaves unevaluated, which another matching variant may evaluate; a oneOf
-// admits where exactly one says yes and every other no, and refuses where two
-// say yes or none does.
-// An open union may hold a variant it does not list, so refusing everywhere it
-// lists is unknown.
+// unionAnswer counts a union's variants as anyOf or, where Exclusive, oneOf
+// does. Every variant refusing is unknown where the union is open, which may
+// hold a variant it does not list, and for an anyOf where one refuses only
+// members it leaves unevaluated, which another matching variant may evaluate.
 func unionAnswer(union *Union, variants []admissionAnswer) admissionAnswer {
 	var yes, no int
 	unevaluated := false

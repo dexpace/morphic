@@ -24,8 +24,8 @@ func Supertypes(doc *Document, id TypeID) []TypeID {
 }
 
 // supertypes appends to dst the supertypes [Supertypes] returns, taking a step
-// from *left for each alias scalar it reads a reference through, and reports
-// false when *left ran out first.
+// from *stepsLeft for each alias scalar it reads a reference through, and
+// reports false when *stepsLeft ran out first.
 func supertypes(dst []TypeID, doc *Document, id TypeID, stepsLeft *int) ([]TypeID, bool) {
 	if doc == nil {
 		return dst, true
@@ -48,8 +48,8 @@ func supertypes(dst []TypeID, doc *Document, id TypeID, stepsLeft *int) ([]TypeI
 }
 
 // appendSupertype appends the type target names, read through its alias
-// scalars, unless that is no type at all. It reports false when *left ran out
-// first.
+// scalars, unless that is no type at all. It reports false when *stepsLeft ran
+// out first.
 func appendSupertype(dst []TypeID, doc *Document, target TypeID, stepsLeft *int) ([]TypeID, bool) {
 	typeID, ok := aliasTarget(doc, target, stepsLeft)
 	if ok && typeID != "" {
@@ -58,7 +58,7 @@ func appendSupertype(dst []TypeID, doc *Document, target TypeID, stepsLeft *int)
 	return dst, ok
 }
 
-// take spends a step of *left, and reports false when none is left.
+// take spends a step of *stepsLeft, and reports false when none is left.
 func take(stepsLeft *int) bool {
 	if *stepsLeft <= 0 {
 		return false
@@ -81,9 +81,7 @@ func AliasBase(types TypeRegistry, id TypeID) (TypeID, bool) {
 // ComposedOf returns the composition edges of typeDef: a model's Base and then
 // its Mixins, in order, and an alias scalar's Base. Implements is none, since
 // conforming to an interface composes none of its values. Any other node, and a
-// typed nil, composes nothing. irfacts and the OpenAPI compiler read these
-// edges; the validation pass's knot check reads a model's Base and Mixins
-// itself, with the other edges a value needs, and skips those naming a union.
+// typed nil, composes nothing.
 func ComposedOf(typeDef TypeDef) []TypeID {
 	var parts []TypeID
 	switch node := typeDef.(type) {
@@ -107,8 +105,7 @@ func ComposedOf(typeDef TypeDef) []TypeID {
 }
 
 // composedPart returns the target of model's part at index, in the order
-// [ComposedOf] lists them: its Base where it has one, then its Mixins. It
-// returns false past the last.
+// [ComposedOf] lists them, and false past the last.
 func composedPart(model *Model, index int) (TypeID, bool) {
 	if model.Base != nil {
 		if index == 0 {
@@ -124,9 +121,9 @@ func composedPart(model *Model, index int) (TypeID, bool) {
 
 // aliasTarget follows a chain of alias scalars to the type it names
 // (aliasChain), returning id unchanged when it names no alias, and taking a
-// step from *left for each scalar it reads through. A chain ending before an ID
-// the registry lacks, or before the first type it meets twice, names that ID.
-// It reports false when *left ran out first.
+// step from *stepsLeft for each scalar it reads through. A chain ending before
+// an ID the registry lacks, or before the first type it meets twice, names that
+// ID. It reports false when *stepsLeft ran out first.
 func aliasTarget(doc *Document, id TypeID, stepsLeft *int) (TypeID, bool) {
 	end := id
 	for typeID, scalar := range aliasChain(doc.Types.Lookup, id) {
@@ -199,10 +196,10 @@ func IsSubtypeWithin(doc *Document, target, base TypeID, limit int) (sub bool, s
 // before they move to the heap: a hierarchy a few types deep and wide.
 const walkedLists = 8
 
-// isSubtype walks up from target, taking steps from *left, until it meets base
-// or runs out of supertypes or steps. Its lists start in arrays on the stack,
-// and its set is a map that does not escape, which Go keeps there too while it
-// is small, so a question about a shallow hierarchy allocates nothing.
+// isSubtype walks up from target, taking steps from *stepsLeft, until it meets
+// base or runs out of supertypes or steps. Its lists start in arrays on the
+// stack, and its set is a map that does not escape, which Go keeps there too
+// while it is small, so a question about a shallow hierarchy allocates nothing.
 func isSubtype(doc *Document, target, base TypeID, stepsLeft *int) (sub, ok bool) {
 	var queued, found [walkedLists]TypeID
 	seen := map[TypeID]bool{}
@@ -263,8 +260,8 @@ func ExposesWithin(doc *Document, root TypeID, property PropertyID, limit int) (
 }
 
 // exposedWalk hands visit each property the types root leads to declare, taking
-// steps from *left, and stops when visit returns true. It reports false when
-// *left ran out first.
+// steps from *stepsLeft, and stops when visit returns true. It reports false
+// when *stepsLeft ran out first.
 func exposedWalk(doc *Document, root TypeID, stepsLeft *int, visit func(PropertyID) bool) bool {
 	if doc == nil {
 		return true
@@ -295,11 +292,11 @@ func exposedWalk(doc *Document, root TypeID, stepsLeft *int, visit func(Property
 	return true
 }
 
-// partSources hands visit td's own properties, taking a step from *left for
-// each, and appends the nodes the rest come from: a model's composition
-// parents, an alias scalar's base. No other kind carries parts or says where
-// to find them. stop reports that visit returned true, and ok false that *left
-// ran out first.
+// partSources hands visit typeDef's own properties, taking a step from
+// *stepsLeft for each, and appends the nodes the rest come from: a model's
+// composition parents, an alias scalar's base. No other kind carries parts or
+// says where to find them. stop reports that visit returned true, and ok false
+// that *stepsLeft ran out first.
 func partSources(dst []TypeID, typeDef TypeDef, stepsLeft *int, visit func(PropertyID) bool) (sources []TypeID, stop, ok bool) {
 	switch t := typeDef.(type) {
 	case *Model:

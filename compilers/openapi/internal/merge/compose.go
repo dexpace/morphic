@@ -19,12 +19,9 @@ type conjunct struct {
 
 // composition returns the types the position composes
 // (docs/compilers/openapi.md#allof-redeclared-property): those of the members
-// no other member's type holds, each once, in declaration order. Two models,
-// or a model and a map or a union, say nothing of what they share, but an
-// instance satisfies both, so the type there is a model composing them all.
-// It returns nothing where fewer than two remain, since one type then holds
-// every other, where none is a model, or where one is no model, map or union,
-// such as a kind, which leaves the type to the chosen member.
+// no other member's type holds, each once, in declaration order, where at
+// least two remain, one is a model and each is a model, a map or a union. An
+// instance satisfies all of them, so the type there is a model composing them.
 func (p position) composition(reg registryReader) []conjunct {
 	var conjuncts []conjunct
 	model := false
@@ -57,14 +54,12 @@ func (p position) heldByAnother(i int) bool {
 	return false
 }
 
-// compose returns the model that composes cs' parts (composedParts), minted
-// at pointer, as a written allOf of them composes: SelectBase picks its Base
-// among those written as a $ref, and the rest are Mixins in declaration order,
-// so the model's own members settle in that order too. Only the target is
-// carried. A conjunct says nothing of null, which the reference to the model
-// says (position.null). The pointer is the declaration last to widen the field
-// (fieldSpan), so swapping two entries renames the model, and moves a report
-// on a member it settles (GitHub #1921, #1992).
+// compose returns the model that composes cs' parts, minted at pointer, as a
+// written allOf of them composes: SelectBase picks its Base among those
+// written as a $ref, and the rest are Mixins in declaration order. The pointer
+// is the declaration last to widen the field (fieldSpan), so swapping two
+// entries renames the model, and moves a report on a member it settles
+// (GitHub #1921, #1992).
 func (b *builder) compose(cs []conjunct, pointer jsontext.Pointer) ir.TypeID {
 	parts := b.composedParts(cs)
 	var refs []int
@@ -102,10 +97,9 @@ type composedPart struct {
 }
 
 // composedParts returns the parts the model composing cs composes, one for
-// each conjunct, in the declaration order composition hands them in, which
-// keeps a composed model's parts as they are written. A conjunct handed in
-// before one it follows is an internal error, noted at its declaration
-// outside a dry run, and composed where it sits.
+// each conjunct, in declaration order. A conjunct handed in before one it
+// follows is an internal error, noted at its declaration outside a dry run,
+// and composed where it sits.
 func (b *builder) composedParts(cs []conjunct) []composedPart {
 	parts := make([]composedPart, 0, len(cs))
 	for k, conjunct := range cs {

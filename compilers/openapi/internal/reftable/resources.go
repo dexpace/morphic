@@ -140,7 +140,7 @@ func (ix *identifiers) readsDialects(id DocID) bool {
 	return ix.named[id] || !ix.read[id]
 }
 
-// document adds resourceValue, doc's own resource, and returns its index.
+// document adds resource, doc's own resource, and returns its index.
 // Another document than the source declares the URI its $self names at its
 // root, as an $id declares one; the source is named by its $self directly
 // (names).
@@ -473,7 +473,7 @@ func (r resources) resolveURI(ref, base string) (string, bool) {
 	return NormalURI(parsedBase.ResolveReference(parsed)), true
 }
 
-// NormalURI is the absolute URI u spelled as RFC 3986 §6.2.2 normalizes it,
+// NormalURI is the absolute URI uri spelled as RFC 3986 §6.2.2 normalizes it,
 // and an http or https one as §6.2.3 does too: its scheme and host in lower
 // case; each escape of an unreserved character decoded and every other one's
 // hex in upper case (normalEscapes), before its dot segments are removed, so
@@ -516,9 +516,9 @@ func defaultPort(scheme string) string {
 	return ":80"
 }
 
-// removeDots is the path p, escaped and holding no escape of a dot, with its
+// removeDots is the path path, escaped and holding no escape of a dot, with its
 // dot segments removed as RFC 3986 §5.2.4 removes them: "." is no segment,
-// ".." takes the one before it away, and either ending p leaves p ending in
+// ".." takes the one before it away, and either ending path leaves path ending in
 // "/".
 func removeDots(path string) string {
 	if !strings.Contains(path, ".") {
@@ -541,7 +541,7 @@ func removeDots(path string) string {
 	return strings.Join(out, "/")
 }
 
-// normalEscapes is s with each percent-encoding of an unreserved character
+// normalEscapes is text with each percent-encoding of an unreserved character
 // decoded and every other one's hex digits in upper case (RFC 3986 §6.2.2.1,
 // §6.2.2.2). An encoding of any other character, such as "%2F", keeps its
 // meaning, so it stays encoded, and a '%' opening none, which an opaque URI
@@ -564,7 +564,7 @@ func normalEscapes(text string) string {
 	return builder.String()
 }
 
-// escaped is the byte the percent-encoding at s[i] spells, and false where
+// escaped is the byte the percent-encoding at text[i] spells, and false where
 // none starts there.
 func escaped(text string, i int) (byte, bool) {
 	if text[i] != '%' || i+2 >= len(text) {
@@ -575,7 +575,7 @@ func escaped(text string, i int) (byte, bool) {
 	return hi<<4 | lo, okHi && okLo
 }
 
-// hexValue is the value of the hex digit c, and false for a byte that is none.
+// hexValue is the value of the hex digit digit, and false for a byte that is none.
 func hexValue(digit byte) (byte, bool) {
 	switch {
 	case digit >= '0' && digit <= '9':
@@ -589,7 +589,7 @@ func hexValue(digit byte) (byte, bool) {
 	}
 }
 
-// unreserved reports whether c is an unreserved character of RFC 3986 §2.3.
+// unreserved reports whether character is an unreserved character of RFC 3986 §2.3.
 func unreserved(character byte) bool {
 	return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' || character >= '0' && character <= '9' || strings.IndexByte("-._~", character) >= 0
 }

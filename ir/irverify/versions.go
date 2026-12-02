@@ -81,8 +81,7 @@ func (s labelSite) path(owner string) string {
 	return path + s.sub
 }
 
-// labelSites returns every version label a, written by Availability, names, in
-// field order.
+// labelSites returns every version label availability names, in field order.
 func labelSites(availability *ir.Availability) []labelSite {
 	sites := make([]labelSite, 0, len(availability.Added)+len(availability.Removed)+1+len(availability.RenamedFrom)+len(availability.TypeChangedFrom)+
 		len(availability.RequiredChanged))
@@ -150,10 +149,10 @@ type orderBreak struct {
 	prev string
 }
 
-// firstOrderBreak returns the first entry of a that breaks the order Added and
-// Removed follow, given the position of every label in Versions: an entry that
-// does not come after the one before it in its own list, else one that does not
-// alternate in the two lists merged by position.
+// firstOrderBreak returns the first entry of availability that breaks the order
+// Added and Removed follow, given the position of every label in Versions: an
+// entry that does not come after the one before it in its own list, else one
+// that does not alternate in the two lists merged by position.
 func firstOrderBreak(availability ir.Availability, positions map[string]int) (orderBreak, bool) {
 	if broken, ok := ascendingBreak(".Added", availability.Added, positions); ok {
 		return broken, true

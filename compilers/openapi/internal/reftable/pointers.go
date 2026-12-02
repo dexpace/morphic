@@ -52,15 +52,15 @@ func (b *binder) readFrom(id DocID, pointer jsontext.Pointer, settle bool) (read
 	return rootReading.spelledAs(soFar), NoReason, objectKey{}
 }
 
-// writesRef reports whether readingValue, read at a reference object's state,
+// writesRef reports whether reading, read at a reference object's state,
 // writes a $ref, which makes it a reference.
 func (d *docs) writesRef(reading reading) bool {
 	_, ok := d.refOf(reading.at.Doc, reading.node)
 	return ok
 }
 
-// through carries readingValue, a reference object of kind with token left to
-// read, on to where its chain ends, read at readingValue's state afresh
+// through carries from, a reference object of kind with token left to
+// read, on to where its chain ends, read at from's state afresh
 // (place): a pointer through a response reads on in the response it names, in
 // whichever document. A path item's token the mapping writes beside its $ref is
 // read where it is written, as a mount keeps the nearer layer

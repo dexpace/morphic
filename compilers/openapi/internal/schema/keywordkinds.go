@@ -4,24 +4,13 @@
 package schema
 
 import (
-	"encoding/json/jsontext"
+	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 )
-
-// keywordAppliesTo returns the kinds keyword, written with value, constrains,
-// as the applies-to table reads them (typeformat.InstanceKindsKeywordAppliesTo):
-// the numeric bounds a number, the string bounds and the content vocabulary a
-// string, the property counts an object (JSON Schema Validation 2020-12 §6.2,
-// §6.3, §6.5 and §8, which the earlier drafts group alike). An instance of
-// another kind satisfies such a keyword (JSON Schema Core 2020-12 §7.6.1), so
-// it says nothing of a value only other kinds can be.
-func keywordAppliesTo(keyword string, value jsontext.Value) kindSet {
-	return typeformat.InstanceKindsKeywordAppliesTo(keyword, value)
-}
 
 // boundKinds returns the kinds a reader of the bounds schema writes takes:
 // those its home lowers to (docs/compilers/openapi.md#constraints), as the run
@@ -38,55 +27,46 @@ func boundKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet 
 	return admissionOf(loweringContext, loweringContext.Statements().Read(schema)).kinds
 }
 
-// writesBound reports whether s, or an inline entry of its flattened allOf,
+// writesBound reports whether schema, or an inline entry of its flattened allOf,
 // writes a value or collection bound: where none does, no reader asks its types.
 // A bound beside an entry's own $ref is that entry's.
 func writesBound(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	if declaresBound(schema) {
-		return true
-	}
-	for _, allOfConjunct := range loweringContext.Statements().Read(schema).Entries {
-		if stated(allOfConjunct.Schema) && allOfConjunct.Ref == nil && declaresBound(allOfConjunct.Schema) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(inlineConjuncts(loweringContext, schema), declaresBound)
 }
 
 // declaresBound reports whether schema writes a value bound or a collection
 // bound.
 func declaresBound(schema *statement.Schema) bool {
-	return declaresValueConstraints(schema) || hasAnyKey(schema, collectionBoundKeywords)
+	return hasAnyKey(schema, valueConstraintKeywords) || hasAnyKey(schema, collectionBoundKeywords)
 }
 
 // conjunctTakes returns the kinds whose value bounds a reader of the kinds
-// takes reads of w, a position's schema or an allOf entry folding there: those
-// w's own types admit too, as an entry declaring a type bounds no value of
-// another kind. A reader's kinds are those its position admits (boundKinds),
-// within what the position's own schema declares, so that schema leaves them as
-// they are.
+// takes reads of schema, a position's schema or an allOf entry folding there:
+// those schema's own types admit too, as an entry declaring a type bounds no
+// value of another kind. A reader's kinds are those its position admits
+// (boundKinds), within what the position's own schema declares, so that schema
+// leaves them as they are.
 func conjunctTakes(takes kindSet, schema *statement.Schema) kindSet {
 	return takes & declaredInstanceTypes(schema)
 }
 
 // taken reports whether a reader of values of the kinds takes reads keyword,
 // a value bound or the content vocabulary: whether keyword applies to a value
-// of one of them (keywordAppliesTo).
+// of one of them (typeformat.InstanceKindsKeywordAppliesTo).
 func taken(takes kindSet, keyword string) bool {
-	return takes&keywordAppliesTo(keyword, nil) != 0
+	return takes&typeformat.InstanceKindsKeywordAppliesTo(keyword, nil) != 0
 }
 
 // boundsFor returns the groups of value bounds annotation.Constraints reads for
 // a reader of the kinds takes: each group whose keywords apply to one of them
-// (keywordAppliesTo), the numeric bounds for a number, the string bounds for a
-// string and the property counts for an object.
+// (typeformat.InstanceKindsKeywordAppliesTo).
 func boundsFor(takes kindSet) annotation.Bounds {
 	var bounds annotation.Bounds
 	for _, group := range []struct {
 		keyword string
 		bounds  annotation.Bounds
 	}{{"minimum", annotation.NumberBounds}, {"minLength", annotation.StringBounds}, {"minProperties", annotation.ObjectBounds}} {
-		if takes&keywordAppliesTo(group.keyword, nil) != 0 {
+		if takes&typeformat.InstanceKindsKeywordAppliesTo(group.keyword, nil) != 0 {
 			bounds |= group.bounds
 		}
 	}

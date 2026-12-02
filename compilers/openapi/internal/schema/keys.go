@@ -15,11 +15,8 @@ import (
 )
 
 // keySaysNothing reports whether key, which schema writes, says nothing of the
-// instance schema applies to: a note keyword, an extension, an identifier or
-// meta keyword naming the schema or its resource (specrules.SlotResource, in
-// any dialect's spelling) or a comment, or a key written as left out
-// (annotation.WritesKeywordLeftOut). Every reader asking whether a schema
-// writes anything beside some keywords asks it.
+// instance schema applies to. Every reader asking whether a schema writes
+// anything beside some keywords asks it, so they agree.
 func keySaysNothing(schema *statement.Schema, key statement.Key) bool {
 	return slices.Contains(noteKeywords, key.Name) || strings.HasPrefix(key.Name, "x-") ||
 		specrules.SlotOf(key.Name) == specrules.SlotResource || annotation.WritesKeywordLeftOut(schema, key.Name)

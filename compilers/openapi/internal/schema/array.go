@@ -20,13 +20,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerArray hoists an array schema, written at pointer, placed where placement
-// says, as a Tuple when its `items` is a list its dialect reads as one
-// (listedTuple), or when prefixItems is present, else a List over its item
-// schema, each with the collection bounds it declares intersected with those
-// flattenedEntries write, what its build keeps where placement says
-// (builtKeeps). The elements are read off the conjunct of the `items` group
-// (elementConjunct).
+// lowerArray hoists an array schema, written at pointer, as a Tuple where its
+// `items` is a list its dialect reads as one or it writes prefixItems, else as
+// a List, with the collection bounds it and flattenedEntries write intersected.
 func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 	flattenedEntries []annotation.FlattenedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
@@ -56,12 +52,12 @@ func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	return built, diags
 }
 
-// elementConjunct returns the schema the node of schema, written at pointer,
-// reads its elements off, and where it is written: schema where it writes a
-// keyword of the `items` group, else the first of flattenedEntries, its
-// flattened entries, writing one, as the group reaches any conjunct whole
-// (docs/compilers/openapi.md#allof-refinement). A flattened entry writing the
-// group otherwise than another conjunct does not fold it (foldingNode).
+// elementConjunct returns the conjunct the node reads its elements off, and
+// where it is written: schema where it writes a keyword of the `items` group,
+// else the first flattened entry writing one, as the group reaches any conjunct
+// whole (docs/compilers/openapi.md#allof-refinement). Taking the first is
+// sound: an entry writing the group otherwise than another conjunct is not
+// folded (foldingNode).
 func elementConjunct(schema *statement.Schema, pointer jsontext.Pointer, flattenedEntries []annotation.FlattenedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
 	writes := func(conjunctSchema *statement.Schema) bool {
 		return slices.ContainsFunc(itemsGroup, func(keyword string) bool { return hasKey(conjunctSchema, keyword) })
@@ -235,13 +231,13 @@ func buildTuple(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	return tuple, diags
 }
 
-// ownCollectionConstraints reads the collection bounds s itself writes, which
-// bound the whole instance whether it lowers to a List or a Tuple, and nil
-// where it states none. Only the integer and boolean bounds are read here, as
-// the statement holds the model's, each count where the model holds the
-// number its literal states (annotation.ExactCount); one it does not
-// is kept unread (keptCount). A uniqueItems the statement does not read, a
-// false that says nothing among them, bounds nothing (hasKey).
+// ownCollectionConstraints reads the collection bounds schema itself writes,
+// which bound the whole instance whether it lowers to a List or a Tuple, and
+// nil where it states none. Only the integer and boolean bounds are read here,
+// as the statement holds the model's, each count where the model holds the
+// number its literal states (annotation.ExactCount); one it does not is kept
+// unread (keptCount). A uniqueItems the statement does not read bounds nothing
+// (hasKey).
 func ownCollectionConstraints(schema *statement.Schema) *ir.Constraints {
 	array := schema.ArrayKeywords()
 	minItems, maxItems := annotation.ExactCount(schema, "minItems", array.MinItems), annotation.ExactCount(schema, "maxItems", array.MaxItems)
@@ -259,20 +255,18 @@ func ownCollectionConstraints(schema *statement.Schema) *ir.Constraints {
 	return cons
 }
 
-// missingArrayItems reports a 3.0 position, schema written at pointer, whose
-// conjunction states type array where no conjunct writes items, which 3.0
-// requires and 2020-12 leaves optional (GitHub #650): once, at the position
+// missingArrayItems reports, once at pointer, a 3.0 position whose conjunction
+// states type array where no conjunct writes the items 3.0 requires
 // (docs/compilers/openapi.md#missing-array-items). It reads the declaration,
-// never what it lowered to, so a tuple or an enum of arrays is held to the
-// rule as a List is. `items: {}` says nothing, as is a list, read off the raw
-// node. A $ref's target holds the elements where admission's reading of the
-// conjunction finds an items there, which neither items: true nor a union's
-// branches give.
+// not the lowered type, so a tuple or an enum of arrays is held to the rule
+// too. A $ref's target supplies items where admission's reading finds
+// one, which items: true and a union's branches do not give.
 func missingArrayItems(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	if !loweringContext.SchemaRules().RequiredWhen("items", "type", string(statement.KindArray)) {
 		return nil
 	}
 	inline := inlineConjuncts(loweringContext, schema)
+	writesArrayType := func(conjunct *statement.Schema) bool { return slices.Contains(conjunct.Types(), statement.KindArray) }
 	if !slices.ContainsFunc(inline, writesArrayType) || slices.ContainsFunc(inline, writesItems) {
 		return nil
 	}
@@ -306,11 +300,6 @@ func inlineConjuncts(loweringContext lowering.Ctx, schema *statement.Schema) []*
 		}
 	}
 	return out
-}
-
-// writesArrayType reports whether schema declares type array.
-func writesArrayType(schema *statement.Schema) bool {
-	return slices.Contains(schema.Types(), statement.KindArray)
 }
 
 // writesItems reports whether schema writes `items`, one schema or a list.

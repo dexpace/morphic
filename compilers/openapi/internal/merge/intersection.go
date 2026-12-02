@@ -26,7 +26,7 @@ type builder struct {
 }
 
 // mint registers node at pointer, its parts carried where carried says and
-// placed as the field is (folding.assembled; FieldDeclarationContext.Mint), or
+// placed as the field is (fieldFold.assembled; FieldDeclarationContext.Mint), or
 // in a dry run names nothing.
 func (b *builder) mint(pointer jsontext.Pointer, node ir.TypeDef, partPointers []jsontext.Pointer) ir.TypeID {
 	if b.dry {
@@ -118,11 +118,10 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 	}
 }
 
-// reusedNode returns the least target (compareWrittenTargets, each written
-// where written says) of the members all whose node, of nodes, is built but for
-// where it was declared (sitelessCopy), and false where none is: the intersection names
-// a node a declaration already gives rather than minting a copy of it,
-// whichever declaration lists it first.
+// reusedNode returns the least target (compareWrittenTargets) of the members
+// all whose node, of nodes, is built but for where it was declared, and false
+// where none is: the intersection names a node a declaration already gives
+// rather than minting a copy of it.
 func reusedNode(built ir.TypeDef, all []member, nodes []ir.TypeDef, written []ir.Provenance) (ir.TypeID, bool) {
 	var reused ir.TypeID
 	var reusedAt ir.Provenance
@@ -314,12 +313,9 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 
 // adoptInto returns built, the node nodes[0] represents with its members built,
 // holding the bounds every node says together and what else each of nodes[1:]
-// adds: all a reference to each would read. A field two give differently is
-// the first's, and the later one is reported where its declaration is written
-// and kept verbatim, as foldDocs keeps a property's; what they keep under
-// Unmodeled intersects as intersectionEntries says, an enum of no member keeping each
-// declaration whole. A literal takes no bounds, since every node intersecting it
-// admits its value.
+// adds. A field two give differently is the first's, and the later one is
+// reported and kept verbatim. A literal takes no bounds, since every node
+// intersecting it admits its value.
 func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) ir.TypeDef {
 	sets := make([]*ir.Constraints, len(b.f.decls))
 	for k, typeDef := range nodes {
@@ -353,8 +349,7 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 // keepExamples reports, as adoptInto reports a field, each of nodes[1:] giving
 // examples otherwise than the built node keeps, built: no node adopts another's
 // examples, which nothing shows it admits, so they are kept verbatim with
-// their declaration. Only a copy of the node built from (intersecting) can give
-// any, as examples only one node gives leave two nodes no intersect.
+// their declaration.
 func (b *builder) keepExamples(built []ir.Example, all []member, nodes []ir.TypeDef) {
 	gives := func(k int) bool { return k == 0 || sameExamples(nodes[k].Common().Examples, built) }
 	for k, typeDef := range nodes[1:] {
@@ -385,7 +380,7 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 	}
 }
 
-// disagree is folding.disagree, heard only where the build is not a dry run.
+// disagree is fieldFold.disagree, heard only where the build is not a dry run.
 func (b *builder) disagree(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees func(declarationIndex) bool) {
 	if !b.dry {
 		b.f.disagree(i, chosenIndex, reportedField, disagreesOver, agrees)

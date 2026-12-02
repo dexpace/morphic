@@ -175,10 +175,9 @@ func In(label string) DocumentIDNamespace { return DocumentIDNamespace{label: la
 func (d DocumentIDNamespace) Source() bool { return d.label == "" }
 
 // Minting returns d where the schema at at lowers to a node minted in the
-// composed namespace at key (ComposedType), whose coordinate is that ID, which
-// no pointer spells: a position lowered in place of another node, as a union
-// variant conjoining the rest with one branch is, which sits at its key and
-// nowhere at. Every other pointer derives as in d.
+// composed namespace at key (ComposedType), whose coordinate no pointer
+// spells, as a union variant conjoining the rest with one branch is. Every
+// other pointer derives as in d.
 func (d DocumentIDNamespace) Minting(at, key jsontext.Pointer) DocumentIDNamespace {
 	d.mintAt, d.mintKey, d.mints = at, key, true
 	return d

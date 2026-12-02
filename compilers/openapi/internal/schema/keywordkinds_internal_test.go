@@ -17,6 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 )
 
 // TestKeywordAppliesTo_ReadsEveryValueBoundAndTheContentVocabularyByItsKind
@@ -26,12 +27,12 @@ import (
 func TestKeywordAppliesTo_ReadsEveryValueBoundAndTheContentVocabularyByItsKind(t *testing.T) {
 	t.Parallel()
 	for _, keyword := range slices.Concat(valueConstraintKeywords, contentKeywords) {
-		kinds := keywordAppliesTo(keyword, nil)
+		kinds := typeformat.InstanceKindsKeywordAppliesTo(keyword, nil)
 		assert.NotZero(t, kinds, keyword)
 		assert.NotEqual(t, kindAny, kinds, keyword)
 	}
-	assert.Equal(t, kindAny, keywordAppliesTo("description", nil))
-	assert.Equal(t, kindString, keywordAppliesTo("format", jsontext.Value(`"uuid"`)))
+	assert.Equal(t, kindAny, typeformat.InstanceKindsKeywordAppliesTo("description", nil))
+	assert.Equal(t, kindString, typeformat.InstanceKindsKeywordAppliesTo("format", jsontext.Value(`"uuid"`)))
 }
 
 // TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo holds the table, the groups
@@ -46,7 +47,7 @@ func TestBoundsFor_ReadsEachBoundForTheKindsItAppliesTo(t *testing.T) {
 			literal = "'^a'"
 		}
 		schemaObject := openapitest.SchemaFromYAML(t.Context(), t, keyword+": "+literal+"\n").GetSchema()
-		kinds := keywordAppliesTo(keyword, nil)
+		kinds := typeformat.InstanceKindsKeywordAppliesTo(keyword, nil)
 		read, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(kinds), false, "/p", provenance.Doc{})
 		assert.NotNil(t, read, keyword)
 		unread, _, _ := annotation.Constraints(StandaloneSchema(schemaObject), boundsFor(everyKindButNull&^kinds), false, "/p", provenance.Doc{})

@@ -113,9 +113,7 @@ func asLowered(admission *admission, read admitted) admitted {
 
 // lowersTo returns the kinds schemaStatement lowers to, null aside, and whether
 // the kind-inference policy read them: what the run's admission of it settles
-// (settleKinds), read whole at any size. The choice, the readers of what a
-// position already says and the lowering of a schema naming no kind each read a
-// statement's kinds here.
+// (settleKinds), read whole at any size.
 func lowersTo(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (kindSet, bool) {
 	admission := admissionOf(loweringContext, schemaStatement)
 	return admission.kinds, admission.inferred

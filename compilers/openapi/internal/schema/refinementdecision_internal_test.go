@@ -33,15 +33,16 @@ func TestRefinementOf_AnUnrefinedSchemaHoldsNothing(t *testing.T) {
 	}
 }
 
-// TestEntryStatement_ReadsTheEntryAtAnIndex pins the statement a reader of the
-// decision with no pointer takes for an index.
-func TestEntryStatement_ReadsTheEntryAtAnIndex(t *testing.T) {
+// TestAllOfEntries_HoldTheStatementAnIndexReads pins that the statement a
+// reader of the decision with no pointer takes for an index is the entry
+// allOfEntries holds there.
+func TestAllOfEntries_HoldTheStatementAnIndexReads(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(`    Port: {type: integer}
     T: {allOf: [{description: d}, {$ref: '#/components/schemas/Port'}]}
 `))
 	schema := StatedIn(lowerer, componentSchema(t, lowerer, "T"))
-	got := entryStatement(lowerer.Ctx, schema, 1)
+	got := lowerer.Ctx.Statements().Read(lowerer.Ctx.Statements().Read(schema).Entries[1].Schema)
 	require.NotNil(t, got)
 	assert.Same(t, allOfEntries(lowerer.Ctx, schema, "").entries[1].schema, got)
 	assert.NotNil(t, got.Ref, "the entry at 1 is the $ref")

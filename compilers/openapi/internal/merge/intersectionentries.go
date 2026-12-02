@@ -15,15 +15,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// intersectionEntries returns what the node built from nodes keeps under Unmodeled,
-// own representing nodes[0]'s and each node for the declaration all names at
-// its index, as one position keeps what its allOf's entries keep
-// (docs/compilers/openapi.md#allof-redeclared-property): a key every holder
-// keeps alike once, as the first written keeps it; a keyword kept apart under
-// each key of a declaration the model holds alone (keepApart), but where
-// lengthsBound says the values are text, the narrowest of a length kept as a
-// count under its own (narrowestLength). keepsWhole says the node keeps each
-// declaration whole (keepValueSets), so only what is kept alike.
+// intersectionEntries returns what the node built from nodes keeps under
+// Unmodeled, own standing for nodes[0]'s, as one position keeps what its
+// allOf's entries keep (docs/compilers/openapi.md#allof-redeclared-property):
+// a key every holder keeps alike once, and otherwise each declaration's value
+// under a key of its own (keepApart), but the narrowest length under its key
+// where lengthsBound says the values are text. keepsWhole keeps only what is
+// kept alike.
 func (b *builder) intersectionEntries(own ir.Unmodeled, all []member, nodes []ir.TypeDef, keepsWhole, lengthsBound bool) ir.Unmodeled {
 	entriesOf := func(k int) ir.Unmodeled {
 		if k == 0 {
@@ -78,9 +76,8 @@ func keptAlike(walk FieldDeclarationContext, key string, holders []int, entriesO
 }
 
 // collectApart adds, for each node holders indexes, the value it keeps under
-// key to what its declaration keeps apart, by the keyword the key names below
-// the vocabulary's prefix. A declaration another model brings keeps its own on
-// its node there.
+// key to what its declaration keeps apart. A declaration another model brings
+// keeps its own on its node there.
 func (b *builder) collectApart(apart map[declarationIndex]map[string]jsontext.Value, key string, holders []int, all []member,
 	entriesOf func(int) ir.Unmodeled,
 ) {
@@ -97,11 +94,10 @@ func (b *builder) collectApart(apart map[declarationIndex]map[string]jsontext.Va
 	}
 }
 
-// keepApart keeps on out, under the key naming the declaration decl
-// (chosenDeclarationKey), the object of the keywords it keeps apart from the
-// other declarations at the node, under degraded_lowering, as one position
-// keeps an entry's, and reports it with one info where the build is no dry
-// run. An object that will not encode fails the build.
+// keepApart keeps on out, under the key naming the declaration decl, the
+// object of the keywords it keeps apart from the other declarations at the
+// node, with one info where the build is no dry run. An object that will not
+// encode fails the build.
 func (b *builder) keepApart(out *ir.Unmodeled, decl declarationIndex, keywords map[string]jsontext.Value) {
 	at := b.f.decls[decl].property.Provenance
 	raw, err := json.Marshal(keywords, json.Deterministic(true))

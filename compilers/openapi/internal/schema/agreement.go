@@ -42,10 +42,6 @@ func newAgreement(loweringContext lowering.Ctx) *agreement {
 
 // write records what conjunct writes for the position and returns its entries,
 // rendering each once: the first conjunct's is compared with every later one's.
-// An extension no JSON holds folds, to be left out with its warning where its
-// fold keeps it, and is compared with nothing, as every keeping leaves it out
-// (annotation.ExtensionNoJSONHolds), so it cannot set two conjuncts apart; like
-// a value rendering to none, it folds nothing beside what disagrees.
 func (a *agreement) write(conjunct *statement.Schema) []string {
 	var entries []string
 	var cons *ir.Constraints
@@ -80,10 +76,10 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 	return entries
 }
 
-// render returns entry, which conjunct writes under keyword, rendered for the
-// comparison of its conjuncts, and false where it is compared with nothing, as
-// an extension no JSON holds is. One rendering to no value, that extension
-// among them, is noted unrendered (agreement.unrendered).
+// render returns entry rendered for comparison, and false for an extension no
+// JSON holds: every keeping leaves it out (annotation.ExtensionNoJSONHolds), so
+// it cannot set two conjuncts apart. An entry rendering to no value is noted
+// unrendered.
 func (a *agreement) render(conjunct *statement.Schema, keyword, entry string) (foldRendering, bool) {
 	noJSON := annotation.ExtensionNoJSONHolds(conjunct, keyword)
 	var rendered foldRendering
@@ -142,10 +138,9 @@ func (a *agreement) apart(entry string) bool {
 	return a.split[entry]
 }
 
-// formatsNest reports whether the formats conjuncts write nest: of each two,
-// the primitive one selects lies within the other's (typeformat.Relate), or,
-// where either selects none, they are one format. The narrowest then names them
-// all (formatConjunct), as a narrower bound does for a wider one.
+// formatsNest reports whether the formats conjuncts write nest pairwise, so the
+// narrowest names them all (formatConjunct), as a narrower bound does for a
+// wider one.
 func formatsNest(conjunctList []*statement.Schema) bool {
 	for i, a := range conjunctList {
 		for _, b := range conjunctList[i+1:] {
@@ -157,7 +152,8 @@ func formatsNest(conjunctList []*statement.Schema) bool {
 	return true
 }
 
-// formatsRelate reports whether the formats a and b write nest (formatsNest).
+// formatsRelate reports whether the formats a and b write nest, one within the
+// other.
 func formatsRelate(a, b *statement.Schema) bool {
 	primitiveA, knownA := writtenFormatPrimitive(a)
 	primitiveB, knownB := writtenFormatPrimitive(b)
@@ -169,8 +165,7 @@ func formatsRelate(a, b *statement.Schema) bool {
 }
 
 // writtenFormatPrimitive returns the primitive the format schema writes
-// selects, with the one type it declares (formatPrimitive) or, declaring none,
-// beside the type the format is defined for (typelessFormatPrimitive).
+// selects, whether or not schema declares a type.
 func writtenFormatPrimitive(schema *statement.Schema) (ir.PrimitiveKind, bool) {
 	if primitive, ok := formatPrimitive(schema); ok {
 		return primitive, true
@@ -204,9 +199,9 @@ func (b *boundReading) add(bound ir.Constraints) {
 }
 
 // valuesIntersect reports whether the values the conjuncts state intersect.
-// Whether two intersect is a set's answer: an ordered bound always
-// valuesIntersect another, and one with no order, or a literal no decimal
-// holds, valuesIntersect only one written alike.
+// Whether two intersect is a set's answer: an ordered bound always intersects
+// another, and one with no order, or a literal no decimal holds, intersects
+// only one written alike.
 func (b *boundReading) valuesIntersect() bool { return !b.disjoint }
 
 // boundOf returns the fields of cons the bound keyword entry fills. A 3.0

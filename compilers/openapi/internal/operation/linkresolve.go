@@ -41,7 +41,7 @@ func (l *Links) Resolve(serviceContext service.Ctx, compiledDocumentView *compil
 	return diags
 }
 
-// place lowers pendingLinkValue onto the response of from it sits on, or keeps
+// place lowers pendingLink onto the response of from it sits on, or keeps
 // it verbatim there.
 func place(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocumentView, srv *servers.Registry, from *ir.Operation, pendingLink *pendingLink) []ir.Diagnostic {
 	linkDraft := &pendingLink.draft
@@ -112,7 +112,7 @@ func untyped(format string, args ...any) *linkFailure {
 	return &linkFailure{code: diag.UntypedLink, severity: ir.SeverityInfo, reason: fmt.Sprintf(format, args...)}
 }
 
-// resolveLink resolves linkDraftValue, which a response of from carries, at.
+// resolveLink resolves linkDraft, which a response of from carries, at.
 func resolveLink(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocumentView, from *ir.Operation, at responseView, linkDraft *linkDraft) (ir.OperationLink, *linkFailure) {
 	target, failed := ix.target(linkDraft)
 	if failed != nil {
@@ -181,7 +181,7 @@ func (ix operationIndex) add(operation *ir.Operation, source int) {
 	}
 }
 
-// target returns the operation linkDraftValue leads to, which it names by
+// target returns the operation linkDraft leads to, which it names by
 // operationId or by operationRef, never both.
 func (ix operationIndex) target(linkDraft *linkDraft) (*ir.Operation, *linkFailure) {
 	switch {
@@ -196,7 +196,7 @@ func (ix operationIndex) target(linkDraft *linkDraft) (*ir.Operation, *linkFailu
 	}
 }
 
-// byReference returns the operation linkDraftValue's operationRef names: the
+// byReference returns the operation linkDraft's operationRef names: the
 // one mounted at the position it points to, else the one declared there. A
 // reference whose fragment is no JSON pointer, a bare `#` among them, names no
 // operation; one into another document names an operation this compile does not

@@ -86,8 +86,7 @@ const (
 )
 
 // loweredAlone reports whether a union so beside its rest is the position, its
-// union lowered as written alone: alone, leaving null alone, or the
-// Union of its live branches conjoined with the body's kind.
+// union lowered as written alone.
 func (s unionBesideRest) loweredAlone() bool {
 	switch s {
 	case unionAlone, unionLeavesNullAlone, unionConjoined:
@@ -121,15 +120,13 @@ func (s unionBesideRest) keptByRest() bool {
 }
 
 // takesWidenedNull reports whether a union so beside its rest takes the null
-// the nullable-inference policy reads its conjunction as admitting: one leaving
-// null alone, and one lifting its null branches onto the body.
+// the nullable-inference policy reads its conjunction as admitting.
 func (s unionBesideRest) takesWidenedNull() bool {
 	return s == unionLeavesNullAlone || s == unionLiftsNull
 }
 
 // addsNothing reports whether a union so beside its rest says nothing the node
-// its position lowers to does not: the members of the rest's value set all
-// satisfy it, or its null branches lift onto the reference to the body.
+// its position lowers to does not.
 func (s unionBesideRest) addsNothing() bool {
 	return s == unionSaysNothing || s == unionLiftsNull
 }
@@ -142,10 +139,8 @@ func (s unionBesideRest) holdsNullOnVariants() bool {
 }
 
 // readsType reports whether a union so beside its rest is lowered with the
-// body's kinds, as the position itself, its live branches conjoined with them,
-// distributed across them or the null they leave alone: then a `type` the body
-// writes is read wherever it is written, as beside the union
-// (docs/compilers/openapi.md#union-beside-structure).
+// body's kinds, so a `type` the body writes is read wherever it is written, as
+// beside the union (docs/compilers/openapi.md#union-beside-structure).
 func (s unionBesideRest) readsType() bool {
 	return s.loweredAlone() || s.besideComposedRest()
 }

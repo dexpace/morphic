@@ -95,9 +95,8 @@ type Encoding struct {
 
 // Encodes reports whether encoding names the scheme a value is written in
 // (Name), which makes a value under it, and a chain holding it, encoded
-// (docs/ir/constraints.md#encodings). One stating only a MediaType or a Schema
-// says what the value holds, not how it is written, so it encodes nothing, and
-// neither does a nil encoding.
+// (docs/ir/constraints.md#encodings). A MediaType or a Schema alone says what
+// the value holds, not how it is written.
 func (encoding *Encoding) Encodes() bool {
 	return encoding != nil && encoding.Name != ""
 }

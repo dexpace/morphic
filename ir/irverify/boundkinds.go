@@ -32,7 +32,7 @@ func checkBoundKinds(doc *ir.Document) []Violation {
 	return vs
 }
 
-// foreignBounds reports whether td, a Model, a MapT, a List, a Tuple or an
+// foreignBounds reports whether typeDef, a Model, a MapT, a List, a Tuple or an
 // Enum, holds a bound its kind does not take, and the kind's name. Any other
 // node, a nil one among them, which checkRegistryKeys reports, is not asked.
 func foreignBounds(typeDef ir.TypeDef) (string, bool) {
@@ -75,12 +75,11 @@ func beyondItems(constraints *ir.Constraints) bool {
 	return rest != ir.Constraints{}
 }
 
-// hasBoundBeyondMemberValues reports whether constraints holds a bound that applies to
-// no kind of value memberKinds lets an enum of valueType hold
-// (ir.ConstraintKeyword.Binds): the length and pattern bounds apply to text and
-// bytes, the numeric ones to numbers, and none to a bool or a null, and an
-// enum holds no list or object. An undeclared valueType is not asked, as
-// checkPrimitiveKinds reports it.
+// hasBoundBeyondMemberValues reports whether constraints holds a bound that
+// applies to no kind of value memberKinds lets an enum of valueType hold
+// (ir.ConstraintKeyword.Binds), uniqueness among them, as an enum holds no
+// list. An undeclared valueType is not asked, as checkPrimitiveKinds reports
+// it.
 func hasBoundBeyondMemberValues(valueType ir.PrimitiveKind, constraints *ir.Constraints) bool {
 	if constraints == nil || !valueType.Valid() {
 		return false

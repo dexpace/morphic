@@ -101,7 +101,7 @@ func newWaits() *waits {
 }
 
 // requeue forgets each held hop, and notes each held site, mapping value and
-// reference object in finderValue to settle again, now the documents they wait
+// reference object in finder to settle again, now the documents they wait
 // for are read. A held position waits no longer, so its own chain reads its hop
 // again; one that leads to it waits on until release.
 func (w *waits) requeue(finder *finder, hops map[DocumentPointer]Hop, objHops map[DocumentPointer]objectHop) {
@@ -131,7 +131,7 @@ func (w *waits) requeue(finder *finder, hops map[DocumentPointer]Hop, objHops ma
 	w.held, w.heldObjects, w.heldMappings, w.released, w.declaring = nil, nil, nil, false, nil
 }
 
-// release notes in finderValue every site, mapping value and reference object
+// release notes in finder every site, mapping value and reference object
 // that waits, to settle once more now nothing is held, and reports whether
 // there was any. A second release with no held document read since would meet
 // the same hops, so it releases nothing, which bounds the pass: what still

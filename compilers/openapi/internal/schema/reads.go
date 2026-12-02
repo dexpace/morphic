@@ -105,9 +105,8 @@ func nodeBoundsRead(schema *statement.Schema, held kindSet, cons *ir.Constraints
 }
 
 // countsAttempted returns the counts schema writes past what a field states
-// (keptCount) that a reader of the kinds held keeps verbatim, or reports where
-// no JSON value holds them (keptCounts), so no other keeper attempts one
-// again and each is reported once (GitHub #1895).
+// that a reader of the kinds held keeps verbatim or reports, so no other
+// keeper attempts one again and each is reported once (GitHub #1895).
 func countsAttempted(schema *statement.Schema, held kindSet) keySet {
 	var out keySet
 	for _, keyword := range valueCountKeywords {
@@ -131,11 +130,11 @@ func collectionReads(schema *statement.Schema) keySet {
 	return out
 }
 
-// readElsewhere returns the keys of readDomain s writes that a reader outside
-// the build of the node it lowers to reads: a redaction format, the annotation
-// readers'; an additionalItems beside an items that is no list, the rest of
-// nothing, the unknown keywords' keeper's (KeepUnknownKeywords); and a type
-// naming null alone, which the nulls reader reads as TypeRef.Nullable
+// readElsewhere returns the keys of readDomain schema writes that a reader
+// outside the build of the node it lowers to reads: a redaction format, the
+// annotation readers'; an additionalItems beside an items that is no list, the
+// rest of nothing, the unknown keywords' keeper's (KeepUnknownKeywords); and a
+// type naming null alone, which the nulls reader reads as TypeRef.Nullable
 // (docs/compilers/openapi.md#null-alone).
 func readElsewhere(schema *statement.Schema) keySet {
 	var out keySet
@@ -163,12 +162,9 @@ func readBeside(schema *statement.Schema, typeDef ir.TypeDef) keySet {
 }
 
 // referenceReads returns what the alias or carrier of a position schema lowered
-// to a reference reads (referenceConstraintsOf, CarrierConstraintsOf), of
-// homes, homesAt's for that position: the value bounds of homes.value, and the
-// collection bounds schema writes itself where a reference holds them
-// (referenceHoldsCollection). That asks of the position's own bounds what
-// homes.collection asks of its flattened entries', so it reads homes.value, not
-// homes.collection.
+// to a reference reads, of homes, homesAt's for that position: the value bounds
+// of homes.value, and the collection bounds schema writes itself, not
+// homes.collection's of its flattened entries, where a reference holds them.
 func referenceReads(schema *statement.Schema, homes boundHomes) keySet {
 	out := homes.valueReads(schema)
 	if referenceHoldsCollection(homes) {

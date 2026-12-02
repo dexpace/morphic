@@ -11,10 +11,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// boundsRelation judges two nodes alike in all but the bounds a and b. The node
-// whose bounds say all the other's do is narrower, and two that say one thing
-// are the same, as two written alike do without a keyword read. Otherwise
-// neither holds the other, and the two intersect, which is the answer too on a
+// boundsRelation judges two nodes alike in all but the bounds a and b: two
+// saying one thing are the same, the node whose bounds say all the other's do
+// is narrower, and otherwise the two intersect, which is the answer too on a
 // keyword no one value states.
 func boundsRelation(a, b *ir.Constraints) relation {
 	if reflect.DeepEqual(a, b) {
@@ -73,8 +72,8 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 	return beyond
 }
 
-// boundsOf returns the constraints td's own node holds. A node of any other kind
-// than the five the judgment can intersect holds none it reads.
+// boundsOf returns the constraints typeDef's own node holds. A node of any
+// other kind than the five the judgment can intersect holds none it reads.
 func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 	switch node := typeDef.(type) {
 	case *ir.Union:
@@ -92,9 +91,9 @@ func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 	}
 }
 
-// withBounds returns a copy of td holding constraints, and td itself where
-// boundsOf reads none of its kind. The copy shares the rest of td, which is
-// read and never written: an editor clones a node before changing it.
+// withBounds returns a copy of typeDef holding constraints, and typeDef itself
+// where boundsOf reads none of its kind. The copy shares the rest of typeDef,
+// which is read and never written: an editor clones a node before changing it.
 func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 	switch node := typeDef.(type) {
 	case *ir.Union:
@@ -122,15 +121,11 @@ func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 	}
 }
 
-// intersectConstraints returns what sets say together, each keyword taking the
-// value saying what they all do (Constraints), whatever their order; a nil set
-// says nothing. A value two sets spell differently takes the spelling of the
-// first written (before) of those giving it. A keyword no one value states
-// keeps the last set's value, and disagree hears, once the sets are
-// intersected, of each earlier set pinning it otherwise: its index, a set the
-// value was taken from, the keyword's name, how it differs from that value
-// (differenceFromIntersection), and which sets give it
-// (intersectionValueGivers). None is written.
+// intersectConstraints returns what sets say together (Constraints), whatever
+// their order, a value two sets spell differently spelled as the first written
+// (before) of those giving it. A keyword no one value states keeps the last
+// set's value, and disagree hears, once the sets are intersected, of each
+// earlier set pinning it otherwise. None is written.
 func intersectConstraints(sets []*ir.Constraints, before func(i, j declarationIndex) bool,
 	disagree func(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees func(declarationIndex) bool),
 ) *ir.Constraints {
@@ -165,12 +160,11 @@ func intersectConstraints(sets []*ir.Constraints, before func(i, j declarationIn
 	return intersected
 }
 
-// differenceFromIntersection is how lost differs from intersected, what every set says together,
-// over keyword, so no order of the sets changes it, or else earlier, how it
-// differs from what the sets intersected before it said, should intersected hold lost's value
-// though those did not. The intersection is associative, so a value a set conflicts
-// with stays one it conflicts with whatever is intersected after, and intersected holds it
-// for no keyword the intersection folds.
+// differenceFromIntersection is how passedOver differs from intersected, what
+// every set says together, over keyword, so no order of the sets changes it,
+// or else earlier, how it differs from the sets intersected before it, where
+// intersected holds passedOver's value: the intersection is associative, so
+// that happens only for a keyword it does not fold.
 func differenceFromIntersection(keyword ir.ConstraintKeyword, intersected, passedOver *ir.Constraints, earlier string) string {
 	detail := ""
 	if slices.Contains(disagreeingKeywords(intersected, passedOver), keyword) {
@@ -188,11 +182,11 @@ type constraintConflict struct {
 	keyword    ir.ConstraintKeyword
 }
 
-// spellAsWrittenFirst returns intersected with each keyword it states spelled as the
-// first written (before) of sets giving its value, so no order of the sets
-// picks among spellings of one number. A value no set gives, as a common step,
-// keeps the spelling the intersection wrote. A nil intersected states nothing. Neither intersected nor
-// a set is written.
+// spellAsWrittenFirst returns intersected with each keyword it states spelled
+// as the first written (before) of sets giving its value, so no order of the
+// sets picks among spellings of one number. A value no set gives, as a common
+// step, keeps the spelling the intersection wrote. Neither intersected nor a
+// set is written.
 func spellAsWrittenFirst(intersected *ir.Constraints, sets []*ir.Constraints, before func(i, j declarationIndex) bool) *ir.Constraints {
 	if intersected == nil {
 		return nil
@@ -227,12 +221,11 @@ func onlyKeyword(constraints *ir.Constraints, keyword ir.ConstraintKeyword) *ir.
 	return only
 }
 
-// intersectionValueGivers is which of sets a conflict of sets[lost] names as giving
-// keyword the value intersected, what every set says together, holds: those but
-// sets[lost] giving that value, a step it is a multiple of giving another, or,
-// where none gives it alone, every set but sets[lost] stating keyword, as
-// sets[setter] does. Each is read over every set against what all say, so no
-// order of the sets changes which it holds. It returns one of them too.
+// intersectionValueGivers is which of sets a conflict of sets[passedOver]
+// names as giving keyword the value intersected holds, and one of them: those
+// but sets[passedOver] giving that value, or, where none gives it alone, every
+// set but sets[passedOver] stating keyword, as sets[setter] does. Each is read
+// against what all say, so no order of the sets changes which it holds.
 func intersectionValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, intersected *ir.Constraints, passedOver, setter declarationIndex) (declarationIndex, func(declarationIndex) bool) {
 	states := func(j declarationIndex) bool { return j != passedOver && sets[j].SetsKeyword(keyword) }
 	gives := func(j declarationIndex) bool { return states(j) && ir.SameKeywordValue(sets[j], intersected, keyword) }

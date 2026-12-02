@@ -25,7 +25,7 @@ type reach struct {
 	known bool
 }
 
-// reachOf builds the graph over what the pass b settled into
+// reachOf builds the graph over what the pass binder settled into
 // referenceTargetTable, placing each position through referenceTargetTable's
 // bases, in the order referenceTargetTable lists them, so where the budget runs
 // out depends on no order of reading. Past the budget, or once the binding's
@@ -68,9 +68,8 @@ func reachOf(binder *binder, referenceTargetTable *ReferenceTargetTable) reach {
 	return reach
 }
 
-// numbered numbers each resource out names, as an edge's start or its end, and
-// lists by number the resources each leads to, in position order and once
-// each: a walk then steps by number, with no position to hash.
+// numbered numbers each resource out names and lists by number the resources
+// each leads to, sorted and once each, so a walk hashes no position.
 func numbered(out map[DocumentPointer][]DocumentPointer) (map[DocumentPointer]int, [][]int) {
 	nodes := make(map[DocumentPointer]int, len(out))
 	number := func(documentPointer DocumentPointer) int {
@@ -98,11 +97,9 @@ func numbered(out map[DocumentPointer][]DocumentPointer) (map[DocumentPointer]in
 	return nodes, edges
 }
 
-// reachWalk walks a reach graph from origins (from) and answers, of the last
-// walk, whether another origin reached a resource (reachedByAnother). The next
-// walk empties what the last touched, and only that, so a walk for each of
-// many names costs what its own steps do. It holds the origins met at each
-// resource by the resource's number.
+// reachWalk walks a reach graph from origins and answers of its last walk. A
+// walk empties only what the last touched, so a walk per name costs its own
+// steps.
 type reachWalk struct {
 	graph reach
 	held  []heldOrigins
@@ -123,7 +120,7 @@ func newReachWalk(graph reach) *reachWalk {
 // one other than itself, so each edge is walked at most twice for each
 // resource it leaves, and each walk of one is a step of the binding's budget:
 // past it, the walk stops short and the budget says so. A graph not known is
-// not walked, and an origin no edge leaves or lands on reaches nothing.
+// not walked.
 func (w *reachWalk) from(origins []DocumentPointer) {
 	for _, visit := range w.queue {
 		w.held[visit.at] = heldOrigins{}
@@ -149,9 +146,9 @@ func (w *reachWalk) from(origins []DocumentPointer) {
 	}
 }
 
-// add holds origin at the resource at and queues the visit, unless at holds
-// origin or two origins already. Every resource held is queued, so the queue
-// names what the next walk empties.
+// add holds origin at the resource at and queues the visit where
+// heldOrigins.with adds it. Every resource held is queued, so the queue names
+// what the next walk empties.
 func (w *reachWalk) add(at, origin int) {
 	if grown, added := w.held[at].with(origin); added {
 		w.held[at] = grown
@@ -160,8 +157,7 @@ func (w *reachWalk) add(at, origin int) {
 }
 
 // reachedByAnother reports whether the last walk reached resource from an
-// origin other than resource itself. A resource no edge lands on is reached
-// by none.
+// origin other than resource itself.
 func (w *reachWalk) reachedByAnother(resource DocumentPointer) bool {
 	n, linked := w.graph.nodes[resource]
 	return linked && w.held[n].other(n)
@@ -222,7 +218,7 @@ type dynamicReach struct {
 	unknown map[dynamicKey]bool
 }
 
-// dynamicReachOf walks reachValue once for each name shared declares, its
+// dynamicReachOf walks reach once for each name shared declares, its
 // declaring resources the origins, in name order, so where the budget runs out
 // depends on no order of reading (JSON Schema 2020-12 §8.2.3.2: the outermost
 // resource of the dynamic scope declaring the name wins). Once the graph is not

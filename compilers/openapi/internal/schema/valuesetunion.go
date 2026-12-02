@@ -14,15 +14,10 @@ import (
 // branches and the unions they nest.
 const maxValueSetSchemas = 256
 
-// readValueSetUnion is the reading of loweredUnion, the union the conjunction
-// conjunctionRead chooses, where every branch is a value set (pureValueSets)
-// and rest, the rest of conjunctionRead, states one: the union is one value-set
-// conjunct, its branches' members, a oneOf's those one branch alone holds.
-// Where the rest's members all satisfy it, it says nothing, unless a branch
-// says what the set does not (branchesSayNothingBeside); else the body's node
-// holds what the two share, each branch sharing no member dead
-// (docs/compilers/openapi.md#allof-refinement). It returns false for any other
-// union, which the branches' kinds decide.
+// readValueSetUnion reads loweredUnion, where every branch is a value set
+// (pureValueSets), as one value-set conjunct: its branches' members, a oneOf's
+// those one branch alone holds (docs/compilers/openapi.md#allof-refinement).
+// It returns false for any other union, which the branches' kinds decide.
 func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion, rest conjunctionRest,
 ) (unionReading, bool) {
 	if len(conjunctionRead.passed()) > 0 || !pureValueSets(loweringContext, loweredUnion.branches()) {
@@ -59,10 +54,9 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 	return out, true
 }
 
-// pureValueSets reports whether every one of branches is a value set: an
-// inline schema writing an enum, a const or a union of such schemas, and
-// beside them only notes, extensions and keys written as left out. A read
-// past maxValueSetSchemas is none.
+// pureValueSets reports whether every one of branches is an inline value set:
+// an enum, a const or a union of such schemas, beside which nothing says
+// anything. A read past maxValueSetSchemas is none.
 func pureValueSets(loweringContext lowering.Ctx, branches []statement.Subschema) bool {
 	pending := slices.Clone(branches)
 	for read := 0; len(pending) > 0; read++ {
@@ -81,9 +75,8 @@ func pureValueSets(loweringContext lowering.Ctx, branches []statement.Subschema)
 	return true
 }
 
-// writesValueSetOnly reports whether schema writes an enum, a const or a
-// union, and nothing beside them that says anything of a value
-// (keySaysNothing).
+// writesValueSetOnly reports whether schema writes an enum, a const or a union,
+// and nothing else saying anything of a value.
 func writesValueSetOnly(schema *statement.Schema) bool {
 	sets := false
 	for _, key := range schema.Keys {

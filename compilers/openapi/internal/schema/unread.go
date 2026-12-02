@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// unreadKeys returns the keys of readDomain s writes that read does not
+// unreadKeys returns the keys of readDomain schema writes that read does not
 // hold, in readDomain order: what the node a position lowered to keeps
 // verbatim, as no build read it into a field and no choice accounted for it.
 // A key written as it left out says nothing to keep
@@ -92,12 +92,10 @@ func idiomsNullKeys(loweringContext lowering.Ctx, schema *statement.Schema) keyS
 }
 
 // finishUnread keeps what the build of schema, written at pointer, did not
-// read: on built.node where the visit built a node there (keepUnread), or on an
-// alias hoisted over a shared primitive (keepUnreadShared) where it lowered to
-// one. A node the position owns that this visit found already built was
-// finished by the visit building it. docs/compilers/openapi.md#shape-applicator
-// covers a contradictory schema's dropped half and an untyped applicator such
-// as `items`.
+// read, on the node it built or on an alias over the shared primitive it
+// lowered to; a node another visit built was finished by that visit.
+// docs/compilers/openapi.md#shape-applicator covers a contradictory schema's
+// dropped half and an untyped applicator such as `items`.
 func finishUnread(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer,
 	dispatchValue dispatch, placement nodePlacement, built builtPosition, shared keySet,
 ) (builtPosition, []ir.Diagnostic) {
@@ -227,7 +225,7 @@ func keepUnreadShared(loweringContext lowering.Ctx, types *compile.Types, schema
 	return built, slices.Concat(boundsDiags, keptDiags, skippedDiags)
 }
 
-// nodeShape describes a node of kind k, for that same diagnostic.
+// nodeShape describes a node of the kind given, for that same diagnostic.
 func nodeShape(kind ir.TypeKind) string { return fmt.Sprintf("a node of kind %q", kind) }
 
 // positionShape is nodeShape for the node typeDef, the position's declaration
@@ -305,13 +303,11 @@ func isKind(typeDef ir.TypeDef, typeKind ir.TypeKind) bool {
 	return !ir.IsNilTypeDef(typeDef) && typeDef.Kind() == typeKind
 }
 
-// recordUnread keeps each unhomed keyword verbatim in p and reports them once
-// (keepUnreadKeys), saying what the position lowered to, its shape. Where a
-// bound cut the read of schema's allOf, the keywords beside it are a conjunct
-// the bound's one report names (outcomeKeeps.reportCutRead), and at the bottom
-// (bottomAt, constEnumBottom), which reads none, its one warning reports them,
-// as the warning that no value satisfies schema reports a union it keeps
-// (unionsFolded).
+// recordUnread keeps each unhomed keyword verbatim in unmodeled and reports
+// them once (keepUnreadKeys), saying what the position lowered to, its shape,
+// unless one report already names them: that of a bound cutting the read of
+// schema's allOf (outcomeKeeps.reportCutRead), or the warning that no value
+// satisfies schema (bottomAt, constEnumBottom, unionsFolded).
 func recordUnread(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, unhomed []string, shape string, pointer jsontext.Pointer) []ir.Diagnostic {
 	kept, diags := keepUnreadKeys(loweringContext, unmodeled, schema, unhomed, pointer)
 	if unionsFolded(loweringContext, schema) {
@@ -337,10 +333,10 @@ func recordUnread(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema 
 // the shape it lowered to: the shape, then the keywords.
 const unreadReport = "this position lowered to %s, which has no home for %s declared beside it; kept verbatim under Unmodeled"
 
-// keepUnreadKeys keeps each unhomed keyword s, the schema at pointer, writes
-// verbatim in p as degraded_lowering, reports a collection count no field states
-// (keptCount) apart, as keptCounts reports a value count, and returns the rest
-// it kept, for its caller to report once.
+// keepUnreadKeys keeps each unhomed keyword schema, written at pointer, writes
+// verbatim in unmodeled as degraded_lowering, reports a collection count no
+// field states (keptCount) apart, as keptCounts reports a value count, and
+// returns the rest it kept, for its caller to report once.
 //
 // It returns the keywords it stored, never the ones it was handed, so no report
 // claims one that failed to convert (GitHub #144). A discriminator it keeps, or

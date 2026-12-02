@@ -75,8 +75,8 @@ type typeArray struct {
 	// whole, so a variant keeps none of its bounds verbatim
 	// (nodePlacement.keptWholeByPosition).
 	keptWholeByPosition bool
-	// conjuncts are the conjuncts beside the list whose members its object
-	// variant composes (objectConjunctsBeside).
+	// objectConjuncts are the conjuncts beside the list whose members its
+	// object variant composes (objectConjunctsBeside).
 	objectConjuncts []objectConjunct
 }
 
@@ -163,7 +163,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, types *compile.Types, depth 
 		}
 		return built, 0, diags
 	default:
-		shape := scalarShapeOf(content, typeName, variantFormat(formatBesideFlattenedEntries(schema, list.flattenedEntries), typeName, list.types))
+		shape := scalarShapeOf(content, typeName, variantFormat(writtenFormat(formatConjunct(schema, "", list.flattenedEntries).Node), typeName, list.types))
 		shape.shared = shape.shared && !flattenedEntryWritesContent(typeName, list.flattenedEntries)
 		if shape.shared && !statesBounds(loweringContext, schema, list.flattenedEntries, pointer, variantHomes) {
 			return builtPosition{id: types.PrimitiveID(shape.base)}, shape.read, nil

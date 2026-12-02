@@ -118,9 +118,8 @@ func catchAllScopeOf(loweringContext lowering.Ctx, catchAll catchAllSource, memb
 	return out
 }
 
-// rejects reports whether additionalProperties, an additionalProperties,
-// rejects a member whose declarations are decls: false rejects every one, and a
-// schema one whose declarations share no kind with what it admits.
+// rejects reports whether additionalProperties refuses a member whose
+// declarations are decls.
 func rejects(loweringContext lowering.Ctx, additionalProperties *statement.Statement, decls []*statement.Statement) bool {
 	if additionalProperties.Truth.ReadsFalse() {
 		return true
@@ -147,16 +146,12 @@ func compiledPatterns(patternProperties []statement.Subschema) []*regexp.Regexp 
 	return out
 }
 
-// diagCatchAllScope is what catchAll keeps and says of its scope over the
-// members the model it types holds
+// diagCatchAllScope keeps verbatim on unmodeled, and reports
+// (keepCatchAllKeyword), each catch-all keyword of catchAll whose scope reaches
+// a member the model holds beside its own object's
 // (docs/compilers/openapi.md#additional-properties): the model is the closed
-// subtype its author means, so the keyword is also kept verbatim, degraded,
-// on unmodeled, with one info naming what it did not read; where it refuses
-// a required member, one unsatisfiable-schema warning in place of the info. A
-// patternProperties is kept where a declared member matches one of its
-// patterns, and an additionalProperties refusing nothing says nothing.
-// membersOf is asked only where catchAll reads members (readsMembers), as it
-// reads the whole composition below the model.
+// subtype its author means. membersOf is asked only where catchAll reads
+// members, as it reads the whole composition below the model.
 func diagCatchAllScope(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, membersOf func() composedMembers) []ir.Diagnostic {
 	if !readsMembers(loweringContext, catchAll) {
 		return nil
@@ -174,9 +169,8 @@ func diagCatchAllScope(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ca
 	return diags
 }
 
-// readsMembers reports whether catchAll reads the members its model holds: its
-// schema writes an additionalProperties refusing one
-// (additionalPropertiesRejects) or a patternProperties.
+// readsMembers reports whether catchAll writes a catch-all keyword reading the
+// members its model holds.
 func readsMembers(loweringContext lowering.Ctx, catchAll catchAllSource) bool {
 	if catchAll.schema == nil {
 		return false
@@ -185,15 +179,14 @@ func readsMembers(loweringContext lowering.Ctx, catchAll catchAllSource) bool {
 	return additionalPropertiesRejects(loweringContext.Statements().Subschema(object.AdditionalProperties)) || len(object.PatternProperties) > 0
 }
 
-// additionalPropertiesRejects reports whether additionalProperties, an
-// additionalProperties, refuses a member: false, or a schema typing the
-// instances it applies to; true and {} refuse none.
+// additionalPropertiesRejects reports whether additionalProperties may refuse a
+// member: true and a schema saying nothing of an instance refuse none.
 func additionalPropertiesRejects(additionalProperties *statement.Statement) bool {
 	return additionalProperties.Truth.ReadsFalse() || additionalProperties.Truth == statement.Stated && !additionalProperties.WritesOnlyIdentifierAndMetaKeywords()
 }
 
-// patternMatched returns the members of members, sorted, a pattern schema's
-// patternProperties writes matches, its own among them.
+// patternMatched returns, sorted, the members of members and schema's own
+// properties that a pattern of schema's patternProperties matches.
 func patternMatched(schema *statement.Schema, members composedMembers) []string {
 	patterns := compiledPatterns(schema.ObjectKeywords().PatternProperties)
 	if len(patterns) == 0 {
@@ -214,8 +207,7 @@ func patternMatched(schema *statement.Schema, members composedMembers) []string 
 
 // keepCatchAllKeyword keeps keyword, written by catchAll, verbatim on unmodeled
 // where scope names a member it reads beside its own object's, and reports it
-// once at the keyword: unsatisfiable where it refuses a required member, an
-// info naming the members otherwise.
+// once at the keyword.
 func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, catchAll catchAllSource, keyword string, scope catchAllScope,
 ) []ir.Diagnostic {
 	if len(scope.appliesTo) == 0 && len(scope.rejected) == 0 {

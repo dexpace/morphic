@@ -6,6 +6,7 @@ package schema
 import (
 	"strings"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
@@ -31,7 +32,7 @@ const (
 )
 
 // kindCount counts the kinds of kinds, null aside, a number one kind whether
-// integer or not: an object, an array, a string, a number and a boolean.
+// integer or not.
 func kindCount(kinds kindSet) int {
 	count := 0
 	for _, kind := range []kindSet{kindObject, kindArray, kindString, kindNumber, kindBoolean} {
@@ -42,27 +43,42 @@ func kindCount(kinds kindSet) int {
 	return count
 }
 
+// typeNameKinds pairs each `type` word with the instance kind merge names it
+// by and the kinds it admits.
+var typeNameKinds = []struct {
+	typeName statement.JSONSchemaTypeName
+	instance merge.JSONInstanceKind
+	kinds    kindSet
+}{
+	{statement.KindString, merge.InstanceString, kindString},
+	{statement.KindInteger, merge.InstanceInteger, kindInteger},
+	{statement.KindNumber, merge.InstanceNumber, kindNumber},
+	{statement.KindBoolean, merge.InstanceBoolean, kindBoolean},
+	{statement.KindArray, merge.InstanceArray, kindArray},
+	{statement.KindObject, merge.InstanceObject, kindObject},
+	{statement.KindNull, merge.InstanceNull, kindNull},
+}
+
 // kindsOfTypeName returns the kinds a `type` member admits, and none for a
 // spelling no schema defines.
 func kindsOfTypeName(jsonSchemaTypeName statement.JSONSchemaTypeName) kindSet {
-	switch jsonSchemaTypeName {
-	case statement.KindString:
-		return kindString
-	case statement.KindInteger:
-		return kindInteger
-	case statement.KindNumber:
-		return kindNumber
-	case statement.KindBoolean:
-		return kindBoolean
-	case statement.KindArray:
-		return kindArray
-	case statement.KindObject:
-		return kindObject
-	case statement.KindNull:
-		return kindNull
-	default:
-		return 0
+	for _, row := range typeNameKinds {
+		if row.typeName == jsonSchemaTypeName {
+			return row.kinds
+		}
 	}
+	return 0
+}
+
+// instanceKinds returns the kinds an instance of kind may be, none for the
+// null, which a reader of what a schema admits leaves to nulls.
+func instanceKinds(kind merge.JSONInstanceKind) kindSet {
+	for _, row := range typeNameKinds {
+		if row.instance == kind && kind != merge.InstanceNull {
+			return row.kinds
+		}
+	}
+	return 0
 }
 
 // kindsOfTypeNameOrString returns the kinds a schema writing the `type` word

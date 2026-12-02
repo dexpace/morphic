@@ -12,10 +12,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// nullAnswerMemo is the run's null answers, by statement, each settled once
-// a run (nullAnswerReadingsOf), with the count of readings settling them made
-// and of those reading a reference that lands on another, which only the tests
-// read.
+// nullAnswerMemo is the run's null answers by statement (nullAnswerReadingsOf).
+// reads counts the readings settling them, and aliasReads those landing on
+// another reference, which only the tests read.
 type nullAnswerMemo struct {
 	of         map[*statement.Statement]nullAnswerReadings
 	reads      int
@@ -26,9 +25,8 @@ type nullAnswerMemo struct {
 	overran map[*statement.Statement]bool
 	// readingUnionNull marks a union reading under way for an answer
 	// (settleUnionNull), which reads only answers already settled;
-	// askedDuringUnionReading
-	// holds each statement whose reading was asked inside one, which none is,
-	// so its answer is not to be trusted either.
+	// askedDuringUnionReading holds each statement whose reading was asked
+	// inside one, which none is, so its answer is not to be trusted either.
 	readingUnionNull        bool
 	askedDuringUnionReading map[*statement.Statement]bool
 }
@@ -45,12 +43,10 @@ func nullAnswerMemoOf(loweringContext lowering.Ctx) *nullAnswerMemo {
 }
 
 // nullAnswerReadingsOf returns what schemaStatement says of null, settled once
-// a run in dependency order (walkComponents): a function of schemaStatement's
-// own keywords, read in the dialect of the document holding it, and of the
-// answers of the schemas it reads for null (nullReadsOf), so it is the same
-// whichever site asks first. No depth cuts it, and the walk recurses only
-// through a union reading, once (settleUnionNull). A nil schemaStatement says
-// nothing.
+// a run in dependency order (walkComponents) from its own keywords and the
+// answers of the schemas it reads for null, so it is the same whichever site
+// asks first. No depth cuts it: the walk recurses only through a union
+// reading, once (settleUnionNull).
 func nullAnswerReadingsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) nullAnswerReadings {
 	if schemaStatement == nil {
 		return nullAnswerReadingsAlike(nullSaysNothing)
@@ -68,11 +64,9 @@ func nullAnswerReadingsOf(loweringContext lowering.Ctx, schemaStatement *stateme
 	return store.of[schemaStatement]
 }
 
-// nullConjuncts returns the conjuncts of schemaStatement's conjunction:
-// schemaStatement itself where it writes a reference alone, and otherwise its
-// own keywords, then the entries of its inline allOf as the statement flattens
-// them, the reference it writes beside its keywords first among them
-// (statement.Statement).
+// nullConjuncts returns the conjuncts of schemaStatement's conjunction: itself
+// where it writes a reference alone, else its own keywords then its flattened
+// entries, a reference beside its keywords first (statement.Statement).
 func nullConjuncts(schemaStatement *statement.Statement) []statement.AllOfConjunct {
 	own := statement.AllOfConjunct{Schema: schemaStatement.Schema}
 	if schemaStatement.Ref != nil {
@@ -104,13 +98,9 @@ func nullExpansionOf(loweringContext lowering.Ctx, schemaStatement *statement.St
 	return loweringContext.Statements().At(at)
 }
 
-// nullReadsOf returns the statements schemaStatement's answer reads, as
-// readNull asks them, in that order: each reference's target, each union branch
-// and each allOf entry a conjunct writes past the flattening depth, by
-// conjunct, and the target of a dynamic reference schemaStatement expands. The
-// walk's edges are the reading's own, so the union reading that lifts an answer
-// (settleUnionNull), which reads schemaStatement's conjunction and the branches
-// of its union, finds each settled.
+// nullReadsOf returns the statements readNull reads for schemaStatement's
+// answer, in its order. The walk's edges are the reading's own, so the union
+// reading (settleUnionNull) finds each it reads settled.
 func nullReadsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement) []*statement.Statement {
 	var out []*statement.Statement
 	readNull(loweringContext, schemaStatement, nullSkip{}, func(read *statement.Statement) nullAnswerReadings {
@@ -120,10 +110,9 @@ func nullReadsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statem
 	return out
 }
 
-// settleNullComponent records the answer of each member of component, a
-// component nullAnswerReadingsOf's walk closed: one holding more than one
-// statement, or one reading itself, is a cycle (settleNullCycle); any other is
-// read once over its edges, each settled. Each member's union is read last.
+// settleNullComponent records the answer of each member of component, which
+// nullAnswerReadingsOf's walk closed, then reads each member's union over the
+// settled answers.
 func settleNullComponent(loweringContext lowering.Ctx, store *nullAnswerMemo, component closedComponent[*statement.Statement]) {
 	if component.cyclic {
 		settleNullCycle(loweringContext, store, component.members)
@@ -136,17 +125,12 @@ func settleNullComponent(loweringContext lowering.Ctx, store *nullAnswerMemo, co
 	}
 }
 
-// settleUnionNull reads into the answer of schemaStatement, settled in store,
-// what the union schemaStatement's conjunction chooses says of null beyond its
-// branches': one value-set conjunct with the body says what the flat enum of
-// its members does (filteredMembersNull); a null branch the nullable-inference
-// policy lifts beside a rest keeping null out, no branch living, makes
-// schemaStatement null alone
-// (docs/compilers/openapi.md#union-beside-structure); a oneOf refusing the null
-// two live branches leave in leaves schemaStatement none the policy does not
-// widen it by (docs/compilers/openapi.md#union-null-only). The union reading
-// reads only settled answers, so one asked inside another is recorded
-// unlifted.
+// settleUnionNull reads into schemaStatement's settled answer what the union
+// its conjunction chooses says of null beyond its branches': a filtered value
+// set as its members' flat enum, a lifted null branch
+// (docs/compilers/openapi.md#union-beside-structure), a oneOf's refusal
+// (docs/compilers/openapi.md#union-null-only). It reads only settled answers,
+// so one asked inside another union reading is recorded unlifted.
 func settleUnionNull(loweringContext lowering.Ctx, store *nullAnswerMemo, schemaStatement *statement.Statement) {
 	answer := store.of[schemaStatement]
 	lifts := loweringContext.NullableInference.Honours() && answer.underInference != nullAdmittedByReference && holdsNullBranch(loweringContext, schemaStatement)
@@ -176,12 +160,10 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullAnswerMemo, schema
 	store.of[schemaStatement] = answer
 }
 
-// filteredMembersNull is what schemaStatement, whose conjunction's union of
-// value sets is one value-set conjunct with the body
-// (unionMembersFilteredByRest), says of null over answerOf: what a flat enum
-// listing members, those the body admits, says beside the body, the union left
-// out, the policy widening the two as it widens that enum's schema
-// (nullConjunctionRead.answer).
+// filteredMembersNull is what schemaStatement, whose union of value sets its
+// body filters (unionMembersFilteredByRest), says of null: what the body says
+// beside a flat enum of members, those it admits, read as that enum's schema
+// is (nullConjunctionRead.answer).
 func filteredMembersNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, members []unionMember, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
 	loweredUnion, _ := readConjunction(loweringContext, schemaStatement.Schema).loweredUnion()
 	read := readNull(loweringContext, schemaStatement, nullSkip{schema: loweredUnion.holder, keyword: loweredUnion.keyword}, answerOf)
@@ -191,8 +173,7 @@ func filteredMembersNull(loweringContext lowering.Ctx, schemaStatement *statemen
 }
 
 // membersNull is what an enum listing members says of null, as enumNullAnswer
-// reads one: saying nothing where it lists none, admitted by the reference
-// where it lists null, and forbidden otherwise.
+// reads one.
 func membersNull(members []unionMember) nullAnswer {
 	switch {
 	case len(members) == 0:
@@ -204,9 +185,8 @@ func membersNull(members []unionMember) nullAnswer {
 	}
 }
 
-// holdsValueSetUnion reports whether a conjunct of schemaStatement's
-// conjunction but a reference writes a union every branch of which is a value
-// set (pureValueSets), the one kind of union a body meets as a value set.
+// holdsValueSetUnion reports whether a conjunct of schemaStatement but a
+// reference writes a union of value sets, the one kind a body meets as a set.
 func holdsValueSetUnion(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
 	if schemaStatement.Truth != statement.Stated {
 		return false
@@ -266,13 +246,11 @@ func readNullCounted(loweringContext lowering.Ctx, store *nullAnswerMemo, schema
 	return read.answer()
 }
 
-// settleNullCycle records the answer of each of members, a strongly
-// connected component, as two least fixpoints taken in turn over answers that
-// only grow: first whether each member forbids null, every member starting
-// not to, then how far each admits it, every member saying nothing but one
-// forbidding it, which stays so. A worklist re-reads the readers of a member
-// whose answer changed, so each changes a few times at most and the component
-// settles in time linear in its edges, the same wherever the walk entered it.
+// settleNullCycle records the answer of each of members, a strongly connected
+// component, as two least fixpoints over answers that only grow: first which
+// members forbid null, then how far each admits it, those forbidding it
+// staying so. Re-reading only the readers of a changed member settles the
+// component in time linear in its edges, the same wherever the walk entered it.
 func settleNullCycle(loweringContext lowering.Ctx, store *nullAnswerMemo, members []*statement.Statement) {
 	cycle := newNullCycle(loweringContext, members)
 	limit := cycle.fixpointReadLimit()
@@ -314,9 +292,7 @@ func newNullCycle(loweringContext lowering.Ctx, members []*statement.Statement) 
 const nullAnswerReadingsHeight = 9
 
 // fixpointReadLimit is the most reads one fixpoint over c makes: each member
-// once, and each member once more for each change a member it reads makes,
-// which nullAnswerReadingsHeight bounds per member, so once per edge per
-// change.
+// once, and once per edge for each of at most nullAnswerReadingsHeight changes.
 func (c nullCycle) fixpointReadLimit() int {
 	edges := 0
 	for _, readers := range c.readers {
@@ -325,9 +301,8 @@ func (c nullCycle) fixpointReadLimit() int {
 	return len(c.members) + nullAnswerReadingsHeight*edges
 }
 
-// keepingForbidden is read where it forbids null, under each reading, and
-// saying nothing otherwise: the first fixpoint's answer, which only a
-// forbidding answer passes on.
+// keepingForbidden is read with each reading kept where it forbids null and
+// saying nothing otherwise: the first fixpoint's answer.
 func keepingForbidden(read nullAnswerReadings) nullAnswerReadings {
 	return nullAnswerReadings{asDeclared: keepForbidden(read.asDeclared), underInference: keepForbidden(read.underInference), asLowered: keepForbidden(read.asLowered)}
 }
@@ -340,14 +315,11 @@ func keepForbidden(answer nullAnswer) nullAnswer {
 	return nullSaysNothing
 }
 
-// fixpoint returns the members' least fixpoint of answer over readNull,
-// starting each at start: each member is read over the component's answers so
-// far and the settled answers outside it, and re-read where one it reads
-// changed, until none changes. The second fixpoint starts each member the
-// first found forbidding null forbidding it, so its readNull answers forbid
-// exactly there, and every answer only grows. It reads limit times at most
-// (fixpointReadLimit), which no component reaches; one that would is recorded
-// as overrun.
+// fixpoint returns the members' least fixpoint of answer over readNull, each
+// starting at start and re-read where one it reads changed. The second
+// fixpoint starts the members the first found forbidding null there, so every
+// answer only grows. It reads limit times at most (fixpointReadLimit), which
+// no component reaches; one that would is recorded as overrun.
 func (c nullCycle) fixpoint(loweringContext lowering.Ctx, store *nullAnswerMemo, limit int, start func(int) nullAnswerReadings,
 	answer func(nullAnswerReadings) nullAnswerReadings,
 ) []nullAnswerReadings {

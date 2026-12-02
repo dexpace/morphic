@@ -12,12 +12,11 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
 
-// entriesCut decides schema, whose allOf's entries comp a choice cannot
-// compare: one nests past the flattening depth, which cuts the read of the
-// kinds themselves, so the position is the top type keeping its allOf whole;
-// or there are more than maxRefinedConjuncts, so what the conjuncts say
-// decides (cutRead). An entry reading false leaves the composition, which
-// keeps it (addFalseEntryPendingKeeps).
+// entriesCut decides schema, whose allOf entries a choice cannot compare. An
+// entry nesting past the flattening depth cuts the read of the kinds, so the
+// position is the top type keeping its allOf whole; more than
+// maxRefinedConjuncts entries leave what the conjuncts say to decide (cutRead).
+// A false entry leaves the decision to the composition, which keeps it.
 func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, one bool) refinementDecision {
 	switch {
 	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
@@ -32,15 +31,10 @@ func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 	return cutRead(loweringContext, schema, conjuncts, len(comp.entries), "the "+strconv.Itoa(maxRefinedConjuncts)+" conjuncts one election compares")
 }
 
-// cutRead decides schema, whose reading of its conjuncts the bound named
-// cut short, by what they say, choosing nothing from what the bound let in
-// (docs/compilers/openapi.md#allof-refinement). The kinds are read whole. A
-// value set an inline conjunct alone states is chosen by its keyword, as
-// beside the allOf. Else a conjunct writing nothing past its kinds says
-// nothing: one left is the position, as if written alone; none or several
-// left, the position is what the kinds name, keeping each one left, unless
-// the kinds are an object alone or null, where they compose, or none, the
-// bottom.
+// cutRead decides schema, whose conjunct reading the bound named cut short, by
+// what the conjuncts say, choosing nothing from what the bound let in
+// (docs/compilers/openapi.md#allof-refinement). The kinds are read whole, and a
+// conjunct writing nothing past them says nothing.
 func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts []conjunct, entries int, bound string) refinementDecision {
 	kinds, _ := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	whole := admitted{kinds: kinds}
@@ -51,9 +45,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		whole = competingSet(&admissionReader, set.schema)
 	}
 	if len(remaining) != 1 && (kinds&^kindNull == 0 || kinds&^kindNull == kindObject) {
-		// The kinds are read whole whatever the bound cut: an object or a
-		// shared null composes, and kinds sharing none are the bottom, as
-		// within the bounds.
+		// The kinds are read whole, so these decide as within the bounds.
 		composed := refinementDecision{outcome: decisionComposes}
 		if kinds == 0 {
 			composed.outcome = decisionComposesBottom
@@ -79,8 +71,8 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 		if hasPrincipal && conjunct.entryIndex == principal {
 			out.refAt, out.readsThrough = conjunct.entryIndex, true
 		} else if !principalIsEntry {
-			// A principal the keywords beside the allOf are chooses no entry,
-			// as no principal does: each $ref is kept as the cut read leaves it.
+			// A principal beside the allOf chooses no entry: each $ref is kept
+			// as the cut read leaves it.
 			refinementValue.refChoiceReasons[conjunct.entryIndex] = refCut
 		}
 	}
@@ -88,11 +80,9 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	return out
 }
 
-// declaringPastKinds returns the conjuncts that write something past their
-// kinds, which a cut read cannot weigh: each $ref, and each inline conjunct or
-// the keywords beside the allOf writing a keyword the reading reads
-// (statement.ReadBeside) other than a type, a nullable, a note or an extension.
-// Those writing nothing past their kinds say nothing the kinds do not.
+// declaringPastKinds returns the conjuncts writing something past their kinds,
+// which a cut read cannot weigh: each $ref, and each conjunct writing a keyword
+// the reading reads other than a type, a nullable, a note or an extension.
 func declaringPastKinds(conjuncts []conjunct) []*conjunct {
 	var out []*conjunct
 	for i := range conjuncts {
@@ -109,9 +99,8 @@ func declaringPastKinds(conjuncts []conjunct) []*conjunct {
 }
 
 // writesPastKinds reports whether schema writes a keyword the reading reads
-// other than its kinds and a key saying nothing (keySaysNothing). role says
-// whether schema is the schema written at the position, whose allOf is the
-// conjunction itself, or an allOf entry.
+// other than its kinds and a key saying nothing; at the position, role
+// PositionSchema, its allOf is the conjunction itself and not counted.
 func writesPastKinds(schema *statement.Schema, role annotation.SchemaRole) bool {
 	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
 		switch {

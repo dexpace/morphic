@@ -14,14 +14,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerPrincipal lowers the entry r uses where s, written at pointer, refines.
-// A $ref goes through Ref, as fillRefEntry's does, keeping the alias what is
-// written beside it always has, in a frame of its own. An inline entry lowers
-// by its own keywords, its node at pointer for the whole conjunction so outer
-// frames finish it, its children and the reports on what it writes where they
-// are written (docs/compilers/openapi.md#allof-refinement). A $ref the
-// principal was chosen over is still resolved: nothing else may lower what it
-// names.
+// lowerPrincipal lowers refinementValue's principal where schema, written at
+// pointer, refines (docs/compilers/openapi.md#allof-refinement): an inline
+// entry's node stands at pointer for the whole conjunction, its children and
+// reports where they are written.
 func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refinementValue refinement,
 ) (builtPosition, []ir.Diagnostic) {
 	entry := refinementValue.principal
@@ -57,13 +53,8 @@ func resolvePassedOverRefs(loweringContext lowering.Ctx, types *compile.Types, r
 
 // refinedShape describes what the position the refinement of comp decides
 // lowered to, for the reports of what it keeps and of conjuncts sharing no
-// value, principal being the entry chosen and positionNode the node the
-// position owns, nil for none. Only a $ref principal makes it a use of a
-// conjunct, named as comp's subject names them; choosing none lowers by the
-// keywords beside them (undecidedShape); an inline principal is named as
-// written alone: the reference it collapses or expands to (referenceOutcome),
-// its node as its builder names it (named), else the node at the position or
-// the Scalar keeping.
+// value: a use of a conjunct for a $ref principal, and for an inline one what
+// it lowers to written alone.
 func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, positionNode ir.TypeDef,
 	named string,
 ) string {
@@ -102,13 +93,11 @@ func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp a
 // primitiveKinds are the kinds a primitive holds.
 const primitiveKinds = kindString | kindNumber | kindBoolean
 
-// undecidedTypes returns the types s lowers by where its allOf refines choosing
-// no entry: the kinds its conjuncts admit together, null aside (lowersTo), and
-// where they state value sets of the members those share (sharedKinds), in one
-// order whatever the order written. It returns none, the top type, where those
-// are none, every kind, or read by the kind-inference policy, or hold an
-// object or an array no entry was chosen to shape, but for a read a bound cut,
-// which names its kinds (cutRead). The decision turns on no pointer.
+// undecidedTypes returns the types schema lowers by where its allOf refines
+// choosing no entry: the kinds its conjuncts admit together, null aside, in
+// one order whatever the order written. It returns none, the top type, for
+// kinds holding an object or an array, or inferred, unless a bound cut named
+// them.
 func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []statement.JSONSchemaTypeName {
 	decision := decisionOf(loweringContext, schema)
 	// A principal the keywords beside the allOf are chooses no entry, so the
@@ -145,10 +134,9 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	return out
 }
 
-// sharedKinds returns the kinds of what admittedTogether, what the conjuncts of
-// a refinement admit together as its choice reads them, holds: where they
-// state value sets, the kinds of the members every set shares, as an instance
-// satisfies each set only as a member of it; else its kinds.
+// sharedKinds returns the kinds admittedTogether holds: where the conjuncts
+// state value sets, the kinds of the members they share, as an instance
+// satisfies each set only as a member of it.
 func sharedKinds(admittedTogether admitted) kindSet {
 	if !admittedTogether.fixed {
 		return admittedTogether.kinds

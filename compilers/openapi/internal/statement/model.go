@@ -150,14 +150,14 @@ func truthOf(js *model) SchemaValueForm {
 	}
 }
 
-// fill reads each slot's values. A typed value is m's, the parser's model, as
-// the walk reads the model; for a Truncated schema, only where schema's keys
-// list its keyword (listedOnly). A value kept as the node it was written as is
-// its key's. Each keyword lands in its own slot (specrules.SlotOf) whatever the
-// rows say: a policy reads a 3.0 `nullable` in a 3.1 schema
-// (docs/compilers/openapi.md#nullable), and the key's Slot carries the rows'
-// answer. A listed key whose value is not read opens its slot and fills
-// nothing.
+// fill reads each slot's values. A typed value is oasSchema's, the parser's
+// model, as the walk reads the model; for a Truncated schema, only where
+// schema's keys list its keyword (listedOnly). A value kept as the node it was
+// written as is its key's. Each keyword lands in its own slot
+// (specrules.SlotOf) whatever the rows say: a policy reads a 3.0 `nullable` in
+// a 3.1 schema (docs/compilers/openapi.md#nullable), and the key's Slot carries
+// the rows' answer. A listed key whose value is not read opens its slot and
+// fills nothing.
 func fill(schema *Schema, oasSchema *oas3.Schema) {
 	if schema.Truncated {
 		oasSchema = listedOnly(oasSchema, schema)
@@ -337,11 +337,11 @@ func keywordRow(name string) (fillKeyword, bool) {
 }
 
 // dropOutranked takes out of the keys of schema, a Truncated schema whose model
-// is m, each key of a keyword fill reads whose value the parser read from
-// another node: a source past nodeview.MergeDepthLimit writes the keyword too
-// and comes first, so the key lists the value passed over. A keyword the parser
-// holds no node for is kept only where schema writes it itself, as no merge
-// outranks that (docs/parser-library.md#merge-keys); one left out leaves
+// is oasSchema, each key of a keyword fill reads whose value the parser read
+// from another node: a source past nodeview.MergeDepthLimit writes the keyword
+// too and comes first, so the key lists the value passed over. A keyword the
+// parser holds no node for is kept only where schema writes it itself, as no
+// merge outranks that (docs/parser-library.md#merge-keys); one left out leaves
 // schema.Unknown too, so that no census reads it.
 func dropOutranked(schema *Schema, oasSchema *oas3.Schema) {
 	own := nodeview.WrittenChildren(schema.Node)
@@ -361,9 +361,9 @@ func dropOutranked(schema *Schema, oasSchema *oas3.Schema) {
 }
 
 // outranked reports whether the value the parser read for key's keyword is not
-// key's: key is no pair s writes itself, own, and the parser read the keyword
-// from another node, or holds no node to tell. A key fill does not read is
-// never outranked.
+// key's: key is no pair the schema writes itself, own, and the parser read the
+// keyword from another node, or holds no node to tell. A key fill does not read
+// is never outranked.
 func outranked(key Key, own map[string]*yaml.Node, schema *oas3.Schema) bool {
 	fillKeyword, reads := keywordRow(key.Name)
 	if !reads || nodeview.Deref(own[key.Name]) == key.Node {
@@ -372,13 +372,13 @@ func outranked(key Key, own map[string]*yaml.Node, schema *oas3.Schema) bool {
 	return fillKeyword.node == nil || nodeview.Deref(fillKeyword.node(schema)) != key.Node
 }
 
-// listedOnly returns a copy of m holding no keyword schema's keys do not list:
-// schema is Truncated, so the model expands merges its keys stop short of, and
-// a schema is read from its keys or not at all, never half from each
-// (docs/parser-library.md#merge-keys). dropOutranked has left each keyword the
-// keys list only where the parser read it from that key. The model's extensions
-// and the keys it holds no field for stay, which the census of unknown keys
-// reports.
+// listedOnly returns a copy of oasSchema holding no keyword schema's keys do
+// not list: schema is Truncated, so the model expands merges its keys stop
+// short of, and a schema is read from its keys or not at all, never half from
+// each (docs/parser-library.md#merge-keys). dropOutranked has left each keyword
+// the keys list only where the parser read it from that key. The model's
+// extensions and the keys it holds no field for stay, which the census of
+// unknown keys reports.
 func listedOnly(oasSchema *oas3.Schema, schema *Schema) *oas3.Schema {
 	kept := *oasSchema
 	for _, fillKeyword := range fillKeywords {
@@ -389,7 +389,8 @@ func listedOnly(oasSchema *oas3.Schema, schema *Schema) *oas3.Schema {
 	return &kept
 }
 
-// kindsOf returns what m's type and nullable say, nil where it holds neither.
+// kindsOf returns what schema's type and nullable say, nil where it holds
+// neither.
 func kindsOf(schema *oas3.Schema) *Kinds {
 	if schema.Type == nil && schema.Nullable == nil {
 		return nil
@@ -401,7 +402,7 @@ func kindsOf(schema *oas3.Schema) *Kinds {
 	return kinds
 }
 
-// numberOf returns the forms of m's exclusive bounds, nil where it holds
+// numberOf returns the forms of schema's exclusive bounds, nil where it holds
 // neither: the bounds themselves are the nodes their keys hold (fillNode).
 func numberOf(schema *oas3.Schema) *Number {
 	if schema.ExclusiveMinimum == nil && schema.ExclusiveMaximum == nil {
@@ -411,7 +412,8 @@ func numberOf(schema *oas3.Schema) *Number {
 		ExclusiveMaximumForm: exclusiveOf(schema.ExclusiveMaximum)}
 }
 
-// exclusiveOf returns the arm the model read e, either exclusive bound, as.
+// exclusiveOf returns the arm the model read exclusiveMinimum, either
+// exclusive bound, as.
 func exclusiveOf(exclusiveMinimum oas3.ExclusiveMinimum) Exclusive {
 	switch {
 	case exclusiveMinimum == nil:
@@ -425,7 +427,8 @@ func exclusiveOf(exclusiveMinimum oas3.ExclusiveMinimum) Exclusive {
 	}
 }
 
-// valuesOf returns what m's enum and const say, nil where it holds neither.
+// valuesOf returns what schema's enum and const say, nil where it holds
+// neither.
 func valuesOf(schema *oas3.Schema) *Values {
 	if schema.Enum == nil && schema.Const == nil {
 		return nil
@@ -433,7 +436,7 @@ func valuesOf(schema *oas3.Schema) *Values {
 	return &Values{Enum: schema.Enum, Const: schema.Const}
 }
 
-// formatOf returns the format m names, nil where it names none.
+// formatOf returns the format schema names, nil where it names none.
 func formatOf(schema *oas3.Schema) *Format {
 	if schema.Format == nil {
 		return nil
@@ -441,7 +444,7 @@ func formatOf(schema *oas3.Schema) *Format {
 	return &Format{Name: *schema.Format}
 }
 
-// textOf returns what m's keywords asserting about a string say, nil where
+// textOf returns what schema's keywords asserting about a string say, nil where
 // it holds none of them.
 func textOf(schema *oas3.Schema) *Text {
 	if schema.MinLength == nil && schema.MaxLength == nil && schema.Pattern == nil && schema.ContentEncoding == nil &&
@@ -453,8 +456,8 @@ func textOf(schema *oas3.Schema) *Text {
 		ContentSchema: Subschema{m: schema.ContentSchema}}
 }
 
-// arrayOf returns what m's keywords asserting about an array say, nil where
-// it holds none of them.
+// arrayOf returns what schema's keywords asserting about an array say, nil
+// where it holds none of them.
 func arrayOf(schema *oas3.Schema) *Array {
 	if schema.Items == nil && schema.PrefixItems == nil && schema.Contains == nil && schema.MinContains == nil &&
 		schema.MaxContains == nil && schema.MinItems == nil && schema.MaxItems == nil && schema.UniqueItems == nil &&
@@ -466,8 +469,8 @@ func arrayOf(schema *oas3.Schema) *Array {
 		UniqueItems: schema.UniqueItems, UnevaluatedItems: Subschema{m: schema.UnevaluatedItems}}
 }
 
-// objectOf returns what m's keywords asserting about an object say, m being
-// read at at, nil where it holds none of them.
+// objectOf returns what schema's keywords asserting about an object say,
+// schema being read at at, nil where it holds none of them.
 func objectOf(schema *oas3.Schema, at reftable.DocumentPointer) *Object {
 	if schema.Properties == nil && schema.PatternProperties == nil && schema.AdditionalProperties == nil &&
 		schema.PropertyNames == nil && schema.UnevaluatedProperties == nil && schema.Required == nil &&
@@ -481,9 +484,9 @@ func objectOf(schema *oas3.Schema, at reftable.DocumentPointer) *Object {
 		MinProperties: schema.MinProperties, MaxProperties: schema.MaxProperties, Discriminator: discriminatorOf(schema.Discriminator, at)}
 }
 
-// discriminatorOf returns what d says, read where the walk reads it: under
-// the schema read at at, a position the bindings know only where at is not
-// the zero one.
+// discriminatorOf returns what discriminator says, read where the walk reads
+// it: under the schema read at at, a position the bindings know only where at
+// is not the zero one.
 func discriminatorOf(discriminator *oas3.Discriminator, at reftable.DocumentPointer) *Discriminator {
 	if discriminator == nil {
 		return nil
@@ -503,7 +506,8 @@ func discriminatorOf(discriminator *oas3.Discriminator, at reftable.DocumentPoin
 	return out
 }
 
-// choiceOf returns what m's oneOf and anyOf say, nil where it holds neither.
+// choiceOf returns what schema's oneOf and anyOf say, nil where it holds
+// neither.
 func choiceOf(schema *oas3.Schema) *Choice {
 	if schema.OneOf == nil && schema.AnyOf == nil {
 		return nil
@@ -511,8 +515,8 @@ func choiceOf(schema *oas3.Schema) *Choice {
 	return &Choice{OneOf: listed(schema.OneOf), AnyOf: listed(schema.AnyOf)}
 }
 
-// logicOf returns what m's in-place applicators say, nil where it holds none
-// of them.
+// logicOf returns what schema's in-place applicators say, nil where it holds
+// none of them.
 func logicOf(schema *oas3.Schema) *Logic {
 	if schema.Not == nil && schema.If == nil && schema.Then == nil && schema.Else == nil && schema.DependentSchemas == nil {
 		return nil
@@ -521,7 +525,7 @@ func logicOf(schema *oas3.Schema) *Logic {
 		DependentSchemas: named(schema.GetDependentSchemas().Len(), schema.GetDependentSchemas().All())}
 }
 
-// notesOf returns what m says of itself, nil where it holds none of it.
+// notesOf returns what schema says of itself, nil where it holds none of it.
 func notesOf(schema *oas3.Schema) *Notes {
 	if schema.Title == nil && schema.Description == nil && schema.Default == nil && schema.Example == nil && schema.Examples == nil &&
 		schema.Deprecated == nil && schema.ReadOnly == nil && schema.WriteOnly == nil && schema.XML == nil && schema.ExternalDocs == nil {
@@ -532,7 +536,7 @@ func notesOf(schema *oas3.Schema) *Notes {
 		XML: xmlOf(schema.XML), ExternalDocs: externalDocsOf(schema.ExternalDocs)}
 }
 
-// xmlOf returns what x says.
+// xmlOf returns what xml says.
 func xmlOf(xml *oas3.XML) *XML {
 	if xml == nil {
 		return nil
@@ -542,7 +546,7 @@ func xmlOf(xml *oas3.XML) *XML {
 		Extensions: listedExtensions(xml.GetExtensions().Len(), xml.GetExtensions().All())}
 }
 
-// externalDocsOf returns what d says.
+// externalDocsOf returns what externalDocumentation says.
 func externalDocsOf(externalDocumentation *oas3.ExternalDocumentation) *ExternalDocs {
 	if externalDocumentation == nil {
 		return nil
@@ -564,9 +568,10 @@ func listed(list []*model) []Subschema {
 	return out
 }
 
-// listedExtensions returns the n extensions all yields, in its order, nil for
-// none. They are the model's past nodeview.MergeDepthLimit too, which
-// listedOnly leaves, so the list names a key merged in there, which Keys lack.
+// listedExtensions returns the extensions all yields, count of them, in its
+// order, nil for none. They are the model's past nodeview.MergeDepthLimit too,
+// which listedOnly leaves, so the list names a key merged in there, which Keys
+// lack.
 func listedExtensions(count int, all iter.Seq2[string, *yaml.Node]) []Extension {
 	if count == 0 {
 		return nil
@@ -578,8 +583,8 @@ func listedExtensions(count int, all iter.Seq2[string, *yaml.Node]) []Extension 
 	return out
 }
 
-// named returns the n schemas of a mapping keyword, each under its name, in
-// source order.
+// named returns the schemas of a mapping keyword all yields, count of them,
+// each under its name, in source order.
 func named(count int, all iter.Seq2[string, *model]) []Subschema {
 	if count == 0 {
 		return nil

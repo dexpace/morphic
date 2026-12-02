@@ -147,8 +147,8 @@ func (w *named) shapeOf(ctx context.Context, top namedKey) namedShape {
 	return w.memo[top]
 }
 
-// below returns the (node, state) pairs namedKeyValue's shape is made of, and
-// notes the references namedKeyValue writes. A scalar read raw holds none, so a
+// below returns the (node, state) pairs at's shape is made of, and
+// notes the references at writes. A scalar read raw holds none, so a
 // raw value costs a step for each mapping and list it holds.
 func (w *named) below(at namedKey) []namedFrame {
 	node := at.n
@@ -168,7 +168,7 @@ func (w *named) below(at namedKey) []namedFrame {
 	return out
 }
 
-// measured is namedKeyValue's shape once what it is made of is measured. A node
+// measured is at's shape once what it is made of is measured. A node
 // read raw names what a compile names inside it and not itself, which the node
 // holding it adds (rawNamed).
 func (w *named) measured(at namedKey) namedShape {
@@ -213,7 +213,7 @@ func rawNamed(node *yaml.Node) namedShape {
 	return out
 }
 
-// eachNamedChild hands visit each child of node read at stateValue, what an
+// eachNamedChild hands visit each child of node read at state, what an
 // alias names in its place, with the state it is read at and the bytes its step
 // adds to a pointer: a key or an index, and a '/'. A mapping's are its members'
 // values as the binder reads them (nodeview.View.MappingPairs): those a `<<`
@@ -234,7 +234,7 @@ func (w *named) eachNamedChild(node *yaml.Node, state state, visit func(child *y
 	}
 }
 
-// noteRefs notes what the mapping namedKeyValue reads as a reference: its $ref
+// noteRefs notes what the mapping namedKey reads as a reference: its $ref
 // where its state reads one, and for a schema its $dynamicRef, which lands as a
 // $ref does or on the anchor its plain name expands to, and each value its
 // discriminator names a schema by (mappingValues), by its text whatever its

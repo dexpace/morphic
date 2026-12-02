@@ -57,10 +57,9 @@ func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendin
 	return site
 }
 
-// loweredEntrySite is the entry allOfEntryValue of comp, one the position
-// lowers from, written at site, as the node's pending keeps hold it before the
-// position says whether it keeps it whole: the entry as written and the report
-// of what it keeps apart.
+// loweredEntrySite is allOfEntryValue, an entry of comp the position lowers
+// from, written at site, as the node's pending keeps hold it before the
+// position says whether it keeps it whole.
 func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.ConjunctSite) annotation.KeptAllOfEntry {
 	whole, _ := renderedWhole(allOfEntryValue.schema.Node)
 	return annotation.KeptAllOfEntry{
@@ -72,14 +71,11 @@ func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOf
 	}
 }
 
-// addBuiltPendingKeeps adds to pendingKeeps, the pending keeps of the node
-// placed where placement says, each entry of kept, what the build of the schema
-// written at pointer keeps on that node, with the reports its keeping paired
-// with its key, and returns the reports of none. Each entry's conjunct adds it:
-// on an inline principal's node, the allOf entry written at or above it, else
-// the position (conjunctSiteAt); on the schema's own node, the position. The
-// build reports what it kept wherever it is kept, so the report of an entry
-// kept whole names it not again
+// addBuiltPendingKeeps adds to pendingKeeps, those of the node placement
+// places, each entry of kept, what the build of the schema written at pointer
+// keeps there, with the reports paired with its key, and returns the reports
+// paired with none. The build reports what it kept wherever it is kept, so the
+// report of an entry kept whole names it not again
 // (docs/compilers/openapi.md#allof-inline-residue).
 func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer, kept ir.Unmodeled,
 	keptReports annotation.KeptReports,
@@ -100,7 +96,7 @@ func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement,
 			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
 		}
 		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
-		pendingKeep.Provenance, pendingKeep.Source = entry.Provenance, annotation.KeptByBuild{}
+		pendingKeep.Provenance, pendingKeep.Source = entry.Provenance, annotation.KeptByBuild
 		for _, i := range reports[key] {
 			pendingKeep.Report = append(pendingKeep.Report, diags[i])
 		}
@@ -110,10 +106,8 @@ func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement,
 }
 
 // builtKeeps is where the build of the schema written at pointer keeps what no
-// field of the node placed where placement says holds: on the node itself where
-// it names its own schema, which keeps immediately as keepAround does,
-// else added to pendingKeeps, the pending keeps the frame owning the node
-// settles.
+// field of the node placement places holds: on the schema's own node
+// immediately, else in pendingKeeps, which the frame owning the node settles.
 type builtKeeps struct {
 	pendingKeeps *annotation.PendingKeeps
 	pointer      jsontext.Pointer
@@ -152,7 +146,7 @@ func conjunctSiteAt(comp allOfComposition, at, principal jsontext.Pointer) annot
 	}
 }
 
-// keyWrittenAlike reports whether a and b write key with one value, as the a
+// keyWrittenAlike reports whether a and b write key with one value, as a
 // pending keep compares two writings (annotation.RenderedAlike); one that
 // cannot render is alike to nothing.
 func keyWrittenAlike(a, b *statement.Schema, key string) bool {

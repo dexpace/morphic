@@ -81,21 +81,23 @@ func TestRenderedAlike_ComparesValuesMemberOrderAside(t *testing.T) {
 func TestWholeMembers_ReadsAnObjectsMembersAsWritten(t *testing.T) {
 	t.Parallel()
 	whole := jsontext.Value(`{"type":"string","enum":[ "a" ],"x-k":{"b":1}}`)
-	members := wholeMembers(whole)
+	names, members := wholeMembers(whole)
 	assert.Equal(t, map[string]string{"type": `"string"`, "enum": `[ "a" ]`, "x-k": `{"b":1}`}, stringsOf(members))
-	assert.Equal(t, []string{"type", "enum", "x-k"}, memberNames(whole))
-	assert.Equal(t, []string{"enum", "type", "minimum"}, orderedBy([]string{"minimum", "type", "enum"}, jsontext.Value(`{"enum":[1],"type":"x"}`)),
+	assert.Equal(t, []string{"type", "enum", "x-k"}, names)
+	assert.Equal(t, []string{"enum", "type", "minimum"}, orderedBy([]string{"minimum", "type", "enum"}, []string{"enum", "type"}),
 		"in the order written, those it writes none of last")
 	for name, value := range map[string]string{"empty": "", "an array": `[1]`, "a scalar": `"s"`} {
-		assert.Empty(t, wholeMembers(jsontext.Value(value)), name)
-		assert.Empty(t, memberNames(jsontext.Value(value)), name)
+		names, members := wholeMembers(jsontext.Value(value))
+		assert.Empty(t, members, name)
+		assert.Empty(t, names, name)
 	}
 	for name, value := range map[string]string{
 		"a name with no value": `{"a"`, "an unclosed value": `{"a":[`, "a name that is no string": `{"a":1,2:3}`,
 		"a name that is no UTF-8": "{\"a\":1,\"\xff\":2}",
 	} {
-		assert.NotContains(t, wholeMembers(jsontext.Value(value)), "b", name)
-		assert.LessOrEqual(t, len(memberNames(jsontext.Value(value))), 1, name)
+		names, members := wholeMembers(jsontext.Value(value))
+		assert.NotContains(t, members, "b", name)
+		assert.LessOrEqual(t, len(names), 1, name)
 	}
 }
 

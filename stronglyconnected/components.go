@@ -5,12 +5,8 @@ package stronglyconnected
 
 // Components returns the strongly connected components of the graph whose
 // vertex v has an edge to each vertex adjacency[v] names, every one of them
-// below len(adjacency). It searches from each vertex in turn and returns the
-// components in the order they close, which puts a component after every one
-// its edges reach, each holding its members in the order the search met them.
-// Every vertex is met once and every edge followed once. The components are
-// slices of one backing array, so the search allocates per vertex and not per
-// component.
+// below len(adjacency). A component comes after every one its edges reach,
+// its members in the order the search met them.
 func Components(adjacency [][]int) [][]int {
 	visitor := &adjacencyVisitor{adjacency: adjacency, members: make([]int, 0, len(adjacency)),
 		ends: make([]int, 0, len(adjacency))}
@@ -28,9 +24,9 @@ func Components(adjacency [][]int) [][]int {
 	return out
 }
 
-// adjacencyVisitor reads a graph given as adjacency lists and keeps the
-// components a search closes over it: their members back to back, and where
-// each ends among them.
+// adjacencyVisitor keeps the closed components' members back to back, ends
+// marking where each stops, so a search allocates per vertex, not per
+// component.
 type adjacencyVisitor struct {
 	adjacency [][]int
 	members   []int
@@ -54,9 +50,8 @@ func (visitor *adjacencyVisitor) CloseComponent(members []int) {
 	visitor.ends = append(visitor.ends, len(visitor.members))
 }
 
-// denseNumbers finds the number of a vertex of a graph of vertices 0 to its
-// length less one by a slice. It holds each vertex's number plus one, so its
-// zero value says the vertex is not met.
+// denseNumbers holds each vertex's number plus one, indexed by vertex, so a
+// zero says the vertex is not met.
 type denseNumbers []int
 
 // numberOf returns vertex's number, and false where it has none.

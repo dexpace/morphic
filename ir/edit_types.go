@@ -48,15 +48,15 @@ func typeKind() nodeKind[TypeDef] {
 	}
 }
 
-// ReplaceType holds td at its own ID, in place of the node there. td is a node
-// built afresh, of any kind, which the edit takes as it is: it shares nothing
-// anyone changes with the edited document, and is not changed once taken.
-// UpdateType changes a node instead.
+// ReplaceType holds typeDef at its own ID, in place of the node there. typeDef
+// is a node built afresh, of any kind, which the edit takes as it is: it shares
+// nothing anyone changes with the edited document, and is not changed once
+// taken. UpdateType changes a node instead.
 //
-// It refuses a nil td, an ID the edit holds no node at, the edited document's
-// own node at that ID, which is either unchanged or changed in place, and a td
-// declaring an ID the node it replaces does not but an enum member's own
-// ([Editor]).
+// It refuses a nil typeDef, an ID the edit holds no node at, the edited
+// document's own node at that ID, which is either unchanged or changed in
+// place, and a typeDef declaring an ID the node it replaces does not but an
+// enum member's own ([Editor]).
 func (e *Editor) ReplaceType(typeDef TypeDef) {
 	if IsNilTypeDef(typeDef) {
 		e.refuse("replace rejected: nil type definition")
@@ -74,7 +74,7 @@ func (e *Editor) ReplaceType(typeDef TypeDef) {
 	}
 }
 
-// replaceable reports whether td declares no ID current, the node the edit
+// replaceable reports whether typeDef declares no ID current, the node the edit
 // holds at id, does not, refusing a replacement that does. Its own ID, which
 // its key holds to it, is not among them: current may be nil or off its key.
 // Nor is a member's own (withOwnMembers).

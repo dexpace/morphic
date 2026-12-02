@@ -17,10 +17,9 @@ var (
 )
 
 // keywordValueKinds is the one table of the kinds of value each keyword of
-// [Constraints] bounds (docs/ir/constraints.md#constraints): a numeric bound a
-// number, a length and a pattern a string, a symbol and bytes, an item count a
-// list and a member count an object. A value of any other kind it admits, as
-// JSON Schema's keywords do. A keyword with no row bounds none.
+// [Constraints] bounds (docs/ir/constraints.md#constraints). A value of any
+// other kind it admits, as JSON Schema's keywords do. A keyword with no row
+// bounds none.
 var keywordValueKinds = map[ConstraintKeyword][]ValueKind{
 	ConstraintKeywordMin:            numberValueKinds,
 	ConstraintKeywordExclusiveMin:   numberValueKinds,

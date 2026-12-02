@@ -7,8 +7,8 @@ What a document implies and does not state is derived by one per-document index,
 none goes stale after a transform. Each of its indexes is built whole the first time one of its
 facts needs it and never written again, so a `DocumentFacts` is safe for concurrent use; a caller
 that changes the document builds a new one. The package imports only `ir`, which keeps the
-definitions it indexes: `Supertypes`, `IsSubtype`, `ExposedProperties`, `ComposedOf` and
-`AliasBase`.
+definitions it indexes (`Supertypes`, `IsSubtype`, `ExposedProperties`, `ComposedOf` and
+`AliasBase`), and `stronglyconnected`, which finds the type graph's cycles.
 
 The two relations `ir` walks, subtypes and exposed properties, are walked rather than indexed while
 that is cheaper. A `DocumentFacts` answers a relation's first questions by `ir`'s own walk, limited

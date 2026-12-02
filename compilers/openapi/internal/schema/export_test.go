@@ -23,8 +23,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// MaxChainHops is maxChainHops, for the external tests.
-const MaxChainHops = maxChainHops
+// MaxRefHops is maxRefHops, for the external tests.
+const MaxRefHops = maxRefHops
 
 // MaxAdmissionReads is maxAdmissionReads, for the external tests.
 const MaxAdmissionReads = maxAdmissionReads
@@ -260,3 +260,8 @@ func KeepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema
 
 // NodeHolds is nodeHolds, for the test holding it to the fields it reads.
 func NodeHolds(typeDef ir.TypeDef) bool { return nodeHolds(typeDef) }
+
+// KeepDiscriminator is keepDiscriminator, for the test pinning its guard.
+func KeepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, discriminator *statement.Discriminator, pointer jsontext.Pointer) []ir.Diagnostic {
+	return keepDiscriminator(loweringContext, unmodeled, discriminator, pointer)
+}

@@ -212,11 +212,12 @@ func SourceWords(name string) iter.Seq[string] {
 	}
 }
 
-// IsWordRune reports whether r belongs to a word rather than separating two.
-// Letters and digits are word characters, and a combining mark belongs to the
-// letter it follows: a decomposed "é" is one letter written as two runes. One
-// that is default-ignorable (IsDefaultIgnorable), such as a variation selector
-// or the Hangul filler U+3164, renders as nothing, so it separates too.
+// IsWordRune reports whether character belongs to a word rather than separating
+// two. Letters and digits are word characters, and a combining mark belongs to
+// the letter it follows: a decomposed "é" is one letter written as two runes.
+// One that is default-ignorable (IsDefaultIgnorable), such as a variation
+// selector or the Hangul filler U+3164, renders as nothing, so it separates
+// too.
 //
 // So the result is a word sequence whatever the source spelled the boundary
 // as: a dot, a slash, brackets, _, - or a space. No ASCII rune is
@@ -226,10 +227,10 @@ func IsWordRune(character rune) bool {
 		(character < utf8.RuneSelf || !IsDefaultIgnorable(character))
 }
 
-// IsDefaultIgnorable reports whether r is a Default_Ignorable_Code_Point: a
-// character that renders as nothing where a renderer does not support it. The
-// word grammar separates on one (IsWordRune), and irverify's blank rules take
-// one as invisible.
+// IsDefaultIgnorable reports whether character is a
+// Default_Ignorable_Code_Point: a character that renders as nothing where a
+// renderer does not support it. The word grammar separates on one (IsWordRune),
+// and irverify's blank rules take one as invisible.
 //
 // Package unicode has no table for the property, so it is built from its
 // terms as DerivedCoreProperties.txt defines it: Other_Default_Ignorable_Code_Point,
@@ -260,8 +261,8 @@ func IsDefaultIgnorable(character rune) bool {
 		unicode.Is(unicode.Variation_Selector, character)
 }
 
-// wordBoundary reports whether a new word starts at word rune r, which follows
-// word rune prev and comes before rest, the remainder of the name.
+// wordBoundary reports whether a new word starts at word rune character, which
+// follows word rune prev and comes before rest, the remainder of the name.
 func wordBoundary(prev, character rune, rest string) bool {
 	switch {
 	case carriesCase(character) && (unicode.IsLower(prev) || unicode.IsDigit(prev)):
@@ -275,8 +276,9 @@ func wordBoundary(prev, character rune, rest string) bool {
 	}
 }
 
-// acronymTail reports whether r ends a run of capitals and opens the next word,
-// the S of "HTTPServer": two capitals followed by a lowercase letter.
+// acronymTail reports whether character ends a run of capitals and opens the
+// next word, the S of "HTTPServer": two capitals followed by a lowercase
+// letter.
 //
 // At least one capital must be one lowercasing changes, or the rule splits its
 // own output: a boundary between runes lowercasing leaves alone survives into
@@ -296,19 +298,19 @@ func acronymTail(prev, character rune, rest string) bool {
 	return unicode.IsLower(next)
 }
 
-// carriesCase reports whether lowercasing changes r, as irverify.isCased asks
-// of a whole canonical; the two must agree (GitHub #187). A rune the grammar
-// splits on but lowercasing leaves alone survives into the output still looking
-// like a boundary, and re-canonicalizing would split it again. Double-struck ℤ
-// and ϒ are IsUpper with no lowercase form; titlecase letters are not IsUpper
-// but do change.
+// carriesCase reports whether lowercasing changes character, as
+// irverify.isCased asks of a whole canonical; the two must agree (GitHub #187).
+// A rune the grammar splits on but lowercasing leaves alone survives into the
+// output still looking like a boundary, and re-canonicalizing would split it
+// again. Double-struck ℤ and ϒ are IsUpper with no lowercase form; titlecase
+// letters are not IsUpper but do change.
 //
 // That makes the grammar a fixed point: one pass lowercases every rune that
 // carries case, leaving the two case rules nothing to fire on, and the
 // letter/digit rule is case-independent.
 func carriesCase(character rune) bool { return unicode.ToLower(character) != character }
 
-// isCapital reports whether r is a capital letter form — uppercase or
+// isCapital reports whether character is a capital letter form — uppercase or
 // titlecase. It asks about the letter's form, not a transition: ℤ belongs to a
 // run of capitals whether or not lowercasing changes it, and so does a
 // titlecase letter, though IsUpper reports false. acronymTail pairs it with

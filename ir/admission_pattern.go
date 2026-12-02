@@ -9,17 +9,14 @@ import (
 	"unicode/utf8"
 )
 
-// maxPatternWork bounds the work of judging one text against one pattern: the
-// pattern's size, its length with each count's operand written out as many
-// times as it counts, times the text's length plus one, which Go's regexp
-// matches in time proportional to. A pattern past it is not compiled, and a
-// judgment past it answers unknown.
+// maxPatternWork bounds judging one text against one pattern: the pattern's
+// size, each count's operand written out as often as it counts, times the
+// text's length plus one, which Go's regexp matches in time proportional to.
+// A pattern past it is not compiled, and a judgment past it answers unknown.
 const maxPatternWork = 1 << 20
 
-// patternMatcher is what a reader holds of a pattern it has read: the matcher
-// Go's regexp compiles from it, nil where it lies outside the subset of
-// ECMA-262 both dialects read alike (scanPattern), or past maxPatternWork, and
-// its size.
+// patternMatcher is a pattern as compileReadAlike reads it: its matcher, nil
+// where none is compiled, and its size.
 type patternMatcher struct {
 	matcher *regexp.Regexp
 	size    int
@@ -28,13 +25,11 @@ type patternMatcher struct {
 // patternMatchers holds each pattern a reader has read, for its life.
 type patternMatchers map[string]patternMatcher
 
-// patternAnswer judges text against an ECMA-262 pattern as a RegExp
-// written without flags tests it, a search for a match anywhere in it: yes or
-// no where the pattern lies in the subset Go's regexp reads alike, text holds
-// no character past the Basic Multilingual Plane, which ECMA-262 reads as two
-// code units, and the judgment's work is within maxPatternWork, and unknown
-// otherwise. matchers holds what earlier judgments read, and nil compiles the
-// pattern afresh.
+// patternAnswer judges text against an ECMA-262 pattern as a RegExp written
+// without flags tests it (docs/ir/values.md#patterns): unknown where the
+// pattern lies outside the subset Go's regexp reads alike, text holds a
+// character past the Basic Multilingual Plane, or the work passes
+// maxPatternWork. A nil matchers compiles the pattern afresh.
 func patternAnswer(pattern, text string, matchers patternMatchers) admissionAnswer {
 	if !basicMultilingual(text) {
 		return undecided()
@@ -60,10 +55,9 @@ func (matchers patternMatchers) matcher(pattern string) patternMatcher {
 	return read
 }
 
-// compileReadAlike compiles pattern where both dialects read it alike and its
-// size is within maxPatternWork, and holds no matcher where it is not or Go's
-// regexp refuses it, as it does an unclosed group, a count past 1,000 or a
-// nesting past its depth bound.
+// compileReadAlike compiles pattern where scanPattern reads it alike within
+// maxPatternWork, and holds no matcher otherwise or where Go's regexp refuses
+// it, as it does an unclosed group or a count past 1,000.
 func compileReadAlike(pattern string) patternMatcher {
 	size, alike := scanPattern(pattern)
 	if !alike || size > maxPatternWork {
@@ -111,10 +105,9 @@ const (
 	itemLazy
 )
 
-// patternScan is one scan of a pattern: what is left to read, the size of the
-// pattern and of each group open within it, read so far with its counts
-// written out (sizes), the size of the item read last, which a count repeats,
-// all of them together (total), and what it read last.
+// patternScan is one scan of a pattern. sizes holds the size read so far,
+// counts written out, of the pattern and of each group open in it; lastSize is
+// the last item's, which a count repeats; total is the whole.
 type patternScan struct {
 	rest     string
 	sizes    []int
@@ -125,12 +118,8 @@ type patternScan struct {
 }
 
 // scanPattern returns pattern's size, stopping once it passes maxPatternWork,
-// and reports whether pattern lies in the subset of ECMA-262's grammar, read
-// without flags, that Go's regexp reads alike: characters, escaped
-// punctuation, \t, \n, \v, \f, \r and \x with two hex digits; classes and
-// ranges; \d, \D, \w, \W, \b and \B; ^ and $; capturing and (?:) groups;
-// alternation; and *, +, ?, {n}, {n,} and {n,m}, each greedy or lazy
-// (docs/ir/values.md#patterns).
+// and reports whether pattern lies in the subset of ECMA-262, read without
+// flags, that Go's regexp reads alike (docs/ir/values.md#patterns).
 func scanPattern(pattern string) (size int, alike bool) {
 	if !basicMultilingual(pattern) {
 		return 0, false
@@ -186,8 +175,7 @@ func (scan *patternScan) grow(added int) {
 	scan.total += added
 }
 
-// escape reads an escape outside a class: a class escape, a word boundary
-// assertion or a character escape (characterEscape).
+// escape reads an escape outside a class.
 func (scan *patternScan) escape() {
 	if len(scan.rest) < 2 {
 		scan.alike = false
@@ -207,8 +195,8 @@ func (scan *patternScan) escape() {
 	}
 }
 
-// openGroup reads a group's opening: ( or (?:. Any other (? is a lookaround,
-// a named group or a flag group, which Go's regexp lacks or ECMA-262 refuses.
+// openGroup reads a group's opening, ( or (?:. Any other (? is outside the
+// subset.
 func (scan *patternScan) openGroup() {
 	width := 1
 	if strings.HasPrefix(scan.rest, "(?") {
@@ -239,9 +227,9 @@ func (scan *patternScan) closeGroup() {
 	scan.lastSize, scan.last = group, itemAtom
 }
 
-// quantifier reads a quantifier width bytes long, which must follow an atom:
-// ECMA-262 refuses one at the start, after another and after an assertion.
-// copies is how many more times than once a count writes the atom out.
+// quantifier reads a quantifier width bytes long, which must follow an atom,
+// as ECMA-262 refuses one anywhere else. copies is how many more times than
+// once a count writes the atom out.
 func (scan *patternScan) quantifier(width, copies int) {
 	if scan.last != itemAtom {
 		scan.alike = false
@@ -264,11 +252,9 @@ func (scan *patternScan) questionMark() {
 	scan.quantifier(1, 0)
 }
 
-// braced reads a { that opens a count, {n}, {n,} or {n,m}, n at most m and
-// each written in at most four digits without a leading zero. Any other {,
-// which both dialects may read as a character, is outside the subset: Go's
-// regexp reads {01} as characters and ECMA-262 as a count. Go's regexp
-// refuses a count past 1,000, which compileReadAlike answers unknown.
+// braced reads a { opening a count, {n}, {n,} or {n,m} with n at most m. Any
+// other { is outside the subset: Go's regexp reads {01} as characters and
+// ECMA-262 as a count.
 func (scan *patternScan) braced() {
 	closing := strings.IndexByte(scan.rest, '}')
 	if closing < 0 {
@@ -307,11 +293,9 @@ func repeatCount(digits string) (int, bool) {
 	return count, true
 }
 
-// characterEscape reads the escape text starts with that both dialects read
-// as one character: \ before ASCII punctuation, \t, \n, \v, \f, \r, and \x
-// before two hex digits. It returns the escape's width, and false for any
-// other escape: \a, another letter and a digit among them, which the two
-// dialects read differently or one refuses.
+// characterEscape returns the width of the escape text starts with where both
+// dialects read it as one character, and false for any other escape, which
+// the two read differently or one refuses.
 func characterEscape(text string) (width int, ok bool) {
 	if len(text) < 2 {
 		return 0, false
@@ -333,11 +317,9 @@ func isHexDigit(digit byte) bool {
 	return '0' <= digit && digit <= '9' || 'a' <= digit && digit <= 'f' || 'A' <= digit && digit <= 'F'
 }
 
-// class reads a class, [...] or [^...], of characters, escapes both dialects
-// read as one character, ranges between two such, and the class escapes \d,
-// \D, \w and \W. An empty class is outside the subset: ECMA-262 reads [] as
-// matching nothing and [^] anything, where Go's regexp reads the ] as a
-// member.
+// class reads a class, [...] or [^...]. An empty class is outside the subset:
+// ECMA-262 reads [] as matching nothing and [^] anything, where Go's regexp
+// reads the ] as a member.
 func (scan *patternScan) class() {
 	rest := strings.TrimPrefix(scan.rest[1:], "^")
 	if strings.HasPrefix(rest, "]") {
@@ -355,10 +337,10 @@ func (scan *patternScan) class() {
 	scan.read(len(scan.rest)-len(rest)+1, itemAtom)
 }
 
-// classItem reads the class item text starts with, a member or a range, and
-// returns its width, and false where it is outside the subset: a range with a
-// class escape at either end, which ECMA-262 reads as its members and a -.
-// Both dialects refuse a range whose ends are out of order.
+// classItem returns the width of the class item text starts with, a member or
+// a range, and false where it is outside the subset, as a range with a class
+// escape at an end is: ECMA-262 reads it as its members and a -. A range out
+// of order is left to Go's regexp, which refuses it as ECMA-262 does.
 func classItem(text string) (int, bool) {
 	low := classAtom(text)
 	if !low.ok {
@@ -375,11 +357,9 @@ func classItem(text string) (int, bool) {
 	return low.width + 1 + high.width, true
 }
 
-// classAtom reads the member text starts with, and returns its width and
-// whether it is one character: a class escape, which is not, an escape both
-// dialects read as one (characterEscape), or a character. A [ is outside the
-// subset, as Go's regexp reads [:alpha:] as a named class, and so is \b, a
-// backspace to ECMA-262 that Go's regexp refuses.
+// classAtom reads the member text starts with. A [ is outside the subset, as
+// Go's regexp reads [:alpha:] as a named class, and so is \b, a backspace to
+// ECMA-262 that Go's regexp refuses.
 func classAtom(text string) classMember {
 	switch {
 	case text == "", text[0] == '[':

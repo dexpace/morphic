@@ -14,18 +14,16 @@ import (
 )
 
 // NewFoldValueAdmissionReader returns the value admission reader a fold asks
-// whether a type admits a value: one over the types node finds and their alias
-// chains, index, reading what ir cannot as OpenAPI, the source format, reads it
-// (sourceFormatAdmissions). A run builds one and sets it on each Merger, and
-// each fold reads through a Fresh one of its own (withFoldReader).
+// whether a type admits a value, over the types node finds and their alias
+// chains, index, reading what ir cannot as OpenAPI reads it. A run builds one
+// and sets it on each Merger.
 func NewFoldValueAdmissionReader(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex) *ir.ValueAdmissionReader {
 	return ir.NewValueAdmissionReader(node, index, sourceFormatAdmissions{})
 }
 
 // withFoldReader returns g with a value admission reader of one fold's own
-// (ir.ValueAdmissionReader.Fresh), which the values the fold judges share: a
-// settlement places a model's members between two folds, so no reading
-// outlives the fold that took it.
+// (ir.ValueAdmissionReader.Fresh): a settlement places a model's members
+// between two folds, so no reading outlives the fold that took it.
 func (g *Merger) withFoldReader() *Merger {
 	if g.ValueAdmissionReader == nil {
 		return g
@@ -50,16 +48,14 @@ func (sourceFormatAdmissions) AdmitsUnderEncoding(encoding *ir.Encoding, value i
 		return ir.AdmitsUnknown
 	}
 	admits, _ := admitsFormat(format, value)
-	return admissionOf(admits)
+	return ir.AdmissionOf(admits)
 }
 
 // AdmitsUnderUnmodeledEntry judges value against the keyword entry keeps, by the
-// keyword its key names (keptEntryKeyword): a value of no kind the keyword
-// applies to (typeformat.InstanceKindsKeywordAppliesTo) is admitted, a length
-// bounds a string's code points and a numeric bound a number; a pattern or a
-// format answers unknown, as the compiler reads neither here; a note, a
-// use-bound keyword, a kept default and the content vocabulary assert nothing
-// of a value; any other answers unknown, as does a value of no JSON kind.
+// keyword its key names: a value of no kind the keyword applies to is
+// admitted, a length and a numeric bound are read, a keyword asserting nothing
+// of a value admits it, and any other answers unknown, as does a value of no
+// JSON kind.
 func (sourceFormatAdmissions) AdmitsUnderUnmodeledEntry(key string, entry ir.UnmodeledEntry, value ir.Value) ir.Admission {
 	keyword := keptEntryKeyword(key)
 	kinds, isInstance := typeformat.KindsOfValue(value)
@@ -96,13 +92,11 @@ func fieldNoteKeyword(keyword string) bool {
 }
 
 // withoutShapeEntries returns given, what the declaration written at declared,
-// one the field drops, keeps on its property, less each entry describing the
-// type passed over, which goes with it as its default, constraints and examples
-// do (docs/compilers/openapi.md#allof-redeclared-property): a keyword the
-// declaration writes itself, kept under its own key for want of a home on its
-// type, but one saying something of the field (fieldNoteKeyword), which folds
-// as its docs do. What a fold kept of other declarations stays. It writes to no
-// map it was given.
+// one the field drops, keeps on its property, less each entry the declaration
+// writes itself that describes the type passed over, which goes with it as
+// its constraints do (docs/compilers/openapi.md#allof-redeclared-property). An
+// entry saying something of the field (fieldNoteKeyword) stays. It writes to
+// no map it was given.
 func withoutShapeEntries(declared ir.Provenance, given ir.Unmodeled) ir.Unmodeled {
 	var out ir.Unmodeled
 	for key, entry := range given {
@@ -126,9 +120,7 @@ func writtenAtOrUnder(at, declared ir.Provenance) bool {
 }
 
 // keptEntryKeyword is the keyword an Unmodeled key of the OpenAPI compiler
-// names: what follows its prefix, up to the first path separator, so a key
-// scoped below its carrier names its first segment, which no keyword above
-// reads.
+// names: what follows its prefix, up to the first path separator.
 func keptEntryKeyword(key string) string {
 	keyword, ok := strings.CutPrefix(key, annotation.EntryKey("", ""))
 	if !ok {
@@ -148,9 +140,9 @@ func lengthAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Adm
 	}
 	length := int64(utf8.RuneCountInString(value.String))
 	if keyword == "minLength" {
-		return admissionOf(length >= count)
+		return ir.AdmissionOf(length >= count)
 	}
-	return admissionOf(length <= count)
+	return ir.AdmissionOf(length <= count)
 }
 
 // numberAdmission judges value, a number, against a kept numeric bound or
@@ -167,22 +159,14 @@ func numberAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Adm
 	order := number.Cmp(bound)
 	switch keyword {
 	case "minimum":
-		return admissionOf(order >= 0)
+		return ir.AdmissionOf(order >= 0)
 	case "maximum":
-		return admissionOf(order <= 0)
+		return ir.AdmissionOf(order <= 0)
 	case "exclusiveMinimum":
-		return admissionOf(order > 0)
+		return ir.AdmissionOf(order > 0)
 	case "exclusiveMaximum":
-		return admissionOf(order < 0)
+		return ir.AdmissionOf(order < 0)
 	default:
 		return ir.MultipleOfAdmits(bound, number)
 	}
-}
-
-// admissionOf is a judged answer: yes where admits, no otherwise.
-func admissionOf(admits bool) ir.Admission {
-	if admits {
-		return ir.AdmitsYes
-	}
-	return ir.AdmitsNo
 }

@@ -11,7 +11,7 @@ import (
 	"unicode"
 )
 
-// ValidFormat reports whether s has the syntax format names. The binder reads
+// ValidFormat reports whether text has the syntax format names. The binder reads
 // an anchor's name through it, so a declaration is checked and resolved by one
 // grammar. The checks refuse what no reading of the grammar admits and nothing
 // finer: a URI is judged by the standard library's parser, which takes the
@@ -60,7 +60,7 @@ func ValidFormat(format Format, text string) bool {
 	}
 }
 
-// validVersion reports whether s is major.minor.patch, three runs of decimal
+// validVersion reports whether text is major.minor.patch, three runs of decimal
 // digits joined by dots.
 func validVersion(text string) bool {
 	parts := strings.Split(text, ".")
@@ -69,7 +69,7 @@ func validVersion(text string) bool {
 	})
 }
 
-// validServerURL reports whether s writes only what a URL may hold, its
+// validServerURL reports whether text writes only what a URL may hold, its
 // variables' braces aside, which 3.2's template rule judges: no space, control
 // or other character RFC 3986 leaves out, and a percent sign only as an escape
 // of two hex digits. A template is no URL until its variables are substituted,
@@ -86,12 +86,12 @@ func validServerURL(text string) bool {
 	return true
 }
 
-// isHex reports whether c is a hexadecimal digit.
+// isHex reports whether character is a hexadecimal digit.
 func isHex(character byte) bool {
 	return '0' <= character && character <= '9' || 'a' <= character && character <= 'f' || 'A' <= character && character <= 'F'
 }
 
-// validMediaRanges reports whether s is a comma-separated list of media types
+// validMediaRanges reports whether text is a comma-separated list of media types
 // (RFC 9110 §8.3.1) or ranges of them (§12.5.1). An empty element names
 // nothing and is read past, as an HTTP list's is, but a list must name one.
 func validMediaRanges(text string) bool {
@@ -109,7 +109,7 @@ func validMediaRanges(text string) bool {
 	return named
 }
 
-// validMediaType reports whether s is a media type or a media type range, its
+// validMediaType reports whether text is a media type or a media type range, its
 // parameters included: a type and a subtype, each a token, so a wildcard
 // either side passes and no finer reading of a range is made.
 func validMediaType(text string) bool {
@@ -117,7 +117,7 @@ func validMediaType(text string) bool {
 	return err == nil && strings.Contains(mediaType, "/")
 }
 
-// validURI parses s as a URI reference, or returns nil when it holds a space
+// validURI parses text as a URI reference, or returns nil when it holds a space
 // or a control character, or the parser refuses it.
 func validURI(text string) *url.URL {
 	if strings.ContainsFunc(text, func(character rune) bool { return character <= ' ' || unicode.IsControl(character) }) {
@@ -130,7 +130,7 @@ func validURI(text string) *url.URL {
 	return parsed
 }
 
-// validAnchorName reports whether s is a name a $anchor may declare, by JSON
+// validAnchorName reports whether text is a name a $anchor may declare, by JSON
 // Schema 2020-12 section 8.2.2: a letter or '_', then letters, digits, '-',
 // '_' and '.'. The binder reads a $ref's plain-name fragment through it.
 func validAnchorName(text string) bool {
@@ -145,7 +145,7 @@ func validAnchorName(text string) bool {
 	return text != ""
 }
 
-// validPlainName reports whether s is a plain name JSON Schema drafts 6, 7 and
+// validPlainName reports whether text is a plain name JSON Schema drafts 6, 7 and
 // 2019-09 declare an anchor by (draft-handrews-json-schema-02 §8.2.3): a
 // letter, then letters, digits, '-', '_', ':' and '.'. The binder reads a
 // declaration in such a draft through it.
@@ -161,7 +161,7 @@ func validPlainName(text string) bool {
 	return text != ""
 }
 
-// validEmail reports whether s is a name, one @, and a domain, with no space.
+// validEmail reports whether text is a name, one @, and a domain, with no space.
 func validEmail(text string) bool {
 	local, domain, ok := strings.Cut(text, "@")
 	if !ok || local == "" || domain == "" || strings.Contains(domain, "@") {
@@ -170,7 +170,7 @@ func validEmail(text string) bool {
 	return !strings.ContainsFunc(text, func(character rune) bool { return unicode.IsSpace(character) || unicode.IsControl(character) })
 }
 
-// validComponentName reports whether s matches ^[a-zA-Z0-9\.\-_]+$.
+// validComponentName reports whether text matches ^[a-zA-Z0-9\.\-_]+$.
 func validComponentName(text string) bool {
 	if text == "" {
 		return false
@@ -185,7 +185,7 @@ func validComponentName(text string) bool {
 	return true
 }
 
-// validToken reports whether s is one or more tchar (RFC 9110 §5.6.2).
+// validToken reports whether text is one or more tchar (RFC 9110 §5.6.2).
 func validToken(text string) bool {
 	if text == "" {
 		return false
@@ -201,7 +201,7 @@ func validToken(text string) bool {
 	return true
 }
 
-// validEmbedding reports whether s is a string a callback key may be: text
+// validEmbedding reports whether text is a string a callback key may be: text
 // whose every braced group is a runtime expression, or, with no brace and a
 // leading $, a runtime expression bare. Text with no brace and no leading $
 // holds no expression and is a fixed URL.
@@ -226,7 +226,7 @@ func validEmbedding(text string) bool {
 	}
 }
 
-// validExpression reports whether s is a runtime expression, by the ABNF each
+// validExpression reports whether text is a runtime expression, by the ABNF each
 // specification gives under "Runtime Expressions". A name is any string, so
 // "$request.query." holds an empty one.
 func validExpression(text string) bool {
@@ -254,7 +254,7 @@ func validExpression(text string) bool {
 	return isBody && validPointer(pointer)
 }
 
-// validPointer reports whether s is a JSON pointer as RFC 6901 writes it: empty,
+// validPointer reports whether text is a JSON pointer as RFC 6901 writes it: empty,
 // or "/"-led tokens in which "~" is followed by 0 or 1.
 func validPointer(text string) bool {
 	if text == "" {

@@ -105,7 +105,7 @@ func itemsOf(chains *runChains, ref ir.TypeRef) []ir.TypeRef {
 	return []ir.TypeRef{ref}
 }
 
-// elementsOf returns the element types of td where it is a list or a tuple, a
+// elementsOf returns the element types of typeDef where it is a list or a tuple, a
 // tuple's rest included.
 func elementsOf(typeDef ir.TypeDef) (elements []ir.TypeRef, isArray bool) {
 	switch t := typeDef.(type) {
@@ -179,7 +179,7 @@ func readValue(unions *partUnions, chains *runChains, rules specrules.EncodingRu
 	return readNode(unions, chains, rules, end.typeDef, chains.firstEncoding(ref.Target), encodedBy)
 }
 
-// readNode reads td, the node a value's alias chain ends on, encoding being
+// readNode reads typeDef, the node a value's alias chain ends on, encoding being
 // the one a scalar on the chain names: a primitive, an enum and a literal by
 // their primitive (primitiveCase), a model and a map as objects, an array
 // inside an array by its row or else its items, and a union by its members.

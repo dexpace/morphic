@@ -27,12 +27,13 @@ import (
 // entries are flattened first. Inline entries contribute their properties,
 // with provenance into their source entry.
 //
-// Value constraints written beside the allOf (minProperties, ...), or on an entry
-// that folds, are read as lowerModel reads a plain object's, on the same field,
-// not Unmodeled (GitHub #407). A composition that leaves only a
-// catch-all is a map, as a plain object's is (objectNode). Where discriminated is
-// false, a union the model composes, mixin where not nil, took s's discriminator
-// (lowerSubtypeUnion). when may defer registering it (composeOneReference).
+// Value constraints written beside the allOf (minProperties, ...), or on an
+// entry that folds, are read as lowerModelAt reads a plain object's, on the
+// same field, not Unmodeled (GitHub #407). A composition that leaves only a
+// catch-all is a map, as a plain object's is (objectNode). Where discriminated
+// is false, a union the model composes, mixin where not nil, took schema's
+// discriminator (lowerSubtypeUnion). when may defer registering it
+// (composeOneReference).
 func lowerAllOf(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool, mixin *loweredUnionSite,
 	when registration,
 ) (builtPosition, []ir.Diagnostic) {
@@ -240,10 +241,10 @@ type allOfComposition struct {
 	// warning docs/compilers/openapi.md#allof-disjoint-conjuncts describes, and
 	// is nil otherwise (readAllOf).
 	disjoint []string
-	// speaks marks each entry that folds at the position (foldingAllOfEntries),
-	// and rebased each whose folding keywords write a relative $ref it reads
-	// against another base, so it does not. They are nil where the allOf is not
-	// what the position lowers (allOfDecides).
+	// entryFoldsIntoPosition marks each entry that folds at the position
+	// (allOfEntryFoldingOf), and rebased each whose folding keywords write a
+	// relative $ref it reads against another base, so it does not. They are nil
+	// where the allOf is not what the position lowers (allOfDecides).
 	entryFoldsIntoPosition []bool
 	rebased                []bool
 	// apart is, by index, what each entry's conjuncts write otherwise, which
@@ -257,11 +258,9 @@ type allOfComposition struct {
 	// it composes as a mixin keeps, so no entry writing one keeps it as
 	// unread keywords (mixinPassedUnions).
 	mixinKeeps []conjunctionUnion
-	// homes are the bounds the Model composing the entries holds of its flattened
-	// entries, decided here once: the value bounds of the types the position
-	// admits (boundKinds) that it takes (modelTakes), read alike by the Model, the
-	// keeping of its entries' unread keywords (folds) and the variants it composes
-	// (composedBody), so an entry's bound folds where they take it.
+	// homes are the bounds the Model composing the entries holds of them
+	// (boundKinds, modelTakes), decided here once so that every reader of the
+	// composition folds an entry's bound alike.
 	homes boundHomes
 	// catchAll names the schema object whose additionalProperties and
 	// patternProperties the Model composing the entries types (catchAllSourceOf).
@@ -280,7 +279,7 @@ func (a allOfComposition) folding() allOfEntryFolding {
 	return allOfEntryFolding{entryFoldsIntoPosition: a.entryFoldsIntoPosition, rebased: a.rebased, apart: a.apart}
 }
 
-// allOfEntries returns the entries of s's allOf as its statement flattens
+// allOfEntries returns the entries of schema's allOf as its statement flattens
 // them (statement.Statement.Entries), each with the pointer it was written at,
 // under the schema written at pointer. allOf is associative, so the list
 // classifies exactly as its flat spelling would.
@@ -342,7 +341,7 @@ func readAllOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer j
 	return comp
 }
 
-// allOfRefEntries yields the statements of the $ref entries of s's allOf
+// allOfRefEntries yields the statements of the $ref entries of schema's allOf
 // after flattening: the view an ancestor walk needs, which reads no pointer.
 func allOfRefEntries(loweringContext lowering.Ctx, schema *statement.Schema) iter.Seq[*statement.Statement] {
 	return func(yield func(*statement.Statement) bool) {
@@ -352,33 +351,6 @@ func allOfRefEntries(loweringContext lowering.Ctx, schema *statement.Schema) ite
 			}
 		}
 	}
-}
-
-// FlatEntry is one entry of the allOf FlattenedAllOf reads.
-type FlatEntry struct {
-	// Schema is the entry as written, or the wrapper a run of its own entries
-	// ended with.
-	Schema *statement.Statement
-	// Ref marks an entry that names its schema by $ref, which the reader follows
-	// itself and bounds on its own.
-	Ref bool
-	// Capped marks an inline entry whose own allOf sits past
-	// statement.MaxFlattenDepth and was not flattened, so the reader has not reached
-	// what it declares.
-	Capped bool
-}
-
-// FlattenedAllOf returns s's allOf as the lowering reads it, so a reader outside
-// this package takes the same flattening and the same cap, in the same order
-// (docs/compilers/openapi.md#allof-classification). It reads the entries
-// allOfEntries does.
-func FlattenedAllOf(loweringContext lowering.Ctx, schema *statement.Schema) []FlatEntry {
-	entries := loweringContext.Statements().Read(schema).Entries
-	out := make([]FlatEntry, 0, len(entries))
-	for _, allOfConjunct := range entries {
-		out = append(out, FlatEntry{Schema: loweringContext.Statements().Read(allOfConjunct.Schema), Ref: allOfConjunct.Ref != nil, Capped: allOfConjunct.Capped})
-	}
-	return out
 }
 
 // entryKey is the Unmodeled key an allOf entry at bptr is kept under: "openapi:"
@@ -421,14 +393,13 @@ func compositionRequired(own []string, comp allOfComposition) []string {
 	return append(out, own...)
 }
 
-// fillAllOf classifies and lowers the entries of comp into m (GitHub #599).
+// fillAllOf classifies and lowers the entries of comp into model (GitHub #599).
 //
 // An inline entry merges in place: its `properties` and `required`
 // (requireMembers) merge, its catch-all keywords where it closes the model
 // (catchAllSourceOf), what it writes for the position folds there
-// (foldingAllOfEntries), and the rest stays verbatim beside the model
-// (keepUnmergedEntry, GitHub
-// #123).
+// (allOfEntryFoldingOf), and the rest stays verbatim beside the model
+// (keepUnmergedEntry, GitHub #123).
 //
 // A $ref entry is the reference alone, composing what it names
 // (fillRefEntry). The keywords written beside its $ref are an inline entry
@@ -609,7 +580,7 @@ func addFalseEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 		}
 		site := entrySiteAt(comp, entry.pointer, annotation.WritesBeside)
 		pendingKeep := pendingKeepOf(loweringContext, site, site.EntryKey, writtenKeyword(site.EntryKey), ir.RawValue("false"), ir.ReasonDegradedLowering, nil)
-		pendingKeep.Provenance, pendingKeep.Source = loweringContext.Place().At(entry.pointer), annotation.KeptByBuild{}
+		pendingKeep.Provenance, pendingKeep.Source = loweringContext.Place().At(entry.pointer), annotation.KeptByBuild
 		pendingKeep.Report = []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.FalseSchema, entry.pointer,
 			"boolean false allOf entry matches nothing, so the composition matches nothing; "+
 				"composed model closed and the entry kept verbatim under Unmodeled")}
@@ -617,15 +588,15 @@ func addFalseEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 	}
 }
 
-// applyFalseEntries closes m where comp holds a boolean `false` allOf entry,
-// which addFalseEntryPendingKeeps keeps. It runs after fillComposedAdditional,
-// whose result it overrides, the catch-all included
+// applyFalseEntries closes model where comp holds a boolean `false` allOf
+// entry, which addFalseEntryPendingKeeps keeps. It runs after
+// fillComposedAdditional, whose result it overrides, the catch-all included
 // (docs/compilers/openapi.md#allof-false-branch).
 //
-// A `false` entry admits nothing, so m must not stay open; the rule
+// A `false` entry admits nothing, so model must not stay open; the rule
 // docs/compilers/openapi.md#whole-schema-fallbacks closes a bare `false` schema
-// the same way. m keeps the other entries' contributions, because emptying it
-// would trade one unreported loss for another. A `true` entry constrains
+// the same way. model keeps the other entries' contributions, because emptying
+// it would trade one unreported loss for another. A `true` entry constrains
 // nothing.
 func applyFalseEntries(loweringContext lowering.Ctx, model *ir.Model, comp allOfComposition) []ir.Diagnostic {
 	if slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }) {
@@ -661,13 +632,14 @@ func keepUnmergedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.Pe
 // allOf, writes that the merge reads nowhere: not its properties and required,
 // but where no variant of a union split by kind composes them
 // (composesNoObject), what folds where comp says it speaks, the union the
-// position lowers with the type and discriminator it reads (unionReadsType,
-// routesUnion), nor the catch-all of the entry closing the model. A flattened
-// entry's allOf is consumed; a boolean entry leaves no unread keywords
-// (addFalseEntryPendingKeeps), and a $ref entry homes its siblings on an alias
-// (fillRefEntry), unless it names nothing (failedRefUnreadKeywords).
+// position lowers with the type and discriminator it reads
+// (unionBesideRest.readsType, routesUnion), nor the catch-all of the entry
+// closing the model. A flattened entry's allOf is consumed; a boolean entry
+// leaves no unread keywords (addFalseEntryPendingKeeps), and a $ref entry homes
+// its siblings on an alias (fillRefEntry), unless it names nothing
+// (failedRefUnreadKeywords).
 func compositionUnreadKeywords(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition, i int) []string {
-	typeRead, noObject := unionReadsType(loweringContext, position), composesNoObject(loweringContext, position)
+	typeRead, noObject := readLoweredUnion(loweringContext, position).besideRest.readsType(), composesNoObject(loweringContext, position)
 	entry := comp.entries[i]
 	if entry.schema.Truth != statement.Stated {
 		return nil
@@ -702,9 +674,9 @@ func (a allOfComposition) keptOnMixin(holder *statement.Schema, keyword string) 
 }
 
 // liftedEntryUnion returns where the union position's conjunction chooses is
-// written, position at pointer, and its keyword, where an inline
-// entry of its allOf writes it and its null branches lift onto the reference
-// to the body (unionLiftsNull), which says all of it; "" where none is.
+// written, position at pointer, and its keyword, where an inline entry of its
+// allOf writes it and its null branches lift onto the reference to the body
+// (unionLiftsNull), which says all of it; "" where none is.
 func liftedEntryUnion(loweringContext lowering.Ctx, position *statement.Schema, pointer jsontext.Pointer) (jsontext.Pointer, string) {
 	loweredUnion, ok := readConjunction(loweringContext, position).loweredUnion()
 	if !ok || loweredUnion.holder == position || readLoweredUnion(loweringContext, position).besideRest != unionLiftsNull {
@@ -713,9 +685,9 @@ func liftedEntryUnion(loweringContext lowering.Ctx, position *statement.Schema, 
 	return loweredUnion.keyword.keywordAt(pointer + loweredUnion.rel), string(loweredUnion.keyword)
 }
 
-// diagUnmergedEntry builds the diagnostic announcing the entry k keeps whole,
-// naming the keywords so two entries of the same schema are told apart. The
-// caller records it.
+// diagUnmergedEntry builds the diagnostic announcing the entry keptEntryValue
+// keeps whole, naming the keywords so two entries of the same schema are told
+// apart. The caller records it.
 //
 // An entry declaring a type that cannot be an object is a warning rather than
 // info: the composed ir.Model asserts the value *is* an object, which the entry
@@ -750,11 +722,9 @@ func keptKeywords(unreadKeywords []string, allOfEntryValue allOfEntry) []string 
 	return slices.DeleteFunc(slices.Clone(unreadKeywords), func(k string) bool { return k == "allOf" })
 }
 
-// unmergedWhy words why an entry with unread keywords is kept: what merges and
-// folds is gone from the unread keywords, which are the rest. A flattened
-// entry's nested allOf composes too. A capped one is kept for its depth, not
-// for allOf being a keyword the merge declines, so allOf is left out of the
-// keywords it lists.
+// unmergedWhy words why an entry with unread keywords, the rest once what
+// merges and folds is gone, is kept, a capped one naming them as keptKeywords
+// does.
 func unmergedWhy(unreadKeywords []string, allOfEntryValue allOfEntry) string {
 	const keptTail = " is kept verbatim under Unmodeled"
 	names := namesOf(allOfEntryValue)
@@ -831,10 +801,10 @@ func entryExcludesObject(entrySchema *statement.Schema) bool {
 }
 
 // selectAllOfBase returns the index into entries, the conjuncts of the
-// composition of position whose node is id, of the one that becomes
-// Model.Base, and false when none qualifies (multiple non-hierarchy refs stay
-// Mixins): of the $refs the composition takes (composesRef), the one, or of several, of those whose
-// $ref lands on a schema taking part in a discriminator hierarchy
+// composition of position whose node is id, of the one that becomes Model.Base,
+// and false when none qualifies (multiple non-hierarchy refs stay Mixins): of
+// the $refs the composition takes (composesRef), the one, or of several, of
+// those whose $ref lands on a schema taking part in a discriminator hierarchy
 // (inHierarchy), one whose hierarchy's mapping routes id before one whose does
 // not, then the one whose reference text is the least, so no order written
 // decides.
@@ -871,7 +841,7 @@ func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, positio
 // schema, or one of its discriminated ancestors declares names id, the node a
 // composition of schema lowers to; an empty id is no node, which none names.
 func routesTo(loweringContext lowering.Ctx, schema *statement.Schema, id ir.TypeID) bool {
-	return slices.ContainsFunc(append([]*statement.Schema{schema}, discriminatedAncestors(loweringContext, schema)...), func(a *statement.Schema) bool {
+	return slices.ContainsFunc(append([]*statement.Schema{schema}, slices.Concat(ancestorLevels(loweringContext, schema)...)...), func(a *statement.Schema) bool {
 		discriminator := modelDiscriminator(loweringContext, a).discriminator
 		return discriminator != nil && len(mappingTagsFor(loweringContext, discriminator, id)) > 0
 	})
@@ -896,11 +866,11 @@ type inHierarchyOf struct {
 
 // inHierarchy reports whether schema takes part in a discriminator hierarchy:
 // it declares a discriminator, or composes through allOf, at any depth, a
-// schema that does, the ancestors whose routes tag it (discriminatedAncestors).
+// schema that does, the ancestors whose routes tag it (ancestorLevels).
 // It reads the source, so no lowering order decides it, and every composition
 // naming schema asks, so it is read once a run.
 func inHierarchy(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return lowering.ReadOncePerRun(loweringContext, inHierarchyOf{schema}, func() bool {
-		return discriminates(loweringContext, schema) || len(discriminatedAncestors(loweringContext, schema)) > 0
+		return discriminates(loweringContext, schema) || len(slices.Concat(ancestorLevels(loweringContext, schema)...)) > 0
 	})
 }

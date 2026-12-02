@@ -10,12 +10,11 @@ import (
 	"github.com/dexpace/morphic/scratchstate"
 )
 
-// checkDiscriminatorRoutes asserts each discriminator spells each tag's route
-// once (docs/ir/models.md#discriminator). A decode-only route is one Mapping
-// leaves out, so its key is no key of Mapping, nor, on a union whose empty
-// Mapping routes each variant by the name of its type, one of those names. A
+// checkDiscriminatorRoutes asserts no decode-only route spells a tag the
+// discriminator already routes: by a Mapping entry or, on a union whose Mapping
+// is empty, by a variant's type name (docs/ir/models.md#discriminator). A
 // decoder takes the first spelling, so the second is dead, and a lowering
-// wrote it: a Violation.
+// wrote it.
 func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 	var vs []Violation
 	var names scratchstate.Map[string, bool]
@@ -44,9 +43,8 @@ func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 	return vs
 }
 
-// discriminatorOf is td's discriminator, and td itself where it is a union,
-// whose empty Mapping routes by type name. Any other node, a nil one among
-// them, which checkRegistryKeys reports, holds none.
+// discriminatorOf returns typeDef's discriminator, and typeDef itself where it
+// is a union, whose empty Mapping routes by type name.
 func discriminatorOf(typeDef ir.TypeDef) (*ir.Discriminator, *ir.Union) {
 	switch node := typeDef.(type) {
 	case *ir.Union:
@@ -64,11 +62,8 @@ func discriminatorOf(typeDef ir.TypeDef) (*ir.Discriminator, *ir.Union) {
 	}
 }
 
-// variantTypeNames fills names, empty, with the tag each variant of union is
-// routed by its type's name (ir.VariantNameRoute), and returns it. None is
-// beside a Mapping holding an entry, and a variant naming no type of the
-// registry, which checkReferentialIntegrity reports, or a type with no name,
-// routes by none.
+// variantTypeNames fills names, empty, with the tags union routes a variant by
+// its type's name (ir.VariantNameRoute), and returns it.
 func variantTypeNames(doc *ir.Document, union *ir.Union, names map[string]bool) map[string]bool {
 	for _, variant := range union.Variants {
 		if name, byName := ir.VariantNameRoute(union, doc.Types[variant.Type.Target]); byName {

@@ -222,12 +222,8 @@ func conjunctsOf(loweringContext lowering.Ctx, schemaStatement *statement.Statem
 		return nil
 	}
 	choice := schemaStatement.ChoiceKeywords()
-	subs := slices.Concat(schemaStatement.AllOf, choice.OneOf, choice.AnyOf)
-	out := make([]*statement.Statement, 0, len(subs)+2)
-	if schemaStatement.BesideRef != nil {
-		out = append(out, loweringContext.Statements().Read(schemaStatement.BesideRef))
-	}
-	for _, branch := range subs {
+	out := conjunctsIn(loweringContext, schemaStatement.Schema)
+	for _, branch := range slices.Concat(choice.OneOf, choice.AnyOf) {
 		out = append(out, loweringContext.Statements().Subschema(branch))
 	}
 	if next, _ := declaredOf(loweringContext, schemaStatement); next != nil {

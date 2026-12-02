@@ -49,9 +49,9 @@ func (ex exchange) value(node *yaml.Node) (ir.LinkValue, *linkFailure) {
 	}
 }
 
-// substitutedString returns the first string within irValue, in source order,
+// substitutedString returns the first string within linkValue, in source order,
 // that an expression is substituted into, and false for none. It walks with a
-// stack of its own rather than recursing, so irValue's depth, which
+// stack of its own rather than recursing, so linkValue's depth, which
 // value.FromNode bounds, bounds no call stack here.
 func substitutedString(linkValue *ir.Value) (string, bool) {
 	stack := []*ir.Value{linkValue}

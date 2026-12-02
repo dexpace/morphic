@@ -6,16 +6,15 @@ package ir
 import "slices"
 
 // modelFacts is what a [ValueAdmissionReader] reads of a model's composition,
-// once for its life: its flattening, its members by wire name,
-// and the models it composes along Base and Mixins through alias scalars, the
-// model first, with what those and the aliases between them keep.
+// once for its life.
 type modelFacts struct {
 	flat     Flattening
 	declared map[string]*FlatProperty
 	// required lists the members the flattening requires, a name only a
 	// Requires lists among them.
 	required []string
-	// composition holds the model and every model it composes, each once.
+	// composition holds the model, first, and every model it composes along
+	// Base and Mixins through alias scalars, each once.
 	composition []TypeID
 	// aliases holds what each alias chain between them adds.
 	aliases []*aliasChainFacts
@@ -72,12 +71,7 @@ func (reader *ValueAdmissionReader) modelFactsOf(id TypeID) *modelFacts {
 
 // modelAnswer is what the model at id decides of value itself, judged as JSON
 // Schema judges its composition, and its edges, the composition entries naming
-// no model, each of which must admit value too: an object holding every
-// required member, each member it holds admitted by every declaration of it,
-// each member a model of the composition declares none for admitted by that
-// model's closure, its member count within the composition's intersected
-// bounds (PropertyCountBounds), and a yes unknown where a model or a
-// declaration keeps an entry ir cannot read.
+// no model, each of which must admit value too.
 func (call *admissionCall) modelAnswer(id TypeID, value *Value, depth int) (admissionAnswer, []admissionEdge) {
 	if value.Kind != ValueObject {
 		return kindRefused(call.reader.nodeOf(id)), nil
@@ -172,10 +166,8 @@ func (call *admissionCall) declarationAnswer(property *Property, value *Value, d
 }
 
 // closureAnswer judges a member the model at id's own flattening declares
-// none for by that model's closure: a catch-all's value type where it has
-// one, and unknown where a pattern might match; else any member where the
-// model is open, none where it is closed, and where it is closed after
-// composition, one some model of its own composition evaluates.
+// none for by that model's closure. A pattern catch-all answers unknown, as a
+// pattern might match the name.
 func (call *admissionCall) closureAnswer(id TypeID, own *modelFacts, field *Field, depth int) admissionAnswer {
 	model, _ := call.reader.nodeOf(id).(*Model)
 	catchAll := model.AdditionalProperties
@@ -198,13 +190,10 @@ func (call *admissionCall) closureAnswer(id TypeID, own *modelFacts, field *Fiel
 }
 
 // evaluatedAnswer is whether a member a model closed after composition
-// declares none for is one its own composition evaluates: yes where a model of
-// it holds a catch-all with a value, which then judges the member as that
-// model's closure, or where it names a map, whose catch-all evaluates every
-// member and judges it as an entry of the composition; unknown where one holds
-// patterns alone, keeps an entry ir cannot read, an applicator that may
-// evaluate it among them, or the composition names a union, whose variants
-// may evaluate it; and no otherwise.
+// declares none for is one its own composition evaluates. A catch-all with a
+// value or a map evaluates it and judges it itself, so the answer is yes;
+// patterns alone, an entry ir cannot read or a union's variants may, so it is
+// unknown.
 func (call *admissionCall) evaluatedAnswer(own *modelFacts) admissionAnswer {
 	if own.holdsMap {
 		return admitted()

@@ -49,7 +49,7 @@ const (
 )
 
 // ConstraintKeywords yields every [ConstraintKeyword] once, in their fixed
-// order: ConstraintKeywordMin first, ConstraintKeywordPatternMessage last.
+// order.
 func ConstraintKeywords() iter.Seq[ConstraintKeyword] {
 	return func(yield func(ConstraintKeyword) bool) {
 		for keyword := ConstraintKeywordMin; keyword <= ConstraintKeywordPatternMessage; keyword++ {
@@ -102,8 +102,8 @@ func (keyword ConstraintKeyword) String() string {
 
 // keywordSlot is where a [Constraints] stores one keyword, exactly one of a
 // number's, a count's or a text's, and how two values of it intersect: a
-// number or a count by its function, which returns the value saying what both
-// say and false where no one value does, and a text only where both are one.
+// number or a count by its function, false where no one value says what both
+// do, and a text only where both are one.
 type keywordSlot struct {
 	number             **BigVal
 	count              **int64
@@ -180,6 +180,26 @@ func (slot keywordSlot) clear() {
 // SetsKeyword reports whether constraints sets keyword. A nil set sets none.
 func (constraints *Constraints) SetsKeyword(keyword ConstraintKeyword) bool {
 	return constraints != nil && constraints.slotOf(keyword).holdsValue()
+}
+
+// KeywordText returns the value constraints sets keyword to as written, a
+// count in decimal, "" where it sets none, and whether keyword holds a text
+// rather than a number or a count. A nil set sets none.
+func (constraints *Constraints) KeywordText(keyword ConstraintKeyword) (written string, isText bool) {
+	if constraints == nil {
+		constraints = &Constraints{}
+	}
+	slot := constraints.slotOf(keyword)
+	switch {
+	case slot.text != nil:
+		return *slot.text, true
+	case !slot.holdsValue():
+		return "", false
+	case slot.number != nil:
+		return string(**slot.number), false
+	default:
+		return strconv.FormatInt(**slot.count, 10), false
+	}
 }
 
 // SameKeywordValue reports whether a and b say one thing of keyword: neither

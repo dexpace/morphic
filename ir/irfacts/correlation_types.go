@@ -41,7 +41,7 @@ func namespaced(namespace []string, key string) string {
 	return key
 }
 
-// offerType offers key to the type id, and, when it takes it, keys what td
+// offerType offers key to the type id, and, when it takes it, keys what typeDef
 // names.
 func (c *correlator) offerType(key string, id ir.TypeID, typeDef ir.TypeDef) {
 	c.offer(key, string(id), func(correlator *correlator, key string) { correlator.typeParts(key, typeDef) })
@@ -60,9 +60,9 @@ func (c *correlator) ref(key string, ref *ir.TypeRef) {
 	c.offerType(key, ref.Target, typeDef)
 }
 
-// typeParts offers the keys of what td, keyed key, names: a model's members, a
-// union's tagged or named variants, an enum's members, a container's elements
-// and a scalar's base, and what an encoding decodes to.
+// typeParts offers the keys of what typeDef, keyed key, names: a model's
+// members, a union's tagged or named variants, an enum's members, a container's
+// elements and a scalar's base, and what an encoding decodes to.
 func (c *correlator) typeParts(key string, typeDef ir.TypeDef) {
 	switch t := typeDef.(type) {
 	case *ir.Model:

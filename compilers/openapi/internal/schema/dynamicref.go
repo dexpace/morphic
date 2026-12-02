@@ -87,12 +87,10 @@ func dynamicExpansion(loweringContext lowering.Ctx, schema *statement.Schema, po
 	return at, "", true
 }
 
-// narrowsExpansionToNull reports whether the value keywords schema writes
-// beside its dynamic reference, which expands to at, say null alone and are
-// no idiom of the nullable-inference policy, which reads them as the one
-// reference or null where what it lands on keeps null out
-// (nullIdiomConsumes): they then narrow the expansion to null, which no
-// expansion carries.
+// narrowsExpansionToNull reports whether the value keywords beside schema's
+// dynamic reference, expanding to at, narrow it to null, which no expansion
+// carries: they say null alone, and the nullable-inference policy does not
+// read them as its reference-or-null idiom (nullIdiomConsumes).
 func narrowsExpansionToNull(loweringContext lowering.Ctx, schema *statement.Schema, at reftable.DocumentPointer) bool {
 	if !declaresNullAlone(loweringContext, schema) {
 		return false
@@ -103,12 +101,11 @@ func narrowsExpansionToNull(loweringContext lowering.Ctx, schema *statement.Sche
 	return !consumed
 }
 
-// dynamicRefConjunct returns the schema writing the dynamic reference that
-// schema, written at pointer, expands through, and where it is written: schema
-// itself, or, where schema writes none, the one entry its allOf holds in place,
-// as written at schema (entryInPlace, docs/compilers/openapi.md#dynamic-ref),
-// read so down each such entry, as flattening nests at most
-// statement.MaxFlattenDepth deep.
+// dynamicRefConjunct returns the schema writing the dynamic reference schema,
+// written at pointer, expands through, and where it is written: schema itself,
+// or down the one entry each allOf holds in place (entryInPlace,
+// docs/compilers/openapi.md#dynamic-ref), at most statement.MaxFlattenDepth
+// deep, as flattening nests.
 func dynamicRefConjunct(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (*statement.Schema, jsontext.Pointer) {
 	for range statement.MaxFlattenDepth + 1 {
 		if declaresDynamicRef(schema) || !entryInPlace(schema) {
@@ -375,8 +372,7 @@ func recordUnexpandedDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmo
 }
 
 // unexpandedDynamicRef returns the dynamic reference schema writes at pointer
-// that recordUnexpandedDynamicRef keeps, and why it was not expanded: one that
-// is written, is no $ref a reference site spells, and did not expand.
+// that recordUnexpandedDynamicRef keeps, and why it was not expanded.
 func unexpandedDynamicRef(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (dynamicRef, string, bool) {
 	ref, written := dynamicRefOf(loweringContext, schema, pointer)
 	if !written || schema.Ref != nil && schema.Ref.Keyword == ref.keyword {
@@ -404,10 +400,9 @@ func dynamicExpanded(loweringContext lowering.Ctx, schema *statement.Schema, poi
 }
 
 // readAlone returns how a report on schema names the context reading it where
-// schema is an allOf entry lowered as a position of its own, which its
-// composition reads as an entry too: as the target of the least $ref landing
-// on it (firstReferrers), or of a reference where no $ref does; "" for any
-// other schema.
+// schema is an allOf entry also lowered as a position of its own: as the target
+// of the least $ref landing on it, or of a reference where none does; "" for
+// any other schema.
 func readAlone(loweringContext lowering.Ctx, schema *statement.Schema) string {
 	at, placed := siteOf(schema)
 	if !placed || at.Pointer.Parent().LastToken() != "allOf" {

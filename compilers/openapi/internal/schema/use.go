@@ -237,9 +237,9 @@ func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *stateme
 		if !readsThrough {
 			return nil
 		}
-		return entryStatement(loweringContext, schema, i)
+		return loweringContext.Statements().Read(loweringContext.Statements().Read(schema).Entries[i].Schema)
 	}
-	if len(refs) != 1 || !allOfMayRefine(schema) || declaresUnion(schema) || !decoratesOnly(loweringContext, schema) {
+	if len(refs) != 1 || !writesConjuncts(schema) || declaresUnion(schema) || !decoratesOnly(loweringContext, schema) {
 		return nil
 	}
 	return refs[0]
@@ -360,31 +360,24 @@ func readLent(loweringContext lowering.Ctx, schemaStatement *statement.Statement
 // schemaStatement starts that writes more than its $ref, then the schema the
 // run ends on and its lending entries, and returns that schema. It is false,
 // the run lending nothing past what it appended, where the run ends on no
-// schema, as a chain that loops or fails does. The table's count of the chain's
-// hops bounds the run.
+// schema, as a chain that loops or fails does.
 func (u *Use) appendFallbackChainRun(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (*statement.Schema, bool) {
-	var referenceSite reftable.ReferenceSite
-	if schemaStatement.Ref != nil && schemaStatement.Ref.Bound {
-		referenceSite = schemaStatement.Ref.Entry
-		if referenceSite.Chain.Status != reftable.Resolved {
-			return nil, false
-		}
+	if ref := schemaStatement.Ref; ref != nil && ref.Bound && ref.Entry.Chain.Status != reftable.Resolved {
+		return nil, false
 	}
-	for range referenceSite.Chain.Hops + 1 {
-		if schemaStatement.Truth != statement.Stated {
-			return nil, false
+	for step := range refChain(loweringContext, schemaStatement) {
+		written := step.statement
+		if written == nil || written.Truth != statement.Stated {
+			break
 		}
-		at := placeOf(loweringContext, schemaStatement)
-		if schemaStatement.Ref == nil {
-			u.appendFallbackReferent(schemaStatement.Schema, at)
-			u.lendEntries(loweringContext, schemaStatement.Schema, at)
-			return schemaStatement.Schema, true
+		if written.Ref == nil || writesMoreThanRef(written.Schema) {
+			at := placeOf(loweringContext, written)
+			u.appendFallbackReferent(written.Schema, at)
+			u.lendEntries(loweringContext, written.Schema, at)
 		}
-		if writesMoreThanRef(schemaStatement.Schema) {
-			u.appendFallbackReferent(schemaStatement.Schema, at)
-			u.lendEntries(loweringContext, schemaStatement.Schema, at)
+		if written.Ref == nil {
+			return written.Schema, true
 		}
-		schemaStatement = declared(loweringContext, schemaStatement)
 	}
 	return nil, false
 }
@@ -462,7 +455,7 @@ func DecidingSchema(loweringContext lowering.Ctx, schema *statement.Schema) *sta
 			// A principal the keywords beside the allOf are is schema's own.
 			break
 		}
-		principal := entryStatement(loweringContext, schema, i)
+		principal := loweringContext.Statements().Read(loweringContext.Statements().Read(schema).Entries[i].Schema)
 		schema = principal.Schema
 		if principal.Ref != nil {
 			schema = refBranchTarget(loweringContext, principal)

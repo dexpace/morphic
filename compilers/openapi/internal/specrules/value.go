@@ -51,7 +51,7 @@ func (w *walker) value(frame frame, fld Field, val *yaml.Node, depth int) {
 }
 
 // dialectShape judges a value of a Schema Object field that the schema lowering
-// reads otherwise than its shape says, read with frameValue's rows, and reports
+// reads otherwise than its shape says, read with frame's rows, and reports
 // whether it did: a numeric bound, read as the decimal it spells, quoted or not
 // (decimalBound), bar a null, read as left out, and a number its range refuses,
 // such as a multipleOf of 0; and an `items` written as a list where the rows
@@ -72,7 +72,7 @@ func dialectShape(walker *walker, frame frame, fld Field, node *yaml.Node, ptr j
 }
 
 // decimalBound reports an exclusive bound written in the other form than
-// frameValue's rows give it, a boolean modifying the bound beside it or a
+// frame's rows give it, a boolean modifying the bound beside it or a
 // number of its own, and a bound, a boolean exclusive bound aside, no decimal
 // spells, quoted or not (value.NumericLiteral), each an error at the value.
 func decimalBound(walker *walker, frame frame, fld Field, node *yaml.Node, ptr jsontext.Pointer) {

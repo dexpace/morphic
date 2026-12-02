@@ -90,9 +90,9 @@ func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bo
 }
 
 // definedAt returns the Schema Object's fields obj defines at minor in dialect
-// dialectValue, in table order: every one the minor defines where dialectValue
+// dialect, in table order: every one the minor defines where dialect
 // reads the minor's own keywords, else OpenAPI's own fields and then
-// dialectValue's keywords.
+// dialect's keywords.
 func definedAt(obj Object, minor Minor, dialect dialect) []Field {
 	var keywords []Field
 	if dialect.keywords != nil {

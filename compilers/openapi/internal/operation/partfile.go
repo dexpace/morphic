@@ -95,12 +95,12 @@ func readPartBranch(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Ref
 	return readBranch(serviceContext, branch)
 }
 
-// isArraySchema reports whether s writes the type array, alone or with null.
+// isArraySchema reports whether oasSchema writes the type array, alone or with null.
 func isArraySchema(oasSchema *oas3.Schema) bool {
 	return oasSchema != nil && slices.Equal(withoutNull(oasSchema.GetType()), []oas3.SchemaType{oas3.SchemaTypeArray})
 }
 
-// readElements reads the elements of the array js, whose schema is s, as one:
+// readElements reads the elements of the array js, whose schema is oasSchema, as one:
 // a draft's tuple entries and the additionalItems past them
 // (schema.ListedTuple), else its prefixItems and the items following them, a
 // rest of false admitting none. An array writing no rest reads as other, as

@@ -25,11 +25,8 @@ import (
 const maxMeaningPairs = 1024
 
 // sameMeaning judges whether two declarations admit exactly the same values,
-// each read in its own document and dialect (docs/compilers/openapi.md#allof-refinement):
-// on the nodes they lowered to where both lowered to one, and otherwise on
-// what each writes, where the two read it alike and each reference it writes
-// lands on targets admitting alike. Where that cannot be shown, as for a node
-// lookup does not find, they are not alike.
+// each read in its own document and dialect (docs/compilers/openapi.md#allof-refinement).
+// Where that cannot be shown, they are not alike.
 type sameMeaning struct {
 	loweringContext lowering.Ctx
 	// nodes finds the ID of the node lowered at a coordinate, and the node
@@ -90,13 +87,10 @@ func (m *sameMeaning) text(a, b reftable.DocumentPointer, text ir.RawValue) bool
 }
 
 // textPairs reports whether text, written alike at a and at b, can say the
-// same at both, and returns the pairs of nodes it does where each admits
-// alike: the two documents read it alike, by one minor and one dialect
-// (specrules.SchemaRules.ReadsAlike), unless it writes a reference alone,
-// which reads alike in every one; and each reference it writes names one
-// schema from both, read against one base, or lands, as the reference table
-// resolved it, on two nodes, a pair returned. Text whose references cannot
-// all be read, or one landing on no node, is not alike.
+// same at both, and returns the pairs of nodes its references land on, each of
+// which must admit alike for it to. A reference alone reads alike in every
+// dialect. Text whose references cannot all be read, or one landing on no
+// node, is not alike.
 func (m *sameMeaning) textPairs(a, b reftable.DocumentPointer, text ir.RawValue) ([][2]ir.TypeID, bool) {
 	if !m.loweringContext.Rules().At(a).ReadsAlike(m.loweringContext.Rules().At(b)) && !annotation.ReferenceAlone(text) {
 		return nil, false
@@ -139,12 +133,10 @@ func (m *sameMeaning) targets(a, b reftable.DocumentPointer) ([2]ir.TypeID, bool
 	return [2]ir.TypeID{nodeA, nodeB}, placedA && placedB && heldA && heldB
 }
 
-// admitAlike reports whether the two nodes of each of pairs admit alike: of
-// one kind, encoded alike but for what places and names them, and naming
-// pairs of nodes, and keeping text, that admit alike in turn (nodePairs). A
-// pair met again is taken as alike, so a cycle ends; past the judgment's
-// bound, nothing is shown. An annotated judgment reads each pair's
-// annotations too (readAnnotations).
+// admitAlike reports whether the two nodes of each of pairs admit alike
+// (nodePairs). A pair met again is taken as alike, so a cycle ends; past the
+// judgment's bound, nothing is shown. An annotated judgment reads each pair's
+// annotations too.
 func (m *sameMeaning) admitAlike(pairs [][2]ir.TypeID) bool {
 	for queue := pairs; len(queue) > 0; queue = queue[1:] {
 		entry := queue[0]
@@ -173,10 +165,8 @@ func (m *sameMeaning) judgePair(pair [2]ir.TypeID) ([][2]ir.TypeID, bool) {
 	return m.nodePairs(pair[0], pair[1])
 }
 
-// annotationsCarried reports whether kept and other admit alike (admitAlike),
-// and, where they do, whether kept's nodes carry every annotation other's
-// give, each pair of nodes compared read along its chains of bare aliases
-// (carries).
+// annotationsCarried reports whether kept and other admit alike and, where
+// they do, whether kept's nodes carry every annotation other's give.
 func (m *sameMeaning) annotationsCarried(kept, other ir.TypeID) merge.AnnotationCarriage {
 	m.annotated = true
 	switch {
@@ -197,12 +187,10 @@ func (m *sameMeaning) readAnnotations(pair [2]ir.TypeID) {
 	}
 }
 
-// nodePairs reports whether the nodes a and b can admit alike, and returns
-// the pairs of nodes they do where each admits alike: of one kind, encoded
-// alike but for what places and names them and for the nodes they name, each
-// pair of which is returned, and each entry they keep verbatim writing a
-// reference, taken in one order, saying alike where each is written
-// (textPairs), the pairs its references land on returned too.
+// nodePairs reports whether the nodes a and b can admit alike, being of one
+// kind and encoded alike but for what places and names them, and returns the
+// pairs of nodes they do where each pair does: the nodes they name, and those
+// the references they keep verbatim land on (textPairs).
 func (m *sameMeaning) nodePairs(a, b ir.TypeID) ([][2]ir.TypeID, bool) {
 	nodeA, heldA := m.nodes.node(a)
 	nodeB, heldB := m.nodes.node(b)
@@ -259,9 +247,7 @@ func (m *sameMeaning) bareAliasChain(id ir.TypeID) iter.Seq[ir.TypeID] {
 }
 
 // bareAlias returns the node node names as its Base, where it is a Scalar or a
-// Model saying nothing beside that Base admitting no null: no constraint,
-// encoding, member, value or kept text of its own, encoded alike but for its
-// Base as a node of its kind holding nothing (meaningText).
+// Model saying nothing beside that Base, which admits no null.
 func bareAlias(node ir.TypeDef, held bool) (ir.TypeID, bool) {
 	if !held || ir.IsNilTypeDef(node) {
 		return "", false

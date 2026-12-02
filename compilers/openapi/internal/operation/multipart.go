@@ -142,7 +142,7 @@ const (
 )
 
 // keepUnkeyedEncodings keeps whole each entry of media's encoding map whose key
-// names none of the parts partWalkValue found, under Unmodeled at
+// names none of the parts partWalk found, under Unmodeled at
 // annotation.EntryKey("encoding", key), with one info each, which why completes
 // (docs/compilers/openapi.md#multipart-encoding). Where the walk decides the
 // key names no property it also warns (unknownEncodingKey), save outside form
@@ -297,7 +297,7 @@ func (k partKeys) partless(chains *runChains) []ir.Diagnostic {
 		"form body's schema declares no object, so it names no part to send; lowered as declared")}
 }
 
-// mayHoldParts reports whether td, a form body's type or a variant of it, may
+// mayHoldParts reports whether typeDef, a form body's type or a variant of it, may
 // hold a part: a model, a map, an object value, whose members name its parts,
 // or the top type, or no node, which another finding reports.
 func mayHoldParts(typeDef ir.TypeDef) bool {
@@ -313,7 +313,7 @@ func mayHoldParts(typeDef ir.TypeDef) bool {
 	}
 }
 
-// declared returns the encoding of keyedPartValue as property, one of the
+// declared returns the encoding of keyedPart as property, one of the
 // declarations the body's type holds of its name, declares it: the entry
 // written, with the structural flags and the default content type read off
 // property and part, the schemas declaring it (declarationSchemas), so a part
@@ -370,7 +370,7 @@ func declaredProperty(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Refer
 	return dc.IDs().Property(at.Pointer), placed && read
 }
 
-// keepWhole keeps the entry of keyedPartValue, a part the body's type holds no
+// keepWhole keeps the entry of keyedPart, a part the body's type holds no
 // property for, whole, as keepUnkeyedEncodings keeps one naming no part. Where
 // the entry cannot be kept, what its lowering kept of it holds instead, so
 // what the lowering announced holds. A part with no entry keeps nothing: the
@@ -412,11 +412,11 @@ type bodyPart struct {
 }
 
 // maxPartRefHops bounds how many $ref targets and union branches bodyParts
-// enters down a composition. Inline allOf wrappers are not counted:
-// schema.FlattenedAllOf reads them, with the cap the lowering uses. A target is
-// entered again only when a shorter path reaches it, so an allOf cycle (GitHub
-// #642) costs one visit, and the bound is reported only for a target no path
-// reaches within it.
+// enters down a composition. Inline allOf wrappers are not counted: the
+// statement flattens them (statement.Statement.Entries), with the cap the
+// lowering uses. A target is entered again only when a shorter path reaches it,
+// so an allOf cycle (GitHub #642) costs one visit, and the bound is reported
+// only for a target no path reaches within it.
 const maxPartRefHops = 16
 
 // partWalk is what bodyParts found, which bound cut it short, and what keeps
@@ -461,7 +461,7 @@ type partVisits struct {
 	catchAllValues *[]*oas3.JSONSchema[oas3.Referenceable]
 }
 
-// markCapped records the allOf entries of b, an inline entry past the
+// markCapped records the allOf entries of oasSchema, an inline entry past the
 // flattening depth, as targets the walk did not follow.
 func (v partVisits) markCapped(oasSchema *oas3.Schema) {
 	for _, entry := range oasSchema.GetAllOf() {
@@ -504,10 +504,10 @@ func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refere
 // the schema or an inline allOf entry. A name declared more than once is one
 // part, at its first declaration's place, with every declaration kept
 // (dedupeParts). The allOf entries are the lowering's own
-// (schema.FlattenedAllOf); a $ref branch and a union branch are followed here,
-// up to maxPartRefHops. v records the fewest hops each target was entered at,
-// so one met again by no shorter path yields no parts, and the bounds that cut
-// the walk.
+// (statement.Statement.Entries); a $ref branch and a union branch are followed
+// here, up to maxPartRefHops. partVisits records the fewest hops each target
+// was entered at, so one met again by no shorter path yields no parts, and the
+// bounds that cut the walk.
 func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisits partVisits) partWalk {
 	oasSchema := schemaOf(partVisits.c.Bindings(), js)
 	if oasSchema == nil || hops > maxPartRefHops {
@@ -523,13 +523,15 @@ func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisits par
 	partVisits.note(js, oasSchema)
 	partWalk := partWalk{parts: propertyParts(oasSchema)}
 	branches := []*oas3.Schema{oasSchema}
-	for _, br := range schema.FlattenedAllOf(partVisits.c, statementOf(partVisits.c, js)) {
-		if br.Ref {
-			partWalk.parts = append(partWalk.parts, bodyParts(statement.ParsedAt(br.Schema), hops+1, partVisits).parts...)
+	statements := partVisits.c.Statements()
+	for _, br := range statements.Read(statementOf(partVisits.c, js)).Entries {
+		entry := statement.ParsedAt(statements.Read(br.Schema))
+		if br.Ref != nil {
+			partWalk.parts = append(partWalk.parts, bodyParts(entry, hops+1, partVisits).parts...)
 			continue
 		}
-		bs := schemaOf(partVisits.c.Bindings(), statement.ParsedAt(br.Schema))
-		partVisits.note(statement.ParsedAt(br.Schema), bs)
+		bs := schemaOf(partVisits.c.Bindings(), entry)
+		partVisits.note(entry, bs)
 		partWalk.parts = append(partWalk.parts, propertyParts(bs)...)
 		branches = append(branches, bs)
 		if br.Capped {
@@ -545,10 +547,10 @@ func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisits par
 	return partWalk
 }
 
-// note records in v.open that s, the schema js is entered as, leaves a key
+// note records in v.open that oasSchema, the schema js is entered as, leaves a key
 // undecided: it admits members it names no property for (admitsMembers), or js
-// or s declares properties where the walk reads none (declaresUnread). It
-// collects the value schemas of the catch-alls s holds in v.catchAllValues.
+// or oasSchema declares properties where the walk reads none (declaresUnread). It
+// collects the value schemas of the catch-alls oasSchema holds in v.catchAllValues.
 func (v partVisits) note(js *oas3.JSONSchema[oas3.Referenceable], oasSchema *oas3.Schema) {
 	*v.catchAllValues = append(*v.catchAllValues, catchAllValues(v.c.Statements(), oasSchema)...)
 	if oasSchema != nil && (admitsMembers(v.c.Statements(), oasSchema) || declaresUnread(v.c, js, oasSchema)) {
@@ -556,7 +558,7 @@ func (v partVisits) note(js *oas3.JSONSchema[oas3.Referenceable], oasSchema *oas
 	}
 }
 
-// admitsMembers reports whether s holds a catch-all for members it names no
+// admitsMembers reports whether oasSchema holds a catch-all for members it names no
 // property for: an additionalProperties or unevaluatedProperties other than
 // false, or a patternProperties. A key such a member could have is not shown
 // to name nothing, though OpenAPI asks a key to name a declared property.
@@ -572,7 +574,7 @@ func admitting(memoizingSchemaReader *statement.MemoizingSchemaReader, js *oas3.
 	return truth != statement.Unwritten && !truth.ReadsFalse()
 }
 
-// catchAllValues returns the value schemas of the catch-alls s, which may be
+// catchAllValues returns the value schemas of the catch-alls oasSchema, which may be
 // nil, holds that admit a member (admitting), additionalProperties,
 // unevaluatedProperties and each patternProperties entry, in that order.
 func catchAllValues(memoizingSchemaReader *statement.MemoizingSchemaReader, oasSchema *oas3.Schema) []*oas3.JSONSchema[oas3.Referenceable] {
@@ -589,7 +591,7 @@ func catchAllValues(memoizingSchemaReader *statement.MemoizingSchemaReader, oasS
 }
 
 // declaresUnread reports whether a property can be declared, or a member
-// admitted, where the part walk reads none: under what s, the end of the chain
+// admitted, where the part walk reads none: under what oasSchema, the end of the chain
 // of $refs js starts, writes that it does not read (writesUnread), past a $ref
 // resolving to nothing, and beside a $ref on the chain, which the walk reads
 // to its end (schemaOf). A chain returning to a site it read declares what
@@ -616,16 +618,16 @@ func declaresUnread(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refer
 	}
 }
 
-// writesUnread reports whether s writes a keyword that can declare a property
+// writesUnread reports whether oasSchema writes a keyword that can declare a property
 // the part walk does not read: if, then, else, dependentSchemas or a
-// $dynamicRef, unless that is the reference keyword s is a reference site under
+// $dynamicRef, unless that is the reference keyword oasSchema is a reference site under
 // (typed.Bindings.RefKeyword), which the walk follows.
 func writesUnread(oasSchema *oas3.Schema, reference string) bool {
 	return oasSchema.GetIf() != nil || oasSchema.GetThen() != nil || oasSchema.GetElse() != nil || oasSchema.GetDependentSchemas().Len() > 0 ||
 		reference != "$dynamicRef" && nodeview.Child(oasSchema.GetRootNode(), "$dynamicRef") != nil
 }
 
-// propertyParts returns the properties s declares itself, in source order.
+// propertyParts returns the properties oasSchema declares itself, in source order.
 func propertyParts(oasSchema *oas3.Schema) []bodyPart {
 	if oasSchema == nil || oasSchema.GetProperties() == nil {
 		return nil
@@ -906,8 +908,8 @@ func declaredMulti(refs *typed.Bindings, schemas []*oas3.JSONSchema[oas3.Referen
 	})
 }
 
-// declaresArray reports whether s declares a repeated part: the array type on
-// s, or, where s writes no type of its own, which would hold beside every
+// declaresArray reports whether oasSchema declares a repeated part: the array type on
+// oasSchema, or, where oasSchema writes no type of its own, which would hold beside every
 // branch, on a branch of a union it writes, a part that may repeat traveling as
 // repeated parts.
 func declaresArray(refs *typed.Bindings, oasSchema *oas3.Schema) bool {

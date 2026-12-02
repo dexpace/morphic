@@ -39,8 +39,8 @@ type cloner struct {
 	truncated bool
 }
 
-// fill sets dst, a settable value of v's type, to a copy of v sharing no
-// reference with it. depth counts the steps from the root as [WalkValues]
+// fill sets dst, a settable value of value's type, to a copy of value sharing
+// no reference with it. depth counts the steps from the root as [WalkValues]
 // counts them, and maps are copied in the walk's key order, so which path
 // copies a shared reference, and so whether the cap cuts a copy, is fixed.
 //

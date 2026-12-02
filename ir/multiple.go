@@ -8,11 +8,11 @@ import (
 	"strconv"
 )
 
-// maxMultipleDigits bounds the digits the multipleOf arithmetic reads
-// (styleguide bounded-everything rule): the significant digits of a value and
-// a step between them in [MultipleOfAdmits], and the numerator in lowest terms
-// of each step and of their common multiple in a step intersection. Its cost
-// grows with the square of them, and no step a document means has this many.
+// maxMultipleDigits bounds the digits the multipleOf arithmetic reads: the
+// significant digits of a value and a step between them in
+// [MultipleOfAdmits], and the numerator in lowest terms of each step and of
+// their common multiple in a step intersection. Its cost grows with their
+// square.
 const maxMultipleDigits = 1024
 
 // stepFactorsPerDigit bounds the powers of two and of five in a step's
@@ -32,11 +32,9 @@ const maxStrippedExponent = stepFactorsPerDigit * maxMultipleDigits
 // a longer coefficient passes one of those bounds and is refused unread.
 const maxStepCoefficientDigits = stepFactorsPerDigit * maxMultipleDigits
 
-// MultipleOfAdmits judges value against a multipleOf of step, exactly: yes
-// where value is an integral multiple of step, no where it is not. It answers
-// unknown for a step that is not positive, which divides nothing, and for
-// literals of more than 1,024 significant digits between them, whose division
-// it does not read.
+// MultipleOfAdmits judges value against a multipleOf of step, exactly. It
+// answers unknown for a step that is not positive, which divides nothing, and
+// for literals of more than 1,024 significant digits between them.
 func MultipleOfAdmits(step, value Decimal) Admission {
 	if step.Sign() <= 0 || len(value.Digits())+len(step.Digits()) > maxMultipleDigits {
 		return AdmitsUnknown
@@ -69,13 +67,11 @@ func isMultipleOf(decimal, step Decimal) bool {
 }
 
 // stepIntersection returns the step whose multiples are exactly the multiples
-// of both x and y, the multipleOf two multipleOf values intersect to: one magnitude
-// written twice, whatever its length, or whichever of them is a multiple of
-// the other, as written, or else their least common multiple, a number
-// neither wrote. It returns false where no step is read: a literal no Decimal
-// holds, a step that is not positive, or a step or common multiple stepBound
-// refuses, a bound each step an intersection takes in is held to as well, so
-// the intersection is associative.
+// of both x and y: whichever is a multiple of the other, as written, or else
+// their least common multiple. It returns false for a literal no Decimal
+// holds, a step that is not positive, and a step or common multiple stepBound
+// refuses, the bound every step an intersection takes in is held to, so the
+// intersection is associative.
 func stepIntersection(x, y BigVal) (BigVal, bool) {
 	if x == y {
 		return x, true

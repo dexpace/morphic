@@ -11,12 +11,10 @@ import (
 )
 
 // ComparePointers orders two JSON Pointers as a document is written, token by
-// token: an array index, a decimal with no leading zero, by its number and
-// before any other token, and any other by its text, unescaped, so /allOf/9
-// comes before /allOf/10, a key `a/` before `a~`, and a pointer before every
-// one beneath it. It compares the pointers' sort keys
-// (AppendPointerSortKey) as bytes, reading each where it differs and building
-// neither. The tokens both open with alike are skipped unread.
+// token: an array index by its number and before any other token, any other by
+// its unescaped text, so /allOf/9 comes before /allOf/10, a key `a/` before
+// `a~`, and a pointer before every one beneath it. It agrees with
+// AppendPointerSortKey's keys compared as bytes.
 func ComparePointers(a, b jsontext.Pointer) int {
 	shared := sharedTokens(string(a), string(b))
 	rest, other := string(a[shared:]), string(b[shared:])
@@ -31,10 +29,9 @@ func ComparePointers(a, b jsontext.Pointer) int {
 	return cmp.Compare(len(rest), len(other))
 }
 
-// AppendPointerSortKey appends to key the bytes pointer, a JSON Pointer,
-// sorts by: each token's key in turn (tokenKey), so two keys compare as bytes
-// as ComparePointers compares their pointers, and a sort can compare keys
-// written once rather than read each pointer at every comparison.
+// AppendPointerSortKey appends to key the bytes pointer sorts by, which
+// compare as ComparePointers compares the pointers, so a sort can write each
+// key once.
 func AppendPointerSortKey(key []byte, pointer jsontext.Pointer) []byte {
 	for rest := string(pointer); rest != ""; {
 		var token string
@@ -44,10 +41,8 @@ func AppendPointerSortKey(key []byte, pointer jsontext.Pointer) []byte {
 	return key
 }
 
-// appendTokenKey appends to key the key of token, an escaped JSON Pointer
-// token (tokenKey). A text holding no 0x00 is written a run at a time, each
-// run up to an escape at once; an index, or a text holding a 0x00, as the key
-// reads.
+// appendTokenKey appends to key the tokenKey of token, an escaped JSON Pointer
+// token, a run at a time where its text holds no 0x00.
 func appendTokenKey(key []byte, token string) []byte {
 	if isArrayIndex(token) || strings.IndexByte(token, 0) >= 0 {
 		tokenKeyValue := newTokenKey(token)

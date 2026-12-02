@@ -90,9 +90,9 @@ func declaredMedia(serviceContext service.Ctx, media *soa.MediaType, mediaPtr js
 	return mediaDecl{ctx: dc, media: obj, pointer: decl, use: use, entryCtx: serviceContext, entryPtr: mediaPtr}, true
 }
 
-// mediaTypeDocs returns the docs of the media type mediaDeclValue declares: its
+// mediaTypeDocs returns the docs of the media type mediaDecl declares: its
 // own description, which OpenAPI 3.2 adds and the parser's model names no field
-// for, with the summary and description beside each $ref of mediaDeclValue's
+// for, with the summary and description beside each $ref of mediaDecl's
 // use folded over it (docs/compilers/openapi.md#reference-object-siblings), and
 // the keys it read for the census to leave alone. It reads the description at
 // every version, as load reports the key below 3.2
@@ -112,7 +112,7 @@ func mediaTypeDocs(mediaDecl mediaDecl, unmodeled *ir.Unmodeled) (ir.Docs, []str
 
 // lowerContent lowers one media-type view: its type graph, examples, binary/
 // form specialization, sequential-media shape, whether it streams, docs and
-// extensions, as mediaDeclValue declares them, under mt, the key it is written
+// extensions, as mediaDecl declares them, under mt, the key it is written
 // under.
 func lowerContent(mediaDecl mediaDecl, loweringState operationLoweringState, mt string) (ir.Content, []ir.Diagnostic) {
 	serviceContext, media, mediaPtr := mediaDecl.ctx, mediaDecl.media, mediaDecl.pointer

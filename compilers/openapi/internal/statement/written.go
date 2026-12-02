@@ -11,12 +11,9 @@ import (
 )
 
 // WrittenDiscriminator returns what the discriminator object node, written at
-// at, says where no model holds the schema writing it, as beneath a field
-// whose content none holds: its property, each mapping entry whose value is a
-// scalar, in the order the parser holds a mapping's pairs, and its
-// defaultMapping, read as the binding reads the values it binds there
-// (reftable.ReferenceTargetTable.Mapping). It is nil for a node that is no
-// mapping.
+// at, says where no model holds the schema writing it, read as the binding
+// reads the values it binds there (reftable.ReferenceTargetTable.Mapping). It
+// is nil for a node that is no mapping.
 func WrittenDiscriminator(node *yaml.Node, at reftable.DocumentPointer) *Discriminator {
 	node = nodeview.Deref(node)
 	if node == nil || node.Kind != yaml.MappingNode {

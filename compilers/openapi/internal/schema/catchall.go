@@ -14,10 +14,9 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// catchAllSource names the schema object of a composition whose catch-all
-// keywords its model types (catchAllSourceOf), and the pointer it is written
-// at: the position's own, which own marks, or an inline entry's. The zero
-// catchAllSource names none.
+// catchAllSource names the schema object whose catch-all keywords a composed
+// model types, and where it is written; own marks the position's own object.
+// The zero catchAllSource names none.
 type catchAllSource struct {
 	schema *statement.Schema
 	at     jsontext.Pointer
@@ -29,15 +28,10 @@ func (c catchAllSource) entryAt(at jsontext.Pointer) bool {
 	return c.schema != nil && !c.own && c.at == at
 }
 
-// catchAllSourceOf returns the schema object of comp, the allOf schema writes,
-// whose catch-all keywords the composed model types, and the zero
-// catchAllSource where none does
-// (docs/compilers/openapi.md#additional-properties): the position's own, or
-// else the one inline entry writing a catch-all keyword, so the model's
-// catch-all has one source; two entries writing one type neither. The model is
-// the closed subtype its author means, whatever members the composition brings
-// beside that object's own, which its keyword also applies to
-// (diagCatchAllScope).
+// catchAllSourceOf returns the schema object whose catch-all keywords the model
+// composed from comp types (docs/compilers/openapi.md#additional-properties):
+// the position's own, else the one inline entry writing one, so the catch-all
+// has one source; two such entries give none.
 func catchAllSourceOf(schema *statement.Schema, comp allOfComposition) catchAllSource {
 	if writesCatchAll(schema) {
 		return catchAllSource{schema: schema, at: comp.pointer, own: true}
@@ -75,20 +69,16 @@ func catchAllKeyword(keyword string) bool {
 	return keyword == "additionalProperties" || keyword == "patternProperties"
 }
 
-// fillComposedAdditional fills model's openness and catch-all from the schema
-// object comp's closure names (catchAllSourceOf). With none, the position's
-// patternProperties still type the catch-all, as a pattern reads no member
-// another object declares, and its additionalProperties is kept
-// (keepUnclosing). The additionalProperties of an entry closing the model
-// evaluates every member it could apply to, which leaves an
-// unevaluatedProperties: false beside the allOf saying nothing (JSON Schema
-// 2020-12 §11.3), as one beside it would be.
+// fillComposedAdditional fills model's openness and catch-all from the object
+// catchAllSourceOf names. An entry's additionalProperties evaluates every
+// member it could apply to, so it leaves an unevaluatedProperties: false
+// beside the allOf saying nothing (JSON Schema 2020-12 §11.3).
 func fillComposedAdditional(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
 	if comp.catchAll.own && closedByFalseBesideMembers(comp) {
 		return keepUnclosing(loweringContext, model, schema, comp.pointer)
 	}
 	if comp.catchAll.own {
-		return fillAdditional(loweringContext, types, depth, model, schema, comp.pointer)
+		return fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, comp.pointer, closesAfterComposition(loweringContext, schema))
 	}
 
 	closes := closesAfterComposition(loweringContext, schema)
@@ -100,10 +90,9 @@ func fillComposedAdditional(loweringContext lowering.Ctx, types *compile.Types, 
 	return fillCatchAll(loweringContext, types, depth, model, additionalProperties, catchAll.schema, catchAll.at, closes && additionalProperties.SchemaValueForm() == statement.Unwritten)
 }
 
-// closedByFalseBesideMembers reports whether comp holds a `false` entry, which
-// closes the model (applyFalseEntries), beside an entry declaring members: the
-// position's closure then types nothing of the model, which admits no
-// instance.
+// closedByFalseBesideMembers reports whether comp holds a `false` entry beside
+// one declaring members, so the model admits no instance and the position's
+// closure types nothing of it.
 func closedByFalseBesideMembers(comp allOfComposition) bool {
 	return slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }) &&
 		slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool {
@@ -111,10 +100,9 @@ func closedByFalseBesideMembers(comp allOfComposition) bool {
 		})
 }
 
-// diagComposedCatchAll keeps and says what the closure typing model, which
-// composes comp, the allOf schema writes, reads of the members the composition
-// brings (diagCatchAllScope), and reports a model a $ref entry brings closed by
-// its own closure that refuses a member another conjunct requires
+// diagComposedCatchAll keeps and reports what the model's closure reads of the
+// members the composition brings (diagCatchAllScope), and reports a $ref
+// entry's closed model refusing a member another conjunct requires
 // (diagClosedTargets).
 func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
 	diags := diagClosedTargets(loweringContext, schema, comp)
@@ -126,12 +114,10 @@ func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema 
 	})...)
 }
 
-// keepUnclosing keeps the additionalProperties schema, the position written at
-// pointer, writes beside an allOf an entry of which declares members: the
-// keyword reads schema's own properties alone, so it applies to those members
-// too, and typing it on the model would close or type members it never read,
-// where schema refuses an instance setting one the keyword does not admit. The
-// model stays open and the keyword is reported.
+// keepUnclosing keeps verbatim the position's additionalProperties where an
+// allOf entry beside it declares members: the keyword reads only schema's own
+// properties, so it also applies to those members, and typing it on the model
+// would close or type members it never read. The model stays open.
 func keepUnclosing(loweringContext lowering.Ctx, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	kept, diags := keepSchemaKeyword(loweringContext, &model.Unmodeled, schema, "additionalProperties", ir.ReasonDegradedLowering, pointer)
 	if !kept {

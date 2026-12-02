@@ -12,11 +12,10 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
 
-// referentRoot returns the boundRoot of what the nodes over starts reference
-// that a reading of the schemas alone (boundRootOf) leaves out: of each schema
-// a $ref from starts, or from their union branches, lands on, what it and all
-// it reaches read (reachedRoot), so a bound beside a reference or a union
-// binds a kind only where each referent's value is of it.
+// referentRoot returns the boundRoot that reading the schemas alone
+// (boundRootOf) leaves out of what starts reference, through their union
+// branches too, so a bound beside a reference or a union binds a kind only
+// where each referent's value is of it.
 func referentRoot(loweringContext lowering.Ctx, starts ...*statement.Statement) boundRoot {
 	var out boundRoot
 	reads := budget.New(budget.AtMost(maxAdmissionReads))
@@ -31,11 +30,10 @@ type reachedKey struct {
 	target *statement.Statement
 }
 
-// reachedRoot returns the boundRoot of target, a schema a $ref lands on at
-// at, and of each schema the $refs from it and its union branches reach, every
-// one read where it is written (siteRoot): read once a run, so each reference
-// to a target shares one reading of what it reaches. It reads at most
-// maxAdmissionReads schemas, each once.
+// reachedRoot returns the boundRoot of target, landed on at at, and of every
+// schema its $refs reach, each read where it is written (siteRoot). It is read
+// once a run, so the references to one target share it, and reads at most
+// maxAdmissionReads schemas.
 func reachedRoot(loweringContext lowering.Ctx, target *statement.Statement, at reftable.DocumentPointer) boundRoot {
 	return lowering.ReadOncePerRun(loweringContext, reachedKey{target}, func() boundRoot {
 		referentReadCount(loweringContext).reached++
@@ -64,9 +62,8 @@ type referenced struct {
 	at              reftable.DocumentPointer
 }
 
-// referencedFrom returns the schemas the $refs of starts and of their union
-// branches land on, walking no $ref, each schema it reads charged to reads,
-// past which it reads none.
+// referencedFrom returns what the $refs of starts and of their union branches
+// land on, without walking a $ref, reading at most what reads allows.
 func referencedFrom(loweringContext lowering.Ctx, starts []*statement.Statement, reads *budget.Budget) []referenced {
 	var out []referenced
 	seen := map[*statement.Statement]bool{}
@@ -110,10 +107,9 @@ func referentReadCount(loweringContext lowering.Ctx) *referentReads {
 }
 
 // siteRoot returns the boundRoot of the node schema, written at at, lowers to
-// that a reading of its schemas alone leaves out, read once a run: an Enum's
-// or a Literal's ValueType as every conjunct narrows it (valueSetRootAt), and
-// the variants of a union conjoined with its body's kind, the referents of
-// whose $refs the walk reading it follows itself (conjoinedVariantsRoot).
+// that a reading of its schemas alone leaves out, read once a run: an Enum's or
+// a Literal's ValueType as every conjunct narrows it, and a conjoined union's
+// variants. The referents of its $refs are the caller's to walk.
 func siteRoot(loweringContext lowering.Ctx, schema *statement.Schema, at reftable.DocumentPointer) boundRoot {
 	return lowering.ReadOncePerRun(loweringContext, siteKey{schema, at}, func() boundRoot {
 		referentReadCount(loweringContext).sites++
@@ -127,12 +123,10 @@ func siteRoot(loweringContext lowering.Ctx, schema *statement.Schema, at reftabl
 	})
 }
 
-// unionNodeRoot returns the boundRoot of the Union the position lowers to
-// where that node is the union its conjunction chooses (unionLoweredAlone):
-// each live variant's, a branch conjoined with the body's kind as
-// conjoinedUnionRoot reads it and any other as its schemas and referents read
-// it, so a bound beside it binds a kind only where every variant of that kind
-// is its value. It returns false where the position lowers to another node.
+// unionNodeRoot returns the boundRoot of the Union the position lowers to, each
+// live variant's, so a bound beside it binds a kind only where every variant of
+// that kind is its value. It returns false where the position lowers to another
+// node than the union its conjunction chooses (unionLoweredAlone).
 func unionNodeRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, bool) {
 	if !declaresUnion(position) && !writesConjuncts(position) && position.Ref == nil {
 		return rootIsValue, false
@@ -156,13 +150,9 @@ func unionNodeRoot(loweringContext lowering.Ctx, position *statement.Schema) (bo
 	return out, true
 }
 
-// conjoinedUnionRoot returns the boundRoot of the Union the union position's
-// conjunction chooses lowers to where it is the Union of its live
-// branches, each conjoined with the body's one kind (unionConjoined): each
-// variant's (conjoinedVariantsRoot), a $ref branch's along its chain
-// (referentRoot), so a bound beside it binds a kind only where every variant
-// of that kind is its value. It returns false where the union is
-// otherwise.
+// conjoinedUnionRoot is unionNodeRoot for a union whose live branches are each
+// conjoined with the body's one kind (unionConjoined), a $ref branch's
+// boundRoot read along its chain; false for any other union.
 func conjoinedUnionRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, bool) {
 	variants, refs, conjoined := conjoinedVariantsRoot(loweringContext, position)
 	if !conjoined {
@@ -171,11 +161,9 @@ func conjoinedUnionRoot(loweringContext lowering.Ctx, position *statement.Schema
 	return variants | referentRoot(loweringContext, refs...), true
 }
 
-// conjoinedVariantsRoot returns, where the union position's conjunction chooses
-// is conjoined with the body's one kind (unionConjoined), the boundRoot of
-// its live variants as conjoinedVariant builds them (conjoinedVariantRoot),
-// read without following a $ref, and the live branches writing one; false
-// where it is otherwise.
+// conjoinedVariantsRoot returns, for a union conjoined with the body's one kind
+// (unionConjoined), the boundRoot of its live variants read without following
+// a $ref, and the live branches writing one; false for any other union.
 func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Schema) (boundRoot, []*statement.Statement, bool) {
 	if !declaresUnion(position) && !writesConjuncts(position) && position.Ref == nil {
 		return rootIsValue, nil, false
@@ -205,11 +193,8 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 }
 
 // conjoinedVariantRoot returns the boundRoot of the variant conjoinedVariant
-// builds over branch, a live branch conjoined with kind, as its schemas read:
-// beside a body that is the $ref ref, the conjunction of the two, read as one
-// (refConjoinedVariant); branch's node where branch is a $ref or admits no kind
-// but kind; else the Scalar of kind branch's format and content vocabulary
-// select.
+// builds over branch, a live branch conjoined with kind, as its schemas read;
+// ref, a $ref body, conjoins with branch as refConjoinedVariant reads the two.
 func conjoinedVariantRoot(loweringContext lowering.Ctx, branch *statement.Statement, kind statement.JSONSchemaTypeName, ref *statement.Statement) boundRoot {
 	switch {
 	case ref != nil:

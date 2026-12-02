@@ -86,10 +86,10 @@ func mostSources(types ir.TypeRegistry) int {
 	return most
 }
 
-// read records the properties td declares as vertex i's, and appends to dst the
-// types the rest of its parts come from, as ir.ExposedProperties reads them: a
-// model's Base, Implements and Mixins and an alias scalar's Base. A typed nil
-// and every other kind have none.
+// read records the properties typeDef declares as vertex i's, and appends to
+// dst the types the rest of its parts come from, as ir.ExposedProperties reads
+// them: a model's Base, Implements and Mixins and an alias scalar's Base. A
+// typed nil and every other kind have none.
 func (e *exposure) read(dst []ir.TypeID, i int, typeDef ir.TypeDef) []ir.TypeID {
 	if ir.IsNilTypeDef(typeDef) {
 		return dst

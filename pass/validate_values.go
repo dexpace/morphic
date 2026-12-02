@@ -62,11 +62,10 @@ func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 	return diags
 }
 
-// maxValueJudgments bounds the judgments the run's value admission reader
-// takes for every value a Validate run judges, one a type judged against one
-// node of a value (ir.ValueAdmissionReader.AdmitsAtPositionWithin), as a
-// union of many models judged for many values costs their product
-// (styleguide bounded-everything rule).
+// maxValueJudgments bounds the judgments, each a type against one node of a
+// value (ir.ValueAdmissionReader.AdmitsAtPositionWithin), the run's value
+// admission reader takes over every value a Validate run judges: a union of
+// many models judged for many values costs their product.
 const maxValueJudgments = 1 << 22
 
 // finding is the warning a value of the site draws.
@@ -153,13 +152,9 @@ func parameterOf(operation *ir.Operation, id ir.ParameterID) *ir.Parameter {
 }
 
 // fits returns why value is no value of the site's type, or "" when it is one
-// or the check leaves it alone: a value that is a reference or a constructor, a
-// type nothing declares, one holding anything or an external type, a value
-// written in an encoding, and one of another kind than a container or model a
-// heuristic shaped (Provenance.Inferred). Past the membership, null and
-// encoding checks, in that order (GitHub #2178), the run's value admission
-// reader judges the value against the type and the position's own bounds
-// (admitted).
+// or the check leaves it alone. Past the membership, null and encoding checks,
+// in that order (GitHub #2178), the run's value admission reader judges the
+// value against the type and the position's own bounds (admitted).
 func (s *valueSite) fits(value *ir.Value) string {
 	if value == nil || value.Kind == ir.ValueRefKind || value.Kind == ir.ValueConstructor {
 		return ""
@@ -197,9 +192,8 @@ func (s *valueSite) fits(value *ir.Value) string {
 }
 
 // fitsNull returns why null, value, is no value of the site's type, of shape
-// sh: "" where nullOK says the site admits it, the reader's answer for a type
-// it alone judges, a union whose variant may admit null (admitted), and
-// otherwise that the type is not nullable here.
+// sh, or "" where nullOK says the site admits it. A shape the checks read no
+// further, as a union's, whose variant may admit null, is the reader's.
 func (s *valueSite) fitsNull(value *ir.Value, sh shape, nullOK bool) string {
 	switch {
 	case nullOK:
@@ -216,12 +210,10 @@ func (s *valueSite) fitsNull(value *ir.Value, sh shape, nullOK bool) string {
 func holdsParts(sh shape) bool { return sh == shapeList || sh == shapeObject }
 
 // admitted returns why the run's value admission reader refuses value at the
-// site, or "" where it admits value, cannot tell or has no judgment left for
-// it (maxValueJudgments): a finding rests on a no alone. The reader judges the type, its alias chain's bounds among them, and
-// the bounds the position declares beside it: a primitive by its grammar, a
-// union by its variants, null included, which a variant may admit, a Model by
-// its composition, a container by its parts. bounds, the position's and its
-// chain's, word the finding (refusal).
+// site, against its type and the bounds the position declares beside it, or
+// "" where it admits value, cannot tell or has no judgment left for it
+// (maxValueJudgments): a finding rests on a no alone. bounds, the position's
+// and its chain's, word the finding (refusal).
 func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string {
 	if why, apart := readApart(value, sh, s.ref.Target); apart {
 		return why
@@ -258,12 +250,11 @@ func (s *valueSite) unjudgedFinding() ir.Diagnostic {
 			"a value; this value and every one after it go unjudged", maxValueJudgments), from)
 }
 
-// readApart returns pass's own answer for value at a position of shape sh typed
-// target, where pass and the value admission reader read the value apart and
-// which reading holds is not settled, and false for any other value, which the
-// reader judges: at bytes, a value of another kind than bytes or a string is
-// refused and a string, which an encoding writes, is not measured; a number no
-// Decimal holds, which irverify reports, is not judged.
+// readApart returns pass's own answer for value at a position of shape sh
+// typed target, where pass and the value admission reader read the value apart
+// and which reading holds is not settled, and false for any other value. At
+// bytes a string, which an encoding writes, is not measured; a number no
+// Decimal holds is irverify's.
 func readApart(value *ir.Value, sh shape, target ir.TypeID) (string, bool) {
 	switch {
 	case sh == shapeBytes && value.Kind != ir.ValueBytes:
@@ -279,11 +270,8 @@ func readApart(value *ir.Value, sh shape, target ir.TypeID) (string, bool) {
 	}
 }
 
-// refusal says why value, which the reader refused at a position typed
-// target, of shape sh, is none of its values: its kind, where the shape holds
-// another; a fraction, where it holds integers; the bounds the position and
-// its chain declare, where ir refuses value by them (ir.ConstraintsAdmit);
-// and otherwise that the type does not admit it.
+// refusal words why the reader refused value at a position typed target, of
+// shape sh.
 func refusal(value *ir.Value, sh shape, target ir.TypeID, bounds boundSets) string {
 	switch {
 	case sh != shapeNotChecked && value.Kind != ir.ValueNull && !admits(sh, value.Kind):
@@ -303,13 +291,11 @@ func fraction(value *ir.Value) bool {
 	return err == nil && !decimal.IsInt()
 }
 
-// enumRefusal returns why value is no value of enum, the type the site names, or
-// "" where it is one (docs/ir/enums.md#bounds): a member it lists, or a value
-// an open enum takes, each as the reader judges it against the enum, its
-// bounds and the position's (admitted). A closed enum refuses any other, and a
-// flags enum, which may combine members, is not judged further, nor is a value
-// written in an encoding. Null is a member only where the site's reference
-// admits it.
+// enumRefusal returns why value is no value of enum, the type the site names,
+// or "" where it is one (docs/ir/enums.md#bounds): a member it lists or a
+// value an open enum takes, as the reader judges it (admitted). A flags enum,
+// which may combine members, and a value written in an encoding are not judged
+// further. Null is a member only where the site's reference admits it.
 func (s *valueSite) enumRefusal(enum *ir.Enum, value *ir.Value, encoded bool, bounds boundSets) string {
 	nullOK := s.ref.Nullable || s.typeLevel
 	listed := slices.ContainsFunc(enum.Members, func(enumMember ir.EnumMember) bool { return same(&enumMember.Value, value) })

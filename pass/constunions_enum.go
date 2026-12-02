@@ -65,10 +65,10 @@ func plainUnion(union ir.Union) bool {
 	return reflect.ValueOf(union).IsZero()
 }
 
-// boundsAreTextAlone reports whether constraints, a union's bounds, are none or bound
-// text alone, a length or a pattern, which an Enum of strings holds in its own
-// Constraints (docs/ir/enums.md#bounds); any other bounds no string, so the
-// union keeps it.
+// boundsAreTextAlone reports whether constraints, a union's bounds, are none or
+// bound text alone, a length or a pattern, which an Enum of strings holds in
+// its own Constraints (docs/ir/enums.md#bounds); any other bounds no string,
+// so the union keeps it.
 func boundsAreTextAlone(constraints *ir.Constraints) bool {
 	if constraints == nil {
 		return true
@@ -197,7 +197,7 @@ func (r *unionReading) distinct(vs *unionValues) bool {
 	return true
 }
 
-// addPart adds to keys the key of each value valuePartValue holds, bar those of
+// addPart adds to keys the key of each value valuePart holds, bar those of
 // taken, whose keys keys holds already, and reports whether none was there.
 func (r *unionReading) addPart(keys map[string]bool, valuePart valuePart, taken *unionValues) bool {
 	switch valuePart.of {
@@ -331,7 +331,7 @@ func (f memberFacts) onto(enumMember ir.EnumMember) ir.EnumMember {
 	return enumMember
 }
 
-// with returns f joined with memberFactsValue, and whether no fact is said by
+// with returns f joined with memberFacts, and whether no fact is said by
 // both: a member holds one of each, so choosing between two would drop one.
 func (f memberFacts) with(memberFacts memberFacts) (memberFacts, bool) {
 	var ok [5]bool

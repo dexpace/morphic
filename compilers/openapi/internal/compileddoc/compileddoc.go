@@ -98,9 +98,8 @@ func (w *CompiledDocumentView) ChainEndNode(id ir.TypeID) ir.TypeDef {
 	return typeDef
 }
 
-// AliasChains returns the index of the document's alias chains, read as the
-// registry is when each is first asked: the one a step reading a chain
-// reads it through, so each is read once for the run. Like the view, it is
+// AliasChains returns the index of the document's alias chains, each read
+// once for the run, as the registry is when first asked. Like the view, it is
 // not safe for concurrent use.
 func (w *CompiledDocumentView) AliasChains() *ir.AliasChainIndex { return w.aliases }
 

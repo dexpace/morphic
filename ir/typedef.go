@@ -43,8 +43,8 @@ type TypeDef interface {
 	Common() *TypeCommon
 }
 
-// IsNilTypeDef reports whether td is a nil TypeDef — an untyped nil interface or
-// a typed nil pointer.
+// IsNilTypeDef reports whether typeDef is a nil TypeDef — an untyped nil
+// interface or a typed nil pointer.
 //
 // A typed nil satisfies a type switch case and a comma-ok assertion alike, so
 // matching a kind is no evidence the value is safe to dereference;

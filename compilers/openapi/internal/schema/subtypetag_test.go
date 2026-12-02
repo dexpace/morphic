@@ -112,7 +112,7 @@ func TestDiscriminatorInference_ReadsAUnionItsSubtypesCompose(t *testing.T) {
 
 // TestDiscriminatorValue_AUnionListsTheSchemaItsBranchEndsOn pins what a
 // union written in another document lists: the schemas its $ref branches end
-// on there, as discriminatedAncestors reads a $ref. A name routes only a
+// on there, as ancestorLevels reads a $ref. A name routes only a
 // component of the entry document (GitHub #1829), so neither the subtype it
 // lists nor one it does not is tagged by its name
 // (docs/compilers/openapi.md#discriminator-value), in either declaration order.

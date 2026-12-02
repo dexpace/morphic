@@ -202,6 +202,6 @@ func TestKeepDiscriminatorWhole_KeepsNothingOfASchemaWritingNone(t *testing.T) {
 	at := reftable.DocumentPointer{Doc: reftable.Source, Pointer: "/components/schemas/S"}
 	unmodeled := ir.Unmodeled{"openapi:discriminator/x-a": {Value: ir.RawValue("1"),
 		Provenance: ir.Provenance{Pointer: "/components/schemas/S/discriminator/x-a"}}}
-	assert.Empty(t, schema.KeepDiscriminatorWhole(lowerer.Ctx, &unmodeled, lowerer.Ctx.Statements().At(at).Schema, at.Pointer))
+	assert.Empty(t, schema.KeepDiscriminator(lowerer.Ctx, &unmodeled, lowerer.Ctx.Statements().At(at).Discriminator(), at.Pointer))
 	assert.Contains(t, unmodeled, "openapi:discriminator/x-a")
 }

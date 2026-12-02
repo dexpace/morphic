@@ -206,7 +206,7 @@ var refStates = []state{sPathItem, sParameter, sHeader, sRequestBody, sResponse,
 // state is the state an object of kind k is read at.
 func (k RefKind) state() state { return refStates[k-1] }
 
-// step is the state one token below stateValue.
+// step is the state one token below from.
 func step(from state, token string) state {
 	switch from {
 	case sRaw:
@@ -243,7 +243,7 @@ func looseStep(token string) state {
 	return sLoose
 }
 
-// stateOf is the state tokens reach from stateValue.
+// stateOf is the state tokens reach from state.
 func stateOf(state state, tokens []string) state {
 	for _, t := range tokens {
 		state = step(state, t)
@@ -251,7 +251,7 @@ func stateOf(state state, tokens []string) state {
 	return state
 }
 
-// roleOf is the role a position read at state stateValue has.
+// roleOf is the role a position read at state state has.
 func roleOf(state state) Role {
 	switch state {
 	case sSchema:
@@ -263,7 +263,7 @@ func roleOf(state state) Role {
 	}
 }
 
-// modelled reports whether the model holds a position read at stateValue as an
+// modelled reports whether the model holds a position read at state as an
 // object or a list of its own, rather than as raw YAML or a scalar value.
 func modelled(state state) bool {
 	return state != sRaw && state != s

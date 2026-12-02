@@ -12,32 +12,30 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 )
 
-// positionSortKeyWriter writes the bytes a position sorts by as a table reads it
-// (compareNamed): the rank of its document, the source's first and any
-// other's by its name, then its pointer's sort key
-// (provenance.AppendPointerSortKey) and a 0x00, below the first byte of any
-// token's key, so what a key writes after a position is read only where the
-// positions are alike.
+// positionSortKeyWriter writes the bytes a position sorts by as compareNamed
+// orders it: its document's rank, the source first and others by name, then
+// provenance.AppendPointerSortKey and a 0x00, below any token's first byte, so
+// bytes written after a position count only where positions are alike.
 type positionSortKeyWriter struct {
 	// ranks is each document's rank, by DocID.
 	ranks []uint64
 }
 
-// positionSortKeyWriterOf returns the keys of positions in the documents d holds now.
+// positionSortKeyWriterOf returns the key writer of the documents docs holds now.
 func positionSortKeyWriterOf(docs *docs) positionSortKeyWriter {
 	return newPositionSortKeyWriter(len(docs.list), docs.name)
 }
 
-// SortPositions sorts positions as referenceTargetTable reads them
-// (PositionOrder), writing each one's key once a sort.
+// SortPositions sorts positions as PositionOrder(referenceTargetTable) orders
+// them, writing each one's key once.
 func SortPositions(referenceTargetTable *ReferenceTargetTable, positions []DocumentPointer) {
 	keys := newPositionSortKeyWriter(len(referenceTargetTable.docs), func(id DocID) string { return referenceTargetTable.docs[id].Name })
 	sortByKeys(positions, keys.append)
 }
 
-// newPositionSortKeyWriter returns the keys of positions in documents DocIDs below
-// count name, each named by name. Two documents are never named alike, as a
-// table opens each name once.
+// newPositionSortKeyWriter returns the key writer of the documents DocIDs below
+// count name. Two documents are never named alike, as a table opens each name
+// once.
 func newPositionSortKeyWriter(count int, name func(DocID) string) positionSortKeyWriter {
 	others := make([]DocID, 0, count)
 	for id := range count {
@@ -77,9 +75,8 @@ type keyedItem[T any] struct {
 }
 
 // sortByKeys sorts items by the bytes keyOf appends for each, written once an
-// item, so a sort compares bytes where reading two positions at every
-// comparison costs their tokens. Items with alike keys keep no order between
-// them, as slices.SortFunc keeps none.
+// item rather than read from two positions at every comparison. It is not
+// stable.
 func sortByKeys[T any](items []T, keyOf func(key []byte, item T) []byte) {
 	if len(items) < 2 {
 		return

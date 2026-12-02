@@ -26,15 +26,11 @@ func undecided() admissionAnswer { return admissionAnswer{admission: AdmitsUnkno
 
 // answerOf is a yes or a no as ok says.
 func answerOf(ok bool) admissionAnswer {
-	if ok {
-		return admitted()
-	}
-	return refused()
+	return admissionAnswer{admission: AdmissionOf(ok)}
 }
 
-// and is both judgments at once: no where either refuses, resting only on
-// members left unevaluated where every no does, unknown where either cannot
-// say, and otherwise yes.
+// and is both judgments at once, a no resting only on members left
+// unevaluated where every no does.
 func (judged admissionAnswer) and(other admissionAnswer) admissionAnswer {
 	switch {
 	case judged.admission == AdmitsNo || other.admission == AdmitsNo:
@@ -63,10 +59,8 @@ func (judged admissionAnswer) yesToUnknown() admissionAnswer {
 }
 
 // keptEntryAnswer judges value against the entries unmodeled keeps, in key
-// order: an entry validating what the IR does not model, or a degraded one,
-// makes a yes unknown; a no_ir_home Unmodeled entry is sourceFormats' to judge;
-// any other asserts nothing of a value. A node keeping none, as most do, costs
-// no allocation.
+// order: a validation-only or degraded entry makes a yes unknown, a no_ir_home
+// entry is sourceFormats' to judge, and any other asserts nothing of a value.
 func keptEntryAnswer(unmodeled Unmodeled, sourceFormats SourceFormatAdmissions, value *Value) admissionAnswer {
 	judged := admitted()
 	if len(unmodeled) == 0 {
@@ -103,10 +97,9 @@ func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value
 	return admissionAnswer{admission: sourceFormats.AdmitsUnderEncoding(encoding, *value)}
 }
 
-// intersectionAnswer judges value against an intersection of bounds: no where
-// an agreeing keyword refuses it, unknown where a conflicting keyword applies
-// to a value of its kind and it would otherwise say yes. patterns holds the
-// patterns read before.
+// intersectionAnswer judges value against an intersection of bounds: a
+// disagreeing keyword binding a value of its kind makes a yes unknown.
+// patterns holds the patterns read before.
 func intersectionAnswer(bounds ConstraintIntersection, value *Value, depth int, patterns patternMatchers) admissionAnswer {
 	if bounds.disagreeing == 0 {
 		return constraintsAnswer(bounds.constraints, value, depth, patterns)
@@ -131,11 +124,8 @@ func ConstraintsAdmit(constraints *Constraints, value Value) Admission {
 	return constraintsAnswer(constraints, &value, 0, nil).admission
 }
 
-// constraintsAnswer judges value against every keyword of constraints that
-// bounds a value of its kind: a bound, a count or a pattern (patternAnswer)
-// excluding it refuses it, a pattern beside bytes, a precision or a scale,
-// which ir does not read, answers unknown, and a keyword of another kind says
-// nothing. patterns holds the patterns read before, nil where none are held.
+// constraintsAnswer is ConstraintsAdmit's judgment, depth levels into a
+// value. patterns holds the patterns read before, nil where none are held.
 func constraintsAnswer(constraints *Constraints, value *Value, depth int, patterns patternMatchers) admissionAnswer {
 	if constraints == nil {
 		return admitted()
@@ -171,9 +161,8 @@ func constraintsAnswer(constraints *Constraints, value *Value, depth int, patter
 }
 
 // numberAnswer judges a number, an infinity or NaN against the numeric
-// keywords of constraints: each bound (numericOrder), then multipleOf
-// (multipleOfAnswer), and a precision or a scale, which ir does not read, as
-// unknown. A bound or a number no Decimal holds is unknown too.
+// keywords of constraints. A precision or a scale, which ir does not read, and
+// a bound or a number no Decimal holds answer unknown.
 func numberAnswer(constraints *Constraints, value *Value) admissionAnswer {
 	var decimal Decimal
 	if value.Kind == ValueNumber {
@@ -234,9 +223,8 @@ func numericOrder(kind ValueKind, decimal, limit Decimal) (order int, ordered bo
 }
 
 // multipleOfAnswer judges a value of kind, decimal where it is a number,
-// against the step multipleOf: a number as MultipleOfAdmits says, and an
-// infinity or NaN, which no division by a step makes an integer, refused. A
-// step no Decimal holds is unknown.
+// against the step multipleOf: an infinity or NaN, which no division by a
+// step makes an integer, is refused, and a step no Decimal holds is unknown.
 func multipleOfAnswer(multipleOf BigVal, kind ValueKind, decimal Decimal) admissionAnswer {
 	step, err := multipleOf.Decimal()
 	switch {
@@ -249,8 +237,8 @@ func multipleOfAnswer(multipleOf BigVal, kind ValueKind, decimal Decimal) admiss
 	}
 }
 
-// within reports whether n lies between the inclusive counts low and high,
-// either of which may be absent.
+// within reports whether count lies between the inclusive counts low and
+// high, either of which may be absent.
 func within(count int64, low, high *int64) bool {
 	return (low == nil || count >= *low) && (high == nil || count <= *high)
 }
@@ -272,10 +260,9 @@ func distinctAnswer(values []Value, depth int) admissionAnswer {
 	return admitted()
 }
 
-// sameValueAnswer judges whether a and b are one JSON value, a number by its
-// magnitude and an object whatever its members' order: unknown where either
-// cannot be spelled canonically. Two scalars compare as their spellings would,
-// without spelling them (sameScalar).
+// sameValueAnswer judges whether a and b are one JSON value, as their
+// canonical spellings say: unknown where either has none. Two scalars compare
+// without being spelled (sameScalar).
 func sameValueAnswer(a, b *Value, depth int) admissionAnswer {
 	if same, compared := sameScalar(a, b); compared {
 		return answerOf(same)
@@ -298,10 +285,9 @@ func CanonicalValueSpelling(value Value) (string, bool) {
 	return canonicalValue(&value, 0)
 }
 
-// sameScalar reports whether a and b, each a null, a bool, a string or a
-// number, are one value, as their canonical spellings say: two kinds never,
-// two numbers by magnitude. compared is false where either is of another kind
-// or a number no Decimal holds, which only spelling them decides.
+// sameScalar reports whether a and b are one value, as their canonical
+// spellings say. compared is false where either is no JSON scalar or is a
+// number no Decimal holds, which only spelling them decides.
 func sameScalar(a, b *Value) (same, compared bool) {
 	if !spelledAlone(a.Kind) || !spelledAlone(b.Kind) {
 		return false, false
@@ -322,17 +308,13 @@ func sameScalar(a, b *Value) (same, compared bool) {
 	}
 }
 
-// spelledAlone reports whether a value of kind is a JSON scalar, which
-// canonicalValue spells from itself alone: a null, a bool, a string or a
-// number.
+// spelledAlone reports whether a value of kind is a JSON scalar: a null, a
+// bool, a string or a number.
 func spelledAlone(kind ValueKind) bool {
 	return kind == ValueNull || kind == ValueBool || kind == ValueString || kind == ValueNumber
 }
 
-// canonicalValue spells value as one JSON text whatever its spelling: a number
-// by its Decimal, an object's members sorted by name. It reports false for a
-// value JSON does not spell, a number no Decimal holds, and one nested past
-// maxAdmitsDepth.
+// canonicalValue is CanonicalValueSpelling, depth levels into a value.
 func canonicalValue(value *Value, depth int) (string, bool) {
 	if depth > maxAdmitsDepth {
 		return "", false

@@ -56,13 +56,12 @@ func (t *Types) queue(settlements *[]Settlement, verb string, settlement Settlem
 
 // settle takes every Settlement once, those QueueSettlementBeforeDeferredOnes
 // queued first, each kind in the order queued, and returns their diagnostics,
-// then an AliasBaseRewritten error for each alias that, or whose node named,
-// differs from its copy (aliasDigests). As that check holds every settlement to
-// leaving what a chain reading takes, one alias index serves them all. It
-// checks ctx before each settlement and stops once it is done (Finish). A
-// settlement changing the registry's size otherwise than Register and
-// PrimitiveRef do is refused, a compiler bug; a swap of one node for another
-// leaves its dangling references to pass.Validate and irverify.
+// then an AliasBaseRewritten error for each alias a settlement changed
+// (aliasDigests): the check that lets one alias index serve every settlement.
+// It stops once ctx is done. A settlement changing the registry's size
+// otherwise than Register and PrimitiveRef do is refused, a compiler bug; a
+// swap of one node for another leaves its dangling references to
+// pass.Validate and irverify.
 func (t *Types) settle(ctx context.Context) []ir.Diagnostic {
 	t.settled = true
 	pending := slices.Concat(t.completing, t.pending)

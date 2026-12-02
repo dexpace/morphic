@@ -66,9 +66,8 @@ func KeepNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 }
 
 // DroppedExtensionDiags reports each vendor extension of dropped, pointers
-// from the construct at prov, left out of what kept it (ExtensionDroppedDiag),
-// each placed in prov's source and credited to prov's writer: every keeping
-// that leaves an extension out reports it here.
+// from the construct at prov, left out of what kept it (ExtensionDroppedDiag):
+// every keeping that leaves an extension out reports it here.
 func DroppedExtensionDiags(prov ir.Provenance, dropped []jsontext.Pointer) []ir.Diagnostic {
 	diags := make([]ir.Diagnostic, 0, len(dropped))
 	for _, at := range dropped {
@@ -144,7 +143,7 @@ func KeepValidationOnlyKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema
 //
 // The vendor-extension reader (ExtensionsFrom) reports the same conversion
 // failure as a warning and is deliberately left alone: it already branches on the
-// error and never pending to have kept anything, so it is not the defect this
+// error and never says it kept anything, so it is not the defect this
 // code exists for.
 func unpreservableDiag(key string, prov ir.Provenance, err error) ir.Diagnostic {
 	return diag.Newf(ir.SeverityError, diag.UnpreservableConstruct, prov,
@@ -168,7 +167,7 @@ func keepValidationOnlyInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue
 }
 
 // validationOnlyNote announces the validation-only entry named label at note,
-// the schema that wrote it: one info per entry kept, whichever chosen writing kept it.
+// the schema that wrote it: one info per entry kept, whichever reader kept it.
 func validationOnlyNote(note ir.Provenance, label string) ir.Diagnostic {
 	return diag.Newf(ir.SeverityInfo, diag.ValidationOnlyKeyword, note, "%s", validationOnlyMessage(label))
 }
@@ -211,8 +210,8 @@ func CopyEntriesInto(unmodeled *ir.Unmodeled, src ir.Unmodeled) []ir.Diagnostic 
 }
 
 // refusedCopyDiag reports an entry CopyEntriesInto left off a carrier that
-// already holds its key. Unlike occupiedEntryDiag it pending keeps no loss from the IR,
-// since the other carriers the entry is copied onto may hold it.
+// already holds its key. Unlike occupiedEntryDiag it states no loss from the
+// IR, since the other carriers the entry is copied onto may hold it.
 func refusedCopyDiag(entry string, at ir.Provenance, held jsontext.Pointer) ir.Diagnostic {
 	return diag.Newf(ir.SeverityWarning, diag.UnknownKeyEntryAlreadyClaimed, at,
 		"%s is already held by the construct at %q, so the node holding that construct keeps no copy of this one",

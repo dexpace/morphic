@@ -399,10 +399,10 @@ type Object struct {
 	Rules     []Rule
 	Defaults  []Default
 	// Referenceable is the minors at which a Reference Object may take the
-	// place of the object's place.
-	Referenceable MinorVersionRange
-	// Boolean is the minors at which true or false may take the place of the
 	// object's place.
+	Referenceable MinorVersionRange
+	// Boolean is the minors at which true or false may take the object's
+	// place.
 	Boolean MinorVersionRange
 	// RefSiblings is the minors at which the keys a mapping writes beside a
 	// $ref are the object's own, applied beside the reference. Before it each

@@ -26,10 +26,9 @@ func nullBranch(loweringContext lowering.Ctx, schemaStatement *statement.Stateme
 	return inlineBranch(schemaStatement) && NullAlone(loweringContext, schemaStatement.Schema)
 }
 
-// restNull is what body says of null by all it writes but the union of
-// holder it chooses at body, keyword, holder being body or an entry of its
-// allOf: read at the holder from its conjuncts' answers, so the union holder
-// passes over among it is a conjunct of that rest wherever it is written
+// restNull is what body says of null by all it writes but the union of holder
+// it chooses, holder being body or an entry of its allOf, so the union passed
+// over is a conjunct of that rest wherever it is written
 // (docs/compilers/openapi.md#union-beside-structure).
 func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) nullAnswerReadings {
 	keyword := loweredKeyword(loweringContext, body, holder)
@@ -37,9 +36,8 @@ func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) null
 }
 
 // bodyNull is what schema says of null outside every union its conjunction
-// holds: its other conjuncts conjoined, each reference what it lands on, and
-// widened where the policy widens the whole conjunction (policyWidens). No
-// depth cuts it.
+// holds, widened where the policy widens the whole conjunction. No depth cuts
+// it.
 func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullAnswerReadings {
 	out := settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{every: true}).total
 	if policyWidens(loweringContext, schema) {
@@ -48,19 +46,17 @@ func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullAnswer
 	return out
 }
 
-// policyWidens reports whether the nullable-inference policy, on, reads
-// schema's whole conjunction, its unions among it, as admitting null whatever
-// they conjoin to (nullConjunctionRead.widens), so each of its unions shares
-// that null.
+// policyWidens reports whether the nullable-inference policy reads schema's
+// whole conjunction, its unions among it, as admitting null, so each of its
+// unions shares that null.
 func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return loweringContext.NullableInference.Honours() &&
 		settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{}).widens()
 }
 
 // settledNullRead is readNull of schemaStatement over the run's settled
-// answers, a view it only reads: schemaStatement's own answer is settled
-// first (nullAnswerReadingsOf), which settles every answer its reading asks
-// (nullReadsOf), so the reading settles nothing itself.
+// answers: settling schemaStatement's own answer first settles every answer
+// its reading asks, so the reading settles nothing itself.
 func settledNullRead(loweringContext lowering.Ctx, schemaStatement *statement.Statement, skip nullSkip) nullConjunctionRead {
 	nullAnswerReadingsOf(loweringContext, schemaStatement)
 	return readNull(loweringContext, schemaStatement, skip, nullAnswerMemoOf(loweringContext).settled)
@@ -124,12 +120,9 @@ type keptNullBranch struct {
 }
 
 // nullBranchKeeps returns the null branches of schema's union, written at
-// pointer, that write a key beside those saying the null (declaresOnlyTheNull):
-// an annotation, an extension or any other keyword, but a `null` written for
-// one, which is that keyword left out (annotation.WritesKeywordLeftOut), and an
-// extension no JSON holds, which the branch's reading reports dropped
-// (liftedNullFindings). A branch is no variant, so nothing else keeps what it
-// says.
+// pointer, that write a key beside those saying the null, a keyword written
+// `null` and an extension no JSON holds aside. A branch is no variant, so
+// nothing else keeps what it says.
 func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []keptNullBranch {
 	var out []keptNullBranch
 	for _, liftedBranch := range liftedNulls(loweringContext, position, schema, pointer) {
@@ -148,12 +141,8 @@ func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.S
 }
 
 // nullBranchesKept returns each of kept whole under its key, as no_ir_home:
-// nothing is degraded, the null being typed exactly, and only what else the
-// branch says of that alternative has no field. One stored is reported at its
-// branch, and one the keeper cannot convert is reported by it instead, each
-// report paired with the branch's key. An extension no JSON holds is left out,
-// the branch's own reading reporting it (liftedNullFindings) and the keeper
-// one written deeper.
+// the null is typed exactly, and only what else the branch says has no field.
+// Each report is paired with the branch's key.
 func nullBranchesKept(loweringContext lowering.Ctx, kept []keptNullBranch) (ir.Unmodeled, annotation.KeptReports) {
 	var held ir.Unmodeled
 	reports := make(annotation.KeptReports, 0, len(kept))
@@ -196,11 +185,8 @@ func keepNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keptB
 }
 
 // liftedNullFindings returns what reading each null branch of schema's union,
-// written at pointer, reports at the branch, as its own lowering reports it
-// where it is a variant: a null the nullable-inference policy reads in
-// (nullFindings), an enum entry repeating an earlier one (enumRepeats) and
-// an extension no JSON holds, dropped as the extension reader drops it, which
-// the document writes whichever path takes the branch.
+// written at pointer, reports at the branch, as its own lowering would as a
+// variant: the document writes them whichever path takes the branch.
 func liftedNullFindings(loweringContext lowering.Ctx, position, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	lifted := liftedNulls(loweringContext, position, schema, pointer)
 	diags := make([]ir.Diagnostic, 0, len(lifted))

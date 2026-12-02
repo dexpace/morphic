@@ -11,8 +11,7 @@ import (
 )
 
 // aliasDistance returns how many aliases lie from from itself through the one
-// whose Base names to, read off index's depths and ancestors
-// (ir.AliasChainIndex), and false where to is not on from's chain or either
+// whose Base names to, and false where to is not on from's chain or either
 // chain is cyclic.
 func aliasDistance(index *ir.AliasChainIndex, from, to ir.TypeID) (int, bool) {
 	fromDepth, fromAcyclic := index.Depth(from)
@@ -33,9 +32,8 @@ func chainContains(index *ir.AliasChainIndex, from, to ir.TypeID) bool {
 }
 
 // sharedAliasBelow returns the first node the chains of a and b, two aliases,
-// both name below themselves, nearest a, and false where they share none:
-// either chain cyclic, or the two ending apart. node reads the shared node,
-// which no primitive may be.
+// both name below themselves, nearest a, and false where they share none or
+// it is a primitive.
 func sharedAliasBelow(index *ir.AliasChainIndex, node func(ir.TypeID) (ir.TypeDef, bool), a, b ir.TypeID) (ir.TypeID, bool) {
 	aDepth, aAcyclic := index.Depth(a)
 	bDepth, bAcyclic := index.Depth(b)
@@ -53,10 +51,10 @@ func sharedAliasBelow(index *ir.AliasChainIndex, node func(ir.TypeID) (ir.TypeDe
 	return shared, true
 }
 
-// lowestCommonAlias returns the nearest type x and y, nodes of chains ending on
-// one acyclic chain end at depths xDepth and yDepth, both are or lie above on their
-// chains: the deeper lifted to the other's depth, then both lifted by each
-// power of two, greatest first, that leaves them apart.
+// lowestCommonAlias returns the nearest type x and y, at depths xDepth and
+// yDepth on chains ending on one acyclic end, both are or lie above: the
+// deeper lifted to the other's depth, then both lifted by each power of two,
+// greatest first, that leaves them apart.
 func lowestCommonAlias(index *ir.AliasChainIndex, x ir.TypeID, xDepth int, y ir.TypeID, yDepth int) ir.TypeID {
 	if xDepth < yDepth {
 		x, xDepth, y, yDepth = y, yDepth, x, xDepth
@@ -86,8 +84,7 @@ func isPrimitive(typeDef ir.TypeDef) bool {
 // power of two up to its depth, the combination of what that many aliases from
 // it up its chain add, so the combination over the aliases between two costs
 // O(log n) combinations. combineRuns must be associative; it takes the nearer
-// summary first. Each alias is summarized once, read through node. Like its index, it
-// is not safe for concurrent use.
+// summary first. Like its index, it is not safe for concurrent use.
 type aliasRunSummaries[T any] struct {
 	index        *ir.AliasChainIndex
 	node         func(ir.TypeID) (ir.TypeDef, bool)
@@ -132,9 +129,8 @@ func (summaries *aliasRunSummaries[T]) summaryBetween(from, to ir.TypeID) (T, bo
 }
 
 // segment returns the combination of the 2^k aliases from the acyclic alias at
-// up its chain, summarizing first every alias between it and the nearest alias
-// above it already summarized, from the top: an alias's segments combine its
-// own with those of aliases above it, so each is built once.
+// up its chain, summarizing first, from the top, every alias between it and
+// the nearest one above it already summarized, so each is built once.
 func (summaries *aliasRunSummaries[T]) segment(at ir.TypeID, k int) T {
 	if segments, built := summaries.segments[at]; built {
 		return segments[k]

@@ -8,12 +8,9 @@ import (
 	"time"
 )
 
-// Form names a text [Parses] reads: an RFC 3339 §5.6 partial-time, or a
-// full-date, T and partial-time, each with or without the time-offset after
-// it.
+// Form names a text [Parses] reads.
 type Form uint8
 
-// The texts [Parses] reads.
 const (
 	// PartialTime is a time of day with no offset, the partial-time
 	// production.

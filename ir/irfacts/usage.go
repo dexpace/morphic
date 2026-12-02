@@ -56,7 +56,7 @@ type usageStep struct {
 	flags  UsageFlags
 }
 
-// newUsage derives the usage of every type of doc over typeGraphValue, the
+// newUsage derives the usage of every type of doc over typeGraph, the
 // graph of its registry. A vertex passes on only the flags it had not reached
 // before, so it is expanded at most once per flag and a cycle ends.
 func newUsage(doc *ir.Document, typeGraph *typeGraph) map[ir.TypeID]UsageFlags {

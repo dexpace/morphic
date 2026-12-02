@@ -109,7 +109,7 @@ type frame struct {
 	next   int
 }
 
-// close numbers component c, whose kids are all numbered already: the
+// close numbers component, whose kids are all numbered already: the
 // condensation has no cycle, so a kid the search met before has been closed.
 func (r *intervals) close(component int, kids []int, number int) {
 	r.hi[component], r.lo[component] = number, number

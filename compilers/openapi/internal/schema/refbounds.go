@@ -17,21 +17,18 @@ import (
 )
 
 // referred is what a position reaches through the $refs among its conjuncts
-// that a flat reading of its own schema and inline entries leaves out
-// (referredOf): conjuncts, each schema such a $ref lands on, the inline entries
-// of its allOf, and on along every $ref they write; own, the position's schema
-// and inline entries; and cut, whether the walk passed maxAdmissionReads
-// schemas, past which it read none.
+// (referredOf): conjunctList, each schema such a $ref lands on and its inline
+// entries, on along every $ref they write; own, the position's own inline
+// conjuncts; and cut, whether the walk passed maxAdmissionReads schemas.
 type referred struct {
 	conjunctList, own []*statement.Schema
 	cut               bool
 }
 
-// referredOf returns what position reaches through its $refs (referred), read
-// from the source in the order it writes the $refs, each schema once, so the
-// bounds of a $ref's target bind the position as an allOf entry's do
-// (docs/compilers/openapi.md#constraints). A $ref landing on no schema adds
-// nothing.
+// referredOf returns what position reaches through its $refs, each schema once,
+// in the order the source writes the $refs, so the bounds of a $ref's target
+// bind the position as an allOf entry's do
+// (docs/compilers/openapi.md#constraints).
 func referredOf(loweringContext lowering.Ctx, position *statement.Schema) referred {
 	schemaStatement := loweringContext.Statements().Read(position)
 	seen := map[*statement.Statement]bool{schemaStatement: true}
@@ -43,16 +40,11 @@ func referredOf(loweringContext lowering.Ctx, position *statement.Schema) referr
 		}
 	}
 	conjuncts := func(from *statement.Statement) []*statement.Schema {
-		inline := []*statement.Schema{from.Schema}
 		follow(from)
-		for _, entry := range from.Entries {
-			if entry.Ref != nil {
-				follow(loweringContext.Statements().Read(entry.Schema))
-			} else if stated(entry.Schema) {
-				inline = append(inline, entry.Schema)
-			}
+		for ref := range allOfRefEntries(loweringContext, from.Schema) {
+			follow(ref)
 		}
-		return inline
+		return inlineConjuncts(loweringContext, from.Schema)
 	}
 	out := referred{own: conjuncts(schemaStatement)}
 	reads := budget.New(budget.AtMost(maxAdmissionReads))
@@ -67,11 +59,9 @@ func referredOf(loweringContext lowering.Ctx, position *statement.Schema) referr
 	return out
 }
 
-// constraints returns the value bounds of the kinds takes names that r's
-// conjuncts write, each read as an allOf entry's are, for the kinds its own
-// types take too (conjunctTakes), and intersected as theirs intersect
-// (merge.Constraints). What the reading reports or keeps is the target's own
-// node's to say.
+// constraints returns the value bounds of the kinds takes that r's conjuncts
+// write, read and intersected as allOf entries' are. What the reading reports
+// or keeps is the target's own node's to say.
 func (r referred) constraints(loweringContext lowering.Ctx, takes kindSet) *ir.Constraints {
 	var out *ir.Constraints
 	for _, conjunctSchema := range r.conjunctList {
@@ -82,12 +72,10 @@ func (r referred) constraints(loweringContext lowering.Ctx, takes kindSet) *ir.C
 	return out
 }
 
-// textKept keeps verbatim each bound of homes.heldText, text of another kind
-// the node holding the position's bounds keeps (heldTextKept), that one of
-// r's conjuncts alone writes and none of the position's own does, under
-// openapi:<keyword> with no_ir_home where it is written, reported at pointer,
-// the position. A bound several write stays with the $refs kept verbatim, as
-// one several entries write keeps each entry whole.
+// textKept keeps verbatim, where it is written, each bound of homes.heldText
+// (heldTextKept) that one of r's conjuncts alone writes, reported at pointer. A
+// bound several write stays with the $refs kept verbatim, as one several
+// entries write keeps each entry whole.
 func (r referred) textKept(loweringContext lowering.Ctx, homes boundHomes, pointer jsontext.Pointer) (ir.Unmodeled, annotation.KeptReports) {
 	var kept ir.Unmodeled
 	var reports annotation.KeptReports
@@ -129,10 +117,8 @@ func (r referred) soleConjunct(keyword string) (*statement.Schema, bool) {
 	return sole, sole != nil
 }
 
-// walkCutReport is the info drawn at pointer, the position, where r's walk
-// passed maxAdmissionReads schemas, so the bounds of those past it do not reach
-// the node, worded as a refinement's reading cut there is (reportCutRead);
-// nothing where it did not.
+// walkCutReport is the info drawn at pointer where r's walk was cut, worded as
+// a refinement's cut read is (outcomeKeeps.reportCutRead).
 func (r referred) walkCutReport(loweringContext lowering.Ctx, pointer jsontext.Pointer) []ir.Diagnostic {
 	if !r.cut {
 		return nil

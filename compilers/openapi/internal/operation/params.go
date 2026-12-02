@@ -457,7 +457,7 @@ func shadowedKeys(bindings *typed.Bindings, operationParams []*soa.ReferencedPar
 }
 
 // paramKey builds the identity a parameter is merged by (ids.SlotOf), read
-// through the bindings b, as the lowering reads it.
+// through bindings, as the lowering reads it.
 func paramKey(bindings *typed.Bindings, rp *soa.ReferencedParameter) (ids.ParamSlot, bool) {
 	parameter := componentlookup.Object[soa.Parameter](bindings, rp)
 	if parameter == nil {

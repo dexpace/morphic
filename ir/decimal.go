@@ -88,7 +88,7 @@ type decimalLiteral struct {
 	point         bool
 }
 
-// ParseDecimal reads s as a [Decimal]. It refuses text outside the decimal
+// ParseDecimal reads text as a [Decimal]. It refuses text outside the decimal
 // numeric grammar with [ErrNotDecimal], and a nonzero value whose leading digit
 // carries a power of ten outside ±[MaxDecimalExp] with an [ExponentRangeError].
 // Zero is accepted at any written exponent. The result is the zero Decimal on
@@ -101,10 +101,10 @@ func ParseDecimal(text string) (Decimal, error) {
 	return decimalLiteral.decimal(exp), nil
 }
 
-// readDecimal splits s and reads the power of ten its leading digit carries, so
-// [NewBigVal] spells the literal from the split that [ParseDecimal] reads the
-// value from. The split is substrings of s, so reading it allocates nothing.
-// Its error is bare, for each of them to name itself in.
+// readDecimal splits text and reads the power of ten its leading digit carries,
+// so [NewBigVal] spells the literal from the split that [ParseDecimal] reads
+// the value from. The split is substrings of text, so reading it allocates
+// nothing. Its error is bare, for each of them to name itself in.
 func readDecimal(text string) (decimalLiteral, int64, error) {
 	literal, ok := scanDecimal(text)
 	if !ok {
@@ -117,10 +117,10 @@ func readDecimal(text string) (decimalLiteral, int64, error) {
 	return literal, exp, nil
 }
 
-// scanDecimal splits s by the grammar sign? (digits ("." digits*)? | "." digits)
-// ((e|E) sign? digits)? over ASCII and nothing else, and reports false for any
-// other text. math/big's base-10 parser reads a wider grammar, a p/P binary
-// exponent among it ("1p4" is 16), so none of it decides membership.
+// scanDecimal splits text by the grammar sign? (digits ("." digits*)? | "."
+// digits) ((e|E) sign? digits)? over ASCII and nothing else, and reports false
+// for any other text. math/big's base-10 parser reads a wider grammar, a p/P
+// binary exponent among it ("1p4" is 16), so none of it decides membership.
 func scanDecimal(text string) (decimalLiteral, bool) {
 	var literal decimalLiteral
 	i := 0
@@ -156,7 +156,7 @@ func scanDecimal(text string) (decimalLiteral, bool) {
 }
 
 // scanDigits returns the index past the run of ASCII digits that starts at
-// s[i].
+// text[i].
 func scanDigits(text string, i int) int {
 	for i < len(text) && isASCIIDigit(text[i]) {
 		i++
@@ -164,8 +164,8 @@ func scanDigits(text string, i int) int {
 	return i
 }
 
-// isASCIIDigit reports whether b is a decimal digit. The grammar is ASCII only,
-// so a byte scan is exact here and needs no rune decoding.
+// isASCIIDigit reports whether character is a decimal digit. The grammar is
+// ASCII only, so a byte scan is exact here and needs no rune decoding.
 func isASCIIDigit(character byte) bool { return character >= '0' && character <= '9' }
 
 // exponentValue reads the exponent text scanDecimal vouched for: empty, or an

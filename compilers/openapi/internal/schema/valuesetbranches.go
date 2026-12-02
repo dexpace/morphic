@@ -28,10 +28,6 @@ import (
 // the union is its branches' kinds read it.
 const maxMemberJudgments = 4096
 
-// maxBranchHops bounds the $refs a branch is read through to the schema
-// object whose keywords the members are judged against.
-const maxBranchHops = 64
-
 // setMember is one member of the value set the rest of a conjunction states:
 // its value and its key (memberOf).
 type setMember struct {
@@ -45,9 +41,9 @@ type setMember struct {
 // where every member satisfies it, it says nothing, unless a branch says what
 // the set does not (branchesSayNothingBeside); where it refuses some, or all,
 // the position's node holds the others, the union kept and each refusal
-// reported (docs/compilers/openapi.md#union-beside-structure). An unknown
-// member is no refusal: where none is refused, or the judgments pass their
-// bound, out is the branches' kinds read it.
+// reported (docs/compilers/openapi.md#union-beside-structure). Where none is
+// refused, or the judgments pass their bound, out, what the branches' kinds
+// read, stands.
 func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
@@ -158,16 +154,10 @@ func restSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, rest
 // inline allOf entries write, in that order.
 func valueSetConjuncts(loweringContext lowering.Ctx, schema *statement.Schema) []*yaml.Node {
 	var out []*yaml.Node
-	add := func(conjunctSchema *statement.Schema) {
+	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {
 		out = append(out, conjunctSchema.Enum()...)
 		if constant := conjunctSchema.Const(); constant != nil {
 			out = append(out, constant)
-		}
-	}
-	add(schema)
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil && stated(entry.Schema) {
-			add(entry.Schema)
 		}
 	}
 	return out
@@ -266,12 +256,19 @@ type memberJudge struct {
 // judgePrimitives are the primitives a memberJudge's nodes name.
 var judgePrimitives = []ir.PrimitiveKind{ir.PrimitiveAny, ir.PrimitiveString, ir.PrimitiveInteger, ir.PrimitiveNumber, ir.PrimitiveBool}
 
-// newMemberJudge returns the judge of loweredUnion's branches.
-func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion) *memberJudge {
+// newJudge returns a judge holding the primitives its nodes name, and no
+// branch.
+func newJudge() *memberJudge {
 	judge := &memberJudge{}
 	for _, primitive := range judgePrimitives {
 		judge.nodes = append(judge.nodes, &ir.Primitive{ID: ir.PrimitiveTypeID(primitive), PrimitiveKind: primitive})
 	}
+	return judge
+}
+
+// newMemberJudge returns the judge of loweredUnion's branches.
+func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion) *memberJudge {
+	judge := newJudge()
 	union := &ir.Union{ID: compile.TypeID("union-judge", "union"), Exclusive: loweredUnion.keyword.Exclusive(), Closed: true}
 	for i, branch := range loweredUnion.branches() {
 		ref := judge.branchRef(loweringContext, "branch/"+strconv.Itoa(i), loweringContext.Statements().Subschema(branch))
@@ -330,29 +327,30 @@ func (j *memberJudge) branchRef(loweringContext lowering.Ctx, path string, schem
 	return ir.TypeRef{Target: id}
 }
 
-// branchLanding returns the schema branch schemaStatement's $refs lead to,
-// through at most maxBranchHops, with the context of the document holding it,
-// and false where a $ref lands on none or loops, or a schema on the way
-// conjoins another, by an allOf or by keywords written beside its $ref.
+// branchLanding returns the schema branch schemaStatement's $refs lead to
+// (refChain), with the context of the document holding it, and false where a
+// $ref lands on none or loops, or a schema on the way conjoins another, by an
+// allOf or by keywords written beside its $ref.
 func branchLanding(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (lowering.Ctx, *statement.Statement, bool) {
 	at := loweringContext
-	for range maxBranchHops {
+	for step := range refChain(loweringContext, schemaStatement) {
+		landed := step.statement
+		if step.from != nil {
+			if landed == nil {
+				return at, nil, false
+			}
+			at, _ = lowering.InDocument(at, step.at.Doc)
+		}
 		switch {
-		case schemaStatement.Truth == statement.Anything || schemaStatement.Truth == statement.Nothing:
-			return at, schemaStatement, true
-		case schemaStatement.Truth != statement.Stated || schemaStatement.Truncated || len(schemaStatement.Entries) > 0:
+		case landed.Truth == statement.Anything || landed.Truth == statement.Nothing:
+			return at, landed, true
+		case landed.Truth != statement.Stated || landed.Truncated || len(landed.Entries) > 0:
 			// An allOf, or a $ref written beside other keywords, conjoins
 			// what the judge reads no node of.
 			return at, nil, false
-		case schemaStatement.Ref == nil:
-			return at, schemaStatement, true
+		case landed.Ref == nil:
+			return at, landed, true
 		}
-		next, landing := declaredOf(at, schemaStatement)
-		if next == nil {
-			return at, nil, false
-		}
-		at, _ = lowering.InDocument(at, landing.Doc)
-		schemaStatement = next
 	}
 	return at, nil, false
 }
@@ -375,26 +373,17 @@ func saysNothingOfAValue(key statement.Key) bool {
 // branchFacts adds the node the keywords schema writes, a branch at path
 // below the judge, are judged as, read in the context at of the document
 // holding it: a Scalar holding their bounds over what their type and value set
-// admit (branchCore), and false where schema writes a keyword the judge does
-// not read. A format or a content keyword caps what the reader answers, a yes
-// being unknown.
+// admit (branchCore), and false where branchCore reads none. A keyword
+// it reads no node of, a format, a content keyword or one its dialect does not
+// define among them, caps what the reader answers, a yes being unknown: the
+// keywords of a schema conjoin, so a value the others refuse it refuses too.
 func (j *memberJudge) branchFacts(at lowering.Ctx, path string, schema *statement.Schema) bool {
-	capped := false
-	for _, key := range schema.Keys {
-		if _, read := schema.Key(key.Name); !read || saysNothingOfAValue(key) {
-			continue
-		}
-		switch {
-		case key.DefinedOnlyInLaterMinor:
-			return false
-		case key.Slot == specrules.SlotFormat, key.Slot == specrules.SlotText && slices.Contains(contentKeywords, key.Name):
-			capped = true
-		case key.Slot == specrules.SlotKinds, key.Slot == specrules.SlotValues, key.Slot == specrules.SlotNumber,
-			key.Slot == specrules.SlotText:
-		default:
-			return false
-		}
-	}
+	capped := slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
+		_, read := schema.Key(key.Name)
+		judged := !key.DefinedOnlyInLaterMinor && !slices.Contains(contentKeywords, key.Name) &&
+			slices.Contains([]specrules.Slot{specrules.SlotKinds, specrules.SlotValues, specrules.SlotNumber, specrules.SlotText}, key.Slot)
+		return read && !saysNothingOfAValue(key) && !judged
+	})
 	core, read := j.branchCore(path, schema)
 	if !read {
 		return false
@@ -413,15 +402,16 @@ func (j *memberJudge) branchFacts(at lowering.Ctx, path string, schema *statemen
 // being a branch at path below the judge, and returns a reference to it: the
 // closed Enum of its enum's or its const's values its type admits, else the
 // Union of the primitives its type names, else the top type; false where it
-// writes both an enum and a const, or a value the judge reads none of.
+// writes both an enum and a const, or a value the judge reads none of. A
+// const its dialect does not define is no value set.
 func (j *memberJudge) branchCore(path string, schema *statement.Schema) (ir.TypeRef, bool) {
 	kinds := j.kindsRef(path, schema.Types())
 	nodes := schema.Enum()
-	if constant := schema.Const(); constant != nil {
+	if constKey, _ := schema.Key("const"); schema.Const() != nil && !constKey.DefinedOnlyInLaterMinor {
 		if nodes != nil {
 			return ir.TypeRef{}, false
 		}
-		nodes = []*yaml.Node{constant}
+		nodes = []*yaml.Node{schema.Const()}
 	}
 	if nodes == nil {
 		return kinds, true
@@ -490,11 +480,10 @@ func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMe
 
 // refusedSetMemberReports reports, once at the position site's value set
 // lowers at, wherever the set and the unions are written, the members of the
-// set a union it is conjoined with refuses (judgeSetMembers,
-// judgeReferencedUnions): each named, ordered by its key, with how many of
-// the refusing union's branches it satisfies, as values no instance is, or,
-// where the unions refuse every member, as a schema no instance satisfies
-// (docs/compilers/openapi.md#union-beside-structure).
+// set a union conjoined with it refuses: each named, ordered by its key, with
+// how many of the refusing union's branches it satisfies, as values no
+// instance is, or, where the unions refuse every member, as a schema no
+// instance satisfies (docs/compilers/openapi.md#union-beside-structure).
 func refusedSetMemberReports(loweringContext lowering.Ctx, site valueSetSite) []ir.Diagnostic {
 	refused, none := site.refusedByUnion(loweringContext)
 	if len(refused) == 0 {
@@ -547,11 +536,8 @@ type landedUnion struct {
 // a report names refusing a member does not turn on the order of the $refs.
 func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []landedUnion {
 	var out []landedUnion
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil || entry.Capped {
-			continue
-		}
-		at, landed, ok := branchLanding(loweringContext, loweringContext.Statements().Read(entry.Schema))
+	for ref := range allOfRefEntries(loweringContext, schema) {
+		at, landed, ok := branchLanding(loweringContext, ref)
 		if !ok || landed.Truth != statement.Stated {
 			continue
 		}

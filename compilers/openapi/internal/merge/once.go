@@ -15,10 +15,9 @@ import (
 // fold report, one listing a member it decided (ir.RelatedDecided), held to
 // types, the pruned registry, and said once. A decided entry naming a member
 // no model holds goes, and so does a report left deciding none, unless an
-// error: pruning changes no answer. Reports alike but for what they decided
-// are one, where the first is, naming every model holding the field (saidOnce)
-// and listing every member by ascending ID, so no order the models settled in
-// shows. Every other report stays, in order. It reuses diags' array.
+// error. Reports alike but for what they decided are one, where the first is,
+// naming every model holding the field and listing every member by ascending
+// ID, so no order the models settled in shows. It reuses diags' array.
 func ReportOnce(diags []ir.Diagnostic, types ir.TypeRegistry, sources []ir.SourceInfo) []ir.Diagnostic {
 	var held map[string]string
 	said := map[ir.DiagnosticKey]*foldReport{}
@@ -60,11 +59,9 @@ type foldReport struct {
 }
 
 // withMembersListed is bare, a report deciding none, listing each member report
-// decided once, sorted by ID, and naming the field those members are, as
-// "field %q of" each model holding one (modelsNamed): alike reports name one
-// field, which is each member's wire name in held. A fold report opens with
-// the field, which the models follow; one that does not, as an error keeping a
-// declaration verbatim, follows them.
+// decided once, sorted by ID, and naming the field as "field %q of" each model
+// holding one. A fold report opens with the field, which the models follow;
+// one that does not, as an error keeping a declaration verbatim, follows them.
 func (report *foldReport) withMembersListed(bare ir.Diagnostic, held map[string]string, sources []ir.SourceInfo) ir.Diagnostic {
 	slices.SortFunc(report.decided, func(a, b ir.Related) int { return strings.Compare(a.Provenance.Node, b.Provenance.Node) })
 	report.decided = slices.CompactFunc(report.decided, func(a, b ir.Related) bool { return a.Provenance.Node == b.Provenance.Node })
@@ -81,9 +78,8 @@ func (report *foldReport) withMembersListed(bare ir.Diagnostic, held map[string]
 }
 
 // modelsNamed names the model each of decided says declares its member, by
-// its place (deciding), as a report written in the document in names it
-// (placeName). Each is named once, in the documents' order and then the
-// pointers' (compareSourceOrder), so no order the models settled in shows.
+// its place, as a report written in the document in names it. Each is named
+// once, in written order, so no order the models settled in shows.
 func modelsNamed(decided []ir.Related, in int, sources []ir.SourceInfo) string {
 	places := make([]ir.Provenance, len(decided))
 	for i, related := range decided {

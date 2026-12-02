@@ -24,7 +24,7 @@ type DialectRoot struct {
 }
 
 // heldBySchema reports whether a schema holds the position tokens reach from a
-// document's root read at stateValue, the state the document is identified by:
+// document's root read at state, the state the document is identified by:
 // a position below a Schema Object, or below the root of a document that is no
 // OpenAPI document, which holds every schema in it. The root of a resource an
 // $id embeds is held so, and roots a resource all the same.
@@ -52,7 +52,7 @@ func dialectsByDocument(roots map[DocumentPointer]DialectRoot) map[DocID][]Diale
 }
 
 // stepIn is step for a token of the mapping node of document id, read at
-// stateValue in dialect, which a dialect the drafts before 2020-12 spell reads
+// state in dialect, which a dialect the drafts before 2020-12 spell reads
 // otherwise (dialectStep), at a schema or at a document of schemas' root alike.
 // Every child a walk reads asks it, so the other tokens take step without a
 // call more.
@@ -257,7 +257,7 @@ func startDialect(finder *finder, documentPointer DocumentPointer, node *yaml.No
 	return dialectAbove(finder.docs, finder.ids, documentPointer)
 }
 
-// withLandingRoots returns roots with each landing finderValue found that is a
+// withLandingRoots returns roots with each landing finder found that is a
 // dialect root of its own (landingRoot) added, roots itself where none is. Each
 // landing's node is read as the walk that found it read it, charged then.
 func withLandingRoots(finder *finder, roots map[DocumentPointer]DialectRoot) map[DocumentPointer]DialectRoot {

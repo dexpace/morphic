@@ -5,6 +5,7 @@ package irfacts_test
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"runtime"
@@ -106,6 +107,16 @@ func factsCompare(t *testing.T, seed uint64, doc *ir.Document, universe []ir.Typ
 		}
 		slices.Sort(want)
 		require.Equal(t, want, facts.Subtypes(base), "seed %d: Subtypes(%q)", seed, base)
+		var direct []ir.TypeID
+		for _, target := range slices.Sorted(maps.Keys(doc.Types)) {
+			for _, super := range ir.Supertypes(doc, target) {
+				if super == base {
+					direct = append(direct, target)
+				}
+			}
+		}
+		got := facts.DirectSubtypes(base)
+		require.True(t, slices.Equal(direct, got), "seed %d: DirectSubtypes(%q) = %v, want %v", seed, base, got, direct)
 	}
 }
 

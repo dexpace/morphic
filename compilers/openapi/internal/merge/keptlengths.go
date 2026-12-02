@@ -12,9 +12,8 @@ import (
 )
 
 // keptLength reads the count the entry under key keeps verbatim where key
-// names a length, minLength or maxLength, as the fold's source-format
-// reader reads one (lengthAdmission): a whole number, at least zero. It is
-// false for any other key and for a count that is no such number.
+// names minLength or maxLength, as lengthAdmission reads one. It is false for
+// any other key and for a count that is no whole number at least zero.
 func keptLength(key string, entry ir.UnmodeledEntry) (keyword string, count int64, ok bool) {
 	keyword = keptEntryKeyword(key)
 	if key != annotation.EntryKey("", keyword) || keyword != "minLength" && keyword != "maxLength" {
@@ -59,11 +58,10 @@ func withEntry(unmodeled ir.Unmodeled, key string, entry ir.UnmodeledEntry) ir.U
 	return unmodeled
 }
 
-// keptLengthsHolding is the holding of the lengths two nodes keep verbatim
-// (splitKeptLengths), each a bound on their values: a node keeping one the
-// other does not says more, and two keeping one keyword at counts apart each
-// say what the other lacks, so a node built of both holds the narrowest under
-// its key and each other under its declaration's (builder.intersectionEntries).
+// keptLengthsHolding is the holding of the lengths two nodes keep verbatim,
+// each a bound on their values: a node keeping one the other does not says
+// more, and two keeping one keyword at counts apart each say what the other
+// lacks.
 func keptLengthsHolding(a, b ir.Unmodeled) subsumption {
 	out := bothSubsume
 	for key, entry := range a {
@@ -87,9 +85,8 @@ func keptLengthsHolding(a, b ir.Unmodeled) subsumption {
 }
 
 // narrowestLength returns, of the nodes holders indexes each keeping a length
-// under key apart, the entry giving the narrowest, the first written of those
-// giving it, and which of holders give it, and false where key names no length
-// every holder keeps as a count (keptLength).
+// under key, the first written entry giving the narrowest and which of holders
+// give it, and false where key names no length every holder keeps as a count.
 func narrowestLength(key string, holders []int, entriesOf func(int) ir.Unmodeled) (ir.UnmodeledEntry, func(int) bool, bool) {
 	keyword, best, ok := keptLength(key, entriesOf(holders[0])[key])
 	if !ok {
@@ -115,8 +112,8 @@ func narrowestLength(key string, holders []int, entriesOf func(int) ir.Unmodeled
 	return kept, func(k int) bool { return counts[k] == best }, true
 }
 
-// bindsText reports whether td is a Scalar whose values are text
-// (registry.scalarKinds), so a length it keeps verbatim bounds them.
+// bindsText reports whether typeDef is a Scalar whose values are text, so a
+// length it keeps verbatim bounds them.
 func bindsText(registry registryReader, typeDef ir.TypeDef) bool {
 	scalar, ok := typeDef.(*ir.Scalar)
 	return ok && registry.scalarKinds(scalar)&typeformat.InstanceString != 0

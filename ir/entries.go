@@ -46,7 +46,7 @@ const (
 	unsignedKey                // number holds an unsigned key
 )
 
-// appendKey renders a key held in form onto b, as fmt's %v spells it.
+// appendKey renders a key held in form onto buffer, as fmt's %v spells it.
 func appendKey(buffer []byte, form keyForm, number uint64, label string) []byte {
 	switch form {
 	case signedKey:
@@ -58,7 +58,7 @@ func appendKey(buffer []byte, form keyForm, number uint64, label string) []byte 
 	return append(buffer, label...)
 }
 
-// appendLabel renders e's key onto b, as a path spells it.
+// appendLabel renders e's key onto buffer, as a path spells it.
 func (e mapEntry) appendLabel(buffer []byte) []byte {
 	return appendKey(buffer, e.form, e.number, e.label)
 }
@@ -83,8 +83,9 @@ type entryFrame struct {
 	slot      int
 }
 
-// push stacks the entries of map v and returns where they sit, valid until the
-// frame is popped; a map pushed above holds its own, even one of v's type.
+// push stacks the entries of map value and returns where they sit, valid until
+// the frame is popped; a map pushed above holds its own, even one of value's
+// type.
 //
 // They are ordered by rendered key, not Go's randomized map order: a visitor is
 // shown values, and keeps what it finds, in walk order, which a random order
@@ -124,8 +125,8 @@ func entryOf(k, val reflect.Value, form keyForm) mapEntry {
 	return mapEntry
 }
 
-// pop takes entryFrameValue's entries off the stack, which must hold no frame
-// above entryFrameValue, and frees its slots for the next map of its type.
+// pop takes entryFrame's entries off the stack, which must hold no frame
+// above entryFrame, and frees its slots for the next map of its type.
 func (s *entryStack) pop(entryFrame entryFrame) {
 	s.entries = s.entries[:entryFrame.base]
 	if entryFrame.store != nil {
@@ -173,9 +174,9 @@ type entryStore struct {
 	used         int
 }
 
-// reserve claims n slots after those in use and returns the first. When they
-// do not fit, it moves to new slices twice the size or more: an entry already
-// copied keeps reading the old ones, which nothing writes again.
+// reserve claims count slots after those in use and returns the first. When
+// they do not fit, it moves to new slices twice the size or more: an entry
+// already copied keeps reading the old ones, which nothing writes again.
 func (st *entryStore) reserve(count int) int {
 	first := st.used
 	if size := st.keys.Len(); first+count > size {

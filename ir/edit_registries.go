@@ -140,7 +140,7 @@ func (e *Editor) RemoveAuthScheme(id AuthID) {
 }
 
 // updateEntry is UpdateServer, UpdateChannel, UpdateMessage and
-// UpdateAuthScheme over registryValue, and refuses a node off its own ID's key
+// UpdateAuthScheme over registry, and refuses a node off its own ID's key
 // besides what updated refuses.
 func updateEntry[K ~string, V any](editor *Editor, registry registry[K, V], kind nodeKind[*V], id K, change func(*V)) {
 	current, ok := entryAt(editor, registry, "update", id)
@@ -156,7 +156,7 @@ func updateEntry[K ~string, V any](editor *Editor, registry registry[K, V], kind
 	}
 }
 
-// removeEntry removes the node the edit holds at id in registryValue.
+// removeEntry removes the node the edit holds at id in registry.
 func removeEntry[K ~string, V any](editor *Editor, registry registry[K, V], id K) {
 	if _, ok := entryAt(editor, registry, "remove", id); !ok {
 		return
@@ -168,7 +168,7 @@ func removeEntry[K ~string, V any](editor *Editor, registry registry[K, V], id K
 	}
 }
 
-// entryAt returns the node the edit holds at id in registryValue for a write
+// entryAt returns the node the edit holds at id in registry for a write
 // verb names. It refuses one the edit does not take (acceptsWrite), and an id
 // it holds no node at: an edit adds no ID.
 func entryAt[K ~string, V any](editor *Editor, registry registry[K, V], verb string, id K) (V, bool) {

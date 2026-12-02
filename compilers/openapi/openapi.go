@@ -270,7 +270,7 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 		acc.AppendAll(pruneDiags)
 		return nil, acc.List(), err
 	}
-	// The member fold's reports are said once now, over what pruning left.
+	// The member fold's reports are said once, over what pruning left.
 	acc.AppendAll(merge.ReportOnce(settled, out.Types, out.Sources))
 	acc.AppendAll(pruneDiags)
 	// What is read once the document is whole is read here, in the one order

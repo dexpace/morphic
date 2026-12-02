@@ -79,7 +79,7 @@ type draftParam struct {
 	value *yaml.Node
 }
 
-// draftLinks drafts each link the response r, declared at rptr in serviceContext's
+// draftLinks drafts each link response, declared at rptr in serviceContext's
 // document, names. A $ref the bindings could not follow is the load phase's
 // finding, and drafts nothing. The summary and description written beside a link's $ref
 // describe that use of it, so they fold over the declaration's docs
@@ -109,8 +109,8 @@ func draftLinks(serviceContext service.Ctx, response *soa.Response, rptr jsontex
 	return drafts, diags
 }
 
-// draftLink drafts the link l named name, declared at ptr in serviceContext's
-// document. It holds l whole, as it resolved, for keep.
+// draftLink drafts link, named name, declared at ptr in serviceContext's
+// document. It holds link whole, as it resolved, for keep.
 func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer, name string) (linkDraft, []ir.Diagnostic) {
 	linkDraft := linkDraft{
 		c: serviceContext, ptr: ptr, name: name,

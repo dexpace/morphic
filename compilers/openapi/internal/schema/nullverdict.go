@@ -19,10 +19,8 @@ import (
 )
 
 // nullAnswer is what a schema says of null under one reading
-// (docs/compilers/openapi.md#nullable): nothing, that null is no value of it,
-// or that it admits null, held by the reference naming the schema or only by
-// the variants of a union the schema writes. The admitting answers are
-// ordered, so the one holding more of the null is the greater.
+// (docs/compilers/openapi.md#nullable). The admitting answers are ordered, so
+// the one holding more of the null is the greater.
 type nullAnswer uint8
 
 const (
@@ -43,9 +41,8 @@ func (v nullAnswer) admits() bool {
 	return v == nullAdmittedByReference || v == nullAdmittedByVariants
 }
 
-// conjoinNullAnswers is what two conjuncts say of null together: one
-// forbidding it decides, otherwise the one holding more of it does, and two
-// saying nothing say nothing.
+// conjoinNullAnswers is what two conjuncts say of null together: a forbidding
+// one decides, else the one holding more of it.
 func conjoinNullAnswers(a, b nullAnswer) nullAnswer {
 	if a == nullForbidden || b == nullForbidden {
 		return nullForbidden
@@ -53,14 +50,11 @@ func conjoinNullAnswers(a, b nullAnswer) nullAnswer {
 	return max(a, b)
 }
 
-// nullAnswerReadings is a schema's answer under each reading: asDeclared, as
-// the version of the document holding it defines its keywords, and
-// underInference, as the nullable-inference policy reads them, a null
-// `nullable: true` or a keyword beside a $ref states widening what it is
-// written on. The reading under inference admits wherever the declared one
-// does. asLowered is the declared reading where the policy's lowering holds it:
-// a union the policy collapses to the reference to its one non-null branch
-// holds that branch's null on the reference (branchesNull).
+// nullAnswerReadings is a schema's answer as its document's version defines its
+// keywords (asDeclared), as the nullable-inference policy reads them
+// (underInference), which admits wherever asDeclared does, and as the policy's
+// lowering holds the declared one (asLowered): a union it collapses to the
+// reference to its one non-null branch holds that branch's null there.
 type nullAnswerReadings struct {
 	asDeclared, underInference, asLowered nullAnswer
 }
@@ -111,9 +105,8 @@ func (r nullAnswerReadings) ref(loweringContext lowering.Ctx, target ir.TypeID) 
 }
 
 // declaredOnReference reports whether the reference naming the schema holds a
-// null the declared reading admits: with the policy off, as that reading places
-// it; with it on, as the policy's lowering does (asLowered), so a null only the
-// policy reads in, and no other, marks the reference inferred.
+// declared null, as the policy's lowering places it while the policy is on
+// (asLowered), so only a null the policy alone reads in marks it inferred.
 func (r nullAnswerReadings) declaredOnReference(loweringContext lowering.Ctx) bool {
 	if loweringContext.NullableInference.Honours() {
 		return r.asLowered == nullAdmittedByReference
@@ -138,11 +131,9 @@ func nullRef(loweringContext lowering.Ctx, target ir.TypeID, declared, lenient b
 }
 
 // schemaAdmitsNull reports whether the reference naming schema holds a null as
-// loweringContext's policy reads it, from schema's answer
-// (nullAnswerReadingsOf), the one reading every site computing a Nullable bit
-// goes through: a definition site, a union, an allOf conjunct and a $ref use
-// site never disagree about one schema. It reports nothing; schemaNullRef is
-// the reading a position takes its own bit from.
+// loweringContext's policy reads it. Every site computing a Nullable bit reads
+// it so (nullAnswerReadingsOf), and none disagrees about one schema. It reports
+// nothing; a position takes its own bit from schemaNullRef.
 func schemaAdmitsNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).admits(loweringContext)
 }
@@ -161,11 +152,10 @@ func refNullRef(loweringContext lowering.Ctx, target ir.TypeID, schemaStatement 
 	return ref, append(nullFindings(loweringContext, schemaStatement, pointer), nullBoundFindings(loweringContext, schemaStatement, pointer)...)
 }
 
-// nullBoundFindings is the error schemaStatement, written at pointer, draws
-// where the fixpoint settling the cycle holding it passed its bound
-// (fixpointReadLimit), which no cycle can, or its union reading was asked
-// inside another's (settleUnionNull), which reads none unsettled: its null is
-// the compiler's fault, not the source's.
+// nullBoundFindings is the error schemaStatement draws where its cycle's
+// fixpoint passed fixpointReadLimit or its union reading was asked inside
+// another's (settleUnionNull): neither can happen, so its null is the
+// compiler's fault, not the source's.
 func nullBoundFindings(loweringContext lowering.Ctx, schemaStatement *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
 	store := nullAnswerMemoOf(loweringContext)
 	switch {
@@ -186,9 +176,8 @@ func definesNullableIn(loweringContext lowering.Ctx, doc reftable.DocID) bool {
 	return loweringContext.Rules().In(doc).Defines("nullable")
 }
 
-// definesNullableFor reports whether the dialect of the document holding
-// schema defines nullable: where loweringContext's bindings place schema, that
-// document's, and loweringContext's own for a schema they do not place.
+// definesNullableFor reports whether the dialect of the document the bindings
+// place schema in, else loweringContext's own, defines nullable.
 func definesNullableFor(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, ok := siteOf(schema)
 	if !ok {
@@ -198,9 +187,8 @@ func definesNullableFor(loweringContext lowering.Ctx, schema *statement.Schema) 
 }
 
 // typedNull is what schema's type, const and enum say of null under each
-// reading, its `nullable: true` adding null to its type where its own dialect
-// defines the keyword (declaredTypeAnswer); the lenient reading reads the type
-// as written, as the policy's widening is read apart (ownNull).
+// reading. Only the declared reading adds a `nullable: true` to the type
+// (declaredTypeAnswer): the policy's widening is read apart (ownNull).
 func typedNull(loweringContext lowering.Ctx, schema *statement.Schema) nullAnswerReadings {
 	constant, enum := constNullAnswer(schema), enumNullAnswer(schema)
 	declared := foldNullAnswers(declaredTypeAnswer(schema, definesNullableFor(loweringContext, schema)), constant, enum)
@@ -293,19 +281,17 @@ func NullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 }
 
 // leavesOnlyNull reports whether the keywords schema itself writes leave it no
-// value but null, whether or not they admit that one: it writes no $ref,
-// allOf, oneOf, anyOf or $dynamicRef, which admit what other schemas do, and
-// its value keywords leave null alone (writesNullAlone).
+// value but null, whether or not they admit it. A $ref, allOf, oneOf, anyOf or
+// $dynamicRef admits what other schemas do, so a schema writing one never does.
 func leavesOnlyNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return stated(schema) && !refWritten(schema) && !writesConjuncts(schema) && !declaresUnion(schema) && !declaresDynamicRef(schema) &&
 		writesNullAlone(loweringContext, schema)
 }
 
 // writesNullAlone reports whether schema's type, enum and const leave it no
-// value but null: a type naming null alone (typeOfNullAlone), which decides
-// over an enum beside it, an enum listing null and nothing else, within the
-// member budget an enum past which lowers to the top type (lowerEnum), or a
-// const of null; no empty enum, which lowers as one does (GitHub #278).
+// value but null. A type naming null alone decides over an enum beside it; an
+// enum past the member budget lowers to the top type (lowerEnum), and an empty
+// enum is never null alone.
 func writesNullAlone(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	members := schema.Enum()
 	switch {

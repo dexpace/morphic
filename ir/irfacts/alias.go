@@ -7,10 +7,9 @@ import "github.com/dexpace/morphic/ir"
 
 // aliasTargets answers, for each alias scalar of a registry, the type it names,
 // as ir.Supertypes reads a reference: along ir.AliasBase to a type that is no
-// alias, or on a cyclic chain to the first type the walk meets twice. It reads
-// every chain once, through an ir.AliasChainIndex: one newAliasTargets builds
-// settles every alias, so reading it writes nothing and is safe for concurrent
-// use, and one lazyAliasTargets builds settles each as it is asked.
+// alias, or on a cyclic chain to the first type the walk meets twice. One
+// newAliasTargets builds has settled every alias, so reading it writes nothing
+// and is safe for concurrent use.
 type aliasTargets struct {
 	types ir.TypeRegistry
 	index *ir.AliasChainIndex
@@ -27,9 +26,8 @@ func newAliasTargets(types ir.TypeRegistry) aliasTargets {
 	return aliases
 }
 
-// lazyAliasTargets reads the chains of types as it is asked, each once: a
-// reading costs only the chains asked of it, and writes to its index, so it is
-// not safe for concurrent use.
+// lazyAliasTargets reads the chains of types as it is asked, each once, writing
+// to its index, so it is not safe for concurrent use.
 func lazyAliasTargets(types ir.TypeRegistry) aliasTargets {
 	return aliasTargets{types: types, index: ir.NewAliasChainIndex(types.Lookup)}
 }

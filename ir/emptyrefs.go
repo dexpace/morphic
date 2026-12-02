@@ -52,8 +52,8 @@ type EmptyReferences struct {
 	found   []EmptyReference
 }
 
-// Visit records each empty reference a field of v holds, where v is a struct,
-// and asks for v's children either way.
+// Visit records each empty reference a field of value holds, where value is a
+// struct, and asks for value's children either way.
 func (e *EmptyReferences) Visit(value reflect.Value, at WalkPath) bool {
 	if value.Kind() != reflect.Struct {
 		return true
@@ -78,7 +78,7 @@ func (e *EmptyReferences) List() []EmptyReference {
 	return slices.Clone(e.found)
 }
 
-// appendEmpty records each empty ID the field refFieldValue of owner holds; at
+// appendEmpty records each empty ID the field refField of owner holds; at
 // is where owner sits.
 func (e *EmptyReferences) appendEmpty(owner reflect.Value, refField refField, at WalkPath) {
 	field := owner.Field(refField.index)
@@ -106,7 +106,7 @@ func (e *EmptyReferences) appendEmpty(owner reflect.Value, refField refField, at
 	}
 }
 
-// appendEmptyValues records each empty ID the map m, the field refFieldValue of
+// appendEmptyValues records each empty ID the map value, the field refField of
 // the struct at at, holds as a value, in key order, as the walk ranges the map.
 func (e *EmptyReferences) appendEmptyValues(value reflect.Value, refField refField, at WalkPath) {
 	if value.Len() == 0 {
@@ -121,12 +121,12 @@ func (e *EmptyReferences) appendEmptyValues(value reflect.Value, refField refFie
 	e.ranging.pop(frame)
 }
 
-// record keeps one empty reference of refFieldValue's class at path.
+// record keeps one empty reference of refField's class at path.
 func (e *EmptyReferences) record(refField refField, path string, locator bool) {
 	e.found = append(e.found, EmptyReference{Class: refField.class, Path: path, locator: locator})
 }
 
-// fieldPath spells the field refFieldValue of the struct at at, as the walk
+// fieldPath spells the field refField of the struct at at, as the walk
 // spells it.
 func fieldPath(at WalkPath, refField refField) string {
 	return at.String() + "." + refField.name

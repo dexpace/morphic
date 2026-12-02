@@ -118,14 +118,13 @@ func (b *bounds) lower(bigVal *ir.BigVal, exclusive bool) {
 	}
 }
 
-// empty reports whether the bounds b holds admit no value of shape shapeValue,
-// as ir reads them (ir.ConstraintsAdmitNoValue). A bound that does not apply
-// to shapeValue is not judged.
+// empty reports whether the bounds b holds admit no value of the given shape,
+// as ir reads them (ir.ConstraintsAdmitNoValue).
 func (b *bounds) empty(shape shape) bool {
 	return ir.ConstraintsAdmitNoValue(b.source, shapeKind(shape))
 }
 
-// shapeKind is the kind of value a type of shape shapeValue holds, of those
+// shapeKind is the kind of value a type of the given shape holds, of those
 // bounds are written for, and none for any other shape.
 func shapeKind(shape shape) ir.ValueKind {
 	switch shape {
@@ -144,8 +143,8 @@ func shapeKind(shape shape) ir.ValueKind {
 	}
 }
 
-// describe says which values b admits none of, for a shape shapeValue that
-// b.empty holds.
+// describe says which values b admits none of, for a shape that b.empty
+// holds.
 func (b *bounds) describe(shape shape) string {
 	switch shape {
 	case shapeText:
@@ -219,9 +218,9 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 	return diags
 }
 
-// typeUnsatisfiable is unsatisfiable for the bounds td, the type id names,
-// declares itself: read with the chain typeBounds names, for a union kind by
-// kind (unionUnsatisfiable), and for a model across its composition
+// typeUnsatisfiable is unsatisfiable for the bounds typeDef, the type id
+// names, declares itself: read with the chain typeBounds names, for a union
+// kind by kind (unionUnsatisfiable), and for a model across its composition
 // (modelUnsatisfiable).
 func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, typeDef ir.TypeDef) string {
 	switch t := typeDef.(type) {
@@ -237,9 +236,8 @@ func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, typeDef ir.TypeDef) s
 
 // memberCounts returns the member counts an instance of model, the type id
 // names, is held to: the intersection of those of every model its composition
-// brings along Base and Mixins, read through alias scalars
-// (ir.PropertyCountBounds), and the model's own where it composes none or no
-// model writes one, as that intersection then is its own.
+// brings, read through alias scalars (ir.PropertyCountBounds). Where it
+// composes none or no model writes one, that intersection is its own.
 func (chains *aliasChains) memberCounts(id ir.TypeID, model *ir.Model) *ir.Constraints {
 	if !chains.writesMemberCount || model.Base == nil && len(model.Mixins) == 0 {
 		return model.Constraints
@@ -299,9 +297,9 @@ func unionUnsatisfiable(own *ir.Constraints) string {
 	return ""
 }
 
-// typeBounds returns the bounds td declares, and the chain they are read with:
-// the base of a scalar, or the shape of a list, tuple, map or enum, whose
-// bounds apply to it alone, an enum's to the values its ValueType holds.
+// typeBounds returns the bounds typeDef declares, and the chain they are read
+// with: the base of a scalar, or the shape of a list, tuple, map or enum,
+// whose bounds apply to it alone, an enum's to the values its ValueType holds.
 func typeBounds(typeDef ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
 	switch t := typeDef.(type) {
 	case *ir.Scalar:

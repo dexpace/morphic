@@ -58,15 +58,14 @@ func disjointNames(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 
 // conjunctsApart names what each conjunct of the allOf schema writes states
 // where the choice reads them sharing no value though their kinds share one,
-// as two enums sharing no member do: a value set by its member count
-// (decision.apart). A null they share (nullShared) is a value, so it names none
-// there.
+// as two enums sharing no member do (decision.apart). A null they may share is
+// a value, so it names none there.
 func conjunctsApart(loweringContext lowering.Ctx, schema *statement.Schema) []string {
 	names := decisionOf(loweringContext, schema).apart
 	if len(names) == 0 {
 		return nil
 	}
-	if nullShared(loweringContext, schema) {
+	if nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext) {
 		return nil
 	}
 	return names
@@ -74,12 +73,10 @@ func conjunctsApart(loweringContext lowering.Ctx, schema *statement.Schema) []st
 
 // apartNames names what each conjunct of schema, as the choice reads it,
 // states where their reads share no value, the null included, admittedTogether
-// being what they admit together: a value set by its members, any other by the
-// kinds and formats it admits (conjunctWords), one admitting every kind left
-// out, in the order of conjuncts. It names none where a conjunct admits no
-// value by itself, which its own schema reports, or fewer than two are named;
-// at the bottom, which reports itself, one is enough, such a conjunct named as
-// admitting none.
+// being what they admit together (conjunctWords), one admitting every kind
+// left out. It names none where a conjunct admits no value by itself, which
+// its own schema reports, or fewer than two are named; at the bottom, which
+// reports itself, one is enough, such a conjunct named as admitting none.
 func apartNames(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct, admittedTogether admitted, bottom bool) []string {
 	if admittedTogether.reachable() {
 		return nil
@@ -202,11 +199,11 @@ func builtShape(positionNode ir.TypeDef, target ir.TypeID) string {
 // disjointAtoms names what each of atoms, the conjuncts of the allOf schema
 // writes, admits where they share no value, and returns nil where they share
 // one (docs/compilers/openapi.md#allof-disjoint-conjuncts), a null every
-// conjunct may admit among them (nullShared). A read cut short decides nothing.
-// A conjunct admitting nothing whose schema reports it where it is written
-// leaves the report to it, but at the bottom, schema's own lowering. One
-// conjunct contradicts nothing, so a lone `type: "null"` beside what takes its
-// null away draws nil too, but one admitting nothing by itself is named.
+// conjunct may admit among them. A read cut short decides nothing. A conjunct
+// admitting nothing whose schema reports it where it is written leaves the
+// report to it, but at the bottom, schema's own lowering. One conjunct
+// contradicts nothing, so a lone `type: "null"` beside what takes its null
+// away draws nil too, but one admitting nothing by itself is named.
 func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms []conjunctAtom) []string {
 	kindsTogether := everyKindButNull
 	for _, atom := range atoms {
@@ -218,7 +215,7 @@ func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms
 	if kindsTogether != 0 {
 		return nil
 	}
-	if nullShared(loweringContext, schema) {
+	if nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext) {
 		return nil
 	}
 	var names []string
@@ -339,29 +336,26 @@ func valueSetAtom(loweringContext lowering.Ctx, schema *statement.Schema) (conju
 // allOf need not: it reads as `false`
 // (docs/compilers/openapi.md#allof-false-branch), its value set holds no value
 // its own type admits (docs/compilers/openapi.md#enum-const), its allOf's
-// conjuncts share no kind, which this report reads at it, or no branch of a
-// union beside its body lives, of whatever kind the body is (keepsDeadUnion). A
-// $ref to a schema admitting no value is read through, up to maxAdmissionReads
-// hops; nothing else is reported elsewhere.
+// conjuncts share no kind, or no branch of a union beside its body lives
+// (keepsDeadUnion), read through $refs each admitting no value (refChain).
 func toldWhereWritten(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
-	for range maxAdmissionReads {
+	for step := range refChain(loweringContext, schemaStatement) {
+		written := step.statement
+		if step.from != nil && (written == nil || !admitsNoValue(loweringContext, conjunctAtom{admits: admissionOf(loweringContext, written).admits, schemaStatement: written})) {
+			break
+		}
 		switch {
-		case schemaStatement.Truth.ReadsFalse():
+		case written.Truth.ReadsFalse():
 			return true
-		case schemaStatement.Truth != statement.Stated:
+		case written.Truth != statement.Stated:
 			return false
-		case (enumWritten(schemaStatement.Schema) || schemaStatement.Const() != nil) && declaredInstanceTypes(schemaStatement.Schema)&valueKinds(loweringContext, schemaStatement.Schema) == 0:
+		case (enumWritten(written.Schema) || written.Const() != nil) && declaredInstanceTypes(written.Schema)&valueKinds(loweringContext, written.Schema) == 0:
 			return true
-		case schemaStatement.Ref == nil && len(schemaStatement.AllOf) > 0:
-			return conjunctsShareNothing(loweringContext, schemaStatement.Schema)
-		case schemaStatement.Ref == nil && keepsDeadUnion(loweringContext, schemaStatement.Schema):
-			return true
+		case written.Ref == nil && len(written.AllOf) > 0:
+			return conjunctsShareNothing(loweringContext, written.Schema)
+		case written.Ref == nil:
+			return keepsDeadUnion(loweringContext, written.Schema)
 		}
-		next, _ := declaredOf(loweringContext, schemaStatement)
-		if next == nil || !admitsNoValue(loweringContext, conjunctAtom{admits: admissionOf(loweringContext, next).admits, schemaStatement: next}) {
-			return false
-		}
-		schemaStatement = next
 	}
 	return false
 }
@@ -414,14 +408,6 @@ func unionAtoms(loweringContext lowering.Ctx, keyword string, branches []stateme
 		atom.admits |= admission.admits
 	}
 	return []conjunctAtom{atom}
-}
-
-// nullShared reports whether the conjuncts of the allOf schema writes may share
-// a null: the schema's answer admits it wherever the IR holds it, so one
-// keeping it out, a union none of whose branches admits it among them, leaves
-// none to share.
-func nullShared(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
 }
 
 // admitsNoValue reports whether atom admits no value by itself, the null
@@ -510,13 +496,13 @@ func unionShape(loweringContext lowering.Ctx, schema *statement.Schema) string {
 }
 
 // diagUnionsShareNothing is the warning schema, written at pointer and writing
-// a oneOf and an anyOf, draws where the two share no value (pairApart), a null
-// only where both may admit it, as the same two on its allOf's entries draw
+// a oneOf and an anyOf, draws where the two share no value (pairReadingOf), a
+// null only where both may admit it, as the same two on its allOf's entries draw
 // (docs/compilers/openapi.md#allof-disjoint-conjuncts): each named by its
 // keyword, and the position lowered as shape.
 func diagUnionsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	comp := allOfComposition{pointer: pointer}
-	comp.disjoint = pairApart(loweringContext, schema)
+	comp.disjoint = pairReadingOf(loweringContext, schema).apart
 	return diagDisjointConjuncts(loweringContext, schema, comp, shape)
 }
 
@@ -554,20 +540,8 @@ func splitConjunctName(name string) (string, string) {
 	}
 }
 
-// pairApartKey keys what pairApart read of a position.
+// pairApartKey keys what pairReadingOf read of a position.
 type pairApartKey struct{ schema *statement.Schema }
-
-// pairApart names the oneOf and the anyOf written for the position schema,
-// beside its allOf or on its inline entries at any depth, where they share no
-// value as an admissionReader reads them, value sets included and a null only
-// where both admit it: each by where it is written and what it admits, nothing
-// being noValue, in the order every report names them (compareConjunctNames).
-// It is nil where they share one, the read is cut short, or no pair is written.
-// Read once a run, so every spelling reads one answer
-// (docs/compilers/openapi.md#competing-keywords).
-func pairApart(loweringContext lowering.Ctx, schema *statement.Schema) []string {
-	return pairReadingOf(loweringContext, schema).apart
-}
 
 // unionPairReading is what a position's oneOf and anyOf admit together: named
 // apart where nothing, and whether null alone.
@@ -576,7 +550,14 @@ type unionPairReading struct {
 	nullAlone bool
 }
 
-// pairReadingOf reads the pair pairApart describes, once a run.
+// pairReadingOf reads the oneOf and the anyOf written for the position schema,
+// beside its allOf or on its inline entries at any depth, once a run, so every
+// spelling reads one answer (docs/compilers/openapi.md#competing-keywords).
+// apart names them where they share no value as an admissionReader reads them,
+// value sets included and a null only where both admit it: each by where it is
+// written and what it admits, nothing being noValue, in the order every report
+// names them (compareConjunctNames). It is nil where they share one, the read
+// is cut short, or no pair is written.
 func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) unionPairReading {
 	return lowering.ReadOncePerRun(loweringContext, pairApartKey{schema}, func() unionPairReading {
 		comp := allOfEntries(loweringContext, schema, "")
@@ -603,7 +584,7 @@ func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) union
 	})
 }
 
-// unionPairTally is what pairApart has read of a position's unions: what they
+// unionPairTally is what pairReadingOf has read of a position's unions: what they
 // admit together, each named by what it admits, and whether one admits null
 // alone.
 type unionPairTally struct {

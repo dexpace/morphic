@@ -160,7 +160,7 @@ func (r *nameReader) types(doc *ir.Document) {
 	}
 }
 
-// builtIn reports whether td is a type a target resolves through its type
+// builtIn reports whether typeDef is a type a target resolves through its type
 // table, by its primitive or identity, rather than declares: a primitive, an
 // any node or an external (docs/emitters/contract/type-table.md).
 func builtIn(typeDef ir.TypeDef) bool {

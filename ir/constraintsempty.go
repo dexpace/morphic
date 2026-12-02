@@ -4,14 +4,11 @@
 package ir
 
 // ConstraintsAdmitNoValue reports whether constraints, read alone, admit no
-// value of kind (docs/ir/constraints.md#constraints): a number where the
-// tighter lower end, of Min and ExclusiveMin, lies above the tighter upper
-// end, of Max and ExclusiveMax, or meets it where either is exclusive; a
-// string, symbol or bytes where MinLength passes MaxLength; a list where
-// MinItems passes MaxItems; an object where MinProperties passes MaxProperties.
-// A bound no Decimal holds is passed over, and no other kind is judged. An
-// exclusive pair with no integer between, and a MultipleOf with no multiple in
-// range, are not judged: Decimal compares and does no arithmetic.
+// value of kind (docs/ir/constraints.md#constraints): numeric ends that cross,
+// or meet where either is exclusive, or a minimum count past its maximum. A
+// bound no Decimal holds is passed over. An exclusive pair with no integer
+// between, and a MultipleOf with no multiple in range, are not judged: Decimal
+// compares and does no arithmetic.
 func ConstraintsAdmitNoValue(constraints *Constraints, kind ValueKind) bool {
 	if constraints == nil {
 		return false
@@ -44,9 +41,9 @@ func numberRangeEmpty(constraints *Constraints) bool {
 
 // tighterEnd returns, of inclusive and exclusive, two ends of one side, the
 // one admitting fewer numbers, whether either is set, and whether that one is
-// exclusive: the greater of two lower ends, where toward is 1, and the lesser
-// of two upper ends, where it is -1, the exclusive of two equal ends. An end
-// no Decimal holds is passed over.
+// exclusive. toward is 1 for a lower side and -1 for an upper one; of two
+// equal ends the exclusive one is tighter. An end no Decimal holds is passed
+// over.
 func tighterEnd(inclusive, exclusive *BigVal, toward int) (Decimal, bool, bool) {
 	var end Decimal
 	set, endExclusive := false, false

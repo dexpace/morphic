@@ -113,8 +113,8 @@ func (sc scope) at() string {
 	return sc.id
 }
 
-// idsOf lists n IDs, the ith read through id, for a scope's report, and only
-// for one.
+// idsOf lists count IDs, the ith read through id, for a scope's report, and
+// only for one.
 func idsOf(count int, id func(i int) string) []string {
 	ids := make([]string, count)
 	for i := range ids {
@@ -143,7 +143,7 @@ func (sc scope) writeMessagePrefix(builder *strings.Builder) {
 	}
 }
 
-// readScope reads n names, the ith through name, as one scope whose names
+// readScope reads count names, the ith through name, as one scope whose names
 // compare under by, and reports whether it found anything to report. A name is
 // read by index, never through an element's address or a generic over the
 // service tree, which servicetreewrites refuses outside ir and the compilers.
@@ -177,12 +177,12 @@ func (r *nameReader) read(by comparison) bool {
 	return len(r.shared) > 0 || len(r.bare) > 0
 }
 
-// sized returns s holding n elements, reusing its array where it can.
+// sized returns slice holding length elements, reusing its array where it can.
 func sized(slice []int, length int) []int {
 	return slices.Grow(slice[:0], length)[:length]
 }
 
-// sum hashes the name by compares partyValue by: its words, joined where by
+// sum hashes the name by compares party by: its words, joined where by
 // joins them, or else its spelling.
 func (r *nameReader) sum(by comparison, party party) uint64 {
 	r.hash.Reset()
