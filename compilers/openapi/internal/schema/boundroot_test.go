@@ -266,7 +266,7 @@ type placementGroup struct {
 // name order, the components written: the schema in place of %s in each of
 // components, the rest written as they are.
 func spelledAs(spellings map[string]string, components ...string) [][]string {
-	var out [][]string
+	out := make([][]string, 0, len(spellings))
 	for _, name := range slices.Sorted(maps.Keys(spellings)) {
 		written := make([]string, len(components))
 		for i, component := range components {
