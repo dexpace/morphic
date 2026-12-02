@@ -342,7 +342,7 @@ func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 		})
 		require.Len(t, at, 1, name)
 		assert.Contains(t, at[0].Message, ": /components/schemas/C/properties/p and "+testCase.over+" disagree:", name)
-		assert.Contains(t, at[0].Message, "; kept what the first says, and the second stays declared on its model", name)
+		assert.Contains(t, at[0].Message, "; chose what the first says; the second stays declared on its model", name)
 	}
 }
 
@@ -436,7 +436,7 @@ func TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten(t *testing
 	at := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Base/properties/p")
 	require.Len(t, at, 1, "%+v", diags)
 	assert.Contains(t, at[0].Message, ": /components/schemas/N/allOf/1/properties/p and /components/schemas/Base/properties/p "+
-		"give its description differently; kept the one the first gives")
+		"give its description differently; chose the one the first gives")
 	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/M/allOf/1/properties/p"))
 }
 
@@ -459,7 +459,7 @@ func TestMembers_AModelIsSettledAfterWhatItComposes(t *testing.T) {
 		require.Len(t, found, 2, "%+v", diags)
 		for i, model := range []string{"Aliased", "Top"} {
 			assert.Contains(t, found[i].Message, ": /components/schemas/"+model+"/allOf/1/properties/id and /components/schemas/Base/properties/id "+
-				"disagree: incompatible types string and integer; kept what the first says", model)
+				"disagree: incompatible types string and integer; chose what the first says", model)
 		}
 	}
 }
