@@ -6,7 +6,6 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"slices"
-	"strconv"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
@@ -387,45 +386,15 @@ func intersectionConjunct(loweringContext lowering.Ctx, keyword string, list *st
 	return intersectionWriting{value: value, owner: noConjunct, consumed: stating}, ok
 }
 
-// boundValue returns the value keyword states where cons, a bound's conjuncts
-// intersected, holds it in its one field, and false where cons holds it beside
-// the other of a pair, as a 3.0 bound intersected with its exclusive modifier
-// is.
+// boundValue returns the multipleOf cons, the conjuncts' multipleOf
+// intersected, holds, and false for any other keyword: an intersected bound,
+// count or pattern is one conjunct's value, which intersectionConjunct takes
+// before asking, or holds both fields of a pair, which no one keyword states.
 func boundValue(keyword string, cons ir.Constraints) (ir.RawValue, bool) {
-	number := func(own, other *ir.BigVal) (ir.RawValue, bool) {
-		if own == nil || other != nil {
-			return nil, false
-		}
-		return ir.RawValue(*own), true
-	}
-	count := func(own *int64) (ir.RawValue, bool) {
-		if own == nil {
-			return nil, false
-		}
-		return ir.RawValue(strconv.FormatInt(*own, 10)), true
-	}
-	switch keyword {
-	case "minimum":
-		return number(cons.Min, cons.ExclusiveMin)
-	case "exclusiveMinimum":
-		return number(cons.ExclusiveMin, cons.Min)
-	case "maximum":
-		return number(cons.Max, cons.ExclusiveMax)
-	case "exclusiveMaximum":
-		return number(cons.ExclusiveMax, cons.Max)
-	case "multipleOf":
-		return number(cons.MultipleOf, nil)
-	case "minLength":
-		return count(cons.MinLength)
-	case "maxLength":
-		return count(cons.MaxLength)
-	case "minProperties":
-		return count(cons.MinProperties)
-	case "maxProperties":
-		return count(cons.MaxProperties)
-	default:
+	if keyword != "multipleOf" || cons.MultipleOf == nil {
 		return nil, false
 	}
+	return ir.RawValue(*cons.MultipleOf), true
 }
 
 // ownBound returns the fields of bounds, what schema writes, the bound keyword
