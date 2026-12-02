@@ -526,9 +526,11 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	}
 	base, hasBase := selectAllOfBase(loweringContext, body.comp.entries, nil, model.ID)
 	// What the entries keep the Union keeps (keepEntryResidue), and the
-	// variant what its failed $ref entries do, settled there.
+	// variant what its failed $ref entries and its false entries do, settled
+	// there.
 	var claims annotation.KeptKeywordClaims
 	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &claims)...)
+	claimFalseEntries(loweringContext, &claims, body.comp)
 	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &claims, body.comp.pointer)...)
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, body.schema, body.comp.pointer)...)
 	requireMembers(model, compositionRequired(body.schema.ObjectKeywords().Required, body.comp))
