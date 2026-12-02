@@ -166,7 +166,7 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader("{minItems: 2}"), jsonSchema)
 	require.NoError(t, err)
 	require.Empty(t, valErrs)
-	entry := []annotation.FoldedAllOfEntry{{Node: StandaloneSchema(jsonSchema.GetSchema()), At: "/components/schemas/Arr/allOf/0"}}
+	entry := []annotation.FlattenedAllOfEntry{{Node: StandaloneSchema(jsonSchema.GetSchema()), At: "/components/schemas/Arr/allOf/0"}}
 	assert.Nil(t, collectionBoundsIntersectedWithFoldedEntries(nil, entry, boundHomes{}))
 	got := collectionBoundsIntersectedWithFoldedEntries(nil, entry, boundHomes{collection: true})
 	require.NotNil(t, got)
@@ -183,7 +183,7 @@ func TestIntersectTextBounds_WritersMeetingInNoValueGiveNone(t *testing.T) {
 		"    L: {type: [string, boolean], format: int64}\n"+
 		"    A: {pattern: a, minLength: 2}\n"+
 		"    B: {pattern: b}\n"))
-	flattenedEntries := []annotation.FoldedAllOfEntry{
+	flattenedEntries := []annotation.FlattenedAllOfEntry{
 		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "A"))},
 		{Node: StatedIn(lowerer, componentSchema(t, lowerer, "B"))},
 	}

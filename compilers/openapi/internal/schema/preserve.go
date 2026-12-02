@@ -42,7 +42,7 @@ func ReadAnnotations(loweringContext lowering.Ctx, site annotation.SchemaPositio
 	set, reports := annotation.Read(site, pointer, loweringContext.Place())
 	recordDiscardedSites(loweringContext, set.Unpreserved)
 	reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, set.Unmodeled)...)
-	for _, flattenedEntry := range set.Voices {
+	for _, flattenedEntry := range set.FlattenedEntries {
 		reports = append(reports, keepValidationOnlyDiscriminators(loweringContext, flattenedEntry.Unmodeled)...)
 	}
 	return set, reports

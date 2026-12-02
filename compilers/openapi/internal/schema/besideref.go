@@ -702,7 +702,7 @@ func restrictionEncoding(loweringContext lowering.Ctx, ts *compile.Types, depth 
 	if media == nil {
 		return enc, nil
 	}
-	writing := contentWriting{media: annotation.FoldedAllOfEntry{Node: media}, chained: media == read.chainMedia}
+	writing := contentWriting{media: annotation.FlattenedAllOfEntry{Node: media}, chained: media == read.chainMedia}
 	switch media {
 	case read.media:
 		writing.media.At = conjunctPointer(loweringContext, schema, pointer, read.mediaAt)

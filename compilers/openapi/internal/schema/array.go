@@ -27,7 +27,7 @@ import (
 // foldedEntries write, what its build keeps where placement says (builtKeeps).
 // The elements are read off the writer of the `items` group (elementWriter).
 func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
-	foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes,
+	foldedEntries []annotation.FlattenedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var pendingKeeps annotation.PendingKeeps
@@ -61,7 +61,7 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 // entries, writing one, as the group reaches any conjunct whole
 // (docs/compilers/openapi.md#allof-refinement). A flattened entry writing the
 // group otherwise than another conjunct does not fold it (foldingNode).
-func elementWriter(schema *statement.Schema, pointer jsontext.Pointer, foldedEntries []annotation.FoldedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
+func elementWriter(schema *statement.Schema, pointer jsontext.Pointer, foldedEntries []annotation.FlattenedAllOfEntry) (*statement.Schema, jsontext.Pointer) {
 	writes := func(writer *statement.Schema) bool {
 		return slices.ContainsFunc(itemsGroup, func(keyword string) bool { return hasKey(writer, keyword) })
 	}

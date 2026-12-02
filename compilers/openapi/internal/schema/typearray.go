@@ -68,7 +68,7 @@ func lowerTypeArrayUnion(loweringContext lowering.Ctx, ts *compile.Types, depth 
 // (lowerTypeList).
 type typeArray struct {
 	types         []statement.JSONSchemaTypeName
-	foldedEntries []annotation.FoldedAllOfEntry
+	foldedEntries []annotation.FlattenedAllOfEntry
 	// inferred marks object and array variants with the kind-inference policy.
 	inferred bool
 	// keptWholeByPosition says the position keeps the principal writing the list
@@ -214,9 +214,9 @@ func pairs(typeName statement.JSONSchemaTypeName, format string) bool {
 // keyword written null is not; or one the Scalar keeps verbatim, its value
 // text of another kind (homes.otherText). It reads apart from the node, so
 // what it reads is reported where hoistScalar reads it.
-func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
+func statesBounds(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer, homes boundHomes) bool {
 	keepsText := func(writer *statement.Schema) bool { return len(writtenKept(writer, homes.otherText)) > 0 }
-	if keepsText(schema) || slices.ContainsFunc(foldedEntries, func(flattenedEntry annotation.FoldedAllOfEntry) bool { return keepsText(flattenedEntry.Node) }) {
+	if keepsText(schema) || slices.ContainsFunc(foldedEntries, func(flattenedEntry annotation.FlattenedAllOfEntry) bool { return keepsText(flattenedEntry.Node) }) {
 		return true
 	}
 	var kept ir.Unmodeled

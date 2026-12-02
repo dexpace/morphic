@@ -60,12 +60,12 @@ func (placement nodePlacement) pointer(written jsontext.Pointer) jsontext.Pointe
 // beside schema: the foldedEntries of its position (positionFoldedEntries),
 // where it stands at another, that position's own keywords and each folded
 // branch of its allOf but schema, whose keywords the node reads as its own.
-func (placement nodePlacement) foldedEntries(loweringContext lowering.Ctx, schema *statement.Schema, written jsontext.Pointer) []annotation.FoldedAllOfEntry {
+func (placement nodePlacement) foldedEntries(loweringContext lowering.Ctx, schema *statement.Schema, written jsontext.Pointer) []annotation.FlattenedAllOfEntry {
 	if placement.position == nil {
 		return positionFoldedEntries(loweringContext, schema, written, ir.TypeRef{})
 	}
 	foldedEntries := positionFoldedEntries(loweringContext, placement.position, placement.positionPointer, ir.TypeRef{})
-	out := make([]annotation.FoldedAllOfEntry, 0, len(foldedEntries)+1)
+	out := make([]annotation.FlattenedAllOfEntry, 0, len(foldedEntries)+1)
 	beside := foldedEntryAt(loweringContext, placement.position, placement.positionPointer)
 	beside.Beside = true
 	out = append(out, beside)

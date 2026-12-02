@@ -145,7 +145,7 @@ func conjoinedOneRefRest(loweringContext lowering.Ctx, schema *statement.Schema)
 // reader, the position or the inline principal standing for it.
 func oneRefRestBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, reader, position *statement.Schema, at jsontext.Pointer, rest oneRefRest,
 ) (*ir.Constraints, keySet, annotation.KeptReports) {
-	var entries []annotation.FoldedAllOfEntry
+	var entries []annotation.FlattenedAllOfEntry
 	for _, entry := range loweringContext.Statements().Read(position).Entries {
 		if entry.Ref == nil && stated(entry.Schema) {
 			entries = append(entries, foldedEntryAt(loweringContext, entry.Schema, at+entry.Rel))

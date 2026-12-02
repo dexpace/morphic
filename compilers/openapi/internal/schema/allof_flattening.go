@@ -423,12 +423,12 @@ func declaresNullable(loweringContext lowering.Ctx, entrySchema *statement.Schem
 // position lowered to. An entry whose own node that is, the alias a $ref
 // principal writing keywords beside it stands at its entry, keeps what it
 // writes there.
-func positionFoldedEntries(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef) []annotation.FoldedAllOfEntry {
+func positionFoldedEntries(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef) []annotation.FlattenedAllOfEntry {
 	if !allOfDecides(loweringContext, schema) {
 		return nil
 	}
 	comp := allOfEntries(loweringContext, schema, pointer)
-	var out []annotation.FoldedAllOfEntry
+	var out []annotation.FlattenedAllOfEntry
 	for i, speaks := range foldingAllOfEntries(loweringContext, schema) {
 		entry := comp.entries[i]
 		if !speaks || LoweredToOwnNode(loweringContext, entry.pointer, target) {
@@ -447,8 +447,8 @@ func positionFoldedEntries(loweringContext lowering.Ctx, schema *statement.Schem
 // (TwinKeyword): an allOf entry naming a draft by its own `$schema` keeps the
 // draft's keyword beside a position read in 2020-12, as the same schema written
 // flat in the draft keeps it (docs/compilers/openapi.md#dialect-keywords).
-func foldedEntryAt(loweringContext lowering.Ctx, node *statement.Schema, at jsontext.Pointer) annotation.FoldedAllOfEntry {
-	return annotation.FoldedAllOfEntry{Node: node, At: at, Dependencies: rulesOf(loweringContext, node).Defines("dependencies")}
+func foldedEntryAt(loweringContext lowering.Ctx, node *statement.Schema, at jsontext.Pointer) annotation.FlattenedAllOfEntry {
+	return annotation.FlattenedAllOfEntry{Node: node, At: at, Dependencies: rulesOf(loweringContext, node).Defines("dependencies")}
 }
 
 // lendingEntries returns the entries of s that fold, each at its pointer below
@@ -476,19 +476,19 @@ func lendingEntries(loweringContext lowering.Ctx, schema *statement.Schema) []al
 
 // declaresScoped reports whether a folded entry writes what only the position
 // can hold, as declaresPositionScoped asks of the schema written there.
-func declaresScoped(loweringContext lowering.Ctx, foldedEntries []annotation.FoldedAllOfEntry) bool {
-	return slices.ContainsFunc(foldedEntries, func(foldedAllOfEntry annotation.FoldedAllOfEntry) bool {
+func declaresScoped(loweringContext lowering.Ctx, foldedEntries []annotation.FlattenedAllOfEntry) bool {
+	return slices.ContainsFunc(foldedEntries, func(foldedAllOfEntry annotation.FlattenedAllOfEntry) bool {
 		return declaresPositionScoped(loweringContext, foldedAllOfEntry.Node, foldedAllOfEntry.At)
 	})
 }
 
-// recordFoldedEntryResidue claims what binds a use that foldedEntries, the
-// folded entries of schema written at pointer, write (recordResidue), each
-// reported at the keyword it wrote, each entry its own writer of the node, so
-// the pending keeps keep one writing of what several write alike at the
-// nearest.
-func recordFoldedEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
-	foldedEntries []annotation.FoldedAllOfEntry,
+// recordFlattenedEntryKeeps adds a pending keep of what binds a use that
+// foldedEntries, the flattened entries of schema written at pointer, write
+// (recordResidue), each reported at the keyword it wrote, each entry its own
+// conjunct of the node, so the pending keeps keep one writing of what several
+// write alike at the nearest.
+func recordFlattenedEntryKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
+	foldedEntries []annotation.FlattenedAllOfEntry,
 ) []ir.Diagnostic {
 	if len(foldedEntries) == 0 {
 		return nil

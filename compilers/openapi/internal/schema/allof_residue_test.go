@@ -548,12 +548,12 @@ func TestAllOf_AnEntryWritingNoRelativeReferenceFoldsUnderAnyBase(t *testing.T) 
 	}
 }
 
-// TestAllOf_AFoldedEntrysReportsTravelWithWhatEachKeeps holds each report a
+// TestAllOf_AFlattenedEntrysReportsTravelWithWhatEachKeeps holds each report a
 // folded entry's reading draws to the entry it reports: the entry's own
 // validation-only `not`, written alike beside the allOf, is one value, kept
 // once and reported once, by the keywords beside the allOf, however its
 // report reads beside the if/then the entry keeps alone at the same pointer.
-func TestAllOf_AFoldedEntrysReportsTravelWithWhatEachKeeps(t *testing.T) {
+func TestAllOf_AFlattenedEntrysReportsTravelWithWhatEachKeeps(t *testing.T) {
 	t.Parallel()
 	_, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    S:
       type: string

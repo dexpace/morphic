@@ -270,9 +270,9 @@ func mixinPassedUnions(loweringContext lowering.Ctx, schema *statement.Schema) [
 // schema and where it is written.
 type composedBody struct {
 	schema        *statement.Schema
-	comp          allOfComposition              // schema's flattened allOf, built once for every variant
-	foldedEntries []annotation.FoldedAllOfEntry // what comp's folding entries say of the position, read once too
-	homes         boundHomes                    // bounds the distributing position holds
+	comp          allOfComposition                 // schema's flattened allOf, built once for every variant
+	foldedEntries []annotation.FlattenedAllOfEntry // what comp's folding entries say of the position, read once too
+	homes         boundHomes                       // bounds the distributing position holds
 	// inferred marks a schema the kind-inference policy made the model its
 	// variants compose (bodyKindInferred), so a variant over a branch that
 	// declares no object names the policy.

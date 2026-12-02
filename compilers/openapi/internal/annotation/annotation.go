@@ -175,8 +175,8 @@ const (
 )
 
 // SchemaPositionAnnotationSources is what a schema position declares: Node is
-// the schema written there, FoldedAllOfEntries the inline allOf entries read as
-// written beside it, and Referents, honoured only for a reference site, what a
+// the schema written there, FlattenedAllOfEntries the inline allOf entries read
+// as written beside it, and Referents, honoured only for a reference site, what a
 // use site's annotations fall back to, nearest first.
 //
 // A SchemaPositionAnnotationSources At builds carries none of either: a
@@ -188,9 +188,9 @@ const (
 type SchemaPositionAnnotationSources struct {
 	Kind Kind
 	Node *statement.Schema
-	// FoldedAllOfEntries are the entries read as written at Node
+	// FlattenedAllOfEntries are the entries read as written at Node
 	// (docs/compilers/openapi.md#allof-inline-residue).
-	FoldedAllOfEntries []FoldedAllOfEntry
+	FlattenedAllOfEntries []FlattenedAllOfEntry
 	// Referents is empty when Kind is Reference but the $ref's chain ends on no
 	// schema; refTypeRef is what diagnoses that, not this.
 	Referents []*statement.Schema
@@ -228,9 +228,9 @@ type Dialect struct {
 	ListedTuple       bool
 }
 
-// FoldedAllOfEntry is an inline allOf entry and where it is written, so what it
-// declares is read, and reported, at its own pointer, in its own dialect.
-type FoldedAllOfEntry struct {
+// FlattenedAllOfEntry is an inline allOf entry and where it is written, so what
+// it declares is read, and reported, at its own pointer, in its own dialect.
+type FlattenedAllOfEntry struct {
 	Node *statement.Schema
 	At   jsontext.Pointer
 	// Dependencies says the dialect Node is written in defines `dependencies`
@@ -246,9 +246,9 @@ type FoldedAllOfEntry struct {
 // Chain returns what speaks for the site, nearest first: its own schema, its
 // folded entries, then the referents a reference site falls back to.
 func (st SchemaPositionAnnotationSources) Chain() []*statement.Schema {
-	chain := make([]*statement.Schema, 0, 1+len(st.FoldedAllOfEntries)+len(st.Referents))
+	chain := make([]*statement.Schema, 0, 1+len(st.FlattenedAllOfEntries)+len(st.Referents))
 	chain = append(chain, st.Node)
-	for _, foldedAllOfEntry := range st.FoldedAllOfEntries {
+	for _, foldedAllOfEntry := range st.FlattenedAllOfEntries {
 		chain = append(chain, foldedAllOfEntry.Node)
 	}
 	if st.Kind == Declaration {
@@ -303,10 +303,10 @@ type Set struct {
 	XML       *ir.XMLHints
 	Examples  []ir.Example
 	Unmodeled ir.Unmodeled
-	// Voices are what each folded entry keeps, apart from what the site's
-	// own schema keeps (Unmodeled).
-	Voices      []VoiceKept
-	Unpreserved []ir.Provenance
+	// FlattenedEntries are what each flattened entry keeps, apart from what the
+	// site's own schema keeps (Unmodeled).
+	FlattenedEntries []FlattenedEntryKept
+	Unpreserved      []ir.Provenance
 }
 
 // redactionFormat is the one format OpenAPI defines that names no shape: its
@@ -323,17 +323,17 @@ func DeclaresRedaction(schema *statement.Schema) bool {
 }
 
 // Read reads every site-local annotation at st: what its schema writes at
-// pointer, and what each voice writes at its own (Set.Voices), each keeping
-// what its schema writes as written flat, for the node's pending keeps to settle with
-// the other writers of the node (PendingKeeps). A voice's unevaluated
-// keywords fold nowhere (schema.foldKey): its entry, kept whole, is their one
-// record.
+// pointer, and what each flattened entry writes at its own
+// (Set.FlattenedEntries), each keeping what its schema writes as written flat,
+// for the node's pending keeps to settle with the other conjuncts of the node
+// (PendingKeeps). A flattened entry's unevaluated keywords fold nowhere
+// (schema.foldKey): the entry, kept whole, is their one record.
 //
 // This is the one place the site-versus-referent choice is made, so no
 // position attaching annotations makes it apart.
 func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc provenance.Doc) (Set, KeptReports) {
 	out, reports := readLocal(st.Node, pointer, doc, PositionSchema, st.Dialect, st.Typed)
-	for _, foldedAllOfEntry := range st.FoldedAllOfEntries {
+	for _, foldedAllOfEntry := range st.FlattenedAllOfEntries {
 		foldedEntry, foldedEntryReports := readLocal(foldedAllOfEntry.Node, foldedAllOfEntry.At, doc, AllOfEntrySchema, Dialect{Dependencies: foldedAllOfEntry.Dependencies}, Typed{})
 		out.Unpreserved = append(out.Unpreserved, foldedEntry.Unpreserved...)
 		if out.XML == nil {
@@ -342,7 +342,7 @@ func Read(st SchemaPositionAnnotationSources, pointer jsontext.Pointer, doc prov
 		if len(out.Examples) == 0 {
 			out.Examples = foldedEntry.Examples
 		}
-		out.Voices = append(out.Voices, VoiceKept{At: foldedAllOfEntry.At, Unmodeled: foldedEntry.Unmodeled, Reports: foldedEntryReports})
+		out.FlattenedEntries = append(out.FlattenedEntries, FlattenedEntryKept{At: foldedAllOfEntry.At, Unmodeled: foldedEntry.Unmodeled, Reports: foldedEntryReports})
 	}
 	chain := st.Chain()
 	FillCarrierDocs(&out.Docs, chain)
@@ -370,9 +370,10 @@ func ReadKeeps(schema *statement.Schema, dialect Dialect) bool {
 	return len(set.Examples) > 0 || len(set.Unmodeled) > 0
 }
 
-// VoiceKept is what one voice of a site keeps verbatim, written at At, and the
-// reports of its reading, each paired with the key of the entry it reports.
-type VoiceKept struct {
+// FlattenedEntryKept is what one flattened entry of a site keeps verbatim,
+// written at At, and the reports of its reading, each paired with the key of
+// the entry it reports.
+type FlattenedEntryKept struct {
 	At        jsontext.Pointer
 	Unmodeled ir.Unmodeled
 	Reports   KeptReports

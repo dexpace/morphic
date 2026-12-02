@@ -196,7 +196,7 @@ func heldRoot(loweringContext lowering.Ctx, refinementValue refinement, schema *
 // meeting of each bound, each writer the met value says more than consumed, the
 // one writing it kept where it is read. A node carrying none takes nothing
 // here.
-func withTextIntersection(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, flattenedEntries []annotation.FoldedAllOfEntry) boundHomes {
+func withTextIntersection(loweringContext lowering.Ctx, homes boundHomes, principal *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry) boundHomes {
 	if homes.otherText == 0 {
 		return homes
 	}
@@ -241,7 +241,7 @@ type textBoundIntersection struct {
 // root, each bound whose intersected value t keeps from one of flattenedEntries
 // or keeps itself, and returns the reports (keepTextBounds,
 // keepIntersectedTextBound).
-func (t textBoundIntersection) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, flattenedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
+func (t textBoundIntersection) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
@@ -296,7 +296,7 @@ type intersectionWriting struct {
 // entry's and of flattenedEntries the first, or that value where none writes
 // it, as two steps meet in their common multiple. Writers meeting in none, two
 // patterns, give none, and the position keeps them.
-func intersectTextBounds(loweringContext lowering.Ctx, list *statement.Schema, flattenedEntries []annotation.FoldedAllOfEntry, keys keySet) textBoundIntersection {
+func intersectTextBounds(loweringContext lowering.Ctx, list *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, keys keySet) textBoundIntersection {
 	out := textBoundIntersection{kept: map[string]int{}, values: map[string]ir.RawValue{}, consumed: map[string][]*statement.Schema{}}
 	listBounds := writtenBounds(loweringContext, list)
 	flattenedEntryBounds := make([]*ir.Constraints, len(flattenedEntries))
@@ -342,7 +342,7 @@ func intersectTextBounds(loweringContext lowering.Ctx, list *statement.Schema, f
 // no one value holds what they write. A writer stating no value, one the
 // reading refused, meets none and is consumed by none.
 func intersectionWriter(loweringContext lowering.Ctx, keyword string, list *statement.Schema, listBounds *ir.Constraints,
-	flattenedEntries []annotation.FoldedAllOfEntry, flattenedEntryBounds []*ir.Constraints,
+	flattenedEntries []annotation.FlattenedAllOfEntry, flattenedEntryBounds []*ir.Constraints,
 ) (intersectionWriting, bool) {
 	var reading boundReading
 	var writers, stating []boundWriter

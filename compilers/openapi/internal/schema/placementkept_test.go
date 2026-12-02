@@ -563,12 +563,12 @@ func TestPrincipalKept_WhatABuildKeepsIsHeldAgainstThePositions(t *testing.T) {
 	assert.Equal(t, keptOn(t, doc, "Alike"), keptOn(t, doc, "Free"), "alone, it is kept as written flat")
 }
 
-// TestPrincipalKept_AFoldedEntriesBuildKeepStaysThePositions pins what the
+// TestPrincipalKept_AFlattenedEntriesBuildKeepStaysThePositions pins what the
 // build of a principal's node keeps of the position's own keywords, read beside
 // the principal: a 3.0 exclusive modifier with no bound beside it. It is the
 // position's, held back with nothing of the principal's, and one the principal
 // writes alike is kept once.
-func TestPrincipalKept_AFoldedEntriesBuildKeepStaysThePositions(t *testing.T) {
+func TestPrincipalKept_AFlattenedEntriesBuildKeepStaysThePositions(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.0.3",
 		"    Beside: {allOf: [{type: number, format: fixed}], exclusiveMinimum: true}\n"+
@@ -821,12 +821,12 @@ func TestPrincipalKept_AnAlikeKeywordStandsWithItsFirstKeeper(t *testing.T) {
 	}
 }
 
-// TestPrincipalKept_AKeywordFoldedEntriesKeepAlikeIsReportedByContent pins
+// TestPrincipalKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent pins
 // the one report of a keyword two folded entries keep alike, no writer
 // standing around the other: kept once at the position, it is reported at the
 // entry whose entry as written sorts first, the same entry in either order of
 // the two (docs/compilers/openapi.md#allof-inline-residue).
-func TestPrincipalKept_AKeywordFoldedEntriesKeepAlikeIsReportedByContent(t *testing.T) {
+func TestPrincipalKept_AKeywordFlattenedEntriesKeepAlikeIsReportedByContent(t *testing.T) {
 	t.Parallel()
 	const described, bare = "{not: {required: [a]}, description: d}", "{not: {required: [a]}}"
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0",

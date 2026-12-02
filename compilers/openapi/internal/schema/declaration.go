@@ -63,7 +63,7 @@ func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target
 // declarationOn claims, on built, the node standing at pointer, what the
 // declaration schema, written at pointer and lowered to target, keeps there:
 // its annotations (attachDeclaredAnnotations), and where that node is its home,
-// what binds a use, its folded entries' with its own (recordFoldedEntryResidue,
+// what binds a use, its folded entries' with its own (recordFlattenedEntryKeeps,
 // addResiduePendingKeeps). A carrier keeps the latter itself. The frame owning
 // the node settles the claims (settleNode).
 func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, home annotation.Home,
@@ -77,7 +77,7 @@ func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, targe
 	if home != annotation.HomeOwnNode {
 		return diags
 	}
-	diags = append(diags, recordFoldedEntryResidue(loweringContext, &built.pendingKeeps, schema, pointer, positionFoldedEntries(loweringContext, schema, pointer, target))...)
+	diags = append(diags, recordFlattenedEntryKeeps(loweringContext, &built.pendingKeeps, schema, pointer, positionFoldedEntries(loweringContext, schema, pointer, target))...)
 	return append(diags, addResiduePendingKeeps(loweringContext, &built.pendingKeeps, positionSite(pointer), schema, pointer)...)
 }
 
@@ -300,7 +300,7 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
 	reports = append(reports, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, typeDef)...)
 	diags := addPendingKeepsKeptAs(loweringContext, &built.pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
-	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, &built.pendingKeeps, schema, pointer, annotations.Voices)...)
+	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, &built.pendingKeeps, schema, pointer, annotations.FlattenedEntries)...)
 }
 
 // promoteNode reads the promotions off what typeDef, the node schema written at
@@ -342,7 +342,7 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 // flattenedEntries, the folded entries of schema written at pointer, keeps,
 // each as the entry it is: one the position lowers from, or one beside it.
 func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
-	flattenedEntries []annotation.VoiceKept,
+	flattenedEntries []annotation.FlattenedEntryKept,
 ) []ir.Diagnostic {
 	if len(flattenedEntries) == 0 {
 		return nil

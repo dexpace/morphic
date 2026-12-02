@@ -33,7 +33,7 @@ func TestUseDefault_PlacesEachSchemaOfTheChain(t *testing.T) {
 	assert.False(t, unknown.known, "a schema the bindings do not know is placed nowhere")
 	assert.False(t, unknown.beneath("/allOf/0").known, "nor is an entry beneath it")
 
-	use := Use{FoldedAllOfEntries: []annotation.FoldedAllOfEntry{{At: "/v"}}}
+	use := Use{FlattenedAllOfEntries: []annotation.FlattenedAllOfEntry{{At: "/v"}}}
 	use.appendFallbackReferent(StandaloneSchema(&oas3.Schema{}), referentPlace{doc: loweringContext.Place(), pointer: "/r", known: true})
 	use.appendFallbackReferent(StandaloneSchema(&oas3.Schema{}), unknown)
 	const carrier = jsontext.Pointer("/p")

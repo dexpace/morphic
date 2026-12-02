@@ -53,7 +53,7 @@ const (
 // beside the list, lowering the discriminator schema writes as discriminator
 // says.
 func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
-	discriminator discriminatorLowering, takes kindSet, foldedEntries []annotation.FoldedAllOfEntry, writers []objectWriter,
+	discriminator discriminatorLowering, takes kindSet, foldedEntries []annotation.FlattenedAllOfEntry, writers []objectWriter,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	// takes names the kinds of the bounds schema and foldedEntries, the flattened

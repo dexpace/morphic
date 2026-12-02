@@ -31,7 +31,7 @@ const maxFallbackReferenceHops = 64
 // Use is what speaks for one position beside the schema written there: the
 // entries of its allOf read as written beside it, then what it falls back to.
 type Use struct {
-	FoldedAllOfEntries []annotation.FoldedAllOfEntry
+	FlattenedAllOfEntries []annotation.FlattenedAllOfEntry
 	// Referents is what the position falls back to, nearest first
 	// (docs/compilers/openapi.md#ref-use-site).
 	Referents []*statement.Schema
@@ -58,7 +58,7 @@ type Use struct {
 // position. A position that lost its $ref still reads it, so a Site here is a
 // reference site whatever schema writes.
 func (u Use) Site(schema *statement.Schema) annotation.SchemaPositionAnnotationSources {
-	return annotation.SchemaPositionAnnotationSources{Kind: annotation.Reference, Node: schema, FoldedAllOfEntries: u.FoldedAllOfEntries, Referents: u.Referents}
+	return annotation.SchemaPositionAnnotationSources{Kind: annotation.Reference, Node: schema, FlattenedAllOfEntries: u.FlattenedAllOfEntries, Referents: u.Referents}
 }
 
 // SiteAt is Site for schema written at pointer, saying what the dialect schema
@@ -122,10 +122,10 @@ func (u Use) defaultAt(loweringContext lowering.Ctx, i int, pointer jsontext.Poi
 	switch v := i - 1; {
 	case i == 0:
 		return loweringContext.Place().At(pointer.AppendToken("default"))
-	case v < len(u.FoldedAllOfEntries):
-		return loweringContext.Place().At(u.FoldedAllOfEntries[v].At.AppendToken("default"))
+	case v < len(u.FlattenedAllOfEntries):
+		return loweringContext.Place().At(u.FlattenedAllOfEntries[v].At.AppendToken("default"))
 	}
-	r := i - 1 - len(u.FoldedAllOfEntries)
+	r := i - 1 - len(u.FlattenedAllOfEntries)
 	if r >= len(u.places) || !u.places[r].known {
 		return loweringContext.Place().At(pointer)
 	}
@@ -281,7 +281,7 @@ func UseOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement, t
 		use.nullable = typeRef.Nullable
 		return use
 	}
-	useValue := Use{FoldedAllOfEntries: positionFoldedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
+	useValue := Use{FlattenedAllOfEntries: positionFoldedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schemaStatement.Schema, pointer)
 	if !ok {
 		return useValue
@@ -303,7 +303,7 @@ func UseOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement, t
 // whether a keyword or a key along it deprecates the node, which the node's own
 // member keys then annotate (promotion.Referent.Homes).
 func nodeUse(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef) Use {
-	use := Use{FoldedAllOfEntries: positionFoldedEntries(loweringContext, schema, pointer, target)}
+	use := Use{FlattenedAllOfEntries: positionFoldedEntries(loweringContext, schema, pointer, target)}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schema, pointer)
 	switch {
 	case !ok:

@@ -61,7 +61,7 @@ func TestAnnotations_DeclarationIgnoresAnyReferent(t *testing.T) {
 func TestSchemaPositionAnnotationSources_ChainIsNearestFirst(t *testing.T) {
 	t.Parallel()
 	node, foldedEntry, referent := standaloneSchema(&oas3.Schema{}), standaloneSchema(&oas3.Schema{}), standaloneSchema(&oas3.Schema{})
-	st := SchemaPositionAnnotationSources{Kind: Reference, Node: node, FoldedAllOfEntries: []FoldedAllOfEntry{{Node: foldedEntry}}, Referents: []*statement.Schema{referent}}
+	st := SchemaPositionAnnotationSources{Kind: Reference, Node: node, FlattenedAllOfEntries: []FlattenedAllOfEntry{{Node: foldedEntry}}, Referents: []*statement.Schema{referent}}
 	assertSameSchemas(t, []*statement.Schema{node, foldedEntry, referent}, st.Chain())
 	st.Kind = Declaration
 	assertSameSchemas(t, []*statement.Schema{node, foldedEntry}, st.Chain())

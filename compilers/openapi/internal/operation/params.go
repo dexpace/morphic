@@ -155,7 +155,7 @@ func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Pa
 	def, diags := use.Default(serviceContext.Ctx, serviceContext.Statements().Of(js).Schema, pointer)
 	param.Default = def
 
-	cons, consDiags := schema.CarrierConstraintsOf(serviceContext.Ctx, written, serviceContext.Statements().Of(js).Schema, use.FoldedAllOfEntries, param.Type, pointer)
+	cons, consDiags := schema.CarrierConstraintsOf(serviceContext.Ctx, written, serviceContext.Statements().Of(js).Schema, use.FlattenedAllOfEntries, param.Type, pointer)
 	param.Constraints = cons
 	diags = append(diags, consDiags...)
 	var pendingKeeps annotation.PendingKeeps
@@ -191,11 +191,11 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 	// annotation.HomeCarrier, and ir.Parameter has no Visibility field. Keeping
 	// them after the guard would drop them for exactly the parameters whose
 	// schema owns a node — an object, an enum, an array.
-	entriesKept := make([]annotation.VoiceKept, 0, len(use.FoldedAllOfEntries))
-	for _, foldedAllOfEntry := range use.FoldedAllOfEntries {
+	entriesKept := make([]annotation.FlattenedEntryKept, 0, len(use.FlattenedAllOfEntries))
+	for _, foldedAllOfEntry := range use.FlattenedAllOfEntries {
 		var kept ir.Unmodeled
 		keptReports := preserveParamVisibility(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
-		entriesKept = append(entriesKept, annotation.VoiceKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: keptReports})
+		entriesKept = append(entriesKept, annotation.FlattenedEntryKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: keptReports})
 	}
 	var own ir.Unmodeled
 	ownReports := preserveParamVisibility(serviceContext, &own, statementSchema, pointer)
@@ -216,17 +216,17 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 	if len(annotations.Examples) > 0 {
 		param.Examples = annotations.Examples
 	}
-	for _, foldedAllOfEntry := range use.FoldedAllOfEntries {
+	for _, foldedAllOfEntry := range use.FlattenedAllOfEntries {
 		var kept ir.Unmodeled
 		keptDiags := preserveParamXML(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
-		annotations.Voices = append(annotations.Voices, annotation.VoiceKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: annotation.ReportsOf(xmlKey, keptDiags...)})
+		annotations.FlattenedEntries = append(annotations.FlattenedEntries, annotation.FlattenedEntryKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: annotation.ReportsOf(xmlKey, keptDiags...)})
 	}
 	kept := annotations.Unmodeled
 	readReports = append(readReports, annotation.ReportsOf(xmlKey, preserveParamXML(serviceContext, &kept, statementSchema, pointer)...)...)
 	// Last, as it keeps only the keywords no reader above it kept, and everything
 	// annotation.Read recorded is already in kept by this line.
 	readReports = append(readReports, schema.PreserveCarriedKeywords(serviceContext.Ctx, &kept, statementSchema, pointer)...)
-	return append(diags, schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, kept, annotations.Voices, readReports)...)
+	return append(diags, schema.AddCarrierPendingKeeps(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, kept, annotations.FlattenedEntries, readReports)...)
 }
 
 // preserveParamXML keeps a parameter schema's xml hints instead of dropping

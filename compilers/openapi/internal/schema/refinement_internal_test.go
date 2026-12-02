@@ -23,19 +23,19 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestRecordFoldedEntryResidue_KeepsWhatItsFoldedEntriesWrite pins the
+// TestRecordFlattenedEntryKeeps_KeepsWhatItsFlattenedEntriesWrite pins the
 // residue a position's foldedEntries write, claimed for the node in hand and
 // reported once it settles, and nothing where no folded entry speaks.
-func TestRecordFoldedEntryResidue_KeepsWhatItsFoldedEntriesWrite(t *testing.T) {
+func TestRecordFlattenedEntryKeeps_KeepsWhatItsFlattenedEntriesWrite(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
-	foldedEntries := []annotation.FoldedAllOfEntry{{Node: schema, At: at}}
+	foldedEntries := []annotation.FlattenedAllOfEntry{{Node: schema, At: at}}
 	beside := StandaloneSchema(&oas3.Schema{})
 	var none annotation.PendingKeeps
-	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &none, beside, at, nil), "no voice keeps nothing")
+	assert.Empty(t, recordFlattenedEntryKeeps(lowerer.Ctx, &none, beside, at, nil), "no voice keeps nothing")
 	assert.True(t, none.Empty())
 	var pendingKeeps annotation.PendingKeeps
-	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &pendingKeeps, beside, at, foldedEntries), "its reports are its claims'")
+	assert.Empty(t, recordFlattenedEntryKeeps(lowerer.Ctx, &pendingKeeps, beside, at, foldedEntries), "its reports are its claims'")
 	var node ir.Unmodeled
 	assert.NotEmpty(t, settleOn(lowerer.Ctx, &node, &pendingKeeps, at))
 	assert.Contains(t, node, "openapi:readOnly", "the node in hand keeps what its voice writes")
@@ -213,12 +213,12 @@ func TestReadAllOfEntryFolding_RendersEachValueOnce(t *testing.T) {
 	assert.Less(t, cost(256), 2*cost(64), "four times the entries, not four times the value")
 }
 
-// TestRead_AFoldedEntryCostsItsOwnEntries pins what a site's
+// TestRead_AFlattenedEntryCostsItsOwnEntries pins what a site's
 // flattenedEntryCount cost: each adds its own entries, where overlaying what
 // came before on each made the cost of a composition its entries squared. It is
 // not parallel, as the count is the process's, and takes the least of three
 // counts for the same reason as TestReadAllOfEntryFolding_RendersEachValueOnce.
-func TestRead_AFoldedEntryCostsItsOwnEntries(t *testing.T) {
+func TestRead_AFlattenedEntryCostsItsOwnEntries(t *testing.T) {
 	const at = "/components/schemas/T"
 	cost := func(flattenedEntryCount int) uint64 {
 		var src strings.Builder
@@ -228,8 +228,8 @@ func TestRead_AFoldedEntryCostsItsOwnEntries(t *testing.T) {
 		}
 		lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(src.String()))
 		schemaObject := componentSchema(t, lowerer, "T")
-		site := Use{FoldedAllOfEntries: positionFoldedEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), at, ir.TypeRef{})}.Site(StatedIn(lowerer, schemaObject))
-		require.Len(t, site.FoldedAllOfEntries, flattenedEntryCount)
+		site := Use{FlattenedAllOfEntries: positionFoldedEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), at, ir.TypeRef{})}.Site(StatedIn(lowerer, schemaObject))
+		require.Len(t, site.FlattenedAllOfEntries, flattenedEntryCount)
 		var stats runtime.MemStats
 		least := uint64(math.MaxUint64)
 		for range 3 {

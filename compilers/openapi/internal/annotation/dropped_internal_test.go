@@ -181,17 +181,17 @@ func TestEntryKeyword_NamesTheKeywordAKeyIsKeptFor(t *testing.T) {
 	}
 }
 
-// TestRead_AFoldedEntryReadsAsAVoiceOfItsOwn holds what Read takes of an
+// TestRead_AFlattenedEntryReadsAsAConjunctOfItsOwn holds what Read takes of an
 // inline entry folded into the position: its validation-only keywords kept
 // apart as its own voice at its pointer, its xml and examples where the
 // position writes none, and what it could not keep among the position's.
-func TestRead_AFoldedEntryReadsAsAVoiceOfItsOwn(t *testing.T) {
+func TestRead_AFlattenedEntryReadsAsAConjunctOfItsOwn(t *testing.T) {
 	t.Parallel()
 	node := standaloneSchema(schemaFromYAML(t, "description: D\n"))
 	entry := standaloneSchema(schemaFromYAML(t, "xml: {name: Q}\nexample: 3\nnot: {type: string}\nif: {const: .nan}\nthen: {minLength: 1}\n"))
 	got, diagsReports := Read(SchemaPositionAnnotationSources{
 		Kind: Declaration, Node: node,
-		FoldedAllOfEntries: []FoldedAllOfEntry{{Node: entry, At: "/components/schemas/S/allOf/0"}},
+		FlattenedAllOfEntries: []FlattenedAllOfEntry{{Node: entry, At: "/components/schemas/S/allOf/0"}},
 	}, "/components/schemas/S", sourced(0))
 	diags := diagsReports.Diagnostics()
 
@@ -199,9 +199,9 @@ func TestRead_AFoldedEntryReadsAsAVoiceOfItsOwn(t *testing.T) {
 	require.NotNil(t, got.XML, "the entry's xml where the position writes none")
 	assert.Equal(t, "Q", got.XML.Name)
 	assert.Len(t, got.Examples, 1, "the entry's example where the position writes none")
-	require.Len(t, got.Voices, 1)
-	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/0"), got.Voices[0].At)
-	assert.Contains(t, got.Voices[0].Unmodeled, "openapi:not", "the entry keeps its own")
+	require.Len(t, got.FlattenedEntries, 1)
+	assert.Equal(t, jsontext.Pointer("/components/schemas/S/allOf/0"), got.FlattenedEntries[0].At)
+	assert.Contains(t, got.FlattenedEntries[0].Unmodeled, "openapi:not", "the entry keeps its own")
 	assert.NotContains(t, got.Unmodeled, "openapi:not", "apart from what the position keeps")
 	assert.NotEmpty(t, got.Unpreserved, "what the entry could not keep stands with the position's")
 	assert.Empty(t, diags)

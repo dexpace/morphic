@@ -31,7 +31,7 @@ func FillPropertyDetail(loweringContext lowering.Ctx, ts *compile.Types, propert
 	def, diags := use.Default(loweringContext, schemaStatement.Schema, pointer)
 	property.Default = def
 	diags = append(diags, fillPropertyVisibility(loweringContext, property, use.Site(schemaStatement.Schema).Chain(), pointer)...)
-	diags = append(diags, fillPropertyConstraints(loweringContext, property, schemaStatement.Schema, use.FoldedAllOfEntries, pointer)...)
+	diags = append(diags, fillPropertyConstraints(loweringContext, property, schemaStatement.Schema, use.FlattenedAllOfEntries, pointer)...)
 	var pendingKeeps annotation.PendingKeeps
 	diags = append(diags, fillPropertyAnnotations(loweringContext, property, &pendingKeeps, schemaStatement.Schema, use, pointer)...)
 	diags = append(diags, PreserveRefSiteKeywords(loweringContext, ts, &pendingKeeps, schemaStatement, property.Type, pointer, nil)...)
@@ -68,7 +68,7 @@ func fillPropertyVisibility(loweringContext lowering.Ctx, property *ir.Property,
 // bound merged here under use-site precedence would publish the wider of the
 // two as the whole truth. It stays on the node the reference points at instead
 // (docs/ir/annotations.md#what-a-reference-carries-down).
-func fillPropertyConstraints(loweringContext lowering.Ctx, property *ir.Property, ref *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer) []ir.Diagnostic {
+func fillPropertyConstraints(loweringContext lowering.Ctx, property *ir.Property, ref *statement.Schema, foldedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer) []ir.Diagnostic {
 	cons, diags := CarrierConstraintsOf(loweringContext, &property.Unmodeled, ref, foldedEntries, property.Type, pointer)
 	property.Constraints = cons
 	return diags
@@ -109,7 +109,7 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 	}
 	kept := annotations.Unmodeled
 	reports = append(reports, PreserveCarriedKeywords(loweringContext, &kept, ref, pointer)...)
-	return AddCarrierPendingKeeps(loweringContext, pendingKeeps, ref, pointer, kept, annotations.Voices, reports)
+	return AddCarrierPendingKeeps(loweringContext, pendingKeeps, ref, pointer, kept, annotations.FlattenedEntries, reports)
 }
 
 // AddCarrierPendingKeeps adds to pendingKeeps, a carrier's pending keeps, what
@@ -117,7 +117,7 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 // (flattenedEntries), with the reports of diags each is kept with, and returns
 // the reports of none.
 func AddCarrierPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
-	kept ir.Unmodeled, flattenedEntries []annotation.VoiceKept, reports annotation.KeptReports,
+	kept ir.Unmodeled, flattenedEntries []annotation.FlattenedEntryKept, reports annotation.KeptReports,
 ) []ir.Diagnostic {
 	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, flattenedEntries)...)
