@@ -231,7 +231,7 @@ func TestCompile_AliasBudgetIsTheCallersToSet(t *testing.T) {
 }
 
 // TestCompile_AnUnboundedAliasBudgetStillRefusesABomb pins what turning the
-// budget off leaves standing: a document expanding to many times its own size
+// budget off leaves in place: a document expanding to many times its own size
 // is a bomb, which no budget admits.
 func TestCompile_AnUnboundedAliasBudgetStillRefusesABomb(t *testing.T) {
 	t.Parallel()
