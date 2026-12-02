@@ -102,12 +102,11 @@ var rules = map[string][]string{
 	// literal means.
 	"compilers/openapi/internal/value": {module + "/ir",
 		module + "/compilers/openapi/internal/nodeview", "go.yaml.in/yaml/v3"},
-	// The compiler's RFC 9535 query evaluator, over the value a tree stands
-	// for. It reaches nodeview for a mapping's members as the parser reads
-	// them, value for a scalar's reading, ir for the decimal a number compares
-	// by, budget for the steps a query spends and yaml for the tree, and
-	// nothing that reports or lowers: a query selects, and its caller says
-	// what that means.
+	// The compiler's RFC 9535 query evaluator, over the value a tree names. It
+	// reaches nodeview for a mapping's members as the parser reads them, value
+	// for a scalar's reading, ir for the decimal a number compares by, budget
+	// for the steps a query spends and yaml for the tree, and nothing that
+	// reports or lowers: a query selects, and its caller says what that means.
 	"compilers/openapi/internal/jsonpath": {module + "/ir",
 		module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/nodeview",
@@ -231,9 +230,8 @@ var rules = map[string][]string{
 	// The rows each schema of a compile is read with, by where it is, by its
 	// node and by its document: one table the load phase fills and every reader
 	// asks. It reaches reftable for where a schema is and the roots naming a
-	// dialect, nodeview for the node an alias stands for, specrules for the
-	// rows, and yaml for the trees a root governs, and nothing that judges or
-	// lowers.
+	// dialect, nodeview for the node an alias names, specrules for the rows,
+	// and yaml for the trees a root governs, and nothing that judges or lowers.
 	"compilers/openapi/internal/dialect": {module + "/compilers/openapi/internal/reftable",
 		module + "/compilers/openapi/internal/nodeview",
 		module + "/compilers/openapi/internal/specrules", "go.yaml.in/yaml/v3"},
@@ -443,11 +441,10 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/compileddoc"},
-	// A compiled document as the steps after the walks read it: its
-	// operations listed, and its members, parameters and headers indexed. It
-	// reaches ir alone, so it holds only what the document states, behind an
-	// IR ID: never a step's verdict, a policy, a source's context or the
-	// document itself.
+	// A compiled document as the steps after the walks read it: its operations
+	// listed, and its members, parameters and headers indexed. It reaches ir
+	// alone, so it holds only what the document states, behind an IR ID: never
+	// a step's answer, a policy, a source's context or the document itself.
 	"compilers/openapi/internal/compileddoc": {module + "/ir"},
 	// What a runtime expression names in a compiled service: its grammar, and
 	// the body members it resolves to. It is its own package because the link
@@ -632,7 +629,7 @@ var rules = map[string][]string{
 	"engine/output": {module + "/ir", module + "/engine/internal/atomicfile"},
 	// The atomic replace every file the engine writes goes through. It reaches
 	// renameio, which creates, syncs and renames the file, and nothing of the
-	// module, so each writer the engine grows can stand on it.
+	// module, so each writer the engine grows can build on it.
 	"engine/internal/atomicfile": {"github.com/google/renameio/v2"},
 	// The CLI. Beyond the pipeline it reaches its command framework: cobra
 	// dispatches the commands and renders help, on pflag's parse. What it prints
@@ -1105,7 +1102,8 @@ func writeImporter(t *testing.T, file, imp string) {
 // A package in neither is audited by nothing, and looks no different from one
 // deliberately left out: the layering gate stays green while that package
 // imports whatever it likes. Requiring the choice to be recorded is what makes
-// the next package added an explicit decision rather than a silent omission.
+// the next package added an explicit decision rather than an unrecorded
+// omission.
 func TestImportGraph_EveryPackageIsRuledOrExempt(t *testing.T) {
 	t.Parallel()
 	root := irtest.RepoRoot(t)

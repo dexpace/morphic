@@ -40,16 +40,16 @@ var loweringRecursions = [][]string{
 	// records this as the reason schema, compose and resolve cannot be separated
 	// into packages.
 	schemaRecursion,
-	// The null verdict and the union reading. A schema's verdict is settled by a
+	// The null answer and the union reading. A schema's answer is settled by a
 	// walk of its own stack (walkComponents), but where the nullable-inference
-	// policy may lift a null branch of its union, or its oneOf may refuse a null
-	// two branches leave in, the schema reads that union (settleUnionNull), which
-	// reads the verdicts of what its conjunction holds, settled before it, through
-	// nullVerdictReadingsOf and the settled reading of its conjunction
-	// (settledNullRead), and so does the reading of a value set against a union a
-	// $ref names (judgeReferencedUnions). A union reading asked while another is
-	// under way is not read and is reported (nullVerdictCache.readingUnionNull), so
-	// the walk nests once.
+	// policy may lift a null branch of its union, or its oneOf may refuse a
+	// null two branches leave in, the schema reads that union
+	// (settleUnionNull), which reads the answers of what its conjunction holds,
+	// settled before it, through nullVerdictReadingsOf and the settled reading
+	// of its conjunction (settledNullRead), and so does the reading of a value
+	// set against a union a $ref names (judgeReferencedUnions). A union reading
+	// asked while another is under way is not read and is reported
+	// (nullVerdictCache.readingUnionNull), so the walk nests once.
 	{
 		"NullAlone", "admitsBodyNull", "bodyNull", "branchOverlapOf", "cutRest", "judgeReferencedUnions",
 		"loweredUnionBranchOverlap", "nullBranch", "nullVerdictReadingsOf", "oneOfLeavesNullTwice",
@@ -82,7 +82,7 @@ var loweringRecursions = [][]string{
 // encoding readers join via contentSchema, as does the Encoding a restriction
 // of a reference carries (restrictionEncoding), and discriminator lowering,
 // refReserver.drain and promiseKeptTargets join because targets can hoist
-// sub-schemas. A keeper keeping a discriminator whole hoists nothing itself,
+// sub-schemas. The step keeping a discriminator whole hoists nothing itself,
 // queueing what its values name for promiseKeptTargets, so keeping is out.
 var schemaRecursion = []string{
 	"CarriedRef", "Ref", "buildComposedVariant", "buildListedTuple", "buildOwnNode", "buildPlacedUnion",
@@ -687,9 +687,9 @@ func TestLoweringCallGraph_RecordsAHandoffAsAnEdge(t *testing.T) {
 	}
 }
 
-// TestLoweringCallGraph_RecordsAMethodEdge holds the graph to the fix for GitHub
-// #224 on the tree rather than on a planted source. The null verdict's walk
-// calls its own methods through its receiver, and a graph built from free
+// TestLoweringCallGraph_RecordsAMethodEdge holds the graph to the fix for
+// GitHub #224 on the tree rather than on a planted source. The null answer's
+// walk calls its own methods through its receiver, and a graph built from free
 // functions alone described every one of those edges as absent. None closes a
 // cycle: an edge the graph cannot see is unheld whether or not it currently
 // changes an answer.

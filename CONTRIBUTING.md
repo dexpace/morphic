@@ -246,7 +246,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
    `TestModelHolders_NoOtherPackageHoldsAParserSchema` for a package outside its list that holds the
    model's schema type, whether it imports the library or not, `TestModelReads_HeldToTheBaseline`
    for a read of the model beside the statement, `TestMethodsPerType_StayUnderTheCap`,
-   `TestDocComments_StayUnderTheCap`, `TestSuppressions_NoDirectiveStandsInTheSource`,
+   `TestDocComments_StayUnderTheCap`, `TestSuppressions_NoDirectiveRemainsInTheSource`,
    `TestCallShape_HeldToTheBaseline`. Nothing fails for code in the wrong file of its package.
 
    A schema rule shares three readings with every other rule, and goes through each rather than
