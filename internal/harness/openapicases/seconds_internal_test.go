@@ -144,8 +144,8 @@ func TestWrite_NamesTheTwoPartsOfAUnit(t *testing.T) {
 
 // TestSeconds_TheSecondConstructIsWrittenApartAtFull pins the full-only
 // placements writing one construct beside an allOf and the other on an entry,
-// and that none parts a group's keywords or moves an own-object keyword onto
-// an entry.
+// and that none parts a group's keywords or moves a keyword that stays beside
+// the use onto an entry.
 func TestSeconds_TheSecondConstructIsWrittenApartAtFull(t *testing.T) {
 	casesValue, ok := New().(cases)
 	require.True(t, ok)
@@ -173,8 +173,8 @@ func TestSeconds_TheSecondConstructIsWrittenApartAtFull(t *testing.T) {
 		{"3.1.0/object/properties/additionalProperties/component/constructOnEntry", ""},         // parts additionalProperties from properties
 		{"3.0.3/string/nullable/targetType/component/secondOnEntry", ""},                        // parts 3.0 nullable from type
 		{"3.0.3/string/nullable/targetType/component/constructOnEntry", ""},                     // parts 3.0 nullable from type
-		{"3.1.0/object/unevaluatedProperties/description/component/constructOnEntry", ""},       // own-object keyword onto entry
-		{"3.1.0/object/unevaluatedProperties/description/component/inlineConstructOnEntry", ""}, // own-object keyword onto entry
+		{"3.1.0/object/unevaluatedProperties/description/component/constructOnEntry", ""},       // a keyword that stays beside the use, onto an entry
+		{"3.1.0/object/unevaluatedProperties/description/component/inlineConstructOnEntry", ""}, // a keyword that stays beside the use, onto an entry
 		{"3.1.0/string/title/secondRef/component/secondOnEntry", ""},                            // secondRef writes no member
 		{"3.1.0/string/minLength/none/component/secondOnEntry", ""},                             // no second
 		{"3.1.0/string/none/targetType/component/secondOnEntry", ""},                            // no construct

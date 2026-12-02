@@ -97,12 +97,12 @@ type spellingFacts struct {
 // spellingTable holds the facts of every spelling. A spelling added is added
 // here, and nowhere else says what it is.
 var spellingTable = map[string]spellingFacts{
-	beside:      {partner: wrap, rule: "ref-use-site"},
-	wrap:        {},
-	entry:       {partner: wrap, rule: "allof-inline-residue", writesWrapEmpty: true},
-	entryFirst:  {partner: entry, rule: "allof-classification", writesWrapEmpty: true},
-	nested:      {partner: entry, rule: "allof-classification"},
-	besideEntry: {partner: entry, rule: "ref-use-site", writesWrapEmpty: true},
+	beside:      {kind: useKind, partner: wrap, rule: "ref-use-site"},
+	wrap:        {kind: useKind},
+	entry:       {kind: useKind, partner: wrap, rule: "allof-inline-residue", writesWrapEmpty: true},
+	entryFirst:  {kind: useKind, partner: entry, rule: "allof-classification", writesWrapEmpty: true},
+	nested:      {kind: useKind, partner: entry, rule: "allof-classification"},
+	besideEntry: {kind: useKind, partner: entry, rule: "ref-use-site", writesWrapEmpty: true},
 
 	inline:         {kind: bodyKind},
 	keywordOnEntry: {kind: bodySplitKind, partner: inline, rule: "allof-inline-residue"},
@@ -202,8 +202,8 @@ func partnerOf(s string) (partner, rule string, ok bool) {
 // targetValue's body with writtenValue's members and entries merged in; for a
 // body-split spelling (docs/compilers/openapi.md#allof-inline-residue,
 // docs/compilers/openapi.md#allof-refinement), that body split across allOf
-// entries without parting a group from its anchor or moving an own-object
-// keyword; for an apart spelling, the two constructs placed beside and on an
+// entries without parting a group from its anchor or moving a keyword that
+// stays beside the use; for an apart spelling, the two constructs placed beside and on an
 // entry under the same rule; otherwise a use of the target in spelling s.
 func (c cases) spelt(writtenValue written, s string, targetValue target, versionValue version) (object, bool) {
 	switch {
@@ -230,7 +230,8 @@ func (c cases) spelt(writtenValue written, s string, targetValue target, version
 }
 
 // speltBodySplit writes a typed target body split across allOf entries without
-// parting a group keyword from its anchor or moving an own-object keyword.
+// parting a group keyword from its anchor or moving a keyword that stays
+// beside the use.
 func speltBodySplit(writtenValue written, spelling string, targetValue target, versionValue version) (object, bool) {
 	if writtenValue.firstCount == 0 || writtenValue.stays == inlineAlone || hasBesideOnlyKeyword(writtenValue.members) {
 		return nil, false
@@ -290,7 +291,8 @@ func splitKindOnEntry(anchors map[string][]string, bodyLeft, writtenMembers obje
 
 // speltApart writes a construct and a second construct placed apart, one
 // beside the allOf and the other on an entry, without parting a group from its
-// anchor or moving an own-object keyword onto an entry.
+// anchor, and only where the unit stays moved: no keyword that stays beside
+// the use is written onto an entry.
 func speltApart(writtenValue written, spelling string, targetValue target, versionValue version) (object, bool) {
 	firstMembers := writtenValue.members[:writtenValue.firstCount]
 	secondMembers := writtenValue.members[writtenValue.firstCount:]
@@ -310,9 +312,6 @@ func speltApart(writtenValue written, spelling string, targetValue target, versi
 		outer, inner = firstMembers, secondMembers
 	} else {
 		outer, inner = secondMembers, firstMembers
-	}
-	if hasBesideOnlyKeyword(inner) {
-		return nil, false
 	}
 	use := slices.Concat(object{{"allOf", []any{ref, inner}}}, outer)
 	return use, !repeats(use)

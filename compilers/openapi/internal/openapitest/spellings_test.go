@@ -4,7 +4,6 @@
 package openapitest_test
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -178,7 +177,7 @@ func TestSpellings_NamesAreOneWord(t *testing.T) {
 	t.Parallel()
 	for name := range openapitest.Spellings("type: object", "a: 1", "b: 2") {
 		assert.Equal(t, strings.TrimSpace(name), name)
-		assert.NotContains(t, name, " ", fmt.Sprintf("placement %q", name))
+		assert.NotContains(t, name, " ", "placement %q", name)
 	}
 }
 

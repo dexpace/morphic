@@ -250,8 +250,9 @@ func countBeneath(diags []ir.Diagnostic, code string, severity ir.Severity, poin
 
 // messagesBeneath lists the messages of the findings of code at pointer or beneath it.
 func messagesBeneath(diags []ir.Diagnostic, code, pointer string) []string {
-	var out []string
-	for _, diagnostic := range byCode(diagsBeneath(diags, pointer), code) {
+	found := byCode(diagsBeneath(diags, pointer), code)
+	out := make([]string, 0, len(found))
+	for _, diagnostic := range found {
 		out = append(out, diagnostic.Message)
 	}
 	return out

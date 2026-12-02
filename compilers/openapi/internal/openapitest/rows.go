@@ -34,13 +34,11 @@ const (
 )
 
 // RequireRowsAlike holds, in a subtest of its own for each of rows, every
-// spelling of the row to the one named first, at each position and in each
-// order of the components, the first order's reading of first being the one:
-// the same reading, and what cmp elides of a long difference stays elided. An empty first holds each spelling to its own reading in
-// the first order, so only the order of the components may change it. A failure prints a bounded report: which spellings differ
-// and where, the first few differences, and a count of the rest, so one
-// misread spelling is a screen and not the rows times its cells. A row alone
-// runs by name.
+// spelling of the row, at each position and in each order of the components,
+// to the reading of the one named first in the first order. An empty first
+// holds each spelling to its own first-order reading. A failure prints a
+// bounded report: the spellings that differ and where, the first few
+// differences, and a count of the rest. A row alone runs by name.
 func RequireRowsAlike[B TB, R any](t Subtests[B], readings Readings[R], rows []Row, first string) {
 	t.Helper()
 	detailed := 0

@@ -134,7 +134,7 @@ func TestRequireRowsAlike_PrintsADifferenceForFewRowsAndSpellings(t *testing.T) 
 	t.Parallel()
 	const rowCount, spellingCount = 6, 5
 	readings := openapitest.Readings[reading]{false: {}, true: {}}
-	var rows []openapitest.Row
+	rows := make([]openapitest.Row, 0, rowCount)
 	for i := range rowCount {
 		name := fmt.Sprintf("Row%d", i)
 		row := openapitest.Row{Name: name, Spellings: map[string]string{"Flat": "{}"}}
