@@ -418,7 +418,7 @@ func (t *routeTable) valueAdmission() *ir.ValueAdmissionReader {
 	}
 	store := modelDiscriminatorsOf(t.held.c)
 	if store.admission == nil {
-		store.admission = merge.NewFoldValueAdmissionReader(registryLookup(t.reg), RunAliasChainIndex(t.held.c, t.reg))
+		store.admission = merge.NewFoldValueAdmissionReader(t.reg.Lookup, RunAliasChainIndex(t.held.c, t.reg))
 	}
 	t.admission = store.admission.Fresh()
 	return t.admission

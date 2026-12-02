@@ -151,7 +151,7 @@ func TestMembers_ReadsAPartThroughItsAliasesAndNothingElse(t *testing.T) {
 	}
 	rec := &members{byID: map[ir.TypeID]modelFields{"type/N": {}}, settled: map[ir.TypeID]bool{},
 		tables: map[ir.TypeID]merge.RedeclaredWireNameTable{}, shared: map[string]bool{"p": true}, reads: budget.New(budget.Unbounded()),
-		aliases: ir.NewAliasChainIndex(registryLookup(reg))}
+		aliases: ir.NewAliasChainIndex(reg.Lookup)}
 
 	got := rec.tableOf(reg, "type/alias", "type/X")
 	require.Len(t, got, 1, "q is declared once")
@@ -185,7 +185,7 @@ func TestMembers_ReadingAModelNotSettledChargesItsComposition(t *testing.T) {
 	}
 	rec := &members{byID: map[ir.TypeID]modelFields{"type/N": {}}, settled: map[ir.TypeID]bool{},
 		tables: map[ir.TypeID]merge.RedeclaredWireNameTable{}, shared: map[string]bool{"p": true}, reads: budget.New(budget.Unbounded()),
-		aliases: ir.NewAliasChainIndex(registryLookup(reg))}
+		aliases: ir.NewAliasChainIndex(reg.Lookup)}
 
 	require.Len(t, rec.tableOf(reg, "type/N", "type/X"), 1)
 	assert.Equal(t, 4+3+3+1, rec.reads.Spent(), "types, entries, declarations and the table's entry")
