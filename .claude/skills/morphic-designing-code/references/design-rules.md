@@ -143,7 +143,9 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   an `Index` that indexes nothing), a question for a bool (`HasFilename`), and its type's noun for a
   parameter (`schema`, not `s`). One letter names only a loop counter, a receiver, a comparison
   pair or a standard-library convention (`t *testing.T`). A figurative word, an abbreviation or a
-  noun another package uses otherwise is renamed, not explained in a doc comment.
+  noun another package uses otherwise is renamed, not explained in a doc comment, but a normative
+  document's term stays, figurative or not
+  (`references/design-rules.md#normative-term-outranks-figurative`).
 - **Why.** Names that needed their comments, and comments that needed other coined names, left
   the code and the compiled IR unreadable to their owner (#2130).
 - **Probe.** `references/design-rules.md#one-letter-names-by-kind` lists a change's one-letter
@@ -175,6 +177,18 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Why.** The probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
   one-letter names.
 - **Probe.** `git diff origin/main -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
+
+## Keep a normative document's term, even a figurative one
+`normative-term-outranks-figurative`
+
+- **Rule.** Where a normative document (the source format's specification, `docs/ir`,
+  `docs/compilers/<format>.md`, `docs/emitters`) uses a word as its term for a concept, the code
+  takes that word, figurative or not, so a name leads to its document. A change to the term
+  changes the document first.
+- **Why.** `travelsAs` takes the documents' "travels as", a figurative term the naming rule both
+  asked for and renamed (#2395).
+- **Probe.** Before renaming a name as figurative, `git grep -n -w '<word>' -- docs/` lists the
+  word's uses, a normative one keeping the name.
 
 ## Place shared code by its second user
 `second-user`
