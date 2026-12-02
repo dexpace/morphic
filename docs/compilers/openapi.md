@@ -5576,7 +5576,9 @@ union's branch names left unwritten; each draws one info `openapi/unhomed-constr
 value, the `defaultMapping` or the branch. A discriminator left with no typed route is kept whole
 instead, as [`union-beside-structure`](#union-beside-structure) keeps one. A discriminator an inline
 entry of the `allOf` writes, where no union is written with the conjunction, lowers as one written
-beside the `allOf`, whether or not the conjunction declares its `propertyName`, and is the model's.
+beside the `allOf`, whether or not the conjunction declares its `propertyName`, and is the model's,
+which keeps its extensions and the keys OpenAPI defines for no Discriminator Object under the keys
+and reasons one written beside the `allOf` keeps them, each at the pointer it is written at.
 A subtype the mapping names under several keys — an alias tag — takes the smallest in byte order as
 its `DiscriminatorValue` ([`discriminator-value`](#discriminator-value)), since the field holds one
 and a mapping's key order is not a property of the document, with every key kept in the base's
@@ -5650,6 +5652,7 @@ but for an extension the promotion policy reads ([`extension-promotion`](#extens
   `discriminator-decode-only`
 - Codes: `openapi/degraded-construct`, `openapi/unresolved-ref`, `openapi/unhomed-construct`
 - Tests: `schema.TestHomelessDiscriminator_IsKeptBesideEveryOtherNode`,
+  `schema.TestAllOf_AnEntrysDiscriminatorKeepsWhatItsFlatTwinKeeps`,
   `schema.TestUnplacedDiscriminator_IsKeptAtEveryUnionSite`,
   `schema.TestKeptDiscriminator_ResolvesItsValuesAtEverySite`,
   `schema.TestKeptDiscriminator_ResolvesItsValuesWhereverItIsKept`,
@@ -9001,7 +9004,9 @@ lowering order ([unmodeled](../ir/unmodeled.md#keys)): on the Document, `openapi
 item's `openapi:pathItem/x-*`, and `openapi:responses/x-*` and `openapi:externalDocs/x-*`; on the
 HTTP binding, `openapi:callbacks/<name>/x-*`; on a content, `openapi:encoding/<part>/x-*` and
 `openapi:itemEncoding/x-*`; on a schema's node, `openapi:xml/x-*`, `openapi:discriminator/x-*` and
-`openapi:externalDocs/x-*`, a discriminator an `allOf` entry writes beside the union the position
+`openapi:externalDocs/x-*`, a discriminator an `allOf` entry writes that the position's `Model`
+holds keeping its own under `openapi:discriminator/x-*` as well ([`discriminator`](#discriminator)),
+and one an `allOf` entry writes beside the union the position
 lowers keeping its own on the `Union` holding it, `openapi:allOf/<n>/discriminator/x-*` at the
 position and `openapi:discriminator/x-*` on one minted
 ([`union-beside-structure`](#union-beside-structure)); and on a security scheme,

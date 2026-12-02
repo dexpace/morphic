@@ -514,3 +514,38 @@ func discriminatorValues(t *testing.T, doc *ir.Document, typeIDs ...ir.TypeID) m
 	}
 	return got
 }
+
+// TestAllOf_AnEntrysDiscriminatorKeepsWhatItsFlatTwinKeeps holds a
+// discriminator an allOf entry writes, which the Model the allOf composes
+// holds, to keeping the keys OpenAPI defines for no Discriminator Object and
+// its extensions under the keys and reasons the discriminator written flat
+// keeps them, each at the pointer it is written at, in every spelling and in
+// either order.
+func TestAllOf_AnEntrysDiscriminatorKeepsWhatItsFlatTwinKeeps(t *testing.T) {
+	t.Parallel()
+	const rest = "type: object, required: [dogType], properties: {dogType: {type: string}}"
+	const part = "discriminator: {propertyName: dogType, required: [dogType], x-ext: 1}"
+	spellings := openapitest.Spellings(rest, part)
+	for spelling, text := range openapitest.Reversed(rest, part) {
+		spellings[spelling+"Reversed"] = text
+	}
+	var written strings.Builder
+	for spelling, text := range spellings {
+		written.WriteString("    " + spelling + ": " + text + "\n")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	want := map[string]ir.UnmodeledReason{"openapi:discriminator/required": ir.ReasonOutOfScope, "openapi:discriminator/x-ext": ir.ReasonVendorExtension}
+	for spelling := range spellings {
+		model, ok := typeByName(doc, spelling).(*ir.Model)
+		require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+		require.NotNil(t, model.Discriminator, spelling)
+		got := map[string]ir.UnmodeledReason{}
+		for key, entry := range model.Unmodeled {
+			got[key] = entry.Reason
+			assert.True(t, strings.HasSuffix(string(entry.Provenance.Pointer), "/discriminator/"+strings.TrimPrefix(key, "openapi:discriminator/")),
+				"%s: %s at %s", spelling, key, entry.Provenance.Pointer)
+		}
+		assert.Equal(t, want, got, spelling)
+	}
+}

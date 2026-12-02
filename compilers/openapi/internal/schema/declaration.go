@@ -236,6 +236,21 @@ func principalDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.
 	return annotation.DiscriminatorKeys(refinement.principal.schema.Schema, refinement.principal.pointer, loweringContext.Place())
 }
 
+// entryDiscriminatorKeys returns what the discriminator an inline entry of
+// schema's allOf writes, written at pointer, declares that reaches no IR field,
+// where schema's model holds it as one written beside the allOf
+// (modelDiscriminator): the node keeps the object's keys under the keys and
+// reasons that one keeps them (annotation.DiscriminatorKeys), which no
+// flattened entry's read keeps. A discriminator kept whole holds them instead
+// (keepDiscriminator), as one written beside the allOf does.
+func entryDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (ir.Unmodeled, annotation.KeptReports) {
+	written := modelDiscriminator(loweringContext, schema)
+	if written.discriminator == nil || written.conjunctSchema == schema {
+		return nil, nil
+	}
+	return annotation.DiscriminatorKeys(written.conjunctSchema, pointer+written.rel, loweringContext.Place())
+}
+
 // closedAfterComposition reports whether typeDef is a Model closed once
 // composition is resolved.
 func closedAfterComposition(typeDef ir.TypeDef) bool {
@@ -259,8 +274,9 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	site.Typed = unevaluatedTyped(loweringContext, schema, *built)
 	annotations, reports := ReadAnnotations(loweringContext, site, pointer)
 	held, heldReports := principalDiscriminatorKeys(loweringContext, schema, pointer, target)
-	kept := annotation.MergeUnmodeled(annotations.Unmodeled, held)
-	reports = append(reports, heldReports...)
+	entryKeys, entryReports := entryDiscriminatorKeys(loweringContext, schema, pointer)
+	kept := annotation.MergeUnmodeled(annotations.Unmodeled, annotation.MergeUnmodeled(held, entryKeys))
+	reports = append(append(reports, heldReports...), entryReports...)
 
 	common := typeDef.Common()
 	common.Docs = annotations.Docs
