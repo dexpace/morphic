@@ -106,8 +106,8 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 // where the bounds it holds refuse every member it lists (ir.ConstraintsAdmit),
 // at the position, worded as for value sets sharing no member: no instance
 // satisfies it. The members and the bounds stay as written, the bounds having
-// their home in its Constraints; a bound ir does not read, a pattern, refuses
-// none. Bounds admitting no value of a member's kind at all
+// their home in its Constraints; a pattern outside the subset ir reads
+// refuses none. Bounds admitting no value of a member's kind at all
 // (ir.ConstraintsAdmitNoValue) are the cause, which pass reports, so they draw
 // nothing here (docs/compilers/openapi.md#enum-const).
 func boundsRefuseEveryMember(loweringContext lowering.Ctx, site valueSetSite, enum *ir.Enum) []ir.Diagnostic {
