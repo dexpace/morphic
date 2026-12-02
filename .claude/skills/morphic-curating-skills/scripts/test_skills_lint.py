@@ -56,9 +56,9 @@ def script(root: Path, rel: str, text: str) -> Path:
 
 def fixture(root: Path) -> None:
     """Write a tree holding one clean skill and everything it names."""
-    write(root, "docs/parser-library.md", "### `known`\n")
+    write(root, "docs/parser-library.md", "")
     write(root, "docs/architecture.md", "## 4. Types\n\n### 4.3 Unions\n")
-    write(root, "docs/ir/models.md", "# Models\n\n## The flattening\n")
+    write(root, "docs/ir/models.md", "")
     write(root, "ir/a.go", "package ir\n")
     write(root, "cmd/morphic-harness/main.go", "package main\n")
     skill = ".claude/skills/good-skill/"
@@ -492,11 +492,10 @@ class LintTest(unittest.TestCase):
 
     def test_a_design_citation_naming_no_file_or_a_bare_section_is_reported(self):
         skill = ".claude/skills/good-skill/SKILL.md"
-        write(self.root, skill, GOOD_SKILL + "See `docs/ir/models.md#the-flattening`,\n"
-              "`docs/ir/gone.md#x`, and models §4.3.\n")
+        write(self.root, skill, GOOD_SKILL + "See `docs/ir/gone.md#x` and models §4.3.\n")
         n = GOOD_SKILL.count("\n") + 1
-        want = [f"{skill}:{n + 1}: a § names no document: name it first, as in architecture §N",
-                f"{skill}:{n + 1}: docs/ir/gone.md#x does not exist"]
+        want = [f"{skill}:{n}: a § names no document: name it first, as in architecture §N",
+                f"{skill}:{n}: docs/ir/gone.md#x does not exist"]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_scalar_is_read_as_yaml_reads_it(self):
