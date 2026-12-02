@@ -129,7 +129,7 @@ var callShapeBaseline = map[string]map[string]int{
 	"compilers/openapi/internal/schema": {
 		// LowerComponentSchemas ranges over the statements of the component
 		// schemas the run hands it, read as it asks for each: a traversal
-		// callback. A parameter's CarrierKeepers keep what an entry of its
+		// callback. A parameter's CarrierKeywordKeeps keep what an entry of its
 		// schema writes that the parameter has no field for: a designed seam.
 		"compilers/openapi":                    1,
 		"compilers/openapi/internal/operation": 1,
