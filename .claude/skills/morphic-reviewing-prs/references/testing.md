@@ -156,9 +156,9 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
 `guard-only-a-cost-test-notices`
 
 - **Rule.** A revert or mutant survives only by passing the owning package's whole suite, its cost
-  tests included: `go test -count=1 ./<package>`, never a `-run` subset. Cost is an outcome: a
-  guard whose removal only a cost test notices is an optimization. It stays, a comment at its line
-  says so, and it is held as
+  tests included: `go test -count=1 -timeout=30m ./<package>`, never a `-run` subset. Cost is an
+  outcome: a guard whose removal only a cost test notices is an optimization. It stays, a comment
+  at its line says so, and it is held as
   `.claude/skills/morphic-measuring-performance/references/cost-tests.md#counting-seam-for-optimizations`
   says. Where the package has no cost test, grow its input by
   `.claude/skills/morphic-measuring-performance/references/finding-cost.md#grow-each-dimension-alone`
