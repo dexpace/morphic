@@ -153,7 +153,7 @@ func TestReportOnce_NamesTheFieldAMergedReportIsAbout(t *testing.T) {
 			restricted("/B/data", ir.LifecycleCreate)}, code: diag.DisjointVisibility},
 	} {
 		stubbed, _ := stubMerger(membersRegistry())
-		_, diags := stubbed.foldAt(tc.decls, "/M/allOf/properties/data", nil)
+		_, _, diags := stubbed.foldAt(tc.decls, "/M/allOf/properties/data", nil)
 		reports := slices.DeleteFunc(diags, func(diagnostic ir.Diagnostic) bool { return diagnostic.Code != tc.code })
 		require.Len(t, reports, 1, name)
 		reports[0].Related = slices.Clip(reports[0].Related)

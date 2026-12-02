@@ -30,7 +30,7 @@ type Declared struct {
 	TypeAt []ir.Provenance
 	// ValueAt is, for a settled member, where the value of each field its
 	// fold took from one declaration is written, by the field's name in a
-	// report (Merger.valueSites).
+	// report (singleSource).
 	ValueAt map[string]ir.Provenance
 }
 
@@ -99,10 +99,8 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 	if len(decls) < 2 {
 		return nil
 	}
-	valueSites := map[string]ir.Provenance{}
-	merger.valueSites = valueSites
 	if !slices.ContainsFunc(decls, isBrought) {
-		merged, diags := merger.fold(decls)
+		merged, valueSites, diags := merger.fold(decls)
 		merger.discardDropped(decls, merged)
 		idx.place(pos, merged)
 		idx.typeAt[merged.WireName], idx.valueAt[merged.WireName] = merger.typeSites(merged, decls), valueSites
@@ -124,7 +122,7 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 	if !kept {
 		assembled = assembledFrom(decls)
 	}
-	merged, diags := merger.foldAt(decls, field, assembled)
+	merged, valueSites, diags := merger.foldAt(decls, field, assembled)
 	merger.discardDropped(decls, merged)
 	inferred := merged.Provenance.Inferred
 	if kept {

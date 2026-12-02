@@ -58,10 +58,6 @@ type Merger struct {
 	DiscardedSites *[]ir.Provenance
 	// Walk is the walk that declared the field.
 	Walk FieldDeclarationContext
-	// valueSites, when non-nil, records where the value of each field a fold
-	// takes from one declaration is written (singleSource), for the member a
-	// settlement folds, whose reports a fold composing it sites there.
-	valueSites map[string]ir.Provenance
 }
 
 // FieldDeclarationContext is what a fold asks of the walk that declared the
@@ -230,31 +226,31 @@ func (d declaration) keptAs() string {
 }
 
 // fold returns the property decls make together under allOf intersection
-// (docs/compilers/openapi.md#allof-redeclared-property), and what it reports.
-// decls is every declaration of one wire name, at least two, in declaration
-// order; the field keeps the identity of the one identityDeclaration elects
-// unless another model carries it (identify). Declaration order decides only
-// a tie, reported, going to the later as the flattening's override does. What
-// a declaration says that the field does not carry is reported there, and it
-// is kept verbatim beside the field.
+// (docs/compilers/openapi.md#allof-redeclared-property), its value sites
+// (singleSource), and what it reports. decls is every declaration of one wire
+// name, at least two, in declaration order; the field keeps the identity of
+// the one identityDeclaration elects unless another model carries it
+// (identify). Declaration order decides only a tie, reported, going to the
+// later as the flattening's override does. What a declaration says that the
+// field does not carry is reported there and kept verbatim.
 //
 // A fold judges every pair of declarations, so it judges at most
 // maxFoldDeclarations of them (judgedFirst, keepUnjudged).
-func (g *Merger) fold(decls []declaration) (ir.Property, []ir.Diagnostic) {
+func (g *Merger) fold(decls []declaration) (ir.Property, map[string]ir.Provenance, []ir.Diagnostic) {
 	judged, _ := judgedFirst(g, decls)
 	schema, key := fieldSpan(judged)
-	merged, diags := g.foldAt(decls, key, nil)
+	merged, valueSites, diags := g.foldAt(decls, key, nil)
 	g.identify(&merged, judged, schema, key)
-	return merged, diags
+	return merged, valueSites, diags
 }
 
 // foldAt is fold with no identity of its own, minting what it must under
 // field, placed by assembled where no declaration names field
 // (folding.assembled).
-func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, []ir.Diagnostic) {
+func (g *Merger) foldAt(decls []declaration, field jsontext.Pointer, assembled []jsontext.Pointer) (ir.Property, map[string]ir.Provenance, []ir.Diagnostic) {
 	folding, past := g.folded(decls, field, assembled)
 	merged, diags := folding.finish()
-	return merged, append(diags, g.keepUnjudged(&merged, past)...)
+	return merged, folding.valueSites, append(diags, g.keepUnjudged(&merged, past)...)
 }
 
 // folded runs the fold of decls but those past maxFoldDeclarations, which it
@@ -369,6 +365,9 @@ type folding struct {
 	// apart marks each declaration naming, at some position, a node alike to
 	// the one there but declared apart (markApart), kept verbatim (keepApart).
 	apart []bool
+	// valueSites is where the value of each field the fold takes from one
+	// declaration is written (singleSource), nil until it takes one.
+	valueSites map[string]ir.Provenance
 }
 
 // note is one diagnostic the fold reports at a declaration.
@@ -1070,13 +1069,14 @@ func lastWritten[T any](foldingValue *folding, detail string, of func(i int, pro
 	return kept
 }
 
-// singleSource records, where the fold records value sites (Merger.valueSites),
-// that field's value is the one decls[kept] and those agrees names give, and
-// so is written where the first written of them writes it.
+// singleSource records that field's value is the one decls[kept] and those
+// agrees names give, and so is written where the first written of them writes
+// it (folding.valueSites).
 func singleSource(f *folding, field string, kept int, agrees func(j int) bool) {
-	if f.g.valueSites != nil {
-		f.g.valueSites[field] = placeOf(f, keptDeclaration(f, kept, agrees, field), field)
+	if f.valueSites == nil {
+		f.valueSites = map[string]ir.Provenance{}
 	}
+	f.valueSites[field] = placeOf(f, keptDeclaration(f, kept, agrees, field), field)
 }
 
 // note records a diagnostic about decls[i] alone, reported when the fold

@@ -88,9 +88,9 @@ var callShapeBaseline = map[string]map[string]int{
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration
 		// nobody may keep. The predicate SelectBase calls before it returns, an
 		// immediate callback. And the run's lookup, which merge.AliasChainReadings
-		// reads types through, at eight sites. Each is a designed seam (GitHub
+		// reads types through, at nine sites. Each is a designed seam (GitHub
 		// #1478).
-		"compilers/openapi/internal/schema": 23,
+		"compilers/openapi/internal/schema": 24,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal
@@ -162,14 +162,14 @@ var callShapeBaseline = map[string]map[string]int{
 	"ir": {
 		// ir.Visitor and the ForEach walks: traversal callbacks. The lookup an
 		// ir.AliasChainIndex and an ir.ValueAdmissionReader read their types
-		// through, and the steps and joins an ir.AliasChainAnswers and an
-		// ir.AliasChainSegmentJoins are built of, operation's and pass's run
-		// readings among them: designed seams (GitHub #1478). And the fold's
+		// through, and the steps an ir.AliasChainAnswers is built of,
+		// operation's and pass's run readings among them: designed seams
+		// (GitHub #1478). And the fold's
 		// ir.SourceFormatAdmissions, which the reader asks what ir
 		// cannot read: an immediate callback (GitHub #2208).
 		"compilers/openapi":                     2,
 		"compilers/openapi/internal/convention": 2,
-		"compilers/openapi/internal/merge":      16,
+		"compilers/openapi/internal/merge":      12,
 		"compilers/openapi/internal/operation":  2,
 		"compilers/openapi/internal/promotion":  1,
 		"compilers/openapi/internal/schema":     5,

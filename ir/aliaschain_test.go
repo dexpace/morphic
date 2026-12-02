@@ -93,70 +93,44 @@ func TestAliasChainIndex_EndIsWhatAChainStandsFor(t *testing.T) {
 	}
 }
 
-// TestAliasChainIndex_ChainReachesItsLinksAlone pins ChainReaches: a link is a
-// Base target on the chain, the primitive end among them, the alias asked no
-// link of its own chain, and a cyclic chain reaches nothing.
-func TestAliasChainIndex_ChainReachesItsLinksAlone(t *testing.T) {
+// TestAliasChainIndex_DepthAndAncestorReadTheChainsLinks pins Depth and
+// Ancestor: an alias's depth counts the aliases down to its end, the link at a
+// distance is that many Bases up, the alias itself at 0 and its end at its
+// depth, past 64 links; a type that is no alias is at depth 0, its own
+// ancestor alone; a cyclic chain has neither.
+func TestAliasChainIndex_DepthAndAncestorReadTheChainsLinks(t *testing.T) {
 	t.Parallel()
 	index := ir.NewAliasChainIndex(aliasChain(200).Lookup)
 	for _, tc := range []struct {
-		from, to ir.TypeID
-		want     bool
+		id       ir.TypeID
+		depth    int
+		acyclic  bool
+		distance int
+		ancestor ir.TypeID // "" where there is none at distance
 	}{
-		{linkAt(5), linkAt(4), true},
-		{linkAt(5), linkAt(3), true},
-		{linkAt(5), linkAt(0), true},
-		{linkAt(5), integerID, true},
-		{linkAt(199), linkAt(0), true},
-		{linkAt(199), linkAt(198), true},
-		{linkAt(5), linkAt(5), false},
-		{linkAt(3), linkAt(5), false},
-		{linkAt(5), "type/m", false},
-		{"type/P", "type/m", true},
-		{"type/m", "type/m", false},
-		{"type/m", linkAt(0), false},
-		{"type/dangling", "type/ghost", true},
-		{"type/A", "type/B", false},
-		{"type/X", "type/A", false},
-		{"type/self", "type/self", false},
-		{"type/never", linkAt(0), false},
+		{linkAt(5), 6, true, 0, linkAt(5)},
+		{linkAt(5), 6, true, 1, linkAt(4)},
+		{linkAt(5), 6, true, 3, linkAt(2)},
+		{linkAt(5), 6, true, 6, integerID},
+		{linkAt(5), 6, true, 7, ""},
+		{linkAt(5), 6, true, -1, ""},
+		{linkAt(199), 200, true, 199, linkAt(0)},
+		{linkAt(199), 200, true, 128, linkAt(71)},
+		{"type/P", 1, true, 1, "type/m"},
+		{"type/m", 0, true, 0, "type/m"},
+		{"type/m", 0, true, 1, ""},
+		{"type/dangling", 1, true, 1, "type/ghost"},
+		{"type/A", 0, false, 0, ""},
+		{"type/X", 0, false, 1, ""},
+		{"type/self", 0, false, 0, ""},
+		{"type/never", 0, true, 0, "type/never"},
 	} {
-		assert.Equal(t, tc.want, index.ChainReaches(tc.from, tc.to), "%s to %s", tc.from, tc.to)
-	}
-}
-
-// TestAliasChainIndex_NearestSharedLinkCountsNoPrimitiveEnd pins the link two
-// chains share first: I2 for I5 and I3 over I0 and integer, a branch's own
-// head where it joins, a model two scalars name, and none for two scalars
-// directly over integer, a type that is no alias, or a cyclic chain.
-func TestAliasChainIndex_NearestSharedLinkCountsNoPrimitiveEnd(t *testing.T) {
-	t.Parallel()
-	types := aliasChain(200)
-	types["type/branch"] = irtest.ScalarOf("type/branch", linkAt(3))
-	types["type/overInteger"] = irtest.ScalarOf("type/overInteger", integerID)
-	index := ir.NewAliasChainIndex(types.Lookup)
-	for _, tc := range []struct {
-		a, b ir.TypeID
-		want ir.TypeID // "" where they share none
-	}{
-		{linkAt(5), linkAt(3), linkAt(2)},
-		{linkAt(3), linkAt(5), linkAt(2)},
-		{linkAt(5), linkAt(5), linkAt(4)},
-		{linkAt(199), linkAt(1), linkAt(0)},
-		{"type/branch", linkAt(5), linkAt(3)},
-		{linkAt(5), "type/branch", linkAt(3)},
-		{"type/P", "type/Q", "type/m"},
-		{linkAt(0), "type/overInteger", ""},
-		{linkAt(1), linkAt(0), ""},
-		{"type/m", linkAt(5), ""},
-		{linkAt(5), "type/m", ""},
-		{"type/A", "type/B", ""},
-		{"type/X", "type/A", ""},
-		{"type/never", linkAt(5), ""},
-	} {
-		got, shared := index.NearestSharedLink(tc.a, tc.b)
-		assert.Equal(t, tc.want != "", shared, "%s and %s", tc.a, tc.b)
-		assert.Equal(t, tc.want, got, "%s and %s", tc.a, tc.b)
+		depth, acyclic := index.Depth(tc.id)
+		assert.Equal(t, tc.depth, depth, "%s", tc.id)
+		assert.Equal(t, tc.acyclic, acyclic, "%s", tc.id)
+		ancestor, ok := index.Ancestor(tc.id, tc.distance)
+		assert.Equal(t, tc.ancestor != "", ok, "%s at %d", tc.id, tc.distance)
+		assert.Equal(t, tc.ancestor, ancestor, "%s at %d", tc.id, tc.distance)
 	}
 }
 
@@ -249,78 +223,4 @@ func descending(n int) []int {
 	out := ascending(n)
 	slices.Reverse(out)
 	return out
-}
-
-// TestAliasChainSegmentJoins_JoinsTheAliasesBetweenTwo pins JoinBetween: the
-// aliases from the first itself through the one whose Base names the second,
-// nearest first, past 64 links; none where the second is no link of the
-// first's chain, the alias itself among them, or the chain is cyclic.
-func TestAliasChainSegmentJoins_JoinsTheAliasesBetweenTwo(t *testing.T) {
-	t.Parallel()
-	types := aliasChain(200)
-	index := ir.NewAliasChainIndex(types.Lookup)
-	joins := ir.NewAliasChainSegmentJoins(index,
-		func(scalar *ir.Scalar) []ir.TypeID { return []ir.TypeID{scalar.ID} },
-		func(near, far []ir.TypeID) []ir.TypeID { return slices.Concat(near, far) })
-
-	for _, tc := range []struct {
-		from, to ir.TypeID
-		want     []ir.TypeID
-	}{
-		{linkAt(5), linkAt(4), []ir.TypeID{linkAt(5)}},
-		{linkAt(5), linkAt(3), []ir.TypeID{linkAt(5), linkAt(4)}},
-		{linkAt(5), integerID, []ir.TypeID{linkAt(5), linkAt(4), linkAt(3), linkAt(2), linkAt(1), linkAt(0)}},
-		{"type/P", "type/m", []ir.TypeID{"type/P"}},
-	} {
-		got, ok := joins.JoinBetween(tc.from, tc.to)
-		assert.True(t, ok, "%s to %s", tc.from, tc.to)
-		assert.Equal(t, tc.want, got, "%s to %s", tc.from, tc.to)
-	}
-
-	deep, ok := joins.JoinBetween(linkAt(199), linkAt(0))
-	require.True(t, ok)
-	want := make([]ir.TypeID, 0, 199)
-	for i := 199; i >= 1; i-- {
-		want = append(want, linkAt(i))
-	}
-	assert.Equal(t, want, deep, "199 aliases, nearest first, whatever jump links group them")
-
-	for _, tc := range [][2]ir.TypeID{
-		{linkAt(5), linkAt(5)}, {linkAt(3), linkAt(5)}, {linkAt(5), "type/m"},
-		{"type/m", linkAt(0)}, {"type/A", "type/B"}, {"type/X", "type/A"}, {"type/self", "type/self"},
-	} {
-		_, ok := joins.JoinBetween(tc[0], tc[1])
-		assert.False(t, ok, "%s to %s", tc[0], tc[1])
-	}
-}
-
-// TestAliasChainSegmentJoins_IntersectsAChainOfDistinctPatternsToOneConflict
-// pins the bounds join view reads over ConstraintIntersection: a chain each
-// alias of which writes its own pattern joins to one conflicting keyword
-// holding the nearest's pattern, beside the bound its far alias writes.
-func TestAliasChainSegmentJoins_IntersectsAChainOfDistinctPatternsToOneConflict(t *testing.T) {
-	t.Parallel()
-	types := aliasChain(120)
-	for i := range 120 {
-		scalar, ok := types[linkAt(i)].(*ir.Scalar)
-		require.True(t, ok)
-		scalar.Constraints = &ir.Constraints{Pattern: fmt.Sprintf("^p%d", i)}
-	}
-	farAlias, ok := types[linkAt(0)].(*ir.Scalar)
-	require.True(t, ok)
-	farAlias.Constraints.MaxLength = new(int64(2))
-	joins := ir.NewAliasChainSegmentJoins(ir.NewAliasChainIndex(types.Lookup),
-		func(scalar *ir.Scalar) ir.ConstraintIntersection {
-			return ir.ConstraintIntersectionOf(scalar.Constraints)
-		},
-		ir.ConstraintIntersection.Intersect)
-
-	joined, ok := joins.JoinBetween(linkAt(119), integerID)
-
-	require.True(t, ok)
-	assert.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, joined.ConflictingKeywords())
-	constraints := joined.ConstraintsKeepingReceiverOnConflict()
-	require.NotNil(t, constraints)
-	assert.Equal(t, "^p119", constraints.Pattern, "the nearest alias's")
-	assert.Equal(t, new(int64(2)), constraints.MaxLength, "the far alias's bound joins beside")
 }

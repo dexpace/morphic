@@ -36,22 +36,6 @@ func walkedChain(types ir.TypeRegistry, id ir.TypeID) (aliases, links []ir.TypeI
 	}
 }
 
-// walkedSharedLink is the reference NearestSharedLink: the first link of a's
-// chain that b's chain names too, no primitive counted.
-func walkedSharedLink(types ir.TypeRegistry, a, b ir.TypeID) (ir.TypeID, bool) {
-	_, linksA, cyclicA := walkedChain(types, a)
-	_, linksB, cyclicB := walkedChain(types, b)
-	if cyclicA || cyclicB {
-		return "", false
-	}
-	for _, link := range linksA {
-		if _, primitive := types[link].(*ir.Primitive); !primitive && slices.Contains(linksB, link) {
-			return link, true
-		}
-	}
-	return "", false
-}
-
 // randomAliasForest is a registry of up to sixty aliases over two models, a
 // primitive, an opaque scalar and an ID it does not hold, each alias's Base an
 // earlier alias or one of those, so its chains branch at every depth, and a few
@@ -82,46 +66,42 @@ func randomAliasForest(rng *rand.Rand) (ir.TypeRegistry, []ir.TypeID) {
 	return types, append(ids, ends...)
 }
 
-// TestAliasChainIndex_AnswersAsTheReferenceWalkDoes holds the index, its answers
-// and its joins to a walk of each chain on random forests of aliases, branching
-// at every depth, with cycles, dangling Bases and every kind of end, each
-// question asked of a fresh index and of one asked everything before.
+// TestAliasChainIndex_AnswersAsTheReferenceWalkDoes holds the index's depths
+// and links at a distance to a walk of each chain on random forests of
+// aliases, branching at every depth, with cycles, dangling Bases and every
+// kind of end, each question asked of a fresh index and of one asked
+// everything before.
 func TestAliasChainIndex_AnswersAsTheReferenceWalkDoes(t *testing.T) {
 	t.Parallel()
-	var shared, branched int
+	deep := 0
 	for seed := range uint64(200) {
 		types, ids := randomAliasForest(rand.New(rand.NewPCG(seed, seed+7)))
 		warm := ir.NewAliasChainIndex(types.Lookup)
-		joins := ir.NewAliasChainSegmentJoins(warm,
-			func(scalar *ir.Scalar) []ir.TypeID { return []ir.TypeID{scalar.ID} },
-			func(near, far []ir.TypeID) []ir.TypeID { return slices.Concat(near, far) })
 		for _, a := range ids {
-			aliases, links, cyclic := walkedChain(types, a)
-			for _, b := range ids {
-				at := fmt.Sprintf("seed %d: %s and %s", seed, a, b)
-				for _, index := range []*ir.AliasChainIndex{warm, ir.NewAliasChainIndex(types.Lookup)} {
-					want, wantShared := walkedSharedLink(types, a, b)
-					got, gotShared := index.NearestSharedLink(a, b)
-					require.Equal(t, wantShared, gotShared, at)
-					require.Equal(t, want, got, at)
-					reaches := !cyclic && slices.Contains(links, b)
-					require.Equal(t, reaches, index.ChainReaches(a, b), at)
-					if gotShared && len(links) > 1 && !slices.Contains(links, b) && got != links[0] {
-						branched++
+			_, links, cyclic := walkedChain(types, a)
+			for _, index := range []*ir.AliasChainIndex{warm, ir.NewAliasChainIndex(types.Lookup)} {
+				at := fmt.Sprintf("seed %d: %s", seed, a)
+				depth, acyclic := index.Depth(a)
+				require.Equal(t, !cyclic, acyclic, at)
+				if cyclic {
+					_, ok := index.Ancestor(a, 0)
+					require.False(t, ok, at)
+					continue
+				}
+				require.Equal(t, len(links), depth, at)
+				for distance := range depth + 2 {
+					want, wantOK := slices.Concat([]ir.TypeID{a}, links), distance <= depth
+					got, ok := index.Ancestor(a, distance)
+					require.Equal(t, wantOK, ok, "%s at %d", at, distance)
+					if wantOK {
+						require.Equal(t, want[distance], got, "%s at %d", at, distance)
 					}
-					shared += len(want)
 				}
-				joined, ok := joins.JoinBetween(a, b)
-				reaches := !cyclic && slices.Contains(links, b)
-				require.Equal(t, reaches, ok, at)
-				if reaches {
-					require.Equal(t, aliases[:slices.Index(links, b)+1], joined, at)
-				}
+				deep = max(deep, depth)
 			}
 		}
 	}
-	require.Positive(t, shared, "no pair shared a link, so NearestSharedLink was never asked a real question")
-	require.Positive(t, branched, "no pair met below two branches")
+	require.Greater(t, deep, 4, "no chain was deep enough to read a jump link past the first")
 }
 
 // TestComposedOf_ATypedNilComposesNothing pins a typed nil, which a registry

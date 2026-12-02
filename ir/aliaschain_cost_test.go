@@ -41,10 +41,9 @@ func manyUsesOfOneChain(n int) ir.TypeRegistry {
 }
 
 // TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked pins the index's
-// cost: asking every use of one chain its end, whether it reaches the far
-// alias, and the link it shares with the head reads each alias a bounded
-// number of times, so the reads grow linearly where a walk per question would
-// read n²/2.
+// cost: asking every use of one chain its end, its depth and the link above
+// its end reads each alias a bounded number of times, so the reads grow
+// linearly where a walk per question would read n²/2.
 func TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 	t.Parallel()
 	var reads [3]int
@@ -54,9 +53,11 @@ func TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 			use := ir.TypeID(fmt.Sprintf("type/use%d", i))
 			end, _ := index.End(use)
 			require.Equal(t, integerID, end)
-			require.True(t, index.ChainReaches(use, linkAt(0)))
-			_, shared := index.NearestSharedLink(use, linkAt(n-1))
-			require.True(t, shared, "use%d shares a link with the head", i)
+			depth, acyclic := index.Depth(use)
+			require.True(t, acyclic)
+			far, ok := index.Ancestor(use, depth-1)
+			require.True(t, ok)
+			require.Equal(t, linkAt(0), far, "use%d reaches the far alias", i)
 		}
 	}
 	assertMarginalGrowth(t, reads, "the lookups")
@@ -79,61 +80,6 @@ func TestAliasChainAnswers_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 			require.Equal(t, i+2, depth)
 		}
 		assert.Equal(t, 2*n, steps[k], "each of the %d aliases steps once", 2*n)
-	}
-	assertMarginalGrowth(t, reads, "the lookups")
-}
-
-// TestAliasChainSegmentJoins_JoinsGrowAsTheLogarithmPerQuestion pins the
-// range's cost: the join between every use of one chain and the chain's far
-// alias, as view reads one per field, summarizes each alias once and joins
-// O(log n) summaries per question, where joining link by link is quadratic.
-func TestAliasChainSegmentJoins_JoinsGrowAsTheLogarithmPerQuestion(t *testing.T) {
-	t.Parallel()
-	var reads, summaries, joined [3]int
-	for k, n := range chainSizes {
-		index := ir.NewAliasChainIndex(countingLookupOf(manyUsesOfOneChain(n), &reads[k]))
-		joins := ir.NewAliasChainSegmentJoins(index,
-			func(*ir.Scalar) int { summaries[k]++; return 1 },
-			func(near, far int) int { joined[k]++; return near + far })
-		for i := range n {
-			count, ok := joins.JoinBetween(ir.TypeID(fmt.Sprintf("type/use%d", i)), integerID)
-			require.True(t, ok)
-			require.Equal(t, i+2, count, "the use and every alias below it")
-		}
-		assert.LessOrEqual(t, summaries[k], 2*n, "each of the %d aliases is summarized once", 2*n)
-	}
-	assertMarginalGrowth(t, reads, "the lookups")
-	assertMarginalGrowth(t, joined, "the joins")
-}
-
-// TestAliasChainSegmentJoins_AChainOfDistinctPatternsKeepsOneSummary pins a
-// chain each alias of which writes its own pattern: its join reads linearly
-// and its summary lists one conflicting keyword at every length.
-func TestAliasChainSegmentJoins_AChainOfDistinctPatternsKeepsOneSummary(t *testing.T) {
-	t.Parallel()
-	var reads [3]int
-	for k, n := range chainSizes {
-		types := manyUsesOfOneChain(n)
-		for i := range n {
-			scalar, ok := types[linkAt(i)].(*ir.Scalar)
-			require.True(t, ok)
-			scalar.Constraints = &ir.Constraints{Pattern: fmt.Sprintf("^p%d", i)}
-		}
-		joins := ir.NewAliasChainSegmentJoins(ir.NewAliasChainIndex(countingLookupOf(types, &reads[k])),
-			func(scalar *ir.Scalar) ir.ConstraintIntersection {
-				return ir.ConstraintIntersectionOf(scalar.Constraints)
-			},
-			ir.ConstraintIntersection.Intersect)
-		for i := range n {
-			joined, ok := joins.JoinBetween(ir.TypeID(fmt.Sprintf("type/use%d", i)), integerID)
-			require.True(t, ok)
-			if i == 0 {
-				require.Empty(t, joined.ConflictingKeywords(), "use0 reads one pattern")
-				continue
-			}
-			require.Equal(t, []ir.ConstraintKeyword{ir.ConstraintKeywordPattern}, joined.ConflictingKeywords(),
-				"use%d at %d links", i, n)
-		}
 	}
 	assertMarginalGrowth(t, reads, "the lookups")
 }
