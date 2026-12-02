@@ -45,7 +45,8 @@ grep -niE "${pat:?}" "$o"; grep -nE "${cs:?}" "$o"
 (`gh pr view N --json title,body --jq '.title, .body'`), and an edited body before its send.
 
 With every hit fixed or justified, push behind the linter
-(`references/commits-and-prs.md#lint-the-touched-packages`), the skills lint and the subject check
+(`references/commits-and-prs.md#lint-the-touched-packages`), Upkeep's checks
+(`.claude/skills/morphic-curating-skills/SKILL.md`) and the subject check
 (`references/commits-and-prs.md#pushed-subject-is-disclosed`), which gate it by exit status. `<title>`
 serves until the PR opens.
 
@@ -53,7 +54,7 @@ serves until the PR opens.
 t=$(gh pr view N --json title --jq .title 2>/dev/null) || t="<title>"
 h=$(gh pr view N --json headRefName --jq .headRefName 2>/dev/null) || h=$(git branch --show-current)
 cd -P . && make check-lint-version && golangci-lint run --new-from-merge-base="origin/<base>" ./... &&
-  python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py &&
+  <Upkeep's checks> &&
   python3.14 .claude/skills/morphic-shipping-prs/scripts/subjects.py --base "origin/<base>" --pushed "origin/$h" N "$t" &&
   git push origin "HEAD:refs/heads/${h:?name the branch}"
 ```

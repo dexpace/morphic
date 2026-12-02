@@ -59,7 +59,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Rule.** Before a push that changes Go code, run the pinned linter from a physical path over what
   the branch adds:
   `cd -P . && make check-lint-version && golangci-lint run --new-from-merge-base=origin/<base> ./...`,
-  gated by exit status before `skills_lint.py`. Resolving symlinks matters on macOS: under `/tmp` or
+  gated by exit status before Upkeep's checks. Resolving symlinks matters on macOS: under `/tmp` or
   `/var`, `--new-from-merge-base` filters out every finding silently. `make check-lint-version`
   warns on mismatch; CI's pinned run stays the gate.
 - **Why.** #1977's push `162ef1822` failed CI's lint job on three findings (`embedlit` and
