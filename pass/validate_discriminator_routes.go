@@ -22,17 +22,23 @@ type routeReads struct {
 
 // hierarchyWalk is the breadth-first walk down a run's hierarchy from every
 // model holding a discriminator, over the run's live types: whether each
-// holds one, and for each vertex the walk reaches, the nearest holder above
-// it, the parent it was reached through, whether that holder's discriminator
-// routes it, and whether it routes a vertex reached through it below the same
-// holder, with the vertices in the order reached.
+// holds one, how the walk reached each vertex, whether the nearest holder's
+// discriminator routes it, and whether it routes a vertex reached through it
+// below the same holder, with the vertices in the order reached.
 type hierarchyWalk struct {
-	holds   []bool
-	nearest []int32
-	through []int32
-	routed  []bool
-	below   []bool
-	order   []int32
+	holds    []bool
+	arrivals []arrival
+	routed   []bool
+	below    []bool
+	order    []int32
+}
+
+// arrival is how the walk reached a vertex: the nearest holder above it and
+// the parent it was reached through. The zero arrival is a vertex the walk
+// has not reached.
+type arrival struct {
+	nearest, through int32
+	reached          bool
 }
 
 // checkUnroutedVariants reports, as an info, each variant of union no route
@@ -79,13 +85,13 @@ func checkUnroutedSubtypes(chains *aliasChains, live []ir.TypeID, facts *irfacts
 	walk.markRouted(chains.types, live)
 	walk.markRoutedBelow()
 	var diags []ir.Diagnostic
-	for vertex, holder := range walk.nearest {
+	for vertex, arrived := range walk.arrivals {
 		switch {
-		case holder < 0 || walk.routed[vertex]:
+		case !arrived.reached || walk.routed[vertex]:
 		case walk.below[vertex]:
-			diags = append(diags, routedThroughSubtypes(live[holder], live[vertex]))
+			diags = append(diags, routedThroughSubtypes(live[arrived.nearest], live[vertex]))
 		default:
-			diags = append(diags, unroutedVariant("model", live[holder], "subtype", live[vertex]))
+			diags = append(diags, unroutedVariant("model", live[arrived.nearest], "subtype", live[vertex]))
 		}
 	}
 	return diags
@@ -105,8 +111,7 @@ func (walk *hierarchyWalk) start(count int) {
 	walk.holds = filled(walk.holds, count, false)
 	walk.routed = filled(walk.routed, count, false)
 	walk.below = filled(walk.below, count, false)
-	walk.nearest = filled(walk.nearest, count, -1)
-	walk.through = filled(walk.through, count, -1)
+	walk.arrivals = filled(walk.arrivals, count, arrival{})
 	walk.order = walk.order[:0]
 }
 
@@ -135,7 +140,7 @@ func (walk *hierarchyWalk) down(facts *irfacts.DocumentFacts, live []ir.TypeID) 
 		vertex := walk.order[head]
 		head++
 		if !walk.holds[vertex] {
-			walk.reach(facts, live, vertex, walk.nearest[vertex])
+			walk.reach(facts, live, vertex, walk.arrivals[vertex].nearest)
 		}
 	}
 }
@@ -147,10 +152,10 @@ func (walk *hierarchyWalk) reach(facts *irfacts.DocumentFacts, live []ir.TypeID,
 	for _, subtype := range facts.DirectSubtypes(live[parent]) {
 		found, _ := slices.BinarySearch(live, subtype)
 		child := int32(found)
-		if child == holder || walk.nearest[child] >= 0 {
+		if child == holder || walk.arrivals[child].reached {
 			continue
 		}
-		walk.nearest[child], walk.through[child] = holder, parent
+		walk.arrivals[child] = arrival{nearest: holder, through: parent, reached: true}
 		walk.order = append(walk.order, child)
 	}
 }
@@ -179,7 +184,11 @@ func (walk *hierarchyWalk) markRouted(types ir.TypeRegistry, live []ir.TypeID) {
 // markRoute marks target routed where it is a live vertex whose nearest holder
 // is holder.
 func (walk *hierarchyWalk) markRoute(live []ir.TypeID, holder int32, target ir.TypeID) {
-	if vertex, isLive := slices.BinarySearch(live, target); isLive && walk.nearest[vertex] == holder {
+	vertex, isLive := slices.BinarySearch(live, target)
+	if !isLive {
+		return
+	}
+	if arrived := walk.arrivals[vertex]; arrived.reached && arrived.nearest == holder {
 		walk.routed[vertex] = true
 	}
 }
@@ -190,9 +199,9 @@ func (walk *hierarchyWalk) markRoute(live []ir.TypeID, holder int32, target ir.T
 // vertex reached through it.
 func (walk *hierarchyWalk) markRoutedBelow() {
 	for _, vertex := range slices.Backward(walk.order) {
-		parent := walk.through[vertex]
-		if parent != walk.nearest[vertex] && (walk.routed[vertex] || walk.below[vertex]) {
-			walk.below[parent] = true
+		arrived := walk.arrivals[vertex]
+		if arrived.through != arrived.nearest && (walk.routed[vertex] || walk.below[vertex]) {
+			walk.below[arrived.through] = true
 		}
 	}
 }

@@ -166,8 +166,8 @@ func unmodeledSubsumption(a, b ir.Unmodeled, walk FieldDeclarationContext) (subs
 // adopt returns base holding, beside all it says, each field of others that
 // base leaves empty, the first of others to set it giving it. differ hears of
 // each later one setting it otherwise, and of each setting otherwise a field
-// base sets, -1 naming base. Base keeps its site, its examples and its
-// Unmodeled.
+// base sets, naming each node by its index among base and others, base at 0
+// and others[k] at k+1. Base keeps its site, its examples and its Unmodeled.
 func adopt(base ir.TypeCommon, others []ir.TypeCommon,
 	differ func(passedOver, chosen int, field string, agrees func(k int) bool),
 ) ir.TypeCommon {
@@ -176,36 +176,37 @@ func adopt(base ir.TypeCommon, others []ir.TypeCommon,
 		typeCommon.Unmodeled, typeCommon.Examples = nil, nil
 		return reflect.ValueOf(typeCommon)
 	}
-	own, out := said(base), reflect.ValueOf(&base).Elem()
-	theirs := make([]reflect.Value, len(others))
-	for k, typeCommon := range others {
-		theirs[k] = said(typeCommon)
+	out := reflect.ValueOf(&base).Elem()
+	nodes := make([]reflect.Value, 0, len(others)+1)
+	nodes = append(nodes, said(base))
+	for _, typeCommon := range others {
+		nodes = append(nodes, said(typeCommon))
 	}
 	for i := range out.NumField() {
-		adoptField(own.Field(i), out.Field(i), theirs, i, jsonName(out.Type().Field(i)), differ)
+		adoptField(out.Field(i), nodes, i, jsonName(out.Type().Field(i)), differ)
 	}
 	return base
 }
 
-// adoptField settles field i of a node built from base, whose value base said
-// is own, into out from theirs, as adopt reads it: own where base sets it,
-// else the first of theirs to set it, differ hearing of each setting another.
-func adoptField(own, out reflect.Value, theirs []reflect.Value, i int, name string,
+// adoptField settles field i of a node built from nodes[0], which out holds,
+// from what each of nodes says, as adopt reads it: the first of them to set
+// it gives it, and differ hears of each later one setting another.
+func adoptField(out reflect.Value, nodes []reflect.Value, i int, name string,
 	differ func(passedOver, chosen int, field string, agrees func(k int) bool),
 ) {
-	set, setter := !own.IsZero(), -1
+	set, setter := false, 0
 	gives := func(k int) bool {
-		theirField := theirs[k].Field(i)
-		return !theirField.IsZero() && reflect.DeepEqual(theirField.Interface(), out.Interface())
+		field := nodes[k].Field(i)
+		return !field.IsZero() && reflect.DeepEqual(field.Interface(), out.Interface())
 	}
-	for k := range theirs {
-		theirField := theirs[k].Field(i)
+	for k := range nodes {
+		field := nodes[k].Field(i)
 		switch {
-		case theirField.IsZero():
+		case field.IsZero():
 		case !set:
-			out.Set(theirField)
+			out.Set(field)
 			set, setter = true, k
-		case !reflect.DeepEqual(theirField.Interface(), out.Interface()):
+		case !reflect.DeepEqual(field.Interface(), out.Interface()):
 			differ(k, setter, name, gives)
 		}
 	}
