@@ -22,7 +22,7 @@ func topAliasAgainstKind(j typeJudge, typeDef ir.TypeDef, tdKind valueKind, site
 	if !alias || scalar.Base == nil || tdKind.primitive != ir.PrimitiveAny {
 		return relUnrelated, false
 	}
-	below, read := j.registryReader.chainReadings(j.sites.walk).admissionOf(kind).AnswerFor(scalar.Base.Target)
+	below, read := j.registryReader.chainAnswerMemos(j.sites.walk).admissionOf(kind).AnswerFor(scalar.Base.Target)
 	if !read {
 		return relUnrelated, false
 	}

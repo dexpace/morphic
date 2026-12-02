@@ -86,19 +86,19 @@ func (s *stubbed) fold(decls []declaration) ir.Property {
 }
 
 // stubMerger returns a stubbed Merger over reg, and what its folds report. Its
-// alias index and readings read reg live, as a run's read the registry its
+// alias index and memos read reg live, as a run's read the registry its
 // settlement receives.
 func stubMerger(reg map[ir.TypeID]ir.TypeDef) (*stubbed, *[]ir.Diagnostic) {
 	return stubMergerOver(reg, stubResolve(reg))
 }
 
-// stubMergerOver is stubMerger with its alias index and readings built over
+// stubMergerOver is stubMerger with its alias index and memos built over
 // lookup, which a cost test counts.
 func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup func(ir.TypeID) (ir.TypeDef, bool)) (*stubbed, *[]ir.Diagnostic) {
 	walk := &stubWalk{reg: reg}
 	recorded := &[]ir.Diagnostic{}
 	index := ir.NewAliasChainIndex(lookup)
-	merger := Merger{Reg: reg, Walk: walk, AliasChainReadings: NewAliasChainReadings(lookup, index, walk),
+	merger := Merger{Reg: reg, Walk: walk, AliasChainAnswerMemos: NewAliasChainAnswerMemos(lookup, index, walk),
 		ValueAdmissionReader: NewFoldValueAdmissionReader(lookup, index)}
 	return &stubbed{Merger: merger, walk: walk, recorded: recorded}, recorded
 }

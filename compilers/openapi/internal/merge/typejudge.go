@@ -88,9 +88,9 @@ type registryReader struct {
 	// resolve looks a type up in the registry: Merger.resolve, which a test
 	// counts the reads of.
 	resolve func(ir.TypeID) (ir.TypeDef, bool)
-	// readings are the run's readings of its alias chains, which every alias
-	// walk reads through (Merger.AliasChainReadings).
-	readings *AliasChainReadings
+	// answerMemos are the run's memos of answers along its alias chains, which every alias
+	// walk reads through (Merger.AliasChainAnswerMemos).
+	answerMemos *AliasChainAnswerMemos
 	// admission is the fold's value admission reader
 	// (Merger.ValueAdmissionReader).
 	admission *ir.ValueAdmissionReader
@@ -403,7 +403,7 @@ func (j typeJudge) againstOtherInstance(typeDef ir.TypeDef, sites []ir.Provenanc
 		own, exact := sourceAdmission(j.sites.walk, typeDef.Common().Provenance, other)
 		return instanceRelation(own, exact, instanceAdmission{admits: true}, structureAddsNothingBeyondBase(typeDef, carried), otherWhole)
 	}
-	below, read := j.registryReader.chainReadings(j.sites.walk).admissionThrough(scalar.Base.Target, other)
+	below, read := j.registryReader.chainAnswerMemos(j.sites.walk).admissionThrough(scalar.Base.Target, other)
 	if !read {
 		return relUndecided
 	}
@@ -458,15 +458,15 @@ func narrowerUnlessSaid(saysNothing bool) relation {
 	return secondTypeIsNarrower
 }
 
-// chainReadings returns the readings r reads alias chains through: the
-// run's, or, for a registry naming none, readings of its own over resolve,
+// chainAnswerMemos returns the memos r reads alias chains through: the
+// run's, or, for a registry naming none, memos of its own over resolve,
 // which read each chain afresh, asking walk whether a site admits an instance
 // of a kind, nil where no question asks it.
-func (r registryReader) chainReadings(walk FieldDeclarationContext) *AliasChainReadings {
-	if r.readings != nil {
-		return r.readings
+func (r registryReader) chainAnswerMemos(walk FieldDeclarationContext) *AliasChainAnswerMemos {
+	if r.answerMemos != nil {
+		return r.answerMemos
 	}
-	return NewAliasChainReadings(r.resolve, ir.NewAliasChainIndex(r.resolve), walk)
+	return NewAliasChainAnswerMemos(r.resolve, ir.NewAliasChainIndex(r.resolve), walk)
 }
 
 // sourceAdmission is what the source written at at admits of the instances of
@@ -609,7 +609,7 @@ func (r registryReader) unaliased(typeDef ir.TypeDef) ir.TypeDef {
 	if !alias || scalar.Base == nil {
 		return typeDef
 	}
-	return r.chainReadings(nil).endOf(scalar)
+	return r.chainAnswerMemos(nil).endOf(scalar)
 }
 
 // againstKind judges td, which ends in no primitive kind and is no structure
@@ -900,7 +900,7 @@ func (r registryReader) topAt(typeDef ir.TypeDef, depth int) bool {
 	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar) && (depth != 0 || !aliasAddsNothingBeyondItsUse(scalar)) {
 		return false
 	}
-	top, read := r.chainReadings(nil).endsOnTopType.AnswerFor(scalar.Base.Target)
+	top, read := r.chainAnswerMemos(nil).endsOnTopType.AnswerFor(scalar.Base.Target)
 	return read && top
 }
 
@@ -1283,11 +1283,11 @@ func formatAgainst(format string, valueKind valueKind) relation {
 // base-less opaque scalar). A Scalar leads to the type its values travel as
 // (travelsAs), and the first Encoding met decides how the kind reached is read
 // (kindUnder). Each type a walk passes is read once a run
-// (AliasChainReadings.kindAt). An Enum resolves via its ValueType
+// (AliasChainAnswerMemos.kindAt). An Enum resolves via its ValueType
 // (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber literal
 // spans integer, number, float and decimal.
 func (r registryReader) kindOf(ref ir.TypeRef) (valueKind, bool) {
-	link := r.chainReadings(nil).kindAt(ref.Target)
+	link := r.chainAnswerMemos(nil).kindAt(ref.Target)
 	end := kindWalkEndAtEnd(r.resolve, link.end)
 	switch {
 	case !end.read:

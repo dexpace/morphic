@@ -18,33 +18,33 @@ import (
 // where the alias naming stop is the node, as where the chain ends on a
 // primitive. A chain giving an encoding or bounds no one value states, or
 // keeping a reference under Unmodeled, is td. What the aliases add is one join
-// (AliasChainReadings.views), costing a logarithm of the chain.
+// (AliasChainAnswerMemos.views), costing a logarithm of the chain.
 func (r registryReader) view(typeDef ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
 		return typeDef
 	}
-	readings := r.chainReadings(nil)
+	memos := r.chainAnswerMemos(nil)
 	if stop != "" {
-		if out, read := readings.viewDownTo(scalar, stop); read {
+		if out, read := memos.viewDownTo(scalar, stop); read {
 			return out
 		}
 	}
-	if end := readings.primitiveEnd(scalar); end != "" {
-		out, _ := readings.viewDownTo(scalar, end)
+	if end := memos.primitiveEnd(scalar); end != "" {
+		out, _ := memos.viewDownTo(scalar, end)
 		return out
 	}
-	return readings.viewToEnd(scalar)
+	return memos.viewToEnd(scalar)
 }
 
 // primitiveEnd returns the primitive scalar's chain ends on, and "" where it
 // ends on any other type, repeats one or names one the registry lacks.
-func (readings *AliasChainReadings) primitiveEnd(scalar *ir.Scalar) ir.TypeID {
-	end, cyclic := readings.index.End(scalar.Base.Target)
+func (memos *AliasChainAnswerMemos) primitiveEnd(scalar *ir.Scalar) ir.TypeID {
+	end, cyclic := memos.index.End(scalar.Base.Target)
 	if cyclic {
 		return ""
 	}
-	node, held := readings.node(end)
+	node, held := memos.node(end)
 	if _, primitive := node.(*ir.Primitive); !held || !primitive {
 		return ""
 	}
@@ -55,11 +55,11 @@ func (readings *AliasChainReadings) primitiveEnd(scalar *ir.Scalar) ir.TypeID {
 // holding what every alias from scalar to it adds, that one among them, but
 // for the encoding of the alias naming stop, which the node itself holds. It
 // is false where stop is no link of scalar's chain, which reads as no stop.
-func (readings *AliasChainReadings) viewDownTo(scalar *ir.Scalar, stop ir.TypeID) (ir.TypeDef, bool) {
+func (memos *AliasChainAnswerMemos) viewDownTo(scalar *ir.Scalar, stop ir.TypeID) (ir.TypeDef, bool) {
 	if scalar.Base.Target == stop {
 		return scalar, true
 	}
-	below, reaches := readings.aliasViews.summaryBetween(scalar.Base.Target, stop)
+	below, reaches := memos.aliasViews.summaryBetween(scalar.Base.Target, stop)
 	if !reaches {
 		return nil, false
 	}
@@ -79,16 +79,16 @@ func (readings *AliasChainReadings) viewDownTo(scalar *ir.Scalar, stop ir.TypeID
 // viewToEnd is the view of scalar read to the end of its chain, a node of no
 // primitive kind: a copy of it holding what every alias of the chain adds,
 // beside what it holds itself.
-func (readings *AliasChainReadings) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
-	end, cyclic := readings.index.End(scalar.Base.Target)
-	node, held := readings.node(end)
+func (memos *AliasChainAnswerMemos) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
+	end, cyclic := memos.index.End(scalar.Base.Target)
+	node, held := memos.node(end)
 	if cyclic || !held || ir.IsNilTypeDef(node) || keepsReference(node) {
 		return scalar
 	}
 	joined := viewOfAlias(scalar)
 	if scalar.Base.Target != end {
 		// The end of an acyclic chain is a link of it, so the join reads.
-		below, _ := readings.aliasViews.summaryBetween(scalar.Base.Target, end)
+		below, _ := memos.aliasViews.summaryBetween(scalar.Base.Target, end)
 		joined = combineViews(joined, below)
 	}
 	if joined.references || joined.encodedBefore || joined.encodedLast {
@@ -178,18 +178,18 @@ func (r registryReader) sharedAlias(tds ...ir.TypeDef) ir.TypeID {
 	if !alias || first.Base == nil {
 		return ""
 	}
-	readings := r.chainReadings(nil)
+	memos := r.chainAnswerMemos(nil)
 	var shared ir.TypeID
 	for k, typeDef := range tds[1:] {
 		scalar, alias := typeDef.(*ir.Scalar)
 		if !alias || scalar.Base == nil {
 			return ""
 		}
-		link, ok := readings.nearestSharedAlias(first, scalar)
+		link, ok := memos.nearestSharedAlias(first, scalar)
 		switch {
 		case !ok:
 			return ""
-		case k == 0 || chainReaches(readings.index, shared, link):
+		case k == 0 || chainReaches(memos.index, shared, link):
 			shared = link
 		}
 	}
@@ -200,22 +200,22 @@ func (r registryReader) sharedAlias(tds ...ir.TypeDef) ir.TypeID {
 // nearest a, and false where they share none: a's Base where b's chain names
 // it, b's where a's names it, and otherwise the first both name below them
 // (sharedAliasBelow), no primitive counted.
-func (readings *AliasChainReadings) nearestSharedAlias(a, b *ir.Scalar) (ir.TypeID, bool) {
+func (memos *AliasChainAnswerMemos) nearestSharedAlias(a, b *ir.Scalar) (ir.TypeID, bool) {
 	x, y := a.Base.Target, b.Base.Target
 	switch {
-	case x == y || chainReaches(readings.index, y, x):
-		return readings.noPrimitive(x)
-	case chainReaches(readings.index, x, y):
-		return readings.noPrimitive(y)
+	case x == y || chainReaches(memos.index, y, x):
+		return memos.noPrimitive(x)
+	case chainReaches(memos.index, x, y):
+		return memos.noPrimitive(y)
 	default:
-		return sharedAliasBelow(readings.index, readings.node, x, y)
+		return sharedAliasBelow(memos.index, memos.node, x, y)
 	}
 }
 
 // noPrimitive returns id where it names a node of the registry that is no
 // primitive, and false otherwise.
-func (readings *AliasChainReadings) noPrimitive(id ir.TypeID) (ir.TypeID, bool) {
-	node, held := readings.node(id)
+func (memos *AliasChainAnswerMemos) noPrimitive(id ir.TypeID) (ir.TypeID, bool) {
+	node, held := memos.node(id)
 	if _, primitive := node.(*ir.Primitive); primitive || !held {
 		return "", false
 	}
@@ -317,7 +317,7 @@ func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (i
 // counting (docs/compilers/openapi.md#ref-use-site), adds only null, so id is
 // within td (secondTypeIsNarrower). Any other is relUnrelated, as is a td
 // whose chain does not reach id or repeats a type. The aliases between join
-// once (AliasChainReadings.adds).
+// once (AliasChainAnswerMemos.adds).
 func (r registryReader) relateAliasChainTo(typeDef ir.TypeDef, id ir.TypeID, useNullable bool) relation {
 	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
@@ -327,7 +327,7 @@ func (r registryReader) relateAliasChainTo(typeDef ir.TypeDef, id ir.TypeID, use
 	if scalar.Base.Target == id {
 		return relationOf(adds)
 	}
-	below, reaches := r.chainReadings(nil).aliasesAdd.summaryBetween(scalar.Base.Target, id)
+	below, reaches := r.chainAnswerMemos(nil).aliasesAdd.summaryBetween(scalar.Base.Target, id)
 	if !reaches {
 		return relUnrelated
 	}

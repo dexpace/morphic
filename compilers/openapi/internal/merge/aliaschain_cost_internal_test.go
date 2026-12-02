@@ -43,7 +43,7 @@ func usesOfOneChain(count int) ir.TypeRegistry {
 // foldPerUse settles one model per alias of reg's chain, each folding f
 // declared as that alias in its entry 0 and as other in its entry 1, with a
 // default on whichever declaration defaulted names, through one Merger whose
-// alias index and readings count their reads, and returns the reads, each
+// alias index and memos count their reads, and returns the reads, each
 // model's f and the codes each model's folds report.
 func foldPerUse(t *testing.T, reg ir.TypeRegistry, count int, other ir.TypeID, defaulted int) (int, []ir.Property, [][]string) {
 	t.Helper()
@@ -85,12 +85,12 @@ func assertMarginalGrowth(t *testing.T, counts [3]int, what string) {
 		"%s at %v: %v", what, chainSizes, counts)
 }
 
-// TestAliasChainReadings_ManyUsesOfOneChainReadItLinearly pins the per-run
-// readings over many uses of one chain: a model per alias folding a field
+// TestAliasChainAnswerMemos_ManyUsesOfOneChainReadItLinearly pins the per-run
+// memos over many uses of one chain: a model per alias folding a field
 // typed by it beside one typed number keeps the alias at every length, past
 // the 64 links a walk once read, with nothing reported, and the chain's
 // links are read a bounded number of times however many fields read them.
-func TestAliasChainReadings_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
+func TestAliasChainAnswerMemos_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
 	t.Parallel()
 	var reads [3]int
 	for k, n := range chainSizes {
@@ -106,13 +106,13 @@ func TestAliasChainReadings_ManyUsesOfOneChainReadItLinearly(t *testing.T) {
 	assertMarginalGrowth(t, reads, "the reads")
 }
 
-// TestAliasChainReadings_AViewUpToASharedLinkReadsLinearly pins the range a
+// TestAliasChainAnswerMemos_AViewUpToASharedAliasReadsLinearly pins the range a
 // view reads: a model per alias folding a field typed by it beside one typed
 // K, an alias of the chain's far end alike to it, reads the aliases between
 // linearly in all, with or without a default on each use, where a view reading
 // link by link reads the square, and every model folds alike, taking its alias,
 // the least of the two.
-func TestAliasChainReadings_AViewUpToASharedLinkReadsLinearly(t *testing.T) {
+func TestAliasChainAnswerMemos_AViewUpToASharedAliasReadsLinearly(t *testing.T) {
 	t.Parallel()
 	for name, defaulted := range map[string]int{"no default": -1, "a default on K": 1, "a default on the chain": 0} {
 		var reads [3]int
@@ -131,11 +131,11 @@ func TestAliasChainReadings_AViewUpToASharedLinkReadsLinearly(t *testing.T) {
 	}
 }
 
-// TestAliasChainReadings_AreBuiltOncePerRun pins that the readings a run's
-// Mergers share are the run's: a second Merger over the same readings reads
+// TestAliasChainAnswerMemos_AreBuiltOncePerRun pins that the memos a run's
+// Mergers share are the run's: a second Merger over the same memos reads
 // no link the first read, only a few nodes, the ends of chains among them,
 // which a reading reads as it is asked.
-func TestAliasChainReadings_AreBuiltOncePerRun(t *testing.T) {
+func TestAliasChainAnswerMemos_AreBuiltOncePerRun(t *testing.T) {
 	t.Parallel()
 	reg := usesOfOneChain(100)
 	reads := 0

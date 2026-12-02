@@ -35,12 +35,12 @@ type Merger struct {
 	// so a report names the one an entry carried a declaration from
 	// (placeName).
 	Sources []ir.SourceInfo
-	// AliasChainReadings is what merge reads of the run's alias chains,
-	// through the index the run's settlements are handed: built once a run,
-	// so a chain many models' folds read is read once.
-	AliasChainReadings *AliasChainReadings
+	// AliasChainAnswerMemos holds merge's answers about the run's alias
+	// chains, through the index the run's settlements are handed: built once a
+	// run, so a chain many models' folds read is read once.
+	AliasChainAnswerMemos *AliasChainAnswerMemos
 	// ValueAdmissionReader judges whether a type admits a value
-	// (NewFoldValueAdmissionReader), over the registry the run's readings
+	// (NewFoldValueAdmissionReader), over the registry the run's memos
 	// read: a fold judges each value a declaration gives with it (adopts).
 	ValueAdmissionReader *ir.ValueAdmissionReader
 	// Discarded, when non-nil, records every TypeID carried by a declaration
@@ -175,7 +175,7 @@ func (g *Merger) judgeAt(a, b []ir.Provenance) typeJudge {
 
 // registryReader is what g's judgments read of the registryReader and its alias chains.
 func (g *Merger) registryReader() registryReader {
-	return registryReader{resolve: g.resolve, readings: g.AliasChainReadings, admission: g.ValueAdmissionReader}
+	return registryReader{resolve: g.resolve, answerMemos: g.AliasChainAnswerMemos, admission: g.ValueAdmissionReader}
 }
 
 // declarationIndex is where a declaration sits among the declarations of one

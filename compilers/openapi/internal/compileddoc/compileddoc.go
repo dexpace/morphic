@@ -143,9 +143,9 @@ func (w *CompiledDocumentView) Walk(root ir.TypeID, tokens []string) ([]ir.Prope
 
 // Members returns the members of the model id's chain ends on
 // (ChainEndNode), in layout order (ir.FlattenedProperties), and none for any
-// other type. It flattens
-// each model once, however many aliases name it, for a step that reads every
-// member; one asking for a name reads it with Member, which flattens nothing.
+// other type. It flattens each model once, however many aliases name it, for a
+// step that reads every member; one asking for a name reads it with Member,
+// which flattens nothing.
 func (w *CompiledDocumentView) Members(id ir.TypeID) []*ir.Property {
 	model, ok := w.ChainEndNode(id).(*ir.Model)
 	if !ok {

@@ -67,7 +67,7 @@ func TestBoundsBeside_ReadsEveryAliasOfTheChain(t *testing.T) {
 }
 
 // TestAgainstOtherInstance_ReadsAChainOnceAKind pins the structure judgment
-// through an alias: the run's readings and a judgment naming none answer
+// through an alias: the run's memos and a judgment naming none answer
 // alike, a second judgment of one kind reads the chain's answers already
 // settled, and a link whose source admits no string leaves the structure
 // disjoint from one.
@@ -79,8 +79,8 @@ func TestAgainstOtherInstance_ReadsAChainOnceAKind(t *testing.T) {
 		"type/typed": &ir.Scalar{ID: "type/typed", Base: &ir.TypeRef{Target: "type/obj"}, Provenance: ptrAt("/typed")},
 	}
 	stubbed, _ := stubMerger(reg)
-	withReadings := stubbed.judgeAt(nil, nil)
-	for name, judgment := range map[string]typeJudge{"the run's readings": withReadings, "readings of its own": judge(stubbed)} {
+	withMemos := stubbed.judgeAt(nil, nil)
+	for name, judgment := range map[string]typeJudge{"the run's memos": withMemos, "memos of its own": judge(stubbed)} {
 		for range 2 {
 			assert.Equal(t, secondTypeIsNarrower, judgment.againstOtherInstance(reg["type/alias"], nil, 1, InstanceString, true), name)
 		}
@@ -168,7 +168,7 @@ func TestSettleCompositionCycle_FoldsInTheOrderTheDeclarationsAreWritten(t *test
 }
 
 // TestAgainstOtherInstance_ReadsAModelEndAsItStandsWhenAsked pins what the
-// run's readings hold of a model a chain ends on: nothing a settlement may
+// run's memos hold of a model a chain ends on: nothing a settlement may
 // rewrite. After a first judgment through the alias, a settlement keeping an
 // entry on the model leaves it saying more than a structure, and one moving
 // its provenance under a site admitting no string leaves it disjoint; each
