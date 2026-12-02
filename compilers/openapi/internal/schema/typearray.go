@@ -148,7 +148,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	variantHomes := typeHome(writers, st, list.types, takes)
 	switch st {
 	case statement.KindObject:
-		built, diags := lowerModelAt(loweringContext, ts, depth, schema, pointer, at, false /* discriminated */, takes, list.foldedEntries, list.writers)
+		built, diags := lowerModelAt(loweringContext, ts, depth, schema, pointer, at, leavesDiscriminator, takes, list.foldedEntries, list.writers)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}

@@ -204,7 +204,7 @@ func liftedNullFindings(loweringContext lowering.Ctx, position, schema *statemen
 	lifted := liftedNulls(loweringContext, position, schema, pointer)
 	diags := make([]ir.Diagnostic, 0, len(lifted))
 	for _, b := range lifted {
-		diags = append(diags, nullFindings(loweringContext, loweringContext.Statements().Read(b.schema), siteAt(b.at))...)
+		diags = append(diags, nullFindings(loweringContext, loweringContext.Statements().Read(b.schema), b.at)...)
 		entries := readEnum(b.schema.Enum(), b.at)
 		diags = append(diags, enumRepeats(loweringContext, b.schema, entries)...)
 		if typeExcludesEnumMember(b.schema) {

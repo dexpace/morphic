@@ -146,52 +146,38 @@ func schemaAdmitsNull(loweringContext lowering.Ctx, schema *statement.Schema) bo
 	return nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema)).admits(loweringContext)
 }
 
-// schemaNullRef returns a reference to target from schema, carrying what
-// schema says about null, and reports each null the policy reads in where
-// site's position writes it (nullFindings).
-func schemaNullRef(loweringContext lowering.Ctx, target ir.TypeID, schema *statement.Schema, site nullSite) (ir.TypeRef, []ir.Diagnostic) {
-	return refNullRef(loweringContext, target, loweringContext.Statements().Read(schema), site)
+// schemaNullRef returns a reference to target from schema, written at
+// pointer, carrying what schema says about null, and reports each null the
+// policy reads in where schema writes it (nullFindings).
+func schemaNullRef(loweringContext lowering.Ctx, target ir.TypeID, schema *statement.Schema, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
+	return refNullRef(loweringContext, target, loweringContext.Statements().Read(schema), pointer)
 }
 
 // refNullRef is schemaNullRef for the statement js, a $ref usage among them,
-// read across the reference.
-func refNullRef(loweringContext lowering.Ctx, target ir.TypeID, js *statement.Statement, site nullSite) (ir.TypeRef, []ir.Diagnostic) {
+// written at pointer.
+func refNullRef(loweringContext lowering.Ctx, target ir.TypeID, js *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
 	ref := nullVerdictOf(loweringContext, js).ref(loweringContext, target)
-	return ref, append(nullFindings(loweringContext, js, site), nullBoundFindings(loweringContext, js, site)...)
+	return ref, append(nullFindings(loweringContext, js, pointer), nullBoundFindings(loweringContext, js, pointer)...)
 }
 
-// nullBoundFindings is the error js, written at site, draws where the
+// nullBoundFindings is the error js, written at pointer, draws where the
 // fixpoint settling the cycle holding it passed its bound (fixpointReadLimit),
 // which no cycle can, or its union reading was asked inside another's
 // (settleUnionNull), which reads none unsettled: its null is the compiler's
 // fault, not the source's.
-func nullBoundFindings(loweringContext lowering.Ctx, js *statement.Statement, site nullSite) []ir.Diagnostic {
+func nullBoundFindings(loweringContext lowering.Ctx, js *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
 	store := nullVerdictStore(loweringContext)
 	switch {
-	case !site.ok:
-		return nil
 	case store.overran[js]:
-		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, site.at,
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
 			"the null this schema admits was read past the bound its cycle's fixpoint is held to, which no cycle reaches")}
 	case store.unlifted[js]:
-		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, site.at,
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, pointer,
 			"the null this schema admits was read inside another schema's union reading, which reads no schema unsettled")}
 	default:
 		return nil
 	}
 }
-
-// nullSite is where a schema the null reading reports on is written, or none.
-// A schema read across a $ref has none: its own position lowers it, and
-// reports it there, so a report is made once per schema whatever references
-// it.
-type nullSite struct {
-	at jsontext.Pointer
-	ok bool
-}
-
-// siteAt is the site of the schema written at pointer.
-func siteAt(pointer jsontext.Pointer) nullSite { return nullSite{at: pointer, ok: true} }
 
 // definesNullableIn reports whether the dialect the schemas of document doc
 // are read in defines the nullable keyword.

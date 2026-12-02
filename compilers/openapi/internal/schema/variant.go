@@ -329,11 +329,11 @@ func composedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	if !composes {
 		// The variant is the branch's one home, so the branch lowers nowhere and
 		// what it says of null is read off it, reported where the policy reads one.
-		def, diags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, "", false, common)
+		def, diags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, "", common)
 		ts.Register(id, def)
 		verdict := nullVerdictOf(loweringContext, b)
 		ref := composedVariantRef(loweringContext, id, body.schema, verdict.declaredOnReference(loweringContext), verdict.lenient == nullAdmittedByReference)
-		return ref, closedAfterComposition(def), append(diags, nullFindings(loweringContext, b, siteAt(vptr))...)
+		return ref, closedAfterComposition(def), append(diags, nullFindings(loweringContext, b, vptr)...)
 	}
 	// The branch lowers through the ordinary schema path, at its own pointer, so
 	// it keeps whatever it declares beside the $ref and a reference to that
@@ -344,7 +344,7 @@ func composedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		recordDiscarded(loweringContext, referent)
 		referent = variant
 	}
-	def, variantDiags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, referent, true, common)
+	def, variantDiags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, referent, common)
 	ts.Register(id, def)
 	ref := composedVariantRef(loweringContext, id, body.schema, branch.Nullable && branch.Inferred == "", branch.Nullable)
 	return ref, closedAfterComposition(def), append(diags, variantDiags...)
@@ -493,7 +493,7 @@ func splitKindsUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	ts.Register(common.ID, built.node)
 	verdict := nullVerdictOf(loweringContext, b)
 	ref := composedVariantRef(loweringContext, common.ID, body.schema, verdict.declaredOnReference(loweringContext), verdict.lenient == nullAdmittedByReference)
-	return ref, closes, append(diags, nullFindings(loweringContext, b, siteAt(vptr))...)
+	return ref, closes, append(diags, nullFindings(loweringContext, b, vptr)...)
 }
 
 // kindVariant is the variant of kind of the branch b written at vptr, a list
@@ -508,7 +508,7 @@ func kindVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, bod
 		ref, diags := kindScalar(loweringContext, ts, body, ir.TypeRef{Target: own.Target}, kindOfType(kind), common)
 		return ref, false, diags
 	}
-	def, diags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, own.Target, true, common)
+	def, diags := buildComposedVariant(loweringContext, ts, depth, body, b, vptr, own.Target, common)
 	ts.Register(common.ID, def)
 	return ir.TypeRef{Target: common.ID}, closedAfterComposition(def), diags
 }
@@ -546,7 +546,7 @@ func composedVariantRef(loweringContext lowering.Ctx, id ir.TypeID, body *statem
 }
 
 // buildComposedVariant assembles the variant Model itself, composing branch,
-// the referent of b, written at vptr, or keeping b where composes is false.
+// the referent of b, written at vptr, or keeping b where branch is none.
 // Every fill reads the enclosing schema at its pointer, so the properties,
 // their PropIDs and any shared additionalProperties node are the source's.
 //
@@ -556,8 +556,9 @@ func composedVariantRef(loweringContext lowering.Ctx, id ir.TypeID, body *statem
 // object satisfies holds none, and a bound no variant holds is kept unread
 // on the Union (GitHub #1936).
 func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, body composedBody, b *statement.Statement,
-	vptr jsontext.Pointer, branch ir.TypeID, composes bool, common ir.TypeCommon,
+	vptr jsontext.Pointer, branch ir.TypeID, common ir.TypeCommon,
 ) (ir.TypeDef, []ir.Diagnostic) {
+	composes := branch != ""
 	kinds, _ := lowersTo(loweringContext, b)
 	// The distributing position's homes, carried on body, of the kinds the
 	// variant admits.

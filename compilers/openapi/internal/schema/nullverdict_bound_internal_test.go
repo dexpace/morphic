@@ -49,12 +49,10 @@ func TestNullCycle_TheFixpointHoldsToItsBound(t *testing.T) {
 	for _, st := range members {
 		assert.True(t, store.overran[st])
 	}
-	_, diags := refNullRef(serviceContext.Ctx, "type/x", members[0], siteAt("/components/schemas/A"))
+	_, diags := refNullRef(serviceContext.Ctx, "type/x", members[0], "/components/schemas/A")
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
-	_, unsited := refNullRef(serviceContext.Ctx, "type/x", members[0], nullSite{})
-	assert.Empty(t, unsited, "a schema read across a reference reports at its own site")
 }
 
 // TestNullLift_ALiftAskedInsideAnotherIsNotTrusted holds a null branch beside
@@ -75,7 +73,7 @@ func TestNullLift_ALiftAskedInsideAnotherIsNotTrusted(t *testing.T) {
 	store.lifting = true
 	assert.False(t, nullVerdictOf(nested.Ctx, st).admits(nested.Ctx), "asked inside another lift, none is read")
 	require.True(t, store.unlifted[st])
-	_, diags := refNullRef(nested.Ctx, "type/x", st, siteAt("/components/schemas/L"))
+	_, diags := refNullRef(nested.Ctx, "type/x", st, "/components/schemas/L")
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityError, diags[0].Severity)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)

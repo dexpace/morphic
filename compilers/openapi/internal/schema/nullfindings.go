@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"encoding/json/jsontext"
 	"slices"
 	"strings"
 
@@ -14,15 +15,15 @@ import (
 )
 
 // nullFindings returns an info at each null the nullable-inference policy
-// reads in where site's position writes it and its version does not, each
-// saying why, and none while the policy is off or where site is none. Beside a
+// reads in where st, written at pointer, writes it and its version does not,
+// each saying why, and none while the policy is off. Beside a
 // reference, each conjunct stating the null the policy widens it by is
 // reported, at its `nullable` or at the object writing value keywords, and so
 // is a `nullable: true` widening nothing; holding none, each `nullable: true`
 // its version leaves without a null is; and so is a union branch whose null
 // the policy lifts for the whole schema (settleUnionNull).
-func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nullSite) []ir.Diagnostic {
-	if !site.ok || !loweringContext.NullableInference.Honours() || st.Truth != statement.Stated {
+func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, pointer jsontext.Pointer) []ir.Diagnostic {
+	if !loweringContext.NullableInference.Honours() || st.Truth != statement.Stated {
 		return nil
 	}
 	nullVerdictOf(loweringContext, st)
@@ -37,7 +38,7 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 			continue
 		}
 		reader := nullWhy{c: loweringContext, st: st, conjunct: conjunctValue, read: read, verdictOf: store.settled}
-		at := site.at + conjunctValue.Rel
+		at := pointer + conjunctValue.Rel
 		if reader.keywordsFinding() {
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", reader.besideReferenceFinding()))
 		}
@@ -45,15 +46,15 @@ func nullFindings(loweringContext lowering.Ctx, st *statement.Statement, site nu
 			out = append(out, loweringContext.DiagAt(nullableSeverity(code), code, nullableAt(at), "%s", message))
 		}
 	}
-	return append(out, liftedFinding(loweringContext, st, read, site)...)
+	return append(out, liftedFinding(loweringContext, st, read, pointer)...)
 }
 
-// liftedFinding is the info at the branch, written under site, whose null the
+// liftedFinding is the info at the branch, written below pointer, whose null the
 // nullable-inference policy lifts for the whole of st (settleUnionNull), where st's
 // verdict admits null that read, what its conjuncts conjoin to, does not; none
 // where it lifts none, as a union of value sets the body meets lifts none
 // (meetNull).
-func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, site nullSite) []ir.Diagnostic {
+func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read nullConjunctionRead, pointer jsontext.Pointer) []ir.Diagnostic {
 	if nullVerdictStore(loweringContext).of[st].lenient != nullAdmittedByReference || read.verdict().lenient == nullAdmittedByReference {
 		return nil
 	}
@@ -63,7 +64,7 @@ func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read n
 		return nil
 	}
 	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
-	at := elected.writtenUnder().branchAt(site.at+elected.rel, index)
+	at := elected.writtenUnder().branchAt(pointer+elected.rel, index)
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", liftedBranchFinding)}
 }
 

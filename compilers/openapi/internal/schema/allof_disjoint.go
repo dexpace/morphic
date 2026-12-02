@@ -245,7 +245,7 @@ func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms
 
 // conjunctAtoms returns the conjuncts of comp, in order: the `type` s writes
 // beside it, the value set it writes there (valueSetAtom), each union s writes
-// beside it that shares no kind with the rest (unionAside) or declares no
+// beside it that shares no kind with the rest (unionLeavesNoBranch) or declares no
 // shape, else the one it passes over (passedOver), and each flattened entry:
 // a wrapper by its own `type`, an entry nested past statement.MaxFlattenDepth
 // as cut, an inline entry writing two unions as the one it elects and the
@@ -257,7 +257,7 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 	if set, ok := valueSetAtom(loweringContext, schema); ok {
 		out = append(out, set)
 	}
-	if unionAside(loweringContext, schema) || declaresUnion(schema) && !unionBranchesDeclareShape(loweringContext, schema) {
+	if readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch || declaresUnion(schema) && !unionBranchesDeclareShape(loweringContext, schema) {
 		out = append(out, writtenUnionAtoms(loweringContext, "", schema)...)
 	} else if passed, ok := passedOver(loweringContext, schema, schema); ok {
 		out = append(out, unionAtoms(loweringContext, string(passed), passed.branchesOf(schema))...)

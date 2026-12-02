@@ -539,12 +539,17 @@ func bodyStanding(loweringContext lowering.Ctx, schema *statement.Schema, electe
 // flattened allOf writes a keyword applying to one of kinds and not to every
 // kind (keywordAppliesTo).
 func bodyKeywordsApplyTo(loweringContext lowering.Ctx, schema *statement.Schema, kinds kindSet) bool {
-	writes := func(writer *statement.Schema) bool {
-		return slices.ContainsFunc(writer.Keys, func(key statement.Key) bool {
+	return bodyWrites(loweringContext, schema, func(written *statement.Schema) bool {
+		return slices.ContainsFunc(written.Keys, func(key statement.Key) bool {
 			applies := keywordAppliesTo(key.Name, nil)
 			return applies&^kindNull != anyInstance && applies&kinds != 0
 		})
-	}
+	})
+}
+
+// bodyWrites reports whether writes holds of schema or of an inline entry of
+// its flattened allOf: the conjuncts a body writes itself, its $refs aside.
+func bodyWrites(loweringContext lowering.Ctx, schema *statement.Schema, writes func(*statement.Schema) bool) bool {
 	return writes(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
 		return entry.Ref == nil && stated(entry.Schema) && writes(entry.Schema)
 	})
@@ -565,10 +570,7 @@ func severalKinds(kinds kindSet) bool {
 // bodyWritesValueSet reports whether schema or an inline entry of its
 // flattened allOf writes an enum or a const.
 func bodyWritesValueSet(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	writes := func(written *statement.Schema) bool { return enumWritten(written) || written.Const() != nil }
-	return writes(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
-		return entry.Ref == nil && stated(entry.Schema) && writes(entry.Schema)
-	})
+	return bodyWrites(loweringContext, schema, func(written *statement.Schema) bool { return enumWritten(written) || written.Const() != nil })
 }
 
 // bodyKind returns the one kind, null aside, the body of schema's conjunction
@@ -826,10 +828,7 @@ func closureRefuses(loweringContext lowering.Ctx, closer closure, b *statement.S
 // typesNull reports whether schema or an inline entry of its allOf writes a
 // type naming null, which the reference to the position reads as admitting it.
 func typesNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	names := func(writer *statement.Schema) bool { return slices.Contains(writer.Types(), statement.KindNull) }
-	return names(schema) || slices.ContainsFunc(loweringContext.Statements().Read(schema).Entries, func(entry statement.AllOfConjunct) bool {
-		return entry.Ref == nil && stated(entry.Schema) && names(entry.Schema)
-	})
+	return bodyWrites(loweringContext, schema, func(written *statement.Schema) bool { return slices.Contains(written.Types(), statement.KindNull) })
 }
 
 // bodySaysMore reports whether the body of schema's conjunction c, outside

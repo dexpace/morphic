@@ -24,24 +24,35 @@ import (
 // is a map and nothing else (objectNode): its value constraints, those that
 // apply to a value of the kinds takes, the property-set cardinality among them,
 // its own properties and which are required, its catch-all (fillAdditional)
-// and, where discriminated, the discriminator it declares. Outer frames finish
+// and the discriminator it declares. Outer frames finish
 // its annotations. Cardinality is read here, as an object-shaped schema owns
 // its node before lowerComponentSchema's internAlias fallback would run
 // (GitHub #129).
-func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, discriminated bool,
-	takes kindSet,
+func lowerModel(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, takes kindSet,
 ) (builtPosition, []ir.Diagnostic) {
-	return lowerModelAt(loweringContext, ts, depth, schema, pointer, pointer, discriminated, takes, nil, nil)
+	return lowerModelAt(loweringContext, ts, depth, schema, pointer, pointer, lowersDiscriminator, takes, nil, nil)
 }
+
+// discriminatorLowering says whether a Model lowers the discriminator its
+// schema writes (lowerModelAt).
+type discriminatorLowering uint8
+
+const (
+	// lowersDiscriminator lowers it onto the Model.
+	lowersDiscriminator discriminatorLowering = iota
+	// leavesDiscriminator leaves it to the Union of the type list the Model is
+	// the object variant of, which keeps it unread.
+	leavesDiscriminator
+)
 
 // lowerModelAt is lowerModel for a Model standing at at, a type list's object
 // variant's, while what it reads of schema it reads where schema is written,
 // at pointer, as its properties, kept entries and reports name
 // (docs/compilers/openapi.md#type-arrays), its bounds read of foldedEntries
 // too, the list's voices, and the members of writers, the conjuncts beside
-// the list.
-func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer, discriminated bool,
-	takes kindSet, foldedEntries []annotation.FoldedAllOfEntry, writers []objectWriter,
+// the list, lowering the discriminator schema writes as discriminator says.
+func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
+	discriminator discriminatorLowering, takes kindSet, foldedEntries []annotation.FoldedAllOfEntry, writers []objectWriter,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	// takes names the kinds of the bounds schema and foldedEntries, the voices
@@ -64,10 +75,10 @@ func lowerModelAt(loweringContext lowering.Ctx, ts *compile.Types, depth int, sc
 		// Patterns matching a member the object declares apply to it too.
 		diags = append(diags, diagClosureReach(loweringContext, &model.Unmodeled, closure{schema: schema, at: pointer, own: true},
 			func() composedMembers { return membersOfConjunction(loweringContext, schema) })...)
-		if discriminated {
-			discriminator, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
+		if discriminator == lowersDiscriminator {
+			lowered, discDiags := lowerDiscriminator(loweringContext, ts, schema.Discriminator(), pointer, model, nil)
 			diags = append(diags, discDiags...)
-			model.Discriminator = discriminator
+			model.Discriminator = lowered
 			holdModelDiscriminator(loweringContext, ts, writtenDiscriminator{discriminator: schema.Discriminator(), writer: schema}, pointer, model)
 		}
 		return objectNode(model), modelReads(schema, model, held)

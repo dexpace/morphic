@@ -87,7 +87,7 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 	for _, deadBranchAt := range found {
 		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+deadBranchWords(loweringContext, deadBranchAt.st))
 	}
-	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls,
+	deadReportValue := deadReport{listed: strings.Join(names, ", "), dead: len(found), nulls: unionAtValue.nulls, kept: kept,
 		admits: readElectedUnion(loweringContext, body).restKinds &^ kindNull}
 	deadReportValue.key = unionAtValue.loweredKeyword(loweringContext)
 	deadReportValue.branches = deadReportValue.key.branchesOf(unionAtValue.holder)
@@ -99,8 +99,8 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 		if deadReportValue.dead > 1 {
 			deadReportValue.routes = routesClause(unionAtValue, "them")
 		}
-		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
-			deadReportValue.some(!restNull(loweringContext, body, unionAtValue.holder).mayAdmit(loweringContext), kept))}
+		deadReportValue.forbidsNull = !restNull(loweringContext, body, unionAtValue.holder).mayAdmit(loweringContext)
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s", deadReportValue.some())}
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
 		deadReportValue.none(loweringContext, body))}
@@ -119,33 +119,36 @@ type deadReport struct {
 	// admits is what the body admits, null aside.
 	admits kindSet
 	nulls  bool
+	// forbidsNull marks a body keeping null out, and kept dead branches each
+	// kept verbatim.
+	forbidsNull, kept bool
 }
 
 // subject opens a report of a union beside its body, which admits the kinds
-// r.admits names, and null where it does not keep it out, in which case a dead
-// branch admits no null either (deadBranch): it returns the opening and how to
-// say that a branch admits none of what the body admits.
-func (r deadReport) subject(forbids bool) (opening, neither string) {
+// r.admits names, and null where it does not keep it out (r.forbidsNull), in
+// which case a dead branch admits no null either (deadBranch): it returns the
+// opening and how to say that a branch admits none of what the body admits.
+func (r deadReport) subject() (opening, neither string) {
 	admits, none := "objects alone", "no object"
 	if r.admits != kindObject {
 		admits, none = "only an instance of type "+instanceWords(r.admits), "none of them"
 	}
-	if forbids {
+	if r.forbidsNull {
 		return "the body beside this " + string(r.key) + " admits " + admits + ", and", none
 	}
 	return "the body beside this " + string(r.key) + " admits " + admits + ", null aside, and", none + " and no null"
 }
 
 // some is the report of dead branches beside live ones: they are no variants,
-// kept verbatim where kept says so. A union on an entry is judged against the
-// rest of the allOf, which may admit more kinds than an object, none a
+// kept verbatim where r.kept says so. A union on an entry is judged against
+// the rest of the allOf, which may admit more kinds than an object, none a
 // distributed branch admits.
-func (r deadReport) some(forbids, kept bool) string {
+func (r deadReport) some() string {
 	verb, pronoun, rest := "admit", "them", "they are no variants of the union"
 	if r.dead == 1 {
 		verb, pronoun, rest = "admits", "it", "it is no variant of the union"
 	}
-	if kept {
+	if r.kept {
 		rest += ", kept verbatim under Unmodeled"
 	}
 	rest += r.routes
@@ -157,7 +160,7 @@ func (r deadReport) some(forbids, kept bool) string {
 		return fmt.Sprintf("%d of the %d branches of this %s %s nothing but null, which the rest of this schema keeps "+
 			"out (%s), so no instance satisfies %s: %s", r.dead, len(r.branches), r.key, verb, r.listed, pronoun, rest)
 	}
-	opening, neither := r.subject(forbids)
+	opening, neither := r.subject()
 	return fmt.Sprintf("%s %d of its branches %s %s (%s), so no instance satisfies %s: %s",
 		opening, r.dead, verb, neither, r.listed, pronoun, rest)
 }
@@ -192,12 +195,26 @@ func diagDeadEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, 
 	return diagDeadBranches(loweringContext, schema, unionAtValue, deadBranches(loweringContext, schema, unionAtValue.holder), pointer, false)
 }
 
+// deadRouteKind is how the discriminator standing with a union routes to a
+// dead branch of it.
+type deadRouteKind uint8
+
+const (
+	// routeByMapping is the mapping entry keyed tag, written to target.
+	routeByMapping deadRouteKind = iota
+	// routeByDefaultMapping is the defaultMapping, written to target.
+	routeByDefaultMapping
+	// routeByComponentName is the implicit route by tag, the name of the
+	// component the branch names, which writes nothing.
+	routeByComponentName
+)
+
 // deadRoute is a route the discriminator standing with a union takes to a
-// dead branch of it, which routes to no variant: the mapping entry keyed tag,
-// written to target, the defaultMapping, tag empty, or, keyword empty, the
-// implicit route by tag, the name of the component the branch names.
+// dead branch of it, which routes to no variant, as kind says, by tag to
+// target.
 type deadRoute struct {
-	keyword, tag, target string
+	tag, target string
+	kind        deadRouteKind
 }
 
 // deadRoutesOf returns the routes the discriminator standing with unionAtValue
@@ -235,16 +252,16 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionAtValue unionAt) []deadRout
 	var out []deadRoute
 	for _, mappingEntry := range unionAtValue.disc.Mapping {
 		if meets(mappingEntry.Target) {
-			out = append(out, deadRoute{keyword: "mapping", tag: mappingEntry.Value, target: mappingEntry.Target})
+			out = append(out, deadRoute{kind: routeByMapping, tag: mappingEntry.Value, target: mappingEntry.Target})
 		}
 		delete(named, mappingEntry.Value) // an entry keying the name overrides its route
 	}
 	if dm := unionAtValue.disc.DefaultMapping; dm != "" && meets(dm) {
-		out = append(out, deadRoute{keyword: "defaultMapping", target: dm})
+		out = append(out, deadRoute{kind: routeByDefaultMapping, target: dm})
 	}
 	for _, name := range slices.Sorted(maps.Keys(named)) {
 		if ns := named[name]; len(ns) == 1 && unionAtValue.dead[ns[0]] {
-			out = append(out, deadRoute{tag: name})
+			out = append(out, deadRoute{kind: routeByComponentName, tag: name})
 		}
 	}
 	return out
@@ -263,14 +280,15 @@ func keepDeadRoutes(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, union
 	owner, scope := discriminatorScope(unionAtValue, union.Provenance.Pointer)
 	var reports annotation.KeptReports
 	for _, deadRoute := range unionAtValue.deadRoutes {
-		if deadRoute.keyword == "" {
+		var at jsontext.Pointer
+		switch deadRoute.kind {
+		case routeByMapping:
+			at = ids.Ptr("mapping", deadRoute.tag)
+		case routeByDefaultMapping:
+			at = ids.Ptr("defaultMapping")
+		case routeByComponentName:
 			continue // an implicit route writes nothing to keep
 		}
-		tokens := []string{deadRoute.keyword}
-		if deadRoute.keyword == "mapping" {
-			tokens = append(tokens, deadRoute.tag)
-		}
-		at := ids.Ptr(tokens...)
 		node := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: deadRoute.target}
 		key := "openapi:" + scope + string(at)
 		_, keptDiags := preserveNode(loweringContext, unmodeled, key, node, ir.ReasonDegradedLowering, owner+at)
@@ -292,15 +310,15 @@ func routesClause(unionAtValue unionAt, pronoun string) string {
 	tags := make([]string, 0, len(unionAtValue.deadRoutes))
 	written := false
 	for _, deadRoute := range unionAtValue.deadRoutes {
-		switch deadRoute.keyword {
-		case "mapping":
+		switch deadRoute.kind {
+		case routeByMapping:
 			tags = append(tags, "mapping "+strconv.Quote(deadRoute.tag))
-		case "defaultMapping":
+		case routeByDefaultMapping:
 			tags = append(tags, "defaultMapping")
-		default:
+		case routeByComponentName:
 			tags = append(tags, "the name "+strconv.Quote(deadRoute.tag))
 		}
-		written = written || deadRoute.keyword != ""
+		written = written || deadRoute.kind != routeByComponentName
 	}
 	slices.Sort(tags)
 	clause := "; no tag of the discriminator routes to " + pronoun + " (" + strings.Join(tags, ", ") + ")"

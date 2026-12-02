@@ -69,7 +69,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	principal, elects := out.principal()
 	_, electsEntry := namedEntry(principal, elects)
 	for _, cj := range conjuncts {
-		if cj.entry == nil || cj.entry.schema.Ref == nil {
+		if !cj.writesRef() {
 			continue
 		}
 		if elects && cj.at == principal {
@@ -97,7 +97,7 @@ func saying(conjuncts []conjunct) []*conjunct {
 		if cj.entry == nil {
 			role = annotation.PositionSchema
 		}
-		if cj.entry != nil && cj.entry.schema.Ref != nil || writesPastKinds(cj.schema, role) {
+		if cj.writesRef() || writesPastKinds(cj.schema, role) {
 			out = append(out, cj)
 		}
 	}
@@ -126,7 +126,7 @@ func soleValueSet(loweringContext lowering.Ctx, conjuncts []conjunct) *conjunct 
 	var set *conjunct
 	for i := range conjuncts {
 		cj := &conjuncts[i]
-		if cj.entry != nil && cj.entry.schema.Ref != nil || !enumWritten(cj.schema) && cj.schema.Const() == nil ||
+		if cj.writesRef() || !enumWritten(cj.schema) && cj.schema.Const() == nil ||
 			writesUnreadValueSet(loweringContext, cj.schema) {
 			continue
 		}

@@ -40,13 +40,13 @@ func refBodyOf(loweringContext lowering.Ctx, schema *statement.Schema) (refBody,
 	if elected.holder == schema {
 		holder = ""
 	}
-	ref, writers, one := oneRefEntry(loweringContext, schema)
+	ref, one := oneRefEntry(loweringContext, schema)
 	if !one {
 		return refBody{}, false
 	}
 	chain, within := scalarChainOf(loweringContext, ref)
-	if !within || !chain.ok || chain.root.enum || slices.ContainsFunc(writers, func(writer *statement.Schema) bool {
-		return !writesOnlyBound(writer, chain.root.jsonType)
+	if !within || !chain.ok || chain.root.enum || bodyWrites(loweringContext, schema, func(written *statement.Schema) bool {
+		return !writesOnlyBound(written, chain.root.jsonType)
 	}) {
 		return refBody{}, false
 	}
@@ -54,25 +54,22 @@ func refBodyOf(loweringContext lowering.Ctx, schema *statement.Schema) (refBody,
 }
 
 // oneRefEntry returns the one $ref among the conjuncts of schema's flattened
-// allOf, its own $ref among them, and schema and its other inline conjuncts,
-// the union's holder and each wrapper among them, which refBodyOf holds to a
-// type naming the $ref's kind and bounds (writesOnlyBound); and false where
-// it writes several, or nests one past statement.MaxFlattenDepth.
-func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema) (*statement.Statement, []*statement.Schema, bool) {
+// allOf, its own $ref among them, and false where it writes none or several,
+// or nests one past statement.MaxFlattenDepth. refBodyOf holds schema and its
+// inline conjuncts, the union's holder and each wrapper among them, to a type
+// naming the $ref's kind and bounds (writesOnlyBound).
+func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema) (*statement.Statement, bool) {
 	var ref *statement.Statement
-	writers := []*statement.Schema{schema}
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		switch {
 		case !stated(entry.Schema):
 		case entry.Ref != nil && ref != nil, entry.Capped:
-			return nil, nil, false
+			return nil, false
 		case entry.Ref != nil:
 			ref = loweringContext.Statements().Read(entry.Schema)
-		default:
-			writers = append(writers, entry.Schema)
 		}
 	}
-	return ref, writers, ref != nil
+	return ref, ref != nil
 }
 
 // writesOnlyBound reports whether schema writes, of a shape, only a type

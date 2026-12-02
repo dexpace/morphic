@@ -230,7 +230,7 @@ func keepsRef(refinementValue refinement, allOfEntryValue allOfEntry, loopLink b
 // them, as a bare $ref on a loop keeps none
 // (docs/compilers/openapi.md#reference-cycles).
 func linksALoopAlone(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) bool {
-	return holdsNothing(schema, 0, false, nullableSays(loweringContext, schema, nullIdiomConjunction(loweringContext, schema))) &&
+	return holdsNothing(schema, besideOneRef{nullableSays: nullableSays(loweringContext, schema, nullIdiomConjunction(loweringContext, schema))}) &&
 		!slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return !onLoop(entry.schema) })
 }
 

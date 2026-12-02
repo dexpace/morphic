@@ -46,7 +46,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		}
 		// The reference holds what the position's verdict does, the one
 		// branch's null among it (branchesNull), with the findings on it.
-		nullable, nullDiags := schemaNullRef(loweringContext, ref.Target, schema, siteAt(pointer))
+		nullable, nullDiags := schemaNullRef(loweringContext, ref.Target, schema, pointer)
 		return builtPosition{}, nullable, append(diags, nullDiags...)
 	}
 	var buildDiags []ir.Diagnostic
@@ -66,7 +66,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	// readers keep, as the settlement orders them.
 	built.claims.AddAll(claims)
 	diags := slices.Concat(buildDiags, unreadDiags)
-	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 	if st.of == nil && !leavesDead(loweringContext, at, schema) {
 		// A pair sharing no value, value sets read, with no branch dead by kind.
 		diags = append(diags, diagUnionsShareNothing(loweringContext, at, pointer, unionShape(loweringContext, at))...)
@@ -442,7 +442,7 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 		// conjunction, the node's reading names each union's (diagWidenedDead).
 		branchDiags = append(branchDiags, diagDeadBesideBody(loweringContext, position, st.pointer(pointer))...)
 	}
-	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, siteAt(pointer))
+	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 	return built, ref, slices.Concat(diags, branchDiags, nullDiags, liftedNullFindings(loweringContext, st.position(schema), schema, pointer))
 }
 

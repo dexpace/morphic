@@ -215,11 +215,11 @@ func (x *branchIndex) key(loweringContext lowering.Ctx, st *statement.Statement,
 	}
 }
 
-// routesDead reports whether the route keyword names, the mapping entry keyed
-// tag or the defaultMapping, names a dead branch of the union x indexes.
-func (x *branchIndex) routesDead(keyword, tag string) bool {
+// routesDead reports whether the route of kind, the mapping entry keyed tag
+// or the defaultMapping, names a dead branch of the union x indexes.
+func (x *branchIndex) routesDead(kind deadRouteKind, tag string) bool {
 	return x != nil && slices.ContainsFunc(x.dead, func(deadRouteValue deadRoute) bool {
-		return deadRouteValue.keyword == keyword && deadRouteValue.tag == tag
+		return deadRouteValue.kind == kind && deadRouteValue.tag == tag
 	})
 }
 
@@ -257,7 +257,7 @@ func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discr
 	var diags []ir.Diagnostic
 	out := make(map[string]ir.TypeID, len(discriminator.Mapping))
 	for _, mappingEntry := range discriminator.Mapping {
-		if branchIndexValue.routesDead("mapping", mappingEntry.Value) {
+		if branchIndexValue.routesDead(routeByMapping, mappingEntry.Value) {
 			continue
 		}
 		id, ok, entryDiags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
@@ -277,7 +277,7 @@ func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discr
 // routes to, as discriminatorMapping resolves an entry.
 func discriminatorDefault(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
 	dm := discriminator.DefaultMapping
-	if dm == "" || branchIndexValue.routesDead("defaultMapping", "") {
+	if dm == "" || branchIndexValue.routesDead(routeByDefaultMapping, "") {
 		return "", nil
 	}
 	id, ok, diags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, dm, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))

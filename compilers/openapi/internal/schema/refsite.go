@@ -63,7 +63,7 @@ func PreserveRefSiteKeywords(loweringContext lowering.Ctx, ts *compile.Types, cl
 func refTypeRef(loweringContext lowering.Ctx, ts *compile.Types, js *statement.Statement, pointer jsontext.Pointer) (ir.TypeRef, []ir.Diagnostic) {
 	id, ok := resolveSchemaRef(loweringContext, ts, js)
 	if ok {
-		return refNullRef(loweringContext, id, js, siteAt(pointer))
+		return refNullRef(loweringContext, id, js, pointer)
 	}
 	if onLoop(js) {
 		return ts.PrimitiveRef(ir.PrimitiveAny), nil
