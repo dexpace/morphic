@@ -7,7 +7,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// topAliasAgainstKind is the verdict on td, written at sites, against a type
+// topAliasAgainstKind is the answer on td, written at sites, against a type
 // whose values are instances of kind, from td's side, where td, read as tdKind,
 // is an alias of the top type saying something of its values, by what td's
 // source and each alias below it admit (FieldDeclarationContext.Admits):
@@ -50,7 +50,7 @@ func topAliasAgainstKindNode(j typeJudge, at ir.TypeDef, ak valueKind, aSites []
 // it holds nothing but its base and where it was declared, and, where carried,
 // what a reference carries down to its use (aliasAddsNothingBeyondItsUse). What
 // a node declared apart keeps verbatim, which the walk read whole, it keeps
-// where it stands.
+// where it sits.
 func replacedLosesNothing(scalar *ir.Scalar, carried bool) bool {
 	if !scalar.Anonymous {
 		bare := *scalar

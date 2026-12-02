@@ -165,7 +165,7 @@ func TestSettleCompositionCycle_AThreeModelCycleSettlesToItsFixpoint(t *testing.
 // cycle of 250 models alternating a rising minimum and a falling maximum: the
 // cycle folds as a model's fold does, judging the first maxFoldDeclarations
 // written and reporting once, at the first left unjudged, that the rest are
-// kept verbatim, so every model takes the member those first ones meet to,
+// kept verbatim, so every model takes the member those first ones intersect to,
 // {62, 937}, beside the rest.
 func TestSettleCompositionCycle_ALongCycleFoldsAsAModelsFoldPastTheBound(t *testing.T) {
 	t.Parallel()
@@ -296,9 +296,9 @@ type countingWalk struct {
 	asked int
 }
 
-func (w *countingWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, assembled []jsontext.Pointer) ir.TypeID {
+func (w *countingWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, partPointers, assembled []jsontext.Pointer) ir.TypeID {
 	w.asked++
-	return w.stubWalk.Mint(pointer, node, brought, assembled)
+	return w.stubWalk.Mint(pointer, node, partPointers, assembled)
 }
 
 func (w *countingWalk) Interned(at ir.Provenance) bool {
@@ -334,7 +334,7 @@ func (w *countingWalk) Admits(at ir.Provenance, kind JSONInstanceKind) (admits K
 // closingRangeCycle builds a ring of n models in reg, each declaring id as an
 // alias of integer, those at an even place raising a minimum to it and the
 // rest lowering a maximum to 10n less it, so no two types hold one another and
-// the fold mints their meet.
+// the fold mints their intersect.
 func closingRangeCycle(reg ir.TypeRegistry, n int) []*ModelPropertyDeclarations {
 	members := make([]cycleMember, n)
 	for i := range members {
@@ -391,7 +391,7 @@ func TestSettleCompositionCycle_ALongCycleCostsOneFoldPastTheBound(t *testing.T)
 // TestSettleCompositionCycle_APartBringingAMembersDeclarationIsAnError pins
 // the component's boundary: a part outside it composes no member, since one
 // that did would be in it, so a part's table naming a member's own
-// declaration is an internal error, and that declaration is not brought again
+// declaration is an internal error, and that declaration is not carried again
 // beside the member's own.
 func TestSettleCompositionCycle_APartBringingAMembersDeclarationIsAnError(t *testing.T) {
 	t.Parallel()

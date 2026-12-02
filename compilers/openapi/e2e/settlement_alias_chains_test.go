@@ -203,8 +203,8 @@ func foldReports(diags []ir.Diagnostic, pointer string, head ir.TypeID) []string
 	return out
 }
 
-// TestAliasChains_ASharedLinkIsReadAtAnyDepth pins sharedLink and standsFor on
-// a long chain: the fold of a chain's head beside an alias of its far link
+// TestAliasChains_ASharedLinkIsReadAtAnyDepth pins sharedAlias and
+// relateAliasChainTo on a long chain: the fold of a chain's head beside an alias of its far link
 // gives the same field, the head, alike to the alias and the least, and the
 // same reports at 70 and 200 links as at 60, where past 64 the cut chain read
 // as no alias of the link, so the fold reported types it does not compare.

@@ -148,7 +148,7 @@ func randomModel(rng *rand.Rand, id ir.TypeID, pick func() ir.TypeID) *ir.Model 
 // result as renderNarrowing does.
 func narrowingReference(t *testing.T, types ir.TypeRegistry, root ir.TypeID) []string {
 	t.Helper()
-	nr := narrowingRef{t: t, types: types, root: standsFor(types, root)}
+	nr := narrowingRef{t: t, types: types, root: aliasChainEnd(types, root)}
 	unions, _ := nr.composition(types, nil)
 	head := func(union ir.TypeID, why ir.Undistributed) []string {
 		return []string{fmt.Sprintf("union %q undistributed %q", union, why)}
@@ -230,7 +230,7 @@ func (nr *narrowingRef) rewrite(over []sub) (ir.TypeRegistry, bool) {
 	fix := func(typeRef ir.TypeRef) ir.TypeRef {
 		seen := map[ir.TypeID]bool{}
 		for typeRef.Target != "" {
-			end := standsFor(nr.types, typeRef.Target)
+			end := aliasChainEnd(nr.types, typeRef.Target)
 			i := indexOf(over, end)
 			if i < 0 {
 				break
@@ -273,7 +273,7 @@ func (nr *narrowingRef) reachesRewrite(copied ir.TypeRegistry, over []sub) bool 
 	models, _ := composition(copied, nr.root)
 	for _, model := range models {
 		for _, target := range entries(model) {
-			if target != "" && indexOf(over, standsFor(copied, target)) >= 0 {
+			if target != "" && indexOf(over, aliasChainEnd(copied, target)) >= 0 {
 				return true
 			}
 		}
@@ -301,7 +301,7 @@ func (nr *narrowingRef) composition(types ir.TypeRegistry, over []sub) ([]ir.Typ
 	listed := map[ir.TypeID]bool{}
 	for _, id := range slices.Sorted(maps.Keys(models)) {
 		for _, target := range entries(models[id]) {
-			end := standsFor(types, target)
+			end := aliasChainEnd(types, target)
 			union, ok := types[end].(*ir.Union)
 			if !ok || union == nil || listed[end] || indexOf(over, end) >= 0 {
 				continue
@@ -319,7 +319,7 @@ func (nr *narrowingRef) composition(types ir.TypeRegistry, over []sub) ([]ir.Typ
 // in the root's composition composes the root in turn.
 func (nr *narrowingRef) placedReachesRoot(types ir.TypeRegistry, models map[ir.TypeID]*ir.Model, over []sub) bool {
 	for _, sub := range over {
-		end := standsFor(types, sub.variant)
+		end := aliasChainEnd(types, sub.variant)
 		if _, in := models[end]; in && composedBelow(types, end)[nr.root] {
 			return true
 		}
@@ -330,7 +330,7 @@ func (nr *narrowingRef) placedReachesRoot(types ir.TypeRegistry, models map[ir.T
 // listsRoot reports whether union has a variant standing for root.
 func listsRoot(types ir.TypeRegistry, union *ir.Union, root ir.TypeID) bool {
 	for _, variant := range union.Variants {
-		if standsFor(types, variant.Type.Target) == root {
+		if aliasChainEnd(types, variant.Type.Target) == root {
 			return true
 		}
 	}

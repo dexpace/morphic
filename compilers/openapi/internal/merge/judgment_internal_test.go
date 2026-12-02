@@ -22,8 +22,8 @@ func hoisted[T ir.TypeDef](n int, node T) T {
 }
 
 // TestFold_TwoUnionsAlikeMeetTheirBoundsWhereTheirVariantsAreOne pins the
-// union pair the fold meets: untagged, of one exclusiveness, variants the
-// same type in any order, each holding a bound the other lacks, meet in a
+// union pair the fold intersects: untagged, of one exclusiveness, variants the
+// same type in any order, each holding a bound the other lacks, intersect in a
 // union holding both; a tagged one, or one whose variants differ, does not.
 func TestFold_TwoUnionsAlikeMeetTheirBoundsWhereTheirVariantsAreOne(t *testing.T) {
 	t.Parallel()
@@ -82,7 +82,7 @@ func TestTypeJudge_NullAloneIsJudgedByWhatTheOtherAdmits(t *testing.T) {
 }
 
 // TestFold_ValueSetsSharingNullAloneMeetAtNull pins two enums sharing no
-// member, both admitting null: they meet in a closed enum of no member behind a
+// member, both admitting null: they intersect in a closed enum of no member behind a
 // nullable reference, keeping the set each declaration the model holds alone
 // gives verbatim, with one info each, and one another model brings not at all;
 // a source that will not render is reported. Two kinds sharing no value but
@@ -154,7 +154,7 @@ func TestFold_ACopyTheModelHoldsAloneGivesItsNotes(t *testing.T) {
 			assert.Equal(t, declaredAt(1), (*recorded)[0].Provenance.Pointer, name)
 			assert.Equal(t, []ir.Related{{Role: ir.RelatedKept, Provenance: ptrAt(declaredAt(0))}}, (*recorded)[0].Related,
 				"%s: the first written agreeing with the node is named kept", name)
-			assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(1)), name)
+			assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(1)), name)
 		}
 	}
 }

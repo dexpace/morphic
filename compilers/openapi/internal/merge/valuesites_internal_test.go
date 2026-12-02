@@ -28,11 +28,11 @@ func TestFold_RecordsWhereAFieldsOneSourceWritesIt(t *testing.T) {
 	decls := []declaration{described("/D/p", "other"), described("/A/p", "kept"), described("/B/p", "kept")}
 
 	stubbed, _ := stubMerger(membersRegistry())
-	_, valueSites, _ := stubbed.foldAt(decls, "/M/allOf/properties/p", nil)
+	_, valueWrittenAt, _ := stubbed.foldAt(decls, "/M/allOf/properties/p", nil)
 
-	require.Contains(t, valueSites, "description")
-	assert.Equal(t, "/A/p", string(valueSites["description"].Pointer), "the first written of the two giving it, not the last, which the field keeps")
-	assert.NotContains(t, valueSites, "title", "a field no declaration gives")
+	require.Contains(t, valueWrittenAt, "description")
+	assert.Equal(t, "/A/p", string(valueWrittenAt["description"].Pointer), "the first written of the two giving it, not the last, which the field keeps")
+	assert.NotContains(t, valueWrittenAt, "title", "a field no declaration gives")
 
 	plain := []declaration{described("/A/p", ""), described("/B/p", "")}
 	_, none, _ := stubbed.foldAt(plain, "/M/allOf/properties/p", nil)
@@ -47,12 +47,12 @@ func TestFold_PlacesAFieldWhereItsOneSourceWritesIt(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(membersRegistry())
 	member := declared("p", "type/primitive/string", "/M/p")
-	brought := declaration{property: member, typeAt: sitesAt("/T/p"), valueAt: map[string]ir.Provenance{"description": ptrAt("/A/p")},
+	fromEntries := declaration{property: member, typeAt: sitesAt("/T/p"), valueWrittenAt: map[string]ir.Provenance{"description": ptrAt("/A/p")},
 		via: &composedEntry{target: "type/A", at: "/N/allOf/0"}}
-	description := fieldPlace(&stubbed.Merger, brought, "description")
+	description := fieldPlace(&stubbed.Merger, fromEntries, "description")
 
 	assert.Equal(t, "/A/p", string(description.Pointer))
-	assert.Equal(t, "/T/p", string(fieldPlace(&stubbed.Merger, brought, jointField).Pointer))
+	assert.Equal(t, "/T/p", string(fieldPlace(&stubbed.Merger, fromEntries, fieldGivenTogether).Pointer))
 	assert.Equal(t, "/A/p", placeName(stubbed.Sources, description, description.Source))
 }
 
@@ -71,10 +71,10 @@ func TestFold_RefusesEachValueWhereItIsWritten(t *testing.T) {
 		"two places": {examplesAt: "/B/p", want: map[string]string{"/A/p": "default /A/p gives",
 			"/B/p": "examples /B/p gives"}},
 	} {
-		brought := declaration{property: declared("p", "type/primitive/string", "/M/p"), typeAt: sitesAt("/T/p"),
-			valueAt: map[string]ir.Provenance{"default": ptrAt("/A/p"), "examples": ptrAt(tc.examplesAt)},
-			via:     &composedEntry{target: "type/A", at: "/N/allOf/0"}}
-		foldingValue := &folding{g: &stubbed.Merger, decls: []declaration{brought}, notes: make([][]note, 1)}
+		fromEntries := declaration{property: declared("p", "type/primitive/string", "/M/p"), typeAt: sitesAt("/T/p"),
+			valueWrittenAt: map[string]ir.Provenance{"default": ptrAt("/A/p"), "examples": ptrAt(tc.examplesAt)},
+			via:            &composedEntry{target: "type/A", at: "/N/allOf/0"}}
+		foldingValue := &fieldFold{g: &stubbed.Merger, decls: []declaration{fromEntries}, notes: make([][]note, 1)}
 
 		foldingValue.refuse(0, []string{"default", "examples"})
 

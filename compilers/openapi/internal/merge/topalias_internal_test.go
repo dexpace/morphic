@@ -102,7 +102,7 @@ func TestFold_ADroppedDeclarationsShapeGoesWithIt(t *testing.T) {
 		assert.Contains(t, got.Unmodeled, key)
 	}
 	assert.NotContains(t, got.Unmodeled, "openapi:properties", "the shape that lost goes with it")
-	assert.Contains(t, got.Unmodeled, losingDeclarationKey+string(declaredAt(0)), "the declaration is kept verbatim")
+	assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(0)), "the declaration is kept verbatim")
 }
 
 // TestTopAliasAgainstKind_ReadsNothingOfAChainItCannotRead pins the judgment's

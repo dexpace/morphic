@@ -14,33 +14,33 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// builder builds the node the members at one position meet in
-// (docs/compilers/openapi.md#allof-redeclared-property): the winner's node
-// holding what each member meeting it adds, its members built the same way a
+// builder builds the node the members at one position intersect in
+// (docs/compilers/openapi.md#allof-redeclared-property): the chosen member's node
+// holding what each member intersecting it adds, its members built the same way a
 // level down. A dry run mints and reports nothing, so a fold learns whether
 // every position builds before it registers a node; failed says one did not.
 type builder struct {
-	f      *folding
+	f      *fieldFold
 	dry    bool
 	failed bool
 }
 
-// mint registers node at pointer, its parts brought where brought says and
+// mint registers node at pointer, its parts carried where carried says and
 // placed as the field is (folding.assembled; FieldDeclarationContext.Mint), or
 // in a dry run names nothing.
-func (b *builder) mint(pointer jsontext.Pointer, node ir.TypeDef, brought []jsontext.Pointer) ir.TypeID {
+func (b *builder) mint(pointer jsontext.Pointer, node ir.TypeDef, partPointers []jsontext.Pointer) ir.TypeID {
 	if b.dry {
 		return ""
 	}
-	return b.f.g.Walk.Mint(pointer, node, brought, b.f.assembled)
+	return b.f.g.Walk.Mint(pointer, node, partPointers, b.f.assembled)
 }
 
-// meetNode returns the node base and partners, members that meet it, stand on:
+// intersectionNode returns the node base and partners, members that intersect it, rest on:
 // base's own where no partner adds anything, and otherwise one minted at
-// pointer, built from the node each stands for (registry.view). A literal among
-// them is the node, since it is within each; a literal meets only one node, so
+// pointer, built from the node each represents (registry.view). A literal among
+// them is the node, since it is within each; a literal intersects only one node, so
 // it is built beside one partner alone.
-func (b *builder) meetNode(base member, partners []member, pointer jsontext.Pointer, depth int) ir.TypeID {
+func (b *builder) intersectionNode(base member, partners []member, pointer jsontext.Pointer, depth int) ir.TypeID {
 	if len(partners) == 0 {
 		return base.ref.Target
 	}
@@ -55,7 +55,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 		}
 		nodes[k], written[k] = td, td.Common().Provenance
 	}
-	stop := reg.sharedLink(nodes...)
+	stop := reg.sharedAlias(nodes...)
 	for k, td := range nodes {
 		nodes[k] = reg.view(td, stop)
 	}
@@ -63,7 +63,7 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 		all[0], all[k], nodes[0], nodes[k] = all[k], all[0], nodes[k], nodes[0]
 	}
 	if _, bare := nodes[0].(*ir.Primitive); bare && len(nodes) == 2 {
-		// A bare kind meets only an alias keeping a format (formatMeetKind),
+		// A bare kind intersects only an alias keeping a format (formatIntersectionKind),
 		// which the node is built from.
 		all[0], all[1], nodes[0], nodes[1] = all[1], all[0], nodes[1], nodes[0]
 	}
@@ -86,15 +86,15 @@ func (b *builder) meetNode(base member, partners []member, pointer jsontext.Poin
 }
 
 // everyAdmitsNull reports whether every member's reference admits null, so two
-// value sets sharing no other member meet at null alone (typeJudge.nullMeet).
+// value sets sharing no other member intersect at null alone (typeJudge.nullIntersection).
 func everyAdmitsNull(all []member) bool {
 	return !slices.ContainsFunc(all, func(memberValue member) bool { return !memberValue.ref.Nullable })
 }
 
 // keepValueSets keeps on enum, the closed enum of no member value sets
-// sharing null alone meet in, the set each declaration the model holds alone
+// sharing null alone intersect in, the set each declaration the model holds alone
 // gives, verbatim, as one position keeps each set its allOf writes: under its
-// own key (keptDeclarationKey), each with an info. A set another model's
+// own key (chosenDeclarationKey), each with an info. A set another model's
 // declaration brings stays there. A dry run keeps nothing.
 func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 	if b.dry {
@@ -106,11 +106,11 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 			continue
 		}
 		at := declaration.property.Provenance
-		for _, diagnostic := range b.f.g.keepVerbatim(&enum.Unmodeled, keptDeclarationKey(b.f.field, at.Pointer), at, declaration.source) {
+		for _, diagnostic := range b.f.g.keepVerbatim(&enum.Unmodeled, chosenDeclarationKey(b.f.fieldPointer, at.Pointer), at, declaration.source) {
 			b.f.notes[memberValue.decl] = append(b.f.notes[memberValue.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
 				message: diagnostic.Message, at: diagnostic.Provenance})
 		}
-		place := fieldPlace(b.f.g, declaration, jointField)
+		place := fieldPlace(b.f.g, declaration, fieldGivenTogether)
 		b.f.note(memberValue.decl, ir.SeverityInfo, diag.DegradedConstruct,
 			"field %q admits null alone, the one value the value sets of its declarations share, as a closed enum "+
 				"of no member behind a nullable reference; the set the declaration at %s gives is kept verbatim "+
@@ -120,7 +120,7 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 
 // reusedNode returns the least target (compareWrittenTargets, each written
 // where written says) of the members all whose node, of nodes, is built but for
-// where it was declared (sitelessCopy), and false where none is: the meet names
+// where it was declared (sitelessCopy), and false where none is: the intersection names
 // a node a declaration already gives rather than minting a copy of it,
 // whichever declaration lists it first.
 func reusedNode(built ir.TypeDef, all []member, nodes []ir.TypeDef, written []ir.Provenance) (ir.TypeID, bool) {
@@ -158,7 +158,7 @@ func sitelessCopy(a, b ir.TypeDef) bool {
 }
 
 // build returns nodes[0] holding what each of nodes[1:] adds: its members built
-// from all the nodes' (settle), its bounds met with theirs (meetConstraints),
+// from all the nodes' (settle), its bounds met with theirs (intersectConstraints),
 // and what else they say adopted (adopt), or false where the nodes are of
 // kinds no node holds together.
 func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Pointer, depth int) (ir.TypeDef, bool) {
@@ -168,12 +168,12 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 		return &out, len(nodes) == 2
 	case *ir.Scalar:
 		if bare, ok := nodes[len(nodes)-1].(*ir.Primitive); ok && len(nodes) == 2 {
-			return b.formatMeet(n, bare)
+			return b.formatIntersection(n, bare)
 		}
 		out := *n
 		return &out, sameKind[*ir.Scalar](nodes)
 	case *ir.Union:
-		// Unions meet only where their variants are the same (unionsAlike), so
+		// Unions intersect only where their variants are the same (unionsAlike), so
 		// the node is the first's, holding the bounds every one says.
 		out := *n
 		return &out, sameKind[*ir.Union](nodes)
@@ -199,7 +199,7 @@ func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Point
 }
 
 // tuple is build for a tuple: each position, and what may follow the last,
-// built from all the tuples' (settle), which meet only at one length and one
+// built from all the tuples' (settle), which intersect only at one length and one
 // presence of what follows (typeJudge.tuples).
 func (b *builder) tuple(tuple *ir.Tuple, all []member, nodes []ir.TypeDef, pointer jsontext.Pointer, depth int) (ir.TypeDef, bool) {
 	if !shapedAs(tuple, nodes) {
@@ -282,9 +282,9 @@ func heldByAll(indexes []memberIndex, value ir.Value) bool {
 }
 
 // settle returns the type of one position of the nodes built at depth, its
-// members ms: the model they compose, or the node they meet in built a level
+// members ms: the model they compose, or the node they intersect in built a level
 // down, at pointer, admitting null as position.null reads them. A member
-// outside the winner's cone fails the build, since no node holds it beside the
+// outside the chosen member's cone fails the build, since no node holds it beside the
 // rest. ms are judged in declaration order, as a field's own types are, so a
 // tie goes to the later and what they compose is listed as they are written.
 func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.TypeRef {
@@ -296,13 +296,13 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 		target = b.compose(position.conjuncts, pointer)
 	} else {
 		for k := range ms {
-			if !position.holds(position.winner, k) {
+			if !position.subsumes(position.chosen, k) {
 				b.failed = true
-				return ms[position.winner].ref
+				return ms[position.chosen].ref
 			}
 		}
-		base, partners := position.meeting(all, unheldCopy(b.f, position))
-		target = b.meetNode(base, partners, pointer, depth+1)
+		base, partners := position.intersecting(all, unheldCopy(b.f, position))
+		target = b.intersectionNode(base, partners, pointer, depth+1)
 		if !b.dry {
 			markApart(b.f, position, all, target, depth+1)
 		}
@@ -312,13 +312,13 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 	return ref
 }
 
-// adoptInto returns built, the node nodes[0] stands for with its members built,
+// adoptInto returns built, the node nodes[0] represents with its members built,
 // holding the bounds every node says together and what else each of nodes[1:]
 // adds: all a reference to each would read. A field two give differently is
 // the first's, and the later one is reported where its declaration is written
 // and kept verbatim, as foldDocs keeps a property's; what they keep under
-// Unmodeled meets as meetEntries says, an enum of no member keeping each
-// declaration whole. A literal takes no bounds, since every node meeting it
+// Unmodeled intersects as intersectionEntries says, an enum of no member keeping each
+// declaration whole. A literal takes no bounds, since every node intersecting it
 // admits its value.
 func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) ir.TypeDef {
 	sets := make([]*ir.Constraints, len(b.f.decls))
@@ -326,7 +326,7 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		sets[all[k].decl] = boundsOf(td)
 	}
 	if !isLiteral(built) {
-		if met := meetConstraints(sets, writtenFirst(b.f), b.disagree); !sameBounds(met, boundsOf(nodes[0])) {
+		if met := intersectConstraints(sets, writtenFirst(b.f), b.disagree); !sameBounds(met, boundsOf(nodes[0])) {
 			built = withBounds(built, met)
 		}
 	}
@@ -341,7 +341,7 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 		}))
 	})
 	enum, isEnum := built.(*ir.Enum)
-	typeCommon.Unmodeled = b.meetEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0,
+	typeCommon.Unmodeled = b.intersectionEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0,
 		bindsText(b.f.g.registry(), built))
 	b.keepExamples(typeCommon.Examples, all, nodes)
 	if list, ok := built.(*ir.List); ok && list.Encoding == nil {
@@ -353,8 +353,8 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 // keepExamples reports, as adoptInto reports a field, each of nodes[1:] giving
 // examples otherwise than the built node keeps, built: no node adopts another's
 // examples, which nothing shows it admits, so they are kept verbatim with
-// their declaration. Only a copy of the node built from (meeting) can give
-// any, as examples only one node gives leave two nodes no meet.
+// their declaration. Only a copy of the node built from (intersecting) can give
+// any, as examples only one node gives leave two nodes no intersect.
 func (b *builder) keepExamples(built []ir.Example, all []member, nodes []ir.TypeDef) {
 	gives := func(k int) bool { return k == 0 || sameExamples(nodes[k].Common().Examples, built) }
 	for k, td := range nodes[1:] {
@@ -386,28 +386,28 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 }
 
 // disagree is folding.disagree, heard only where the build is not a dry run.
-func (b *builder) disagree(i, kept int, field, detail string, agrees func(j int) bool) {
+func (b *builder) disagree(i, chosenIndex int, reportedField, disagreesOver string, agrees func(j int) bool) {
 	if !b.dry {
-		b.f.disagree(i, kept, field, detail, agrees)
+		b.f.disagree(i, chosenIndex, reportedField, disagreesOver, agrees)
 	}
 }
 
 // differ reports at declaration decl that it gives what field names of a type
 // the field holds otherwise than declaration kept, whose value the type keeps,
 // as do the declarations agrees names, and keeps decl verbatim.
-func (b *builder) differ(decl, kept int, field string, agrees func(j int) bool) {
+func (b *builder) differ(decl, chosenIndex int, reportedField string, agrees func(j int) bool) {
 	if b.dry {
 		return
 	}
 	b.f.lost[decl] = true
-	keptBy := keptDeclaration(b.f, kept, agrees, jointField)
-	lostAt, keptAt := fieldPlace(b.f.g, b.f.decls[decl], jointField), fieldPlace(b.f.g, b.f.decls[keptBy], jointField)
-	b.f.notes[decl] = append(b.f.notes[decl], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-		heldField: field, message: aboutPair(b.f, decl, lostAt, keptAt, "give the "+field+" of a type it holds differently", "the one the first gives")})
+	chosenFirst := chosenDeclaration(b.f, chosenIndex, agrees, fieldGivenTogether)
+	lostAt, chosenPlace := fieldPlace(b.f.g, b.f.decls[decl], fieldGivenTogether), fieldPlace(b.f.g, b.f.decls[chosenFirst], fieldGivenTogether)
+	b.f.notes[decl] = append(b.f.notes[decl], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, chosenAt: &chosenPlace,
+		heldField: reportedField, message: aboutPair(b.f, decl, lostAt, chosenPlace, "give the "+reportedField+" of a type it holds differently", "the one the first gives")})
 }
 
 // agreeingDeclarations is which declarations agrees, read over the members
-// all lists by their index there, names: those a member of all stands for.
+// all lists by their index there, names: those a member of all represents.
 func agreeingDeclarations(all []member, agrees func(k int) bool) func(j int) bool {
 	return func(j int) bool {
 		for k, memberValue := range all {

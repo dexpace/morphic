@@ -10,11 +10,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// Constraints returns dst and src met under allOf intersection semantics, as
-// ir.ConstraintIntersection meets them: each keyword takes the value that says
+// Constraints returns dst and src intersected under allOf intersection semantics, as
+// ir.ConstraintIntersection intersects them: each keyword takes the value that says
 // what both sides say, a keyword only one side sets is adopted, a bound both
 // set takes the tighter value, and a keyword no one value states keeps dst's.
-// A nil side says nothing, so the other is returned as it is; two that meet in
+// A nil side says nothing, so the other is returned as it is; two that intersect in
 // nothing give an empty set. Neither is written.
 func Constraints(dst, src *ir.Constraints) *ir.Constraints {
 	if dst == nil {

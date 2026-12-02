@@ -30,7 +30,7 @@ func TestMerger_MergeConstraintsKeepsBothSidesBounds(t *testing.T) {
 // TestConstraintsConflict_ComparesByMagnitude pins the comparison every
 // arbitrary-precision keyword goes through. Equal magnitudes spelled differently
 // are one value, so reporting them would invent a disagreement the source never
-// wrote. Two numbers that have an order meet, and a literal no Decimal holds has
+// wrote. Two numbers that have an order intersect, and a literal no Decimal holds has
 // none, so the merge keeps one and reports the other.
 func TestConstraintsConflict_ComparesByMagnitude(t *testing.T) {
 	t.Parallel()

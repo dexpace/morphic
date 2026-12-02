@@ -144,7 +144,7 @@ func TestTypeJudge_ACopyKeepingWhatAnotherDoesNotIsNoCopy(t *testing.T) {
 }
 
 // TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows pins where an alias
-// of the top type keeping a format meets a bare kind: the format applies to the
+// of the top type keeping a format intersects a bare kind: the format applies to the
 // kind and the format table pairs the two, and the alias keeps nothing else
 // that applies to it, no encoding and no bound, over the top type itself.
 func TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows(t *testing.T) {
@@ -180,14 +180,14 @@ func TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows(t *testing.T) {
 		{"no alias", &ir.Scalar{ID: "type/alias"}, ir.PrimitiveString, ""},
 		{"no scalar", &ir.Model{ID: "type/alias"}, ir.PrimitiveString, ""},
 	} {
-		met, ok := formatMeetKind(stubbed.registry(), tc.td, tc.kind)
+		met, ok := formatIntersectionKind(stubbed.registry(), tc.td, tc.kind)
 		assert.Equal(t, tc.want, met, tc.name)
 		assert.Equal(t, tc.want != "", ok, tc.name)
 	}
 }
 
 // TestFold_AFormatMeetsTheKindItNarrows pins a field declared as a string and
-// as a schema writing a format alone: the two meet at the format's primitive in
+// as a schema writing a format alone: the two intersect at the format's primitive in
 // either order, registered for the fold, with nothing reported; where the
 // format's schema says more, the field takes a node over that primitive holding
 // it.
@@ -229,14 +229,14 @@ func TestFold_AFormatMeetsTheKindItNarrows(t *testing.T) {
 }
 
 // TestFormatMeet_BuildsNoNodeWhereNoFormatMeets pins the build's guard: an
-// alias and a bare kind meeting at no format's primitive build nothing.
+// alias and a bare kind intersecting at no format's primitive build nothing.
 func TestFormatMeet_BuildsNoNodeWhereNoFormatMeets(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	stubbed, _ := stubMerger(narrowingRegistry())
-	b := builder{f: &folding{g: &stubbed.Merger}}
+	b := builder{f: &fieldFold{g: &stubbed.Merger}}
 
-	built, ok := b.formatMeet(&ir.Scalar{ID: "type/alias", Base: &text}, &ir.Primitive{PrimitiveKind: ir.PrimitiveString})
+	built, ok := b.formatIntersection(&ir.Scalar{ID: "type/alias", Base: &text}, &ir.Primitive{PrimitiveKind: ir.PrimitiveString})
 
 	assert.False(t, ok)
 	assert.Nil(t, built)

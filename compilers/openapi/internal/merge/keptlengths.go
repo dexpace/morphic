@@ -63,9 +63,9 @@ func withEntry(unmodeled ir.Unmodeled, key string, entry ir.UnmodeledEntry) ir.U
 // (splitKeptLengths), each a bound on their values: a node keeping one the
 // other does not says more, and two keeping one keyword at counts apart each
 // say what the other lacks, so a node built of both holds the narrowest under
-// its key and each other under its declaration's (builder.meetEntries).
-func keptLengthsHolding(a, b ir.Unmodeled) holding {
-	out := bothNodesHoldPart
+// its key and each other under its declaration's (builder.intersectionEntries).
+func keptLengthsHolding(a, b ir.Unmodeled) subsumption {
+	out := bothSubsume
 	for key, entry := range a {
 		other, ok := b[key]
 		if !ok {
@@ -75,7 +75,7 @@ func keptLengthsHolding(a, b ir.Unmodeled) holding {
 		_, count, _ := keptLength(key, entry)
 		_, otherCount, _ := keptLength(key, other)
 		if count != otherCount {
-			out = holding{}
+			out = subsumption{}
 		}
 	}
 	for key := range b {

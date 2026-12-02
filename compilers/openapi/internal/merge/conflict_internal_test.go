@@ -135,7 +135,7 @@ func TestLargerAndSmallerNumber_OrderMagnitudesAtAnyScale(t *testing.T) {
 }
 
 // TestLargerAndSmallerNumber_KeepTheFirstSpellingOfOneNumber pins that one number
-// written twice meets to the first spelling, as a default written twice does: no
+// written twice intersects to the first spelling, as a default written twice does: no
 // magnitude is decided by which came first.
 func TestLargerAndSmallerNumber_KeepTheFirstSpellingOfOneNumber(t *testing.T) {
 	t.Parallel()
@@ -297,7 +297,7 @@ func TestConstraints_AKeywordWithNoOrderKeepsTheFirst(t *testing.T) {
 func TestConstraints_APairWithNoMeetKeepsTheFirst(t *testing.T) {
 	t.Parallel()
 	// A pair no one value states is reported by constraintsConflict, and the
-	// field keeps the first of it: a failed meet writes nothing, since what it
+	// field keeps the first of it: a failed intersect writes nothing, since what it
 	// returns is no value.
 	a := &ir.Constraints{MultipleOf: new(ir.BigVal("3")), Min: new(ir.BigVal("1"))}
 	b := &ir.Constraints{MultipleOf: new(ir.BigVal("nan")), Min: new(ir.BigVal("nan"))}
@@ -345,7 +345,7 @@ func TestClassify_ALiteralOverlapsWhatHoldsValues(t *testing.T) {
 }
 
 // TestMeets_ANoOrderPairIsNoMeet pins what Meets asks of constraintsConflict: two
-// ordered bounds always meet, and two values of a keyword with no order meet only
+// ordered bounds always intersect, and two values of a keyword with no order intersect only
 // where they are one.
 func TestMeets_ANoOrderPairIsNoMeet(t *testing.T) {
 	t.Parallel()

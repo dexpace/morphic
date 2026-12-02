@@ -126,7 +126,7 @@ func TestFold_ADroppedTypeIsKeptEvenWhenItDoesNotConflict(t *testing.T) {
 			assert.Equal(t, ir.SeverityInfo, (*recorded)[0].Severity, "a drop not called a conflict is no warning")
 			assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
 			assert.Contains(t, (*recorded)[0].Message, "that the merge does not compare")
-			entry, ok := dst.Unmodeled[losingDeclarationKey+"/p/allOf/0/properties/id"]
+			entry, ok := dst.Unmodeled[passedOverDeclarationKey+"/p/allOf/0/properties/id"]
 			require.True(t, ok, "the dropped declaration is kept; got %v", dst.Unmodeled)
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 		})
@@ -163,7 +163,7 @@ func TestFold_ADroppedTypeTakesNothingWithItEvenUnjudged(t *testing.T) {
 	assert.Nil(t, dst.Default, "the default describes the shape that was dropped")
 	assert.Nil(t, dst.Constraints, "so does minProperties")
 	assert.Empty(t, dst.Examples, "and so do the examples")
-	assert.Contains(t, dst.Unmodeled, losingDeclarationKey+"/allOf/0/properties/x", "the whole declaration is kept instead")
+	assert.Contains(t, dst.Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x", "the whole declaration is kept instead")
 }
 
 // TestFold_TheJudgmentsVerdictIsWhatIsReported pins the three
@@ -202,7 +202,7 @@ func TestFold_TheJudgmentsVerdictIsWhatIsReported(t *testing.T) {
 				require.Len(t, *recorded, 1, "%s (order %d)", tc.name, i)
 				assert.Equal(t, tc.severity, (*recorded)[0].Severity, "%s (order %d)", tc.name, i)
 				assert.Equal(t, tc.code, (*recorded)[0].Code, "%s (order %d)", tc.name, i)
-				assert.Contains(t, dst.Unmodeled, losingDeclarationKey+"/allOf/0/properties/x",
+				assert.Contains(t, dst.Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x",
 					"the earlier declaration is kept: %s (order %d)", tc.name, i)
 				continue
 			}
@@ -304,7 +304,7 @@ func TestFold_OverlappingKindsAreKeptAndReportedAsInfo(t *testing.T) {
 				require.Len(t, diags[i], 1, "exactly one diagnostic (order %d)", i)
 				assert.Equal(t, diag.DegradedConstruct, diags[i][0].Code, "order %d", i)
 				assert.Equal(t, ir.SeverityInfo, diags[i][0].Severity, "order %d", i)
-				assert.Contains(t, dsts[i].Unmodeled, losingDeclarationKey+"/allOf/0/properties/x",
+				assert.Contains(t, dsts[i].Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x",
 					"the earlier declaration is kept (order %d)", i)
 			}
 		})
@@ -332,7 +332,7 @@ func TestFold_DisjointKindsStillWarn(t *testing.T) {
 				require.Len(t, diags[i], 1, "exactly one diagnostic (order %d)", i)
 				assert.Equal(t, diag.ConflictingRedecl, diags[i][0].Code, "order %d", i)
 				assert.Equal(t, ir.SeverityWarning, diags[i][0].Severity, "order %d", i)
-				assert.Contains(t, dsts[i].Unmodeled, losingDeclarationKey+"/allOf/0/properties/x", "order %d", i)
+				assert.Contains(t, dsts[i].Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x", "order %d", i)
 			}
 		})
 	}
@@ -400,7 +400,7 @@ func TestFold_EnumPairsAreJudgedByKind(t *testing.T) {
 				}
 				require.Len(t, *recorded, 1, "exactly one diagnostic (order %d)", i)
 				assert.Equal(t, tc.want, (*recorded)[0].Severity, "order %d", i)
-				assert.Contains(t, dst.Unmodeled, losingDeclarationKey+"/allOf/0/properties/x",
+				assert.Contains(t, dst.Unmodeled, passedOverDeclarationKey+"/allOf/0/properties/x",
 					"the earlier declaration is kept (order %d)", i)
 			}
 		})
@@ -464,7 +464,7 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 
 // TestFold_IdenticalNodesAreOneType pins, in both orders, that two
 // hoisted Enum, Literal or Scalar nodes equal but for what names their site and
-// their notes are one type, the one written first standing for both, each
+// their notes are one type, the one written first representing both, each
 // hoisted at its own declaration, or the one holding every note: no diagnostic
 // and nothing kept aside (GitHub #1889). A
 // named node wins over a hoisted copy of itself, and two named ones, or a pair

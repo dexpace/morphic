@@ -91,7 +91,7 @@ func alikeRegistry() map[ir.TypeID]ir.TypeDef {
 	return reg
 }
 
-// TestTypeJudge_ModelsAlikeAreCopies pins GitHub #1083's verdicts, each in both
+// TestTypeJudge_ModelsAlikeAreCopies pins GitHub #1083's answers, each in both
 // orders: two models alike in every member are judged as two identical nodes
 // are, a component winning over an inline copy of itself and two inline copies
 // being one type, where each type they name, a nested object included, is

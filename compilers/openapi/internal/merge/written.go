@@ -24,7 +24,7 @@ func writtenBefore(a, b ir.Provenance) bool {
 func writtenOrder(g *Merger, decls []declaration) []int {
 	places, order := make([]ir.Provenance, len(decls)), make([]int, len(decls))
 	for i, declarationValue := range decls {
-		places[i], order[i] = fieldPlace(g, declarationValue, jointField), i
+		places[i], order[i] = fieldPlace(g, declarationValue, fieldGivenTogether), i
 	}
 	slices.SortStableFunc(order, func(a, b int) int { return compareSourceOrder(places[a], places[b]) })
 	return order

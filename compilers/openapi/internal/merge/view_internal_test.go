@@ -73,7 +73,7 @@ func viewRegistry() map[ir.TypeID]ir.TypeDef {
 // alias chain as: the node it ends in, holding the bounds the chain and the node
 // say together and, field by field, the detail the nearest node sets, at the
 // first alias's site but for the ID, the end's, beneath which an enum's members
-// are named. A chain the view cannot read so stands for itself.
+// are named. A chain the view cannot read so represents itself.
 func TestView_ReadsAnAliasAsTheNodeItStandsFor(t *testing.T) {
 	t.Parallel()
 	registryValue := registry{resolve: stubResolve(viewRegistry())}
@@ -185,11 +185,11 @@ func TestSharedLink_NamesTheFirstNodeEveryChainNames(t *testing.T) {
 		for k, id := range tc.ids {
 			tds[k] = node(id)
 		}
-		assert.Equal(t, tc.want, registryValue.sharedLink(tds...), tc.name)
+		assert.Equal(t, tc.want, registryValue.sharedAlias(tds...), tc.name)
 	}
 }
 
-// TestAliasedNode_ReadsAChainToItsEnd pins the view and standsFor on a long
+// TestAliasedNode_ReadsAChainToItsEnd pins the view and relateAliasChainTo on a long
 // chain: one of any length is read to the node it ends in, past the 64
 // aliases a walk once stopped at, where one more read as no chain.
 func TestAliasedNode_ReadsAChainToItsEnd(t *testing.T) {
@@ -207,11 +207,11 @@ func TestAliasedNode_ReadsAChainToItsEnd(t *testing.T) {
 		_, isList := registryValue.view(reg[next], "").(*ir.List)
 
 		assert.True(t, isList, "%d aliases", aliases)
-		assert.Equal(t, firstTypeIsNarrower, registryValue.standsFor(reg[next], "type/L", false), "%d aliases: standsFor reads as far", aliases)
+		assert.Equal(t, firstTypeIsNarrower, registryValue.relateAliasChainTo(reg[next], "type/L", false), "%d aliases: relateAliasChainTo reads as far", aliases)
 	}
 }
 
-// TestStandsFor_ReadsOnlyAnAliasChain pins which types an alias stands for: each
+// TestStandsFor_ReadsOnlyAnAliasChain pins which types an alias represents: each
 // node its chain names, within it, but through a link admitting null a use
 // admitting null names, which adds null to it alone or more, docs counted; a
 // link's null going no further than the use's bit (docs/ir/scalars.md#aliases);
@@ -244,7 +244,7 @@ func TestStandsFor_ReadsOnlyAnAliasChain(t *testing.T) {
 		{"type/L-null-docs", "type/L", false, firstTypeIsNarrower},
 		{"type/L-over-null-bare", "type/L", false, firstTypeIsNarrower},
 	} {
-		assert.Equal(t, tc.want, registryValue.standsFor(reg[tc.td], tc.id, tc.useNullable), "%s for %s, use nullable %t", tc.td, tc.id, tc.useNullable)
+		assert.Equal(t, tc.want, registryValue.relateAliasChainTo(reg[tc.td], tc.id, tc.useNullable), "%s for %s, use nullable %t", tc.td, tc.id, tc.useNullable)
 	}
 	assert.Empty(t, cmp.Diff(nullableAliases(viewRegistry()), reg), "reading writes to no node")
 }

@@ -122,7 +122,7 @@ func TestFold_ALosingDetailIsKeptAndReported(t *testing.T) {
 			assert.Contains(t, diagnostic.Message, `"id"`)
 			assert.Contains(t, diagnostic.Message, tc.detail, "the message names the detail that disagreed")
 			assert.Equal(t, ir.Unmodeled{
-				losingDeclarationKey + "/allOf/0/properties/id": {
+				passedOverDeclarationKey + "/allOf/0/properties/id": {
 					Reason:     ir.ReasonDegradedLowering,
 					Value:      ir.RawValue(firstSource),
 					Provenance: ir.Provenance{Source: 1, Pointer: "/allOf/0/properties/id"},
@@ -413,7 +413,7 @@ func mergeDecls(t *testing.T, decls ...decl) (ir.Property, []ir.Diagnostic) {
 
 // entry is the Unmodeled entry a kept declaration lands as.
 func entry(declValue decl) ir.Unmodeled {
-	return ir.Unmodeled{losingDeclarationKey + string(declValue.ptr): {
+	return ir.Unmodeled{passedOverDeclarationKey + string(declValue.ptr): {
 		Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(declValue.raw), Provenance: ptrAt(declValue.ptr),
 	}}
 }
@@ -479,7 +479,7 @@ func assertEveryWriterOfARefusedValueIsKept(t *testing.T) {
 				decl.ptr = jsontext.Pointer("/allOf/" + string(rune('0'+i)))
 				placed = append(placed, decl)
 				if name != 'c' {
-					want[losingDeclarationKey+string(decl.ptr)] = entry(decl)[losingDeclarationKey+string(decl.ptr)]
+					want[passedOverDeclarationKey+string(decl.ptr)] = entry(decl)[passedOverDeclarationKey+string(decl.ptr)]
 					wantPtrs = append(wantPtrs, decl.ptr)
 				}
 			}
@@ -513,8 +513,8 @@ func assertRefusedValuesAreKeptAtTheirOwnDeclarations(t *testing.T) {
 
 	got, diags := mergeDecls(t, defaulted, exampled, narrow)
 	assert.Equal(t, ir.Unmodeled{
-		losingDeclarationKey + "/allOf/0": entry(defaulted)[losingDeclarationKey+"/allOf/0"],
-		losingDeclarationKey + "/allOf/1": entry(exampled)[losingDeclarationKey+"/allOf/1"],
+		passedOverDeclarationKey + "/allOf/0": entry(defaulted)[passedOverDeclarationKey+"/allOf/0"],
+		passedOverDeclarationKey + "/allOf/1": entry(exampled)[passedOverDeclarationKey+"/allOf/1"],
 	}, got.Unmodeled, "a default and examples from different declarations are two entries")
 	require.Len(t, diags, 2, "and two infos")
 	assert.Equal(t, jsontext.Pointer("/allOf/0"), diags[0].Provenance.Pointer)
@@ -533,8 +533,8 @@ func assertRefusedValuesAreKeptAtTheirOwnDeclarations(t *testing.T) {
 	last := decl{ptr: "/allOf/2", kind: ir.PrimitiveInt32, raw: `{"last":1}`}
 	got, diags = mergeDecls(t, defaulted, late, last)
 	assert.Equal(t, ir.Unmodeled{
-		losingDeclarationKey + "/allOf/0": entry(defaulted)[losingDeclarationKey+"/allOf/0"],
-		losingDeclarationKey + "/allOf/1": entry(late)[losingDeclarationKey+"/allOf/1"],
+		passedOverDeclarationKey + "/allOf/0": entry(defaulted)[passedOverDeclarationKey+"/allOf/0"],
+		passedOverDeclarationKey + "/allOf/1": entry(late)[passedOverDeclarationKey+"/allOf/1"],
 	}, got.Unmodeled, "a value adopted after a refusal is kept at the declaration that wrote it")
 	require.Len(t, diags, 2)
 	assert.Equal(t, jsontext.Pointer("/allOf/0"), diags[0].Provenance.Pointer)

@@ -11,7 +11,7 @@ import (
 )
 
 // conjunct is one type a position composes: the member naming it, and the node
-// that member's type stands for.
+// that member's type represents.
 type conjunct struct {
 	member
 	node ir.TypeDef
@@ -24,7 +24,7 @@ type conjunct struct {
 // instance satisfies both, so the type there is a model composing them all.
 // It returns nothing where fewer than two remain, since one type then holds
 // every other, where none is a model, or where one is no model, map or union,
-// such as a kind, which leaves the type to the winner.
+// such as a kind, which leaves the type to the chosen member.
 func (p position) composition(reg registry) []conjunct {
 	var conjuncts []conjunct
 	model := false
@@ -47,10 +47,10 @@ func (p position) composition(reg registry) []conjunct {
 }
 
 // heldByAnother reports whether some other member's type already says all
-// member i's does: one narrower, or the same one standing for it (stands).
+// member i's does: one narrower, or the same one representing it (represents).
 func (p position) heldByAnother(i int) bool {
 	for j := range p.members {
-		if p.rel[j][i] == firstTypeIsNarrower || (p.rel[j][i] == relSame && p.stands(j, i)) {
+		if p.rel[j][i] == firstTypeIsNarrower || (p.rel[j][i] == relSame && p.represents(j, i)) {
 			return true
 		}
 	}
@@ -75,50 +75,50 @@ func (b *builder) compose(cs []conjunct, pointer jsontext.Pointer) ir.TypeID {
 	}
 	base, hasBase := SelectBase(refs, func(k int) bool { return b.f.g.Walk.InDiscriminatorHierarchy(parts[k].place) })
 	composed := &ir.Model{}
-	var brought []jsontext.Pointer
+	var partPointers []jsontext.Pointer
 	for k, part := range parts {
 		ref := ir.TypeRef{Target: part.target}
 		if hasBase && k == base {
 			composed.Base = &ref
-			brought = append([]jsontext.Pointer{part.brought}, brought...)
+			partPointers = append([]jsontext.Pointer{part.writtenAt}, partPointers...)
 			continue
 		}
 		composed.Mixins = append(composed.Mixins, ref)
-		brought = append(brought, part.brought)
+		partPointers = append(partPointers, part.writtenAt)
 	}
-	return b.mint(pointer, composed, brought)
+	return b.mint(pointer, composed, partPointers)
 }
 
 // composedPart is one part of a model a fold composes: its type, the node the
-// judgment read it as, where the model writes it (brought), where its
+// judgment read it as, where the model writes it (carried), where its
 // declaration is written, and whether that writes it as a $ref, which may make
 // it the Base.
 type composedPart struct {
-	node    ir.TypeDef
-	target  ir.TypeID
-	brought jsontext.Pointer
-	place   ir.Provenance
-	ref     bool
+	node      ir.TypeDef
+	target    ir.TypeID
+	writtenAt jsontext.Pointer
+	place     ir.Provenance
+	ref       bool
 }
 
 // composedParts returns the parts the model composing cs composes, one for
 // each conjunct, in the declaration order composition hands them in, which
 // keeps a composed model's parts as they are written. A conjunct handed in
 // before one it follows is an internal error, noted at its declaration
-// outside a dry run, and composed where it stands.
+// outside a dry run, and composed where it sits.
 func (b *builder) composedParts(cs []conjunct) []composedPart {
 	parts := make([]composedPart, 0, len(cs))
 	for k, conjunct := range cs {
 		declarationValue := b.f.decls[conjunct.decl]
 		if k > 0 && conjunct.decl < cs[k-1].decl && !b.dry {
-			at := fieldPlace(b.f.g, declarationValue, jointField)
+			at := fieldPlace(b.f.g, declarationValue, fieldGivenTogether)
 			b.f.note(conjunct.decl, ir.SeverityError, diag.InternalInvariant,
 				"internal: field %q composes the declaration at %s after a later one", b.f.merged.WireName,
 				placeName(b.f.g.Sources, at, at.Source))
 		}
 		parts = append(parts, composedPart{
-			node: conjunct.node, target: conjunct.ref.Target, brought: declarationValue.assemblyPointer(),
-			place: fieldPlace(b.f.g, declarationValue, jointField), ref: !hoistedAt(conjunct.node, declarationValue.sites()),
+			node: conjunct.node, target: conjunct.ref.Target, writtenAt: declarationValue.assemblyPointer(),
+			place: fieldPlace(b.f.g, declarationValue, fieldGivenTogether), ref: !hoistedAt(conjunct.node, declarationValue.sites()),
 		})
 	}
 	return parts

@@ -48,7 +48,7 @@ func ownAt(wire string, target ir.TypeID, n string) func(idx *ModelPropertyDecla
 // this compiler gives a conflict report's related entries, which the IR leaves
 // to the producer (docs/ir/provenance.md#related-places): exactly one kept
 // place, first, then every member the report decided, ascending by ID, each at
-// the place of the model declaring it, however the declarations meet: two or
+// the place of the model declaring it, however the declarations intersect: two or
 // three, a $ref chain, a model's own declaration against an entry's, one model
 // or five settled out of order, two members of one pair, and a model composing
 // one that settled the pair.

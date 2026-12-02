@@ -15,8 +15,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// meetEntries returns what the node built from nodes keeps under Unmodeled,
-// own standing for nodes[0]'s and each node for the declaration all names at
+// intersectionEntries returns what the node built from nodes keeps under Unmodeled,
+// own representing nodes[0]'s and each node for the declaration all names at
 // its index, as one position keeps what its allOf's entries keep
 // (docs/compilers/openapi.md#allof-redeclared-property): a key every holder
 // keeps alike once, as the first written keeps it; a keyword kept apart under
@@ -24,7 +24,7 @@ import (
 // lengthsBound says the values are text, the narrowest of a length kept as a
 // count under its own (narrowestLength). keepsWhole says the node keeps each
 // declaration whole (keepValueSets), so only what is kept alike.
-func (b *builder) meetEntries(own ir.Unmodeled, all []member, nodes []ir.TypeDef, keepsWhole, lengthsBound bool) ir.Unmodeled {
+func (b *builder) intersectionEntries(own ir.Unmodeled, all []member, nodes []ir.TypeDef, keepsWhole, lengthsBound bool) ir.Unmodeled {
 	entriesOf := func(k int) ir.Unmodeled {
 		if k == 0 {
 			return own
@@ -98,7 +98,7 @@ func (b *builder) collectApart(apart map[int]map[string]jsontext.Value, key stri
 }
 
 // keepApart keeps on out, under the key naming the declaration decl
-// (keptDeclarationKey), the object of the keywords it keeps apart from the
+// (chosenDeclarationKey), the object of the keywords it keeps apart from the
 // other declarations at the node, under degraded_lowering, as one position
 // keeps an entry's, and reports it with one info where the build is no dry
 // run. An object that will not encode fails the build.
@@ -109,7 +109,7 @@ func (b *builder) keepApart(out *ir.Unmodeled, decl int, keywords map[string]jso
 		b.failed = true
 		return
 	}
-	key := keptDeclarationKey(b.f.field, at.Pointer)
+	key := chosenDeclarationKey(b.f.fieldPointer, at.Pointer)
 	annotation.PreserveInto(out, key, raw, ir.ReasonDegradedLowering, at)
 	if b.dry {
 		return

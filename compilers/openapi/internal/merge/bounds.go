@@ -14,7 +14,7 @@ import (
 // boundsRelation judges two nodes alike in all but the bounds a and b. The node
 // whose bounds say all the other's do is narrower, and two that say one thing
 // are the same, as two written alike do without a keyword read. Otherwise
-// neither holds the other, and the two meet, which is the verdict too on a
+// neither holds the other, and the two intersect, which is the answer too on a
 // keyword no one value states.
 func boundsRelation(a, b *ir.Constraints) relation {
 	if reflect.DeepEqual(a, b) {
@@ -22,7 +22,7 @@ func boundsRelation(a, b *ir.Constraints) relation {
 	}
 	met := ir.ConstraintIntersectionOf(a).Intersect(ir.ConstraintIntersectionOf(b))
 	if len(met.ConflictingKeywords()) > 0 {
-		return relMeet
+		return relIntersect
 	}
 	aHolds, bHolds := sameBounds(met.AgreedConstraints(), a), sameBounds(met.AgreedConstraints(), b)
 	switch {
@@ -33,7 +33,7 @@ func boundsRelation(a, b *ir.Constraints) relation {
 	case bHolds:
 		return secondTypeIsNarrower
 	default:
-		return relMeet
+		return relIntersect
 	}
 }
 
@@ -74,7 +74,7 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 }
 
 // boundsOf returns the constraints td's own node holds. A node of any other kind
-// than the five the judgment can meet holds none it reads.
+// than the five the judgment can intersect holds none it reads.
 func boundsOf(td ir.TypeDef) *ir.Constraints {
 	switch n := td.(type) {
 	case *ir.Union:
@@ -122,15 +122,15 @@ func withBounds(td ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 	}
 }
 
-// meetConstraints returns what sets say together, each keyword taking the value
+// intersectConstraints returns what sets say together, each keyword taking the value
 // saying what they all do (Constraints), whatever their order; a nil set says
 // nothing. A value two sets spell differently takes the spelling of the first
 // written (before) of those giving it. A keyword no one value states keeps the
-// last set's value, and disagree hears, once the sets are met, of each earlier
+// last set's value, and disagree hears, once the sets are intersected, of each earlier
 // set pinning it otherwise: its index, a set the value was kept from, the
 // keyword's name, how it differs from that value (keptDifference), and which
 // sets give it (keptValueGivers). None is written.
-func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagree func(i, kept int, field, detail string, agrees func(j int) bool)) *ir.Constraints {
+func intersectConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagree func(i, kept int, field, detail string, agrees func(j int) bool)) *ir.Constraints {
 	var setBy [ir.ConstraintKeywordPatternMessage + 1]int
 	var kept *ir.Constraints
 	var conflicts []constraintConflict
@@ -162,12 +162,12 @@ func meetConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagre
 	return kept
 }
 
-// keptDifference is how lost differs from met, what every set says together,
+// keptDifference is how lost differs from intersected, what every set says together,
 // over keyword, so no order of the sets changes it, or else earlier, how it
-// differs from what the sets met before it said, should met hold lost's value
-// though those did not. The meet is associative, so a value a set conflicts
-// with stays one it conflicts with whatever is met after, and met holds it
-// for no keyword the meet folds.
+// differs from what the sets intersected before it said, should intersected hold lost's value
+// though those did not. The intersect is associative, so a value a set conflicts
+// with stays one it conflicts with whatever is intersected after, and intersected holds it
+// for no keyword the intersection folds.
 func keptDifference(keyword ir.ConstraintKeyword, met, lost *ir.Constraints, earlier string) string {
 	detail := ""
 	if slices.Contains(conflictingKeywords(met, lost), keyword) {
@@ -176,8 +176,8 @@ func keptDifference(keyword ir.ConstraintKeyword, met, lost *ir.Constraints, ear
 	return cmp.Or(detail, earlier)
 }
 
-// constraintConflict is a set meetConstraints met pinning a keyword otherwise
-// than the sets met before it: the set's index, the keyword, and the
+// constraintConflict is a set intersectConstraints intersected pinning a keyword otherwise
+// than the sets intersected before it: the set's index, the keyword, and the
 // difference.
 type constraintConflict struct {
 	detail  string
@@ -185,10 +185,10 @@ type constraintConflict struct {
 	keyword ir.ConstraintKeyword
 }
 
-// spellAsWrittenFirst returns met with each keyword it states spelled as the
+// spellAsWrittenFirst returns intersected with each keyword it states spelled as the
 // first written (before) of sets giving its value, so no order of the sets
 // picks among spellings of one number. A value no set gives, as a common step,
-// keeps the spelling the meet wrote. A nil met states nothing. Neither met nor
+// keeps the spelling the intersection wrote. A nil intersected states nothing. Neither intersected nor
 // a set is written.
 func spellAsWrittenFirst(met *ir.Constraints, sets []*ir.Constraints, before func(i, j int) bool) *ir.Constraints {
 	if met == nil {
@@ -225,7 +225,7 @@ func onlyKeyword(constraints *ir.Constraints, keyword ir.ConstraintKeyword) *ir.
 }
 
 // keptValueGivers is which of sets a conflict of sets[lost] names as giving
-// keyword the value met, what every set says together, holds: those but
+// keyword the value intersected, what every set says together, holds: those but
 // sets[lost] giving that value, a step it is a multiple of giving another, or,
 // where none gives it alone, every set but sets[lost] stating keyword, as
 // sets[setter] does. Each is read over every set against what all say, so no

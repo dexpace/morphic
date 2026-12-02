@@ -118,22 +118,22 @@ type stubWalk struct {
 	apart      bool
 	// apartAt lists the places a declaration is written apart from every
 	// other, as apart does everywhere.
-	apartAt []jsontext.Pointer
-	alike   map[[2]ir.TypeID]bool
-	minted  int
-	brought map[ir.TypeID][]jsontext.Pointer
+	apartAt      []jsontext.Pointer
+	alike        map[[2]ir.TypeID]bool
+	minted       int
+	partPointers map[ir.TypeID][]jsontext.Pointer
 }
 
 // Mint is FieldDeclarationContext.Mint.
-func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, brought, _ []jsontext.Pointer) ir.TypeID {
+func (w *stubWalk) Mint(pointer jsontext.Pointer, node ir.TypeDef, partPointers, _ []jsontext.Pointer) ir.TypeID {
 	common := node.Common()
 	common.ID = composedAt(pointer)
 	w.reg[common.ID] = node
 	w.minted++
-	if w.brought == nil {
-		w.brought = map[ir.TypeID][]jsontext.Pointer{}
+	if w.partPointers == nil {
+		w.partPointers = map[ir.TypeID][]jsontext.Pointer{}
 	}
-	w.brought[common.ID] = brought
+	w.partPointers[common.ID] = partPointers
 	return common.ID
 }
 
@@ -323,7 +323,7 @@ func TestPropertyIndex_ARedeclarationFoldsOnceTheRegistryIsWhole(t *testing.T) {
 	require.Len(t, settled, 1)
 	assert.Equal(t, diag.ConflictingRedecl, settled[0].Code)
 	assert.Equal(t, ptrAt("/allOf/2/properties/v").Pointer, settled[0].Provenance.Pointer)
-	assert.Equal(t, []string{losingDeclarationKey + "/allOf/2/properties/v"}, slices.Sorted(maps.Keys(model.Properties[0].Unmodeled)),
+	assert.Equal(t, []string{passedOverDeclarationKey + "/allOf/2/properties/v"}, slices.Sorted(maps.Keys(model.Properties[0].Unmodeled)),
 		"the losing declaration is kept, and only it")
 	assert.Equal(t, ir.TypeID("type/str"), model.Properties[1].Type.Target, "a field declared once is left as declared")
 }

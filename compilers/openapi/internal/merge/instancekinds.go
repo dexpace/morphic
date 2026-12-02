@@ -57,23 +57,23 @@ func (r registry) scalarKinds(scalar *ir.Scalar) typeformat.JSONInstanceKinds {
 	return primitiveKinds(kind.primitive)
 }
 
-// inertBeside reports whether the entry kept under key applies to none of
+// saysNothingBeside reports whether the entry kept under key applies to none of
 // kinds (typeformat.InstanceKindsKeywordAppliesTo), a bound or a format a
-// value of those kinds satisfies whatever it says: no part of a verdict on
+// value of those kinds satisfies whatever it says: no part of a answer on
 // what a node holding it admits against a node of those kinds
 // (docs/compilers/openapi.md#allof-redeclared-property).
-func inertBeside(key string, entry ir.UnmodeledEntry, kinds typeformat.JSONInstanceKinds) bool {
+func saysNothingBeside(key string, entry ir.UnmodeledEntry, kinds typeformat.JSONInstanceKinds) bool {
 	return typeformat.InstanceKindsKeywordAppliesTo(keptEntryKeyword(key), entry.Value)&kinds == 0
 }
 
-// judgedAgainst returns the entries of unmodeled a verdict on values reads
+// judgedAgainst returns the entries of unmodeled a answer on values reads
 // against a node whose values are of kinds: those judgedEntries reads, less
-// each inert beside kinds (inertBeside). It writes to no map it was given.
+// each saying nothing beside kinds (inertBeside). It writes to no map it was given.
 func judgedAgainst(unmodeled ir.Unmodeled, kinds typeformat.JSONInstanceKinds) ir.Unmodeled {
 	judged := judgedEntries(unmodeled)
 	var out ir.Unmodeled
 	for key, entry := range judged {
-		if inertBeside(key, entry, kinds) {
+		if saysNothingBeside(key, entry, kinds) {
 			if out == nil {
 				out = maps.Clone(judged)
 			}
@@ -86,13 +86,13 @@ func judgedAgainst(unmodeled ir.Unmodeled, kinds typeformat.JSONInstanceKinds) i
 	return out
 }
 
-// formatMeetKind returns the primitive td meets the bare kind bareKind at, and
-// false where it meets none: td is an alias of the top type keeping a format
+// formatIntersectionKind returns the primitive td intersects the bare kind bareKind at, and
+// false where it intersects none: td is an alias of the top type keeping a format
 // that applies to bareKind (typeformat.InstanceKindsKeywordAppliesTo) and that
 // bareKind's JSON type pairs with in the format table, and keeping nothing
 // else that applies to it, no encoding and no bound, so `{format: uuid}`
-// beside `string` meets at `uuid`.
-func formatMeetKind(r registry, td ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
+// beside `string` intersects at `uuid`.
+func formatIntersectionKind(r registry, td ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
 	scalar, ok := td.(*ir.Scalar)
 	if !ok || scalar.Base == nil || scalar.Encoding != nil || scalar.Constraints != nil {
 		return "", false
@@ -106,12 +106,12 @@ func formatMeetKind(r registry, td ir.TypeDef, bareKind ir.PrimitiveKind) (ir.Pr
 	}
 	kinds := primitiveKinds(bareKind)
 	for key, other := range scalar.Unmodeled {
-		if key != formatKey && !inertBeside(key, other, kinds) {
+		if key != formatKey && !saysNothingBeside(key, other, kinds) {
 			return "", false
 		}
 	}
 	var format string
-	if inertBeside(formatKey, entry, kinds) || json.Unmarshal(entry.Value, &format) != nil {
+	if saysNothingBeside(formatKey, entry, kinds) || json.Unmarshal(entry.Value, &format) != nil {
 		return "", false
 	}
 	return typeformat.Lookup(jsonType + "/" + format)
@@ -133,13 +133,13 @@ func bareJSONType(primitiveKind ir.PrimitiveKind) (string, bool) {
 	return "", false
 }
 
-// formatMeet returns the node alias, an alias of the top type keeping a
-// format, meets bare at (formatMeetKind): alias over the primitive the format
+// formatIntersection returns the node alias, an alias of the top type keeping a
+// format, intersects bare at (formatIntersectionKind): alias over the primitive the format
 // pairs bare's type with, registered where the build is no dry run, the format
 // then held by that primitive and no longer kept. The field's reference says
-// what null it admits. It is false where the two meet at none.
-func (b *builder) formatMeet(alias *ir.Scalar, bare *ir.Primitive) (ir.TypeDef, bool) {
-	met, ok := formatMeetKind(b.f.g.registry(), alias, bare.PrimitiveKind)
+// what null it admits. It is false where the two intersect at none.
+func (b *builder) formatIntersection(alias *ir.Scalar, bare *ir.Primitive) (ir.TypeDef, bool) {
+	met, ok := formatIntersectionKind(b.f.g.registry(), alias, bare.PrimitiveKind)
 	if !ok {
 		return nil, false
 	}

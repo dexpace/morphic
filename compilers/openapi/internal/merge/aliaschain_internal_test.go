@@ -17,7 +17,7 @@ import (
 // TestView_ReadsEveryEndThroughOneJoin pins the view's three readings of a
 // chain whose links one join reads: a stop no link names reads as none, so the
 // chain is read to its end; two aliases whose patterns no one value states
-// leave the alias standing for itself; and an alias over an opaque scalar,
+// leave the alias representing itself; and an alias over an opaque scalar,
 // which names no kind, reads as that scalar holding the bounds both say.
 func TestView_ReadsEveryEndThroughOneJoin(t *testing.T) {
 	t.Parallel()
@@ -94,7 +94,7 @@ func TestAgainstOtherInstance_ReadsAChainOnceAKind(t *testing.T) {
 // member declaring it keeping its own identity and the other taking one in the
 // composed namespace, required where it requires the name; a name only parts
 // bring apart folds once, reported once; and a name one declaration gives,
-// brought or a member's own, stands in every member's table.
+// carried or a member's own, stands in every member's table.
 func TestSettleCompositionCycle_ReadsWhatPartsOutsideItBring(t *testing.T) {
 	t.Parallel()
 	reg := cycleRegistry()
