@@ -25,14 +25,6 @@ type runChains struct {
 	encodings *ir.AliasChainAnswers[string]
 }
 
-// lookupOf is the lookup of reg.
-func lookupOf(reg ir.TypeRegistry) func(ir.TypeID) (ir.TypeDef, bool) {
-	return func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, found := reg[id]
-		return td, found
-	}
-}
-
 // newRunChains returns the readings of reg's alias chains, reading types
 // through lookup, a lookup of reg, and chains through index, an index over
 // the same types.
@@ -54,7 +46,7 @@ func newRunChains(reg ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDef, bool)
 // not read.
 func runChainsOf(serviceContext service.Ctx, reg ir.TypeRegistry) *runChains {
 	build := func() *runChains {
-		return newRunChains(reg, lookupOf(reg), schema.RunAliasChainIndex(serviceContext.Ctx, reg))
+		return newRunChains(reg, reg.Lookup, schema.RunAliasChainIndex(serviceContext.Ctx, reg))
 	}
 	chains := lowering.Settled(serviceContext.Ctx, build)
 	if reflect.ValueOf(chains.reg).UnsafePointer() != reflect.ValueOf(reg).UnsafePointer() {

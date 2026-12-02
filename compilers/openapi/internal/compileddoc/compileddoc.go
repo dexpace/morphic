@@ -78,10 +78,7 @@ func New(doc *ir.Document) *CompiledDocumentView {
 		headers: map[ResponseKey]map[string][]ir.PropertyID{},
 		flatten: ir.FlattenedProperties,
 	}
-	compiledDocumentView.aliases = ir.NewAliasChainIndex(func(id ir.TypeID) (ir.TypeDef, bool) {
-		td, held := compiledDocumentView.Types[id]
-		return td, held
-	})
+	compiledDocumentView.aliases = ir.NewAliasChainIndex(compiledDocumentView.Types.Lookup)
 	for i := range doc.Services {
 		compiledDocumentView.Operations = append(compiledDocumentView.Operations, operations(&doc.Services[i])...)
 	}

@@ -18,16 +18,20 @@ type aliasTargets struct {
 
 // newAliasTargets settles the chain of every alias scalar of types.
 func newAliasTargets(types ir.TypeRegistry) aliasTargets {
-	index := ir.NewAliasChainIndex(func(id ir.TypeID) (ir.TypeDef, bool) {
-		typeDef, held := types[id]
-		return typeDef, held
-	})
+	aliases := lazyAliasTargets(types)
 	for id := range types {
 		if _, alias := ir.AliasBase(types, id); alias {
-			index.End(id)
+			aliases.index.End(id)
 		}
 	}
-	return aliasTargets{types: types, index: index}
+	return aliases
+}
+
+// lazyAliasTargets reads the chains of types as it is asked, each once: a
+// reading costs only the chains asked of it, and writes to its index, so it is
+// not safe for concurrent use.
+func lazyAliasTargets(types ir.TypeRegistry) aliasTargets {
+	return aliasTargets{types: types, index: ir.NewAliasChainIndex(types.Lookup)}
 }
 
 // target returns the type id stands for, which is id itself when it names no

@@ -34,6 +34,14 @@ func CompatibleVersion(version string) bool {
 // rest of the sum-type codec.
 type TypeRegistry map[TypeID]TypeDef
 
+// Lookup returns the type r holds at id, and false where it holds none: r as
+// the lookup an index or a reader takes, which the method value r.Lookup hands
+// over. A typed nil r holds comes back held, as indexing r returns it.
+func (r TypeRegistry) Lookup(id TypeID) (TypeDef, bool) {
+	typeDef, held := r[id]
+	return typeDef, held
+}
+
 // Document is the root of a Morphic IR document (docs/ir/document.md). It is
 // self-contained: no node references anything outside it.
 type Document struct {
