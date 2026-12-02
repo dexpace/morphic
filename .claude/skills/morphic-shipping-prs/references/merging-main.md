@@ -62,7 +62,7 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 ## Reword an unpushed commit below the tip through `git filter-branch`
 `reword-an-unpushed-commit`
 
-- **Rule.** Note the head, write the message to a file and, with nothing staged, run
+- **Rule.** Note the head, write the message to a file and, with a clean tree, run
   `T=$(git rev-parse <commit>) M=<its absolute path> FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --msg-filter 'if [ "$GIT_COMMIT" = "$T" ]; then cat "$M"; else cat; fi' -- <its parent>..HEAD --not origin/main`
   then `git for-each-ref --format='delete %(refname)' refs/original | git update-ref --stdin`, and
   rerun `subjects.py`.
