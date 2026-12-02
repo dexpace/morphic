@@ -4,9 +4,7 @@
 package archtest_test
 
 import (
-	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"go/types"
 	"slices"
@@ -206,22 +204,12 @@ func Ext() []string
 func TestSharedLists_FindsEachPlant(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
-	libraryFile, err := parser.ParseFile(fset, "lib.go",
+	libraryFile := parsePlant(t, fset, "lib.go",
 		"package lib\n\nvar Shared = []string{\"a\"}\n\nfunc Fresh() []string { return []string{\"a\"} }\n", 0)
-	require.NoError(t, err)
-	library, err := (&types.Config{}).Check("lib", fset, []*ast.File{libraryFile}, nil)
-	require.NoError(t, err)
-	file, err := parser.ParseFile(fset, "planted.go", plantedLists, 0)
-	require.NoError(t, err)
+	library := typeCheckPlant(t, fset, "lib", []*ast.File{libraryFile}, nil, nil, nil)
+	file := parsePlant(t, fset, "planted.go", plantedLists, 0)
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
-	imports := importerFunc(func(path string) (*types.Package, error) {
-		if path != library.Path() {
-			return nil, fmt.Errorf("the planted package imports %s alone, not %s", library.Path(), path)
-		}
-		return library, nil
-	})
-	planted, err := (&types.Config{Importer: imports}).Check("planted", fset, []*ast.File{file}, info)
-	require.NoError(t, err)
+	planted := typeCheckPlant(t, fset, "planted", []*ast.File{file}, info, map[string]*types.Package{"lib": library}, nil)
 	assert.Equal(t, []string{
 		"func Address", "func Appended", "func Converted", "func Cycle", "func Declared", "func Dereferenced",
 		"func Field", "func Holder.Method", "func Imported", "func Indexed", "func Looked", "func Named",

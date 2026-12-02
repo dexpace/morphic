@@ -465,11 +465,9 @@ func plantedGraph(t *testing.T, src string) map[string]map[string]bool {
 func plantedPkg(t *testing.T, src string) typedPkg {
 	t.Helper()
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "planted.go", src, 0)
-	require.NoError(t, err)
+	f := parsePlant(t, fset, "planted.go", src, 0)
 	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
-	_, err = (&types.Config{}).Check("p", fset, []*ast.File{f}, info)
-	require.NoError(t, err)
+	typeCheckPlant(t, fset, "p", []*ast.File{f}, info, nil, nil)
 	return typedPkg{files: []*ast.File{f}, info: info}
 }
 

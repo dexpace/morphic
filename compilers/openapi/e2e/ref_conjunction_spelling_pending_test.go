@@ -24,14 +24,14 @@ func TestRefConjunction_AComponentOverADiscriminatedBaseIsTaggedInEverySpelling(
 	t.Parallel()
 	disc := "T: {type: object, required: [kind], properties: {kind: {type: string}}, discriminator: {propertyName: kind}}"
 	tags := map[string]string{}
-	for name, schema := range fourSpellings("$comment: c") {
+	for name, schema := range besideRefSpellings("$comment: c") {
 		doc, _ := compileUnrefused(t, conjSites[0].write("3.1.0", schema, disc))
 		m, ok := kindNode(t, doc, componentID("Use")).(*ir.Model)
 		require.True(t, ok, name)
 		tags[name] = m.DiscriminatorValue
 	}
 	for name, tag := range tags {
-		assert.Equal(t, tags["beside the $ref"], tag, name)
+		assert.Equal(t, tags["Flat"], tag, name)
 	}
 }
 
@@ -43,7 +43,7 @@ func TestRefConjunction_AComponentOverADiscriminatedBaseIsTaggedInEverySpelling(
 // string it is the carrier's Secret.
 func TestRefConjunction_ARedactionBesideARefToAnObjectIsTheCarriersInEverySpelling(t *testing.T) {
 	t.Parallel()
-	for name, schema := range fourSpellings("format: password") {
+	for name, schema := range besideRefSpellings("format: password") {
 		doc, _ := compileUnrefused(t, conjSites[1].write("3.1.0", schema, "T: {type: object, properties: {a: {type: string}}}"))
 		holder, ok := kindNode(t, doc, componentID("Holder")).(*ir.Model)
 		require.True(t, ok, name)

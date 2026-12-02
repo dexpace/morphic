@@ -281,23 +281,15 @@ func (c cases) neighbours(doc *harness.CaseDocument, versionValue version, targe
 // out of a case written in spelling beside secondIndex (row >= 0 when
 // secondIndex names a construct row).
 func (c cases) absentSpelling(spelling string, secondIndex, row int, versionValue version, targetValue target) int {
-	switch spelling {
-	case secondOnEntry:
-		return slices.Index(c.spellings, entry)
-	case constructOnEntry:
-		return slices.Index(c.spellings, wrap)
-	case inlineSecondOnEntry:
-		return slices.Index(c.spellings, keywordOnEntry)
-	case inlineConstructOnEntry:
-		return slices.Index(c.spellings, inline)
-	}
-	if row >= 0 {
+	facts := spellingTable[spelling]
+	switch {
+	case facts.absent != "":
+		return slices.Index(c.spellings, facts.absent)
+	case row >= 0:
 		return slices.Index(c.spellings, spelling)
-	}
-	if isBodySplit(spelling) {
+	case facts.kind == bodySplitKind:
 		return slices.Index(c.spellings, inline)
-	}
-	if writesWrapEmpty(spelling) {
+	case facts.writesWrapEmpty:
 		if secondWritten, _ := c.secondAt(secondIndex, versionValue, targetValue); len(secondWritten.members) == 0 {
 			return slices.Index(c.spellings, wrap) // an entry saying nothing writes wrap's document
 		}

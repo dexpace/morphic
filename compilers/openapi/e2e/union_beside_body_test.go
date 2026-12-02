@@ -4,7 +4,6 @@
 package e2e_test
 
 import (
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -75,53 +75,19 @@ func TestUnionBesideBody_EverySpellingLowersAlike(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 			bodies, unions := unionBodies(version), besideUnions(version)
-			rows := make([]spellingRow, 0, len(bodies)*len(unions))
-			for _, body := range slices.Sorted(maps.Keys(bodies)) {
-				for _, union := range slices.Sorted(maps.Keys(unions)) {
-					rows = append(rows, spellingRow{body + "_" + union, besideSpellings(bodies[body], unions[union])})
+			cases := map[string][2]string{}
+			for body := range bodies {
+				for union := range unions {
+					cases[body+"_"+union] = [2]string{bodies[body], unions[union]}
 				}
 			}
+			rows := openapitest.Rows(cases)
 			off := openapi.Options{NullableInference: openapi.NullableInference{Disabled: true}}
 			readings := compileSpellingRowsWith(t, off, version, besideShared, rows)
-			if version == "3.0.3" {
-				forgiveLaterVersionBesideRef(t, readings)
-			}
-			requireSpellingsAlike(t, readings, rows, "Flat")
+			forgiveLaterVersion(t, version, readings, rows)
+			openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 		})
 	}
-}
-
-// forgiveLaterVersionBesideRef takes the findings a 3.0 document's union
-// beside a $ref draws in the flat spelling alone, one for each union keyword
-// written beside the $ref, out of that spelling's findings, requiring one
-// there.
-func forgiveLaterVersionBesideRef(t *testing.T, readings map[bool]map[string]map[string]map[string]spelledPosition) {
-	t.Helper()
-	const later = "warning openapi/later-version-construct"
-	for _, byRow := range readings {
-		for row, bySpelling := range byRow {
-			if !strings.HasPrefix(row, "ref_") {
-				continue
-			}
-			for position, reading := range bySpelling["Flat"] {
-				if !assert.Contains(t, reading.Findings, later, "%s at the %s: the flat spelling warns of a later version", row, position) {
-					continue
-				}
-				reading.Findings = slices.DeleteFunc(slices.Clone(reading.Findings), func(finding string) bool { return finding == later })
-				bySpelling["Flat"][position] = reading
-			}
-		}
-	}
-}
-
-// besideRows writes each named body and union in every spelling besideSpellings
-// gives.
-func besideRows(cases map[string][2]string) []spellingRow {
-	rows := make([]spellingRow, 0, len(cases))
-	for _, name := range slices.Sorted(maps.Keys(cases)) {
-		rows = append(rows, spellingRow{name, besideSpellings(cases[name][0], cases[name][1])})
-	}
-	return rows
 }
 
 // requireOneUnsatisfiable holds the findings beneath schema to one
@@ -144,14 +110,14 @@ func requireOneUnsatisfiable(t *testing.T, diags []ir.Diagnostic, schema, union 
 // component: the property is not the union's home (GitHub #2108).
 func TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody(t *testing.T) {
 	t.Parallel()
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"Restate":  {"type: string", "oneOf: [{type: string}]"},
 		"Bounds":   {"type: string", "oneOf: [{maxLength: 3}, {minLength: 10}]"},
 		"Patterns": {"type: string", "anyOf: [{pattern: '^a'}, {pattern: '^b'}]"},
 		"Array":    {"type: array, items: {type: string}", "oneOf: [{minItems: 1}, {maxItems: 3}]"},
 	})
 	readings := compileSpellingRows(t, nil, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for row, kind := range map[string]ir.TypeKind{
 		"Restate": ir.KindScalar, "Bounds": ir.KindScalar, "Patterns": ir.KindScalar, "Array": ir.KindList,
 	} {
@@ -163,7 +129,7 @@ func TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody(t *testing.T)
 		}
 		assert.Equal(t, map[string]ir.UnmodeledReason{keyword: ir.ReasonValidationOnly}, flat.View.Kept, row)
 		assert.Equal(t, []string{"info " + diag.ValidationOnlyKeyword}, flat.Findings, row)
-		for spelling := range rows[slices.IndexFunc(rows, func(r spellingRow) bool { return r.name == row })].spellings {
+		for spelling := range openapitest.RowNamed(t, rows, row).Spellings {
 			property := readings[false][row][spelling]["property"].View
 			assert.Equal(t, kind, property.Kind, "%s %s: the body's node stands at the property", row, spelling)
 			assert.Equal(t, ir.ReasonValidationOnly, property.Kept[keyword], "%s %s: and keeps the union", row, spelling)
@@ -182,13 +148,13 @@ func TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody(t *testing.T)
 func TestUnionBesideBody_ADeadBranchBesideAScalarBodyIsReported(t *testing.T) {
 	t.Parallel()
 	scalarBranches := "[{type: string}, {type: number}, {type: boolean}]"
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"Value":  {"description: v, type: string, example: x", "oneOf: " + scalarBranches},
 		"Needle": {"maxLength: 1000, type: string", "anyOf: " + scalarBranches},
 		"Array":  {"type: array, items: {type: string}", "oneOf: [{minItems: 1}, {type: string}]"},
 	})
 	readings := compileSpellingRows(t, nil, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for row, want := range map[string]struct {
 		kind    ir.TypeKind
 		keyword string
@@ -206,8 +172,7 @@ func TestUnionBesideBody_ADeadBranchBesideAScalarBodyIsReported(t *testing.T) {
 	unions := map[string]string{"Flat": "", "EntryRev": "/allOf/0"}
 	for spelling, entry := range unions {
 		for row, keyword := range map[string]string{"Value": "oneOf", "Needle": "anyOf"} {
-			doc, diags := compileAnnotationSpec(t, "dead", admissionSpec("3.1.0", "", row+": "+rows[slices.IndexFunc(rows,
-				func(r spellingRow) bool { return r.name == row })].spellings[spelling]))
+			doc, diags := compileAnnotationSpec(t, "dead", admissionSpec("3.1.0", "", row+": "+openapitest.RowNamed(t, rows, row).Spellings[spelling]))
 			require.NotNil(t, doc)
 			schema := "/components/schemas/" + row
 			requireOneUnsatisfiable(t, diags, schema, schema+entry+"/"+keyword, keyword+"/1", keyword+"/2")
@@ -228,7 +193,7 @@ func TestUnionBesideBody_ABranchDeclaringShapeBesideAStringMakesAUnion(t *testin
 		"C1: {type: string, description: one}", "C2: {type: string, description: two}",
 		"V4: {type: string, format: ipv4}", "V6: {type: string, format: ipv6}",
 	}
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"Formats":      {"type: string", "oneOf: [{format: uuid}, {format: date}]"},
 		"TypedFormats": {"type: string", "oneOf: [{type: string, format: uuid}, {type: string, format: date}]"},
 		"Bounded":      {"type: string, maxLength: 9", "oneOf: [{format: uuid}, {format: date}]"},
@@ -237,7 +202,7 @@ func TestUnionBesideBody_ABranchDeclaringShapeBesideAStringMakesAUnion(t *testin
 		"Encodings":    {"type: string", "anyOf: [{format: ipv4}, {format: ipv6}]"},
 	})
 	readings := compileSpellingRows(t, shared, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	view := func(row string) bodyView { return readings[false][row]["Flat"]["component"].View }
 	for _, row := range []string{"Formats", "TypedFormats", "Bounded", "Codes", "Addresses", "Encodings"} {
 		assert.Equal(t, ir.KindUnion, view(row).Kind, row)
@@ -270,12 +235,12 @@ func refsOf(views []bodyView) []string {
 // the schema that its conjuncts share no value.
 func TestUnionBesideBody_EveryBranchDeadLowersAsTheRest(t *testing.T) {
 	t.Parallel()
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"Scalars": {"type: string", "oneOf: [{type: integer}, {type: boolean}]"},
 		"Objects": {"type: string", "anyOf: [{$ref: '#/components/schemas/A'}, {type: object}]"},
 	})
 	readings := compileSpellingRows(t, besideShared, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for _, row := range []string{"Scalars", "Objects"} {
 		flat := readings[false][row]["Flat"]["component"]
 		assert.Equal(t, ir.KindScalar, flat.View.Kind, row)
@@ -287,12 +252,12 @@ func TestUnionBesideBody_EveryBranchDeadLowersAsTheRest(t *testing.T) {
 		}
 	}
 	for _, row := range rows {
-		for spelling, schema := range row.spellings {
+		for spelling, schema := range row.Spellings {
 			_, diags := compileAnnotationSpec(t, "dead", admissionSpec("3.1.0", "", append(slices.Clone(besideShared), "P: "+schema)...))
 			messages := messagesBeneath(diags, diag.UnsatisfiableSchema, "/components/schemas/P")
-			require.Len(t, messages, 1, "%s %s", row.name, spelling)
+			require.Len(t, messages, 1, "%s %s", row.Name, spelling)
 			assert.Equal(t, 1, unsatisfiableAt(diags, "/components/schemas/P"),
-				"%s %s: the report is at the schema", row.name, spelling)
+				"%s %s: the report is at the schema", row.Name, spelling)
 		}
 	}
 }
@@ -321,7 +286,7 @@ func TestUnionBesideBody_TwoUnionsAreReadTogether(t *testing.T) {
 		"T: {type: object, properties: {a: {type: string}}}",
 		"TN: {type: [object, 'null'], properties: {a: {type: string}}}",
 	}
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"V":         {"", "oneOf: [{type: string}, {type: integer}], anyOf: [{type: integer}, {type: boolean}]"},
 		"NullAlone": {"", "oneOf: [{type: string}, {type: 'null'}], anyOf: [{type: integer}, {type: 'null'}]"},
 		"Beside": {"$ref: '#/components/schemas/TN'",
@@ -330,7 +295,7 @@ func TestUnionBesideBody_TwoUnionsAreReadTogether(t *testing.T) {
 			"oneOf: [{required: [a]}], anyOf: [{properties: {x: {type: string}}}, {properties: {y: {type: string}}}]"},
 	})
 	readings := compileSpellingRows(t, shared, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 
 	v := readings[false]["V"]["Flat"]["component"]
 	assert.Equal(t, ir.KindUnion, v.View.Kind)
@@ -338,8 +303,7 @@ func TestUnionBesideBody_TwoUnionsAreReadTogether(t *testing.T) {
 	assert.Equal(t, map[string]ir.UnmodeledReason{
 		"openapi:oneOf": ir.ReasonDegradedLowering, "openapi:anyOf": ir.ReasonDegradedLowering,
 	}, v.View.Kept, "the union holding a dead branch and the one passed over, each kept once")
-	_, diags := compileAnnotationSpec(t, "pair", admissionSpec("3.1.0", "", "V: "+rows[slices.IndexFunc(rows,
-		func(r spellingRow) bool { return r.name == "V" })].spellings["Flat"]))
+	_, diags := compileAnnotationSpec(t, "pair", admissionSpec("3.1.0", "", "V: "+openapitest.RowNamed(t, rows, "V").Spellings["Flat"]))
 	requireOneUnsatisfiable(t, diags, "/components/schemas/V", "/components/schemas/V/oneOf", "oneOf/0")
 	for _, row := range []string{"NullAlone", "Beside"} {
 		flat := readings[false][row]["Flat"]["component"]
@@ -361,7 +325,7 @@ func TestUnionBesideBody_NullAloneIsTheClosedEmptyEnum(t *testing.T) {
 	t.Parallel()
 	shared := []string{"Null: {type: 'null'}"}
 	objectOrNull := "type: [object, 'null'], properties: {a: {type: string}}"
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"ListNull":     {objectOrNull, "anyOf: [{type: 'null'}]"},
 		"ListRefNull":  {objectOrNull, "oneOf: [{$ref: '#/components/schemas/Null'}]"},
 		"ListShared":   {objectOrNull, "anyOf: [{type: string}, {type: 'null'}]"},
@@ -370,20 +334,20 @@ func TestUnionBesideBody_NullAloneIsTheClosedEmptyEnum(t *testing.T) {
 		"TypedRefNull": {"type: ['null']", "oneOf: [{$ref: '#/components/schemas/Null'}]"},
 	})
 	readings := compileSpellingRows(t, shared, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for _, row := range rows {
-		flat := readings[false][row.name]["Flat"]["component"]
-		assert.Equal(t, ir.KindEnum, flat.View.Kind, row.name)
-		assert.Empty(t, flat.View.Members, row.name)
-		assert.True(t, flat.View.Closed, row.name)
-		assert.True(t, flat.View.Nullable, "%s: the reference admits null", row.name)
+		flat := readings[false][row.Name]["Flat"]["component"]
+		assert.Equal(t, ir.KindEnum, flat.View.Kind, row.Name)
+		assert.Empty(t, flat.View.Members, row.Name)
+		assert.True(t, flat.View.Closed, row.Name)
+		assert.True(t, flat.View.Nullable, "%s: the reference admits null", row.Name)
 		keyword := "openapi:oneOf"
-		if strings.Contains(row.spellings["Flat"], "anyOf") {
+		if strings.Contains(row.Spellings["Flat"], "anyOf") {
 			keyword = "openapi:anyOf"
 		}
-		assert.Equal(t, ir.ReasonDegradedLowering, flat.View.Kept[keyword], row.name)
-		assert.Contains(t, flat.Findings, "info "+diag.DegradedConstruct, row.name)
-		assert.NotContains(t, flat.Findings, "info "+diag.ValidationOnlyKeyword, row.name)
+		assert.Equal(t, ir.ReasonDegradedLowering, flat.View.Kept[keyword], row.Name)
+		assert.Contains(t, flat.Findings, "info "+diag.DegradedConstruct, row.Name)
+		assert.NotContains(t, flat.Findings, "info "+diag.ValidationOnlyKeyword, row.Name)
 	}
 }
 
@@ -403,32 +367,32 @@ func TestUnionBesideBody_ADiscriminatorStandsWithItsUnion(t *testing.T) {
 	refs := "oneOf: [{$ref: '#/components/schemas/X'}, {$ref: '#/components/schemas/Y'}]"
 	withNull := "oneOf: [{$ref: '#/components/schemas/X'}, {type: 'null'}]"
 	const required = "anyOf: [{required: [id]}]"
-	discriminated := func(union string) map[string]string {
-		return map[string]string{
-			"Flat":    "{" + union + ", " + disc + "}",
-			"Beside":  "{allOf: [{" + union + "}], " + disc + "}",
-			"Other":   "{allOf: [{" + union + "}, {" + disc + "}]}",
-			"OnEntry": "{allOf: [{" + union + ", " + disc + "}]}",
-		}
-	}
-	rows := []spellingRow{
-		{"Refs", discriminated(refs)},
-		{"WithNull", discriminated(withNull)},
-		{"Pair", map[string]string{
-			"Flat":      "{" + refs + ", " + required + ", " + disc + "}",
-			"Beside":    "{allOf: [{" + refs + "}, {" + required + "}], " + disc + "}",
-			"OnPassed":  "{allOf: [{" + refs + "}, {" + required + ", " + disc + "}]}",
-			"OnElected": "{allOf: [{" + refs + ", " + disc + "}, {" + required + "}]}",
-		}},
+	rows := []openapitest.Row{
+		{Name: "Refs", Spellings: openapitest.Spellings(refs, disc)},
+		{Name: "WithNull", Spellings: openapitest.Except(openapitest.Spellings(withNull, disc),
+			"a discriminator on an entry beside a union with a null branch is kept apart from the union, as beside a distributing allOf",
+			"UnionEntry")},
+		{Name: "Pair", Spellings: pairWithDiscriminator(refs, required, disc)},
 	}
 	readings := compileSpellingRows(t, shared, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for _, row := range []string{"Refs", "Pair"} {
 		flat := readings[false][row]["Flat"]["component"].View
 		assert.Equal(t, ir.KindUnion, flat.Kind, row)
 		assert.Equal(t, []string{"component X", "component Y"}, refsOf(flat.Variants), row)
 		assert.Equal(t, "id", flat.Discriminator, row)
 	}
+}
+
+// pairWithDiscriminator writes the elected union, the one passed over and a
+// discriminator in every placement Spellings gives three parts, and on the
+// entry of the one or the other, which no placement of parts alone names: a
+// discriminator joins the union it routes on whichever entry holds it.
+func pairWithDiscriminator(elected, passed, discriminator string) map[string]string {
+	spellings := openapitest.Spellings("", elected, passed, discriminator)
+	spellings["OnPassed"] = "{allOf: [{" + elected + "}, {" + passed + ", " + discriminator + "}]}"
+	spellings["OnElected"] = "{allOf: [{" + elected + ", " + discriminator + "}, {" + passed + "}]}"
+	return spellings
 }
 
 // TestUnionBesideBody_NotesBesideAUnionAreNoBody holds that an allOf of notes
@@ -447,54 +411,21 @@ func TestUnionBesideBody_NotesBesideAUnionAreNoBody(t *testing.T) {
 	nullable := "oneOf: [{$ref: '#/components/schemas/X'}, {type: 'null'}]"
 	pair := "oneOf: [{type: string}], anyOf: [{type: integer}]"
 	objects := "oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]"
-	rows := []spellingRow{
-		{"Nullable", map[string]string{
-			"Flat": "{" + nullable + ", description: d}", "Beside": "{" + nullable + ", allOf: [{description: d}]}",
-			"Entry": "{allOf: [{" + nullable + ", allOf: [{description: d}]}]}",
-			"Apart": "{allOf: [{" + nullable + "}, {description: d}]}",
-		}},
-		{"Pair", map[string]string{
-			"Flat": "{" + pair + ", description: d}", "Beside": "{allOf: [{description: d}], " + pair + "}",
-			"Entry": "{allOf: [{description: d}, {" + pair + "}]}",
-		}},
-		{"PairEmpty", map[string]string{"Flat": "{" + pair + "}", "Beside": "{allOf: [{}], " + pair + "}",
-			"Ref": "{allOf: [{$ref: '#/components/schemas/E'}], " + pair + "}"}},
-		{"Typed", map[string]string{"Flat": "{type: object, " + objects + "}", "Beside": "{" + objects + ", allOf: [{type: object}]}"}},
+	const ref = "$ref: '#/components/schemas/E'"
+	rows := []openapitest.Row{
+		{Name: "Nullable", Spellings: openapitest.Spellings(nullable, "description: d")},
+		{Name: "Pair", Spellings: openapitest.Spellings("description: d", openapitest.SplitKeywords(pair)...)},
+		{Name: "PairEmpty", Spellings: alsoSpelt(openapitest.Spellings("{}", openapitest.SplitKeywords(pair)...),
+			"Ref", only(openapitest.Spellings(ref, openapitest.SplitKeywords(pair)...), "Beside"))},
+		{Name: "Typed", Spellings: alsoSpelt(openapitest.Spellings("type: object", objects),
+			"UnionFirst", only(openapitest.Spellings(objects, "type: object"), "UnionEntry"))},
 	}
 	readings := compileSpellingRows(t, shared, rows)
-	forgiveKeptRef(t, readings, "PairEmpty", "Ref")
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	forgiveKeptRef(t, readings, rows, ref)
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for _, row := range []string{"Pair", "PairEmpty"} {
 		assert.Contains(t, readings[false][row]["Flat"]["component"].Findings, "warning "+diag.UnsatisfiableSchema,
 			"%s: the pair shares no value", row)
-	}
-}
-
-// forgiveKeptRef takes the $ref the spelling of row keeps verbatim, and the
-// one info it draws, out of that spelling's reading, requiring both there.
-// Infos are counted once, so the info stays where the row's flat spelling
-// draws one of its own there.
-func forgiveKeptRef(t *testing.T, readings map[bool]map[string]map[string]map[string]spelledPosition, row, spelling string) {
-	t.Helper()
-	const info = "info " + diag.DegradedConstruct
-	for _, byRow := range readings {
-		for position, reading := range byRow[row][spelling] {
-			if !assert.Equal(t, ir.ReasonDegradedLowering, reading.View.Kept["openapi:$ref"], "%s %s at the %s keeps its $ref", row, spelling, position) {
-				continue
-			}
-			at := slices.Index(reading.Findings, info)
-			if !assert.GreaterOrEqual(t, at, 0, "%s %s at the %s reports its $ref", row, spelling, position) {
-				continue
-			}
-			reading.View.Kept = maps.Clone(reading.View.Kept)
-			delete(reading.View.Kept, "openapi:$ref")
-			if slices.Contains(byRow[row]["Flat"][position].Findings, info) {
-				byRow[row][spelling][position] = reading
-				continue
-			}
-			reading.Findings = slices.Delete(slices.Clone(reading.Findings), at, at+1)
-			byRow[row][spelling][position] = reading
-		}
 	}
 }
 
@@ -504,14 +435,14 @@ func forgiveKeptRef(t *testing.T, readings map[bool]map[string]map[string]map[st
 func TestUnionBesideBody_ATypeListOnAnEntryIsReadAsBesideTheUnion(t *testing.T) {
 	t.Parallel()
 	shared := []string{"Null: {type: 'null'}"}
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"Members": {"type: [object, 'null'], properties: {a: {type: string}}",
 			"oneOf: [{type: object, properties: {x: {type: string}}}]"},
 		"Pair": {"type: [object, 'null']", "oneOf: [{type: object}], anyOf: [{type: object, properties: {p: " +
 			"{type: string}}}, {$ref: '#/components/schemas/Null'}]"},
 	})
 	readings := compileSpellingRows(t, shared, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for _, row := range []string{"Members", "Pair"} {
 		for _, variant := range readings[false][row]["Flat"]["component"].View.Variants {
 			assert.NotContains(t, variant.Kept, "openapi:type", "%s: no variant keeps the list", row)
@@ -527,12 +458,12 @@ func TestUnionBesideBody_ATypeListOnAnEntryIsReadAsBesideTheUnion(t *testing.T) 
 // and that two unions sharing no value are reported (GitHub #2089).
 func TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
 	t.Parallel()
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"ObjectOrString": {"type: [object, string]", "oneOf: [{$ref: '#/components/schemas/A'}, {type: boolean}]"},
 		"StringOrNull":   {"type: [string, 'null']", "oneOf: [{$ref: '#/components/schemas/A'}, {type: 'null'}]"},
 	})
 	readings := compileSpellingRows(t, besideShared, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	objectOrString := readings[false]["ObjectOrString"]["Flat"]["component"]
 	assert.Equal(t, ir.KindUnion, objectOrString.View.Kind)
 	assert.Len(t, objectOrString.View.Variants, 1, "the boolean branch is no variant")
@@ -540,7 +471,7 @@ func TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
 		"the dead branch is kept under its own key")
 	assert.Equal(t, []string{"warning " + diag.UnsatisfiableSchema}, notInfos(objectOrString.Findings))
 	_, flatDiags := compileAnnotationSpec(t, "rest", admissionSpec("3.1.0", "", append(slices.Clone(besideShared),
-		"P: "+rows[slices.IndexFunc(rows, func(r spellingRow) bool { return r.name == "ObjectOrString" })].spellings["Flat"])...))
+		"P: "+openapitest.RowNamed(t, rows, "ObjectOrString").Spellings["Flat"])...))
 	requireOneUnsatisfiable(t, flatDiags, "/components/schemas/P", "/components/schemas/P", "oneOf/1")
 	stringOrNull := readings[false]["StringOrNull"]["Flat"]["component"]
 	assert.Equal(t, ir.KindEnum, stringOrNull.View.Kind, "null alone is admitted")
@@ -610,12 +541,9 @@ func TestUnionBesideBody_AnEntryKeepsWhatItCannotHoldOnceOnTheUnion(t *testing.T
 	} {
 		t.Run(keyword, func(t *testing.T) {
 			t.Parallel()
-			rows := []spellingRow{{"Kept", map[string]string{
-				"Wrap":  "{allOf: [{$ref: '#/components/schemas/T'}], " + written + ", " + union + "}",
-				"Entry": "{allOf: [{$ref: '#/components/schemas/T'}, {" + written + ", " + union + "}]}",
-			}}}
+			rows := []openapitest.Row{{Name: "Kept", Spellings: openapitest.Spellings("$ref: '#/components/schemas/T'", written, union)}}
 			readings := compileSpellingRows(t, shared, rows)
-			requireSpellingsAlike(t, readings, rows, "Wrap")
+			openapitest.RequireRowsAlike(t, readings, rows, "Beside")
 			entry := readings[false]["Kept"]["Entry"]["component"].View
 			assert.Equal(t, ir.KindUnion, entry.Kind)
 			assert.Contains(t, entry.Kept, "openapi:"+keyword, "the Union keeps the keyword")
@@ -636,19 +564,19 @@ func TestUnionBesideBody_ResourceKeywordsInABranchDeclareNoShape(t *testing.T) {
 	t.Parallel()
 	body := "type: object, properties: {a: {type: string}, b: {type: string}}"
 	branch := func(keyword string) string { return "oneOf: [{required: [a], " + keyword + "}, {required: [b]}]" }
-	rows := besideRows(map[string][2]string{
+	rows := openapitest.Rows(map[string][2]string{
 		"Anchor":     {body, branch("$anchor: first")},
 		"Schema":     {body, branch("$schema: 'https://json-schema.org/draft/2020-12/schema'")},
 		"Vocabulary": {body, branch("$vocabulary: {'https://json-schema.org/draft/2020-12/vocab/core': true}")},
 		"Identifier": {body, branch("$id: 'https://example.com/first.json'")},
 	})
 	readings := compileSpellingRows(t, nil, rows)
-	requireSpellingsAlike(t, readings, rows, "Flat")
+	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 	for _, row := range rows {
-		flat := readings[false][row.name]["Flat"]["component"]
-		assert.Equal(t, ir.KindModel, flat.View.Kind, row.name)
-		assert.Equal(t, ir.ReasonValidationOnly, flat.View.Kept["openapi:oneOf"], row.name)
-		assert.Equal(t, []string{"info " + diag.ValidationOnlyKeyword}, flat.Findings, row.name)
+		flat := readings[false][row.Name]["Flat"]["component"]
+		assert.Equal(t, ir.KindModel, flat.View.Kind, row.Name)
+		assert.Equal(t, ir.ReasonValidationOnly, flat.View.Kept["openapi:oneOf"], row.Name)
+		assert.Equal(t, []string{"info " + diag.ValidationOnlyKeyword}, flat.Findings, row.Name)
 	}
 
 	doc, _ := compileAnnotationSpec(t, "relative", admissionSpec("3.1.0", "",

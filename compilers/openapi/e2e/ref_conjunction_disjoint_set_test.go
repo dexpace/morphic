@@ -12,20 +12,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
-// fourSpellings are the four ways a schema writes keywords k beside a $ref to
-// T: beside it, beside an allOf of it, on its allOf entry, and on an entry of
-// their own.
-func fourSpellings(k string) map[string]string {
-	ref := "$ref: '#/components/schemas/T'"
-	return map[string]string{
-		"beside the $ref":  "{" + ref + ", " + k + "}",
-		"beside an allOf":  "{allOf: [{" + ref + "}], " + k + "}",
-		"on its entry":     "{allOf: [{" + ref + ", " + k + "}]}",
-		"on an entry next": "{allOf: [{" + ref + "}, {" + k + "}]}",
-	}
+// besideRefSpellings are the ways a schema writes keywords k beside a $ref to
+// T, in every placement openapitest.Spellings gives but the two that write an
+// allOf in an allOf: the documents are compared with each entry's pointer read
+// as the use's, which reads one level of allOf (relocater).
+func besideRefSpellings(k string) map[string]string {
+	return openapitest.Except(openapitest.Spellings(refTo("T"), k),
+		"relocater reads one level of allOf", "Deep", "OneEntryUnionEntry")
 }
 
 // requireOneDocument holds the four spellings of k beside a $ref to the
@@ -35,7 +32,7 @@ func fourSpellings(k string) map[string]string {
 // an entry.
 func requireOneDocument(t *testing.T, sites []conjSite, target, k, elected string) {
 	t.Helper()
-	spellings := fourSpellings(k)
+	spellings := besideRefSpellings(k)
 	written := func(site conjSite, schema string) entryWritten {
 		doc, diags := compileAnnotationSpec(t, "conjunction", site.write("3.1.0", schema, target))
 		require.NotNil(t, doc)
@@ -45,7 +42,7 @@ func requireOneDocument(t *testing.T, sites []conjSite, target, k, elected strin
 		return writtenOf(t, site, doc, diags)
 	}
 	for _, site := range sites {
-		want := written(site, spellings["beside the $ref"])
+		want := written(site, spellings["Flat"])
 		for name, schema := range spellings {
 			got := written(site, schema)
 			assert.Empty(t, cmp.Diff(want, got, cmp.AllowUnexported(entryWritten{})), "%s, %s", site.name, name)
@@ -79,7 +76,7 @@ var disjointSets = map[string]struct {
 // the const and the enum once each, with the one warning at the position.
 func requireTheBottomInEverySpelling(t *testing.T, name, target, keywords string) {
 	t.Helper()
-	for spelling, schema := range fourSpellings(keywords) {
+	for spelling, schema := range besideRefSpellings(keywords) {
 		doc, diags := compileUnrefused(t, conjSites[0].write("3.1.0", schema, target))
 		model, ok := kindNode(t, doc, componentID("Use")).(*ir.Model)
 		if !assert.True(t, ok, "%s, %s: the bottom", name, spelling) {
@@ -111,7 +108,7 @@ func TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef(t *testing.T) {
 			continue
 		}
 		requireOneDocument(t, conjSites, tc.target, tc.keywords, tc.elected)
-		for spelling, schema := range fourSpellings(tc.keywords) {
+		for spelling, schema := range besideRefSpellings(tc.keywords) {
 			doc, _ := compileUnrefused(t, conjSites[0].write("3.1.0", schema, tc.target))
 			switch node := kindNode(t, doc, componentID("Use")).(type) {
 			case *ir.Enum:
