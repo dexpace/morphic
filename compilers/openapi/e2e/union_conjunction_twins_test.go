@@ -262,8 +262,7 @@ func sameNode(t *testing.T, want, got bodyView, label string) {
 // kept, an unrecognized one restricting the target, a $ref branch, one
 // writing beside its $ref too, the one of the two $refs the election keeps,
 // and a type beside the body's $ref in each variant. The target's bounds stay
-// its own, and the body's length, binding no uuid's or date's text, is kept on
-// the Union, as beside an inline type.
+// its own; the Union keeps the body's length, which binds no uuid's text.
 func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const body = "$ref: '#/components/schemas/B'"
