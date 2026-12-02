@@ -86,10 +86,8 @@ func retiredCitations(root string) ([]string, error) {
 		}
 		return nil
 	}
-	for _, tree := range documentTrees() {
-		if err := keydoc.Walk(root, tree, visit); err != nil {
-			return nil, err
-		}
+	if err := walkDocumentTrees(root, visit); err != nil {
+		return nil, err
 	}
 	return problems, nil
 }

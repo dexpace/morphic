@@ -96,10 +96,8 @@ func testNameProblems(root string, declared map[string]map[string]bool) ([]strin
 		problems, named = append(problems, found...), named+n
 		return nil
 	}
-	for _, tree := range documentTrees() {
-		if err := keydoc.Walk(root, tree, visit); err != nil {
-			return nil, 0, err
-		}
+	if err := walkDocumentTrees(root, visit); err != nil {
+		return nil, 0, err
 	}
 	return problems, named, nil
 }
