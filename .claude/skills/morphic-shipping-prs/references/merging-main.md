@@ -272,12 +272,25 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   needs one, apply the head's diff to the files the claim reads onto that PR's head, as
   `references/merging-main.md#replay-own-diff-onto-main` replays one:
   `git diff --binary "origin/main...<head>" -- <files> | git apply --3way`. Run the claim there and
-  report the tree as that PR's head, not `main`. Only where the diff does not apply, report that no
-  test ran.
+  report the tree as that PR's head, not `main`. Where the diff does not apply
+  (`references/merging-main.md#failed-apply-without-markers`), report that no test ran.
 - **Why.** A PR's body stated a count with another PR merged in, which conflicted with `main` in six
   files the first does not touch, while the first's files applied cleanly to its head (#2366).
 - **Probe.** In a detached worktree of the other PR's head, the command exits 0, or 1 with conflict
-  markers on a conflicting hunk.
+  markers or none.
+
+## Read a failed `git apply --3way` with no marker as nothing applied
+`failed-apply-without-markers`
+
+- **Rule.** On a conflict, `git apply --3way` exits 1, marking each conflicted file and applying the
+  rest. Where a file the diff touches is absent from the tree, it exits 1 with no marker
+  (`error: <file>: does not exist in index`) and applies nothing, so a check reads the other head
+  alone. Read any nonzero exit with no marker as the diff not applying: `git reset -q --hard`, and
+  report that no test ran.
+- **Why.** At 12624a768, lacking `rule-format.md` and two more files a skills diff edited, the apply
+  exited 1 with no marker and an empty `git status`, and the skills lint passed (#2379).
+- **Probe.** In a scratch repository, a two-file diff applied onto a commit deleting one exits 1,
+  and `git status --porcelain` and `git grep -l '^<<<<<<<'` print nothing.
 
 ## Run the skills lint on each trial merge of a skill edit
 `trial-merge-lints-the-skills`
