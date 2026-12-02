@@ -90,4 +90,4 @@ from the live copy (`references/commits-and-prs.md#edit-pr-body-from-live-copy`)
 
 - `references/commits-and-prs.md`: commit and PR text, scope, recorded decisions, commit contents.
 - `references/closing-issues.md`: closing issues.
-- `references/merging-main.md`: merging `main` in, rewording below it, losing neither side.
+- `references/merging-main.md`: merging `main` in, rewording unpushed commits, losing neither side.
