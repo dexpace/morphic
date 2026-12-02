@@ -31,7 +31,7 @@ func scalarTypeID(loweringContext lowering.Ctx, types *compile.Types, depth int,
 	homes boundHomes, placement nodePlacement,
 ) (builtPosition, keySet, []ir.Diagnostic) {
 	flattenedEntries := placement.flattenedEntries(loweringContext, schema, pointer)
-	shape := scalarShapeOf(contentConjuncts(schema, pointer, flattenedEntries).encoding.Node, kind, formatBesideFlattenedEntries(schema, flattenedEntries))
+	shape := scalarShapeOf(contentConjuncts(schema, pointer, flattenedEntries).encoding.Node, kind, writtenFormat(formatConjunct(schema, "", flattenedEntries).Node))
 	shape.shared = shape.shared && !flattenedEntryWritesContent(kind, flattenedEntries)
 	if shape.shared {
 		// The type and the format beside it selected the shared primitive.
@@ -53,12 +53,6 @@ func flattenedEntryWritesContent(typeName statement.JSONSchemaTypeName, flattene
 	return takesContent(kindsOfTypeNameOrAny(typeName)) && slices.ContainsFunc(flattenedEntries, func(flattenedEntry annotation.FlattenedAllOfEntry) bool {
 		return declaresContentVocabulary(flattenedEntry.Node)
 	})
-}
-
-// formatBesideFlattenedEntries returns the format the node of schema takes
-// beside flattenedEntries, the conjuncts it is read beside (formatConjunct).
-func formatBesideFlattenedEntries(schema *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry) string {
-	return writtenFormat(formatConjunct(schema, "", flattenedEntries).Node)
 }
 
 // formatConjunct returns the conjunct of the format the node of schema, written
@@ -117,7 +111,7 @@ type scalarShape struct {
 // table lists a Scalar over the type's base keeping the format as its encoding
 // name; and a pairing typeformat.Lookup lists the primitive it selects, shared
 // unless schema writes the content vocabulary for a type that takes it, a
-// string's (keywordAppliesTo).
+// string's (typeformat.InstanceKindsKeywordAppliesTo).
 func scalarShapeOf(schema *statement.Schema, typeName statement.JSONSchemaTypeName, format string) scalarShape {
 	key := string(typeName)
 	var read keySet
@@ -458,7 +452,7 @@ func contentOverridesFormat(schema *statement.Schema, formatName string) bool {
 
 // contentSchemaRef lowers contentSchema — the shape the encoded value has once
 // decoded — to Encoding.Schema. Its value is a schema, so it lowers like every
-// other sub-schema position (fillAdditional, patternProperties): hoisted at its
+// other sub-schema position (fillCatchAll, patternProperties): hoisted at its
 // own pointer and referenced by ID, never carried beside the encoding as a raw
 // blob a consumer would have to re-parse.
 //
@@ -484,7 +478,7 @@ func contentSchemaRef(loweringContext lowering.Ctx, types *compile.Types, depth 
 var contentKeywords = []string{"contentEncoding", "contentMediaType", "contentSchema"}
 
 // takesContent reports whether a reader of values of the kinds takes reads the
-// content vocabulary, which applies to a string alone (keywordAppliesTo).
+// content vocabulary, which applies to a string alone (typeformat.InstanceKindsKeywordAppliesTo).
 func takesContent(takes kindSet) bool {
 	return taken(takes, "contentEncoding")
 }

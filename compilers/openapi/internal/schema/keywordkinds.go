@@ -4,24 +4,11 @@
 package schema
 
 import (
-	"encoding/json/jsontext"
-
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 )
-
-// keywordAppliesTo returns the kinds keyword, written with value, constrains,
-// as the applies-to table reads them (typeformat.InstanceKindsKeywordAppliesTo):
-// the numeric bounds a number, the string bounds and the content vocabulary a
-// string, the property counts an object (JSON Schema Validation 2020-12 §6.2,
-// §6.3, §6.5 and §8, which the earlier drafts group alike). An instance of
-// another kind satisfies such a keyword (JSON Schema Core 2020-12 §7.6.1), so
-// it says nothing of a value only other kinds can be.
-func keywordAppliesTo(keyword string, value jsontext.Value) kindSet {
-	return typeformat.InstanceKindsKeywordAppliesTo(keyword, value)
-}
 
 // boundKinds returns the kinds a reader of the bounds schema writes takes:
 // those its home lowers to (docs/compilers/openapi.md#constraints), as the run
@@ -56,7 +43,7 @@ func writesBound(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // declaresBound reports whether schema writes a value bound or a collection
 // bound.
 func declaresBound(schema *statement.Schema) bool {
-	return declaresValueConstraints(schema) || hasAnyKey(schema, collectionBoundKeywords)
+	return hasAnyKey(schema, valueConstraintKeywords) || hasAnyKey(schema, collectionBoundKeywords)
 }
 
 // conjunctTakes returns the kinds whose value bounds a reader of the kinds
@@ -71,14 +58,14 @@ func conjunctTakes(takes kindSet, schema *statement.Schema) kindSet {
 
 // taken reports whether a reader of values of the kinds takes reads keyword,
 // a value bound or the content vocabulary: whether keyword applies to a value
-// of one of them (keywordAppliesTo).
+// of one of them (typeformat.InstanceKindsKeywordAppliesTo).
 func taken(takes kindSet, keyword string) bool {
-	return takes&keywordAppliesTo(keyword, nil) != 0
+	return takes&typeformat.InstanceKindsKeywordAppliesTo(keyword, nil) != 0
 }
 
 // boundsFor returns the groups of value bounds annotation.Constraints reads for
 // a reader of the kinds takes: each group whose keywords apply to one of them
-// (keywordAppliesTo), the numeric bounds for a number, the string bounds for a
+// (typeformat.InstanceKindsKeywordAppliesTo), the numeric bounds for a number, the string bounds for a
 // string and the property counts for an object.
 func boundsFor(takes kindSet) annotation.Bounds {
 	var bounds annotation.Bounds
@@ -86,7 +73,7 @@ func boundsFor(takes kindSet) annotation.Bounds {
 		keyword string
 		bounds  annotation.Bounds
 	}{{"minimum", annotation.NumberBounds}, {"minLength", annotation.StringBounds}, {"minProperties", annotation.ObjectBounds}} {
-		if takes&keywordAppliesTo(group.keyword, nil) != 0 {
+		if takes&typeformat.InstanceKindsKeywordAppliesTo(group.keyword, nil) != 0 {
 			bounds |= group.bounds
 		}
 	}

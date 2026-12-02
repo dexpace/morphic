@@ -30,24 +30,17 @@ type unevaluatedScopeKey struct{ schema *statement.Schema }
 // unevaluatedScope is the scope of the unevaluated keywords a schema writes,
 // beside it and through each composition.
 type unevaluatedScope struct {
-	// typed says every evaluator reached is one the IR types.
+	// typed says every evaluator reached is one the IR types: own properties,
+	// patternProperties, a catch-all, items and prefixItems, every schema an
+	// allOf entry brings, inline or through a $ref, transitively, and a oneOf
+	// whose branches require disjoint const or enum tags. An if, a
+	// dependentSchemas, a contains or an anyOf reached, or a oneOf whose
+	// branches may overlap, evaluates locations the IR does not type, so the
+	// keyword is kept verbatim (docs/compilers/openapi.md#validation-only).
 	typed bool
 	// pastTheFlattening says a schema reached evaluates members a catch-all
 	// beyond the flattening would read too (evaluatesPastTheFlattening).
 	pastTheFlattening bool
-}
-
-// typesUnevaluatedCatchAll reports whether every evaluator an unevaluated
-// keyword schema writes reaches, beside it and through each composition, is
-// one the IR types: own properties, patternProperties, a catch-all, items and
-// prefixItems, every schema an allOf entry brings, inline or through a $ref,
-// transitively, and a oneOf whose branches require disjoint const or enum
-// tags. An if, a dependentSchemas, a contains or an anyOf it reaches, or a
-// oneOf whose branches may overlap, evaluates locations the IR does not
-// type, so the keyword is kept verbatim
-// (docs/compilers/openapi.md#validation-only).
-func typesUnevaluatedCatchAll(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return unevaluatedScopeOf(loweringContext, schema).typed
 }
 
 // unevaluatedScopeOf returns the scope of schema's unevaluated keywords, read
@@ -219,9 +212,9 @@ func tagsApart(a, b map[string]map[string]kindSet) bool {
 // closesAfterComposition reports whether schema's `unevaluatedProperties:
 // false` closes its model once composition is resolved: the keyword is live
 // (annotation.ClosesAfterComposition), and every evaluator it reaches is one
-// the IR types (typesUnevaluatedCatchAll).
+// the IR types (unevaluatedScope.typed).
 func closesAfterComposition(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return annotation.ClosesAfterComposition(schema) && typesUnevaluatedCatchAll(loweringContext, schema)
+	return annotation.ClosesAfterComposition(schema) && unevaluatedScopeOf(loweringContext, schema).typed
 }
 
 // unevaluatedTyped says which of schema's unevaluated keywords built, the node
@@ -244,14 +237,14 @@ func unevaluatedTyped(loweringContext lowering.Ctx, schema *statement.Schema, bu
 // unevaluatedItems as the elements past its prefixItems, or past none: no
 // items beside it, which would evaluate each and leave it saying nothing, no
 // composition it reaches through, which is kept as at the base, one type, and
-// no evaluator it reaches the IR does not type (typesUnevaluatedCatchAll).
+// no evaluator it reaches the IR does not type (unevaluatedScope.typed).
 func unevaluatedItemsTyped(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	array := schema.ArrayKeywords()
 	if _, listed := listedItems(schema); listed || array.UnevaluatedItems.SchemaValueForm() == statement.Unwritten ||
 		array.Items.SchemaValueForm() != statement.Unwritten || len(effectiveTypes(schema)) > 1 {
 		return false
 	}
-	return len(loweringContext.Statements().Read(schema).Entries) == 0 && typesUnevaluatedCatchAll(loweringContext, schema)
+	return len(loweringContext.Statements().Read(schema).Entries) == 0 && unevaluatedScopeOf(loweringContext, schema).typed
 }
 
 // elementsPast returns the schema typing the elements of the array schema

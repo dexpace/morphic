@@ -45,7 +45,7 @@ func oneRefRestOf(loweringContext lowering.Ctx, schema *statement.Schema) (oneRe
 		return oneRefRest{}, false
 	}
 	chain, within := scalarChainOf(loweringContext, ref)
-	if !within || !chain.ok || chain.root.enum || bodyWrites(loweringContext, schema, func(written *statement.Schema) bool {
+	if !within || !chain.ok || chain.root.enum || slices.ContainsFunc(readConjunction(loweringContext, schema).written, func(written *statement.Schema) bool {
 		return !writesOnlyBound(written, chain.root.jsonType)
 	}) {
 		return oneRefRest{}, false

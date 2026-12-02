@@ -308,7 +308,7 @@ func (r keywordRead) also(keyword string) keywordRead {
 // index at, writes are read where the position lowered: a wrapper's allOf, what
 // the entry folds (allOfEntryFolding.folds), what the principal restates
 // (principalRestates) but a union it does not lower, the type and the
-// discriminator the position's union reads (unionReadsType, routesUnion), and a
+// discriminator the position's union reads (unionBesideRest.readsType, routesUnion), and a
 // key of readDomain an inline principal building the node the position owns
 // (inlinePrincipalBuiltPositionNode) reads or keeps (keepUnread), where entry
 // is that principal. A value set's union and content vocabulary are kept;
@@ -320,7 +320,7 @@ func unreadKeywordRead(position refinedPosition, entry allOfEntry, at int) keywo
 	speaks := position.flattenedEntries.folds(loweringContext, entrySchema, at)
 	entryBuiltPositionNode := position.principalBuiltPositionNode && refinementValue.principalIs(entry)
 	collapsed := position.collapsed && refinementValue.principalIs(entry)
-	typeRead := unionReadsType(loweringContext, schema)
+	typeRead := readLoweredUnion(loweringContext, schema).besideRest.readsType()
 	_, set := valueSetPrincipal(refinementValue)
 	return func(key string) bool {
 		switch {
@@ -540,7 +540,7 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 
 // writesNone reports whether schema writes none of keywords, one keyword or one
 // group: an inline principal writing none of them builds a node taking them off
-// the conjuncts it is read beside (formatBesideFlattenedEntries,
+// the conjuncts it is read beside (formatConjunct,
 // elementConjunct), the keywords beside the allOf among them.
 func writesNone(schema *statement.Schema, keywords ...string) bool {
 	return !slices.ContainsFunc(keywords, func(keyword string) bool { return hasKey(schema, keyword) })
@@ -625,7 +625,7 @@ func declaresTheIdiomsNull(loweringContext lowering.Ctx, position, schema *state
 // writes the referent's writes alike, a list compared whole, and every other
 // the referent's writes is a note or an extension, so the two validate alike
 // (docs/compilers/openapi.md#allof-refinement). The two are compared as two
-// copies are (readAlikeAt), so a copy in another document says something.
+// copies are (sameMeaning.text), so a copy in another document says something.
 func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, key string) bool {
 	principal := refinementValue.principal
 	if key == "properties" && principal != nil && principal.schema.Ref != nil {
@@ -654,7 +654,7 @@ func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement
 		return false
 	}
 	text, err := annotation.RawFromNode(written)
-	return err == nil && readAlikeAt(loweringContext, keywordAt, targetAt, text)
+	return err == nil && newSameMeaning(loweringContext, noneLowered()).text(keywordAt, targetAt, text)
 }
 
 // restatesReferentProperties reports whether the properties schema writes, on

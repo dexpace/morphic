@@ -111,7 +111,7 @@ func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue st
 		}
 		r.total, r.own = r.total.conjoin(own), r.own.conjoin(own)
 		r.union = r.union || writesUnionBut(conjunctValue.Schema, skip)
-		r.structure = r.structure || writesStructure(conjunctValue.Schema)
+		r.structure = r.structure || hasAnyKey(conjunctValue.Schema, structureKeywords)
 		r.nullable = r.nullable || nullableTrue(conjunctValue.Schema)
 	}
 }
@@ -156,15 +156,9 @@ func writesUnionBut(schema *statement.Schema, skip nullSkip) bool {
 	})
 }
 
-// writesStructure reports whether schema writes a keyword that applies to the
-// members or elements of an instance, which the nullable-inference policy
-// reads as a conjunct of its own beside a reference.
-func writesStructure(schema *statement.Schema) bool {
-	return hasAnyKey(schema, structureKeywords)
-}
-
 // structureKeywords are the keywords applying to the members or elements of an
-// instance (writesStructure).
+// instance, which the nullable-inference policy reads as a conjunct of its own
+// beside a reference.
 var structureKeywords = []string{"properties", "items", "prefixItems", "additionalProperties", "patternProperties"}
 
 // branchesNull is what one union's branches say of null, read over answerOf,

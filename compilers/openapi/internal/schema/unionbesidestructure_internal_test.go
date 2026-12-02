@@ -120,7 +120,7 @@ func TestConjunction_ReportsAskedOfNoSuchUnionSayNothing(t *testing.T) {
     Composed: {allOf: [{type: string}], oneOf: [{type: integer}]}
 `))
 	plain, kept := conjunctionSchema(t, lowerer, "Plain"), conjunctionSchema(t, lowerer, "Kept")
-	assert.Empty(t, diagDeadBesideBody(lowerer.Ctx, plain, "/components/schemas/Plain"))
+	assert.Empty(t, diagDeadAtUnion(lowerer.Ctx, plain, "/components/schemas/Plain", false))
 	assert.Empty(t, diagRefusedBranches(lowerer.Ctx, kept, "/components/schemas/Kept", "a node"))
 	assert.Empty(t, diagUnionApartFromBody(lowerer.Ctx, conjunctionSchema(t, lowerer, "Composed"), "/components/schemas/Composed", "a node"))
 	assert.Empty(t, keptEntryUnion(lowerer.Ctx, kept, "/components/schemas/Kept", builtPosition{}))

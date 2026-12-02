@@ -10,6 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 )
 
 // conjunctionUnion is one union a position's conjunction writes: the oneOf or
@@ -187,7 +188,7 @@ func discriminatorBesideUnion(loweringContext lowering.Ctx, schema *statement.Sc
 }
 
 // sameDiscriminator reports whether a and b, two discriminators, write the
-// same JSON in one document, read against one base (readAlikeAt), so either
+// same JSON in one document, read against one base (sameMeaning.text), so either
 // says what the other does.
 func sameDiscriminator(loweringContext lowering.Ctx, a, b *statement.Discriminator) bool {
 	if a == b {
@@ -195,7 +196,7 @@ func sameDiscriminator(loweringContext lowering.Ctx, a, b *statement.Discriminat
 	}
 	text, _ := renderedWhole(a.Node)
 	other, _ := renderedWhole(b.Node)
-	return text != nil && bytes.Equal(text, other) && readAlikeAt(loweringContext, a.At, b.At, text)
+	return text != nil && bytes.Equal(text, other) && newSameMeaning(loweringContext, noneLowered()).text(a.At, b.At, text)
 }
 
 // loweredUnionWrittenBy reports whether holder, position's schema or an inline
@@ -573,27 +574,20 @@ func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.
 
 // bodyKeywordsApplyTo reports whether schema or an inline entry of its
 // flattened allOf writes a keyword applying to one of kinds and not to every
-// kind (keywordAppliesTo).
+// kind (typeformat.InstanceKindsKeywordAppliesTo).
 func bodyKeywordsApplyTo(loweringContext lowering.Ctx, schema *statement.Schema, kinds kindSet) bool {
-	return bodyWrites(loweringContext, schema, func(written *statement.Schema) bool {
+	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, func(written *statement.Schema) bool {
 		return slices.ContainsFunc(written.Keys, func(key statement.Key) bool {
-			applies := keywordAppliesTo(key.Name, nil)
+			applies := typeformat.InstanceKindsKeywordAppliesTo(key.Name, nil)
 			return applies&^kindNull != everyKindButNull && applies&kinds != 0
 		})
 	})
 }
 
-// bodyWrites reports whether writes holds of schema or of an inline entry of
-// its flattened allOf: the conjuncts a body writes itself, its $refs aside
-// (conjunction.written).
-func bodyWrites(loweringContext lowering.Ctx, schema *statement.Schema, writes func(*statement.Schema) bool) bool {
-	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, writes)
-}
-
 // bodyWritesValueSet reports whether schema or an inline entry of its
 // flattened allOf writes an enum or a const.
 func bodyWritesValueSet(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return bodyWrites(loweringContext, schema, func(written *statement.Schema) bool { return enumWritten(written) || written.Const() != nil })
+	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, func(written *statement.Schema) bool { return enumWritten(written) || written.Const() != nil })
 }
 
 // bodyKind returns the one kind, null aside, the body of schema's conjunction
@@ -809,22 +803,13 @@ func branchOverlapOf(loweringContext lowering.Ctx, branch *statement.Statement, 
 	return branchDisjoint
 }
 
-// unionReadsType reports whether the union schema's conjunction chooses is
-// lowered with the body's kinds, as the position itself, its live branches
-// conjoined with them, distributed across them or the null they leave alone:
-// then a `type` the body writes is read wherever it is written, as beside the
-// union (docs/compilers/openapi.md#union-beside-structure).
-func unionReadsType(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return readLoweredUnion(loweringContext, schema).besideRest.readsType()
-}
-
 // routesUnion reports whether conjunct, schema or an inline entry of its allOf,
 // writes the discriminator beside the union schema's conjunction
 // chooses (discriminatorBesideUnion), which the union's lowering reads where it
-// lowers the union (unionReadsType).
+// lowers the union (unionBesideRest.readsType).
 func routesUnion(loweringContext lowering.Ctx, schema, conjunctSchema *statement.Schema) bool {
 	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
-	if !ok || conjunctSchema.Discriminator() == nil || !unionReadsType(loweringContext, schema) || unionCollapses(loweringContext, schema, loweredUnion.holder) {
+	if !ok || conjunctSchema.Discriminator() == nil || !readLoweredUnion(loweringContext, schema).besideRest.readsType() || unionCollapses(loweringContext, schema, loweredUnion.holder) {
 		return false
 	}
 	disc, _ := discriminatorBesideUnion(loweringContext, schema, "", loweredUnion)
@@ -875,7 +860,7 @@ func catchAllRejects(loweringContext lowering.Ctx, catchAll catchAllSource, bran
 // typesNull reports whether schema or an inline entry of its allOf writes a
 // type naming null, which the reference to the position reads as admitting it.
 func typesNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return bodyWrites(loweringContext, schema, func(written *statement.Schema) bool { return slices.Contains(written.Types(), statement.KindNull) })
+	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, func(written *statement.Schema) bool { return slices.Contains(written.Types(), statement.KindNull) })
 }
 
 // restAddsToBranches reports whether the body of schema's conjunction

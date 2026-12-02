@@ -492,7 +492,7 @@ func textBoundsKept(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 
 // collectionBoundsIntersectedWithFlattenedEntries is cons intersected with the
 // collection bounds flattenedEntries write where homes.collection holds, which
-// agree where they speak (foldingAllOfEntries).
+// agree where they speak (allOfEntryFoldingOf).
 func collectionBoundsIntersectedWithFlattenedEntries(cons *ir.Constraints, flattenedEntries []annotation.FlattenedAllOfEntry, homes boundHomes) *ir.Constraints {
 	if !homes.collection {
 		return cons
@@ -554,7 +554,7 @@ func referenceHolds(schema *statement.Schema, keyword string) bool {
 // with.
 //
 // One list, read by the predicate that hoists a node for them
-// (declaresValueConstraints) and by the recorder that keeps the ones no node can
+// (declaresBound) and by the recorder that keeps the ones no node can
 // hold (declaredConstraints), so the two can never disagree about what a schema
 // wrote. Collection bounds are absent because they belong to the collection
 // nodes, or to what a reference owns, and are read by collectionConstraints or
@@ -566,16 +566,6 @@ var valueConstraintKeywords = []string{
 
 // collectionBoundKeywords are the keywords collectionConstraints reads.
 var collectionBoundKeywords = []string{"maxItems", "minItems", "uniqueItems"}
-
-// declaresValueConstraints reports whether schema sets any keyword
-// annotation.Constraints reads. It does not call it: that reports a malformed
-// bound, and a predicate must not emit diagnostics. The keywords are detected on
-// their raw nodes for the same reason numericBounds reads them there — a
-// magnitude beyond float64 leaves the model field nil while the keyword is
-// plainly written.
-func declaresValueConstraints(schema *statement.Schema) bool {
-	return hasAnyKey(schema, valueConstraintKeywords)
-}
 
 // declaredConstraints returns the value-constraint keywords schema writes, in
 // valueConstraintKeywords order.

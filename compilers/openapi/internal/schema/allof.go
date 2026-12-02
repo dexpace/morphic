@@ -28,7 +28,7 @@ import (
 // with provenance into their source entry.
 //
 // Value constraints written beside the allOf (minProperties, ...), or on an entry
-// that folds, are read as lowerModel reads a plain object's, on the same field,
+// that folds, are read as lowerModelAt reads a plain object's, on the same field,
 // not Unmodeled (GitHub #407). A composition that leaves only a
 // catch-all is a map, as a plain object's is (objectNode). Where discriminated is
 // false, a union the model composes, mixin where not nil, took s's discriminator
@@ -240,7 +240,7 @@ type allOfComposition struct {
 	// warning docs/compilers/openapi.md#allof-disjoint-conjuncts describes, and
 	// is nil otherwise (readAllOf).
 	disjoint []string
-	// speaks marks each entry that folds at the position (foldingAllOfEntries),
+	// speaks marks each entry that folds at the position (allOfEntryFoldingOf),
 	// and rebased each whose folding keywords write a relative $ref it reads
 	// against another base, so it does not. They are nil where the allOf is not
 	// what the position lowers (allOfDecides).
@@ -426,7 +426,7 @@ func compositionRequired(own []string, comp allOfComposition) []string {
 // An inline entry merges in place: its `properties` and `required`
 // (requireMembers) merge, its catch-all keywords where it closes the model
 // (catchAllSourceOf), what it writes for the position folds there
-// (foldingAllOfEntries), and the rest stays verbatim beside the model
+// (allOfEntryFoldingOf), and the rest stays verbatim beside the model
 // (keepUnmergedEntry, GitHub
 // #123).
 //
@@ -661,13 +661,13 @@ func keepUnmergedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.Pe
 // allOf, writes that the merge reads nowhere: not its properties and required,
 // but where no variant of a union split by kind composes them
 // (composesNoObject), what folds where comp says it speaks, the union the
-// position lowers with the type and discriminator it reads (unionReadsType,
+// position lowers with the type and discriminator it reads (unionBesideRest.readsType,
 // routesUnion), nor the catch-all of the entry closing the model. A flattened
 // entry's allOf is consumed; a boolean entry leaves no unread keywords
 // (addFalseEntryPendingKeeps), and a $ref entry homes its siblings on an alias
 // (fillRefEntry), unless it names nothing (failedRefUnreadKeywords).
 func compositionUnreadKeywords(loweringContext lowering.Ctx, position *statement.Schema, comp allOfComposition, i int) []string {
-	typeRead, noObject := unionReadsType(loweringContext, position), composesNoObject(loweringContext, position)
+	typeRead, noObject := readLoweredUnion(loweringContext, position).besideRest.readsType(), composesNoObject(loweringContext, position)
 	entry := comp.entries[i]
 	if entry.schema.Truth != statement.Stated {
 		return nil
@@ -871,7 +871,7 @@ func selectAllOfBase(loweringContext lowering.Ctx, entries []allOfEntry, positio
 // schema, or one of its discriminated ancestors declares names id, the node a
 // composition of schema lowers to; an empty id is no node, which none names.
 func routesTo(loweringContext lowering.Ctx, schema *statement.Schema, id ir.TypeID) bool {
-	return slices.ContainsFunc(append([]*statement.Schema{schema}, discriminatedAncestors(loweringContext, schema)...), func(a *statement.Schema) bool {
+	return slices.ContainsFunc(append([]*statement.Schema{schema}, slices.Concat(ancestorLevels(loweringContext, schema)...)...), func(a *statement.Schema) bool {
 		discriminator := modelDiscriminator(loweringContext, a).discriminator
 		return discriminator != nil && len(mappingTagsFor(loweringContext, discriminator, id)) > 0
 	})
@@ -896,11 +896,11 @@ type inHierarchyOf struct {
 
 // inHierarchy reports whether schema takes part in a discriminator hierarchy:
 // it declares a discriminator, or composes through allOf, at any depth, a
-// schema that does, the ancestors whose routes tag it (discriminatedAncestors).
+// schema that does, the ancestors whose routes tag it (ancestorLevels).
 // It reads the source, so no lowering order decides it, and every composition
 // naming schema asks, so it is read once a run.
 func inHierarchy(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return lowering.ReadOncePerRun(loweringContext, inHierarchyOf{schema}, func() bool {
-		return discriminates(loweringContext, schema) || len(discriminatedAncestors(loweringContext, schema)) > 0
+		return discriminates(loweringContext, schema) || len(slices.Concat(ancestorLevels(loweringContext, schema)...)) > 0
 	})
 }

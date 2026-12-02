@@ -17,11 +17,11 @@ import (
 
 // boundHomes says which bounds the position an allOf is written at has a field
 // for, so that an entry writing one folds there: the value bounds that apply to
-// a value of the kinds value (keywordAppliesTo), and the collection bounds;
+// a value of the kinds value (typeformat.InstanceKindsKeywordAppliesTo), and the collection bounds;
 // those a value of text of another kind keeps verbatim (boundRoot); and what
 // its builder reads off whichever conjunct writes it: the `items` group a List
 // or a Tuple reads (elementConjunct), the format a Scalar takes
-// (formatBesideFlattenedEntries), and the content vocabulary one over a string
+// (formatConjunct), and the content vocabulary one over a string
 // takes.
 type boundHomes struct {
 	value      kindSet
@@ -179,7 +179,7 @@ func unionHomes(loweringContext lowering.Ctx, schema *statement.Schema, homes bo
 // heldRoot returns the boundRoot of the node the position schema, written at
 // pointer and refined as refinementValue says, builds by dispatchValue: an
 // enum's, its ValueType's (valueSetRootAt), as its build reads it
-// (valueSetHomes), and any other's root, what its schemas read say.
+// (valueSetSite.homesOf), and any other's root, what its schemas read say.
 func heldRoot(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, pointer jsontext.Pointer,
 	dispatchValue dispatch, root boundRoot,
 ) boundRoot {

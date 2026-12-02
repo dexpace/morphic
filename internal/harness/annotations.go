@@ -52,7 +52,7 @@ type SiteKind string
 // to appear in SiteKinds(), the same way it does for Annotations() above.
 const (
 	// SiteDeclarationModel is an annotation on an object-shaped component,
-	// which lowers through the compiler's model path (lowerModel).
+	// which lowers through the compiler's model path (lowerModelAt).
 	SiteDeclarationModel SiteKind = "declaration-model"
 	// SiteDeclarationScalar is an annotation on a scalar-shaped component,
 	// which lowers through the compiler's alias path (internAlias in

@@ -20,19 +20,6 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerModel hoists an object schema as a Model, or as a MapT when the object
-// is a map and nothing else (objectNode): its value constraints, those that
-// apply to a value of the kinds takes, the property-set cardinality among them,
-// its own properties and which are required, its catch-all (fillAdditional)
-// and the discriminator it declares. Outer frames finish
-// its annotations. Cardinality is read here, as an object-shaped schema owns
-// its node before lowerComponentSchema's internAlias fallback would run
-// (GitHub #129).
-func lowerModel(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, takes kindSet,
-) (builtPosition, []ir.Diagnostic) {
-	return lowerModelAt(loweringContext, types, depth, schema, pointer, pointer, lowersDiscriminator, takes, nil, nil)
-}
-
 // discriminatorLowering says whether a Model lowers the discriminator its
 // schema writes (lowerModelAt).
 type discriminatorLowering uint8
@@ -45,13 +32,16 @@ const (
 	leavesDiscriminator
 )
 
-// lowerModelAt is lowerModel for a Model at at, a type list's object variant's,
-// while what it reads of schema it reads where schema is written, at pointer,
-// as its properties, kept entries and reports name
-// (docs/compilers/openapi.md#type-arrays), its bounds read of flattenedEntries
-// too, the list's flattened entries, and the members of conjuncts, the
-// conjuncts beside the list, lowering the discriminator schema writes as
-// discriminator says.
+// lowerModelAt hoists an object schema as a Model at at, or as a MapT when the
+// object is a map alone (objectNode): its value constraints of the kinds takes,
+// the property-set cardinality among them, read here as an object-shaped
+// schema owns its node before lowerComponentSchema's internAlias fallback runs
+// (GitHub #129), its properties and which are required, its catch-all
+// (fillCatchAll) and its discriminator, as discriminator says. A type list's
+// object variant reads schema where it is written, at pointer, as its
+// properties, kept entries and reports name
+// (docs/compilers/openapi.md#type-arrays), and the bounds of flattenedEntries
+// and members of objectConjuncts, those beside the list.
 func lowerModelAt(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer, at jsontext.Pointer,
 	discriminator discriminatorLowering, takes kindSet, flattenedEntries []annotation.FlattenedAllOfEntry, objectConjuncts []objectConjunct,
 ) (builtPosition, []ir.Diagnostic) {
@@ -71,7 +61,7 @@ func lowerModelAt(loweringContext lowering.Ctx, types *compile.Types, depth int,
 			diags = append(diags, fillModelProperties(loweringContext, types, depth, fields, objectConjunct.schema, objectConjunct.at)...)
 			requireMembers(model, objectConjunct.schema.ObjectKeywords().Required)
 		}
-		diags = append(diags, fillAdditional(loweringContext, types, depth, model, schema, pointer)...)
+		diags = append(diags, fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))...)
 		diags = append(diags, typeUnevaluatedCatchAll(loweringContext, types, depth, model, schema, pointer)...)
 		// Patterns matching a member the object declares apply to it too.
 		diags = append(diags, diagCatchAllScope(loweringContext, &model.Unmodeled, catchAllSource{schema: schema, at: pointer, own: true},
@@ -463,26 +453,17 @@ func requireMembers(model *ir.Model, required []string) {
 	}
 }
 
-// fillAdditional lowers additionalProperties, patternProperties, and
-// unevaluatedProperties into the model's openness and catch-all shape
-// (docs/compilers/openapi.md#additional-properties).
+// fillCatchAll lowers the additionalProperties additional, the
+// patternProperties schema writes, both written in the schema object at
+// pointer, and whether an unevaluatedProperties: false closes model after
+// composition into the model's openness and catch-all shape
+// (docs/compilers/openapi.md#additional-properties). A composition reads them
+// off the object closing it (fillComposedAdditional).
 //
 // `additionalProperties: true` types the catch-all as the top type, as `{}`
-// does: the two are one schema in JSON Schema, and both state that members
-// beyond the declared ones are allowed. Only an absent keyword writes no
+// does: the two are one schema in JSON Schema. Only an absent keyword writes no
 // catch-all, unless patterns need one. Neither spelling touches Additional,
-// which this sets only for `false` and for an `unevaluatedProperties: false` no
-// additionalProperties leaves saying nothing
-// (annotation.ClosesAfterComposition).
-func fillAdditional(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	return fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))
-}
-
-// fillCatchAll is fillAdditional with its sources named: the
-// additionalProperties additional, and the patternProperties schema writes,
-// both written in the schema object at pointer, and whether an
-// unevaluatedProperties: false closes model after composition. A composition
-// reads them off the object closing it (fillComposedAdditional).
+// which this sets only for `false` and where closes says so.
 func fillCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, additional statement.Subschema,
 	schema *statement.Schema, pointer jsontext.Pointer, closes bool,
 ) []ir.Diagnostic {

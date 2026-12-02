@@ -88,7 +88,7 @@ func fillComposedAdditional(loweringContext lowering.Ctx, types *compile.Types, 
 		return keepUnclosing(loweringContext, model, schema, comp.pointer)
 	}
 	if comp.catchAll.own {
-		return fillAdditional(loweringContext, types, depth, model, schema, comp.pointer)
+		return fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, comp.pointer, closesAfterComposition(loweringContext, schema))
 	}
 
 	closes := closesAfterComposition(loweringContext, schema)

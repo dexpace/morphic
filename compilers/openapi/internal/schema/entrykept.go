@@ -100,7 +100,7 @@ const (
 	// reference against another base than the position does.
 	keptWholeBecauseReadAgainstAnotherBase
 	// keptWholeBecauseConjunctsDisagree marks one writing what folds, which
-	// another conjunct writes otherwise (foldingAllOfEntries).
+	// another conjunct writes otherwise (allOfEntryFoldingOf).
 	keptWholeBecauseConjunctsDisagree
 	// keptWholeBecauseKeywordCannotShareEntry marks one keeping a keyword
 	// another conjunct writes otherwise, which one entry under that keyword

@@ -161,7 +161,7 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, types *compile.Types, de
 		return beside(ir.ReasonDegradedLowering, "the body is not a model, so it carries no composition to distribute into")
 	case unionKeptWithDeadBranch:
 		built, diags := beside(ir.ReasonDegradedLowering, "the body is not a model, so it carries no composition to distribute into")
-		return built, append(diags, diagDeadBesideBody(loweringContext, position, at)...)
+		return built, append(diags, diagDeadAtUnion(loweringContext, position, at, false)...)
 	case unionUnresolvedBranch:
 		built, diags := beside(ir.ReasonDegradedLowering,
 			"a branch's $ref names no referent this compilation resolves")
@@ -224,14 +224,14 @@ func unionsFolded(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // branch of which lives, draws the warning that no value satisfies it: as a
 // refinement or a composition names its conjuncts (refinedDisjointNames,
 // disjointNames), as a schema writing no allOf names its body and unions
-// (unionApartFromBodyNames), or as one branch of each a closure refuses, or
+// (unionAndBodyAtoms), or as one branch of each a closure refuses, or
 // two a null matches, says so (diagNoLiveBranch).
 func reportsNoValue(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	reading := readLoweredUnion(loweringContext, schema)
 	comp := allOfEntries(loweringContext, schema, "")
 	refinementValue, refines := refinementOf(loweringContext, schema, "")
 	switch {
-	case !writesConjuncts(schema) && (reading.nullTwice || len(unionApartFromBodyNames(loweringContext, schema)) > 0):
+	case !writesConjuncts(schema) && (reading.nullTwice || len(disjointAtoms(loweringContext, schema, unionAndBodyAtoms(loweringContext, schema))) > 0):
 		return true
 	case refines && len(refinedDisjointNames(loweringContext, schema, refinementValue)) > 0,
 		!refines && writesConjuncts(schema) && len(disjointNames(loweringContext, schema, comp)) > 0:
@@ -378,16 +378,6 @@ func keepOwnUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema
 			"kept verbatim under Unmodeled", strings.Join(kept, " and ")))
 }
 
-// diagDeadBesideBody is the one warning the union the conjunction of schema,
-// written at pointer, chooses draws where some of its branches are dead beside
-// a rest holding no object (readLoweredUnion), at the union's keyword: it names
-// each by its path from there with the kinds it admits. The union is kept
-// whole, as no variant of it remains
-// (docs/compilers/openapi.md#union-beside-structure).
-func diagDeadBesideBody(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	return diagDeadAtUnion(loweringContext, schema, pointer, false)
-}
-
 // diagWidenedDead is the report of the dead branches of each union of a
 // conjunction leaving the position, schema written at pointer, the null alone
 // the nullable-inference policy reads in for it (unionReading.widened): one
@@ -432,7 +422,8 @@ func passedDead(loweringContext lowering.Ctx, branches []statement.Subschema) []
 // (readLoweredUnion), at the union's keyword, naming each by its path from
 // there with the kinds it admits; none where none is, nor beside a rest
 // holding an object unless besideObject says the position keeps the union
-// there too, as one the policy leaves null alone does.
+// there too, as one the policy leaves null alone does
+// (docs/compilers/openapi.md#union-beside-structure).
 func diagDeadAtUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, besideObject bool) []ir.Diagnostic {
 	reading := readLoweredUnion(loweringContext, schema)
 	unionSite, ok := loweredUnionAt(loweringContext, schema, pointer)
@@ -609,14 +600,14 @@ func refusedBranches(loweringContext lowering.Ctx, schema *statement.Schema, poi
 
 // diagUnionApartFromBody is the warning schema, written at pointer beside a
 // body that is no Model and lowered as shape, draws where the unions it writes
-// share no kind with that body (unionApartFromBodyNames) and no allOf it
+// share no kind with that body (unionAndBodyAtoms) and no allOf it
 // writes reports its conjuncts.
 func diagUnionApartFromBody(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	if writesConjuncts(schema) {
 		return nil
 	}
 	comp := allOfComposition{pointer: pointer}
-	comp.disjoint = unionApartFromBodyNames(loweringContext, schema)
+	comp.disjoint = disjointAtoms(loweringContext, schema, unionAndBodyAtoms(loweringContext, schema))
 	return diagDisjointConjuncts(loweringContext, schema, comp, shape)
 }
 
@@ -629,13 +620,6 @@ func keptBodyShape(built builtPosition) string {
 		shape = nodeShape(built.node.Kind())
 	}
 	return shape
-}
-
-// unionApartFromBodyNames names the body schema writes and each union beside
-// it, as conjunctAtoms names them, where they share no kind, and is nil where
-// they share one.
-func unionApartFromBodyNames(loweringContext lowering.Ctx, schema *statement.Schema) []string {
-	return disjointAtoms(loweringContext, schema, unionAndBodyAtoms(loweringContext, schema))
 }
 
 // unionAndBodyAtoms are the atoms of the body schema writes and of each union

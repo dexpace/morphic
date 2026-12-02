@@ -43,7 +43,7 @@ const (
 )
 
 // textBoundKeys are the value bounds of a string instance, its length and its
-// pattern (keywordAppliesTo), and numericBoundKeys those of a number.
+// pattern (typeformat.InstanceKindsKeywordAppliesTo), and numericBoundKeys those of a number.
 var (
 	textBoundKeys    = boundKeysOf(kindString)
 	numericBoundKeys = boundKeysOf(kindNumber)

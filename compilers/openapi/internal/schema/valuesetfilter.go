@@ -265,7 +265,7 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, types *compile.Typ
 	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		typeDef, nodeDiags := enumNode(loweringContext, types, site, common, entries, takes, builtKeeps{})
 		diags = append(diags, nodeDiags...)
-		homes := valueSetHomes(takes, valueSetNodeRoot(loweringContext, site, typeDef, entries))
+		homes := boundHomes{value: takes}.heldOver(valueSetNodeRoot(loweringContext, site, typeDef, entries), takes)
 		if enum, isEnum := typeDef.(*ir.Enum); isEnum {
 			enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, homes, diags, builtKeeps{})
 		}

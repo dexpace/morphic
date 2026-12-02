@@ -99,21 +99,21 @@ func TestAdmissionReader_ReadsAValueSetOnce(t *testing.T) {
 	assert.NotContains(t, read.values, "string:z")
 }
 
-// TestFoldingAllOfEntries_ReadsASchemaOnce pins that what folds is read once a
+// TestAllOfEntryFoldingOf_ReadsASchemaOnce pins that what folds is read once a
 // run however many uses of a schema ask, which keeps a schema's uses times its
 // entries from being the cost of a wide composition: its allOf goes after the
 // first read, which no lowering does, so only a remembered answer stays.
-func TestFoldingAllOfEntries_ReadsASchemaOnce(t *testing.T) {
+func TestAllOfEntryFoldingOf_ReadsASchemaOnce(t *testing.T) {
 	t.Parallel()
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpec(`    Str: {type: string}
     T: {allOf: [{$ref: '#/components/schemas/Str'}, {description: d}]}
 `))
 	schemaObject := componentSchema(t, lowerer, "T")
-	require.Equal(t, []bool{false, true}, foldingAllOfEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject)))
+	require.Equal(t, []bool{false, true}, allOfEntryFoldingOf(lowerer.Ctx, StatedIn(lowerer, schemaObject)).entryFoldsIntoPosition)
 
 	schemaStatement := lowerer.Ctx.Statements().Read(StatedIn(lowerer, schemaObject))
 	schemaStatement.AllOf, schemaStatement.Entries = nil, nil
-	assert.Equal(t, []bool{false, true}, foldingAllOfEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject)), "the second ask reads what the first read")
+	assert.Equal(t, []bool{false, true}, allOfEntryFoldingOf(lowerer.Ctx, StatedIn(lowerer, schemaObject)).entryFoldsIntoPosition, "the second ask reads what the first read")
 }
 
 // TestLendingEntries_LendsEachEntryOnce pins what a use of a wide composition
@@ -152,7 +152,7 @@ func TestLendingEntries_LendsEachEntryOnce(t *testing.T) {
 
 // TestAnnotationsAUseFallsBackTo_ReadsATargetOnce pins that what a schema lends
 // is read once a run however many $refs name it, for the reason
-// foldingAllOfEntries's answer is: its allOf goes after the first read, so
+// allOfEntryFoldingOf's answer is: its allOf goes after the first read, so
 // only a remembered chain stays.
 func TestAnnotationsAUseFallsBackTo_ReadsATargetOnce(t *testing.T) {
 	t.Parallel()

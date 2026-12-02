@@ -20,19 +20,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// KeepDiscriminatorWhole keeps whole the discriminator schema, written at
-// pointer, writes, which its caller keeps verbatim, on unmodeled where that is
-// the node or carrier holding it: unmodeled keeps none of the entries written
-// within it that a kept entry holds, and each mapping value and the
-// defaultMapping is read as the reference it is
-// (docs/compilers/openapi.md#discriminator), the type it names promised a node
-// and recorded on the kept entry, a value naming no schema reported at its entry.
-// It promises nothing itself (promiseKeptTargets), so a settlement may call it.
-func KeepDiscriminatorWhole(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	return keepDiscriminator(loweringContext, unmodeled, schema.Discriminator(), pointer)
-}
-
-// KeepDiscriminatorsWithin keeps whole, as KeepDiscriminatorWhole does, each
+// KeepDiscriminatorsWithin keeps whole, as keepDiscriminator does, each
 // discriminator the grammar reads written at at, or beneath it, in
 // loweringContext's document (discriminatorsWithin): what a keeper keeping the
 // value written at at verbatim, on unmodeled, keeps with it. One no model
@@ -59,10 +47,11 @@ func discriminatorsWithin(loweringContext lowering.Ctx, at jsontext.Pointer) ref
 // where no model holds that schema, as the binding reads it.
 func keepWritten(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, written reftable.Discriminator) []ir.Diagnostic {
 	schemaAt := reftable.DocumentPointer{Doc: written.At.Doc, Pointer: written.At.Pointer.Parent()}
-	if held := loweringContext.Statements().At(schemaAt); held.Discriminator() != nil {
-		return KeepDiscriminatorWhole(loweringContext, unmodeled, held.Schema, schemaAt.Pointer)
+	discriminator := loweringContext.Statements().At(schemaAt).Discriminator()
+	if discriminator == nil {
+		discriminator = statement.WrittenDiscriminator(written.Node, written.At)
 	}
-	return keepDiscriminator(loweringContext, unmodeled, statement.WrittenDiscriminator(written.Node, written.At), schemaAt.Pointer)
+	return keepDiscriminator(loweringContext, unmodeled, discriminator, schemaAt.Pointer)
 }
 
 // keepNodeDiscriminators keeps whole each discriminator unmodeled, the entries
@@ -89,8 +78,15 @@ func keepNodeDiscriminators(loweringContext lowering.Ctx, unmodeled *ir.Unmodele
 	return diags
 }
 
-// keepDiscriminator is KeepDiscriminatorWhole for discriminator, the one the
-// schema written at pointer writes, nil for none, which keeps nothing.
+// keepDiscriminator keeps whole discriminator, the one the schema written at
+// pointer writes, nil for none, which keeps nothing. Its caller keeps it
+// verbatim on unmodeled where that is the node or carrier holding it:
+// unmodeled keeps none of the entries written within it that a kept entry
+// holds, and each mapping value and the defaultMapping is read as the
+// reference it is (docs/compilers/openapi.md#discriminator), the type it names
+// promised a node and recorded on the kept entry, a value naming no schema
+// reported at its entry. It promises nothing itself (promiseKeptTargets), so a
+// settlement may call it.
 func keepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, discriminator *statement.Discriminator, pointer jsontext.Pointer) []ir.Diagnostic {
 	if discriminator == nil {
 		return nil

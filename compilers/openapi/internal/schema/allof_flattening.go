@@ -132,15 +132,6 @@ func groupMembers(loweringContext lowering.Ctx, schema *statement.Schema, entry 
 	return out
 }
 
-// allOfMayRefine reports whether schema's conjuncts may refine: it writes them
-// (writesConjuncts), an allOf or a reference beside other keys
-// (docs/compilers/openapi.md#allof-refinement). A union beside them is one
-// more conjunct, and a $dynamicRef the position does not expand masks no kind
-// (admissionReader.conjuncts).
-func allOfMayRefine(schema *statement.Schema) bool {
-	return writesConjuncts(schema)
-}
-
 // allOfDecides reports whether s's allOf is what its position lowers: one the
 // dispatch of competing keywords made the value, or one refining, whose rival
 // there, an enum or a const beside it, is one of its conjuncts. An allOf that
@@ -159,19 +150,9 @@ func allOfDecides(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return decisionOf(loweringContext, schema).refines()
 }
 
-// allOfEntryFoldingKey keys what foldingAllOfEntries read of one schema.
+// allOfEntryFoldingKey keys what allOfEntryFoldingOf reads of one schema.
 type allOfEntryFoldingKey struct {
 	schema *statement.Schema
-}
-
-// foldingAllOfEntries reports, for each entry of s's flattened allOf, whether
-// it folds: it is inline, it writes something for the position, and each such
-// keyword agrees with every other conjunct writing it, s's own keywords among
-// them (agreement). The answer reads the whole set, so no conjunct takes
-// precedence and no order decides. A null keyword writes nothing
-// (WritesKeywordLeftOut). Every use of s asks, so it is read once a run.
-func foldingAllOfEntries(loweringContext lowering.Ctx, schema *statement.Schema) []bool {
-	return allOfEntryFoldingOf(loweringContext, schema).entryFoldsIntoPosition
 }
 
 // allOfEntryFolding is what a schema's allOf says for the position holding it:
@@ -213,7 +194,11 @@ func (f allOfEntryFolding) foldsWhole(i int) bool {
 	return f.entryFoldsIntoPosition != nil && f.entryFoldsIntoPosition[i] && (f.apart == nil || f.apart[i] == nil)
 }
 
-// allOfEntryFoldingOf reads schema's folding once a run.
+// allOfEntryFoldingOf reads schema's folding once a run. An entry folds where
+// it is inline, writes something for the position, and each such keyword
+// agrees with every other conjunct writing it, schema's own among them
+// (agreement): the whole set is read, so no order decides. A null keyword
+// writes nothing (WritesKeywordLeftOut).
 func allOfEntryFoldingOf(loweringContext lowering.Ctx, schema *statement.Schema) allOfEntryFolding {
 	return lowering.ReadOncePerRun(loweringContext, allOfEntryFoldingKey{schema}, func() allOfEntryFolding { return readAllOfEntryFolding(loweringContext, schema) })
 }
@@ -369,7 +354,7 @@ func disagreedWhy(unreadKeywords []string, entryNamesValue entryNames, folded bo
 }
 
 // disagreed reports whether the unread keywords, what an entry that did not
-// fold keeps of entrySchema, holds a keyword folding reads: foldingAllOfEntries
+// fold keeps of entrySchema, holds a keyword folding reads: allOfEntryFoldingOf
 // passes over an entry for writing none or for a disagreement, and this tells
 // them apart.
 func disagreed(loweringContext lowering.Ctx, entrySchema *statement.Schema, unreadKeywords []string) bool {
@@ -430,7 +415,7 @@ func positionFlattenedEntries(loweringContext lowering.Ctx, schema *statement.Sc
 	}
 	comp := allOfEntries(loweringContext, schema, pointer)
 	var out []annotation.FlattenedAllOfEntry
-	for i, speaks := range foldingAllOfEntries(loweringContext, schema) {
+	for i, speaks := range allOfEntryFoldingOf(loweringContext, schema).entryFoldsIntoPosition {
 		entry := comp.entries[i]
 		if !speaks || LoweredToOwnNode(loweringContext, entry.pointer, target) {
 			continue
@@ -456,7 +441,7 @@ func flattenedEntryAt(loweringContext lowering.Ctx, node *statement.Schema, at j
 // lendingEntries returns the entries of s that fold, each at its pointer below
 // s, for a use reading what s lends it, but those writing only what s or such
 // an entry before them writes: the conjuncts of a keyword a use reads agree
-// (foldingAllOfEntries), so a reader taking the nearest takes the same value
+// (allOfEntryFoldingOf), so a reader taking the nearest takes the same value
 // from any of them, and a use of s pays for each keyword once, not for each
 // entry repeating it. Bounds, which agree by intersecting, are no such keyword: a
 // use never reads them through its $ref.

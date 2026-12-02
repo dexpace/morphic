@@ -237,9 +237,9 @@ func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *stateme
 		if !readsThrough {
 			return nil
 		}
-		return entryStatement(loweringContext, schema, i)
+		return loweringContext.Statements().Read(loweringContext.Statements().Read(schema).Entries[i].Schema)
 	}
-	if len(refs) != 1 || !allOfMayRefine(schema) || declaresUnion(schema) || !decoratesOnly(loweringContext, schema) {
+	if len(refs) != 1 || !writesConjuncts(schema) || declaresUnion(schema) || !decoratesOnly(loweringContext, schema) {
 		return nil
 	}
 	return refs[0]
@@ -462,7 +462,7 @@ func DecidingSchema(loweringContext lowering.Ctx, schema *statement.Schema) *sta
 			// A principal the keywords beside the allOf are is schema's own.
 			break
 		}
-		principal := entryStatement(loweringContext, schema, i)
+		principal := loweringContext.Statements().Read(loweringContext.Statements().Read(schema).Entries[i].Schema)
 		schema = principal.Schema
 		if principal.Ref != nil {
 			schema = refBranchTarget(loweringContext, principal)

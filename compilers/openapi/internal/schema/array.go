@@ -273,6 +273,7 @@ func missingArrayItems(loweringContext lowering.Ctx, schema *statement.Schema, p
 		return nil
 	}
 	inline := inlineConjuncts(loweringContext, schema)
+	writesArrayType := func(conjunct *statement.Schema) bool { return slices.Contains(conjunct.Types(), statement.KindArray) }
 	if !slices.ContainsFunc(inline, writesArrayType) || slices.ContainsFunc(inline, writesItems) {
 		return nil
 	}
@@ -306,11 +307,6 @@ func inlineConjuncts(loweringContext lowering.Ctx, schema *statement.Schema) []*
 		}
 	}
 	return out
-}
-
-// writesArrayType reports whether schema declares type array.
-func writesArrayType(schema *statement.Schema) bool {
-	return slices.Contains(schema.Types(), statement.KindArray)
 }
 
 // writesItems reports whether schema writes `items`, one schema or a list.

@@ -462,7 +462,7 @@ func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, poin
 	}
 	switch besideRest {
 	case unionKeptWithDeadBranch:
-		return diagDeadBesideBody(loweringContext, schema, pointer)
+		return diagDeadAtUnion(loweringContext, schema, pointer, false)
 	case unionLeavesNoBranch:
 		return diagDeadEntryUnion(loweringContext, schema, unionSite, pointer, keptBodyShape(built))
 	default:
@@ -576,7 +576,7 @@ func refinedDisjointNames(loweringContext lowering.Ctx, schema *statement.Schema
 	}
 	names := disjointAtoms(loweringContext, schema, refinedAtoms(loweringContext, schema, refinementValue))
 	if len(names) == 0 {
-		names = pairApart(loweringContext, schema)
+		names = pairReadingOf(loweringContext, schema).apart
 	}
 	if len(names) == 0 && refinementValue.contradicts {
 		names = conjunctsApart(loweringContext, schema)
@@ -762,7 +762,7 @@ func lowerTyping(loweringContext lowering.Ctx, types *compile.Types, depth int, 
 	case typingValue.by == byShape && typingValue.object():
 		// The node asserts an object, as the bounds beside it read it
 		// (boundKinds): one an object does not take is kept.
-		built, diags = lowerModel(loweringContext, types, depth, schema, pointer, boundKinds(loweringContext, schema))
+		built, diags = lowerModelAt(loweringContext, types, depth, schema, pointer, pointer, lowersDiscriminator, boundKinds(loweringContext, schema), nil, nil)
 	case typingValue.by == byShape:
 		built, diags = lowerArray(loweringContext, types, depth, schema, pointer, placement, placement.flattenedEntries(loweringContext, schema, pointer), homes)
 	default:
@@ -783,7 +783,7 @@ func lowerTyped(loweringContext lowering.Ctx, types *compile.Types, depth int, s
 	switch kind {
 	case statement.KindObject:
 		// An object composes, so no refinement's principal reaches here.
-		built, diags := lowerModel(loweringContext, types, depth, schema, pointer, kindObject)
+		built, diags := lowerModelAt(loweringContext, types, depth, schema, pointer, pointer, lowersDiscriminator, kindObject, nil, nil)
 		return built, 0, diags
 	case statement.KindArray:
 		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, placement, placement.flattenedEntries(loweringContext, schema, pointer), homes)

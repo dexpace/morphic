@@ -99,7 +99,7 @@ func subtypeDiscriminatorValue(loweringContext lowering.Ctx, schema *statement.S
 ) (subtypeTag, []ir.Diagnostic) {
 	var lead []*statement.Schema
 	if stated(first) {
-		lead = append([]*statement.Schema{first}, discriminatedAncestors(loweringContext, first)...)
+		lead = append([]*statement.Schema{first}, slices.Concat(ancestorLevels(loweringContext, first)...)...)
 	}
 	var ancestors []*statement.Schema
 	for _, level := range ancestorLevels(loweringContext, schema) {
@@ -150,7 +150,7 @@ type listedBy struct {
 // through allOf. One beside either (unionOfDiscriminator) routes the
 // schemas that union lists, every possible one listed there
 // (docs/compilers/openapi.md#discriminator-value): those a $ref branch of it
-// ends on, as discriminatedAncestors reads a $ref, read once a run, as every
+// ends on, as ancestorLevels reads a $ref, read once a run, as every
 // subtype of declarer asks. Any other schema composing declarer narrows that
 // union, each instance carrying its variant's tag, and composes it as written
 // (docs/ir/models.md#a-union-a-composition-names).
@@ -188,14 +188,6 @@ func unionOfDiscriminator(loweringContext lowering.Ctx, declarer *statement.Sche
 	return loweredUnion.holder
 }
 
-// discriminatedAncestors returns s's composition ancestors declaring a
-// discriminator, nearest first, level by level (ancestorLevels): nearest means
-// fewest hops, which decides between two ancestors whose mappings name the
-// same subtype.
-func discriminatedAncestors(loweringContext lowering.Ctx, schema *statement.Schema) []*statement.Schema {
-	return slices.Concat(ancestorLevels(loweringContext, schema)...)
-}
-
 // composedByOf keys what composedByBranch read of one schema and the union
 // beside it.
 type composedByOf struct {
@@ -207,7 +199,7 @@ type composedByOf struct {
 // that s's discriminator routes to a subtype of s: s is then the base of a
 // hierarchy, which a union of its subtypes would no longer be
 // (docs/compilers/openapi.md#union-beside-structure). Such a branch finds s's
-// discriminator among its ancestors' (discriminatedAncestors). Where s writes
+// discriminator among its ancestors' (ancestorLevels). Where s writes
 // one, it is the one beside u (discriminatorBesideUnion). Every reader
 // of the position asks, so it is read once a run.
 func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, unionSite loweredUnionSite) bool {
@@ -223,7 +215,7 @@ func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, un
 			if schemaStatement.Ref != nil {
 				target = refBranchTarget(loweringContext, schemaStatement)
 			}
-			return stated(target) && slices.ContainsFunc(discriminatedAncestors(loweringContext, target),
+			return stated(target) && slices.ContainsFunc(slices.Concat(ancestorLevels(loweringContext, target)...),
 				func(a *statement.Schema) bool {
 					return modelDiscriminator(loweringContext, a).discriminator == discriminator
 				})

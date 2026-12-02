@@ -56,8 +56,9 @@ func ancestorIndexOf(loweringContext lowering.Ctx) *ancestorIndex {
 
 // ancestorLevels returns schema's discriminated ancestors level by level,
 // nearest first, each kept at the least distance it is reached at, a level's
-// in the order a breadth-first climb meets them. The answer is the run's: a
-// caller reorders a copy, never it.
+// in the order a breadth-first climb meets them: the nearest decides between
+// two ancestors whose mappings name the same subtype. The answer is the run's:
+// a caller reorders a copy, never it.
 func ancestorLevels(loweringContext lowering.Ctx, schema *statement.Schema) [][]*statement.Schema {
 	index := ancestorIndexOf(loweringContext)
 	if answer, solved := index.answers[schema]; solved {

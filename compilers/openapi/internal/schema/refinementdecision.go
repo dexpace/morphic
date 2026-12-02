@@ -246,17 +246,10 @@ func refinementOf(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	return refinementValue, true
 }
 
-// entryStatement returns the statement of the entry of s's allOf at index i,
-// as allOfEntries reads it: a reader of the decision with no pointer builds no
-// entry list.
-func entryStatement(loweringContext lowering.Ctx, schema *statement.Schema, i int) *statement.Statement {
-	return loweringContext.Statements().Read(loweringContext.Statements().Read(schema).Entries[i].Schema)
-}
-
 // decisionOf returns the decision on schema, read once a run, and none where
 // its allOf may not refine.
 func decisionOf(loweringContext lowering.Ctx, schema *statement.Schema) refinementDecision {
-	if !allOfMayRefine(schema) || expandsInPlace(loweringContext, schema) {
+	if !writesConjuncts(schema) || expandsInPlace(loweringContext, schema) {
 		return refinementDecision{}
 	}
 	return lowering.ReadOncePerRun(loweringContext, refinementDecisionKey{schema}, func() refinementDecision { return decideRefinement(loweringContext, schema) })
@@ -718,10 +711,10 @@ func bodyKinds(admissionReaderValue *admissionReader, conjuncts []conjunct) kind
 // bottomAt reports whether the allOf schema writes is the bottom
 // (composeBottom): its conjuncts' kinds share none as the choice reads
 // them (decision.bottom), and they share no null the nullable-inference
-// policy reads (nullShared), which composes as the null a dialect's nullable
-// adds does. nullShared reads the decision, so it is asked here, after it.
+// policy reads (nullAnswerReadings.mayAdmit), which composes as the null a dialect's nullable
+// adds does. That answer reads the decision, so it is asked here, after it.
 func bottomAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return decisionOf(loweringContext, schema).outcome == decisionComposesBottom && !nullShared(loweringContext, schema)
+	return decisionOf(loweringContext, schema).outcome == decisionComposesBottom && !nullAnswerReadingsOf(loweringContext, loweringContext.Statements().Read(schema)).mayAdmit(loweringContext)
 }
 
 // statesEmptySet reports whether an inline conjunct states a value set with
@@ -1157,13 +1150,6 @@ func refinableEntries(comp allOfComposition) bool {
 	})
 }
 
-// restKeepsLoweredUnion reports whether the union schema's conjunction chooses
-// is kept by the body's node (unionBesideRest.keptByRest) rather than lowered
-// at the position.
-func restKeepsLoweredUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return readLoweredUnion(loweringContext, schema).besideRest.keptByRest()
-}
-
 // conjuncts reads s's own keywords, then each entry of comp but a `true`,
 // every union read apart, by the keywords beside it, as readLoweredUnion
 // decides it: but for the union chosen alone on an inline entry,
@@ -1179,7 +1165,7 @@ func (reader *admissionReader) conjuncts(schema *statement.Schema, comp allOfCom
 	// reading lowers it there; one the body's node keeps says nothing of the
 	// kind, which a conjunct writing it may.
 	own := conjunct{read: reader.written(schema, reader.nullable), schema: schema, entryIndex: annotation.BesideAllOf,
-		declaresKind: declaresReadKind(reader.loweringContext, schema) || writesEveryInferredKind(reader.loweringContext, schema, inferredKinds) || declaresUnion(schema) && !restKeepsLoweredUnion(reader.loweringContext, schema)}
+		declaresKind: declaresReadKind(reader.loweringContext, schema) || writesEveryInferredKind(reader.loweringContext, schema, inferredKinds) || declaresUnion(schema) && !readLoweredUnion(reader.loweringContext, schema).besideRest.keptByRest()}
 	if nullIdiomConsumes(reader.loweringContext, schema, schema) {
 		// The null is the reference's, which the policy widens (nullIdiomConsumes).
 		own.read, own.declaresKind = admitted{kinds: kindAny}, false
@@ -1423,7 +1409,7 @@ func idiomWidens(loweringContext lowering.Ctx, schemaStatement *statement.Statem
 		case stated(conjunctValue.Schema):
 			read.own = read.own.conjoin(writtenNull(loweringContext, conjunctValue.Schema))
 			read.union = read.union || declaresUnion(conjunctValue.Schema)
-			read.structure = read.structure || writesStructure(conjunctValue.Schema)
+			read.structure = read.structure || hasAnyKey(conjunctValue.Schema, structureKeywords)
 		}
 	}
 	return read.widens()

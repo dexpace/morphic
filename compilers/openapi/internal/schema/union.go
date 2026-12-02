@@ -68,7 +68,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, types *compile.Types, depth i
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 	if placement.position == nil && !leavesDead(loweringContext, at, schema) {
 		// A oneOf and an anyOf sharing no value, read with their value sets
-		// (pairApart), draw the one warning that says so, unless a branch of
+		// (pairReadingOf), draw the one warning that says so, unless a branch of
 		// the one chosen is dead, whose own warning names it (leavesDead).
 		diags = append(diags, diagUnionsShareNothing(loweringContext, at, pointer, unionShape(loweringContext, at))...)
 	}
@@ -298,7 +298,7 @@ func registerConjoined(loweringContext lowering.Ctx, types *compile.Types, scala
 // where placement says, leave: beside a rest holding an object each dead branch
 // under its own key, reported once at the position (keepDeadBranches); beside
 // any other the whole union, its dead branches reported at its keyword
-// (diagDeadBesideBody).
+// (diagDeadAtUnion).
 func keepPlacedUnionDeadBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, position *statement.Schema, unionSite loweredUnionSite, placement nodePlacement) annotation.KeptReports {
 	if unionSite.dead == nil {
 		return nil
@@ -314,7 +314,7 @@ func keepPlacedUnionDeadBranches(loweringContext lowering.Ctx, unmodeled *ir.Unm
 	key := string(unionSite.loweredKeyword(loweringContext))
 	_, diags := keepSchemaKeyword(loweringContext, unmodeled, unionSite.holder, key, ir.ReasonDegradedLowering, unionSite.pointer)
 	return append(annotation.ReportsOf(annotation.EntryKey("", key), diags...),
-		annotation.ReportsOf("", diagDeadBesideBody(loweringContext, position, positionPointer)...)...)
+		annotation.ReportsOf("", diagDeadAtUnion(loweringContext, position, positionPointer, false)...)...)
 }
 
 // deadAdmitNullAlone reports whether every dead branch of unionSite admits null
@@ -445,9 +445,9 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, types *compile.Types, sche
 	}
 	if position := placement.positionOrSchema(schema); !readLoweredUnion(loweringContext, position).widened {
 		// A union leaving null alone names its dead branches, as every union
-		// keeping one does (diagDeadBesideBody); where the policy widens the
+		// keeping one does (diagDeadAtUnion); where the policy widens the
 		// conjunction, the node's reading names each union's (diagWidenedDead).
-		branchDiags = append(branchDiags, diagDeadBesideBody(loweringContext, position, placement.pointer(pointer))...)
+		branchDiags = append(branchDiags, diagDeadAtUnion(loweringContext, position, placement.pointer(pointer), false)...)
 	}
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 	return built, ref, slices.Concat(diags, branchDiags, nullDiags, liftedNullFindings(loweringContext, placement.positionOrSchema(schema), schema, pointer))
