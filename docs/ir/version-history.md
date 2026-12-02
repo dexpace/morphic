@@ -1360,6 +1360,9 @@ it sees. Changes made together in one bump are listed together under it.
       13 to 12, `openapi:nullable` 2 to 0, `openapi:allOf` 2 to 0, `openapi:schema` `no_ir_home` 20
       to 26. Corpus: `openapi:discriminator` `degraded_lowering` 10 to 7, `openapi:uniqueItems` 2 to
       0, `openapi:anyOf` `validation_only` 5 to 3.
+    - A `decided` entry the OpenAPI member fold lists in a report's `Related` carries, beside the
+      member's ID in `Node`, the source and pointer of the model declaring it, which the report's
+      message names, where it stood on `NoSource` ([provenance](./provenance.md#related-places)).
   - **ID paths**, to rekey what is keyed by an ID or `Provenance.Pointer`
     ([identity](./identity.md#the-id-grammar), [provenance](./provenance.md)); each type's
     properties and enum members follow it:

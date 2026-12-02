@@ -30,6 +30,10 @@ type foldOutcome struct {
 // mintedID matches a node a fold mints, which a cycle and a model key apart.
 var mintedID = regexp.MustCompile(`type/composed/[^\s;,()"]*`)
 
+// holdingModels matches the models a report said once names after the field
+// it opens with, which a cycle's members and one model name apart.
+var holdingModels = regexp.MustCompile(`^(field "[^"]*") of .*?(: | \(composing )`)
+
 // cycleDeclarationNames is the name of each of n ring members, written in that
 // order.
 func cycleDeclarationNames(n int) []string {
@@ -53,8 +57,7 @@ func asFlatDeclaration(text string, names []string) string {
 }
 
 // outcomeOf reads the outcome of model's fold of id from doc and diags, each
-// place and name spelled by spell, a report's count of the models it holds at
-// left out.
+// place and name spelled by spell, the models a report names left out.
 func outcomeOf(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, model string, spell func(string) string) foldOutcome {
 	t.Helper()
 	declares, isModel := typeByName(doc, model).(*ir.Model)
@@ -71,7 +74,7 @@ func outcomeOf(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, model stri
 		if !strings.HasPrefix(at, "/components/schemas/M/allOf/") {
 			continue
 		}
-		message, _, _ := strings.Cut(diagnostic.Message, "; the same holds at each of")
+		message := holdingModels.ReplaceAllString(diagnostic.Message, "$1$2")
 		assert.NotContains(t, outcome.Reports, at, "one report at %s", at)
 		outcome.Reports[at] = diagnostic.Code + ": " + spell(message)
 	}

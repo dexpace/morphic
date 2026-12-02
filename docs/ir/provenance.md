@@ -120,7 +120,7 @@ protocols give related information, was weighed too: a consumer would key on pro
 | Role | The entry's `Provenance` |
 |---|---|
 | `kept` | the place whose say the finding kept over the one it sits at: a source location, as the finding's own is |
-| `decided` | a node the finding decided, by its ID in `Node` on `NoSource`, as an IR pass names one; every such node is listed, one or many |
+| `decided` | a node the finding decided, by its ID in `Node`: on `NoSource`, as an IR pass names one, or, from the OpenAPI member fold, at the source and pointer of the model declaring the member; every such node is listed, one or many |
 
 `Role` is a closed set a consumer switches on, so a new role is a change of the IR's version
 ([ir-version](./ir-version.md)). An entry's `Provenance` answers to every rule a finding's own

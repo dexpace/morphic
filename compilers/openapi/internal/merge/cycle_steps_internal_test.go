@@ -378,7 +378,7 @@ func TestSettleCompositionCycle_ARingKeepsWhatItsChainLosesVerbatim(t *testing.T
 
 	require.Len(t, diags, 2)
 	for _, diagnostic := range diags {
-		assert.Contains(t, diagnostic.Message, "which is kept verbatim under Unmodeled")
+		assert.Contains(t, diagnostic.Message, "and the second is kept verbatim under Unmodeled")
 	}
 	for _, id := range []ir.TypeID{"type/A", "type/B", "type/C"} {
 		property := idOf(t, reg, id)

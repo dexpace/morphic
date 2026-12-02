@@ -13,7 +13,6 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
-	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -161,23 +160,18 @@ func resolveAt(loweringContext lowering.Ctx, ts *compile.Types, at reftable.Docu
 	return resolvePointer(loweringContext, ts, at.Pointer, decl)
 }
 
-// PrunedDiagnostic is a fold drop diagnostic's alternate wording to apply if
-// post-settlement pruning actually removes its losing anonymous type.
-type PrunedDiagnostic = merge.PrunedDiagnostic
-
 // runTrackers holds run-scoped tracking state for post-lowering attachment and
 // seeded pruning: kept verbatim discriminator routes, the positions their
 // values lead to yet to be promised, explicitly reached schema positions
-// (hoisted targets and external schemas), the active reference reserver,
-// alternate fold diagnostics for anonymous losers, and TypeIDs or dropped
-// provenances explicitly superseded during lowering and settlement.
+// (hoisted targets and external schemas), the active reference reserver, and
+// TypeIDs or dropped provenances explicitly superseded during lowering and
+// settlement.
 type runTrackers struct {
 	keptDiscriminatorRoutes map[LandingSite][]Landing
 	keptTargets             []link
 	reachedSchemas          map[reftable.DocumentPointer]bool
 	pendingReached          []reftable.DocumentPointer
 	reserver                *refReserver
-	prunedDiagnostics       []merge.PrunedDiagnostic
 	discarded               map[ir.TypeID]bool
 	discardedSites          []ir.Provenance
 }
@@ -253,12 +247,6 @@ func DiscardedTypes(loweringContext lowering.Ctx) map[ir.TypeID]bool {
 // lowering and settlement. Call after compile.Types.Finish.
 func DiscardedSites(loweringContext lowering.Ctx) []ir.Provenance {
 	return slices.Clone(runTrackersOf(loweringContext).discardedSites)
-}
-
-// PrunedDiagnostics returns the alternate fold-drop messages collected during
-// settlement for anonymous losing types. Call after compile.Types.Finish.
-func PrunedDiagnostics(loweringContext lowering.Ctx) []PrunedDiagnostic {
-	return slices.Clone(runTrackersOf(loweringContext).prunedDiagnostics)
 }
 
 // refReserver holds the linear reachability index built by

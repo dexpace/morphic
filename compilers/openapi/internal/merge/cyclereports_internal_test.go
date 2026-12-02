@@ -52,8 +52,8 @@ func TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps(t *testing.T
 	t.Parallel()
 	pattern := func(text string) *ir.Constraints { return &ir.Constraints{Pattern: text} }
 	disagree := func(detail, kept, lost string) string {
-		return `declarations of field "id" disagree: ` + detail + "; kept what the declaration at /" + kept +
-			"/properties/id says over the one at /" + lost + "/properties/id, which is kept verbatim under Unmodeled"
+		return `field "id" (composing /A): /` + kept + "/properties/id and /" + lost + "/properties/id disagree: " + detail +
+			"; kept what the first says, and the second is kept verbatim under Unmodeled"
 	}
 	for name, tc := range map[string]struct {
 		members []cycleMember
@@ -77,8 +77,8 @@ func TestSettleCompositionCycle_ALossIsSaidAgainstWhatTheFieldKeeps(t *testing.T
 				{name: "C", next: "A", target: "type/primitive/bool"},
 			},
 			want: map[string]string{
-				"/A/properties/id": disagree("incompatible types type/primitive/bool and type/primitive/string", "C", "A"),
-				"/B/properties/id": disagree("incompatible types type/primitive/bool and type/primitive/integer", "C", "B"),
+				"/A/properties/id": disagree("incompatible types bool and string", "C", "A"),
+				"/B/properties/id": disagree("incompatible types bool and integer", "C", "B"),
 			},
 		},
 	} {
@@ -121,8 +121,8 @@ func metRegistry() ir.TypeRegistry {
 func TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost(t *testing.T) {
 	t.Parallel()
 	disagree := func(detail, lost string) string {
-		return `declarations of field "id" disagree: ` + detail + "; kept what the declaration at /B/properties/id says over the one at /" +
-			lost + "/properties/id, which is kept verbatim under Unmodeled"
+		return `field "id": /B/properties/id and /` + lost + "/properties/id disagree: " + detail +
+			"; kept what the first says, and the second is kept verbatim under Unmodeled"
 	}
 	for _, order := range cycleMemberOrders(metRing()) {
 		reg := metRegistry()
@@ -130,8 +130,8 @@ func TestSettleCompositionCycle_ADeclarationTheFieldMeetsIsMetNotLost(t *testing
 		diags, _ := settleCycle(reg, cycleOf(reg, order...))
 
 		assert.Equal(t, map[string]string{
-			"/A/properties/id": disagree("incompatible types type/primitive/integer and type/primitive/string", "A"),
-			"/C/properties/id": disagree("incompatible types type/primitive/integer and type/primitive/bool", "C"),
+			"/A/properties/id": disagree("incompatible types integer and string", "A"),
+			"/C/properties/id": disagree("incompatible types integer and bool", "C"),
 		}, reportsByPlace(t, diags), "%v", order)
 		property := idOf(t, reg, "type/D")
 		assert.Equal(t, ir.TypeID("type/primitive/integer"), property.Type.Target, "%v", order)
@@ -153,13 +153,13 @@ func TestSettleCompositionCycle_PastTheBoundAMetLossIsSaidAsItsStepSaidIt(t *tes
 	diags, _ := settleCycle(reg, cycleOf(reg, pastTheBound(metRing()...)...))
 
 	disagree := func(detail, kept, lost string) string {
-		return `declarations of field "id" disagree: ` + detail + "; kept what the declaration at /" + kept +
-			"/properties/id says over the one at /" + lost + "/properties/id, which is kept verbatim under Unmodeled"
+		return `field "id" (composing /A): /` + kept + "/properties/id and /" + lost + "/properties/id disagree: " + detail +
+			"; kept what the first says, and the second is kept verbatim under Unmodeled"
 	}
 	assert.Equal(t, map[string]string{
-		"/A/properties/id": disagree("incompatible types type/primitive/number and type/primitive/string", "D", "A"),
-		"/B/properties/id": disagree("incompatible types type/primitive/bool and type/primitive/integer", "C", "B"),
-		"/C/properties/id": disagree("incompatible types type/primitive/number and type/primitive/bool", "D", "C"),
+		"/A/properties/id": disagree("incompatible types number and string", "D", "A"),
+		"/B/properties/id": disagree("incompatible types bool and integer", "C", "B"),
+		"/C/properties/id": disagree("incompatible types number and bool", "D", "C"),
 	}, reportsByPlace(t, diags))
 	assert.Equal(t, ir.TypeID("type/primitive/number"), idOf(t, reg, "type/A").Type.Target)
 }

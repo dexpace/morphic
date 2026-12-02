@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -86,11 +87,13 @@ func componentMemberOf(t *testing.T, doc *ir.Document, name, wire string) ir.Pro
 }
 
 // fieldComparisonReports lists the findings of diags saying how declarations
-// of a field compare, each as its code and pointer.
+// of a field compare, each as its code and pointer: a report about two, which
+// lists the place whose say it kept, or a refusal of a value one gives.
 func fieldComparisonReports(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
-		if strings.Contains(diagnostic.Message, "declarations of field") {
+		aboutTwo := slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedKept })
+		if aboutTwo || strings.Contains(diagnostic.Message, "the merge cannot show that the type its declarations merge to") {
 			out = append(out, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
 		}
 	}
@@ -841,7 +844,11 @@ func TestFoldJudgment_APropertysOwnBoundJudgesAValueAsItsNodesDoes(t *testing.T)
 		assert.Len(t, componentFindings(diags, "LengthOnProperty"), 1, "the default the property's bound refuses is reported")
 		assert.Len(t, componentMemberOf(t, doc, "LengthOnProperty", "p").Unmodeled, 1, "and its declaration kept")
 		assert.Len(t, componentFindings(diags, "TokenPart"), 1, "as it is where a part's member declares it")
-		assert.Equal(t, componentFindings(diags, "LongTokenPart"), componentFindings(diags, "TokenPart"))
+		onNodePart := componentFindings(diags, "LongTokenPart")
+		for i, finding := range onNodePart {
+			onNodePart[i] = strings.ReplaceAll(finding, "/components/schemas/PartOnNode ", "/components/schemas/PartOnProperty ")
+		}
+		assert.Equal(t, onNodePart, componentFindings(diags, "TokenPart"), "alike but for the model each part's report names")
 		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
 	})
 }
@@ -1007,7 +1014,8 @@ func componentFindings(diags []ir.Diagnostic, name string) []string {
 			continue
 		}
 		line := fmt.Sprintf("%s %s %s %s", diagnostic.Severity, diagnostic.Code, at, diagnostic.Message)
-		out = append(out, strings.ReplaceAll(line, component+"/", "/components/schemas/<component>/"))
+		named := regexp.MustCompile(regexp.QuoteMeta(component) + `([/:,) ]|$)`)
+		out = append(out, named.ReplaceAllString(line, "/components/schemas/<component>$1"))
 	}
 	slices.Sort(out)
 	return out
@@ -1044,7 +1052,7 @@ func TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted(t *testing.T) {
 
 // foldKeepsMessage is how the fold's info at a declaration it keeps keywords
 // of apart on a node it builds begins.
-const foldKeepsMessage = `field "p": the other declarations write `
+const foldKeepsMessage = `field "p" of /components/schemas/T: the other declarations write `
 
 // TestFoldJudgment_AFoldKeepsWhatOnePositionKeeps holds GitHub #1889's
 // reproduction and its neighbours: declarations of a field each keeping, with

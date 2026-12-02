@@ -3946,7 +3946,11 @@ The declarations are read in the order the source writes them, a `$ref` entry's 
 written and the schema's own `properties` after its `allOf`; a union branch distributed into a
 variant reads before the body. A declaration an entry brings stays declared on its own model, so it
 is not kept verbatim. A report names a declaration in a document other than the one it stands in
-with that document's name, and one in its own by its pointer alone. A report about a field sits at,
+with that document's name, and one in its own by its pointer alone. It opens with the field, names
+the parts entries bring the declarations it is about from, `field "x" (composing B and C)`, then
+the declarations, the one whose say the field kept first, and what becomes of the other, and names
+a type as an author wrote it: by the name its source gives it, a primitive by its kind, and any
+other by its kind in words, `an object` or `a list`, never by an ID. A report about a field sits at,
 and names, the place that writes the value it speaks of: where a declaration is written, a `$ref`
 property at the property whatever its value comes through, and, for a member a part settled, where
 the declaration it took that field from writes it, for a field it took from one declaration, its
@@ -3967,13 +3971,15 @@ met into a value none of them gives alone, as a common step of 6 met from 2 and 
 first written of those stating the keyword. No report names as kept the declaration it parts from.
 A refusal, about one
 declaration, lists none. Each then lists every member it decided, one model's or each of several, in
-ascending order of their IDs. Every model composing the declarations draws a report alike, so the
-run says it once, after pruning ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a
-member pruning removed leaves the list, a report left deciding none goes, since the document no
+ascending order of their IDs, each at the source and pointer of the model declaring it. Every model
+composing the declarations draws a report alike, so the run says it once, after pruning
+([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a member pruning removed leaves
+the list, a report left deciding none goes, since the document no
 longer holds what it decided, but for an error, which stays, so pruning changes no compile's
-verdict, and reports alike but for the members they decided are one, saying how many models it holds
-at and naming the field they compose. A consumer counting the warnings counts one per pair of declarations, member and outcome, two
-models keeping opposite declarations of one pair reporting one each. A member the model declares
+verdict, and reports alike but for the members they decided are one, naming after the field each
+model holding it by its pointer, in the order they are written, `field "x" of M1 and M2`. A
+consumer counting the warnings counts one per pair of declarations, member and outcome, two models
+keeping opposite declarations of one pair reporting one each. A member the model declares
 itself keeps the identity of the first of its own declarations, unless another model holds that
 declaration too, as a node interned at the `allOf` entry writing it does, or as the variants of a
 distributed union share their body's; that one, and one only entries declare, the model declares in
@@ -4005,7 +4011,10 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
 - Tests: `merge.TestFold_NullabilityIntersectsWhenTargetsAgree`,
   `schema.TestAllOf_ANullableRestrictionNarrowsAPlainRedeclaration`,
   `merge.TestReportOnce_SaysEachFoldReportOnce`,
+  `merge.TestReportOnce_NamesEachModelOnceByItsPlace`,
+  `merge.TestTypeNamed_NamesATypeAsItsAuthorWroteIt`,
   `openapi.TestFoldReports_SitAtTheDeclarationAndAreSaidOnce`,
+  `openapi.TestFoldReports_NameWhatTheAuthorWrote`,
   `e2e.TestConflictOnce_IsReportedOncePerPairOfDeclarations`,
   `e2e.TestConflictOnce_AModelsOwnDeclarationsListTheMember`,
   `e2e.TestConflictOnce_InlineCompositionsAtOperationsAreOneReport`,

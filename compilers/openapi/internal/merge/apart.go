@@ -84,7 +84,7 @@ func keepApart(f *folding) {
 		place := fieldPlace(f.g, declaration, jointField)
 		f.note(i, ir.SeverityInfo, diag.DegradedConstruct,
 			"field %q names one of two types declared apart that admit the same values; the declaration at %s names "+
-				"the other, and is kept verbatim under Unmodeled", f.merged.WireName, placeName(f.g, place, place.Source))
+				"the other, and is kept verbatim under Unmodeled", f.merged.WireName, placeName(f.g.Sources, place, place.Source))
 	}
 }
 

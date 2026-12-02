@@ -106,7 +106,7 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 		merger.discardDropped(decls, merged)
 		idx.place(pos, merged)
 		idx.typeAt[merged.WireName], idx.valueAt[merged.WireName] = merger.typeSites(merged, decls), valueSites
-		return deciding(diags, merged.ID)
+		return deciding(diags, merged.ID, idx.m.Provenance)
 	}
 	own := slices.DeleteFunc(slices.Clone(decls), isBrought)
 	var field jsontext.Pointer
@@ -139,7 +139,7 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 	}
 	idx.place(pos, merged)
 	idx.typeAt[merged.WireName], idx.valueAt[merged.WireName] = merger.typeSites(merged, decls), valueSites
-	return deciding(diags, merged.ID)
+	return deciding(diags, merged.ID, idx.m.Provenance)
 }
 
 // discardDropped records any TypeID a declaration in decls carried that merged
@@ -325,14 +325,15 @@ func (idx *ModelPropertyDeclarations) place(pos int, property ir.Property) {
 }
 
 // deciding returns diags, each listing id, the property the fold decided,
-// among what it concerns (ir.RelatedDecided): every model composing the
+// among what it concerns (ir.RelatedDecided), at the source and pointer of
+// model, the place of the model declaring it: every model composing the
 // declarations a report is about draws it alike, and the run says it once for
-// all of them (ReportOnce), where one node named beside its place could not
-// say which.
-func deciding(diags []ir.Diagnostic, id ir.PropertyID) []ir.Diagnostic {
+// all of them, naming each (ReportOnce), where one node named beside its place
+// could not say which.
+func deciding(diags []ir.Diagnostic, id ir.PropertyID, model ir.Provenance) []ir.Diagnostic {
 	for i := range diags {
 		diags[i].Related = append(diags[i].Related, ir.Related{
-			Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: ir.NoSource, Node: string(id)},
+			Role: ir.RelatedDecided, Provenance: ir.Provenance{Source: model.Source, Pointer: model.Pointer, Node: string(id)},
 		})
 	}
 	return diags

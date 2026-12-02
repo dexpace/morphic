@@ -32,7 +32,8 @@ type Merger struct {
 	// Doc places what a fold reports.
 	Doc provenance.Doc
 	// Sources names the documents a declaration's Provenance.Source indexes,
-	// so a report names the one an entry brought a declaration from (at).
+	// so a report names the one an entry brought a declaration from
+	// (placeName).
 	Sources []ir.SourceInfo
 	// AliasChainIndex is the run's index of its alias chains, over the
 	// registry its settlements receive, and AliasChainReadings what merge reads
@@ -44,10 +45,6 @@ type Merger struct {
 	// (NewFoldValueAdmissionReader), over the registry the run's readings
 	// read: a fold judges each value a declaration gives with it (adopts).
 	ValueAdmissionReader *ir.ValueAdmissionReader
-	// PrunedDiagnostics, when non-nil, records alternate messages for drop
-	// diagnostics naming an anonymous losing TypeID so post-settlement pruning
-	// can substitute them if and only if that TypeID is actually removed.
-	PrunedDiagnostics *[]PrunedDiagnostic
 	// Discarded, when non-nil, records every TypeID carried by a declaration
 	// that a fold superseded or dropped so post-settlement pruning can remove
 	// it if nothing else reaches it.
@@ -418,7 +415,7 @@ type note struct {
 	// detail is what a disagreement is over, and empty on any other note.
 	detail string
 	// at is where the note sits: where the declaration it is about is written
-	// (folding.place).
+	// (fieldPlace).
 	at ir.Provenance
 	// kept is, for a note about a pair, where the declaration whose say the
 	// field kept is written (ir.RelatedKept), and nil on one about a single
@@ -509,17 +506,6 @@ func unheldCopy(f *folding, p position) func(k int) bool {
 	}
 }
 
-// PrunedDiagnostic pairs a drop diagnostic's full message (naming an anonymous
-// losing TypeID) with the replacement message to substitute after
-// post-settlement pruning if Loser is actually removed from Document.Types.
-type PrunedDiagnostic struct {
-	Code       string
-	Provenance ir.Provenance
-	Full       string
-	Pruned     string
-	Loser      ir.TypeID
-}
-
 // drop reports how decls[i]'s type, which the field does not hold, relates to
 // the winner's (typeJudge.relateFrom), even where nothing says how, since the type
 // the field keeps then follows declaration order; and it marks the declaration
@@ -533,15 +519,9 @@ func (f *folding) drop(i int) {
 	kept, loser := f.merged.Type.Target, f.decls[i].property.Type.Target
 	switch f.rel[f.winner][i] {
 	case relDisjoint:
-		fullDetail := fmt.Sprintf("incompatible types %s and %s", kept, loser)
-		f.disagree(i, f.winner, jointField, fullDetail, typedAs(f, f.winner))
-		if isAnonymousType(f, loser) {
-			lostAt := fieldPlace(f.g, f.decls[i], jointField)
-			prunedDetail := fmt.Sprintf("incompatible types (%s vs the declaration at %s)", kept, placeName(f.g, lostAt, lostAt.Source))
-			last := f.notes[i][len(f.notes[i])-1]
-			recordPrunedDiagnostic(f, last.code, last.at, last.message,
-				strings.Replace(last.message, fullDetail, prunedDetail, 1), loser)
-		}
+		registry := f.g.registry()
+		detail := fmt.Sprintf("incompatible types %s and %s", typeNamed(registry, kept), typeNamed(registry, loser))
+		f.disagree(i, f.winner, jointField, detail, typedAs(f, f.winner))
 	case relOverlap, secondTypeIsNarrower, relMeet:
 		reportLoss(f, i, f.winner, kept, loser, "whose values overlap but that the merge does not narrow to one")
 	case relUndecided:
@@ -605,46 +585,17 @@ func annotatedApart(f *folding, i int) (int, bool) {
 	return found, apart
 }
 
-// isAnonymousType reports whether id resolves in fold's registry to an
-// anonymous type.
-func isAnonymousType(fold *folding, id ir.TypeID) bool {
-	td, ok := fold.g.resolve(id)
-	return ok && td.Common().Anonymous
-}
-
-// reportLoss records a degraded-construct diagnostic at decls[i], whose type
-// loser the field does not take, naming kept, the type decls[keeper] gives,
-// and registers the alternate location-based message to substitute if
-// post-settlement pruning removes an anonymous loser.
+// reportLoss notes at decls[i] that its type, loser, which the field does not
+// take, and kept, the type decls[keeper] gives, relate as relation says,
+// naming as kept the first written of the declarations giving kept
+// (keptDeclaration).
 func reportLoss(fold *folding, i, keeper int, kept, loser ir.TypeID, relation string) {
-	anonLoser := isAnonymousType(fold, loser)
 	keptBy := keptDeclaration(fold, keeper, typedAs(fold, keeper), jointField)
 	lostAt, keptAt := fieldPlace(fold.g, fold.decls[i], jointField), fieldPlace(fold.g, fold.decls[keptBy], jointField)
-	keptName, lostName := placeName(fold.g, keptAt, lostAt.Source), placeName(fold.g, lostAt, lostAt.Source)
-	full := fmt.Sprintf("declarations of field %q give types %s and %s %s; kept the type the declaration at %s gives over the one at %s, which %s",
-		fold.merged.WireName, kept, loser, relation, keptName, lostName, fold.decls[i].keptAs())
-	fold.notes[i] = append(fold.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, message: full, at: lostAt, kept: &keptAt})
-	if anonLoser {
-		last := fold.notes[i][len(fold.notes[i])-1]
-		pruned := fmt.Sprintf("declarations of field %q give types %s; kept %s (from %s) over the declaration at %s, which %s",
-			fold.merged.WireName, relation, kept, keptName, lostName, fold.decls[i].keptAs())
-		recordPrunedDiagnostic(fold, last.code, last.at, full, pruned, loser)
-	}
-}
-
-// recordPrunedDiagnostic appends an alternate post-pruning message to fold's
-// Merger.PrunedDiagnostics slice when the caller collects them.
-func recordPrunedDiagnostic(fold *folding, code string, at ir.Provenance, full, pruned string, loser ir.TypeID) {
-	if fold.g.PrunedDiagnostics == nil {
-		return
-	}
-	*fold.g.PrunedDiagnostics = append(*fold.g.PrunedDiagnostics, PrunedDiagnostic{
-		Code:       code,
-		Provenance: at,
-		Full:       full,
-		Pruned:     pruned,
-		Loser:      loser,
-	})
+	registry := fold.g.registry()
+	gives := fmt.Sprintf("give types %s and %s %s", typeNamed(registry, kept), typeNamed(registry, loser), relation)
+	fold.notes[i] = append(fold.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
+		message: aboutPair(fold, i, keptBy, lostAt, keptAt, gives, "the type the first gives")})
 }
 
 // disagree notes the conflicting-redeclaration warning at decls[i], which says
@@ -663,19 +614,17 @@ func (f *folding) disagree(i, kept int, field, detail string, agrees func(j int)
 	keptBy := keptDeclaration(f, kept, agrees, field)
 	lostAt, keptAt := fieldPlace(f.g, f.decls[i], field), fieldPlace(f.g, f.decls[keptBy], field)
 	f.notes[i] = append(f.notes[i], note{sev: ir.SeverityWarning, code: diag.ConflictingRedecl, detail: detail, at: lostAt, kept: &keptAt,
-		message: fmt.Sprintf("declarations of field %q disagree: %s; kept what the declaration at %s says over the one at %s, which %s",
-			f.merged.WireName, detail, placeName(f.g, keptAt, lostAt.Source), placeName(f.g, lostAt, lostAt.Source), f.decls[i].keptAs())})
+		message: aboutPair(f, i, keptBy, lostAt, keptAt, "disagree: "+detail, "what the first says")})
 }
 
 // fieldPlace is where declarationValue writes field, the field a report about
 // it is about, in its own document: for a settled member whose fold took field
 // from one declaration, where that one writes it (declaration.valueAt); else,
-// as for jointField, which several declarations give together, where it is
-// written, a $ref property's at the property, and a member an entry brings at
-// the one place its type is written, or else where the member is written, or,
-// written nowhere, at the model whose composition settled it
-// (unwrittenOwner), which no model composing it moves. A place in the
-// composing model's document, or in none in range, reads as g.Doc places it.
+// as for jointField, where it is written, a $ref property's at the property, a
+// member an entry brings at the one place its type is written, or else where
+// the member is written, or, written nowhere, at the model settling it
+// (unwrittenOwner). A place in the composing model's document, or in none in
+// range, reads as g.Doc places it.
 func fieldPlace(g *Merger, declarationValue declaration, field string) ir.Provenance {
 	written, single := declarationValue.valueAt[field]
 	if !single {
@@ -696,13 +645,23 @@ func fieldPlace(g *Merger, declarationValue declaration, field string) ir.Proven
 }
 
 // placeName is how a report standing in the document in names place: its
-// pointer, followed by its document's name where that is another document, in
-// which the pointer alone would read as one in the report's.
-func placeName(g *Merger, place ir.Provenance, in int) string {
-	if place.Source == in {
+// pointer, followed by the name sources gives its document where that is
+// another, in which the pointer alone would read as one in the report's; a
+// document's root, which the empty pointer names, by that name alone, or as
+// the document root in the report's own. A source out of range is the
+// report's.
+func placeName(sources []ir.SourceInfo, place ir.Provenance, in int) string {
+	another := place.Source != in && place.Source >= 0 && place.Source < len(sources)
+	switch {
+	case !another && place.Pointer == "":
+		return "the document root"
+	case !another:
 		return string(place.Pointer)
+	case place.Pointer == "":
+		return sources[place.Source].Path
+	default:
+		return string(place.Pointer) + " in " + sources[place.Source].Path
 	}
-	return string(place.Pointer) + " in " + g.Sources[place.Source].Path
 }
 
 // keptDeclaration is the declaration a report about a pair names as kept: the
@@ -865,9 +824,9 @@ func (f *folding) refuse(i int, what []string) {
 func noteRefusal(f *folding, i int, what []string) {
 	at := fieldPlace(f.g, f.decls[i], what[0])
 	f.notes[i] = append(f.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: at, message: fmt.Sprintf(
-		"the merge cannot show that the type the declarations of field %q merge to admits the %s the "+
-			"declaration at %s gives; not adopted, and that declaration %s",
-		f.merged.WireName, strings.Join(what, " and "), placeName(f.g, at, at.Source), f.decls[i].keptAs())})
+		"field %q%s: the merge cannot show that the type its declarations merge to admits the %s %s gives; not adopted, "+
+			"and that declaration %s", f.merged.WireName, composing(f, at.Source, i), strings.Join(what, " and "),
+		placeName(f.g.Sources, at, at.Source), f.decls[i].keptAs())})
 }
 
 // sameExamples reports whether two example lists say the same, each example's
@@ -978,16 +937,11 @@ func reportDisjointVisibility(f *folding) {
 	first := restricting[0]
 	named := make([]string, len(restricting))
 	for k, i := range restricting {
-		named[k] = "the declaration at " + placeName(f.g, places[i], places[first].Source)
-	}
-	named = slices.Compact(named)
-	listed := named[len(named)-1]
-	if len(named) > 1 {
-		listed = strings.Join(named[:len(named)-1], ", ") + " and " + listed
+		named[k] = placeName(f.g.Sources, places[i], places[first].Source) + " (" + listed(f.decls[i].property.Visibility.Only) + ")"
 	}
 	f.note(first, ir.SeverityWarning, diag.DisjointVisibility,
-		"allOf entries restrict field %q to disjoint lifecycles, %s; the merged field is visible in none",
-		f.merged.WireName, listed)
+		"field %q%s: its declarations restrict it to disjoint lifecycles, %s; the merged field is visible in none",
+		f.merged.WireName, composing(f, places[first].Source, restricting...), listed(slices.Compact(named)))
 }
 
 // foldDocs settles the field's title, description and external links, each the
@@ -1062,9 +1016,7 @@ func lastWritten[T any](foldingValue *folding, detail string, of func(i int, pro
 			keptBy := keptDeclaration(foldingValue, at, givesKept, detail)
 			lostAt, keptAt := fieldPlace(foldingValue.g, foldingValue.decls[i], detail), fieldPlace(foldingValue.g, foldingValue.decls[keptBy], detail)
 			foldingValue.notes[i] = append(foldingValue.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-				message: fmt.Sprintf("declarations of field %q give its %s differently; kept the one the declaration at %s gives over the one "+
-					"at %s, which %s", foldingValue.merged.WireName, detail, placeName(foldingValue.g, keptAt, lostAt.Source),
-					placeName(foldingValue.g, lostAt, lostAt.Source), foldingValue.decls[i].keptAs())})
+				message: aboutPair(foldingValue, i, keptBy, lostAt, keptAt, "give its "+detail+" differently", "the one the first gives")})
 		}
 	}
 	if found {
@@ -1126,9 +1078,7 @@ func (f *folding) foldUnmodeled() {
 				keptBy := keptDeclaration(f, at, keepsEntry(f, merged, key), key)
 				lostAt, keptAt := fieldPlace(f.g, f.decls[i], key), fieldPlace(f.g, f.decls[keptBy], key)
 				f.notes[i] = append(f.notes[i], note{sev: ir.SeverityInfo, code: diag.DegradedConstruct, at: lostAt, kept: &keptAt,
-					message: fmt.Sprintf("declarations of field %q give its %s differently; kept the one the declaration at %s gives over the "+
-						"one at %s, which %s", f.merged.WireName, key, placeName(f.g, keptAt, lostAt.Source), placeName(f.g, lostAt, lostAt.Source),
-						f.decls[i].keptAs())})
+					message: aboutPair(f, i, keptBy, lostAt, keptAt, "give its "+key+" differently", "the one the first gives")})
 			}
 		}
 	}
