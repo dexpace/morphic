@@ -140,10 +140,10 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
 `first-run-of-a-batch-unread`
 
 - **Rule.** Run each binary once on the command to be measured, without reading it, before each
-  batch of its counted runs: on macOS a newly built or copied binary's first run counts tens of
-  millions more instructions than its later runs, as does one's first after minutes unused on a
-  machine short of memory, and a `--version` run first takes away only part. It is unmeasured on
-  Linux's `perf stat`, and costs one run there.
+  batch of its counted runs: on macOS a binary's first run after it is built or copied, or after
+  minutes unused on a machine short of memory, counts tens of millions more instructions than its
+  later runs, and a `--version` run first takes away only part. It is unmeasured on Linux's
+  `perf stat`, and costs one run there.
 - **Why.** On `testdata/golden/openapi/hint_positions.yaml`, fresh binaries' first counts read 37
   to 39 M above their later runs (#2360), and binaries unused twelve minutes at load 85, under
   100 MB free, 69 to 70 M (#2379).

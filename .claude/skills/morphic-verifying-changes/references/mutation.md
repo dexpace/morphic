@@ -301,7 +301,7 @@ yourself. These rules are the ways that reading still lies.
 - **Rule.** Record a survivor as equivalent only with the reason no input can observe it. A green
   suite answers for the inputs it holds, so first compile inputs across the construct's domain, in
   both orders where order could matter, and diff a build holding the mutant against a clean one. A
-  mutant moving a cost alone is observed, though no output changes
+  mutant moving only a cost is observed
   (`.claude/skills/morphic-reviewing-prs/references/testing.md#guard-only-a-cost-test-notices`).
 - **Why.** A guard's removal passed `go test ./...` and was recorded as equivalent, while
   `{allOf: [{format: int32}, {type: integer}]}` then lowered to `any` and the swapped order to
