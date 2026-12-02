@@ -32,7 +32,7 @@ func checkBoundKinds(doc *ir.Document) []Violation {
 	return vs
 }
 
-// foreignBounds reports whether td, a Model, a MapT, a List, a Tuple or an
+// foreignBounds reports whether typeDef, a Model, a MapT, a List, a Tuple or an
 // Enum, holds a bound its kind does not take, and the kind's name. Any other
 // node, a nil one among them, which checkRegistryKeys reports, is not asked.
 func foreignBounds(typeDef ir.TypeDef) (string, bool) {

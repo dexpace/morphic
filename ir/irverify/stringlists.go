@@ -154,7 +154,7 @@ func heldListsOf(t reflect.Type) []heldList {
 	return out
 }
 
-// appendListViolations reports each entry of the held list heldListValue that
+// appendListViolations reports each entry of the held list heldList that
 // breaks its rule, at the entry itself; owner is where the struct holding it
 // sits, and entries is what the list is read through.
 func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath, heldList heldList,
@@ -181,7 +181,7 @@ func appendListViolations(vs []Violation, list reflect.Value, owner ir.WalkPath,
 	return vs
 }
 
-// entryPath spells entry i of the held list heldListValue of the struct at
+// entryPath spells entry i of the held list heldList of the struct at
 // owner, as the walk spells the entry itself.
 func entryPath(owner ir.WalkPath, heldList heldList, i int) string {
 	return owner.String() + "." + heldList.name + "[" + strconv.Itoa(i) + "]"

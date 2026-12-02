@@ -266,15 +266,15 @@ func isSegmented(text string) bool {
 	return true
 }
 
-// straddlesLetterDigit reports whether prev and r sit either side of a boundary
-// the grammar splits on. A combining mark is transparent: it belongs to the
-// letter it follows rather than starting a run of its own.
+// straddlesLetterDigit reports whether prev and character sit either side of a
+// boundary the grammar splits on. A combining mark is transparent: it belongs
+// to the letter it follows rather than starting a run of its own.
 func straddlesLetterDigit(prev, character rune) bool {
 	return (unicode.IsLetter(prev) && unicode.IsDigit(character)) ||
 		(unicode.IsDigit(prev) && unicode.IsLetter(character))
 }
 
-// isWordSequence reports whether s is the shape a neutral name channel
+// isWordSequence reports whether text is the shape a neutral name channel
 // promises: words joined by single underscores, each word made of the runes
 // the grammar keeps in one (ir.IsWordRune). The empty string
 // qualifies — a Naming fills one channel or the other, and a source name with no
@@ -300,9 +300,9 @@ func isWordSequence(text string) bool {
 	return true
 }
 
-// isBlankName reports whether s holds no rune a name could be made of. It takes
-// as invisible only the runes isInvisible reads from Unicode's own properties,
-// needing no format's grammar.
+// isBlankName reports whether text holds no rune a name could be made of. It
+// takes as invisible only the runes isInvisible reads from Unicode's own
+// properties, needing no format's grammar.
 //
 // strings.TrimSpace is not that test: IsSpace misses the zero-width joiners,
 // the soft hyphen and the BOM (all Cf), and space, control and Cf all miss
@@ -320,7 +320,7 @@ func isBlankName(text string) bool {
 	return true
 }
 
-// isInvisible reports whether r is white space, a control, or
+// isInvisible reports whether character is white space, a control, or
 // default-ignorable (ir.IsDefaultIgnorable), the set the blank rules take as
 // carrying no visible mark. U+1680 OGHAM SPACE MARK renders a line and stays
 // in, as white space (GitHub #832).
@@ -328,10 +328,11 @@ func isInvisible(character rune) bool {
 	return unicode.IsSpace(character) || unicode.IsControl(character) || ir.IsDefaultIgnorable(character)
 }
 
-// isCased reports whether s still carries casing an emitter should own. The test
-// is lowercase-idempotence, not unicode.IsUpper: a compiler neutralizes names
-// with strings.ToLower, so a rune that has no lowercase form (double-struck ℤ,
-// Mathematical Bold 𝐀) is already neutral though IsUpper reports true for it.
+// isCased reports whether text still carries casing an emitter should own. The
+// test is lowercase-idempotence, not unicode.IsUpper: a compiler neutralizes
+// names with strings.ToLower, so a rune that has no lowercase form
+// (double-struck ℤ, Mathematical Bold 𝐀) is already neutral though IsUpper
+// reports true for it.
 func isCased(text string) bool {
 	return strings.ToLower(text) != text
 }

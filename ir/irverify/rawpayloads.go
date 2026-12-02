@@ -54,10 +54,10 @@ func checkRawPayloads(*ir.Document) walkCheck {
 	}
 }
 
-// appendEntries appends check's answer on every entry of the payload map m, at
-// at, to vs, reading the entries through entryReaderValue and their payloads
-// through payloadReaderValue. Both callers key on a plain string, so the key
-// spells the entry's path.
+// appendEntries appends check's answer on every entry of the payload map value,
+// at at, to vs, reading the entries through entryReader and their payloads
+// through payloadReader. Both callers key on a plain string, so the key spells
+// the entry's path.
 func appendEntries(vs []Violation, entryReader *entryReader, payloadReader *payloadReader, value reflect.Value, at ir.WalkPath,
 	check func(reader *entryReader, otherPayloadReader *payloadReader, key string, entry reflect.Value, at ir.WalkPath) []Violation,
 ) []Violation {
@@ -179,7 +179,7 @@ func placeEntry(vs []Violation, at ir.WalkPath, key, empty string) []Violation {
 }
 
 // appendRawValue appends a violation to vs when the payload at value is not a
-// JSON value, as payloadReaderValue reads it, naming its carrier in what, and
+// JSON value, as payloadReader reads it, naming its carrier in what, and
 // reports whether the payload is valid JSON.
 //
 // Reading through reflect.Value.Bytes rather than Interface() keeps Verify a
