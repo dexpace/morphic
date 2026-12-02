@@ -67,11 +67,11 @@ Whether a type admits a value is answered by one value admission reader
   on a no does nothing on an unknown.
 
 One reader reads each node, alias chain, model composition, union's variants and enum's members once
-for its life, so a change to one it has read goes unread. `pass.Validate` asks one for its run, and
-the OpenAPI compiler's folds one for theirs, which reads a model a later settlement places members in
-as it first read it. A caller whose types change between calls judges each span of them through a
-reader of its own (`ir.ValueAdmissionReader.Fresh`), as the discriminator route settlement does for
-each model's table. A variant whose model requires a member an object lacks, and composes no entry
+for its life, so a change to one it has read goes unread. `pass.Validate` asks one for its run, the
+document it reads being final. A caller whose types change between calls judges each span of them
+through a reader of its own (`ir.ValueAdmissionReader.Fresh`): each fold of the OpenAPI compiler, as
+a settlement places members between two folds, and the discriminator route settlement for each
+model's table. A variant whose model requires a member an object lacks, and composes no entry
 the flattening leaves unflattened, is refused without that model opened, as opening it would refuse
 it. Every judgment of one type against one node of a value is counted, and `AdmitsAtPositionWithin`
 stops at a limit, unknown.

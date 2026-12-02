@@ -553,7 +553,9 @@ func TestValueAdmissionReader_ReadsEachModelOnceForManyValues(t *testing.T) {
 // TestValueAdmissionReader_RefusesAVariantLackingARequiredMemberAsItsModelWould
 // pins a union's variant refused for a required member an object lacks
 // (requiredBy) to the answer opening its model gives: the variant matching
-// admits, an object lacking both is refused, a model whose composition holds
+// admits, an object lacking both is refused, as is one lacking a member a
+// composed model's base requires, a variant read through an alias of its model
+// refuses alike, a model whose composition holds
 // an unflattened entry closing a cycle answers unknown, a model a heuristic
 // shaped answers a string unknown, and a cyclic alias chain beside a refused
 // variant leaves the union unknown; an object of more members than a scan
@@ -563,6 +565,8 @@ func TestValueAdmissionReader_RefusesAVariantLackingARequiredMemberAsItsModelWou
 	requiring := func(id ir.TypeID, member string) *ir.Model {
 		return &ir.Model{ID: id, Properties: []ir.Property{propertyOf(id, member, primitiveRef(ir.PrimitiveString), true)}}
 	}
+	composed := requiring("type/C", "c")
+	composed.Base = new(refTo("type/A"))
 	cyclic := requiring("type/cyclic", "a")
 	cyclic.Mixins = []ir.TypeRef{refTo("type/through-cycle")}
 	inferred := requiring("type/inferred", "a")
@@ -570,6 +574,8 @@ func TestValueAdmissionReader_RefusesAVariantLackingARequiredMemberAsItsModelWou
 	assertAdmissions(t, admissionTypes(
 		requiring("type/A", "a"), requiring("type/B", "b"),
 		admissionUnion("type/A-or-B", true, refTo("type/A"), refTo("type/B")),
+		composed, admissionUnion("type/C-or-B", true, refTo("type/C"), refTo("type/B")),
+		aliasOf("type/A-alias", refTo("type/A"), nil), admissionUnion("type/A-alias-or-B", true, refTo("type/A-alias"), refTo("type/B")),
 		cyclic, admissionUnion("type/through-cycle", false, refTo("type/cyclic")),
 		inferred, admissionUnion("type/of-inferred", true, refTo("type/inferred")),
 		aliasOf("type/loop-a", refTo("type/loop-b"), nil), aliasOf("type/loop-b", refTo("type/loop-a"), nil),
@@ -577,6 +583,9 @@ func TestValueAdmissionReader_RefusesAVariantLackingARequiredMemberAsItsModelWou
 	), []admissionRow{
 		{"the variant whose member the object holds", refTo("type/A-or-B"), objectOf("a", textValue("x")), ir.AdmitsYes},
 		{"an object lacking both", refTo("type/A-or-B"), objectOf(), ir.AdmitsNo},
+		{"one lacking a member a composed model's base requires", refTo("type/C-or-B"), objectOf("c", textValue("x")), ir.AdmitsNo},
+		{"one holding it", refTo("type/C-or-B"), objectOf("a", textValue("x"), "c", textValue("x")), ir.AdmitsYes},
+		{"one A refuses through an alias of it", refTo("type/A-alias-or-B"), objectOf("b", textValue("x")), ir.AdmitsYes},
 		{"a model closing a cycle", refTo("type/through-cycle"), objectOf(), ir.AdmitsUnknown},
 		{"a string, at a model a heuristic shaped", refTo("type/of-inferred"), textValue("x"), ir.AdmitsUnknown},
 		{"an object A refuses, beside a cyclic chain", refTo("type/loop-or-A"), objectOf(), ir.AdmitsUnknown},
