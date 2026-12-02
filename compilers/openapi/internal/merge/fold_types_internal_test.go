@@ -5,6 +5,7 @@ package merge
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -264,6 +265,42 @@ func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestFold_ReadsEachVariantOnceForTheRun pins the run's one value admission
+// reader across folds: folds of a default against a oneOf of models read the
+// registry no more for 40 folds than for 10, each variant read once for the
+// run, where a reader of each fold's own would read every variant again.
+func TestFold_ReadsEachVariantOnceForTheRun(t *testing.T) {
+	t.Parallel()
+	const variants = 20
+	var costs [3]int
+	for i, folds := range []int{10, 20, 40} {
+		reg := judgeRegistry()
+		union := &ir.Union{ID: "type/variants", Exclusive: true, Closed: true}
+		for v := range variants {
+			id := ir.TypeID(fmt.Sprintf("type/V%d", v))
+			reg[id] = &ir.Model{ID: id, Properties: []ir.Property{{ID: ir.PropertyID(fmt.Sprintf("property/V%d/k%d", v, v)),
+				WireName: fmt.Sprintf("k%d", v), Type: primitiveRef(ir.PrimitiveString), Required: true}}}
+			union.Variants = append(union.Variants, ir.Variant{Type: ref(id)})
+		}
+		reg[union.ID] = union
+		stubbed, _ := stubMergerOver(reg, func(id ir.TypeID) (ir.TypeDef, bool) {
+			costs[i]++
+			typeDef, ok := reg[id]
+			return typeDef, ok
+		})
+		for f := range folds {
+			value := ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: fmt.Sprintf("k%d", f%variants), Value: stringValue("x")}}}
+			at := func(entry int) ir.Provenance {
+				return ptrAt(jsontext.Pointer(fmt.Sprintf("/W%d/allOf/%d/properties/x", f, entry)))
+			}
+			typed := ir.Property{WireName: "x", Type: ref(union.ID), Provenance: at(0)}
+			valued := ir.Property{WireName: "x", Type: ref(union.ID), Default: &value, Provenance: at(1)}
+			require.NotNil(t, foldTwo(stubbed, typed, valued, written(`{"type":"x"}`)).Default, "fold %d adopts the default one variant admits", f)
+		}
+	}
+	assert.Equal(t, costs[0], costs[2], "lookups for 10, 20 and 40 folds: %v", costs)
 }
 
 // reconcileBothOrders reconciles kinds a and b in both declaration orders and

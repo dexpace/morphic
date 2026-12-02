@@ -66,6 +66,16 @@ Whether a type admits a value is answered by one value admission reader
   depth bound, or a fact the source format holds. Unknown is neither: a consumer acting on a yes or
   on a no does nothing on an unknown.
 
+One reader reads each node, alias chain, model composition, union's variants and enum's members once
+for its life, so a change to one it has read goes unread. `pass.Validate` asks one for its run, and
+the OpenAPI compiler's folds one for theirs, which reads a model a later settlement places members in
+as it first read it. A caller whose types change between calls judges each span of them through a
+reader of its own (`ir.ValueAdmissionReader.Fresh`), as the discriminator route settlement does for
+each model's table. A variant whose model requires a member an object lacks, and composes no entry
+the flattening leaves unflattened, is refused without that model opened, as opening it would refuse
+it. Every judgment of one type against one node of a value is counted, and `AdmitsAtPositionWithin`
+stops at a limit, unknown.
+
 The same three verdicts say whether a primitive kind admits a value (`ir.PrimitiveAdmits`, the
 one judge of a kind's grammar) and whether a value is a multiple of a `MultipleOf`
 (`ir.MultipleOfAdmits`). A kind with no judge answers unknown: `bytes`, whose values an encoding
@@ -114,7 +124,9 @@ constructor, a type holding anything (an alias chain ending at the top type incl
 type, an unknown type and a position written in an encoding are not judged. The sites are a property's, a parameter's and a header's default and
 examples, a type's own examples (a null one says the example is absent and is not judged), and in an
 operation's examples each input parameter against the parameter it names, and the error content
-against the error's type.
+against the error's type. One run judges its values in at most `maxValueJudgments` judgments: the
+value they run out at draws the error `pass/budget-exceeded`, and it and every value after it go
+unjudged.
 
 An enum's members are values its own bounds hold too. `pass.Validate` reports an `Enum` whose
 `Constraints` refuse some of its members, `pass/enum-member-outside-bounds`, a warning at the enum

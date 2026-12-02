@@ -80,6 +80,10 @@ var stringLists = map[string]listRule{
 	// Document holds: names Requires lists, each once.
 	"Flattening.Undeclared": listMembers,
 	"flattener.requires":    listMembers,
+	// A value admission reader's own state, which no Document holds either:
+	// the members a model requires, by wire name, each once.
+	"modelFacts.required":    listMembers,
+	"admissionEdge.requires": listMembers,
 
 	"Availability.Added":   listVersions,
 	"Availability.Removed": listVersions,
