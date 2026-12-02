@@ -41,7 +41,7 @@ var loweringRecursions = [][]string{
 	// into packages.
 	schemaRecursion,
 	// The null verdict and the union reading. A schema's verdict is settled by
-	// a walk of its own stack (nullWalk), but where the nullable-inference
+	// a walk of its own stack (walkComponents), but where the nullable-inference
 	// policy may lift a null branch of its union, or its oneOf may refuse a
 	// null two branches leave in, the schema reads that union
 	// (settleUnionNull), which reads the verdicts of what its conjunction
@@ -51,9 +51,8 @@ var loweringRecursions = [][]string{
 	// reported (nullVerdicts.lifting), so the walk nests once.
 	{
 		"NullAlone", "admitsBodyNull", "bodyNull", "branchFate", "cutRest", "electedBranchFate",
-		"judgeReferencedUnions", "nullBranch", "nullVerdictOf", "nullWalk.run", "nullWalk.settle",
-		"oneOfLeavesNullTwice", "policyWidens", "readElectedUnion", "restOfConjunction", "schemaAdmitsNull",
-		"settleUnionNull",
+		"judgeReferencedUnions", "nullBranch", "nullVerdictOf", "oneOfLeavesNullTwice", "policyWidens",
+		"readElectedUnion", "restOfConjunction", "schemaAdmitsNull", "settleNullComponent", "settleUnionNull",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation
@@ -695,10 +694,10 @@ func TestLoweringCallGraph_RecordsAMethodEdge(t *testing.T) {
 	graph := loweringCallGraph(t)
 
 	edges := [][2]string{
-		{"nullWalk.run", "nullWalk.enter"},
-		{"nullWalk.run", "nullWalk.follow"},
-		{"nullWalk.run", "nullWalk.settle"},
-		{"nullWalk.follow", "nullWalk.enter"},
+		{"admissionWalk.settle", "admissionWalk.readOne"},
+		{"admissionWalk.settle", "admissionWalk.settleCycle"},
+		{"admissionWalk.settleCycle", "admissionWalk.readOne"},
+		{"admissionWalk.settle", "admissionWalk.conditionRead"},
 	}
 	for _, e := range edges {
 		// Membership is read with a comma-ok rather than require.Contains, which

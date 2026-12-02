@@ -300,3 +300,27 @@ func TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes(t *
 		}
 	}
 }
+
+// TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnVerdict
+// pins that a type reaching itself answers unknown, though what it decides of
+// the value itself is no: a union naming itself as a variant, held to a
+// length the text breaks, is no more refused than a pair of unions naming each
+// other.
+func TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnVerdict(t *testing.T) {
+	t.Parallel()
+	registry := admissionTypes()
+	short := &ir.Union{ID: "type/Self", Closed: true, Constraints: &ir.Constraints{MinLength: new(int64(5))},
+		Variants: []ir.Variant{{Type: refTo("type/Self")}}}
+	registry[short.ID] = short
+	for _, id := range []ir.TypeID{"type/Left", "type/Right"} {
+		other := ir.TypeID("type/Right")
+		if id == "type/Right" {
+			other = "type/Left"
+		}
+		registry[id] = &ir.Union{ID: id, Closed: true, Constraints: &ir.Constraints{MinLength: new(int64(5))},
+			Variants: []ir.Variant{{Type: refTo(other)}}}
+	}
+	for _, id := range []ir.TypeID{"type/Self", "type/Left"} {
+		assert.Equal(t, ir.AdmitsUnknown, readerOver(registry, nil).Admits(refTo(id), textValue("ab")), id)
+	}
+}

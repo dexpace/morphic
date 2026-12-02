@@ -495,6 +495,7 @@ var rules = map[string][]string{
 	// The schema walk, and everything that recurses with it: composition,
 	// reference following, and the preservation that hangs off both. It is one
 	// package because they are one cycle (micro-compiler-design §5), and it
+	// condenses the graphs it settles through stronglyconnected. It
 	// reaches every part of the compiler below it — but nothing above: an import
 	// of the compiler package from here is the cycle the extraction removed. It
 	// reads each schema from its statement and imports none of the library's
@@ -515,7 +516,7 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/componentlookup",
 		module + "/compilers/openapi/internal/typeformat",
 		module + "/compilers/openapi/internal/statement",
-		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/value", module + "/stronglyconnected", "go.yaml.in/yaml/v3"},
 	// The operation walk: path items, webhooks and callbacks, the parameters
 	// merged onto them, and the content of every body, response and header. It
 	// reaches the schema walk for the positions it hoists, auth for the
