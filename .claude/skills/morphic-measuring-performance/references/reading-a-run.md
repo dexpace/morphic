@@ -103,9 +103,9 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
 `project-ci-time-from-counts`
 
 - **Rule.** Project how long a package takes on CI from its instruction count and the runner's rate,
-  or from its ratio to a CI run of the same package, never from local wall time or a local
-  profile's share: a development machine spends a share in its system that the runner does not, by
-  an amount that differs between packages.
+  or from a CI run of the same package scaled by the ratio of the two builds' counts, never from
+  local wall time or a local profile's share: a development machine spends a share in its system
+  that the runner does not, by an amount that differs between packages.
 - **Why.** A macOS profile of `compilers/openapi/e2e` gave about a fifth of its CPU to system calls
   and the allocator's page handling, which the Linux runner's did not show (#2368).
 - **Probe.** The package's time on the CI run beside the projection, in the PR body.
