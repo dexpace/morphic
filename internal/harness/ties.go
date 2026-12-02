@@ -13,44 +13,44 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// decision is one thing a report carrying a pair states: the member it
-// decided, by its ID, lost what the declaration at lost says and kept what
-// the one at kept says (placeOf), each with every index of a reversed
-// sequence erased, and what the report says beside those places (sayingOf).
-// A member a model brings is named by its first declaration where its type is
+// decision is one thing a report carrying a pair states: the member it decided,
+// by its ID, passed over what the declaration at passedOver says and chose what
+// the one at chosen says (placeOf), each with every index of a reversed
+// sequence erased, and what the report says beside those places (sayingOf). A
+// member a model brings is named by its first declaration where its type is
 // written at several places
 // (docs/compilers/openapi.md#allof-redeclared-property), which the reversal
-// moves to another entry of that model's allOf, so only the erased place
-// names it in both orders.
-type decision struct{ member, lost, kept, says string }
+// moves to another entry of that model's allOf, so only the erased place names
+// it in both orders.
+type decision struct{ member, passedOver, chosen, says string }
 
 // fact is a decision, the report stating it, its two places as written, not
-// erased, which tell two entries of one allOf apart, and keptBy, what an
-// untied member's fact is compared by beside its lost place (keptPlaces). A
-// member fold's report about two declarations is such a report
-// (ir.RelatedChosen, ir.RelatedDecided), said once for every model composing
-// them, so it states a fact per member it lists.
+// erased, which tell two entries of one allOf apart, and chosenBy, what an
+// untied member's fact is compared by beside its passed-over place
+// (chosenPlaces). A member fold's report about two declarations is such a
+// report (ir.RelatedChosen, ir.RelatedDecided), said once for every model
+// composing them, so it states a fact per member it lists.
 type fact struct {
 	decision
-	lostAt, keptAt, keptBy string
-	report                 report
+	passedOverAt, chosenAt, chosenBy string
+	report                           report
 }
 
 // factsOf splits rs into the facts its reports carrying a pair state and the
-// reports carrying none, in order: one naming one kept place, a member at
+// reports carrying none, in order: one naming one chosen place, a member at
 // least and nothing of another role. written erases the IDs and the places.
 func factsOf(rs []report, written sequences) (facts []fact, rest []report) {
 	for _, report := range rs {
-		kept, decided, known := report.concerns()
-		if !known || len(kept) != 1 || len(decided) == 0 {
+		chosen, decided, known := report.concerns()
+		if !known || len(chosen) != 1 || len(decided) == 0 {
 			rest = append(rest, report)
 			continue
 		}
-		lostAt, keptAt := placeOf(report.rebased.Provenance), placeOf(kept[0])
+		passedOverAt, chosenAt := placeOf(report.rebased.Provenance), placeOf(chosen[0])
 		for _, member := range decided {
 			facts = append(facts, fact{
-				member: erase(member.Node, written), lost: erase(lostAt, written), kept: erase(keptAt, written),
-				says: sayingOf(report.rebased, member, written), lostAt: lostAt, keptAt: keptAt, report: report,
+				member: erase(member.Node, written), passedOver: erase(passedOverAt, written), chosen: erase(chosenAt, written),
+				says: sayingOf(report.rebased, member, written), passedOverAt: passedOverAt, chosenAt: chosenAt, report: report,
 			})
 		}
 	}
@@ -95,22 +95,22 @@ func sayingOf(diagnostic ir.Diagnostic, member ir.Provenance, written sequences)
 	})
 }
 
-// tiedBy returns, sorted, the members a tie decided: each one a fact of a,
-// the source as written, says lost one place and kept another, while a fact
-// of b, the source reversed, says it lost that other and kept the first, the
-// two reports saying the same beside those places. Entries of one allOf, which
-// only an erased index tells apart, are mirrored where they are as written. A
-// tie is what the compiler reports as one in both orders, and only a message,
-// not read, says what it is over (GitHub #2340).
+// tiedBy returns, sorted, the members a tie decided: each one a fact of a, the
+// source as written, says it passed over one place and chose another, while a
+// fact of b, the source reversed, says it passed over that other and chose the
+// first, the two reports saying the same beside those places. Entries of one
+// allOf, which only an erased index tells apart, are mirrored where they are as
+// written. A tie is what the compiler reports as one in both orders, and only a
+// message, not read, says what it is over (GitHub #2340).
 func tiedBy(a, b []fact) []string {
 	mirrored, exactly := make(map[decision]bool, len(b)), make(map[decision]bool, len(b))
 	for _, fact := range b {
-		mirrored[decision{member: fact.member, lost: fact.kept, kept: fact.lost, says: fact.says}] = true
-		exactly[decision{member: fact.member, lost: fact.keptAt, kept: fact.lostAt, says: fact.says}] = true
+		mirrored[decision{member: fact.member, passedOver: fact.chosen, chosen: fact.passedOver, says: fact.says}] = true
+		exactly[decision{member: fact.member, passedOver: fact.chosenAt, chosen: fact.passedOverAt, says: fact.says}] = true
 	}
 	var tied []string
 	for _, fact := range a {
-		apart := fact.lost != fact.kept || exactly[decision{member: fact.member, lost: fact.lostAt, kept: fact.keptAt, says: fact.says}]
+		apart := fact.passedOver != fact.chosen || exactly[decision{member: fact.member, passedOver: fact.passedOverAt, chosen: fact.chosenAt, says: fact.says}]
 		if mirrored[fact.decision] && apart {
 			tied = append(tied, fact.member)
 		}
@@ -130,7 +130,7 @@ const codeConflictingRedeclaration = "openapi/conflicting-redeclaration"
 // member folds over every declaration, its docs, deprecation and XML hints
 // among them, which such a tie decides (statedOf). Only its message says which
 // detail it is about, so a tie over a default, an example or a type the two
-// declarations share values of stands for those too (GitHub #2340).
+// declarations share values of decides those too (GitHub #2340).
 func tiedByConflictsAlone(tied []string, a, b []fact) []string {
 	isConflict := func(factValue fact) bool { return factValue.report.rebased.Code == codeConflictingRedeclaration }
 	byOthers := tiedBy(slices.DeleteFunc(slices.Clone(a), isConflict), slices.DeleteFunc(slices.Clone(b), isConflict))
@@ -140,33 +140,33 @@ func tiedByConflictsAlone(tied []string, a, b []fact) []string {
 	})
 }
 
-// unpairedFacts returns the reports of a and of b stating a fact the other
-// side does not, of a member no tie decided (tied, sorted): facts pair one to
-// one by member, lost place, what the report says, and the place kept or the
-// node a fold minted (keptPlaces). A tied member's facts are not compared, so
+// unpairedFacts returns the reports of a and of b stating a fact the other side
+// does not, of a member no tie decided (tied, sorted): facts pair one to one by
+// member, passed-over place, what the report says, and the place chosen or the
+// node a fold minted (chosenPlaces). A tied member's facts are not compared, so
 // a third declaration's report dropped in one order passes.
 func unpairedFacts(a, b []fact, tied []string) (left, right []report) {
 	return factsWithout(a, b, tied), factsWithout(b, a, tied)
 }
 
-// factsWithout returns, once each and in order, the reports of a stating a
-// fact of an untied member left once each fact of b takes one of a of its
-// member, lost place and what its report says beside its places, and keptBy.
+// factsWithout returns, once each and in order, the reports of a stating a fact
+// of an untied member left once each fact of b takes one of a of its member,
+// passed-over place and what its report says beside its places, and chosenBy.
 func factsWithout(a, b []fact, tied []string) []report {
-	type lost struct{ member, at, says string }
-	open := map[lost][]string{}
+	type openKey struct{ member, at, says string }
+	open := map[openKey][]string{}
 	for _, fact := range b {
-		key := lost{fact.member, fact.lost, fact.says}
-		open[key] = append(open[key], fact.keptBy)
+		key := openKey{fact.member, fact.passedOver, fact.says}
+		open[key] = append(open[key], fact.chosenBy)
 	}
 	var out []report
 	seen := map[string]bool{}
 	for _, fact := range a {
-		key := lost{fact.member, fact.lost, fact.says}
+		key := openKey{fact.member, fact.passedOver, fact.says}
 		if _, isTied := slices.BinarySearch(tied, fact.member); isTied {
 			continue
 		}
-		if i := slices.Index(open[key], fact.keptBy); i >= 0 {
+		if i := slices.Index(open[key], fact.chosenBy); i >= 0 {
 			open[key] = slices.Delete(open[key], i, i+1)
 			continue
 		}
@@ -178,21 +178,21 @@ func factsWithout(a, b []fact, tied []string) []report {
 	return out
 }
 
-// keptPlaces returns facts, each with keptBy set to its kept place, erased: of
-// the declarations agreeing with the one kept, a report names the first
-// written, in either order, which only the index of an entry of a reversed
-// allOf tells apart (docs/compilers/openapi.md#allof-redeclared-property).
-// Where the fold minted the node the member takes, as held, its compile's
-// members, reads it, keptBy is that node: of declarations that meet, each
-// holding as many, the later wins, so which one a report names follows the
-// order, and a report there naming as kept a declaration the fold dropped
-// passes.
-func keptPlaces(facts []fact, held map[string]held) []fact {
+// chosenPlaces returns facts, each with chosenBy set to its chosen place,
+// erased: of the declarations agreeing with the one chosen, a report names the
+// first written, in either order, which only the index of an entry of a
+// reversed allOf tells apart
+// (docs/compilers/openapi.md#allof-redeclared-property). Where the fold minted
+// the node the member takes, as held, its compile's members, reads it, chosenBy
+// is that node: of declarations that meet, each holding as many, the later
+// wins, so which one a report names follows the order, and a report there
+// naming as chosen a declaration the fold dropped passes.
+func chosenPlaces(facts []fact, held map[string]held) []fact {
 	out := slices.Clone(facts)
 	for i := range out {
-		out[i].keptBy = out[i].kept
+		out[i].chosenBy = out[i].chosen
 		if takes, _, _ := strings.Cut(held[out[i].member].takes, " "); composed(takes) {
-			out[i].keptBy = takes
+			out[i].chosenBy = takes
 		}
 	}
 	return out
@@ -242,13 +242,13 @@ func heldBy(doc *ir.Document, seqs, from sequences) map[string]held {
 }
 
 // contradicted returns a line for each tied member (tied, sorted) that holds,
-// in each order, exactly the type of the declaration its report says lost
-// there: as written the type the declaration at lost names, and reversed the
-// one at kept, the two differing. A tie trades one declaration's say for the
-// other's, so such a member took the loser's in both orders. It reads the two
-// declarations as written and each compile's members (heldBy), so it checks a
-// member only where both are declarations its flattening overrides, named by
-// their own pointers.
+// in each order, exactly the type of the declaration its report says it passed
+// over there: as written the type the declaration at passedOver names, and
+// reversed the one at chosen, the two differing. A tie trades one declaration's
+// say for the other's, so such a member took the passed-over one's in both
+// orders. It reads the two declarations as written and each compile's members
+// (heldBy), so it checks a member only where both are declarations its
+// flattening overrides, named by their own pointers.
 func contradicted(written, reversed map[string]held, stated []fact, tied []string) []string {
 	if len(tied) == 0 {
 		return nil
@@ -259,11 +259,11 @@ func contradicted(written, reversed map[string]held, stated []fact, tied []strin
 			continue
 		}
 		held, heldValue := written[fact.member], reversed[fact.member]
-		lost, saysLost := held.said[pointerOf(fact.lostAt)]
-		kept, saysKept := held.said[pointerOf(fact.keptAt)]
-		if saysLost && saysKept && lost != kept && held.takes == lost && heldValue.takes == kept {
+		passedOverType, saysPassedOver := held.said[pointerOf(fact.passedOverAt)]
+		chosenType, saysChosen := held.said[pointerOf(fact.chosenAt)]
+		if saysPassedOver && saysChosen && passedOverType != chosenType && held.takes == passedOverType && heldValue.takes == chosenType {
 			out = append(out, fact.member+" takes in each order the type of the declaration its report says lost: "+
-				strconv.Quote(lost)+" as written, at "+pointerOf(fact.lostAt)+", and "+strconv.Quote(kept)+" reversed, at "+pointerOf(fact.keptAt))
+				strconv.Quote(passedOverType)+" as written, at "+pointerOf(fact.passedOverAt)+", and "+strconv.Quote(chosenType)+" reversed, at "+pointerOf(fact.chosenAt))
 		}
 	}
 	slices.Sort(out)

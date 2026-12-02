@@ -17,8 +17,8 @@ import (
 )
 
 // The cases of a three-case product: nothing written, a keyword, and its other
-// value. A case's source holds its name, which stands in below for what the
-// case compiles to.
+// value. A case's source holds its name, which takes the place of what the case
+// compiles to.
 const (
 	caseNone  = 0
 	caseWrite = 1
@@ -82,8 +82,8 @@ func presenceOf(t *testing.T, fakeValue fake) Verdict {
 }
 
 // TestPresent_JudgesAKeywordAgainstItsNeighbours holds each outcome of the
-// oracle to the three documents a case compiles to, as fake compiles stand
-// for them: a name written is a document of that name.
+// oracle to the three documents a case compiles to, as fake compiles name them:
+// a name written is a document of that name.
 func TestPresent_JudgesAKeywordAgainstItsNeighbours(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -358,8 +358,8 @@ func relocatedDocs(write func(i int) CaseDocument) func(i int) CaseDocument {
 // TestPresent_ComparesAnotherSpellingRelocated holds a case whose neighbour
 // leaving the keyword out is written in another spelling to the documents
 // relocated: what relocation makes one is no difference, and a difference it
-// leaves standing, as a keyword that changes the document draws, is found.
-// The same documents compared as written differ by where they say it.
+// leaves, as a keyword that changes the document draws, is found. The same
+// documents compared as written differ by where they say it.
 func TestPresent_ComparesAnotherSpellingRelocated(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

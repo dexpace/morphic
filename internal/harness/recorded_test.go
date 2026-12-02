@@ -163,7 +163,7 @@ func TestUnexplained_KeepsWhatNoRecordExplains(t *testing.T) {
 	assert.Contains(t, harness.Report(got), "presence exploded", "the report names the fault beside the finding")
 
 	bare := harness.Unexplained(results, nil)
-	require.Len(t, bare, 3, "with no record, every finding stands")
+	require.Len(t, bare, 3, "with no record, every finding remains")
 	assert.Equal(t, harness.OutcomeSpellingDependent, bare[0].Outcome)
 	assert.Equal(t, results[1].Verdicts[:2], bare[0].Verdicts)
 }
@@ -228,7 +228,7 @@ func TestFindings_ListTheDeclinesARecordHolds(t *testing.T) {
 	assert.Equal(t, "g/q declined declined: not judged\ng/s declined declined: error diagnostic\n", harness.Report(got))
 
 	got = harness.Unexplained(results, map[harness.Oracle]harness.Recorded{harness.OracleInstance: record})
-	require.Len(t, got, 3, "the presence oracle's decline stands where its record does not list it")
+	require.Len(t, got, 3, "the presence oracle's decline remains where its record does not list it")
 	assert.Equal(t, "g/p", got[0].Spec)
 	assert.Equal(t, harness.OraclePresence, got[0].Verdicts[0].Oracle)
 }

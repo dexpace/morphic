@@ -41,7 +41,7 @@ func presence(t *testing.T, result harness.Result) harness.Verdict {
 // table, at every core position, to the document: written it changes what
 // compiles, and again when its value changes, and a keyword nothing carries
 // changes nothing. What the oracle finds is the record's, each line with the
-// reason it stands; the four keywords nothing carries are asked at every
+// reason it is recorded; the four keywords nothing carries are asked at every
 // position and found equal to the case leaving them out. No case faults: a
 // fault gives no verdict, so -update would delete the line of a case it ended.
 func TestCore_EveryKeywordIsCarriedEverywhere(t *testing.T) {

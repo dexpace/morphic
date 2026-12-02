@@ -27,10 +27,10 @@ type construct struct {
 	components object
 	// reason says why nothing carries the keyword; empty for one carried.
 	reason string
-	// inertIn says why the keyword carries nothing in the unit a case writes
-	// it in, on a target in a spelling, and "" where it carries something; nil
-	// for a keyword reason decides alone.
-	inertIn func(targetValue target, unit written, spelling string) string
+	// saysNothingIn says why the keyword carries nothing in the unit a case
+	// writes it in, on a target in a spelling, and "" where it carries
+	// something; nil for a keyword reason decides alone.
+	saysNothingIn func(targetValue target, unit written, spelling string) string
 	// stays is where the spellings write a keyword none moves; the comment on
 	// each such row of the table says why.
 	stays stays
@@ -180,8 +180,8 @@ func sharedConstructs() []construct {
 		{keyword: "allOf", targets: []string{objectTarget}, values: fixed("allOf",
 			`[{"type": "object", "properties": {"q": {"type": "integer"}}}]`,
 			`[{"type": "object", "properties": {"q": {"type": "boolean"}}}]`)},
-		{keyword: "oneOf", values: narrowing("oneOf"), inertIn: unionSaidBySet},
-		{keyword: "anyOf", values: narrowing("anyOf"), inertIn: unionSaidBySet},
+		{keyword: "oneOf", values: narrowing("oneOf"), saysNothingIn: unionSaidBySet},
+		{keyword: "anyOf", values: narrowing("anyOf"), saysNothingIn: unionSaidBySet},
 		{keyword: "not", values: fixed("not", `{"enum": ["n"]}`, `{"enum": ["z"]}`)},
 		{keyword: "items", targets: arrayTargets(), values: fixed("items", `{"type": "integer"}`, `{"type": "boolean"}`)},
 		{keyword: "properties", targets: objectTargets(), values: fixed("properties",
@@ -238,7 +238,7 @@ func stopsWidening(memberValue member) bool {
 // one branch (narrowingAdmitsSetMembers), the union says nothing, and the
 // position is the value set (docs/compilers/openapi.md#union-beside-structure).
 // It is "" where the union carries something: no such value set is written at
-// the use, or a second union stands beside it, which leaves it as before.
+// the use, or a second union sits beside it, which leaves it as before.
 func unionSaidBySet(targetValue target, unit written, spelling string) string {
 	atUse := unit.members
 	if isBodySpelling(spelling) {
@@ -273,7 +273,7 @@ func narrowingAdmitsSetMembers(targetValue target) bool {
 // openAPIConstructs are the fields OpenAPI itself defines on a Schema Object.
 func openAPIConstructs() []construct {
 	return []construct{
-		{keyword: "nullable", span: only30, values: fixed("nullable", "true", "false"), inertIn: nullableWidensNothing},
+		{keyword: "nullable", span: only30, values: fixed("nullable", "true", "false"), saysNothingIn: nullableWidensNothing},
 		// It routes the union written beside it (docs/compilers/openapi.md#allof-inline-residue).
 		{keyword: "discriminator", targets: []string{objectTarget}, values: fixed("discriminator",
 			`{"propertyName": "a"}`, `{"propertyName": "b"}`), stays: besideToo},

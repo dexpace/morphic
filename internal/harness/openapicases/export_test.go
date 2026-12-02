@@ -15,8 +15,8 @@ func Record(oracle harness.Oracle) (harness.Recorded, error) {
 	return harness.ReadRecorded([]byte(core))
 }
 
-// Reasons maps each reason a record's line may give to the issue saying why
-// its finding stands, which the tests holding each record judge it by.
+// Reasons maps each reason a record's line may give to the issue saying why its
+// finding is recorded, which the tests holding each record judge it by.
 func Reasons() map[string]string {
 	return map[string]string{
 		"split-degraded-reports": "#2072: unread keywords split across the outer schema and an allOf entry " +
