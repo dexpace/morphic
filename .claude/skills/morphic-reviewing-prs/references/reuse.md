@@ -39,7 +39,7 @@ each addition with what each search returned.
   codec or a file write, look for a maintained library owning it: the standard library,
   `golang.org/x`, `go.mod`'s modules, then a new one. Adopt one a probe shows doing the job on
   every input the piece meets, whose license and upkeep fit, and which the layering admits (`ir/`
-  imports the standard library alone). Pin each behaviour relied on with a test, as
+  imports only standard-library and Layer-0 packages). Pin each behaviour relied on with a test, as
   `docs/parser-library.md` pins the parser library.
 - **Why.** Hand-written pointer decoding gave way to `jsontext.Pointer` (#834) and file replacement
   to `renameio` (#1009), while the parser library's unbounded `$ref` recursion came back into the
