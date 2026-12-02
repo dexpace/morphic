@@ -265,7 +265,7 @@ A lowering rule says how one OpenAPI construct reaches the IR: the field it fill
      *Fails if missed:* `TestCore_SpellingsHoldTheRecord` and
      `TestCore_EveryKeywordIsCarriedEverywhere` in `internal/harness/openapicases`, for a reading
      that differs at a case the core writes.
-   - **Which union a position lowers.** `readConjunction` in `schema`'s `conjunction.go` lists the
+   - **Which union a position lowers.** `readConjunction` in `schema`'s `unionbesidestructure.go` lists the
      `oneOf`s and `anyOf`s a position and its inline `allOf` entries write, and chooses the one the
      position lowers. Never list them, or choose among them, yourself.
      *Fails if missed:* `e2e.TestUnionBesideBody_EverySpellingLowersAlike` and
