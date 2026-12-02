@@ -28,10 +28,10 @@ the order its steps run in, and the requirements of the layer a mechanism lives 
   declaring it. Also take
   `references/designing-emitters.md#step-table-names-what-a-rule-changes` and
   `references/designing-emitters.md#derived-fact-after-its-input`.
-- **Why.** An import step preceded the steps renaming what it imports (#1019). At 4cb221a80,
-  `docs/emitters/refine/steps.md` placed `LowerRedaction` before `BuildRequestShaping`, whose
-  request types it gives a redacting form, and `MarkStability` before the steps declaring the
-  methods it marks; reading only what each step reads passed both (#1630).
+- **Why.** An import step preceded the steps renaming what it imports (#1019). At #1340's
+  `4cb221a80`, `docs/emitters/refine/steps.md` placed `LowerRedaction` before
+  `BuildRequestShaping`, whose request types it gives a redacting form, and `MarkStability` before
+  the steps declaring the methods it marks; reading only what each step reads passed both (#1630).
 - **Probe.** List the order with
   `awk -F'|' '/^\| \140/{print NR": "$2}' docs/emitters/refine/steps.md`, and beside each step
   what it reads and adds to, against the steps after it, as the ordering paragraph of

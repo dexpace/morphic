@@ -144,7 +144,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Why.** A Probe asked for each comment since a tracking issue's last body edit, and named
   `gh issue view <N> --json body`, which exits 0 while no field that command offers holds an edit
   time (#2407).
-- **Probe.** At 753c282b2, the fact
+- **Probe.** At #2379's `753c282b2`, the fact
   `.claude/skills/morphic-planning-work/references/large-changes.md#tracker-state-in-its-body`'s
   Probe asks for is the body's last edit time: `gh issue view 1918 --json body` prints the body
   alone, and `gh issue view 1918 --json 2>&1 | grep -ciE 'edit'` prints 0.

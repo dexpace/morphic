@@ -166,10 +166,10 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   says. Without a cost test, grow its input by
   `.claude/skills/morphic-measuring-performance/references/finding-cost.md#grow-each-dimension-alone`
   before deleting the guard.
-- **Why.** At 775043ada, removing a guard that skips flattening where no model writes a member
-  count failed only two `pass` tests, scaling tests whose allocations nearly quadrupled per
+- **Why.** At #2354's `775043ada`, removing a guard that skips flattening where no model writes a
+  member count failed only two `pass` tests, scaling tests whose allocations nearly quadrupled per
   doubling: validation turned quadratic (#2384).
-- **Probe.** At 775043ada, plant `false &&` before `!chains.counted` at
+- **Probe.** At #2354's `775043ada`, plant `false &&` before `!chains.counted` at
   `pass/validate_bounds.go:238` through an overlay: `go test -count=1 -timeout=30m ./pass` names
   only `TestValidate_DiscriminatorRoutesCostLinearWork` and
   `TestValidate_ExposedPropertiesCostLinearBytes` failing.
