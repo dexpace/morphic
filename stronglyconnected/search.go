@@ -10,26 +10,23 @@ type Visitor[V comparable] interface {
 	// A search asks for each of from's indices once, in order, up to and
 	// including the first past its last edge.
 	Edge(from V, index int) (to V, follow, more bool)
-	// LeaveVertex is told each vertex once the search has followed every one of
-	// its edges, in the order the search leaves them.
+	// LeaveVertex is told each vertex once the search has followed all its
+	// edges.
 	LeaveVertex(vertex V)
-	// CloseComponent is told each strongly connected component as it closes,
-	// after every component its edges reach and after its last member is left,
-	// with its members in the order the search met them. The slice is the
-	// search's own once CloseComponent returns, so a visitor copies what it
-	// keeps.
+	// CloseComponent is told each component as it closes, after every
+	// component its edges reach and after its last member is left, with its
+	// members in the order met. The search reuses the slice, so a visitor
+	// copies what it keeps.
 	CloseComponent(members []V)
 }
 
-// Search walks a graph its Visitor reads, from each root it is handed, and
-// tells the Visitor of each component it closes. A vertex is met once across
-// every walk, so a later walk skips what an earlier one met. It is not safe
-// for concurrent use, and its zero value is not ready: NewSearch returns one.
+// Search walks the graph its Visitor reads from each root it is handed,
+// meeting a vertex once across every walk. It is not safe for concurrent use,
+// and its zero value is not ready: NewSearch returns one.
 type Search[V comparable] struct {
 	visitor Visitor[V]
 	numbers vertexNumbers[V]
-	// met holds each vertex met, by the number the search gave it: the order it
-	// met them in.
+	// met holds each vertex met, indexed by its number.
 	met []metVertex[V]
 	// stack holds the numbers of the vertices met whose component has not
 	// closed, in the order met.
@@ -40,9 +37,9 @@ type Search[V comparable] struct {
 	members []V
 }
 
-// metVertex is one vertex a search has met: the vertex, the least number it
-// reaches through its own edges and those of the vertices it opened, among the
-// vertices on the stack, and whether it is still on the stack.
+// metVertex is a vertex the search has met. Its low link is the least number
+// on the stack that it reaches through its edges or those of the vertices it
+// opened.
 type metVertex[V comparable] struct {
 	vertex  V
 	low     int
@@ -62,15 +59,13 @@ type vertexNumbers[V comparable] interface {
 	give(vertex V, number int)
 }
 
-// NewSearch returns a search over the graph visitor reads, which has met
-// nothing.
+// NewSearch returns a search over the graph visitor reads.
 func NewSearch[V comparable](visitor Visitor[V]) *Search[V] {
 	return &Search[V]{visitor: visitor, numbers: mapNumbers[V]{}}
 }
 
-// From walks every vertex root reaches that no walk of the search has met, each
-// edge once, closing each component whose first vertex met it leaves. It does
-// nothing where root was met already.
+// From walks every vertex root reaches that no earlier walk met, following
+// each edge once.
 func (s *Search[V]) From(root V) {
 	if _, met := s.numbers.numberOf(root); met {
 		return
@@ -91,8 +86,8 @@ func (s *Search[V]) From(root V) {
 	}
 }
 
-// follow takes the edge from the vertex numbered from to to: a vertex not met
-// is opened, and one still on the stack lowers from's low link.
+// follow takes the edge from the vertex numbered from to to. A vertex met but
+// off the stack is in a closed component and changes nothing.
 func (s *Search[V]) follow(from int, to V) {
 	number, met := s.numbers.numberOf(to)
 	switch {
@@ -113,8 +108,7 @@ func (s *Search[V]) open(vertex V) {
 }
 
 // leave takes the innermost vertex off the path once its edges are followed,
-// closes the component it was met first in, and hands its low link to the
-// vertex that opened it.
+// closing its component where it is the component's first vertex met.
 func (s *Search[V]) leave() {
 	number := s.path[len(s.path)-1].number
 	s.path = s.path[:len(s.path)-1]
@@ -128,8 +122,8 @@ func (s *Search[V]) leave() {
 	}
 }
 
-// closeComponent takes the component whose first vertex met is numbered root
-// off the stack, every vertex above it there, and tells the visitor of it.
+// closeComponent pops root and every vertex above it off the stack as one
+// component and tells the visitor of it.
 func (s *Search[V]) closeComponent(root int) {
 	at := len(s.stack) - 1
 	for s.stack[at] != root {
