@@ -57,17 +57,14 @@ const (
 )
 
 // ReadsValue reports whether value, written under the keyword name in a schema
-// r reads, says something of the instance as a key's value does
-// (ValueIsRead), r saying whether it defines the keyword and what form the
-// value takes (FormOf).
+// r reads, says something of the instance (ValueIsRead).
 func (r SchemaRules) ReadsValue(name string, value *yaml.Node) bool {
 	slot, _ := r.Slot(name)
 	return ValueIsRead(name, slot != SlotUnknown, r.FormOf(name, value))
 }
 
 // FormOf returns the form of value, written under the keyword name in a
-// schema r reads: the one the keyword equates with its absence
-// (EquatesToAbsence), a null (WritesNull), or a value stated.
+// schema r reads.
 func (r SchemaRules) FormOf(name string, value *yaml.Node) ValueForm {
 	switch {
 	case r.EquatesToAbsence(name, value):
@@ -80,11 +77,10 @@ func (r SchemaRules) FormOf(name string, value *yaml.Node) ValueForm {
 }
 
 // ValueIsRead reports whether the value of a key named name is read, given
-// whether the rows define the keyword and the value's form: none equated with
-// the keyword's absence, which says nothing, and any other but a null, which
-// is read only where the keyword holds an instance, as const, default and
-// example do, or where the rows define no keyword of that name, whose null is
-// a value (docs/compilers/openapi.md#null-keywords).
+// whether the rows define the keyword and the value's form. One equated with
+// the keyword's absence says nothing, and a null is read only where the
+// keyword holds an instance, as const, default and example do, or no row
+// defines it (docs/compilers/openapi.md#null-keywords).
 func ValueIsRead(name string, defined bool, form ValueForm) bool {
 	switch form {
 	case ValueEquatesToAbsence:
