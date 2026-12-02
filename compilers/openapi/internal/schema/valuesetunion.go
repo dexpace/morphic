@@ -39,7 +39,7 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 		// A read past the admission's bounds weighs the branches by kind.
 		return unionReading{}, false
 	}
-	out := unionReading{dead: make([]bool, len(loweredUnion.branches()))}
+	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), judgedBesideSet: true}
 	// A set the union passed over leaves no member lies within every union
 	// and holds no value: the node holds none.
 	within := admissionReaderValue.setWithin(rest.set, union) && (!passed || rest.set.size() > 0)
@@ -51,12 +51,14 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 		out.dead[i] = admissionReaderValue.of(loweringContext.Statements().Subschema(branch)).and(rest.set).size() == 0
 	}
 	out.besideRest = unionKeptByRest
-	if within {
-		// A branch says what the set does not, which the union kept holds;
-		// the set remains whole.
-		return out, true
+	node := rest.set
+	if !within {
+		node = rest.set.and(union)
+		out.sharedMembers = &unionSharedMembers{members: node}
 	}
-	out.sharedMembers = &unionSharedMembers{members: rest.set.and(union)}
+	if !passed && !slices.Contains(out.dead, true) && setHoldsUnion(loweringContext, schema, loweredUnion, rest, node) {
+		out.besideRest = unionSaysNothing
+	}
 	return out, true
 }
 

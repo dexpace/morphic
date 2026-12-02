@@ -31,9 +31,11 @@ const (
 	// object, a live branch declaring shape against it: the Union of the live
 	// branches, each conjoined with that kind.
 	unionConjoined
-	// unionSaysNothing marks a union of value sets every member of the rest's
-	// value set satisfies: the position is the rest, the union neither kept
-	// nor reported (readValueSetUnion).
+	// unionSaysNothing marks a union beside the rest's value set that says
+	// nothing the position's node does not hold: every member of the set
+	// satisfies it, or the node holds the members it shares with the set, each
+	// holding what its branch says of it (setHoldsUnion). The union is neither
+	// kept nor reported (readValueSetUnion, judgeSetMembers).
 	unionSaysNothing
 	// unionMembersFilteredByRest marks a union of value sets beside a body stating
 	// no value set: the position is the Enum of its members the body admits

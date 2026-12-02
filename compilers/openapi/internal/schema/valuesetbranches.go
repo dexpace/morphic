@@ -59,16 +59,16 @@ func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, con
 	switch {
 	case !judged, len(judgments.refused) == 0 && judgments.unknown:
 		return out
-	case len(judgments.refused) == 0 && (len(conjunctionRead.passed()) > 0 || !branchesSayNothingBeside(loweringContext, loweredUnion.branches())):
-		// Every member satisfies the union, but a branch says what the set
-		// does not, a note or an extension, or a union passed over is kept
-		// beside it: the union is kept.
-		out.besideRest, out.kind = unionKeptByRest, ""
+	case len(judgments.refused) == 0 && (len(conjunctionRead.passed()) > 0 || !setHoldsUnion(loweringContext, schema, loweredUnion, rest, rest.set)):
+		// Every member satisfies the union, but a branch says what the node
+		// does not hold, a note or an extension, or a union passed over is
+		// kept beside it: the union is kept.
+		out.besideRest, out.kind, out.judgedBesideSet = unionKeptByRest, "", true
 		return out
 	case len(judgments.refused) == 0:
-		return unionReading{dead: make([]bool, len(out.dead)), besideRest: unionSaysNothing}
+		return unionReading{dead: make([]bool, len(out.dead)), besideRest: unionSaysNothing, judgedBesideSet: true}
 	}
-	out.besideRest, out.kind = unionKeptByRest, ""
+	out.besideRest, out.kind, out.judgedBesideSet = unionKeptByRest, "", true
 	out.sharedMembers = &unionSharedMembers{members: setOfMembers(judgments.kept), refused: judgments.refused}
 	return out
 }

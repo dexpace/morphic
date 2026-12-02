@@ -576,7 +576,7 @@ func assertReferenceBounds(t *testing.T, doc *ir.Document, diags []ir.Diagnostic
 // members, nest, or number more than a set combines beside its first. Where
 // every member of the set beside it lies within the union, the union says
 // nothing, neither kept nor reported; else the position is the Enum of what the
-// two share, the union kept once, and each branch sharing none named dead.
+// two share, the union kept once only where a branch shares none, named dead.
 func assertUnionCombinedValueSets(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) {
 	memberStrings := func(enum *ir.Enum) []string {
 		out := make([]string, 0, len(enum.Members))
@@ -595,7 +595,7 @@ func assertUnionCombinedValueSets(t *testing.T, doc *ir.Document, diags []ir.Dia
 	require.True(t, ok, "the members the set and the union share are the position")
 	assert.Equal(t, []string{"b"}, memberStrings(shared))
 	assertKeptRaw(t, shared.Unmodeled, "openapi:enum", `["b","x"]`)
-	assert.Contains(t, shared.Unmodeled, "openapi:anyOf", "the union is kept once")
+	assert.NotContains(t, shared.Unmodeled, "openapi:anyOf", "the node holds the union whole")
 
 	many, ok := typeByName(doc, "Many").(*ir.Enum)
 	require.True(t, ok, "the one branch the set shares a member with gives the position")

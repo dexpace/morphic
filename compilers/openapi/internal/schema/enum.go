@@ -68,7 +68,7 @@ func lowerEnum(loweringContext lowering.Ctx, types *compile.Types, site valueSet
 			diags = append(diags, enumPastBudget(loweringContext, written, n))
 			return &ir.Any{TypeCommon: common}
 		}
-		entries := readEnum(members, written)
+		entries := site.withUnionNotes(loweringContext, readEnum(members, written))
 		diags = append(diags, enumRepeats(loweringContext, schema, entries)...)
 		node, nodeDiags := enumNode(loweringContext, types, site, common, entries, takes, keeps)
 		diags = append(diags, nodeDiags...)
@@ -515,7 +515,7 @@ func enumAsUnion(loweringContext lowering.Ctx, types *compile.Types, site valueS
 // site types it. Every such member converts to a value (branchMembers).
 func memberLiteral(loweringContext lowering.Ctx, types *compile.Types, site valueSetSite, entry enumEntry) (builtPosition, []ir.Diagnostic) {
 	if !site.unionMembers {
-		return hoistLiteral(loweringContext, types, site, entry.node)
+		return hoistLiteral(loweringContext, types, site, entry.node, entry.notes)
 	}
 	id := loweringContext.IDs().ComposedType(site.pointer)
 	common := entry.notes.onCommon(commonFor(loweringContext, id, site.pointer))
@@ -553,7 +553,7 @@ func lowerConst(loweringContext lowering.Ctx, types *compile.Types, site valueSe
 	if err == nil && constEnumOverlapOf(loweringContext, site.schema) == constEnumBottom {
 		return lowerConstEnumBottom(loweringContext, types, site), nil
 	}
-	built, diags := hoistLiteral(loweringContext, types, site, constant)
+	built, diags := hoistLiteral(loweringContext, types, site, constant, memberNotes{})
 	if err != nil {
 		return built, diags // hoistLiteral reported it
 	}
@@ -667,7 +667,7 @@ func lowerNullIntersection(loweringContext lowering.Ctx, types *compile.Types, s
 //
 // It returns the built node, plus the diagnostic an unconvertible node
 // produces — none when the node converts.
-func hoistLiteral(loweringContext lowering.Ctx, types *compile.Types, site valueSetSite, node *yaml.Node) (builtPosition, []ir.Diagnostic) {
+func hoistLiteral(loweringContext lowering.Ctx, types *compile.Types, site valueSetSite, node *yaml.Node, notes memberNotes) (builtPosition, []ir.Diagnostic) {
 	// Captured from inside the build rather than reported around it, which keeps
 	// the report tied to the node actually being constructed. Reporting eagerly
 	// would be indistinguishable today — a second visit produces the identical
@@ -682,7 +682,7 @@ func hoistLiteral(loweringContext lowering.Ctx, types *compile.Types, site value
 			top := &ir.Any{TypeCommon: common}
 			return top, valueSetReads(loweringContext, site.schema, top)
 		}
-		literal := &ir.Literal{TypeCommon: common, Value: val, ValueType: site.literalType(loweringContext, val)}
+		literal := &ir.Literal{TypeCommon: notes.onCommon(common), Value: val, ValueType: site.literalType(loweringContext, val)}
 		return literal, valueSetReads(loweringContext, site.schema, literal)
 	})
 	return built, diags

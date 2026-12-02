@@ -386,13 +386,23 @@ func (n memberNotes) onMember(member ir.EnumMember) ir.EnumMember {
 	return member
 }
 
-// onCommon returns common, a member's Literal's, holding n.
+// onCommon returns common, a member's Literal's, holding n, where n says
+// anything: a Literal no branch says anything of keeps what it holds.
 func (n memberNotes) onCommon(common ir.TypeCommon) ir.TypeCommon {
+	if n.empty() {
+		return common
+	}
 	common.Docs, common.Examples, common.Unmodeled = n.docs, n.examples, n.extensions
 	if n.deprecated {
 		common.Deprecation = &ir.Deprecation{}
 	}
 	return common
+}
+
+// empty reports whether n says nothing.
+func (n memberNotes) empty() bool {
+	return n.docs.Summary == "" && n.docs.Description == "" && len(n.docs.ExternalDocs) == 0 && len(n.docs.Refs) == 0 &&
+		len(n.examples) == 0 && len(n.extensions) == 0 && !n.deprecated
 }
 
 // filteredMemberNotes returns what each branch of loweredUnion writing one of
@@ -408,12 +418,13 @@ func filteredMemberNotes(loweringContext lowering.Ctx, loweredUnion conjunctionU
 	for i, member := range members {
 		notes[i], held[member.branch] = soleMemberNotes(loweringContext, loweredUnion, member, pointer)
 	}
-	for i := range branches {
-		if !held[i] && !branchesSayNothingBeside(loweringContext, branches[i:i+1]) {
-			return notes, true
+	var unheld []statement.Subschema
+	for i, branch := range branches {
+		if !held[i] {
+			unheld = append(unheld, branch)
 		}
 	}
-	return notes, false
+	return notes, !branchesSayNothingBeside(loweringContext, unheld)
 }
 
 // soleMemberNotes returns what member's branch of loweredUnion, written below
@@ -438,4 +449,55 @@ func soleMemberNotes(loweringContext lowering.Ctx, loweredUnion conjunctionUnion
 		return memberNotes{}, false
 	}
 	return memberNotes{docs: set.Docs, examples: set.Examples, extensions: set.Unmodeled, deprecated: set.Deprecated}, true
+}
+
+// setHoldsUnion reports whether the node of the value set node, what schema's
+// conjunction, rest, admits beside loweredUnion, holds all the union says: no
+// branch says anything beside the set (branchesSayNothingBeside), or the set
+// is written by inline enums alone, whose node's members each hold what their
+// branch says of them (filteredMemberNotes), and none is said of a member the
+// node does not hold or of one a const states, which a Literal holds as the
+// position's own.
+func setHoldsUnion(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest, node admitted) bool {
+	if branchesSayNothingBeside(loweringContext, loweredUnion.branches()) {
+		return true
+	}
+	if slices.ContainsFunc(inlineConjuncts(loweringContext, schema), func(conjunctSchema *statement.Schema) bool { return conjunctSchema.Const() != nil }) {
+		return false
+	}
+	if _, written := restSetMembers(loweringContext, schema, rest); !written {
+		return false
+	}
+	// Members no reading converts hold nothing, every branch then unheld.
+	members, _ := unionMembersOf(loweredUnion.keyword, unionValueSetsOf(loweringContext, loweredUnion))
+	held := slices.DeleteFunc(members, func(member unionMember) bool { return !node.hasMember(member.key) })
+	_, unheld := filteredMemberNotes(loweringContext, loweredUnion, held, "")
+	return !unheld
+}
+
+// unionNotesBesideSet returns, by member key, what each branch of the union
+// position's conjunction chooses, written at pointer, says of the one member it
+// writes alone (soleMemberNotes), where the union's members were judged
+// against the value set the rest states (unionReading.judgedBesideSet), and
+// none otherwise.
+func unionNotesBesideSet(loweringContext lowering.Ctx, position *statement.Schema, pointer jsontext.Pointer) map[string]memberNotes {
+	loweredUnion, lowersUnion := readConjunction(loweringContext, position).loweredUnion()
+	if !lowersUnion || !readLoweredUnion(loweringContext, position).judgedBesideSet {
+		return nil
+	}
+	members, _ := unionMembersOf(loweredUnion.keyword, unionValueSetsOf(loweringContext, loweredUnion))
+	out := make(map[string]memberNotes, len(members))
+	for _, member := range members {
+		if notes, sole := soleMemberNotes(loweringContext, loweredUnion, member, pointer); sole {
+			out[member.key] = notes
+		}
+	}
+	return out
+}
+
+// unionValueSetsOf returns the schemas of each branch of loweredUnion
+// (unionValueSets), read with no member converted.
+func unionValueSetsOf(loweringContext lowering.Ctx, loweredUnion conjunctionUnion) [][]valueSetSchema {
+	sets, _ := unionValueSets(loweringContext, loweredUnion)
+	return sets
 }

@@ -44,8 +44,8 @@ func enumStrings(t *testing.T, typeDef ir.TypeDef, label string) []string {
 // those one branch alone holds: every member of the set within the union,
 // the union says nothing and is neither kept nor reported, but where a branch
 // writes a note or an extension, which keeps it; some, the Enum of
-// those, the union kept with its branches sharing none named dead at it; none,
-// the closed empty Enum (docs/compilers/openapi.md#allof-refinement).
+// those, the union kept only where a branch shares none, named dead at it;
+// none, the closed empty Enum (docs/compilers/openapi.md#allof-refinement).
 func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 	t.Parallel()
 	for name, testCase := range map[string]struct {
@@ -53,11 +53,11 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 		want       []string
 		kept, dead bool
 	}{
-		"Some":       {"anyOf: [{enum: [a, b]}, {enum: [b, c]}]", "enum: [b, x]", []string{"b"}, true, false},
+		"Some":       {"anyOf: [{enum: [a, b]}, {enum: [b, c]}]", "enum: [b, x]", []string{"b"}, false, false},
 		"Every":      {"anyOf: [{enum: [a, b]}, {enum: [b, c]}]", "enum: [b, a]", []string{"b", "a"}, false, false},
 		"None":       {"anyOf: [{enum: [a, b]}, {enum: [b, c]}]", "enum: [x, y]", []string{}, true, true},
 		"OneDead":    {"oneOf: [{enum: [a]}, {const: b}, {enum: [c]}]", "enum: [a, z]", []string{"a"}, true, true},
-		"OneTwice":   {"oneOf: [{enum: [a, b]}, {enum: [b, c]}]", "enum: [b, c]", []string{"c"}, true, false},
+		"OneTwice":   {"oneOf: [{enum: [a, b]}, {enum: [b, c]}]", "enum: [b, c]", []string{"c"}, false, false},
 		"NestedSays": {"anyOf: [{enum: [s1, s2]}, {anyOf: [{enum: [p]}, {const: s1}]}]", "enum: [s1, p]", []string{"s1", "p"}, false, false},
 		"EveryNoted": {"anyOf: [{enum: [a, b], description: d}, {enum: [b, c]}]", "enum: [b, a]", []string{"b", "a"}, true, false},
 		"NestedExtended": {"anyOf: [{enum: [s1, s2]}, {anyOf: [{enum: [p], x-n: 1}, {const: s1}]}]", "enum: [s1, p]",
@@ -210,5 +210,111 @@ func TestValueSetUnion_BesideAUnionPassedOverIsReadAgainstTheSet(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestValueSetUnion_BesideAnEnumAMemberHoldsWhatItsBranchSaysOfIt holds a
+// union beside an enum, in every spelling and in either order, to the node of
+// the members they share, each holding what the branch writing it alone says
+// of it, as the union written alone gives it, and the union kept nowhere where
+// the node holds all it writes, the members it narrows the enum to among it,
+// but once where a branch says of several members what none holds.
+func TestValueSetUnion_BesideAnEnumAMemberHoldsWhatItsBranchSaysOfIt(t *testing.T) {
+	t.Parallel()
+	const noted = "oneOf: [{const: a, title: A, description: dA, deprecated: true}, {const: b, description: dB}]"
+	const typed = "oneOf: [{const: a, title: A, description: dA, deprecated: true}, {type: string, minLength: 9}, {const: b, description: dB}]"
+	for name, row := range map[string]struct {
+		rest, union         string
+		want                []string
+		enumKept, unionKept bool
+	}{
+		"Same":       {rest: "enum: [a, b]", union: noted, want: []string{"a", "b"}},
+		"Narrowed":   {rest: "enum: [a, b, c]", union: noted, want: []string{"a", "b"}, enumKept: true},
+		"Typed":      {rest: "enum: [a, b]", union: typed, want: []string{"a", "b"}},
+		"TypedNoted": {rest: "enum: [a, b]", union: strings.Replace(typed, "minLength: 9", "minLength: 9, description: long", 1), want: []string{"a", "b"}, unionKept: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			spellings := openapitest.Spellings(row.rest, row.union)
+			for spelling, text := range openapitest.Reversed(row.rest, row.union) {
+				spellings[spelling+"Reversed"] = text
+			}
+			var written strings.Builder
+			for spelling, text := range spellings {
+				written.WriteString("    " + spelling + ": " + text + "\n")
+			}
+			doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+			openapitest.RequireNoErrorDiags(t, diags)
+			docs := map[string]ir.Docs{"a": {Summary: "A", Description: "dA"}, "b": {Description: "dB"}}
+			for spelling := range spellings {
+				enum, ok := typeByName(doc, spelling).(*ir.Enum)
+				require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+				assert.Equal(t, row.want, enumStrings(t, enum, spelling), spelling)
+				for _, member := range enum.Members {
+					assert.Equal(t, docs[member.Value.String], member.Docs, "%s: %s", spelling, member.Value.String)
+					assert.Equal(t, member.Value.String == "a", member.Deprecation != nil, "%s: %s", spelling, member.Value.String)
+				}
+				assert.Equal(t, row.unionKept, keptUnder(enum.Unmodeled, "oneOf"), "%s: the union is kept where the node does not hold it whole", spelling)
+				_, enumKept := enum.Unmodeled["openapi:enum"]
+				assert.Equal(t, row.enumKept, enumKept, "%s: the enum is kept where the node narrows it", spelling)
+				assert.Empty(t, warningsUnder(diags, spelling), spelling)
+			}
+		})
+	}
+}
+
+// TestValueSetUnion_BesideASetNoEnumWritesTheUnionKeepsItsNotes holds a union
+// whose branch says something of the one member it writes, beside a value
+// set no inline enum writes, a const or the enum a $ref names, in every
+// spelling: no member of the position's own holds the note, so the union is
+// kept with it.
+func TestValueSetUnion_BesideASetNoEnumWritesTheUnionKeepsItsNotes(t *testing.T) {
+	t.Parallel()
+	const union = "anyOf: [{const: a, description: dA}]"
+	spellings := map[string]string{}
+	for name, rest := range map[string]string{"Const": "const: a", "Ref": "$ref: '#/components/schemas/E'"} {
+		for spelling, text := range openapitest.Spellings(rest, union) {
+			spellings[name+spelling] = text
+		}
+	}
+	var written strings.Builder
+	written.WriteString("    E: {enum: [a, b]}\n")
+	for spelling, text := range spellings {
+		written.WriteString("    " + spelling + ": " + text + "\n")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for spelling := range spellings {
+		var kept bool
+		for _, entry := range typeByName(doc, spelling).Common().Unmodeled {
+			kept = kept || strings.Contains(string(entry.Value), "dA")
+		}
+		assert.True(t, kept, "%s: the note is kept with its union", spelling)
+	}
+}
+
+// TestValueSetUnion_BesideAnEnumOfTwoKindsALiteralHoldsWhatItsBranchSaysOfIt
+// holds a union beside an enum of two kinds, in every spelling, to the Union
+// of the enum's literals, each holding what the branch writing it alone says
+// of it, the union kept nowhere.
+func TestValueSetUnion_BesideAnEnumOfTwoKindsALiteralHoldsWhatItsBranchSaysOfIt(t *testing.T) {
+	t.Parallel()
+	const rest, union = "enum: [a, 1]", "oneOf: [{const: a, description: dA}, {type: integer}]"
+	spellings := openapitest.Spellings(rest, union)
+	var written strings.Builder
+	for spelling, text := range spellings {
+		written.WriteString("    " + spelling + ": " + text + "\n")
+	}
+	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
+	openapitest.RequireNoErrorDiags(t, diags)
+	for spelling := range spellings {
+		node, ok := typeByName(doc, spelling).(*ir.Union)
+		require.True(t, ok, "%s: got %T", spelling, typeByName(doc, spelling))
+		var described []string
+		for _, variant := range node.Variants {
+			described = append(described, doc.Types[variant.Type.Target].Common().Docs.Description)
+		}
+		assert.Equal(t, []string{"dA", ""}, described, spelling)
+		assert.False(t, keptUnder(node.Unmodeled, "oneOf"), spelling)
 	}
 }

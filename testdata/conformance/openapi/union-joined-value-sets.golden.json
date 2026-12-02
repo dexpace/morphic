@@ -218,27 +218,6 @@
       "docs": {},
       "sensitive": false,
       "unmodeled": {
-        "openapi:anyOf": {
-          "reason": "degraded_lowering",
-          "value": [
-            {
-              "enum": [
-                "a",
-                "b"
-              ]
-            },
-            {
-              "enum": [
-                "b",
-                "c"
-              ]
-            }
-          ],
-          "provenance": {
-            "source": 0,
-            "pointer": "/components/schemas/Shared/allOf/0/anyOf"
-          }
-        },
         "openapi:enum": {
           "reason": "degraded_lowering",
           "value": [
@@ -288,15 +267,6 @@
     }
   },
   "diagnostics": [
-    {
-      "severity": "info",
-      "code": "openapi/degraded-construct",
-      "message": "this allOf lowered to a node of kind \"enum\", which has no home for anyOf written on this inline entry; kept verbatim under Unmodeled",
-      "provenance": {
-        "source": 0,
-        "pointer": "/components/schemas/Shared/allOf/0"
-      }
-    },
     {
       "severity": "info",
       "code": "openapi/degraded-construct",

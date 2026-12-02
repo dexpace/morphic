@@ -470,3 +470,24 @@ func declaredPrimitive(schema *statement.Schema, fits func(ir.PrimitiveKind) boo
 	}
 	return "", false
 }
+
+// withUnionNotes returns entries, the members of vs's enum, each holding what
+// the branch of the union beside it writing that member alone says of it
+// (unionNotesBesideSet), as the member of a union of value sets filtered by
+// the rest holds it.
+func (vs valueSetSite) withUnionNotes(loweringContext lowering.Ctx, entries []enumEntry) []enumEntry {
+	position := vs.schema
+	if vs.placement.position != nil {
+		position = vs.placement.position
+	}
+	notes := unionNotesBesideSet(loweringContext, position, vs.nodePointer())
+	if len(notes) == 0 {
+		return entries
+	}
+	for i := range entries {
+		if key, _, keyed := memberOf(entries[i].node); keyed {
+			entries[i].notes = notes[key]
+		}
+	}
+	return entries
+}

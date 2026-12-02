@@ -251,6 +251,10 @@ type unionReading struct {
 	// admittedMembers is what a union of value sets intersects a body stating none
 	// in, for unionMembersFilteredByRest alone, and nil for every other value.
 	admittedMembers *unionAdmittedMembers
+	// judgedBesideSet marks a union whose members were judged against the
+	// value set the rest states (readValueSetUnion, judgeSetMembers): the
+	// node's members hold what its branches say of each (unionNotesBesideSet).
+	judgedBesideSet bool
 }
 
 // unionSharedMembers is what a union beside a rest stating a value set shares

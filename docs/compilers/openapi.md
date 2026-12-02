@@ -2731,12 +2731,16 @@ conjunct, the members of its branches, a `oneOf`'s those one branch alone holds,
 `const` in every spelling: where every member of the rest's set lies within it, it says nothing and
 is neither kept nor reported, so
 `{allOf: [{anyOf: [{enum: [s1, s2]}, {enum: [p]}]}, {enum: [s1, p]}]}` is the `Enum` of `s1` and
-`p`, but where a branch, or a union it nests, writes a note or an extension, which keeps the union
-beside the set as written ([`union-beside-structure`](#union-beside-structure)); where some do, the
-position is the `Enum` of those, or the `Union` of their literals where they are of several kinds,
-keeping the rest's `enum`, the union kept once and each branch holding none of them named dead at
-the union keyword, as beside a rest that is no object
-([`union-beside-structure`](#union-beside-structure)), so
+`p`, but where a branch, or a union it nests, writes a note or an extension no member holds, which
+keeps the union beside the set as written ([`union-beside-structure`](#union-beside-structure)).
+A branch writing one member of the set alone, by a `const` or an `enum` of one, gives it its docs,
+deprecation, examples and extensions, as the union written alone does, where an inline `enum`, no
+`const`, writes the set and no other branch writes the member: `{enum: [a, b], oneOf: [{const: a,
+description: d}, {const: b}]}` is the `Enum` of `a`, described, and `b`, keeping nothing. Where
+some do, the position is the `Enum` of those, or the `Union` of their literals where they are of
+several kinds, keeping the rest's `enum`, the union kept only where a branch holds none of them,
+named dead at the union keyword, as beside a rest that is no object
+([`union-beside-structure`](#union-beside-structure)), or says of its members what none holds, so
 `{allOf: [{anyOf: [{enum: [a, b]}, {enum: [b, c]}]}, {enum: [b, x]}]}` is the `Enum` of `b`; where
 none does, the closed empty `Enum`. Beside a second union the conjunction passes over
 ([`competing-keywords`](#competing-keywords)), it is read so against a rest stating a value set
@@ -2968,6 +2972,9 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
 - Tests: `e2e.TestRestatedConjunct_AnEntryKeywordRestatingTheReferentsSaysNothing`,
   `schema.TestValueSetUnion_AMemberHoldsWhatItsBranchSaysOfIt`,
   `schema.TestValueSetUnion_ALiteralHoldsWhatItsBranchSaysOfIt`,
+  `schema.TestValueSetUnion_BesideAnEnumAMemberHoldsWhatItsBranchSaysOfIt`,
+  `schema.TestValueSetUnion_BesideAnEnumOfTwoKindsALiteralHoldsWhatItsBranchSaysOfIt`,
+  `schema.TestValueSetUnion_BesideASetNoEnumWritesTheUnionKeepsItsNotes`,
   `e2e.TestCompile_ACycleFoldsAsAFlatFoldOfItsDeclarations`,
   `schema.TestRestatedProperties_ACopyInAnotherDocumentRestatesWhereItReadsAlike`,
   `schema.TestUnion_SeveralOneOfsReadEachAgainstTheRest`,
@@ -5099,7 +5106,8 @@ set, a bound, a `$ref` or a union, which the judgment reads, or a key saying not
 that is no note and no extension. A note, an example among them, or an extension on a branch keeps
 the union once, as where it refuses a member, its dead branches reported, the position still the
 value set: `{enum: [a, b], oneOf: [{type: string, description: d}, {type: integer}]}` is the `Enum`
-of `a` and `b` keeping the `oneOf`.
+of `a` and `b` keeping the `oneOf`; but one on a branch writing one member alone is that member's,
+as beside a union of value sets ([`allof-refinement`](#allof-refinement)), and keeps no union.
 Where the union refuses some, the position is what a flat `enum` of the others lowers to, the `Enum`
 of them, or the `Union` of their literals where they are of several kinds
 ([`enum-const`](#enum-const)). Where it refuses every one, the position is the closed `Enum` with
