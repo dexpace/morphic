@@ -6,7 +6,6 @@ package merge
 import (
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
@@ -544,10 +543,11 @@ func nodeInstance(td ir.TypeDef) JSONInstanceKind {
 		return InstanceBoolean
 	case lit.Value.Kind == ir.ValueNull:
 		return InstanceNull
-	case lit.Value.Kind == ir.ValueNumber && strings.ContainsAny(string(lit.Value.Number), ".eE"):
-		return InstanceNumber
 	case lit.Value.Kind == ir.ValueNumber:
-		return InstanceInteger
+		if kinds, _ := typeformat.KindsOfValue(lit.Value); kinds == typeformat.InstanceInteger {
+			return InstanceInteger
+		}
+		return InstanceNumber
 	default:
 		return InstanceString
 	}

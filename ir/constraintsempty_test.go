@@ -43,6 +43,7 @@ func TestConstraintsAdmitNoValue_ReadsEachKindsEnds(t *testing.T) {
 		{"an exclusive pair with no integer between", &ir.Constraints{ExclusiveMin: big("1"), ExclusiveMax: big("2")}, ir.ValueNumber, false},
 		{"lengths crossing, of a string", crossedCounts, ir.ValueString, true},
 		{"lengths crossing, of bytes", crossedCounts, ir.ValueBytes, true},
+		{"lengths crossing, of a symbol", crossedCounts, ir.ValueSymbol, true},
 		{"items crossing", crossedCounts, ir.ValueList, true},
 		{"members crossing", crossedCounts, ir.ValueObject, true},
 		{"lengths meeting", &ir.Constraints{MinLength: count(2), MaxLength: count(2)}, ir.ValueString, false},

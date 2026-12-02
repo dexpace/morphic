@@ -109,7 +109,7 @@ func TestAlike_DeclarationsAreAlikeWhereTheyAdmitAlike(t *testing.T) {
 func TestSameMeaning_ShowsNothingPastItsBoundOrOfANodeThatDoesNotEncode(t *testing.T) {
 	t.Parallel()
 	fields, reg, _ := meaningFixture(t, "    P3: {type: string, maxLength: 3}\n    Q3: {type: string, maxLength: 3}\n")
-	found := loweredNodes{at: fields.ts.Lookup, node: registryLookup(reg)}
+	found := loweredNodes{at: fields.ts.Lookup, node: reg.Lookup}
 	p3, q3 := ir.TypeID("type/openapi/components/schemas/P3"), ir.TypeID("type/openapi/components/schemas/Q3")
 
 	spent := newSameMeaning(fields.c, found)
@@ -143,7 +143,7 @@ func TestBareAliasChain_EndsAtItsEndOrAtTheBound(t *testing.T) {
 		reg[chainID(step)] = &ir.Scalar{ID: chainID(step), Base: &ir.TypeRef{Target: chainID(step + 1)}}
 	}
 	reg["type/short"] = &ir.Scalar{ID: "type/short", Base: &ir.TypeRef{Target: "type/end"}}
-	judgment := &sameMeaning{nodes: loweredNodes{node: registryLookup(reg)}}
+	judgment := &sameMeaning{nodes: loweredNodes{node: reg.Lookup}}
 
 	assert.Equal(t, []ir.TypeID{"type/short", "type/end"}, slices.Collect(judgment.bareAliasChain("type/short")))
 	assert.Equal(t, ir.TypeID("type/end"), judgment.throughBareAliases("type/short"))

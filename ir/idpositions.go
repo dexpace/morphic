@@ -153,9 +153,8 @@ var idPositions = map[string]idRule{
 	"ValueAdmissionReader.unions": idRequired,
 	"modelFacts.composition":      idRequired,
 	"admissionKey.id":             idRequired,
-	"admissionFrame.id":           idRequired,
-	"admissionSearch.open":        idRequired,
-	"admissionSearch.components":  idRequired,
+	"admissionFrame.opened":       idRequired,
+	"admissionSearch.frames":      idRequired,
 }
 
 // idShape is how a field holds its IDs.

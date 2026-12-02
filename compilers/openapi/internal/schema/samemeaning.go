@@ -58,7 +58,7 @@ func newSameMeaning(loweringContext lowering.Ctx, found loweredNodes) *sameMeani
 
 // noneLowered finds no node: a judgment before the nodes are lowered.
 func noneLowered() loweredNodes {
-	return loweredNodes{at: func(string) (ir.TypeID, bool) { return "", false }, node: registryLookup(nil)}
+	return loweredNodes{at: func(string) (ir.TypeID, bool) { return "", false }, node: ir.TypeRegistry(nil).Lookup}
 }
 
 // declarations reports whether the declarations at a and at b admit alike:

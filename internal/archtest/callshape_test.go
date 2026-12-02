@@ -88,10 +88,8 @@ var callShapeBaseline = map[string]map[string]int{
 		// forwarding three of them.
 		// merge.DeclarationConstructRenderer, a lazy render of a declaration
 		// nobody may keep. The predicate SelectBase calls before it returns, an
-		// immediate callback. And the run's lookup, which merge.AliasChainReadings
-		// and a cycle's staged nodes read types through, at ten sites. Each is a
-		// designed seam (GitHub #1478).
-		"compilers/openapi/internal/schema": 29,
+		// immediate callback. Each is a designed seam (GitHub #1478).
+		"compilers/openapi/internal/schema": 19,
 	},
 	"compilers/openapi/internal/nodeview": {
 		// What nodeview.Walk calls as it visits and leaves a node: traversal
@@ -140,8 +138,10 @@ var callShapeBaseline = map[string]map[string]int{
 	"stronglyconnected": {
 		// What a Search asks of the graph its Visitor reads and tells of each
 		// vertex it leaves and each component it closes, ir's composition walk
-		// the visitor: traversal callbacks.
-		"ir": 3,
+		// and value admission walk, and the schema package's one component
+		// walk, the visitors: traversal callbacks.
+		"compilers/openapi/internal/schema": 3,
+		"ir":                                6,
 	},
 	"engine/internal/atomicfile": {
 		// Replace calls the fill it is handed before it returns: an immediate
@@ -173,7 +173,7 @@ var callShapeBaseline = map[string]map[string]int{
 		"compilers/openapi/internal/merge":      16,
 		"compilers/openapi/internal/operation":  2,
 		"compilers/openapi/internal/promotion":  1,
-		"compilers/openapi/internal/schema":     5,
+		"compilers/openapi/internal/schema":     3,
 		"engine/report":                         1,
 		"internal/census":                       1,
 		"internal/harness":                      1,

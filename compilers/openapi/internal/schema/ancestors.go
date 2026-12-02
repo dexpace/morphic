@@ -96,76 +96,21 @@ func aloneRefComponent(schema *statement.Schema) bool {
 	return state == ids.NamedComponent
 }
 
-// tarjanFrame is one schema on the climb's explicit stack: the next parent
-// edge to follow.
-type tarjanFrame struct {
-	schema *statement.Schema
-	next   int
-}
-
 // solve answers every schema the climb from start reaches that no earlier
 // climb answered, a strongly connected component of the composition edges at
-// a time, parents before children (Tarjan's order), on an explicit stack so
-// no hierarchy's depth bounds it.
-func (x *ancestorIndex) solve(loweringContext lowering.Ctx, start *statement.Schema) {
-	order := map[*statement.Schema]int{}
-	low := map[*statement.Schema]int{}
-	onStack := map[*statement.Schema]bool{}
-	component := []*statement.Schema{start}
-	frames := []tarjanFrame{{schema: start}}
-	order[start], low[start], onStack[start] = 0, 0, true
-	for len(frames) > 0 {
-		top := &frames[len(frames)-1]
-		parents := x.parentsOf(loweringContext, top.schema)
-		if top.next < len(parents) {
-			parent := parents[top.next]
-			top.next++
-			x.visit(parent, top.schema, order, low, onStack, &component, &frames)
-			continue
-		}
-		frames = frames[:len(frames)-1]
-		if len(frames) > 0 {
-			child := frames[len(frames)-1].schema
-			low[child] = min(low[child], low[top.schema])
-		}
-		if low[top.schema] == order[top.schema] {
-			members := popComponent(&component, onStack, top.schema)
-			x.answerComponent(loweringContext, members)
-		}
-	}
-}
-
-// visit takes the edge from child to parent: a parent no climb answered and
-// none on this one reached is pushed, and one on the stack lowers child's link.
-func (x *ancestorIndex) visit(parent, child *statement.Schema, order, low map[*statement.Schema]int,
-	onStack map[*statement.Schema]bool, component *[]*statement.Schema, frames *[]tarjanFrame,
-) {
-	if _, solved := x.answers[parent]; solved {
-		return
-	}
-	if _, seen := order[parent]; !seen {
-		order[parent], low[parent] = len(order), len(order)
-		*component, onStack[parent] = append(*component, parent), true
-		*frames = append(*frames, tarjanFrame{schema: parent})
-		return
-	}
-	if onStack[parent] {
-		low[child] = min(low[child], order[parent])
-	}
-}
-
-// popComponent pops the strongly connected component root closes off the
-// stack, in source order (provenance.ComparePointers), so no climb's start
+// a time, parents before children (Tarjan's order), by walkComponents on
+// stacks of its own so no hierarchy's depth bounds it. Each component is
+// answered in source order (provenance.ComparePointers), so no climb's start
 // orders an answer.
-func popComponent(component *[]*statement.Schema, onStack map[*statement.Schema]bool, root *statement.Schema) []*statement.Schema {
-	at := slices.Index(*component, root)
-	members := slices.Clone((*component)[at:])
-	*component = (*component)[:at]
-	for _, member := range members {
-		delete(onStack, member)
-	}
-	slices.SortFunc(members, compareSchemaPlaces)
-	return members
+func (x *ancestorIndex) solve(loweringContext lowering.Ctx, start *statement.Schema) {
+	walkComponents(start,
+		func(schema *statement.Schema) []*statement.Schema { return x.parentsOf(loweringContext, schema) },
+		func(parent *statement.Schema) bool { _, solved := x.answers[parent]; return solved },
+		func(component closedComponent[*statement.Schema]) {
+			members := slices.Clone(component.members)
+			slices.SortFunc(members, compareSchemaPlaces)
+			x.answerComponent(loweringContext, members)
+		})
 }
 
 // compareSchemaPlaces orders two schemas by their documents, then their
