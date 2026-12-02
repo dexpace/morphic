@@ -39,11 +39,9 @@ const (
 )
 
 // InstanceKindsKeywordAppliesTo is the kinds a keyword constrains: its
-// specrules.SlotOf slot's kind (SlotNumber, SlotText, SlotArray, SlotObject);
-// for format, the JSON types of the rows that list its value, text too for an
-// integer or number row's, or every kind where no row does; and every kind for
-// any other keyword. An instance of another kind satisfies such a keyword
-// (JSON Schema Core 2020-12 §7.6.1).
+// specrules.SlotOf slot's kind, for format the kinds of the rows listing its
+// value (formatAppliesTo), and every kind for any other keyword. An instance
+// of another kind satisfies such a keyword (JSON Schema Core 2020-12 §7.6.1).
 func InstanceKindsKeywordAppliesTo(keyword string, value jsontext.Value) JSONInstanceKinds {
 	switch specrules.SlotOf(keyword) {
 	case specrules.SlotNumber:
