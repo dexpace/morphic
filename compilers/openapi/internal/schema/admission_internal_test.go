@@ -34,8 +34,18 @@ import (
 // formerWhole is the read admissionOf replaced, kept to hold it to: recursive,
 // it reads js afresh at each ask, spending w's budget per schema, and is cut
 // short where the budget runs out, at a $dynamicRef the bindings read as no
-// $ref and at a $ref landing on no schema.
+// $ref and at a $ref landing on no schema. What it reads of a stated schema
+// settles its root (admitted.settledRoot).
 func (w *admissionReader) formerWhole(js *statement.Statement) admitted {
+	out := w.formerRead(js)
+	if js.Truth == statement.Stated {
+		out.root = out.settledRoot(js.Schema)
+	}
+	return out
+}
+
+// formerRead is formerWhole's reading of js before its root settles.
+func (w *admissionReader) formerRead(js *statement.Statement) admitted {
 	if !w.reads.Spend(1) || js.Truth == statement.Unwritten {
 		return admitted{kinds: kindAny}
 	}
@@ -61,7 +71,7 @@ func (w *admissionReader) formerWhole(js *statement.Statement) admitted {
 		for _, b := range branches[1:] {
 			union = union.or(w.formerWhole(w.c.Statements().Subschema(b)))
 		}
-		out = out.and(union)
+		out = out.and(union.branchesRead())
 	}
 	if js.Ref == nil {
 		return out

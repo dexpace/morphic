@@ -6479,7 +6479,9 @@ info `openapi/unhomed-construct` at it, on the node or carrier that wrote it, as
 [`string-formats`](#string-formats) keeps a length beside an instant written as text: on the
 `Scalar` the format hoists, on an alias over a reference to one, decided from the referent's
 schema, on a carrier over such a reference, on a type list's variant and on a `Union` a branch of
-which is such seconds. Beside a type array, a format the table pairs with a
+which is such seconds. The `type` and the `format` may be written on different conjuncts, the
+referent's among them, and the bound on either or beside them, and each spelling keeps it as the
+flat one does ([`constraints`](#constraints)). Beside a type array, a format the table pairs with a
 listed number is that variant's alone, so a width beside `integer` and `number` is both variants'
 ([`type-arrays`](#type-arrays)).
 
@@ -6489,6 +6491,7 @@ listed number is that variant's alone, so a width beside `integer` and `number` 
   `schema.TestScalar_EncodedFormatPairings`,
   `schema.TestScalar_AnEncodedFormatKeepsTheBoundsWrittenBesideIt`,
   `schema.TestBoundRoot_ANumericBoundBesideAnInstantsSecondsIsKept`,
+  `schema.TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes`,
   `schema.TestContentVocabulary_KeptWhereNoEncodingHolds`,
   `schema.TestContentVocabulary_ANumberTakesNone`,
   `schema.TestLower_ATypeArraysFormatIsTheVariantsItPairsWith`
@@ -6746,11 +6749,21 @@ written as its text, a length and a `pattern`, beside a number written as text a
 and beside a number whose value is of another kind, an instant's seconds, a numeric bound, reach no
 `Constraints`, each kept verbatim under `openapi:<keyword>` (`no_ir_home`) with an info
 `openapi/unhomed-construct` on the node or carrier that wrote it ([`string-formats`](#string-formats),
-[`numeric-formats`](#numeric-formats)). An `Enum`'s root is its `ValueType`, and a `Union` of
+[`numeric-formats`](#numeric-formats)). What the value is, is the settled node's, whichever
+conjunct, `$ref` target or union branch writes the `type`, the `format` or the `contentEncoding` it
+is read from, so every spelling places a bound as its flat one does:
+`{allOf: [{type: integer, minimum: 0}, {format: unixtime}]}`, and `{$ref: U, minimum: 0}` where `U`
+writes `{allOf: [{type: integer}, {format: unixtime}]}`, each keep the `minimum` as
+`{type: integer, format: unixtime, minimum: 0}` does. A `Union` reads it per variant, each as it is
+built, the branches a type beside the union conjoins with among them: beside
+`{type: integer, oneOf: [{format: unixtime}, {format: int32}]}`, one variant of which is seconds, a
+`minimum` is kept as beside the union of `{type: integer, format: unixtime}` and
+`{type: integer, format: int32}`, and beside widths alone it is held. An `Enum`'s root is its `ValueType`, and a `Union` of
 literals' each `Literal`'s, so what its members are, not the `format` beside them, decides:
 `{type: string, format: date-time, enum: [abc], maxLength: 3}`, whose member is no instant, is an
 `Enum` of `string` holding the length, a reference to it holds one beside it, and an enum an `allOf`
-entry's `format` alone types as instants keeps one. The types a position admits are those its node lowers from: the kinds its own
+entry's `format` alone types as instants keeps one, as does a reference to it or a union branch
+naming it, each read as the set's own node is. The types a position admits are those its node lowers from: the kinds its own
 `type` declares and the members of its `enum` or `const` have, that every schema it names admits
 too: what its `$ref` lands on, the keywords beside each `$ref` of the chain read with it, each
 `allOf` entry, a `oneOf` or `anyOf`, which admits what any of its branches does, a branch of null
@@ -6839,6 +6852,9 @@ bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
 - Codes: `openapi/invalid-numeric-literal`, `openapi/invalid-exclusive-bound`,
   `openapi/degraded-construct`, `openapi/unhomed-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,
+  `schema.TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes`,
+  `schema.TestBoundRoot_ABoundBesideAUnionBindsEachVariantsRoot`,
+  `schema.TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite`,
   `schema.TestBoundRoot_AnEnumsRootIsItsValueType`,
   `schema.TestBoundRoot_AReferencedValueSetIsReadByItsNodesType`,
   `e2e.TestValueAdmission_AValueSetsTextBoundJudgesItsTextMembers`,

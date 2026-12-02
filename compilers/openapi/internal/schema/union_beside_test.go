@@ -1069,8 +1069,11 @@ func TestUnionBeside_DeadAndConjoinedBranchesAreKeptAndNamed(t *testing.T) {
 
 // TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive holds a branch
 // writing a format and a bound beside a string: its variant is a Scalar of the
-// primitive the format selects, holding the bound and no Encoding where the
-// format names none (docs/compilers/openapi.md#union-beside-structure).
+// primitive the format selects, with no Encoding where the format names none,
+// keeping a length of the date's text verbatim as the branch written with the
+// string does, since a length binds no date
+// (docs/compilers/openapi.md#union-beside-structure,
+// docs/compilers/openapi.md#constraints).
 func TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive(t *testing.T) {
 	t.Parallel()
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpecVer("3.1.0", `    Dates: {type: string, oneOf: [{format: date, maxLength: 10}, {format: uuid}]}
@@ -1084,8 +1087,9 @@ func TestUnionBeside_ABoundedFormatBranchIsAScalarOfItsPrimitive(t *testing.T) {
 	require.NotNil(t, bounded.Base)
 	assert.Equal(t, ir.PrimitiveTypeID(ir.PrimitiveDate), bounded.Base.Target)
 	assert.Nil(t, bounded.Encoding)
-	require.NotNil(t, bounded.Constraints)
-	assert.Equal(t, int64(10), *bounded.Constraints.MaxLength)
+	assert.Nil(t, bounded.Constraints)
+	assert.Equal(t, ir.ReasonNoIRHome, bounded.Unmodeled["openapi:maxLength"].Reason)
+	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo))
 }
 
 // TestUnionBeside_AConjoinedBranchKeepsWhatItDeclares holds a branch conjoined
