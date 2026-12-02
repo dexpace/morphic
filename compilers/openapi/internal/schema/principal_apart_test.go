@@ -31,10 +31,10 @@ func TestPlacement_AKeywordThePositionKeepsOtherwiseIsKeptUnderThePrincipalsEntr
 			"    List: {allOf: [{type: [string, boolean], format: int64, minimum: 1, x-k: 1}], x-k: 2}\n"+
 			"    Docs: {allOf: [{type: string, minimum: 1, description: a}], description: b}\n"))
 	held := func(name string) map[string]string {
-		td := typeByName(doc, name)
-		require.NotNil(t, td, name)
+		typeDef := typeByName(doc, name)
+		require.NotNil(t, typeDef, name)
 		out := map[string]string{}
-		for key, unmodeledEntry := range td.Common().Unmodeled {
+		for key, unmodeledEntry := range typeDef.Common().Unmodeled {
 			out[key] = string(unmodeledEntry.Value)
 		}
 		return out

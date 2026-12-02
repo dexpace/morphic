@@ -261,9 +261,9 @@ func TestInlinePosition_HintIsTheSameInBothOrders(t *testing.T) {
 			}{{"owner declared first", false}, {"reference declared first", true}} {
 				doc, diags := parseFull(t, pos.spec(order.refFirst))
 				openapitest.RequireNoErrorDiags(t, diags)
-				td, ok := doc.Types[tc.id]
+				typeDef, ok := doc.Types[tc.id]
 				require.True(t, ok, "%s: the position owns a node at %s", order.name, tc.id)
-				assert.Equal(t, tc.hint, td.Common().Name.Hint, order.name)
+				assert.Equal(t, tc.hint, typeDef.Common().Name.Hint, order.name)
 			}
 		})
 	}
@@ -361,9 +361,9 @@ func TestPureRefPosition_IsNamedByItsDeclarationInBothOrders(t *testing.T) {
 			}{{"owner declared first", false}, {"reference declared first", true}} {
 				doc, diags := parseFull(t, pos.spec(order.refFirst))
 				openapitest.RequireNoErrorDiags(t, diags)
-				td, ok := doc.Types[tc.id]
+				typeDef, ok := doc.Types[tc.id]
 				require.True(t, ok, "%s: the position owns a node at %s", order.name, tc.id)
-				assert.Equal(t, tc.hint, td.Common().Name.Hint, order.name)
+				assert.Equal(t, tc.hint, typeDef.Common().Name.Hint, order.name)
 			}
 		})
 	}

@@ -482,8 +482,8 @@ func TestConstraints_AnEntryReadsTheBoundsItsOwnTypeTakes(t *testing.T) {
 	} {
 		doc, diags := parseFull(t, atEverySite("3.1.0", tc.schema)+"    O: {properties: {o: {type: string}}}\n")
 		openapitest.RequireNoErrorDiags(t, diags)
-		for id, td := range doc.Types {
-			assert.False(t, boundField(heldBounds(td), tc.keyword), "%s: %s", tc.schema, id)
+		for id, typeDef := range doc.Types {
+			assert.False(t, boundField(heldBounds(typeDef), tc.keyword), "%s: %s", tc.schema, id)
 		}
 		for _, site := range sitesOf(t, doc) {
 			assert.False(t, site.holds(tc.keyword), "%s: %s", tc.schema, site.pointer)

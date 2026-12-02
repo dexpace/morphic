@@ -203,12 +203,12 @@ func writtenSetRoot(loweringContext lowering.Ctx, schema *statement.Schema) (bou
 	return out, true
 }
 
-// valueSetNodeRoot returns the boundRoot of td, the node a value set listing
-// entries lowered to at site: an Enum's is its ValueType's, a union of
-// literals' each Literal's, as site types its member (literalType), and the
-// top type's, past the enum budget, the value itself.
-func valueSetNodeRoot(loweringContext lowering.Ctx, site valueSetSite, td ir.TypeDef, entries []enumEntry) boundRoot {
-	switch node := td.(type) {
+// valueSetNodeRoot returns the boundRoot of typeDef, the node a value set
+// listing entries lowered to at site: an Enum's is its ValueType's, a union of
+// literals' each Literal's, as site types its member (literalType), and the top
+// type's, past the enum budget, the value itself.
+func valueSetNodeRoot(loweringContext lowering.Ctx, site valueSetSite, typeDef ir.TypeDef, entries []enumEntry) boundRoot {
+	switch node := typeDef.(type) {
 	case *ir.Enum:
 		return primitiveRoot(node.ValueType)
 	case *ir.Union:

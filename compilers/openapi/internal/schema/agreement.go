@@ -159,12 +159,12 @@ func formatsNest(writers []*statement.Schema) bool {
 
 // formatsRelate reports whether the formats a and b write nest (formatsNest).
 func formatsRelate(a, b *statement.Schema) bool {
-	pa, knownA := writtenFormatPrimitive(a)
-	pb, knownB := writtenFormatPrimitive(b)
+	primitiveA, knownA := writtenFormatPrimitive(a)
+	primitiveB, knownB := writtenFormatPrimitive(b)
 	if !knownA || !knownB {
 		return writtenFormat(a) == writtenFormat(b)
 	}
-	rel := typeformat.Relate(pa, pb)
+	rel := typeformat.Relate(primitiveA, primitiveB)
 	return rel == typeformat.Same || rel == typeformat.ANarrower || rel == typeformat.BNarrower
 }
 

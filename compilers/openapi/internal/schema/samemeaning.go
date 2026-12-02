@@ -286,12 +286,12 @@ func bareAlias(node ir.TypeDef, held bool) (ir.TypeID, bool) {
 	return base.Target, encodes && textBare == textEmpty
 }
 
-// keptTexts returns the entries td keeps verbatim that write a reference
+// keptTexts returns the entries typeDef keeps verbatim that write a reference
 // (annotation.WritesReference), its own and then each property's, each set by
 // key.
-func keptTexts(td ir.TypeDef) []ir.UnmodeledEntry {
-	sets := []ir.Unmodeled{td.Common().Unmodeled}
-	if model, isModel := td.(*ir.Model); isModel {
+func keptTexts(typeDef ir.TypeDef) []ir.UnmodeledEntry {
+	sets := []ir.Unmodeled{typeDef.Common().Unmodeled}
+	if model, isModel := typeDef.(*ir.Model); isModel {
 		for _, property := range model.Properties {
 			sets = append(sets, property.Unmodeled)
 		}
@@ -312,13 +312,13 @@ func keptTexts(td ir.TypeDef) []ir.UnmodeledEntry {
 // changes what it admits.
 var placingMembers = map[string]bool{"id": true, "provenance": true, "name": true, "anonymous": true, "docs": true, "deprecation": true}
 
-// meaningText is td's encoding as a stream of tokens, less each member
+// meaningText is typeDef's encoding as a stream of tokens, less each member
 // placingMembers names and with each ID of edges, the nodes it names, spelled
-// alike, so two nodes admitting alike but placed apart read alike. A value
-// kept verbatim reads as written (encodingTokens). It is false where td does
+// alike, so two nodes admitting alike but placed apart read alike. A value kept
+// verbatim reads as written (encodingTokens). It is false where typeDef does
 // not encode.
-func meaningText(td ir.TypeDef, edges []ir.TypeID) (string, bool) {
-	raw, err := json.Marshal(td, json.Deterministic(true))
+func meaningText(typeDef ir.TypeDef, edges []ir.TypeID) (string, bool) {
+	raw, err := json.Marshal(typeDef, json.Deterministic(true))
 	if err != nil {
 		return "", false
 	}

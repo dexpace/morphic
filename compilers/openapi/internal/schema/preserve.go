@@ -97,15 +97,16 @@ func preserveValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.U
 
 // PreserveUnknownKeywords records every keyword schema writes that no field of
 // the schema model names, or that the model names and the dialect does not
-// define (undefinedKeywords), and no reader above it already kept (GitHub #297).
+// define (undefinedKeywords), and no reader above it already kept (GitHub
+// #297).
 //
 // It is the last thing an attachment does, as annotation.UnknownKeywordsIn
-// requires, so it is called here rather than inside annotation.Read: a
-// dynamic reference, which the model names no field for, is decided by
+// requires, so it is called here rather than inside annotation.Read: a dynamic
+// reference, which the model names no field for, is decided by
 // recordUnexpandedDynamicRef, run after Read; a draft's `dependencies` is
-// Read's (annotation.Dialect), and `additionalItems` beside a list the
-// tuple's, its rest. td is the node the position lowered to, nil for none.
-func PreserveUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, td ir.TypeDef,
+// Read's (annotation.Dialect), and `additionalItems` beside a list the tuple's,
+// its rest. typeDef is the node the position lowered to, nil for none.
+func PreserveUnknownKeywords(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer, typeDef ir.TypeDef,
 	left ...string,
 ) annotation.KeptReports {
 	unpreserved, reports := annotation.UnknownKeywordsIn(unmodeled, schema, pointer, loweringContext.Place(), slices.Concat(unknownTaken(loweringContext, schema, pointer), left)...)

@@ -175,20 +175,20 @@ func conjoinedEntry(loweringContext lowering.Ctx, schema *statement.Schema, entr
 	return entry.schema.Schema != loweredUnion.holder
 }
 
-// refConjoinedVariant is the variant over b, a live branch written at vptr,
-// of a union beside body, whose conjunction's body is one $ref (oneRefRestOf):
-// what the allOf of that $ref, the type written beside it, and b lowers to,
-// lowered by the conjunction lowering itself over them
+// refConjoinedVariant is the variant over b, a live branch written at
+// variantPointer, of a union beside body, whose conjunction's body is one $ref
+// (oneRefRestOf): what the allOf of that $ref, the type written beside it, and
+// b lowers to, lowered by the conjunction lowering itself over them
 // (statement.MemoizingSchemaReader.Conjoined), its node minted at the branch's
 // key (composedVariantKey) in place of the position's own (lowering.Minting).
 // The body's notes and its own bounds stay the position's, which the Union
 // holds as beside a body naming its type inline.
-func refConjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, b *statement.Statement, vptr jsontext.Pointer,
+func refConjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, b *statement.Statement, variantPointer jsontext.Pointer,
 	body composedBody, rest oneRefRest,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	position := body.comp.pointer
 	conjunction := loweringContext.Statements().Conjoined(body.schema, slices.Concat(notBodyKeywords(loweringContext, body.schema), valueConstraintKeywords), rest.unionEntryRel, b,
-		vptr[len(position):])
-	minting := lowering.Minting(loweringContext, position, composedVariantKey(body, vptr), vptr)
+		variantPointer[len(position):])
+	minting := lowering.Minting(loweringContext, position, composedVariantKey(body, variantPointer), variantPointer)
 	return Ref(minting, ts, depth, conjunction, position)
 }

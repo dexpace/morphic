@@ -28,13 +28,13 @@ func nestedAllOf(schema string, depth int) string {
 	return schema
 }
 
-// keptWithoutRefs is what td keeps, as key, reason and value, with each kept
-// $ref taken out: a key of its own, or a member of an entry kept whole.
-func keptWithoutRefs(t *testing.T, td ir.TypeDef) []string {
+// keptWithoutRefs is what typeDef keeps, as key, reason and value, with each
+// kept $ref taken out: a key of its own, or a member of an entry kept whole.
+func keptWithoutRefs(t *testing.T, typeDef ir.TypeDef) []string {
 	t.Helper()
-	require.NotNil(t, td)
+	require.NotNil(t, typeDef)
 	var out []string
-	for key, entry := range td.Common().Unmodeled {
+	for key, entry := range typeDef.Common().Unmodeled {
 		if strings.HasPrefix(key, "openapi:$ref") {
 			continue
 		}
@@ -87,8 +87,8 @@ func TestAllOf_ARefToATypeListHoldingNoObjectSharingNullIsTheNull(t *testing.T) 
 		"admit null alone together")
 	_, isEnum := typeByName(doc, "P").(*ir.Enum)
 	assert.True(t, isEnum, "the null type: got %T", typeByName(doc, "P"))
-	for id, td := range doc.Types {
-		if model, isModel := td.(*ir.Model); isModel && model.Base != nil {
+	for id, typeDef := range doc.Types {
+		if model, isModel := typeDef.(*ir.Model); isModel && model.Base != nil {
 			assert.NotContains(t, string(model.Base.Target), "components/schemas/SIN", "%s composes a variant of the list", id)
 		}
 	}
@@ -112,8 +112,8 @@ func TestAllOf_ARefToATypeListHoldingNoObjectBesideAUnionIsKept(t *testing.T) {
 	assert.JSONEq(t, `"#/components/schemas/SIN"`, string(kept.Value))
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/P/allOf/0"),
 		"not an object alone")
-	for id, td := range doc.Types {
-		if model, isModel := td.(*ir.Model); isModel && model.Base != nil {
+	for id, typeDef := range doc.Types {
+		if model, isModel := typeDef.(*ir.Model); isModel && model.Base != nil {
 			assert.NotContains(t, string(model.Base.Target), "components/schemas/SIN", "%s composes a variant of the list", id)
 		}
 	}

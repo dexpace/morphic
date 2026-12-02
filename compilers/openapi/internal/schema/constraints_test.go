@@ -558,18 +558,18 @@ func statedBounds(t *testing.T, doc *ir.Document, wire string) bounds {
 	t.Helper()
 	property := propertyOf(t, doc, "Holder", wire)
 	out := bounds{carrier: property.Constraints}
-	td := doc.Types[property.Type.Target]
-	if union, ok := td.(*ir.Union); ok {
+	typeDef := doc.Types[property.Type.Target]
+	if union, ok := typeDef.(*ir.Union); ok {
 		require.NotEmpty(t, union.Variants)
-		td = doc.Types[union.Variants[0].Type.Target]
+		typeDef = doc.Types[union.Variants[0].Type.Target]
 	}
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.List:
 		out.node = n.Constraints
 	case *ir.Tuple:
 		out.node = n.Constraints
 	default:
-		t.Fatalf("%s lowered to %T", wire, td)
+		t.Fatalf("%s lowered to %T", wire, typeDef)
 	}
 	return out
 }
@@ -1010,8 +1010,8 @@ func TestCollectionBound_ACarrierLeavesItToTheNodeItsPositionOwns(t *testing.T) 
 
 // nodeConstraints returns the Constraints of a node kind with the field, and nil
 // for one without.
-func nodeConstraints(td ir.TypeDef) *ir.Constraints {
-	switch n := td.(type) {
+func nodeConstraints(typeDef ir.TypeDef) *ir.Constraints {
+	switch n := typeDef.(type) {
 	case *ir.Scalar:
 		return n.Constraints
 	case *ir.Model:
@@ -1048,11 +1048,11 @@ func TestCollectionBound_ANodeOfAnotherShapeKeepsItVerbatim(t *testing.T) {
 				"    S: "+tc.schema+"\n    Holder:\n      type: object\n      properties:\n        f: "+tc.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			for _, td := range []ir.TypeDef{typeByName(doc, "S"), doc.Types["type/anonymous/components/schemas/Holder/properties/f"]} {
-				require.NotNil(t, td)
-				assert.Equal(t, tc.kind, td.Kind())
-				assert.Contains(t, td.Common().Unmodeled, "openapi:minItems")
-				assert.Nil(t, nodeConstraints(td), "the node holds no bound it also keeps")
+			for _, typeDef := range []ir.TypeDef{typeByName(doc, "S"), doc.Types["type/anonymous/components/schemas/Holder/properties/f"]} {
+				require.NotNil(t, typeDef)
+				assert.Equal(t, tc.kind, typeDef.Kind())
+				assert.Contains(t, typeDef.Common().Unmodeled, "openapi:minItems")
+				assert.Nil(t, nodeConstraints(typeDef), "the node holds no bound it also keeps")
 			}
 			assert.Nil(t, propertyOf(t, doc, "Holder", "f").Constraints)
 		})
@@ -1108,9 +1108,9 @@ func TestConstraints_ACountNoFieldStatesIsKeptVerbatim(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec("    S: "+tc.schema+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
-			td := typeByName(doc, "S")
-			assert.Equal(t, []string{"openapi:" + tc.keyword}, unmodeledKeys(td.Common().Unmodeled))
-			assert.Equal(t, tc.held, heldBounds(td))
+			typeDef := typeByName(doc, "S")
+			assert.Equal(t, []string{"openapi:" + tc.keyword}, unmodeledKeys(typeDef.Common().Unmodeled))
+			assert.Equal(t, tc.held, heldBounds(typeDef))
 			require.Len(t, diags, 1, "%+v", diags)
 			assert.Equal(t, ir.SeverityInfo, diags[0].Severity)
 			assert.Equal(t, jsontext.Pointer("/components/schemas/S"), diags[0].Provenance.Pointer)
@@ -1143,9 +1143,9 @@ func TestConstraints_ACountPastTheDecimalRangeIsRefused(t *testing.T) {
 	t.Parallel()
 	doc, diags := parseFull(t, openapitest.ComponentSpec(
 		"    S: {type: string, format: x-f, maxLength: 1e1000000000000000000}\n"))
-	td := typeByName(doc, "S")
-	assert.Empty(t, td.Common().Unmodeled, "no entry holds it")
-	assert.Nil(t, heldBounds(td), "no field states it")
+	typeDef := typeByName(doc, "S")
+	assert.Empty(t, typeDef.Common().Unmodeled, "no entry holds it")
+	assert.Nil(t, heldBounds(typeDef), "no field states it")
 	require.NotEmpty(t, diags)
 	for _, diagnostic := range diags {
 		assert.Equal(t, ir.SeverityError, diagnostic.Severity, "%+v", diagnostic)
@@ -1170,9 +1170,9 @@ func TestConstraints_ACountTheLoadPhaseRefusesReachesNoField(t *testing.T) {
 			"    O: {type: object, properties: {a: {type: string}}, maxProperties: "+literal+"}\n"+
 			"    M: {type: object, additionalProperties: {type: string}, minProperties: "+literal+"}\n"))
 		for _, name := range []string{"S", "L", "R", "O", "M"} {
-			td := typeByName(doc, name)
-			assert.Empty(t, td.Common().Unmodeled, "%s %s", literal, name)
-			if constraints := heldBounds(td); constraints != nil {
+			typeDef := typeByName(doc, name)
+			assert.Empty(t, typeDef.Common().Unmodeled, "%s %s", literal, name)
+			if constraints := heldBounds(typeDef); constraints != nil {
 				assert.Nil(t, constraints.MaxLength, "%s %s", literal, name)
 				assert.Nil(t, constraints.MaxItems, "%s %s", literal, name)
 			}
@@ -1182,9 +1182,9 @@ func TestConstraints_ACountTheLoadPhaseRefusesReachesNoField(t *testing.T) {
 	}
 }
 
-// heldBounds returns the Constraints td holds, nil for a kind with none.
-func heldBounds(td ir.TypeDef) *ir.Constraints {
-	switch n := td.(type) {
+// heldBounds returns the Constraints typeDef holds, nil for a kind with none.
+func heldBounds(typeDef ir.TypeDef) *ir.Constraints {
+	switch n := typeDef.(type) {
 	case *ir.Scalar:
 		return n.Constraints
 	case *ir.Model:

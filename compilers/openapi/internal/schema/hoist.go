@@ -47,13 +47,13 @@ func internNode(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontex
 	id := loweringContext.IDs().ForPointer(pointer)
 	var built builtPosition
 	buildNode := func() ir.TypeDef {
-		td, read := build(commonFor(loweringContext, id, pointer))
-		if !ir.IsNilTypeDef(td) {
-			built.node = td
+		typeDef, read := build(commonFor(loweringContext, id, pointer))
+		if !ir.IsNilTypeDef(typeDef) {
+			built.node = typeDef
 			built.read = read
-			built.closesAfterComposition = closedAfterComposition(td)
+			built.closesAfterComposition = closedAfterComposition(typeDef)
 		}
-		return td
+		return typeDef
 	}
 	coordinate := loweringContext.IDs().Coordinate(pointer)
 	if _, minted := loweringContext.IDs().Minted(pointer); minted {
@@ -104,9 +104,9 @@ func internOwnNode(loweringContext lowering.Ctx, ts *compile.Types, js *statemen
 	var diags []ir.Diagnostic
 	var pendingKeeps annotation.KeptKeywordClaims
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td, read, buildDiags := buildOwnNode(loweringContext, ts, js, pointer, ref, common, &pendingKeeps)
+		typeDef, read, buildDiags := buildOwnNode(loweringContext, ts, js, pointer, ref, common, &pendingKeeps)
 		diags = buildDiags
-		return td, read
+		return typeDef, read
 	})
 	built.pendingKeeps.AddAll(pendingKeeps)
 	return built, diags
@@ -171,20 +171,21 @@ func ownAlias(loweringContext lowering.Ctx, schema *statement.Schema, pointer js
 	return aliasHolding(common, cons, ref), 0, addBuiltPendingKeeps(loweringContext, nodePlacement{}, pendingKeeps, pointer, kept, reports)
 }
 
-// nodeHolds reports whether td, a node a dry run built to stand at a position
-// over what the position uses, holds anything beside that use: what its
-// TypeCommon holds of the source (commonHolds), or a field of its kind's own
-// but the Base a Scalar or a Model holds that use by. A node of another kind is
-// a shape of its own. A position a dry run decides hoists only a node holding
-// something, and what its keepers reported stands at the position either way.
-func nodeHolds(td ir.TypeDef) bool {
-	if commonHolds(td.Common()) {
+// nodeHolds reports whether typeDef, a node a dry run built to stand at a
+// position over what the position uses, holds anything beside that use: what
+// its TypeCommon holds of the source (commonHolds), or a field of its kind's
+// own but the Base a Scalar or a Model holds that use by. A node of another
+// kind is a shape of its own. A position a dry run decides hoists only a node
+// holding something, and what its keepers reported stands at the position
+// either way.
+func nodeHolds(typeDef ir.TypeDef) bool {
+	if commonHolds(typeDef.Common()) {
 		return true
 	}
-	if scalar, isScalar := td.(*ir.Scalar); isScalar {
+	if scalar, isScalar := typeDef.(*ir.Scalar); isScalar {
 		return scalar.Constraints != nil || scalar.Encoding != nil
 	}
-	model, isModel := td.(*ir.Model)
+	model, isModel := typeDef.(*ir.Model)
 	return !isModel || modelHolds(model)
 }
 
@@ -213,35 +214,37 @@ func modelHolds(model *ir.Model) bool {
 		model.DiscriminatorValue != "" || model.InputOnly
 }
 
-// hoistHolding registers td, the node a dry run built and finished to stand at
-// pointer over ref, where it holds anything (nodeHolds), and returns what the
-// visit built and the reference the position resolves to: ref retargeted to
-// td, or ref itself where td holds nothing. findings are what td's build and
-// keepers reported, which stand at the position either way, but on a revisit
-// finding a node registered there, whose first visit reported them.
-func hoistHolding(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, ref ir.TypeRef, td ir.TypeDef,
+// hoistHolding registers typeDef, the node a dry run built and finished to
+// stand at pointer over ref, where it holds anything (nodeHolds), and returns
+// what the visit built and the reference the position resolves to: ref
+// retargeted to typeDef, or ref itself where typeDef holds nothing. findings
+// are what typeDef's build and keepers reported, which stand at the position
+// either way, but on a revisit finding a node registered there, whose first
+// visit reported them.
+func hoistHolding(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, ref ir.TypeRef, typeDef ir.TypeDef,
 	findings []ir.Diagnostic,
 ) (builtPosition, ir.TypeRef, []ir.Diagnostic) {
-	if !nodeHolds(td) {
-		forgetDiscarded(loweringContext, td)
+	if !nodeHolds(typeDef) {
+		forgetDiscarded(loweringContext, typeDef)
 		return builtPosition{id: ref.Target}, ref, findings
 	}
-	built := internNode(loweringContext, ts, pointer, func(ir.TypeCommon) (ir.TypeDef, keySet) { return td, 0 })
+	built := internNode(loweringContext, ts, pointer, func(ir.TypeCommon) (ir.TypeDef, keySet) { return typeDef, 0 })
 	// The home stands where its target stood, so it keeps what the reference
 	// said of null, the marker naming a heuristic that read it in included.
 	out := ref
 	out.Target = built.id
 	if built.node == nil {
-		forgetDiscarded(loweringContext, td)
+		forgetDiscarded(loweringContext, typeDef)
 		return built, out, nil
 	}
 	return built, out, findings
 }
 
-// forgetDiscarded drops what the run recorded of td, a node a dry run built
-// and registered nowhere: the members a Model's build noted (members.forget).
-func forgetDiscarded(loweringContext lowering.Ctx, td ir.TypeDef) {
-	if model, isModel := td.(*ir.Model); isModel {
+// forgetDiscarded drops what the run recorded of typeDef, a node a dry run
+// built and registered nowhere: the members a Model's build noted
+// (members.forget).
+func forgetDiscarded(loweringContext lowering.Ctx, typeDef ir.TypeDef) {
+	if model, isModel := typeDef.(*ir.Model); isModel {
 		membersOf(loweringContext).forget(model)
 		modelDiscriminatorsOf(loweringContext).forget(model)
 	}

@@ -259,4 +259,4 @@ func KeepsUnknownKeywords(loweringContext lowering.Ctx, schema *statement.Schema
 }
 
 // NodeHolds is nodeHolds, for the test holding it to the fields it reads.
-func NodeHolds(td ir.TypeDef) bool { return nodeHolds(td) }
+func NodeHolds(typeDef ir.TypeDef) bool { return nodeHolds(typeDef) }

@@ -25,12 +25,12 @@ func valueSetUnionSpellings(union, set string) map[string]string {
 	return spellings
 }
 
-// enumStrings returns the string members of the Enum td is, failing where td
-// is no Enum.
-func enumStrings(t *testing.T, td ir.TypeDef, label string) []string {
+// enumStrings returns the string members of the Enum typeDef is, failing where
+// typeDef is no Enum.
+func enumStrings(t *testing.T, typeDef ir.TypeDef, label string) []string {
 	t.Helper()
-	enum, ok := td.(*ir.Enum)
-	require.True(t, ok, "%s: got %T", label, td)
+	enum, ok := typeDef.(*ir.Enum)
+	require.True(t, ok, "%s: got %T", label, typeDef)
 	out := make([]string, 0, len(enum.Members))
 	for _, member := range enum.Members {
 		out = append(out, member.Value.String)
@@ -74,11 +74,11 @@ func TestValueSetUnion_IsOneSetConjunctInEverySpelling(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			keyword, _, _ := strings.Cut(tc.union, ":")
 			for spelling := range spellings {
-				td := typeByName(doc, spelling)
-				assert.Equal(t, tc.want, enumStrings(t, td, spelling), spelling)
-				_, kept := td.Common().Unmodeled["openapi:"+keyword]
+				typeDef := typeByName(doc, spelling)
+				assert.Equal(t, tc.want, enumStrings(t, typeDef, spelling), spelling)
+				_, kept := typeDef.Common().Unmodeled["openapi:"+keyword]
 				if strings.HasPrefix(spelling, "Entry") || openapitest.PartsOnEntry(spelling) {
-					_, kept = keptUnder(td.Common().Unmodeled, keyword)
+					_, kept = keptUnder(typeDef.Common().Unmodeled, keyword)
 				}
 				assert.Equal(t, tc.kept, kept, "%s: the union is kept where it says something", spelling)
 				warned := warningsUnder(diags, spelling)

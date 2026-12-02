@@ -484,14 +484,14 @@ func fillCatchAll(loweringContext lowering.Ctx, ts *compile.Types, depth int, mo
 	schema *statement.Schema, pointer jsontext.Pointer, closes bool,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	ap := loweringContext.Statements().Subschema(additional)
+	additionalProperties := loweringContext.Statements().Subschema(additional)
 	switch {
-	case ap.Truth == statement.Unwritten:
+	case additionalProperties.Truth == statement.Unwritten:
 		// Left out, or a null, which states nothing: no catch-all is written.
-	case ap.Truth.ReadsFalse():
+	case additionalProperties.Truth.ReadsFalse():
 		model.Additional = ir.AdditionalClosed
 	default:
-		ref, refDiags := Ref(loweringContext, ts, depth, ap, pointer+ids.Ptr("additionalProperties"))
+		ref, refDiags := Ref(loweringContext, ts, depth, additionalProperties, pointer+ids.Ptr("additionalProperties"))
 		diags = append(diags, refDiags...)
 		model.AdditionalProperties = &ir.AdditionalProperties{Value: &ref}
 	}

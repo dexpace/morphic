@@ -79,9 +79,9 @@ func TestInternNode_DerivesTheIDAndInternsOnce(t *testing.T) {
 	assert.Equal(t, first.id, second.id, "a second visit returns the interned ID")
 	assert.Equal(t, 1, built, "and does not build the node again")
 
-	td, ok := ts.Node(first.id)
+	typeDef, ok := ts.Node(first.id)
 	require.True(t, ok, "the node is registered under the ID it returned")
-	assert.Equal(t, first.id, td.Common().ID, "and carries that same ID")
+	assert.Equal(t, first.id, typeDef.Common().ID, "and carries that same ID")
 }
 
 // TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt pins that
@@ -108,9 +108,9 @@ func TestInternNode_FinishesTheNodeBeforeAnyOtherLoweringReadsIt(t *testing.T) {
 	assert.True(t, first.closesAfterComposition)
 	assert.Nil(t, second.node, "a revisit finds the node built and writes nothing")
 	assert.Equal(t, first.id, second.id)
-	td, ok := ts.Node(first.id)
+	typeDef, ok := ts.Node(first.id)
 	require.True(t, ok)
-	assert.Same(t, td, first.node, "the node in hand is the node stored")
+	assert.Same(t, typeDef, first.node, "the node in hand is the node stored")
 }
 
 // TestUnionVariant_StopsAtTheHopCap pins naming.MaxHops through a compile.

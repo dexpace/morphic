@@ -262,14 +262,14 @@ func lowerMembersFilteredByRest(loweringContext lowering.Ctx, ts *compile.Types,
 	}
 	var diags []ir.Diagnostic
 	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes, builtKeeps{})
+		typeDef, nodeDiags := enumNode(loweringContext, ts, site, common, entries, takes, builtKeeps{})
 		diags = append(diags, nodeDiags...)
-		homes := valueSetHomes(takes, valueSetNodeRoot(loweringContext, site, td, entries))
-		if enum, isEnum := td.(*ir.Enum); isEnum {
+		homes := valueSetHomes(takes, valueSetNodeRoot(loweringContext, site, typeDef, entries))
+		if enum, isEnum := typeDef.(*ir.Enum); isEnum {
 			enum.Constraints, diags = withValueSetBounds(loweringContext, site, &enum.Unmodeled, homes, diags, builtKeeps{})
 		}
-		diags = append(diags, keepFilteredUnion(loweringContext, &td.Common().Unmodeled, pointer, loweredUnion, reading)...)
-		return td, filteredMembersRead(loweringContext, schema, td, homes, keyBit("type")|keyBit(string(loweredUnion.keyword)))
+		diags = append(diags, keepFilteredUnion(loweringContext, &typeDef.Common().Unmodeled, pointer, loweredUnion, reading)...)
+		return typeDef, filteredMembersRead(loweringContext, schema, typeDef, homes, keyBit("type")|keyBit(string(loweredUnion.keyword)))
 	})
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, placement, built, 0)
 	diags = append(diags, unreadDiags...)
@@ -314,16 +314,16 @@ func filteredMembersBoundKinds(loweringContext lowering.Ctx, schema *statement.S
 	return boundKinds(loweringContext, schema) & listed &^ kindNull
 }
 
-// filteredMembersRead is what the build of td, the node schema's union of value
-// sets lowered to holding the bounds homes places, read of schema and of its
-// inline entries, beside read: what a value set's node reads of the schema
+// filteredMembersRead is what the build of typeDef, the node schema's union of
+// value sets lowered to holding the bounds homes places, read of schema and of
+// its inline entries, beside read: what a value set's node reads of the schema
 // writing it (valueSetReads), and the bounds it holds, the entries' folded into
 // its own.
-func filteredMembersRead(loweringContext lowering.Ctx, schema *statement.Schema, td ir.TypeDef, homes boundHomes, read keySet) keySet {
-	read |= valueSetReads(loweringContext, schema, td) | valueSetBoundsRead(schema, td, homes)
+func filteredMembersRead(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, homes boundHomes, read keySet) keySet {
+	read |= valueSetReads(loweringContext, schema, typeDef) | valueSetBoundsRead(schema, typeDef, homes)
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		if entry.Ref == nil && stated(entry.Schema) {
-			read |= valueSetBoundsRead(entry.Schema, td, homes)
+			read |= valueSetBoundsRead(entry.Schema, typeDef, homes)
 		}
 	}
 	return read

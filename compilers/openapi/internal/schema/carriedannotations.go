@@ -51,18 +51,18 @@ var (
 	deprecationType = reflect.TypeFor[*ir.Deprecation]()
 )
 
-// annotationsOf returns the annotations td gives wherever it holds them, its
-// own and a property's, a variant's or an enum member's (ir.WalkValues): each
-// member of a Docs its encoding writes, and each Deprecation. A node not held
-// gives none.
-func annotationsOf(td ir.TypeDef, held bool) []givenAnnotation {
+// annotationsOf returns the annotations typeDef gives wherever it holds them,
+// its own and a property's, a variant's or an enum member's (ir.WalkValues):
+// each member of a Docs its encoding writes, and each Deprecation. A node not
+// held gives none.
+func annotationsOf(typeDef ir.TypeDef, held bool) []givenAnnotation {
 	if !held {
 		return nil
 	}
 	var items []givenAnnotation
 	// Whether the walk stopped goes unread: one node lies far within its
 	// bounds, its values nesting no deeper than the compiler's own limit.
-	ir.WalkValues(td, "", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
+	ir.WalkValues(typeDef, "", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
 		owner, _, isField := at.Field()
 		if (!isField || owner != docsType) && v.Type() != deprecationType {
 			return true

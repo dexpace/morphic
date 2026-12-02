@@ -148,16 +148,16 @@ func nullAloneUses(t *testing.T, doc *ir.Document) []nullAloneUse {
 // hoist, to name a closed Enum with no member.
 func assertNullAloneAt(t *testing.T, doc *ir.Document, label string, ref ir.TypeRef) {
 	t.Helper()
-	td := doc.Types[ref.Target]
+	typeDef := doc.Types[ref.Target]
 	for range 3 {
-		alias, ok := td.(*ir.Scalar)
+		alias, ok := typeDef.(*ir.Scalar)
 		if !ok || alias.Base == nil {
 			break
 		}
-		td = doc.Types[alias.Base.Target]
+		typeDef = doc.Types[alias.Base.Target]
 	}
-	enum, ok := td.(*ir.Enum)
-	require.True(t, ok, "%s names an Enum, got %T", label, td)
+	enum, ok := typeDef.(*ir.Enum)
+	require.True(t, ok, "%s names an Enum, got %T", label, typeDef)
 	assert.Empty(t, enum.Members, "%s: the Enum has no member", label)
 	assert.True(t, enum.Closed, label)
 }

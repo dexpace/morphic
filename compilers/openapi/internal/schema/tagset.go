@@ -83,11 +83,11 @@ func unionTagSets(sets []tagSet) tagSet {
 	return got
 }
 
-// leaf returns what a value of td, no union, admits: a string Literal's
+// leaf returns what a value of typeDef, no union, admits: a string Literal's
 // string, or the members of a closed Enum marking no flags every one of which
 // is a string, sorted and once each. Any other node admits any string.
-func leaf(td ir.TypeDef) tagSet {
-	switch n := td.(type) {
+func leaf(typeDef ir.TypeDef) tagSet {
+	switch n := typeDef.(type) {
 	case *ir.Literal:
 		if n == nil || n.Value.Kind != ir.ValueString {
 			return anyString()

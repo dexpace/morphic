@@ -283,26 +283,27 @@ func schemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	return ref, append(diags, homeDiags...)
 }
 
-// hoistOneReference registers td, the finished Model the position written at
-// pointer composes of one reference and what is written beside it
+// hoistOneReference registers typeDef, the finished Model the position written
+// at pointer composes of one reference and what is written beside it
 // (composesOneReference), where it holds anything (hoistHolding), and returns
-// the reference the position resolves to: own, td's, or where td holds nothing
-// the one its Base names, as the reference alone lowers, its findings standing.
-// It is registered as built where a carrier holds the position (home), whose
-// own node the carrier's keywords never fill, where the use admits null, which
-// a Base does not carry, and where it is no Model naming a Base.
-func hoistOneReference(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, own ir.TypeRef, home annotation.Home, td ir.TypeDef,
+// the reference the position resolves to: own, typeDef's, or where typeDef
+// holds nothing the one its Base names, as the reference alone lowers, its
+// findings standing. It is registered as built where a carrier holds the
+// position (home), whose own node the carrier's keywords never fill, where the
+// use admits null, which a Base does not carry, and where it is no Model naming
+// a Base.
+func hoistOneReference(loweringContext lowering.Ctx, ts *compile.Types, pointer jsontext.Pointer, own ir.TypeRef, home annotation.Home, typeDef ir.TypeDef,
 	findings []ir.Diagnostic,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	use := own
-	if model, isModel := td.(*ir.Model); isModel && model.Base != nil && home == annotation.HomeOwnNode && !own.Nullable {
+	if model, isModel := typeDef.(*ir.Model); isModel && model.Base != nil && home == annotation.HomeOwnNode && !own.Nullable {
 		use.Target = model.Base.Target
 	}
 	if use.Target == own.Target {
-		internNode(loweringContext, ts, pointer, func(ir.TypeCommon) (ir.TypeDef, keySet) { return td, 0 })
+		internNode(loweringContext, ts, pointer, func(ir.TypeCommon) (ir.TypeDef, keySet) { return typeDef, 0 })
 		return own, findings
 	}
-	_, ref, findings := hoistHolding(loweringContext, ts, pointer, use, td, findings)
+	_, ref, findings := hoistHolding(loweringContext, ts, pointer, use, typeDef, findings)
 	return ref, findings
 }
 
@@ -890,19 +891,20 @@ func dispatchOf(schema *statement.Schema) dispatch {
 	return dispatchValue
 }
 
-// recordSkippedFamilies keeps verbatim on unmodeled, td's map, nil for an
+// recordSkippedFamilies keeps verbatim on unmodeled, typeDef's map, nil for an
 // entry owning no node, the keyword families lower()'s dispatch passed over,
 // and reports them once.
 //
 // JSON Schema conjoins keywords, so `{const: a, enum: [a, b]}` admits a alone.
 // The IR has no intersection combinator
 // (docs/ir/boundaries.md#deliberate-exclusions), so only one family can be the
-// value, the loser kept beside it (docs/compilers/openapi.md#competing-keywords).
+// value, the loser kept beside it
+// (docs/compilers/openapi.md#competing-keywords).
 //
 // It reports what it stored (keepConjuncts), never what it was handed, each
 // report paired with its family's key, the first stored's for all. An allOf
 // whose conjuncts share no value draws its warning, stored or not.
-func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, dispatchValue dispatch,
+func recordSkippedFamilies(loweringContext lowering.Ctx, typeDef ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, dispatchValue dispatch,
 	pointer jsontext.Pointer,
 ) annotation.KeptReports {
 	if len(dispatchValue.skipped) == 0 {
@@ -911,14 +913,14 @@ func recordSkippedFamilies(loweringContext lowering.Ctx, td ir.TypeDef, unmodele
 	var reports annotation.KeptReports
 	written := make([]string, 0, len(dispatchValue.skipped))
 	named := make([]string, 0, len(dispatchValue.skipped))
-	apart := dispatchValue.lowered == "const" && emptySetNode(td) && constEnumDisjointAt(loweringContext, schema)
+	apart := dispatchValue.lowered == "const" && emptySetNode(typeDef) && constEnumDisjointAt(loweringContext, schema)
 	for _, keyword := range dispatchValue.skipped {
 		if keyword == "enum" && dispatchValue.lowered == "const" && constEnumOverlapOf(loweringContext, schema) == constBesideEmptyEnum {
 			// The empty enum is the node the const lowered to (lowerConst).
 			continue
 		}
 		if apart && keyword == "enum" {
-			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keepSetApart(loweringContext, td, unmodeled, schema, pointer)...)...)
+			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keepSetApart(loweringContext, typeDef, unmodeled, schema, pointer)...)...)
 			continue
 		}
 		if keyword == "allOf" {
@@ -959,10 +961,10 @@ func constEnumDisjointAt(loweringContext lowering.Ctx, schema *statement.Schema)
 	return apart == constEnumEmpty || apart == constEnumBottom
 }
 
-// emptySetNode reports whether td admits no value: a closed Enum with no
+// emptySetNode reports whether typeDef admits no value: a closed Enum with no
 // member, or the closed Model with no member a false schema lowers to.
-func emptySetNode(td ir.TypeDef) bool {
-	switch node := td.(type) {
+func emptySetNode(typeDef ir.TypeDef) bool {
+	switch node := typeDef.(type) {
 	case *ir.Enum:
 		return node.Closed && len(node.Members) == 0
 	case *ir.Model:
@@ -972,15 +974,15 @@ func emptySetNode(td ir.TypeDef) bool {
 	}
 }
 
-// keepSetApart keeps verbatim on td the enum schema, written at pointer,
+// keepSetApart keeps verbatim on typeDef the enum schema, written at pointer,
 // writes beside a const sharing no member with it, which the dispatch passed
-// over, and reports at schema that no instance satisfies it: td admits no
+// over, and reports at schema that no instance satisfies it: typeDef admits no
 // value, so it holds the members of neither set
 // (docs/compilers/openapi.md#enum-const).
-func keepSetApart(loweringContext lowering.Ctx, td ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
+func keepSetApart(loweringContext lowering.Ctx, typeDef ir.TypeDef, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
 	_, diags := preserveSchemaKeyword(loweringContext, unmodeled, schema, "enum", ir.ReasonDegradedLowering, pointer)
 	shape := "a closed enum with no member"
-	if isKind(td, ir.KindModel) {
+	if isKind(typeDef, ir.KindModel) {
 		shape = "the closed model with no member a false schema lowers to"
 	}
 	return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,

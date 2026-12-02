@@ -208,9 +208,10 @@ func TestBoundRoot_AReferencedValueSetIsReadByItsNodesType(t *testing.T) {
 	assert.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.UnhomedConstruct, ir.SeverityInfo))
 }
 
-// boundsHeldBy returns the Constraints td holds, nil for a kind holding none.
-func boundsHeldBy(td ir.TypeDef) *ir.Constraints {
-	switch node := td.(type) {
+// boundsHeldBy returns the Constraints typeDef holds, nil for a kind holding
+// none.
+func boundsHeldBy(typeDef ir.TypeDef) *ir.Constraints {
+	switch node := typeDef.(type) {
 	case *ir.Scalar:
 		return node.Constraints
 	case *ir.Enum:

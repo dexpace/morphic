@@ -91,8 +91,8 @@ func namedSites(t *testing.T, doc *ir.Document) []namedSite {
 
 // baseOf returns the type a scalar or a model is declared over, "" for any
 // other node.
-func baseOf(td ir.TypeDef) ir.TypeID {
-	switch n := td.(type) {
+func baseOf(typeDef ir.TypeDef) ir.TypeID {
+	switch n := typeDef.(type) {
 	case *ir.Scalar:
 		return n.Base.Target
 	case *ir.Model:
@@ -981,11 +981,11 @@ func TestConstraints_AnInlineEntryIsReadAtItsOwnPointer(t *testing.T) {
 				}
 			}
 			assert.Equal(t, tc.errs, errs, "%+v", diags)
-			td := typeByName(doc, "S")
-			assert.Equal(t, tc.model, td.Kind() == ir.KindModel, "got %T", td)
-			assert.Equal(t, tc.held, heldBounds(td))
-			_, kept := td.Common().Unmodeled["openapi:minProperties"]
-			assert.Equal(t, tc.held == nil, kept, "got %v", unmodeledKeys(td.Common().Unmodeled))
+			typeDef := typeByName(doc, "S")
+			assert.Equal(t, tc.model, typeDef.Kind() == ir.KindModel, "got %T", typeDef)
+			assert.Equal(t, tc.held, heldBounds(typeDef))
+			_, kept := typeDef.Common().Unmodeled["openapi:minProperties"]
+			assert.Equal(t, tc.held == nil, kept, "got %v", unmodeledKeys(typeDef.Common().Unmodeled))
 		})
 	}
 }

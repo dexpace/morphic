@@ -35,8 +35,8 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		return lowerNullOnlyUnion(loweringContext, ts, schema, pointer, placement)
 	}
 	if unionCollapses(loweringContext, at, schema) {
-		inner, ip, _ := nullUnionCollapse(loweringContext, schema, pointer)
-		ref, diags := Ref(loweringContext, ts, depth, inner, ip)
+		inner, innerPointer, _ := nullUnionCollapse(loweringContext, schema, pointer)
+		ref, diags := Ref(loweringContext, ts, depth, inner, innerPointer)
 		diags = append(diags, liftedNullFindings(loweringContext, at, schema, pointer)...)
 		if placement.position != nil {
 			// The position the principal stands for takes its null, and the
@@ -90,8 +90,8 @@ func buildPlacedUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	at := placement.positionOrSchema(schema)
 	unionSite := unionAtPlacement(loweringContext, schema, pointer, placement)
 	var diags []ir.Diagnostic
-	variantType := func(b *statement.Statement, vptr jsontext.Pointer) ir.TypeRef {
-		ref, refDiags := conjoinedVariant(loweringContext, ts, depth, b, vptr, kind, composedBody{schema: at, union: unionSite,
+	variantType := func(b *statement.Statement, variantPointer jsontext.Pointer) ir.TypeRef {
+		ref, refDiags := conjoinedVariant(loweringContext, ts, depth, b, variantPointer, kind, composedBody{schema: at, union: unionSite,
 			comp: allOfComposition{pointer: placement.pointer(pointer)}})
 		diags = append(diags, refDiags...)
 		return ref
@@ -227,40 +227,40 @@ func conjoinedKind(loweringContext lowering.Ctx, position, schema *statement.Sch
 }
 
 // conjoinedVariant is the type the variant over b, a live branch written at
-// vptr, takes: beside a body that is one $ref, what an allOf of it and b
-// lowers to (refConjoinedVariant); else b's node, but where b admits more
+// variantPointer, takes: beside a body that is one $ref, what an allOf of it
+// and b lowers to (refConjoinedVariant); else b's node, but where b admits more
 // than kind (lowersTo), b conjoined with kind: the primitive kind and b's
-// format select where b writes nothing else, or a Scalar minted at the
-// branch's key (composedVariantKey) holding the bounds b writes of its value,
-// keeping as b written with kind would those of a value written as another
+// format select where b writes nothing else, or a Scalar minted at the branch's
+// key (composedVariantKey) holding the bounds b writes of its value, keeping as
+// b written with kind would those of a value written as another
 // (boundRoot.ownKept) and what a scalar of kind does not read.
-func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, b *statement.Statement, vptr jsontext.Pointer,
+func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int, b *statement.Statement, variantPointer jsontext.Pointer,
 	kind statement.JSONSchemaTypeName, body composedBody,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	if kind == "" || !stated(b.Schema) {
-		return Ref(loweringContext, ts, depth, b, vptr)
+		return Ref(loweringContext, ts, depth, b, variantPointer)
 	}
 	if rest, isRef := oneRefRestOf(loweringContext, body.schema); isRef {
-		return refConjoinedVariant(loweringContext, ts, depth, b, vptr, body, rest)
+		return refConjoinedVariant(loweringContext, ts, depth, b, variantPointer, body, rest)
 	}
 	if b.Ref != nil {
-		return Ref(loweringContext, ts, depth, b, vptr)
+		return Ref(loweringContext, ts, depth, b, variantPointer)
 	}
 	if kinds, _ := lowersTo(loweringContext, b); kinds&^kindNull&^kindsOfTypeName(kind) == 0 {
-		return Ref(loweringContext, ts, depth, b, vptr)
+		return Ref(loweringContext, ts, depth, b, variantPointer)
 	}
 	shape := scalarShapeOf(b.Schema, kind, writtenFormat(b.Schema))
 	root := shapeBoundRoot(b.Schema, kind, shape)
 	takes := root.heldTakes(kindsOfTypeName(kind))
 	if shape.shared && len(unreadKeys(b.Schema, scalarTypeRead(b.Schema)|shape.read|readElsewhere(b.Schema))) == 0 &&
-		!declaresPositionScoped(loweringContext, b.Schema, vptr) {
+		!declaresPositionScoped(loweringContext, b.Schema, variantPointer) {
 		return ts.PrimitiveRef(shape.base), nil
 	}
-	key := composedVariantKey(body, vptr)
+	key := composedVariantKey(body, variantPointer)
 	id := loweringContext.IDs().ComposedType(key)
-	common := commonFor(loweringContext, id, vptr)
-	common.Provenance = loweringContext.Place().At(key, vptr)
-	enc, diags := scalarEncoding(loweringContext, ts, depth, contentWriters(b.Schema, vptr, nil), shape.format, false, &common, builtKeeps{})
+	common := commonFor(loweringContext, id, variantPointer)
+	common.Provenance = loweringContext.Place().At(key, variantPointer)
+	enc, diags := scalarEncoding(loweringContext, ts, depth, contentWriters(b.Schema, variantPointer, nil), shape.format, false, &common, builtKeeps{})
 	if shape.wire != nil {
 		wireRef := ts.PrimitiveRef(*shape.wire)
 		enc.WireType = &wireRef
@@ -270,24 +270,24 @@ func conjoinedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth int
 	}
 	baseRef := ts.PrimitiveRef(shape.base)
 	scalar := &ir.Scalar{TypeCommon: common, Base: &baseRef, Encoding: enc}
-	diags = append(diags, keepTextBounds(loweringContext, &scalar.Unmodeled, b.Schema, writtenKept(b.Schema, root.ownKept()), vptr, root)...)
-	cons, consDiags := ConstraintsOf(loweringContext, &scalar.Unmodeled, b.Schema, nil, vptr, takes)
+	diags = append(diags, keepTextBounds(loweringContext, &scalar.Unmodeled, b.Schema, writtenKept(b.Schema, root.ownKept()), variantPointer, root)...)
+	cons, consDiags := ConstraintsOf(loweringContext, &scalar.Unmodeled, b.Schema, nil, variantPointer, takes)
 	scalar.Constraints = cons
 	diags = append(diags, consDiags...)
 	read := scalarTypeRead(b.Schema) | shape.read | readElsewhere(b.Schema) | nodeBoundsRead(b.Schema, takes, cons, scalar.Unmodeled)
-	return ir.TypeRef{Target: id}, append(diags, registerConjoined(loweringContext, ts, scalar, b, vptr, unreadKeys(b.Schema, read))...)
+	return ir.TypeRef{Target: id}, append(diags, registerConjoined(loweringContext, ts, scalar, b, variantPointer, unreadKeys(b.Schema, read))...)
 }
 
-// registerConjoined keeps on scalar, the node the branch b written at vptr
-// stands for as a variant, what b writes unread, and what b declares, as the
-// branch's own node would hold it, and registers it.
-func registerConjoined(loweringContext lowering.Ctx, ts *compile.Types, scalar *ir.Scalar, b *statement.Statement, vptr jsontext.Pointer,
+// registerConjoined keeps on scalar, the node the branch b written at
+// variantPointer stands for as a variant, what b writes unread, and what b
+// declares, as the branch's own node would hold it, and registers it.
+func registerConjoined(loweringContext lowering.Ctx, ts *compile.Types, scalar *ir.Scalar, b *statement.Statement, variantPointer jsontext.Pointer,
 	unread []string,
 ) []ir.Diagnostic {
-	diags := recordUnread(loweringContext, &scalar.Unmodeled, b.Schema, unread, positionShape(scalar, b.Schema), vptr)
+	diags := recordUnread(loweringContext, &scalar.Unmodeled, b.Schema, unread, positionShape(scalar, b.Schema), variantPointer)
 	built := builtPosition{node: scalar, id: scalar.ID}
-	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: scalar.ID}, vptr, annotation.HomeOwnNode, &built)...)
-	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: scalar.ID}, vptr, &built)...)
+	diags = append(diags, declarationOn(loweringContext, b.Schema, ir.TypeRef{Target: scalar.ID}, variantPointer, annotation.HomeOwnNode, &built)...)
+	diags = append(diags, settleNode(loweringContext, b.Schema, ir.TypeRef{Target: scalar.ID}, variantPointer, &built)...)
 	ts.Register(scalar.ID, scalar)
 	return diags
 }
@@ -452,11 +452,12 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 	return built, ref, slices.Concat(diags, branchDiags, nullDiags, liftedNullFindings(loweringContext, placement.positionOrSchema(schema), schema, pointer))
 }
 
-// keepEntriesUnread keeps on td, the node of null alone schema, written at
+// keepEntriesUnread keeps on typeDef, the node of null alone schema, written at
 // pointer, lowered to beside the allOf it writes, what each inline entry of
-// that allOf writes that td reads none of, read, as of schema's own keywords,
-// under the keys they have beside the allOf, so the spellings keep alike.
-func keepEntriesUnread(loweringContext lowering.Ctx, td ir.TypeDef, schema *statement.Schema, pointer jsontext.Pointer, read keySet,
+// that allOf writes that typeDef reads none of, read, as of schema's own
+// keywords, under the keys they have beside the allOf, so the spellings keep
+// alike.
+func keepEntriesUnread(loweringContext lowering.Ctx, typeDef ir.TypeDef, schema *statement.Schema, pointer jsontext.Pointer, read keySet,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	var refs []keptRefEntry
@@ -469,13 +470,13 @@ func keepEntriesUnread(loweringContext lowering.Ctx, td ir.TypeDef, schema *stat
 			continue
 		}
 		if unread := unreadKeys(entry.schema.Schema, read|readElsewhere(entry.schema.Schema)); len(unread) > 0 {
-			diags = append(diags, recordUnread(loweringContext, &td.Common().Unmodeled, entry.schema.Schema, unread, positionShape(td, schema), entry.pointer)...)
+			diags = append(diags, recordUnread(loweringContext, &typeDef.Common().Unmodeled, entry.schema.Schema, unread, positionShape(typeDef, schema), entry.pointer)...)
 		}
 	}
 	if len(refs) == 0 {
 		return diags
 	}
-	_, refDiags := keepRefConjuncts(loweringContext, &td.Common().Unmodeled, refs, pointer)
+	_, refDiags := keepRefConjuncts(loweringContext, &typeDef.Common().Unmodeled, refs, pointer)
 	return append(diags, refDiags...)
 }
 
@@ -527,15 +528,15 @@ func preserveBranchSets(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, s
 	var reports annotation.KeptReports
 	var kept []string
 	for _, union := range unionKeywords {
-		kw := string(union)
+		keyword := string(union)
 		if reason == ir.ReasonValidationOnly {
-			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", kw), keepValidationOnlyUnion(loweringContext, unmodeled, schema, kw, pointer)...)...)
+			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keepValidationOnlyUnion(loweringContext, unmodeled, schema, keyword, pointer)...)...)
 			continue
 		}
-		ok, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, kw, reason, pointer)
-		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", kw), keptDiags...)...)
+		ok, keptDiags := preserveSchemaKeyword(loweringContext, unmodeled, schema, keyword, reason, pointer)
+		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keptDiags...)...)
 		if ok {
-			kept = append(kept, kw)
+			kept = append(kept, keyword)
 		}
 	}
 	return kept, reports
@@ -639,7 +640,7 @@ func keepUnusedCombinator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled,
 // is a parameter so the distributed lowering can conjoin the sibling composition
 // into each branch while sharing every other rule about union shape — null-branch
 // stripping, variant hints, exclusivity, pointer derivation.
-type variantTypeFunc func(b *statement.Statement, vptr jsontext.Pointer) ir.TypeRef
+type variantTypeFunc func(b *statement.Statement, variantPointer jsontext.Pointer) ir.TypeRef
 
 // buildUnion assembles the Union node for the union unionSite, attaching the
 // discriminator standing with it, where one does, with the routes it implies
@@ -710,8 +711,8 @@ func buildVariants(loweringContext lowering.Ctx, unionSite loweredUnionSite, com
 		if !unionSite.variantBranch(loweringContext, i, st) {
 			continue // a null branch lifts to the enclosing ref's Nullable bit; a dead one is kept
 		}
-		vptr := unionSite.pointer + ids.Ptr(string(key), strconv.Itoa(i))
-		typeRef := variantType(st, vptr)
+		variantPointer := unionSite.pointer + ids.Ptr(string(key), strconv.Itoa(i))
+		typeRef := variantType(st, variantPointer)
 		if typeRef.Nullable && keepsNull() {
 			// A null is shared only where every conjunct may admit it, so a
 			// rest keeping it out leaves the variant none, its other values
@@ -719,7 +720,7 @@ func buildVariants(loweringContext lowering.Ctx, unionSite loweredUnionSite, com
 			typeRef.Nullable, typeRef.Inferred = false, ""
 		}
 		variants = append(variants, ir.Variant{
-			Name: compile.NamingHint(variantHint(loweringContext, st, vptr)),
+			Name: compile.NamingHint(variantHint(loweringContext, st, variantPointer)),
 			Type: typeRef,
 		})
 	}
@@ -844,29 +845,29 @@ func entryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 	return unionSite, how, how == unionDistributed || how == unionRoutedSubtype || how == unionSplitByKind
 }
 
-// variantHint is the hint the union variant for the branch b written at vptr
-// takes: the branch's own (lowering.NameAt), unless b is inline, no title
-// names it (lowering.NameTitle), and it refines the $ref its conjuncts name,
-// or composes one $ref declaring no member of its own (variantNamesTarget),
-// when it is the name the $ref suggests (lowering.NameThrough). So a use of
-// one target, `{$ref: X, description: …}`, `{allOf: [{$ref: X}], minLength:
-// 1}` or an entry of either, names its variant as the bare $ref does, a title
-// beside it too (GitHub #1018, #2000). The node the branch owns keeps the
-// branch's own.
-func variantHint(loweringContext lowering.Ctx, b *statement.Statement, vptr jsontext.Pointer) string {
-	own := lowering.NameAt(loweringContext, vptr)
+// variantHint is the hint the union variant for the branch b written at
+// variantPointer takes: the branch's own (lowering.NameAt), unless b is inline,
+// no title names it (lowering.NameTitle), and it refines the $ref its conjuncts
+// name, or composes one $ref declaring no member of its own
+// (variantNamesTarget), when it is the name the $ref suggests
+// (lowering.NameThrough). So a use of one target, `{$ref: X, description: …}`,
+// `{allOf: [{$ref: X}], minLength: 1}` or an entry of either, names its variant
+// as the bare $ref does, a title beside it too (GitHub #1018, #2000). The node
+// the branch owns keeps the branch's own.
+func variantHint(loweringContext lowering.Ctx, b *statement.Statement, variantPointer jsontext.Pointer) string {
+	own := lowering.NameAt(loweringContext, variantPointer)
 	if !stated(b.Schema) || b.Ref != nil {
 		return own
 	}
-	if _, titled := lowering.NameTitle(loweringContext, vptr); titled {
+	if _, titled := lowering.NameTitle(loweringContext, variantPointer); titled {
 		return own
 	}
-	if refinement, refines := refinementOf(loweringContext, b.Schema, vptr); refines && refinement.ref != nil {
+	if refinement, refines := refinementOf(loweringContext, b.Schema, variantPointer); refines && refinement.ref != nil {
 		return cmp.Or(lowering.NameThrough(loweringContext, refinement.ref.pointer), own)
 	}
 	// The flattened list, as b lowers: a $ref a nested wrapper holds names the
 	// variant as it would written at the top.
-	entries := allOfEntries(loweringContext, b.Schema, vptr).entries
+	entries := allOfEntries(loweringContext, b.Schema, variantPointer).entries
 	base, ok := selectAllOfBase(loweringContext, entries, b.Schema, "")
 	if !ok || !variantNamesTarget(b.Schema, entries) {
 		return own

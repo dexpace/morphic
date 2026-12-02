@@ -419,11 +419,11 @@ func keptFrom(doc *ir.Document, pointer jsontext.Pointer) bool {
 		}
 		return false
 	}
-	for _, td := range doc.Types {
-		if keeps(td.Common().Unmodeled) {
+	for _, typeDef := range doc.Types {
+		if keeps(typeDef.Common().Unmodeled) {
 			return true
 		}
-		if model, ok := td.(*ir.Model); ok {
+		if model, ok := typeDef.(*ir.Model); ok {
 			for _, property := range model.Properties {
 				if keeps(property.Unmodeled) {
 					return true

@@ -257,11 +257,11 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionSite loweredUnionSite) []de
 		}
 		delete(named, mappingEntry.Value) // an entry keying the name overrides its route
 	}
-	if dm := unionSite.discriminator.DefaultMapping; dm != "" && routesToDeadBranch(dm) {
-		out = append(out, deadRoute{kind: routeByDefaultMapping, target: dm})
+	if defaultMapping := unionSite.discriminator.DefaultMapping; defaultMapping != "" && routesToDeadBranch(defaultMapping) {
+		out = append(out, deadRoute{kind: routeByDefaultMapping, target: defaultMapping})
 	}
 	for _, name := range slices.Sorted(maps.Keys(named)) {
-		if ns := named[name]; len(ns) == 1 && unionSite.dead[ns[0]] {
+		if branchIndexes := named[name]; len(branchIndexes) == 1 && unionSite.dead[branchIndexes[0]] {
 			out = append(out, deadRoute{kind: routeByComponentName, tag: name})
 		}
 	}

@@ -144,8 +144,8 @@ func swappedTypeIndices(t *testing.T, doc *ir.Document, diags []ir.Diagnostic) (
 		Diags []ir.Diagnostic
 	}
 	require.NoError(t, json.Unmarshal([]byte(swap.Replace(string(encoded))), &out))
-	for _, td := range out.Doc.Types {
-		if union, ok := td.(*ir.Union); ok {
+	for _, typeDef := range out.Doc.Types {
+		if union, ok := typeDef.(*ir.Union); ok {
 			slices.Reverse(union.Variants)
 		}
 	}

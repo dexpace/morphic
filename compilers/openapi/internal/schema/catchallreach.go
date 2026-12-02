@@ -98,19 +98,19 @@ func reachOf(loweringContext lowering.Ctx, catchAll catchAllSource, members comp
 		own[property.Name] = true
 	}
 	patterns := compiledPatterns(object.PatternProperties)
-	ap := loweringContext.Statements().Subschema(object.AdditionalProperties)
+	additionalProperties := loweringContext.Statements().Subschema(object.AdditionalProperties)
 	var out catchAllReach
 	for _, name := range slices.Sorted(maps.Keys(members.declared)) {
 		if own[name] || slices.ContainsFunc(patterns, func(pattern *regexp.Regexp) bool { return pattern.MatchString(name) }) {
 			continue
 		}
 		out.appliesTo = append(out.appliesTo, name)
-		if members.required[name] && rejects(loweringContext, ap, members.declared[name]) {
+		if members.required[name] && rejects(loweringContext, additionalProperties, members.declared[name]) {
 			out.rejected = append(out.rejected, name)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(members.required)) {
-		if _, declared := members.declared[name]; !declared && !own[name] && ap.Truth.ReadsFalse() &&
+		if _, declared := members.declared[name]; !declared && !own[name] && additionalProperties.Truth.ReadsFalse() &&
 			!slices.ContainsFunc(patterns, func(pattern *regexp.Regexp) bool { return pattern.MatchString(name) }) {
 			out.rejected = append(out.rejected, name)
 		}
@@ -118,17 +118,17 @@ func reachOf(loweringContext lowering.Ctx, catchAll catchAllSource, members comp
 	return out
 }
 
-// rejects reports whether ap, an additionalProperties, rejects a member whose
-// declarations are decls: false rejects every one, and a schema one whose
-// declarations share no kind with what it admits.
-func rejects(loweringContext lowering.Ctx, ap *statement.Statement, decls []*statement.Statement) bool {
-	if ap.Truth.ReadsFalse() {
+// rejects reports whether additionalProperties, an additionalProperties,
+// rejects a member whose declarations are decls: false rejects every one, and a
+// schema one whose declarations share no kind with what it admits.
+func rejects(loweringContext lowering.Ctx, additionalProperties *statement.Statement, decls []*statement.Statement) bool {
+	if additionalProperties.Truth.ReadsFalse() {
 		return true
 	}
-	if ap.Truth != statement.Stated {
+	if additionalProperties.Truth != statement.Stated {
 		return false
 	}
-	admits, _ := lowersTo(loweringContext, ap)
+	admits, _ := lowersTo(loweringContext, additionalProperties)
 	return slices.ContainsFunc(decls, func(decl *statement.Statement) bool {
 		kinds, inferred := lowersTo(loweringContext, decl)
 		return !inferred && kinds&admits == 0
@@ -163,8 +163,8 @@ func diagCatchAllReach(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, ca
 	}
 	members := membersOf()
 	var diags []ir.Diagnostic
-	ap := loweringContext.Statements().Subschema(catchAll.schema.ObjectKeywords().AdditionalProperties)
-	if additionalPropertiesRejects(ap) {
+	additionalProperties := loweringContext.Statements().Subschema(catchAll.schema.ObjectKeywords().AdditionalProperties)
+	if additionalPropertiesRejects(additionalProperties) {
 		reach := reachOf(loweringContext, catchAll, members)
 		diags = append(diags, keepCatchAllKeyword(loweringContext, unmodeled, catchAll, "additionalProperties", reach)...)
 	}
@@ -185,11 +185,11 @@ func readsMembers(loweringContext lowering.Ctx, catchAll catchAllSource) bool {
 	return additionalPropertiesRejects(loweringContext.Statements().Subschema(object.AdditionalProperties)) || len(object.PatternProperties) > 0
 }
 
-// additionalPropertiesRejects reports whether ap, an additionalProperties,
-// refuses a member: false, or a schema typing the instances it applies to; true
-// and {} refuse none.
-func additionalPropertiesRejects(ap *statement.Statement) bool {
-	return ap.Truth.ReadsFalse() || ap.Truth == statement.Stated && !ap.WritesOnlyIdentifierAndMetaKeywords()
+// additionalPropertiesRejects reports whether additionalProperties, an
+// additionalProperties, refuses a member: false, or a schema typing the
+// instances it applies to; true and {} refuse none.
+func additionalPropertiesRejects(additionalProperties *statement.Statement) bool {
+	return additionalProperties.Truth.ReadsFalse() || additionalProperties.Truth == statement.Stated && !additionalProperties.WritesOnlyIdentifierAndMetaKeywords()
 }
 
 // patternMatched returns the members of members, sorted, a pattern schema's

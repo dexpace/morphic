@@ -1770,7 +1770,7 @@ func TestRefinement_NoConjunctNamingAKindLeavesTheTopType(t *testing.T) {
 func typeShapes(doc *ir.Document) string {
 	model := doc.Types[componentID("Holder")].(*ir.Model)
 	property := model.Properties[0]
-	td := doc.Types[property.Type.Target]
+	typeDef := doc.Types[property.Type.Target]
 	rendered, err := json.Marshal(struct {
 		Docs        ir.Docs
 		Constraints *ir.Constraints
@@ -1778,11 +1778,11 @@ func typeShapes(doc *ir.Document) string {
 		Visibility  ir.Visibility
 		Kept        int
 		Kind        string
-	}{property.Docs, property.Constraints, property.Type.Nullable, property.Visibility, len(property.Unmodeled), fmt.Sprintf("%T", td)})
+	}{property.Docs, property.Constraints, property.Type.Nullable, property.Visibility, len(property.Unmodeled), fmt.Sprintf("%T", typeDef)})
 	if err != nil {
 		return err.Error()
 	}
-	if _, ok := td.(*ir.Primitive); ok {
+	if _, ok := typeDef.(*ir.Primitive); ok {
 		return string(rendered) + string(property.Type.Target)
 	}
 	return string(rendered)
@@ -2355,9 +2355,9 @@ func TestRefinement_ANullKeywordRestatesNothingMore(t *testing.T) {
 	t.Parallel()
 	doc, _ := parseFull(t, openapitest.ComponentSpecVer("3.0.3", "    Arr: {type: array, items: {type: string}}\n"+
 		"    S: {allOf: [{$ref: '#/components/schemas/Arr'}, {items: {type: string, description: null}}]}\n"))
-	td := typeByName(doc, "S")
-	require.NotNil(t, td)
-	assert.Empty(t, td.Common().Unmodeled)
+	typeDef := typeByName(doc, "S")
+	require.NotNil(t, typeDef)
+	assert.Empty(t, typeDef.Common().Unmodeled)
 }
 
 // TestRefinement_ATypeArrayPrincipalKeepsWhatNoVariantHolds pins an inline

@@ -60,18 +60,18 @@ func TestUnread_KeepsWhatNoBuildRead(t *testing.T) {
 func assertNoKeyIsBothReadAndKept(t *testing.T, doc *ir.Document) {
 	t.Helper()
 	built := map[string]bool{}
-	for _, td := range doc.Types {
-		built[string(td.Common().Provenance.Pointer)] = true
-		if model, ok := td.(*ir.Model); ok {
+	for _, typeDef := range doc.Types {
+		built[string(typeDef.Common().Provenance.Pointer)] = true
+		if model, ok := typeDef.(*ir.Model); ok {
 			for _, property := range model.Properties {
 				built[string(property.Provenance.Pointer)] = true
 			}
 		}
 	}
-	for id, td := range doc.Types {
+	for id, typeDef := range doc.Types {
 		for _, k := range applicators {
-			entry, kept := td.Common().Unmodeled["openapi:"+k]
-			if _, model := td.(*ir.Model); !kept || model && (k == "additionalProperties" || k == "patternProperties") {
+			entry, kept := typeDef.Common().Unmodeled["openapi:"+k]
+			if _, model := typeDef.(*ir.Model); !kept || model && (k == "additionalProperties" || k == "patternProperties") {
 				continue
 			}
 			prefix := string(entry.Provenance.Pointer) + "/"

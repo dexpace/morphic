@@ -96,8 +96,8 @@ func fillComposedAdditional(loweringContext lowering.Ctx, ts *compile.Types, dep
 	if catchAll.schema == nil {
 		return fillCatchAll(loweringContext, ts, depth, model, statement.Subschema{}, schema, comp.pointer, closes)
 	}
-	ap := catchAll.schema.ObjectKeywords().AdditionalProperties
-	return fillCatchAll(loweringContext, ts, depth, model, ap, catchAll.schema, catchAll.at, closes && ap.SchemaValueForm() == statement.Unwritten)
+	additionalProperties := catchAll.schema.ObjectKeywords().AdditionalProperties
+	return fillCatchAll(loweringContext, ts, depth, model, additionalProperties, catchAll.schema, catchAll.at, closes && additionalProperties.SchemaValueForm() == statement.Unwritten)
 }
 
 // closedByFalseBesideMembers reports whether comp holds a `false` entry, which

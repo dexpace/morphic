@@ -257,8 +257,8 @@ func TestConst_NullLowersAsAnEnumOfNullAlone(t *testing.T) {
 		t.Helper()
 		doc, diags := schema.LowerSpec(t, enumPropertySpec("3.1.0", body))
 		openapitest.RequireNoErrorDiags(t, diags)
-		for id, td := range doc.Types {
-			lit, isLit := td.(*ir.Literal)
+		for id, typeDef := range doc.Types {
+			lit, isLit := typeDef.(*ir.Literal)
 			assert.False(t, isLit && lit.Value.Kind == ir.ValueNull, "%s is a Literal of null", id)
 		}
 		owner, ok := doc.Types[componentID("S")].(*ir.Model)
@@ -476,8 +476,8 @@ func TestHoistLiteral_UnconvertibleConstBecomesAny(t *testing.T) {
 	irAny, ok := doc.Types[componentID("K")].(*ir.Any)
 	require.True(t, ok, "an unconvertible const hoists the schemaless top type at its own pointer")
 	assert.Equal(t, ir.KindAny, irAny.Kind())
-	for _, td := range doc.Types {
-		_, isLiteral := td.(*ir.Literal)
+	for _, typeDef := range doc.Types {
+		_, isLiteral := typeDef.(*ir.Literal)
 		assert.False(t, isLiteral, "no Literal is produced anywhere; nothing lies about the value being null")
 	}
 	require.Equal(t, 1, openapitest.CountDiagsAt(diags, diag.DegradedConstruct, ir.SeverityWarning),

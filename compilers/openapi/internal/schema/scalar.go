@@ -503,11 +503,11 @@ func declaresContentVocabulary(schema *statement.Schema) bool {
 // Schema Validation 2020-12 §8 gives these keywords meaning on whatever instance
 // turns out to be a string, so they are kept rather than dropped. It asks the
 // node the position lowered to (holdsContent), not lower()'s dispatch.
-func recordUnplacedContent(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) annotation.KeptReports {
+func recordUnplacedContent(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) annotation.KeptReports {
 	// Called directly, never through a keeping: unmodeled is a carrier's field
 	// on most calls, which a call through a function value would move to the
 	// heap.
-	keys, why := unplacedContentKeys(loweringContext, schema, td, pointer)
+	keys, why := unplacedContentKeys(loweringContext, schema, typeDef, pointer)
 	reports := make(annotation.KeptReports, 0, len(keys))
 	for _, keyword := range keys {
 		reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), keepContentKeyword(loweringContext, unmodeled, schema, keyword, pointer, why)...)...)
@@ -516,33 +516,33 @@ func recordUnplacedContent(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 }
 
 // unplacedContent is the keeping of the content keywords schema, written at
-// pointer, writes where td, the node it lowered to, holds no ir.Encoding for
-// them (unplacedContentKeys): each as no_ir_home, reported at the keyword.
-func unplacedContent(loweringContext lowering.Ctx, schema *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) keeping {
-	keys, why := unplacedContentKeys(loweringContext, schema, td, pointer)
+// pointer, writes where typeDef, the node it lowered to, holds no ir.Encoding
+// for them (unplacedContentKeys): each as no_ir_home, reported at the keyword.
+func unplacedContent(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) keeping {
+	keys, why := unplacedContentKeys(loweringContext, schema, typeDef, pointer)
 	return keeping{keys: keys, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return keepContentKeywords(loweringContext, unmodeled, schema, keys, pointer, why)
 	}}
 }
 
 // unplacedContentKeys returns the content keywords schema, written at pointer,
-// writes that td, the node it lowered to, holds no ir.Encoding for
-// (holdsContent), and why, for their report. Where td holds the Encoding of the
-// inline principal schema lowers from (principalEncoding), a keyword schema
-// writes as that principal does is read there, and any other is kept beside it,
-// the report saying whose the Encoding is.
-func unplacedContentKeys(loweringContext lowering.Ctx, schema *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) (keys []string, why string) {
-	if !declaresContentVocabulary(schema) || holdsContent(loweringContext, schema, td, pointer) || besideRefOf(loweringContext, schema).readsContentOf(schema) {
+// writes that typeDef, the node it lowered to, holds no ir.Encoding for
+// (holdsContent), and why, for their report. Where typeDef holds the Encoding
+// of the inline principal schema lowers from (principalEncoding), a keyword
+// schema writes as that principal does is read there, and any other is kept
+// beside it, the report saying whose the Encoding is.
+func unplacedContentKeys(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) (keys []string, why string) {
+	if !declaresContentVocabulary(schema) || holdsContent(loweringContext, schema, typeDef, pointer) || besideRefOf(loweringContext, schema).readsContentOf(schema) {
 		return nil, ""
 	}
 	why = noEncodingField
-	bs := principalEncoding(loweringContext, schema, td, pointer)
-	if bs != nil {
+	encodingWriter := principalEncoding(loweringContext, schema, typeDef, pointer)
+	if encodingWriter != nil {
 		why = encodingOfEntry
 	}
 	for _, keyword := range contentKeywords {
 		// A keyword the principal writes none of its node read here.
-		if hasKey(schema, keyword) && (bs == nil || hasKey(bs, keyword) && !keyWrittenAlike(schema, bs, keyword)) {
+		if hasKey(schema, keyword) && (encodingWriter == nil || hasKey(encodingWriter, keyword) && !keyWrittenAlike(schema, encodingWriter, keyword)) {
 			keys = append(keys, keyword)
 		}
 	}
@@ -568,16 +568,16 @@ const (
 )
 
 // principalEncoding returns the inline principal of the allOf schema writes at
-// pointer where td, the node it built for the position, holds the content
+// pointer where typeDef, the node it built for the position, holds the content
 // vocabulary it writes (holdsContent): a Scalar's Encoding, or that of a type
 // list's string variant. It is nil where schema lowers from no inline principal
-// or td holds none.
-func principalEncoding(loweringContext lowering.Ctx, schema *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) *statement.Schema {
+// or typeDef holds none.
+func principalEncoding(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) *statement.Schema {
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if !refined || refinement.principal == nil || refinement.principal.schema.Ref != nil {
 		return nil
 	}
-	if entry := refinement.principal; holdsContent(loweringContext, entry.schema.Schema, td, entry.pointer) {
+	if entry := refinement.principal; holdsContent(loweringContext, entry.schema.Schema, typeDef, entry.pointer) {
 		return entry.schema.Schema
 	}
 	return nil
@@ -596,16 +596,16 @@ func keepContentKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, s
 		"%s is content-vocabulary data the IR holds in ir.Encoding, and %s; kept verbatim under Unmodeled", keyword, why))
 }
 
-// holdsContent reports whether td, the node schema lowered to at pointer, holds
-// the content vocabulary schema writes: a Scalar carrying an Encoding for a
-// type that takes it, or the Union of a type array listing a string, whose
-// string variant carries one (lowerTypeVariant). A nil td is the
+// holdsContent reports whether typeDef, the node schema lowered to at pointer,
+// holds the content vocabulary schema writes: a Scalar carrying an Encoding for
+// a type that takes it, or the Union of a type array listing a string, whose
+// string variant carries one (lowerTypeVariant). A nil typeDef is the
 // property-carrier case — no node, so no Encoding.
-func holdsContent(loweringContext lowering.Ctx, schema *statement.Schema, td ir.TypeDef, pointer jsontext.Pointer) bool {
+func holdsContent(loweringContext lowering.Ctx, schema *statement.Schema, typeDef ir.TypeDef, pointer jsontext.Pointer) bool {
 	if !takesContent(declaredInstanceTypes(schema)) {
 		return false
 	}
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.Scalar:
 		// An inline principal's node reads the Encoding of its entry alone, so
 		// it holds none that s writes beside its allOf.

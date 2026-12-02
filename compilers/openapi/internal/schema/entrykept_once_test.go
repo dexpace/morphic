@@ -155,9 +155,9 @@ func TestEntryKeptOnce_EveryKeywordOfAGridIsKeptOnce(t *testing.T) {
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", schemas.String()))
 	openapitest.RequireNoErrorDiags(t, diags)
 	for n, name := range names {
-		td := typeByName(doc, name)
-		require.NotNil(t, td, name)
-		assertKeptOnce(t, name, td.Common().Unmodeled, entries[n])
+		typeDef := typeByName(doc, name)
+		require.NotNil(t, typeDef, name)
+		assertKeptOnce(t, name, typeDef.Common().Unmodeled, entries[n])
 	}
 }
 

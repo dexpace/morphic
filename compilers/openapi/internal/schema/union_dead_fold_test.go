@@ -100,9 +100,9 @@ func TestUnion_ABottomKeepingAUnionDrawsOneFindingSayingSo(t *testing.T) {
 
 // unmodeledAt returns the Unmodeled of the node doc holds at pointer.
 func unmodeledAt(doc *ir.Document, pointer string) ir.Unmodeled {
-	for _, td := range doc.Types {
-		if string(td.Common().Provenance.Pointer) == pointer {
-			return td.Common().Unmodeled
+	for _, typeDef := range doc.Types {
+		if string(typeDef.Common().Provenance.Pointer) == pointer {
+			return typeDef.Common().Unmodeled
 		}
 	}
 	return nil

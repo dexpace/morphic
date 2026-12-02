@@ -104,11 +104,11 @@ func shapeKinds(schema *statement.Schema) kindSet {
 	return out
 }
 
-// markKindInferred names the kind-inference policy in the provenance of td,
-// in hand, the node a position owns whose kind lowerTyping read off its shape
-// keywords (docs/compilers/openapi.md#policies).
-func markKindInferred(td ir.TypeDef) {
-	common := td.Common()
+// markKindInferred names the kind-inference policy in the provenance of
+// typeDef, in hand, the node a position owns whose kind lowerTyping read off
+// its shape keywords (docs/compilers/openapi.md#policies).
+func markKindInferred(typeDef ir.TypeDef) {
+	common := typeDef.Common()
 	common.Provenance.Inferred = ir.JoinInferred(common.Provenance.Inferred, lowering.KindInferenceHeuristic)
 }
 

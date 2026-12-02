@@ -105,8 +105,8 @@ func TestScalar_NumericFormatPairings(t *testing.T) {
 				primitive, ok := doc.Types[target].(*ir.Primitive)
 				require.True(t, ok, "the primitive is interned")
 				assert.Equal(t, tc.primitive, primitive.PrimitiveKind)
-				for id, td := range doc.Types {
-					assert.NotEqual(t, ir.KindScalar, td.Kind(), "%s: no node is hoisted for the position", id)
+				for id, typeDef := range doc.Types {
+					assert.NotEqual(t, ir.KindScalar, typeDef.Kind(), "%s: no node is hoisted for the position", id)
 				}
 				return
 			}
@@ -426,9 +426,9 @@ components:
 
 // nodeAt returns the type node lowered at the source pointer at.
 func nodeAt(doc *ir.Document, at jsontext.Pointer) ir.TypeDef {
-	for _, td := range doc.Types {
-		if td.Common().Provenance.Pointer == at {
-			return td
+	for _, typeDef := range doc.Types {
+		if typeDef.Common().Provenance.Pointer == at {
+			return typeDef
 		}
 	}
 	return nil
@@ -652,9 +652,9 @@ func TestContentVocabulary_KeptWhereNoEncodingHolds(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpec(tc.schemas))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			td, ok := doc.Types[tc.at]
+			typeDef, ok := doc.Types[tc.at]
 			require.True(t, ok)
-			entry, ok := td.Common().Unmodeled[tc.key]
+			entry, ok := typeDef.Common().Unmodeled[tc.key]
 			require.True(t, ok, "%s must be kept verbatim under Unmodeled", tc.key)
 			assert.JSONEq(t, tc.wantJSON, string(entry.Value))
 			assert.Equal(t, ir.ReasonNoIRHome, entry.Reason)

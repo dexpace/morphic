@@ -65,11 +65,11 @@ func TestHomeDeclaration_HoistsAHomeFinishedWithTheDeclaration(t *testing.T) {
 
 	assert.Equal(t, lowerer.Ctx.IDs().ForPointer(at), ref.Target, "the position resolves to its own alias")
 	assert.NotEmpty(t, diags, "what the alias keeps is reported")
-	td, ok := lowerer.Types.Node(ref.Target)
+	typeDef, ok := lowerer.Types.Node(ref.Target)
 	require.True(t, ok)
-	assert.Equal(t, "kept", td.Common().Docs.Description, "the declaration is written on the alias")
-	assert.Contains(t, td.Common().Unmodeled, "openapi:readOnly")
-	assert.Same(t, td, built.node, "the built node is returned in hand for outer frames")
+	assert.Equal(t, "kept", typeDef.Common().Docs.Description, "the declaration is written on the alias")
+	assert.Contains(t, typeDef.Common().Unmodeled, "openapi:readOnly")
+	assert.Same(t, typeDef, built.node, "the built node is returned in hand for outer frames")
 }
 
 // TestSchemaBody_ALaterVisitWritesNothing pins that only the visit building a
@@ -81,15 +81,15 @@ func TestSchemaBody_ALaterVisitWritesNothing(t *testing.T) {
 	js := lowerer.Ctx.Statements().Read(schema)
 	first, firstDiags := Ref(lowerer.Ctx, lowerer.Types, TopLevelDepth, js, at)
 	require.NotEmpty(t, firstDiags, "the first visit keeps readOnly and reports it")
-	td, ok := lowerer.Types.Node(first.Target)
+	typeDef, ok := lowerer.Types.Node(first.Target)
 	require.True(t, ok, "the first visit built S")
-	before := maps.Clone(td.Common().Unmodeled)
+	before := maps.Clone(typeDef.Common().Unmodeled)
 
 	ref, diags := Ref(lowerer.Ctx, lowerer.Types, TopLevelDepth, js, at)
 
 	assert.Equal(t, first.Target, ref.Target, "the position resolves to the node the first visit built")
 	assert.Empty(t, diags, "and reports nothing again")
-	assert.Equal(t, before, td.Common().Unmodeled, "nor keeps anything a second time")
+	assert.Equal(t, before, typeDef.Common().Unmodeled, "nor keeps anything a second time")
 }
 
 // lowererDeclaringS returns a lowerer over a component S that declares a

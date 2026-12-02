@@ -98,9 +98,9 @@ func TestEntryKept_AnEntryKeptWholeHoldsWhatItFoldsOnce(t *testing.T) {
 		"S": {"openapi:allOf/1"},
 		"M": {"openapi:additionalProperties", "openapi:propertyNames", "openapi:x-a"},
 	} {
-		td := typeByName(doc, name)
-		assert.Equal(t, keys, unmodeledKeys(td.Common().Unmodeled), name)
-		assert.Equal(t, "d", td.Common().Docs.Description, name)
+		typeDef := typeByName(doc, name)
+		assert.Equal(t, keys, unmodeledKeys(typeDef.Common().Unmodeled), name)
+		assert.Equal(t, "d", typeDef.Common().Docs.Description, name)
 	}
 }
 
@@ -135,18 +135,18 @@ type ghostLowering struct {
 // counts the $refs it took out.
 func loweringWithoutRefs(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, name string) (ghostLowering, int) {
 	t.Helper()
-	td := typeByName(doc, name)
-	require.NotNil(t, td, name)
-	out, refs := ghostLowering{kind: td.Kind(), kept: map[string]string{}}, 0
-	if model, isModel := td.(*ir.Model); isModel {
+	typeDef := typeByName(doc, name)
+	require.NotNil(t, typeDef, name)
+	out, refs := ghostLowering{kind: typeDef.Kind(), kept: map[string]string{}}, 0
+	if model, isModel := typeDef.(*ir.Model); isModel {
 		for _, property := range model.Properties {
 			out.members = append(out.members, property.WireName)
 		}
 	}
-	if scalar, isScalar := td.(*ir.Scalar); isScalar {
+	if scalar, isScalar := typeDef.(*ir.Scalar); isScalar {
 		out.constraints = scalar.Constraints
 	}
-	for key, entry := range td.Common().Unmodeled {
+	for key, entry := range typeDef.Common().Unmodeled {
 		if strings.HasPrefix(key, "openapi:$ref") {
 			refs++
 			continue

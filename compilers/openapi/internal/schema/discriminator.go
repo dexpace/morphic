@@ -231,15 +231,15 @@ func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, un
 }
 
 // deferDiscriminatorBesideUnion marks the discriminator schema writes, which
-// the model td holds beside the union holder writes, kept verbatim, as
+// the model typeDef holds beside the union holder writes, kept verbatim, as
 // standing beside it: beside the model by lowerBesideUnmodeledUnion, or with
 // its allOf entry. The run's settlement of model discriminators then routes
 // the components that union's branches name by their names. A body that
 // lowered to anything else holds none: its discriminator was kept unread
 // where the rest was, a multi-typed body's on its union (lowerTypeVariant).
-func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, schema, holder *statement.Schema, td ir.TypeDef) {
-	if isKind(td, ir.KindModel) {
-		modelDiscriminatorsOf(loweringContext).besideKeptUnion(loweringContext, td.Common().ID, schema, holder)
+func deferDiscriminatorBesideUnion(loweringContext lowering.Ctx, schema, holder *statement.Schema, typeDef ir.TypeDef) {
+	if isKind(typeDef, ir.KindModel) {
+		modelDiscriminatorsOf(loweringContext).besideKeptUnion(loweringContext, typeDef.Common().ID, schema, holder)
 	}
 }
 

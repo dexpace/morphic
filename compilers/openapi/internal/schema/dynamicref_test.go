@@ -54,8 +54,8 @@ components:
 	assert.Equal(t, "openapi/dynamic-ref-expanded", diags[0].Code)
 	assert.Equal(t, ir.Provenance{Source: 1, Pointer: body + "/$dynamicRef"}, diags[0].Provenance)
 	assert.Equal(t, other, onlyBodyTarget(t, doc), "the source's anchor of that name is not what the reference names")
-	for id, td := range doc.Types {
-		assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef", "%s: an expanded reference is not kept as well", id)
+	for id, typeDef := range doc.Types {
+		assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef", "%s: an expanded reference is not kept as well", id)
 	}
 	target, ok := doc.Types[other].(*ir.Model)
 	require.True(t, ok)
@@ -122,8 +122,8 @@ func TestDynamicRef_ExpandsAgainstTheOneMatchingAnchor(t *testing.T) {
 	assert.Equal(t, componentID("Tree"), kids.ElementType.Target,
 		"a self-recursive dynamic reference terminates on the interned component ID, as a $ref there does")
 
-	for _, td := range doc.Types {
-		assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef",
+	for _, typeDef := range doc.Types {
+		assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef",
 			"an expanded reference is the position's type; keeping it too would read as ignored")
 	}
 
@@ -240,9 +240,9 @@ func TestDynamicRef_IrreducibleIsKeptAndSaysWhy(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(tc.schemas))
 			openapitest.RequireNoErrorDiags(t, diags)
-			td, ok := doc.Types[componentID("A")]
+			typeDef, ok := doc.Types[componentID("A")]
 			require.True(t, ok, "the position owns a node to keep the reference on")
-			entry, ok := td.Common().Unmodeled["openapi:$dynamicRef"]
+			entry, ok := typeDef.Common().Unmodeled["openapi:$dynamicRef"]
 			require.True(t, ok, "an irreducible $dynamicRef is kept verbatim, not dropped")
 			assert.Equal(t, ir.ReasonDegradedLowering, entry.Reason)
 			assertDiagContains(t, diags, string(entry.Provenance.Pointer), tc.wantWhy)
@@ -314,8 +314,8 @@ func TestDynamicRef_NamingNoDynamicAnchorIsTheRefItSpells(t *testing.T) {
 				assert.JSONEq(t, `"`+tc.ref+`"`, string(entry.Value))
 				return
 			}
-			for id, td := range doc.Types {
-				assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef", id)
+			for id, typeDef := range doc.Types {
+				assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef", id)
 			}
 		})
 	}
@@ -420,8 +420,8 @@ func TestDynamicRef_ReadsWhatASchemaDeclares(t *testing.T) {
 			doc, diags := parseFull(t, spec)
 			openapitest.RequireNoErrorDiags(t, diags)
 			assert.Contains(t, irtest.DiagCodes(diags), "openapi/dynamic-ref-expanded")
-			for _, td := range doc.Types {
-				assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef")
+			for _, typeDef := range doc.Types {
+				assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef")
 			}
 		})
 	}
@@ -545,9 +545,9 @@ func TestDynamicRef_NonScalarValueIsKeptNotExpanded(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpec(
 				"    M1: {$dynamicAnchor: ok, type: string}\n"+schemas))
 
-			td, ok := doc.Types[componentID("A")]
+			typeDef, ok := doc.Types[componentID("A")]
 			require.True(t, ok, "the position owns a node")
-			assert.NotContains(t, td.Common().Unmodeled, "openapi:$dynamicRef", "the malformed $dynamicRef is read as left out")
+			assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$dynamicRef", "the malformed $dynamicRef is read as left out")
 			assertDiagContains(t, diags, "/components/schemas/A/$dynamicRef", "must be a string")
 		})
 	}

@@ -475,8 +475,8 @@ func (rec *members) chargeComposition(reg ir.TypeRegistry, id ir.TypeID) bool {
 // model counted once: a name one model alone declares decides no member twice.
 func sharedNames(reg ir.TypeRegistry) map[string]bool {
 	first, shared := map[string]ir.TypeID{}, map[string]bool{}
-	for id, td := range reg {
-		model, isModel := td.(*ir.Model)
+	for id, typeDef := range reg {
+		model, isModel := typeDef.(*ir.Model)
 		if !isModel {
 			continue
 		}

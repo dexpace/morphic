@@ -121,25 +121,25 @@ func finishUnread(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 func keepUnread(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer,
 	built *builtPosition, dispatchValue dispatch, placement nodePlacement,
 ) []ir.Diagnostic {
-	td := built.node
-	unread := unreadKeys(schema, built.read|readBeside(schema, td)|dispatchValue.handled())
+	typeDef := built.node
+	unread := unreadKeys(schema, built.read|readBeside(schema, typeDef)|dispatchValue.handled())
 	if placement.position == nil {
 		var diags []ir.Diagnostic
 		if len(unread) > 0 {
-			diags = recordUnread(loweringContext, &td.Common().Unmodeled, schema, unread, positionShape(td, schema), pointer)
+			diags = recordUnread(loweringContext, &typeDef.Common().Unmodeled, schema, unread, positionShape(typeDef, schema), pointer)
 		}
-		return append(diags, recordSkippedFamilies(loweringContext, td, &td.Common().Unmodeled, schema, dispatchValue, pointer).Diagnostics()...)
+		return append(diags, recordSkippedFamilies(loweringContext, typeDef, &typeDef.Common().Unmodeled, schema, dispatchValue, pointer).Diagnostics()...)
 	}
-	shape := positionShape(td, schema)
+	shape := positionShape(typeDef, schema)
 	keepingValue := keeping{keys: unread, reason: ir.ReasonDegradedLowering, shape: shape, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
 	diags := keepAround(loweringContext, placement, built, schema, pointer, keepingValue)
 	keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
-	return append(diags, keeps.keep(loweringContext, &td.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
+	return append(diags, keeps.keep(loweringContext, &typeDef.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 		// What the principal's own election passed over is reported where
 		// drawn, whatever the position keeps of it, as written alone.
-		return annotation.ReportsOf("", recordSkippedFamilies(loweringContext, td, unmodeled, schema, dispatchValue, pointer).Diagnostics()...)
+		return annotation.ReportsOf("", recordSkippedFamilies(loweringContext, typeDef, unmodeled, schema, dispatchValue, pointer).Diagnostics()...)
 	})...)
 }
 
@@ -159,8 +159,8 @@ func besideBoundsUntaken(loweringContext lowering.Ctx, placement nodePlacement, 
 		return true
 	}
 	return slices.ContainsFunc(allOfEntries(loweringContext, placement.position, placement.positionPointer).entries, func(entry allOfEntry) bool {
-		bs := entry.schema.Schema
-		return entry.schema.Ref == nil && bs != principal && stated(bs) && untaken(bs)
+		entrySchema := entry.schema.Schema
+		return entry.schema.Ref == nil && entrySchema != principal && stated(entrySchema) && untaken(entrySchema)
 	})
 }
 
@@ -230,15 +230,15 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 // nodeShape describes a node of kind k, for that same diagnostic.
 func nodeShape(kind ir.TypeKind) string { return fmt.Sprintf("a node of kind %q", kind) }
 
-// positionShape is nodeShape for the node td, the position's declaration schema
-// lowered to. An Enum's ValueType is the home of its type and of any format the
-// table pairs, so an enum that left one verbatim says its members are why: its
-// kind alone would deny the home. So does a node that reads schema's
-// discriminator and holds none (taglessShape): a Model, or a Union schema's
-// oneOf or anyOf builds, as the Union an enum lowers to reads none, whatever
-// its tag.
-func positionShape(td ir.TypeDef, schema *statement.Schema) string {
-	if enum, ok := td.(*ir.Enum); ok {
+// positionShape is nodeShape for the node typeDef, the position's declaration
+// schema lowered to. An Enum's ValueType is the home of its type and of any
+// format the table pairs, so an enum that left one verbatim says its members
+// are why: its kind alone would deny the home. So does a node that reads
+// schema's discriminator and holds none (taglessShape): a Model, or a Union
+// schema's oneOf or anyOf builds, as the Union an enum lowers to reads none,
+// whatever its tag.
+func positionShape(typeDef ir.TypeDef, schema *statement.Schema) string {
+	if enum, ok := typeDef.(*ir.Enum); ok {
 		if !membersTyped(enum.Members, schema) {
 			return "an enum whose members are not all values of its declared type"
 		}
@@ -246,11 +246,11 @@ func positionShape(td ir.TypeDef, schema *statement.Schema) string {
 			return fmt.Sprintf("an enum whose members are not all values of %s", primitive)
 		}
 	}
-	shape := nodeShape(td.Kind())
-	if model, ok := td.(*ir.Model); ok {
+	shape := nodeShape(typeDef.Kind())
+	if model, ok := typeDef.(*ir.Model); ok {
 		return taglessShape(model, schema, shape)
 	}
-	if isKind(td, ir.KindUnion) && declaresUnion(schema) {
+	if isKind(typeDef, ir.KindUnion) && declaresUnion(schema) {
 		return taglessShape(nil, schema, shape)
 	}
 	return shape
@@ -300,9 +300,9 @@ func keepUnreadAcross(loweringContext lowering.Ctx, schema *statement.Schema, sh
 	return keepAround(loweringContext, placement, built, schema, pointer, keepingValue)
 }
 
-// isKind reports whether td is a live node of kind typeKind.
-func isKind(td ir.TypeDef, typeKind ir.TypeKind) bool {
-	return !ir.IsNilTypeDef(td) && td.Kind() == typeKind
+// isKind reports whether typeDef is a live node of kind typeKind.
+func isKind(typeDef ir.TypeDef, typeKind ir.TypeKind) bool {
+	return !ir.IsNilTypeDef(typeDef) && typeDef.Kind() == typeKind
 }
 
 // recordUnread keeps each unhomed keyword verbatim in p and reports them once

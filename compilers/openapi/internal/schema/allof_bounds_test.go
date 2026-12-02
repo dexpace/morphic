@@ -128,9 +128,9 @@ func TestAllOf_ANodesBoundsReachTheFieldInEitherOrder(t *testing.T) {
 			for _, order := range [][2]string{{tc.a, tc.b}, {tc.b, tc.a}} {
 				property, doc, diags := redeclared(t, order[0], order[1])
 
-				td, ok := doc.Types[property.Type.Target]
+				typeDef, ok := doc.Types[property.Type.Target]
 				require.True(t, ok, "the field's type is in the document")
-				assert.Equal(t, tc.want, openapitest.NodeConstraints(t, td))
+				assert.Equal(t, tc.want, openapitest.NodeConstraints(t, typeDef))
 				assert.Contains(t, string(property.Type.Target), map[bool]string{true: "type/composed/", false: "type/anonymous/"}[tc.minted])
 				assert.Empty(t, diags)
 				assert.Empty(t, property.Unmodeled)
@@ -395,8 +395,8 @@ func TestAllOf_ABoundBesideACompositionIsReadByItsType(t *testing.T) {
 		require.True(t, isModel, "got %T", doc.Types[variant.Type.Target])
 		assert.Equal(t, held, model.Constraints)
 	}
-	for name, td := range map[string]ir.TypeDef{"Comp": comp, "Dist": dist} {
-		assert.Equal(t, []string{"openapi:minLength"}, unmodeledKeys(td.Common().Unmodeled), name)
+	for name, typeDef := range map[string]ir.TypeDef{"Comp": comp, "Dist": dist} {
+		assert.Equal(t, []string{"openapi:minLength"}, unmodeledKeys(typeDef.Common().Unmodeled), name)
 		assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo,
 			"/components/schemas/"+name), "no home for minLength", name)
 	}

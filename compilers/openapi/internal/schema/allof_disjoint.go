@@ -304,13 +304,13 @@ func refinedAtoms(loweringContext lowering.Ctx, schema *statement.Schema, refine
 	if at < 0 || atoms[at].admits != 0 {
 		return atoms
 	}
-	name, bs := atoms[at].name, entry.schema.Schema
-	own := []conjunctAtom{{name: name + "/type", admits: declaredInstanceTypes(bs), keywordsSchema: bs}}
-	if atom, written := valueSetAtom(loweringContext, bs); written {
+	name, entrySchema := atoms[at].name, entry.schema.Schema
+	own := []conjunctAtom{{name: name + "/type", admits: declaredInstanceTypes(entrySchema), keywordsSchema: entrySchema}}
+	if atom, written := valueSetAtom(loweringContext, entrySchema); written {
 		atom.name = name + "/" + atom.name
 		own = append(own, atom)
 	}
-	own = append(own, writtenUnionAtoms(loweringContext, name, bs)...)
+	own = append(own, writtenUnionAtoms(loweringContext, name, entrySchema)...)
 	return slices.Concat(atoms[:at], own, atoms[at+1:])
 }
 
@@ -529,14 +529,14 @@ var keywordRank = map[string]int{"": -1, "type": 0, "enum": 1, "const": 1, "$ref
 // keywords beside the allOf, which have no path, first, and an entry before
 // its own keywords, the keywords of one schema by keywordRank.
 func compareConjunctNames(a, b string) int {
-	pa, _, _ := strings.Cut(a, ": ")
-	pb, _, _ := strings.Cut(b, ": ")
-	da, ka := splitConjunctName(pa)
-	db, kb := splitConjunctName(pb)
-	if da != db {
-		return provenance.ComparePointers(jsontext.Pointer("/"+da), jsontext.Pointer("/"+db))
+	pathA, _, _ := strings.Cut(a, ": ")
+	pathB, _, _ := strings.Cut(b, ": ")
+	pointerA, keywordA := splitConjunctName(pathA)
+	pointerB, keywordB := splitConjunctName(pathB)
+	if pointerA != pointerB {
+		return provenance.ComparePointers(jsontext.Pointer("/"+pointerA), jsontext.Pointer("/"+pointerB))
 	}
-	return cmp.Compare(keywordRank[ka], keywordRank[kb])
+	return cmp.Compare(keywordRank[keywordA], keywordRank[keywordB])
 }
 
 // splitConjunctName is the path of the schema name is written on and the

@@ -305,13 +305,14 @@ func idWrappers(comp allOfComposition) map[jsontext.Pointer]bool {
 	return out
 }
 
-// underID reports whether bs, the inline allOf entry e, or a wrapper holding
-// it writes an identifier. Only one can give the entry another base than the
-// position holding the allOf, so an entry under none reads at the position
-// without a base being looked up. The wrappers holding e are the prefixes of
-// its pointer, as many as statement.MaxFlattenDepth allows, so each is looked up.
-func underID(allOfEntryValue allOfEntry, bs *statement.Schema, wrappers map[jsontext.Pointer]bool) bool {
-	if writesIdentifier(bs) {
+// underID reports whether entrySchema, the inline allOf entry e, or a wrapper
+// holding it writes an identifier. Only one can give the entry another base
+// than the position holding the allOf, so an entry under none reads at the
+// position without a base being looked up. The wrappers holding e are the
+// prefixes of its pointer, as many as statement.MaxFlattenDepth allows, so each
+// is looked up.
+func underID(allOfEntryValue allOfEntry, entrySchema *statement.Schema, wrappers map[jsontext.Pointer]bool) bool {
+	if writesIdentifier(entrySchema) {
 		return true
 	}
 	p := string(allOfEntryValue.pointer)
@@ -330,12 +331,13 @@ func writesIdentifier(schema *statement.Schema) bool {
 	return hasKey(schema, "$id") || hasKey(schema, "id")
 }
 
-// foldsReference reports whether what bs folds writes a relative $ref, the one
-// text a base changes: an entry writing none in it says the same at any base.
-func foldsReference(loweringContext lowering.Ctx, bs *statement.Schema) bool {
-	return slices.ContainsFunc(bs.Keys, func(key statement.Key) bool {
-		entry, fold := foldKey(loweringContext, bs, key.Name)
-		return fold && annotation.WritesReference(foldValue(loweringContext, bs, entry).raw)
+// foldsReference reports whether what entrySchema folds writes a relative $ref,
+// the one text a base changes: an entry writing none in it says the same at any
+// base.
+func foldsReference(loweringContext lowering.Ctx, entrySchema *statement.Schema) bool {
+	return slices.ContainsFunc(entrySchema.Keys, func(key statement.Key) bool {
+		entry, fold := foldKey(loweringContext, entrySchema, key.Name)
+		return fold && annotation.WritesReference(foldValue(loweringContext, entrySchema, entry).raw)
 	})
 }
 
@@ -367,11 +369,11 @@ func disagreedWhy(residue []string, entryNamesValue entryNames, folded bool) str
 }
 
 // disagreed reports whether residue, what an entry that did not fold keeps of
-// bs, holds a keyword folding reads: foldingAllOfEntries passes over an entry
-// for writing none or for a disagreement, and this tells them apart.
-func disagreed(loweringContext lowering.Ctx, bs *statement.Schema, residue []string) bool {
+// entrySchema, holds a keyword folding reads: foldingAllOfEntries passes over
+// an entry for writing none or for a disagreement, and this tells them apart.
+func disagreed(loweringContext lowering.Ctx, entrySchema *statement.Schema, residue []string) bool {
 	return slices.ContainsFunc(residue, func(keyword string) bool {
-		_, fold := foldKey(loweringContext, bs, keyword)
+		_, fold := foldKey(loweringContext, entrySchema, keyword)
 		return fold
 	})
 }
@@ -383,21 +385,21 @@ func disagreed(loweringContext lowering.Ctx, bs *statement.Schema, residue []str
 // policy, or where the policy reads it (nullableRead), the null verdict reading
 // it for the conjunction whichever object writes it
 // (docs/compilers/openapi.md#nullable).
-func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, homes boundHomes) bool {
+func folds(loweringContext lowering.Ctx, entrySchema *statement.Schema, keyword string, homes boundHomes) bool {
 	if keyword == "nullable" {
-		return declaresNullable(loweringContext, bs) || loweringContext.NullableInference.Honours() && nullableRead(loweringContext, bs)
+		return declaresNullable(loweringContext, entrySchema) || loweringContext.NullableInference.Honours() && nullableRead(loweringContext, entrySchema)
 	}
 	if slices.Contains(valueConstraintKeywords, keyword) {
-		return (homes.textKeeps|homes.textIntersection.consumedFrom(bs))&keyBit(keyword) != 0 || taken(writerTakes(homes.value, bs), keyword)
+		return (homes.textKeeps|homes.textIntersection.consumedFrom(entrySchema))&keyBit(keyword) != 0 || taken(writerTakes(homes.value, entrySchema), keyword)
 	}
-	_, fold := foldKey(loweringContext, bs, keyword)
+	_, fold := foldKey(loweringContext, entrySchema, keyword)
 	switch {
 	case slices.Contains(collectionBoundKeywords, keyword):
 		return fold && homes.collection
 	case slices.Contains(itemsGroup, keyword):
 		return homes.elements
 	case keyword == "format":
-		return homes.format || annotation.DeclaresRedaction(bs)
+		return homes.format || annotation.DeclaresRedaction(entrySchema)
 	case slices.Contains(contentKeywords, keyword):
 		return homes.content
 	}
@@ -408,12 +410,12 @@ func folds(loweringContext lowering.Ctx, bs *statement.Schema, keyword string, h
 // group, as lowerArray reads them off one writer (elementWriter).
 var itemsGroup = []string{"items", "prefixItems", "additionalItems"}
 
-// declaresNullable reports whether bs writes a `nullable: true` beside its
-// `type` in a dialect defining the keyword, where it adds null to that type as
-// a declared fact (declaredTypeVerdict): the null verdict reads it into the
+// declaresNullable reports whether entrySchema writes a `nullable: true` beside
+// its `type` in a dialect defining the keyword, where it adds null to that type
+// as a declared fact (declaredTypeVerdict): the null verdict reads it into the
 // conjunction whatever the policy, so it is never left unread.
-func declaresNullable(loweringContext lowering.Ctx, bs *statement.Schema) bool {
-	return definesNullableFor(loweringContext, bs) && writesType(bs) && nullableTrue(bs)
+func declaresNullable(loweringContext lowering.Ctx, entrySchema *statement.Schema) bool {
+	return definesNullableFor(loweringContext, entrySchema) && writesType(entrySchema) && nullableTrue(entrySchema)
 }
 
 // positionFoldedEntries returns the flattened entries of s, written at pointer,

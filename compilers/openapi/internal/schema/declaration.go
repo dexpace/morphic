@@ -162,9 +162,9 @@ func useHome(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.
 		return built, diags
 	}
 	var built builtPosition
-	td, read, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
+	typeDef, read, diags := buildOwnNode(loweringContext, ts, loweringContext.Statements().Read(schema), pointer, ref,
 		commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), &built.pendingKeeps)
-	built.node, built.id, built.read, built.closesAfterComposition = td, td.Common().ID, read, closedAfterComposition(td)
+	built.node, built.id, built.read, built.closesAfterComposition = typeDef, typeDef.Common().ID, read, closedAfterComposition(typeDef)
 	return built, diags
 }
 
@@ -254,10 +254,10 @@ func principalDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.
 	return annotation.DiscriminatorKeys(refinement.principal.schema.Schema, refinement.principal.pointer, loweringContext.Place())
 }
 
-// closedAfterComposition reports whether td is a Model closed once composition
-// is resolved.
-func closedAfterComposition(td ir.TypeDef) bool {
-	model, ok := td.(*ir.Model)
+// closedAfterComposition reports whether typeDef is a Model closed once
+// composition is resolved.
+func closedAfterComposition(typeDef ir.TypeDef) bool {
+	model, ok := typeDef.(*ir.Model)
 	return ok && model.Additional == ir.AdditionalClosedAfterComposition
 }
 
@@ -274,7 +274,7 @@ func closedAfterComposition(td ir.TypeDef) bool {
 func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 	built *builtPosition,
 ) []ir.Diagnostic {
-	td := built.node
+	typeDef := built.node
 	site := nodeUse(loweringContext, schema, pointer, target).SiteAt(loweringContext, schema, pointer)
 	site.Typed = unevaluatedTyped(loweringContext, schema, *built)
 	a, reports := ReadAnnotations(loweringContext, site, pointer)
@@ -282,7 +282,7 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	kept := annotation.MergeUnmodeled(a.Unmodeled, held)
 	reports = append(reports, heldReports...)
 
-	common := td.Common()
+	common := typeDef.Common()
 	common.Docs = a.Docs
 	if a.Deprecated {
 		common.Deprecation = &ir.Deprecation{}
@@ -296,22 +296,22 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	if len(a.Examples) > 0 {
 		common.Examples = a.Examples
 	}
-	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, td, pointer)...)
+	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, typeDef, pointer)...)
 	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
-	reports = append(reports, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, td)...)
+	reports = append(reports, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, typeDef)...)
 	diags := addPendingKeepsKeptAs(loweringContext, &built.pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, &built.pendingKeeps, schema, pointer, a.Voices)...)
 }
 
-// promoteNode reads the promotions off what td, the node schema written at
+// promoteNode reads the promotions off what typeDef, the node schema written at
 // pointer and lowered to target stands for, holds once settled: deprecation,
 // redaction and an enum's or a union's openness. A discriminator the node keeps
 // whole holds the extensions read out of it, which the node keeps no second
 // time (keepNodeDiscriminators, GitHub #849).
-func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, td ir.TypeDef) []ir.Diagnostic {
-	common := td.Common()
+func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef, typeDef ir.TypeDef) []ir.Diagnostic {
+	common := typeDef.Common()
 	diags := keepNodeDiscriminators(loweringContext, &common.Unmodeled)
-	if isKind(td, ir.KindModel) && bottomAt(loweringContext, schema) {
+	if isKind(typeDef, ir.KindModel) && bottomAt(loweringContext, schema) {
 		// The bottom keeps each entry whole, one writing a $ref among them
 		// (composeBottom), so what an entry's fold kept beside it is kept once,
 		// inside the entry.
@@ -320,7 +320,7 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 	from := nodeUse(loweringContext, schema, pointer, target).fallbackKeys(loweringContext)
 	diags = append(diags, loweringContext.Promoter().Deprecation(common.Unmodeled, from, &common.Deprecation, &common.Provenance)...)
 	diags = append(diags, loweringContext.Promoter().Redaction(common.Unmodeled, from, &common.Sensitive, &common.Provenance)...)
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.Enum:
 		diags = append(diags, promotion.EnumOpenness(loweringContext.Promoter(), common.Unmodeled, &n.Closed, &common.Provenance)...)
 	case *ir.Union:

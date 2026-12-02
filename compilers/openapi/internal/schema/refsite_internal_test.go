@@ -106,9 +106,9 @@ func TestHoistSubSchema_BodyInternsAtPointer(t *testing.T) {
 	assert.Empty(t, hoistSubSchema(lowerer.Ctx, lowerer.Types, Standalone(object), deepPointer), "an object body hoists cleanly")
 	seeded, _ := lowerer.Types.Lookup(deepPointer)
 	assert.Equal(t, ids.DocumentIDNamespace{}.AnonymousType(deepPointer), seeded)
-	td, ok := lowerer.Types.NodeAt(deepPointer)
+	typeDef, ok := lowerer.Types.NodeAt(deepPointer)
 	require.True(t, ok)
-	assert.Equal(t, ir.KindModel, td.Kind(), "the body's own node, not an alias over it")
+	assert.Equal(t, ir.KindModel, typeDef.Kind(), "the body's own node, not an alias over it")
 }
 
 // unheldLowerer is a lowerer over bindings that know where A's $ref lands but

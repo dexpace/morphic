@@ -93,12 +93,12 @@ func TestValueSet_AnEmptyEnumBesideAReferenceKeepsNothing(t *testing.T) {
 	assert.Equal(t, diag.EmptyEnum, diags[0].Code)
 }
 
-// useTargetOf is the type td, the node a position owns over what its $ref
-// names, is a use of: the Base of the Model over an object, declaring no member,
-// or of the Scalar alias over anything else.
-func useTargetOf(t *testing.T, td ir.TypeDef) ir.TypeID {
+// useTargetOf is the type typeDef, the node a position owns over what its $ref
+// names, is a use of: the Base of the Model over an object, declaring no
+// member, or of the Scalar alias over anything else.
+func useTargetOf(t *testing.T, typeDef ir.TypeDef) ir.TypeID {
 	t.Helper()
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.Model:
 		require.NotNil(t, n.Base)
 		require.Empty(t, n.Properties, "a use declares no member of its own")

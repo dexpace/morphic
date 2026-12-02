@@ -235,10 +235,10 @@ func principalDispatch(allOfEntryValue allOfEntry) dispatch {
 // the principal keeps (settleNode).
 func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, allOfEntryValue allOfEntry, pointer jsontext.Pointer,
 ) (built builtPosition, diags, ownDiags []ir.Diagnostic) {
-	bs := allOfEntryValue.schema.Schema
+	entrySchema := allOfEntryValue.schema.Schema
 	dispatch := principalDispatch(allOfEntryValue)
 	placement := nodePlacement{position: schema, positionPointer: pointer}
-	site := valueSetSite{schema: bs, pointer: allOfEntryValue.pointer, placement: placement}
+	site := valueSetSite{schema: entrySchema, pointer: allOfEntryValue.pointer, placement: placement}
 	var builtDiags []ir.Diagnostic
 	switch dispatch.lowered {
 	case "const":
@@ -254,13 +254,13 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, ts *compile.Types, sch
 		// as the settlement orders them.
 		buildPendingKeeps := built.pendingKeeps
 		built.pendingKeeps = annotation.KeptKeywordClaims{}
-		keptDiags = keepUnread(loweringContext, bs, allOfEntryValue.pointer, &built, dispatch, placement)
+		keptDiags = keepUnread(loweringContext, entrySchema, allOfEntryValue.pointer, &built, dispatch, placement)
 		built.pendingKeeps.AddAll(buildPendingKeeps)
 		// The position's own keywords type the value set as a conjunct does, and
 		// it keeps unread what they leave before the principal keeps its own. A
 		// value set of the other keyword the position writes is one the
 		// principal's election passes over, kept as written beside it.
-		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReadsBeside(loweringContext, schema, bs, built.node) | valueSetBoundsRead(schema, built.node, site.homesOf(loweringContext, built.node))}
+		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReadsBeside(loweringContext, schema, entrySchema, built.node) | valueSetBoundsRead(schema, built.node, site.homesOf(loweringContext, built.node))}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
 		refinementValue, _ := refinementOf(loweringContext, schema, pointer)
@@ -335,8 +335,8 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 func lowerRefSets(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, admittedTogether admitted) builtPosition {
 	site := placedValueSet(schema, pointer, nodePlacement{})
 	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td := &ir.Enum{TypeCommon: common, ValueType: refSetsType(loweringContext, site, admittedTogether), Closed: true}
-		return td, valueSetReads(loweringContext, schema, td)
+		enum := &ir.Enum{TypeCommon: common, ValueType: refSetsType(loweringContext, site, admittedTogether), Closed: true}
+		return enum, valueSetReads(loweringContext, schema, enum)
 	})
 }
 
@@ -440,14 +440,14 @@ func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement,
 func conjunctSchemas(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) []*statement.Schema {
 	out := []*statement.Schema{schema}
 	for i, entry := range refinementValue.comp.entries {
-		bs := entry.schema.Schema
+		entrySchema := entry.schema.Schema
 		if entry.schema.Ref != nil {
-			bs = DecidingSchema(loweringContext, refBranchTarget(loweringContext, entry.schema))
-		} else if stated(bs) {
-			bs = foldingNode(loweringContext, schema, i, bs)
+			entrySchema = DecidingSchema(loweringContext, refBranchTarget(loweringContext, entry.schema))
+		} else if stated(entrySchema) {
+			entrySchema = foldingNode(loweringContext, schema, i, entrySchema)
 		}
-		if stated(bs) {
-			out = append(out, bs)
+		if stated(entrySchema) {
+			out = append(out, entrySchema)
 		}
 	}
 	return out

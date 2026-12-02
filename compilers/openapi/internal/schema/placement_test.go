@@ -88,10 +88,10 @@ func TestPlacement_ContentVocabularyItsNodeCannotHoldIsKept(t *testing.T) {
 		"NullEntry":   "/components/schemas/NullEntry/allOf/1/contentMediaType",
 		"ListEntry":   "/components/schemas/ListEntry/allOf/1/contentMediaType",
 	} {
-		td := typeByName(doc, name)
-		require.NotNil(t, td, name)
-		kept, held := td.Common().Unmodeled["openapi:contentMediaType"]
-		require.True(t, held, "%s keeps what no Encoding holds, on %T", name, td)
+		typeDef := typeByName(doc, name)
+		require.NotNil(t, typeDef, name)
+		kept, held := typeDef.Common().Unmodeled["openapi:contentMediaType"]
+		require.True(t, held, "%s keeps what no Encoding holds, on %T", name, typeDef)
 		assert.Equal(t, ir.ReasonNoIRHome, kept.Reason, name)
 		assert.Equal(t, at, string(kept.Provenance.Pointer), "%s: kept where it is written", name)
 	}

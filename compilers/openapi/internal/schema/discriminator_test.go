@@ -376,12 +376,12 @@ func TestDiscriminator_AnEmptyPropertyNameIsKeptVerbatim(t *testing.T) {
 			names := []string{"Plain", "Inherits", "Mapped", "Union", "Beside", "Routed"}
 			kept := make([]string, 0, len(names))
 			for _, name := range names {
-				td := typeByName(doc, name)
-				assert.Nil(t, discriminatorIn(td), "%s holds none", name)
-				assert.Equal(t, ir.ReasonDegradedLowering, td.Common().Unmodeled["openapi:discriminator"].Reason, name)
-				assert.Empty(t, td.Common().Provenance.Inferred, "%s: nothing is inferred", name)
+				typeDef := typeByName(doc, name)
+				assert.Nil(t, discriminatorIn(typeDef), "%s holds none", name)
+				assert.Equal(t, ir.ReasonDegradedLowering, typeDef.Common().Unmodeled["openapi:discriminator"].Reason, name)
+				assert.Empty(t, typeDef.Common().Provenance.Inferred, "%s: nothing is inferred", name)
 				kept = append(kept, "info "+diag.DegradedConstruct+" /components/schemas/"+name+": this position "+
-					"lowered to a "+string(td.Kind())+" routed by no tag (the IR's PropertyName cannot hold the empty "+
+					"lowered to a "+string(typeDef.Kind())+" routed by no tag (the IR's PropertyName cannot hold the empty "+
 					"name its discriminator gives the tag property), which has no home for discriminator declared "+
 					"beside it; kept verbatim under Unmodeled")
 			}
@@ -427,10 +427,10 @@ func TestDiscriminator_AnEmptyPropertyNameBesideAnUntaggedUnionIsKeptForItsNode(
 	}
 }
 
-// discriminatorIn returns the discriminator the model or union td holds, or
-// nil for none or another kind.
-func discriminatorIn(td ir.TypeDef) *ir.Discriminator {
-	switch n := td.(type) {
+// discriminatorIn returns the discriminator the model or union typeDef holds,
+// or nil for none or another kind.
+func discriminatorIn(typeDef ir.TypeDef) *ir.Discriminator {
+	switch n := typeDef.(type) {
 	case *ir.Model:
 		return n.Discriminator
 	case *ir.Union:

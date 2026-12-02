@@ -80,8 +80,8 @@ func TestNullBranch_IsTheReferencesInEverySpelling(t *testing.T) {
 				require.NotNil(t, union.Discriminator, "%s: the tags its variants pin are read", wire)
 				assert.Equal(t, map[string]ir.TypeID{"x": typeID, "y": irTypeID}, union.Discriminator.Mapping, wire)
 			}
-			for id, td := range doc.Types {
-				enum, isEnum := td.(*ir.Enum)
+			for id, typeDef := range doc.Types {
+				enum, isEnum := typeDef.(*ir.Enum)
 				assert.False(t, isEnum && len(enum.Members) == 0, "no null branch lowered as a variant: %s", id)
 			}
 		})

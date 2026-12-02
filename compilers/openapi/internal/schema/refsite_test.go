@@ -262,11 +262,11 @@ components:
       schema: {type: string, example: sub-example}
 `)
 	openapitest.RequireNoErrorDiags(t, diags)
-	td, ok := doc.Types["type/anonymous/components/parameters/P/schema"]
+	typeDef, ok := doc.Types["type/anonymous/components/parameters/P/schema"]
 	require.True(t, ok, "the referenced sub-schema is hoisted at its own pointer")
-	require.Len(t, td.Common().Examples, 1)
-	require.NotNil(t, td.Common().Examples[0].Value)
-	assert.Equal(t, "sub-example", td.Common().Examples[0].Value.String)
+	require.Len(t, typeDef.Common().Examples, 1)
+	require.NotNil(t, typeDef.Common().Examples[0].Value)
+	assert.Equal(t, "sub-example", typeDef.Common().Examples[0].Value.String)
 	assert.Empty(t, doc.Types["type/primitive/string"].Common().Examples,
 		"the shared primitive carries no per-declaration annotation")
 }
@@ -947,9 +947,9 @@ func crossPathSchemaRoots() []crossPathSchemaRoot {
 func subtreeAt(doc *ir.Document, pointer string) map[ir.TypeID]ir.TypeDef {
 	base := "type/anonymous" + pointer
 	out := map[ir.TypeID]ir.TypeDef{}
-	for id, td := range doc.Types {
+	for id, typeDef := range doc.Types {
 		if s := string(id); s == base || strings.HasPrefix(s, base+"/") {
-			out[id] = td
+			out[id] = typeDef
 		}
 	}
 	return out

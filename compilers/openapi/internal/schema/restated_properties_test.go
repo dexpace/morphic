@@ -115,12 +115,12 @@ func TestRestatedProperties_AnEntrySayingMoreComposes(t *testing.T) {
 	} {
 		doc, _ := restatedAt(t, entry)
 		for _, name := range []string{"S", "H"} {
-			td := typeByName(doc, name)
+			typeDef := typeByName(doc, name)
 			if name == "H" {
-				td = doc.Types[propertyOf(t, doc, "H", "p").Type.Target]
+				typeDef = doc.Types[propertyOf(t, doc, "H", "p").Type.Target]
 			}
-			model, ok := td.(*ir.Model)
-			require.True(t, ok, "%s %s: got %T", entry, name, td)
+			model, ok := typeDef.(*ir.Model)
+			require.True(t, ok, "%s %s: got %T", entry, name, typeDef)
 			require.NotNil(t, model.Base, "%s %s", entry, name)
 			assert.Equal(t, componentID("Obj"), model.Base.Target, "%s %s", entry, name)
 			assert.NotEmpty(t, model.Properties, "%s %s: the entry's properties are its own", entry, name)

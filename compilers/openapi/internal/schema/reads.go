@@ -151,12 +151,12 @@ func readElsewhere(schema *statement.Schema) keySet {
 	return out
 }
 
-// readBeside is readElsewhere for td, the node a position lowered to: the
+// readBeside is readElsewhere for typeDef, the node a position lowered to: the
 // type of an Enum or a Literal is its own typing's to read (valueSetReads),
 // which the nulls reader leaves.
-func readBeside(schema *statement.Schema, td ir.TypeDef) keySet {
+func readBeside(schema *statement.Schema, typeDef ir.TypeDef) keySet {
 	read := readElsewhere(schema)
-	if isKind(td, ir.KindEnum) || isKind(td, ir.KindLiteral) {
+	if isKind(typeDef, ir.KindEnum) || isKind(typeDef, ir.KindLiteral) {
 		read &^= keyBit("type")
 	}
 	return read

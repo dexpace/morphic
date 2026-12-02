@@ -340,8 +340,8 @@ func TestPropertyAnnotations_CarriedWhenSchemaOwnsNoNode(t *testing.T) {
 // carrier.
 func TestPropertyDocs_RefTargetReachesTheCarrier(t *testing.T) {
 	t.Parallel()
-	for _, kw := range carrierDocKeywords() {
-		t.Run(kw.name, func(t *testing.T) {
+	for _, keyword := range carrierDocKeywords() {
+		t.Run(keyword.name, func(t *testing.T) {
 			t.Parallel()
 			doc, diags := parseFull(t, openapitest.ComponentSpec(docTarget()+
 				"    Owner: {type: object, properties: {p: {$ref: '#/components/schemas/Target'}}}\n"))
@@ -349,9 +349,9 @@ func TestPropertyDocs_RefTargetReachesTheCarrier(t *testing.T) {
 
 			property := propertyOf(t, doc, "Owner", "p")
 			assert.Equal(t, componentID("Target"), property.Type.Target, "a bare $ref needs no alias")
-			assert.Equal(t, "REF-"+kw.name, kw.read(property.Docs), "the carrier reads the referent's %s", kw.name)
-			assert.Equal(t, "REF-"+kw.name, kw.read(doc.Types[componentID("Target")].Common().Docs),
-				"and the referent keeps its own %s", kw.name)
+			assert.Equal(t, "REF-"+keyword.name, keyword.read(property.Docs), "the carrier reads the referent's %s", keyword.name)
+			assert.Equal(t, "REF-"+keyword.name, keyword.read(doc.Types[componentID("Target")].Common().Docs),
+				"and the referent keeps its own %s", keyword.name)
 		})
 	}
 }
@@ -372,12 +372,12 @@ func TestPropertyDocs_UseSiteWinsKeywordByKeyword(t *testing.T) {
 
 			property := propertyOf(t, doc, "Owner", "p")
 			assert.Equal(t, componentID("Target"), property.Type.Target, "a carrier hoists no alias for its siblings")
-			for _, kw := range carrierDocKeywords() {
-				want := "REF-" + kw.name
-				if kw.name == written.name {
+			for _, keyword := range carrierDocKeywords() {
+				want := "REF-" + keyword.name
+				if keyword.name == written.name {
 					want = "SITE"
 				}
-				assert.Equal(t, want, kw.read(property.Docs), "%s, with %s written at the site", kw.name, written.name)
+				assert.Equal(t, want, keyword.read(property.Docs), "%s, with %s written at the site", keyword.name, written.name)
 			}
 		})
 	}
@@ -407,8 +407,8 @@ func TestFillPropertyDetail_SecretFollowsTheReferent(t *testing.T) {
 // another.
 func docTarget() string {
 	parts := make([]string, 0, len(carrierDocKeywords()))
-	for _, kw := range carrierDocKeywords() {
-		parts = append(parts, kw.write("REF-"+kw.name))
+	for _, keyword := range carrierDocKeywords() {
+		parts = append(parts, keyword.write("REF-"+keyword.name))
 	}
 	return "    Target: {type: string, " + strings.Join(parts, ", ") + "}\n"
 }

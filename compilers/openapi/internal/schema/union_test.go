@@ -894,9 +894,9 @@ func TestLower_UnionWithStructuralSiblingVariants(t *testing.T) {
 	require.True(t, isLiteral, "C is its const")
 	assert.NotContains(t, literal.Unmodeled, "openapi:oneOf", "C keeps no union")
 	for _, name := range []string{"B", "D"} {
-		td := typeByName(doc, name)
-		require.NotNil(t, td, "type %s present", name)
-		typeCommon := td.Common()
+		typeDef := typeByName(doc, name)
+		require.NotNil(t, typeDef, "type %s present", name)
+		typeCommon := typeDef.Common()
 		_, hasOneOf := typeCommon.Unmodeled["openapi:oneOf"]
 		_, hasAnyOf := typeCommon.Unmodeled["openapi:anyOf"]
 		assert.True(t, hasOneOf || hasAnyOf, "union preserved for %s", name)

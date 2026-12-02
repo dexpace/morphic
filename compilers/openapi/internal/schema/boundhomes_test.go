@@ -85,10 +85,11 @@ func TestRefinement_AnOwnedNodeHoldsTheBoundsItsLoweringFolds(t *testing.T) {
 	}
 }
 
-// constraintsOf returns the Constraints of td, a Scalar, a List or a Model.
-func constraintsOf(t *testing.T, td ir.TypeDef) *ir.Constraints {
+// constraintsOf returns the Constraints of typeDef, a Scalar, a List or a
+// Model.
+func constraintsOf(t *testing.T, typeDef ir.TypeDef) *ir.Constraints {
 	t.Helper()
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.Scalar:
 		return n.Constraints
 	case *ir.List:
@@ -96,7 +97,7 @@ func constraintsOf(t *testing.T, td ir.TypeDef) *ir.Constraints {
 	case *ir.Model:
 		return n.Constraints
 	default:
-		require.Failf(t, "no constraints", "got %T", td)
+		require.Failf(t, "no constraints", "got %T", typeDef)
 		return nil
 	}
 }

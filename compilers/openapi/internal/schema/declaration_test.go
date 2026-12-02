@@ -377,11 +377,11 @@ func TestInlinePosition_ReachedAgainWhileBuildingIsLeftToItsBuilder(t *testing.T
 
 			id := ir.TypeID("type/anonymous" + tc.revisited)
 			for _, doc := range []*ir.Document{refFirst, declFirst} {
-				td, ok := doc.Types[id]
+				typeDef, ok := doc.Types[id]
 				require.True(t, ok, "the revisited position is interned")
-				assert.Equal(t, "kept", td.Common().Docs.Description, "its declaration's annotations reach it")
+				assert.Equal(t, "kept", typeDef.Common().Docs.Description, "its declaration's annotations reach it")
 				for _, key := range tc.wantUnmodeled {
-					assert.Contains(t, td.Common().Unmodeled, key, "and what it declares with no home is kept")
+					assert.Contains(t, typeDef.Common().Unmodeled, key, "and what it declares with no home is kept")
 				}
 			}
 			assert.Empty(t, cmp.Diff(refFirst.Types, declFirst.Types),
@@ -541,10 +541,10 @@ func TestInlinePosition_ResidueIsKeptAtEveryHomeOwnNodePosition(t *testing.T) {
 			doc, diags := parseFull(t, openapitest.ComponentSpec(strings.ReplaceAll(tc.body, "RESIDUE", residue)))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			td, ok := doc.Types[ir.TypeID(tc.at)]
+			typeDef, ok := doc.Types[ir.TypeID(tc.at)]
 			require.True(t, ok, "the position owns a node to hold what it wrote")
-			assertResidueKeptAndAnnounced(t, td.Common().Unmodeled, diags, "default", `"a"`)
-			assertResidueKeptAndAnnounced(t, td.Common().Unmodeled, diags, "readOnly", `true`)
+			assertResidueKeptAndAnnounced(t, typeDef.Common().Unmodeled, diags, "default", `"a"`)
+			assertResidueKeptAndAnnounced(t, typeDef.Common().Unmodeled, diags, "readOnly", `true`)
 		})
 	}
 }
@@ -565,11 +565,11 @@ func TestPropertyPosition_ResidueStaysOutOfTheTypeNode(t *testing.T) {
 		ir.LifecycleRead, ir.LifecycleDelete, ir.LifecycleQuery,
 	}}, property.Visibility, "readOnly lands in the property's own field")
 
-	td, ok := doc.Types[property.Type.Target]
+	typeDef, ok := doc.Types[property.Type.Target]
 	require.True(t, ok)
-	assert.NotContains(t, td.Common().Unmodeled, "openapi:default",
+	assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:default",
 		"the carrier holds it, so the node must not restate it")
-	assert.NotContains(t, td.Common().Unmodeled, "openapi:readOnly",
+	assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:readOnly",
 		"the carrier holds it, so the node must not restate it")
 	assert.Empty(t, property.Unmodeled, "nor does the property preserve what it modelled")
 }
@@ -596,15 +596,15 @@ func TestDialectKeywords_KeptOutOfScope(t *testing.T) {
 			"      type: string\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	td, ok := doc.Types[componentID("A")]
+	typeDef, ok := doc.Types[componentID("A")]
 	require.True(t, ok)
 	for _, keyword := range want {
-		entry, ok := td.Common().Unmodeled["openapi:"+keyword]
+		entry, ok := typeDef.Common().Unmodeled["openapi:"+keyword]
 		require.True(t, ok, "%s must be kept verbatim", keyword)
 		assert.Equal(t, ir.ReasonOutOfScope, entry.Reason)
 		openapitest.AssertInfoDiagAt(t, diags, string(entry.Provenance.Pointer))
 	}
-	assert.NotContains(t, td.Common().Unmodeled, "openapi:$comment",
+	assert.NotContains(t, typeDef.Common().Unmodeled, "openapi:$comment",
 		"2020-12 §8.3 forbids presenting $comment, so it is dropped rather than kept")
 }
 
@@ -793,9 +793,9 @@ func unevaluatedEntries(doc *ir.Document) map[jsontext.Pointer][]string {
 			out[unmodeledEntry.Provenance.Pointer] = append(out[unmodeledEntry.Provenance.Pointer], string(unmodeledEntry.Value))
 		}
 	}
-	for _, td := range doc.Types {
-		add(td.Common().Unmodeled)
-		if model, ok := td.(*ir.Model); ok {
+	for _, typeDef := range doc.Types {
+		add(typeDef.Common().Unmodeled)
+		if model, ok := typeDef.(*ir.Model); ok {
 			for _, property := range model.Properties {
 				add(property.Unmodeled)
 			}

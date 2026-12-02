@@ -100,8 +100,8 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		return enum
 	}
 	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td := build(common)
-		return td, valueSetReads(loweringContext, site.schema, td) | valueSetBoundsRead(site.schema, td, site.homesOf(loweringContext, td))
+		typeDef := build(common)
+		return typeDef, valueSetReads(loweringContext, site.schema, typeDef) | valueSetBoundsRead(site.schema, typeDef, site.homesOf(loweringContext, typeDef))
 	})
 	built.pendingKeeps.AddAll(pendingKeeps)
 	return built, diags
@@ -177,8 +177,8 @@ func typeExcludesEnumMember(schema *statement.Schema) bool {
 // reported where it is written (excludedEnumMembers).
 func lowerNullTypedEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) (builtPosition, []ir.Diagnostic) {
 	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
-		return td, valueSetReads(loweringContext, site.schema, td)&^keyBit("enum") | keyBit("type")
+		enum := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
+		return enum, valueSetReads(loweringContext, site.schema, enum)&^keyBit("enum") | keyBit("type")
 	})
 	entries := readEnum(site.schema.Enum(), site.pointer)
 	return built, slices.Concat(enumRepeats(loweringContext, site.schema, entries), excludedEnumMembers(loweringContext, entries))
@@ -227,11 +227,11 @@ func valueSetHomes(takes kindSet, root boundRoot) boundHomes {
 	return boundHomes{value: takes}.heldOver(root, takes)
 }
 
-// homesOf returns the bounds td, the node vs's enum lowered to, holds
+// homesOf returns the bounds typeDef, the node vs's enum lowered to, holds
 // (valueSetHomes), read off the members vs lists.
-func (vs valueSetSite) homesOf(loweringContext lowering.Ctx, td ir.TypeDef) boundHomes {
+func (vs valueSetSite) homesOf(loweringContext lowering.Ctx, typeDef ir.TypeDef) boundHomes {
 	entries := readEnum(vs.enumMembers(loweringContext), vs.pointer)
-	return valueSetHomes(vs.boundTakes(loweringContext), valueSetNodeRoot(loweringContext, vs, td, entries))
+	return valueSetHomes(vs.boundTakes(loweringContext), valueSetNodeRoot(loweringContext, vs, typeDef, entries))
 }
 
 // listedKinds returns the kinds of the values the enum schema writes lists,
@@ -271,13 +271,13 @@ func withValueSetBounds(loweringContext lowering.Ctx, site valueSetSite, unmodel
 	return cons, append(diags, reached.walkCutReport(loweringContext, site.nodePointer())...)
 }
 
-// valueSetBoundsRead returns the value bounds set writes that td, the Enum or
-// the Union of literals its value set lowered to holding what homes says,
+// valueSetBoundsRead returns the value bounds set writes that typeDef, the Enum
+// or the Union of literals its value set lowered to holding what homes says,
 // read (nodeBoundsRead), those it keeps itself as text of another kind among
 // them (heldText), and none for any other node.
-func valueSetBoundsRead(set *statement.Schema, td ir.TypeDef, homes boundHomes) keySet {
+func valueSetBoundsRead(set *statement.Schema, typeDef ir.TypeDef, homes boundHomes) keySet {
 	held := keySetOf(writtenKept(set, homes.heldText)...)
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.Enum:
 		return nodeBoundsRead(set, homes.value, n.Constraints, n.Unmodeled) | held
 	case *ir.Union:
@@ -605,9 +605,9 @@ func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 	var pendingKeeps annotation.KeptKeywordClaims
 	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: site.pointer, placement: site.placement}
 	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
-		diags = keepChosenSet(loweringContext, keeps, &td.Unmodeled, site, "const")
-		return td, valueSetReads(loweringContext, site.schema, td)
+		enum := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
+		diags = keepChosenSet(loweringContext, keeps, &enum.Unmodeled, site, "const")
+		return enum, valueSetReads(loweringContext, site.schema, enum)
 	})
 	built.pendingKeeps.AddAll(pendingKeeps)
 	return built, diags
@@ -666,8 +666,8 @@ func nullExcludedOnlyBeside(loweringContext lowering.Ctx, schema *statement.Sche
 // top type where they select none, narrowed as the site types it.
 func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
 	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
-		return td, valueSetReads(loweringContext, site.schema, td)
+		enum := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny), Closed: true}
+		return enum, valueSetReads(loweringContext, site.schema, enum)
 	})
 }
 
@@ -678,8 +678,8 @@ func lowerNullAlone(loweringContext lowering.Ctx, ts *compile.Types, site valueS
 // names is left (docs/compilers/openapi.md#allof-refinement).
 func lowerNullIntersection(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite) builtPosition {
 	return internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		td := &ir.Enum{TypeCommon: common, ValueType: ir.PrimitiveAny, Closed: true}
-		return td, valueSetReads(loweringContext, site.schema, td)
+		enum := &ir.Enum{TypeCommon: common, ValueType: ir.PrimitiveAny, Closed: true}
+		return enum, valueSetReads(loweringContext, site.schema, enum)
 	})
 }
 
@@ -708,8 +708,8 @@ func hoistLiteral(loweringContext lowering.Ctx, ts *compile.Types, site valueSet
 			top := &ir.Any{TypeCommon: common}
 			return top, valueSetReads(loweringContext, site.schema, top)
 		}
-		td := &ir.Literal{TypeCommon: common, Value: val, ValueType: site.literalType(loweringContext, val)}
-		return td, valueSetReads(loweringContext, site.schema, td)
+		literal := &ir.Literal{TypeCommon: common, Value: val, ValueType: site.literalType(loweringContext, val)}
+		return literal, valueSetReads(loweringContext, site.schema, literal)
 	})
 	return built, diags
 }
@@ -749,23 +749,24 @@ func enumValueType(schema *statement.Schema, admits func(ir.PrimitiveKind) bool,
 	return memberPrimitive
 }
 
-// valueSetReads returns what the build of td, the node the value set set writes
-// lowers to, read of set: the value set; the type where it says nothing td does
-// not (valueSetTypeRead); and the format where td's ValueType is the primitive
-// it pairs the type with, or a narrower one (valueTypeHoldsFormat).
-func valueSetReads(loweringContext lowering.Ctx, set *statement.Schema, td ir.TypeDef) keySet {
-	return valueSetReadsBeside(loweringContext, set, set, td)
+// valueSetReads returns what the build of typeDef, the node the value set set
+// writes lowers to, read of set: the value set; the type where it says nothing
+// typeDef does not (valueSetTypeRead); and the format where typeDef's ValueType
+// is the primitive it pairs the type with, or a narrower one
+// (valueTypeHoldsFormat).
+func valueSetReads(loweringContext lowering.Ctx, set *statement.Schema, typeDef ir.TypeDef) keySet {
+	return valueSetReadsBeside(loweringContext, set, set, typeDef)
 }
 
-// valueSetReadsBeside is valueSetReads of set beside listed, the schema
-// writing the enum td's members are: set itself, or the inline principal an
+// valueSetReadsBeside is valueSetReads of set beside listed, the schema writing
+// the enum typeDef's members are: set itself, or the inline principal an
 // allOf's own keywords are read beside.
-func valueSetReadsBeside(loweringContext lowering.Ctx, set, listed *statement.Schema, td ir.TypeDef) keySet {
+func valueSetReadsBeside(loweringContext lowering.Ctx, set, listed *statement.Schema, typeDef ir.TypeDef) keySet {
 	read := keySetOf("enum", "const")
-	if valueSetTypeRead(loweringContext, set, listed, td) {
+	if valueSetTypeRead(loweringContext, set, listed, typeDef) {
 		read |= keyBit("type")
 	}
-	switch n := td.(type) {
+	switch n := typeDef.(type) {
 	case *ir.Enum:
 		if valueTypeHoldsFormat(n.ValueType, set) {
 			read |= keyBit("format")
@@ -780,15 +781,15 @@ func valueSetReadsBeside(loweringContext lowering.Ctx, set, listed *statement.Sc
 	return read
 }
 
-// valueSetTypeRead reports whether the type set writes says nothing td, the
-// node its value set lowers to, does not: no member is left to type; each
+// valueSetTypeRead reports whether the type set writes says nothing typeDef,
+// the node its value set lowers to, does not: no member is left to type; each
 // member is a value of it, none naming an object or array (membersTyped); the
 // Literal's value is one of it (literalTyped); each member the enum listed
 // writes, which the union of literals holds, is one of it, a null where set
-// reads nullable as admitting one (writtenMembersTyped); or td is the top type,
-// which no type contradicts.
-func valueSetTypeRead(loweringContext lowering.Ctx, set, listed *statement.Schema, td ir.TypeDef) bool {
-	switch n := td.(type) {
+// reads nullable as admitting one (writtenMembersTyped); or typeDef is the top
+// type, which no type contradicts.
+func valueSetTypeRead(loweringContext lowering.Ctx, set, listed *statement.Schema, typeDef ir.TypeDef) bool {
+	switch n := typeDef.(type) {
 	case *ir.Enum:
 		return len(n.Members) == 0 || membersTyped(n.Members, set) && !slices.ContainsFunc(effectiveTypes(set), structural)
 	case *ir.Literal:
@@ -796,7 +797,7 @@ func valueSetTypeRead(loweringContext lowering.Ctx, set, listed *statement.Schem
 	case *ir.Any:
 		return true
 	default:
-		_, union := td.(*ir.Union)
+		_, union := typeDef.(*ir.Union)
 		admitsNull := loweringContext.SchemaRules().Defines("nullable") && nullableTrue(set)
 		return len(effectiveTypes(set)) == 0 || union && len(listed.Enum()) > 0 && writtenMembersTyped(set.Types(), admitsNull, listed.Enum())
 	}

@@ -160,15 +160,15 @@ func fieldText(t *testing.T, doc *ir.Document, property ir.Property) string {
 	out := []string{string(raw)}
 	seen := map[ir.TypeID]bool{}
 	for queue := []ir.TypeID{property.Type.Target}; len(queue) > 0 && len(seen) < 256; queue = queue[1:] {
-		td, held := doc.Types[queue[0]]
+		typeDef, held := doc.Types[queue[0]]
 		if seen[queue[0]] || !held {
 			continue
 		}
 		seen[queue[0]] = true
-		raw, err := json.Marshal(td, json.Deterministic(true))
+		raw, err := json.Marshal(typeDef, json.Deterministic(true))
 		require.NoError(t, err)
 		out = append(out, string(raw))
-		queue = append(queue, slices.Collect(ir.TypeEdges(td))...)
+		queue = append(queue, slices.Collect(ir.TypeEdges(typeDef))...)
 	}
 	for _, entry := range property.Unmodeled {
 		for _, target := range entry.Targets {

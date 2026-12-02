@@ -1814,11 +1814,11 @@ func TestAllOf_ContainersOfDifferentModelsComposeTheirMembers(t *testing.T) {
 		at     string
 	}{
 		{"{type: array, items: {$ref: '#/components/schemas/%s'}}",
-			func(td ir.TypeDef) ir.TypeRef { return td.(*ir.List).ElementType }, "/items"},
+			func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.List).ElementType }, "/items"},
 		{"{type: object, additionalProperties: {$ref: '#/components/schemas/%s'}}",
-			func(td ir.TypeDef) ir.TypeRef { return td.(*ir.MapT).Value }, "/additionalProperties"},
+			func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.MapT).Value }, "/additionalProperties"},
 		{"{type: array, prefixItems: [{$ref: '#/components/schemas/%s'}]}",
-			func(td ir.TypeDef) ir.TypeRef { return td.(*ir.Tuple).ElementTypes[0] }, "/prefixItems/0"},
+			func(typeDef ir.TypeDef) ir.TypeRef { return typeDef.(*ir.Tuple).ElementTypes[0] }, "/prefixItems/0"},
 	} {
 		a, b := fmt.Sprintf(tc.shape, "A"), fmt.Sprintf(tc.shape, "B")
 		for _, order := range [][2]string{{a, b}, {b, a}} {

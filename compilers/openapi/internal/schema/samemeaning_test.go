@@ -125,9 +125,9 @@ func keptText(doc *ir.Document) string {
 			out.Write(entry.Value)
 		}
 	}
-	for _, td := range doc.Types {
-		write(td.Common().Unmodeled)
-		if model, isModel := td.(*ir.Model); isModel {
+	for _, typeDef := range doc.Types {
+		write(typeDef.Common().Unmodeled)
+		if model, isModel := typeDef.(*ir.Model); isModel {
 			for _, property := range model.Properties {
 				write(property.Unmodeled)
 			}

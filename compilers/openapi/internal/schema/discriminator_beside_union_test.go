@@ -552,12 +552,12 @@ func unreadReports(diags []ir.Diagnostic, pointer jsontext.Pointer) []string {
 	return out
 }
 
-// assertMovedToMap requires td to be the MapT a map body is once its
+// assertMovedToMap requires typeDef to be the MapT a map body is once its
 // discriminator has moved, holding the union and the discriminator verbatim.
-func assertMovedToMap(t *testing.T, td ir.TypeDef) {
+func assertMovedToMap(t *testing.T, typeDef ir.TypeDef) {
 	t.Helper()
-	mt, ok := td.(*ir.MapT)
-	require.True(t, ok, "got %T", td)
+	mt, ok := typeDef.(*ir.MapT)
+	require.True(t, ok, "got %T", typeDef)
 	assert.Equal(t, ir.TypeRef{Target: "type/primitive/string"}, mt.Value)
 	assert.Contains(t, mt.Unmodeled, "openapi:oneOf", "the union is kept beside it")
 	assert.Contains(t, mt.Unmodeled, "openapi:discriminator", "and the discriminator with it")

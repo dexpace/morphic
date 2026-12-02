@@ -32,10 +32,10 @@ type keptCase struct {
 // "value [reason]".
 func keptOn(t *testing.T, doc *ir.Document, name string) map[string]string {
 	t.Helper()
-	td := typeByName(doc, name)
-	require.NotNil(t, td, name)
+	typeDef := typeByName(doc, name)
+	require.NotNil(t, typeDef, name)
 	out := map[string]string{}
-	for key, unmodeledEntry := range td.Common().Unmodeled {
+	for key, unmodeledEntry := range typeDef.Common().Unmodeled {
 		out[key] = string(unmodeledEntry.Value) + " [" + string(unmodeledEntry.Reason) + "]"
 	}
 	return out
@@ -382,9 +382,9 @@ func TestPrincipalKept_EachKeywordHasOneKeeper(t *testing.T) {
 // with no home, read off the two wordings the readers of a principal draw.
 func keptAndSaid(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, name string) (kept, said []string) {
 	t.Helper()
-	td := typeByName(doc, name)
-	require.NotNil(t, td, name)
-	for key, unmodeledEntry := range td.Common().Unmodeled {
+	typeDef := typeByName(doc, name)
+	require.NotNil(t, typeDef, name)
+	for key, unmodeledEntry := range typeDef.Common().Unmodeled {
 		switch {
 		case unmodeledEntry.Reason == ir.ReasonVendorExtension:
 		case strings.HasPrefix(key, "openapi:allOf/"):
@@ -946,12 +946,12 @@ func TestPrincipalKept_ABoundATypeListVariantReadsIsKeptNowhere(t *testing.T) {
 	doc, diags := parseFull(t, openapitest.ComponentSpec(lines.String()))
 	nodes := func(name string) (held, kept []string) {
 		at := "/components/schemas/" + name
-		for _, td := range doc.Types {
-			if p := string(td.Common().Provenance.Pointer); p == at || strings.HasPrefix(p, at+"/") {
-				raw, err := json.Marshal(td, json.Deterministic(true))
+		for _, typeDef := range doc.Types {
+			if p := string(typeDef.Common().Provenance.Pointer); p == at || strings.HasPrefix(p, at+"/") {
+				raw, err := json.Marshal(typeDef, json.Deterministic(true))
 				require.NoError(t, err)
 				held = append(held, string(raw))
-				kept = append(kept, slices.Collect(maps.Keys(td.Common().Unmodeled))...)
+				kept = append(kept, slices.Collect(maps.Keys(typeDef.Common().Unmodeled))...)
 			}
 		}
 		return held, kept

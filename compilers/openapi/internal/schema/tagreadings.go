@@ -292,6 +292,6 @@ func conjunctKeys(types aliasedTypes, flat ir.Flattening, name string) []readKey
 // which an instance of an object can be.
 func instanceKey(types aliasedTypes, id ir.TypeID, name string) (readKey, bool) {
 	target := throughAliases(types.aliases, id)
-	td := types.registry[target]
-	return readKey{id: target, name: name, object: true}, isKind(td, ir.KindModel) || isKind(td, ir.KindUnion)
+	typeDef := types.registry[target]
+	return readKey{id: target, name: name, object: true}, isKind(typeDef, ir.KindModel) || isKind(typeDef, ir.KindUnion)
 }

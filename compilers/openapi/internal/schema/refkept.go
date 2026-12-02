@@ -114,8 +114,8 @@ func refinedKeeps(loweringContext lowering.Ctx, schema *statement.Schema, refine
 		if principalBuiltPositionNode {
 			// A union the position writes as the principal building its node
 			// does is one writing, the principal's (refinedUnread).
-			bs := refinement.principal.schema.Schema
-			alike := func(key string) bool { return keyWrittenAlike(schema, bs, key) }
+			principalSchema := refinement.principal.schema.Schema
+			alike := func(key string) bool { return keyWrittenAlike(schema, principalSchema, key) }
 			degraded, validation = slices.DeleteFunc(degraded, alike), slices.DeleteFunc(validation, alike)
 		}
 		keeps.text, keeps.keywords = textBoundsOf(refinedUnread(loweringContext, refinement, schema, typed, homes, principalBuiltPositionNode), homes.otherText)
@@ -174,28 +174,28 @@ func entryResidues(position refinedPosition) (residues [][]string, refEntries []
 // undecided being the kinds the node of an allOf choosing no entry is typed by
 // (undecidedKinds).
 func inlineEntryResidue(position refinedPosition, entry allOfEntry, at int, undecided kindSet) []string {
-	bs := entry.schema.Schema
+	entrySchema := entry.schema.Schema
 	entryBuiltPositionNode := position.principalBuiltPositionNode && position.refinement.principalIs(entry)
 	read := residueRead(position, entry, at)
-	if !entryBuiltPositionNode && (passesOverEnum(bs) || position.constChosen && !position.refinement.principalIs(entry)) {
+	if !entryBuiltPositionNode && (passesOverEnum(entrySchema) || position.constChosen && !position.refinement.principalIs(entry)) {
 		// The principal's node keeps what it passes over (preserveUnusedCombinator).
 		// An enum a const passes over, the conjunct's own or one chosen
 		// elsewhere, is kept as the same schema written alone keeps it,
 		// whatever the value set says.
 		read = read.without("enum")
 	}
-	if undecided != 0 && writesType(bs) && writtenKinds(bs, position.admissionReader.nullable)&^kindNull == undecided {
+	if undecided != 0 && writesType(entrySchema) && writtenKinds(entrySchema, position.admissionReader.nullable)&^kindNull == undecided {
 		// A type naming exactly the kinds the node is typed by, null aside,
 		// says nothing beyond it: the node is what the type names. A type
 		// naming more is kept.
 		read = read.also("type")
 	}
-	if entryBuiltPositionNode && patternBeside(position.schema, bs, position.homes) {
+	if entryBuiltPositionNode && patternBeside(position.schema, entrySchema, position.homes) {
 		// One field holds one pattern, the position's, so the principal's is
 		// residue where the two disagree (ConstraintsOf).
 		read = read.without("pattern")
 	}
-	return unmergedEntryKeys(bs, read)
+	return unmergedEntryKeys(entrySchema, read)
 }
 
 // refinedPosition is the position schema, written at pointer, that refinement
@@ -316,19 +316,19 @@ func (r keywordRead) also(keyword string) keywordRead {
 // (collapsedPrincipal), its content its own (unplacedContent).
 func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead {
 	loweringContext, refinementValue, schema := position.loweringContext, position.refinement, position.schema
-	bs := entry.schema.Schema
-	speaks := position.foldedEntries.folds(loweringContext, bs, at)
+	entrySchema := entry.schema.Schema
+	speaks := position.foldedEntries.folds(loweringContext, entrySchema, at)
 	entryBuiltPositionNode := position.principalBuiltPositionNode && refinementValue.principalIs(entry)
 	collapsed := position.collapsed && refinementValue.principalIs(entry)
 	typeRead := unionReadsType(loweringContext, schema)
 	_, set := valueSetPrincipal(refinementValue)
 	return func(key string) bool {
 		switch {
-		case readUnionResidue(loweringContext, schema, bs, position.homes, key) != unionResidueByRefinement:
-			return readUnionResidue(loweringContext, schema, bs, position.homes, key) == unionResidueRead
-		case key == "allOf" && entry.wrapper, speaks(key) && folds(loweringContext, bs, key, position.homes), collapsed && isUnionKeyword(key):
+		case readUnionResidue(loweringContext, schema, entrySchema, position.homes, key) != unionResidueByRefinement:
+			return readUnionResidue(loweringContext, schema, entrySchema, position.homes, key) == unionResidueRead
+		case key == "allOf" && entry.wrapper, speaks(key) && folds(loweringContext, entrySchema, key, position.homes), collapsed && isUnionKeyword(key):
 			return true
-		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, bs),
+		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, entrySchema),
 			listComposesMembers(loweringContext, refinementValue, schema, key):
 			return true
 		case isUnionKeyword(key) && readLoweredUnion(loweringContext, schema).besideRest.addsNothing():
@@ -351,9 +351,9 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 			// Encoding for (lowerPrincipal), so the entry keeps none again.
 			return !set
 		case entryBuiltPositionNode:
-			return keyBit(key) != 0 || principalRestates(position.admissionReader, refinementValue, position.typed, schema, bs, key)
+			return keyBit(key) != 0 || principalRestates(position.admissionReader, refinementValue, position.typed, schema, entrySchema, key)
 		default:
-			return principalRestates(position.admissionReader, refinementValue, position.typed, schema, bs, key)
+			return principalRestates(position.admissionReader, refinementValue, position.typed, schema, entrySchema, key)
 		}
 	}
 }
@@ -406,13 +406,14 @@ func inlinePrincipal(principal *allOfEntry) (jsontext.Pointer, bool) {
 }
 
 // patternBeside reports whether schema writes a pattern beside its allOf
-// otherwise than bs, the inline principal whose node, holding what homes says,
-// takes a string's bounds: one field holds one pattern, the position's.
-func patternBeside(schema, bs *statement.Schema, homes boundHomes) bool {
-	if !hasKey(schema, "pattern") || !hasKey(bs, "pattern") || !taken(homes.value, "pattern") {
+// otherwise than entrySchema, the inline principal whose node, holding what
+// homes says, takes a string's bounds: one field holds one pattern, the
+// position's.
+func patternBeside(schema, entrySchema *statement.Schema, homes boundHomes) bool {
+	if !hasKey(schema, "pattern") || !hasKey(entrySchema, "pattern") || !taken(homes.value, "pattern") {
 		return false
 	}
-	return schema.TextKeywords().Pattern != bs.TextKeywords().Pattern
+	return schema.TextKeywords().Pattern != entrySchema.TextKeywords().Pattern
 }
 
 // writesUnionPair reports whether schema and the inline entries of comp, the
@@ -533,8 +534,8 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	if !principalBuiltPositionNode {
 		return unread
 	}
-	bs := refinementValue.principal.schema.Schema
-	return slices.DeleteFunc(unread, func(key string) bool { return keyWrittenAlike(schema, bs, key) })
+	principalSchema := refinementValue.principal.schema.Schema
+	return slices.DeleteFunc(unread, func(key string) bool { return keyWrittenAlike(schema, principalSchema, key) })
 }
 
 // writesNone reports whether schema writes none of keywords, one keyword or one

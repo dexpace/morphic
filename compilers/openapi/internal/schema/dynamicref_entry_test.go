@@ -25,14 +25,14 @@ type dynamicSpelling struct {
 	Value  string
 }
 
-// dynamicSpellingOf reads td as dynamicSpelling does.
-func dynamicSpellingOf(t *testing.T, td ir.TypeDef) dynamicSpelling {
+// dynamicSpellingOf reads typeDef as dynamicSpelling does.
+func dynamicSpellingOf(t *testing.T, typeDef ir.TypeDef) dynamicSpelling {
 	t.Helper()
-	require.NotNil(t, td)
-	kept, ok := td.Common().Unmodeled["openapi:$dynamicRef"]
-	require.True(t, ok, "no $dynamicRef kept on %s", td.Common().ID)
-	out := dynamicSpelling{Kind: td.Kind(), Reason: kept.Reason, Value: string(kept.Value)}
-	switch n := td.(type) {
+	require.NotNil(t, typeDef)
+	kept, ok := typeDef.Common().Unmodeled["openapi:$dynamicRef"]
+	require.True(t, ok, "no $dynamicRef kept on %s", typeDef.Common().ID)
+	out := dynamicSpelling{Kind: typeDef.Kind(), Reason: kept.Reason, Value: string(kept.Value)}
+	switch n := typeDef.(type) {
 	case *ir.Model:
 		if n.Base != nil {
 			out.Base = n.Base.Target

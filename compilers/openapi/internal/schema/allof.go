@@ -44,10 +44,10 @@ func lowerAllOf(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	built := internNode(loweringContext, ts, pointer, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		// The one flattened list; the readers composeModel calls take it, not
 		// schema.
-		td, read, modelDiags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, readAllOf(loweringContext, schema, pointer), &pendingKeeps)
+		typeDef, read, modelDiags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, readAllOf(loweringContext, schema, pointer), &pendingKeeps)
 		diags = modelDiags
-		diags = append(diags, composeMixin(loweringContext, ts, depth, td, mixin, pointer)...)
-		return td, read
+		diags = append(diags, composeMixin(loweringContext, ts, depth, typeDef, mixin, pointer)...)
+		return typeDef, read
 	})
 	built.pendingKeeps.AddAll(pendingKeeps)
 	return built, diags
@@ -80,8 +80,8 @@ func composeOneReference(loweringContext lowering.Ctx, ts *compile.Types, depth 
 	}
 	common := commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer)
 	built := builtPosition{id: common.ID, pending: true}
-	td, read, diags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, comp, &built.pendingKeeps)
-	built.node, built.read, built.closesAfterComposition = td, read, closedAfterComposition(td)
+	typeDef, read, diags := composeModel(loweringContext, ts, depth, schema, pointer, discriminated, common, comp, &built.pendingKeeps)
+	built.node, built.read, built.closesAfterComposition = typeDef, read, closedAfterComposition(typeDef)
 	return built, diags, true
 }
 
@@ -780,10 +780,10 @@ func unmergedWhy(residue []string, allOfEntryValue allOfEntry) string {
 // keywords worth preserving, which is what keeps this from rotting: a keyword a
 // later dialect adds counts as unconsumed the moment a source writes it, with
 // nobody to remember it here.
-func unmergedEntryKeys(bs *statement.Schema, consumes func(key string) bool) []string {
-	out := make([]string, 0, len(bs.Keys))
-	for _, key := range bs.Keys {
-		if consumes(key.Name) || annotation.WritesKeywordLeftOut(bs, key.Name) {
+func unmergedEntryKeys(entrySchema *statement.Schema, consumes func(key string) bool) []string {
+	out := make([]string, 0, len(entrySchema.Keys))
+	for _, key := range entrySchema.Keys {
+		if consumes(key.Name) || annotation.WritesKeywordLeftOut(entrySchema, key.Name) {
 			continue
 		}
 		out = append(out, key.Name)
@@ -798,7 +798,7 @@ func unmergedEntryKeys(bs *statement.Schema, consumes func(key string) bool) []s
 // the rest. No build can return it instead: the merge reads every inline
 // entry's properties and required whatever the entry builds, so what it read is
 // known before any build runs.
-func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
+func mergeConsumes(entrySchema *statement.Schema, key string, flattened bool) bool {
 	switch key {
 	case "allOf":
 		return flattened // allOfEntries replaced the entry by its own entries
@@ -807,7 +807,7 @@ func mergeConsumes(bs *statement.Schema, key string, flattened bool) bool {
 	case "required":
 		return true // requireMembers lands these on m
 	case "type":
-		return typeReadAs(bs, statement.KindObject) != 0 // an `object`, null aside, restates the composed Model
+		return typeReadAs(entrySchema, statement.KindObject) != 0 // an `object`, null aside, restates the composed Model
 	default:
 		return false
 	}
@@ -823,8 +823,8 @@ func givenToTheUnion(keyword string) bool {
 
 // entryExcludesObject reports whether the entry declares a type set with no
 // `object` in it. An undeclared type set excludes nothing.
-func entryExcludesObject(bs *statement.Schema) bool {
-	return writesType(bs) && !slices.Contains(bs.Types(), statement.KindObject)
+func entryExcludesObject(entrySchema *statement.Schema) bool {
+	return writesType(entrySchema) && !slices.Contains(entrySchema.Types(), statement.KindObject)
 }
 
 // selectAllOfBase returns the index into entries, the conjuncts of the

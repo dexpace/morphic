@@ -998,20 +998,20 @@ func chosenSetConjunct(admissionReaderValue *admissionReader, schema *statement.
 	var sets []*conjunct
 	for i := range conjuncts {
 		conjunct := &conjuncts[i]
-		bs := schema
+		conjunctSchema := schema
 		if conjunct.entry != nil {
-			bs = conjunct.entry.schema.Schema
+			conjunctSchema = conjunct.entry.schema.Schema
 		}
 		inline := !conjunct.writesRef()
-		if !inline || !enumWritten(bs) && bs.Const() == nil {
+		if !inline || !enumWritten(conjunctSchema) && conjunctSchema.Const() == nil {
 			continue
 		}
 		if !conjunct.read.reachable() {
-			conjunct.read = competingSet(admissionReaderValue, bs)
+			conjunct.read = competingSet(admissionReaderValue, conjunctSchema)
 		}
 		// `enum: []` beside the allOf is a set only beside another set
 		// (emptySetApart); alone it is the dispatch's (competing keywords).
-		besideEmpty := conjunct.entry == nil && writesEmptyEnum(bs) && setsStated(conjuncts) > 1
+		besideEmpty := conjunct.entry == nil && writesEmptyEnum(conjunctSchema) && setsStated(conjuncts) > 1
 		if conjunct.read.fixed && (conjunct.read.reachable() || (conjunct.entry != nil || besideEmpty) && len(conjunct.read.values) == 0) {
 			sets = append(sets, conjunct)
 		}
@@ -1050,12 +1050,12 @@ func restKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet,
 	var rest admission
 	rest.firm, rest.inferredKinds = ownKinds(loweringContext, schema)
 	for _, entry := range allOfEntries(loweringContext, schema, "").entries {
-		bs := entry.schema.Schema
-		if entry.schema.Ref == nil && (declaresUnion(bs) || entry.wrapper) {
+		entrySchema := entry.schema.Schema
+		if entry.schema.Ref == nil && (declaresUnion(entrySchema) || entry.wrapper) {
 			// An entry's union is the one left out, as s's own, and a
 			// wrapper's own keywords are its conjunct, its entries listed apart.
 			var own admission
-			own.firm, own.inferredKinds = ownKinds(loweringContext, bs)
+			own.firm, own.inferredKinds = ownKinds(loweringContext, entrySchema)
 			rest.conjoinKinds(&own)
 			continue
 		}
@@ -1192,28 +1192,28 @@ func (reader *admissionReader) conjuncts(schema *statement.Schema, comp allOfCom
 	principal := -1
 	for i := range comp.entries {
 		entry, at := &comp.entries[i], annotation.ConjunctIndex(i)
-		bs := entry.schema.Schema
+		entrySchema := entry.schema.Schema
 		switch {
-		case !stated(bs):
+		case !stated(entrySchema):
 		case entry.schema.Ref != nil:
 			read, neutral := reader.refConjunct(schema, entry.schema, alone)
-			out = append(out, conjunct{entry: entry, entryIndex: at, read: read, schema: bs, everyKindReason: neutral})
-		case nullIdiomConsumes(reader.loweringContext, schema, bs):
-			out = append(out, conjunct{entry: entry, entryIndex: at, read: admitted{kinds: kindAny}, schema: bs})
-		case bs == holder:
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: read, schema: entrySchema, everyKindReason: neutral})
+		case nullIdiomConsumes(reader.loweringContext, schema, entrySchema):
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: admitted{kinds: kindAny}, schema: entrySchema})
+		case entrySchema == holder:
 			// A union conjoined with the body's kind admits that kind alone.
 			principal = len(out)
-			read := inlineConjunct(reader, bs)
+			read := inlineConjunct(reader, entrySchema)
 			if kind := readLoweredUnion(reader.loweringContext, schema).kind; kind != "" {
 				read = read.and(admitted{kinds: kindsOfTypeName(kind)})
 			}
-			out = append(out, conjunct{entry: entry, entryIndex: at, read: read, schema: bs, declaresKind: true})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: read, schema: entrySchema, declaresKind: true})
 		case !lowersUnion:
-			out = append(out, conjunct{entry: entry, entryIndex: at, read: inlineConjunct(reader, bs), schema: bs,
-				declaresKind: declaresReadKind(reader.loweringContext, bs) || writesEveryInferredKind(reader.loweringContext, bs, inferredKinds)})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: inlineConjunct(reader, entrySchema), schema: entrySchema,
+				declaresKind: declaresReadKind(reader.loweringContext, entrySchema) || writesEveryInferredKind(reader.loweringContext, entrySchema, inferredKinds)})
 		default:
-			out = append(out, conjunct{entry: entry, entryIndex: at, read: reader.written(bs, reader.nullable), schema: bs,
-				declaresKind: declaresReadKind(reader.loweringContext, bs) || writesEveryInferredKind(reader.loweringContext, bs, inferredKinds)})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: reader.written(entrySchema, reader.nullable), schema: entrySchema,
+				declaresKind: declaresReadKind(reader.loweringContext, entrySchema) || writesEveryInferredKind(reader.loweringContext, entrySchema, inferredKinds)})
 		}
 	}
 	if principal < 0 {
@@ -1256,14 +1256,14 @@ func writesEveryInferredKind(loweringContext lowering.Ctx, schema *statement.Sch
 	return inferredKinds != 0 && inferredKinds&^kindsInferredFromShape(loweringContext, schema) == 0
 }
 
-// inlineConjunct is what bs, an inline entry, admits as w reads it: its own
-// keywords and the oneOf and anyOf it writes, whose branches name the kinds it
-// admits. Its allOf is read apart, since its entries are conjuncts of their
-// own.
-func inlineConjunct(admissionReaderValue *admissionReader, bs *statement.Schema) admitted {
-	read := admissionReaderValue.written(bs, admissionReaderValue.nullable)
-	if declaresUnion(bs) {
-		read = read.and(unionsIn(admissionReaderValue, bs))
+// inlineConjunct is what entrySchema, an inline entry, admits as w reads it:
+// its own keywords and the oneOf and anyOf it writes, whose branches name the
+// kinds it admits. Its allOf is read apart, since its entries are conjuncts of
+// their own.
+func inlineConjunct(admissionReaderValue *admissionReader, entrySchema *statement.Schema) admitted {
+	read := admissionReaderValue.written(entrySchema, admissionReaderValue.nullable)
+	if declaresUnion(entrySchema) {
+		read = read.and(unionsIn(admissionReaderValue, entrySchema))
 	}
 	return read
 }

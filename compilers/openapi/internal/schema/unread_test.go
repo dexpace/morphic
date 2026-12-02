@@ -31,9 +31,9 @@ func TestUnhomedApplicator_KeptOnAListAndAnnounced(t *testing.T) {
 `))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	td := typeByName(doc, "Odd")
-	require.NotNil(t, td, "the array still lowers")
-	assert.Contains(t, td.Common().Unmodeled, "openapi:properties",
+	typeDef := typeByName(doc, "Odd")
+	require.NotNil(t, typeDef, "the array still lowers")
+	assert.Contains(t, typeDef.Common().Unmodeled, "openapi:properties",
 		"a list has no home for properties, so it is kept")
 	assert.True(t, openapitest.HasDiagAt(diags, diag.DegradedConstruct, ir.SeverityInfo),
 		"and the position says which keywords it could not carry")
@@ -108,9 +108,9 @@ func TestUnhomedApplicator_FormatWithNoTypeIsKept(t *testing.T) {
 	doc, diags := schema.LowerSpec(t, openapitest.ComponentSpec("    Odd: {format: date-time}\n"))
 	openapitest.RequireNoErrorDiags(t, diags)
 
-	td := typeByName(doc, "Odd")
-	require.NotNil(t, td, "the position still lowers to something")
-	assert.Contains(t, td.Common().Unmodeled, "openapi:format",
+	typeDef := typeByName(doc, "Odd")
+	require.NotNil(t, typeDef, "the position still lowers to something")
+	assert.Contains(t, typeDef.Common().Unmodeled, "openapi:format",
 		"a format with no type to pair with reaches no field, so it is kept")
 	assert.True(t, openapitest.HasDiag(diags, diag.DegradedConstruct), "and the position says so")
 }
@@ -168,10 +168,10 @@ func TestUnhomedKeywords_PickedLoweringKeepsWhatItCannotRead(t *testing.T) {
 			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+tc.body+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			td := typeByName(doc, "S")
-			require.NotNil(t, td, "the position still lowers")
-			assert.Equal(t, tc.kind, td.Kind(), "and lowers to the form the election picked")
-			assert.Equal(t, tc.kept, unmodeledKeys(td.Common().Unmodeled))
+			typeDef := typeByName(doc, "S")
+			require.NotNil(t, typeDef, "the position still lowers")
+			assert.Equal(t, tc.kind, typeDef.Kind(), "and lowers to the form the election picked")
+			assert.Equal(t, tc.kept, unmodeledKeys(typeDef.Common().Unmodeled))
 
 			want := 1
 			if len(tc.kept) == 0 {
@@ -199,9 +199,9 @@ func TestUnhomedKeywords_BoundsThatLandedAreNotAlsoKept(t *testing.T) {
 			doc, diags := schema.LowerSpec(t, unreadKeywordSpec("    S: "+tc.body+"\n"))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			td := typeByName(doc, "S")
-			require.NotNil(t, td)
-			assert.Equal(t, []string{tc.unhomed}, unmodeledKeys(td.Common().Unmodeled),
+			typeDef := typeByName(doc, "S")
+			require.NotNil(t, typeDef)
+			assert.Equal(t, []string{tc.unhomed}, unmodeledKeys(typeDef.Common().Unmodeled),
 				"the bound reached the node's Constraints, so only the homeless keyword is kept")
 		})
 	}

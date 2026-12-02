@@ -97,15 +97,15 @@ func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 			}
 			doc, diags := parseFull(t, openapitest.ComponentSpecVer(version, written.String()))
 			for name, row := range rows {
-				td := typeByName(doc, name)
-				require.NotNil(t, td, name)
+				typeDef := typeByName(doc, name)
+				require.NotNil(t, typeDef, name)
 				if row.members != nil {
-					assert.Equal(t, row.members, enumStrings(t, td, name), name)
+					assert.Equal(t, row.members, enumStrings(t, typeDef, name), name)
 				}
-				_, keptOneOf := td.Common().Unmodeled["openapi:oneOf"]
-				_, keptAnyOf := td.Common().Unmodeled["openapi:anyOf"]
+				_, keptOneOf := typeDef.Common().Unmodeled["openapi:oneOf"]
+				_, keptAnyOf := typeDef.Common().Unmodeled["openapi:anyOf"]
 				assert.Equal(t, row.kept, keptOneOf || keptAnyOf, "%s: the union is kept", name)
-				_, narrowed := td.Common().Unmodeled["openapi:enum"]
+				_, narrowed := typeDef.Common().Unmodeled["openapi:enum"]
 				assert.Equal(t, row.refused != "", narrowed, "%s: the enum is kept where the node narrows it", name)
 				refused := refusedMembersOf(diags, name)
 				if row.refused == "" {
@@ -201,12 +201,12 @@ func TestReferencedUnions_JudgeASetAsOneWrittenBesideIt(t *testing.T) {
 	}
 	doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", written.String()))
 	for name, row := range rows {
-		td := typeByName(doc, name)
-		require.NotNil(t, td, name)
+		typeDef := typeByName(doc, name)
+		require.NotNil(t, typeDef, name)
 		if row.members != nil {
-			assert.Equal(t, row.members, enumStrings(t, td, name), name)
+			assert.Equal(t, row.members, enumStrings(t, typeDef, name), name)
 		}
-		_, keptOneOf := td.Common().Unmodeled["openapi:oneOf"]
+		_, keptOneOf := typeDef.Common().Unmodeled["openapi:oneOf"]
 		assert.Equal(t, row.kept, keptOneOf, "%s: the union is kept", name)
 		refused := refusedMembersOf(diags, name)
 		if row.refused == "" {
@@ -217,7 +217,7 @@ func TestReferencedUnions_JudgeASetAsOneWrittenBesideIt(t *testing.T) {
 		assert.Equal(t, "/components/schemas/"+name, string(refused[0].Provenance.Pointer), name)
 		assert.Contains(t, refused[0].Message, row.refused+" satisfies", name)
 		assert.Contains(t, refused[0].Message, "the oneOf a $ref it is conjoined with names", name)
-		assert.Equal(t, ir.ReasonValidationOnly, td.Common().Unmodeled["openapi:enum"].Reason, name)
+		assert.Equal(t, ir.ReasonValidationOnly, typeDef.Common().Unmodeled["openapi:enum"].Reason, name)
 	}
 }
 

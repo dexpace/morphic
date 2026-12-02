@@ -114,11 +114,11 @@ const (
 // union is kept under, oneOf's where both are, "" where there is no such
 // component.
 func unionReading(doc *ir.Document, name string) string {
-	td := typeByName(doc, name)
-	if td == nil {
+	typeDef := typeByName(doc, name)
+	if typeDef == nil {
 		return ""
 	}
-	union, isUnion := td.(*ir.Union)
+	union, isUnion := typeDef.(*ir.Union)
 	if isUnion && slices.ContainsFunc(union.Variants, func(variant ir.Variant) bool {
 		return strings.HasPrefix(string(variant.Type.Target), "type/composed/")
 	}) {
@@ -126,7 +126,7 @@ func unionReading(doc *ir.Document, name string) string {
 		return readDistributed
 	}
 	for _, key := range []string{"openapi:oneOf", "openapi:anyOf"} {
-		if kept, ok := td.Common().Unmodeled[key]; ok {
+		if kept, ok := typeDef.Common().Unmodeled[key]; ok {
 			return string(kept.Reason)
 		}
 	}

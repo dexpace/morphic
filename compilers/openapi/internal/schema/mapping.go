@@ -194,18 +194,18 @@ func indexBranches(loweringContext lowering.Ctx, unionSite loweredUnionSite, var
 		if !unionSite.variantBranch(loweringContext, n, st) || i == len(variants) {
 			continue
 		}
-		vptr := key.branchAt(unionSite.pointer, n)
-		branchIndexValue.pointers = append(branchIndexValue.pointers, vptr)
+		variantPointer := key.branchAt(unionSite.pointer, n)
+		branchIndexValue.pointers = append(branchIndexValue.pointers, variantPointer)
 		keepFirst(branchIndexValue.is, variants[i].Type.Target, i)
-		branchIndexValue.key(loweringContext, st, vptr, i)
+		branchIndexValue.key(loweringContext, st, variantPointer, i)
 	}
 	return branchIndexValue
 }
 
-// key keys st, the branch written at vptr, as i: its own position's declared
-// type, and each position its chain of $refs passes.
-func (x *branchIndex) key(loweringContext lowering.Ctx, st *statement.Statement, vptr jsontext.Pointer, i int) {
-	own := loweringContext.Position(vptr)
+// key keys st, the branch written at variantPointer, as i: its own position's
+// declared type, and each position its chain of $refs passes.
+func (x *branchIndex) key(loweringContext lowering.Ctx, st *statement.Statement, variantPointer jsontext.Pointer, i int) {
+	own := loweringContext.Position(variantPointer)
 	if id, ok := declaredAt(loweringContext, own, st); ok {
 		keepFirst(x.is, id, i)
 	}
@@ -276,11 +276,11 @@ func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discr
 // discriminatorDefault resolves an OpenAPI 3.2 defaultMapping to the type it
 // routes to, as discriminatorMapping resolves an entry.
 func discriminatorDefault(loweringContext lowering.Ctx, ts *compile.Types, discriminator *statement.Discriminator, branchIndexValue *branchIndex, pointer jsontext.Pointer) (ir.TypeID, []ir.Diagnostic) {
-	dm := discriminator.DefaultMapping
-	if dm == "" || branchIndexValue.routesDead(routeByDefaultMapping, "") {
+	defaultMapping := discriminator.DefaultMapping
+	if defaultMapping == "" || branchIndexValue.routesDead(routeByDefaultMapping, "") {
 		return "", nil
 	}
-	id, ok, diags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, dm, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))
+	id, ok, diags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, defaultMapping, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))
 	if !ok {
 		return "", diags
 	}

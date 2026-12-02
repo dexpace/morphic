@@ -339,9 +339,9 @@ func TestAllOf_IdenticalNodesAreOneType(t *testing.T) {
 					assert.Len(t, property.Unmodeled, 1, "the other $ref is kept (order %d)", i)
 				}
 				for _, name := range []string{"P", "Q"} {
-					td, ok := doc.Types[componentID(name)]
+					typeDef, ok := doc.Types[componentID(name)]
 					require.True(t, ok, "%s (order %d)", name, i)
-					for key, unmodeledEntry := range td.Common().Unmodeled {
+					for key, unmodeledEntry := range typeDef.Common().Unmodeled {
 						assert.True(t, strings.HasPrefix(string(unmodeledEntry.Provenance.Pointer), "/components/schemas/"+name+"/"),
 							"%s keeps where its %s came from, got %q (order %d)", name, key, unmodeledEntry.Provenance.Pointer, i)
 					}
