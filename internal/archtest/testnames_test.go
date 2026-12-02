@@ -236,13 +236,13 @@ func takesTestingT(fn *ast.FuncDecl, testingNames []string) bool {
 }
 
 // TestTestNameProblems_ReportsANameNoTestDeclares plants names in Markdown a
-// test declares, a family prefix, a subtest, a placeholder, a name inside a
-// longer span or another command's -run, and names nothing declares, in a
-// document, a skill and under testdata, each bare, qualified by its package,
-// the wrong one and one no file has, and in -run patterns of each form: a
-// family's prefix anchored at its end, a span's second command, and an escaped
-// pipe in a table row and an indented code block. A test file imports testing
-// under another name, and one imports a package that only shares testing's
+// test declares, a family prefix, a subtest, a placeholder, also under a real
+// package, a name inside a longer span or another command's -run, and names
+// nothing declares, in a document, a skill and under testdata, each bare,
+// qualified by its package, the wrong one and one no file has, and in -run
+// patterns: a family's prefix anchored at its end, a span's second command,
+// and an escaped pipe in a table row and an indented code block. One test file
+// imports testing under another name, one a package sharing only testing's
 // name.
 func TestTestNameProblems_ReportsANameNoTestDeclares(t *testing.T) {
 	t.Parallel()
@@ -270,7 +270,7 @@ func TestImpostor(t *testing.T) {}
 		"`TestFunc_Scenario`; `TestGone(t)` is a call, `gotest -run TestGone` no command.\n"+
 		"`TestGone` and `TestHelper` and `TestNotATest`.\n"+
 		"`a.TestReal`, `a.TestFamily`, `b.TestOther/sub` and `package.TestName`.\n"+
-		"`b.TestReal` and `c.TestReal`.\n"+
+		"`b.TestReal`, `c.TestReal` and `a.TestName`.\n"+
 		"`go test ./a -run TestReal`, `go test -run=TestFamily/Sub ./a`, `go test -v --run '^TestOther$'`,\n"+
 		"`go test ./a -run '^TestFamily$'`, `go test ./a -run '^TestFamily_One$|^TestFamily'` and `go test ./a -run 'TestFamily$'`.\n"+
 		"`go test ./a -run 'TestReal|TestRea|Test.*Wide' -update`, `go test -run \"TestAliased|^TestGone$/^row$\"`,\n"+
@@ -299,13 +299,14 @@ func TestImpostor(t *testing.T) {}
 
 	problems, named, err := testNameProblems(root, declared)
 	require.NoError(t, err)
-	assert.Equal(t, 34, named, "each name read is counted once")
+	assert.Equal(t, 35, named, "each name read is counted once")
 	assert.Equal(t, []string{
 		`GUIDE.md:3 names "TestGone", which no test file declares`,
 		`GUIDE.md:3 names "TestHelper", which no test file declares`,
 		`GUIDE.md:3 names "TestNotATest", which no test file declares`,
 		`GUIDE.md:5 names "b.TestReal", which no test file of package b declares`,
 		`GUIDE.md:5 names "c.TestReal", which no test file of package c declares`,
+		`GUIDE.md:5 names "a.TestName", which no test file of package a declares`,
 		`GUIDE.md:7 names "^TestFamily$", which no test file declares`,
 		`GUIDE.md:8 names "TestRea", which no test file declares`,
 		`GUIDE.md:8 names "^TestGone$", which no test file declares`,
