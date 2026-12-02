@@ -19,12 +19,6 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// maxChainHops bounds how many $refs a mapping value's chain reads
-// (styleguide bounded-everything rule). A chain no loop ends that is longer
-// stops at the position the bound reached, as though that position wrote no
-// $ref: a loop breaks the chain where the binding finds it, long before.
-const maxChainHops = 64
-
 // chainNode is one position of a mapping value's chain, the schema held there,
 // which a reference object the position's $ref passes may have the bindings
 // read in another document (reftable.Hop.Target), and the ID of the type
@@ -88,22 +82,23 @@ func valuePosition(loweringContext lowering.Ctx, discriminator *statement.Discri
 	return at, loweringContext.Statements().At(at), ok
 }
 
-// follow returns the chain from start: each $ref read in turn, to the first
-// position writing none, or past maxChainHops to the one the bound reached. A
-// component is read through as any other position: one writing a $ref lowers
-// to a use of what it names, which is no subtype or variant, so a route
-// naming it means what its $ref names, written beside other keys too
-// (referenceOf).
+// follow returns the chain from start: each $ref read in turn (refChain), to
+// the first position writing none, or past maxRefHops, where the bindings
+// resolve no end, to the one the bound reached. A component is read through as
+// any other position: one writing a $ref lowers to a use of what it names,
+// which is no subtype or variant, so a route naming it means what its $ref
+// names, written beside other keys too (referenceOf).
 func follow(loweringContext lowering.Ctx, start chainNode) valueChain {
 	chain := valueChain{chainNodes: []chainNode{start}}
-	for range maxChainHops {
-		decl := referenceOf(loweringContext, chain.end().decl)
-		if decl == nil || !decl.Ref.Bound {
+	for step := range refChain(loweringContext, start.decl) {
+		if step.from == nil {
+			continue
+		}
+		if !step.from.Ref.Bound {
 			break
 		}
-		at, ok := landsAt(decl)
-		next, _ := declaredOf(loweringContext, decl)
-		chainNodeValue := chainNode{at: at, decl: next}
+		at, ok := landsAt(step.from)
+		chainNodeValue := chainNode{at: at, decl: step.statement}
 		if ok {
 			chainNodeValue.id, ok = declaredAt(loweringContext, chainNodeValue.at, chainNodeValue.decl)
 		}

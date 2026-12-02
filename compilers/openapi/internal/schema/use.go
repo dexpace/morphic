@@ -360,31 +360,24 @@ func readLent(loweringContext lowering.Ctx, schemaStatement *statement.Statement
 // schemaStatement starts that writes more than its $ref, then the schema the
 // run ends on and its lending entries, and returns that schema. It is false,
 // the run lending nothing past what it appended, where the run ends on no
-// schema, as a chain that loops or fails does. The table's count of the chain's
-// hops bounds the run.
+// schema, as a chain that loops or fails does.
 func (u *Use) appendFallbackChainRun(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (*statement.Schema, bool) {
-	var referenceSite reftable.ReferenceSite
-	if schemaStatement.Ref != nil && schemaStatement.Ref.Bound {
-		referenceSite = schemaStatement.Ref.Entry
-		if referenceSite.Chain.Status != reftable.Resolved {
-			return nil, false
-		}
+	if ref := schemaStatement.Ref; ref != nil && ref.Bound && ref.Entry.Chain.Status != reftable.Resolved {
+		return nil, false
 	}
-	for range referenceSite.Chain.Hops + 1 {
-		if schemaStatement.Truth != statement.Stated {
+	for step := range refChain(loweringContext, schemaStatement) {
+		written := step.statement
+		if written == nil || written.Truth != statement.Stated {
 			return nil, false
 		}
-		at := placeOf(loweringContext, schemaStatement)
-		if schemaStatement.Ref == nil {
-			u.appendFallbackReferent(schemaStatement.Schema, at)
-			u.lendEntries(loweringContext, schemaStatement.Schema, at)
-			return schemaStatement.Schema, true
+		at := placeOf(loweringContext, written)
+		if written.Ref == nil || writesMoreThanRef(written.Schema) {
+			u.appendFallbackReferent(written.Schema, at)
+			u.lendEntries(loweringContext, written.Schema, at)
 		}
-		if writesMoreThanRef(schemaStatement.Schema) {
-			u.appendFallbackReferent(schemaStatement.Schema, at)
-			u.lendEntries(loweringContext, schemaStatement.Schema, at)
+		if written.Ref == nil {
+			return written.Schema, true
 		}
-		schemaStatement = declared(loweringContext, schemaStatement)
 	}
 	return nil, false
 }

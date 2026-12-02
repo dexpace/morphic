@@ -241,22 +241,18 @@ func TestDiscriminatorMapping_ToAPureRefNamesItsTarget(t *testing.T) {
 	}
 }
 
-// TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap pins the chain's
-// bound as behaviour rather than as a comment, as
-// TestAllOf_DiscriminatorValueChainDeeperThanCap does for the ancestor walk. A
-// chain of $ref positions, or of components, longer than the bound that is no
-// cycle stops at the position the bound reached, so the mapping names what is
-// declared there. The chain exactly the bound long is the control: it reads
-// through to Dog, and tags it.
+// TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap pins that a chain of
+// $ref positions, or of components, the bindings resolve is read to its end
+// however long: one longer than the bound on a chain they resolve no end for
+// reads through to Dog, and tags it, as one exactly the bound long does.
 func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 	t.Parallel()
-	const hopCap = schema.MaxChainHops
+	const hopCap = schema.MaxRefHops
 	// Each kind writes a chain of hops $refs from its first position, which
-	// first names, to Dog, and names its i-th position.
+	// first names, to Dog.
 	kinds := []struct {
 		name, first string
 		chain       func(hops int) string
-		at          func(i int) ir.TypeID
 	}{
 		{"positions", "'#/components/schemas/Kennel/properties/a0'", func(hops int) string {
 			var kennel strings.Builder
@@ -266,8 +262,6 @@ func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 			}
 			fmt.Fprintf(&kennel, "        a%d: {$ref: '#/components/schemas/Dog'}\n", hops-1)
 			return kennel.String()
-		}, func(i int) ir.TypeID {
-			return ir.TypeID(fmt.Sprintf("type/anonymous/components/schemas/Kennel/properties/a%d", i))
 		}},
 		{"components", "C0", func(hops int) string {
 			var chain strings.Builder
@@ -276,7 +270,7 @@ func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 			}
 			fmt.Fprintf(&chain, "    C%d: {$ref: '#/components/schemas/Dog'}\n", hops-1)
 			return chain.String()
-		}, func(i int) ir.TypeID { return componentID(fmt.Sprintf("C%d", i)) }},
+		}},
 	}
 	for _, kind := range kinds {
 		for _, testCase := range []struct {
@@ -286,7 +280,7 @@ func TestDiscriminatorMapping_ChainOfPositionsDeeperThanCap(t *testing.T) {
 			tag  string
 		}{
 			{"as long as the cap", hopCap, componentID("Dog"), "woofer"},
-			{"beyond the cap", hopCap + 1, kind.at(hopCap), "Dog"},
+			{"beyond the cap", hopCap + 1, componentID("Dog"), "woofer"},
 		} {
 			t.Run(kind.name+"/"+testCase.name, func(t *testing.T) {
 				t.Parallel()

@@ -34,14 +34,14 @@ func aliasChain(name string, n int, last string) string {
 // of whose members its type admits, an empty enum, an allOf of conjuncts
 // sharing no kind, an object beside a union no branch of which an object or
 // null satisfies and another type beside a union none of whose branches it
-// admits, each also through a chain of $refs up to the read's cap; and which
-// do not: a type beside a $ref to another kind, a chain past the cap, and
-// `true`, which admits everything.
+// admits, each also through a chain of $refs, one the bindings resolve read to
+// its end however long; and which do not: a type beside a $ref to another
+// kind, and `true`, which admits everything.
 func TestToldWhereWritten_ReadsWhatSaysASchemaAdmitsNothing(t *testing.T) {
 	t.Parallel()
 	rows := map[string]bool{
 		"F": true, "S": true, "K": true, "E": true, "D": true, "AliasS": true, "AliasF": true,
-		"Short0": true, "U": true, "AliasU": true, "W": true, "AliasW": true, "Str": false, "Beside": false, "Long0": false,
+		"Short0": true, "U": true, "AliasU": true, "W": true, "AliasW": true, "Str": false, "Beside": false, "Long0": true,
 		"T": false,
 	}
 	lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", `    F: false

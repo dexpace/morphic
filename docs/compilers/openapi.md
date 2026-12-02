@@ -4441,9 +4441,10 @@ reports, and a `$ref` landing on `false`, on a schema whose value set holds no v
 admits, an empty `enum` among them ([`enum-const`](#enum-const)), on a schema whose own
 conjuncts share no value, or on one writing a union beside its object rest no branch of which an
 instance of the rest satisfies ([`union-beside-structure`](#union-beside-structure)), which is
-reported where it is written, each read through a chain of `$ref`s each admitting no value, up to
-256 of them. So a schema composing a reported one draws no second report, but for the bottom
-([`allof-refinement`](#allof-refinement) point 4), a lowering of its own, which reports it, naming
+reported where it is written, each read through a chain of `$ref`s each admitting no value, to its
+end where the compiler resolves one, and up to 64 of them where it does not. So a schema composing a
+reported one draws no second report, but for the bottom ([`allof-refinement`](#allof-refinement)
+point 4), a lowering of its own, which reports it, naming
 that conjunct `no value`. An inline entry whose
 value set the position lowers as ([`allof-refinement`](#allof-refinement)) and whose keywords leave
 it no kind is read as the same keywords beside the `allOf` are: its `type`, its value set and each
@@ -5591,9 +5592,11 @@ shaped like a component's name only as a name would refuse `cat.yaml`, which 3.0
 text asks for no `./` prefix on a relative reference, let a document write.
 
 From the position a value names, its chain follows each `$ref` in turn, a component's as much as any
-other position's, to the first position writing none, at most 64 `$ref`s, a longer chain stopping
-where the bound reached. A position writing a `$ref` lowers to an alias over what the `$ref` names,
-whatever is written beside it, and an alias is no subtype and no variant, so a route means such a
+other position's, to the first position writing none, however long a chain the compiler resolves to
+an end; one it resolves no end for, running into a loop or failing at a `$ref`, is read at most 64
+`$ref`s, stopping where the bound reached. A position writing a `$ref` lowers to an alias over what
+the `$ref` names, whatever is written beside it, and an alias is no subtype and no variant, so a
+route means such a
 position only where a union's variant is that alias. On a `Model` a value routes to the type
 declared where its chain ends, and a subtype's tag is read off the same chains
 ([`discriminator-value`](#discriminator-value)). A union's `Mapping` names variants, which is what

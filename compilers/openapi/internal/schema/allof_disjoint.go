@@ -341,27 +341,26 @@ func valueSetAtom(loweringContext lowering.Ctx, schema *statement.Schema) (conju
 // its own type admits (docs/compilers/openapi.md#enum-const), its allOf's
 // conjuncts share no kind, which this report reads at it, or no branch of a
 // union beside its body lives, of whatever kind the body is (keepsDeadUnion). A
-// $ref to a schema admitting no value is read through, up to maxAdmissionReads
-// hops; nothing else is reported elsewhere.
+// $ref to a schema admitting no value is read through (refChain); nothing else
+// is reported elsewhere.
 func toldWhereWritten(loweringContext lowering.Ctx, schemaStatement *statement.Statement) bool {
-	for range maxAdmissionReads {
+	for step := range refChain(loweringContext, schemaStatement) {
+		written := step.statement
+		if step.from != nil && (written == nil || !admitsNoValue(loweringContext, conjunctAtom{admits: admissionOf(loweringContext, written).admits, schemaStatement: written})) {
+			return false
+		}
 		switch {
-		case schemaStatement.Truth.ReadsFalse():
+		case written.Truth.ReadsFalse():
 			return true
-		case schemaStatement.Truth != statement.Stated:
+		case written.Truth != statement.Stated:
 			return false
-		case (enumWritten(schemaStatement.Schema) || schemaStatement.Const() != nil) && declaredInstanceTypes(schemaStatement.Schema)&valueKinds(loweringContext, schemaStatement.Schema) == 0:
+		case (enumWritten(written.Schema) || written.Const() != nil) && declaredInstanceTypes(written.Schema)&valueKinds(loweringContext, written.Schema) == 0:
 			return true
-		case schemaStatement.Ref == nil && len(schemaStatement.AllOf) > 0:
-			return conjunctsShareNothing(loweringContext, schemaStatement.Schema)
-		case schemaStatement.Ref == nil && keepsDeadUnion(loweringContext, schemaStatement.Schema):
-			return true
+		case written.Ref == nil && len(written.AllOf) > 0:
+			return conjunctsShareNothing(loweringContext, written.Schema)
+		case written.Ref == nil:
+			return keepsDeadUnion(loweringContext, written.Schema)
 		}
-		next, _ := declaredOf(loweringContext, schemaStatement)
-		if next == nil || !admitsNoValue(loweringContext, conjunctAtom{admits: admissionOf(loweringContext, next).admits, schemaStatement: next}) {
-			return false
-		}
-		schemaStatement = next
 	}
 	return false
 }

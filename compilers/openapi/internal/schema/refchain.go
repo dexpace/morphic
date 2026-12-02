@@ -4,6 +4,8 @@
 package schema
 
 import (
+	"iter"
+
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -25,25 +27,51 @@ func refBranchTarget(loweringContext lowering.Ctx, branch *statement.Statement) 
 	return loweringContext.Statements().Read(nil).Schema
 }
 
+// maxRefHops bounds the $refs a walk reads of a chain the bindings resolve no
+// end for, running into a loop or failing at a hop, each reported where it is
+// written; one they resolve is read to its end (reftable.Chain.Hops).
+const maxRefHops = 64
+
+// chainStep is a statement a walk reaches: its start, with no from, or where
+// the $ref from writes lands, at at, nil where it lands on none.
+type chainStep struct {
+	statement, from *statement.Statement
+	at              reftable.DocumentPointer
+}
+
+// refChain yields start, then each statement the chain of $refs from it lands
+// on, each $ref read alone or beside keywords (referenceOf) through its first
+// hop (declaredOf), ending at a statement writing none or after a hop landing
+// on none. A reader stops it where its own rule says.
+func refChain(loweringContext lowering.Ctx, start *statement.Statement) iter.Seq[chainStep] {
+	return func(yield func(chainStep) bool) {
+		from, hops := referenceOf(loweringContext, start), maxRefHops
+		if from != nil && from.Ref.Bound && from.Ref.Entry.Chain.Status == reftable.Resolved {
+			hops = from.Ref.Entry.Chain.Hops
+		}
+		if !yield(chainStep{statement: start}) {
+			return
+		}
+		for ; from != nil && hops > 0; hops-- {
+			to, at := declaredOf(loweringContext, from)
+			if !yield(chainStep{statement: to, from: from, at: at}) || to == nil {
+				return
+			}
+			from = referenceOf(loweringContext, to)
+		}
+	}
+}
+
 // runEnd returns the statement the run of $refs from schemaStatement ends on:
 // the first schema it reaches writing no $ref, or writing keys beside one,
 // which conjoins the two rather than naming one (statement.Schema.BesideRef),
 // whether or not the chain the bindings follow past it resolves. It is false
-// where a hop before it lands on no schema, and for a loop of $refs, which
-// maxChainHops ends.
+// where a hop before it lands on no schema, and for a loop of $refs.
 func runEnd(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (*statement.Statement, bool) {
-	if referenceSite := schemaStatement.Ref.Entry; schemaStatement.Ref.Bound && referenceSite.Chain.Status == reftable.Resolved && referenceSite.Chain.Hops == 1 {
-		return loweringContext.Statements().At(referenceSite.Chain.End), true // the one hop is the run
-	}
-	for range maxChainHops {
-		next, _ := declaredOf(loweringContext, schemaStatement)
-		switch {
-		case next == nil:
-			return nil, false
-		case next.Ref == nil:
-			return next, true
+	for step := range refChain(loweringContext, schemaStatement) {
+		if step.from != nil && (step.statement == nil || step.statement.Ref == nil) {
+			return step.statement, step.statement != nil
 		}
-		schemaStatement = next
 	}
 	return nil, false
 }

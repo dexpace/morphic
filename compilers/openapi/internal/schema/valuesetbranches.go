@@ -28,10 +28,6 @@ import (
 // the union is its branches' kinds read it.
 const maxMemberJudgments = 4096
 
-// maxBranchHops bounds the $refs a branch is read through to the schema
-// object whose keywords the members are judged against.
-const maxBranchHops = 64
-
 // setMember is one member of the value set the rest of a conjunction states:
 // its value and its key (memberOf).
 type setMember struct {
@@ -324,29 +320,30 @@ func (j *memberJudge) branchRef(loweringContext lowering.Ctx, path string, schem
 	return ir.TypeRef{Target: id}
 }
 
-// branchLanding returns the schema branch schemaStatement's $refs lead to,
-// through at most maxBranchHops, with the context of the document holding it,
-// and false where a $ref lands on none or loops, or a schema on the way
-// conjoins another, by an allOf or by keywords written beside its $ref.
+// branchLanding returns the schema branch schemaStatement's $refs lead to
+// (refChain), with the context of the document holding it, and false where a
+// $ref lands on none or loops, or a schema on the way conjoins another, by an
+// allOf or by keywords written beside its $ref.
 func branchLanding(loweringContext lowering.Ctx, schemaStatement *statement.Statement) (lowering.Ctx, *statement.Statement, bool) {
 	at := loweringContext
-	for range maxBranchHops {
+	for step := range refChain(loweringContext, schemaStatement) {
+		landed := step.statement
+		if step.from != nil {
+			if landed == nil {
+				return at, nil, false
+			}
+			at, _ = lowering.InDocument(at, step.at.Doc)
+		}
 		switch {
-		case schemaStatement.Truth == statement.Anything || schemaStatement.Truth == statement.Nothing:
-			return at, schemaStatement, true
-		case schemaStatement.Truth != statement.Stated || schemaStatement.Truncated || len(schemaStatement.Entries) > 0:
+		case landed.Truth == statement.Anything || landed.Truth == statement.Nothing:
+			return at, landed, true
+		case landed.Truth != statement.Stated || landed.Truncated || len(landed.Entries) > 0:
 			// An allOf, or a $ref written beside other keywords, conjoins
 			// what the judge reads no node of.
 			return at, nil, false
-		case schemaStatement.Ref == nil:
-			return at, schemaStatement, true
+		case landed.Ref == nil:
+			return at, landed, true
 		}
-		next, landing := declaredOf(at, schemaStatement)
-		if next == nil {
-			return at, nil, false
-		}
-		at, _ = lowering.InDocument(at, landing.Doc)
-		schemaStatement = next
 	}
 	return at, nil, false
 }

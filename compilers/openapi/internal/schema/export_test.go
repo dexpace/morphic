@@ -23,8 +23,8 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// MaxChainHops is maxChainHops, for the external tests.
-const MaxChainHops = maxChainHops
+// MaxRefHops is maxRefHops, for the external tests.
+const MaxRefHops = maxRefHops
 
 // MaxAdmissionReads is maxAdmissionReads, for the external tests.
 const MaxAdmissionReads = maxAdmissionReads
