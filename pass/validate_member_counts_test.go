@@ -4,9 +4,11 @@
 package pass_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -66,3 +68,64 @@ func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) 
 	}, found(t, doc, defaultCode))
 }
 
+// countedChains are the compositions TestValidate_MemberCountsCostLinearWork
+// validates at a size: n models, each writing a minimum of its place in the
+// chain, composed in a chain of bases and in a chain of mixins each named
+// through an alias, the last model's maximum of 0 crossing the minimum its
+// composition brings.
+func countedChains() map[string]func(n int) *ir.Document {
+	model := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("type/m%05d", i)) }
+	build := func(n int, compose func(composer *ir.Model, i int, types ir.TypeRegistry)) *ir.Document {
+		types := ir.TypeRegistry{}
+		for i := range n {
+			composer := countedModel(model(i), "", new(int64(i)), nil)
+			if i == n-1 {
+				composer.Constraints.MaxProperties = new(int64(0))
+			}
+			if i > 0 {
+				compose(composer, i, types)
+			}
+			types[composer.ID] = composer
+		}
+		return &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: types}
+	}
+	return map[string]func(n int) *ir.Document{
+		"a chain of bases": func(n int) *ir.Document {
+			return build(n, func(composer *ir.Model, i int, _ ir.TypeRegistry) {
+				composer.Base = &ir.TypeRef{Target: model(i - 1)}
+			})
+		},
+		"a chain of mixins through aliases": func(n int) *ir.Document {
+			return build(n, func(composer *ir.Model, i int, types ir.TypeRegistry) {
+				alias := ir.TypeID(fmt.Sprintf("type/a%05d", i))
+				types[alias] = &ir.Scalar{ID: alias, Base: &ir.TypeRef{Target: model(i - 1)}, Provenance: provAt(string(alias))}
+				composer.Mixins = []ir.TypeRef{{Target: alias}}
+			})
+		},
+	}
+}
+
+// TestValidate_MemberCountsCostLinearWork holds validating each countedChains
+// composition to one finding, at its last model, whose crossed counts reach
+// back to the chain's start, and its allocations and bytes to linear growth
+// around 125, 250 and 500 models, as
+// TestValidate_DiscriminatorRoutesCostLinearWork does: reading each model's
+// composition of its own grows with the square of the chain. It does not run
+// in parallel, since both counts are process-wide.
+func TestValidate_MemberCountsCostLinearWork(t *testing.T) {
+	for name, build := range countedChains() {
+		var allocs, bytes [3]float64
+		for k, n := range []int{125, 250, 500} {
+			allocs[k], bytes[k] = costAround(t, n, build, func(t *testing.T, size int, diags []ir.Diagnostic) {
+				counts := withCode(diags, boundsCode)
+				require.Len(t, counts, 1, "%s of %d: one finding", name, size)
+				require.Equal(t, fmt.Sprintf("bounds admit no object: none has at least %d members and at most 0", size-1),
+					counts[0].Message, "%s of %d: the last model's counts reach the chain's start", name, size)
+			})
+		}
+		assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]),
+			"%s: allocations around 125, 250, 500: %v", name, allocs)
+		assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]),
+			"%s: bytes around 125, 250, 500: %v", name, bytes)
+	}
+}
