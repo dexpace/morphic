@@ -87,7 +87,7 @@ func listing(st *statement.Statement) []string {
 // after its own entries, MaxFlattenDepth lists flattened and the entry one
 // list deeper capped, a $ref entry writing an allOf beside it listed as its
 // reference, the allOf's entries and then the rest as their wrapper, a
-// boolean entry and one writing an empty allOf listed as they stand.
+// boolean entry and one writing an empty allOf listed as they are.
 func TestFlatten_ListsWhatWalkAllOfLists(t *testing.T) {
 	t.Parallel()
 	table, loweringContext := tableOver(t, document("3.1.0",

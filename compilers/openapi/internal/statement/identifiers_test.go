@@ -10,13 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestSchema_WritesOnlyIdentifierAndMetaKeywords pins the predicate a silent
-// applicator is read by (docs/compilers/openapi.md#shape-applicator): a schema
-// writing only identifier and meta keywords, in each dialect's spelling of
-// them, or none at all, admits every instance and states nothing a kind is
-// inferred from,
-// while a note, an extension, an unevaluated keyword or any other keyword
-// beside them states something.
+// TestSchema_WritesOnlyIdentifierAndMetaKeywords pins the predicate an
+// unreported applicator is read by
+// (docs/compilers/openapi.md#shape-applicator): a schema writing only
+// identifier and meta keywords, in each dialect's spelling of them, or none at
+// all, admits every instance and states nothing a kind is inferred from, while
+// a note, an extension, an unevaluated keyword or any other keyword beside them
+// states something.
 func TestSchema_WritesOnlyIdentifierAndMetaKeywords(t *testing.T) {
 	t.Parallel()
 	const (

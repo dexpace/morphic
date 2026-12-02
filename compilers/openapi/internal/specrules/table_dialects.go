@@ -8,7 +8,7 @@ package specrules
 // it, what builds the keywords it reads in place of the minor's, nil where
 // they are the minor's own, the rules it states beyond the Schema Object's,
 // whether it ignores the keywords beside a `$ref`, as the drafts before
-// 2019-09 do, and, for a draft, whether true and false stand as schemas, as
+// 2019-09 do, and, for a draft, whether true and false are schemas, as
 // they do from draft 6. The keywords are built only for a dialect a schema
 // names, so a compile naming none pays for no row of one.
 type dialect struct {

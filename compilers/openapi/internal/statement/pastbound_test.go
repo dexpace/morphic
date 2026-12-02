@@ -402,7 +402,7 @@ func outranking(version, deep, listed, beside string, deepFirst bool) string {
 // Where the source past the bound comes first, it outranks the listed key,
 // which is then not read, and the schema compiles as with neither source
 // writing the keyword; where the listed source comes first, it is read as
-// written. A listed key equal to the value it loses to is left out too.
+// written. A listed key equal to the value chosen over it is left out too.
 func TestRead_PastTheMergeBoundAnOutrankedKeyIsLeftOut(t *testing.T) {
 	t.Parallel()
 	type outranks struct {

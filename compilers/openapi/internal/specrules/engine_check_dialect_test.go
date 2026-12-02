@@ -39,7 +39,7 @@ func findingsIn(t *testing.T, dialect, doc string) []finding {
 
 // TestCheck_ASchemaIsHeldToItsDialectsRows pins a schema read with a JSON
 // Schema draft's rows: each keyword is held to the draft's row and rules, a
-// schema only the draft places is entered, true and false stand as schemas
+// schema only the draft places is entered, true and false are schemas
 // only from draft 6, a keyword only 2020-12 defines is warned of and judged by
 // its row, and a draft's own tuple is read as one.
 func TestCheck_ASchemaIsHeldToItsDialectsRows(t *testing.T) {

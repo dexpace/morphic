@@ -143,9 +143,9 @@ func TestSchemaRules_ReadEachRowAtItsMinor(t *testing.T) {
 func TestSchemaRules_EachDraftReadsItsOwnKeywords(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		dialect                                      string
-		list, rest, dependencies, id, boolean, inert bool
-		recursive, defs, constant                    bool
+		dialect                                                 string
+		list, rest, dependencies, id, boolean, ignoresRefFields bool
+		recursive, defs, constant                               bool
 	}{
 		{draft04, true, true, true, true, true, true, false, false, false},
 		{draft06, true, true, true, false, false, true, false, false, true},
@@ -161,7 +161,7 @@ func TestSchemaRules_EachDraftReadsItsOwnKeywords(t *testing.T) {
 		assert.Equal(t, tc.dependencies, schemaRules.Defines("dependencies"), "%s dependencies", tc.dialect)
 		assert.Equal(t, tc.id, schemaRules.Defines("id") && !schemaRules.Defines("$id"), "%s id", tc.dialect)
 		assert.Equal(t, tc.boolean, schemaRules.Takes("exclusiveMinimum", specrules.Boolean), "%s bound", tc.dialect)
-		assert.Equal(t, tc.inert, schemaRules.IgnoresRefFields(), "%s $ref siblings", tc.dialect)
+		assert.Equal(t, tc.ignoresRefFields, schemaRules.IgnoresRefFields(), "%s $ref siblings", tc.dialect)
 		assert.Equal(t, tc.recursive, schemaRules.Defines("$recursiveRef"), "%s $recursiveRef", tc.dialect)
 		assert.Equal(t, tc.defs, schemaRules.Defines("$defs"), "%s $defs", tc.dialect)
 		assert.Equal(t, tc.constant, schemaRules.Defines("const"), "%s const", tc.dialect)

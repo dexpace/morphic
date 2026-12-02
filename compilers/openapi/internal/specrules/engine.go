@@ -34,7 +34,7 @@ type Options struct {
 	// position.
 	Locate Locator
 	// Seen, when set, is told each mapping read as an object of a kind and
-	// not as a Reference Object standing in its place. The node is the
+	// not as a Reference Object taking its place. The node is the
 	// mapping itself, its aliases followed.
 	Seen func(kind Kind, node *yaml.Node)
 	// Skip, when set, is asked of each mapping about to be read as an object
@@ -48,7 +48,7 @@ type Options struct {
 	// shares, with refused false. The node is the value, its alias followed.
 	Judged func(node *yaml.Node, refused bool)
 	// Referenced, when set, is told each mapping read as a Reference Object
-	// standing in the place of an object of kind, its aliases followed.
+	// taking the place of an object of kind, its aliases followed.
 	Referenced func(kind Kind, node *yaml.Node)
 	// Shared, when set, reads the root as an object other places may read as
 	// other kinds, so Judged is told every value the check accepts, not only
@@ -73,7 +73,7 @@ type Options struct {
 	Rows SchemaRules
 	// RootRows, when set, returns the rows the schema at a pointer, Root
 	// included, is read with where it roots a dialect of its own, which
-	// stand over Rows and the rows of a schema holding it.
+	// sit over Rows and the rows of a schema holding it.
 	RootRows func(at jsontext.Pointer) (SchemaRules, bool)
 	// Later, when set, is handed each Schema Object no schema holds, which
 	// the check then does not read: the rows it is read with are not known
@@ -199,7 +199,7 @@ type objectToCheck struct {
 
 // frame is a mapping read as an object, how deep it is, and for a Schema
 // Object the rows it is read with, which its object is. booleans reports that
-// true and false stand as the schemas its fields hold: by its rows for a
+// true and false are the schemas its fields hold: by its rows for a
 // Schema Object, which decides for those it holds, else by its minor, where
 // the rows a schema is read with have the last word (shapeOf). where,
 // unless empty, names what a finding about it holds it to in place of its
@@ -528,7 +528,7 @@ func (f frame) addedLater(key string, minor Minor) (Field, bool) {
 }
 
 // asLater returns f as it reads fld, a field the dialect the compiler reads
-// natively added: true and false stand as schemas there, as from 3.1, and a
+// natively added: true and false are schemas there, as from 3.1, and a
 // finding holds it to that dialect's minor. Only fld's row is that dialect's:
 // the rules run at the declared minor, so at 3.0 none 3.1 states over the
 // field holds, such as prefixItems holding an entry.
