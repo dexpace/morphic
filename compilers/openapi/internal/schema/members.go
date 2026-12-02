@@ -34,13 +34,14 @@ type members struct {
 	// queued says settleMembers is queued, once a run.
 	queued bool
 	// reg is the registry the settlement reads, aliases the index of its alias
-	// chains the settlement is handed, and readings merge's readings of them,
-	// built at the first model settled, whose fields are their walk.
-	reg      ir.TypeRegistry
-	aliases  *ir.AliasChainIndex
-	readings *merge.AliasChainAnswerMemos
+	// chains the settlement is handed, and aliasChainMemos merge's memos of
+	// answers along them, built at the first model settled, whose fields are
+	// their walk.
+	reg             ir.TypeRegistry
+	aliases         *ir.AliasChainIndex
+	aliasChainMemos *merge.AliasChainAnswerMemos
 	// valueAdmission is the folds' value admission reader over reg and
-	// aliases (runValueAdmissionReader), built with readings.
+	// aliases (runValueAdmissionReader), built with aliasChainMemos.
 	valueAdmission *ir.ValueAdmissionReader
 	// reach answers what the round's composition reaches, from an index over
 	// the registry as the round reads it, and minted holds the nodes the
@@ -272,20 +273,20 @@ func (rec *members) settleCycle(reg ir.TypeRegistry, component []ir.TypeID, sour
 // through, reading the run's alias chains through the readings built at the
 // first model settled.
 func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields, sources []ir.SourceInfo) merge.Merger {
-	if rec.readings == nil {
-		rec.readings = merge.NewAliasChainAnswerMemos(reg.Lookup, rec.aliases, modelFieldsValue)
+	if rec.aliasChainMemos == nil {
+		rec.aliasChainMemos = merge.NewAliasChainAnswerMemos(reg.Lookup, rec.aliases, modelFieldsValue)
 	}
 	trackers := runTrackersOf(modelFieldsValue.loweringContext)
 	return merge.Merger{
-		Reg:                  reg,
-		IDs:                  modelFieldsValue.loweringContext.IDs(),
-		Doc:                  modelFieldsValue.loweringContext.Place(),
-		Sources:              sources,
-		AliasChainAnswerMemos:   rec.readings,
-		ValueAdmissionReader: runValueAdmissionReader(rec, reg),
-		Discarded:            trackers.discarded,
-		DiscardedSites:       &trackers.discardedSites,
-		Walk:                 modelFieldsValue,
+		Reg:                   reg,
+		IDs:                   modelFieldsValue.loweringContext.IDs(),
+		Doc:                   modelFieldsValue.loweringContext.Place(),
+		Sources:               sources,
+		AliasChainAnswerMemos: rec.aliasChainMemos,
+		ValueAdmissionReader:  runValueAdmissionReader(rec, reg),
+		Discarded:             trackers.discarded,
+		DiscardedSites:        &trackers.discardedSites,
+		Walk:                  modelFieldsValue,
 	}
 }
 
