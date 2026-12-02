@@ -24,11 +24,11 @@ import (
 func UseDocs[T, S any, R interface {
 	*S
 	Referenced[T]
-}](b *typed.Bindings, ref R, docs ir.Docs) ir.Docs {
-	if _, ok := b.Reference(ref); !ok {
+}](bindings *typed.Bindings, ref R, docs ir.Docs) ir.Docs {
+	if _, ok := bindings.Reference(ref); !ok {
 		return docs
 	}
-	hops := Hops[T, S](b, ref)
+	hops := Hops[T, S](bindings, ref)
 	written := append(make([]*yaml.Node, 0, 1+len(hops)), writtenAs(ref))
 	for _, hop := range hops {
 		written = append(written, writtenAs(hop.Ref))

@@ -63,11 +63,11 @@ func EffectiveVisibility(chain []*statement.Schema) (ir.Visibility, bool) {
 // occurrence is true, and false the same as absent.
 func anyFlag(chain []*statement.Schema, accessor func(*statement.Notes) *bool) bool {
 	return slices.ContainsFunc(chain, func(schema *statement.Schema) bool {
-		v := (*bool)(nil)
+		flag := (*bool)(nil)
 		if notes := notesIn(schema); notes != nil {
-			v = accessor(notes)
+			flag = accessor(notes)
 		}
-		return v != nil && *v
+		return flag != nil && *flag
 	})
 }
 
@@ -484,8 +484,8 @@ func applyNodeType(unmodeled *ir.Unmodeled, hints *ir.XMLHints, xml *statement.X
 
 // definedNodeType reports whether v is a node type OpenAPI 3.2 defines, the
 // domain ir.XMLHints.NodeType holds.
-func definedNodeType(v string) bool {
-	switch v {
+func definedNodeType(typeName string) bool {
+	switch typeName {
 	case "element", "attribute", "text", "cdata", "none":
 		return true
 	}
@@ -622,12 +622,12 @@ func schemaExamplesAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 func AppendExample(out []ir.Example, proto ir.Example, node *yaml.Node,
 	doc provenance.Doc, base jsontext.Pointer, seg ...string,
 ) ([]ir.Example, []ir.Diagnostic) {
-	irValue, err := value.FromNode(node)
+	result, err := value.FromNode(node)
 	if err != nil {
 		return out, []ir.Diagnostic{diag.Newf(ir.SeverityWarning, diag.DegradedConstruct,
 			doc.At(base+ids.Ptr(seg...)), "example: %s", err.Error())}
 	}
-	proto.Value = &irValue
+	proto.Value = &result
 	return append(out, proto), nil
 }
 

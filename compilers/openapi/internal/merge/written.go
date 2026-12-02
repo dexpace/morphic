@@ -23,8 +23,8 @@ func writtenBefore(a, b ir.Provenance) bool {
 // fold's cut and a cycle's fold read declarations in.
 func writtenOrder(merger *Merger, decls []declaration) []int {
 	places, order := make([]ir.Provenance, len(decls)), make([]int, len(decls))
-	for i, declarationValue := range decls {
-		places[i], order[i] = fieldPlace(merger, declarationValue, fieldGivenTogether), i
+	for i, declaration := range decls {
+		places[i], order[i] = fieldPlace(merger, declaration, fieldGivenTogether), i
 	}
 	slices.SortStableFunc(order, func(a, b int) int { return compareSourceOrder(places[a], places[b]) })
 	return order

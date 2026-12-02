@@ -28,8 +28,8 @@ func typeEdges(limit int, typeDef TypeDef) iter.Seq[TypeID] {
 		if IsNilTypeDef(typeDef) {
 			return
 		}
-		edgeWalkValue := edgeWalk{yield: yield, steps: stepLimit{stepsLeft: limit}}
-		edgeWalkValue.def(typeDef)
+		edgeWalk := edgeWalk{yield: yield, steps: stepLimit{stepsLeft: limit}}
+		edgeWalk.def(typeDef)
 	}
 }
 
@@ -137,9 +137,9 @@ func (w *edgeWalk) value(value *Value, depth int) {
 	if value.Ref != nil {
 		w.id(value.Ref.Type)
 	}
-	if constructorValue := value.Constructor; constructorValue != nil && w.path.enter(constructorValue, 0) {
-		w.id(constructorValue.Scalar)
-		w.values(constructorValue.Args, depth+1)
+	if constructor := value.Constructor; constructor != nil && w.path.enter(constructor, 0) {
+		w.id(constructor.Scalar)
+		w.values(constructor.Args, depth+1)
 		w.path.leave()
 	}
 }
@@ -197,12 +197,12 @@ func (w *edgeWalk) input(in *ScenarioInput) {
 }
 
 // availability yields the prior types a versioning timeline records.
-func (w *edgeWalk) availability(a *Availability) {
-	if a == nil {
+func (w *edgeWalk) availability(availability *Availability) {
+	if availability == nil {
 		return
 	}
-	for i := range a.TypeChangedFrom {
-		w.ref(&a.TypeChangedFrom[i].Type)
+	for i := range availability.TypeChangedFrom {
+		w.ref(&availability.TypeChangedFrom[i].Type)
 	}
 }
 
@@ -269,14 +269,14 @@ func (w *edgeWalk) parameter(parameter *Parameter) {
 
 // additional yields the catch-all value and key types and each pattern's value
 // type.
-func (w *edgeWalk) additional(a *AdditionalProperties) {
-	if a == nil {
+func (w *edgeWalk) additional(additional *AdditionalProperties) {
+	if additional == nil {
 		return
 	}
-	w.ref(a.Value)
-	w.ref(a.Key)
-	for i := range a.Patterns {
-		w.ref(&a.Patterns[i].Value)
+	w.ref(additional.Value)
+	w.ref(additional.Key)
+	for i := range additional.Patterns {
+		w.ref(&additional.Patterns[i].Value)
 	}
 }
 

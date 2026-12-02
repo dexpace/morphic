@@ -16,7 +16,7 @@ type state uint8
 
 const (
 	sRaw state = iota
-	sValue
+	s
 	sDocument
 	sComponents
 	sSchemaMap
@@ -129,22 +129,22 @@ func (p place) held() bool { return modelled(p.state) && !p.beneath }
 // reads: a schema, a map or list of them, a literal kept raw, a list of
 // literals, or a value.
 func schemaFields() map[string]state {
-	m := map[string]state{}
+	transitions := map[string]state{}
 	for _, k := range []string{"not", "if", "then", "else", "additionalProperties", "items", "contains",
 		"propertyNames", "unevaluatedItems", "unevaluatedProperties", "contentSchema"} {
-		m[k] = sSchema
+		transitions[k] = sSchema
 	}
 	for _, k := range []string{"properties", "patternProperties", "dependentSchemas", "$defs"} {
-		m[k] = sSchemaMap
+		transitions[k] = sSchemaMap
 	}
 	for _, k := range []string{"allOf", "anyOf", "oneOf", "prefixItems"} {
-		m[k] = sSchemaList
+		transitions[k] = sSchemaList
 	}
 	for _, k := range []string{"example", "default", "const"} {
-		m[k] = sRaw
+		transitions[k] = sRaw
 	}
 	for _, k := range []string{"enum", "examples"} {
-		m[k] = sRawEntries
+		transitions[k] = sRawEntries
 	}
 	for _, k := range []string{"$ref", "$id", "$schema", "$anchor", "type", "title", "description", "format",
 		"multipleOf", "maximum", "minimum", "exclusiveMaximum", "exclusiveMinimum", "maxLength", "minLength",
@@ -153,9 +153,9 @@ func schemaFields() map[string]state {
 		"deprecated", "discriminator", "xml", "externalDocs", "$vocabulary", "dependentRequired"} {
 		// The rule table judges such a value entry by entry and places a finding
 		// at each it refuses, so NamedPointerBytes names it node by node.
-		m[k] = sValue
+		transitions[k] = s
 	}
-	return m
+	return transitions
 }
 
 // entries maps a container state to the state of each of its entries.
@@ -207,22 +207,22 @@ var refStates = []state{sPathItem, sParameter, sHeader, sRequestBody, sResponse,
 func (k RefKind) state() state { return refStates[k-1] }
 
 // step is the state one token below stateValue.
-func step(stateValue state, token string) state {
-	switch stateValue {
+func step(from state, token string) state {
+	switch from {
 	case sRaw:
 		return sRaw
-	case sValue, sObject:
-		return sValue
+	case s, sObject:
+		return s
 	case sLoose:
 		return looseStep(token)
 	}
-	if state, ok := entries[stateValue]; ok {
-		if strings.HasPrefix(token, "x-") && extensible[stateValue] {
+	if state, ok := entries[from]; ok {
+		if strings.HasPrefix(token, "x-") && extensible[from] {
 			return sRaw
 		}
 		return state
 	}
-	if next, ok := fields[stateValue][token]; ok {
+	if next, ok := fields[from][token]; ok {
 		return next
 	}
 	return sRaw
@@ -244,16 +244,16 @@ func looseStep(token string) state {
 }
 
 // stateOf is the state tokens reach from stateValue.
-func stateOf(stateValue state, tokens []string) state {
+func stateOf(state state, tokens []string) state {
 	for _, t := range tokens {
-		stateValue = step(stateValue, t)
+		state = step(state, t)
 	}
-	return stateValue
+	return state
 }
 
 // roleOf is the role a position read at state stateValue has.
-func roleOf(stateValue state) Role {
-	switch stateValue {
+func roleOf(state state) Role {
+	switch state {
 	case sSchema:
 		return Schema
 	case sRaw:
@@ -265,8 +265,8 @@ func roleOf(stateValue state) Role {
 
 // modelled reports whether the model holds a position read at stateValue as an
 // object or a list of its own, rather than as raw YAML or a scalar value.
-func modelled(stateValue state) bool {
-	return stateValue != sRaw && stateValue != sValue
+func modelled(state state) bool {
+	return state != sRaw && state != s
 }
 
 // DefinitionsCeiling returns the shallowest ancestor pointer of at in at.Doc
@@ -351,6 +351,6 @@ func dialectSchemaStep(token string, afterItems bool) (state, bool) {
 
 // isArrayIndex reports whether token spells a non-negative base-10 integer.
 func isArrayIndex(token string) bool {
-	n, err := strconv.Atoi(token)
-	return err == nil && n >= 0
+	index, err := strconv.Atoi(token)
+	return err == nil && index >= 0
 }

@@ -38,7 +38,7 @@ func (b *builder) intersectionEntries(own ir.Unmodeled, all []member, nodes []ir
 		}
 	}
 	var out ir.Unmodeled
-	apart := map[int]map[string]jsontext.Value{}
+	apart := map[declarationIndex]map[string]jsontext.Value{}
 	for _, key := range slices.Sorted(maps.Keys(holders)) {
 		held := holders[key]
 		if entry, alike := keptAlike(b.f.g.Walk, key, held, entriesOf); alike {
@@ -81,7 +81,7 @@ func keptAlike(walk FieldDeclarationContext, key string, holders []int, entriesO
 // key to what its declaration keeps apart, by the keyword the key names below
 // the vocabulary's prefix. A declaration another model brings keeps its own on
 // its node there.
-func (b *builder) collectApart(apart map[int]map[string]jsontext.Value, key string, holders []int, all []member,
+func (b *builder) collectApart(apart map[declarationIndex]map[string]jsontext.Value, key string, holders []int, all []member,
 	entriesOf func(int) ir.Unmodeled,
 ) {
 	keyword := strings.TrimPrefix(key, annotation.EntryKey("", ""))
@@ -102,7 +102,7 @@ func (b *builder) collectApart(apart map[int]map[string]jsontext.Value, key stri
 // other declarations at the node, under degraded_lowering, as one position
 // keeps an entry's, and reports it with one info where the build is no dry
 // run. An object that will not encode fails the build.
-func (b *builder) keepApart(out *ir.Unmodeled, decl int, keywords map[string]jsontext.Value) {
+func (b *builder) keepApart(out *ir.Unmodeled, decl declarationIndex, keywords map[string]jsontext.Value) {
 	at := b.f.decls[decl].property.Provenance
 	raw, err := json.Marshal(keywords, json.Deterministic(true))
 	if err != nil {

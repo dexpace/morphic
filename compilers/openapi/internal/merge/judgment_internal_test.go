@@ -15,9 +15,9 @@ import (
 )
 
 // hoisted returns node hoisted at the nth declaration declsOf gives.
-func hoisted[T ir.TypeDef](n int, node T) T {
+func hoisted[T ir.TypeDef](count int, node T) T {
 	common := node.Common()
-	common.Anonymous, common.Provenance = true, ptrAt(declaredAt(n))
+	common.Anonymous, common.Provenance = true, ptrAt(declaredAt(count))
 	return node
 }
 
@@ -27,12 +27,12 @@ func hoisted[T ir.TypeDef](n int, node T) T {
 // union holding both; a tagged one, or one whose variants differ, does not.
 func TestFold_TwoUnionsAlikeMeetTheirBoundsWhereTheirVariantsAreOne(t *testing.T) {
 	t.Parallel()
-	union := func(id ir.TypeID, n int, constraints *ir.Constraints, variants ...ir.PrimitiveKind) *ir.Union {
+	union := func(id ir.TypeID, count int, constraints *ir.Constraints, variants ...ir.PrimitiveKind) *ir.Union {
 		node := &ir.Union{ID: id, Exclusive: true, Closed: true, Constraints: constraints}
 		for _, kind := range variants {
 			node.Variants = append(node.Variants, ir.Variant{Type: primitiveRef(kind)})
 		}
-		return hoisted(n, node)
+		return hoisted(count, node)
 	}
 	minLength, maxLength := &ir.Constraints{MinLength: new(int64(2))}, &ir.Constraints{MaxLength: new(int64(8))}
 	reg := narrowingRegistry()
@@ -89,12 +89,12 @@ func TestTypeJudge_NullAloneIsJudgedByWhatTheOtherAdmits(t *testing.T) {
 // null stay disjoint.
 func TestFold_ValueSetsSharingNullAloneMeetAtNull(t *testing.T) {
 	t.Parallel()
-	enum := func(id ir.TypeID, n int, values ...string) *ir.Enum {
+	enum := func(id ir.TypeID, count int, values ...string) *ir.Enum {
 		node := &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Closed: true}
 		for _, v := range values {
 			node.Members = append(node.Members, ir.EnumMember{ID: ir.EnumMemberID(string(id) + "/" + v), Value: stringValue(v)})
 		}
-		return hoisted(n, node)
+		return hoisted(count, node)
 	}
 	reg := narrowingRegistry()
 	reg["type/ab"], reg["type/cd"], reg["type/ef"] = enum("type/ab", 0, "a", "b"), enum("type/cd", 1, "c", "d"), enum("type/ef", 2, "e", "f")
@@ -216,12 +216,12 @@ func TestFold_AValueAnotherDeclarationsKeptEntryRefusesIsNotTaken(t *testing.T) 
 // and two listing different sets, or sets of different sizes, are not.
 func TestTypeJudge_ModelsComposingOneSetOfPartsAreCopies(t *testing.T) {
 	t.Parallel()
-	model := func(id ir.TypeID, n int, mixins ...ir.TypeID) *ir.Model {
+	model := func(id ir.TypeID, count int, mixins ...ir.TypeID) *ir.Model {
 		node := &ir.Model{ID: id}
 		for _, mixin := range mixins {
 			node.Mixins = append(node.Mixins, ref(mixin))
 		}
-		return hoisted(n, node)
+		return hoisted(count, node)
 	}
 	reg := judgeRegistry()
 	part := func(id ir.TypeID, member string) *ir.Model {

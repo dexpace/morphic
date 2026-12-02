@@ -48,8 +48,8 @@ func WritesReference(raw ir.RawValue) bool {
 			return !errors.Is(err, io.EOF)
 		}
 		// In an object a name is each odd token, its value each even one.
-		kind, n := dec.StackIndex(dec.StackDepth())
-		if tok.Kind() != '"' || kind != '{' || n%2 != 1 || !slices.Contains(referenceKeywords, tok.String()) {
+		kind, index := dec.StackIndex(dec.StackDepth())
+		if tok.Kind() != '"' || kind != '{' || index%2 != 1 || !slices.Contains(referenceKeywords, tok.String()) {
 			continue
 		}
 		value, err := dec.ReadToken()
@@ -72,8 +72,8 @@ func ReferenceSites(raw ir.RawValue) ([]jsontext.Pointer, bool) {
 		if err != nil {
 			return sites, errors.Is(err, io.EOF)
 		}
-		kind, n := dec.StackIndex(dec.StackDepth())
-		if tok.Kind() != '"' || kind != '{' || n%2 != 1 || !slices.Contains(referenceKeywords, tok.String()) {
+		kind, index := dec.StackIndex(dec.StackDepth())
+		if tok.Kind() != '"' || kind != '{' || index%2 != 1 || !slices.Contains(referenceKeywords, tok.String()) {
 			continue
 		}
 		at := dec.StackPointer().Parent()

@@ -483,9 +483,9 @@ func TestValueAdmissionReader_AnswersACycleOfUnionsAlikeInEveryOrder(t *testing.
 
 // chainTypes is a chain of n aliases over a bounded integer, I1 over I0 and
 // each next over the one before, the shape many defaults over one chain read.
-func chainTypes(n int) ir.TypeRegistry {
+func chainTypes(count int) ir.TypeRegistry {
 	registry := admissionTypes(aliasOf("type/I0", primitiveRef(ir.PrimitiveInteger), &ir.Constraints{Max: new(ir.BigVal("5"))}))
-	for i := 1; i <= n; i++ {
+	for i := 1; i <= count; i++ {
 		id := ir.TypeID(fmt.Sprintf("type/I%d", i))
 		registry[id] = aliasOf(id, refTo(ir.TypeID(fmt.Sprintf("type/I%d", i-1))), nil)
 	}
@@ -521,10 +521,10 @@ func TestValueAdmissionReader_ReadsEachChainOnceForManyValues(t *testing.T) {
 
 // unionOfModels is the oneOf type/U of n models, M_i requiring k_i, which
 // the object holding k_i alone matches.
-func unionOfModels(n int) ir.TypeRegistry {
+func unionOfModels(count int) ir.TypeRegistry {
 	registry := admissionTypes()
 	union := &ir.Union{ID: "type/U", Exclusive: true, Closed: true}
-	for i := range n {
+	for i := range count {
 		id := ir.TypeID(fmt.Sprintf("type/M%d", i))
 		registry[id] = &ir.Model{ID: id, Properties: []ir.Property{propertyOf(id, fmt.Sprintf("k%d", i), primitiveRef(ir.PrimitiveString), true)}}
 		union.Variants = append(union.Variants, ir.Variant{Type: refTo(id)})

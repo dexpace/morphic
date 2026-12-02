@@ -34,12 +34,12 @@ func reachConfig() reftable.Config {
 
 // anchoredChain is n anchored resources, each `$ref`ing the next and each
 // writing a `$recursiveRef`.
-func anchoredChain(n int) string {
+func anchoredChain(count int) string {
 	var b strings.Builder
 	b.WriteString(head + "components:\n  schemas:\n")
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&b, "    R%d: {$schema: '%s', $id: 'https://x.test/r%d', $recursiveAnchor: true, properties: {r: {$recursiveRef: '#'}}", i, reachDraft, i)
-		if i+1 < n {
+		if i+1 < count {
 			fmt.Fprintf(&b, ", $ref: 'https://x.test/r%d'", i+1)
 		}
 		b.WriteString("}\n")
@@ -177,9 +177,9 @@ const onePlacement = 6
 // document's resource `$ref`ing the second's, which `$ref`s one resource of
 // its own for each name, each declaring its name and writing a `$dynamicRef`
 // to it: a graph of resources that grows with the names.
-func dynamicNames(n int) (spec string, other string) {
+func dynamicNames(count int) (spec string, other string) {
 	var top, low, each strings.Builder
-	for i := range n {
+	for i := range count {
 		fmt.Fprintf(&top, "n%d: {$dynamicAnchor: n%d}, ", i, i)
 		fmt.Fprintf(&low, "p%d: {$ref: 'https://x.test/l%d'}, ", i, i)
 		fmt.Fprintf(&each, "L%d: {$id: 'https://x.test/l%d', properties: {r: {$dynamicRef: '#n%d'}}, "+
@@ -200,10 +200,10 @@ func dynamicNames(n int) (spec string, other string) {
 // second document is reached by a resource of the first.
 func TestTable_ANameSeveralDocumentsDeclareIsWalkedOncePerName(t *testing.T) {
 	t.Parallel()
-	steps := func(n int) (*reftable.ReferenceTargetTable, int) {
-		spec, other := dynamicNames(n)
+	steps := func(count int) (*reftable.ReferenceTargetTable, int) {
+		spec, other := dynamicNames(count)
 		table := bound(t, spec, withDocuments(map[string]string{"other.yaml": other}))
-		require.False(t, table.Exhausted(), "n=%d", n)
+		require.False(t, table.Exhausted(), "n=%d", count)
 		return table, table.Steps()
 	}
 	_, s100 := steps(100)
@@ -231,8 +231,8 @@ func TestTable_ANameSeveralDocumentsDeclareIsWalkedOncePerName(t *testing.T) {
 // It is not parallel, as the count is the process's, and takes the least of
 // three counts, since anything else allocating only adds to one.
 func TestTable_TheWalksOfManyNamesAllocateWhatOneWalkDoes(t *testing.T) {
-	allocated := func(n int) uint64 {
-		spec, other := dynamicNames(n)
+	allocated := func(count int) uint64 {
+		spec, other := dynamicNames(count)
 		cfg := withDocuments(map[string]string{"other.yaml": other})
 		var stats runtime.MemStats
 		least := uint64(math.MaxUint64)
@@ -242,7 +242,7 @@ func TestTable_TheWalksOfManyNamesAllocateWhatOneWalkDoes(t *testing.T) {
 			before := stats.TotalAlloc
 			table := reftable.Bind(t.Context(), src, cfg)
 			runtime.ReadMemStats(&stats)
-			require.False(t, table.Exhausted(), "n=%d", n)
+			require.False(t, table.Exhausted(), "n=%d", count)
 			least = min(least, stats.TotalAlloc-before)
 		}
 		return least
@@ -316,10 +316,10 @@ func TestBind_AReferenceToADynamicRefThatReadsAsARefEndsWhereItEnds(t *testing.T
 		assert.Equal(t, reftable.Resolved, referenceSite.Chain.Status, site)
 		assert.Equal(t, pet, referenceSite.Chain.End, site)
 	}
-	referenceSiteValue := entryAt(t, table, "/components/schemas/S")
-	assert.Equal(t, "$ref", referenceSiteValue.Keyword)
-	assert.Equal(t, pet, referenceSiteValue.Chain.End, "the chain of a $ref onto the static $dynamicRef runs through it")
-	assert.Equal(t, 2, referenceSiteValue.Chain.Hops)
+	referenceSite := entryAt(t, table, "/components/schemas/S")
+	assert.Equal(t, "$ref", referenceSite.Keyword)
+	assert.Equal(t, pet, referenceSite.Chain.End, "the chain of a $ref onto the static $dynamicRef runs through it")
+	assert.Equal(t, 2, referenceSite.Chain.Hops)
 
 	// A truly dynamic reference is no entry.
 	dyn := bound(t, head+"components:\n  schemas:\n    Pet: {$dynamicAnchor: pet}\n    D: {$dynamicRef: '#pet'}\n", self)

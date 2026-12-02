@@ -197,8 +197,8 @@ func TestUnevaluatedRaw_KeepsAnInertKeywordBesideWhatLeavesItInert(t *testing.T)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := schemaFromYAMLUnvalidated(t, tc.body)
-			got, keys, _, err := unevaluatedRaw(standaloneSchema(s), unevaluatedKept(standaloneSchema(s), Typed{Closure: tc.closure}, Dialect{ListedTuple: tc.listed}))
+			schema := schemaFromYAMLUnvalidated(t, tc.body)
+			got, keys, _, err := unevaluatedRaw(standaloneSchema(schema), unevaluatedKept(standaloneSchema(schema), Typed{Closure: tc.closure}, Dialect{ListedTuple: tc.listed}))
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, string(got), "each inert keyword just after what leaves it inert")
 			assert.Equal(t, tc.keys, keys)
@@ -268,7 +268,7 @@ func TestValidationOnlyAt_AnInertUnevaluatedKeywordNamesWhatLeavesItInert(t *tes
 // writer where it wrote the unevaluated keyword, whoever wrote the other.
 func TestValidationOnlyAt_AttributesAnInertEntryByItsUnevaluatedKeyword(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "additionalProperties: true\nunevaluatedProperties: false\n")
+	schema := schemaFromYAML(t, "additionalProperties: true\nunevaluatedProperties: false\n")
 	for name, tc := range map[string]struct {
 		wrote []jsontext.Pointer
 		want  int
@@ -277,7 +277,7 @@ func TestValidationOnlyAt_AttributesAnInertEntryByItsUnevaluatedKeyword(t *testi
 		"the unevaluated keyword": {[]jsontext.Pointer{"/S/unevaluatedProperties"}, 1},
 		"the other":               {[]jsontext.Pointer{"/S/additionalProperties"}, 0},
 	} {
-		got, _, _ := validationOnlyAt(standaloneSchema(s), "/S", overlaid(tc.wrote...), Dialect{}, PositionSchema, Typed{})
+		got, _, _ := validationOnlyAt(standaloneSchema(schema), "/S", overlaid(tc.wrote...), Dialect{}, PositionSchema, Typed{})
 		require.Contains(t, got, "openapi:unevaluated", name)
 		assert.Equal(t, ir.Provenance{Pointer: "/S", WrittenBy: tc.want}, got["openapi:unevaluated"].Provenance, name)
 	}
@@ -313,7 +313,7 @@ func TestJSONObject_PropagatesAQuoteFailure(t *testing.T) {
 // whichever chosen writing kept it.
 func TestValidationOnlyAt_KeepsEveryKeywordItClaims(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\n"+
+	schema := schemaFromYAML(t, "type: object\n"+
 		"not: {type: string}\n"+
 		"if: {type: object}\nthen: {required: [a]}\n"+
 		"dependentSchemas: {a: {required: [b]}}\n"+
@@ -322,7 +322,7 @@ func TestValidationOnlyAt_KeepsEveryKeywordItClaims(t *testing.T) {
 		"contains: {type: string}\nminContains: 1\n"+
 		"unevaluatedProperties: {type: string}\n")
 
-	got, _, diagsReports := validationOnlyAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{}, PositionSchema, Typed{})
+	got, _, diagsReports := validationOnlyAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{}, PositionSchema, Typed{})
 	diags := diagsReports.Diagnostics()
 
 	for _, key := range []string{
@@ -356,14 +356,14 @@ func TestValidationOnlyAt_KeepsEveryKeywordItClaims(t *testing.T) {
 // schema's dialect defines it, and left to the unknown keywords otherwise.
 func TestValidationOnlyAt_KeepsADraftsDependenciesWhereItsDialectDefinesThem(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\ndependencies: {a: [b], c: {required: [d]}}\n")
-	got, _, diagsReports := validationOnlyAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{Dependencies: true}, PositionSchema, Typed{})
+	schema := schemaFromYAML(t, "type: object\ndependencies: {a: [b], c: {required: [d]}}\n")
+	got, _, diagsReports := validationOnlyAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{Dependencies: true}, PositionSchema, Typed{})
 	diags := diagsReports.Diagnostics()
 	require.Contains(t, got, "openapi:dependencies")
 	assert.Equal(t, ir.ReasonValidationOnly, got["openapi:dependencies"].Reason)
 	require.Len(t, diags, 1)
 	assert.Equal(t, `validation-only keyword "dependencies" kept verbatim under Unmodeled`, diags[0].Message)
-	got, _, diagsReports = validationOnlyAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{}, PositionSchema, Typed{})
+	got, _, diagsReports = validationOnlyAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{}, PositionSchema, Typed{})
 	assert.Empty(t, got)
 	assert.Empty(t, diagsReports)
 }
@@ -373,9 +373,9 @@ func TestValidationOnlyAt_KeepsADraftsDependenciesWhereItsDialectDefinesThem(t *
 // and no entry, rather than an entry announcing a preservation that failed.
 func TestValidationOnlyAt_AnUnconvertibleKeywordIsReportedNotKept(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\nnot: {const: .nan}\ncontains: {const: .nan}\n")
+	schema := schemaFromYAML(t, "type: object\nnot: {const: .nan}\ncontains: {const: .nan}\n")
 
-	got, unpreserved, diagsReports := validationOnlyAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{}, PositionSchema, Typed{})
+	got, unpreserved, diagsReports := validationOnlyAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{}, PositionSchema, Typed{})
 	diags := diagsReports.Diagnostics()
 
 	assert.NotContains(t, got, "openapi:not")
@@ -398,9 +398,9 @@ func TestValidationOnlyAt_AnUnconvertibleKeywordIsReportedNotKept(t *testing.T) 
 // keyword's own text.
 func TestValidationOnlyAt_AttributesTheEntryAtItsKeyword(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\nnot: {type: integer}\n")
+	schema := schemaFromYAML(t, "type: object\nnot: {type: integer}\n")
 
-	got, _, diagsReports := validationOnlyAt(standaloneSchema(s), "/components/schemas/S", overlaid("/components/schemas/S/not"), Dialect{}, PositionSchema, Typed{})
+	got, _, diagsReports := validationOnlyAt(standaloneSchema(schema), "/components/schemas/S", overlaid("/components/schemas/S/not"), Dialect{}, PositionSchema, Typed{})
 	diags := diagsReports.Diagnostics()
 
 	entry, ok := got["openapi:not"]
@@ -419,9 +419,9 @@ func TestValidationOnlyAt_AttributesTheEntryAtItsKeyword(t *testing.T) {
 // at the keyword, so it names the overlay.
 func TestValidationOnlyAt_AttributesAnUnconvertibleKeywordAtItsPointer(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\nnot: {const: .nan}\n")
+	schema := schemaFromYAML(t, "type: object\nnot: {const: .nan}\n")
 
-	got, unpreserved, diagsReports := validationOnlyAt(standaloneSchema(s), "/components/schemas/S", overlaid("/components/schemas/S/not"), Dialect{}, PositionSchema, Typed{})
+	got, unpreserved, diagsReports := validationOnlyAt(standaloneSchema(schema), "/components/schemas/S", overlaid("/components/schemas/S/not"), Dialect{}, PositionSchema, Typed{})
 	diags := diagsReports.Diagnostics()
 
 	assert.NotContains(t, got, "openapi:not", "a keyword that will not render is not kept")
@@ -443,7 +443,7 @@ func TestValidationOnlyAt_AttributesAnUnconvertibleKeywordAtItsPointer(t *testin
 // names the wrong writer in some row.
 func TestValidationOnlyAt_AttributesACombinedEntryByItsKeywords(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\n"+
+	schema := schemaFromYAML(t, "type: object\n"+
 		"not: {type: integer}\n"+
 		"if: {required: [name]}\nthen: {required: [tag]}\n"+
 		"contains: {type: string}\nminContains: 1\n"+
@@ -459,7 +459,7 @@ func TestValidationOnlyAt_AttributesACombinedEntryByItsKeywords(t *testing.T) {
 		"if, contains and unevaluatedItems": {[]jsontext.Pointer{"/S/if", "/S/contains", "/S/unevaluatedItems"}, 0, 0, 1},
 		"then and minContains":              {[]jsontext.Pointer{"/S/then", "/S/minContains"}, 0, 0, 0},
 	} {
-		got, _, diagsReports := validationOnlyAt(standaloneSchema(s), "/S", overlaid(tc.wrote...), Dialect{}, PositionSchema, Typed{Closure: true})
+		got, _, diagsReports := validationOnlyAt(standaloneSchema(schema), "/S", overlaid(tc.wrote...), Dialect{}, PositionSchema, Typed{Closure: true})
 		diags := diagsReports.Diagnostics()
 
 		for key, want := range map[string]ir.Provenance{
@@ -487,7 +487,7 @@ func TestValidationOnlyAt_AttributesACombinedEntryByItsKeywords(t *testing.T) {
 // rows split the keywords as that test's do.
 func TestValidationOnlyAt_AttributesAnUnkeptCombinedEntryByItsKeywords(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\n"+
+	schema := schemaFromYAML(t, "type: object\n"+
 		"if: {required: [name]}\nthen: {const: .nan}\n"+
 		"contains: {const: .nan}\nminContains: 1\n")
 	for name, tc := range map[string]struct {
@@ -498,7 +498,7 @@ func TestValidationOnlyAt_AttributesAnUnkeptCombinedEntryByItsKeywords(t *testin
 		"if and contains":      {[]jsontext.Pointer{"/S/if", "/S/contains"}, 0},
 		"then and minContains": {[]jsontext.Pointer{"/S/then", "/S/minContains"}, 0},
 	} {
-		got, _, diagsReports := validationOnlyAt(standaloneSchema(s), "/S", overlaid(tc.wrote...), Dialect{}, PositionSchema, Typed{})
+		got, _, diagsReports := validationOnlyAt(standaloneSchema(schema), "/S", overlaid(tc.wrote...), Dialect{}, PositionSchema, Typed{})
 		diags := diagsReports.Diagnostics()
 
 		assert.Empty(t, got, "%s: an entry that will not render is not kept", name)
@@ -533,9 +533,9 @@ func TestValidationOnlyAt_NeedsTheRawNode(t *testing.T) {
 // which is the whole reason it was dropped where its sibling was kept.
 func TestValidationOnlyAt_DependentRequiredJoinsItsSiblings(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\ndependentRequired:\n  a: [b]\n")
+	schema := schemaFromYAML(t, "type: object\ndependentRequired:\n  a: [b]\n")
 
-	got, _, diagsReports := validationOnlyAt(standaloneSchema(s), "/components/schemas/S", sourced(7), Dialect{}, PositionSchema, Typed{})
+	got, _, diagsReports := validationOnlyAt(standaloneSchema(schema), "/components/schemas/S", sourced(7), Dialect{}, PositionSchema, Typed{})
 	diags := diagsReports.Diagnostics()
 
 	entry, ok := got["openapi:dependentRequired"]

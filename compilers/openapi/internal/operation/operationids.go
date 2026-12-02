@@ -236,12 +236,12 @@ type disjointSets struct {
 	members [][]int // set → its items; empty once merged into another
 }
 
-func newDisjointSets(n int) *disjointSets {
-	disjointSetsValue := &disjointSets{set: make([]int, n), members: make([][]int, n)}
-	for i := range n {
-		disjointSetsValue.set[i], disjointSetsValue.members[i] = i, []int{i}
+func newDisjointSets(count int) *disjointSets {
+	disjointSets := &disjointSets{set: make([]int, count), members: make([][]int, count)}
+	for i := range count {
+		disjointSets.set[i], disjointSets.members[i] = i, []int{i}
 	}
-	return disjointSetsValue
+	return disjointSets
 }
 
 // union merges the sets holding items a and b. The smaller set's items move, so

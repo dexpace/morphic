@@ -170,11 +170,11 @@ func (e *Editor) nodeAt(verb string, class treeClass, id string) (*treeNode, boo
 	if !e.acceptsWrite(verb, at) {
 		return nil, false
 	}
-	treeNodeValue, held := e.indexed().find(class, id)
+	treeNode, held := e.indexed().find(class, id)
 	noun := string(class)
 	switch {
 	case held == 1:
-		return treeNodeValue, true
+		return treeNode, true
 	case held > 1:
 		e.refuse("%s rejected: %d %ss have the ID %s, so the edit cannot tell which to %s", verb, held, noun, at, verb)
 	case e.tree.cut:

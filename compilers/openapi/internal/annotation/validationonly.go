@@ -36,7 +36,7 @@ func containsCombined(schema *statement.Schema, render memberRendering) (ir.RawV
 	if schema == nil || schema.Array == nil {
 		return nil, nil, nil, nil
 	}
-	if a := schema.Array; a.Contains == (statement.Subschema{}) && a.MinContains == nil && a.MaxContains == nil {
+	if array := schema.Array; array.Contains == (statement.Subschema{}) && array.MinContains == nil && array.MaxContains == nil {
 		return nil, nil, nil, nil
 	}
 	keywords, _ := combinedKeywords(containsLabel)
@@ -255,22 +255,22 @@ type rawMember struct {
 // is the caller's — a fixed handful of JSON Schema keywords in keyword order —
 // and is preserved rather than sorted.
 func jsonObject(members []rawMember) (ir.RawValue, error) {
-	var b strings.Builder
-	b.WriteByte('{')
+	var builder strings.Builder
+	builder.WriteByte('{')
 	for i, rawMember := range members {
 		if i > 0 {
-			b.WriteByte(',')
+			builder.WriteByte(',')
 		}
 		key, err := jsontext.AppendQuote(nil, rawMember.key)
 		if err != nil {
 			return nil, fmt.Errorf("member %q: %w", rawMember.key, err)
 		}
-		b.Write(key)
-		b.WriteByte(':')
-		b.Write(rawMember.val)
+		builder.Write(key)
+		builder.WriteByte(':')
+		builder.Write(rawMember.val)
 	}
-	b.WriteByte('}')
-	return ir.RawValue(b.String()), nil
+	builder.WriteByte('}')
+	return ir.RawValue(builder.String()), nil
 }
 
 // validationOnlyAt collects the validation-only keywords
@@ -338,11 +338,11 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 		return unmodeled, unpreserved, reports
 	}
 	kept := unevaluatedKept(schema, typed, dialect)
-	if u, uKeys, uDropped, uErr := unevaluatedRaw(schema, kept); u != nil || uErr != nil {
+	if unevaluated, uKeys, uDropped, uErr := unevaluatedRaw(schema, kept); unevaluated != nil || uErr != nil {
 		key := EntryKey("", unevaluatedLabel)
 		reports = append(reports, ReportsOf(key, DroppedExtensionDiags(doc.At(pointer), uDropped)...)...)
 		reports = append(reports, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
-			key, u, uErr, unevaluatedNote(kept), uKeys...)...)
+			key, unevaluated, uErr, unevaluatedNote(kept), uKeys...)...)
 	}
 	return unmodeled, unpreserved, reports
 }

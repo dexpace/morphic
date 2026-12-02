@@ -51,7 +51,7 @@ func catchAllOf(target ir.TypeID) *ir.TypeRef { return &ir.TypeRef{Target: targe
 // composition leaves a member a composed union or catch-all may evaluate.
 func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 	t.Parallel()
-	stringValue := func(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
+	stringOf := func(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
 	for _, c := range []struct {
 		name   string
 		doc    func() *ir.Document
@@ -69,11 +69,11 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 		}, false},
 		{"a catch-all refusing every tag routing to the variant", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{&ir.Model{ID: "type/v", AdditionalProperties: &ir.AdditionalProperties{Value: catchAllOf("type/one")}},
-				&ir.Literal{ID: "type/one", Value: stringValue("one"), ValueType: ir.PrimitiveString}}, "type/v")
+				&ir.Literal{ID: "type/one", Value: stringOf("one"), ValueType: ir.PrimitiveString}}, "type/v")
 		}, true},
 		{"a catch-all admitting one tag routing to the variant", func() *ir.Document {
 			doc := taggedUnion([]ir.TypeDef{&ir.Model{ID: "type/v", AdditionalProperties: &ir.AdditionalProperties{Value: catchAllOf("type/one")}},
-				&ir.Literal{ID: "type/one", Value: stringValue("one"), ValueType: ir.PrimitiveString}}, "type/v")
+				&ir.Literal{ID: "type/one", Value: stringOf("one"), ValueType: ir.PrimitiveString}}, "type/v")
 			doc.Types["type/u"].(*ir.Union).Discriminator.DecodeOnlyRoutes = map[string]ir.TypeID{"one": "type/v"}
 			return doc
 		}, false},
@@ -217,10 +217,10 @@ func TestValidate_AnUnroutedSubtypeIsFoundAtAnyDepth(t *testing.T) {
 // unionsOfOneClosedVariant is n unions, each tagging by the property kind and
 // listing one closed variant that composes a chain of n models, none of which
 // declares the tag.
-func unionsOfOneClosedVariant(n int) *ir.Document {
-	types, bottom := chainedProperties(n)
+func unionsOfOneClosedVariant(count int) *ir.Document {
+	types, bottom := chainedProperties(count)
 	types["type/v"] = &ir.Model{ID: "type/v", Additional: ir.AdditionalClosed, Base: &ir.TypeRef{Target: bottom}}
-	for i := range n {
+	for i := range count {
 		id := ir.TypeID(fmt.Sprintf("type/u%05d", i))
 		types[id] = &ir.Union{ID: id, Exclusive: true, WireTagged: true, Closed: true,
 			Variants:      []ir.Variant{{Type: ir.TypeRef{Target: "type/v"}}},

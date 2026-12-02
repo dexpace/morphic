@@ -104,29 +104,29 @@ func newWaits() *waits {
 // reference object in finderValue to settle again, now the documents they wait
 // for are read. A held position waits no longer, so its own chain reads its hop
 // again; one that leads to it waits on until release.
-func (w *waits) requeue(finderValue *finder, hops map[DocumentPointer]Hop, objHops map[DocumentPointer]objectHop) {
+func (w *waits) requeue(finder *finder, hops map[DocumentPointer]Hop, objHops map[DocumentPointer]objectHop) {
 	for _, documentPointer := range w.held {
 		delete(hops, documentPointer)
 		delete(w.on, documentPointer)
 		if w.sites[documentPointer] {
 			delete(w.sites, documentPointer)
-			finderValue.fresh = append(finderValue.fresh, documentPointer)
+			finder.fresh = append(finder.fresh, documentPointer)
 		}
 	}
 	for _, documentPointer := range w.heldObjects {
 		delete(objHops, documentPointer)
 		for kind := range RefKind(len(refStates)) {
-			objectKeyValue := objectKey{at: documentPointer, kind: kind + 1}
-			delete(w.onObjects, objectKeyValue)
-			if w.objects[objectKeyValue] {
-				delete(w.objects, objectKeyValue)
-				finderValue.freshObjects = append(finderValue.freshObjects, objectKeyValue)
+			objectKey := objectKey{at: documentPointer, kind: kind + 1}
+			delete(w.onObjects, objectKey)
+			if w.objects[objectKey] {
+				delete(w.objects, objectKey)
+				finder.freshObjects = append(finder.freshObjects, objectKey)
 			}
 		}
 	}
 	for _, mappingKey := range w.heldMappings {
 		delete(w.mappings, mappingKey)
-		finderValue.freshMappings = append(finderValue.freshMappings, mappingKey)
+		finder.freshMappings = append(finder.freshMappings, mappingKey)
 	}
 	w.held, w.heldObjects, w.heldMappings, w.released, w.declaring = nil, nil, nil, false, nil
 }
@@ -136,16 +136,16 @@ func (w *waits) requeue(finderValue *finder, hops map[DocumentPointer]Hop, objHo
 // there was any. A second release with no held document read since would meet
 // the same hops, so it releases nothing, which bounds the pass: what still
 // waits then has no entry.
-func (w *waits) release(finderValue *finder) bool {
+func (w *waits) release(finder *finder) bool {
 	if w.released || len(w.sites) == 0 && len(w.mappings) == 0 && len(w.objects) == 0 {
 		return false
 	}
 	w.released = true
 	clear(w.on)
 	clear(w.onObjects)
-	finderValue.fresh = slices.AppendSeq(finderValue.fresh, maps.Keys(w.sites))
-	finderValue.freshMappings = slices.AppendSeq(finderValue.freshMappings, maps.Keys(w.mappings))
-	finderValue.freshObjects = slices.AppendSeq(finderValue.freshObjects, maps.Keys(w.objects))
+	finder.fresh = slices.AppendSeq(finder.fresh, maps.Keys(w.sites))
+	finder.freshMappings = slices.AppendSeq(finder.freshMappings, maps.Keys(w.mappings))
+	finder.freshObjects = slices.AppendSeq(finder.freshObjects, maps.Keys(w.objects))
 	clear(w.sites)
 	clear(w.mappings)
 	clear(w.objects)
@@ -188,11 +188,11 @@ func (b *binder) placeLoops() {
 	for i := range b.loops {
 		b.loops[i].Site = b.loops[i].Members[0]
 	}
-	slices.SortFunc(b.loops, func(loop, loopValue Loop) int {
-		if c := b.docs.compare(loop.Site, loopValue.Site); c != 0 {
-			return c
+	slices.SortFunc(b.loops, func(loop, otherLoop Loop) int {
+		if order := b.docs.compare(loop.Site, otherLoop.Site); order != 0 {
+			return order
 		}
-		return int(loop.Kind) - int(loopValue.Kind)
+		return int(loop.Kind) - int(otherLoop.Kind)
 	})
-	b.loops = slices.CompactFunc(b.loops, func(loop, loopValue Loop) bool { return loop.Site == loopValue.Site })
+	b.loops = slices.CompactFunc(b.loops, func(loop, otherLoop Loop) bool { return loop.Site == otherLoop.Site })
 }

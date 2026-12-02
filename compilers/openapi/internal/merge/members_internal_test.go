@@ -57,7 +57,7 @@ func settled(t *testing.T, reg ir.TypeRegistry, steps ...func(idx *ModelProperty
 // settleFlat settles idx's model against reg, reading each part as its
 // flattening stands and every name as shared, as a run reads a part it has
 // not settled.
-func settleFlat(stubbedValue *stubbed, idx *ModelPropertyDeclarations, reg ir.TypeRegistry) []ir.Diagnostic {
+func settleFlat(stubbed *stubbed, idx *ModelPropertyDeclarations, reg ir.TypeRegistry) []ir.Diagnostic {
 	parts, shared := map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{}
 	for _, target := range ir.ComposedOf(idx.m) {
 		parts[target] = RedeclaredWireNameTable{}
@@ -74,7 +74,7 @@ func settleFlat(stubbedValue *stubbed, idx *ModelPropertyDeclarations, reg ir.Ty
 			}
 		}
 	}
-	diags, _ := idx.Settle(stubbedValue.Merger, parts, shared)
+	diags, _ := idx.Settle(stubbed.Merger, parts, shared)
 	return diags
 }
 
@@ -556,7 +556,7 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 		property := declared("p", "type/primitive/string", pointer)
 		return declarationFromEntry(Declared{Owner: owner, Property: &property, TypeAt: typeAt}, entry)
 	}
-	foldingValue := &fieldFold{g: &stubbed.Merger, decls: []declaration{
+	folding := &fieldFold{g: &stubbed.Merger, decls: []declaration{
 		fromEntries("type/part", "/part/allOf/0/p", sitesAt("/part/allOf/1/p")),
 		fromEntries("type/part", "/part/allOf/0/p", built),
 		fromEntries("type/part", "/part/allOf/properties/p", built),
@@ -570,8 +570,8 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 
 	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
 		"/part", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
-		place := fieldPlace(foldingValue.g, foldingValue.decls[i], fieldGivenTogether)
-		assert.Equal(t, want, placeName(foldingValue.g.Sources, place, place.Source), "declaration %d", i)
+		place := fieldPlace(folding.g, folding.decls[i], fieldGivenTogether)
+		assert.Equal(t, want, placeName(folding.g.Sources, place, place.Source), "declaration %d", i)
 	}
 }
 

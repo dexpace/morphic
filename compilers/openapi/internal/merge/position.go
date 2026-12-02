@@ -13,7 +13,7 @@ import (
 // type, or what a container that declaration's type names holds there.
 type member struct {
 	ref  ir.TypeRef
-	decl int
+	decl declarationIndex
 }
 
 // position is the members at one position of a field, every pair judged once:
@@ -36,29 +36,29 @@ type position struct {
 // pair at the sites its two declarations were written, and picks the chosen member
 // (widestCone) and the conjuncts (composition).
 func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) position {
-	n := len(ms)
-	positionValue := position{members: ms, rel: make([][]relation, n), written: make([]ir.Provenance, n)}
-	for i := range n {
-		positionValue.rel[i] = make([]relation, n)
-		positionValue.rel[i][i] = relSame
+	memberCount := len(ms)
+	position := position{members: ms, rel: make([][]relation, memberCount), written: make([]ir.Provenance, memberCount)}
+	for i := range memberCount {
+		position.rel[i] = make([]relation, memberCount)
+		position.rel[i][i] = relSame
 		if typeDef, ok := g.resolve(ms[i].ref.Target); ok {
-			positionValue.written[i] = typeDef.Common().Provenance
+			position.written[i] = typeDef.Common().Provenance
 		}
 	}
 	sites := make([][]ir.Provenance, len(decls))
 	for _, member := range ms {
 		sites[member.decl] = decls[member.decl].sites()
 	}
-	for i := range n {
-		for j := i + 1; j < n; j++ {
+	for i := range memberCount {
+		for j := i + 1; j < memberCount; j++ {
 			judge := g.judgeAt(sites[ms[i].decl], sites[ms[j].decl])
 			rel := judge.relateFrom(ms[i].ref, ms[j].ref, depth)
-			positionValue.rel[i][j], positionValue.rel[j][i] = rel, rel.flipped()
+			position.rel[i][j], position.rel[j][i] = rel, rel.flipped()
 		}
 	}
-	positionValue.chosen = positionValue.widestCone()
-	positionValue.conjuncts = positionValue.composition(g.registry())
-	return positionValue
+	position.chosen = position.widestCone()
+	position.conjuncts = position.composition(g.registryReader())
+	return position
 }
 
 // subsumes reports whether member i's type is the same as member j's or narrower,
@@ -148,7 +148,7 @@ func (p position) intersecting(cone, unheldCopy func(k int) bool) (member, []mem
 // of them does (intersectNull), as foldNullVerdicts states for a single schema.
 // The top type admits null whatever its bit says, so a member of it below a
 // chosen member of another type says nothing of null.
-func (p position) null(reg registry, cone func(k int) bool, depth int) ir.TypeRef {
+func (p position) null(reg registryReader, cone func(k int) bool, depth int) ir.TypeRef {
 	var merged ir.TypeRef
 	seeded := false
 	for k, member := range p.members {
@@ -166,7 +166,7 @@ func (p position) null(reg registry, cone func(k int) bool, depth int) ir.TypeRe
 
 // targetsTop reports whether ref, a member's type at depth, targets the
 // schemaless top type as the judgment reads one (registry.topAt).
-func targetsTop(reg registry, ref ir.TypeRef, depth int) bool {
+func targetsTop(reg registryReader, ref ir.TypeRef, depth int) bool {
 	typeDef, ok := reg.resolve(ref.Target)
 	return ok && reg.topAt(typeDef, depth)
 }

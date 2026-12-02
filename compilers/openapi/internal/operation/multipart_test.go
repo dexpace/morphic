@@ -1017,7 +1017,7 @@ components:
 // nestedPartSpec spells a form body of media type media whose parts sit wrapped
 // deep inside n inline allOf wrappers, each optionally carrying a description,
 // with the encoding map and the two parts written in the order given.
-func nestedPartSpec(n int, residue bool, shape, media string, parts, encoding []string) string {
+func nestedPartSpec(count int, residue bool, shape, media string, parts, encoding []string) string {
 	partLine := map[string]string{
 		"file": "file: {type: string, format: binary}",
 		"meta": "meta: {type: string}",
@@ -1028,14 +1028,14 @@ func nestedPartSpec(n int, residue bool, shape, media string, parts, encoding []
 	}
 	properties := make([]string, 0, len(parts))
 	encs := make([]string, 0, len(encoding))
-	for _, p := range parts {
-		properties = append(properties, partLine[p])
+	for _, part := range parts {
+		properties = append(properties, partLine[part])
 	}
 	for _, e := range encoding {
 		encs = append(encs, encLine[e])
 	}
 	schemaSrc := "{type: object, properties: {" + strings.Join(properties, ", ") + "}}"
-	for range n {
+	for range count {
 		wrapper := "{allOf: [" + schemaSrc + "]}"
 		if residue {
 			wrapper = "{description: grouped, allOf: [" + schemaSrc + "]}"

@@ -147,8 +147,8 @@ func TestCheck_IdenticalTemplatesAreFound(t *testing.T) {
 
 // TestCheck_ServerUrlTemplatesAreWellFormed pins the 3.2 template grammar.
 func TestCheck_ServerUrlTemplatesAreWellFormed(t *testing.T) {
-	url := func(u string) string {
-		return `{url: "` + u + `", variables: {host: {default: h}, port: {default: "1"}, a: {default: x}, b: {default: x}}}`
+	url := func(uri string) string {
+		return `{url: "` + uri + `", variables: {host: {default: h}, port: {default: "1"}, a: {default: x}, b: {default: x}}}`
 	}
 	verify(t, []scenario{
 		{"no variables", "3.2.0", specrules.Server, url("https://a.example/v1"), nil},

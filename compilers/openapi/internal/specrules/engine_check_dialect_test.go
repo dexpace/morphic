@@ -235,7 +235,7 @@ func TestCheckPending_ReadsWhatACheckHandedBack(t *testing.T) {
 			return ir.Provenance{Pointer: jsontext.Pointer(alias.Replace(string(pointer)))}
 		},
 		Seen:  func(kind specrules.Kind, _ *yaml.Node) { seen[kind]++ },
-		Later: func(pendingValue specrules.Pending) { pending = append(pending, pendingValue) },
+		Later: func(later specrules.Pending) { pending = append(pending, later) },
 	}
 	checker := specrules.NewChecker()
 	assert.Empty(t, checker.Check(t.Context(), &node, "3.1.0", opts))

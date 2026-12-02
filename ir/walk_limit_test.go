@@ -16,8 +16,8 @@ import (
 )
 
 // stringValues returns n string values, each its own.
-func stringValues(n int) []ir.Value {
-	list := make([]ir.Value, n)
+func stringValues(count int) []ir.Value {
+	list := make([]ir.Value, count)
 	for i := range list {
 		list[i] = ir.Value{Kind: ir.ValueString, String: "s"}
 	}
@@ -145,11 +145,11 @@ func TestWalkValues_ASharedPointerIsReadFromEveryHolder(t *testing.T) {
 // the other in Value, each a constructor whose arguments are a list of 300
 // strings and the constructor itself, both through one pointer.
 func cycleExamples() []ir.Example {
-	constructorValue := &ir.ConstructorValue{Scalar: "type/s", Args: []ir.Value{{Kind: ir.ValueList, List: stringValues(300)}}}
-	constructorValue.Args = append(constructorValue.Args, ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue})
+	constructor := &ir.ConstructorValue{Scalar: "type/s", Args: []ir.Value{{Kind: ir.ValueList, List: stringValues(300)}}}
+	constructor.Args = append(constructor.Args, ir.Value{Kind: ir.ValueConstructor, Constructor: constructor})
 	return []ir.Example{
-		{Name: "h", Headers: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}},
-		{Name: "v", Value: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructorValue}},
+		{Name: "h", Headers: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}},
+		{Name: "v", Value: &ir.Value{Kind: ir.ValueConstructor, Constructor: constructor}},
 	}
 }
 
@@ -205,9 +205,9 @@ func (p *pruneAtRoot) Visit(reflect.Value, ir.WalkPath) bool {
 
 // countersOf returns n counting visitors, each its own, and the same as
 // visitors.
-func countersOf(n int) ([]*shownCounter, []ir.Visitor) {
-	counters := make([]*shownCounter, n)
-	visitors := make([]ir.Visitor, n)
+func countersOf(count int) ([]*shownCounter, []ir.Visitor) {
+	counters := make([]*shownCounter, count)
+	visitors := make([]ir.Visitor, count)
 	for i := range counters {
 		counters[i] = &shownCounter{}
 		visitors[i] = counters[i]

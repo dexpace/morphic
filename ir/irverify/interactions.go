@@ -141,8 +141,8 @@ func appendScenarioViolations(vs []Violation, operation *ir.Operation, at ir.Wal
 // bindsIntoBody reports whether any HTTP binding of operation binds a parameter
 // into the request body, whole or by property.
 func bindsIntoBody(operation *ir.Operation) bool {
-	for _, b := range operation.Bindings.HTTP {
-		for _, pb := range b.ParamBindings {
+	for _, binding := range operation.Bindings.HTTP {
+		for _, pb := range binding.ParamBindings {
 			if pb.Location == ir.HTTPLocationBody || pb.Location == ir.HTTPLocationBodyProperty {
 				return true
 			}

@@ -49,8 +49,8 @@ func checkNames(ctx context.Context, doc *ir.Document) ([]ir.Diagnostic, error) 
 	if doc == nil {
 		return nil, nil
 	}
-	var nameReaderValue nameReader
-	for _, family := range nameReaderValue.families() {
+	var nameReader nameReader
+	for _, family := range nameReader.families() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -59,7 +59,7 @@ func checkNames(ctx context.Context, doc *ir.Document) ([]ir.Diagnostic, error) 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return nameReaderValue.diags, nil
+	return nameReader.diags, nil
 }
 
 // families returns the families of scopes r reads, in the order they report.

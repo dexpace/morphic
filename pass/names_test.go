@@ -316,9 +316,9 @@ func TestNames_NameIsStable(t *testing.T) {
 // group, the group's operation and the operation's parameter, a model with a
 // property, an enum with a member, a union with a variant, and an auth scheme,
 // no two names of a scope alike.
-func soundNames(n int) *ir.Document {
+func soundNames(count int) *ir.Document {
 	doc := &ir.Document{Types: ir.TypeRegistry{}, Auth: map[ir.AuthID]ir.AuthScheme{}}
-	for i := range n {
+	for i := range count {
 		word := fmt.Sprintf("n%d", i)
 		doc.Services = append(doc.Services, ir.Service{ID: ir.ServiceID("service/" + word), Name: named(word),
 			Groups: []ir.OperationGroup{{ID: ir.GroupID("operation-group/" + word), Name: named(word),

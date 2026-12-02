@@ -66,10 +66,10 @@ func TestPreserveNodeInto_ReportsWhichOfThreeOutcomesHappened(t *testing.T) {
 // schema, so placing the entry at the schema shows.
 func TestPreserveSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nformat: password\n")
+	schema := schemaFromYAML(t, "type: string\nformat: password\n")
 	var unmodeled ir.Unmodeled
 
-	kept, diags := PreserveSchemaKeyword(&unmodeled, standaloneSchema(s), "format", ir.ReasonNoIRHome, "/S", overlaid("/S/format"))
+	kept, diags := PreserveSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", overlaid("/S/format"))
 
 	assert.True(t, kept)
 	assert.Empty(t, diags)
@@ -85,14 +85,14 @@ func TestPreserveSchemaKeyword_KeysAndLocatesTheEntryAtTheKeyword(t *testing.T) 
 // and is reported at the keyword's node.
 func TestPreserveSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: number\ndefault: .nan\n")
+	schema := schemaFromYAML(t, "type: number\ndefault: .nan\n")
 	var unmodeled ir.Unmodeled
 
-	kept, diags := PreserveSchemaKeyword(&unmodeled, standaloneSchema(s), "format", ir.ReasonNoIRHome, "/S", sourced(0))
+	kept, diags := PreserveSchemaKeyword(&unmodeled, standaloneSchema(schema), "format", ir.ReasonNoIRHome, "/S", sourced(0))
 	assert.False(t, kept)
 	assert.Empty(t, diags, "an absent keyword is no construct")
 
-	kept, diags = PreserveSchemaKeyword(&unmodeled, standaloneSchema(s), "default", ir.ReasonNoIRHome, "/S", overlaid("/S/default"))
+	kept, diags = PreserveSchemaKeyword(&unmodeled, standaloneSchema(schema), "default", ir.ReasonNoIRHome, "/S", overlaid("/S/default"))
 	assert.False(t, kept)
 	assert.Nil(t, unmodeled, "an unconvertible keyword writes no entry")
 	require.Len(t, diags, 1)
@@ -107,13 +107,13 @@ func TestPreserveSchemaKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
 // recognise reported as a collision.
 func TestPreserveSchemaKeyword_TheCensusLeavesItsEntryAlone(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nnullable: true\n")
+	schema := schemaFromYAML(t, "type: string\nnullable: true\n")
 	var unmodeled ir.Unmodeled
-	kept, diags := PreserveSchemaKeyword(&unmodeled, standaloneSchema(s), "nullable", ir.ReasonDegradedLowering, "/S", sourced(0))
+	kept, diags := PreserveSchemaKeyword(&unmodeled, standaloneSchema(schema), "nullable", ir.ReasonDegradedLowering, "/S", sourced(0))
 	require.True(t, kept)
 	require.Empty(t, diags)
 
-	censusReports := UndefinedKeywordsIn(&unmodeled, standaloneSchema(s), []string{"nullable"}, "/S", sourced(0))
+	censusReports := UndefinedKeywordsIn(&unmodeled, standaloneSchema(schema), []string{"nullable"}, "/S", sourced(0))
 	census := censusReports.Diagnostics()
 
 	assert.Empty(t, census, "the census announces nothing it did not keep")
@@ -128,10 +128,10 @@ func TestPreserveSchemaKeyword_TheCensusLeavesItsEntryAlone(t *testing.T) {
 // them shows.
 func TestPreserveValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nnot: {const: x}\n")
+	schema := schemaFromYAML(t, "type: string\nnot: {const: x}\n")
 	var unmodeled ir.Unmodeled
 
-	kept, diags := PreserveValidationOnlyKeyword(&unmodeled, standaloneSchema(s), "not", "/S", overlaid("/S/not"))
+	kept, diags := PreserveValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "not", "/S", overlaid("/S/not"))
 
 	assert.True(t, kept)
 	assert.Equal(t, ir.Unmodeled{EntryKey("", "not"): {
@@ -148,14 +148,14 @@ func TestPreserveValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement(t *test
 // been, and that an absent one announces nothing.
 func TestPreserveValidationOnlyKeyword_ReportsAnUnkeptKeywordAtItsNode(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\ndependentRequired: {a: [.nan]}\n")
+	schema := schemaFromYAML(t, "type: object\ndependentRequired: {a: [.nan]}\n")
 	var unmodeled ir.Unmodeled
 
-	kept, absentDiags := PreserveValidationOnlyKeyword(&unmodeled, standaloneSchema(s), "not", "/S", sourced(0))
+	kept, absentDiags := PreserveValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "not", "/S", sourced(0))
 	assert.False(t, kept)
 	assert.Empty(t, absentDiags, "an absent keyword is no construct")
 
-	kept, diags := PreserveValidationOnlyKeyword(&unmodeled, standaloneSchema(s), "dependentRequired", "/S", overlaid("/S/dependentRequired"))
+	kept, diags := PreserveValidationOnlyKeyword(&unmodeled, standaloneSchema(schema), "dependentRequired", "/S", overlaid("/S/dependentRequired"))
 	assert.False(t, kept)
 	assert.Nil(t, unmodeled, "an unconvertible keyword writes no entry")
 	require.Len(t, diags, 1)

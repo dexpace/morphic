@@ -136,11 +136,11 @@ func TestByDeclaration_GroupsByNodeOrDeclarationPointer(t *testing.T) {
 	shared, copied, other := &yaml.Node{}, &yaml.Node{}, &yaml.Node{}
 	a := operationIDUse{node: shared, ptrs: operationPointers{mount: "/paths/~1a/get", decl: "/paths/~1a/get"}}
 	b := operationIDUse{node: shared, ptrs: operationPointers{mount: "/paths/~1b/get", decl: "/components/pathItems/S/get"}}
-	operationIDUseValue := operationIDUse{node: copied, ptrs: operationPointers{mount: "/paths/~1c/get", decl: "/components/pathItems/S/get"}}
+	use := operationIDUse{node: copied, ptrs: operationPointers{mount: "/paths/~1c/get", decl: "/components/pathItems/S/get"}}
 	otherOperationIDUse := operationIDUse{node: other, ptrs: operationPointers{mount: "/paths/~1d/get", decl: "/paths/~1d/get"}}
 	want := [][]jsontext.Pointer{{"/paths/~1a/get", "/paths/~1b/get", "/paths/~1c/get"}, {"/paths/~1d/get"}}
 
-	for _, claims := range [][]operationIDUse{{a, b, operationIDUseValue, otherOperationIDUse}, {operationIDUseValue, a, otherOperationIDUse, b}, {otherOperationIDUse, operationIDUseValue, b, a}} {
+	for _, claims := range [][]operationIDUse{{a, b, use, otherOperationIDUse}, {use, a, otherOperationIDUse, b}, {otherOperationIDUse, use, b, a}} {
 		var got [][]jsontext.Pointer
 		for _, group := range byDeclaration(claims) {
 			var mounts []jsontext.Pointer
@@ -150,8 +150,8 @@ func TestByDeclaration_GroupsByNodeOrDeclarationPointer(t *testing.T) {
 			slices.Sort(mounts)
 			got = append(got, mounts)
 		}
-		slices.SortFunc(got, func(pointers, pointersValue []jsontext.Pointer) int {
-			return strings.Compare(string(pointers[0]), string(pointersValue[0]))
+		slices.SortFunc(got, func(pointers, otherPointers []jsontext.Pointer) int {
+			return strings.Compare(string(pointers[0]), string(otherPointers[0]))
 		})
 		assert.Empty(t, cmp.Diff(want, got))
 	}

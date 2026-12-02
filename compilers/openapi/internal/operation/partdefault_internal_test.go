@@ -131,9 +131,9 @@ func TestDefaultContentType_ReadsEachValueByItsRow(t *testing.T) {
 // one of a string more takes no default.
 func TestDefaultContentType_ReadsUpToItsBound(t *testing.T) {
 	t.Parallel()
-	union := func(n int) ir.TypeRegistry {
+	union := func(count int) ir.TypeRegistry {
 		union := &ir.Union{ID: "type/u"}
-		for range n {
+		for range count {
 			union.Variants = append(union.Variants, ir.Variant{Type: ir.TypeRef{Target: ir.PrimitiveTypeID(ir.PrimitiveString)}})
 		}
 		return ir.TypeRegistry{"type/u": union, ir.PrimitiveTypeID(ir.PrimitiveString): &ir.Primitive{ID: ir.PrimitiveTypeID(ir.PrimitiveString), PrimitiveKind: ir.PrimitiveString}}

@@ -151,7 +151,7 @@ func TestFold_ADroppedFirstDeclarationIsKept(t *testing.T) {
 // one sets none, and the same one in either order of those agreeing.
 func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 	t.Parallel()
-	pattern := func(p string) *ir.Constraints { return &ir.Constraints{Pattern: p} }
+	pattern := func(path string) *ir.Constraints { return &ir.Constraints{Pattern: path} }
 	d := func(at string, constraints *ir.Constraints) declaration {
 		return declaration{
 			property: ir.Property{WireName: "p", Type: primitiveRef(ir.PrimitiveString), Constraints: constraints, Provenance: ptrAt(jsontext.Pointer(at))},
@@ -285,11 +285,11 @@ func TestFold_AValueSpelledTwoWaysIsOneValue(t *testing.T) {
 			assert.Empty(t, got.Unmodeled)
 		})
 	}
-	stubbedValue, recorded := stubMerger(narrowingRegistry())
+	stubbed, recorded := stubMerger(narrowingRegistry())
 	one, two := number("1"), number("2")
 	first := declaration{property: ir.Property{WireName: "p", Type: primitiveRef(ir.PrimitiveAny), Default: &one, Provenance: ptrAt("/a")}, source: written(`{}`)}
 	second := declaration{property: ir.Property{WireName: "p", Type: primitiveRef(ir.PrimitiveAny), Default: &two, Provenance: ptrAt("/b")}, source: written(`{}`)}
-	stubbedValue.fold([]declaration{first, second})
+	stubbed.fold([]declaration{first, second})
 	require.Len(t, *recorded, 1, "two values are still two")
 }
 
@@ -365,8 +365,8 @@ func TestFold_ThePromotionMarkerFollowsTheDeprecationKept(t *testing.T) {
 		assert.Empty(t, *recorded)
 	}
 
-	stubbedValue, recorded := stubMerger(narrowingRegistry())
-	got := stubbedValue.fold([]declaration{plain, promoted, declared})
+	stubbed, recorded := stubMerger(narrowingRegistry())
+	got := stubbed.fold([]declaration{plain, promoted, declared})
 	assert.Equal(t, &ir.Deprecation{Message: "gone"}, got.Deprecation, "the last deprecation written is kept")
 	assert.Empty(t, got.Provenance.Inferred, "a declared deprecation kept carries no heuristic's name")
 	require.Len(t, *recorded, 1)

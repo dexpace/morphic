@@ -20,8 +20,8 @@ const maxModelPairs = 64
 
 // modelPairs is a fresh budget for the model pairs one judgment compares.
 func modelPairs() *budget.Budget {
-	b := budget.New(budget.AtMost(maxModelPairs))
-	return &b
+	pairBudget := budget.New(budget.AtMost(maxModelPairs))
+	return &pairBudget
 }
 
 // models relates two models alike in everything but where they and the nodes

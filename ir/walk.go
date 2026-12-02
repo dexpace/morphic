@@ -116,12 +116,12 @@ type walkEnd struct {
 // them, showing each at most limit values, and asking ask whether to stop as
 // WalkValuesContext says, or never for a nil ask.
 func walkValues(ask func() error, limit int, root any, path string, visitors []Visitor) walkEnd {
-	v := reflect.ValueOf(root)
+	rootValue := reflect.ValueOf(root)
 	var out walkEnd
 	for group := range slices.Chunk(visitors, maxSharedVisitors) {
 		valueWalk := newValueWalk(path, group)
 		valueWalk.ask, valueWalk.limit = ask, limit
-		valueWalk.walk(v, 0, valueWalk.all)
+		valueWalk.walk(rootValue, 0, valueWalk.all)
 		out.truncated = out.truncated || valueWalk.truncated
 		if valueWalk.refusal != nil {
 			out.err = valueWalk.refusal
@@ -166,15 +166,15 @@ func (p WalkPath) String() string {
 
 // AppendTo appends the rendered path to b and returns the extended buffer, so a
 // caller can look a path up without allocating one.
-func (p WalkPath) AppendTo(b []byte) []byte {
+func (p WalkPath) AppendTo(buffer []byte) []byte {
 	if p.walk == nil {
-		return b
+		return buffer
 	}
-	b = append(b, p.walk.root...)
+	buffer = append(buffer, p.walk.root...)
 	for _, pathStep := range p.walk.steps[:p.depth] {
-		b = pathStep.appendTo(b)
+		buffer = pathStep.appendTo(buffer)
 	}
-	return b
+	return buffer
 }
 
 // Field reports the struct field the path ends in, as String spells it: the
@@ -214,10 +214,10 @@ func (p WalkPath) IsMapKey() bool {
 type stepKind uint8
 
 const (
-	stepField    stepKind = iota // a struct field
-	stepElement                  // a slice or array element
-	stepMapKey                   // a map entry's key
-	stepMapValue                 // a map entry's value
+	stepField   stepKind = iota // a struct field
+	stepElement                 // a slice or array element
+	stepMapKey                  // a map entry's key
+	stepMap                     // a map entry's value
 )
 
 // pathStep is one step of a walk's path, held as what it was taken through
@@ -237,20 +237,20 @@ type pathStep struct {
 // appendTo renders the step onto b. A field read through an embedded struct is
 // promoted by Go and inlined by JSON, so the embedded field itself renders
 // nothing: "….TypeCommon.Examples[0]" would name a step neither encoding has.
-func (s pathStep) appendTo(b []byte) []byte {
+func (s pathStep) appendTo(buffer []byte) []byte {
 	switch s.kind {
 	case stepField:
-		if f := s.owner.Field(int(s.n)); !f.Anonymous {
-			b = append(append(b, '.'), f.Name...)
+		if field := s.owner.Field(int(s.n)); !field.Anonymous {
+			buffer = append(append(buffer, '.'), field.Name...)
 		}
 	case stepElement:
-		b = append(strconv.AppendUint(append(b, '['), s.n, 10), ']')
+		buffer = append(strconv.AppendUint(append(buffer, '['), s.n, 10), ']')
 	case stepMapKey:
-		b = append(append(appendKey(append(b, '['), s.form, s.n, s.label), ']'), MapKeySuffix...)
-	case stepMapValue:
-		b = append(appendKey(append(b, '['), s.form, s.n, s.label), ']')
+		buffer = append(append(appendKey(append(buffer, '['), s.form, s.n, s.label), ']'), MapKeySuffix...)
+	case stepMap:
+		buffer = append(appendKey(append(buffer, '['), s.form, s.n, s.label), ']')
 	}
-	return b
+	return buffer
 }
 
 // embedded reports whether s is a step into an embedded struct, which a path
@@ -311,7 +311,7 @@ type valueWalk struct {
 // of which there are at most maxSharedVisitors. The step stack is sized up front
 // so that a walk deeper than a struct or two costs no allocation per level.
 func newValueWalk(root string, visitors []Visitor) *valueWalk {
-	valueWalkValue := &valueWalk{
+	valueWalk := &valueWalk{
 		root:     root,
 		visitors: visitors,
 		cycles:   make([]CycleVisitor, len(visitors)),
@@ -321,10 +321,10 @@ func newValueWalk(root string, visitors []Visitor) *valueWalk {
 		if visitor == nil {
 			continue
 		}
-		valueWalkValue.all |= 1 << i
-		valueWalkValue.cycles[i], _ = visitor.(CycleVisitor)
+		valueWalk.all |= 1 << i
+		valueWalk.cycles[i], _ = visitor.(CycleVisitor)
 	}
-	return valueWalkValue
+	return valueWalk
 }
 
 // here is the path to the value the walk is at.
@@ -382,9 +382,9 @@ func (w *valueWalk) cutAt(active visitorSet) visitorSet {
 
 // prune adds n, the values shown beneath a value the visitors in pruning were
 // shown and pruned, to what each of them was not shown.
-func (w *valueWalk) prune(pruning visitorSet, n int) {
+func (w *valueWalk) prune(pruning visitorSet, count int) {
 	for set := pruning; set != 0; set &= set - 1 {
-		w.pruned[bits.TrailingZeros64(uint64(set))] += n
+		w.pruned[bits.TrailingZeros64(uint64(set))] += count
 	}
 }
 
@@ -404,8 +404,8 @@ func (w *valueWalk) refused() bool {
 }
 
 // step descends into child, reached from its parent by pathStepValue.
-func (w *valueWalk) step(pathStepValue pathStep, child reflect.Value, depth int, active visitorSet) {
-	w.steps = append(w.steps, pathStepValue)
+func (w *valueWalk) step(pathStep pathStep, child reflect.Value, depth int, active visitorSet) {
+	w.steps = append(w.steps, pathStep)
 	w.descend(child, depth, active)
 	w.steps = w.steps[:len(w.steps)-1]
 }
@@ -554,7 +554,7 @@ func (w *valueWalk) entries(value reflect.Value, depth int, active visitorSet) {
 		// Indexed afresh: a nested map can move the stack while stacking its own.
 		mapEntry := w.ranging.entries[i]
 		w.step(pathStep{kind: stepMapKey, form: mapEntry.form, n: mapEntry.number, label: mapEntry.label}, mapEntry.key, depth+1, active)
-		w.step(pathStep{kind: stepMapValue, form: mapEntry.form, n: mapEntry.number, label: mapEntry.label}, mapEntry.value, depth+1, active)
+		w.step(pathStep{kind: stepMap, form: mapEntry.form, n: mapEntry.number, label: mapEntry.label}, mapEntry.value, depth+1, active)
 	}
 	w.ranging.pop(entryFrame)
 }

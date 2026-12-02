@@ -93,10 +93,10 @@ type decimalLiteral struct {
 // carries a power of ten outside ±[MaxDecimalExp] with an [ExponentRangeError].
 // Zero is accepted at any written exponent. The result is the zero Decimal on
 // error, which reads as the number zero, so a caller must check the error.
-func ParseDecimal(s string) (Decimal, error) {
-	decimalLiteral, exp, err := readDecimal(s)
+func ParseDecimal(text string) (Decimal, error) {
+	decimalLiteral, exp, err := readDecimal(text)
 	if err != nil {
-		return Decimal{}, fmt.Errorf("decimal: %q: %w", s, err)
+		return Decimal{}, fmt.Errorf("decimal: %q: %w", text, err)
 	}
 	return decimalLiteral.decimal(exp), nil
 }
@@ -105,60 +105,60 @@ func ParseDecimal(s string) (Decimal, error) {
 // [NewBigVal] spells the literal from the split that [ParseDecimal] reads the
 // value from. The split is substrings of s, so reading it allocates nothing.
 // Its error is bare, for each of them to name itself in.
-func readDecimal(s string) (decimalLiteral, int64, error) {
-	decimalLiteralValue, ok := scanDecimal(s)
+func readDecimal(text string) (decimalLiteral, int64, error) {
+	literal, ok := scanDecimal(text)
 	if !ok {
 		return decimalLiteral{}, 0, ErrNotDecimal
 	}
-	exp, err := decimalLiteralValue.leadExponent()
+	exp, err := literal.leadExponent()
 	if err != nil {
 		return decimalLiteral{}, 0, err
 	}
-	return decimalLiteralValue, exp, nil
+	return literal, exp, nil
 }
 
 // scanDecimal splits s by the grammar sign? (digits ("." digits*)? | "." digits)
 // ((e|E) sign? digits)? over ASCII and nothing else, and reports false for any
 // other text. math/big's base-10 parser reads a wider grammar, a p/P binary
 // exponent among it ("1p4" is 16), so none of it decides membership.
-func scanDecimal(s string) (decimalLiteral, bool) {
-	var decimalLiteralValue decimalLiteral
+func scanDecimal(text string) (decimalLiteral, bool) {
+	var literal decimalLiteral
 	i := 0
-	if i < len(s) && (s[i] == '+' || s[i] == '-') {
-		decimalLiteralValue.neg = s[i] == '-'
+	if i < len(text) && (text[i] == '+' || text[i] == '-') {
+		literal.neg = text[i] == '-'
 		i++
 	}
-	end := scanDigits(s, i)
-	decimalLiteralValue.intPart, i = s[i:end], end
-	if i < len(s) && s[i] == '.' {
-		end = scanDigits(s, i+1)
-		decimalLiteralValue.frac, decimalLiteralValue.point, i = s[i+1:end], true, end
+	end := scanDigits(text, i)
+	literal.intPart, i = text[i:end], end
+	if i < len(text) && text[i] == '.' {
+		end = scanDigits(text, i+1)
+		literal.frac, literal.point, i = text[i+1:end], true, end
 	}
-	if decimalLiteralValue.intPart == "" && decimalLiteralValue.frac == "" {
+	if literal.intPart == "" && literal.frac == "" {
 		return decimalLiteral{}, false // no digit anywhere: "", "+", ".", "Inf"
 	}
-	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+	if i < len(text) && (text[i] == 'e' || text[i] == 'E') {
 		start := i
 		i++
-		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+		if i < len(text) && (text[i] == '+' || text[i] == '-') {
 			i++
 		}
-		end = scanDigits(s, i)
+		end = scanDigits(text, i)
 		if end == i {
 			return decimalLiteral{}, false // an e with no exponent digits
 		}
-		decimalLiteralValue.exponent, i = s[start:end], end
+		literal.exponent, i = text[start:end], end
 	}
-	if i != len(s) {
+	if i != len(text) {
 		return decimalLiteral{}, false // unconsumed text: "0x10", "1p4", "5 "
 	}
-	return decimalLiteralValue, true
+	return literal, true
 }
 
 // scanDigits returns the index past the run of ASCII digits that starts at
 // s[i].
-func scanDigits(s string, i int) int {
-	for i < len(s) && isASCIIDigit(s[i]) {
+func scanDigits(text string, i int) int {
+	for i < len(text) && isASCIIDigit(text[i]) {
 		i++
 	}
 	return i
@@ -166,7 +166,7 @@ func scanDigits(s string, i int) int {
 
 // isASCIIDigit reports whether b is a decimal digit. The grammar is ASCII only,
 // so a byte scan is exact here and needs no rune decoding.
-func isASCIIDigit(b byte) bool { return b >= '0' && b <= '9' }
+func isASCIIDigit(character byte) bool { return character >= '0' && character <= '9' }
 
 // exponentValue reads the exponent text scanDecimal vouched for: empty, or an
 // e or E, an optional sign and at least one digit. It saturates at
@@ -181,18 +181,18 @@ func exponentValue(exponent string) int64 {
 	if neg || body[0] == '+' {
 		body = body[1:]
 	}
-	var e int64
+	var magnitude int64
 	for i := range len(body) {
-		if e >= expSaturation/10 {
-			e = expSaturation
+		if magnitude >= expSaturation/10 {
+			magnitude = expSaturation
 			break
 		}
-		e = e*10 + int64(body[i]-'0')
+		magnitude = magnitude*10 + int64(body[i]-'0')
 	}
 	if neg {
-		return -e
+		return -magnitude
 	}
-	return e
+	return magnitude
 }
 
 // leadExponent returns the power of ten l's leading significant digit carries,
@@ -294,16 +294,16 @@ func (d Decimal) String() string {
 	if d.digits == "" {
 		return "0"
 	}
-	var b strings.Builder
+	var builder strings.Builder
 	if d.neg {
-		b.WriteByte('-')
+		builder.WriteByte('-')
 	}
-	b.WriteByte(d.digits[0])
+	builder.WriteByte(d.digits[0])
 	if len(d.digits) > 1 {
-		b.WriteByte('.')
-		b.WriteString(d.digits[1:])
+		builder.WriteByte('.')
+		builder.WriteString(d.digits[1:])
 	}
-	b.WriteByte('e')
-	b.WriteString(strconv.FormatInt(d.exp, 10))
-	return b.String()
+	builder.WriteByte('e')
+	builder.WriteString(strconv.FormatInt(d.exp, 10))
+	return builder.String()
 }

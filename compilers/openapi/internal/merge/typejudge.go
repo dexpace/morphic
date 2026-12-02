@@ -69,7 +69,7 @@ const maxJudgeDepth = 8
 // of a type's. It is a type of its own, not methods on Merger, so that the
 // conflict lattice's size stays the lattice's.
 type typeJudge struct {
-	registry
+	registryReader
 	// modelPairs is what remains of the model pairs a judgment compares
 	// (maxModelPairs), shared by its every depth; relate starts it, and nil
 	// compares none.
@@ -81,10 +81,10 @@ type typeJudge struct {
 	sites declarationSites
 }
 
-// registry reads what the registry says of one type, whichever declarations a
+// registryReader reads what the registryReader says of one type, whichever declarations a
 // judgment compares: what an alias represents, the kind its values are read as,
 // what it composes, and which values it admits.
-type registry struct {
+type registryReader struct {
 	// resolve looks a type up in the registry: Merger.resolve, which a test
 	// counts the reads of.
 	resolve func(ir.TypeID) (ir.TypeDef, bool)
@@ -98,7 +98,7 @@ type registry struct {
 
 // valueAdmission returns the value admission reader r judges values through:
 // the fold's, or, for a registry naming none, one of its own over resolve.
-func valueAdmission(registry registry) *ir.ValueAdmissionReader {
+func valueAdmission(registry registryReader) *ir.ValueAdmissionReader {
 	if registry.admission != nil {
 		return registry.admission
 	}
@@ -189,7 +189,7 @@ func nullAlone(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 		other, flip = a, true
 	}
 	rel := relUnrelated
-	switch valueAdmission(j.registry).Admits(other, ir.Value{Kind: ir.ValueNull}) {
+	switch valueAdmission(j.registryReader).Admits(other, ir.Value{Kind: ir.ValueNull}) {
 	case ir.AdmitsYes:
 		rel = firstTypeIsNarrower
 	case ir.AdmitsNo:
@@ -310,22 +310,13 @@ func (j typeJudge) structures(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.T
 }
 
 // within reports whether every value of a is a value of b, a structure: a is
-// composed of b (composes), or b says nothing but object and a describes one. An
+// composed of b (FieldDeclarationContext.IsComposedOf), or b says nothing but object and a describes one. An
 // alias of such a model does not count, since it may say more than the model.
 func (j typeJudge) within(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef) bool {
 	if !isStructural(j.unaliased(bt)) {
 		return false
 	}
-	return j.composes(a.Target, b.Target) || (saysOnlyObject(bt) && instanceKind(j.unaliased(at)) == ir.KindModel)
-}
-
-// composes reports whether id is composed of target: a chain of alias scalars,
-// Base and Mixins leads from one to the other, and every value of the first is
-// a value of what it composes. A folded field names no such link, so the answer
-// follows no fold. The walk answers it (FieldDeclarationContext.IsComposedOf),
-// from an index a run builds once a round, so no depth decides it.
-func (j typeJudge) composes(id, target ir.TypeID) bool {
-	return j.sites.walk.IsComposedOf(id, target)
+	return j.sites.walk.IsComposedOf(a.Target, b.Target) || (saysOnlyObject(bt) && instanceKind(j.unaliased(at)) == ir.KindModel)
 }
 
 // bothModels returns a and b as models, and false where either is not one.
@@ -412,7 +403,7 @@ func (j typeJudge) againstOtherInstance(typeDef ir.TypeDef, sites []ir.Provenanc
 		own, exact := sourceAdmission(j.sites.walk, typeDef.Common().Provenance, other)
 		return instanceRelation(own, exact, instanceAdmission{admits: true}, structureAddsNothingBeyondBase(typeDef, carried), otherWhole)
 	}
-	below, read := j.registry.chainReadings(j.sites.walk).admissionThrough(scalar.Base.Target, other)
+	below, read := j.registryReader.chainReadings(j.sites.walk).admissionThrough(scalar.Base.Target, other)
 	if !read {
 		return relUndecided
 	}
@@ -471,7 +462,7 @@ func narrowerUnlessSaid(saysNothing bool) relation {
 // run's, or, for a registry naming none, readings of its own over resolve,
 // which read each chain afresh, asking walk whether a site admits an instance
 // of a kind, nil where no question asks it.
-func (r registry) chainReadings(walk FieldDeclarationContext) *AliasChainReadings {
+func (r registryReader) chainReadings(walk FieldDeclarationContext) *AliasChainReadings {
 	if r.readings != nil {
 		return r.readings
 	}
@@ -613,7 +604,7 @@ func saysItsValues(typeDef ir.TypeDef) bool { return isLiteral(typeDef) || isStr
 // unaliased returns the type td represents: td itself, or what a chain of alias
 // scalars ends in (docs/ir/scalars.md#aliases), td where the chain repeats a
 // type or names one the registry lacks.
-func (r registry) unaliased(typeDef ir.TypeDef) ir.TypeDef {
+func (r registryReader) unaliased(typeDef ir.TypeDef) ir.TypeDef {
 	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
 		return typeDef
@@ -629,19 +620,19 @@ func (r registry) unaliased(typeDef ir.TypeDef) ir.TypeDef {
 // where it admits it, unless a held format narrows valueKindValue: then it is
 // narrower where kindRef says nothing more (saysOnlyFormat), and otherwise
 // judged by what else kindNode says (literalBesideDetail).
-func (j typeJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, valueKindValue valueKind) relation {
+func (j typeJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindNode ir.TypeDef, valueKind valueKind) relation {
 	lit, ok := typeDef.(*ir.Literal)
 	if !ok {
 		return relUnrelated
 	}
-	switch valueAdmission(j.registry).Admits(kindRef, lit.Value) {
+	switch valueAdmission(j.registryReader).Admits(kindRef, lit.Value) {
 	case ir.AdmitsNo:
 		return relDisjoint
 	case ir.AdmitsUnknown:
 		return relUndecided
 	case ir.AdmitsYes:
 	}
-	if valueKindValue.format == "" {
+	if valueKind.format == "" {
 		return relOverlap
 	}
 	if saysOnlyFormat(kindNode) {
@@ -901,7 +892,7 @@ func isTop(typeDef ir.TypeDef) bool {
 // (docs/ir/annotations.md#what-a-reference-carries-down), and a property
 // keeps what is written beside its $ref itself. Any other alias holds nothing
 // but where it was declared, so no type replacing it loses anything.
-func (r registry) topAt(typeDef ir.TypeDef, depth int) bool {
+func (r registryReader) topAt(typeDef ir.TypeDef, depth int) bool {
 	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias {
 		return isTop(typeDef)
@@ -965,19 +956,19 @@ func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, typeDef ir.TypeDef, sites []i
 			return relUnrelated
 		}
 	}
-	valueKindValue, ok := j.kindOf(ref)
+	kind, ok := j.kindOf(ref)
 	if !ok {
 		return relUnrelated
 	}
 	bareK := valueKind{primitive: bareKind}
-	rel := relateKinds(valueKindValue, bareK)
+	rel := relateKinds(kind, bareK)
 	if rel == relSame {
 		return firstTypeIsNarrower
 	}
-	if _, met := formatIntersectionKind(j.registry, typeDef, bareKind); met {
+	if _, met := formatIntersectionKind(j.registryReader, typeDef, bareKind); met {
 		return relIntersect
 	}
-	if rel, read := topAliasAgainstKind(j, typeDef, valueKindValue, sites, depth, primitiveInstance(bareKind), wholeInstanceKind(bareKind)); read {
+	if rel, read := topAliasAgainstKind(j, typeDef, kind, sites, depth, primitiveInstance(bareKind), wholeInstanceKind(bareKind)); read {
 		return rel
 	}
 	if rel == secondTypeIsNarrower {
@@ -1157,7 +1148,7 @@ func (j typeJudge) memberSubsumption(typeRef, irTypeRef ir.TypeRef, rel relation
 // composedBeside reports whether the fold composes typeRef and irTypeRef beside
 // each other: each a model, a map or a union, and one of them a model
 // (position.composition).
-func (r registry) composedBeside(typeRef, irTypeRef ir.TypeRef) bool {
+func (r registryReader) composedBeside(typeRef, irTypeRef ir.TypeRef) bool {
 	xn, xok := r.composable(typeRef)
 	yn, yok := r.composable(irTypeRef)
 	_, xModel := xn.(*ir.Model)
@@ -1188,8 +1179,8 @@ func (j typeJudge) contained(ae, be ir.TypeRef, ax, bx extras, depth int) relati
 // admitsEmpty reports whether a container with extrasValue admits the empty
 // one: true when extrasValue.Constraints is nil or holds neither MinItems nor
 // MinProperties above zero.
-func admitsEmpty(extrasValue extras) bool {
-	constraints := extrasValue.Constraints
+func admitsEmpty(extras extras) bool {
+	constraints := extras.Constraints
 	if constraints == nil {
 		return true
 	}
@@ -1273,13 +1264,13 @@ func relateKinds(a, b valueKind) relation {
 // octets may spell, and disjoint from any other kind, a string format or
 // another family, since no string satisfies two formats' grammars
 // (TestAdmitsFormat_SharesNoStringWithAKind).
-func formatAgainst(f string, valueKindValue valueKind) relation {
+func formatAgainst(format string, valueKind valueKind) relation {
 	switch {
-	case valueKindValue.format == f:
+	case valueKind.format == format:
 		return relSame
-	case valueKindValue.format == "" && (valueKindValue.primitive == ir.PrimitiveString || valueKindValue.primitive == ir.PrimitiveAny):
+	case valueKind.format == "" && (valueKind.primitive == ir.PrimitiveString || valueKind.primitive == ir.PrimitiveAny):
 		return firstTypeIsNarrower
-	case valueKindValue.format == "" && valueKindValue.primitive == ir.PrimitiveBytes:
+	case valueKind.format == "" && valueKind.primitive == ir.PrimitiveBytes:
 		return relOverlap
 	default:
 		return relDisjoint
@@ -1295,16 +1286,16 @@ func formatAgainst(f string, valueKindValue valueKind) relation {
 // (AliasChainReadings.kindAt). An Enum resolves via its ValueType
 // (docs/ir/enums.md); a Literal is left unresolved, as a ValueNumber literal
 // spans integer, number, float and decimal.
-func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
+func (r registryReader) kindOf(ref ir.TypeRef) (valueKind, bool) {
 	link := r.chainReadings(nil).kindAt(ref.Target)
-	primitive, enum, ok := kindWalkEndAtEnd(r.resolve, link.end)
+	end := kindWalkEndAtEnd(r.resolve, link.end)
 	switch {
-	case !ok:
+	case !end.read:
 		return valueKind{}, false
-	case enum:
-		return valueKind{primitive: primitive}, true
+	case end.isEnum:
+		return valueKind{primitive: end.primitive}, true
 	default:
-		return kindUnder(link.encoding, primitive), true
+		return kindUnder(link.encoding, end.primitive), true
 	}
 }
 

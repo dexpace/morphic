@@ -111,22 +111,22 @@ func CompareGolden(t *testing.T, goldenPath string, doc *ir.Document) {
 // compareGolden holds the comparison logic against the minimal testingT surface.
 // The preconditions precede the -update branch, so a bad call is refused the
 // same way whether the golden is being compared or rewritten.
-func compareGolden(testingTValue testingT, goldenPath string, doc *ir.Document) {
-	testingTValue.Helper()
+func compareGolden(testingT testingT, goldenPath string, doc *ir.Document) {
+	testingT.Helper()
 	if goldenPath == "" {
-		testingTValue.Fatalf("irtest: compare golden: empty golden path")
+		testingT.Fatalf("irtest: compare golden: empty golden path")
 	}
 	if doc == nil {
-		testingTValue.Fatalf("irtest: compare golden: nil document")
+		testingT.Fatalf("irtest: compare golden: nil document")
 	}
 	if err := stampError(doc); err != nil {
-		testingTValue.Fatalf("irtest: compare golden %s: %v", goldenPath, err)
+		testingT.Fatalf("irtest: compare golden %s: %v", goldenPath, err)
 	}
 	raw, err := encodeGolden(doc)
 	if err != nil {
-		testingTValue.Fatalf("marshal document: %v", err)
+		testingT.Fatalf("marshal document: %v", err)
 	}
-	compareBytes(testingTValue, goldenPath, raw)
+	compareBytes(testingT, goldenPath, raw)
 }
 
 // CompareBytes compares got against the golden file at path, or rewrites it
@@ -143,26 +143,26 @@ func CompareBytes(t *testing.T, path string, got []byte) {
 }
 
 // compareBytes is CompareBytes against the minimal testingT surface.
-func compareBytes(testingTValue testingT, path string, got []byte) {
-	testingTValue.Helper()
+func compareBytes(testingT testingT, path string, got []byte) {
+	testingT.Helper()
 	if path == "" {
-		testingTValue.Fatalf("irtest: compare golden: empty golden path")
+		testingT.Fatalf("irtest: compare golden: empty golden path")
 	}
 	if Update() {
-		if testingTValue.Failed() {
-			testingTValue.Fatalf("irtest: update golden %s: the test has already failed, so the golden is left as it was", path)
+		if testingT.Failed() {
+			testingT.Fatalf("irtest: update golden %s: the test has already failed, so the golden is left as it was", path)
 		}
 		if err := writeBytes(path, got); err != nil {
-			testingTValue.Fatalf("update golden: %v", err)
+			testingT.Fatalf("update golden: %v", err)
 		}
 		return
 	}
 	want, err := os.ReadFile(path)
 	if err != nil {
-		testingTValue.Fatalf("read golden %s (run with -update to create): %v", path, err)
+		testingT.Fatalf("read golden %s (run with -update to create): %v", path, err)
 	}
 	if diff := cmp.Diff(string(want), string(got)); diff != "" {
-		testingTValue.Errorf("golden mismatch for %s (-golden +got); -update rewrites it:\n%s", path, diff)
+		testingT.Errorf("golden mismatch for %s (-golden +got); -update rewrites it:\n%s", path, diff)
 	}
 }
 

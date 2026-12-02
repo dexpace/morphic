@@ -19,8 +19,8 @@ import (
 // them, nor a nil set, nor a pair with no integer between, judged.
 func TestConstraintsAdmitNoValue_ReadsEachKindsEnds(t *testing.T) {
 	t.Parallel()
-	big := func(s string) *ir.BigVal { return new(ir.BigVal(s)) }
-	count := func(n int64) *int64 { return new(n) }
+	big := func(text string) *ir.BigVal { return new(ir.BigVal(text)) }
+	count := func(count int64) *int64 { return new(count) }
 	crossedCounts := &ir.Constraints{MinLength: count(3), MaxLength: count(1), MinItems: count(3), MaxItems: count(1),
 		MinProperties: count(3), MaxProperties: count(1)}
 	for _, tc := range []struct {

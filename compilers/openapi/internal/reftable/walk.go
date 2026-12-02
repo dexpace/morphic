@@ -70,8 +70,8 @@ type finder struct {
 
 // newFinder returns a finder over docs that has found nothing, noting what the
 // documents declare in ids.
-func newFinder(docsValue *docs, workValue *work, ids *identifiers) *finder {
-	return &finder{docs: docsValue, ids: ids, work: workValue, sites: map[DocumentPointer]bool{}, mappingSites: map[mappingKey]bool{},
+func newFinder(docs *docs, work *work, ids *identifiers) *finder {
+	return &finder{docs: docs, ids: ids, work: work, sites: map[DocumentPointer]bool{}, mappingSites: map[mappingKey]bool{},
 		objects: map[objectKey]bool{}, landings: map[DocumentPointer]bool{}, objLandings: map[objectKey]bool{},
 		tupled: map[DocumentPointer]DocumentPointer{}, discriminators: map[DocumentPointer]*yaml.Node{}, covered: map[root]bool{},
 		roots: map[DocumentPointer]state{}}
@@ -83,18 +83,18 @@ func newFinder(docsValue *docs, workValue *work, ids *identifiers) *finder {
 // as the parser reads it. With mark, each position read at a state is noted, so
 // a later root inside one already read is not read again; the source's own walk
 // from its root notes none, and reads its identifiers the first time it runs.
-func (w *finder) walk(rootValue root, mark bool) {
-	if prev, seen := w.roots[rootValue.at]; !seen || rootValue.state < prev {
-		w.roots[rootValue.at] = rootValue.state
+func (w *finder) walk(from root, mark bool) {
+	if prev, seen := w.roots[from.at]; !seen || from.state < prev {
+		w.roots[from.at] = from.state
 	}
-	declaring := !mark && !w.ids.read[rootValue.at.Doc]
+	declaring := !mark && !w.ids.read[from.at.Doc]
 	if !declaring {
 		// The dialect roots a walk reads are those its document declares.
-		w.identify(rootValue.at.Doc)
+		w.identify(from.at.Doc)
 	}
-	w.ids.read[rootValue.at.Doc] = w.ids.read[rootValue.at.Doc] || declaring
-	node := w.docs.node(rootValue.at)
-	stack := []frame{{node: node, at: rootValue.at, state: rootValue.state, dialect: startDialect(w, rootValue.at, node)}}
+	w.ids.read[from.at.Doc] = w.ids.read[from.at.Doc] || declaring
+	node := w.docs.node(from.at)
+	stack := []frame{{node: node, at: from.at, state: from.state, dialect: startDialect(w, from.at, node)}}
 	for len(stack) > 0 && w.work.spend(1) {
 		frame := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -160,44 +160,44 @@ func (w *finder) identifyAll() {
 // declared notes the identifiers the schema at frameValue, holding node,
 // declares, and returns frameValue as its children read it: in the resource its
 // content is in.
-func (w *finder) declared(node *yaml.Node, frameValue frame) frame {
-	if frameValue.state == sSchema || frameValue.state == sLoose {
-		frameValue.res, frameValue.dialect = w.ids.declare(resources{w.docs}, frameValue.res, frameValue.at, node, frameValue.dialect)
+func (w *finder) declared(node *yaml.Node, frame frame) frame {
+	if frame.state == sSchema || frame.state == sLoose {
+		frame.res, frame.dialect = w.ids.declare(resources{w.docs}, frame.res, frame.at, node, frame.dialect)
 	}
-	return frameValue
+	return frame
 }
 
 // visit notes what the position frameValue, holding node, gives the table.
-func (w *finder) visit(node *yaml.Node, frameValue frame) {
-	if frameValue.state == sSecurityRequirement {
-		w.requirementKeys(node, frameValue)
+func (w *finder) visit(node *yaml.Node, frame frame) {
+	if frame.state == sSecurityRequirement {
+		w.requirementKeys(node, frame)
 		return
 	}
-	if frameValue.state != sSchema {
-		w.objectOf(node, frameValue)
+	if frame.state != sSchema {
+		w.objectOf(node, frame)
 		return
 	}
-	if _, ok := w.docs.refOf(frameValue.at.Doc, node); ok && !w.sites[frameValue.at] {
-		w.sites[frameValue.at] = true
-		w.fresh = append(w.fresh, frameValue.at)
+	if _, ok := w.docs.refOf(frame.at.Doc, node); ok && !w.sites[frame.at] {
+		w.sites[frame.at] = true
+		w.fresh = append(w.fresh, frame.at)
 	}
-	w.mappingsOf(node, frameValue.at)
+	w.mappingsOf(node, frame.at)
 }
 
 // objectOf notes the position frameValue, holding node, as a reference object
 // of the kind its state reads, where it writes a $ref: a string one, read as
 // the model reads the mapping, a `<<` merging it in included.
-func (w *finder) objectOf(node *yaml.Node, frameValue frame) {
-	kind, ok := refKinds[frameValue.state]
+func (w *finder) objectOf(node *yaml.Node, frame frame) {
+	kind, ok := refKinds[frame.state]
 	if !ok {
 		return
 	}
-	if _, refs := w.docs.refOf(frameValue.at.Doc, node); !refs {
+	if _, refs := w.docs.refOf(frame.at.Doc, node); !refs {
 		return
 	}
-	if objectKeyValue := (objectKey{at: frameValue.at, kind: kind}); !w.objects[objectKeyValue] {
-		w.objects[objectKeyValue] = true
-		w.freshObjects = append(w.freshObjects, objectKeyValue)
+	if objectKey := (objectKey{at: frame.at, kind: kind}); !w.objects[objectKey] {
+		w.objects[objectKey] = true
+		w.freshObjects = append(w.freshObjects, objectKey)
 	}
 }
 
@@ -205,19 +205,19 @@ func (w *finder) objectOf(node *yaml.Node, frameValue frame) {
 // frameValue, that names no securitySchemes component of the source, as a
 // reference to a Security Scheme Object written where the key is, the key its
 // URI, where the document holding it reads a key as a URI (Config.KeysByURI).
-func (w *finder) requirementKeys(node *yaml.Node, frameValue frame) {
-	if node.Kind != yaml.MappingNode || !w.docs.keysByURI(frameValue.at.Doc) {
+func (w *finder) requirementKeys(node *yaml.Node, frame frame) {
+	if node.Kind != yaml.MappingNode || !w.docs.keysByURI(frame.at.Doc) {
 		return
 	}
 	for _, pair := range nodeview.Pairs(node) {
 		if w.docs.schemes[pair.Key] {
 			continue
 		}
-		at := frameValue.at.below(pair.Key)
+		at := frame.at.below(pair.Key)
 		w.docs.keyRefs[at] = pair.Key
-		if objectKeyValue := (objectKey{at: at, kind: RefSecurityScheme}); !w.objects[objectKeyValue] {
-			w.objects[objectKeyValue] = true
-			w.freshObjects = append(w.freshObjects, objectKeyValue)
+		if objectKey := (objectKey{at: at, kind: RefSecurityScheme}); !w.objects[objectKey] {
+			w.objects[objectKey] = true
+			w.freshObjects = append(w.freshObjects, objectKey)
 		}
 	}
 }
@@ -227,18 +227,18 @@ func (w *finder) requirementKeys(node *yaml.Node, frameValue frame) {
 // one: each entry of an `items` written as a list the dialect reads as a tuple,
 // and the `additionalItems` beside it, its rest. The table builds a schema for
 // each, as for a landing, held by the schema writing it.
-func (w *finder) tupleOf(node *yaml.Node, frameValue frame) {
-	schema := frameValue.state == sSchema || frameValue.state == sLoose
-	if !schema || !dialectRule(w.docs, frameValue.at.Doc, frameValue.dialect).Tuples || !listsItems(w.docs, frameValue.at.Doc, node) {
+func (w *finder) tupleOf(node *yaml.Node, frame frame) {
+	schema := frame.state == sSchema || frame.state == sLoose
+	if !schema || !dialectRule(w.docs, frame.at.Doc, frame.dialect).Tuples || !listsItems(w.docs, frame.at.Doc, node) {
 		return
 	}
-	view := w.docs.list[frameValue.at.Doc].view
-	items := frameValue.at.below("items")
+	view := w.docs.list[frame.at.Doc].view
+	items := frame.at.below("items")
 	for i := range nodeview.Deref(view.ChildByToken(node, "items")).Content {
-		w.tupled[items.below(strconv.Itoa(i))] = frameValue.at
+		w.tupled[items.below(strconv.Itoa(i))] = frame.at
 	}
 	if nodeview.Deref(view.ChildByToken(node, "additionalItems")) != nil {
-		w.tupled[frameValue.at.below("additionalItems")] = frameValue.at
+		w.tupled[frame.at.below("additionalItems")] = frame.at
 	}
 }
 
@@ -264,16 +264,16 @@ type expansion struct {
 // reference builds a schema the model does not hold, another document's or raw
 // YAML's (landed), and an expansion is one, so settle lands on what each
 // dynamic one names (landDynamic).
-func (w *finder) dynamicOf(node *yaml.Node, frameValue frame) {
-	view := w.docs.list[frameValue.at.Doc].view
-	if ref, ok := dynamicRefValue(w.docs, frameValue.at.Doc, node); ok {
-		_, beside := w.docs.refOf(frameValue.at.Doc, node)
-		w.freshDynamic = append(w.freshDynamic, dynamicSite{at: frameValue.at, value: ref, beside: beside})
+func (w *finder) dynamicOf(node *yaml.Node, frame frame) {
+	view := w.docs.list[frame.at.Doc].view
+	if ref, ok := dynamicRefValue(w.docs, frame.at.Doc, node); ok {
+		_, beside := w.docs.refOf(frame.at.Doc, node)
+		w.freshDynamic = append(w.freshDynamic, dynamicSite{at: frame.at, value: ref, beside: beside})
 		return
 	}
 	ref, ok := scalarOf(view.ChildByToken(node, "$recursiveRef"))
-	if ok && strings.TrimSpace(ref) == "#" && dialectRule(w.docs, frameValue.at.Doc, frameValue.dialect).Recursive {
-		w.freshRecursive = append(w.freshRecursive, frameValue.at)
+	if ok && strings.TrimSpace(ref) == "#" && dialectRule(w.docs, frame.at.Doc, frame.dialect).Recursive {
+		w.freshRecursive = append(w.freshRecursive, frame.at)
 	}
 }
 
@@ -292,13 +292,13 @@ func (w *finder) landOn(from DocumentPointer, hop Hop) {
 func (w *finder) mappingsOf(node *yaml.Node, at DocumentPointer) {
 	disc := DocumentPointer{Doc: at.Doc, Pointer: at.Pointer.AppendToken("discriminator")}
 	w.noteDiscriminator(w.docs.list[at.Doc].view, node, at)
-	for _, mappingValue := range mappingValues(w.docs.list[at.Doc].view, node) {
-		if w.docs.components[mappingValue.Value] {
+	for _, mapping := range mappingValues(w.docs.list[at.Doc].view, node) {
+		if w.docs.components[mapping.Value] {
 			continue
 		}
-		if mappingKeyValue := (mappingKey{at: disc, value: mappingValue.Value}); !w.mappingSites[mappingKeyValue] {
-			w.mappingSites[mappingKeyValue] = true
-			w.freshMappings = append(w.freshMappings, mappingKeyValue)
+		if mappingKey := (mappingKey{at: disc, value: mapping.Value}); !w.mappingSites[mappingKey] {
+			w.mappingSites[mappingKey] = true
+			w.freshMappings = append(w.freshMappings, mappingKey)
 		}
 	}
 }
@@ -327,22 +327,22 @@ func mappingValues(view *nodeview.View, node *yaml.Node) []*yaml.Node {
 // and declares no identifier. Every frame a walk reads past its root is pushed
 // here, which is where a test counts the pointers the walks spell
 // (Config.pushed).
-func (w *finder) pushChildren(stack []frame, node *yaml.Node, frameValue frame) []frame {
-	if w.refsOnly(node, frameValue) {
+func (w *finder) pushChildren(stack []frame, node *yaml.Node, parent frame) []frame {
+	if w.refsOnly(node, parent) {
 		return stack
 	}
 	from := len(stack)
 	switch node.Kind {
 	case yaml.MappingNode:
-		for _, pair := range w.docs.list[frameValue.at.Doc].view.MappingPairs(node) {
-			stack = append(stack, frame{node: pair.Val, at: frameValue.at.below(pair.Key),
-				state: stepIn(w.docs, frameValue.at.Doc, node, frameValue.state, pair.Key, frameValue.dialect), res: frameValue.res, dialect: frameValue.dialect})
+		for _, pair := range w.docs.list[parent.at.Doc].view.MappingPairs(node) {
+			stack = append(stack, frame{node: pair.Val, at: parent.at.below(pair.Key),
+				state: stepIn(w.docs, parent.at.Doc, node, parent.state, pair.Key, parent.dialect), res: parent.res, dialect: parent.dialect})
 		}
 	case yaml.SequenceNode:
 		for i, child := range node.Content {
 			token := strconv.Itoa(i)
-			stack = append(stack, frame{node: child, at: frameValue.at.below(token), state: step(frameValue.state, token), res: frameValue.res,
-				dialect: frameValue.dialect})
+			stack = append(stack, frame{node: child, at: parent.at.below(token), state: step(parent.state, token), res: parent.res,
+				dialect: parent.dialect})
 		}
 	}
 	if note := w.docs.cfg.pushed; note != nil {
@@ -357,12 +357,12 @@ func (w *finder) pushChildren(stack []frame, node *yaml.Node, frameValue frame) 
 // other than a path item, whose fields beside its $ref OpenAPI gives a meaning
 // (docs/compilers/openapi.md#path-item-ref-fields): one whose $ref is all of it
 // the specification reads.
-func (w *finder) refsOnly(node *yaml.Node, frameValue frame) bool {
-	kind, ok := refKinds[frameValue.state]
+func (w *finder) refsOnly(node *yaml.Node, frame frame) bool {
+	kind, ok := refKinds[frame.state]
 	if !ok || kind == RefPathItem {
 		return false
 	}
-	_, refs := w.docs.refOf(frameValue.at.Doc, node)
+	_, refs := w.docs.refOf(frame.at.Doc, node)
 	return refs
 }
 
@@ -396,8 +396,8 @@ func (w *finder) walkPending() bool {
 	roots := w.pending
 	w.pending = nil
 	keys := positionSortKeyWriterOf(w.docs)
-	sortByKeys(roots, func(key []byte, rootValue root) []byte {
-		return append(keys.append(key, rootValue.at), byte(rootValue.state))
+	sortByKeys(roots, func(key []byte, root root) []byte {
+		return append(keys.append(key, root.at), byte(root.state))
 	})
 	walked := false
 	for _, root := range slices.Compact(roots) {
@@ -423,17 +423,17 @@ type mappingKey struct {
 // written at the discriminator: a hop, and the chain on from where it lands. It
 // reports waits where either waits for a document the pass has yet to read
 // (waits).
-func (b *binder) mapping(mappingKeyValue mappingKey) (Mapping, bool) {
+func (b *binder) mapping(mappingKey mappingKey) (Mapping, bool) {
 	// A discriminator is a position its document holds, so the path reaches it.
-	path, _ := b.docs.path(mappingKeyValue.at)
-	mapping := Mapping{At: mappingKeyValue.at, Hop: b.resolve(mappingKeyValue.at, path, mappingKeyValue.value, false)}
+	path, _ := b.docs.path(mappingKey.at)
+	mapping := Mapping{At: mappingKey.at, Hop: b.resolve(mappingKey.at, path, mappingKey.value, false)}
 	if b.work.over() {
-		mapping.Hop = Hop{Ref: mappingKeyValue.value, Status: OverBudget}
+		mapping.Hop = Hop{Ref: mappingKey.value, Status: OverBudget}
 	}
 	if mapping.Hop.Status != Resolved {
 		mapping.Chain = Chain{Status: mapping.Hop.Status}
 		if mapping.Hop.Reason == PendingExternalDocumentRead {
-			b.wait.heldMappings = append(b.wait.heldMappings, mappingKeyValue)
+			b.wait.heldMappings = append(b.wait.heldMappings, mappingKey)
 			return mapping, true
 		}
 		return mapping, false

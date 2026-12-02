@@ -557,13 +557,13 @@ func TestFlattenedProperties_WorkGrowsLinearly(t *testing.T) {
 	t.Parallel()
 	shapes := map[string]func(n int) (ir.TypeRegistry, ir.TypeID){
 		// n entries each naming the head of one alias chain n long.
-		"a chain of aliases named by every entry": func(n int) (ir.TypeRegistry, ir.TypeID) {
+		"a chain of aliases named by every entry": func(count int) (ir.TypeRegistry, ir.TypeID) {
 			doc := irtest.DocOf(owning("end", nil, wired("end.p", "p")))
-			for i := range n {
+			for i := range count {
 				doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
 			}
-			doc.Types[scalarAt(n)] = irtest.ScalarOf(scalarAt(n), "end")
-			heads := make([]ir.TypeID, n)
+			doc.Types[scalarAt(count)] = irtest.ScalarOf(scalarAt(count), "end")
+			heads := make([]ir.TypeID, count)
 			for i := range heads {
 				heads[i] = scalarAt(0)
 			}
@@ -572,25 +572,25 @@ func TestFlattenedProperties_WorkGrowsLinearly(t *testing.T) {
 		},
 		// n declarations each typed at the head of one scalar chain n long,
 		// ending at a Sensitive scalar.
-		"a chain to a sensitive type every declaration's type heads": func(n int) (ir.TypeRegistry, ir.TypeID) {
-			return redactionChain(n, sensitiveScalar(scalarAt(n)))
+		"a chain to a sensitive type every declaration's type heads": func(count int) (ir.TypeRegistry, ir.TypeID) {
+			return redactionChain(count, sensitiveScalar(scalarAt(count)))
 		},
 		// The same, the chain's end leading back to its head.
-		"a cycle of scalars every declaration's type enters": func(n int) (ir.TypeRegistry, ir.TypeID) {
-			return redactionChain(n, irtest.ScalarOf(scalarAt(n), scalarAt(0)))
+		"a cycle of scalars every declaration's type enters": func(count int) (ir.TypeRegistry, ir.TypeID) {
+			return redactionChain(count, irtest.ScalarOf(scalarAt(count), scalarAt(0)))
 		},
 		// n levels of two models, each composing both of the level below.
-		"a lattice every path of which reaches the bottom": func(n int) (ir.TypeRegistry, ir.TypeID) {
+		"a lattice every path of which reaches the bottom": func(count int) (ir.TypeRegistry, ir.TypeID) {
 			doc := irtest.DocOf()
 			level := func(i int, side string) ir.TypeID { return ir.TypeID(fmt.Sprintf("l%04d%s", i, side)) }
-			for i := range n {
+			for i := range count {
 				for _, side := range []string{"a", "b"} {
 					doc.Types[level(i, side)] = owning(level(i, side), mixing(level(i+1, "a"), level(i+1, "b")),
 						wired(ir.PropertyID(level(i, side)), "x"))
 				}
 			}
-			doc.Types[level(n, "a")] = owning(level(n, "a"), nil)
-			doc.Types[level(n, "b")] = owning(level(n, "b"), nil)
+			doc.Types[level(count, "a")] = owning(level(count, "a"), nil)
+			doc.Types[level(count, "b")] = owning(level(count, "b"), nil)
 			return doc.Types, level(0, "a")
 		},
 	}
@@ -632,12 +632,12 @@ func TestFlattenedProperties_StepsCountEachTypeARedactionReads(t *testing.T) {
 // does, past the 64 links a walk once read.
 func TestFlattenedProperties_StepsCountEachAliasAnEntryReadsOnce(t *testing.T) {
 	t.Parallel()
-	steps := func(n int, entries ...ir.TypeID) int {
+	steps := func(count int, entries ...ir.TypeID) int {
 		doc := irtest.DocOf(owning("end", nil, wired("end.p", "p")), owning("m", mixing(entries...)))
-		for i := range n {
+		for i := range count {
 			doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
 		}
-		doc.Types[scalarAt(n)] = irtest.ScalarOf(scalarAt(n), "end")
+		doc.Types[scalarAt(count)] = irtest.ScalarOf(scalarAt(count), "end")
 		return ir.FlattenSteps(doc.Types, "m")
 	}
 	for _, n := range []int{0, 1, 5, 70} {
@@ -651,13 +651,13 @@ func scalarAt(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("s%04d", i)) }
 
 // redactionChain returns the registry and root of a model declaring n
 // properties, each typed at the head of a chain of n scalars leading to end.
-func redactionChain(n int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
+func redactionChain(count int, end *ir.Scalar) (ir.TypeRegistry, ir.TypeID) {
 	doc := irtest.DocOf(end)
-	for i := range n {
+	for i := range count {
 		doc.Types[scalarAt(i)] = irtest.ScalarOf(scalarAt(i), scalarAt(i+1))
 	}
 
-	properties := make([]ir.Property, n)
+	properties := make([]ir.Property, count)
 	for i := range properties {
 		properties[i] = typed(ir.PropertyID(fmt.Sprintf("p%04d", i)), fmt.Sprintf("w%04d", i), scalarAt(0))
 	}

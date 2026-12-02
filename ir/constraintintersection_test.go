@@ -432,7 +432,7 @@ func stepMeet(t *testing.T, x, y string) (*ir.Constraints, bool) {
 // times a digit among them.
 func TestConstraintIntersection_MeetsTwoStepsToTheirCommonMultiple(t *testing.T) {
 	t.Parallel()
-	threes := func(n int) string { return strings.Repeat("3", n) }
+	threes := func(count int) string { return strings.Repeat("3", count) }
 	for _, tc := range []struct {
 		name, x, y string
 		want       string // "" where the pair is refused

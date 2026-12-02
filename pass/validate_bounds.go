@@ -73,19 +73,19 @@ type bounds struct {
 // of a bound and its exclusive form, the tighter. A numeric bound that does
 // not parse is passed over: irverify reports it.
 func boundsOf(constraints *ir.Constraints) bounds {
-	b := bounds{source: constraints}
+	read := bounds{source: constraints}
 	if constraints == nil {
-		return b
+		return read
 	}
-	b.raise(constraints.Min, false)
-	b.raise(constraints.ExclusiveMin, true)
-	b.lower(constraints.Max, false)
-	b.lower(constraints.ExclusiveMax, true)
-	b.minLen, b.maxLen = constraints.MinLength, constraints.MaxLength
-	b.minItems, b.maxItems = constraints.MinItems, constraints.MaxItems
-	b.minProperties, b.maxProperties = constraints.MinProperties, constraints.MaxProperties
-	b.step = constraints.MultipleOf
-	return b
+	read.raise(constraints.Min, false)
+	read.raise(constraints.ExclusiveMin, true)
+	read.lower(constraints.Max, false)
+	read.lower(constraints.ExclusiveMax, true)
+	read.minLen, read.maxLen = constraints.MinLength, constraints.MaxLength
+	read.minItems, read.maxItems = constraints.MinItems, constraints.MaxItems
+	read.minProperties, read.maxProperties = constraints.MinProperties, constraints.MaxProperties
+	read.step = constraints.MultipleOf
+	return read
 }
 
 // raise takes bigVal as the lower end where it is greater than the one held, or
@@ -98,7 +98,7 @@ func (b *bounds) raise(bigVal *ir.BigVal, exclusive bool) {
 	if err != nil {
 		return
 	}
-	if c := decimal.Cmp(b.lo); !b.loSet || c > 0 || (c == 0 && exclusive) {
+	if order := decimal.Cmp(b.lo); !b.loSet || order > 0 || (order == 0 && exclusive) {
 		b.lo, b.loText, b.loSet, b.loExclusive = decimal, *bigVal, true, exclusive
 	}
 }
@@ -113,7 +113,7 @@ func (b *bounds) lower(bigVal *ir.BigVal, exclusive bool) {
 	if err != nil {
 		return
 	}
-	if c := decimal.Cmp(b.hi); !b.hiSet || c < 0 || (c == 0 && exclusive) {
+	if order := decimal.Cmp(b.hi); !b.hiSet || order < 0 || (order == 0 && exclusive) {
 		b.hi, b.hiText, b.hiSet, b.hiExclusive = decimal, *bigVal, true, exclusive
 	}
 }
@@ -121,14 +121,14 @@ func (b *bounds) lower(bigVal *ir.BigVal, exclusive bool) {
 // empty reports whether the bounds b holds admit no value of shape shapeValue,
 // as ir reads them (ir.ConstraintsAdmitNoValue). A bound that does not apply
 // to shapeValue is not judged.
-func (b *bounds) empty(shapeValue shape) bool {
-	return ir.ConstraintsAdmitNoValue(b.source, shapeKind(shapeValue))
+func (b *bounds) empty(shape shape) bool {
+	return ir.ConstraintsAdmitNoValue(b.source, shapeKind(shape))
 }
 
 // shapeKind is the kind of value a type of shape shapeValue holds, of those
 // bounds are written for, and none for any other shape.
-func shapeKind(shapeValue shape) ir.ValueKind {
-	switch shapeValue {
+func shapeKind(shape shape) ir.ValueKind {
+	switch shape {
 	case shapeNumber, shapeInteger:
 		return ir.ValueNumber
 	case shapeText:
@@ -146,8 +146,8 @@ func shapeKind(shapeValue shape) ir.ValueKind {
 
 // describe says which values b admits none of, for a shape shapeValue that
 // b.empty holds.
-func (b *bounds) describe(shapeValue shape) string {
-	switch shapeValue {
+func (b *bounds) describe(shape shape) string {
+	switch shape {
 	case shapeText:
 		return fmt.Sprintf("bounds admit no string: none has at least %d characters and at most %d", *b.minLen, *b.maxLen)
 	case shapeBytes:
@@ -179,19 +179,19 @@ func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, 
 		return ""
 	}
 	var chain boundSets
-	shapeValue := self
-	if shapeValue == shapeNotChecked {
+	shape := self
+	if shape == shapeNotChecked {
 		reading := chains.settle(target)
-		shapeValue, chain = reading.shape, reading.bounds
+		shape, chain = reading.shape, reading.bounds
 	}
-	if alone := chain.bounds(); alone.empty(shapeValue) {
+	if alone := chain.bounds(); alone.empty(shape) {
 		return ""
 	}
-	b := chain.then(boundSetsOf(own)).bounds()
-	if !b.empty(shapeValue) {
+	bounds := chain.then(boundSetsOf(own)).bounds()
+	if !bounds.empty(shape) {
 		return ""
 	}
-	return b.describe(shapeValue)
+	return bounds.describe(shape)
 }
 
 // checkBounds reports each position and type whose bounds, together with those
@@ -211,9 +211,9 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 	}
 	diags = append(diags, chains.crossedCompositionCycles(live)...)
 	var keys []ir.PropertyID
-	eachPosition(doc, live, &keys, func(positionValue *position) {
-		if why := chains.unsatisfiable(positionValue.own, positionValue.typ.Target, shapeNotChecked); why != "" {
-			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, positionValue.node, positionValue.from))
+	eachPosition(doc, live, &keys, func(position *position) {
+		if why := chains.unsatisfiable(position.own, position.typ.Target, shapeNotChecked); why != "" {
+			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, position.node, position.from))
 		}
 	})
 	return diags
@@ -253,8 +253,8 @@ func (chains *aliasChains) memberCounts(id ir.TypeID, model *ir.Model) *ir.Const
 // leaves none, which that model tells, as a chain's first part is left to the
 // type holding it.
 func (chains *aliasChains) modelUnsatisfiable(id ir.TypeID, model *ir.Model) string {
-	b := boundsOf(chains.memberCounts(id, model))
-	if !b.empty(shapeObject) {
+	bounds := boundsOf(chains.memberCounts(id, model))
+	if !bounds.empty(shapeObject) {
 		return ""
 	}
 	for _, part := range ir.ComposedOf(model) {
@@ -263,7 +263,7 @@ func (chains *aliasChains) modelUnsatisfiable(id ir.TypeID, model *ir.Model) str
 			return ""
 		}
 	}
-	return b.describe(shapeObject)
+	return bounds.describe(shapeObject)
 }
 
 // partCounts returns the member counts an instance of the model part names,
@@ -274,8 +274,8 @@ func (chains *aliasChains) partCounts(part ir.TypeID) *ir.Constraints {
 	if !isModel || model == nil {
 		return nil
 	}
-	b := reading.bounds.bounds()
-	return &ir.Constraints{MinProperties: b.minProperties, MaxProperties: b.maxProperties}
+	bounds := reading.bounds.bounds()
+	return &ir.Constraints{MinProperties: bounds.minProperties, MaxProperties: bounds.maxProperties}
 }
 
 // unionShapes are the shapes a union's own bounds are judged for, one per kind
@@ -290,10 +290,10 @@ func unionUnsatisfiable(own *ir.Constraints) string {
 	if own == nil {
 		return ""
 	}
-	b := boundsOf(own)
+	bounds := boundsOf(own)
 	for _, shape := range unionShapes {
-		if b.empty(shape) {
-			return b.describe(shape)
+		if bounds.empty(shape) {
+			return bounds.describe(shape)
 		}
 	}
 	return ""

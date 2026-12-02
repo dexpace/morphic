@@ -172,11 +172,11 @@ type valueReading struct {
 // the encoding the first scalar naming one names. A chain naming no node, or
 // meeting an alias twice, reads nothing (runChains.end).
 func readValue(unions *partUnions, chains *runChains, rules specrules.EncodingRules, ref ir.TypeRef, encodedBy contentEncoding) valueReading {
-	typeDef, found, cyclic := chains.end(ref.Target)
-	if !found || cyclic {
+	end := chains.end(ref.Target)
+	if !end.found || end.cyclic {
 		return valueReading{}
 	}
-	return readNode(unions, chains, rules, typeDef, chains.firstEncoding(ref.Target), encodedBy)
+	return readNode(unions, chains, rules, end.typeDef, chains.firstEncoding(ref.Target), encodedBy)
 }
 
 // readNode reads td, the node a value's alias chain ends on, encoding being

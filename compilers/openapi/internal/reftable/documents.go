@@ -80,18 +80,18 @@ type ruleKey struct {
 }
 
 // newDocs returns the documents of a table over the source tree root.
-func newDocs(root *yaml.Node, cfg Config, workValue *work) *docs {
+func newDocs(root *yaml.Node, cfg Config, work *work) *docs {
 	src := &document{name: cfg.Self, root: nodeview.DocumentRoot(root), view: nodeview.New(), grammar: true,
 		openapi: true}
 	components := make(map[string]bool, len(cfg.Components))
 	for _, name := range cfg.Components {
 		components[name] = true
 	}
-	docsValue := &docs{cfg: cfg, list: []*document{src}, byName: map[string]DocID{cfg.Self: Source},
-		failed: map[string]error{}, work: workValue, reached: map[DocID]bool{Source: true}, rules: map[ruleKey]DialectRule{},
+	docs := &docs{cfg: cfg, list: []*document{src}, byName: map[string]DocID{cfg.Self: Source},
+		failed: map[string]error{}, work: work, reached: map[DocID]bool{Source: true}, rules: map[ruleKey]DialectRule{},
 		components: components, schemes: setOf(cfg.SecuritySchemes), keyRefs: map[DocumentPointer]string{}}
-	src.self, src.absolute = docsValue.selfOf(src)
-	return docsValue
+	src.self, src.absolute = docs.selfOf(src)
+	return docs
 }
 
 // selfOf is the URI the $self doc's OpenAPI Object writes names, resolved
@@ -107,8 +107,8 @@ func (d *docs) selfOf(doc *document) (string, bool) {
 	if !doc.openapi || !ok || strings.Contains(written, "#") {
 		return "", false
 	}
-	if u, err := url.Parse(written); err == nil && len(u.Scheme) > 1 {
-		return NormalURI(u), true
+	if parsed, err := url.Parse(written); err == nil && len(parsed.Scheme) > 1 {
+		return NormalURI(parsed), true
 	}
 	uri, ok := resources{d}.resolveURI(written, doc.name)
 	if !ok {
@@ -144,12 +144,12 @@ func (d *docs) locate(uri, base string) (string, bool) {
 // opening is the name the document uri names, written in the document named
 // base, is opened under in docsValue: located (docs.locate), then put where the
 // caller mapped it (Config.Map).
-func opening(docsValue *docs, uri, base string) (string, bool) {
-	name, ok := docsValue.locate(uri, base)
-	if !ok || docsValue.cfg.Map == nil {
+func opening(docs *docs, uri, base string) (string, bool) {
+	name, ok := docs.locate(uri, base)
+	if !ok || docs.cfg.Map == nil {
 		return name, ok
 	}
-	return docsValue.cfg.Map(name), true
+	return docs.cfg.Map(name), true
 }
 
 // refusal is why Config.Refuse refuses a reference whose document part is
@@ -215,9 +215,9 @@ func (d *docs) judge(name, from string) error {
 // askOpen asks Config.Open, which is set, for the document named name as from
 // reads it, a step of the work: the one call bind makes into the reader, for a
 // read and a judgement alike.
-func askOpen(docsValue *docs, name, from string) (*yaml.Node, error) {
-	docsValue.work.spend(1)
-	return docsValue.cfg.Open(name, from)
+func askOpen(docs *docs, name, from string) (*yaml.Node, error) {
+	docs.work.spend(1)
+	return docs.cfg.Open(name, from)
 }
 
 // reach notes that the pass under way asked for document id.
@@ -272,8 +272,8 @@ func (d *docs) node(documentPointer DocumentPointer) *yaml.Node {
 
 // compare orders positions as a table reads them: the source's first,
 // another document's by its name, then by pointer (comparePositions).
-func (d *docs) compare(documentPointer, documentPointerValue DocumentPointer) int {
-	return compareNamed(documentPointer, documentPointerValue, d.name)
+func (d *docs) compare(documentPointer, otherDocumentPointer DocumentPointer) int {
+	return compareNamed(documentPointer, otherDocumentPointer, d.name)
 }
 
 // name returns the name of the document id names.
@@ -331,8 +331,8 @@ type reading struct {
 }
 
 // spelledAs is r at the pointer spelled in b.
-func (r reading) spelledAs(b []byte) reading {
-	r.at.Pointer = jsontext.Pointer(b)
+func (r reading) spelledAs(spelling []byte) reading {
+	r.at.Pointer = jsontext.Pointer(spelling)
 	return r
 }
 

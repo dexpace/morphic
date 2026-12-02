@@ -93,15 +93,15 @@ func (d *Document) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // document from another generation is refused as one, not for whichever of its
 // members this build fails to recognize first.
 func checkVersionOf(raw jsontext.Value) error {
-	v, found, err := stringMember(raw, "irVersion")
+	version, found, err := stringMember(raw, "irVersion")
 	switch {
 	case err != nil:
 		return fmt.Errorf("ir: document: %w", err)
 	case !found:
 		return fmt.Errorf("ir: this build reads irVersion %s: %w", IRVersion, ErrVersionAbsent)
-	case !CompatibleVersion(v):
+	case !CompatibleVersion(version):
 		return fmt.Errorf("ir: document declares irVersion %.32q, this build reads %s: %w",
-			v, IRVersion, ErrVersionIncompatible)
+			version, IRVersion, ErrVersionIncompatible)
 	}
 	return nil
 }
@@ -124,12 +124,12 @@ func marshalKinded[P, T any](enc *jsontext.Encoder, typeKind TypeKind, body *T) 
 // unmarshalKinded reads a kind-tagged object into body, an alias of the public
 // kind P, refusing a tag that names any other kind.
 func unmarshalKinded[P, T any](dec *jsontext.Decoder, typeKind TypeKind, body *T) error {
-	kindedValue := kinded[T]{Body: body}
-	if err := json.UnmarshalDecode(dec, &kindedValue); err != nil {
+	wrapped := kinded[T]{Body: body}
+	if err := json.UnmarshalDecode(dec, &wrapped); err != nil {
 		return named[P](err, reflect.TypeFor[kinded[T]]())
 	}
-	if kindedValue.Kind != typeKind {
-		return fmt.Errorf("ir: %s carries the kind tag %q", typeKind, kindedValue.Kind)
+	if wrapped.Kind != typeKind {
+		return fmt.Errorf("ir: %s carries the kind tag %q", typeKind, wrapped.Kind)
 	}
 	return nil
 }
@@ -350,14 +350,14 @@ func stringMember(raw jsontext.Value, name string) (string, bool, error) {
 			}
 			continue
 		}
-		v, err := dec.ReadToken()
+		token, err := dec.ReadToken()
 		if err != nil {
 			return "", false, err
 		}
-		if v.Kind() != '"' {
-			return "", false, fmt.Errorf("%q is a JSON %s, not a string", name, v.Kind())
+		if token.Kind() != '"' {
+			return "", false, fmt.Errorf("%q is a JSON %s, not a string", name, token.Kind())
 		}
-		return v.String(), true, nil
+		return token.String(), true, nil
 	}
 	// The scan stops at the object's close or at whatever PeekKind could not
 	// read; reading that token reports an object that never ended instead of

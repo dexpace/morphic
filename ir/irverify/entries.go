@@ -40,9 +40,9 @@ func (r *entryReader) heldFor(value reflect.Value) heldEntry {
 	if r.held == nil {
 		r.held = map[reflect.Type]heldEntry{}
 	}
-	heldEntryValue := heldEntry{key: reflect.New(t.Key()).Elem(), value: reflect.New(t.Elem()).Elem()}
-	r.held[t] = heldEntryValue
-	return heldEntryValue
+	heldEntry := heldEntry{key: reflect.New(t.Key()).Elem(), value: reflect.New(t.Elem()).Elem()}
+	r.held[t] = heldEntry
+	return heldEntry
 }
 
 // read copies iter's current entry and returns its key and value, which the

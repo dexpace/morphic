@@ -76,17 +76,17 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 // boundsOf returns the constraints td's own node holds. A node of any other kind
 // than the five the judgment can intersect holds none it reads.
 func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Union:
-		return n.Constraints
+		return node.Constraints
 	case *ir.Scalar:
-		return n.Constraints
+		return node.Constraints
 	case *ir.List:
-		return n.Constraints
+		return node.Constraints
 	case *ir.MapT:
-		return n.Constraints
+		return node.Constraints
 	case *ir.Tuple:
-		return n.Constraints
+		return node.Constraints
 	default:
 		return nil
 	}
@@ -96,25 +96,25 @@ func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 // boundsOf reads none of its kind. The copy shares the rest of td, which is
 // read and never written: an editor clones a node before changing it.
 func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Union:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	case *ir.Scalar:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	case *ir.List:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	case *ir.MapT:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	case *ir.Tuple:
-		own := *n
+		own := *node
 		own.Constraints = constraints
 		return &own
 	default:
@@ -130,8 +130,10 @@ func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 // set pinning it otherwise: its index, a set the value was kept from, the
 // keyword's name, how it differs from that value (keptDifference), and which
 // sets give it (keptValueGivers). None is written.
-func intersectConstraints(sets []*ir.Constraints, before func(i, j int) bool, disagree func(i, kept int, field, detail string, agrees func(j int) bool)) *ir.Constraints {
-	var setBy [ir.ConstraintKeywordPatternMessage + 1]int
+func intersectConstraints(sets []*ir.Constraints, before func(i, j declarationIndex) bool,
+	disagree func(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees func(declarationIndex) bool),
+) *ir.Constraints {
+	var setBy [ir.ConstraintKeywordPatternMessage + 1]declarationIndex
 	var kept *ir.Constraints
 	var conflicts []constraintConflict
 	for i, constraints := range slices.Backward(sets) {
@@ -139,11 +141,11 @@ func intersectConstraints(sets []*ir.Constraints, before func(i, j int) bool, di
 			continue
 		}
 		if keyword, detail, conflict := constraintsConflict(kept, constraints); conflict {
-			conflicts = append(conflicts, constraintConflict{lost: i, keyword: keyword, detail: detail})
+			conflicts = append(conflicts, constraintConflict{lost: declarationIndex(i), keyword: keyword, detail: detail})
 		}
 		for keyword := range ir.ConstraintKeywords() {
 			if constraints.SetsKeyword(keyword) && !kept.SetsKeyword(keyword) {
-				setBy[keyword] = i
+				setBy[keyword] = declarationIndex(i)
 			}
 		}
 		if kept == nil {
@@ -156,7 +158,7 @@ func intersectConstraints(sets []*ir.Constraints, before func(i, j int) bool, di
 	kept = spellAsWrittenFirst(kept, sets, before)
 	for _, conflict := range conflicts {
 		by, agrees := keptValueGivers(sets, conflict.keyword, kept, conflict.lost, setBy[conflict.keyword])
-		name, _, _ := keywordValue(sets[conflict.lost], conflict.keyword)
+		name := keywordName(conflict.keyword)
 		disagree(conflict.lost, by, name, keptDifference(conflict.keyword, kept, sets[conflict.lost], conflict.detail), agrees)
 	}
 	return kept
@@ -165,7 +167,7 @@ func intersectConstraints(sets []*ir.Constraints, before func(i, j int) bool, di
 // keptDifference is how lost differs from intersected, what every set says together,
 // over keyword, so no order of the sets changes it, or else earlier, how it
 // differs from what the sets intersected before it said, should intersected hold lost's value
-// though those did not. The intersect is associative, so a value a set conflicts
+// though those did not. The intersection is associative, so a value a set conflicts
 // with stays one it conflicts with whatever is intersected after, and intersected holds it
 // for no keyword the intersection folds.
 func keptDifference(keyword ir.ConstraintKeyword, met, lost *ir.Constraints, earlier string) string {
@@ -181,7 +183,7 @@ func keptDifference(keyword ir.ConstraintKeyword, met, lost *ir.Constraints, ear
 // difference.
 type constraintConflict struct {
 	detail  string
-	lost    int
+	lost    declarationIndex
 	keyword ir.ConstraintKeyword
 }
 
@@ -190,15 +192,15 @@ type constraintConflict struct {
 // picks among spellings of one number. A value no set gives, as a common step,
 // keeps the spelling the intersection wrote. A nil intersected states nothing. Neither intersected nor
 // a set is written.
-func spellAsWrittenFirst(met *ir.Constraints, sets []*ir.Constraints, before func(i, j int) bool) *ir.Constraints {
+func spellAsWrittenFirst(met *ir.Constraints, sets []*ir.Constraints, before func(i, j declarationIndex) bool) *ir.Constraints {
 	if met == nil {
 		return nil
 	}
 	for keyword := range ir.ConstraintKeywords() {
-		first, found := 0, false
+		first, found := declarationIndex(0), false
 		for j, constraints := range sets {
-			if constraints.SetsKeyword(keyword) && ir.SameKeywordValue(constraints, met, keyword) && (!found || before(j, first)) {
-				first, found = j, true
+			if constraints.SetsKeyword(keyword) && ir.SameKeywordValue(constraints, met, keyword) && (!found || before(declarationIndex(j), first)) {
+				first, found = declarationIndex(j), true
 			}
 		}
 		if found {
@@ -230,10 +232,10 @@ func onlyKeyword(constraints *ir.Constraints, keyword ir.ConstraintKeyword) *ir.
 // where none gives it alone, every set but sets[lost] stating keyword, as
 // sets[setter] does. Each is read over every set against what all say, so no
 // order of the sets changes which it holds. It returns one of them too.
-func keptValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, met *ir.Constraints, lost, setter int) (int, func(j int) bool) {
-	states := func(j int) bool { return j != lost && sets[j].SetsKeyword(keyword) }
-	gives := func(j int) bool { return states(j) && ir.SameKeywordValue(sets[j], met, keyword) }
-	for j := range sets {
+func keptValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, met *ir.Constraints, lost, setter declarationIndex) (declarationIndex, func(declarationIndex) bool) {
+	states := func(j declarationIndex) bool { return j != lost && sets[j].SetsKeyword(keyword) }
+	gives := func(j declarationIndex) bool { return states(j) && ir.SameKeywordValue(sets[j], met, keyword) }
+	for j := range declarationIndex(len(sets)) {
 		if gives(j) {
 			return j, gives
 		}
@@ -242,8 +244,8 @@ func keptValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, met *
 }
 
 // nodeBounds returns the constraints on the node ref names.
-func nodeBounds(typeJudgeValue typeJudge, ref ir.TypeRef) *ir.Constraints {
-	typeDef, ok := typeJudgeValue.resolve(ref.Target)
+func nodeBounds(typeJudge typeJudge, ref ir.TypeRef) *ir.Constraints {
+	typeDef, ok := typeJudge.resolve(ref.Target)
 	if !ok {
 		return nil
 	}
@@ -252,7 +254,7 @@ func nodeBounds(typeJudgeValue typeJudge, ref ir.TypeRef) *ir.Constraints {
 
 // allBounds returns the bounds property holds and those on its type's node
 // together.
-func allBounds(typeJudgeValue typeJudge, property *ir.Property) *ir.Constraints {
+func allBounds(typeJudge typeJudge, property *ir.Property) *ir.Constraints {
 	var all ir.Constraints
-	return Constraints(Constraints(&all, property.Constraints), nodeBounds(typeJudgeValue, property.Type))
+	return Constraints(Constraints(&all, property.Constraints), nodeBounds(typeJudge, property.Type))
 }

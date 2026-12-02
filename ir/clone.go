@@ -15,12 +15,12 @@ import "reflect"
 // of one length node reaches twice is copied once, and a cycle comes out as the
 // same cycle.
 func cloneNode[N any](node N, ranging *entryStack) (N, bool) {
-	clonerValue := cloner{copies: map[refKey]reflect.Value{}, ranging: ranging}
-	v := reflect.ValueOf(node)
-	out := reflect.New(v.Type()).Elem()
-	clonerValue.fill(out, v, 0)
+	cloner := cloner{copies: map[refKey]reflect.Value{}, ranging: ranging}
+	nodeValue := reflect.ValueOf(node)
+	out := reflect.New(nodeValue.Type()).Elem()
+	cloner.fill(out, nodeValue, 0)
 	var cloned N
-	if clonerValue.truncated {
+	if cloner.truncated {
 		return cloned, false
 	}
 	reflect.ValueOf(&cloned).Elem().Set(out) // out has node's concrete type
@@ -92,8 +92,8 @@ func (c *cloner) fields(dst, value reflect.Value, depth int) {
 	// Indexed: ranging over v.Fields() puts the loop body on the heap for every
 	// struct copied.
 	for i := range value.NumField() {
-		if f := dst.Field(i); holdsReference(f.Kind()) {
-			c.fill(f, value.Field(i), depth+1)
+		if field := dst.Field(i); holdsReference(field.Kind()) {
+			c.fill(field, value.Field(i), depth+1)
 		}
 	}
 }
@@ -127,21 +127,21 @@ func (c *cloner) slice(dst, value reflect.Value, depth int) {
 // filled into one holder, which SetMapIndex copies into the map: fill
 // overwrites it whole, unless the depth cap cuts the copy, which is then
 // discarded.
-func (c *cloner) entries(dst, v reflect.Value, depth int) {
-	if v.IsNil() {
-		dst.Set(v)
+func (c *cloner) entries(dst, source reflect.Value, depth int) {
+	if source.IsNil() {
+		dst.Set(source)
 		return
 	}
-	key := refKey{typ: v.Type(), ptr: v.Pointer()}
+	key := refKey{typ: source.Type(), ptr: source.Pointer()}
 	if made, met := c.copies[key]; met {
 		dst.Set(made)
 		return
 	}
-	out := reflect.MakeMapWithSize(v.Type(), v.Len())
+	out := reflect.MakeMapWithSize(source.Type(), source.Len())
 	c.copies[key] = out
 	dst.Set(out)
-	entryFrame := c.ranging.push(v)
-	value := reflect.New(v.Type().Elem()).Elem()
+	entryFrame := c.ranging.push(source)
+	value := reflect.New(source.Type().Elem()).Elem()
 	for i := entryFrame.base; i < entryFrame.end; i++ {
 		// Indexed afresh: a nested map can move the stack while stacking its own.
 		mapEntry := c.ranging.entries[i]

@@ -104,12 +104,12 @@ func (r *IDReader) field(t reflect.Type) idField {
 	if read == nil {
 		read = declaredIDField
 	}
-	idFieldValue := read(t)
+	idFound := read(t)
 	if r.fields == nil {
 		r.fields = map[reflect.Type]idField{}
 	}
-	r.fields[t] = idFieldValue
-	return idFieldValue
+	r.fields[t] = idFound
+	return idFound
 }
 
 // idField is where a struct type declares its own identity: the index of the
@@ -141,8 +141,8 @@ func (f idField) of(value reflect.Value) string {
 // not a named string type settles no class of reference.
 func declaredIDField(t reflect.Type) idField {
 	for i := range t.NumField() {
-		if f := t.Field(i); f.Name == idFieldName && namedString(f.Type) {
-			return idField{index: i, class: f.Type}
+		if field := t.Field(i); field.Name == idFieldName && namedString(field.Type) {
+			return idField{index: i, class: field.Type}
 		}
 	}
 	return idField{}
@@ -201,8 +201,8 @@ func appendIDClasses(dst []reflect.Type, classes map[reflect.Type]bool, t reflec
 		if idField := declaredIDField(t); idField.declares() {
 			classes[idField.class] = true
 		}
-		for f := range t.Fields() {
-			dst = append(dst, f.Type)
+		for field := range t.Fields() {
+			dst = append(dst, field.Type)
 		}
 		return dst
 	default:

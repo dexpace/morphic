@@ -36,17 +36,17 @@ func checkBoundKinds(doc *ir.Document) []Violation {
 // Enum, holds a bound its kind does not take, and the kind's name. Any other
 // node, a nil one among them, which checkRegistryKeys reports, is not asked.
 func foreignBounds(typeDef ir.TypeDef) (string, bool) {
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Model:
-		return "model", n != nil && beyondProperties(n.Constraints)
+		return "model", node != nil && beyondProperties(node.Constraints)
 	case *ir.MapT:
-		return "map", n != nil && beyondProperties(n.Constraints)
+		return "map", node != nil && beyondProperties(node.Constraints)
 	case *ir.List:
-		return "list", n != nil && beyondItems(n.Constraints)
+		return "list", node != nil && beyondItems(node.Constraints)
 	case *ir.Tuple:
-		return "tuple", n != nil && beyondItems(n.Constraints)
+		return "tuple", node != nil && beyondItems(node.Constraints)
 	case *ir.Enum:
-		return "enum", n != nil && hasBoundBeyondMemberValues(n.ValueType, n.Constraints)
+		return "enum", node != nil && hasBoundBeyondMemberValues(node.ValueType, node.Constraints)
 	default:
 		return "", false
 	}

@@ -335,16 +335,16 @@ func (w *countingWalk) Admits(at ir.Provenance, kind JSONInstanceKind) (admits K
 // alias of integer, those at an even place raising a minimum to it and the
 // rest lowering a maximum to 10n less it, so no two types hold one another and
 // the fold mints their intersect.
-func closingRangeCycle(reg ir.TypeRegistry, n int) []*ModelPropertyDeclarations {
-	members := make([]cycleMember, n)
+func closingRangeCycle(reg ir.TypeRegistry, count int) []*ModelPropertyDeclarations {
+	members := make([]cycleMember, count)
 	for i := range members {
 		alias := ir.TypeID(fmt.Sprintf("type/bound/%d", i))
-		bounds := &ir.Constraints{Max: new(ir.BigVal(fmt.Sprint(10*n - i)))}
+		bounds := &ir.Constraints{Max: new(ir.BigVal(fmt.Sprint(10*count - i)))}
 		if i%2 == 0 {
 			bounds = &ir.Constraints{Min: new(ir.BigVal(fmt.Sprint(i)))}
 		}
 		reg[alias] = &ir.Scalar{ID: alias, Base: &ir.TypeRef{Target: "type/primitive/integer"}, Constraints: bounds}
-		members[i] = cycleMember{name: fmt.Sprintf("C%04d", i), next: fmt.Sprintf("C%04d", (i+1)%n), target: alias}
+		members[i] = cycleMember{name: fmt.Sprintf("C%04d", i), next: fmt.Sprintf("C%04d", (i+1)%count), target: alias}
 	}
 	return cycleOf(reg, members...)
 }

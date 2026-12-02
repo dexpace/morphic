@@ -20,8 +20,8 @@ import (
 func checkResponseIndices(doc *ir.Document) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		for i, b := range operation.Bindings.HTTP {
-			diags = appendSuccessStatusDiags(diags, b.SuccessStatus, len(operation.Responses), operation.ID, i)
+		for i, binding := range operation.Bindings.HTTP {
+			diags = appendSuccessStatusDiags(diags, binding.SuccessStatus, len(operation.Responses), operation.ID, i)
 		}
 	})
 	return diags

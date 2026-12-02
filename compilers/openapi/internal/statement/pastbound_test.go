@@ -34,13 +34,13 @@ const pastBoundReport = "the schema merges through `<<` deeper than"
 // what beside writes, with the other components extra writes. At n
 // nodeview.MergeDepthLimit-1, P merges through as many `<<` as the bound
 // expands; at n nodeview.MergeDepthLimit, one more.
-func chained(version string, n int, leaf, beside, extra string) string {
+func chained(version string, count int, leaf, beside, extra string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "openapi: %s\ninfo: {title: t, version: '1'}\npaths: {}\nx-c0: &c0 %s\n", version, leaf)
-	for i := 1; i <= n; i++ {
+	for i := 1; i <= count; i++ {
 		fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
 	}
-	fmt.Fprintf(&b, "components:\n  schemas:\n    P: {<<: *c%d, %s}\n", n, beside)
+	fmt.Fprintf(&b, "components:\n  schemas:\n    P: {<<: *c%d, %s}\n", count, beside)
 	if extra != "" {
 		b.WriteString("    " + extra + "\n")
 	}
@@ -93,11 +93,11 @@ func pastBoundReports(diags []ir.Diagnostic, pointer string) int {
 
 // withoutReport returns compiledPValue without the warning that P merges past
 // the bound.
-func withoutReport(compiledPValue compiledP) compiledP {
-	compiledPValue.diags = slices.DeleteFunc(slices.Clone(compiledPValue.diags), func(d string) bool {
+func withoutReport(compiledP compiledP) compiledP {
+	compiledP.diags = slices.DeleteFunc(slices.Clone(compiledP.diags), func(d string) bool {
 		return strings.Contains(d, pastBoundReport)
 	})
-	return compiledPValue
+	return compiledP
 }
 
 // keywordSample is a leaf writing one keyword, what P writes beside the merge
@@ -184,8 +184,8 @@ func TestRead_PastTheMergeBoundNoKeywordIsHalfRead(t *testing.T) {
 	for keyword, keywordSample := range keywordSamples {
 		t.Run(keyword, func(t *testing.T) {
 			t.Parallel()
-			at := func(n int, leaf string) compiledP {
-				return compileP(t, chained(keywordSample.version, n, leaf, keywordSample.beside, keywordSample.extra))
+			at := func(count int, leaf string) compiledP {
+				return compileP(t, chained(keywordSample.version, count, leaf, keywordSample.beside, keywordSample.extra))
 			}
 			written := at(0, keywordSample.leaf)
 			require.NotEqual(t, at(0, "{}"), written, "the sample changes what P compiles to")
@@ -359,8 +359,8 @@ func TestRead_PastTheMergeBoundEachReaderReadsNeither(t *testing.T) {
 // for outranked. A keyword added to the fill without its node fails here.
 func TestFillKeywords_EachComparesTheNodeTheParserReadItFrom(t *testing.T) {
 	t.Parallel()
-	m := &oas3.Schema{}
-	core := reflect.ValueOf(m.GetCore()).Elem()
+	schema := &oas3.Schema{}
+	core := reflect.ValueOf(schema.GetCore()).Elem()
 	fields := map[string]reflect.Value{}
 	for i := range core.NumField() {
 		if key := core.Type().Field(i).Tag.Get("key"); key != "" {
@@ -378,7 +378,7 @@ func TestFillKeywords_EachComparesTheNodeTheParserReadItFrom(t *testing.T) {
 		require.NotNil(t, node, "%s: the parser holds the node it read", name)
 		read := &yaml.Node{Kind: yaml.ScalarNode, Value: name}
 		field.FieldByName("ValueNode").Set(reflect.ValueOf(read))
-		assert.Same(t, read, node(m), name)
+		assert.Same(t, read, node(schema), name)
 	}
 }
 
@@ -481,15 +481,15 @@ func TestRead_PastTheMergeBoundAKeyNoParserNodeTellsStaysOnlyWhereWritten(t *tes
 // bodySpec writes a document whose one operation takes an octet-stream body
 // merging, beside what beside writes, a chain of n anchors whose first writes
 // leaf, as chained does for a component.
-func bodySpec(n int, leaf, beside string) string {
+func bodySpec(count int, leaf, beside string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "openapi: 3.1.0\ninfo: {title: t, version: '1'}\nx-c0: &c0 %s\n", leaf)
-	for i := 1; i <= n; i++ {
+	for i := 1; i <= count; i++ {
 		fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
 	}
 	fmt.Fprintf(&b, "paths:\n  /u:\n    post:\n      requestBody:\n        content:\n"+
 		"          application/octet-stream: {schema: {<<: *c%d, %s}}\n"+
-		"      responses: {'204': {description: ok}}\n", n, beside)
+		"      responses: {'204': {description: ok}}\n", count, beside)
 	return b.String()
 }
 

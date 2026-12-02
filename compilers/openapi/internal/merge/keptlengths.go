@@ -117,7 +117,7 @@ func narrowestLength(key string, holders []int, entriesOf func(int) ir.Unmodeled
 
 // bindsText reports whether td is a Scalar whose values are text
 // (registry.scalarKinds), so a length it keeps verbatim bounds them.
-func bindsText(registry registry, typeDef ir.TypeDef) bool {
+func bindsText(registry registryReader, typeDef ir.TypeDef) bool {
 	scalar, ok := typeDef.(*ir.Scalar)
 	return ok && registry.scalarKinds(scalar)&typeformat.InstanceText != 0
 }

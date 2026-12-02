@@ -68,52 +68,95 @@ func constraintsConflict(a, b *ir.Constraints) (keyword ir.ConstraintKeyword, de
 // holds, as "conflicting pattern ("a" and "b")": a number or a count as
 // written, a text quoted.
 func keywordDifference(keyword ir.ConstraintKeyword, a, b *ir.Constraints) string {
-	name, x, quoted := keywordValue(a, keyword)
-	_, y, _ := keywordValue(b, keyword)
-	if quoted {
-		return fmt.Sprintf("conflicting %s (%q and %q)", name, x, y)
+	name, first, second := keywordName(keyword), keywordValue(a, keyword), keywordValue(b, keyword)
+	if first.quoted {
+		return fmt.Sprintf("conflicting %s (%q and %q)", name, first.value, second.value)
 	}
-	return fmt.Sprintf("conflicting %s (%s and %s)", name, x, y)
+	return fmt.Sprintf("conflicting %s (%s and %s)", name, first.value, second.value)
 }
 
-// keywordValue returns the name a report gives keyword, the JSON Schema
-// keyword it lowers from, and the value constraints sets it to, as written,
-// and whether that value is a text a report quotes. An unset keyword's value
-// is empty.
-func keywordValue(constraints *ir.Constraints, keyword ir.ConstraintKeyword) (name, value string, quoted bool) {
+// keywordName returns the name a report gives keyword, the JSON Schema
+// keyword it lowers from, and "keyword N" for a value no constant names.
+func keywordName(keyword ir.ConstraintKeyword) string {
 	switch keyword {
 	case ir.ConstraintKeywordMin:
-		return "minimum", numberText(constraints.Min), false
+		return "minimum"
 	case ir.ConstraintKeywordExclusiveMin:
-		return "exclusiveMinimum", numberText(constraints.ExclusiveMin), false
+		return "exclusiveMinimum"
 	case ir.ConstraintKeywordMax:
-		return "maximum", numberText(constraints.Max), false
+		return "maximum"
 	case ir.ConstraintKeywordExclusiveMax:
-		return "exclusiveMaximum", numberText(constraints.ExclusiveMax), false
+		return "exclusiveMaximum"
 	case ir.ConstraintKeywordMultipleOf:
-		return "multipleOf", numberText(constraints.MultipleOf), false
+		return "multipleOf"
 	case ir.ConstraintKeywordPrecision:
-		return "precision", countText(constraints.Precision), false
+		return "precision"
 	case ir.ConstraintKeywordScale:
-		return "scale", countText(constraints.Scale), false
+		return "scale"
 	case ir.ConstraintKeywordMinLength:
-		return "minLength", countText(constraints.MinLength), false
+		return "minLength"
 	case ir.ConstraintKeywordMaxLength:
-		return "maxLength", countText(constraints.MaxLength), false
+		return "maxLength"
 	case ir.ConstraintKeywordMinItems:
-		return "minItems", countText(constraints.MinItems), false
+		return "minItems"
 	case ir.ConstraintKeywordMaxItems:
-		return "maxItems", countText(constraints.MaxItems), false
+		return "maxItems"
 	case ir.ConstraintKeywordMinProperties:
-		return "minProperties", countText(constraints.MinProperties), false
+		return "minProperties"
 	case ir.ConstraintKeywordMaxProperties:
-		return "maxProperties", countText(constraints.MaxProperties), false
+		return "maxProperties"
 	case ir.ConstraintKeywordPattern:
-		return "pattern", constraints.Pattern, true
+		return "pattern"
 	case ir.ConstraintKeywordPatternMessage:
-		return "patternMessage", constraints.PatternMessage, true
+		return "patternMessage"
 	default:
-		return fmt.Sprintf("keyword %d", keyword), "", false
+		return fmt.Sprintf("keyword %d", keyword)
+	}
+}
+
+// writtenKeyword is the value a constraint set gives a keyword, as written, and
+// whether a report quotes it: a text is quoted, a number or a count is not.
+type writtenKeyword struct {
+	value  string
+	quoted bool
+}
+
+// keywordValue returns the value constraints sets keyword to, as written. An
+// unset keyword's value is empty.
+func keywordValue(constraints *ir.Constraints, keyword ir.ConstraintKeyword) writtenKeyword {
+	switch keyword {
+	case ir.ConstraintKeywordMin:
+		return writtenKeyword{value: numberText(constraints.Min)}
+	case ir.ConstraintKeywordExclusiveMin:
+		return writtenKeyword{value: numberText(constraints.ExclusiveMin)}
+	case ir.ConstraintKeywordMax:
+		return writtenKeyword{value: numberText(constraints.Max)}
+	case ir.ConstraintKeywordExclusiveMax:
+		return writtenKeyword{value: numberText(constraints.ExclusiveMax)}
+	case ir.ConstraintKeywordMultipleOf:
+		return writtenKeyword{value: numberText(constraints.MultipleOf)}
+	case ir.ConstraintKeywordPrecision:
+		return writtenKeyword{value: countText(constraints.Precision)}
+	case ir.ConstraintKeywordScale:
+		return writtenKeyword{value: countText(constraints.Scale)}
+	case ir.ConstraintKeywordMinLength:
+		return writtenKeyword{value: countText(constraints.MinLength)}
+	case ir.ConstraintKeywordMaxLength:
+		return writtenKeyword{value: countText(constraints.MaxLength)}
+	case ir.ConstraintKeywordMinItems:
+		return writtenKeyword{value: countText(constraints.MinItems)}
+	case ir.ConstraintKeywordMaxItems:
+		return writtenKeyword{value: countText(constraints.MaxItems)}
+	case ir.ConstraintKeywordMinProperties:
+		return writtenKeyword{value: countText(constraints.MinProperties)}
+	case ir.ConstraintKeywordMaxProperties:
+		return writtenKeyword{value: countText(constraints.MaxProperties)}
+	case ir.ConstraintKeywordPattern:
+		return writtenKeyword{value: constraints.Pattern, quoted: true}
+	case ir.ConstraintKeywordPatternMessage:
+		return writtenKeyword{value: constraints.PatternMessage, quoted: true}
+	default:
+		return writtenKeyword{}
 	}
 }
 

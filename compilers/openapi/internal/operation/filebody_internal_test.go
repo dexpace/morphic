@@ -39,9 +39,9 @@ func TestLeastOf_StopsAtOther(t *testing.T) {
 			t.Parallel()
 			reads := 0
 			serviceContext := servicetest.Context(t, openapitest.EmptySpec, service.Policy{})
-			got := leastOf(serviceContext, tc.items, func(_ service.Ctx, fileReadingValue fileReading) fileReading {
+			got := leastOf(serviceContext, tc.items, func(_ service.Ctx, fileReading fileReading) fileReading {
 				reads++
-				return fileReadingValue
+				return fileReading
 			})
 			assert.Equal(t, tc.want, got, "least")
 			assert.Equal(t, tc.reads, reads, "items read")
@@ -64,15 +64,15 @@ func unionSchemas(branches []string, uses int) string {
 // readAs reads the component name of the document lowererValue holds as a body,
 // or as a part when part is set, through the branch reader of that reading,
 // counting each branch read in reads.
-func readAs(t *testing.T, lowererValue *lowerer, name string, part bool, reads *int) fileReading {
+func readAs(t *testing.T, lowerer *lowerer, name string, part bool, reads *int) fileReading {
 	t.Helper()
-	js, ok := lowererValue.ctx.Doc.Components.Schemas.Get(name)
+	js, ok := lowerer.ctx.Doc.Components.Schemas.Get(name)
 	require.True(t, ok, name)
 	read := readBranch
 	if part {
 		read = readPartBranch
 	}
-	return readSchema(lowererValue.ctx, js, branchReading{part: part, read: func(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Referenceable]) fileReading {
+	return readSchema(lowerer.ctx, js, branchReading{part: part, read: func(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Referenceable]) fileReading {
 		*reads++
 		return read(serviceContext, branch)
 	}})

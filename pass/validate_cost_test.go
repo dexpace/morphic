@@ -26,7 +26,7 @@ const wide = 12
 // union, an enum, a channel on a server with its messages, and an operation
 // binding parameters, paginating, with payloads, headers, a scenario and a
 // message binding with a reply.
-func soundDocument(n int) *ir.Document {
+func soundDocument(count int) *ir.Document {
 	doc := &ir.Document{
 		IRVersion: ir.IRVersion, Name: "t", Version: "1",
 		Types:    ir.TypeRegistry{"type/primitive/string": &ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString}},
@@ -35,8 +35,8 @@ func soundDocument(n int) *ir.Document {
 		Servers:  map[ir.ServerID]ir.Server{"server/x/a": {ID: "server/x/a", Name: ir.Naming{Source: "api"}, URLTemplate: "https://api.example.com"}},
 	}
 	group := ir.OperationGroup{ID: "operation-group/x"}
-	commonErrors := make([]ir.ErrorCase, 0, n)
-	for i := range n {
+	commonErrors := make([]ir.ErrorCase, 0, count)
+	for i := range count {
 		model := addEntityTypes(doc, i)
 		messages := addEntityMessages(doc, i)
 		group.Operations = append(group.Operations, entityOperation(i, model, messages))

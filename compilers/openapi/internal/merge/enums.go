@@ -116,33 +116,33 @@ func inOneOrder(xs []ir.EnumMember, ys memberIndex) bool {
 // are scanned.
 type memberIndex struct {
 	members []ir.EnumMember
-	// byValue maps each canonical spelling to its first member's position.
-	byValue map[string]int
+	// by maps each canonical spelling to its first member's position.
+	by map[string]int
 	// rest lists, in order, the positions of members no canonical spelling names.
 	rest []int
 }
 
 // indexMembers indexes ms by value.
 func indexMembers(ms []ir.EnumMember) memberIndex {
-	memberIndexValue := memberIndex{members: ms, byValue: make(map[string]int, len(ms))}
+	memberIndex := memberIndex{members: ms, by: make(map[string]int, len(ms))}
 	for i, enumMember := range ms {
 		key, ok := ir.CanonicalValueSpelling(enumMember.Value)
 		if !ok {
-			memberIndexValue.rest = append(memberIndexValue.rest, i)
+			memberIndex.rest = append(memberIndex.rest, i)
 			continue
 		}
-		if _, seen := memberIndexValue.byValue[key]; !seen {
-			memberIndexValue.byValue[key] = i
+		if _, seen := memberIndex.by[key]; !seen {
+			memberIndex.by[key] = i
 		}
 	}
-	return memberIndexValue
+	return memberIndex
 }
 
 // find returns the position of the first member holding value, and false where
 // none does.
 func (x memberIndex) find(value ir.Value) (int, bool) {
 	if key, ok := ir.CanonicalValueSpelling(value); ok {
-		i, found := x.byValue[key]
+		i, found := x.by[key]
 		return i, found
 	}
 	for _, i := range x.rest {

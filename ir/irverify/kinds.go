@@ -28,14 +28,14 @@ func checkPrimitiveKinds(doc *ir.Document) []Violation {
 		if ir.IsNilTypeDef(typeDef) {
 			continue // checkRegistryKeys reports the nil entry itself
 		}
-		switch n := typeDef.(type) {
+		switch node := typeDef.(type) {
 		case *ir.Primitive:
-			vs = append(vs, undeclaredKind(n.PrimitiveKind, "primitive carries", id, "")...)
+			vs = append(vs, undeclaredKind(node.PrimitiveKind, "primitive carries", id, "")...)
 		case *ir.Enum:
-			vs = append(vs, undeclaredKind(n.ValueType, "enum's value type is", id, ".ValueType")...)
+			vs = append(vs, undeclaredKind(node.ValueType, "enum's value type is", id, ".ValueType")...)
 		case *ir.Literal:
-			if n.ValueType != "" { // a list or an object has no primitive
-				vs = append(vs, undeclaredKind(n.ValueType, "literal's value type is", id, ".ValueType")...)
+			if node.ValueType != "" { // a list or an object has no primitive
+				vs = append(vs, undeclaredKind(node.ValueType, "literal's value type is", id, ".ValueType")...)
 			}
 		default:
 			// No other node names a PrimitiveKind.

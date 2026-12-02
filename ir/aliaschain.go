@@ -187,9 +187,9 @@ func (index *AliasChainIndex) settleAbove(at, next int) {
 }
 
 // bitLength returns how many binary digits n takes, n positive.
-func bitLength(n int) int {
+func bitLength(value int) int {
 	length := 0
-	for ; n > 0; n >>= 1 {
+	for ; value > 0; value >>= 1 {
 		length++
 	}
 	return length

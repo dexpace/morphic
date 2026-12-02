@@ -57,7 +57,7 @@ func modelOf(properties ...ir.Property) *ir.Document {
 }
 
 // big is the decimal s as written.
-func big(s string) *ir.BigVal { return new(ir.BigVal(s)) }
+func big(text string) *ir.BigVal { return new(ir.BigVal(text)) }
 
 // numeric is the Constraints of the numeric bounds that are not empty.
 func numeric(minimum, exclusiveMin, maximum, exclusiveMax string) *ir.Constraints {
@@ -74,8 +74,8 @@ func numeric(minimum, exclusiveMin, maximum, exclusiveMax string) *ir.Constraint
 }
 
 // withMultiple sets the multiple constraints is a multiple of.
-func withMultiple(constraints *ir.Constraints, s string) *ir.Constraints {
-	constraints.MultipleOf = big(s)
+func withMultiple(constraints *ir.Constraints, text string) *ir.Constraints {
+	constraints.MultipleOf = big(text)
 	return constraints
 }
 
@@ -314,7 +314,7 @@ func TestValidate_BoundsAreJudgedAtEverySiteAPositionSits(t *testing.T) {
 	number := finding{message: "bounds admit no number: none is at least 10 and at most 5"}
 	obj := finding{message: "bounds admit no object: none has at least 2 members and at most 1"}
 	list := finding{message: "bounds admit no list: none has at least 2 items and at most 1"}
-	at := func(findingValue finding, node string) finding { findingValue.node = node; return findingValue }
+	at := func(finding finding, node string) finding { finding.node = node; return finding }
 
 	assert.Equal(t, []finding{
 		at(list, "type/l"), at(obj, "type/o"),

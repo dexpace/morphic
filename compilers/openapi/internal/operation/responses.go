@@ -59,8 +59,8 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		// operation to make the same mistake lost its warning to the first,
 		// since the diagnostic stream dedups on full identity.
 		entry := operationDeclPtr + ids.Ptr("responses", code)
-		r, rc, rptr := service.Declared[soa.Response](serviceContext, rr, entry)
-		if r == nil {
+		response, rc, rptr := service.Declared[soa.Response](serviceContext, rr, entry)
+		if response == nil {
 			continue
 		}
 		beside, besideDiags := service.Beside[soa.Response](serviceContext, rr, entry, true)
@@ -78,13 +78,13 @@ func lowerResponses(serviceContext service.Ctx, loweringState operationLoweringS
 		// statusConditions lets the success side record no status at all.
 		// TestStatusRange_NamesNoStatus is what pins the pairing.
 		if isErrorRange(rng) {
-			ec, drafts, ecDiags := lowerErrorCase(rc, loweringState, r, code, rng, rptr, rr)
+			ec, drafts, ecDiags := lowerErrorCase(rc, loweringState, response, code, rng, rptr, rr)
 			ec.Unmodeled = annotation.MergeUnmodeled(ec.Unmodeled, beside)
 			diags = append(diags, ecDiags...)
 			loweringState.links.add(operation.ID, responseSlot{list: compileddoc.ListErrors, index: len(operation.Errors)}, drafts)
 			operation.Errors = append(operation.Errors, ec)
 		} else {
-			resp, drafts, respDiags := lowerResponse(rc, loweringState, r, code, statusConditions(rng, named), rptr, rr)
+			resp, drafts, respDiags := lowerResponse(rc, loweringState, response, code, statusConditions(rng, named), rptr, rr)
 			resp.Unmodeled = annotation.MergeUnmodeled(resp.Unmodeled, beside)
 			diags = append(diags, respDiags...)
 			loweringState.links.add(operation.ID, responseSlot{list: compileddoc.ListResponses, index: len(operation.Responses)}, drafts)
@@ -183,7 +183,10 @@ func lowerResponseParts(serviceContext service.Ctx, loweringState operationLower
 	headers, diags := lowerHeaders(serviceContext, loweringState, response.GetHeaders(), rptr)
 	payload, payloadDiags := lowerPayload(serviceContext, loweringState, response.GetContent(), rptr)
 	diags = append(diags, payloadDiags...)
-	parts := responseParts{name: responseName(code), payload: payload, headers: headers}
+	// OpenAPI names no response, so its neutral naming hints at the status key as
+	// declared, not the range it parses to (GitHub #259, #262); Source stays
+	// empty, as a components/responses key names a reusable definition.
+	parts := responseParts{name: compile.NamingHint(code), payload: payload, headers: headers}
 	summary, taken, summaryDiags := responseSummary(serviceContext, &parts.unmodeled, response, rptr)
 	diags = append(diags, summaryDiags...)
 	parts.docs = componentlookup.UseDocs[soa.Response](serviceContext.Bindings(), ref, ir.Docs{Summary: summary, Description: response.GetDescription()})
@@ -213,21 +216,6 @@ func preserveResponseExtras(serviceContext service.Ctx, unmodeled *ir.Unmodeled,
 	ext, diags := annotation.ExtensionsFrom(response.GetExtensions(), serviceContext.Place(), rptr)
 	*unmodeled = annotation.MergeUnmodeled(*unmodeled, ext)
 	return append(diags, annotation.UnknownKeysIn(unmodeled, response, serviceContext.Place(), rptr, taken...)...)
-}
-
-// responseName builds a success response's neutral naming. OpenAPI names no
-// response, so the hint docs/ir/responses.md allows is the status key: "200",
-// "2_xx", or the shared mint for a key with no word in it (GitHub #259).
-//
-// It is the key as declared, not the range it parses to, so "2XX" is not named
-// by a spelling its document never used, nor a key naming no status by the
-// catch-all range (GitHub #262). Source stays empty: a components/responses key
-// names a reusable definition, not this mount of it.
-//
-// The error side calls this too, since ErrorCase.Name is Response.Name (GitHub
-// #422).
-func responseName(code string) ir.Naming {
-	return compile.NamingHint(code)
 }
 
 // lowerErrorCase lowers one error response into an ErrorCase: naming, status
@@ -286,7 +274,7 @@ func statusRange(code string) (ir.StatusRange, bool) {
 // isWildcard reports whether b is the wildcard character of a status range.
 // OpenAPI writes it uppercase; lowercase is read too, because the reading is
 // unambiguous and documents in the wild spell it both ways.
-func isWildcard(b byte) bool { return b == 'X' || b == 'x' }
+func isWildcard(character byte) bool { return character == 'X' || character == 'x' }
 
 // twoDigits reads the tens and units of a status-code key, reporting false when
 // either character is not a digit. It is what separates "200" from "20A" and

@@ -73,13 +73,13 @@ type treeList struct {
 // index reads the tree out of services, taking at most limit steps.
 func (t *serviceTree) index(services []Service, limit int) {
 	t.read, t.byID = true, map[treeKey][]*treeNode{}
-	treeReadValue := treeRead{steps: stepLimit{stepsLeft: limit}}
+	treeRead := treeRead{steps: stepLimit{stepsLeft: limit}}
 	for i := range services {
 		treeNode := t.add(nil, &t.services, serviceNode, string(services[i].ID))
 		treeNode.service = &services[i]
-		t.indexGroups(treeNode, services[i].Groups, 0, &treeReadValue)
+		t.indexGroups(treeNode, services[i].Groups, 0, &treeRead)
 	}
-	t.cut = treeReadValue.steps.cut
+	t.cut = treeRead.steps.cut
 }
 
 // treeRead is one read of the tree: the group slices it is inside, and the
@@ -92,46 +92,46 @@ type treeRead struct {
 // indexGroups reads groups, held by parent at depth levels below a service,
 // with what they hold, as ForEachOperation walks them: a step per group and
 // per operation, in its order.
-func (t *serviceTree) indexGroups(parent *treeNode, groups []OperationGroup, depth int, treeReadValue *treeRead) {
+func (t *serviceTree) indexGroups(parent *treeNode, groups []OperationGroup, depth int, treeRead *treeRead) {
 	if len(groups) == 0 {
 		return
 	}
 	if depth > MaxGroupDepth {
-		treeReadValue.steps.cut = true
+		treeRead.steps.cut = true
 		return
 	}
-	if !treeReadValue.path.enter(&groups[0], len(groups)) {
+	if !treeRead.path.enter(&groups[0], len(groups)) {
 		return
 	}
 	for i := range groups {
-		if !treeReadValue.steps.take() {
+		if !treeRead.steps.take() {
 			break
 		}
 		treeNode := t.add(parent, &parent.groups, groupNode, string(groups[i].ID))
 		treeNode.group = &groups[i]
-		t.indexOperations(treeNode, groups[i].Operations, treeReadValue)
-		t.indexGroups(treeNode, groups[i].Groups, depth+1, treeReadValue)
+		t.indexOperations(treeNode, groups[i].Operations, treeRead)
+		t.indexGroups(treeNode, groups[i].Groups, depth+1, treeRead)
 	}
-	treeReadValue.path.leave()
+	treeRead.path.leave()
 }
 
 // indexOperations reads the operations of the group treeNodeValue, a step each.
-func (t *serviceTree) indexOperations(treeNodeValue *treeNode, operations []Operation, treeReadValue *treeRead) {
+func (t *serviceTree) indexOperations(treeNode *treeNode, operations []Operation, treeRead *treeRead) {
 	for j := range operations {
-		if !treeReadValue.steps.take() {
+		if !treeRead.steps.take() {
 			return
 		}
-		t.add(treeNodeValue, &treeNodeValue.operations, operationNode, string(operations[j].ID)).operation = &operations[j]
+		t.add(treeNode, &treeNode.operations, operationNode, string(operations[j].ID)).operation = &operations[j]
 	}
 }
 
 // add records a node of class with id, held by parent in the list in.
 func (t *serviceTree) add(parent *treeNode, in *treeList, class treeClass, id string) *treeNode {
-	treeNodeValue := &treeNode{parent: parent, in: in}
-	in.nodes = append(in.nodes, treeNodeValue)
+	treeNode := &treeNode{parent: parent, in: in}
+	in.nodes = append(in.nodes, treeNode)
 	key := treeKey{class: class, id: id}
-	t.byID[key] = append(t.byID[key], treeNodeValue)
-	return treeNodeValue
+	t.byID[key] = append(t.byID[key], treeNode)
+	return treeNode
 }
 
 // find returns the node of class the edit holds at id, when it holds one, and
@@ -163,8 +163,8 @@ func (n *treeNode) held() bool {
 
 // touch records that the edit wrote treeNodeValue: the list holding it, and
 // each list on the path to it, no longer shows what the edit holds.
-func (t *serviceTree) touch(treeNodeValue *treeNode) {
-	for treeNode := treeNodeValue; treeNode != nil; treeNode = treeNode.parent { // no deeper than index reads, which MaxGroupDepth bounds
+func (t *serviceTree) touch(treeNode *treeNode) {
+	for treeNode := treeNode; treeNode != nil; treeNode = treeNode.parent { // no deeper than index reads, which MaxGroupDepth bounds
 		treeNode.in.stale = true
 		t.work++
 	}
@@ -172,9 +172,9 @@ func (t *serviceTree) touch(treeNodeValue *treeNode) {
 
 // remove records that the edit removed treeNodeValue, which the next build of
 // the list holding it drops.
-func (t *serviceTree) remove(treeNodeValue *treeNode) {
-	treeNodeValue.removed = true
-	t.touch(treeNodeValue)
+func (t *serviceTree) remove(treeNode *treeNode) {
+	treeNode.removed = true
+	t.touch(treeNode)
 }
 
 // settle brings out's services up to what the edit holds.
@@ -186,40 +186,40 @@ func (t *serviceTree) settle(out *Document) {
 
 // serviceOf returns treeNodeValue's service as the edit holds it, building what
 // is stale in it first.
-func (t *serviceTree) serviceOf(treeNodeValue *treeNode) Service {
-	if treeNodeValue.groups.stale {
-		service := *treeNodeValue.service
-		service.Groups = built(t, &treeNodeValue.groups, t.groupOf)
-		treeNodeValue.service = &service
+func (t *serviceTree) serviceOf(treeNode *treeNode) Service {
+	if treeNode.groups.stale {
+		service := *treeNode.service
+		service.Groups = built(t, &treeNode.groups, t.groupOf)
+		treeNode.service = &service
 	}
-	return *treeNodeValue.service
+	return *treeNode.service
 }
 
 // groupOf returns treeNodeValue's group as the edit holds it, building what is
 // stale in it first. It recurses no deeper than index read, which MaxGroupDepth
 // bounds.
-func (t *serviceTree) groupOf(treeNodeValue *treeNode) OperationGroup {
-	if !treeNodeValue.groups.stale && !treeNodeValue.operations.stale {
-		return *treeNodeValue.group
+func (t *serviceTree) groupOf(node *treeNode) OperationGroup {
+	if !node.groups.stale && !node.operations.stale {
+		return *node.group
 	}
-	operationGroup := *treeNodeValue.group
-	if treeNodeValue.groups.stale {
-		operationGroup.Groups = built(t, &treeNodeValue.groups, t.groupOf)
+	operationGroup := *node.group
+	if node.groups.stale {
+		operationGroup.Groups = built(t, &node.groups, t.groupOf)
 	}
-	if treeNodeValue.operations.stale {
-		operationGroup.Operations = built(t, &treeNodeValue.operations, func(otherTreeNode *treeNode) Operation { return *otherTreeNode.operation })
+	if node.operations.stale {
+		operationGroup.Operations = built(t, &node.operations, func(otherTreeNode *treeNode) Operation { return *otherTreeNode.operation })
 	}
-	treeNodeValue.group = &operationGroup
+	node.group = &operationGroup
 	return operationGroup
 }
 
 // built drops from list the nodes the edit removed and returns a new slice of
 // what element reads off each one left, or nil for none, as the document
 // decodes a slice that was empty.
-func built[T any](serviceTreeValue *serviceTree, list *treeList, element func(*treeNode) T) []T {
-	serviceTreeValue.work += len(list.nodes)
+func built[T any](serviceTree *serviceTree, list *treeList, element func(*treeNode) T) []T {
+	serviceTree.work += len(list.nodes)
 	list.stale = false
-	list.nodes = slices.DeleteFunc(list.nodes, func(treeNodeValue *treeNode) bool { return treeNodeValue.removed })
+	list.nodes = slices.DeleteFunc(list.nodes, func(treeNode *treeNode) bool { return treeNode.removed })
 	if len(list.nodes) == 0 {
 		return nil
 	}

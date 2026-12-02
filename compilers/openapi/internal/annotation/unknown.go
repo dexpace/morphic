@@ -421,7 +421,7 @@ func EntryKeyword(key string) (string, bool) {
 
 // entryIndex reports whether segment is an index among an allOf's entries.
 func entryIndex(segment string) bool {
-	return segment != "" && !strings.ContainsFunc(segment, func(r rune) bool { return r < '0' || r > '9' })
+	return segment != "" && !strings.ContainsFunc(segment, func(character rune) bool { return character < '0' || character > '9' })
 }
 
 // scoped spells one entry's key on the carrier holding it.
@@ -473,8 +473,8 @@ type unknownReporter interface{ GetUnknownProperties() []string }
 // legitimate entry. A Path Item's keys go to UnknownKeysNamed instead, and
 // another such object would go quiet here.
 func undeclaredKeys(model any) ([]string, *yaml.Node) {
-	v := reflect.ValueOf(model)
-	if v.Kind() == reflect.Pointer && v.IsNil() {
+	modelValue := reflect.ValueOf(model)
+	if modelValue.Kind() == reflect.Pointer && modelValue.IsNil() {
 		return nil, nil
 	}
 	obj, ok := model.(parsedObject)

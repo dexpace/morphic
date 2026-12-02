@@ -72,13 +72,13 @@ func (l *PathLog) All() iter.Seq2[int, WalkPath] {
 
 // sharedSteps returns how many steps a and b open with alike.
 func sharedSteps(a, b []pathStep) int {
-	n := min(len(a), len(b))
-	for i := range n {
+	shared := min(len(a), len(b))
+	for i := range shared {
 		if a[i] != b[i] {
 			return i
 		}
 	}
-	return n
+	return shared
 }
 
 // appendGrowing appends vs to s, growing s's capacity five halves whenever it
@@ -86,11 +86,11 @@ func sharedSteps(a, b []pathStep) int {
 // one entry at a time is copied several times over, where this copies each
 // entry less than once on average. slices.Grow grows about as far, but a race
 // build makes two allocations for each of its growths.
-func appendGrowing[T any](s []T, vs ...T) []T {
-	if need := len(s) + len(vs); need > cap(s) {
-		grown := make([]T, len(s), max(need, cap(s)*5/2))
-		copy(grown, s)
-		s = grown
+func appendGrowing[T any](slice []T, vs ...T) []T {
+	if need := len(slice) + len(vs); need > cap(slice) {
+		grown := make([]T, len(slice), max(need, cap(slice)*5/2))
+		copy(grown, slice)
+		slice = grown
 	}
-	return append(s, vs...)
+	return append(slice, vs...)
 }

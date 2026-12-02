@@ -272,9 +272,9 @@ func TestRead_ANullKeywordIsWrittenAndLeftOut(t *testing.T) {
 	}
 	leftOut := func(st *statement.Statement, key string) {
 		t.Helper()
-		keyValue, read := st.Key(key)
+		readKey, read := st.Key(key)
 		assert.False(t, read, key)
-		assert.True(t, keyValue.WritesNull(), key)
+		assert.True(t, readKey.WritesNull(), key)
 	}
 
 	described := at("/components/schemas/Described")
@@ -355,11 +355,11 @@ func TestRead_AKeywordMergedPastTheBoundHasNoKeyAndNoValue(t *testing.T) {
 	assert.False(t, found, "a property merged past the bound is no property")
 
 	for _, name := range []string{"L", "N"} {
-		schemaStatementValue := table.At(component(loweringContext, name))
-		assert.True(t, schemaStatementValue.Truncated, name)
-		require.NotNil(t, schemaStatementValue.Notes, name)
-		assert.Equal(t, "S", schemaStatementValue.Notes.Title, "%s: a source within the bound is read", name)
-		assert.Nil(t, schemaStatementValue.Kinds, name)
+		schemaStatement := table.At(component(loweringContext, name))
+		assert.True(t, schemaStatement.Truncated, name)
+		require.NotNil(t, schemaStatement.Notes, name)
+		assert.Equal(t, "S", schemaStatement.Notes.Title, "%s: a source within the bound is read", name)
+		assert.Nil(t, schemaStatement.Kinds, name)
 	}
 	twice := table.At(component(loweringContext, "R"))
 	assert.True(t, twice.Truncated, "one path to the anchor runs past the bound")
@@ -495,12 +495,12 @@ func TestRead_ListsExtensionsAsTheModelHoldsThem(t *testing.T) {
 	assert.Equal(t, []string{"x-x"}, extensionNames(schemaStatement.Notes.XML.Extensions), "an xml object's, past the bound")
 	assert.Nil(t, nodeview.Child(schemaStatement.Notes.XML.Node, "x-x"), "which its node does not reach")
 
-	schemaStatementValue := table.At(component(loweringContext, "O"))
-	assert.Equal(t, []string{"x-b", "x-a"}, extensionNames(schemaStatementValue.Extensions), "in source order")
-	assert.Equal(t, "2", text(schemaStatementValue.Extensions[1].Node))
-	assert.Equal(t, []string{"x-y", "x-w"}, extensionNames(schemaStatementValue.Notes.XML.Extensions))
-	assert.Equal(t, []string{"x-d"}, extensionNames(schemaStatementValue.Object.Discriminator.Extensions))
-	assert.Equal(t, []string{"x-e"}, extensionNames(schemaStatementValue.Notes.ExternalDocs.Extensions))
+	lowered := table.At(component(loweringContext, "O"))
+	assert.Equal(t, []string{"x-b", "x-a"}, extensionNames(lowered.Extensions), "in source order")
+	assert.Equal(t, "2", text(lowered.Extensions[1].Node))
+	assert.Equal(t, []string{"x-y", "x-w"}, extensionNames(lowered.Notes.XML.Extensions))
+	assert.Equal(t, []string{"x-d"}, extensionNames(lowered.Object.Discriminator.Extensions))
+	assert.Equal(t, []string{"x-e"}, extensionNames(lowered.Notes.ExternalDocs.Extensions))
 	assert.Nil(t, table.At(component(loweringContext, "Absent")).Extensions)
 }
 
@@ -617,9 +617,9 @@ func TestRead_AnExclusiveBoundHoldsTheArmTheModelRead(t *testing.T) {
 	assert.Equal(t, statement.ExclusiveTrue, schemaStatement.Number.ExclusiveMinimumForm)
 	assert.Equal(t, statement.ExclusiveFalse, schemaStatement.Number.ExclusiveMaximumForm)
 	assert.Equal(t, "5", text(schemaStatement.Number.Minimum))
-	schemaStatementValue := flags.At(component(fc, "M"))
-	require.NotNil(t, schemaStatementValue.Number, "a key opens the slot")
-	assert.Equal(t, statement.NoExclusive, schemaStatementValue.Number.ExclusiveMinimumForm)
+	lowered := flags.At(component(fc, "M"))
+	require.NotNil(t, lowered.Number, "a key opens the slot")
+	assert.Equal(t, statement.NoExclusive, lowered.Number.ExclusiveMinimumForm)
 
 	bounds, bc := tableOver(t, document("3.1.0", `B: {exclusiveMinimum: 5}`), rulesAt(t, "3.1.0", ""))
 	b := bounds.At(component(bc, "B"))

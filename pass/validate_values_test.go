@@ -17,10 +17,10 @@ const (
 )
 
 // number is the number s, as written.
-func number(s string) *ir.Value { return &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(s)} }
+func number(text string) *ir.Value { return &ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(text)} }
 
 // text is the string s.
-func text(s string) *ir.Value { return &ir.Value{Kind: ir.ValueString, String: s} }
+func text(text string) *ir.Value { return &ir.Value{Kind: ir.ValueString, String: text} }
 
 // null is the value null.
 func null() *ir.Value { return &ir.Value{Kind: ir.ValueNull} }

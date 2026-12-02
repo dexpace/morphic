@@ -223,8 +223,8 @@ func byKey(a, b nodeview.Pair) int { return strings.Compare(a.Key, b.Key) }
 // scope is the content entry's own path, so several media types and the
 // enclosing object cannot collide on one key. carrier and home name the
 // position in each content-only field's info, with ReasonNoIRHome.
-func contentEntryFields(mediaDeclValue mediaDecl, scope, carrier, home string) ([]ir.Example, ir.Unmodeled, []ir.Diagnostic) {
-	serviceContext, media, mediaPtr := mediaDeclValue.ctx, mediaDeclValue.media, mediaDeclValue.pointer
+func contentEntryFields(mediaDecl mediaDecl, scope, carrier, home string) ([]ir.Example, ir.Unmodeled, []ir.Diagnostic) {
+	serviceContext, media, mediaPtr := mediaDecl.ctx, mediaDecl.media, mediaDecl.pointer
 	examples, diags := exampleList(serviceContext, media.GetExample(), media.GetExamples(), mediaPtr)
 	var unmodeled ir.Unmodeled
 	ext, extDiags := annotation.ExtensionsUnder(media.GetExtensions(), serviceContext.Place(), mediaPtr, scope)

@@ -278,7 +278,7 @@ func TestReadRepeatedly_ReadsATwoFindingDocumentUntilItHasSaidSoEveryTime(t *tes
 
 	t.Run("a reading that differs", func(t *testing.T) {
 		t.Parallel()
-		reads, failuresValue := 0, &failures{}
+		reads, failures := 0, &failures{}
 		flip := func() []ir.Diagnostic {
 			reads++
 			if reads == determinismRuns {
@@ -287,8 +287,8 @@ func TestReadRepeatedly_ReadsATwoFindingDocumentUntilItHasSaidSoEveryTime(t *tes
 			return []ir.Diagnostic{finding("a"), finding("b")}
 		}
 
-		assert.PanicsWithValue(t, failuresValue, func() { readRepeatedly(failuresValue, flip) })
+		assert.PanicsWithValue(t, failures, func() { readRepeatedly(failures, flip) })
 		assert.Equal(t, determinismRuns, reads, "the last reading is the one that differs")
-		assert.Len(t, failuresValue.told, 1)
+		assert.Len(t, failures.told, 1)
 	})
 }

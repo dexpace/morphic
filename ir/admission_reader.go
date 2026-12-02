@@ -8,7 +8,7 @@ import "math"
 // SourceFormatAdmissions answers what ir cannot read, in the terms of the
 // source format the IR was compiled from: an encoding names a format ir holds
 // no grammar of, and a kept no_ir_home entry a keyword ir has no field for
-// (docs/ir/values.md#admission-verdicts).
+// (docs/ir/values.md#admission-answers).
 type SourceFormatAdmissions interface {
 	// AdmitsUnderEncoding judges value against an encoding ir does not read.
 	AdmitsUnderEncoding(encoding *Encoding, value Value) Admission
@@ -23,7 +23,7 @@ type SourceFormatAdmissions interface {
 const maxAdmitsDepth = 64
 
 // ValueAdmissionReader judges values against the types one lookup finds, each
-// answer an [Admission] (docs/ir/values.md#admission-verdicts). It reads each
+// answer an [Admission] (docs/ir/values.md#admission-answers). It reads each
 // node, alias chain, model composition, union's variants and enum's members
 // once for its life, so a change to one it has read goes unread: a caller
 // whose types change between calls judges each span of them through its own

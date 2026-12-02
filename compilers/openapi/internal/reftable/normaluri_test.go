@@ -16,10 +16,10 @@ import (
 )
 
 // normal parses s and spells it as reftable.NormalURI does.
-func normal(t *testing.T, s string) string {
+func normal(t *testing.T, text string) string {
 	t.Helper()
-	u, err := url.Parse(s)
-	require.NoError(t, err, s)
+	u, err := url.Parse(text)
+	require.NoError(t, err, text)
 	return reftable.NormalURI(u)
 }
 

@@ -22,18 +22,18 @@ type hierarchy struct {
 
 // newHierarchy indexes the subtype relation of the models in types.
 func newHierarchy(types ir.TypeRegistry) *hierarchy {
-	hierarchyValue := &hierarchy{
+	hierarchy := &hierarchy{
 		vertex:  make(map[ir.TypeID]int, len(types)),
 		aliases: newAliasTargets(types),
 	}
-	hierarchyValue.reach = newIntervals(hierarchyValue.supertypeEdges(types))
-	return hierarchyValue
+	hierarchy.reach = newIntervals(hierarchy.supertypeEdges(types))
+	return hierarchy
 }
 
 // childrenOf returns the declared models naming id among their supertypes.
 func (h *hierarchy) childrenOf(id ir.TypeID) []ir.TypeID {
-	if v, named := h.vertex[id]; named {
-		return h.children[v]
+	if index, named := h.vertex[id]; named {
+		return h.children[index]
 	}
 	return nil
 }
@@ -70,13 +70,13 @@ func (h *hierarchy) supertypeEdges(types ir.TypeRegistry) [][]int {
 		}
 		supers = h.supertypes(supers[:0], model)
 		for _, super := range supers {
-			v, named := h.vertex[super]
+			index, named := h.vertex[super]
 			if !named {
-				v = len(h.vertex)
-				h.vertex[super] = v
+				index = len(h.vertex)
+				h.vertex[super] = index
 			}
-			edges.add(i, v)
-			children.add(v, id)
+			edges.add(i, index)
+			children.add(index, id)
 		}
 	}
 	h.children = children.grouped(len(h.vertex))
@@ -102,11 +102,11 @@ func mostSupertypes(types ir.TypeRegistry) int {
 // false where they leave the pair open.
 func (h *hierarchy) subtype(target, base ir.TypeID) (sub, settled bool) {
 	t, named := h.vertex[target]
-	b, alsoNamed := h.vertex[base]
+	baseIndex, alsoNamed := h.vertex[base]
 	if !named || !alsoNamed {
 		return false, true
 	}
-	return h.reach.below(t, b)
+	return h.reach.below(t, baseIndex)
 }
 
 // descendants returns the sorted declared types with base above them, walking

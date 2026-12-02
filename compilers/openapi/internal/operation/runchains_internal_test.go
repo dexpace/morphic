@@ -29,11 +29,11 @@ func chainsThrough(reg ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDef, bool
 
 // bytesDownAChain is a chain of n aliases over bytes, the one at encoded,
 // where encoded is below n, naming base64, and a list of each alias.
-func bytesDownAChain(n, encoded int) ir.TypeRegistry {
+func bytesDownAChain(count, encoded int) ir.TypeRegistry {
 	bytes := ir.PrimitiveTypeID(ir.PrimitiveBytes)
 	reg := ir.TypeRegistry{bytes: &ir.Primitive{ID: bytes, PrimitiveKind: ir.PrimitiveBytes}}
 	base := bytes
-	for i := range n {
+	for i := range count {
 		id := ir.TypeID(fmt.Sprintf("type/B%d", i))
 		alias := &ir.Scalar{ID: id, Base: &ir.TypeRef{Target: base}}
 		if i == encoded {
@@ -63,9 +63,9 @@ func TestRunChains_ReadEachChainOncePerRun(t *testing.T) {
 			return typeDef, found
 		})
 		for link := range n {
-			multi, file, decided := memberFlags(chains, ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/L%d", link))}, true)
-			require.True(t, multi && decided, "%d links: L%d repeats", n, link)
-			require.Equal(t, link < n/2, file, "%d links: B%d is raw bytes below the encoded alias alone", n, link)
+			flags := memberFlags(chains, ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/L%d", link))}, true)
+			require.True(t, flags.multi && flags.decided, "%d links: L%d repeats", n, link)
+			require.Equal(t, link < n/2, flags.file, "%d links: B%d is raw bytes below the encoded alias alone", n, link)
 		}
 		counts[i] = reads
 	}
@@ -85,10 +85,8 @@ func TestRunChains_ReadAChainToItsEnd(t *testing.T) {
 	}
 	chains := chainsOver(reg)
 
-	multi, file, decided := memberFlags(chains, ir.TypeRef{Target: "type/A"}, true)
-	assert.Equal(t, [3]bool{false, false, true}, [3]bool{multi, file, decided}, "a cycle is decided as no file")
-	multi, file, decided = memberFlags(chains, ir.TypeRef{Target: "type/Gone"}, true)
-	assert.Equal(t, [3]bool{false, false, false}, [3]bool{multi, file, decided}, "a chain naming no node is undecided")
+	assert.Equal(t, structuralFlags{decided: true}, memberFlags(chains, ir.TypeRef{Target: "type/A"}, true), "a cycle is decided as no file")
+	assert.Equal(t, structuralFlags{}, memberFlags(chains, ir.TypeRef{Target: "type/Gone"}, true), "a chain naming no node is undecided")
 	assert.Nil(t, bodyNode(chains, "type/A"), "a cycle stands for no node")
 	_, listed := listBehind(chains, "type/A")
 	assert.False(t, listed)

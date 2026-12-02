@@ -25,7 +25,7 @@ type conjunct struct {
 // It returns nothing where fewer than two remain, since one type then holds
 // every other, where none is a model, or where one is no model, map or union,
 // such as a kind, which leaves the type to the chosen member.
-func (p position) composition(reg registry) []conjunct {
+func (p position) composition(reg registryReader) []conjunct {
 	var conjuncts []conjunct
 	model := false
 	for i, member := range p.members {
@@ -109,16 +109,16 @@ type composedPart struct {
 func (b *builder) composedParts(cs []conjunct) []composedPart {
 	parts := make([]composedPart, 0, len(cs))
 	for k, conjunct := range cs {
-		declarationValue := b.f.decls[conjunct.decl]
+		declaration := b.f.decls[conjunct.decl]
 		if k > 0 && conjunct.decl < cs[k-1].decl && !b.dry {
-			at := fieldPlace(b.f.g, declarationValue, fieldGivenTogether)
+			at := fieldPlace(b.f.g, declaration, fieldGivenTogether)
 			b.f.note(conjunct.decl, ir.SeverityError, diag.InternalInvariant,
 				"internal: field %q composes the declaration at %s after a later one", b.f.merged.WireName,
 				placeName(b.f.g.Sources, at, at.Source))
 		}
 		parts = append(parts, composedPart{
-			node: conjunct.node, target: conjunct.ref.Target, writtenAt: declarationValue.assemblyPointer(),
-			place: fieldPlace(b.f.g, declarationValue, fieldGivenTogether), ref: !hoistedAt(conjunct.node, declarationValue.sites()),
+			node: conjunct.node, target: conjunct.ref.Target, writtenAt: declaration.assemblyPointer(),
+			place: fieldPlace(b.f.g, declaration, fieldGivenTogether), ref: !hoistedAt(conjunct.node, declaration.sites()),
 		})
 	}
 	return parts
@@ -143,7 +143,7 @@ func SelectBase(refs []int, takesPart func(i int) bool) (int, bool) {
 
 // composable returns the node ref names, directly or through aliases, where
 // it is a Model, a MapT or a Union, and false where it names anything else.
-func (r registry) composable(ref ir.TypeRef) (ir.TypeDef, bool) {
+func (r registryReader) composable(ref ir.TypeRef) (ir.TypeDef, bool) {
 	typeDef, ok := r.resolve(ref.Target)
 	if !ok {
 		return nil, false

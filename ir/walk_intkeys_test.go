@@ -17,9 +17,9 @@ import (
 )
 
 // intKeys returns a map of n integer keys from first, each holding its own.
-func intKeys(first, n int) map[int]int {
-	m := make(map[int]int, n)
-	for k := first; k < first+n; k++ {
+func intKeys(first, count int) map[int]int {
+	m := make(map[int]int, count)
+	for k := first; k < first+count; k++ {
 		m[k] = k
 	}
 	return m

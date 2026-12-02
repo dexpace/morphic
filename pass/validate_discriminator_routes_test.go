@@ -243,7 +243,7 @@ func unroutedSubtypes(t *testing.T, diags []ir.Diagnostic) (at map[ir.TypeID]ir.
 	for _, diagnostic := range withCode(diags, unroutedVariant) {
 		_, rest, found := strings.Cut(diagnostic.Message, "its subtype ")
 		require.True(t, found, diagnostic.Message)
-		subtype := ir.TypeID(strings.FieldsFunc(rest, func(r rune) bool { return r == ' ' || r == ':' })[0])
+		subtype := ir.TypeID(strings.FieldsFunc(rest, func(character rune) bool { return character == ' ' || character == ':' })[0])
 		require.NotContains(t, at, subtype, "one finding a subtype")
 		at[subtype] = ir.TypeID(diagnostic.Provenance.Node)
 		throughSubtypes[subtype] = strings.Contains(diagnostic.Message, "routes only through its subtypes")

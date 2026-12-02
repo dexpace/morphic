@@ -51,12 +51,12 @@ func (c *cuttingVisitor) Cycle(at, entered ir.WalkPath, ref reflect.Type) {
 
 // cutAt returns a walk that shows each visitor at most n values, as a walk cut
 // short by the limit does, and says it stopped once one went unshown.
-func cutAt(n int) walkFunc {
+func cutAt(count int) walkFunc {
 	return func(root any, path string, visitors ...ir.Visitor) bool {
 		cut := false
 		held := make([]ir.Visitor, len(visitors))
 		for i, visitor := range visitors {
-			held[i] = &cuttingVisitor{inner: visitor, valuesLeft: n, cut: &cut}
+			held[i] = &cuttingVisitor{inner: visitor, valuesLeft: count, cut: &cut}
 		}
 		return ir.WalkValues(root, path, held...) || cut
 	}

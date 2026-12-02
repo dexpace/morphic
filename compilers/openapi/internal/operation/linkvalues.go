@@ -26,26 +26,26 @@ type exchange struct {
 // written alone or anywhere within a list or an object: a constant holding one
 // would pass on its braces as written.
 func (ex exchange) value(node *yaml.Node) (ir.LinkValue, *linkFailure) {
-	irValue, err := value.FromNode(node)
+	parsed, err := value.FromNode(node)
 	if err != nil {
 		return ir.LinkValue{}, untyped("passes a value the IR has no constant for: %v", err)
 	}
-	if irValue.Kind != ir.ValueString {
-		if s, ok := substitutedString(&irValue); ok {
-			return ir.LinkValue{}, untyped("passes a value holding %q, a string an expression is substituted into", s)
+	if parsed.Kind != ir.ValueString {
+		if text, ok := substitutedString(&parsed); ok {
+			return ir.LinkValue{}, untyped("passes a value holding %q, a string an expression is substituted into", text)
 		}
-		return ir.LinkValue{Kind: ir.LinkConstant, Constant: &irValue}, nil
+		return ir.LinkValue{Kind: ir.LinkConstant, Constant: &parsed}, nil
 	}
-	expression, isExpression, err := runtimeexpr.Parse(irValue.String)
+	expression, isExpression, err := runtimeexpr.Parse(parsed.String)
 	switch {
 	case err != nil:
-		return ir.LinkValue{}, invalid("passes %q, which breaks the runtime expression grammar", irValue.String)
+		return ir.LinkValue{}, invalid("passes %q, which breaks the runtime expression grammar", parsed.String)
 	case isExpression:
 		return ex.read(expression)
-	case runtimeexpr.Embeds(irValue.String):
-		return ir.LinkValue{}, untyped("passes %q, a string an expression is substituted into", irValue.String)
+	case runtimeexpr.Embeds(parsed.String):
+		return ir.LinkValue{}, untyped("passes %q, a string an expression is substituted into", parsed.String)
 	default:
-		return ir.LinkValue{Kind: ir.LinkConstant, Constant: &irValue}, nil
+		return ir.LinkValue{Kind: ir.LinkConstant, Constant: &parsed}, nil
 	}
 }
 
@@ -53,8 +53,8 @@ func (ex exchange) value(node *yaml.Node) (ir.LinkValue, *linkFailure) {
 // that an expression is substituted into, and false for none. It walks with a
 // stack of its own rather than recursing, so irValue's depth, which
 // value.FromNode bounds, bounds no call stack here.
-func substitutedString(irValue *ir.Value) (string, bool) {
-	stack := []*ir.Value{irValue}
+func substitutedString(linkValue *ir.Value) (string, bool) {
+	stack := []*ir.Value{linkValue}
 	for len(stack) > 0 {
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]

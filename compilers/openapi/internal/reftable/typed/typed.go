@@ -100,8 +100,8 @@ func (b *Bindings) RefSite(js *schemaRef) bool { return b.RefKeyword(js) != "" }
 // Declared returns the schema written where js's $ref lands, or nil where it
 // does not land on one.
 func (b *Bindings) Declared(js *schemaRef) *schemaRef {
-	s, _ := b.DeclaredAt(js)
-	return s
+	schema, _ := b.DeclaredAt(js)
+	return schema
 }
 
 // DeclaredAt returns what Declared does and the position its $ref lands at,
@@ -280,10 +280,10 @@ func (bd *Builder) Object(model any, kind reftable.RefKind, documentPointer reft
 	if model == nil || kind == 0 {
 		return
 	}
-	objectSiteValue := objectSite{at: documentPointer, kind: kind}
-	bd.b.objectSites[model] = objectSiteValue
-	if _, held := bd.b.objects[objectSiteValue]; !held {
-		bd.b.objects[objectSiteValue] = model
+	objectSite := objectSite{at: documentPointer, kind: kind}
+	bd.b.objectSites[model] = objectSite
+	if _, held := bd.b.objects[objectSite]; !held {
+		bd.b.objects[objectSite] = model
 	}
 }
 
@@ -317,15 +317,15 @@ func (bd *Builder) Walk(ctx context.Context, js *schemaRef, documentPointer reft
 // a time copies it at each, which costs the square of a deep schema's depth.
 func PointerOf[T any](locations walk.Locations[T]) jsontext.Pointer {
 	var out []byte
-	for _, l := range locations {
-		if l.ParentField != "" {
-			out = appendToken(out, l.ParentField)
+	for _, location := range locations {
+		if location.ParentField != "" {
+			out = appendToken(out, location.ParentField)
 		}
 		switch {
-		case l.ParentKey != nil:
-			out = appendToken(out, *l.ParentKey)
-		case l.ParentIndex != nil:
-			out = appendToken(out, strconv.Itoa(*l.ParentIndex))
+		case location.ParentKey != nil:
+			out = appendToken(out, *location.ParentKey)
+		case location.ParentIndex != nil:
+			out = appendToken(out, strconv.Itoa(*location.ParentIndex))
 		}
 	}
 	return jsontext.Pointer(out)
@@ -333,8 +333,8 @@ func PointerOf[T any](locations walk.Locations[T]) jsontext.Pointer {
 
 // appendToken appends token to the pointer spelled in b, escaped as
 // jsontext.Pointer.AppendToken escapes one.
-func appendToken(b []byte, token string) []byte {
-	return append(b, jsontext.Pointer("").AppendToken(token)...)
+func appendToken(key []byte, token string) []byte {
+	return append(key, jsontext.Pointer("").AppendToken(token)...)
 }
 
 // errNothingThere is why no schema is built for a landing whose document

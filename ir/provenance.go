@@ -68,8 +68,8 @@ type Provenance struct {
 // or is NoSource, the one value outside every table the IR declares. It is the
 // test each holder of a table applies to what indexes it, so none reads the
 // sentinel apart from the others.
-func (p Provenance) InTable(n int) bool {
-	return p.Source == NoSource || 0 <= p.Source && p.Source < n
+func (p Provenance) InTable(count int) bool {
+	return p.Source == NoSource || 0 <= p.Source && p.Source < count
 }
 
 // Position is a 1-based line and column inside a source. The zero value is no
@@ -240,8 +240,8 @@ func HasError(diags []Diagnostic) bool {
 // indexes none of a source table's n entries (Provenance.InTable) and true, or
 // the zero Diagnostic and false if each indexes one. A holder of a table asks
 // it of the findings that will be read against the table.
-func FirstOutsideTable(diags []Diagnostic, n int) (Diagnostic, bool) {
-	i := slices.IndexFunc(diags, func(diagnostic Diagnostic) bool { return !diagnostic.Provenance.InTable(n) })
+func FirstOutsideTable(diags []Diagnostic, count int) (Diagnostic, bool) {
+	i := slices.IndexFunc(diags, func(diagnostic Diagnostic) bool { return !diagnostic.Provenance.InTable(count) })
 	if i < 0 {
 		return Diagnostic{}, false
 	}

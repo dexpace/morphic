@@ -297,9 +297,9 @@ func TestValidate_BlankingAReferenceDrawsOneFindingFromBothCheckers(t *testing.T
 	for _, sweepDocument := range sweepDocuments(t) {
 		baseEmpty, baseOther := emptyRefFindings(validated(t, sweepDocument.doc))
 		require.Empty(t, baseEmpty, "%s holds no empty reference before the sweep", sweepDocument.name)
-		siteCollectorValue := siteCollector{t: t}
-		siteCollectorValue.value(reflect.ValueOf(sweepDocument.doc), func() {}, 0)
-		for _, blankSite := range siteCollectorValue.sites {
+		siteCollector := siteCollector{t: t}
+		siteCollector.value(reflect.ValueOf(sweepDocument.doc), func() {}, 0)
+		for _, blankSite := range siteCollector.sites {
 			if blanked[blankSite.position] >= sitesPerPosition {
 				continue
 			}
@@ -315,18 +315,18 @@ func TestValidate_BlankingAReferenceDrawsOneFindingFromBothCheckers(t *testing.T
 // assertBlankedFindings blanks blankSiteValue in sweepDocumentValue and holds
 // what each checker reports to the position's form; baseOther are the errors
 // sweepDocumentValue drew before.
-func assertBlankedFindings(t *testing.T, sweepDocumentValue sweepDocument, blankSiteValue blankSite, baseOther []string) {
+func assertBlankedFindings(t *testing.T, sweepDocument sweepDocument, blankSite blankSite, baseOther []string) {
 	t.Helper()
-	restore := blankSiteValue.blank()
-	empty, other := emptyRefFindings(validated(t, sweepDocumentValue.doc))
-	verified := verifiedEmptyRefs(sweepDocumentValue.doc)
+	restore := blankSite.blank()
+	empty, other := emptyRefFindings(validated(t, sweepDocument.doc))
+	verified := verifiedEmptyRefs(sweepDocument.doc)
 	restore()
 
-	where := sweepDocumentValue.name + ": " + blankSiteValue.position
-	if blankSiteValue.emptyForm {
+	where := sweepDocument.name + ": " + blankSite.position
+	if blankSite.emptyForm {
 		assert.Empty(t, empty, "%s has an empty form", where)
 	} else if assert.Len(t, empty, 1, "%s has no empty form", where) {
-		assert.True(t, strings.HasPrefix(empty[0], "ir/empty-"+ir.RefNoun(blankSiteValue.class)+"-ref @ "), "%s drew %s", where, empty[0])
+		assert.True(t, strings.HasPrefix(empty[0], "ir/empty-"+ir.RefNoun(blankSite.class)+"-ref @ "), "%s drew %s", where, empty[0])
 		for _, finding := range other {
 			if !slices.Contains(baseOther, finding) {
 				assert.NotContains(t, finding, `""`, "%s: an empty reference draws no second error", where)

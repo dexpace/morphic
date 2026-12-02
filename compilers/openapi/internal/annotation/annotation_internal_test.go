@@ -144,9 +144,9 @@ func TestSchemaExamplesAt_UnconvertibleValueIsReportedNotDropped(t *testing.T) {
 // "the field is missing for now".
 func TestDialectAt_KeepsEachKeywordOutOfScope(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "$id: 'urn:example:a'\n$schema: 'https://example.com/dialect'\ntype: string\n")
+	schema := schemaFromYAML(t, "$id: 'urn:example:a'\n$schema: 'https://example.com/dialect'\ntype: string\n")
 
-	got, diagsReports := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{})
+	got, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{})
 	diags := diagsReports.Diagnostics()
 
 	require.Len(t, got, 2, "one entry per keyword written")
@@ -166,9 +166,9 @@ func TestDialectAt_KeepsEachKeywordOutOfScope(t *testing.T) {
 // for nothing (docs/compilers/openapi.md#dialect-keywords).
 func TestDialectAt_SaysWhatEachKeywordIsReadFor(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "$id: 'urn:example:a'\n$schema: 'https://example.com/dialect'\n"+
+	schema := schemaFromYAML(t, "$id: 'urn:example:a'\n$schema: 'https://example.com/dialect'\n"+
 		"$vocabulary: {'https://example.com/v': true}\ntype: string\n")
-	_, diagsReports := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{})
+	_, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{})
 	diags := diagsReports.Diagnostics()
 	require.Len(t, diags, 3)
 	said := map[jsontext.Pointer]string{}
@@ -188,9 +188,9 @@ func TestDialectAt_SaysWhatEachKeywordIsReadFor(t *testing.T) {
 // of.
 func TestDialectAt_ReadsTheIdentifierTheDialectSpells(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "id: 'urn:example:a'\n$id: 'urn:example:b'\ntype: string\n")
+	schema := schemaFromYAML(t, "id: 'urn:example:a'\n$id: 'urn:example:b'\ntype: string\n")
 	saidOf := func(dialect Dialect) (ir.Unmodeled, map[jsontext.Pointer]string) {
-		got, diagsReports := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), dialect)
+		got, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), dialect)
 		diags := diagsReports.Diagnostics()
 		said := map[jsontext.Pointer]string{}
 		for _, diagnostic := range diags {
@@ -207,7 +207,7 @@ func TestDialectAt_ReadsTheIdentifierTheDialectSpells(t *testing.T) {
 	_, said = saidOf(Dialect{Identifier: "id", IdentifierIgnored: true})
 	assert.Contains(t, said["/components/schemas/S/id"], "is read for nothing, as this schema's dialect ignores")
 	assert.Contains(t, said["/components/schemas/S/$id"], "spells an identifier id")
-	plain, _ := dialectAt(standaloneSchema(s), "/components/schemas/S", sourced(0), Dialect{})
+	plain, _ := dialectAt(standaloneSchema(schema), "/components/schemas/S", sourced(0), Dialect{})
 	assert.NotContains(t, plain, "openapi:id", "where `$id` is the identifier, `id` is an unknown keyword's to keep")
 }
 
@@ -217,9 +217,9 @@ func TestDialectAt_ReadsTheIdentifierTheDialectSpells(t *testing.T) {
 // at its own pointer rather than at the schema's.
 func TestDialectAt_AttributesTheKeywordRatherThanTheSchema(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "$id: 'urn:example:a'\ntype: string\n")
+	schema := schemaFromYAML(t, "$id: 'urn:example:a'\ntype: string\n")
 
-	got, diagsReports := dialectAt(standaloneSchema(s), "/components/schemas/S", overlaid("/components/schemas/S/$id"), Dialect{})
+	got, diagsReports := dialectAt(standaloneSchema(schema), "/components/schemas/S", overlaid("/components/schemas/S/$id"), Dialect{})
 	diags := diagsReports.Diagnostics()
 
 	entry, ok := got["openapi:$id"]
@@ -248,9 +248,9 @@ func schemaFromYAML(t *testing.T, body string) *oas3.Schema {
 	valErrs, err := marshaller.Unmarshal(t.Context(), strings.NewReader(body), &js)
 	require.NoError(t, err)
 	require.Empty(t, valErrs, "the fixture parses cleanly")
-	s := js.GetSchema()
-	require.NotNil(t, s, "the fixture is a schema, not a bare boolean")
-	return s
+	schema := js.GetSchema()
+	require.NotNil(t, schema, "the fixture is a schema, not a bare boolean")
+	return schema
 }
 
 // TestKind_String covers both named values and the default case, so an
@@ -270,9 +270,9 @@ func TestKind_String(t *testing.T) {
 // told the key was read, so it is not announced as undefined.
 func TestRead_NodeTypeIsReadFromTheRawXMLObject(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nxml:\n  name: q\n  nodeType: attribute\n")
+	schema := schemaFromYAML(t, "type: string\nxml:\n  name: q\n  nodeType: attribute\n")
 
-	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/components/schemas/S", sourced(0))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(schema)}, "/components/schemas/S", sourced(0))
 	diags := diagsReports.Diagnostics()
 
 	require.NotNil(t, got.XML)
@@ -287,9 +287,9 @@ func TestRead_NodeTypeIsReadFromTheRawXMLObject(t *testing.T) {
 // to carry it.
 func TestRead_NodeTypeWithNoXMLObjectHasNothingToFill(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\n")
+	schema := schemaFromYAML(t, "type: string\n")
 
-	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/components/schemas/S", sourced(0))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(schema)}, "/components/schemas/S", sourced(0))
 	diags := diagsReports.Diagnostics()
 
 	assert.Nil(t, got.XML)
@@ -328,8 +328,8 @@ func TestRead_NodeTypeOnlyADefinedValueIsPlaced(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := schemaFromYAML(t, "type: string\nxml: "+tc.xml+"\n")
-			got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/components/schemas/S", sourced(0))
+			schema := schemaFromYAML(t, "type: string\nxml: "+tc.xml+"\n")
+			got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(schema)}, "/components/schemas/S", sourced(0))
 			diags := diagsReports.Diagnostics()
 			require.NotNil(t, got.XML)
 			assert.Equal(t, tc.nodeType, got.XML.NodeType)
@@ -355,9 +355,9 @@ func TestRead_NodeTypeOnlyADefinedValueIsPlaced(t *testing.T) {
 // under, and left for the rule table to report, as an OpenAPI object's is.
 func TestRead_SubObjectsKeepTheKeysTheirModelsLeaveOut(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: object\nxml: {name: s, a: 1}\n"+
+	schema := schemaFromYAML(t, "type: object\nxml: {name: s, a: 1}\n"+
 		"discriminator: {propertyName: k, b: 2}\nexternalDocs: {url: 'https://x', c: 3}\n")
-	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(s)}, "/S", sourced(0))
+	got, diagsReports := Read(SchemaPositionAnnotationSources{Kind: Declaration, Node: standaloneSchema(schema)}, "/S", sourced(0))
 	diags := diagsReports.Diagnostics()
 	for key, want := range map[string]string{
 		"openapi:xml/a": "1", "openapi:discriminator/b": "2", "openapi:externalDocs/c": "3",
@@ -526,11 +526,11 @@ func TestEffectiveDeprecated_AnySchemaDeprecates(t *testing.T) {
 // $ref that hoists it — must not end up with two copies of its externalDocs.
 func TestFillTypeDocs_AssignsRatherThanAccumulates(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "title: T\ndescription: D\nexternalDocs: {url: 'https://x', description: E}\n")
+	schema := schemaFromYAML(t, "title: T\ndescription: D\nexternalDocs: {url: 'https://x', description: E}\n")
 
 	var docs ir.Docs
-	FillTypeDocs(&docs, standaloneSchema(s))
-	FillTypeDocs(&docs, standaloneSchema(s))
+	FillTypeDocs(&docs, standaloneSchema(schema))
+	FillTypeDocs(&docs, standaloneSchema(schema))
 
 	assert.Equal(t, "T", docs.Summary)
 	assert.Equal(t, "D", docs.Description)
@@ -574,9 +574,9 @@ func TestXMLHints_ReadsEveryFieldDirectly(t *testing.T) {
 	t.Parallel()
 	assert.Nil(t, XMLHints(nil))
 
-	s := schemaFromYAML(t, "type: string\nxml: {name: n, namespace: ns, prefix: p, wrapped: true, attribute: true}\n")
+	schema := schemaFromYAML(t, "type: string\nxml: {name: n, namespace: ns, prefix: p, wrapped: true, attribute: true}\n")
 	assert.Equal(t, &ir.XMLHints{Name: "n", Namespace: "ns", Prefix: "p", Wrapped: new(true), Attribute: new(true)},
-		XMLHints(standaloneSchema(s).XML()))
+		XMLHints(standaloneSchema(schema).XML()))
 
 	bare := schemaFromYAML(t, "type: string\nxml: {}\n")
 	assert.Equal(t, &ir.XMLHints{}, XMLHints(standaloneSchema(bare).XML()), "an empty xml object invents nothing")
@@ -595,9 +595,9 @@ func TestXMLHints_ReadsEveryFieldDirectly(t *testing.T) {
 // are separate keywords rather than aliases.
 func TestSchemaExamplesAt_ReadsBothKeywordsInOrder(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nexample: one\nexamples: [two, three]\n")
+	schema := schemaFromYAML(t, "type: string\nexample: one\nexamples: [two, three]\n")
 
-	got, diags := schemaExamplesAt(standaloneSchema(s), "/components/schemas/S", sourced(0))
+	got, diags := schemaExamplesAt(standaloneSchema(schema), "/components/schemas/S", sourced(0))
 
 	assert.Empty(t, diags)
 	require.Len(t, got, 3)
@@ -613,9 +613,9 @@ func TestSchemaExamplesAt_ReadsBothKeywordsInOrder(t *testing.T) {
 // because the diagnostic is located at the example's own pointer.
 func TestSchemaExamplesAt_AttributesAnUnconvertibleExampleAtItsPointer(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: number\nexample: .nan\n")
+	schema := schemaFromYAML(t, "type: number\nexample: .nan\n")
 
-	got, diags := schemaExamplesAt(standaloneSchema(s), "/S", overlaid("/S/example"))
+	got, diags := schemaExamplesAt(standaloneSchema(schema), "/S", overlaid("/S/example"))
 
 	assert.Empty(t, got, "an unconvertible example yields no value")
 	require.Len(t, diags, 1)

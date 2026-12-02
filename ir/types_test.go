@@ -489,8 +489,8 @@ func TestPrimitiveKind_LongestDomainChainFitsTheCap(t *testing.T) {
 	longest = func(primitiveKind ir.PrimitiveKind, depth int) int {
 		require.LessOrEqual(t, int64(depth), limit, "a chain past maxDomainDepth: a cycle or a cap too low")
 		best := 0
-		for _, primitiveKindValue := range primitiveKind.DomainParents() {
-			best = max(best, 1+longest(primitiveKindValue, depth+1))
+		for _, primitiveKind := range primitiveKind.DomainParents() {
+			best = max(best, 1+longest(primitiveKind, depth+1))
 		}
 		return best
 	}

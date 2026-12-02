@@ -35,12 +35,12 @@ func CountingIDReader(reads *int) *IDReader {
 
 // JSONSpelling returns what jsonSpelling makes of s and whether spelledForJSON
 // reads s as that already, or false for ok when s is no decimal literal.
-func JSONSpelling(s string) (spelling string, spelled, ok bool) {
-	decimalLiteral, ok := scanDecimal(s)
+func JSONSpelling(text string) (spelling string, spelled, ok bool) {
+	decimalLiteral, ok := scanDecimal(text)
 	if !ok {
 		return "", false, false
 	}
-	return jsonSpelling(decimalLiteral), decimalLiteral.spelledForJSON(s), true
+	return jsonSpelling(decimalLiteral), decimalLiteral.spelledForJSON(text), true
 }
 
 // IDClasses returns idClasses, for the external tests.
@@ -92,9 +92,9 @@ func DeclaredIDField(t reflect.Type) (int, reflect.Type) {
 // reads through, each property and Requires name it reads, and each type it
 // reads a redaction off.
 func FlattenSteps(types TypeRegistry, root TypeID) int {
-	flattenerValue := flattener{types: types}
-	flattenerValue.flatten(root)
-	return flattenerValue.steps
+	flattener := flattener{types: types}
+	flattener.flatten(root)
+	return flattener.steps
 }
 
 // TreeWork returns how many nodes editor has stepped through and elements of

@@ -86,16 +86,16 @@ func NewModelPropertyDeclarations(model *ir.Model) *ModelPropertyDeclarations {
 // declared it (folding.foldUse). It reports whether p is the model's first
 // redeclaration, from which the model has members to settle.
 func (idx *ModelPropertyDeclarations) MergeProperty(property ir.Property, source DeclarationConstructRenderer, secretBy ir.Inferred) (firstRedeclaration bool) {
-	declarationValue := declaration{property: property, source: source, secretBy: secretBy, order: idx.next()}
-	fieldValue, ok := idx.byWire[property.WireName]
+	added := declaration{property: property, source: source, secretBy: secretBy, order: idx.next()}
+	existing, ok := idx.byWire[property.WireName]
 	if !ok {
-		idx.byWire[property.WireName] = &field{pos: len(idx.m.Properties), decls: []declaration{declarationValue}}
+		idx.byWire[property.WireName] = &field{pos: len(idx.m.Properties), decls: []declaration{added}}
 		idx.m.Properties = append(idx.m.Properties, property)
 		return false
 	}
 	first := !idx.redeclared
 	idx.redeclared = true
-	fieldValue.decls = append(fieldValue.decls, declarationValue)
+	existing.decls = append(existing.decls, added)
 	return first
 }
 

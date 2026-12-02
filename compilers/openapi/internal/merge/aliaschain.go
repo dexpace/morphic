@@ -199,19 +199,27 @@ func kindWalkEndFrom(node func(ir.TypeID) (ir.TypeDef, bool), scalar *ir.Scalar,
 // kindWalkEndAtEnd is what a kind walk reads of the type id it ended on, found
 // through node as that type is: a primitive's kind, or an enum's value
 // type, and false for any other type, or none.
-func kindWalkEndAtEnd(node func(ir.TypeID) (ir.TypeDef, bool), id ir.TypeID) (primitive ir.PrimitiveKind, enum, ok bool) {
+func kindWalkEndAtEnd(node func(ir.TypeID) (ir.TypeDef, bool), id ir.TypeID) endKind {
 	typeDef, held := node(id)
 	if !held || ir.IsNilTypeDef(typeDef) {
-		return "", false, false
+		return endKind{}
 	}
 	switch t := typeDef.(type) {
 	case *ir.Primitive:
-		return t.PrimitiveKind, false, true
+		return endKind{primitive: t.PrimitiveKind, read: true}
 	case *ir.Enum:
-		return t.ValueType, true, true
+		return endKind{primitive: t.ValueType, isEnum: true, read: true}
 	default:
-		return "", false, false
+		return endKind{}
 	}
+}
+
+// endKind is the primitive kind a kind walk's end gives (kindWalkEndAtEnd),
+// whether the end is an enum, whose value type it is, and whether it gives one.
+type endKind struct {
+	primitive ir.PrimitiveKind
+	isEnum    bool
+	read      bool
 }
 
 // travelsAs returns the type the values of scalar are instances of: its Base,

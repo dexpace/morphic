@@ -21,11 +21,11 @@ import (
 // position's node holds; a dry run marks nothing.
 func markApart(fieldFold *fieldFold, position position, held func(k int) bool, target ir.TypeID, depth int) {
 	named := position.naming(target)
-	for k, memberValue := range position.members {
-		if !held(k) || memberValue.ref.Target == position.members[named].ref.Target || !alikeApart(fieldFold, position, named, k, depth) {
+	for k, member := range position.members {
+		if !held(k) || member.ref.Target == position.members[named].ref.Target || !alikeApart(fieldFold, position, named, k, depth) {
 			continue
 		}
-		fieldFold.apart[memberValue.decl] = true
+		fieldFold.apart[member.decl] = true
 	}
 }
 
@@ -36,8 +36,8 @@ func (p position) naming(target ir.TypeID) int {
 	if p.members[p.chosen].ref.Target == target {
 		return p.chosen
 	}
-	for k, memberValue := range p.members {
-		if memberValue.ref.Target == target {
+	for k, member := range p.members {
+		if member.ref.Target == target {
 			return k
 		}
 	}
@@ -48,18 +48,18 @@ func (p position) naming(target ir.TypeID) int {
 // member named's (hoistedAt) that admits the same values: the two are one
 // type, or would be but for which of the two admits null.
 func alikeApart(fieldFold *fieldFold, position position, named, k, depth int) bool {
-	memberValue, namedValue := position.members[k], position.members[named]
-	typeDef, ok := fieldFold.g.resolve(memberValue.ref.Target)
-	if !ok || hoistedAt(typeDef, fieldFold.decls[memberValue.decl].sites()) {
+	member, namedMember := position.members[k], position.members[named]
+	typeDef, ok := fieldFold.g.resolve(member.ref.Target)
+	if !ok || hoistedAt(typeDef, fieldFold.decls[member.decl].sites()) {
 		return false
 	}
 	switch position.rel[named][k] {
 	case relSame:
 		return true
 	case firstTypeIsNarrower:
-		namedValue.ref.Nullable = memberValue.ref.Nullable
-		judge := fieldFold.g.judgeAt(fieldFold.decls[namedValue.decl].sites(), fieldFold.decls[memberValue.decl].sites())
-		return judge.relateFrom(namedValue.ref, memberValue.ref, depth) == relSame
+		namedMember.ref.Nullable = member.ref.Nullable
+		judge := fieldFold.g.judgeAt(fieldFold.decls[namedMember.decl].sites(), fieldFold.decls[member.decl].sites())
+		return judge.relateFrom(namedMember.ref, member.ref, depth) == relSame
 	default:
 		return false
 	}
@@ -82,7 +82,7 @@ func keepApart(fieldFold *fieldFold) {
 				at: diagnostic.Provenance})
 		}
 		place := fieldPlace(fieldFold.g, declaration, fieldGivenTogether)
-		fieldFold.note(i, ir.SeverityInfo, diag.DegradedConstruct,
+		fieldFold.note(declarationIndex(i), ir.SeverityInfo, diag.DegradedConstruct,
 			"field %q names one of two types declared apart that admit the same values; the declaration at %s names "+
 				"the other, and is kept verbatim under Unmodeled", fieldFold.merged.WireName, placeName(fieldFold.g.Sources, place, place.Source))
 	}

@@ -65,8 +65,8 @@ func TestFlatten_FiveSpellingsShareTheirAtoms(t *testing.T) {
 
 // nest returns a schema writing n allOf lists one inside another, the
 // innermost holding leaf.
-func nest(n int, leaf string) string {
-	return strings.Repeat("{allOf: [", n) + leaf + strings.Repeat("]}", n)
+func nest(count int, leaf string) string {
+	return strings.Repeat("{allOf: [", count) + leaf + strings.Repeat("]}", count)
 }
 
 // listing renders each entry of st as its pointer and whether it is a wrapper
@@ -97,7 +97,7 @@ func TestFlatten_ListsWhatWalkAllOfLists(t *testing.T) {
 		"Mixed: {allOf: [{$ref: '#/components/schemas/T', allOf: [{type: string}]}, true, {allOf: []}, "+
 			"{allOf: [{minLength: 1}, {maxLength: 2}], description: w}]}",
 	), rulesAt(t, "3.1.0", ""))
-	deepest := func(n int) string { return strings.Repeat("/allOf/0", n) }
+	deepest := func(count int) string { return strings.Repeat("/allOf/0", count) }
 
 	var flat []string
 	flat = append(flat, deepest(statement.MaxFlattenDepth+1)+" wrapper=false capped=false")
@@ -135,10 +135,10 @@ func TestFlatten_ListsWhatWalkAllOfLists(t *testing.T) {
 
 // hierarchy is n models, each composing the one before it and, where wide, the
 // first too, each redeclaring x and declaring a member of its own.
-func hierarchy(n int, wide bool) string {
+func hierarchy(count int, wide bool) string {
 	var b strings.Builder
 	b.WriteString("    A0: {type: object, properties: {x: {type: integer}}}\n")
-	for i := 1; i < n; i++ {
+	for i := 1; i < count; i++ {
 		entries := fmt.Sprintf("{$ref: '#/components/schemas/A%d'}", i-1)
 		if wide {
 			entries += ", {$ref: '#/components/schemas/A0'}"
@@ -150,11 +150,11 @@ func hierarchy(n int, wide bool) string {
 }
 
 // clique is n models each composing every other, each declaring x.
-func clique(n int) string {
+func clique(count int) string {
 	var b strings.Builder
-	for i := range n {
+	for i := range count {
 		var entries []string
-		for j := range n {
+		for j := range count {
 			if j != i {
 				entries = append(entries, fmt.Sprintf("{$ref: '#/components/schemas/A%d'}", j))
 			}
@@ -167,11 +167,11 @@ func clique(n int) string {
 // readAll reads, of the n components A0 to An-1 of spec, each component, each
 // entry as a position of its own, and each property of either, and returns
 // the objects that read and a second asking of the same read.
-func readAll(t *testing.T, spec string, n int) (first, again int) {
+func readAll(t *testing.T, spec string, count int) (first, again int) {
 	t.Helper()
 	table, loweringContext := tableOver(t, spec, rulesAt(t, "3.1.0", ""))
 	ask := func() {
-		for i := range n {
+		for i := range count {
 			st := table.At(component(loweringContext, fmt.Sprintf("A%d", i)))
 			require.Equal(t, statement.Stated, st.Truth)
 			for _, schema := range append([]*statement.Schema{st.Schema}, entrySchemas(st)...) {
@@ -214,10 +214,10 @@ func TestTable_ReadsEachObjectOnce(t *testing.T) {
 	}{
 		// A0 and its property, then each model, its entries and its two
 		// properties.
-		{"a hierarchy", func(n int) string { return hierarchy(n, false) }, 50, func(n int) int { return 2 + 5*(n-1) }},
-		{"a wide hierarchy", func(n int) string { return hierarchy(n, true) }, 50, func(n int) int { return 2 + 6*(n-1) }},
+		{"a hierarchy", func(count int) string { return hierarchy(count, false) }, 50, func(n int) int { return 2 + 5*(n-1) }},
+		{"a wide hierarchy", func(count int) string { return hierarchy(count, true) }, 50, func(n int) int { return 2 + 6*(n-1) }},
 		// Each model, its n-1 references, its inline entry and its property.
-		{"a clique", clique, 6, func(n int) int { return n * (n + 2) }},
+		{"a clique", clique, 6, func(count int) int { return count * (count + 2) }},
 	} {
 		for _, n := range []int{tc.n, 2 * tc.n, 4 * tc.n} {
 			first, again := readAll(t, openapitest.ComponentSpecVer("3.1.0", tc.spec(n)), n)

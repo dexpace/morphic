@@ -51,9 +51,9 @@ func WalkVisitors(tb testing.TB, doc *ir.Document) []ir.Visitor {
 // failing tb unless the walk finishes.
 func walkedFor(tb testing.TB, doc *ir.Document) walked {
 	tb.Helper()
-	walkedValue, err := walkDocument(tb.Context(), doc, ir.WalkValuesContext)
+	walked, err := walkDocument(tb.Context(), doc, ir.WalkValuesContext)
 	require.NoError(tb, err)
-	return walkedValue
+	return walked
 }
 
 // AppendTypeIDs is appendTypeIDs, for the external tests.
@@ -70,8 +70,8 @@ func Families() int { return len(families(&ir.Document{}, walked{}, nil)) }
 // NameFamilies is how many families of scopes Names reads, each after a check
 // of its context.
 func NameFamilies() int {
-	var nameReaderValue nameReader
-	return len(nameReaderValue.families())
+	var nameReader nameReader
+	return len(nameReader.families())
 }
 
 // FamilyAllocs returns the allocations one run of each rule family Validate
@@ -141,11 +141,11 @@ func Watched(doc *ir.Document) int { return len(refsTo(doc.Types).watched) }
 
 // watching returns the typeRefs of ids alone.
 func watching(ids []ir.TypeID) *typeRefs {
-	typeRefsValue := refsTo(nil)
+	typeRefs := refsTo(nil)
 	for _, id := range ids {
-		typeRefsValue.watched[id] = true
+		typeRefs.watched[id] = true
 	}
-	return typeRefsValue
+	return typeRefs
 }
 
 // TypeReads is how many Go types a walk of doc for the references to ids

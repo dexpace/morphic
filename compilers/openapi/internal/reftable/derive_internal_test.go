@@ -53,7 +53,7 @@ func TestObjectFields_ReadsEveryObjectOfTheTable(t *testing.T) {
 	for _, kind := range plainKinds {
 		assert.Contains(t, objects, kind)
 		for _, field := range objects[kind].Fields {
-			assert.Equal(t, sValue, class(leads(field.Shape, field.Of)), "%s.%s", objects[kind].Name, field.Name)
+			assert.Equal(t, s, class(leads(field.Shape, field.Of)), "%s.%s", objects[kind].Name, field.Name)
 		}
 	}
 }
@@ -90,11 +90,11 @@ func TestObjectFields_LeadsEachShapeWhereItsValueIsRead(t *testing.T) {
 		want  state
 	}{
 		{specrules.AnyShapeUnchecked, 0, sRaw},
-		{specrules.String, 0, sValue},
-		{specrules.Boolean, 0, sValue},
-		{specrules.Number, 0, sValue},
-		{specrules.PositiveNumber, 0, sValue},
-		{specrules.Natural, 0, sValue},
+		{specrules.String, 0, s},
+		{specrules.Boolean, 0, s},
+		{specrules.Number, 0, s},
+		{specrules.PositiveNumber, 0, s},
+		{specrules.Natural, 0, s},
 		{specrules.StringList, 0, sObject},
 		{specrules.StringMap, 0, sObject},
 		{specrules.RawMap, 0, sRawEntries},

@@ -23,9 +23,9 @@ type intervals struct {
 // newIntervals indexes the graph whose vertex v has an edge to each vertex in
 // edges[v].
 func newIntervals(edges [][]int) *intervals {
-	intervalsValue := &intervals{}
-	intervalsValue.number(intervalsValue.condense(edges))
-	return intervalsValue
+	intervals := &intervals{}
+	intervals.number(intervals.condense(edges))
+	return intervals
 }
 
 // condense records each vertex's component and whether each component holds a
@@ -34,9 +34,9 @@ func newIntervals(edges [][]int) *intervals {
 func (r *intervals) condense(edges [][]int) [][]int {
 	comps := stronglyconnected.Components(edges)
 	r.comp = make([]int, len(edges))
-	for c, members := range comps {
-		for _, v := range members {
-			r.comp[v] = c
+	for component, members := range comps {
+		for _, vertex := range members {
+			r.comp[vertex] = component
 		}
 	}
 	r.cyclic = make([]bool, len(comps))
@@ -45,15 +45,15 @@ func (r *intervals) condense(edges [][]int) [][]int {
 		most += len(out)
 	}
 	kids := pairsOf[int](most)
-	for c, members := range comps {
-		for _, v := range members {
-			for _, w := range edges[v] {
-				p := r.comp[w]
-				if p == c {
-					r.cyclic[c] = true // a member reaching itself, or another: a component of two has such an edge.
+	for component, members := range comps {
+		for _, vertex := range members {
+			for _, next := range edges[vertex] {
+				parent := r.comp[next]
+				if parent == component {
+					r.cyclic[component] = true // a member reaching itself, or another: a component of two has such an edge.
 					continue
 				}
-				kids.add(p, c)
+				kids.add(parent, component)
 			}
 		}
 	}
@@ -94,9 +94,9 @@ func (r *intervals) number(kids [][]int) {
 				}
 				continue
 			}
-			c := top.vertex
+			component := top.vertex
 			path = path[:len(path)-1]
-			r.close(c, kids[c], next)
+			r.close(component, kids[component], next)
 			next++
 		}
 	}
@@ -111,10 +111,10 @@ type frame struct {
 
 // close numbers component c, whose kids are all numbered already: the
 // condensation has no cycle, so a kid the search met before has been closed.
-func (r *intervals) close(c int, kids []int, number int) {
-	r.hi[c], r.lo[c] = number, number
+func (r *intervals) close(component int, kids []int, number int) {
+	r.hi[component], r.lo[component] = number, number
 	for _, k := range kids {
-		r.lo[c] = min(r.lo[c], r.lo[k])
+		r.lo[component] = min(r.lo[component], r.lo[k])
 	}
 }
 

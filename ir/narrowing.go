@@ -165,10 +165,10 @@ type walked struct {
 // read in its union's place, and reads off it the unions the composition
 // narrows and whether no distribution ends it.
 func narrowedWalk(types TypeRegistry, root TypeID, over []substitution) walked {
-	flattenerValue := flattener{types: types, narrow: &narrowState{over: over}}
-	flat := flattenerValue.flatten(root)
-	narrowed := flattenerValue.narrowed()
-	return walked{flat: flat, narrowed: narrowed, unending: flattenerValue.narrow.unending, steps: flattenerValue.steps}
+	flattener := flattener{types: types, narrow: &narrowState{over: over}}
+	flat := flattener.flatten(root)
+	narrowed := flattener.narrowed()
+	return walked{flat: flat, narrowed: narrowed, unending: flattener.narrow.unending, steps: flattener.steps}
 }
 
 // narrowState is what a [NarrowedShapes] walk reads beside the flattening.

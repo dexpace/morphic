@@ -52,14 +52,14 @@ type catchAllReading struct {
 // catch-all, admits: its value's, and each pattern's, each only where it says
 // something (partEncodingEmpty). says is false where neither does.
 func (r catchAllReading) parts(holder ir.TypeDef) (parts ir.CatchAllParts, says bool) {
-	switch h := holder.(type) {
+	switch typed := holder.(type) {
 	case *ir.MapT:
-		parts.Value = r.value(h.Value)
+		parts.Value = r.value(typed.Value)
 	case *ir.Model:
-		if h.AdditionalProperties.Value != nil {
-			parts.Value = r.value(*h.AdditionalProperties.Value)
+		if typed.AdditionalProperties.Value != nil {
+			parts.Value = r.value(*typed.AdditionalProperties.Value)
 		}
-		for _, patternProperties := range h.AdditionalProperties.Patterns {
+		for _, patternProperties := range typed.AdditionalProperties.Patterns {
 			if pe := r.part(patternProperties.Value); !partEncodingEmpty(pe) {
 				if parts.Patterns == nil {
 					parts.Patterns = map[string]ir.PartEncoding{}
@@ -89,6 +89,7 @@ func (r catchAllReading) value(ref ir.TypeRef) *ir.PartEncoding {
 // Headers are the entry's to state, and a catch-all's part has none.
 func (r catchAllReading) part(ref ir.TypeRef) ir.PartEncoding {
 	var pe ir.PartEncoding
-	pe.RepeatsPerArrayItem, pe.HasFilename, _ = partTypeFlags(r.unions, r.chains, ref, r.multipart)
+	flags := partTypeFlags(r.unions, r.chains, ref, r.multipart)
+	pe.RepeatsPerArrayItem, pe.HasFilename = flags.multi, flags.file
 	return withDefaultContentType(r.unions, r.chains, r.rules, &ir.Property{Type: ref}, r.encodedBy, pe)
 }

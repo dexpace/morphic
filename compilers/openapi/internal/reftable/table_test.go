@@ -511,9 +511,9 @@ func TestBind_ReportsADocumentThatDoesNotParse(t *testing.T) {
 
 	table := bound(t, "components:\n  schemas:\n    A: {$ref: 'bad.yaml#/x'}\n", cfg)
 
-	a := entryAt(t, table, "/components/schemas/A")
-	assert.Equal(t, reftable.Unparsable, a.Hop.Reason)
-	assert.Equal(t, "the document it names does not parse: yaml: line 1: did not find expected node content", a.Hop.Why())
+	entry := entryAt(t, table, "/components/schemas/A")
+	assert.Equal(t, reftable.Unparsable, entry.Hop.Reason)
+	assert.Equal(t, "the document it names does not parse: yaml: line 1: did not find expected node content", entry.Hop.Why())
 	err := &reftable.UnparsableError{Err: parser}
 	require.EqualError(t, err, "it does not parse: yaml: line 1: did not find expected node content")
 	assert.ErrorIs(t, err, parser)

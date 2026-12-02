@@ -26,13 +26,13 @@ func TestView_ReadsEveryEndThroughOneJoin(t *testing.T) {
 	reg["type/L-pattern-b"] = &ir.Scalar{ID: "type/L-pattern-b", Base: &ir.TypeRef{Target: "type/L-pattern-a"}, Constraints: &ir.Constraints{Pattern: "^b"}}
 	reg["type/O"] = &ir.Scalar{ID: "type/O", Constraints: &ir.Constraints{MaxLength: new(int64(3))}}
 	reg["type/O-min"] = &ir.Scalar{ID: "type/O-min", Base: &ir.TypeRef{Target: "type/O"}, Constraints: &ir.Constraints{MinLength: new(int64(1))}}
-	registryValue := registry{resolve: stubResolve(reg)}
+	registry := registryReader{resolve: stubResolve(reg)}
 
-	list, ok := registryValue.view(reg["type/L-max-docs"], "type/E").(*ir.List)
+	list, ok := registry.view(reg["type/L-max-docs"], "type/E").(*ir.List)
 	require.True(t, ok, "a stop the chain does not name reads as no stop")
 	assert.Equal(t, &ir.Constraints{MinItems: new(int64(2)), MaxItems: new(int64(3))}, list.Constraints)
-	assert.Same(t, reg["type/L-pattern-b"], registryValue.view(reg["type/L-pattern-b"], ""), "patterns no one value states")
-	opaque, ok := registryValue.view(reg["type/O-min"], "").(*ir.Scalar)
+	assert.Same(t, reg["type/L-pattern-b"], registry.view(reg["type/L-pattern-b"], ""), "patterns no one value states")
+	opaque, ok := registry.view(reg["type/O-min"], "").(*ir.Scalar)
 	require.True(t, ok, "an alias of an opaque scalar reads as the scalar")
 	assert.Equal(t, ir.TypeID("type/O"), opaque.ID)
 	assert.Nil(t, opaque.Base, "which names no kind")
@@ -60,8 +60,8 @@ func TestBoundsBeside_ReadsEveryAliasOfTheChain(t *testing.T) {
 		"type/U": false, "type/UB": true, "type/UU": true, "type/U-max": true, "type/U-bare": false, "type/U-over-max": true,
 		"type/UB-bare": true,
 	} {
-		assert.Equal(t, want, boundsBeside(stubbed.registry(), reg[id], typeformat.InstanceArray), "%s against an array", id)
-		assert.False(t, boundsBeside(stubbed.registry(), reg[id], typeformat.InstanceText|typeformat.InstanceInteger),
+		assert.Equal(t, want, boundsBeside(stubbed.registryReader(), reg[id], typeformat.InstanceArray), "%s against an array", id)
+		assert.False(t, boundsBeside(stubbed.registryReader(), reg[id], typeformat.InstanceText|typeformat.InstanceInteger),
 			"%s against text or an integer", id)
 	}
 }
@@ -239,13 +239,13 @@ func TestKindOf_ReadsAnEnumEndAsItStandsWhenAsked(t *testing.T) {
 		"type/E-alias": &ir.Scalar{ID: "type/E-alias", Base: &ir.TypeRef{Target: "type/E"}},
 	}
 	stubbed, _ := stubMerger(reg)
-	registryValue := stubbed.registry()
-	kind, ok := registryValue.kindOf(ir.TypeRef{Target: "type/E-alias"})
+	registry := stubbed.registryReader()
+	kind, ok := registry.kindOf(ir.TypeRef{Target: "type/E-alias"})
 	require.True(t, ok)
 	assert.Equal(t, ir.PrimitiveString, kind.primitive)
 
 	enum.ValueType = ir.PrimitiveInteger
-	kind, ok = registryValue.kindOf(ir.TypeRef{Target: "type/E-alias"})
+	kind, ok = registry.kindOf(ir.TypeRef{Target: "type/E-alias"})
 	require.True(t, ok)
 	assert.Equal(t, ir.PrimitiveInteger, kind.primitive, "the value type set since")
 }

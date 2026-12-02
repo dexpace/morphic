@@ -46,7 +46,7 @@ func (b *builder) intersectionNode(base member, partners []member, pointer jsont
 	}
 	all := append([]member{base}, partners...)
 	nodes, written := make([]ir.TypeDef, len(all)), make([]ir.Provenance, len(all))
-	reg := b.f.g.registry()
+	reg := b.f.g.registryReader()
 	for k, member := range all {
 		typeDef, ok := reg.resolve(member.ref.Target)
 		if !ok {
@@ -88,7 +88,7 @@ func (b *builder) intersectionNode(base member, partners []member, pointer jsont
 // everyAdmitsNull reports whether every member's reference admits null, so two
 // value sets sharing no other member intersect at null alone (typeJudge.nullIntersection).
 func everyAdmitsNull(all []member) bool {
-	return !slices.ContainsFunc(all, func(memberValue member) bool { return !memberValue.ref.Nullable })
+	return !slices.ContainsFunc(all, func(member member) bool { return !member.ref.Nullable })
 }
 
 // keepValueSets keeps on enum, the closed enum of no member value sets
@@ -100,18 +100,18 @@ func (b *builder) keepValueSets(enum *ir.Enum, all []member) {
 	if b.dry {
 		return
 	}
-	for _, memberValue := range all {
-		declaration := b.f.decls[memberValue.decl]
+	for _, member := range all {
+		declaration := b.f.decls[member.decl]
 		if declaration.via != nil {
 			continue
 		}
 		at := declaration.property.Provenance
 		for _, diagnostic := range b.f.g.keepVerbatim(&enum.Unmodeled, chosenDeclarationKey(b.f.fieldPointer, at.Pointer), at, declaration.source) {
-			b.f.notes[memberValue.decl] = append(b.f.notes[memberValue.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
+			b.f.notes[member.decl] = append(b.f.notes[member.decl], note{sev: diagnostic.Severity, code: diagnostic.Code,
 				message: diagnostic.Message, at: diagnostic.Provenance})
 		}
 		place := fieldPlace(b.f.g, declaration, fieldGivenTogether)
-		b.f.note(memberValue.decl, ir.SeverityInfo, diag.DegradedConstruct,
+		b.f.note(member.decl, ir.SeverityInfo, diag.DegradedConstruct,
 			"field %q admits null alone, the one value the value sets of its declarations share, as a closed enum "+
 				"of no member behind a nullable reference; the set the declaration at %s gives is kept verbatim "+
 				"under Unmodeled at that enum", b.f.merged.WireName, placeName(b.f.g.Sources, place, place.Source))
@@ -162,37 +162,37 @@ func sitelessCopy(a, b ir.TypeDef) bool {
 // and what else they say adopted (adopt), or false where the nodes are of
 // kinds no node holds together.
 func (b *builder) build(all []member, nodes []ir.TypeDef, pointer jsontext.Pointer, depth int) (ir.TypeDef, bool) {
-	switch n := nodes[0].(type) {
+	switch node := nodes[0].(type) {
 	case *ir.Literal:
-		out := *n
+		out := *node
 		return &out, len(nodes) == 2
 	case *ir.Scalar:
 		if bare, ok := nodes[len(nodes)-1].(*ir.Primitive); ok && len(nodes) == 2 {
-			return b.formatIntersection(n, bare)
+			return b.formatIntersection(node, bare)
 		}
-		out := *n
+		out := *node
 		return &out, sameKind[*ir.Scalar](nodes)
 	case *ir.Union:
 		// Unions intersect only where their variants are the same (unionsAlike), so
 		// the node is the first's, holding the bounds every one says.
-		out := *n
+		out := *node
 		return &out, sameKind[*ir.Union](nodes)
 	case *ir.Enum:
-		out := *n
-		out.Members = sharedBy(n.Members, nodes[1:])
+		out := *node
+		out.Members = sharedBy(node.Members, nodes[1:])
 		valueType, narrowest := narrowestValueType(nodes)
 		out.ValueType = valueType
 		return &out, narrowest && (len(out.Members) > 0 || everyAdmitsNull(all))
 	case *ir.List:
-		out := *n
+		out := *node
 		out.ElementType = b.settle(membersOf(all, nodes, func(list *ir.List) ir.TypeRef { return list.ElementType }), pointer+"/items", depth)
 		return &out, sameKind[*ir.List](nodes)
 	case *ir.MapT:
-		out := *n
+		out := *node
 		out.Value = b.settle(membersOf(all, nodes, func(mapT *ir.MapT) ir.TypeRef { return mapT.Value }), pointer+"/additionalProperties", depth)
 		return &out, sameKind[*ir.MapT](nodes)
 	case *ir.Tuple:
-		return b.tuple(n, all, nodes, pointer, depth)
+		return b.tuple(node, all, nodes, pointer, depth)
 	default:
 		return nil, false
 	}
@@ -240,8 +240,8 @@ func sameKind[T ir.TypeDef](nodes []ir.TypeDef) bool {
 func membersOf[T ir.TypeDef](all []member, nodes []ir.TypeDef, of func(T) ir.TypeRef) []member {
 	out := make([]member, 0, len(nodes))
 	for k, typeDef := range nodes {
-		if n, ok := typeDef.(T); ok {
-			out = append(out, member{ref: of(n), decl: all[k].decl})
+		if typed, ok := typeDef.(T); ok {
+			out = append(out, member{ref: of(typed), decl: all[k].decl})
 		}
 	}
 	return out
@@ -288,7 +288,7 @@ func heldByAll(indexes []memberIndex, value ir.Value) bool {
 // rest. ms are judged in declaration order, as a field's own types are, so a
 // tie goes to the later and what they compose is listed as they are written.
 func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.TypeRef {
-	ms = slices.SortedStableFunc(slices.Values(ms), func(memberValue, otherMember member) int { return cmp.Compare(memberValue.decl, otherMember.decl) })
+	ms = slices.SortedStableFunc(slices.Values(ms), func(member, otherMember member) int { return cmp.Compare(member.decl, otherMember.decl) })
 	position := b.f.g.judgePosition(b.f.decls, ms, depth+1)
 	all := func(int) bool { return true }
 	var target ir.TypeID
@@ -307,7 +307,7 @@ func (b *builder) settle(ms []member, pointer jsontext.Pointer, depth int) ir.Ty
 			markApart(b.f, position, all, target, depth+1)
 		}
 	}
-	ref := position.null(b.f.g.registry(), all, depth+1)
+	ref := position.null(b.f.g.registryReader(), all, depth+1)
 	ref.Target = target
 	return ref
 }
@@ -342,7 +342,7 @@ func (b *builder) adoptInto(built ir.TypeDef, all []member, nodes []ir.TypeDef) 
 	})
 	enum, isEnum := built.(*ir.Enum)
 	typeCommon.Unmodeled = b.intersectionEntries(typeCommon.Unmodeled, all, nodes, isEnum && len(enum.Members) == 0,
-		bindsText(b.f.g.registry(), built))
+		bindsText(b.f.g.registryReader(), built))
 	b.keepExamples(typeCommon.Examples, all, nodes)
 	if list, ok := built.(*ir.List); ok && list.Encoding == nil {
 		b.adoptEncoding(list, all, nodes)
@@ -386,7 +386,7 @@ func (b *builder) adoptEncoding(list *ir.List, all []member, nodes []ir.TypeDef)
 }
 
 // disagree is folding.disagree, heard only where the build is not a dry run.
-func (b *builder) disagree(i, chosenIndex int, reportedField, disagreesOver string, agrees func(j int) bool) {
+func (b *builder) disagree(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees func(declarationIndex) bool) {
 	if !b.dry {
 		b.f.disagree(i, chosenIndex, reportedField, disagreesOver, agrees)
 	}
@@ -395,7 +395,7 @@ func (b *builder) disagree(i, chosenIndex int, reportedField, disagreesOver stri
 // differ reports at declaration decl that it gives what field names of a type
 // the field holds otherwise than declaration kept, whose value the type keeps,
 // as do the declarations agrees names, and keeps decl verbatim.
-func (b *builder) differ(decl, chosenIndex int, reportedField string, agrees func(j int) bool) {
+func (b *builder) differ(decl, chosenIndex declarationIndex, reportedField string, agrees func(declarationIndex) bool) {
 	if b.dry {
 		return
 	}
@@ -408,10 +408,10 @@ func (b *builder) differ(decl, chosenIndex int, reportedField string, agrees fun
 
 // agreeingDeclarations is which declarations agrees, read over the members
 // all lists by their index there, names: those a member of all represents.
-func agreeingDeclarations(all []member, agrees func(k int) bool) func(j int) bool {
-	return func(j int) bool {
-		for k, memberValue := range all {
-			if memberValue.decl == j && agrees(k) {
+func agreeingDeclarations(all []member, agrees func(k int) bool) func(declarationIndex) bool {
+	return func(j declarationIndex) bool {
+		for k, member := range all {
+			if member.decl == j && agrees(k) {
 				return true
 			}
 		}

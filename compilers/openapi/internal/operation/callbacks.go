@@ -70,7 +70,7 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 		beside, besideDiags := service.Beside[soa.Callback](serviceContext, rcb, use, false)
 		ext = annotation.MergeUnmodeled(ext, annotation.Under(ids.Scope("callbacks", cbName), beside))
 		diags = append(diags, besideDiags...)
-		cb, serviceContextValue, cbDecl := service.Declared[soa.Callback](serviceContext, rcb, use)
+		cb, serviceContext, cbDecl := service.Declared[soa.Callback](serviceContext, rcb, use)
 		if cb == nil {
 			continue
 		}
@@ -78,12 +78,12 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 		// expression's path item, and ir.Callback holds no Unmodeled map. The HTTP
 		// binding does, and is where the callbacks themselves live, so they are kept
 		// there under the name the callback is mapped by.
-		cbExt, cbExtDiags := annotation.ExtensionsUnder(cb.GetExtensions(), serviceContextValue.Place(), cbDecl, ids.Scope("callbacks", cbName))
+		cbExt, cbExtDiags := annotation.ExtensionsUnder(cb.GetExtensions(), serviceContext.Place(), cbDecl, ids.Scope("callbacks", cbName))
 		ext = annotation.MergeUnmodeled(ext, cbExt)
 		diags = append(diags, cbExtDiags...)
 		for expr, rp := range cb.All() {
 			exprString := string(expr)
-			layers := pathItemLayers(serviceContextValue, rp, cbDecl+ids.Ptr(exprString))
+			layers := pathItemLayers(serviceContext, rp, cbDecl+ids.Ptr(exprString))
 			if layers == nil {
 				continue
 			}
@@ -92,7 +92,7 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 				key: exprString, template: exprString, inbound: ir.HTTPInboundCallback,
 				inferred: parent.inferred, nesting: parent.nesting + 1,
 			}
-			at := mountSite{ptr: mount, use: serviceContextValue, usePtr: cbDecl + ids.Ptr(exprString)}
+			at := mountSite{ptr: mount, use: serviceContext, usePtr: cbDecl + ids.Ptr(exprString)}
 			operationIDs, cbOperations, orphan, cbDiags := lowerCallbackOperations(loweringState, layers, at, route)
 			ext = annotation.MergeUnmodeled(ext, orphan)
 			diags = append(diags, cbDiags...)

@@ -99,16 +99,16 @@ func lowerServiceSpec(t *testing.T, src string) (ir.Service, []ir.Diagnostic) {
 // diagnostics it returns are load's, and lowererValue holds the rest.
 func lowerBeforeLinks(t *testing.T, src string) (*lowerer, Lowered, ir.TypeRegistry, []ir.Diagnostic) {
 	t.Helper()
-	lowererValue, loadDiags := loweredFor(t, src)
-	lowererValue.diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowererValue.ctx.Ctx, lowererValue.types, componentStatements(lowererValue.ctx)))
-	declared, authDiags := auth.LowerSecuritySchemes(lowererValue.ctx)
-	lowererValue.diags.AppendAll(authDiags)
+	lowerer, loadDiags := loweredFor(t, src)
+	lowerer.diags.AppendAll(schema.LowerComponentSchemas(t.Context(), lowerer.ctx.Ctx, lowerer.types, componentStatements(lowerer.ctx)))
+	declared, authDiags := auth.LowerSecuritySchemes(lowerer.ctx)
+	lowerer.diags.AppendAll(authDiags)
 
-	lowered, svcDiags := LowerService(t.Context(), lowererValue.ctx, lowererValue.types, declared)
-	lowererValue.diags.AppendAll(svcDiags)
-	reg, finished := lowererValue.types.Finish(t.Context())
-	lowererValue.diags.AppendAll(finished)
-	return lowererValue, lowered, reg, loadDiags
+	lowered, svcDiags := LowerService(t.Context(), lowerer.ctx, lowerer.types, declared)
+	lowerer.diags.AppendAll(svcDiags)
+	reg, finished := lowerer.types.Finish(t.Context())
+	lowerer.diags.AppendAll(finished)
+	return lowerer, lowered, reg, loadDiags
 }
 
 // componentStatements yields each component schema of serviceContext's document

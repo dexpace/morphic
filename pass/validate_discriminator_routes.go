@@ -109,18 +109,18 @@ func discriminatorOfModel(typeDef ir.TypeDef) *ir.Discriminator {
 }
 
 // start readies the walk for a run of n vertices, none reached.
-func (walk *hierarchyWalk) start(n int) {
-	walk.holds = filled(walk.holds, n, false)
-	walk.routed = filled(walk.routed, n, false)
-	walk.below = filled(walk.below, n, false)
-	walk.nearest = filled(walk.nearest, n, -1)
-	walk.through = filled(walk.through, n, -1)
+func (walk *hierarchyWalk) start(count int) {
+	walk.holds = filled(walk.holds, count, false)
+	walk.routed = filled(walk.routed, count, false)
+	walk.below = filled(walk.below, count, false)
+	walk.nearest = filled(walk.nearest, count, -1)
+	walk.through = filled(walk.through, count, -1)
 	walk.order = walk.order[:0]
 }
 
 // filled returns values holding n copies of value, reusing its array.
-func filled[T any](values []T, n int, value T) []T {
-	values = slices.Grow(values[:0], n)[:n]
+func filled[T any](values []T, length int, value T) []T {
+	values = slices.Grow(values[:0], length)[:length]
 	for i := range values {
 		values[i] = value
 	}

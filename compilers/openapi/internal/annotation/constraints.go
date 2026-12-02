@@ -102,15 +102,15 @@ func ExactCount(schema *statement.Schema, keyword string, count *int64) *int64 {
 		return nil
 	}
 	// Within int64, the digits and the zeros the exponent adds are at most 19.
-	var v int64
+	var spelled int64
 	zeros := max(int(stated.Exponent())+1-len(stated.Digits()), 0)
-	for _, d := range stated.Digits() + strings.Repeat("0", zeros) {
-		v = v*10 + int64(d-'0')
+	for _, digit := range stated.Digits() + strings.Repeat("0", zeros) {
+		spelled = spelled*10 + int64(digit-'0')
 	}
-	if v == *count {
+	if spelled == *count {
 		return count
 	}
-	return &v
+	return &spelled
 }
 
 // CountIsExact reports whether the integer keyword schema writes states a
@@ -159,13 +159,13 @@ func numericBounds(constraints *ir.Constraints, schema *statement.Schema) {
 		{"maximum", &constraints.Max},
 		{"multipleOf", &constraints.MultipleOf},
 	}
-	for _, b := range bounds {
-		node := keyNode(schema, b.property)
+	for _, bound := range bounds {
+		node := keyNode(schema, bound.property)
 		if node == nil {
 			continue
 		}
 		if bigVal, err := value.NumericLiteral(node); err == nil {
-			*b.dst = &bigVal
+			*bound.dst = &bigVal
 		}
 	}
 }

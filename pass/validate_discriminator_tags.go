@@ -278,9 +278,9 @@ type visits struct {
 }
 
 // start begins a walk over n live types.
-func (v *visits) start(n int) {
-	if len(v.marks) != n {
-		v.marks = make([]int32, n)
+func (v *visits) start(count int) {
+	if len(v.marks) != count {
+		v.marks = make([]int32, count)
 	}
 	v.walk++
 }

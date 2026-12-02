@@ -5,6 +5,7 @@ package operation
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 
 	soa "github.com/speakeasy-api/openapi/openapi"
 	"github.com/speakeasy-api/openapi/sequencedmap"
@@ -30,11 +31,11 @@ func lowerHeaders(serviceContext service.Ctx, loweringState operationLoweringSta
 	out := make([]ir.Header, 0, headers.Len())
 	for name, rh := range headers.All() {
 		hptr := basePtr + ids.Ptr("headers", name)
-		h, dc, hdecl := service.Declared[soa.Header](serviceContext, rh, hptr)
-		if h == nil {
+		declaredHeader, dc, hdecl := service.Declared[soa.Header](serviceContext, rh, hptr)
+		if declaredHeader == nil {
 			continue
 		}
-		lowered, headerDiags := lowerHeader(serviceContext, dc, loweringState, h, name, hptr, hdecl)
+		lowered, headerDiags := lowerHeader(serviceContext, dc, loweringState, declaredHeader, name, hptr, hdecl)
 		diags = append(diags, headerDiags...)
 		// A summary or description beside a $ref of the entry's chain documents
 		// this header rather than the declaration it names (GitHub #610).
@@ -104,14 +105,16 @@ func lowerHeader(serviceContext, dc service.Ctx, loweringState operationLowering
 // rather than the type it happens to be. media is what its chosen content
 // entry wrote.
 func applyHeaderAnnotations(serviceContext service.Ctx, property *ir.Property, header *soa.Header, hdecl jsontext.Pointer, media []ir.Example) []ir.Diagnostic {
-	if d := header.GetDescription(); d != "" {
-		property.Docs.Description = d
+	if description := header.GetDescription(); description != "" {
+		property.Docs.Description = description
 	}
 	if header.GetDeprecated() {
 		property.Deprecation = &ir.Deprecation{}
 	}
 	own, diags := exampleList(serviceContext, header.GetExample(), header.GetExamples(), hdecl)
-	if ex := positionExamples(own, media); len(ex) > 0 {
+	// The examples a position writes and its media type writes replace the
+	// schema's, neither replacing the other (GitHub #611).
+	if ex := slices.Concat(own, media); len(ex) > 0 {
 		property.Examples = ex
 	}
 	hExt, extDiags := annotation.ExtensionsFrom(header.GetExtensions(), serviceContext.Place(), hdecl)

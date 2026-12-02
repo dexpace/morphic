@@ -74,13 +74,13 @@ func TestFold_RefusesEachValueWhereItIsWritten(t *testing.T) {
 		fromEntries := declaration{property: declared("p", "type/primitive/string", "/M/p"), typeAt: sitesAt("/T/p"),
 			valueWrittenAt: map[string]ir.Provenance{"default": ptrAt("/A/p"), "examples": ptrAt(tc.examplesAt)},
 			via:            &composedEntry{target: "type/A", at: "/N/allOf/0"}}
-		foldingValue := &fieldFold{g: &stubbed.Merger, decls: []declaration{fromEntries}, notes: make([][]note, 1)}
+		folding := &fieldFold{g: &stubbed.Merger, decls: []declaration{fromEntries}, notes: make([][]note, 1)}
 
-		foldingValue.refuse(0, []string{"default", "examples"})
+		folding.refuse(0, []string{"default", "examples"})
 
 		got := map[string]string{}
-		for _, noteValue := range foldingValue.notes[0] {
-			got[string(noteValue.at.Pointer)] = noteValue.message
+		for _, note := range folding.notes[0] {
+			got[string(note.at.Pointer)] = note.message
 		}
 		require.Len(t, got, len(tc.want), name)
 		for at, says := range tc.want {

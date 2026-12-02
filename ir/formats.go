@@ -16,28 +16,28 @@ import (
 // IP-literal's content. An IPvFuture host ([v1.x]) is refused, since url.Parse
 // refuses it, though RFC 3986 allows one: the url primitive admits no such
 // value.
-func isAbsoluteURI(s string) bool {
-	if !uriBytesValid(s) {
+func isAbsoluteURI(text string) bool {
+	if !uriBytesValid(text) {
 		return false
 	}
-	u, err := url.Parse(s)
-	return err == nil && u.Scheme != ""
+	parsed, err := url.Parse(text)
+	return err == nil && parsed.Scheme != ""
 }
 
 // uriBytesValid reports whether s is a scheme, a colon and then a tail
 // uriTailValid admits.
-func uriBytesValid(s string) bool {
-	if s == "" || !isLetter(s[0]) {
+func uriBytesValid(text string) bool {
+	if text == "" || !isLetter(text[0]) {
 		return false
 	}
 	i := 1
-	for i < len(s) && (isLetter(s[i]) || isDigit(s[i]) || strings.IndexByte("+-.", s[i]) >= 0) {
+	for i < len(text) && (isLetter(text[i]) || isDigit(text[i]) || strings.IndexByte("+-.", text[i]) >= 0) {
 		i++
 	}
-	if i == len(s) || s[i] != ':' {
+	if i == len(text) || text[i] != ':' {
 		return false
 	}
-	return uriTailValid(s[i+1:])
+	return uriTailValid(text[i+1:])
 }
 
 // uriTailValid reports whether rest, what follows a URI's scheme colon, holds
@@ -55,21 +55,21 @@ func uriTailValid(rest string) bool {
 	}
 	fragments := 0
 	for i := 0; i < len(rest); i++ {
-		switch c := rest[i]; {
-		case c == '%':
+		switch character := rest[i]; {
+		case character == '%':
 			if i+2 >= len(rest) || !isHex(rest[i+1]) || !isHex(rest[i+2]) {
 				return false
 			}
 			i += 2
-		case c == '[' || c == ']':
+		case character == '[' || character == ']':
 			if i >= authorityEnd {
 				return false
 			}
-		case c == '#':
+		case character == '#':
 			if fragments++; fragments > 1 {
 				return false
 			}
-		case !isLetter(c) && !isDigit(c) && strings.IndexByte("-._~:/?@!$&'()*+,;=", c) < 0:
+		case !isLetter(character) && !isDigit(character) && strings.IndexByte("-._~:/?@!$&'()*+,;=", character) < 0:
 			return false
 		}
 	}
@@ -95,15 +95,17 @@ func ipLiteralPlaced(authority string) bool {
 }
 
 // isLetter reports whether c is an ASCII letter.
-func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+func isLetter(character byte) bool {
+	return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
+}
 
 // isDigit reports whether c is an ASCII decimal digit.
-func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+func isDigit(character byte) bool { return character >= '0' && character <= '9' }
 
 // parses reports whether s is a time in layout. Calendar fields are checked, so
 // 2024-02-30 is refused.
-func parses(layout, s string) bool {
-	_, err := time.Parse(layout, s)
+func parses(layout, text string) bool {
+	_, err := time.Parse(layout, text)
 	return err == nil
 }
 
@@ -112,18 +114,18 @@ func parses(layout, s string) bool {
 const uuidLength = 36
 
 // isUUID reports whether s is the 8-4-4-4-12 hexadecimal form.
-func isUUID(s string) bool {
-	if len(s) != uuidLength {
+func isUUID(text string) bool {
+	if len(text) != uuidLength {
 		return false
 	}
-	for i := range len(s) {
+	for i := range len(text) {
 		switch i {
 		case 8, 13, 18, 23:
-			if s[i] != '-' {
+			if text[i] != '-' {
 				return false
 			}
 		default:
-			if !isHex(s[i]) {
+			if !isHex(text[i]) {
 				return false
 			}
 		}
@@ -132,16 +134,16 @@ func isUUID(s string) bool {
 }
 
 // isHex reports whether c is a hexadecimal digit.
-func isHex(c byte) bool {
-	return isDigit(c) || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
+func isHex(character byte) bool {
+	return isDigit(character) || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
 }
 
 // isDuration reports whether s is an ISO 8601 duration as RFC 3339 Appendix A
 // writes it: P, then a week count alone, or a date part and a time part, each
 // a run of consecutive designators from years to days and from hours to
 // seconds, at least one present.
-func isDuration(s string) bool {
-	rest, ok := strings.CutPrefix(s, "P")
+func isDuration(text string) bool {
+	rest, ok := strings.CutPrefix(text, "P")
 	if !ok || rest == "" {
 		return false
 	}
@@ -157,24 +159,24 @@ func isDuration(s string) bool {
 
 // consecutiveDesignators reports whether s is empty or a run of digit-led
 // designators each following the previous in order, starting anywhere.
-func consecutiveDesignators(s, order string) bool {
+func consecutiveDesignators(text, order string) bool {
 	next := 0
-	for s != "" {
-		end := strings.IndexFunc(s, func(r rune) bool { return r < '0' || r > '9' })
-		if end <= 0 || end == len(s) {
+	for text != "" {
+		end := strings.IndexFunc(text, func(character rune) bool { return character < '0' || character > '9' })
+		if end <= 0 || end == len(text) {
 			return false
 		}
-		at := strings.IndexByte(order[next:], s[end])
+		at := strings.IndexByte(order[next:], text[end])
 		if at < 0 || (next > 0 && at != 0) {
 			return false
 		}
 		next += at + 1
-		s = s[end+1:]
+		text = text[end+1:]
 	}
 	return true
 }
 
 // isDigitRun reports whether s is a non-empty run of decimal digits.
-func isDigitRun(s string) bool {
-	return s != "" && strings.IndexFunc(s, func(r rune) bool { return r < '0' || r > '9' }) < 0
+func isDigitRun(text string) bool {
+	return text != "" && strings.IndexFunc(text, func(character rune) bool { return character < '0' || character > '9' }) < 0
 }

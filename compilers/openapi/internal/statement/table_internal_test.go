@@ -26,12 +26,12 @@ func TestReference_AReferenceNoKeyNamesIsReadFromItsText(t *testing.T) {
 	require.False(t, named)
 	assert.True(t, conjoins(schema), "the description is beside the reference wherever it was merged from")
 	table := NewTable(Source{})
-	var schemaValue *Schema
-	require.NotPanics(t, func() { schemaValue = table.reference(schema) })
-	assert.Empty(t, schemaValue.Keys)
-	assert.Same(t, schema.Ref, schemaValue.Ref)
-	require.Len(t, schemaValue.Node.Content, 2)
-	assert.Equal(t, "$ref", schemaValue.Node.Content[0].Value)
-	assert.Equal(t, "#/components/schemas/T", schemaValue.Node.Content[1].Value)
-	assert.Same(t, schemaValue, table.reference(schema), "read once")
+	var built *Schema
+	require.NotPanics(t, func() { built = table.reference(schema) })
+	assert.Empty(t, built.Keys)
+	assert.Same(t, schema.Ref, built.Ref)
+	require.Len(t, built.Node.Content, 2)
+	assert.Equal(t, "$ref", built.Node.Content[0].Value)
+	assert.Equal(t, "#/components/schemas/T", built.Node.Content[1].Value)
+	assert.Same(t, built, table.reference(schema), "read once")
 }

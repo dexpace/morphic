@@ -216,11 +216,11 @@ func TestMemberHolders_StopsPastItsBound(t *testing.T) {
 func TestBodyParts_RefHopBound(t *testing.T) {
 	t.Parallel()
 	js := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{})
-	partVisitsValue := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Ctx, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
-	partWalk := bodyParts(js, maxPartRefHops+1, partVisitsValue)
+	partVisits := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Ctx, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
+	partWalk := bodyParts(js, maxPartRefHops+1, partVisits)
 	assert.Nil(t, partWalk.parts,
 		"past the bound the walk stops rather than descending further")
-	assert.Len(t, partVisitsValue.cut, 1, "and records the target it stopped at")
+	assert.Len(t, partVisits.cut, 1, "and records the target it stopped at")
 }
 
 // TestPartTypeFlags_DecidesOnlyTheKindsItReads holds the type walk to what it
@@ -256,10 +256,10 @@ func TestPartTypeFlags_DecidesOnlyTheKindsItReads(t *testing.T) {
 		{lowerer.types.PrimitiveID(ir.PrimitiveString), false, true},
 	}
 	for _, tc := range cases {
-		multi, file, decided := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, true /* multipart */)
-		assert.Equal(t, tc.multi, multi, "%s multi", tc.target)
-		assert.False(t, file, "%s is not bytes", tc.target)
-		assert.Equal(t, tc.decided, decided, "%s decided", tc.target)
+		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, true /* multipart */)
+		assert.Equal(t, tc.multi, flags.multi, "%s multi", tc.target)
+		assert.False(t, flags.file, "%s is not bytes", tc.target)
+		assert.Equal(t, tc.decided, flags.decided, "%s decided", tc.target)
 	}
 }
 
@@ -305,9 +305,9 @@ func TestPartTypeFlags_AListOrTupleOfRawBytesIsFiles(t *testing.T) {
 	} {
 		id := tc.node.Common().ID
 		lowerer.types.Register(id, tc.node)
-		multi, file, decided := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: id}, tc.multipart)
-		assert.True(t, multi && decided, "%s repeats", id)
-		assert.Equal(t, tc.file, file, "%s file", id)
+		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: id}, tc.multipart)
+		assert.True(t, flags.multi && flags.decided, "%s repeats", id)
+		assert.Equal(t, tc.file, flags.file, "%s file", id)
 	}
 }
 
@@ -332,10 +332,10 @@ func TestPartTypeFlags_AUnionReadsThroughItsMembers(t *testing.T) {
 	lowerer.types.Register("type/inner", unionOf("type/inner", bytes, files))
 	lowerer.types.Register("type/self", unionOf("type/self", bytes, ir.TypeRef{Target: "type/self"}))
 	lowerer.types.Register("type/diamond", unionOf("type/diamond", ir.TypeRef{Target: "type/inner"}, ir.TypeRef{Target: "type/inner"}))
-	chain := func(id string, n int) ir.TypeID {
-		for i := n - 1; i >= 0; i-- {
+	chain := func(id string, count int) ir.TypeID {
+		for i := count - 1; i >= 0; i-- {
 			variants := []ir.TypeRef{bytes}
-			if i < n-1 {
+			if i < count-1 {
 				variants = append(variants, ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("%s/%d", id, i+1))})
 			}
 			at := ir.TypeID(fmt.Sprintf("%s/%d", id, i))
@@ -371,10 +371,10 @@ func TestPartTypeFlags_AUnionReadsThroughItsMembers(t *testing.T) {
 		{"unions up to the bound", chain("type/chain", maxPartUnions), true, false, true, true},
 		{"unions past the bound", chain("type/long", maxPartUnions+1), true, false, false, false},
 	} {
-		multi, file, decided := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, tc.multipart)
-		assert.Equal(t, tc.multi, multi, "%s: multi", tc.name)
-		assert.Equal(t, tc.file, file, "%s: file", tc.name)
-		assert.Equal(t, tc.decided, decided, "%s: decided", tc.name)
+		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, tc.multipart)
+		assert.Equal(t, tc.multi, flags.multi, "%s: multi", tc.name)
+		assert.Equal(t, tc.file, flags.file, "%s: file", tc.name)
+		assert.Equal(t, tc.decided, flags.decided, "%s: decided", tc.name)
 	}
 }
 
@@ -388,9 +388,9 @@ func unionOf(id ir.TypeID, variants ...ir.TypeRef) *ir.Union {
 }
 
 // registered registers node with lowererValue and returns its ID.
-func registered(lowererValue *lowerer, node ir.TypeDef) ir.TypeID {
+func registered(lowerer *lowerer, node ir.TypeDef) ir.TypeID {
 	id := node.Common().ID
-	lowererValue.types.Register(id, node)
+	lowerer.types.Register(id, node)
 	return id
 }
 
@@ -534,10 +534,10 @@ func TestPartWalk_ReadsARefChainToItsEnd(t *testing.T) {
 // quadruple it. It is not run in parallel: AllocsPerRun measures the process.
 func TestDeclarationSchemas_PlacesEachSchemaOnce(t *testing.T) {
 	unplaced := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{})
-	read := func(n int) (map[ir.PropertyID][]*oas3.JSONSchema[oas3.Referenceable], []*ir.Property, float64) {
+	read := func(count int) (map[ir.PropertyID][]*oas3.JSONSchema[oas3.Referenceable], []*ir.Property, float64) {
 		var b strings.Builder
 		b.WriteString("    U:\n      oneOf:\n")
-		for range n {
+		for range count {
 			b.WriteString("        - {type: object, properties: {file: {type: string}}}\n")
 		}
 		lowerer, _ := loweredFor(t, openapitest.ComponentSpec(b.String()))
@@ -546,10 +546,10 @@ func TestDeclarationSchemas_PlacesEachSchemaOnce(t *testing.T) {
 		partWalk := walkBodyParts(lowerer.ctx.Ctx, js)
 		require.Len(t, partWalk.parts, 1)
 		part := partWalk.parts[0]
-		require.Len(t, part.schemas, n)
-		decls := make([]*ir.Property, 0, n)
-		for _, s := range part.schemas {
-			id, placed := declaredProperty(lowerer.ctx, s)
+		require.Len(t, part.schemas, count)
+		decls := make([]*ir.Property, 0, count)
+		for _, schema := range part.schemas {
+			id, placed := declaredProperty(lowerer.ctx, schema)
 			require.True(t, placed)
 			decls = append(decls, &ir.Property{ID: id})
 		}

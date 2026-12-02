@@ -291,10 +291,10 @@ func messageCases() []messageCase {
 			return typesDoc(model)
 		}, "ir/value-missing-payload", `value of kind "number" leaves Number empty, which is no value of that kind`},
 		{"cyclic structure", func() *ir.Document {
-			constructorValue := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
-			constructorValue.Args = []ir.Value{constructorValueOf(constructorValue)}
+			constructor := &ir.ConstructorValue{Scalar: "type/x/S", Name: "from"}
+			constructor.Args = []ir.Value{constructorValueOf(constructor)}
 			model := namedModel(ir.TypeID("type/x/" + illFormed))
-			model.Examples = []ir.Example{{Value: new(constructorValueOf(constructorValue))}}
+			model.Examples = []ir.Example{{Value: new(constructorValueOf(constructor))}}
 			return typesDoc(model,
 				&ir.Scalar{ID: "type/x/S", Name: named("s"), Base: &ir.TypeRef{Target: "type/primitive/string"}},
 				&ir.Primitive{ID: "type/primitive/string", PrimitiveKind: ir.PrimitiveString})

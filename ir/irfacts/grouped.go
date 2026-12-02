@@ -26,22 +26,22 @@ func (p *pairs[T]) add(key int, value T) {
 // order added, each list a slice of one backing array sized by a counting pass:
 // a build allocates per index rather than per list. A key added nothing has an
 // empty list.
-func (p *pairs[T]) grouped(n int) [][]T {
-	start := make([]int, n+1)
+func (p *pairs[T]) grouped(count int) [][]T {
+	start := make([]int, count+1)
 	for _, k := range p.keys {
 		start[k+1]++
 	}
-	for k := range n {
+	for k := range count {
 		start[k+1] += start[k]
 	}
 	backing := make([]T, len(p.values))
-	filled := make([]int, n)
+	filled := make([]int, count)
 	for i, k := range p.keys {
 		backing[start[k]+filled[k]] = p.values[i]
 		filled[k]++
 	}
-	out := make([][]T, n)
-	for k := range n {
+	out := make([][]T, count)
+	for k := range count {
 		out[k] = backing[start[k]:start[k+1]:start[k+1]]
 	}
 	return out

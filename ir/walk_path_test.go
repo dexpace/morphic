@@ -18,8 +18,8 @@ import (
 
 // listOf returns a document whose one example is a list of n string values, so
 // a walk of it reaches n elements, each by an index.
-func listOf(n int) *ir.Document {
-	list := make([]ir.Value, n)
+func listOf(count int) *ir.Document {
+	list := make([]ir.Value, count)
 	for i := range list {
 		list[i] = ir.Value{Kind: ir.ValueString, String: "s"}
 	}

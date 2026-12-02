@@ -30,14 +30,14 @@ func NewMemberReader(types TypeRegistry) *MemberReader {
 // names no model, read through alias scalars, or none it composes declares
 // the name.
 func (r *MemberReader) Member(root TypeID, wire string) (PropertyDecl, bool) {
-	memberQueryValue := memberQuery{reader: r, wire: wire}
-	flattenerValue := flattener{types: r.types, query: &memberQueryValue}
-	flattenerValue.read(root)
-	r.steps += flattenerValue.steps
-	if len(memberQueryValue.reads) == 0 {
+	memberQuery := memberQuery{reader: r, wire: wire}
+	flattener := flattener{types: r.types, query: &memberQuery}
+	flattener.read(root)
+	r.steps += flattener.steps
+	if len(memberQuery.reads) == 0 {
 		return PropertyDecl{}, false
 	}
-	return taken(memberQueryValue.reads), true
+	return taken(memberQuery.reads), true
 }
 
 // memberQuery is the one wire name a MemberReader's walk reads, and the

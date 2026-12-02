@@ -36,8 +36,8 @@ type pureReferenceGraph struct {
 // every chain into it ends there as one into such a chain does. A loop of bare
 // $refs alone is the chains' own (closeLoop). Only the pass that stands reads
 // them (run).
-func closePureReferenceLoops(b *binder, referenceTargetTable *ReferenceTargetTable) {
-	graph, read := pureReferenceGraphOf(b, referenceTargetTable)
+func closePureReferenceLoops(binder *binder, referenceTargetTable *ReferenceTargetTable) {
+	graph, read := pureReferenceGraphOf(binder, referenceTargetTable)
 	if !read || len(graph.pureReferences) == 0 {
 		return
 	}
@@ -49,7 +49,7 @@ func closePureReferenceLoops(b *binder, referenceTargetTable *ReferenceTargetTab
 		for _, member := range members {
 			onLoop[member] = true
 		}
-		b.loops = append(b.loops, Loop{Members: slices.SortedFunc(slices.Values(pureReferenceLoopMembers(graph, members)), b.docs.compare)})
+		binder.loops = append(binder.loops, Loop{Members: slices.SortedFunc(slices.Values(pureReferenceLoopMembers(graph, members)), binder.docs.compare)})
 	}
 	if len(onLoop) == 0 {
 		return
@@ -60,9 +60,9 @@ func closePureReferenceLoops(b *binder, referenceTargetTable *ReferenceTargetTab
 			referenceTargetTable.entries[site] = referenceSite
 		}
 	}
-	for site, chain := range b.chains {
+	for site, chain := range binder.chains {
 		if chain, ends := endsOnPureReferenceLoop(chain, site, onLoop); ends {
-			b.chains[site] = chain
+			binder.chains[site] = chain
 		}
 	}
 }
@@ -99,14 +99,14 @@ func endsOnPureReferenceLoop(chain Chain, site DocumentPointer, onLoop map[Docum
 // step of the work, and reports whether the work let it read them all: a
 // budget running out on the way leaves the graph unread. A table holding no
 // allOf entry has no link, and its graph costs nothing.
-func pureReferenceGraphOf(b *binder, referenceTargetTable *ReferenceTargetTable) (pureReferenceGraph, bool) {
+func pureReferenceGraphOf(binder *binder, referenceTargetTable *ReferenceTargetTable) (pureReferenceGraph, bool) {
 	graph := pureReferenceGraph{successors: map[DocumentPointer][]DocumentPointer{}, pureReferences: map[DocumentPointer]bool{}}
-	holders := pureReferenceHolders(b, referenceTargetTable)
+	holders := pureReferenceHolders(binder, referenceTargetTable)
 	if len(holders) == 0 {
 		return graph, true
 	}
 	for _, holder := range holders {
-		if conjuncts, ok := pureLinkConjuncts(b, referenceTargetTable, graph.pureReferences, holder); ok {
+		if conjuncts, ok := pureLinkConjuncts(binder, referenceTargetTable, graph.pureReferences, holder); ok {
 			graph.successors[holder], graph.pureReferences[holder] = conjuncts, true
 		}
 	}
@@ -120,25 +120,25 @@ func pureReferenceGraphOf(b *binder, referenceTargetTable *ReferenceTargetTable)
 	for node := range graph.successors {
 		graph.order = append(graph.order, node)
 	}
-	slices.SortFunc(graph.order, b.docs.compare)
-	return graph, b.work.spend(len(graph.order))
+	slices.SortFunc(graph.order, binder.docs.compare)
+	return graph, binder.work.spend(len(graph.order))
 }
 
 // pureReferenceHolders returns every schema whose allOf lists a site of
 // referenceTargetTable, or lists such a schema, deepest first, so a holder is
 // read after each holder its entries are.
-func pureReferenceHolders(b *binder, referenceTargetTable *ReferenceTargetTable) []DocumentPointer {
+func pureReferenceHolders(binder *binder, referenceTargetTable *ReferenceTargetTable) []DocumentPointer {
 	seen := map[DocumentPointer]bool{}
 	for site := range referenceTargetTable.entries {
 		for holder, ok := allOfHolder(site); ok && !seen[holder]; holder, ok = allOfHolder(holder) {
 			seen[holder] = true
 		}
 	}
-	return slices.SortedFunc(maps.Keys(seen), func(holder, holderValue DocumentPointer) int {
-		if c := cmp.Compare(pointerDepth(holderValue), pointerDepth(holder)); c != 0 {
-			return c
+	return slices.SortedFunc(maps.Keys(seen), func(holder, otherHolder DocumentPointer) int {
+		if order := cmp.Compare(pointerDepth(otherHolder), pointerDepth(holder)); order != 0 {
+			return order
 		}
-		return b.docs.compare(holder, holderValue)
+		return binder.docs.compare(holder, otherHolder)
 	})
 }
 
@@ -163,14 +163,14 @@ func allOfHolder(site DocumentPointer) (DocumentPointer, bool) {
 // a $ref beside which it writes only keys saying nothing, as a 3.0 $ref's
 // siblings are read too. The conjuncts are the entries that are not silent,
 // at least one.
-func pureLinkConjuncts(b *binder, referenceTargetTable *ReferenceTargetTable, links map[DocumentPointer]bool,
+func pureLinkConjuncts(binder *binder, referenceTargetTable *ReferenceTargetTable, links map[DocumentPointer]bool,
 	holder DocumentPointer,
 ) ([]DocumentPointer, bool) {
 	var items []*yaml.Node
-	for _, pair := range b.docs.list[holder.Doc].view.MappingPairs(b.docs.node(holder)) {
+	for _, pair := range binder.docs.list[holder.Doc].view.MappingPairs(binder.docs.node(holder)) {
 		if pair.Key == "allOf" {
 			items = sequenceItems(pair.Val)
-		} else if !saysNothingAt(b, holder, pair) {
+		} else if !saysNothingAt(binder, holder, pair) {
 			return nil, false
 		}
 	}
@@ -181,9 +181,9 @@ func pureLinkConjuncts(b *binder, referenceTargetTable *ReferenceTargetTable, li
 		switch {
 		case links[entry]:
 			conjuncts = append(conjuncts, entry)
-		case isSite && writesOnlyKeysSayingNothingBeside(b, entry, item, referenceSite.Keyword):
+		case isSite && writesOnlyKeysSayingNothingBeside(binder, entry, item, referenceSite.Keyword):
 			conjuncts = append(conjuncts, entry)
-		case !isSite && schemaSaysNothingAt(b, entry, item):
+		case !isSite && schemaSaysNothingAt(binder, entry, item):
 		default:
 			return nil, false
 		}
@@ -193,9 +193,9 @@ func pureLinkConjuncts(b *binder, referenceTargetTable *ReferenceTargetTable, li
 
 // writesOnlyKeysSayingNothingBeside reports whether the mapping node at at writes
 // nothing beside its reference keyword but keys saying nothing.
-func writesOnlyKeysSayingNothingBeside(b *binder, at DocumentPointer, node *yaml.Node, keyword string) bool {
-	for _, pair := range b.docs.list[at.Doc].view.MappingPairs(node) {
-		if pair.Key != keyword && !saysNothingAt(b, at, pair) {
+func writesOnlyKeysSayingNothingBeside(binder *binder, at DocumentPointer, node *yaml.Node, keyword string) bool {
+	for _, pair := range binder.docs.list[at.Doc].view.MappingPairs(node) {
+		if pair.Key != keyword && !saysNothingAt(binder, at, pair) {
 			return false
 		}
 	}
@@ -211,15 +211,15 @@ type saysNothingCandidate struct {
 // schemaSaysNothingAt reports whether the schema node at at says nothing of the instance:
 // `true`, or a mapping writing only keys saying nothing and an allOf every
 // entry of which is silent, each node read a step of the work.
-func schemaSaysNothingAt(b *binder, at DocumentPointer, node *yaml.Node) bool {
+func schemaSaysNothingAt(binder *binder, at DocumentPointer, node *yaml.Node) bool {
 	stack := []saysNothingCandidate{{at: at, node: node}}
 	for len(stack) > 0 {
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if !b.work.spend(1) {
+		if !binder.work.spend(1) {
 			return false
 		}
-		entries, saysNothing := saysNothingEntries(b, top)
+		entries, saysNothing := saysNothingEntries(binder, top)
 		if !saysNothing {
 			return false
 		}
@@ -231,7 +231,7 @@ func schemaSaysNothingAt(b *binder, at DocumentPointer, node *yaml.Node) bool {
 // saysNothingEntries reports whether candidate's node says nothing beside its
 // allOf, being `true` or a mapping writing only keys saying nothing, and
 // returns the entries of that allOf, each of which must say nothing too.
-func saysNothingEntries(b *binder, candidate saysNothingCandidate) ([]saysNothingCandidate, bool) {
+func saysNothingEntries(binder *binder, candidate saysNothingCandidate) ([]saysNothingCandidate, bool) {
 	schema := nodeview.Deref(candidate.node)
 	switch {
 	case schema != nil && schema.Kind == yaml.ScalarNode && schema.ShortTag() == "!!bool" && schema.Value == "true":
@@ -240,9 +240,9 @@ func saysNothingEntries(b *binder, candidate saysNothingCandidate) ([]saysNothin
 		return nil, false
 	}
 	var entries []saysNothingCandidate
-	for _, pair := range b.docs.list[candidate.at.Doc].view.MappingPairs(schema) {
+	for _, pair := range binder.docs.list[candidate.at.Doc].view.MappingPairs(schema) {
 		if pair.Key != "allOf" {
-			if !saysNothingAt(b, candidate.at, pair) {
+			if !saysNothingAt(binder, candidate.at, pair) {
 				return nil, false
 			}
 			continue
@@ -268,11 +268,11 @@ func allOfEntryAt(holder DocumentPointer, i int) DocumentPointer {
 // nothing of the instance: a key saying nothing of a link
 // (saysNothingOfALink), or one whose value is not read, as one its keyword
 // equates with its absence, in the dialect at is read in.
-func saysNothingAt(b *binder, at DocumentPointer, pair nodeview.Pair) bool {
+func saysNothingAt(binder *binder, at DocumentPointer, pair nodeview.Pair) bool {
 	if saysNothingOfAPureReference(pair.Key) {
 		return true
 	}
-	return !dialectRule(b.docs, at.Doc, dialectAbove(b.docs, b.ids, at)).Schema.ReadsValue(pair.Key, pair.Val)
+	return !dialectRule(binder.docs, at.Doc, dialectAbove(binder.docs, binder.ids, at)).Schema.ReadsValue(pair.Key, pair.Val)
 }
 
 // saysNothingOfAPureReference reports whether key, written beside a link's allOf or a

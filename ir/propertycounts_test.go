@@ -139,9 +139,9 @@ func TestPropertyCountBounds_ReadsTheVariantsAShapeIsOver(t *testing.T) {
 // bases, in a chain of mixins each named through an alias, and in one cycle.
 func chainedCounts() map[string]func(n int) ir.TypeRegistry {
 	model := func(i int) ir.TypeID { return ir.TypeID(fmt.Sprintf("m%05d", i)) }
-	build := func(n int, compose func(composer *ir.Model, i int, types ir.TypeRegistry)) ir.TypeRegistry {
+	build := func(count int, compose func(composer *ir.Model, i int, types ir.TypeRegistry)) ir.TypeRegistry {
 		types := ir.TypeRegistry{}
-		for i := range n {
+		for i := range count {
 			composer := owning(model(i), counted(new(int64(i)), nil))
 			compose(composer, i, types)
 			types[composer.ID] = composer
@@ -149,15 +149,15 @@ func chainedCounts() map[string]func(n int) ir.TypeRegistry {
 		return types
 	}
 	return map[string]func(n int) ir.TypeRegistry{
-		"a chain of bases": func(n int) ir.TypeRegistry {
-			return build(n, func(composer *ir.Model, i int, _ ir.TypeRegistry) {
+		"a chain of bases": func(count int) ir.TypeRegistry {
+			return build(count, func(composer *ir.Model, i int, _ ir.TypeRegistry) {
 				if i > 0 {
 					composer.Base = &ir.TypeRef{Target: model(i - 1)}
 				}
 			})
 		},
-		"a chain of mixins through aliases": func(n int) ir.TypeRegistry {
-			return build(n, func(composer *ir.Model, i int, types ir.TypeRegistry) {
+		"a chain of mixins through aliases": func(count int) ir.TypeRegistry {
+			return build(count, func(composer *ir.Model, i int, types ir.TypeRegistry) {
 				if i > 0 {
 					alias := ir.TypeID(fmt.Sprintf("a%05d", i))
 					types[alias] = irtest.ScalarOf(alias, model(i-1))
@@ -165,9 +165,9 @@ func chainedCounts() map[string]func(n int) ir.TypeRegistry {
 				}
 			})
 		},
-		"a cycle": func(n int) ir.TypeRegistry {
-			return build(n, func(composer *ir.Model, i int, _ ir.TypeRegistry) {
-				composer.Base = &ir.TypeRef{Target: model((i + 1) % n)}
+		"a cycle": func(count int) ir.TypeRegistry {
+			return build(count, func(composer *ir.Model, i int, _ ir.TypeRegistry) {
+				composer.Base = &ir.TypeRef{Target: model((i + 1) % count)}
 			})
 		},
 	}

@@ -48,17 +48,17 @@ func checkDiscriminatorRoutes(doc *ir.Document) []Violation {
 // whose empty Mapping routes by type name. Any other node, a nil one among
 // them, which checkRegistryKeys reports, holds none.
 func discriminatorOf(typeDef ir.TypeDef) (*ir.Discriminator, *ir.Union) {
-	switch n := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Union:
-		if n == nil {
+		if node == nil {
 			return nil, nil
 		}
-		return n.Discriminator, n
+		return node.Discriminator, node
 	case *ir.Model:
-		if n == nil {
+		if node == nil {
 			return nil, nil
 		}
-		return n.Discriminator, nil
+		return node.Discriminator, nil
 	default:
 		return nil, nil
 	}

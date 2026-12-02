@@ -12,8 +12,10 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func numberValue(s string) ir.Value { return ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(s)} }
-func textValue(s string) ir.Value   { return ir.Value{Kind: ir.ValueString, String: s} }
+func numberValue(text string) ir.Value {
+	return ir.Value{Kind: ir.ValueNumber, Number: ir.BigVal(text)}
+}
+func textValue(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
 
 // TestPrimitiveAdmits_JudgesEachKindExactly pins the boundary of every
 // primitive's judge, the one primitive admission check every reader asks: the

@@ -134,10 +134,10 @@ func TestBind_AnIDNamingItsDocumentReturnsToIt(t *testing.T) {
 	table := bound(t, head+"components:\n  schemas:\n    A: {$ref: 'https://x.test/o.yaml#a'}\n"+
 		"    B: {$ref: 'https://x.test/outer#a'}\n", withDocuments(map[string]string{"https://x.test/o.yaml": other}))
 
-	a := entryAt(t, table, "/components/schemas/A")
-	require.Equal(t, reftable.Resolved, a.Hop.Status, a.Hop.Why())
+	entry := entryAt(t, table, "/components/schemas/A")
+	require.Equal(t, reftable.Resolved, entry.Hop.Status, entry.Hop.Why())
 	doc := docNamed(t, table, "https://x.test/o.yaml")
-	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/Outer/properties/back/properties/leaf"}, a.Hop.Target)
+	assert.Equal(t, reftable.DocumentPointer{Doc: doc, Pointer: "/Outer/properties/back/properties/leaf"}, entry.Hop.Target)
 	assert.Equal(t, reftable.NoAnchor, entryAt(t, table, "/components/schemas/B").Hop.Reason)
 }
 

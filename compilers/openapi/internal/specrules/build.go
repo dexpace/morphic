@@ -21,23 +21,23 @@ func field(name string, shape Shape, cites ...Cite) Field {
 
 // objectOf returns a field holding one object of kind kind.
 func objectOf(name string, kind Kind, cites ...Cite) Field {
-	fieldValue := field(name, Nested, cites...)
-	fieldValue.Of = kind
-	return fieldValue
+	field := field(name, Nested, cites...)
+	field.Of = kind
+	return field
 }
 
 // mapOf returns a field holding a map of objects of kind kind.
 func mapOf(name string, kind Kind, cites ...Cite) Field {
-	fieldValue := field(name, Map, cites...)
-	fieldValue.Of = kind
-	return fieldValue
+	field := field(name, Map, cites...)
+	field.Of = kind
+	return field
 }
 
 // listOf returns a field holding a list of objects of kind kind.
 func listOf(name string, kind Kind, cites ...Cite) Field {
-	fieldValue := field(name, List, cites...)
-	fieldValue.Of = kind
-	return fieldValue
+	field := field(name, List, cites...)
+	field.Of = kind
+	return field
 }
 
 // during narrows the minors that define the field.
@@ -117,8 +117,8 @@ func val(name string) Value { return Value{Name: name, Span: Always()} }
 // vals returns the values every minor admits.
 func vals(names ...string) []Value {
 	out := make([]Value, len(names))
-	for i, n := range names {
-		out[i] = val(n)
+	for i, name := range names {
+		out[i] = val(name)
 	}
 	return out
 }

@@ -16,45 +16,45 @@ import (
 // grammar. The checks refuse what no reading of the grammar admits and nothing
 // finer: a URI is judged by the standard library's parser, which takes the
 // braces real documents write in a path.
-func ValidFormat(format Format, s string) bool {
+func ValidFormat(format Format, text string) bool {
 	switch format {
 	case URI:
-		return validURI(s) != nil
+		return validURI(text) != nil
 	case AbsoluteURI:
-		u := validURI(s)
-		return u != nil && u.Scheme != ""
+		parsed := validURI(text)
+		return parsed != nil && parsed.Scheme != ""
 	case Email:
-		return validEmail(s)
+		return validEmail(text)
 	case ComponentName:
-		return validComponentName(s)
+		return validComponentName(text)
 	case Token, FieldName:
-		return validToken(s)
+		return validToken(text)
 	case AuthScheme:
-		return s == "" || validToken(s)
+		return text == "" || validToken(text)
 	case RuntimeExpression:
-		return validEmbedding(s)
+		return validEmbedding(text)
 	case VersionNumber:
-		return validVersion(s)
+		return validVersion(text)
 	case ServerURL:
-		return validServerURL(s)
+		return validServerURL(text)
 	case MediaRanges:
-		return validMediaRanges(s)
+		return validMediaRanges(text)
 	case MediaTypeKey:
-		return validMediaType(s)
+		return validMediaType(text)
 	case AnchorName:
-		return validAnchorName(s)
+		return validAnchorName(text)
 	case ResourceURI:
-		u := validURI(s)
-		return u != nil && u.Fragment == ""
+		parsed := validURI(text)
+		return parsed != nil && parsed.Fragment == ""
 	case SelfURI:
-		return validURI(s) != nil && !strings.Contains(s, "#")
+		return validURI(text) != nil && !strings.Contains(text, "#")
 	case PlainName:
-		return validPlainName(s)
+		return validPlainName(text)
 	case PlainNameURI:
-		if name, alone := strings.CutPrefix(s, "#"); alone && name != "" && !strings.HasPrefix(name, "/") {
+		if name, alone := strings.CutPrefix(text, "#"); alone && name != "" && !strings.HasPrefix(name, "/") {
 			return validPlainName(name)
 		}
-		return validURI(s) != nil
+		return validURI(text) != nil
 	default:
 		return true
 	}
@@ -62,10 +62,10 @@ func ValidFormat(format Format, s string) bool {
 
 // validVersion reports whether s is major.minor.patch, three runs of decimal
 // digits joined by dots.
-func validVersion(s string) bool {
-	parts := strings.Split(s, ".")
-	return len(parts) == 3 && !slices.ContainsFunc(parts, func(p string) bool {
-		return p == "" || strings.ContainsFunc(p, func(r rune) bool { return r < '0' || r > '9' })
+func validVersion(text string) bool {
+	parts := strings.Split(text, ".")
+	return len(parts) == 3 && !slices.ContainsFunc(parts, func(part string) bool {
+		return part == "" || strings.ContainsFunc(part, func(character rune) bool { return character < '0' || character > '9' })
 	})
 }
 
@@ -74,12 +74,12 @@ func validVersion(s string) bool {
 // or other character RFC 3986 leaves out, and a percent sign only as an escape
 // of two hex digits. A template is no URL until its variables are substituted,
 // so nothing finer is judged.
-func validServerURL(s string) bool {
-	for i := range len(s) {
-		switch c := s[i]; {
-		case c <= ' ' || c == 0x7f || strings.IndexByte(`"<>\^`+"`"+`|`, c) >= 0:
+func validServerURL(text string) bool {
+	for i := range len(text) {
+		switch character := text[i]; {
+		case character <= ' ' || character == 0x7f || strings.IndexByte(`"<>\^`+"`"+`|`, character) >= 0:
 			return false
-		case c == '%' && (i+2 >= len(s) || !isHex(s[i+1]) || !isHex(s[i+2])):
+		case character == '%' && (i+2 >= len(text) || !isHex(text[i+1]) || !isHex(text[i+2])):
 			return false
 		}
 	}
@@ -87,16 +87,16 @@ func validServerURL(s string) bool {
 }
 
 // isHex reports whether c is a hexadecimal digit.
-func isHex(c byte) bool {
-	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+func isHex(character byte) bool {
+	return '0' <= character && character <= '9' || 'a' <= character && character <= 'f' || 'A' <= character && character <= 'F'
 }
 
 // validMediaRanges reports whether s is a comma-separated list of media types
 // (RFC 9110 §8.3.1) or ranges of them (§12.5.1). An empty element names
 // nothing and is read past, as an HTTP list's is, but a list must name one.
-func validMediaRanges(s string) bool {
+func validMediaRanges(text string) bool {
 	named := false
-	for element := range strings.SplitSeq(s, ",") {
+	for element := range strings.SplitSeq(text, ",") {
 		element = strings.TrimSpace(element)
 		if element == "" {
 			continue
@@ -112,72 +112,72 @@ func validMediaRanges(s string) bool {
 // validMediaType reports whether s is a media type or a media type range, its
 // parameters included: a type and a subtype, each a token, so a wildcard
 // either side passes and no finer reading of a range is made.
-func validMediaType(s string) bool {
-	mediaType, _, err := mime.ParseMediaType(s)
+func validMediaType(text string) bool {
+	mediaType, _, err := mime.ParseMediaType(text)
 	return err == nil && strings.Contains(mediaType, "/")
 }
 
 // validURI parses s as a URI reference, or returns nil when it holds a space
 // or a control character, or the parser refuses it.
-func validURI(s string) *url.URL {
-	if strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || unicode.IsControl(r) }) {
+func validURI(text string) *url.URL {
+	if strings.ContainsFunc(text, func(character rune) bool { return character <= ' ' || unicode.IsControl(character) }) {
 		return nil
 	}
-	u, err := url.Parse(s)
+	parsed, err := url.Parse(text)
 	if err != nil {
 		return nil
 	}
-	return u
+	return parsed
 }
 
 // validAnchorName reports whether s is a name a $anchor may declare, by JSON
 // Schema 2020-12 section 8.2.2: a letter or '_', then letters, digits, '-',
 // '_' and '.'. The binder reads a $ref's plain-name fragment through it.
-func validAnchorName(s string) bool {
-	for i, c := range s {
+func validAnchorName(text string) bool {
+	for i, character := range text {
 		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_':
-		case i > 0 && (c >= '0' && c <= '9' || c == '-' || c == '.'):
+		case character >= 'a' && character <= 'z', character >= 'A' && character <= 'Z', character == '_':
+		case i > 0 && (character >= '0' && character <= '9' || character == '-' || character == '.'):
 		default:
 			return false
 		}
 	}
-	return s != ""
+	return text != ""
 }
 
 // validPlainName reports whether s is a plain name JSON Schema drafts 6, 7 and
 // 2019-09 declare an anchor by (draft-handrews-json-schema-02 §8.2.3): a
 // letter, then letters, digits, '-', '_', ':' and '.'. The binder reads a
 // declaration in such a draft through it.
-func validPlainName(s string) bool {
-	for i, c := range s {
+func validPlainName(text string) bool {
+	for i, character := range text {
 		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
-		case i > 0 && (c >= '0' && c <= '9' || c == '-' || c == '_' || c == ':' || c == '.'):
+		case character >= 'a' && character <= 'z', character >= 'A' && character <= 'Z':
+		case i > 0 && (character >= '0' && character <= '9' || character == '-' || character == '_' || character == ':' || character == '.'):
 		default:
 			return false
 		}
 	}
-	return s != ""
+	return text != ""
 }
 
 // validEmail reports whether s is a name, one @, and a domain, with no space.
-func validEmail(s string) bool {
-	local, domain, ok := strings.Cut(s, "@")
+func validEmail(text string) bool {
+	local, domain, ok := strings.Cut(text, "@")
 	if !ok || local == "" || domain == "" || strings.Contains(domain, "@") {
 		return false
 	}
-	return !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) })
+	return !strings.ContainsFunc(text, func(character rune) bool { return unicode.IsSpace(character) || unicode.IsControl(character) })
 }
 
 // validComponentName reports whether s matches ^[a-zA-Z0-9\.\-_]+$.
-func validComponentName(s string) bool {
-	if s == "" {
+func validComponentName(text string) bool {
+	if text == "" {
 		return false
 	}
-	for _, r := range s {
+	for _, character := range text {
 		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+		case character >= 'a' && character <= 'z', character >= 'A' && character <= 'Z', character >= '0' && character <= '9', character == '.', character == '-', character == '_':
 		default:
 			return false
 		}
@@ -186,14 +186,14 @@ func validComponentName(s string) bool {
 }
 
 // validToken reports whether s is one or more tchar (RFC 9110 §5.6.2).
-func validToken(s string) bool {
-	if s == "" {
+func validToken(text string) bool {
+	if text == "" {
 		return false
 	}
-	for _, r := range s {
+	for _, character := range text {
 		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-		case r < 0x80 && strings.ContainsRune("!#$%&'*+-.^_`|~", r):
+		case character >= 'a' && character <= 'z', character >= 'A' && character <= 'Z', character >= '0' && character <= '9':
+		case character < 0x80 && strings.ContainsRune("!#$%&'*+-.^_`|~", character):
 		default:
 			return false
 		}
@@ -205,11 +205,11 @@ func validToken(s string) bool {
 // whose every braced group is a runtime expression, or, with no brace and a
 // leading $, a runtime expression bare. Text with no brace and no leading $
 // holds no expression and is a fixed URL.
-func validEmbedding(s string) bool {
-	if !strings.ContainsAny(s, "{}") {
-		return !strings.HasPrefix(s, "$") || validExpression(s)
+func validEmbedding(text string) bool {
+	if !strings.ContainsAny(text, "{}") {
+		return !strings.HasPrefix(text, "$") || validExpression(text)
 	}
-	rest := s
+	rest := text
 	for {
 		before, after, open := strings.Cut(rest, "{")
 		if strings.Contains(before, "}") {
@@ -229,14 +229,14 @@ func validEmbedding(s string) bool {
 // validExpression reports whether s is a runtime expression, by the ABNF each
 // specification gives under "Runtime Expressions". A name is any string, so
 // "$request.query." holds an empty one.
-func validExpression(s string) bool {
-	switch s {
+func validExpression(text string) bool {
+	switch text {
 	case "$url", "$method", "$statusCode":
 		return true
 	}
-	rest, ok := strings.CutPrefix(s, "$request.")
+	rest, ok := strings.CutPrefix(text, "$request.")
 	if !ok {
-		rest, ok = strings.CutPrefix(s, "$response.")
+		rest, ok = strings.CutPrefix(text, "$response.")
 	}
 	if !ok {
 		return false
@@ -256,15 +256,15 @@ func validExpression(s string) bool {
 
 // validPointer reports whether s is a JSON pointer as RFC 6901 writes it: empty,
 // or "/"-led tokens in which "~" is followed by 0 or 1.
-func validPointer(s string) bool {
-	if s == "" {
+func validPointer(text string) bool {
+	if text == "" {
 		return true
 	}
-	if !strings.HasPrefix(s, "/") {
+	if !strings.HasPrefix(text, "/") {
 		return false
 	}
-	for i := range len(s) {
-		if s[i] == '~' && (i+1 == len(s) || (s[i+1] != '0' && s[i+1] != '1')) {
+	for i := range len(text) {
+		if text[i] == '~' && (i+1 == len(text) || (text[i+1] != '0' && text[i+1] != '1')) {
 			return false
 		}
 	}

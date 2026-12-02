@@ -516,16 +516,16 @@ components:
     A2: {$ref: '#/components/mediaTypes/M', x-a: a2}
     M: {schema: {type: string}, x-a: own}
 `))
-	a := operationTree(t, doc, "a")
+	operationTree := operationTree(t, doc, "a")
 	for _, payload := range []struct{ name, at string }{
 		{"request", "/paths/~1a/post/requestBody/content/application~1json"},
 		{"ok", "/paths/~1a/post/responses/200/content/application~1json"},
 		{"default", "/paths/~1a/post/responses/default/content/application~1json"},
 	} {
 		content := map[string]any{
-			"request": valueAtPath(a, "request", "contents", "0"),
-			"ok":      valueAtPath(a, "responses", "0", "payload", "contents", "0"),
-			"default": valueAtPath(a, "default", "payload", "contents", "0"),
+			"request": valueAtPath(operationTree, "request", "contents", "0"),
+			"ok":      valueAtPath(operationTree, "responses", "0", "payload", "contents", "0"),
+			"default": valueAtPath(operationTree, "default", "payload", "contents", "0"),
 		}[payload.name]
 		assert.Equal(t, "s", valueAtPath(content, "docs", "summary"), payload.name)
 		assert.Empty(t, cmp.Diff(map[string]string{

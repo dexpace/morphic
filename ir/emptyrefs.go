@@ -80,56 +80,56 @@ func (e *EmptyReferences) List() []EmptyReference {
 
 // appendEmpty records each empty ID the field refFieldValue of owner holds; at
 // is where owner sits.
-func (e *EmptyReferences) appendEmpty(owner reflect.Value, refFieldValue refField, at WalkPath) {
-	v := owner.Field(refFieldValue.index)
-	switch refFieldValue.shape {
+func (e *EmptyReferences) appendEmpty(owner reflect.Value, refField refField, at WalkPath) {
+	field := owner.Field(refField.index)
+	switch refField.shape {
 	case idScalar:
-		if v.String() == "" && !emptyAllowed(owner, refFieldValue.rule) {
-			e.record(refFieldValue, fieldPath(at, refFieldValue), refFieldValue.rule == idLocator)
+		if field.String() == "" && !emptyAllowed(owner, refField.rule) {
+			e.record(refField, fieldPath(at, refField), refField.rule == idLocator)
 		}
 	case idPointer:
-		if !v.IsNil() && v.Elem().String() == "" {
-			e.record(refFieldValue, fieldPath(at, refFieldValue), false)
+		if !field.IsNil() && field.Elem().String() == "" {
+			e.record(refField, fieldPath(at, refField), false)
 		}
 	case idSlice:
-		for i := range v.Len() {
-			if v.Index(i).String() == "" {
-				e.record(refFieldValue, fieldPath(at, refFieldValue)+"["+strconv.Itoa(i)+"]", false)
+		for i := range field.Len() {
+			if field.Index(i).String() == "" {
+				e.record(refField, fieldPath(at, refField)+"["+strconv.Itoa(i)+"]", false)
 			}
 		}
 	case idMapKey:
-		if v.MapIndex(reflect.Zero(v.Type().Key())).IsValid() {
-			e.record(refFieldValue, fieldPath(at, refFieldValue)+"[]"+MapKeySuffix, false)
+		if field.MapIndex(reflect.Zero(field.Type().Key())).IsValid() {
+			e.record(refField, fieldPath(at, refField)+"[]"+MapKeySuffix, false)
 		}
-	case idMapValue:
-		e.appendEmptyValues(v, refFieldValue, at)
+	case idMap:
+		e.appendEmptyValues(field, refField, at)
 	}
 }
 
 // appendEmptyValues records each empty ID the map m, the field refFieldValue of
 // the struct at at, holds as a value, in key order, as the walk ranges the map.
-func (e *EmptyReferences) appendEmptyValues(value reflect.Value, refFieldValue refField, at WalkPath) {
+func (e *EmptyReferences) appendEmptyValues(value reflect.Value, refField refField, at WalkPath) {
 	if value.Len() == 0 {
 		return
 	}
 	frame := e.ranging.push(value)
 	for _, entry := range e.ranging.entries[frame.base:frame.end] {
 		if entry.value.String() == "" {
-			e.record(refFieldValue, fieldPath(at, refFieldValue)+"["+string(entry.appendLabel(nil))+"]", false)
+			e.record(refField, fieldPath(at, refField)+"["+string(entry.appendLabel(nil))+"]", false)
 		}
 	}
 	e.ranging.pop(frame)
 }
 
 // record keeps one empty reference of refFieldValue's class at path.
-func (e *EmptyReferences) record(refFieldValue refField, path string, locator bool) {
-	e.found = append(e.found, EmptyReference{Class: refFieldValue.class, Path: path, locator: locator})
+func (e *EmptyReferences) record(refField refField, path string, locator bool) {
+	e.found = append(e.found, EmptyReference{Class: refField.class, Path: path, locator: locator})
 }
 
 // fieldPath spells the field refFieldValue of the struct at at, as the walk
 // spells it.
-func fieldPath(at WalkPath, refFieldValue refField) string {
-	return at.String() + "." + refFieldValue.name
+func fieldPath(at WalkPath, refField refField) string {
+	return at.String() + "." + refField.name
 }
 
 // emptyAllowed reports whether an empty scalar at a position under rule is the

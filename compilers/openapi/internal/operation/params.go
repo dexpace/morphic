@@ -5,6 +5,7 @@ package operation
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 	"strconv"
 
 	"github.com/speakeasy-api/openapi/jsonschema/oas3"
@@ -45,12 +46,12 @@ func lowerParameters(serviceContext service.Ctx, loweringState operationLowering
 		if sp.in != nil {
 			pc = *sp.in
 		}
-		p, dc, pptr := service.Declared[soa.Parameter](pc, sp.ref, sp.pointer)
-		if p == nil {
+		parameter, dc, pptr := service.Declared[soa.Parameter](pc, sp.ref, sp.pointer)
+		if parameter == nil {
 			continue
 		}
-		id := numbering.next(p.GetName(), string(p.GetIn()))
-		param, binding, paramDiags := lowerParameter(dc, loweringState, id, p, pptr)
+		id := numbering.next(parameter.GetName(), string(parameter.GetIn()))
+		param, binding, paramDiags := lowerParameter(dc, loweringState, id, parameter, pptr)
 		diags = append(diags, paramDiags...)
 		// A summary or description beside a $ref of the entry's chain documents
 		// this use of the parameter, over what its declaration says (GitHub #610).
@@ -143,8 +144,8 @@ func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Pa
 	if js == nil || !js.IsSchema() {
 		return nil
 	}
-	s := js.GetSchema()
-	if s == nil {
+	oasSchema := js.GetSchema()
+	if oasSchema == nil {
 		return nil
 	}
 	// schema.UseOf reads the end of a $ref chain, since one hop would take the
@@ -203,29 +204,29 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 		return diags
 	}
 	xmlKey := annotation.EntryKey("", "xml")
-	a, readReports := schema.ReadAnnotations(serviceContext.Ctx, use.SiteAt(serviceContext.Ctx, statementSchema, pointer), pointer)
+	annotations, readReports := schema.ReadAnnotations(serviceContext.Ctx, use.SiteAt(serviceContext.Ctx, statementSchema, pointer), pointer)
 
-	param.Docs = a.Docs
-	if a.Deprecated {
+	param.Docs = annotations.Docs
+	if annotations.Deprecated {
 		param.Deprecation = &ir.Deprecation{}
 	}
-	if a.Sensitive {
+	if annotations.Sensitive {
 		param.Secret = true
 	}
-	if len(a.Examples) > 0 {
-		param.Examples = a.Examples
+	if len(annotations.Examples) > 0 {
+		param.Examples = annotations.Examples
 	}
 	for _, foldedAllOfEntry := range use.FoldedAllOfEntries {
 		var kept ir.Unmodeled
 		keptDiags := preserveParamXML(serviceContext, &kept, foldedAllOfEntry.Node, foldedAllOfEntry.At)
-		a.Voices = append(a.Voices, annotation.VoiceKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: annotation.ReportsOf(xmlKey, keptDiags...)})
+		annotations.Voices = append(annotations.Voices, annotation.VoiceKept{At: foldedAllOfEntry.At, Unmodeled: kept, Reports: annotation.ReportsOf(xmlKey, keptDiags...)})
 	}
-	kept := a.Unmodeled
+	kept := annotations.Unmodeled
 	readReports = append(readReports, annotation.ReportsOf(xmlKey, preserveParamXML(serviceContext, &kept, statementSchema, pointer)...)...)
 	// Last, as it keeps only the keywords no reader above it kept, and everything
 	// annotation.Read recorded is already in kept by this line.
 	readReports = append(readReports, schema.PreserveCarriedKeywords(serviceContext.Ctx, &kept, statementSchema, pointer)...)
-	return append(diags, schema.ClaimCarried(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, kept, a.Voices, readReports)...)
+	return append(diags, schema.ClaimCarried(serviceContext.Ctx, pendingKeeps, statementSchema, pointer, kept, annotations.Voices, readReports)...)
 }
 
 // preserveParamXML keeps a parameter schema's xml hints instead of dropping
@@ -291,14 +292,16 @@ func paramHoldsResidue(keyword string) bool {
 // than the source node, so a parameter whose x-* keys are not in the map yet
 // has nothing to promote from (GitHub #423).
 func fillParamDetail(serviceContext service.Ctx, param *ir.Parameter, parameter *soa.Parameter, pptr jsontext.Pointer, chosen typeSpelling) []ir.Diagnostic {
-	if d := parameter.GetDescription(); d != "" {
-		param.Docs.Description = d
+	if description := parameter.GetDescription(); description != "" {
+		param.Docs.Description = description
 	}
 	if parameter.GetDeprecated() {
 		param.Deprecation = &ir.Deprecation{}
 	}
 	own, diags := exampleList(serviceContext, parameter.GetExample(), parameter.GetExamples(), pptr)
-	if ex := positionExamples(own, chosen.examples); len(ex) > 0 {
+	// The examples a position writes and its media type writes replace the
+	// schema's, neither replacing the other (GitHub #611).
+	if ex := slices.Concat(own, chosen.examples); len(ex) > 0 {
 		param.Examples = ex
 	}
 	pExt, extDiags := annotation.ExtensionsFrom(parameter.GetExtensions(), serviceContext.Place(), pptr)
@@ -404,17 +407,17 @@ type sourcedParam struct {
 // position recomputed from the merged slice (issue #36), and a $ref'd path
 // item's are under its own declaration pointer, not the path it is mounted at
 // (issue #107).
-func mergeParameters(b *typed.Bindings, pathParams []sourcedParam, operationParams []*soa.ReferencedParameter,
+func mergeParameters(bindings *typed.Bindings, pathParams []sourcedParam, operationParams []*soa.ReferencedParameter,
 	operationDeclPtr jsontext.Pointer,
 ) []sourcedParam {
 	merged := make([]sourcedParam, 0, len(operationParams)+len(pathParams))
-	merged = appendSourced(b, merged, operationParams, operationDeclPtr, nil, nil)
+	merged = appendSourced(bindings, merged, operationParams, operationDeclPtr, nil, nil)
 	if len(pathParams) == 0 {
 		return merged
 	}
-	shadowed := shadowedKeys(b, operationParams)
+	shadowed := shadowedKeys(bindings, operationParams)
 	for _, sourcedParam := range pathParams {
-		if key, ok := paramKey(b, sourcedParam.ref); ok && shadowed[key] {
+		if key, ok := paramKey(bindings, sourcedParam.ref); ok && shadowed[key] {
 			continue
 		}
 		merged = append(merged, sourcedParam)
@@ -427,24 +430,24 @@ func mergeParameters(b *typed.Bindings, pathParams []sourcedParam, operationPara
 // skipping any whose (name, in) key is in shadowed. A nil shadowed map reads as
 // all-false, which is what the operation side passes: operation parameters are
 // never shadowed, and are lowered in the operation's own context (a nil in).
-func appendSourced(b *typed.Bindings, dst []sourcedParam, params []*soa.ReferencedParameter, base jsontext.Pointer,
+func appendSourced(bindings *typed.Bindings, dst []sourcedParam, params []*soa.ReferencedParameter, base jsontext.Pointer,
 	shadowed map[ids.ParamSlot]bool, in *service.Ctx,
 ) []sourcedParam {
-	for i, p := range params {
-		if key, ok := paramKey(b, p); ok && shadowed[key] {
+	for i, parameter := range params {
+		if key, ok := paramKey(bindings, parameter); ok && shadowed[key] {
 			continue
 		}
-		dst = append(dst, sourcedParam{ref: p, pointer: base + ids.Ptr("parameters", strconv.Itoa(i)), in: in})
+		dst = append(dst, sourcedParam{ref: parameter, pointer: base + ids.Ptr("parameters", strconv.Itoa(i)), in: in})
 	}
 	return dst
 }
 
 // shadowedKeys returns the (in, name) identities declared by operationParams,
 // so a path-item parameter sharing one is left out of the merge as a duplicate.
-func shadowedKeys(b *typed.Bindings, operationParams []*soa.ReferencedParameter) map[ids.ParamSlot]bool {
+func shadowedKeys(bindings *typed.Bindings, operationParams []*soa.ReferencedParameter) map[ids.ParamSlot]bool {
 	shadowed := make(map[ids.ParamSlot]bool, len(operationParams))
-	for _, p := range operationParams {
-		if key, ok := paramKey(b, p); ok {
+	for _, parameter := range operationParams {
+		if key, ok := paramKey(bindings, parameter); ok {
 			shadowed[key] = true
 		}
 	}
@@ -453,12 +456,12 @@ func shadowedKeys(b *typed.Bindings, operationParams []*soa.ReferencedParameter)
 
 // paramKey builds the identity a parameter is merged by (ids.SlotOf), read
 // through the bindings b, as the lowering reads it.
-func paramKey(b *typed.Bindings, rp *soa.ReferencedParameter) (ids.ParamSlot, bool) {
-	p := componentlookup.Object[soa.Parameter](b, rp)
-	if p == nil {
+func paramKey(bindings *typed.Bindings, rp *soa.ReferencedParameter) (ids.ParamSlot, bool) {
+	parameter := componentlookup.Object[soa.Parameter](bindings, rp)
+	if parameter == nil {
 		return ids.ParamSlot{}, false
 	}
-	return ids.SlotOf(p.GetName(), string(p.GetIn())), true
+	return ids.SlotOf(parameter.GetName(), string(parameter.GetIn())), true
 }
 
 // parameterNumbering numbers the parameters of one operation, or of a path item

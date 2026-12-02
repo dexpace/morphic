@@ -99,8 +99,8 @@ func CanonicalWords(name string) string {
 	// Rendered on the stack, so the string is the one allocation.
 	var buf [stackRendering]byte
 	words := buf[:0]
-	for r := range canonicalRunes(name) {
-		words = utf8.AppendRune(words, r)
+	for character := range canonicalRunes(name) {
+		words = utf8.AppendRune(words, character)
 	}
 	if string(words) == name {
 		return name
@@ -123,15 +123,15 @@ func canonicalWordsExactly(name string) string {
 		return name
 	}
 	size := 0
-	for r := range canonicalRunes(name) {
-		size += utf8.RuneLen(r)
+	for character := range canonicalRunes(name) {
+		size += utf8.RuneLen(character)
 	}
-	var b strings.Builder
-	b.Grow(size)
-	for r := range canonicalRunes(name) {
-		b.WriteRune(r)
+	var builder strings.Builder
+	builder.Grow(size)
+	for character := range canonicalRunes(name) {
+		builder.WriteRune(character)
 	}
-	return b.String()
+	return builder.String()
 }
 
 // HasCanonicalWords reports whether words is CanonicalWords(name). It compares
@@ -139,11 +139,11 @@ func canonicalWordsExactly(name string) string {
 // irverify asks it of every Naming that carries a source.
 func HasCanonicalWords(name, words string) bool {
 	rest := words
-	for r := range canonicalRunes(name) {
+	for character := range canonicalRunes(name) {
 		// An empty or undecodable rest reads as RuneError, which no canonical
 		// rune is: it is no letter, digit or mark, nor any one's lowercase.
 		got, size := utf8.DecodeRuneInString(rest)
-		if got != r {
+		if got != character {
 			return false
 		}
 		rest = rest[size:]
@@ -164,8 +164,8 @@ func canonicalRunes(name string) iter.Seq[rune] {
 				return
 			}
 			first = false
-			for _, r := range word {
-				if !yield(unicode.ToLower(r)) {
+			for _, character := range word {
+				if !yield(unicode.ToLower(character)) {
 					return
 				}
 			}
@@ -188,22 +188,22 @@ func SourceWords(name string) iter.Seq[string] {
 		for i := 0; i < len(name); {
 			// A byte that does not decode reads as RuneError, which is no word
 			// rune, so it separates.
-			r, size := utf8.DecodeRuneInString(name[i:])
+			character, size := utf8.DecodeRuneInString(name[i:])
 			switch {
-			case !IsWordRune(r):
+			case !IsWordRune(character):
 				if inWord && !yield(name[start:i]) {
 					return
 				}
 				inWord = false
 			case !inWord:
 				start, inWord = i, true
-			case wordBoundary(prev, r, name[i+size:]):
+			case wordBoundary(prev, character, name[i+size:]):
 				if !yield(name[start:i]) {
 					return
 				}
 				start = i
 			}
-			prev = r
+			prev = character
 			i += size
 		}
 		if inWord {
@@ -221,9 +221,9 @@ func SourceWords(name string) iter.Seq[string] {
 // So the result is a word sequence whatever the source spelled the boundary
 // as: a dot, a slash, brackets, _, - or a space. No ASCII rune is
 // default-ignorable, which spares the common case the tables.
-func IsWordRune(r rune) bool {
-	return (unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r)) &&
-		(r < utf8.RuneSelf || !IsDefaultIgnorable(r))
+func IsWordRune(character rune) bool {
+	return (unicode.IsLetter(character) || unicode.IsDigit(character) || unicode.IsMark(character)) &&
+		(character < utf8.RuneSelf || !IsDefaultIgnorable(character))
 }
 
 // IsDefaultIgnorable reports whether r is a Default_Ignorable_Code_Point: a
@@ -237,7 +237,7 @@ func IsWordRune(r rune) bool {
 // ranges unicode lacks a table for, the interlinear annotation characters and
 // the Egyptian hieroglyph format controls, which are Cf and render. White_Space
 // is subtracted too, and no rune of it is in any term (GitHub #832).
-func IsDefaultIgnorable(r rune) bool {
+func IsDefaultIgnorable(character rune) bool {
 	// The Cf ranges Unicode 17.0.0 takes out of Default_Ignorable_Code_Point that
 	// package unicode has no table for: U+FFF9..U+FFFB and U+13430..U+1343F.
 	// DerivedCoreProperties.txt's header writes the second as 13430..13440, but
@@ -251,24 +251,24 @@ func IsDefaultIgnorable(r rune) bool {
 		egyptianFormatFirst, egyptianFormatLast = '\U00013430', '\U0001343F'
 	)
 
-	interlinear := r >= interlinearFirst && r <= interlinearLast
-	egyptianFormat := r >= egyptianFormatFirst && r <= egyptianFormatLast
-	if interlinear || egyptianFormat || unicode.Is(unicode.Prepended_Concatenation_Mark, r) {
+	interlinear := character >= interlinearFirst && character <= interlinearLast
+	egyptianFormat := character >= egyptianFormatFirst && character <= egyptianFormatLast
+	if interlinear || egyptianFormat || unicode.Is(unicode.Prepended_Concatenation_Mark, character) {
 		return false
 	}
-	return unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) ||
-		unicode.Is(unicode.Variation_Selector, r)
+	return unicode.Is(unicode.Cf, character) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, character) ||
+		unicode.Is(unicode.Variation_Selector, character)
 }
 
 // wordBoundary reports whether a new word starts at word rune r, which follows
 // word rune prev and comes before rest, the remainder of the name.
-func wordBoundary(prev, r rune, rest string) bool {
+func wordBoundary(prev, character rune, rest string) bool {
 	switch {
-	case carriesCase(r) && (unicode.IsLower(prev) || unicode.IsDigit(prev)):
+	case carriesCase(character) && (unicode.IsLower(prev) || unicode.IsDigit(prev)):
 		return true // lower/digit -> Upper: "userID" -> user|ID
-	case acronymTail(prev, r, rest):
+	case acronymTail(prev, character, rest):
 		return true // acronym tail: "HTTPServer" -> HTTP|Server
-	case unicode.IsLetter(prev) && unicode.IsDigit(r), unicode.IsDigit(prev) && unicode.IsLetter(r):
+	case unicode.IsLetter(prev) && unicode.IsDigit(character), unicode.IsDigit(prev) && unicode.IsLetter(character):
 		return true // letter<->digit: "APIKey2" -> ...Key|2
 	default:
 		return false
@@ -285,11 +285,11 @@ func wordBoundary(prev, r rune, rest string) bool {
 // until lowercasing supplies one — so the source runes cannot settle it.
 // Requiring case of both would lose ℤ_server and http_ℤerver; canonicalCases
 // pins both.
-func acronymTail(prev, r rune, rest string) bool {
-	if !isCapital(prev) || !isCapital(r) {
+func acronymTail(prev, character rune, rest string) bool {
+	if !isCapital(prev) || !isCapital(character) {
 		return false
 	}
-	if !carriesCase(prev) && !carriesCase(r) {
+	if !carriesCase(prev) && !carriesCase(character) {
 		return false // neither is lowercased, so the split would reappear
 	}
 	next, _ := utf8.DecodeRuneInString(rest) // RuneError, no lowercase letter, at the end
@@ -306,11 +306,11 @@ func acronymTail(prev, r rune, rest string) bool {
 // That makes the grammar a fixed point: one pass lowercases every rune that
 // carries case, leaving the two case rules nothing to fire on, and the
 // letter/digit rule is case-independent.
-func carriesCase(r rune) bool { return unicode.ToLower(r) != r }
+func carriesCase(character rune) bool { return unicode.ToLower(character) != character }
 
 // isCapital reports whether r is a capital letter form — uppercase or
 // titlecase. It asks about the letter's form, not a transition: ℤ belongs to a
 // run of capitals whether or not lowercasing changes it, and so does a
 // titlecase letter, though IsUpper reports false. acronymTail pairs it with
 // carriesCase.
-func isCapital(r rune) bool { return unicode.IsUpper(r) || unicode.IsTitle(r) }
+func isCapital(character rune) bool { return unicode.IsUpper(character) || unicode.IsTitle(character) }

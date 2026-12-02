@@ -50,10 +50,10 @@ keeps no payload bits, which no source format states. Keeping the decimal channe
 the rule: `BigVal` stays a JSON number, and `ir.Decimal` never reads one of these. No JSON instance
 is non-finite, so no OpenAPI or AsyncAPI document lowers to them.
 
-## Admission verdicts
+## Admission answers
 
 Whether a type admits a value is answered by one value admission reader
-(`ir.ValueAdmissionReader`), in one of three verdicts (`ir.Admission`):
+(`ir.ValueAdmissionReader`), in one of three answers (`ir.Admission`):
 
 - **yes** (`AdmitsYes`): the reader read every fact the IR holds about the type that bears on the
   value, and each admits it. A consumer may act on a yes, as the OpenAPI fold adopts a default only
@@ -76,7 +76,7 @@ the flattening leaves unflattened, is refused without that model opened, as open
 it. Every judgment of one type against one node of a value is counted, and so is each pattern the
 reader reads for the first time, and `AdmitsAtPositionWithin` stops at a limit, unknown.
 
-The same three verdicts say whether a primitive kind admits a value (`ir.PrimitiveAdmits`, the
+The same three answers say whether a primitive kind admits a value (`ir.PrimitiveAdmits`, the
 one judge of a kind's grammar) and whether a value is a multiple of a `MultipleOf`
 (`ir.MultipleOfAdmits`). A kind with no judge answers unknown: `bytes`, whose values an encoding
 writes, and a kind ir does not declare. The IEEE 754 kinds (`float32`, `float64`, `float` and

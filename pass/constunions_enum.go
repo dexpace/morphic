@@ -199,14 +199,14 @@ func (r *unionReading) distinct(vs *unionValues) bool {
 
 // addPart adds to keys the key of each value valuePartValue holds, bar those of
 // taken, whose keys keys holds already, and reports whether none was there.
-func (r *unionReading) addPart(keys map[string]bool, valuePartValue valuePart, taken *unionValues) bool {
-	switch valuePartValue.of {
+func (r *unionReading) addPart(keys map[string]bool, valuePart valuePart, taken *unionValues) bool {
+	switch valuePart.of {
 	case nil:
-		return r.addKey(keys, valuePartValue.key)
+		return r.addKey(keys, valuePart.key)
 	case taken:
 		return true
 	}
-	for key := range valuePartValue.of.keys {
+	for key := range valuePart.of.keys {
 		if !r.addKey(keys, key) {
 			return false
 		}
@@ -261,14 +261,14 @@ func (r *unionReading) enum(vs *unionValues) *ir.Enum {
 // extensions, and no heuristic inferred it, whose mark no member could carry.
 // Its provenance goes with the type.
 func commonFacts(typeCommon ir.TypeCommon) (memberFacts, bool) {
-	memberFactsValue := memberFacts{docs: typeCommon.Docs, deprecation: typeCommon.Deprecation, availability: typeCommon.Availability,
+	memberFacts := memberFacts{docs: typeCommon.Docs, deprecation: typeCommon.Deprecation, availability: typeCommon.Availability,
 		examples: typeCommon.Examples, unmodeled: typeCommon.Unmodeled}
 	if !typeCommon.Anonymous || !declaresNoName(typeCommon.Name) || !extensionsOnly(typeCommon.Unmodeled) || typeCommon.Provenance.Inferred != "" {
-		return memberFactsValue, false
+		return memberFacts, false
 	}
 	typeCommon.ID, typeCommon.Anonymous, typeCommon.Name, typeCommon.Provenance = "", false, ir.Naming{}, ir.Provenance{}
 	typeCommon.Docs, typeCommon.Deprecation, typeCommon.Availability, typeCommon.Examples, typeCommon.Unmodeled = ir.Docs{}, nil, nil, nil, nil
-	return memberFactsValue, reflect.ValueOf(typeCommon).IsZero()
+	return memberFacts, reflect.ValueOf(typeCommon).IsZero()
 }
 
 // variantFacts returns what variant says of its value, and whether it says
@@ -276,14 +276,14 @@ func commonFacts(typeCommon ir.TypeCommon) (memberFacts, bool) {
 // extensions, no nullable reference, no wire tag or number, XML hint or event,
 // nor a field ir adds later.
 func variantFacts(variant ir.Variant) (memberFacts, bool) {
-	memberFactsValue := memberFacts{docs: variant.Docs, deprecation: variant.Deprecation, availability: variant.Availability,
+	memberFacts := memberFacts{docs: variant.Docs, deprecation: variant.Deprecation, availability: variant.Availability,
 		examples: variant.Examples, unmodeled: variant.Unmodeled}
 	if !declaresNoName(variant.Name) || !extensionsOnly(variant.Unmodeled) {
-		return memberFactsValue, false
+		return memberFacts, false
 	}
 	variant.Name, variant.Type.Target = ir.Naming{}, ""
 	variant.Docs, variant.Deprecation, variant.Availability, variant.Examples, variant.Unmodeled = ir.Docs{}, nil, nil, nil, nil
-	return memberFactsValue, reflect.ValueOf(variant).IsZero()
+	return memberFacts, reflect.ValueOf(variant).IsZero()
 }
 
 // declaresNoName reports whether naming names nothing a source declared, only
@@ -333,13 +333,13 @@ func (f memberFacts) onto(enumMember ir.EnumMember) ir.EnumMember {
 
 // with returns f joined with memberFactsValue, and whether no fact is said by
 // both: a member holds one of each, so choosing between two would drop one.
-func (f memberFacts) with(memberFactsValue memberFacts) (memberFacts, bool) {
+func (f memberFacts) with(memberFacts memberFacts) (memberFacts, bool) {
 	var ok [5]bool
-	f.docs, ok[0] = either(f.docs, memberFactsValue.docs)
-	f.deprecation, ok[1] = either(f.deprecation, memberFactsValue.deprecation)
-	f.availability, ok[2] = either(f.availability, memberFactsValue.availability)
-	f.examples, ok[3] = either(f.examples, memberFactsValue.examples)
-	f.unmodeled, ok[4] = either(f.unmodeled, memberFactsValue.unmodeled)
+	f.docs, ok[0] = either(f.docs, memberFacts.docs)
+	f.deprecation, ok[1] = either(f.deprecation, memberFacts.deprecation)
+	f.availability, ok[2] = either(f.availability, memberFacts.availability)
+	f.examples, ok[3] = either(f.examples, memberFacts.examples)
+	f.unmodeled, ok[4] = either(f.unmodeled, memberFacts.unmodeled)
 	return f, !slices.Contains(ok[:], false)
 }
 

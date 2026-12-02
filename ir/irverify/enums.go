@@ -54,7 +54,7 @@ type enumRule struct {
 
 // wireEnum is the rule of enum E, declared by valid.
 func wireEnum[E ~string](valid func(E) bool, code, what string) enumRule {
-	return enumRule{valid: func(s string) bool { return valid(E(s)) }, code: code, what: what}
+	return enumRule{valid: func(text string) bool { return valid(E(text)) }, code: code, what: what}
 }
 
 // walkEnums are the enums checkEnums holds, each at the one type that carries

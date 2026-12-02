@@ -57,7 +57,7 @@ func TestTypeNamed_NamesATypeAsItsAuthorWroteIt(t *testing.T) {
 		"type/to-list":          "a list",
 		"type/missing":          "a type",
 	} {
-		assert.Equal(t, want, typeNamed(stubbed.registry(), id), "%s", id)
+		assert.Equal(t, want, typeNamed(stubbed.registryReader(), id), "%s", id)
 	}
 }
 

@@ -224,11 +224,11 @@ func keyedRegistries() []keyedRegistry {
 	var regs []keyedRegistry
 	doc := reflect.TypeFor[Document]()
 	for i := range doc.NumField() {
-		f := doc.Field(i)
-		if f.Type.Kind() != reflect.Map || !namedString(f.Type.Key()) {
+		field := doc.Field(i)
+		if field.Type.Kind() != reflect.Map || !namedString(field.Type.Key()) {
 			continue
 		}
-		regs = append(regs, keyedRegistry{index: i, class: f.Type.Key(), label: strings.ToLower(f.Name)})
+		regs = append(regs, keyedRegistry{index: i, class: field.Type.Key(), label: strings.ToLower(field.Name)})
 	}
 	return regs
 }
@@ -241,10 +241,10 @@ func registryKeys(doc *Document, index int) map[string]bool {
 	if doc == nil {
 		return nil
 	}
-	m := reflect.ValueOf(doc).Elem().Field(index)
-	ids := make(map[string]bool, m.Len())
-	key := reflect.New(m.Type().Key()).Elem()
-	for entries := m.MapRange(); entries.Next(); {
+	member := reflect.ValueOf(doc).Elem().Field(index)
+	ids := make(map[string]bool, member.Len())
+	key := reflect.New(member.Type().Key()).Elem()
+	for entries := member.MapRange(); entries.Next(); {
 		key.SetIterKey(entries)
 		ids[key.String()] = true
 	}

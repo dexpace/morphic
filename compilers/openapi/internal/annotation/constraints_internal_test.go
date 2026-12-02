@@ -50,8 +50,8 @@ func TestCountIsExact(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := schemaFromYAMLUnvalidated(t, "minItems: "+tc.literal)
-			assert.Equal(t, tc.exact, CountIsExact(standaloneSchema(s), "minItems", &tc.count))
+			schema := schemaFromYAMLUnvalidated(t, "minItems: "+tc.literal)
+			assert.Equal(t, tc.exact, CountIsExact(standaloneSchema(schema), "minItems", &tc.count))
 		})
 	}
 }
@@ -66,10 +66,10 @@ func TestCountIsExact_NeedsBothReadings(t *testing.T) {
 
 func TestApplyExclusive_NumericWithoutRootNode(t *testing.T) {
 	t.Parallel()
-	s := &oas3.Schema{ExclusiveMinimum: &values.EitherValue[bool, bool, float64, float64]{Right: new(5.0)}}
+	schema := &oas3.Schema{ExclusiveMinimum: &values.EitherValue[bool, bool, float64, float64]{Right: new(5.0)}}
 	constraints := &ir.Constraints{}
 	residue := boundResidue{pointer: "/p"}
-	diagsReports := applyExclusive(constraints, standaloneSchema(s), minBound, &residue, false)
+	diagsReports := applyExclusive(constraints, standaloneSchema(schema), minBound, &residue, false)
 	diags := diagsReports.Diagnostics()
 	// The numeric arm is taken (2020-12 dialect, numeric value) but there is no raw
 	// node to read the exact literal from, so nothing is set and no diagnostic.
@@ -91,9 +91,9 @@ func schemaFromYAMLUnvalidated(t *testing.T, body string) *oas3.Schema {
 	var js oas3.JSONSchema[oas3.Referenceable]
 	_, err := marshaller.Unmarshal(t.Context(), strings.NewReader(body), &js)
 	require.NoError(t, err)
-	s := js.GetSchema()
-	require.NotNil(t, s, "the fixture is a schema, not a bare boolean")
-	return s
+	schema := js.GetSchema()
+	require.NotNil(t, schema, "the fixture is a schema, not a bare boolean")
+	return schema
 }
 
 // TestConstraints_ReadsEveryScalarKeyword pins the whole scalar set in one
@@ -102,10 +102,10 @@ func schemaFromYAMLUnvalidated(t *testing.T, body string) *oas3.Schema {
 // check below can only be right if this list and that one agree.
 func TestConstraints_ReadsEveryScalarKeyword(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: string\nminimum: 1\nmaximum: 9\nmultipleOf: 3\n"+
+	schema := schemaFromYAML(t, "type: string\nminimum: 1\nmaximum: 9\nmultipleOf: 3\n"+
 		"minLength: 2\nmaxLength: 8\npattern: '^a'\nminProperties: 1\nmaxProperties: 4\n")
 
-	got, _, diagsReports := Constraints(standaloneSchema(s), AllBounds, false, "/p", sourced(0))
+	got, _, diagsReports := Constraints(standaloneSchema(schema), AllBounds, false, "/p", sourced(0))
 	diags := diagsReports.Diagnostics()
 
 	require.Empty(t, diags)
@@ -141,9 +141,9 @@ func TestConstraints_NothingDeclaredIsNilNotEmpty(t *testing.T) {
 // float64 and a decimal float64 cannot represent both survive as written.
 func TestConstraints_KeepsTheExactLiteral(t *testing.T) {
 	t.Parallel()
-	s := schemaFromYAML(t, "type: number\nminimum: 9007199254740993\nmaximum: 0.30000000000000004\n")
+	schema := schemaFromYAML(t, "type: number\nminimum: 9007199254740993\nmaximum: 0.30000000000000004\n")
 
-	got, _, diagsReports := Constraints(standaloneSchema(s), AllBounds, false, "/p", sourced(0))
+	got, _, diagsReports := Constraints(standaloneSchema(schema), AllBounds, false, "/p", sourced(0))
 	diags := diagsReports.Diagnostics()
 
 	require.Empty(t, diags)

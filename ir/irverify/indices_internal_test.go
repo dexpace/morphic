@@ -200,6 +200,7 @@ var integerFields = map[string]string{
 	"patternScan.total":           "the work a scanned pattern weighs so far, not a position",
 	"patternScan.last":            "what a scan read last, an enumeration rather than a position",
 	"enumMembers.shallowest":      "the least depth a list or object member is spelled at, a count of levels",
+	"classMember.width":           "how many bytes of a pattern a class member spans, a count",
 	"enumMembers.count":           "how many members an enum lists, a count",
 
 	// An ir.Editor's own state, which is no part of a document either.

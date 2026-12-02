@@ -93,11 +93,11 @@ func TestTypeKinds_ReadsWhatAValueOfATypeIs(t *testing.T) {
 func TestTypeJudge_AKeptKeywordOfAnotherKindIsInert(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
-	scalar := func(id ir.TypeID, n int, key, value string) *ir.Scalar {
-		return hoisted(n, &ir.Scalar{ID: id, Base: &text, Unmodeled: ir.Unmodeled{key: kept(value)}})
+	scalar := func(id ir.TypeID, count int, key, value string) *ir.Scalar {
+		return hoisted(count, &ir.Scalar{ID: id, Base: &text, Unmodeled: ir.Unmodeled{key: kept(value)}})
 	}
-	list := func(id ir.TypeID, n int, value string) *ir.List {
-		return hoisted(n, &ir.List{ID: id, ElementType: text, Unmodeled: ir.Unmodeled{"openapi:maxLength": kept(value)}})
+	list := func(id ir.TypeID, count int, value string) *ir.List {
+		return hoisted(count, &ir.List{ID: id, ElementType: text, Unmodeled: ir.Unmodeled{"openapi:maxLength": kept(value)}})
 	}
 	reg := narrowingRegistry()
 	reg["type/min1"], reg["type/min2"] = scalar("type/min1", 0, "openapi:minimum", "1"), scalar("type/min2", 1, "openapi:minimum", "2")
@@ -180,7 +180,7 @@ func TestFormatMeetKind_MeetsAKindAFormatApplyingToItNarrows(t *testing.T) {
 		{"no alias", &ir.Scalar{ID: "type/alias"}, ir.PrimitiveString, ""},
 		{"no scalar", &ir.Model{ID: "type/alias"}, ir.PrimitiveString, ""},
 	} {
-		met, ok := formatIntersectionKind(stubbed.registry(), tc.typeDef, tc.kind)
+		met, ok := formatIntersectionKind(stubbed.registryReader(), tc.typeDef, tc.kind)
 		assert.Equal(t, tc.want, met, tc.name)
 		assert.Equal(t, tc.want != "", ok, tc.name)
 	}

@@ -22,21 +22,21 @@ import (
 // grow with the square of the width. Not parallel: AllocsPerRun measures the
 // process.
 func TestFold_TwoEnumsCostTheirWidth(t *testing.T) {
-	enum := func(id ir.TypeID, from, n int) *ir.Enum {
-		ms := make([]ir.EnumMember, n)
+	enum := func(id ir.TypeID, from, count int) *ir.Enum {
+		ms := make([]ir.EnumMember, count)
 		for i := range ms {
 			ms[i] = ir.EnumMember{Value: stringValue("v" + strconv.Itoa(from+i))}
 		}
 		return &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Members: ms}
 	}
-	cost := func(n int) float64 {
-		reg := map[ir.TypeID]ir.TypeDef{"type/x": enum("type/x", 0, n), "type/y": enum("type/y", n/2, n)}
+	cost := func(count int) float64 {
+		reg := map[ir.TypeID]ir.TypeDef{"type/x": enum("type/x", 0, count), "type/y": enum("type/y", count/2, count)}
 		stubbed, recorded := stubMerger(reg)
 		decls := declsOf("type/x", "type/y")
 		got := stubbed.fold(decls)
 		irEnum, ok := reg[got.Type.Target].(*ir.Enum)
 		require.True(t, ok)
-		require.Len(t, irEnum.Members, n/2, "the two meet in the values they share")
+		require.Len(t, irEnum.Members, count/2, "the two meet in the values they share")
 		require.Empty(t, *recorded)
 		least := testing.AllocsPerRun(1, func() { stubbed.fold(decls) })
 		for range 4 {
