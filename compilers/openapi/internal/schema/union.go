@@ -200,7 +200,7 @@ func leavesNullAlone(loweringContext lowering.Ctx, position, schema *statement.S
 	if allNullUnion(loweringContext, position, schema) {
 		return true
 	}
-	return electedHeldBy(loweringContext, position, schema) && readElectedUnion(loweringContext, position).standing == unionLeavesNullAlone
+	return electedHeldBy(loweringContext, position, schema) && readElectedUnion(loweringContext, position).besideRest == unionLeavesNullAlone
 }
 
 // leavesDead reports whether schema writes the union position's conjunction
@@ -218,7 +218,7 @@ func conjoinedKind(loweringContext lowering.Ctx, position, schema *statement.Sch
 	if !electedHeldBy(loweringContext, position, schema) {
 		return ""
 	}
-	if reading := readElectedUnion(loweringContext, position); reading.standing == unionConjoined {
+	if reading := readElectedUnion(loweringContext, position); reading.besideRest == unionConjoined {
 		return reading.kind
 	}
 	return ""
@@ -830,12 +830,12 @@ func besideUnion(schema *statement.Schema, pointer jsontext.Pointer) unionAt {
 // and how it stands (readElectedUnion). ok is false where the union stays with
 // its entry, as for the base of a hierarchy the discriminator routes, and
 // where no entry writes the union the conjunction elects.
-func entryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (unionAt, unionStanding, bool) {
+func entryUnion(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (unionAt, unionBesideRest, bool) {
 	unionAtValue, elected := electedUnionAt(loweringContext, schema, pointer)
 	if !elected || !unionAtValue.entry {
-		return unionAt{}, unionNoneElected, false
+		return unionAt{}, unionNoneLowered, false
 	}
-	how := readElectedUnion(loweringContext, schema).standing
+	how := readElectedUnion(loweringContext, schema).besideRest
 	return unionAtValue, how, how == unionDistributed || how == unionRoutedSubtype || how == unionSplitByKind
 }
 

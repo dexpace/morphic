@@ -130,7 +130,7 @@ func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []s
 // elects lowers as the Union of its live branches, each conjoined with a body
 // holding one $ref (refBodyOf), and false otherwise.
 func conjoinedRefBody(loweringContext lowering.Ctx, schema *statement.Schema) (refBody, bool) {
-	if readElectedUnion(loweringContext, schema).standing != unionConjoined {
+	if readElectedUnion(loweringContext, schema).besideRest != unionConjoined {
 		return refBody{}, false
 	}
 	return refBodyOf(loweringContext, schema)

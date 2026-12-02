@@ -66,7 +66,7 @@ func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveK
 	if vs.placement.position != nil {
 		position = vs.placement.position
 	}
-	if readElectedUnion(loweringContext, position).standing == unionLeavesNullAlone {
+	if readElectedUnion(loweringContext, position).besideRest == unionLeavesNullAlone {
 		// The conjunction admits null alone, as `{type: 'null'}` does, which
 		// types its node by no kind, whatever kind the body names.
 		return ir.PrimitiveAny

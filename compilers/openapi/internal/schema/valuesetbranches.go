@@ -51,7 +51,7 @@ type setMember struct {
 func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, elected conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
-	if !rest.set.fixed || len(c.passed()) > 0 || (out.standing != unionKeptByBody && out.standing != unionConjoined) ||
+	if !rest.set.fixed || len(c.passed()) > 0 || (out.besideRest != unionKeptByRest && out.besideRest != unionConjoined) ||
 		!writesTypedBranch(loweringContext, elected.branches()) {
 		return out
 	}
@@ -66,12 +66,12 @@ func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, c c
 	case len(judgments.refused) == 0 && !branchesSayNothingBeside(loweringContext, elected.branches()):
 		// Every member satisfies the union, but a branch says what the set
 		// does not, a note or an extension: the union is kept.
-		out.standing, out.kind = unionKeptByBody, ""
+		out.besideRest, out.kind = unionKeptByRest, ""
 		return out
 	case len(judgments.refused) == 0:
-		return unionReading{dead: make([]bool, len(out.dead)), standing: unionSaysNothing}
+		return unionReading{dead: make([]bool, len(out.dead)), besideRest: unionSaysNothing}
 	}
-	out.standing, out.kind = unionKeptByBody, ""
+	out.besideRest, out.kind = unionKeptByRest, ""
 	out.setMeet = &unionSetMeet{members: setOfMembers(judgments.kept), refused: judgments.refused}
 	return out
 }
@@ -573,7 +573,7 @@ func referencedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []
 // refuses is left out of the node and reported. It judges only where the
 // node is the value set's, and the members out already keeps.
 func judgeReferencedUnions(loweringContext lowering.Ctx, schema *statement.Schema, c conjunction, out unionReading) unionReading {
-	if !standsAsTheSet(out.standing) || len(c.passed()) > 0 || len(valueSetWriters(loweringContext, schema)) == 0 {
+	if !positionIsTheSet(out.besideRest) || len(c.passed()) > 0 || len(valueSetWriters(loweringContext, schema)) == 0 {
 		return out
 	}
 	unions := referencedUnions(loweringContext, schema)
@@ -618,9 +618,9 @@ func setOfMembers(members []setMember) admitted {
 	return out
 }
 
-// standsAsTheSet reports whether a union standing so leaves the position the
-// node its value set lowers to: no union, one saying nothing, or one the
-// body keeps.
-func standsAsTheSet(standing unionStanding) bool {
-	return standing == unionNoneElected || standing == unionSaysNothing || standing == unionKeptByBody
+// positionIsTheSet reports whether a union so beside its rest leaves the
+// position the node its value set lowers to: no union, one saying nothing, or
+// one the body keeps.
+func positionIsTheSet(besideRest unionBesideRest) bool {
+	return besideRest == unionNoneLowered || besideRest == unionSaysNothing || besideRest == unionKeptByRest
 }

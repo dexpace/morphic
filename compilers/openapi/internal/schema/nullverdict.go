@@ -157,7 +157,7 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdicts, st *stat
 	store.lifting = false
 	_, liftsBranch := union.liftedBranch()
 	switch {
-	case union.standing == unionMeetsBody:
+	case union.besideRest == unionMembersFilteredByRest:
 		verdict = meetNull(loweringContext, st, union.memberMeet.members, store.settled)
 	case lifts && liftsBranch:
 		verdict.lenient = nullAdmittedByReference
@@ -170,11 +170,11 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullVerdicts, st *stat
 	store.of[st] = verdict
 }
 
-// meetNull is what st, whose conjunction's union of value sets is one
-// value-set conjunct with the body (unionMeetsBody), says of null over
+// meetNull is what st, whose conjunction's union of value sets is one value-set
+// conjunct with the body (unionMembersFilteredByRest), says of null over
 // verdictOf: what a flat enum listing members, those the body admits, says
-// beside the body, the union left out, the policy widening the two as it
-// widens that enum's schema (nullConjunctionRead.verdict).
+// beside the body, the union left out, the policy widening the two as it widens
+// that enum's schema (nullConjunctionRead.verdict).
 func meetNull(loweringContext lowering.Ctx, st *statement.Statement, members []unionMember, verdictOf func(*statement.Statement) nullReading) nullReading {
 	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()
 	read := readNull(loweringContext, st, nullSkip{schema: elected.holder, keyword: elected.keyword}, verdictOf)

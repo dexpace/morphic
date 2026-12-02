@@ -706,7 +706,7 @@ func (a allOfComposition) keptOnMixin(holder *statement.Schema, keyword string) 
 // to the body (unionLiftsNull), which says all of it; "" where none is.
 func liftedEntryUnion(loweringContext lowering.Ctx, position *statement.Schema, pointer jsontext.Pointer) (jsontext.Pointer, string) {
 	elected, ok := readConjunction(loweringContext, position).electedUnion()
-	if !ok || elected.holder == position || readElectedUnion(loweringContext, position).standing != unionLiftsNull {
+	if !ok || elected.holder == position || readElectedUnion(loweringContext, position).besideRest != unionLiftsNull {
 		return "", ""
 	}
 	return elected.keyword.keywordAt(pointer + elected.rel), string(elected.keyword)

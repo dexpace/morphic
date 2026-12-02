@@ -53,8 +53,8 @@ var loweringRecursions = [][]string{
 	{
 		"NullAlone", "admitsBodyNull", "bodyNull", "branchFate", "cutRest", "electedBranchFate",
 		"judgeReferencedUnions", "nullBranch", "nullVerdictOf", "oneOfLeavesNullTwice", "policyWidens",
-		"readConjunctionRest", "readElectedUnion", "readFates", "readStanding", "restOfConjunction", "schemaAdmitsNull",
-		"settleNullComponent", "settleUnionNull", "settledNullRead",
+		"readConjunctionRest", "readElectedUnion", "readFates", "readUnionBesideRest", "restOfConjunction",
+		"schemaAdmitsNull", "settleNullComponent", "settleUnionNull", "settledNullRead",
 	},
 	// Callbacks. An operation may declare callbacks, each of which is a path item
 	// holding operations of its own (docs/ir/http-binding.md), so the operation
@@ -84,20 +84,21 @@ var loweringRecursions = [][]string{
 // sub-schemas. A keeper keeping a discriminator whole hoists nothing itself,
 // queueing what its values name for promiseKeptTargets, so keeping is out.
 var schemaRecursion = []string{
-	"CarriedRef", "Ref", "buildComposedVariant", "buildListedTuple", "buildOwnNode", "buildStandingUnion",
+	"CarriedRef", "Ref", "buildComposedVariant", "buildListedTuple", "buildOwnNode", "buildPlacedUnion",
 	"buildTuple", "buildUnion", "composeExpansion", "composeMixin", "composeModel", "composeOneReference",
 	"composedVariant", "conjoinedVariant", "contentSchemaRef", "contentWriting.contentSchema",
 	"discriminatorDefault", "discriminatorMapping", "fillAdditional", "fillAllOf", "fillCatchAll",
 	"fillComposedAdditional", "fillModelProperties", "fillRefEntry", "hierarchyRoute", "hoistScalar",
 	"hoistSubSchema", "hoistUseHome", "internOwnNode", "keepUncomposedRefs", "kindVariant", "lower",
 	"lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
-	"lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion",
-	"lowerModel", "lowerModelAt", "lowerNoLiveUnion", "lowerOneOfAnyOf", "lowerPrincipal", "lowerSchemaBody",
-	"lowerSubtypeUnion", "lowerTypeList", "lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion",
-	"mintUnion", "patternProperties", "promiseKeptTargets", "refConjoinedVariant", "refReserver.drain",
-	"refSiteRef", "refTypeRef", "resolveAt", "resolveBeaten", "resolvePointer", "resolveSchemaRef",
-	"restrictionEncoding", "routeEntry", "scalarEncoding", "scalarTypeID", "schemaBody", "schemaRefHomed",
-	"splitKindsUnion", "splitVariant", "typeUnevaluatedCatchAll", "unionOfVariants", "useHome",
+	"lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion", "lowerModel",
+	"lowerModelAt", "lowerNoLiveUnion", "lowerOneOfAnyOf", "lowerPrincipal", "lowerSchemaBody",
+	"lowerSubtypeUnion", "lowerTypeArrayUnion", "lowerTypeList", "lowerTypeVariant", "lowerTyped",
+	"lowerTyping", "mintUnion", "patternProperties", "promiseKeptTargets", "refConjoinedVariant",
+	"refReserver.drain", "refSiteRef", "refTypeRef", "resolveAt", "resolveBeaten", "resolvePointer",
+	"resolveSchemaRef", "restrictionEncoding", "routeEntry", "scalarEncoding", "scalarTypeID", "schemaBody",
+	"schemaRefHomed", "splitKindsUnion", "splitVariant", "typeUnevaluatedCatchAll", "unionOfVariants",
+	"useHome",
 }
 
 // loweringPackages are the directories whose sources the call graph reads,

@@ -3,21 +3,21 @@
 
 package schema
 
-// unionStanding is how the union a conjunction elects stands with the rest of
-// it, and so how its position lowers it, in the order
+// unionBesideRest is how the union a conjunction lowers relates to the rest
+// of it, and so how its position lowers it, in the order
 // docs/compilers/openapi.md#union-beside-structure decides: dead branches
 // read, then null alone, then no live branch, then whether the body says
 // anything the union does not and what kind of body says it, then the shape
 // judgment of a union the body would keep or compose (judgeShape). The union
 // reading decides it once (readElectedUnion).
-type unionStanding uint8
+type unionBesideRest uint8
 
 const (
-	// unionNoneElected marks a conjunction electing no union.
-	unionNoneElected unionStanding = iota
-	// unionStandsAlone marks a union that is the position: the body writes
+	// unionNoneLowered marks a conjunction electing no union.
+	unionNoneLowered unionBesideRest = iota
+	// unionAlone marks a union that is the position: the body writes
 	// nothing a variant would carry that every branch does not say.
-	unionStandsAlone
+	unionAlone
 	// unionLeavesNullAlone marks a union no branch of which shares a value
 	// with the rest of the conjunction but null, which every conjunct admits:
 	// the position admits null alone, the closed empty Enum behind a nullable
@@ -35,23 +35,23 @@ const (
 	// value set satisfies: the position is the rest, the union neither kept
 	// nor reported (readValueSetUnion).
 	unionSaysNothing
-	// unionMeetsBody marks a union of value sets beside a body stating no
-	// value set: the position is the Enum of its members the body admits
+	// unionMembersFilteredByRest marks a union of value sets beside a body stating
+	// no value set: the position is the Enum of its members the body admits
 	// (readValueSetMeet).
-	unionMeetsBody
+	unionMembersFilteredByRest
 	// unionLiftsNull marks a union of null branches alone beside an object
 	// body keeping null out, which the nullable-inference policy lifts: the
 	// position is the body behind a reference admitting null, the union said.
 	unionLiftsNull
-	// unionKeptByBody marks a union beside a body that is no object, a live
+	// unionKeptByRest marks a union beside a body that is no object, a live
 	// branch declaring shape against it and none dead, or one no other
-	// standing takes: the body's node keeps it, degraded, as the body is no
+	// value takes: the body's node keeps it, degraded, as the body is no
 	// model to distribute into. The value-set judgments read it before the
 	// shape judgment tells the kept unions apart.
-	unionKeptByBody
-	// unionDeadBesideBody marks a union kept by a body that is no object some
+	unionKeptByRest
+	// unionKeptWithDeadBranch marks a union kept by a body that is no object some
 	// branch of which is dead: kept degraded, its dead branches reported.
-	unionDeadBesideBody
+	unionKeptWithDeadBranch
 	// unionKeptAsValidation marks a union kept by a body that is no object no
 	// live branch of which declares shape against it: kept as validation
 	// logic.
@@ -85,22 +85,22 @@ const (
 	unionRoutedSubtype
 )
 
-// loweredAlone reports whether a union standing so is the position, its
-// union lowered as written alone: standing alone, leaving null alone, or the
+// loweredAlone reports whether a union so beside its rest is the position, its
+// union lowered as written alone: alone, leaving null alone, or the
 // Union of its live branches conjoined with the body's kind.
-func (s unionStanding) loweredAlone() bool {
+func (s unionBesideRest) loweredAlone() bool {
 	switch s {
-	case unionStandsAlone, unionLeavesNullAlone, unionConjoined:
+	case unionAlone, unionLeavesNullAlone, unionConjoined:
 		return true
 	default:
 		return false
 	}
 }
 
-// besideComposedBody reports whether a union standing so stands beside a
+// besideComposedRest reports whether a union so beside its rest is beside a
 // body it would be distributed across, a Model or one split by kind, whether
 // or not the shape judgment lets it.
-func (s unionStanding) besideComposedBody() bool {
+func (s unionBesideRest) besideComposedRest() bool {
 	switch s {
 	case unionDistributed, unionSplitByKind, unionValidationOnly, unionUnresolvedBranch, unionHierarchyBase, unionRoutedSubtype:
 		return true
@@ -109,43 +109,43 @@ func (s unionStanding) besideComposedBody() bool {
 	}
 }
 
-// keptByBody reports whether a union standing so is kept by the node of a
-// body that is no object.
-func (s unionStanding) keptByBody() bool {
+// keptByRest reports whether a union so beside its rest is kept by the node of
+// a body that is no object.
+func (s unionBesideRest) keptByRest() bool {
 	switch s {
-	case unionKeptByBody, unionDeadBesideBody, unionKeptAsValidation:
+	case unionKeptByRest, unionKeptWithDeadBranch, unionKeptAsValidation:
 		return true
 	default:
 		return false
 	}
 }
 
-// takesWidenedNull reports whether a union standing so takes the null the
-// nullable-inference policy reads its conjunction as admitting: one leaving
+// takesWidenedNull reports whether a union so beside its rest takes the null
+// the nullable-inference policy reads its conjunction as admitting: one leaving
 // null alone, and one lifting its null branches onto the body.
-func (s unionStanding) takesWidenedNull() bool {
+func (s unionBesideRest) takesWidenedNull() bool {
 	return s == unionLeavesNullAlone || s == unionLiftsNull
 }
 
-// said reports whether a union standing so says nothing the node its position
-// lowers to does not: the members of the rest's value set all satisfy it, or
-// its null branches lift onto the reference to the body.
-func (s unionStanding) said() bool {
+// addsNothing reports whether a union so beside its rest says nothing the node
+// its position lowers to does not: the members of the rest's value set all
+// satisfy it, or its null branches lift onto the reference to the body.
+func (s unionBesideRest) addsNothing() bool {
 	return s == unionSaysNothing || s == unionLiftsNull
 }
 
-// holdsNullOnVariants reports whether a union standing so holds null on its
-// variants rather than the reference: one beside a body it is distributed
+// holdsNullOnVariants reports whether a union so beside its rest holds null on
+// its variants rather than the reference: one beside a body it is distributed
 // across, and one leaving null alone, which is it.
-func (s unionStanding) holdsNullOnVariants() bool {
-	return s.besideComposedBody() || s == unionLeavesNullAlone
+func (s unionBesideRest) holdsNullOnVariants() bool {
+	return s.besideComposedRest() || s == unionLeavesNullAlone
 }
 
-// readsType reports whether a union standing so is lowered with the body's
-// kinds, as the position itself, its live branches conjoined with them,
-// distributed across them or the null they leave alone: then a `type` the
-// body writes is read wherever it is written, as beside the union
+// readsType reports whether a union so beside its rest is lowered with the
+// body's kinds, as the position itself, its live branches conjoined with them,
+// distributed across them or the null they leave alone: then a `type` the body
+// writes is read wherever it is written, as beside the union
 // (docs/compilers/openapi.md#union-beside-structure).
-func (s unionStanding) readsType() bool {
-	return s.loweredAlone() || s.besideComposedBody()
+func (s unionBesideRest) readsType() bool {
+	return s.loweredAlone() || s.besideComposedRest()
 }

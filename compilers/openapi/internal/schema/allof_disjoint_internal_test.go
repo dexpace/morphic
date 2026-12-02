@@ -107,6 +107,6 @@ func TestReadElectedUnion_ReadsKindsAndACutReadSharesOne(t *testing.T) {
 `))
 	for name, want := range map[string]bool{"Apart": true, "Shared": false, "Cut": false} {
 		st := lowerer.Ctx.Statements().At(reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsontext.Pointer("/components/schemas/" + name)})
-		assert.Equal(t, want, readElectedUnion(lowerer.Ctx, st.Schema).standing == unionLeavesNoBranch, name)
+		assert.Equal(t, want, readElectedUnion(lowerer.Ctx, st.Schema).besideRest == unionLeavesNoBranch, name)
 	}
 }

@@ -29,7 +29,7 @@ func hasUnionSiblings(loweringContext lowering.Ctx, schema *statement.Schema) bo
 // is holder's and the position: standing alone, leaving null alone, or a
 // Union of its live branches conjoined with the body's kind (readElectedUnion).
 func unionLoweredAlone(loweringContext lowering.Ctx, position, holder *statement.Schema) bool {
-	return electedHeldBy(loweringContext, position, holder) && readElectedUnion(loweringContext, position).standing.loweredAlone()
+	return electedHeldBy(loweringContext, position, holder) && readElectedUnion(loweringContext, position).besideRest.loweredAlone()
 }
 
 // restatableKeywords are the keywords beside a union that its branches can say
@@ -150,14 +150,14 @@ func lowerCoDeclaredUnion(loweringContext lowering.Ctx, ts *compile.Types, depth
 		return lowerBesideUnmodeledUnion(loweringContext, ts, depth, schema, pointer, reason, keptUnionsWhy(schema, why), placement)
 	}
 	unionAtValue, _ := electedUnionAt(loweringContext, position, at)
-	switch readElectedUnion(loweringContext, position).standing {
+	switch readElectedUnion(loweringContext, position).besideRest {
 	case unionDistributed, unionSplitByKind:
 		return lowerDistributedUnion(loweringContext, ts, depth, schema, unionAtValue, pointer)
 	case unionValidationOnly, unionKeptAsValidation:
 		return beside(ir.ReasonValidationOnly, "")
-	case unionKeptByBody:
+	case unionKeptByRest:
 		return beside(ir.ReasonDegradedLowering, "the body is not a model, so it carries no composition to distribute into")
-	case unionDeadBesideBody:
+	case unionKeptWithDeadBranch:
 		built, diags := beside(ir.ReasonDegradedLowering, "the body is not a model, so it carries no composition to distribute into")
 		return built, append(diags, diagDeadBesideBody(loweringContext, position, at)...)
 	case unionUnresolvedBranch:
@@ -251,7 +251,7 @@ func keptDeadUnions(loweringContext lowering.Ctx, schema *statement.Schema) stri
 	c := readConjunction(loweringContext, schema)
 	var paths []string
 	switch {
-	case c.lowersUnion && readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
+	case c.lowersUnion && readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
 		for _, union := range c.unions {
 			paths = append(paths, strings.TrimPrefix(string(union.rel)+"/"+string(union.keyword), "/"))
 		}
@@ -322,7 +322,7 @@ func keptUnionsWhy(schema *statement.Schema, why string) string {
 // keeps the other as its residue.
 func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement, built *builtPosition) []ir.Diagnostic {
 	unionAtValue, ok := electedUnionAt(loweringContext, schema, pointer)
-	if !ok || built.node == nil || readElectedUnion(loweringContext, schema).standing != unionLiftsNull {
+	if !ok || built.node == nil || readElectedUnion(loweringContext, schema).besideRest != unionLiftsNull {
 		return nil
 	}
 	var diags []ir.Diagnostic
@@ -547,8 +547,8 @@ func diagNoLiveBranch(loweringContext lowering.Ctx, schema *statement.Schema, po
 	if diags := diagUnionApartFromBody(loweringContext, schema, pointer, shape); len(diags) > 0 {
 		return diags
 	}
-	// A body admitting null alone, its kinds read alike, keeps the union, its
-	// dead branches reported there (deadStanding), so a closure is all else.
+	// A body admitting null alone, its kinds read alike, keeps the union, its dead
+	// branches reported there (noLiveBranchBesideRest), so a closure is all else.
 	return diagRefusedBranches(loweringContext, schema, pointer, shape)
 }
 
@@ -561,7 +561,7 @@ func diagNoLiveBeside(loweringContext lowering.Ctx, schema *statement.Schema, po
 	if len(disjointNames(loweringContext, schema, allOfEntries(loweringContext, schema, pointer))) > 0 {
 		return nil
 	}
-	// A body admitting null alone keeps the union instead (deadStanding).
+	// A body admitting null alone keeps the union instead (noLiveBranchBesideRest).
 	return diagRefusedBranches(loweringContext, schema, pointer, shape)
 }
 

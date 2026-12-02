@@ -182,7 +182,7 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 	}
 	reading := readElectedUnion(loweringContext, position)
 	elected, ok := readConjunction(loweringContext, position).electedUnion()
-	if !ok || reading.standing != unionConjoined {
+	if !ok || reading.besideRest != unionConjoined {
 		return rootIsValue, nil, false
 	}
 	var ref *statement.Statement

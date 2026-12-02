@@ -483,7 +483,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	if !refinableEntries(comp) {
 		return entriesCut(loweringContext, schema, comp, one)
 	}
-	if readElectedUnion(loweringContext, schema).standing == unionSplitByKind {
+	if readElectedUnion(loweringContext, schema).besideRest == unionSplitByKind {
 		// The body is split across the union's branches by kind, each
 		// variant composing what it takes of it (docs/compilers/openapi.md#union-beside-structure).
 		return decision{}
@@ -506,7 +506,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 	kinds, inferred := positionKinds(loweringContext, schema, joint, conjuncts)
 	// A use of one target (usesOneRef), or a union no branch of which lives,
 	// which the reading puts aside, decides otherwise.
-	if !one && readElectedUnion(loweringContext, schema).standing != unionLeavesNoBranch && nullJoint(schema, joint, conjuncts) {
+	if !one && readElectedUnion(loweringContext, schema).besideRest != unionLeavesNoBranch && nullJoint(schema, joint, conjuncts) {
 		return nullJointDecision(loweringContext, conjuncts, joint, kinds, inferred, len(comp.entries))
 	}
 	emptyEnumType := emptyEnumBeside(conjuncts)
@@ -977,7 +977,7 @@ func setsMeet(admissionReaderValue *admissionReader, conjuncts []conjunct, joint
 // (unionLeavesNullAlone): the position is the null type, a use of no target.
 func markNullAlone(loweringContext lowering.Ctx, schema *statement.Schema, votes []refCandidacy, electable []*conjunct, principal *conjunct) {
 	if principal.entry == nil || principal.schema != unionPrincipal(loweringContext, schema) ||
-		readElectedUnion(loweringContext, schema).standing != unionLeavesNullAlone {
+		readElectedUnion(loweringContext, schema).besideRest != unionLeavesNullAlone {
 		return
 	}
 	for _, cj := range electable {
@@ -1155,10 +1155,10 @@ func refinableEntries(comp allOfComposition) bool {
 }
 
 // keptByTheBody reports whether the union schema's conjunction elects is kept
-// by the body's node (unionStanding.keptByBody) rather than lowered at the
+// by the body's node (unionBesideRest.keptByRest) rather than lowered at the
 // position.
 func keptByTheBody(loweringContext lowering.Ctx, schema *statement.Schema) bool {
-	return readElectedUnion(loweringContext, schema).standing.keptByBody()
+	return readElectedUnion(loweringContext, schema).besideRest.keptByRest()
 }
 
 // conjuncts reads s's own keywords, then each entry of comp but a `true`,

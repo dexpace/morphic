@@ -42,13 +42,13 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 	out := unionReading{dead: make([]bool, len(elected.branches()))}
 	within := admissionReaderValue.setWithin(rest.set, union)
 	if within && branchesSayNothingBeside(loweringContext, elected.branches()) {
-		out.standing = unionSaysNothing
+		out.besideRest = unionSaysNothing
 		return out, true
 	}
 	for i, b := range elected.branches() {
 		out.dead[i] = admissionReaderValue.of(loweringContext.Statements().Subschema(b)).and(rest.set).size() == 0
 	}
-	out.standing = unionKeptByBody
+	out.besideRest = unionKeptByRest
 	if within {
 		// A branch says what the set does not, which the union kept holds;
 		// the set stands whole.

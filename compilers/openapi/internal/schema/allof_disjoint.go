@@ -257,7 +257,7 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 	if set, ok := valueSetAtom(loweringContext, schema); ok {
 		out = append(out, set)
 	}
-	if readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch || declaresUnion(schema) && !unionBranchesDeclareShape(loweringContext, schema) {
+	if readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch || declaresUnion(schema) && !unionBranchesDeclareShape(loweringContext, schema) {
 		out = append(out, writtenUnionAtoms(loweringContext, "", schema)...)
 	} else if passed, ok := passedOver(loweringContext, schema, schema); ok {
 		out = append(out, unionAtoms(loweringContext, string(passed), passed.branchesOf(schema))...)

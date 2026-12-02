@@ -355,7 +355,7 @@ func keepsDeadUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return hasUnionSiblings(loweringContext, schema) && readElectedUnion(in, schema).standing == unionLeavesNoBranch
+	return hasUnionSiblings(loweringContext, schema) && readElectedUnion(in, schema).besideRest == unionLeavesNoBranch
 }
 
 // unionBranchKey is the Unmodeled key a branch of a distributed union, written

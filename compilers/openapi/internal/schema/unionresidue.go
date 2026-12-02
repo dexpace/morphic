@@ -37,14 +37,14 @@ func readUnionResidue(loweringContext lowering.Ctx, position, bs *statement.Sche
 	if !elects {
 		return unionResidueByElection
 	}
-	standing := readElectedUnion(loweringContext, position).standing
+	besideRest := readElectedUnion(loweringContext, position).besideRest
 	collapses := unionLoweredAlone(loweringContext, position, elected.holder) && unionCollapses(loweringContext, position, elected.holder)
 	switch {
 	case collapses && keyBit(key) != 0:
 		return residueOf(keySetOf(branchesSay(loweringContext, elected.holder, bs)...)|readElsewhere(bs)|referenceReads(bs, homes), key)
-	case standing == unionLeavesNullAlone && (key == "enum" || key == "const"):
+	case besideRest == unionLeavesNullAlone && (key == "enum" || key == "const"):
 		return unionResidueRead
-	case !collapses && elected.holder == position && bs != position && (standing == unionStandsAlone || standing == unionConjoined):
+	case !collapses && elected.holder == position && bs != position && (besideRest == unionAlone || besideRest == unionConjoined):
 		return residueBesideOwnUnion(loweringContext, position, bs, key)
 	default:
 		return unionResidueByElection

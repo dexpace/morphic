@@ -265,7 +265,7 @@ func finishEntryKeeps(position refinedPosition, entries []keptEntry) {
 func entryUnionWhy(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement, keptEntryValue keptEntry, pair bool) string {
 	set, isSet := valueSetPrincipal(refinementValue)
 	switch {
-	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
+	case readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
 		return foldedUnionWhy(loweringContext, schema, keptEntryValue.entry.schema.Schema)
 	case pair || !slices.ContainsFunc(keptEntryValue.own, isUnionKeyword), !isSet || set.pointer != keptEntryValue.entry.pointer:
 		return ""
@@ -331,7 +331,7 @@ func residueRead(position refinedPosition, entry allOfEntry, at int) keywordRead
 		case typeRead && key == "type", key == "discriminator" && routesUnion(loweringContext, schema, bs),
 			listComposesMembers(loweringContext, refinementValue, schema, key):
 			return true
-		case isUnionKeyword(key) && readElectedUnion(loweringContext, schema).standing.said():
+		case isUnionKeyword(key) && readElectedUnion(loweringContext, schema).besideRest.addsNothing():
 			// A union the rest's members all satisfy says nothing, whichever
 			// conjunct writes it.
 			return true
@@ -510,7 +510,7 @@ func refinedUnread(loweringContext lowering.Ctx, refinementValue refinement, sch
 	if routesUnion(loweringContext, schema, schema) {
 		held |= keyBit("discriminator")
 	}
-	if readElectedUnion(loweringContext, schema).standing == unionLeavesNullAlone {
+	if readElectedUnion(loweringContext, schema).besideRest == unionLeavesNullAlone {
 		// The position is null alone, which a type beside the union admits
 		// or the policy reads it as admitting: it says nothing more.
 		held |= keySetOf("type", "nullable")

@@ -21,7 +21,7 @@ import (
 // stage reads (settleUnionNull).
 type unionNullSettled struct {
 	verdict     nullReading
-	standing    unionStanding
+	besideRest  unionBesideRest
 	lifted      int
 	lifts       bool
 	refusesNull bool
@@ -47,7 +47,7 @@ func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 		st := heldAt(loweringContext, jsontext.Pointer("/components/schemas/"+name))
 		reading := readElectedUnion(loweringContext, st.Schema)
 		lifted, lifts := reading.liftedBranch()
-		return unionNullSettled{verdict: nullVerdictOf(loweringContext, st), standing: reading.standing, lifted: lifted, lifts: lifts,
+		return unionNullSettled{verdict: nullVerdictOf(loweringContext, st), besideRest: reading.besideRest, lifted: lifted, lifts: lifts,
 			refusesNull: reading.refusesNull, unlifted: nullVerdictStore(loweringContext).unlifted[st]}
 	}
 	entries := map[string]func(loweringContext lowering.Ctx, name string){
@@ -80,7 +80,7 @@ func TestNullVerdict_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 		case "Refuse":
 			require.True(t, want.refusesNull, "the oneOf refuses the null")
 		default:
-			require.Equal(t, unionMeetsBody, want.standing, "the union meets the body")
+			require.Equal(t, unionMembersFilteredByRest, want.besideRest, "the union meets the body")
 		}
 	}
 }

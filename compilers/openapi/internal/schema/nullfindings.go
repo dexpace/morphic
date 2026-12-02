@@ -59,7 +59,7 @@ func liftedFinding(loweringContext lowering.Ctx, st *statement.Statement, read n
 	}
 	reading := readElectedUnion(loweringContext, st.Schema)
 	index, lifted := reading.liftedBranch()
-	if reading.standing == unionMeetsBody || !lifted {
+	if reading.besideRest == unionMembersFilteredByRest || !lifted {
 		return nil
 	}
 	elected, _ := readConjunction(loweringContext, st.Schema).electedUnion()

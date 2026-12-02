@@ -48,7 +48,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		comp := readAllOf(loweringContext, schema, pointer)
 		body := composedBody{schema: schema, comp: comp, homes: comp.homes,
 			foldedEntries: positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{}), inferred: bodyKindInferred(loweringContext, schema), union: unionAtValue,
-			byKind: readElectedUnion(loweringContext, schema).standing == unionSplitByKind}
+			byKind: readElectedUnion(loweringContext, schema).besideRest == unionSplitByKind}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, schema, body.comp, distributedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionAtValue, pointer).Diagnostics()...)
 		diags = append(diags, keepEntryResidue(loweringContext, &claims, schema, comp)...)
@@ -259,7 +259,7 @@ func composeMixin(loweringContext lowering.Ctx, ts *compile.Types, depth int, td
 // other position.
 func mixinPassedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []conjunctionUnion {
 	passed := readConjunction(loweringContext, schema).passed()
-	if len(passed) == 0 || readElectedUnion(loweringContext, schema).standing != unionRoutedSubtype {
+	if len(passed) == 0 || readElectedUnion(loweringContext, schema).besideRest != unionRoutedSubtype {
 		return nil
 	}
 	return passed
@@ -369,7 +369,7 @@ func composedCommon(loweringContext lowering.Ctx, body composedBody, vptr jsonte
 // and are kept.
 func composesNoObject(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	elected, ok := readConjunction(loweringContext, schema).electedUnion()
-	if !ok || readElectedUnion(loweringContext, schema).standing != unionSplitByKind {
+	if !ok || readElectedUnion(loweringContext, schema).besideRest != unionSplitByKind {
 		return false
 	}
 	return !slices.ContainsFunc(elected.branches(), func(b statement.Subschema) bool {

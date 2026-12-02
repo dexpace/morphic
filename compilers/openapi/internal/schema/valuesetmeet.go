@@ -47,7 +47,7 @@ func readValueSetMeet(loweringContext lowering.Ctx, schema *statement.Schema, el
 	sets, written := unionValueSets(loweringContext, elected)
 	if !loweringContext.Limits.MaxEnumMembers.Admits(written) {
 		// No member is converted or judged: the budget bounds that cost.
-		return unionReading{dead: make([]bool, len(elected.branches())), standing: unionMeetsBody, memberMeet: &unionMemberMeet{pastBudget: written}}, true
+		return unionReading{dead: make([]bool, len(elected.branches())), besideRest: unionMembersFilteredByRest, memberMeet: &unionMemberMeet{pastBudget: written}}, true
 	}
 	members, read := unionMembersOf(elected.keyword, sets)
 	if !read {
@@ -55,7 +55,7 @@ func readValueSetMeet(loweringContext lowering.Ctx, schema *statement.Schema, el
 	}
 	judge := bodyJudgeOf(loweringContext, schema, rest)
 	meet := &unionMemberMeet{}
-	out := unionReading{dead: make([]bool, len(elected.branches())), standing: unionMeetsBody, memberMeet: meet}
+	out := unionReading{dead: make([]bool, len(elected.branches())), besideRest: unionMembersFilteredByRest, memberMeet: meet}
 	live := make([]bool, len(out.dead))
 	for _, member := range members {
 		if judge.refuses(member) {
@@ -239,10 +239,10 @@ func (j bodyJudge) refuses(member unionMember) bool {
 }
 
 // lowerValueSetMeet lowers schema, written at pointer, whose conjunction's
-// union of value sets is one value-set conjunct (unionMeetsBody): what a flat
-// enum of the members the body admits lowers to (enumNode), with the union
-// kept once, validation logic but where a branch is dead, and each member the
-// body refuses reported.
+// union of value sets is one value-set conjunct (unionMembersFilteredByRest):
+// what a flat enum of the members the body admits lowers to (enumNode), with
+// the union kept once, validation logic but where a branch is dead, and each
+// member the body refuses reported.
 func lowerValueSetMeet(loweringContext lowering.Ctx, ts *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	reading := readElectedUnion(loweringContext, schema)

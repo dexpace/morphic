@@ -350,7 +350,7 @@ func lowerSchemaBody(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		ref, nullDiags := schemaNullRef(loweringContext, target, schema, pointer)
 		return builtPosition{}, ref, []ir.Diagnostic{dynamicExpanded(loweringContext, schema, pointer, target)}, nullDiags
 	}
-	if placement.position == nil && readElectedUnion(loweringContext, schema).standing == unionMeetsBody {
+	if placement.position == nil && readElectedUnion(loweringContext, schema).besideRest == unionMembersFilteredByRest {
 		built, diags := lowerValueSetMeet(loweringContext, ts, schema, pointer, placement)
 		ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 		return built, ref, diags, nullDiags
@@ -455,12 +455,12 @@ func keptEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, poin
 	if !elected || !unionAtValue.entry {
 		return nil
 	}
-	standing := readElectedUnion(loweringContext, schema).standing
-	if built.node != nil && standing != unionNoneElected && standing != unionStandsAlone {
+	besideRest := readElectedUnion(loweringContext, schema).besideRest
+	if built.node != nil && besideRest != unionNoneLowered && besideRest != unionAlone {
 		deferDiscriminatorBesideUnion(loweringContext, schema, unionAtValue.holder, built.node)
 	}
-	switch standing {
-	case unionDeadBesideBody:
+	switch besideRest {
+	case unionKeptWithDeadBranch:
 		return diagDeadBesideBody(loweringContext, schema, pointer)
 	case unionLeavesNoBranch:
 		return diagDeadEntryUnion(loweringContext, schema, unionAtValue, pointer, keptBodyShape(built))
@@ -547,7 +547,7 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 	comp.disjoint = refinedDisjointNames(loweringContext, schema, refinementValue)
 	shape := refinedShape(loweringContext, schema, refinementValue.comp, refinementValue.principal, positionNode, named)
 	switch {
-	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch:
+	case readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch:
 	case refinementValue.contradicts:
 		shape = contradictionShape(refinementValue, schema)
 	default:
@@ -568,7 +568,7 @@ func refinedDisjoint(loweringContext lowering.Ctx, schema *statement.Schema, ref
 // read as one beside the allOf (lowerOneOfAnyOf).
 func refinedDisjointNames(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement) []string {
 	switch {
-	case readElectedUnion(loweringContext, schema).standing == unionLeavesNoBranch, refinementValue.contradicts:
+	case readElectedUnion(loweringContext, schema).besideRest == unionLeavesNoBranch, refinementValue.contradicts:
 	case unionPrincipal(loweringContext, schema) != nil && !slices.Contains(readElectedUnion(loweringContext, schema).dead, true):
 	default:
 		return nil
