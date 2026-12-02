@@ -5810,7 +5810,14 @@ kept verbatim under `openapi:type` (`degraded_lowering`) with the info at the sc
 contradicts itself, as unquoted numbers under `type: string` do, and keeping either side alone would
 guess which statement it means, where keeping both loses nothing. A `type` of `null` alone decides
 over its `enum` instead ([`null-alone`](#null-alone)). A `type` beside an `Enum` with no member types
-no value, and draws nothing. An enumeration an `Enum` cannot hold — a list or object
+no value, and draws nothing. A bound of the members' kind beside the `enum`, written flat, on an
+`allOf` entry or beside the `allOf`, is held in the `Enum`'s `Constraints`
+([`constraints`](#constraints)), which keep every member as written, one the bound refuses among
+them: `pass` names such a member ([enums](../ir/enums.md#bounds)). Where the bounds refuse every
+member the `Enum` lists, as `ir.ConstraintsAdmit` reads them, no instance satisfies the schema, which
+is reported once, as for value sets sharing no member, by an `openapi/unsatisfiable-schema` warning
+at the position, and `pass` names none of them: `{type: string, enum: [abcd, abcde], maxLength: 3}`.
+A `pattern`, which ir does not evaluate, refuses no member. An enumeration an `Enum` cannot hold — a list or object
 member, or members of different kinds — lowers to a `Union` of `Literal`s over its entries but
 `null` instead, reported as an info `openapi/degraded-construct` at the schema, and a member whose
 value cannot convert makes the enumeration such a union, its own variant the top type, reported as
@@ -5877,6 +5884,8 @@ lowered first.
   `schema.TestEnum_NullAgreesWithTheOneOfSpelling`,
   `schema.TestEnum_ValueTypeReadsTheFormatItsMembersFit`,
   `schema.TestEnum_AMemberNoTypeAdmitsIsReportedAndKept`,
+  `schema.TestEnum_BoundsRefusingEveryMemberDrawOneReport`,
+  `e2e.TestEnumMemberBounds_OneDefectDrawsOneFinding`,
   `schema.TestLiteral_ValueTypeReadsTheTypeAndFormatItsValueFits`,
   `schema.TestConst_NullLowersAsAnEnumOfNullAlone`,
   `schema.TestEnum_ReportsWhyAFormatStayedVerbatim`,

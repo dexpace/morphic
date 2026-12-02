@@ -116,6 +116,14 @@ examples, a type's own examples (a null one says the example is absent and is no
 operation's examples each input parameter against the parameter it names, and the error content
 against the error's type.
 
+An enum's members are values its own bounds hold too. `pass.Validate` reports an `Enum` whose
+`Constraints` refuse some of its members, `pass/enum-member-outside-bounds`, a warning at the enum
+naming each such member and each bound refusing it, as the value admission reader judges the member
+against the enum: a member only a `Pattern` may refuse is not named, as the reader evaluates no
+pattern and answers unknown. An enum whose bounds refuse every member holds no value of its set, one
+defect of the position, which the compiler that wrote it reports (the OpenAPI compiler's
+`openapi/unsatisfiable-schema`), so `pass` draws nothing of it ([enums](./enums.md#bounds)).
+
 Not judged: a content's and a message's examples, which are in a media type's format, not the type's
 value (whether a JSON content's are held is #1949); a scenario's `Body` and `Output`, which are one
 content and one response, so no single type; a variant's and an enum member's examples; and

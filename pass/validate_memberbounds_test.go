@@ -1,0 +1,170 @@
+// Copyright (c) 2026 dexpace.
+// Licensed under the MIT License. See LICENSE in the repository root for details.
+
+package pass_test
+
+import (
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dexpace/morphic/ir"
+)
+
+const memberBoundsCode = "pass/enum-member-outside-bounds"
+
+// boundedEnum is valueDoc holding the enum type/x of valueType listing values,
+// held to constraints.
+func boundedEnum(valueType ir.PrimitiveKind, constraints *ir.Constraints, values ...ir.Value) *ir.Document {
+	doc := valueDoc()
+	enum := &ir.Enum{ID: "type/x", ValueType: valueType, Closed: true, Constraints: constraints, Provenance: provAt("type/x")}
+	for i, value := range values {
+		enum.Members = append(enum.Members, ir.EnumMember{ID: ir.EnumMemberID("enum-member/x/" + strconv.Itoa(i)), Value: value})
+	}
+	doc.Types["type/x"] = enum
+	return doc
+}
+
+// TestValidate_AMemberItsEnumsBoundsRefuseIsNamed holds
+// pass/enum-member-outside-bounds to one warning per enum, at the enum, naming
+// each member its own bounds refuse with each bound refusing it, as the value
+// admission reader judges a member: a member a pattern alone may refuse, which
+// the reader answers unknown for as it evaluates no pattern, is not named, and
+// an enum every member of which its bounds refuse, or none, draws nothing, the
+// first being its compiler's to report at the position.
+func TestValidate_AMemberItsEnumsBoundsRefuseIsNamed(t *testing.T) {
+	t.Parallel()
+	maxThree := &ir.Constraints{MaxLength: new(int64(3))}
+	bytesOf := func(s string) ir.Value { return ir.Value{Kind: ir.ValueBytes, Bytes: []byte(s)} }
+	for _, tc := range []struct {
+		name string
+		doc  *ir.Document
+		// message is the one finding's, "" for none.
+		message string
+	}{
+		{"one member past a length", boundedEnum(ir.PrimitiveString, maxThree, *text("a"), *text("abcd")),
+			`"abcd" by maxLength 3`},
+		{"every member past a length", boundedEnum(ir.PrimitiveString, maxThree, *text("abcd"), *text("abcde")), ""},
+		{"no member past a length", boundedEnum(ir.PrimitiveString, maxThree, *text("a"), *text("abc")), ""},
+		{"no bounds", boundedEnum(ir.PrimitiveString, nil, *text("a"), *text("abcd")), ""},
+		{"a member only a pattern may refuse", boundedEnum(ir.PrimitiveString, &ir.Constraints{Pattern: "^(?!b)"}, *text("a"), *text("b")), ""},
+		{"a length beside a pattern", boundedEnum(ir.PrimitiveString, &ir.Constraints{Pattern: "^(?!b)", MaxLength: new(int64(3))},
+			*text("a"), *text("abcd")), `"abcd" by maxLength 3`},
+		{"a member under a minimum length", boundedEnum(ir.PrimitiveString, &ir.Constraints{MinLength: new(int64(2))},
+			*text("a"), *text("ab"), *text("b")), `"a" by minLength 2; "b" by minLength 2`},
+		{"numbers past each numeric bound", boundedEnum(ir.PrimitiveInteger, withMultiple(numeric("1", "0", "100", "101"), "2"),
+			*number("2"), *number("200"), *number("7"), *number("-2")),
+			"200 by max 100 and exclusiveMax 101; 7 by multipleOf 2; -2 by min 1 and exclusiveMin 0"},
+		{"bytes past a length", boundedEnum(ir.PrimitiveBytes, maxThree, bytesOf("ab"), bytesOf("abcd")),
+			`bytes:YWJjZA by maxLength 3`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := found(t, tc.doc, memberBoundsCode)
+			if tc.message == "" {
+				assert.Empty(t, got)
+				return
+			}
+			assert.Equal(t, []finding{{"type/x", "enum lists members its own bounds refuse, so no instance is one of them: " + tc.message}}, got)
+		})
+	}
+}
+
+// TestValidate_AnEnumEveryMemberOfWhichItsBoundsRefuseDrawsNoMemberFinding
+// holds the one-finding rule beside the bounds check: an enum whose bounds
+// cross refuses every member, and draws pass/bounds-admit-no-value alone, open
+// or closed.
+func TestValidate_AnEnumEveryMemberOfWhichItsBoundsRefuseDrawsNoMemberFinding(t *testing.T) {
+	t.Parallel()
+	for _, closed := range []bool{false, true} {
+		doc := boundedEnum(ir.PrimitiveString, lengths(3, 1), *text("a"), *text("bb"))
+		enum, ok := doc.Types["type/x"].(*ir.Enum)
+		require.True(t, ok)
+		enum.Closed = closed
+		assert.Empty(t, found(t, doc, memberBoundsCode), "closed: %t", closed)
+		assert.Len(t, found(t, doc, boundsCode), 1, "closed: %t", closed)
+	}
+}
+
+// TestMemberBounds_NameEveryBoundIrRefusesAMemberBy holds the bounds the
+// finding names to what ir refuses a member by, read off ir.Constraints
+// rather than listed: each count or number field, set alone to a limit that
+// leaves one candidate member admitted and refuses another
+// (ir.ConstraintsAdmit), draws the finding naming that field by its JSON
+// member and its limit. A field ir judges no member by draws none, and at
+// least the bounds ir declares today are reached.
+func TestMemberBounds_NameEveryBoundIrRefusesAMemberBy(t *testing.T) {
+	t.Parallel()
+	numbers := []ir.Value{*number("1"), *number("5"), *number("20")}
+	texts := []ir.Value{*text("a"), *text("abcde"), *text("abcdefghijklmnopqrst")}
+	named := map[string]bool{}
+	constraintsType := reflect.TypeFor[ir.Constraints]()
+	for field := range constraintsType.Fields() {
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		for _, limit := range []string{"2", "10"} {
+			alone, set := settingAlone(t, field, limit)
+			if !set {
+				continue
+			}
+			for _, candidates := range [][]ir.Value{numbers, texts} {
+				refused, admitted := splitByBounds(alone, candidates)
+				if refused == nil || admitted == nil {
+					continue
+				}
+				valueType := ir.PrimitiveNumber
+				if candidates[0].Kind == ir.ValueString {
+					valueType = ir.PrimitiveString
+				}
+				got := found(t, boundedEnum(valueType, alone, append([]ir.Value{*admitted}, refused...)...), memberBoundsCode)
+				if assert.Len(t, got, 1, "%s %s", name, limit) {
+					assert.Contains(t, got[0].message, " by "+name+" "+limit, "%s %s names the field", name, limit)
+				}
+				named[name] = true
+			}
+		}
+	}
+	for _, name := range []string{"min", "exclusiveMin", "max", "exclusiveMax", "multipleOf", "minLength", "maxLength"} {
+		assert.True(t, named[name], "%s refuses a candidate member", name)
+	}
+}
+
+// settingAlone returns the Constraints setting field, a number or a count, to
+// limit and nothing else, and false for a field of any other type.
+func settingAlone(t *testing.T, field reflect.StructField, limit string) (*ir.Constraints, bool) {
+	t.Helper()
+	alone := &ir.Constraints{}
+	target := reflect.ValueOf(alone).Elem().FieldByIndex(field.Index)
+	switch field.Type {
+	case reflect.TypeFor[*ir.BigVal]():
+		target.Set(reflect.ValueOf(new(ir.BigVal(limit))))
+	case reflect.TypeFor[*int64]():
+		count, err := strconv.ParseInt(limit, 10, 64)
+		require.NoError(t, err)
+		target.Set(reflect.ValueOf(new(count)))
+	default:
+		return nil, false
+	}
+	return alone, true
+}
+
+// splitByBounds returns the candidates bounds refuses, and one it admits, nil
+// where there is none of either.
+func splitByBounds(bounds *ir.Constraints, candidates []ir.Value) ([]ir.Value, *ir.Value) {
+	var refused []ir.Value
+	var admitted *ir.Value
+	for i := range candidates {
+		// A bound ir does not read answers unknown, and lands in neither.
+		admission := ir.ConstraintsAdmit(bounds, candidates[i])
+		if admission == ir.AdmitsNo {
+			refused = append(refused, candidates[i])
+		}
+		if admission == ir.AdmitsYes {
+			admitted = &candidates[i]
+		}
+	}
+	return refused, admitted
+}

@@ -188,10 +188,13 @@ func TestDiscriminatorInference_InfersAnUndeclaredDiscriminator(t *testing.T) {
 		{"absent from a variant", variant("A", "kind: {const: a}", "kind") + variant("B", "other: {const: b}", "other"), "", nil},
 		{"a variant no model", variant("A", "kind: {const: a}", "kind") + "    B: {type: string}\n", "", nil},
 	}
+	// drawn holds the codes a row's document draws, by the row's name: a
+	// constraint ruling a string out of one branch refuses a member it lists.
+	drawn := map[string][]string{"a oneOf of values two admit": {"pass/enum-member-outside-bounds"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			for _, doc := range taggedOrders(t, union, c.rest) {
+			for _, doc := range taggedOrders(t, union, c.rest, drawn[c.name]...) {
 				union := taggedUnion(t, doc)
 				if c.want == nil {
 					assert.Nil(t, union.Discriminator)
@@ -339,16 +342,21 @@ func inlinePin(tag string) string {
 const unionAt = "/components/schemas/U"
 
 // taggedOrders compiles union and rest in both declaration orders, requires
-// each to validate and the two to agree on their types and on what they
-// report, and returns both: the reading runs once every node is interned, so a
-// variant lowered after the union must read alike.
-func taggedOrders(t *testing.T, union, rest string) []*ir.Document {
+// each to validate, drawing a finding of each code drawn names and no other,
+// and the two to agree on their types and on what they report, and returns
+// both: the reading runs once every node is interned, so a variant lowered
+// after the union must read alike.
+func taggedOrders(t *testing.T, union, rest string, drawn ...string) []*ir.Document {
 	t.Helper()
 	docs := make([]*ir.Document, 0, 2)
 	for _, src := range []string{union + rest, rest + union} {
 		doc, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", src))
 		openapitest.RequireNoErrorDiags(t, diags)
-		assert.Empty(t, routeFindings(t, doc), "the document must validate")
+		var codes []string
+		for _, diagnostic := range routeFindings(t, doc) {
+			codes = append(codes, diagnostic.Code)
+		}
+		assert.Equal(t, drawn, codes, "the document must validate")
 		doc.Diagnostics = diags
 		docs = append(docs, doc)
 	}

@@ -187,6 +187,13 @@ var twoFindings = []twoFinding{
 				return &ir.List{ID: id, ElementType: stringT, Constraints: &ir.Constraints{MinItems: new(int64(2)), MaxItems: new(int64(1))}}
 			}, "type/z", "type/b")
 		}},
+	{family: "checkMembersOutsideBounds", code: memberBoundsCode, want: []string{"type/b", "type/z"},
+		doc: func() *ir.Document {
+			return typesOf(func(id ir.TypeID) ir.TypeDef {
+				return &ir.Enum{ID: id, ValueType: ir.PrimitiveString, Closed: true, Constraints: &ir.Constraints{MaxLength: new(int64(1))},
+					Members: []ir.EnumMember{{Value: *text("a")}, {Value: *text("bb")}}}
+			}, "type/z", "type/b")
+		}},
 	{family: "checkValues", code: exampleCode, want: []string{"type/b", "type/z"},
 		doc: func() *ir.Document {
 			return typesOf(func(id ir.TypeID) ir.TypeDef {
