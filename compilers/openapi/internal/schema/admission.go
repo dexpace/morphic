@@ -708,12 +708,17 @@ func (c conditionKinds) leaves(then, otherwise kindSet) (kinds, partial kindSet)
 }
 
 // branchKinds returns what an `if`'s branch, sub, admits: every kind where it
-// is left out, else the kinds it states through `type` alone (typeOnlyKinds).
+// is left out or `true`, none where it is `false`, else the kinds it states
+// through `type` alone (typeOnlyKinds).
 func branchKinds(loweringContext lowering.Ctx, sub statement.Subschema) (kindSet, bool) {
-	if !written(sub) {
+	switch {
+	case !written(sub), sub.SchemaValueForm() == statement.Anything:
 		return anyInstance, true
+	case sub.SchemaValueForm() == statement.Nothing:
+		return 0, true
+	default:
+		return typeOnlyKinds(loweringContext, sub)
 	}
-	return typeOnlyKinds(loweringContext, sub)
 }
 
 // typeOnlyKinds returns the kinds the schema sub holds states through `type`

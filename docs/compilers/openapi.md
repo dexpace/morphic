@@ -3609,10 +3609,13 @@ holding a schema saying more than a type or an `if` whose `then` or `else` does,
 `$ref`, a cycle of conjuncts or a `$ref` landing on no schema, the structure reads as stating its
 type; a `not` of a schema stating only a type refuses that type's instances alone, and a `not` or an
 `if` written `null` is the keyword left out ([`null-schema`](#null-schema)) and refuses nothing. An
-`if` whose `then` and `else` each state only a type, or are left out, is read per kind by that same
+`if` whose `then` and `else` each state only a type, are `true` or `false`, which admit every kind
+and none, or are left out, is read per kind by that same
 read of its `if` schema: a kind whose every instance the `if` admits meets its `then` alone, a kind
 it admits no instance of its `else` alone, and any other kind either branch, admitted only in part.
-So `{if: {required: [k]}, then: {type: object}, else: {type: integer}}` admits no integer, as
+So `{if: {minimum: 0}, then: false, else: {type: string}}` admits nothing, no number meeting either
+branch and every other instance the `then` alone, and
+`{if: {required: [k]}, then: {type: object}, else: {type: integer}}` admits no integer, as
 `required` holds for every instance that is no object, and `{if: {minimum: 3}, then: {type: object},
 else: {type: integer}}` some integers. An `if` schema the read does not settle, one leading back to
 the schema writing it or one written down an `allOf` entry whose dynamic reference is read

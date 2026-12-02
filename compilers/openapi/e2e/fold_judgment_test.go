@@ -878,9 +878,10 @@ func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
 // TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished holds the
 // report on two declarations' types to what the judgment showed, in either
 // order of the entries: int32 and uint32 share values; a const the value
-// admission reader says a kind node refuses shares none, a conflict; and an
-// alias of the top type whose if the read does not follow, or a const beside
-// bytes, which the reader cannot judge, is reported as neither.
+// admission reader says a kind node refuses shares none, a conflict, as does an
+// if whose branches, `false` among them, admit no integer and no string; an if
+// whose `then` is `true` shares the integers it sends there; and an alias of the top type whose if the read does not follow, or a
+// const beside bytes, which the reader cannot judge, is reported as neither.
 func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testing.T) {
 	t.Parallel()
 	field := func(name, first, second string) string {
@@ -888,8 +889,13 @@ func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testi
 	}
 	spec := admissionSpec("3.1.0", "",
 		"NoInt: {if: {minimum: 0}, then: false, else: {type: string}}",
+		"Unfollowed: {if: {minimum: 0}, then: {type: string, minLength: 1}, else: {type: string}}",
+		"ThenTrue: {if: {minimum: 0}, then: true, else: {type: string}}",
 		"Count: {type: integer, description: a count}",
-		field("Unread", "type: integer", "$ref: '#/components/schemas/NoInt'"),
+		field("SharedThroughThen", "type: integer", "$ref: '#/components/schemas/ThenTrue'"),
+		field("Unread", "type: integer", "$ref: '#/components/schemas/Unfollowed'"),
+		field("NoneAdmitted", "type: integer", "$ref: '#/components/schemas/NoInt'"),
+		field("NoTextAdmitted", "type: string", "$ref: '#/components/schemas/NoInt'"),
 		field("Unjudged", "const: abc", "type: string, format: binary"),
 		field("Refused", "const: abc", "$ref: '#/components/schemas/Count'"),
 		field("Shared", "type: integer, format: int32", "type: integer, format: uint32"))
@@ -897,10 +903,13 @@ func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testi
 	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
 		_, diags := compiledAndValidated(t, spec)
 		for name, want := range map[string]struct{ code, says string }{
-			"Unread":   {diag.DegradedConstruct, undecided},
-			"Unjudged": {diag.DegradedConstruct, undecided},
-			"Refused":  {diag.ConflictingRedecl, disjoint},
-			"Shared":   {diag.DegradedConstruct, overlap},
+			"SharedThroughThen": {diag.DegradedConstruct, overlap},
+			"Unread":            {diag.DegradedConstruct, undecided},
+			"NoneAdmitted":      {diag.ConflictingRedecl, disjoint},
+			"NoTextAdmitted":    {diag.ConflictingRedecl, disjoint},
+			"Unjudged":          {diag.DegradedConstruct, undecided},
+			"Refused":           {diag.ConflictingRedecl, disjoint},
+			"Shared":            {diag.DegradedConstruct, overlap},
 		} {
 			reports := componentFindings(diags, name)
 			require.Len(t, reports, 1, name)
