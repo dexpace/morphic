@@ -28,14 +28,14 @@ func buildsVariants(loweringContext lowering.Ctx, schema *statement.Schema) bool
 }
 
 // lowerDistributedUnion emits the Union that is the schema's value,
-// distributing the sibling composition across the variants of u: `S ∧ (X | Y)`
-// becomes `(S ∧ X) | (S ∧ Y)`. Each variant is a Model classifying S's
-// Base/Mixins and own properties (docs/ir/models.md#composition-beside-a-union)
-// alongside its branch, so the composition is carried on every variant rather
-// than merged into one or dropped. A union an allOf entry writes is the entry's
-// to give, not an unread keyword each variant keeps
-// (allOfComposition.conjoins), and what the entries keep beside the composition
-// the Union keeps once, no variant copying it (keepEntryUnreadKeywords).
+// distributing the sibling composition across the variants of unionSite:
+// `S ∧ (X | Y)` becomes `(S ∧ X) | (S ∧ Y)`. Each variant is a Model
+// classifying S's Base/Mixins and own properties
+// (docs/ir/models.md#composition-beside-a-union) alongside its branch, so the
+// composition is carried on every variant rather than merged into one or
+// dropped. A union an allOf entry writes is the entry's to give, not an unread
+// keyword each variant keeps (allOfComposition.conjoins), and what the entries
+// keep beside the composition the Union keeps once (keepEntryUnreadKeywords).
 func lowerDistributedUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
@@ -89,10 +89,9 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, types *compile.Types, d
 }
 
 // keepPassedTag keeps on the Union built holds the discriminator schema,
-// written at pointer, writes beside its allOf where the Union holds the one
-// the entry writing the union writes (unionSite), as where the union does
-// not distribute (keepTagBeside). keepUnreadAcross reads a discriminator the
-// Union holds as schema's, which would leave this one unkept.
+// written at pointer, writes beside its allOf where the Union holds the entry's
+// instead: keepUnreadAcross reads the Union's as schema's, which would leave
+// this one unkept.
 func keepPassedTag(loweringContext lowering.Ctx, schema *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer, built builtPosition,
 ) []ir.Diagnostic {
 	union, isUnion := built.node.(*ir.Union)
@@ -119,10 +118,8 @@ func keepEntryUnreadKeywords(loweringContext lowering.Ctx, pendingKeeps *annotat
 }
 
 // diagDistributedCatchAll keeps and says once, on unmodeled, the Union's, what
-// the closure each variant takes reads of the members the composition comp of
-// schema and the live branches of unionSite bring (diagCatchAllScope), and
-// reports a model a $ref entry brings closed by its own closure
-// (diagClosedTargets).
+// the closure each variant takes reads of the members it brings, and reports a
+// model a $ref entry brings closed by its own closure.
 func diagDistributedCatchAll(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, comp allOfComposition, unionSite loweredUnionSite,
 ) []ir.Diagnostic {
 	distributedMembers := func() composedMembers {
@@ -149,14 +146,15 @@ func unkept(comp allOfComposition) []keptEntry {
 	return out
 }
 
-// lowerSubtypeUnion lowers s, a subtype a discriminator on an ancestor routes to,
-// with the union u it conjoins, beside its allOf or on an entry: s stays the
-// Model its composition lowers to, a subtype of that ancestor, and names as its
-// last Mixin a Union minted for u (mintUnion), as an allOf naming a component
-// holding u composes it (docs/ir/models.md#a-union-a-composition-names). A
-// discriminator written beside u is the Union's, so the Model neither lowers nor
-// keeps it, unless the Union cannot hold it (tagLocated). The Model's build
-// composes the union (composeMixin), so only a position's first lowering does.
+// lowerSubtypeUnion lowers schema, a subtype a discriminator on an ancestor
+// routes to, with the union unionSite it conjoins, beside its allOf or on an
+// entry: schema stays the Model its composition lowers to, a subtype of that
+// ancestor, and names as its last Mixin a Union minted for unionSite
+// (mintUnion), as an allOf naming a component holding that union composes it
+// (docs/ir/models.md#a-union-a-composition-names). A discriminator written
+// beside the union is the Union's, so the Model neither lowers nor keeps it,
+// unless the Union cannot hold it (tagLocated). The Model's build composes the
+// union (composeMixin), so only a position's first lowering does.
 func lowerSubtypeUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer,
 ) (builtPosition, []ir.Diagnostic) {
 	dispatch := dispatchOf(schema)
@@ -205,12 +203,10 @@ func mintUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, un
 }
 
 // keepMixinPassedUnions keeps on unmodeled, that of the Union a subtype
-// written at pointer composes for unionSite (mintUnion), each union the
-// subtype's conjunction passes over that unionSite's holder does not write,
-// where it is written: beside the allOf or on an entry of its own, the Union
-// keeps it as it keeps the other union its holder writes
-// (keepUnusedCombinatorReports), so the Model keeps neither
-// (mixinPassedUnions, docs/compilers/openapi.md#union-beside-structure).
+// written at pointer composes for unionSite, each union the subtype's
+// conjunction passes over that unionSite's holder does not write, as it keeps
+// the other union its holder writes, so the Model keeps neither
+// (docs/compilers/openapi.md#union-beside-structure).
 func keepMixinPassedUnions(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, unionSite loweredUnionSite, pointer jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	chosen := unionSite.loweredKeyword(loweringContext)
@@ -254,10 +250,8 @@ func composeMixin(loweringContext lowering.Ctx, types *compile.Types, depth int,
 }
 
 // mixinPassedUnions returns the unions the conjunction of schema passes over
-// where it lowers as a routed subtype
-// (unionRoutedSubtype), which the Union it composes as a mixin keeps
-// (keepMixinPassedUnions), so the Model keeps none of them; nil for any
-// other position.
+// where it lowers as a routed subtype, which the Union it composes as a mixin
+// keeps, so the Model keeps none of them.
 func mixinPassedUnions(loweringContext lowering.Ctx, schema *statement.Schema) []conjunctionUnion {
 	passed := readConjunction(loweringContext, schema).passed()
 	if len(passed) == 0 || readLoweredUnion(loweringContext, schema).besideRest != unionRoutedSubtype {
@@ -352,9 +346,8 @@ func composedVariant(loweringContext lowering.Ctx, types *compile.Types, depth i
 }
 
 // composedCommon is the TypeCommon of the variant composed over the branch
-// written at variantPointer beside body, at its key (composedVariantKey): it
-// sits where its branch is written, and conjoins the union's body with the
-// branch, so it is named for both.
+// written at variantPointer beside body, keyed at composedVariantKey and named
+// for both.
 func composedCommon(loweringContext lowering.Ctx, body composedBody, variantPointer jsontext.Pointer) ir.TypeCommon {
 	key := composedVariantKey(body, variantPointer)
 	common := commonFor(loweringContext, loweringContext.IDs().ComposedType(key), variantPointer)
@@ -364,10 +357,8 @@ func composedCommon(loweringContext lowering.Ctx, body composedBody, variantPoin
 }
 
 // composesNoObject reports whether the union schema's conjunction chooses
-// splits its body by kind (unionSplitByKind) and every branch of it splits off
-// (splitsOff) admitting no object: no variant is an object's, so the body's
-// object keywords, a property or a closure, apply to no kind the union admits
-// and are kept.
+// splits its body by kind and every branch splits off admitting no object, so
+// the body's object keywords apply to no kind the union admits and are kept.
 func composesNoObject(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
 	if !ok || readLoweredUnion(loweringContext, schema).besideRest != unionSplitByKind {
@@ -381,10 +372,7 @@ func composesNoObject(loweringContext lowering.Ctx, schema *statement.Schema) bo
 }
 
 // splitsOff reports whether the variant over branch, a branch of a union a body
-// is split by kind across, takes the body's keywords of its kinds alone: branch
-// lists several types (listsTypes), each taking the body's keywords of its
-// kind, or branch's kinds, which the document declares, hold no object and are
-// not every kind.
+// is split by kind across, takes the body's keywords of its kinds alone.
 func splitsOff(loweringContext lowering.Ctx, branch *statement.Statement) bool {
 	if listsTypes(branch) {
 		return true
@@ -395,8 +383,7 @@ func splitsOff(loweringContext lowering.Ctx, branch *statement.Statement) bool {
 }
 
 // listsTypes reports whether branch is an inline branch lowering as a list of
-// several types, a node per type (lowerTypeList): it writes them, no allOf
-// and no keyword family its dispatch chooses over the list.
+// several types, a node per type (lowerTypeList).
 func listsTypes(branch *statement.Statement) bool {
 	return branch.Ref == nil && stated(branch.Schema) && len(effectiveTypes(branch.Schema)) > 1 && !writesConjuncts(branch.Schema) &&
 		dispatchOf(branch.Schema).lowered == ""
@@ -423,11 +410,8 @@ func splitKinds(loweringContext lowering.Ctx, body composedBody) kindSet {
 
 // splitVariant is the variant over branchStatement, a branch written at
 // variantPointer of a union body is split by kind across
-// (docs/compilers/openapi.md#union-beside-structure), and whether it closes
-// after composition: where branchStatement lists several types, the Union of a
-// node per type (splitKindsUnion); else a Scalar over the node branchStatement
-// lowers to holding the body's bounds of branchStatement's kinds, or that node
-// itself where no bound of the body applies to them.
+// (docs/compilers/openapi.md#union-beside-structure), holding the body's
+// bounds of its kinds, and whether it closes after composition.
 func splitVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, body composedBody, branchStatement *statement.Statement, variantPointer jsontext.Pointer,
 ) (ir.TypeRef, bool, []ir.Diagnostic) {
 	if listsTypes(branchStatement) {
@@ -458,13 +442,10 @@ func kindScalar(loweringContext lowering.Ctx, types *compile.Types, body compose
 }
 
 // splitKindsUnion is splitVariant for branch, written at variantPointer,
-// listing types (listsTypes): a Union minted at its key, holding what branch
-// writes beside its types as branch's own list would, of a variant per type
-// over the node branch's list lowers that type to, which this lowers, conjoined
-// with the body's keywords of its kind and minted at the key's /type/<index>
-// (kindVariant). branch lowers at no other pointer of its own, the Union
-// taking its place. No type is left without a variant admitting what branch
-// admits of it.
+// listing types: a Union minted at its key, of a variant per type conjoined
+// with the body's keywords of its kind (kindVariant). branch lowers at no other
+// pointer of its own, the Union taking its place. No type is left without a
+// variant admitting what branch admits of it.
 func splitKindsUnion(loweringContext lowering.Ctx, types *compile.Types, depth int, body composedBody, branch *statement.Statement, variantPointer jsontext.Pointer,
 ) (ir.TypeRef, bool, []ir.Diagnostic) {
 	common := composedCommon(loweringContext, body, variantPointer)
@@ -501,9 +482,7 @@ func splitKindsUnion(loweringContext lowering.Ctx, types *compile.Types, depth i
 
 // kindVariant is the variant of kind of the branch written at variantPointer, a
 // list of types, over own, the node branch's list lowers kind to, conjoined
-// with the body: for an object, a model over own composing the body; else own
-// holding the body's bounds of kind (kindScalar). It reports whether it closes
-// after composition.
+// with the body. It reports whether it closes after composition.
 func kindVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, body composedBody, branch *statement.Statement, variantPointer jsontext.Pointer,
 	kind statement.JSONSchemaTypeName, own ir.TypeRef, common ir.TypeCommon,
 ) (ir.TypeRef, bool, []ir.Diagnostic) {
