@@ -115,7 +115,7 @@ func keepBesideStandingUnion(loweringContext lowering.Ctx, schema *statement.Sch
 		diags = append(diags, keepEntryUnions(loweringContext, unmodeled, schema, pointer)...)
 	}
 	if ref, conjoined := conjoinedRefBody(loweringContext, st.position(schema)); conjoined {
-		cons, read, consDiags := refBodyBounds(loweringContext, unmodeled, st.position(schema), st.pointer(pointer), ref)
+		cons, read, consDiags := refBodyBounds(loweringContext, unmodeled, schema, st.position(schema), st.pointer(pointer), ref)
 		return cons, read, append(diags, consDiags...)
 	}
 	foldedEntries := st.foldedEntries(loweringContext, schema, pointer)

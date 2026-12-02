@@ -489,10 +489,7 @@ func unionGroups() []placementGroup {
 		return placementGroup{name: name, at: "P", spellings: slices.Concat(
 			[][]string{{"P: " + flat}},
 			spelledAs(openapitest.Spellings("type: "+kind, "oneOf: "+branches, bound), "P: %s"),
-			spelledAs(openapitest.Except(openapitest.Spellings("$ref: '#/components/schemas/T'", "oneOf: "+branches, bound),
-				"defect: a union beside a $ref body on an entry it shares with the bound or the $ref, or an allOf deeper, "+
-					"is kept on the $ref's use and no Union is made",
-				"Entry", "EntryRev", "EntryPartsRev", "Deep", "DeepTwice", "SplitDeep", "OneEntry", "OneEntryUnionEntry", "UnionEntry"), ref, "P: %s"),
+			spelledAs(openapitest.Spellings("$ref: '#/components/schemas/T'", "oneOf: "+branches, bound), ref, "P: %s"),
 			besideReferences(bound, "type: "+kind, "oneOf: "+branches))}
 	}
 	return []placementGroup{
