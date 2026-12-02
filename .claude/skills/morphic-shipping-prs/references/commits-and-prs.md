@@ -59,7 +59,7 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
 - **Rule.** Before a push that changes Go code, run the pinned linter from a physical path over what
   the branch adds:
   `cd -P . && make check-lint-version && golangci-lint run --new-from-merge-base=origin/<base> ./...`,
-  gated by exit status before `skills_lint.py`. Resolving symlinks matters on macOS: under `/tmp` or
+  gated by exit status before Upkeep's checks. Resolving symlinks matters on macOS: under `/tmp` or
   `/var`, `--new-from-merge-base` filters out every finding silently. `make check-lint-version`
   warns on mismatch; CI's pinned run stays the gate.
 - **Why.** #1977's push `162ef1822` failed CI's lint job on three findings (`embedlit` and
@@ -272,7 +272,9 @@ How to meet `CLAUDE.md`'s commit, PR and tracker rules, which no gate step reads
   states rather than hunk subsets, check that the last tree equals the working tree, and run vet
   and the touched packages' tests in a detached worktree of each commit. An exported helper
   committed before its first caller needs an `apiRoots` entry in `internal/archtest`, which the
-  caller's commit removes.
+  caller's commit removes. A test-first commit fails only as
+  `.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#test-first-against-a-stand-in`
+  allows.
 - **Why.** Hunk subsets applied with `git apply --unidiff-zero` produced trees that did not parse
   (#948); a helper split from its caller failed the reachability test on two trees (#1141).
 - **Probe.** `git worktree add --detach <dir> <commit>` for each commit, then `go vet` and the

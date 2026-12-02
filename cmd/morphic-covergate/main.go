@@ -5,6 +5,7 @@ package main
 
 import (
 	"cmp"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -13,11 +14,12 @@ import (
 	"golang.org/x/tools/cover"
 )
 
-// maxReported bounds the failure listing: a broken build can leave hundreds of
-// uncovered blocks, and the first screenful is what gets read.
+// maxReported bounds the failure listing unless -all is given: a broken build
+// can leave hundreds of uncovered blocks, and the first screenful is what gets
+// read.
 const maxReported = 25
 
-const usage = "usage: morphic-covergate <profile>"
+const usage = "usage: morphic-covergate [-all] <profile>"
 
 // osExit is os.Exit, a package var so tests can drive main without terminating
 // the test process.
@@ -27,26 +29,34 @@ func main() {
 	osExit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run judges the profile args names and returns the process exit code. Every
-// verdict goes to stdout, so a caller capturing only stdout still learns why the
-// gate stopped.
+// run judges the profile args names after its flags and returns the process
+// exit code. Every verdict goes to stdout, so a caller capturing only stdout
+// still learns why the gate stopped.
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) != 1 {
+	flags := flag.NewFlagSet("morphic-covergate", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	listAll := flags.Bool("all", false, "")
+	if err := flags.Parse(args); err != nil {
+		emitf(stderr, "morphic-covergate: %v\n%s\n", err, usage)
+		return 2
+	}
+	if flags.NArg() != 1 {
 		emitf(stderr, "%s\n", usage)
 		return 2
 	}
+	profilePath := flags.Arg(0)
 	// ParseProfiles refuses a missing "mode:" header, a malformed line and a
 	// block whose copies disagree on its statement count, and merges the copies
 	// of every other block, summing their counts. It sorts on a block's start
 	// alone, so copies of blocks sharing a start may stay unmerged. That can
 	// only fail the gate, never hide a gap, and no profile from go test has
 	// been seen to hold such blocks.
-	profiles, err := cover.ParseProfiles(args[0])
+	profiles, err := cover.ParseProfiles(profilePath)
 	if err != nil {
-		emitf(stdout, "COVERAGE FAIL: read profile %s: %v\n", args[0], err)
+		emitf(stdout, "COVERAGE FAIL: read profile %s: %v\n", profilePath, err)
 		return 1
 	}
-	return verdict(stdout, tallyOf(profiles))
+	return verdict(stdout, tallyOf(profiles), *listAll)
 }
 
 // gap is a block no test ran.
@@ -89,8 +99,8 @@ func tallyOf(profiles []*cover.Profile) tally {
 
 // verdict writes the gate's judgement of tallyValue and returns the exit code.
 // A profile recording no statements fails: it is what a run that measured
-// nothing leaves.
-func verdict(w io.Writer, tallyValue tally) int {
+// nothing leaves. The listing stops at maxReported blocks unless listAll is set.
+func verdict(w io.Writer, tallyValue tally, listAll bool) int {
 	if tallyValue.total == 0 {
 		emitf(w, "COVERAGE FAIL: the profile records no statements\n")
 		return 1
@@ -99,12 +109,16 @@ func verdict(w io.Writer, tallyValue tally) int {
 		emitf(w, "Coverage gate passed: all %d statements covered.\n", tallyValue.total)
 		return 0
 	}
-	for _, gap := range tallyValue.gaps[:min(len(tallyValue.gaps), maxReported)] {
+	listed := tallyValue.gaps
+	if !listAll {
+		listed = listed[:min(len(listed), maxReported)]
+	}
+	for _, gap := range listed {
 		b := gap.block
 		emitf(w, "COVERAGE FAIL: %s:%d.%d,%d.%d (%d statement(s) uncovered)\n",
 			gap.file, b.StartLine, b.StartCol, b.EndLine, b.EndCol, b.NumStmt)
 	}
-	if more := len(tallyValue.gaps) - maxReported; more > 0 {
+	if more := len(tallyValue.gaps) - len(listed); more > 0 {
 		emitf(w, "  ... and %d more uncovered block(s)\n", more)
 	}
 	emitf(w, "Coverage gate failed: %d of %d statements uncovered; 100%% is required.\n", tallyValue.missed, tallyValue.total)

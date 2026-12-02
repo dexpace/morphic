@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/internal/decls"
+	"github.com/dexpace/morphic/internal/keydoc"
 )
 
 // goodRecord is a record in the shape parseRecord reads, with what it must not
@@ -193,8 +194,9 @@ func writeTree(t *testing.T, root string, files map[string]string) {
 }
 
 // TestCitationProblems_ReportsAKeyNoEntryHas plants citations of a key the
-// record holds and of one it does not, in each kind of file read, in a file
-// and a directory that are not, and as a link inside the record itself.
+// record holds and of one it does not, in each kind of file read, a skill
+// among them, in a file and a directory that are not, and as a link inside the
+// record itself.
 func TestCitationProblems_ReportsAKeyNoEntryHas(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -207,13 +209,17 @@ func TestCitationProblems_ReportsAKeyNoEntryHas(t *testing.T) {
 		"docs/parser-library.md": "### `known`\n\nAs [`known`](#known) and [`gone`](#gone-link) say.\n",
 		"b/b.md":                 "First line.\nSee parser-library.md#gone-md.\n",
 	})
+	writeTree(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree)), map[string]string{
+		"s/SKILL.md": "See parser-library.md#gone-skill.\n",
+	})
 	problems, cited, err := citationProblems(root, map[string]bool{"known": true})
 	require.NoError(t, err)
-	assert.Equal(t, 7, cited, "each citation read is counted once")
-	require.Len(t, problems, 4, "%v", problems)
+	assert.Equal(t, 8, cited, "each citation read is counted once")
+	require.Len(t, problems, 5, "%v", problems)
 	joined := strings.Join(problems, "\n")
 	for _, gone := range []string{`a/a.go:1 cites "gone-go"`, `a/a.yaml:1 cites "gone-yaml"`,
-		`b/b.md:2 cites "gone-md"`, `docs/parser-library.md:3 cites "gone-link"`} {
+		`b/b.md:2 cites "gone-md"`, `docs/parser-library.md:3 cites "gone-link"`,
+		`.claude/skills/s/SKILL.md:1 cites "gone-skill"`} {
 		assert.Contains(t, joined, gone)
 	}
 }

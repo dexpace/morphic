@@ -1,8 +1,9 @@
 # IR lessons
 
 What an IR change meets that `docs/ir` does not say: other branches claiming the same version,
-hand lists that must name a new field, guarantees a type held without stating them, and emitter
-design rules.
+hand lists that must name a new field, guarantees a type held without stating them, and the
+premises a design rests on. `references/designing-emitters.md` holds the rules for an emitter
+design.
 
 ## The PR merging second takes the next version
 `version-collisions`
@@ -30,6 +31,20 @@ design rules.
 - **Why.** #2098 moved `SchemaVersion` from 1 to 2 beside the new `ir.Diagnostic.Related` field,
   while `morphic-changing-the-ir` named `IRVersion` alone (#2129).
 - **Probe.** `go test ./engine/report -run TestSchemaVersion_PinsTheEncodedShape`.
+
+## A history entry lists the ID forms and diagnostic codes its change moves
+`entry-lists-moved-ids-and-codes`
+
+- **Rule.** A bump's entry in `docs/ir/version-history.md` lists the ID forms and diagnostic codes
+  its change moves, as `docs/ir/ir-version.md` ("A bump's entry names the IDs and codes its change
+  moves") says.
+- **Why.** Nothing asked an entry to list either move (#2399): 0.69.0 (#1977) names neither form of
+  its moved property IDs, nor 0.70.0 (#1996) a finding moved to `openapi/composition-lowering`.
+- **Probe.** IDs, indices reduced, and codes:
+  `git diff origin/main... -- testdata | perl -lne 'print "$1 $2" =~ s{/\d+(?![^/])}{/<n>}gr if /^([-+]).*"(?:id|code)": "([^"]*)"/' | sort | uniq -c`.
+  A form or code printed with `-` moved or went; its hunks name the construct. On `9562ea46d^!`
+  it prints `p/openapi/<model>/properties/<p>` going and
+  `p/composed/<model>/oneOf/<n>/allOf/allOf/properties/<p>` coming.
 
 ## Classify every field you add to package ir, walker state included
 `classify-ir-fields`
@@ -111,16 +126,19 @@ design rules.
   in a second document requiring a scheme neither declares: it reports
   `openapi/unresolved-security-scheme` and no `ir/unresolved-auth-space`.
 
-## Expect a new ID namespace to rewrite every golden document
+## A new ID namespace rewrites every golden; a composed key needs none
 `new-id-namespace`
 
 - **Rule.** `Document.IDSpaces` declares what a compiler can mint, not what a document uses, and
-  goldens store it, so a new entry in a compiler's `Namespaces` changes every golden document, where
-  a version bump changes none. Show that no other line moved, land a spec that mints the namespace,
-  and trial-merge the open PRs
+  goldens store it, so a new entry in a compiler's `Namespaces` changes every golden, unlike a
+  version bump: show no other line moved, land a spec minting it, and trial-merge the open PRs
   (`.claude/skills/morphic-shipping-prs/references/merging-main.md#trial-merge-open-prs`).
+  `composedMember`'s `composed` keys below `<model>/allOf` name no source construct
+  (`docs/compilers/openapi.md#allof-redeclared-property`), so a node minted at one needs no new
+  namespace, only an injective key (`references/ir-lessons.md#minted-key-injective`).
 - **Why.** One entry in the `auth` list changed all 128 goldens by one hunk each, and
   `TestNamespaces_DeclaredAreExactlyWhatTheCorpusUses` refused it while no spec minted it (#1213).
+  No rule named the `composed` key (#2347).
 - **Probe.** `go test ./compilers/openapi/e2e -run 'TestConformance|TestGolden' -update`, then
   `git diff -U0 -- testdata | grep -E '^[-+] ' | sort | uniq -c` prints the namespace's lines alone.
 
@@ -221,7 +239,8 @@ design rules.
 
 - **Rule.** A lowering that mints a new node of a declared kind, moves a reference to another node,
   or adds an ID namespace changes no key's meaning, IDs being opaque to consumers
-  (`docs/ir/identity.md`), and bumps nothing. A node changing kind at an existing ID takes
+  (`docs/ir/identity.md`), and bumps nothing. A moved `Provenance.Pointer` takes
+  `references/ir-lessons.md#moved-provenance-pointer`; a node changing kind at an existing ID takes
   `references/ir-lessons.md#kind-change-at-an-id-bumps`; a value a consumer switches on takes
   `references/ir-lessons.md#widened-field-values`.
 - **Why.** The redeclared-field merge added the `composed` namespace and minted composed models
@@ -240,6 +259,22 @@ design rules.
   `references/ir-lessons.md#widened-field-values` left the case unnamed (#1808).
 - **Probe.** `git show 632099c95 --stat -- ir/document.go docs/ir/version-history.md` lists both
   files for `0.42.0`.
+
+## A moved provenance pointer alone bumps nothing; a class recording another place does
+`moved-provenance-pointer`
+
+- **Rule.** A node recording another `Provenance.Pointer` changes a value, not a key's meaning,
+  and bumps nothing, its ID moving with it where `docs/ir/identity.md#what-irverify-holds` ties
+  the two. A hint composed from that position, as
+  `commonFor` in `compilers/openapi/internal/schema/hoist.go` composes an anonymous node's, moves
+  too, and `SKILL.md`'s Version step decides the bump. A change to which place a whole class
+  records, such as use site or declaration, changes the key's meaning and bumps `IRVersion` with
+  the row's `meaning` (`docs/ir/ir-version.md`).
+- **Why.** #1009 bumped to `0.17.0` at an unchanged shape when each node another file declares
+  moved from its use site to its declaration, and the skill said nothing of one node's pointer
+  moving (#2346).
+- **Probe.** `git show 461d16e32 -- ir/irversion_test.go` adds the `0.17.0` row, its `meaning`
+  saying what each document declares is lowered there.
 
 ## Ask each reader of a widened or unfilled field what it did with the old value
 `widened-field-consumers`
@@ -282,108 +317,33 @@ design rules.
   (`success: {enum: [false]}` over `success: {enum: [true]}`); the reader yields the later
   declaration's values, not an empty set.
 
-## Check a design rule against every input it reads
-`design-rule-over-its-document`
-
-- **Rule.** When an IR or emitter design states a rule, placement argument or step order, list
-  its inputs from their declarations: each field of every IR type it reads, every `TypeKind` and
-  enumeration value those fields reach, each kind's `docs/ir` page, and each sibling section of
-  its document, cited, not restated
-  (`.claude/skills/morphic-verifying-changes/references/derive-never-maintain.md#single-source-no-restatement`).
-  Say whether each changes the answer, compiling a minimal spec for one the golden spec lacks.
-  Check a step order by `references/ir-lessons.md#step-order-both-ways`.
-- **Why.** A placement covered one per-target table and not its twin, an import step preceded the
-  steps renaming what it imports (#1019), and #1329's rules missed fields, enumeration values,
-  kind documents and restated sections (#1402).
-- **Probe.** `go doc -all ./ir <Type>` and
-  `awk '/^\040{0,3}(\140{3}|~{3})/{c=!c}!c&&/^#/{print FNR": "$0}' <document>`; an input
-  with no stated effect is unchecked.
-
-## Check a step order against what later steps change and declare
-`step-order-both-ways`
-
-- **Rule.** Check a step order both ways: what each step reads that a later one changes, and what
-  each adds to that a later one declares. A step adding to a declaration runs after the step
-  declaring it. Also take `references/ir-lessons.md#step-table-names-what-a-rule-changes` and
-  `references/ir-lessons.md#derived-fact-after-its-input`.
-- **Why.** An import step preceded the steps renaming what it imports (#1019). At 4cb221a80,
-  `docs/emitters/refine/steps.md` placed `LowerRedaction` before `BuildRequestShaping`, whose
-  request types it gives a redacting form, and `MarkStability` before the steps declaring the
-  methods it marks; reading only what each step reads passed both (#1630).
-- **Probe.** List the order with
-  `awk -F'|' '/^\| \140/{print NR": "$2}' docs/emitters/refine/steps.md`, and beside each step
-  what it reads and adds to, against the steps after it, as the ordering paragraph of
-  `docs/emitters/refine/pipeline.md` argues each placement.
-
-## Name what a new rule changes in every refine step table
-`step-table-names-what-a-rule-changes`
-
-- **Rule.** A rule in `docs/emitters` that changes what a refine step produces or reads names it in
-  that step's row of `docs/emitters/refine/steps.md` and in each target's step table under
-  `docs/emitters/targets`.
-- **Why.** #1740 added per-variant `Required` and `Redacted` to `TypePlan.Composed`, updating
-  `LowerModels` and `ProjectVisibilityShapes` while leaving `LowerOptionality` and `LowerRedaction`
-  reading `TypePlan.Required` and `TypePlan.Redacted` alone (#1720).
-- **Probe.** For each field the change adds to a plan type,
-  `git grep -n '<field>' -- docs/emitters/refine/steps.md docs/emitters/targets` names every step
-  row that reads it.
-
-## Check every derived fact's producer and consumer against the step order
-`derived-fact-after-its-input`
-
-- **Rule.** A rule deriving a fact some step reads (a file, a unit, an import) from a fact another
-  step settles (an identifier) names both steps and checks the pair against
-  `docs/emitters/refine/steps.md`'s order.
-- **Why.** #1738 at `01f5c2b28` derived a Go file name from a declaration's identifier while
-  `ComputeImports` ran before `RenderCasing`, failing with `time redeclared in this block`; #1740
-  left `LowerOptionality` and `LowerRedaction` reading stale fields (#1754).
-- **Probe.** `git grep -nE 'ComputeImports|RenderCasing|ResolveCollisions|PlaceDeclarations' -- docs/emitters`
-  beside each derived fact the change states.
-
-## Prototype a specified mechanism against every requirement on its layer
-`prototype-against-every-requirement`
-
-- **Rule.** Prototype a mechanism a design document specifies on the target's own library, against
-  every requirement the emitter documents put on the layer it runs in, not only the property it is
-  for, and name each requirement's result in the document.
-- **Why.** Three decode mechanisms in turn passed a prototype of their cost and failed a sibling
-  document's requirement: builders could not reach a variant in another output unit, a second
-  `json.WithUnmarshalers` replaced a caller's own, and Kotlin `@Contextual` fields threw under a
-  caller's own `Json` (#1329); a `must|never|only` grep missed #1340's "every error message"
-  (#1631).
-- **Probe.** With `<layer>` each entry of `ls docs/emitters` the mechanism runs in,
-  `grep -rnwE 'must|never|only|every|each|all|always' docs/emitters/README.md docs/emitters/contract docs/emitters/testing docs/emitters/<layer> docs/emitters/targets/<target>`
-  lists the candidate requirements; each that bears on the mechanism has a prototype run, or is
-  unmet.
-
-## Shape a declaration from what an additive change leaves alone
-`declaration-reads-its-definition`
-
-- **Rule.** A plan fact that shapes a declaration, such as a closed sum against a struct of
-  pointers, reads what adding a member, a variant or an operation leaves as it was, such as the
-  type's value type and row, never one member's value or the operations reaching it. Where it
-  must read a fact such a change moves, the document names that fact and the break it causes the
-  declaration's callers.
-- **Why.** A fix to #1329's member rule read which way a union travels, so a new operation would
-  flip its form; an enum lowered as text once a member passed `int64` would turn
-  `type Code int64` into `type Code string` (#1334).
-- **Probe.** Add a member, a variant and an operation to a fixture: the declaration's form holds,
-  or the document names its break.
-
 ## Count what a design assumes about real input before choosing it
 `measure-the-premise`
 
 - **Rule.** Before choosing a shape a consumer will use, write the job they do with it and the fact
-  about real input it rests on, then count it on the golden spec and the corpus, through `ir`'s
-  own derivations
+  about real input it rests on, then count it on the golden spec and corpus through `ir`'s own
+  derivations
   (`.claude/skills/morphic-reviewing-prs/references/design.md#program-from-the-document`).
-  A program running the proposed rules shows only that they are total, since it assumes that fact;
-  a worked example, chosen because it fits, shows nothing.
+  A program running the proposed rules shows only that they are total, assuming that fact;
+  a worked example, chosen because it fits, shows nothing; for code not yet built,
+  `references/ir-lessons.md#premise-about-planned-code`.
 - **Why.** A design kept one error type per body, as a worked example had it, and a run placed every
   failure, yet most operations with several error bodies used one type for all, status telling
   failures apart, uncounted until a reviewer asked (#1167).
-- **Probe.** For each decision in the PR body, name its premise and the command that could
-  have falsified it. A decision with neither is unproved.
+- **Probe.** Each decision in the PR body names its premise and a command that could falsify it;
+  one with neither is unproved.
+
+## Search the design documents for a premise about code not yet built
+`premise-about-planned-code`
+
+- **Rule.** A premise about code that only `docs/` plans, such as what a configuration layer will
+  hold, is measured by searching every Go block and table under `docs/` for the type, field or call
+  it names, quoting each hit against the premise beside the golden-spec count.
+- **Why.** A decoder keeping a `null` inside a raw JSON member was taken to disagree with no
+  document on the premise that no planned layer holds raw JSON, while
+  `docs/emitters/contract/shaping-hints.md` gave a hint an `ir.RawValue` map (#2310).
+- **Probe.** `git grep -nE 'jsontext\.Value|RawValue' -- docs/emitters` lists the hint among its
+  hits.
 
 ## Reach an unexported IR derivation through `export_test.go`, never a copy
 `measure-through-irs-own-derivation`

@@ -2,7 +2,8 @@
 
 Source scanners, lint and archtest rules, and loaders. A check is evidence only for the forms it can
 see, so each rule here is about widening what a check sees or proving how far it reaches. The IR's
-own verifier and codecs are in `.claude/skills/morphic-changing-the-ir/references/ir-lessons.md`.
+own verifier and codecs are in
+`.claude/skills/morphic-changing-the-ir/references/verifier-and-codecs.md`.
 
 ## Key static source checks on every syntactic form, ideally the resolved type
 `source-scanners-match-every-form`

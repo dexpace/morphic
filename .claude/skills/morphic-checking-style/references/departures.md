@@ -187,6 +187,22 @@ the rule here rather than reading it across.
   satisfying one of `optionalInterfaces` in `internal/archtest/assertion_test.go` without its
   assertion.
 
+## Keep a name long and literal at any scope
+`names-long-at-any-scope`
+
+- **Rule.** Rules 2.1 and 2.18 size a name to its scope, allowing one letter or `cfg` in a few
+  lines. Here a name is long, literal and unabbreviated at any scope, bar the one-letter names
+  `.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds` allows,
+  the standard-library conventions `r io.Reader` and `w io.Writer` among them, and the `ctx` and
+  `err` that `CLAUDE.md` writes. Rule 2.18's point 5, no type information in a name, still holds.
+  `.golangci.yml` leaves off `varnamelen`, which both rules name, as it measures how far a name is
+  used from where it is declared.
+- **Why.** Names that needed their comments left the code unreadable to its owner (#2130); a
+  reviewer reading chapter 02 could accept `ts *compile.Types` in a short function (#2394).
+- **Probe.** `grep -c varnamelen .golangci.yml` prints 0, and
+  `.claude/skills/morphic-designing-code/references/design-rules.md#one-letter-names-by-kind`
+  lists a change's one-letter names.
+
 ## Hold the shadowing rule's package-level half in review
 `shadowing-package-half-unheld`
 
@@ -203,17 +219,32 @@ the rule here rather than reading it across.
   locals over `type fake`, including `internal/harness/presence_internal_test.go` and
   `internal/harness/spelling_internal_test.go`, plus 5 local-over-local).
 
+## Start an enum at one, name its zero, or say the zero is its default
+`enum-zero-states-its-meaning`
+
+- **Rule.** Rule 5.28 binds: a zero an unset field or a miss produces must not pass for a member
+  chosen on purpose, as
+  `.claude/skills/morphic-designing-code/references/design-rules.md#type-the-form` says of every
+  absent state. An enum starts at `iota + 1`, names its zero for the unset state (`NoRole`,
+  `FormatNone`), or, where unset means the zero member, says so in that constant's comment, as
+  `idRequired` in `ir/idpositions.go` does.
+- **Why.** 44 of 65 enums starting at `iota` did so at an ordinary member saying nothing of their
+  zero, and `typemap.Found`'s zero was `Exact`, the value `Lookup` returned beside `false` on a
+  miss (#2305, #2308, #2378).
+- **Probe.** `git grep -nE '^[[:space:]]+[[:alnum:]_]+ +[[:alnum:]_.]+ += iota( //.*)?$' -- '*.go' ':!*_test.go' ':!*testdata*'`
+  lists each enum starting at zero.
+
 ## Hold a new line to a rule the tree still breaks
 `rules-the-tree-still-breaks`
 
 - **Rule.** Rule 10.6 bars the `http.DefaultClient` `engine/reader/disk.go` falls back to (#1036),
-  rule 6.15 the `cmp.Diff` failures most tests print with no direction key (#1206), and rule 6.24
-  the test doubles with no behaviour prefix (#1279). A line a change adds is held to the rule, since
-  surrounding code is no defence (`CLAUDE.md`, "Correctness comes first"). A row leaves this rule
-  when its issue's fix lands.
+  6.15 `cmp.Diff` failures printing no direction key (#1206), 6.24 test doubles with no behaviour
+  prefix (#1279), and 5.28 enums with an unexplained ordinary zero (#2378). A line a change adds is
+  held to the rule, since surrounding code is no defence (`CLAUDE.md`, "Correctness comes first").
+  A row leaves when its issue's fix lands.
 - **Why.** The list is what someone met and filed, not every rule the tree breaks: rules 6.15 and
   6.24 went unlisted until reviews raised them (#1192, #1208). The fallback waits on a time bound
   for a network read (#1036, #1173).
 - **Probe.** `git grep -n 'http.DefaultClient' -- 'engine/reader/*.go' ':!*_test.go'`, and the
-  commands in #1206 and #1279. `gh issue list --state open --limit 1000 --search styleguide` lists
-  what else is filed.
+  commands in #1206, #1279 and #2378. `gh issue list --state open --limit 1000 --search styleguide`
+  lists what else is filed.

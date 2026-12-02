@@ -166,7 +166,8 @@ to read — and to execute outside the case its author measured.
 - **Why.** A family chosen over the others was dropped silently, `sort.Slice` broke a promised
   stable order, and a copied memo gate dropped a condition (#270, #379).
 - **Probe.** Write one case per direction; for neutrality, run old and new over the corpus and diff
-  the IR.
+  the IR, and where a report moved, its order
+  (`.claude/skills/morphic-reviewing-prs/references/correctness.md#moved-report-order`).
 
 ## A cancellation claim needs a gap probe
 `cancellation-gaps`

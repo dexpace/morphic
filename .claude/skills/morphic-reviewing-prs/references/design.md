@@ -105,7 +105,7 @@ the run measuring it.
 `design-review-matrix`
 
 - **Rule.** Cross each rule's inputs
-  (`.claude/skills/morphic-changing-the-ir/references/ir-lessons.md#design-rule-over-its-document`)
+  (`.claude/skills/morphic-changing-the-ir/references/designing-emitters.md#design-rule-over-its-document`)
   with its consumers: each target's codec and type-table requirements, output units, every
   artifact the plan feeds (the SDK and those `docs/emitters/docs-and-mock.md` names), lifecycles
   and directions, later documents and other formats. Every cell gets a result and its run, or why it
