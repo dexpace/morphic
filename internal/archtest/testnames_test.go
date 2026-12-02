@@ -70,12 +70,22 @@ func (t namedTest) declaredIn(declared map[string]map[string]bool) bool {
 	return false
 }
 
-// String returns the test as a document writes it, pkg.TestName or TestName.
-func (t namedTest) String() string {
+// qualifiedName returns the test's name as pkg.TestName, or as TestName where
+// nothing qualifies it.
+func (t namedTest) qualifiedName() string {
 	if t.pkg == "" {
 		return t.name
 	}
 	return t.pkg + "." + t.name
+}
+
+// String returns the test as a document writes it: a -run alternative with its
+// anchors, which decide what it matches, or the qualifiedName a span writes.
+func (t namedTest) String() string {
+	if t.run != nil {
+		return t.run.String()
+	}
+	return t.qualifiedName()
 }
 
 // TestDocuments_NameOnlyTestsThatExist reads every Markdown document of the
@@ -134,7 +144,7 @@ func documentTestProblems(rel, text string, declared map[string]map[string]bool)
 	for i, line := range strings.Split(text, "\n") {
 		for _, span := range keydoc.Spans(line) {
 			for _, test := range spanTests(span) {
-				if testNamePlaceholders[test.String()] != "" {
+				if testNamePlaceholders[test.qualifiedName()] != "" {
 					continue
 				}
 				named++
@@ -253,7 +263,8 @@ func TestImpostor(t *testing.T) {}
 		"`go test ./a -run TestReal`, `go test -run=TestFamily/Sub ./a`, `go test -v --run '^TestOther$'`,\n"+
 		"`go test ./a -run '^TestFamily$'`, `go test ./a -run '^TestFamily_One$|^TestFamily'` and `go test ./a -run 'TestFamily$'`.\n"+
 		"`go test ./a -run 'TestReal|TestRea|Test.*Wide' -update`, `go test -run \"TestAliased|^TestGone$/^row$\"`,\n"+
-		"`go test ./x -run TestName`, `go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
+		"`go test ./x -run TestName`, `go test ./x -run '^TestName$'`, "+
+		"`go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
 		"`go test ./a | grep -run TestGone`.\n")
 	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
 		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`.\n")
@@ -280,9 +291,9 @@ func TestImpostor(t *testing.T) {}
 		`GUIDE.md:3 names "TestNotATest", which no test file declares`,
 		`GUIDE.md:5 names "b.TestReal", which no test file of package b declares`,
 		`GUIDE.md:5 names "c.TestReal", which no test file of package c declares`,
-		`GUIDE.md:7 names "TestFamily", which no test file declares`,
+		`GUIDE.md:7 names "^TestFamily$", which no test file declares`,
 		`GUIDE.md:8 names "TestRea", which no test file declares`,
-		`GUIDE.md:8 names "TestGone", which no test file declares`,
+		`GUIDE.md:8 names "^TestGone$", which no test file declares`,
 		`GUIDE.md:9 names "TestHelper", which no test file declares`,
 		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
 		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
