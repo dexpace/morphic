@@ -89,11 +89,15 @@ func holdBuiltAround(loweringContext lowering.Ctx, st stand, built *builtPositio
 		if site.Order >= 0 {
 			built.claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[site.Order], site))
 		}
-		var keyReports []ir.Diagnostic
+		// The build reports what it kept wherever it is kept, so the report of
+		// an entry kept whole names it not again
+		// (docs/compilers/openapi.md#allof-inline-residue).
+		claim := claimOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		claim.Provenance, claim.Source = entry.Provenance, annotation.KeptByBuild{}
 		for _, i := range reports[key] {
-			keyReports = append(keyReports, diags[i])
+			claim.Report = append(claim.Report, diags[i])
 		}
-		claimBuilt(loweringContext, &built.claims, site, key, writtenKeyword(key), entry, keyReports)
+		built.claims.Add(claim)
 	}
 	*unmodeled = nil
 	return rest

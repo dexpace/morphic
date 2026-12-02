@@ -329,18 +329,21 @@ func TestOnlyAt_HoldsWhereThePositionAloneKeepsWhatItClaims(t *testing.T) {
 	}
 }
 
-// TestJoin_TheOtherLedgersClaimsFollowAndItsEntriesWriteToTheNode pins Join:
-// the joined ledger's claims follow those held already, and its entries write
-// to the node, so the position no longer writes it alone.
-func TestJoin_TheOtherLedgersClaimsFollowAndItsEntriesWriteToTheNode(t *testing.T) {
+// TestAddAll_TheOtherLedgersClaimsFollowAndItsEntriesWriteToTheNode pins
+// AddAll: the other ledger's claims follow those held already, and its
+// entries write to the node, one kept whole holding what its claim keeps.
+func TestAddAll_TheOtherLedgersClaimsFollowAndItsEntriesWriteToTheNode(t *testing.T) {
 	t.Parallel()
 	position, beside := ledgerPositionSite(), ledgerEntrySite("allOf/0", WritesBeside, 0)
-	ledger := ledgerOf(nil, ledgerClaim(position, "title", `"A"`))
-	require.True(t, ledger.OnlyAt(ledgerPositionPointer), "the position alone, before the join")
-	other := ledgerOf([]KeptEntry{ledgerEntry(beside, `{"minimum":2}`)}, ledgerClaim(beside, "minimum", "2"))
-	ledger.Join(*other)
+	title := ledgerClaim(position, "title", `"A"`)
+	ledger := ledgerOf(nil, title)
+	whole := ledgerEntry(beside, `{"minimum":2}`)
+	whole.KeptWhole = true
+	ledger.AddAll(*ledgerOf([]KeptEntry{whole}, ledgerClaim(beside, "minimum", "2")))
 	assert.Equal(t, []string{"title", "minimum"}, ledger.Keywords())
-	assert.False(t, ledger.OnlyAt(ledgerPositionPointer))
+	assertLedgerSettles(t, ledger, ir.Unmodeled{
+		"openapi:title": ledgerKeptPlain(title), "openapi:allOf/0": ledgerKeptWhole(whole, ir.ReasonDegradedLowering),
+	}, []ir.Diagnostic{title.Report[0], ledgerWholeReport(beside, []string{"minimum"}, ir.ReasonDegradedLowering)})
 }
 
 // TestSettle_ThePositionAloneKeepsEachClaimAsClaimed pins the settlement of
@@ -385,11 +388,11 @@ func TestSettle_ADroppedReportIsDrawnNowhereAndLeftInItsClaim(t *testing.T) {
 	assert.Equal(t, []ir.Diagnostic{ledgerClaimReport(position, "title"), dropped}, held, "the claim's own reports")
 }
 
-// TestSettle_ReportsAJoinedLedgerDropsAreDrawnNowhere pins DropReports on a
-// ledger joined into the node's: every report its writers would draw, an
+// TestSettle_ReportsAnAddedLedgerDropsAreDrawnNowhere pins DropReports on a
+// ledger added into the node's (AddAll): every report its writers would draw, an
 // entry's kept whole or apart and a claim's reported where kept, is drawn
 // nowhere, while what they keep stays and the position's own reports stand.
-func TestSettle_ReportsAJoinedLedgerDropsAreDrawnNowhere(t *testing.T) {
+func TestSettle_ReportsAnAddedLedgerDropsAreDrawnNowhere(t *testing.T) {
 	t.Parallel()
 	position := ledgerPositionSite()
 	principal, beside := ledgerEntrySite("allOf/0", WritesLoweredFrom, 0), ledgerEntrySite("allOf/1", WritesBeside, 1)
@@ -402,7 +405,7 @@ func TestSettle_ReportsAJoinedLedgerDropsAreDrawnNowhere(t *testing.T) {
 	joined.DropReports(func(ir.Diagnostic) bool { return true })
 	ownTitle, ownMinimum := ledgerClaim(position, "title", `"A"`), ledgerClaim(position, "minimum", "1")
 	ledger := ledgerOf(nil, ownTitle, ownMinimum)
-	ledger.Join(*joined)
+	ledger.AddAll(*joined)
 	assertLedgerSettles(t, ledger, ir.Unmodeled{
 		"openapi:title":   ledgerKeptPlain(ownTitle),
 		"openapi:minimum": ledgerKeptPlain(ownMinimum),
@@ -1070,7 +1073,7 @@ func TestSettle_EachReadingOfAnEntryNamesWhatItKeepsApartInOneReport(t *testing.
 	var reading KeptKeywordClaims
 	reading.Add(ledgerClaim(principal, "x-d", "1"))
 	reading.AsOneReading()
-	ledger.Join(reading)
+	ledger.AddAll(reading)
 	want := ir.Unmodeled{"openapi:allOf/0": ledgerKeptAt(entry, `{"x-f":1,"x-e":1,"x-d":1,"x-c":1,"x-b":1,"x-a":1}`, ir.ReasonDegradedLowering)}
 	for _, keyword := range keywords {
 		want["openapi:"+keyword] = ledgerKeptPlain(ledgerClaim(position, keyword, "0"))
@@ -1154,7 +1157,7 @@ func TestSettle_ALaterRecordsDroppedReportsAreTheEntrys(t *testing.T) {
 	ledger := ledgerOf([]KeptEntry{earlier}, ownTitle, ledgerClaim(beside, "title", `"A"`))
 	later := ledgerOf([]KeptEntry{ledgerReportsAs(beside, "", "second")})
 	later.DropReports(func(ir.Diagnostic) bool { return true })
-	ledger.Join(*later)
+	ledger.AddAll(*later)
 	assertLedgerSettles(t, ledger, ir.Unmodeled{
 		"openapi:title": ledgerKeptPlain(ownTitle), "openapi:allOf/1": ledgerKeptAt(earlier, `{"title":"A"}`, ir.ReasonDegradedLowering),
 	}, ownTitle.Report)

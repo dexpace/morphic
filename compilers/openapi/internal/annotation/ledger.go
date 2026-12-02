@@ -276,13 +276,15 @@ func completeEntry(held, entry KeptEntry) KeptEntry {
 	return held
 }
 
-// Join adds what other holds to claims, its entries standing beside those
-// claims holds already.
-func (claims *KeptKeywordClaims) Join(other KeptKeywordClaims) {
+// AddAll records what other holds after what claims holds, in order: each of
+// its entries as AddEntry records one, and each of its claims as Add does.
+func (claims *KeptKeywordClaims) AddAll(other KeptKeywordClaims) {
 	for _, entry := range other.entries {
 		claims.AddEntry(entry)
 	}
-	claims.claims = append(claims.claims, other.claims...)
+	for _, claim := range other.claims {
+		claims.Add(claim)
+	}
 }
 
 // DropReports drops each report drop holds of what claims would report once

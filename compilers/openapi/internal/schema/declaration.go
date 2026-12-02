@@ -295,7 +295,7 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, schema *statement.S
 	reports = append(reports, recordUnplacedContent(loweringContext, &kept, schema, td, pointer)...)
 	reports = append(reports, recordUnexpandedDynamicRef(loweringContext, &kept, schema, pointer)...)
 	reports = append(reports, PreserveUnknownKeywords(loweringContext, &kept, schema, pointer, td)...)
-	diags := claimKept(loweringContext, &built.claims, positionSite(pointer), kept, reports)
+	diags := claimKeptAs(loweringContext, &built.claims, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
 	return append(diags, claimVoices(loweringContext, &built.claims, schema, pointer, a.Voices)...)
 }
 
@@ -399,7 +399,7 @@ func claimResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	var kept ir.Unmodeled
-	return claimKept(loweringContext, claims, site, kept, recordResidue(loweringContext, &kept, schema, pointer))
+	return claimKeptAs(loweringContext, claims, site, kept, recordResidue(loweringContext, &kept, schema, pointer), annotation.KeptByReader{}, nil, false)
 }
 
 // recordResidue keeps each declared residue keyword verbatim in unmodeled and

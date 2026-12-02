@@ -327,7 +327,7 @@ func claimKeptEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeyword
 	var own annotation.KeptKeywordClaims
 	diags := claimOwnKeywords(loweringContext, &own, site, keptEntryValue, shape, warn)
 	own.AsOneReading()
-	claims.Join(own)
+	claims.AddAll(own)
 	return diags
 }
 

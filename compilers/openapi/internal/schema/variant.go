@@ -73,7 +73,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		}
 		return def, read
 	})
-	built.claims.Join(claims)
+	built.claims.AddAll(claims)
 	if built.node != nil {
 		built.closesAfterComposition = variantCloses
 		diags = append(diags, keepPassedTag(loweringContext, schema, unionAtValue, pointer, built)...)

@@ -84,41 +84,11 @@ func claimOf(loweringContext lowering.Ctx, site annotation.WritingSite, key, key
 	}
 }
 
-// claimEntry claims entry, what site wrote under key, of keyword, with
-// reports, the keeper's reports of it, as kept.
-func claimEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, key, keyword string,
-	entry ir.UnmodeledEntry, reports []ir.Diagnostic,
-) {
-	claim := claimOf(loweringContext, site, key, keyword, entry.Value, entry.Reason, nil)
-	claim.Provenance = entry.Provenance
-	claim.Report = reports
-	claims.Add(claim)
-}
-
-// claimBuilt is claimEntry for what a build kept on its node, reported by
-// reports wherever it is kept, an entry kept whole naming it not again
-// (docs/compilers/openapi.md#allof-inline-residue).
-func claimBuilt(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, key, keyword string,
-	entry ir.UnmodeledEntry, reports []ir.Diagnostic,
-) {
-	claim := claimOf(loweringContext, site, key, keyword, entry.Value, entry.Reason, nil)
-	claim.Provenance = entry.Provenance
-	claim.Report = reports
-	claim.Source = annotation.KeptByBuild{}
-	claims.Add(claim)
-}
-
-// claimKept claims each entry of kept, what site wrote, with the reports its
-// keeping paired with its key, and returns the reports of none.
-func claimKept(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
-	reports annotation.KeptReports,
-) []ir.Diagnostic {
-	return claimKeptAs(loweringContext, claims, site, kept, reports, annotation.KeptByReader{}, nil, false)
-}
-
-// claimKeptAs is claimKept, as saying where kept comes from, source, and
-// written, where it is not nil, the schema site writes, whose keyword an entry
-// kept at that keyword's node renders from (annotation.KeptKeywordClaim.Written).
+// claimKeptAs claims each entry of kept, what site wrote, as from source, with
+// the reports its keeping paired with its key, and returns the reports of
+// none. written, where it is not nil, is the schema site writes, whose keyword
+// an entry kept at that keyword's node renders from
+// (annotation.KeptKeywordClaim.Written).
 // entryUnread says kept is what an allOf entry leaves unread, which that entry
 // kept whole holds, so no key of it is kept at every writing site, not even
 // an extension the promotion policy reads.
@@ -345,9 +315,12 @@ func settleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, claims *ann
 	var settled annotation.KeptKeywordClaims
 	position := positionSite(at)
 	for _, key := range slices.Sorted(maps.Keys(*unmodeled)) {
-		claimEntry(loweringContext, &settled, position, key, writtenKeyword(key), (*unmodeled)[key], nil)
+		entry := (*unmodeled)[key]
+		claim := claimOf(loweringContext, position, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		claim.Provenance = entry.Provenance
+		settled.Add(claim)
 	}
-	settled.Join(*claims)
+	settled.AddAll(*claims)
 	*claims = annotation.KeptKeywordClaims{}
 	kept, diags := settled.Settle(loweringContext.Place().At(at))
 	*unmodeled = kept
