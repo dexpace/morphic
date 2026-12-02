@@ -934,7 +934,8 @@ func (keepSettlement *settlement) writeEntry(out *ir.Unmodeled, site ConjunctSit
 		KeepInto(out, site.EntryKey, entry.Whole, reason, entry.Provenance)
 		var diags []ir.Diagnostic
 		if entry.ReportWhole != nil {
-			diags = unmuted(entry.ReportWhole(orderedBy(held, entry.Whole), reason), entry.muted)
+			written, _ := wholeMembers(entry.Whole)
+			diags = unmuted(entry.ReportWhole(orderedBy(held, written), reason), entry.muted)
 		}
 		return append(diags, DroppedExtensionDiags(entry.Provenance, entry.Dropped)...)
 	}
@@ -948,9 +949,10 @@ func (keepSettlement *settlement) writeEntry(out *ir.Unmodeled, site ConjunctSit
 	if entry.ReportApart == nil {
 		return diags
 	}
+	written, _ := wholeMembers(entry.Whole)
 	var reports []ir.Diagnostic
 	for _, keys := range keepSettlement.apartReadings(site) {
-		reports = append(reports, entry.ReportApart(orderedBy(keys, entry.Whole))...)
+		reports = append(reports, entry.ReportApart(orderedBy(keys, written))...)
 	}
 	return append(diags, unmuted(reports, entry.muted)...)
 }
@@ -1058,7 +1060,7 @@ func (keepSettlement *settlement) pendingKeepsAt(site ConjunctSite, where placem
 // conjunct's alike reading takes the place of it there (placeFor), else as
 // pending, in the order whole writes them.
 func (keepSettlement *settlement) apartObject(site ConjunctSite, apart []string, whole jsontext.Value) (jsontext.Value, error) {
-	members := wholeMembers(whole)
+	written, members := wholeMembers(whole)
 	for _, i := range keepSettlement.pendingKeepsAt(site, placedApart) {
 		pendingKeep := keepSettlement.pendingKeeps[i]
 		if _, held := members[pendingKeep.Keyword]; !held {
@@ -1066,7 +1068,7 @@ func (keepSettlement *settlement) apartObject(site ConjunctSite, apart []string,
 		}
 	}
 	buf := []byte{'{'}
-	for index, keyword := range orderedBy(apart, whole) {
+	for index, keyword := range orderedBy(apart, written) {
 		name, err := jsontext.AppendQuote(nil, keyword)
 		if err != nil {
 			return nil, fmt.Errorf("render kept keyword %q: %w", keyword, err)

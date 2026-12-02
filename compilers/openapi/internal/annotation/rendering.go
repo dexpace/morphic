@@ -160,36 +160,37 @@ func writeRendering(out *strings.Builder, value jsontext.Value, nodes []renderin
 	}
 }
 
-// wholeMembers returns the members of whole, a JSON object, by name, each as
-// written; empty where whole is no object.
-func wholeMembers(whole jsontext.Value) map[string]jsontext.Value {
-	out := map[string]jsontext.Value{}
+// wholeMembers returns the member names of whole, a JSON object, as written,
+// and its members by name, each as written; none where whole is no object.
+func wholeMembers(whole jsontext.Value) ([]string, map[string]jsontext.Value) {
+	members := map[string]jsontext.Value{}
 	if len(whole) == 0 {
-		return out
+		return nil, members
 	}
 	dec := jsontext.NewDecoder(bytes.NewReader(whole))
 	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
-		return out
+		return nil, members
 	}
+	var names []string
 	for dec.PeekKind() == '"' {
 		token, err := dec.ReadToken()
 		if err != nil {
-			return out
+			return names, members
 		}
 		name := token.String()
+		names = append(names, name)
 		value, err := dec.ReadValue()
 		if err != nil {
-			return out
+			return names, members
 		}
-		out[name] = value.Clone()
+		members[name] = value.Clone()
 	}
-	return out
+	return names, members
 }
 
-// orderedBy returns keywords in the order whole, a JSON object, writes them,
-// those it writes none of last, as given.
-func orderedBy(keywords []string, whole jsontext.Value) []string {
-	written := memberNames(whole)
+// orderedBy returns keywords in the order written names them, those it names
+// none of last, as given.
+func orderedBy(keywords, written []string) []string {
 	out := slices.Clone(keywords)
 	slices.SortStableFunc(out, func(a, b string) int {
 		return rank(written, a) - rank(written, b)
@@ -203,27 +204,4 @@ func rank(names []string, keyword string) int {
 		return i
 	}
 	return len(names)
-}
-
-// memberNames returns the member names of whole, a JSON object, as written.
-func memberNames(whole jsontext.Value) []string {
-	if len(whole) == 0 {
-		return nil
-	}
-	dec := jsontext.NewDecoder(bytes.NewReader(whole))
-	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
-		return nil
-	}
-	var names []string
-	for dec.PeekKind() == '"' {
-		token, err := dec.ReadToken()
-		if err != nil {
-			return names
-		}
-		names = append(names, token.String())
-		if dec.SkipValue() != nil {
-			return names
-		}
-	}
-	return names
 }
