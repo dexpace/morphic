@@ -302,8 +302,8 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   `references/merging-main.md#replay-own-diff-onto-main` replays one:
   `git diff --binary "origin/main...<head>" -- <files> | git apply --3way`. Run the claim there and
   report the tree as that PR's head, not `main`. Unmerged paths take
-  `references/merging-main.md#resolve-a-claims-apply-conflict`; where nothing applied
-  (`references/merging-main.md#failed-apply-without-markers`), report that no test ran.
+  `references/merging-main.md#resolve-a-claims-apply-conflict`; where nothing applied, take
+  `references/merging-main.md#failed-apply-without-markers`.
 - **Why.** #2171's body stated a count with #2187 merged in, whose own conflicts with `main` left no
   tree, while #2171's files applied cleanly to #2187's head (#2366).
 - **Probe.** At #2187's head `12624a768`, with #2171's head `5ef173cc6`,
@@ -332,12 +332,30 @@ merge says nothing about it. These rules are the ways a merge loses one side.
   applying the rest. Where the tree lacks a file the diff touches, it exits 1
   (`error: <file>: does not exist in index`) and applies nothing, so a check reads the other head
   alone. Where it exits nonzero and `git diff --name-only --diff-filter=U` prints nothing, nothing
-  applied: `git reset -q --hard`, and report that no test ran.
+  applied: `git reset -q --hard` and take
+  `references/merging-main.md#apply-the-other-diff-onto-the-head`.
 - **Why.** At #2187's head `12624a768`, lacking three of a skills diff's files, the apply exited 1
   with an empty `git status`, and the skills lint passed (#2379).
 - **Probe.** In a scratch repository, a two-file diff applied onto a commit deleting one exits 1,
   and `git status --porcelain` and `git diff --name-only --diff-filter=U` print nothing; onto a
   conflicting one, both list the conflict.
+
+## Apply the other PR's diff onto the head where the head's applies nothing there
+`apply-the-other-diff-onto-the-head`
+
+- **Rule.** Where the head's diff applies nothing onto another PR's head
+  (`references/merging-main.md#failed-apply-without-markers`), as where that head lacks a file it
+  edits, apply the other PR's diff onto the head, limited to the files the claim reads, bar those
+  its own conflicts with `main` touch:
+  `git diff --binary "origin/main...<other head>" -- <files> | git apply --3way`. Run the claim
+  there and report the tree as the head holding those files of the other PR; where this applies
+  nothing too, report that no test ran.
+- **Why.** On #2187's head `12624a768`, lacking three skills files, #2379's diff applied nothing,
+  while #2187's end-to-end tests applied onto #2379's head, where the skills' test-name check ran
+  (#2379).
+- **Probe.** At #2379's `45b722950`,
+  `git diff --binary 4a7a384c9...12624a768 -- compilers/openapi/e2e | git apply --3way` exits 0,
+  staging seven files.
 
 ## Run the skills' Upkeep checks on each trial merge of a skill edit
 `trial-merge-lints-the-skills`
