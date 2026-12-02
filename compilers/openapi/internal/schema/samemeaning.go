@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"iter"
 	"maps"
 	"slices"
 	"strings"
@@ -224,19 +225,29 @@ func (m *sameMeaning) nodePairs(a, b ir.TypeID) ([][2]ir.TypeID, bool) {
 }
 
 // throughBareAliases returns id, or, where it names an alias adding nothing to
-// the node it names (bareAlias), the node its chain of such aliases ends on: an
-// alias adding nothing admits what its chain's end does. A chain longer than
-// the judgment's bound ends where the bound does.
+// the node it names (bareAlias), the node its chain of such aliases ends on
+// (bareAliasChain): an alias adding nothing admits what its chain's end does.
 func (m *sameMeaning) throughBareAliases(id ir.TypeID) ir.TypeID {
-	for range maxMeaningPairs {
-		node, held := m.nodes.node(id)
-		base, bare := bareAlias(node, held)
-		if !bare {
-			break
-		}
-		id = base
+	end := id
+	for at := range m.bareAliasChain(id) {
+		end = at
 	}
-	return id
+	return end
+}
+
+// bareAliasChain yields id, then each node its chain of bare aliases
+// (bareAlias) reaches, in order. A chain longer than the judgment's bound ends
+// where the bound does, after maxMeaningPairs steps.
+func (m *sameMeaning) bareAliasChain(id ir.TypeID) iter.Seq[ir.TypeID] {
+	return func(yield func(ir.TypeID) bool) {
+		for step := 0; yield(id) && step < maxMeaningPairs; step++ {
+			base, bare := bareAlias(m.nodes.node(id))
+			if !bare {
+				return
+			}
+			id = base
+		}
+	}
 }
 
 // bareAlias returns the node node names as its Base, where it is a Scalar or a

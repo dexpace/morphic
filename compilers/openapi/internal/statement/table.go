@@ -300,7 +300,7 @@ func (t *MemoizingSchemaReader) Conjoined(position *Schema, drop []string, holde
 	st := &Statement{Schema: &conjunction}
 	conjunction.of = st
 	for _, entry := range t.Read(position).Entries {
-		if holder != "" && (entry.Rel == holder || strings.HasPrefix(string(entry.Rel), string(holder)+"/")) {
+		if holder != "" && holder.Contains(entry.Rel) {
 			continue
 		}
 		if entry.Ref == nil {

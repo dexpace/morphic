@@ -6,7 +6,6 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"slices"
-	"strings"
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
@@ -60,13 +59,13 @@ func refBodyOf(loweringContext lowering.Ctx, schema *statement.Schema) (refBody,
 // (writesOnlyBound), where holder is a direct entry writing the union and
 // nothing else of a shape, no $ref and no allOf; and false otherwise.
 func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema, holder jsontext.Pointer) (*statement.Statement, []*statement.Schema, bool) {
-	if holder != "" && (strings.Count(string(holder), "/") != 2 || !strings.HasPrefix(string(holder), "/allOf/")) {
+	if holder != "" && holder.Parent() != "/allOf" {
 		return nil, nil, false
 	}
 	var ref *statement.Statement
 	writers := []*statement.Schema{schema}
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		held := holder != "" && (entry.Rel == holder || strings.HasPrefix(string(entry.Rel), string(holder)+"/"))
+		held := holder != "" && holder.Contains(entry.Rel)
 		switch {
 		case held && (entry.Rel != holder || entry.Ref != nil || entry.Wrapper || writesBesideUnion(entry.Schema)):
 			// The conjunction leaves the holder out whole, so it holds the

@@ -49,8 +49,8 @@ func saysNothingBeside(schema *statement.Schema, keyword string) bool {
 		return false
 	}
 	return !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
-		// Every note, readOnly and default among them, is read as saying
-		// nothing of a link, as before the shared reading.
+		// Every note says nothing of a link, readOnly and default among
+		// them, which keySaysNothing reads as saying something.
 		return key.Name != keyword && key.Name != "allOf" && key.Slot != specrules.SlotNotes && !keySaysNothing(schema, key)
 	})
 }

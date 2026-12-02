@@ -171,7 +171,20 @@ func (k Key) Defined() bool { return k.Slot != specrules.SlotUnknown }
 // read reports whether the key's value is read (specrules.ValueIsRead), as
 // every reader of a schema's keys reads it.
 func (k Key) read() bool {
-	return specrules.ValueIsRead(k.Name, k.Defined(), k.Null, k.EquatesToAbsence)
+	return specrules.ValueIsRead(k.Name, k.Defined(), k.valueForm())
+}
+
+// valueForm is the form of the key's value that Null and EquatesToAbsence
+// say (specrules.ValueForm).
+func (k Key) valueForm() specrules.ValueForm {
+	switch {
+	case k.EquatesToAbsence:
+		return specrules.ValueEquatesToAbsence
+	case k.Null:
+		return specrules.ValueNull
+	default:
+		return specrules.ValueStated
+	}
 }
 
 // ReadBeside reports whether key, written beside a reference under keyword,
