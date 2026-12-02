@@ -6706,7 +6706,11 @@ conjunct, `$ref` target or union branch writes the `type`, the `format` or the `
 is read from, so every spelling places a bound as its flat one does:
 `{allOf: [{type: integer, minimum: 0}, {format: unixtime}]}`, and `{$ref: U, minimum: 0}` where `U`
 writes `{allOf: [{type: integer}, {format: unixtime}]}`, each keep the `minimum` as
-`{type: integer, format: unixtime, minimum: 0}` does. An `Enum`'s root is its `ValueType`, and a `Union` of
+`{type: integer, format: unixtime, minimum: 0}` does. A `Union` reads it per variant, each as it is
+built, the branches a type beside the union conjoins with among them: beside
+`{type: integer, oneOf: [{format: unixtime}, {format: int32}]}`, one variant of which is seconds, a
+`minimum` is kept as beside the union of `{type: integer, format: unixtime}` and
+`{type: integer, format: int32}`, and beside widths alone it is held. An `Enum`'s root is its `ValueType`, and a `Union` of
 literals' each `Literal`'s, so what its members are, not the `format` beside them, decides:
 `{type: string, format: date-time, enum: [abc], maxLength: 3}`, whose member is no instant, is an
 `Enum` of `string` holding the length, a reference to it holds one beside it, and an enum an `allOf`
@@ -6801,6 +6805,7 @@ bound, and keeps the `$ref` verbatim ([`allof-refinement`](#allof-refinement)).
   `openapi/degraded-construct`, `openapi/unhomed-construct`
 - Tests: `schema.TestConstraints_ABoundIsReadWhereItsTypeTakesIt`,
   `schema.TestBoundRoot_EverySpellingPlacesABoundAsTheFlatOneDoes`,
+  `schema.TestBoundRoot_ABoundBesideAUnionBindsEachVariantsRoot`,
   `schema.TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite`,
   `schema.TestBoundRoot_AnEnumsRootIsItsValueType`,
   `schema.TestBoundRoot_AReferencedValueSetIsReadByItsNodesType`,

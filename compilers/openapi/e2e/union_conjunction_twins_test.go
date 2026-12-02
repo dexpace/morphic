@@ -262,7 +262,8 @@ func sameNode(t *testing.T, want, got bodyView, label string) {
 // kept, an unrecognized one restricting the target, a $ref branch, one
 // writing beside its $ref too, the one of the two $refs the election keeps,
 // and a type beside the body's $ref in each variant. The target's bounds stay
-// its own, and the body's own are the Union's, as beside an inline type.
+// its own, and the body's length, binding no uuid's or date's text, is kept on
+// the Union, as beside an inline type.
 func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const body = "$ref: '#/components/schemas/B'"
@@ -286,12 +287,12 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 				union := readings[false][row]["Flat"]["component"].View
 				require.Equal(t, ir.KindUnion, union.Kind, row)
 				require.Len(t, union.Variants, len(names), row)
-				wantBounds := ""
+				assert.Empty(t, union.Constraints, "%s: the target's bounds stay its own, the body's bind no variant's value", row)
 				if row == "Bounded" {
-					wantBounds = `{"maxLength":5,"uniqueItems":false}`
+					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:maxLength": ir.ReasonNoIRHome}, union.Kept, "%s: the Union keeps the body's length", row)
+				} else {
+					assert.Empty(t, union.Kept, "%s: each variant conjoins the body", row)
 				}
-				assert.Equal(t, wantBounds, union.Constraints, "%s: the target's bounds stay its own, the body's are the Union's", row)
-				assert.Empty(t, union.Kept, "%s: each variant conjoins the body", row)
 				for i, name := range names {
 					sameNode(t, viewOfComponent(doc, name, ""), union.Variants[i], row+" "+name)
 				}

@@ -220,7 +220,8 @@ func TestUnionBesideBody_ADeadBranchBesideAScalarBodyIsReported(t *testing.T) {
 // make a Union of the branches conjoined with the body, alike in every
 // spelling: formats alone as with the type written, the golden spec's
 // references to strings and to formatted strings, and two encodings; the
-// body's bound sits on the Union (GitHub #2108).
+// body's length, which binds no uuid's or date's text, is kept on the Union
+// (GitHub #2108).
 func TestUnionBesideBody_ABranchDeclaringShapeBesideAStringMakesAUnion(t *testing.T) {
 	t.Parallel()
 	shared := []string{
@@ -243,7 +244,8 @@ func TestUnionBesideBody_ABranchDeclaringShapeBesideAStringMakesAUnion(t *testin
 		assert.Len(t, view(row).Variants, 2, row)
 	}
 	assert.Equal(t, view("TypedFormats").Variants, view("Formats").Variants, "a format alone is its flat twin")
-	assert.Contains(t, view("Bounded").Constraints, `"maxLength":9`, "the body's bound is the Union's")
+	assert.Empty(t, view("Bounded").Constraints, "the body's length binds no variant's value")
+	assert.Equal(t, ir.ReasonNoIRHome, view("Bounded").Kept["openapi:maxLength"], "the Union keeps the body's length")
 	assert.Equal(t, []string{"component C1", "component C2"}, refsOf(view("Codes").Variants))
 	assert.Equal(t, []string{"component V4", "component V6"}, refsOf(view("Addresses").Variants))
 	encodings := make([]string, 0, len(view("Encodings").Variants))

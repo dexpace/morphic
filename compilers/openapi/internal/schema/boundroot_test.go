@@ -486,3 +486,78 @@ func TestBoundRoot_AReferencedSetReadsTheFormatItsConjunctsWrite(t *testing.T) {
 		})
 	}
 }
+
+// unionVariantSpellings are groups writing a bound beside a union of branches
+// of one kind, the first with each branch's type written on it, the rest with
+// the type beside the union, on another conjunct, behind a $ref the branches
+// are conjoined with, or the union behind a reference. One branch an instant
+// keeps the bound; branches all of their own values hold it.
+var unionVariantSpellings = []struct {
+	name, at  string
+	spellings [][]string
+}{
+	{name: "a variant of seconds", at: "P", spellings: unionBesideType(
+		"{oneOf: [{type: integer, format: unixtime}, {type: integer, format: int32}], minimum: 0}",
+		"integer", "[{format: unixtime}, {format: int32}]", "minimum: 0")},
+	{name: "variants of widths", at: "P", spellings: unionBesideType(
+		"{oneOf: [{type: integer, format: int64}, {type: integer, format: int32}], minimum: 0}",
+		"integer", "[{format: int64}, {format: int32}]", "minimum: 0")},
+	{name: "variants of instants' text", at: "P", spellings: unionBesideType(
+		"{oneOf: [{type: string, format: date-time}, {type: string, format: uuid}], maxLength: 9}",
+		"string", "[{format: date-time}, {format: uuid}]", "maxLength: 9")},
+	{name: "typed variants beside a body", at: "P", spellings: [][]string{
+		{"P: {oneOf: [{type: string, format: uuid}, {type: string, format: email}], maxLength: 9}"},
+		{"P: {type: string, maxLength: 9, oneOf: [{type: string, format: uuid}, {type: string, format: email}]}"},
+		{"P: {allOf: [{type: string, maxLength: 9}], oneOf: [{type: string, format: uuid}, {type: string, format: email}]}"},
+		{"P: {oneOf: [{type: string, format: uuid}, {type: string, format: email}], allOf: [{maxLength: 9}]}"},
+	}},
+	{name: "one live variant", at: "P", spellings: [][]string{
+		{"P: {type: string, format: uuid, maxLength: 9}"},
+		{"P: {type: string, maxLength: 9, oneOf: [{type: integer}, {format: uuid}]}"},
+	}},
+}
+
+// unionBesideType returns the spellings of a bound beside a union of branches
+// conjoined with the type kind: flat, the union's P; then the type beside it,
+// on an allOf entry with and without the bound, on the allOf beside the union,
+// behind a $ref with the bound
+// beside it, on an entry or on the $ref's own object, and a reference to such
+// a union with the bound beside it and beside an allOf over it.
+func unionBesideType(flat, kind, branches, bound string) [][]string {
+	conjoined := "{type: " + kind + ", oneOf: " + branches + "}"
+	return [][]string{
+		{"P: " + flat},
+		{"P: {type: " + kind + ", oneOf: " + branches + ", " + bound + "}"},
+		{"P: {allOf: [{type: " + kind + "}, {oneOf: " + branches + "}], " + bound + "}"},
+		{"P: {allOf: [{type: " + kind + ", " + bound + "}, {oneOf: " + branches + "}]}"},
+		{"P: {allOf: [{type: " + kind + ", " + bound + "}], oneOf: " + branches + "}"},
+		{"T: {type: " + kind + "}", "P: {$ref: '#/components/schemas/T', oneOf: " + branches + ", " + bound + "}"},
+		{"T: {type: " + kind + "}", "P: {allOf: [{$ref: '#/components/schemas/T'}, {" + bound + "}], oneOf: " + branches + "}"},
+		{"T: {type: " + kind + "}", "P: {allOf: [{$ref: '#/components/schemas/T', " + bound + "}, {oneOf: " + branches + "}]}"},
+		{"U: " + conjoined, "P: {$ref: '#/components/schemas/U', " + bound + "}"},
+		{"U: " + conjoined, "P: {allOf: [{$ref: '#/components/schemas/U'}], " + bound + "}"},
+	}
+}
+
+// TestBoundRoot_ABoundBesideAUnionBindsEachVariantsRoot pins that a bound
+// beside a union reaches its Constraints only where every variant of the
+// bound's kind is a value of that kind, read per variant whichever schema
+// writes the type a branch is conjoined with, and is kept verbatim with one
+// info otherwise: each spelling places it as the union of typed branches
+// does, in both declaration orders (docs/compilers/openapi.md#constraints).
+func TestBoundRoot_ABoundBesideAUnionBindsEachVariantsRoot(t *testing.T) {
+	t.Parallel()
+	for _, group := range unionVariantSpellings {
+		t.Run(group.name, func(t *testing.T) {
+			t.Parallel()
+			want := placementOf(t, group.spellings[0], group.at)
+			for _, spelling := range group.spellings {
+				reversed := slices.Clone(spelling)
+				slices.Reverse(reversed)
+				for _, written := range [][]string{spelling, reversed} {
+					assert.Equal(t, want, placementOf(t, written, group.at), "%s", strings.Join(written, "; "))
+				}
+			}
+		})
+	}
+}

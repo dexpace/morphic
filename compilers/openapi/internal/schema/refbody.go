@@ -152,8 +152,9 @@ func conjoinedRefBody(loweringContext lowering.Ctx, schema *statement.Schema) (r
 // conjunction, written at at, writes beside its $ref, on position and on its
 // inline entries but the union's holder, of the kind its $ref's target is:
 // those the Union holds, as beside a body naming its type inline, the
-// variants holding none (refConjoinedVariant). It returns what it read of
-// position.
+// variants holding none (refConjoinedVariant), and none a variant's root
+// marks, which the Union keeps where each is written (conjoinedUnionRoot). It
+// returns what it read of position.
 func refBodyBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, position *statement.Schema, at jsontext.Pointer, ref refBody,
 ) (*ir.Constraints, keySet, []ir.Diagnostic) {
 	var entries []annotation.FoldedAllOfEntry
@@ -163,8 +164,14 @@ func refBodyBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, positi
 		}
 	}
 	takes := kindOfType(ref.root.jsonType)
-	cons, diags := ConstraintsOf(loweringContext, unmodeled, position, entries, at, takes)
-	return cons, nodeBoundsRead(position, takes, cons, *unmodeled), diags
+	root, _ := conjoinedUnionRoot(loweringContext, position)
+	homes := boundHomes{value: takes}.heldOver(root, takes)
+	cons, diags := ConstraintsOf(loweringContext, unmodeled, position, entries, at, homes.value)
+	diags = append(diags, keepTextBounds(loweringContext, unmodeled, position, writtenKept(position, homes.heldText), at, root)...)
+	for _, entry := range entries {
+		diags = append(diags, keepTextBounds(loweringContext, unmodeled, entry.Node, writtenKept(entry.Node, homes.heldText), entry.At, root)...)
+	}
+	return cons, nodeBoundsRead(position, homes.value, cons, *unmodeled), diags
 }
 
 // conjoinedEntry reports whether entry, of schema's allOf, is a conjunct of

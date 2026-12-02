@@ -147,7 +147,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		}
 		principal := principalDispatch(*entry)
 		homes := nodeHomes(loweringContext, entry.schema.Schema, writers, principal, takes, heldRoot(loweringContext, refinement, schema, pointer, principal, root))
-		return withTextMet(loweringContext, homes, entry.schema.Schema, voices)
+		return unionHomes(loweringContext, schema, withTextMet(loweringContext, homes, entry.schema.Schema, voices), takes)
 	}
 	dispatch, _ := dispatchAt(loweringContext, schema, pointer)
 	if refined && refinement.sharesNoMember && dispatch.won == "" {
@@ -156,7 +156,21 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	voices := positionFoldedEntries(loweringContext, schema, pointer, ir.TypeRef{})
 	homes := nodeHomes(loweringContext, schema, contentWriters(schema, pointer, voices), dispatch, takes,
 		heldRoot(loweringContext, refinement, schema, pointer, dispatch, root))
-	return withTextMet(loweringContext, homes, schema, voices)
+	return unionHomes(loweringContext, schema, withTextMet(loweringContext, homes, schema, voices), takes)
+}
+
+// unionHomes returns homes, those of the node the position schema lowers to,
+// where that node is the Union its conjunction elects (unionNodeRoot),
+// whichever schema of the conjunction stands as its principal: of the kinds
+// takes names, the value bounds of those no variant's root marks, keeping the
+// rest (heldOver), the one-position rule read per variant.
+func unionHomes(loweringContext lowering.Ctx, schema *statement.Schema, homes boundHomes, takes kindSet) boundHomes {
+	root, union := unionNodeRoot(loweringContext, schema)
+	if !union {
+		return homes
+	}
+	homes.value = takes
+	return homes.heldOver(root, takes)
 }
 
 // heldRoot returns the boundRoot of the node the position schema, written at

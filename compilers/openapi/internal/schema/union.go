@@ -120,6 +120,13 @@ func keepBesideStandingUnion(loweringContext lowering.Ctx, schema *statement.Sch
 	foldedEntries := st.foldedEntries(loweringContext, schema, pointer)
 	cons, consDiags := ConstraintsOf(loweringContext, unmodeled, schema, foldedEntries, pointer, st.homes.value)
 	diags = append(append(diags, consDiags...), keepHeldText(loweringContext, unmodeled, schema, foldedEntries, pointer, st.homes)...)
+	if refinementValue, refined := refinementOf(loweringContext, schema, pointer); refined && st.of == nil && refinementValue.principal != nil {
+		// An inline principal beside the union, a body, keeps where it is
+		// written what the Union holds none of, as no entry keeper claims it.
+		principal := refinementValue.principal
+		kept := writtenKept(principal.schema.Schema, st.homes.heldText)
+		diags = append(diags, keepTextBounds(loweringContext, unmodeled, principal.schema.Schema, kept, principal.pointer, st.homes.root)...)
+	}
 	return cons, nodeBoundsRead(schema, st.homes.value, cons, *unmodeled), diags
 }
 
