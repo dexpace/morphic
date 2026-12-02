@@ -44,8 +44,8 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 	}
 	members := site.enumMembers(loweringContext)
 	var diags []ir.Diagnostic
-	var claims annotation.KeptKeywordClaims
-	keeps := builtKeeps{claims: &claims, pointer: written, placement: site.placement}
+	var pendingKeeps annotation.KeptKeywordClaims
+	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: written, placement: site.placement}
 	takes := site.boundTakes(loweringContext)
 	build := func(common ir.TypeCommon) ir.TypeDef {
 		// The degenerate list first, then the budget. They cannot both hold — a
@@ -103,7 +103,7 @@ func lowerEnum(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 		td := build(common)
 		return td, valueSetReads(loweringContext, site.schema, td) | valueSetBoundsRead(site.schema, td, site.homesOf(loweringContext, td))
 	})
-	built.claims.AddAll(claims)
+	built.pendingKeeps.AddAll(pendingKeeps)
 	return built, diags
 }
 
@@ -602,14 +602,14 @@ func lowerConstEnumBottom(loweringContext lowering.Ctx, ts *compile.Types, site 
 // the const (keepChosenSet), as an enum there lowers.
 func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSite, valueType ir.PrimitiveKind) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	var claims annotation.KeptKeywordClaims
-	keeps := builtKeeps{claims: &claims, pointer: site.pointer, placement: site.placement}
+	var pendingKeeps annotation.KeptKeywordClaims
+	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: site.pointer, placement: site.placement}
 	built := internNode(loweringContext, ts, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		td := &ir.Enum{TypeCommon: common, ValueType: valueType, Closed: true}
 		diags = keepChosenSet(loweringContext, keeps, &td.Unmodeled, site, "const")
 		return td, valueSetReads(loweringContext, site.schema, td)
 	})
-	built.claims.AddAll(claims)
+	built.pendingKeeps.AddAll(pendingKeeps)
 	return built, diags
 }
 
@@ -619,7 +619,7 @@ func emptyConstSet(loweringContext lowering.Ctx, ts *compile.Types, site valueSe
 // beside it refuses the rest (judgeSetMembers): the Enum then holds every value
 // an instance is. It is kept under its keyword's key, as written there, where
 // keeps says; one an entry writes is the principal's build's keep, which the
-// node's settlement places as any writer's (claimBuilt,
+// node's settlement places as any writer's (addBuiltPendingKeeps,
 // docs/compilers/openapi.md#allof-refinement).
 func keepChosenSet(loweringContext lowering.Ctx, keeps builtKeeps, unmodeled *ir.Unmodeled, site valueSetSite, keyword string) []ir.Diagnostic {
 	reason := ir.ReasonDegradedLowering

@@ -121,8 +121,9 @@ func modelTakes(takes kindSet) kindSet {
 // unmodeled, under openapi:<keyword> with no_ir_home, for a position whose
 // value is text of another kind, root says which, whose Constraints hold none
 // (boundRoot), with an info at each: those written beside the position's own
-// keywords, and those an inline allOf entry keeps (claimOwnKeywords). The node
-// or carrier holding the position's bounds keeps them, and nothing else does.
+// keywords, and those an inline allOf entry keeps (addOwnKeywordPendingKeeps).
+// The node or carrier holding the position's bounds keeps them, and nothing
+// else does.
 func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, bounds []string, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
@@ -448,7 +449,7 @@ func referenceBoundsKept(loweringContext lowering.Ctx, held ir.Unmodeled, schema
 // Constraints hold none (keepTextBounds). The position, the outermost writer,
 // takes the plain key; a principal writing a bound alike is that one writing,
 // and one writing it otherwise takes its entry key. An allOf entry writing one
-// keeps it as its own (claimOwnKeywords).
+// keeps it as its own (addOwnKeywordPendingKeeps).
 func heldTextKept(loweringContext lowering.Ctx, schema *statement.Schema, foldedEntries []annotation.FoldedAllOfEntry, pointer jsontext.Pointer,
 	homes boundHomes,
 ) (ir.Unmodeled, annotation.KeptReports) {

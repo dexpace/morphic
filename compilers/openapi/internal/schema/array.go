@@ -30,8 +30,8 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 	foldedEntries []annotation.FoldedAllOfEntry, homes boundHomes,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	var claims annotation.KeptKeywordClaims
-	keeps := builtKeeps{claims: &claims, pointer: pointer, placement: placement}
+	var pendingKeeps annotation.KeptKeywordClaims
+	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, placement: placement}
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
 	writer, written := elementWriter(schema, pointer, foldedEntries)
 	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
@@ -51,7 +51,7 @@ func lowerArray(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		diags = append(diags, elementDiags...)
 		return &ir.List{TypeCommon: common, ElementType: element, Constraints: cons}, read
 	})
-	built.claims.AddAll(claims)
+	built.pendingKeeps.AddAll(pendingKeeps)
 	return built, diags
 }
 

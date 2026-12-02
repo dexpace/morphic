@@ -722,20 +722,20 @@ func restates(pairs []nodeview.Pair, written, target *statement.Schema) bool {
 // which no validation reads.
 var noteKeywords = []string{"title", "description", "example", "examples", "deprecated", "externalDocs", "$comment"}
 
-// record claims on claims what k keeps, positionNode being the node the
+// record adds to pendingKeeps what k keeps, positionNode being the node the
 // position owns, nil where it owns none (refinedShape), named how the builder
 // of an inline principal building positionNode names it, and carried how the
 // carrier holding the position keeps what it has no field for, nil at a node. A
 // branch the IR cannot hold is reported by the keeper, and nothing here claims
 // it was kept.
-func (k outcomeKeeps) record(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
 	positionNode ir.TypeDef, named string, carried CarrierKeepers,
 ) []ir.Diagnostic {
 	shape := k.shape
 	if k.refined {
 		shape = refinedShape(loweringContext, schema, k.comp, k.principal, positionNode, named)
 	}
-	diags := k.claimPositionKeeps(loweringContext, claims, schema, pointer, positionNode, shape)
+	diags := k.addPositionPendingKeeps(loweringContext, pendingKeeps, schema, pointer, positionNode, shape)
 	diags = append(diags, k.reportCapped(loweringContext)...)
 	report := func(keptEntryValue keptEntry) ir.Diagnostic {
 		return loweringContext.DiagAt(ir.SeverityInfo, wholeCode(keptEntryValue), keptEntryValue.entry.pointer, "%s",
@@ -749,24 +749,24 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, claims *annotation.Ke
 		if inline && lowersFrom(principal, keptEntryValue.entry) {
 			role = annotation.WritesLoweredFrom
 		}
-		diags = append(diags, claimKeptEntry(loweringContext, &entries, k.comp, keptEntryValue, role, shape, false, report)...)
+		diags = append(diags, addKeptEntryPendingKeeps(loweringContext, &entries, k.comp, keptEntryValue, role, shape, false, report)...)
 	}
 	if k.cutBy != "" {
 		entries.DropReports(k.cutReport(pointer))
 	}
 	k.keepPastWholePrincipal(loweringContext, &entries, schema, pointer, report)
-	claimWritings(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(claims.Keywords(), entries.Keywords())...)
-	claims.AddAll(entries)
-	return k.reportCut(loweringContext, diags, pointer, keptBeside(claims, positionNode, pointer))
+	addWritingPendingKeeps(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textMet, slices.Concat(pendingKeeps.Keywords(), entries.Keywords())...)
+	pendingKeeps.AddAll(entries)
+	return k.reportCut(loweringContext, diags, pointer, keptBeside(pendingKeeps, positionNode, pointer))
 }
 
 // keepPastWholePrincipal claims, where the inline principal's entry is kept
 // whole, each other writing of a bound whose writers meet in a value none of
 // them writes (textVoices.values): that value, claimed on the principal, is
 // held whole with it, so each writing it replaced is kept as written, the
-// position's at the position and an entry's under that entry, as the ledger
-// keeps writers that part, report wording an entry's as it does.
-func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
+// position's at the position and an entry's under that entry, as the pending
+// keeps keeps writers that part, report wording an entry's as it does.
+func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema,
 	pointer jsontext.Pointer, report func(keptEntry) ir.Diagnostic,
 ) {
 	whole := k.principal != nil && slices.ContainsFunc(k.entries, func(keptEntryValue keptEntry) bool {
@@ -779,7 +779,7 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claim
 	for _, keyword := range slices.Sorted(maps.Keys(k.textMet.values)) {
 		for _, writer := range k.textMet.consumed[keyword] {
 			if writer == schema {
-				claimKeeping(loweringContext, claims, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer, k.root))
+				addPendingKeeping(loweringContext, pendingKeeps, positionSite(k.comp.pointer), schema, textBounds(loweringContext, schema, []string{keyword}, pointer, k.root))
 				continue
 			}
 			at := slices.IndexFunc(k.comp.entries, func(allOfEntryValue allOfEntry) bool {
@@ -791,18 +791,18 @@ func (k outcomeKeeps) keepPastWholePrincipal(loweringContext lowering.Ctx, claim
 			entry := k.comp.entries[at]
 			site := entrySiteAt(k.comp, entry.pointer, annotation.WritesBeside)
 			kept := keptEntry{entry: entry, residue: []string{keyword}, own: []string{keyword}, text: keyBit(keyword), root: k.root}
-			claims.AddEntry(keptEntrySite(loweringContext, k.comp, kept, site, report))
-			claimKeeping(loweringContext, claims, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer, k.root))
+			pendingKeeps.AddEntry(keptEntrySite(loweringContext, k.comp, kept, site, report))
+			addPendingKeeping(loweringContext, pendingKeeps, site, writer, textBounds(loweringContext, writer, []string{keyword}, entry.pointer, k.root))
 		}
 	}
 }
 
-// keptBeside returns the keywords written beside the allOf at pointer that
-// the position keeps, each under its own key, sorted: those claims holds of
+// keptBeside returns the keywords written beside the allOf at pointer that the
+// position keeps, each under its own key, sorted: those pendingKeeps hold of
 // its writing and those positionNode, the node it owns, nil where it owns none,
 // holds already.
-func keptBeside(claims *annotation.KeptKeywordClaims, positionNode ir.TypeDef, pointer jsontext.Pointer) []string {
-	out := claims.KeptUnderOwnKeyAt(pointer)
+func keptBeside(pendingKeeps *annotation.KeptKeywordClaims, positionNode ir.TypeDef, pointer jsontext.Pointer) []string {
+	out := pendingKeeps.KeptUnderOwnKeyAt(pointer)
 	if positionNode != nil {
 		for key, entry := range positionNode.Common().Unmodeled {
 			if keyword, kept := annotation.EntryKeyword(key); kept && entry.Provenance.Pointer == pointer+ids.Ptr(keyword) && !slices.Contains(out, keyword) {
@@ -814,13 +814,13 @@ func keptBeside(claims *annotation.KeptKeywordClaims, positionNode ir.TypeDef, p
 	return out
 }
 
-// claimPositionKeeps claims what the position schema, written at pointer,
-// keeps of its own beside what it lowered to, shape: its unread keywords, a
-// discriminator beside one the node positionNode holds, the bounds text of
-// another kind holds none of, the unions it keeps as validation logic, the
-// null branches a collapsed union lifts and the $ref conjuncts it leaves
-// unlowered, the last reported where written.
-func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema,
+// addPositionPendingKeeps adds as pending keeps what the position schema,
+// written at pointer, keeps of its own beside what it lowered to, shape: its
+// unread keywords, a discriminator beside one the node positionNode holds, the
+// bounds text of another kind holds none of, the unions it keeps as validation
+// logic, the null branches a collapsed union lifts and the $ref conjuncts it
+// leaves unlowered, the last reported where written.
+func (k outcomeKeeps) addPositionPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema,
 	pointer jsontext.Pointer, positionNode ir.TypeDef, shape string,
 ) []ir.Diagnostic {
 	position := positionSite(pointer)
@@ -844,14 +844,14 @@ func (k outcomeKeeps) claimPositionKeeps(loweringContext lowering.Ctx, claims *a
 		}},
 	}
 	for _, keepingValue := range keepings {
-		claimKeeping(loweringContext, claims, position, schema, keepingValue)
+		addPendingKeeping(loweringContext, pendingKeeps, position, schema, keepingValue)
 	}
 	kept, reports := nullBranchesKept(loweringContext, k.nulls)
 	// A $ref kept writes only its text, which every JSON holds: what keeping it
 	// reports is of no entry it keeps.
 	refKept, refDiags := keepRefConjuncts(loweringContext, &kept, k.refEntries, pointer)
 	reports = append(reports, annotation.ReportsOf("", refDiags...)...)
-	diags := claimKeptAs(loweringContext, claims, position, kept, reports, annotation.KeptByReader{}, nil, false)
+	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, position, kept, reports, annotation.KeptByReader{}, nil, false)
 	alone := usesOneRef(loweringContext, schema, k.comp)
 	for _, b := range k.refEntries {
 		// A $ref naming nothing is reported where the reference is resolved,

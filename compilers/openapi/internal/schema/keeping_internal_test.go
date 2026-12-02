@@ -33,11 +33,11 @@ func componentOf(t *testing.T, components, name string) (*Lowerer, *statement.St
 func TestClaimKeeping_ClaimsOnlyAKeyTheSchemaWrites(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
-	var claims annotation.KeptKeywordClaims
+	var pendingKeeps annotation.KeptKeywordClaims
 	keepingValue := keeping{keys: []string{"exclusiveMinimum", "maxLength", "readOnly"}, reason: ir.ReasonDegradedLowering,
 		keep: func(*ir.Unmodeled, []string) []ir.Diagnostic { return nil }}
-	claimKeeping(lowerer.Ctx, &claims, positionSite(at), schema, keepingValue)
-	assert.Equal(t, []string{"readOnly"}, claims.Keywords(), "what S does not write is no claim")
+	addPendingKeeping(lowerer.Ctx, &pendingKeeps, positionSite(at), schema, keepingValue)
+	assert.Equal(t, []string{"readOnly"}, pendingKeeps.Keywords(), "what S does not write is no claim")
 }
 
 // TestWriterOf_NamesTheEntryWritingAKeptValue pins who writes what a principal's
@@ -89,16 +89,16 @@ func TestPreserveRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 		keptAt = append(keptAt, pointer)
 		return nil
 	}}
-	var claims annotation.KeptKeywordClaims
-	PreserveRefSiteKeywords(lowerer.Ctx, lowerer.Types, &claims, js, target, at, keepers)
+	var pendingKeeps annotation.KeptKeywordClaims
+	PreserveRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, js, target, at, keepers)
 	assert.Equal(t, []jsontext.Pointer{at + "/allOf/1"}, keptAt, "the entry's xml is the carrier's to keep")
 }
 
 // TestPreserveValidationOnlyKeyword_RecordsWhatItCannotKeep pins a
 // validation-only keyword no JSON holds: refused, kept nowhere, and its site
 // recorded as discarded, so what it names is pruned. A keeping the node's
-// ledger settles is refused by the ledger first, so a direct keeper is held
-// here.
+// pending keeps settle is refused by the pending keeps first, so a direct
+// keeper is held here.
 func TestPreserveValidationOnlyKeyword_RecordsWhatItCannotKeep(t *testing.T) {
 	t.Parallel()
 	lowerer, js, at := componentOf(t, "    S: {type: string, not: {foo: .nan}}\n", "S")

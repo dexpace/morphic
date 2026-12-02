@@ -235,8 +235,8 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var text []string
-	var claims annotation.KeptKeywordClaims
-	keeps := builtKeeps{claims: &claims, pointer: pointer, placement: placement}
+	var pendingKeeps annotation.KeptKeywordClaims
+	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, placement: placement}
 	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		baseRef := ts.PrimitiveRef(shape.base)
 		writers := contentWriters(schema, pointer, foldedEntries)
@@ -280,7 +280,7 @@ func hoistScalar(loweringContext lowering.Ctx, ts *compile.Types, depth int, sch
 		diags = append(diags, keepTextAround(loweringContext, placement, &built, schema, text, foldedEntries, pointer, homes)...)
 	}
 	// What the build kept on a principal's node is claimed after its readers.
-	built.claims.AddAll(claims)
+	built.pendingKeeps.AddAll(pendingKeeps)
 	return built, diags
 }
 

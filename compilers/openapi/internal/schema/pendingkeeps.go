@@ -23,8 +23,8 @@ import (
 // The claimant: every writer of a node claims what it keeps on the node's
 // ledger (annotation.KeptKeywordClaims), and the frame owning the node settles
 // it once (docs/compilers/openapi.md#allof-inline-residue). What a claim
-// carries that the ledger does not decide is decided here: where its writer
-// stands, the bound a boolean exclusive flag modifies, and whether the
+// carries that the pending keeps do not decide is decided here: where its
+// writer stands, the bound a boolean exclusive flag modifies, and whether the
 // promotion policy reads its key, which keeps it at every writer.
 
 // positionSite is the writing site of the schema written at pointer, the
@@ -43,35 +43,35 @@ func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotatio
 	return annotation.WritingSite{Pointer: pointer, EntryKey: comp.entryKey(pointer), Role: role, Order: order}
 }
 
-// claimKeeping records on claims, as site's, a pending keep of each of
-// keepingValue's keys that schema writes, by the YAML node it is written as,
+// addPendingKeeping records on pendingKeeps, as site's, a pending keep of each
+// of keepingValue's keys that schema writes, by the YAML node it is written as,
 // which the node renders when it settles. A key schema does not write is
-// skipped, so keepingValue never keeps it. The keys that settle under their own key
-// are handed to keepingValue's keep together, or to its keepAtPosition, where
-// it has one and the node reports them at its position
+// skipped, so keepingValue never keeps it. The keys that settle under their own
+// key are handed to keepingValue's keep together, or to its keepAtPosition,
+// where it has one and the node reports them at its position
 // (annotation.KeptKeywordKeeping).
-func claimKeeping(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
+func addPendingKeeping(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
 	keepingValue keeping,
 ) {
 	if len(keepingValue.keys) == 0 {
 		return
 	}
-	keeper := &annotation.KeptKeywordKeeping{Keep: keepingValue.keep, KeepAtPosition: keepingValue.keepAtPosition}
+	chosenKeeping := &annotation.KeptKeywordKeeping{Keep: keepingValue.keep, KeepAtPosition: keepingValue.keepAtPosition}
 	for _, keyword := range keepingValue.keys {
 		node := keyNode(schema, keyword)
 		if node == nil {
 			continue
 		}
-		claim := claimOf(loweringContext, site, annotation.EntryKey("", keyword), keyword, nil, keepingValue.reason, keeper)
-		claim.Written, claim.Modifies = node, boundModifiedBy(keyword, node)
-		claims.Add(claim)
+		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", keyword), keyword, nil, keepingValue.reason, chosenKeeping)
+		pendingKeep.Written, pendingKeep.Modifies = node, boundModifiedBy(keyword, node)
+		pendingKeeps.Add(pendingKeep)
 	}
 }
 
-// claimOf is the claim of what site keeps of keyword under key, kept by keeper,
-// a reader's keep (annotation.KeptByReader).
-func claimOf(loweringContext lowering.Ctx, site annotation.WritingSite, key, keyword string, value ir.RawValue, reason ir.UnmodeledReason,
-	keeper *annotation.KeptKeywordKeeping,
+// pendingKeepOf is the pending keep of what site keeps of keyword under key,
+// kept by chosenKeeping, a reader's keep (annotation.KeptByReader).
+func pendingKeepOf(loweringContext lowering.Ctx, site annotation.WritingSite, key, keyword string, value ir.RawValue, reason ir.UnmodeledReason,
+	chosenKeeping *annotation.KeptKeywordKeeping,
 ) annotation.KeptKeywordClaim {
 	return annotation.KeptKeywordClaim{
 		Key:                    key,
@@ -81,37 +81,36 @@ func claimOf(loweringContext lowering.Ctx, site annotation.WritingSite, key, key
 		Reason:                 reason,
 		WrittenBy:              site,
 		Source:                 annotation.KeptByReader{},
-		KeptBy:                 keeper,
+		KeptBy:                 chosenKeeping,
 		KeptAtEveryWritingSite: loweringContext.Promoter().Reads(key),
 	}
 }
 
-// claimKeptAs claims each entry of kept, what site wrote, as from source, with
-// the reports its keeping paired with its key, and returns the reports of
-// none. written, where it is not nil, is the schema site writes, whose keyword
-// an entry kept at that keyword's node renders from
-// (annotation.KeptKeywordClaim.Written).
-// entryUnread says kept is what an allOf entry leaves unread, which that entry
-// kept whole holds, so no key of it is kept at every writing site, not even
-// an extension the promotion policy reads.
-func claimKeptAs(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
+// addPendingKeepsKeptAs adds a pending keep of each entry of kept, what site
+// wrote, as from source, with the reports its keeping paired with its key, and
+// returns the reports of none. written, where it is not nil, is the schema site
+// writes, whose keyword an entry kept at that keyword's node renders from
+// (annotation.KeptKeywordClaim.Written). entryUnread says kept is what an allOf
+// entry leaves unread, which that entry kept whole holds, so no key of it is
+// kept at every writing site, not even an extension the promotion policy reads.
+func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.WritingSite, kept ir.Unmodeled,
 	keptReports annotation.KeptReports, source annotation.KeptKeywordSource, written *statement.Schema, entryUnread bool,
 ) []ir.Diagnostic {
 	reports, rest := keyedReports(kept, keptReports)
 	diags := keptReports.Diagnostics()
 	for _, key := range reportOrder(kept, reports, len(diags)) {
 		entry := kept[key]
-		claim := claimOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
-		if written != nil && entry.Provenance.Pointer == site.Pointer+ids.Ptr(claim.Keyword) {
-			claim.Written = keyNode(written, claim.Keyword)
+		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		if written != nil && entry.Provenance.Pointer == site.Pointer+ids.Ptr(pendingKeep.Keyword) {
+			pendingKeep.Written = keyNode(written, pendingKeep.Keyword)
 		}
 		for _, i := range reports[key] {
-			claim.Report = append(claim.Report, diags[i])
+			pendingKeep.Report = append(pendingKeep.Report, diags[i])
 		}
-		claim.Provenance = entry.Provenance
-		claim.KeptAtEveryWritingSite = claim.KeptAtEveryWritingSite && !entryUnread
-		claim.Source = source
-		claims.Add(claim)
+		pendingKeep.Provenance = entry.Provenance
+		pendingKeep.KeptAtEveryWritingSite = pendingKeep.KeptAtEveryWritingSite && !entryUnread
+		pendingKeep.Source = source
+		pendingKeeps.Add(pendingKeep)
 	}
 	return rest
 }
@@ -132,19 +131,19 @@ func keyedReports(kept ir.Unmodeled, reports annotation.KeptReports) (map[string
 	return out, rest
 }
 
-// claimWritings claims what each writer of the node of comp, the allOf schema
-// writes, writes of a keyword an entry of kept or another writer keeps
-// (claimed) and reads into the node,
-// as the one value its key holds (annotation.ConsumedIntoNode): the
-// position and each inline entry, as principal, the inline principal or nil,
-// says it stands. Each writer is read once, but for a writing of a bound the
-// value its writers meet in replaces (textVoices.consumedFrom), which the node
-// holds as no value of its own.
-func claimWritings(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
-	principal *allOfEntry, met textVoices, claimed ...string,
+// addWritingPendingKeeps adds as pending keeps what each writer of the node of
+// comp, the allOf schema writes, writes of a keyword an entry of kept or
+// another writer keeps (pendingKept) and reads into the node, as the one value
+// its key holds (annotation.ConsumedIntoNode): the position and each inline
+// entry, as principal, the inline principal or nil, says it stands. Each writer
+// is read once, but for a writing of a bound the value its writers meet in
+// replaces (textVoices.consumedFrom), which the node holds as no value of its
+// own.
+func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition, kept []keptEntry,
+	principal *allOfEntry, met textVoices, pendingKept ...string,
 ) {
 	keywords := map[string]bool{}
-	for _, keyword := range claimed {
+	for _, keyword := range pendingKept {
 		keywords[keyword] = true
 	}
 	for _, keptEntryValue := range kept {
@@ -155,7 +154,7 @@ func claimWritings(loweringContext lowering.Ctx, claims *annotation.KeptKeywordC
 	if len(keywords) == 0 {
 		return
 	}
-	claimWritten(loweringContext, claims, positionSite(comp.pointer), schema, keywords, met.consumedFrom(schema))
+	addWrittenPendingKeeps(loweringContext, pendingKeeps, positionSite(comp.pointer), schema, keywords, met.consumedFrom(schema))
 	principalAt, inline := inlinePrincipal(principal)
 	for _, entry := range comp.entries {
 		if !stated(entry.schema.Schema) || entry.schema.Ref != nil && !failedRef(loweringContext, entry) {
@@ -166,35 +165,36 @@ func claimWritings(loweringContext lowering.Ctx, claims *annotation.KeptKeywordC
 			role = annotation.WritesLoweredFrom
 		}
 		site := entrySiteAt(comp, entry.pointer, role)
-		if claimWritten(loweringContext, claims, site, entry.schema.Schema, keywords, met.consumedFrom(entry.schema.Schema)) {
-			claims.AddEntry(loweredEntrySite(loweringContext, comp, entry, site))
+		if addWrittenPendingKeeps(loweringContext, pendingKeeps, site, entry.schema.Schema, keywords, met.consumedFrom(entry.schema.Schema)) {
+			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, entry, site))
 		}
 	}
 }
 
-// recordFoldedEntry records on claims the entry of comp written at site, a
-// folded entry claiming what its fold keeps, as written: of several entries
+// recordFoldedEntry records on pendingKeeps the entry of comp written at site,
+// a folded entry claiming what its fold keeps, as written: of several entries
 // keeping a value alike, the settlement reports it at the one whose entry as
 // written sorts first, so the order of entries written otherwise decides
 // nothing (docs/compilers/openapi.md#allof-inline-residue). A folded entry
-// keeps nothing another writer writes otherwise, which keeps its entry, so
-// its record words no apart report. An entry comp does not hold is recorded
-// by no one.
-func recordFoldedEntry(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, comp allOfComposition, site annotation.WritingSite) {
+// keeps nothing another writer writes otherwise, which keeps its entry, so its
+// record words no apart report. An entry comp does not hold is recorded by no
+// one.
+func recordFoldedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, comp allOfComposition, site annotation.WritingSite) {
 	if i, listed := site.Order.Entry(); listed {
 		entry := comp.entries[i]
 		whole, _ := renderedWhole(entry.schema.Node)
-		claims.AddEntry(annotation.KeptEntry{Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer)})
+		pendingKeeps.AddEntry(annotation.KeptEntry{Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer)})
 	}
 }
 
-// claimWritten claims each of keywords schema, written at site, writes, as
-// read into the node (claimWritings): a value written as the keyword left out
-// says nothing, and claims none, nor does one of replaced.
-func claimWritten(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
+// addWrittenPendingKeeps adds a pending keep of each of keywords schema,
+// written at site, writes, as read into the node (addWritingPendingKeeps): a
+// value written as the keyword left out says nothing, and claims none, nor does
+// one of replaced.
+func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, site annotation.WritingSite, schema *statement.Schema,
 	keywords map[string]bool, replaced keySet,
 ) bool {
-	claimed := false
+	pending := false
 	for _, key := range schema.Keys {
 		if !keywords[key.Name] || !hasKey(schema, key.Name) || annotation.WritesKeywordLeftOut(schema, key.Name) || replaced&keyBit(key.Name) != 0 {
 			continue
@@ -203,12 +203,12 @@ func claimWritten(loweringContext lowering.Ctx, claims *annotation.KeptKeywordCl
 		if err != nil || len(raw) == 0 {
 			continue
 		}
-		claim := claimOf(loweringContext, site, annotation.EntryKey("", key.Name), key.Name, raw, ir.ReasonDegradedLowering, nil)
-		claim.Source = annotation.ConsumedIntoNode{}
-		claims.Add(claim)
-		claimed = true
+		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", key.Name), key.Name, raw, ir.ReasonDegradedLowering, nil)
+		pendingKeep.Source = annotation.ConsumedIntoNode{}
+		pendingKeeps.Add(pendingKeep)
+		pending = true
 	}
-	return claimed
+	return pending
 }
 
 // reportOrder returns the keys of kept in the order their reports, indices
@@ -268,23 +268,23 @@ func boundModified(key, keyword string, value ir.RawValue) string {
 	}
 }
 
-// settleOn settles claims onto unmodeled, a node's or a carrier's Unmodeled,
-// what it holds already standing as written by its position, whose reports
-// were drawn as it kept them, provenance the position's.
-func settleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, claims *annotation.KeptKeywordClaims, at jsontext.Pointer) []ir.Diagnostic {
-	if claims.Empty() {
+// settleOn settles pendingKeeps onto unmodeled, a node's or a carrier's
+// Unmodeled, what it holds already standing as written by its position, whose
+// reports were drawn as it kept them, provenance the position's.
+func settleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.KeptKeywordClaims, at jsontext.Pointer) []ir.Diagnostic {
+	if pendingKeeps.Empty() {
 		return nil
 	}
 	var settled annotation.KeptKeywordClaims
 	position := positionSite(at)
 	for _, key := range slices.Sorted(maps.Keys(*unmodeled)) {
 		entry := (*unmodeled)[key]
-		claim := claimOf(loweringContext, position, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
-		claim.Provenance = entry.Provenance
-		settled.Add(claim)
+		pendingKeep := pendingKeepOf(loweringContext, position, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		pendingKeep.Provenance = entry.Provenance
+		settled.Add(pendingKeep)
 	}
-	settled.AddAll(*claims)
-	*claims = annotation.KeptKeywordClaims{}
+	settled.AddAll(*pendingKeeps)
+	*pendingKeeps = annotation.KeptKeywordClaims{}
 	kept, diags := settled.Settle(loweringContext.Place().At(at))
 	*unmodeled = kept
 	if len(kept) == 0 {

@@ -330,13 +330,13 @@ func keepLiftedNulls(loweringContext lowering.Ctx, schema *statement.Schema, poi
 	var diags []ir.Diagnostic
 	if unionSite.holder == schema {
 		key := unionSite.loweredKeyword(loweringContext)
-		keeps := builtKeeps{claims: &built.claims, pointer: pointer, placement: placement}
+		keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
 		diags = keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 			return preserveUnusedCombinator(loweringContext, unmodeled, unionSite, key)
 		})
 	}
 	kept, reports := nullBranchesKept(loweringContext, nullBranchKeeps(loweringContext, schema, unionSite.holder, unionSite.pointer))
-	return append(diags, claimBuilt(loweringContext, placement, &built.claims, pointer, kept, reports)...)
+	return append(diags, addBuiltPendingKeeps(loweringContext, placement, &built.pendingKeeps, pointer, kept, reports)...)
 }
 
 // noLiveBranchWhy says why no branch of a union lives where an info says so:
@@ -691,7 +691,7 @@ func lowerBesideUnmodeledUnion(loweringContext lowering.Ctx, ts *compile.Types, 
 	}
 	if built.node != nil {
 		deferDiscriminatorBesideUnion(loweringContext, schema, schema, built.node)
-		keeps := builtKeeps{claims: &built.claims, pointer: pointer, placement: placement}
+		keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
 		diags = append(diags, keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 			return preserveUnionSiblingsAt(loweringContext, unmodeled, schema, pointer, reason, why)
 		})...)

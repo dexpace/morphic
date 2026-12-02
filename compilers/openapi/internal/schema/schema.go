@@ -328,7 +328,7 @@ func keptOn(loweringContext lowering.Ctx, schema *statement.Schema, target ir.Ty
 	if LoweredToOwnNode(loweringContext, pointer, target) {
 		positionNode = built.node
 	}
-	return keeps.record(loweringContext, &built.claims, schema, pointer, positionNode, built.shape, nil)
+	return keeps.record(loweringContext, &built.pendingKeeps, schema, pointer, positionNode, built.shape, nil)
 }
 
 // lowerSchemaBody lowers the body itself, handling the $dynamicRef expansion and

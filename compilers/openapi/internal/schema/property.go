@@ -32,10 +32,10 @@ func FillPropertyDetail(loweringContext lowering.Ctx, ts *compile.Types, propert
 	property.Default = def
 	diags = append(diags, fillPropertyVisibility(loweringContext, property, use.Site(js.Schema).Chain(), pointer)...)
 	diags = append(diags, fillPropertyConstraints(loweringContext, property, js.Schema, use.FoldedAllOfEntries, pointer)...)
-	var claims annotation.KeptKeywordClaims
-	diags = append(diags, fillPropertyAnnotations(loweringContext, property, &claims, js.Schema, use, pointer)...)
-	diags = append(diags, PreserveRefSiteKeywords(loweringContext, ts, &claims, js, property.Type, pointer, nil)...)
-	return append(diags, SettleCarrier(loweringContext, &property.Unmodeled, &claims, pointer)...)
+	var pendingKeeps annotation.KeptKeywordClaims
+	diags = append(diags, fillPropertyAnnotations(loweringContext, property, &pendingKeeps, js.Schema, use, pointer)...)
+	diags = append(diags, PreserveRefSiteKeywords(loweringContext, ts, &pendingKeeps, js, property.Type, pointer, nil)...)
+	return append(diags, SettleCarrier(loweringContext, &property.Unmodeled, &pendingKeeps, pointer)...)
 }
 
 // fillPropertyVisibility lowers readOnly/writeOnly onto the property and reports
@@ -86,7 +86,7 @@ func fillPropertyConstraints(loweringContext lowering.Ctx, property *ir.Property
 //
 // A $ref position never hoists a node, so annotations written beside a
 // property's $ref land here (GitHub #114).
-func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property, claims *annotation.KeptKeywordClaims, ref *statement.Schema, use Use,
+func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property, pendingKeeps *annotation.KeptKeywordClaims, ref *statement.Schema, use Use,
 	pointer jsontext.Pointer,
 ) []ir.Diagnostic {
 	if LoweredToOwnNode(loweringContext, pointer, property.Type) {
@@ -109,24 +109,24 @@ func fillPropertyAnnotations(loweringContext lowering.Ctx, property *ir.Property
 	}
 	kept := a.Unmodeled
 	reports = append(reports, PreserveCarriedKeywords(loweringContext, &kept, ref, pointer)...)
-	return ClaimCarried(loweringContext, claims, ref, pointer, kept, a.Voices, reports)
+	return ClaimCarried(loweringContext, pendingKeeps, ref, pointer, kept, a.Voices, reports)
 }
 
-// ClaimCarried claims on claims, a carrier's ledger, what the schema written
-// at pointer keeps there, kept, each folded entry's apart (voices), with the
-// reports of diags each is kept with, and returns the reports of none.
-func ClaimCarried(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+// ClaimCarried adds to pendingKeeps, a carrier's pending keeps, what the schema
+// written at pointer keeps there, kept, each folded entry's apart (voices),
+// with the reports of diags each is kept with, and returns the reports of none.
+func ClaimCarried(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
 	kept ir.Unmodeled, voices []annotation.VoiceKept, reports annotation.KeptReports,
 ) []ir.Diagnostic {
-	diags := claimKeptAs(loweringContext, claims, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
-	return append(diags, claimVoices(loweringContext, claims, schema, pointer, voices)...)
+	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader{}, nil, false)
+	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, voices)...)
 }
 
 // SettleCarrier settles what the writers of a carrier, the schema written at
-// pointer and its allOf's entries, claim on claims onto unmodeled, the
+// pointer and its allOf's entries, added to pendingKeeps, onto unmodeled, the
 // carrier's Unmodeled, what it holds already standing as its schema's.
-func SettleCarrier(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer) []ir.Diagnostic {
-	return settleOn(loweringContext, unmodeled, claims, pointer)
+func SettleCarrier(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.KeptKeywordClaims, pointer jsontext.Pointer) []ir.Diagnostic {
+	return settleOn(loweringContext, unmodeled, pendingKeeps, pointer)
 }
 
 // PreserveCarriedKeywords keeps on unmodeled, a carrier's Unmodeled, what a

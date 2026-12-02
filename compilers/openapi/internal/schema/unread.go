@@ -135,7 +135,7 @@ func keepUnread(loweringContext lowering.Ctx, schema *statement.Schema, pointer 
 		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
 	diags := keepAround(loweringContext, placement, built, schema, pointer, keepingValue)
-	keeps := builtKeeps{claims: &built.claims, pointer: pointer, placement: placement}
+	keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
 	return append(diags, keeps.keep(loweringContext, &td.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 		// What the principal's own election passed over is reported where
 		// drawn, whatever the position keeps of it, as written alone.
@@ -190,9 +190,9 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 	// The scratch is judged settled, as a declaration's home is
 	// (homeDeclaration): what no field holds of its bounds settles on it
 	// first, reported where it was read.
-	var scratchClaims annotation.KeptKeywordClaims
-	boundsDiags := claimBuilt(loweringContext, placement, &scratchClaims, pointer, kept, reports)
-	boundsDiags = append(boundsDiags, settleOn(loweringContext, &scratch.Unmodeled, &scratchClaims, at)...)
+	var scratchPendingKeeps annotation.KeptKeywordClaims
+	boundsDiags := addBuiltPendingKeeps(loweringContext, placement, &scratchPendingKeeps, pointer, kept, reports)
+	boundsDiags = append(boundsDiags, settleOn(loweringContext, &scratch.Unmodeled, &scratchPendingKeeps, at)...)
 	findings := slices.Concat(boundsDiags, recordUnread(loweringContext, &scratch.Unmodeled, schema, unread, shape, pointer),
 		recordSkippedFamilies(loweringContext, scratch, &scratch.Unmodeled, schema, dispatchValue, pointer).Diagnostics())
 	if placement.position == nil {
@@ -219,8 +219,8 @@ func keepUnreadShared(loweringContext lowering.Ctx, ts *compile.Types, schema *s
 		return recordUnread(loweringContext, unmodeled, schema, keys, shape, pointer)
 	}}
 	keptDiags := keepAround(loweringContext, placement, &built, schema, pointer, keepingValue)
-	boundsDiags = claimBuilt(loweringContext, placement, &built.claims, pointer, kept, reports)
-	keeps := builtKeeps{claims: &built.claims, pointer: pointer, placement: placement}
+	boundsDiags = addBuiltPendingKeeps(loweringContext, placement, &built.pendingKeeps, pointer, kept, reports)
+	keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
 	skippedDiags := keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 		return recordSkippedFamilies(loweringContext, built.node, unmodeled, schema, dispatchValue, pointer)
 	})

@@ -49,10 +49,10 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 		return builtPosition{}, nullable, append(diags, nullDiags...)
 	}
 	var buildDiags []ir.Diagnostic
-	var claims annotation.KeptKeywordClaims
+	var pendingKeeps annotation.KeptKeywordClaims
 	conjoined := conjoinedKind(loweringContext, at, schema)
 	built := internNode(loweringContext, ts, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		def, read, defDiags := buildPlacedUnion(loweringContext, ts, depth, schema, pointer, placement, conjoined, common, &claims)
+		def, read, defDiags := buildPlacedUnion(loweringContext, ts, depth, schema, pointer, placement, conjoined, common, &pendingKeeps)
 		buildDiags = append(buildDiags, defDiags...)
 		return def, read
 	})
@@ -63,7 +63,7 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 	built, unreadDiags := finishUnread(loweringContext, ts, schema, pointer, dispatch{restated: restated}, placement, built, 0)
 	// What the build kept on a principal's node is claimed after what its
 	// readers keep, as the settlement orders them.
-	built.claims.AddAll(claims)
+	built.pendingKeeps.AddAll(pendingKeeps)
 	diags := slices.Concat(buildDiags, unreadDiags)
 	ref, nullDiags := schemaNullRef(loweringContext, built.id, schema, pointer)
 	if placement.position == nil && !leavesDead(loweringContext, at, schema) {
@@ -81,11 +81,12 @@ func lowerOneOfAnyOf(loweringContext lowering.Ctx, ts *compile.Types, depth int,
 // branches, or, where one branch alone lives conjoined with kind and no
 // discriminator stands with the union, a Scalar whose Base is that branch's
 // node. Each holds the value bounds written beside the union and keeps what its
-// dead branches leave, on a principal's node claimed on claims (builtKeeps).
+// dead branches leave, on a principal's node added to pendingKeeps
+// (builtKeeps).
 func buildPlacedUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
-	placement nodePlacement, kind statement.JSONSchemaTypeName, common ir.TypeCommon, claims *annotation.KeptKeywordClaims,
+	placement nodePlacement, kind statement.JSONSchemaTypeName, common ir.TypeCommon, pendingKeeps *annotation.KeptKeywordClaims,
 ) (ir.TypeDef, keySet, []ir.Diagnostic) {
-	keeps := builtKeeps{claims: claims, pointer: pointer, placement: placement}
+	keeps := builtKeeps{pendingKeeps: pendingKeeps, pointer: pointer, placement: placement}
 	at := placement.positionOrSchema(schema)
 	unionSite := unionAtPlacement(loweringContext, schema, pointer, placement)
 	var diags []ir.Diagnostic
@@ -429,7 +430,7 @@ func lowerNullOnlyUnion(loweringContext lowering.Ctx, ts *compile.Types, schema 
 	built, diags := finishUnread(loweringContext, ts, schema, pointer, dispatch{}, placement, built, 0)
 	var branchDiags []ir.Diagnostic
 	if built.node != nil {
-		keeps := builtKeeps{claims: &built.claims, pointer: pointer, placement: placement}
+		keeps := builtKeeps{pendingKeeps: &built.pendingKeeps, pointer: pointer, placement: placement}
 		branchDiags = keeps.keep(loweringContext, &built.node.Common().Unmodeled, func(unmodeled *ir.Unmodeled) annotation.KeptReports {
 			return preserveNullOnlyUnion(loweringContext, unmodeled, placement.positionOrSchema(schema), schema, pointer)
 		})

@@ -41,24 +41,24 @@ func keepAround(loweringContext lowering.Ctx, placement nodePlacement, built *bu
 	if len(keepingValue.keys) == 0 {
 		return nil
 	}
-	claimKeeping(loweringContext, &built.claims, principalSite(loweringContext, placement, &built.claims, pointer), schema, keepingValue)
+	addPendingKeeping(loweringContext, &built.pendingKeeps, principalSite(loweringContext, placement, &built.pendingKeeps, pointer), schema, keepingValue)
 	return nil
 }
 
 // principalSite is the writing site of the inline principal written at pointer
 // of the allOf placement's position writes, an entry the position lowers from,
-// recorded on claims with the report of what it keeps apart.
-func principalSite(loweringContext lowering.Ctx, placement nodePlacement, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.WritingSite {
+// recorded on pendingKeeps with the report of what it keeps apart.
+func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.KeptKeywordClaims, pointer jsontext.Pointer) annotation.WritingSite {
 	comp := allOfEntries(loweringContext, placement.position, placement.positionPointer)
 	site := entrySiteAt(comp, pointer, annotation.WritesLoweredFrom)
 	if i, listed := site.Order.Entry(); listed {
-		claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
+		pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
 	}
 	return site
 }
 
 // loweredEntrySite is the entry allOfEntryValue of comp, one the position
-// lowers from, written at site, as the node's ledger holds it before the
+// lowers from, written at site, as the node's pending keeps hold it before the
 // position says whether it keeps it whole: the entry as written and the report
 // of what it keeps apart.
 func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.WritingSite) annotation.KeptEntry {
@@ -72,15 +72,15 @@ func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOf
 	}
 }
 
-// claimBuilt claims on claims, the ledger of the node placed where placement
-// says, each entry of kept, what the build of the schema written at pointer
-// keeps on that node, with the reports its keeping paired with its key, and
-// returns the reports of none. Each entry's writer claims it: on an inline
-// principal's node, the allOf entry written at or above it, else the position
-// (writerOf); on the schema's own node, the position. The build reports what it
-// kept wherever it is kept, so the report of an entry kept whole names it not
-// again (docs/compilers/openapi.md#allof-inline-residue).
-func claimBuilt(loweringContext lowering.Ctx, placement nodePlacement, claims *annotation.KeptKeywordClaims, pointer jsontext.Pointer, kept ir.Unmodeled,
+// addBuiltPendingKeeps adds to pendingKeeps, the pending keeps of the node
+// placed where placement says, each entry of kept, what the build of the schema
+// written at pointer keeps on that node, with the reports its keeping paired
+// with its key, and returns the reports of none. Each entry's writer claims it:
+// on an inline principal's node, the allOf entry written at or above it, else
+// the position (writerOf); on the schema's own node, the position. The build
+// reports what it kept wherever it is kept, so the report of an entry kept
+// whole names it not again (docs/compilers/openapi.md#allof-inline-residue).
+func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.KeptKeywordClaims, pointer jsontext.Pointer, kept ir.Unmodeled,
 	keptReports annotation.KeptReports,
 ) []ir.Diagnostic {
 	reports, rest := keyedReports(kept, keptReports)
@@ -96,38 +96,39 @@ func claimBuilt(loweringContext lowering.Ctx, placement nodePlacement, claims *a
 			site = writerOf(comp, entry.Provenance.Pointer, pointer)
 		}
 		if i, listed := site.Order.Entry(); listed {
-			claims.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
+			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
 		}
-		claim := claimOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
-		claim.Provenance, claim.Source = entry.Provenance, annotation.KeptByBuild{}
+		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		pendingKeep.Provenance, pendingKeep.Source = entry.Provenance, annotation.KeptByBuild{}
 		for _, i := range reports[key] {
-			claim.Report = append(claim.Report, diags[i])
+			pendingKeep.Report = append(pendingKeep.Report, diags[i])
 		}
-		claims.Add(claim)
+		pendingKeeps.Add(pendingKeep)
 	}
 	return rest
 }
 
 // builtKeeps is where the build of the schema written at pointer keeps what no
-// field of the node placed where placement says holds: on the node itself
-// where it stands for its own schema, which keeps immediately as keepAround
-// does, else claimed on claims, the ledger the frame owning the node settles.
+// field of the node placed where placement says holds: on the node itself where
+// it stands for its own schema, which keeps immediately as keepAround does,
+// else added to pendingKeeps, the pending keeps the frame owning the node
+// settles.
 type builtKeeps struct {
-	claims    *annotation.KeptKeywordClaims
-	pointer   jsontext.Pointer
-	placement nodePlacement
+	pendingKeeps *annotation.KeptKeywordClaims
+	pointer      jsontext.Pointer
+	placement    nodePlacement
 }
 
 // keep runs write, one keeping of the build, on unmodeled, the node's own
-// Unmodeled, or on a scratch it claims (claimBuilt), and returns the reports
-// it claimed with no entry.
+// Unmodeled, or on a scratch it claims (addBuiltPendingKeeps), and returns the
+// reports it claimed with no entry.
 func (k builtKeeps) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, write func(*ir.Unmodeled) annotation.KeptReports) []ir.Diagnostic {
 	if k.placement.position == nil {
 		return write(unmodeled).Diagnostics()
 	}
 	var kept ir.Unmodeled
 	reports := write(&kept)
-	return claimBuilt(loweringContext, k.placement, k.claims, k.pointer, kept, reports)
+	return addBuiltPendingKeeps(loweringContext, k.placement, k.pendingKeeps, k.pointer, kept, reports)
 }
 
 // writerOf returns the writing site of what is written at at, among the

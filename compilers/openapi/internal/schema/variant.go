@@ -40,7 +40,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var variantCloses bool
-	var claims annotation.KeptKeywordClaims
+	var pendingKeeps annotation.KeptKeywordClaims
 	unionSite.distributed = true
 	unionSite.dead = deadBranches(loweringContext, schema, unionSite.holder)
 	unionSite.deadRoutes = deadRoutesOf(loweringContext, unionSite)
@@ -51,7 +51,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 			byKind: readLoweredUnion(loweringContext, schema).besideRest == unionSplitByKind}
 		diags = append(diags, diagDisjointConjuncts(loweringContext, schema, body.comp, distributedShape)...)
 		diags = append(diags, keepDeadBranches(loweringContext, &common.Unmodeled, schema, unionSite, pointer).Diagnostics()...)
-		diags = append(diags, keepEntryResidue(loweringContext, &claims, schema, comp)...)
+		diags = append(diags, keepEntryResidue(loweringContext, &pendingKeeps, schema, comp)...)
 		diags = append(diags, diagDistributedCatchAll(loweringContext, &common.Unmodeled, schema, comp, unionSite)...)
 		body.comp.kept = unkept(comp)
 		def, unionDiags := buildUnion(loweringContext, ts, unionSite, common,
@@ -73,7 +73,7 @@ func lowerDistributedUnion(loweringContext lowering.Ctx, ts *compile.Types, dept
 		}
 		return def, read
 	})
-	built.claims.AddAll(claims)
+	built.pendingKeeps.AddAll(pendingKeeps)
 	if built.node != nil {
 		built.closesAfterComposition = variantCloses
 		diags = append(diags, keepPassedTag(loweringContext, schema, unionSite, pointer, built)...)
@@ -102,18 +102,19 @@ func keepPassedTag(loweringContext lowering.Ctx, schema *statement.Schema, union
 	return keepTagBeside(loweringContext, &union.Unmodeled, schema, []string{"discriminator"}, pointer)
 }
 
-// keepEntryResidue claims on claims, the Union's, what each inline entry of
+// keepEntryResidue adds to pendingKeeps, the Union's, what each inline entry of
 // comp, the allOf schema writes, keeps beside the composition the Union
-// distributes, once for every variant (docs/compilers/openapi.md#allof-inline-residue).
-func keepEntryResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition,
+// distributes, once for every variant
+// (docs/compilers/openapi.md#allof-inline-residue).
+func keepEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, comp allOfComposition,
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for i, entry := range comp.entries {
 		if entry.schema.Ref == nil {
-			diags = append(diags, preserveUnmergedEntry(loweringContext, claims, comp, i, nodeShape(ir.KindUnion))...)
+			diags = append(diags, preserveUnmergedEntry(loweringContext, pendingKeeps, comp, i, nodeShape(ir.KindUnion))...)
 		}
 	}
-	claimWritings(loweringContext, claims, schema, comp, comp.kept, nil, textVoices{})
+	addWritingPendingKeeps(loweringContext, pendingKeeps, schema, comp, comp.kept, nil, textVoices{})
 	return diags
 }
 
@@ -574,10 +575,10 @@ func buildComposedVariant(loweringContext lowering.Ctx, ts *compile.Types, depth
 	// What the entries keep the Union keeps (keepEntryResidue), and the
 	// variant what its failed $ref entries and its false entries do, settled
 	// there.
-	var claims annotation.KeptKeywordClaims
-	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &claims)...)
-	claimFalseEntries(loweringContext, &claims, body.comp)
-	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &claims, body.comp.pointer)...)
+	var pendingKeeps annotation.KeptKeywordClaims
+	diags = append(diags, fillAllOf(loweringContext, ts, depth, model, fields, body.comp, nil, base, hasBase, &pendingKeeps)...)
+	addFalseEntryPendingKeeps(loweringContext, &pendingKeeps, body.comp)
+	diags = append(diags, settleOn(loweringContext, &model.Unmodeled, &pendingKeeps, body.comp.pointer)...)
 	diags = append(diags, fillModelProperties(loweringContext, ts, depth, fields, body.schema, body.comp.pointer)...)
 	requireMembers(model, compositionRequired(body.schema.ObjectKeywords().Required, body.comp))
 	diags = append(diags, fillComposedAdditional(loweringContext, ts, depth, model, body.schema, body.comp)...)

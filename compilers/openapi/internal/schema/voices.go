@@ -72,11 +72,11 @@ func foldGroup(rules specrules.SchemaRules, keyword string) string {
 	return anchors[0]
 }
 
-// foldRendering is what a conjunct writes for an entry, rendered to compare with
-// another conjunct's as the node's ledger compares two writings
-// (annotation.CanonicalRendering), read once. One that cannot be rendered agrees
-// with nothing, which keeps its entry; a keyword may render to nothing, which is
-// no failure.
+// foldRendering is what a conjunct writes for an entry, rendered to compare
+// with another conjunct's as the node's pending keeps compare two writings
+// (annotation.CanonicalRendering), read once. One that cannot be rendered
+// agrees with nothing, which keeps its entry; a keyword may render to nothing,
+// which is no failure.
 type foldRendering struct {
 	raw       ir.RawValue
 	err       error
@@ -482,8 +482,9 @@ func declaresScoped(loweringContext lowering.Ctx, foldedEntries []annotation.Fol
 // recordFoldedEntryResidue claims what binds a use that foldedEntries, the
 // folded entries of schema written at pointer, write (recordResidue), each
 // reported at the keyword it wrote, each entry its own writer of the node, so
-// the ledger keeps one writing of what several write alike at the nearest.
-func recordFoldedEntryResidue(loweringContext lowering.Ctx, claims *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
+// the pending keeps keep one writing of what several write alike at the
+// nearest.
+func recordFoldedEntryResidue(loweringContext lowering.Ctx, pendingKeeps *annotation.KeptKeywordClaims, schema *statement.Schema, pointer jsontext.Pointer,
 	foldedEntries []annotation.FoldedAllOfEntry,
 ) []ir.Diagnostic {
 	if len(foldedEntries) == 0 {
@@ -493,7 +494,7 @@ func recordFoldedEntryResidue(loweringContext lowering.Ctx, claims *annotation.K
 	diags := make([]ir.Diagnostic, 0, len(foldedEntries))
 	for _, foldedAllOfEntry := range foldedEntries {
 		site := voiceSite(loweringContext, schema, comp, foldedAllOfEntry.At)
-		diags = append(diags, claimResidue(loweringContext, claims, site, foldedAllOfEntry.Node, foldedAllOfEntry.At)...)
+		diags = append(diags, addResiduePendingKeeps(loweringContext, pendingKeeps, site, foldedAllOfEntry.Node, foldedAllOfEntry.At)...)
 	}
 	return diags
 }

@@ -34,10 +34,10 @@ func TestRecordFoldedEntryResidue_KeepsWhatItsFoldedEntriesWrite(t *testing.T) {
 	var none annotation.KeptKeywordClaims
 	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &none, beside, at, nil), "no voice keeps nothing")
 	assert.True(t, none.Empty())
-	var claims annotation.KeptKeywordClaims
-	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &claims, beside, at, foldedEntries), "its reports are its claims'")
+	var pendingKeeps annotation.KeptKeywordClaims
+	assert.Empty(t, recordFoldedEntryResidue(lowerer.Ctx, &pendingKeeps, beside, at, foldedEntries), "its reports are its claims'")
 	var node ir.Unmodeled
-	assert.NotEmpty(t, settleOn(lowerer.Ctx, &node, &claims, at))
+	assert.NotEmpty(t, settleOn(lowerer.Ctx, &node, &pendingKeeps, at))
 	assert.Contains(t, node, "openapi:readOnly", "the node in hand keeps what its voice writes")
 }
 
