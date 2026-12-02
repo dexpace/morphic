@@ -61,7 +61,7 @@ func TestBoundsBeside_ReadsEveryAliasOfTheChain(t *testing.T) {
 		"type/UB-bare": true,
 	} {
 		assert.Equal(t, want, boundsBeside(stubbed.registryReader(), reg[id], typeformat.InstanceArray), "%s against an array", id)
-		assert.False(t, boundsBeside(stubbed.registryReader(), reg[id], typeformat.InstanceText|typeformat.InstanceInteger),
+		assert.False(t, boundsBeside(stubbed.registryReader(), reg[id], typeformat.InstanceString|typeformat.InstanceInteger),
 			"%s against text or an integer", id)
 	}
 }

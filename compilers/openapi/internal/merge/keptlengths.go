@@ -119,5 +119,5 @@ func narrowestLength(key string, holders []int, entriesOf func(int) ir.Unmodeled
 // (registry.scalarKinds), so a length it keeps verbatim bounds them.
 func bindsText(registry registryReader, typeDef ir.TypeDef) bool {
 	scalar, ok := typeDef.(*ir.Scalar)
-	return ok && registry.scalarKinds(scalar)&typeformat.InstanceText != 0
+	return ok && registry.scalarKinds(scalar)&typeformat.InstanceString != 0
 }

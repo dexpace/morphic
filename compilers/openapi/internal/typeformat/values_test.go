@@ -26,8 +26,8 @@ func TestKindsOfValue_ReadsTheKindOfEachValue(t *testing.T) {
 		ok    bool
 	}{
 		{"null", ir.Value{Kind: ir.ValueNull}, typeformat.InstanceNull, true},
-		{"bool", ir.Value{Kind: ir.ValueBool}, typeformat.InstanceBool, true},
-		{"string", ir.Value{Kind: ir.ValueString}, typeformat.InstanceText, true},
+		{"bool", ir.Value{Kind: ir.ValueBool}, typeformat.InstanceBoolean, true},
+		{"string", ir.Value{Kind: ir.ValueString}, typeformat.InstanceString, true},
 		{"list", ir.Value{Kind: ir.ValueList}, typeformat.InstanceArray, true},
 		{"object", ir.Value{Kind: ir.ValueObject}, typeformat.InstanceObject, true},
 		{"whole number", number("3"), typeformat.InstanceInteger, true},

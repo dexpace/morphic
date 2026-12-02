@@ -25,14 +25,14 @@ func kept(value string) ir.UnmodeledEntry {
 func TestInstanceKinds_ReadEachKindOnce(t *testing.T) {
 	t.Parallel()
 	for kind, want := range map[JSONInstanceKind]typeformat.JSONInstanceKinds{
-		InstanceString: typeformat.InstanceText, InstanceInteger: typeformat.InstanceInteger,
-		InstanceNumber: typeformat.InstanceInteger | typeformat.InstanceNumber, InstanceBoolean: typeformat.InstanceBool,
+		InstanceString: typeformat.InstanceString, InstanceInteger: typeformat.InstanceInteger,
+		InstanceNumber: typeformat.InstanceInteger | typeformat.InstanceNumber, InstanceBoolean: typeformat.InstanceBoolean,
 		InstanceArray: typeformat.InstanceArray, InstanceObject: typeformat.InstanceObject, InstanceNull: typeformat.InstanceNull,
 	} {
 		assert.Equal(t, want, instanceKindsOf(kind), "%d", kind)
 	}
 	for primitiveKind, want := range map[ir.PrimitiveKind]typeformat.JSONInstanceKinds{
-		ir.PrimitiveAny: typeformat.EveryInstanceKind, ir.PrimitiveUUID: typeformat.InstanceText,
+		ir.PrimitiveAny: typeformat.EveryInstanceKind, ir.PrimitiveUUID: typeformat.InstanceString,
 		ir.PrimitiveInt32: typeformat.InstanceInteger, ir.PrimitiveFloat64: typeformat.InstanceInteger | typeformat.InstanceNumber,
 	} {
 		assert.Equal(t, want, primitiveKinds(primitiveKind), "%s", primitiveKind)
@@ -52,7 +52,7 @@ func TestBoundKinds_ReadsEachBoundByItsKeyword(t *testing.T) {
 	}{
 		{"no bounds", nil, 0},
 		{"no bound set", &ir.Constraints{}, 0},
-		{"a length", &ir.Constraints{MaxLength: new(int64(3))}, typeformat.InstanceText},
+		{"a length", &ir.Constraints{MaxLength: new(int64(3))}, typeformat.InstanceString},
 		{"a minimum and an item count", &ir.Constraints{Min: &number, MinItems: new(int64(1))},
 			typeformat.InstanceInteger | typeformat.InstanceNumber | typeformat.InstanceArray},
 		{"distinct items", &ir.Constraints{UniqueItems: true}, typeformat.InstanceArray},
@@ -77,8 +77,8 @@ func TestTypeKinds_ReadsWhatAValueOfATypeIs(t *testing.T) {
 	reg["type/symbol"] = &ir.Literal{ID: "type/symbol", Value: ir.Value{Kind: ir.ValueSymbol}}
 	stubbed, _ := stubMerger(reg)
 	for id, want := range map[ir.TypeID]typeformat.JSONInstanceKinds{
-		primitiveRef(ir.PrimitiveUUID).Target: typeformat.InstanceText, "type/model": typeformat.InstanceObject,
-		"type/list": typeformat.InstanceArray, "type/union": typeformat.EveryInstanceKind, "type/text": typeformat.InstanceText,
+		primitiveRef(ir.PrimitiveUUID).Target: typeformat.InstanceString, "type/model": typeformat.InstanceObject,
+		"type/list": typeformat.InstanceArray, "type/union": typeformat.EveryInstanceKind, "type/text": typeformat.InstanceString,
 		"type/symbol": typeformat.EveryInstanceKind,
 	} {
 		assert.Equal(t, want, judge(stubbed).typeKinds(ref(id), reg[id]), "%s", id)

@@ -18,13 +18,13 @@ import (
 func instanceKindsOf(kind JSONInstanceKind) typeformat.JSONInstanceKinds {
 	switch kind {
 	case InstanceString:
-		return typeformat.InstanceText
+		return typeformat.InstanceString
 	case InstanceInteger:
 		return typeformat.InstanceInteger
 	case InstanceNumber:
 		return typeformat.InstanceInteger | typeformat.InstanceNumber
 	case InstanceBoolean:
-		return typeformat.InstanceBool
+		return typeformat.InstanceBoolean
 	case InstanceArray:
 		return typeformat.InstanceArray
 	case InstanceObject:

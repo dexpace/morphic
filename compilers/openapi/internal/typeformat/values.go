@@ -16,9 +16,9 @@ func KindsOfValue(value ir.Value) (JSONInstanceKinds, bool) {
 	case ir.ValueNull:
 		return InstanceNull, true
 	case ir.ValueBool:
-		return InstanceBool, true
+		return InstanceBoolean, true
 	case ir.ValueString:
-		return InstanceText, true
+		return InstanceString, true
 	case ir.ValueNumber:
 		if number, err := value.Number.Decimal(); err == nil && number.IsInt() {
 			return InstanceInteger, true

@@ -1085,7 +1085,7 @@ func (j typeJudge) scalars(a, b *ir.Scalar) relation {
 	values := boundsSubsumption(a.Constraints, b.Constraints)
 	kinds := j.scalarKinds(a)
 	ac, bc := a.TypeCommon, b.TypeCommon
-	if kinds&typeformat.InstanceText != 0 {
+	if kinds&typeformat.InstanceString != 0 {
 		var aLengths, bLengths ir.Unmodeled
 		aLengths, ac.Unmodeled = splitKeptLengths(a.Unmodeled)
 		bLengths, bc.Unmodeled = splitKeptLengths(b.Unmodeled)

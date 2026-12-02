@@ -18,10 +18,10 @@ import (
 type kindSet = typeformat.JSONInstanceKinds
 
 const (
-	kindString   = typeformat.InstanceText
+	kindString   = typeformat.InstanceString
 	kindInteger  = typeformat.InstanceInteger
 	kindFraction = typeformat.InstanceNumber
-	kindBoolean  = typeformat.InstanceBool
+	kindBoolean  = typeformat.InstanceBoolean
 	kindArray    = typeformat.InstanceArray
 	kindObject   = typeformat.InstanceObject
 	kindNull     = typeformat.InstanceNull
