@@ -83,11 +83,11 @@ func apartNames(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 		return nil
 	}
 	names := make([]string, 0, len(conjuncts))
-	for _, cj := range conjuncts {
-		name := conjunctName(schema, comp, cj)
-		word := conjunctWords(loweringContext, name, cj)
+	for _, conjunct := range conjuncts {
+		name := conjunctName(schema, comp, conjunct)
+		word := conjunctWords(loweringContext, name, conjunct)
 		switch {
-		case cj.read.reachable():
+		case conjunct.read.reachable():
 		case !bottom:
 			return nil
 		default:
@@ -103,33 +103,33 @@ func apartNames(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 	return names
 }
 
-// conjunctWords spells what cj, a conjunct of a disjoint report named name,
-// states: a value set by its members, the keywords beside the allOf writing
-// one being named by its keyword already, and any other read as readWords
-// spells it.
-func conjunctWords(loweringContext lowering.Ctx, name string, cj conjunct) string {
+// conjunctWords spells what conjunct, a conjunct of a disjoint report named
+// name, states: a value set by its members, the keywords beside the allOf
+// writing one being named by its keyword already, and any other read as
+// readWords spells it.
+func conjunctWords(loweringContext lowering.Ctx, name string, conjunct conjunct) string {
 	switch {
-	case !cj.read.fixed:
-		return readWords(cj.read)
-	case cj.entry != nil:
-		return fixedWords(loweringContext, cj.entry.schema, cj.read)
+	case !conjunct.read.fixed:
+		return readWords(conjunct.read)
+	case conjunct.entry != nil:
+		return fixedWords(loweringContext, conjunct.entry.schema, conjunct.read)
 	case name == "const":
-		return membersWords(name, []*yaml.Node{cj.schema.Const()})
+		return membersWords(name, []*yaml.Node{conjunct.schema.Const()})
 	default:
-		return membersWords("enum", cj.schema.Enum())
+		return membersWords("enum", conjunct.schema.Enum())
 	}
 }
 
-// conjunctName is how a disjoint report names cj, a conjunct of comp, the
+// conjunctName is how a disjoint report names conjunct, a conjunct of comp, the
 // allOf s writes, as conjunctAtoms names one: the keywords beside the allOf by
 // the value set or the type they write, an entry by its path, a $ref written
 // beside other keys by its own.
-func conjunctName(schema *statement.Schema, comp allOfComposition, cj conjunct) string {
+func conjunctName(schema *statement.Schema, comp allOfComposition, conjunct conjunct) string {
 	switch {
-	case cj.entry != nil && cj.entry.split && comp.writesBeside(cj.entry.pointer):
-		return comp.entryPath(cj.entry.pointer) + "/$ref"
-	case cj.entry != nil:
-		return comp.entryPath(cj.entry.pointer)
+	case conjunct.entry != nil && conjunct.entry.split && comp.writesBeside(conjunct.entry.pointer):
+		return comp.entryPath(conjunct.entry.pointer) + "/$ref"
+	case conjunct.entry != nil:
+		return comp.entryPath(conjunct.entry.pointer)
 	case schema.Const() != nil:
 		return "const"
 	case enumWritten(schema):

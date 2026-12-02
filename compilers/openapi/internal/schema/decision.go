@@ -119,21 +119,21 @@ const (
 
 // conjunct is one conjunct's reading, for the election.
 type conjunct struct {
-	// entry is nil for the keywords written beside the allOf, and at is
+	// entry is nil for the keywords written beside the allOf, and entryIndex is
 	// where the conjunct is among the conjuncts: annotation.BesideAllOf for
 	// those keywords, else its entry's index among the composition's entries.
-	entry *allOfEntry
-	at    annotation.ConjunctIndex
-	read  admitted
+	entry      *allOfEntry
+	entryIndex annotation.ConjunctIndex
+	read       admitted
 	// schema writes the conjunct's keywords: the entry's, or the position's
 	// for the keywords beside the allOf.
 	schema *statement.Schema
-	// says marks an inline conjunct writing what kind of value this is.
-	says bool
-	// neutral is how a $ref conjunct admitting every kind stands, a $ref
+	// declaresKind marks an inline conjunct writing what kind of value this is.
+	declaresKind bool
+	// everyKindReason is how a $ref conjunct admitting every kind stands, a $ref
 	// naming nothing or leading round a loop of references, and zero for any
 	// other conjunct (refConjunct).
-	neutral refKeptReason
+	everyKindReason refKeptReason
 }
 
 // writesRef reports whether cj is a $ref entry of the allOf.
@@ -501,8 +501,8 @@ func decideRefinement(loweringContext lowering.Ctx, schema *statement.Schema) re
 		return early
 	}
 	admittedTogether := conjuncts[0].read
-	for _, cj := range conjuncts[1:] {
-		admittedTogether = admittedTogether.and(cj.read)
+	for _, conjunct := range conjuncts[1:] {
+		admittedTogether = admittedTogether.and(conjunct.read)
 	}
 	kinds, inferred := positionKinds(loweringContext, schema, admittedTogether, conjuncts)
 	// A use of one target (usesOneRef), or a union no branch of which lives,
@@ -559,8 +559,8 @@ func intersectionIsNullAlone(schema *statement.Schema, admittedTogether admitted
 	if admittedTogether.fixed || admittedTogether.kinds != kindNull || declaresUnion(schema) {
 		return false
 	}
-	return !slices.ContainsFunc(conjuncts, func(cj conjunct) bool {
-		return cj.read.kinds == kindNull || cj.entry != nil && cj.entry.schema.Ref == nil && declaresUnion(cj.schema)
+	return !slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool {
+		return conjunct.read.kinds == kindNull || conjunct.entry != nil && conjunct.entry.schema.Ref == nil && declaresUnion(conjunct.schema)
 	})
 }
 
@@ -570,8 +570,8 @@ func intersectionIsNullAlone(schema *statement.Schema, admittedTogether admitted
 // does not, which lowers to the node of null alone (lowerNullIntersection).
 func nullIntersectionDecision(loweringContext lowering.Ctx, conjuncts []conjunct, admittedTogether admitted, kinds kindSet, inferred bool, entries int) refinementDecision {
 	refKeptReasons, possiblePrincipals := refKeptReasonsOf(loweringContext, conjuncts, kinds, inferred, entries)
-	for _, cj := range possiblePrincipals {
-		refKeptReasons[cj.at] = refNullIntersection
+	for _, conjunct := range possiblePrincipals {
+		refKeptReasons[conjunct.entryIndex] = refNullIntersection
 	}
 	return refinementDecision{refinement: refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, held: admittedTogether}, outcome: decisionRefinesNullIntersection}
 }
@@ -655,7 +655,7 @@ func (read refinementInputs) choosePrincipal(loweringContext lowering.Ctx, admis
 	if admissionReader.incomplete() && !read.one && !pastAlone(loweringContext, conjuncts) {
 		return cutRead(loweringContext, read.schema, conjuncts, len(read.comp.entries), budgetCut(admissionReader))
 	}
-	return refinementDecision{refinement: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, hasPrincipal: true,
+	return refinementDecision{refinement: refinementValue, apart: read.names, principalAt: principal.entryIndex, refAt: refAt, outcome: decisionRefines, hasPrincipal: true,
 		readsThrough: readsThrough}
 }
 
@@ -665,8 +665,8 @@ func (read refinementInputs) choosePrincipal(loweringContext lowering.Ctx, admis
 func nullAloneConjunct(conjuncts []conjunct, admittedTogether admitted) (*conjunct, bool) {
 	nullAlone := func(read admitted) bool { return read.reachable() && read.kinds == kindNull }
 	for i := range conjuncts {
-		if cj := &conjuncts[i]; nullAlone(admittedTogether) && nullAlone(cj.read) {
-			return cj, true
+		if conjunct := &conjuncts[i]; nullAlone(admittedTogether) && nullAlone(conjunct.read) {
+			return conjunct, true
 		}
 	}
 	return nil, false
@@ -682,7 +682,7 @@ func nullAloneConjunct(conjuncts []conjunct, admittedTogether admitted) (*conjun
 func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, admittedTogether admitted, conjuncts []conjunct) (kindSet, bool) {
 	st := loweringContext.Statements().Read(schema)
 	kinds, inferred := lowersTo(loweringContext, st)
-	if !slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.neutral != 0 }) {
+	if !slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool { return conjunct.everyKindReason != 0 }) {
 		return kinds, inferred
 	}
 	if declared := admittedTogether.kinds &^ kindNull; declared != everyKindButNull {
@@ -703,10 +703,10 @@ func conjunctionKinds(loweringContext lowering.Ctx, schema *statement.Schema, ad
 // share one beside a union with no live branch, the union decides.
 func bodyKinds(admissionReaderValue *admissionReader, conjuncts []conjunct) kindSet {
 	kinds := kindAny
-	for _, cj := range conjuncts {
-		read := cj.read
-		if cj.schema != nil && declaresUnion(cj.schema) && !cj.writesRef() {
-			read = admissionReaderValue.written(cj.schema, admissionReaderValue.nullable)
+	for _, conjunct := range conjuncts {
+		read := conjunct.read
+		if conjunct.schema != nil && declaresUnion(conjunct.schema) && !conjunct.writesRef() {
+			read = admissionReaderValue.written(conjunct.schema, admissionReaderValue.nullable)
 		}
 		kinds &= read.kinds
 	}
@@ -726,8 +726,8 @@ func bottomAt(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // no member, `enum: []`, which is the closed empty Enum rather than the bottom:
 // a const and an enum sharing no member state none (ownSetsApart).
 func statesEmptySet(conjuncts []conjunct) bool {
-	return slices.ContainsFunc(conjuncts, func(cj conjunct) bool {
-		return !cj.writesRef() && writesEmptyEnum(cj.schema)
+	return slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool {
+		return !conjunct.writesRef() && writesEmptyEnum(conjunct.schema)
 	})
 }
 
@@ -744,8 +744,8 @@ func emptySetApart(admittedTogether admitted, conjuncts []conjunct) bool {
 // among them.
 func setsStated(conjuncts []conjunct) int {
 	sets := 0
-	for _, cj := range conjuncts {
-		if cj.read.fixed {
+	for _, conjunct := range conjuncts {
+		if conjunct.read.fixed {
 			sets++
 		}
 	}
@@ -765,23 +765,23 @@ func emptyEnumBeside(conjuncts []conjunct) ir.PrimitiveKind {
 		return ""
 	}
 	rest, others := admitted{kinds: kindAny}, 0
-	for _, cj := range conjuncts {
-		switch inline := !cj.writesRef(); {
-		case inline && declaresUnion(cj.schema):
+	for _, conjunct := range conjuncts {
+		switch inline := !conjunct.writesRef(); {
+		case inline && declaresUnion(conjunct.schema):
 			// A union's branches its own rules weigh.
 			return ""
-		case inline && writesEmptyEnum(cj.schema):
+		case inline && writesEmptyEnum(conjunct.schema):
 			continue
-		case !inline && !cj.read.fixed && cj.read.kinds == kindAny:
+		case !inline && !conjunct.read.fixed && conjunct.read.kinds == kindAny:
 			// A $ref to a schema stating no kind, one naming nothing or leading
 			// round a loop among them, says nothing the empty enum lies within.
 			return ""
-		case !inline, cj.read.fixed:
+		case !inline, conjunct.read.fixed:
 			others++
-		case !writesNotesOnly(cj.schema):
+		case !writesNotesOnly(conjunct.schema):
 			return ""
 		}
-		rest = rest.and(cj.read)
+		rest = rest.and(conjunct.read)
 	}
 	if others == 0 || !rest.reachable() {
 		return ""
@@ -823,8 +823,8 @@ func writesEmptyEnum(schema *statement.Schema) bool {
 // sharing no member that type no Enum (setsBottom), which the position is the
 // bottom of, as that schema written flat is.
 func pairsBottom(loweringContext lowering.Ctx, conjuncts []conjunct) bool {
-	return slices.ContainsFunc(conjuncts, func(cj conjunct) bool {
-		return !cj.writesRef() && ownSetsApart(loweringContext, cj.schema) == setsBottom
+	return slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool {
+		return !conjunct.writesRef() && ownSetsApart(loweringContext, conjunct.schema) == setsBottom
 	})
 }
 
@@ -855,16 +855,16 @@ func leastSet(conjuncts []conjunct) *conjunct {
 	var least *conjunct
 	var leastText string
 	for i := range conjuncts {
-		cj := &conjuncts[i]
-		if !cj.read.fixed || cj.writesRef() {
+		conjunct := &conjuncts[i]
+		if !conjunct.read.fixed || conjunct.writesRef() {
 			continue
 		}
-		if cj.entry == nil {
-			return cj
+		if conjunct.entry == nil {
+			return conjunct
 		}
-		text, err := annotation.RawFromNode(cj.schema.Node)
+		text, err := annotation.RawFromNode(conjunct.schema.Node)
 		if least == nil || err == nil && string(text) < leastText {
-			least, leastText = cj, string(text)
+			least, leastText = conjunct, string(text)
 		}
 	}
 	return least
@@ -904,12 +904,12 @@ func notedRef(conjuncts []conjunct) *conjunct {
 func soleRef(conjuncts []conjunct) *conjunct {
 	var ref *conjunct
 	for i := range conjuncts {
-		cj := &conjuncts[i]
-		isRef := cj.writesRef()
+		conjunct := &conjuncts[i]
+		isRef := conjunct.writesRef()
 		switch {
 		case isRef && ref == nil:
-			ref = cj
-		case isRef || cj.says || !cj.read.admitsEverything():
+			ref = conjunct
+		case isRef || conjunct.declaresKind || !conjunct.read.admitsEverything():
 			return nil
 		}
 	}
@@ -936,14 +936,14 @@ const (
 // apart where no conjunct is the principal, beaten by a $ref principal, or
 // outside the value set elected for conjuncts that contradict one another.
 func markOutranked(admissionReaderValue *admissionReader, refKeptReasons []refKeptReason, possiblePrincipals []*conjunct, principal *conjunct, agreement conjunctAgreement) {
-	for _, cj := range possiblePrincipals {
+	for _, conjunct := range possiblePrincipals {
 		switch {
 		case agreement == conjunctsUndecided:
-			refKeptReasons[cj.at] = refApart
-		case cj != principal && principal.writesRef():
-			refKeptReasons[cj.at] = refNarrowed
-		case agreement == conjunctsContradict && !admissionReaderValue.within(principal.read, cj.read):
-			refKeptReasons[cj.at] = refOutsideSet
+			refKeptReasons[conjunct.entryIndex] = refApart
+		case conjunct != principal && principal.writesRef():
+			refKeptReasons[conjunct.entryIndex] = refNarrowed
+		case agreement == conjunctsContradict && !admissionReaderValue.within(principal.read, conjunct.read):
+			refKeptReasons[conjunct.entryIndex] = refOutsideSet
 		}
 	}
 }
@@ -958,13 +958,13 @@ func valueSetsIntersect(admissionReaderValue *admissionReader, conjuncts []conju
 		return false
 	}
 	var sets []admitted
-	for _, cj := range conjuncts {
+	for _, conjunct := range conjuncts {
 		switch {
-		case !cj.read.fixed:
-		case cj.writesRef():
+		case !conjunct.read.fixed:
+		case conjunct.writesRef():
 			return false
 		default:
-			sets = append(sets, cj.read)
+			sets = append(sets, conjunct.read)
 		}
 	}
 	return len(sets) > 1 && !slices.ContainsFunc(sets, func(set admitted) bool {
@@ -981,8 +981,8 @@ func markNullAlone(loweringContext lowering.Ctx, schema *statement.Schema, refKe
 		readLoweredUnion(loweringContext, schema).besideRest != unionLeavesNullAlone {
 		return
 	}
-	for _, cj := range possiblePrincipals {
-		refKeptReasons[cj.at] = refNullIntersection
+	for _, conjunct := range possiblePrincipals {
+		refKeptReasons[conjunct.entryIndex] = refNullIntersection
 	}
 }
 
@@ -997,28 +997,28 @@ func markNullAlone(loweringContext lowering.Ctx, schema *statement.Schema, refKe
 func chosenSetConjunct(admissionReaderValue *admissionReader, schema *statement.Schema, conjuncts []conjunct) *conjunct {
 	var sets []*conjunct
 	for i := range conjuncts {
-		cj := &conjuncts[i]
+		conjunct := &conjuncts[i]
 		bs := schema
-		if cj.entry != nil {
-			bs = cj.entry.schema.Schema
+		if conjunct.entry != nil {
+			bs = conjunct.entry.schema.Schema
 		}
-		inline := !cj.writesRef()
+		inline := !conjunct.writesRef()
 		if !inline || !enumWritten(bs) && bs.Const() == nil {
 			continue
 		}
-		if !cj.read.reachable() {
-			cj.read = competingSet(admissionReaderValue, bs)
+		if !conjunct.read.reachable() {
+			conjunct.read = competingSet(admissionReaderValue, bs)
 		}
 		// `enum: []` beside the allOf is a set only beside another set
 		// (emptySetApart); alone it is the dispatch's (competing keywords).
-		besideEmpty := cj.entry == nil && writesEmptyEnum(bs) && setsStated(conjuncts) > 1
-		if cj.read.fixed && (cj.read.reachable() || (cj.entry != nil || besideEmpty) && len(cj.read.values) == 0) {
-			sets = append(sets, cj)
+		besideEmpty := conjunct.entry == nil && writesEmptyEnum(bs) && setsStated(conjuncts) > 1
+		if conjunct.read.fixed && (conjunct.read.reachable() || (conjunct.entry != nil || besideEmpty) && len(conjunct.read.values) == 0) {
+			sets = append(sets, conjunct)
 		}
 	}
-	within := slices.DeleteFunc(slices.Clone(sets), func(cj *conjunct) bool {
-		return slices.ContainsFunc(sets, func(conjunctValue *conjunct) bool {
-			return conjunctValue != cj && !admissionReaderValue.setWithin(cj.read, conjunctValue.read)
+	within := slices.DeleteFunc(slices.Clone(sets), func(candidate *conjunct) bool {
+		return slices.ContainsFunc(sets, func(other *conjunct) bool {
+			return other != candidate && !admissionReaderValue.setWithin(candidate.read, other.read)
 		})
 	})
 	if len(within) == 0 {
@@ -1072,20 +1072,20 @@ func restKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet,
 // beside the allOf among them. A $ref admitting every kind beside other
 // conjuncts stands as refConjunct read it.
 func refKeptReasonsOf(loweringContext lowering.Ctx, conjuncts []conjunct, kinds kindSet, inferred bool, entries int) ([]refKeptReason, []*conjunct) {
-	says := !inferred && kinds != everyKindButNull || slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.says })
+	says := !inferred && kinds != everyKindButNull || slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool { return conjunct.declaresKind })
 	refKeptReasons := make([]refKeptReason, entries)
 	var possiblePrincipals []*conjunct
 	for i := range conjuncts {
-		cj := &conjuncts[i]
-		if !cj.writesRef() {
+		conjunct := &conjuncts[i]
+		if !conjunct.writesRef() {
 			continue
 		}
-		refKeptReasons[cj.at] = cj.neutral
-		if cj.neutral == 0 {
-			refKeptReasons[cj.at] = refKeptReasonOf(loweringContext, kinds, says, cj)
+		refKeptReasons[conjunct.entryIndex] = conjunct.everyKindReason
+		if conjunct.everyKindReason == 0 {
+			refKeptReasons[conjunct.entryIndex] = refKeptReasonOf(loweringContext, kinds, says, conjunct)
 		}
-		if refKeptReasons[cj.at] == refMayBePrincipal {
-			possiblePrincipals = append(possiblePrincipals, cj)
+		if refKeptReasons[conjunct.entryIndex] == refMayBePrincipal {
+			possiblePrincipals = append(possiblePrincipals, conjunct)
 		}
 	}
 	return refKeptReasons, possiblePrincipals
@@ -1114,18 +1114,18 @@ func refKeptReasonOf(loweringContext lowering.Ctx, kinds kindSet, says bool, ref
 // one $ref written; and false where none or several are.
 func readThrough(conjuncts []conjunct, principal *conjunct) (annotation.ConjunctIndex, bool) {
 	if principal.writesRef() {
-		return principal.at, true
+		return principal.entryIndex, true
 	}
 	var ref annotation.ConjunctIndex
 	found := false
-	for _, cj := range conjuncts {
-		if !cj.writesRef() {
+	for _, conjunct := range conjuncts {
+		if !conjunct.writesRef() {
 			continue
 		}
 		if found {
 			return 0, false
 		}
-		ref, found = cj.at, true
+		ref, found = conjunct.entryIndex, true
 	}
 	return ref, found
 }
@@ -1176,11 +1176,11 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 	// A union the position writes itself says what it is, as its union
 	// reading lowers it there; one the body's node keeps says nothing of the
 	// kind, which a conjunct writing it may.
-	own := conjunct{read: w.written(schema, w.nullable), schema: schema, at: annotation.BesideAllOf,
-		says: saysReadKind(w.c, schema) || claimsAll(w.c, schema, claims) || declaresUnion(schema) && !keptByTheBody(w.c, schema)}
+	own := conjunct{read: w.written(schema, w.nullable), schema: schema, entryIndex: annotation.BesideAllOf,
+		declaresKind: saysReadKind(w.c, schema) || claimsAll(w.c, schema, claims) || declaresUnion(schema) && !keptByTheBody(w.c, schema)}
 	if nullIdiomConsumes(w.c, schema, schema) {
 		// The null is the reference's, which the policy widens (nullIdiomConsumes).
-		own.read, own.says = admitted{kinds: kindAny}, false
+		own.read, own.declaresKind = admitted{kinds: kindAny}, false
 	}
 	_, lowersUnion := readConjunction(w.c, schema).loweredUnion()
 	if !lowersUnion && declaresUnion(schema) {
@@ -1197,9 +1197,9 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 		case !stated(bs):
 		case entry.schema.Ref != nil:
 			read, neutral := w.refConjunct(schema, entry.schema, alone)
-			out = append(out, conjunct{entry: entry, at: at, read: read, schema: bs, neutral: neutral})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: read, schema: bs, everyKindReason: neutral})
 		case nullIdiomConsumes(w.c, schema, bs):
-			out = append(out, conjunct{entry: entry, at: at, read: admitted{kinds: kindAny}, schema: bs})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: admitted{kinds: kindAny}, schema: bs})
 		case bs == holder:
 			// A union conjoined with the body's kind admits that kind alone.
 			principal = len(out)
@@ -1207,13 +1207,13 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 			if kind := readLoweredUnion(w.c, schema).kind; kind != "" {
 				read = read.and(admitted{kinds: kindsOfTypeName(kind)})
 			}
-			out = append(out, conjunct{entry: entry, at: at, read: read, schema: bs, says: true})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: read, schema: bs, declaresKind: true})
 		case !lowersUnion:
-			out = append(out, conjunct{entry: entry, at: at, read: inlineConjunct(w, bs), schema: bs,
-				says: saysReadKind(w.c, bs) || claimsAll(w.c, bs, claims)})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: inlineConjunct(w, bs), schema: bs,
+				declaresKind: saysReadKind(w.c, bs) || claimsAll(w.c, bs, claims)})
 		default:
-			out = append(out, conjunct{entry: entry, at: at, read: w.written(bs, w.nullable), schema: bs,
-				says: saysReadKind(w.c, bs) || claimsAll(w.c, bs, claims)})
+			out = append(out, conjunct{entry: entry, entryIndex: at, read: w.written(bs, w.nullable), schema: bs,
+				declaresKind: saysReadKind(w.c, bs) || claimsAll(w.c, bs, claims)})
 		}
 	}
 	if principal < 0 {
@@ -1476,5 +1476,5 @@ func disjoint(admittedTogether admitted, conjuncts []conjunct) bool {
 	if admittedTogether.kinds != kindNull {
 		return false
 	}
-	return !slices.ContainsFunc(conjuncts, func(cj conjunct) bool { return cj.read.kinds == kindNull })
+	return !slices.ContainsFunc(conjuncts, func(conjunct conjunct) bool { return conjunct.read.kinds == kindNull })
 }

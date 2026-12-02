@@ -44,9 +44,9 @@ func narrowingSets(conjuncts []conjunct, i int, refs []*conjunct) []*conjunct {
 	first := &conjuncts[i]
 	sets := []*conjunct{first}
 	for j := i + 1; j < len(conjuncts); j++ {
-		cj := &conjuncts[j]
-		if cj.read.fixed && !slices.Contains(refs, cj) && sameValues(cj.read, first.read) {
-			sets = append(sets, cj)
+		conjunct := &conjuncts[j]
+		if conjunct.read.fixed && !slices.Contains(refs, conjunct) && sameValues(conjunct.read, first.read) {
+			sets = append(sets, conjunct)
 		}
 	}
 	return sets
@@ -64,15 +64,15 @@ func mostWithin(admissionReaderValue *admissionReader, conjuncts []conjunct) []*
 	var tied []*conjunct
 	most := 0
 	for i := range conjuncts {
-		cj := &conjuncts[i]
-		if !cj.says {
+		conjunct := &conjuncts[i]
+		if !conjunct.declaresKind {
 			continue
 		}
-		switch n := admissionReaderValue.conesOver(conjuncts, cj.read); {
+		switch n := admissionReaderValue.conesOver(conjuncts, conjunct.read); {
 		case n > most:
-			tied, most = append(tied[:0], cj), n
+			tied, most = append(tied[:0], conjunct), n
 		case n == most:
-			tied = append(tied, cj)
+			tied = append(tied, conjunct)
 		}
 	}
 	return tied
@@ -82,8 +82,8 @@ func mostWithin(admissionReaderValue *admissionReader, conjuncts []conjunct) []*
 // is one, so far as a reading holds it.
 func admitAlike(admissionReaderValue *admissionReader, tied []*conjunct) bool {
 	first := tied[0].read
-	return !slices.ContainsFunc(tied[1:], func(cj *conjunct) bool {
-		return !admissionReaderValue.within(first, cj.read) || !admissionReaderValue.within(cj.read, first)
+	return !slices.ContainsFunc(tied[1:], func(conjunct *conjunct) bool {
+		return !admissionReaderValue.within(first, conjunct.read) || !admissionReaderValue.within(conjunct.read, first)
 	})
 }
 
@@ -118,10 +118,10 @@ func untieWords(admissionReaderValue *admissionReader, beside *conjunct, tied []
 	most := slices.MaxFunc(tied, func(a, b *conjunct) int {
 		return countKeys(a.schema, principalKeywords) - countKeys(b.schema, principalKeywords)
 	})
-	if slices.ContainsFunc(tied, func(cj *conjunct) bool { return !writesWithin(cj.schema, most.schema) }) {
+	if slices.ContainsFunc(tied, func(conjunct *conjunct) bool { return !writesWithin(conjunct.schema, most.schema) }) {
 		return beside
 	}
-	tied = slices.DeleteFunc(slices.Clone(tied), func(cj *conjunct) bool { return !writesWithin(most.schema, cj.schema) })
+	tied = slices.DeleteFunc(slices.Clone(tied), func(conjunct *conjunct) bool { return !writesWithin(most.schema, conjunct.schema) })
 	if slices.Contains(tied, beside) {
 		return beside
 	}
@@ -154,9 +154,9 @@ func writesWithin(a, b *statement.Schema) bool {
 // one place order shows, and only in that node's pointer.
 func leastText(admissionReaderValue *admissionReader, tied []*conjunct) *conjunct {
 	best := tied[0]
-	for _, cj := range tied[1:] {
-		if bytes.Compare(writtenText(admissionReaderValue.c, cj.entry.schema), writtenText(admissionReaderValue.c, best.entry.schema)) < 0 {
-			best = cj
+	for _, conjunct := range tied[1:] {
+		if bytes.Compare(writtenText(admissionReaderValue.c, conjunct.entry.schema), writtenText(admissionReaderValue.c, best.entry.schema)) < 0 {
+			best = conjunct
 		}
 	}
 	return best
@@ -202,9 +202,9 @@ func entryText(loweringContext lowering.Ctx, js *statement.Statement) ir.RawValu
 	return writtenText(loweringContext, js)
 }
 
-// refText is the reference the $ref conjunct cj writes, as written.
-func refText(cj *conjunct) string {
-	_, text := refSpelling(cj.entry.schema)
+// refText is the reference the $ref conjunct conjunct writes, as written.
+func refText(conjunct *conjunct) string {
+	_, text := refSpelling(conjunct.entry.schema)
 	return text
 }
 
@@ -214,13 +214,13 @@ func refText(cj *conjunct) string {
 // enum or a const (allOfDecides). No set is compared with itself, which answers
 // nothing and walks the whole set.
 func (w *admissionReader) narrowsAll(conjuncts []conjunct, i int, refs []*conjunct) bool {
-	cj := &conjuncts[i]
-	if !cj.read.fixed || slices.Contains(refs, cj) ||
-		slices.ContainsFunc(refs, func(ref *conjunct) bool { return w.setWithin(ref.read, cj.read) }) {
+	candidate := &conjuncts[i]
+	if !candidate.read.fixed || slices.Contains(refs, candidate) ||
+		slices.ContainsFunc(refs, func(ref *conjunct) bool { return w.setWithin(ref.read, candidate.read) }) {
 		return false
 	}
 	for j := range conjuncts {
-		if conjunct := &conjuncts[j]; j != i && (!cj.read.kindsWithin(conjunct.read) || !w.setWithin(cj.read, conjunct.read)) {
+		if conjunct := &conjuncts[j]; j != i && (!candidate.read.kindsWithin(conjunct.read) || !w.setWithin(candidate.read, conjunct.read)) {
 			return false
 		}
 	}

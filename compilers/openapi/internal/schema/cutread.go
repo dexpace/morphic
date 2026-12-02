@@ -64,7 +64,7 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	out := refinementDecision{outcome: decisionRefines}
 	switch {
 	case len(left) == 1:
-		out.principalAt, out.hasPrincipal = left[0].at, true
+		out.principalAt, out.hasPrincipal = left[0].entryIndex, true
 	case len(left) > 1:
 		refinementValue.cutBy, refinementValue.kindsNamed = bound, true
 	default:
@@ -72,16 +72,16 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	}
 	principal, hasPrincipal := out.principal()
 	_, principalIsEntry := namedEntry(principal, hasPrincipal)
-	for _, cj := range conjuncts {
-		if !cj.writesRef() {
+	for _, conjunct := range conjuncts {
+		if !conjunct.writesRef() {
 			continue
 		}
-		if hasPrincipal && cj.at == principal {
-			out.refAt, out.readsThrough = cj.at, true
+		if hasPrincipal && conjunct.entryIndex == principal {
+			out.refAt, out.readsThrough = conjunct.entryIndex, true
 		} else if !principalIsEntry {
 			// A principal the keywords beside the allOf are elects no entry,
 			// as no principal does: each $ref is kept as the cut read leaves it.
-			refinementValue.refKeptReasons[cj.at] = refCut
+			refinementValue.refKeptReasons[conjunct.entryIndex] = refCut
 		}
 	}
 	out.refinement = refinementValue
@@ -96,13 +96,13 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 func saying(conjuncts []conjunct) []*conjunct {
 	var out []*conjunct
 	for i := range conjuncts {
-		cj := &conjuncts[i]
+		conjunct := &conjuncts[i]
 		role := annotation.AllOfEntrySchema
-		if cj.entry == nil {
+		if conjunct.entry == nil {
 			role = annotation.PositionSchema
 		}
-		if cj.writesRef() || writesPastKinds(cj.schema, role) {
-			out = append(out, cj)
+		if conjunct.writesRef() || writesPastKinds(conjunct.schema, role) {
+			out = append(out, conjunct)
 		}
 	}
 	return out
@@ -129,15 +129,15 @@ func writesPastKinds(schema *statement.Schema, role annotation.SchemaRole) bool 
 func soleValueSet(loweringContext lowering.Ctx, conjuncts []conjunct) *conjunct {
 	var set *conjunct
 	for i := range conjuncts {
-		cj := &conjuncts[i]
-		if cj.writesRef() || !enumWritten(cj.schema) && cj.schema.Const() == nil ||
-			writesUnreadValueSet(loweringContext, cj.schema) {
+		conjunct := &conjuncts[i]
+		if conjunct.writesRef() || !enumWritten(conjunct.schema) && conjunct.schema.Const() == nil ||
+			writesUnreadValueSet(loweringContext, conjunct.schema) {
 			continue
 		}
 		if set != nil {
 			return nil
 		}
-		set = cj
+		set = conjunct
 	}
 	return set
 }

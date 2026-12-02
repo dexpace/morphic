@@ -618,7 +618,7 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 	if read.outcome == besideRefNone {
 		return refinementDecision{}, false
 	}
-	at := slices.IndexFunc(conjuncts, func(cj conjunct) bool { return cj.at == read.principalAt() })
+	at := slices.IndexFunc(conjuncts, func(conjunct conjunct) bool { return conjunct.entryIndex == read.principalAt() })
 	if at < 0 {
 		return refinementDecision{}, false
 	}
@@ -628,13 +628,13 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 		conjuncts[at].read = twinRead(conjuncts[at].read, read)
 	}
 	admittedTogether := conjuncts[0].read
-	for _, cj := range conjuncts[1:] {
-		admittedTogether = admittedTogether.and(cj.read)
+	for _, conjunct := range conjuncts[1:] {
+		admittedTogether = admittedTogether.and(conjunct.read)
 	}
 	principal := &conjuncts[at]
 	refinementValue := refinement{refKeptReasons: refKeptReasons, admittedTogether: admittedTogether, held: heldBy(loweringContext, schema, principal), besideRef: read}
 	refAt, readsThrough := readThrough(conjuncts, principal)
-	return refinementDecision{refinement: refinementValue, principalAt: principal.at, refAt: refAt, outcome: decisionRefines, hasPrincipal: true, readsThrough: readsThrough}, true
+	return refinementDecision{refinement: refinementValue, principalAt: principal.entryIndex, refAt: refAt, outcome: decisionRefines, hasPrincipal: true, readsThrough: readsThrough}, true
 }
 
 // refKeptReasonBesideWriter returns how the $ref an elected writer beat stood:
