@@ -32,10 +32,9 @@ type typedSetRow struct {
 // $ref chain, a const, a member two oneOf branches admit and mixed kinds are
 // judged. Inferred kinds, an enum beside a const, a value no JSON holds, a $ref
 // loop or landing nowhere, a null branch, a list or null member, a second union
-// and judgments past their bound leave members unjudged; a `not`, a format, a
-// content keyword, a 3.0 flag and a const 3.0 lacks leave unjudged only what
-// the branch's other keywords admit. A satisfied union stays kept where a
-// branch notes more, or its branches' read is cut.
+// and judgments past their bound leave members unjudged; a keyword the judge
+// does not read leaves unjudged only what the branch's others admit. A
+// satisfied union stays kept where a branch notes more, or its read is cut.
 func TestTypedBranches_EachBranchIsReadOrLeftUnjudged(t *testing.T) {
 	t.Parallel()
 	// The judgments are a member against a branch each: 16 by 256 take the
