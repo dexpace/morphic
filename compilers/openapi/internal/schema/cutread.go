@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
@@ -88,7 +89,11 @@ func saying(conjuncts []conjunct) []*conjunct {
 	var out []*conjunct
 	for i := range conjuncts {
 		cj := &conjuncts[i]
-		if cj.entry != nil && cj.entry.schema.Ref != nil || writesPastKinds(cj.schema, cj.entry == nil) {
+		role := annotation.AllOfEntrySchema
+		if cj.entry == nil {
+			role = annotation.PositionSchema
+		}
+		if cj.entry != nil && cj.entry.schema.Ref != nil || writesPastKinds(cj.schema, role) {
 			out = append(out, cj)
 		}
 	}
@@ -96,12 +101,13 @@ func saying(conjuncts []conjunct) []*conjunct {
 }
 
 // writesPastKinds reports whether schema writes a keyword the reading reads
-// other than its kinds and a key saying nothing (keySaysNothing); own marks
-// the keywords beside an allOf, whose allOf is the conjunction itself.
-func writesPastKinds(schema *statement.Schema, own bool) bool {
+// other than its kinds and a key saying nothing (keySaysNothing). role says
+// whether schema is the schema written at the position, whose allOf is the
+// conjunction itself, or an allOf entry.
+func writesPastKinds(schema *statement.Schema, role annotation.SchemaRole) bool {
 	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
 		switch {
-		case keySaysNothing(schema, key), own && key.Name == "allOf", key.Name == "type", key.Name == "nullable":
+		case keySaysNothing(schema, key), role == annotation.PositionSchema && key.Name == "allOf", key.Name == "type", key.Name == "nullable":
 			return false
 		default:
 			return true
