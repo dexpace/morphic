@@ -13,14 +13,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// chooseConjunctToLowerFrom picks the conjunct the position lowers from, of
-// refs the $refs that may be: an inline value set within every other, since it
-// fixes the values and what it narrows cannot; else a $ref, since replacing it
-// drops what its target says (narrowestRef); else, of those naming a kind, the
-// conjunct within the most others. A `format` or `items` naming no kind only
-// qualifies one, so it never decides, and where nothing names a kind no entry
-// does. No tie goes by the order written: untie breaks one, and words neither
-// within the other choose none.
+// chooseConjunctToLowerFrom picks the conjunct the position lowers from, refs
+// being the $refs that may be: an inline value set within every other, since
+// it fixes the values; else a $ref, since replacing it drops what its target
+// says; else the conjunct naming a kind within the most others. No tie goes
+// by the order written.
 func (reader *admissionReader) chooseConjunctToLowerFrom(conjuncts []conjunct, refs []*conjunct) *conjunct {
 	for i := range conjuncts {
 		if reader.narrowsAll(conjuncts, i, refs) {
@@ -87,11 +84,9 @@ func admitAlike(admissionReaderValue *admissionReader, tied []*conjunct) bool {
 	})
 }
 
-// untie returns which of tied, conjuncts naming their kinds by words, the
-// position lowers from: the one there is, else the pick untieWords makes. A
-// tie of no conjunct leaves the keywords beside the allOf to decide
-// (docs/compilers/openapi.md#allof-refinement). A union is no conjunct of the
-// choice: the union reading decides it (readLoweredUnion).
+// untie returns which of tied the position lowers from. With none tied, the
+// keywords beside the allOf, conjuncts[0], decide
+// (docs/compilers/openapi.md#allof-refinement).
 func untie(admissionReaderValue *admissionReader, conjuncts []conjunct, tied []*conjunct) *conjunct {
 	switch len(tied) {
 	case 0:
@@ -108,12 +103,10 @@ func untie(admissionReaderValue *admissionReader, conjuncts []conjunct, tied []*
 // still part on them: what each lowers its elements or its content by.
 var principalKeywords = slices.Concat([]string{"items", "prefixItems", "additionalItems"}, contentKeywords)
 
-// untieWords returns which of tied, conjuncts admitting alike that name their
-// kinds by words, the position lowers from. The pick shows only in
-// principalKeywords: of those writing every such keyword any other does, and
-// alike, one is chosen, and where none does, none is, and beside, the
-// keywords beside the allOf, decide. Where nothing tells them apart, beside
-// is taken if tied, else the least text (leastText).
+// untieWords returns which of tied, conjuncts admitting alike, the position
+// lowers from. The pick shows only in principalKeywords, so it is one writing
+// every such keyword any other does, alike, else beside, the keywords beside
+// the allOf.
 func untieWords(admissionReaderValue *admissionReader, beside *conjunct, tied []*conjunct) *conjunct {
 	most := slices.MaxFunc(tied, func(a, b *conjunct) int {
 		return countKeys(a.schema, principalKeywords) - countKeys(b.schema, principalKeywords)
@@ -147,11 +140,9 @@ func writesWithin(a, b *statement.Schema) bool {
 	})
 }
 
-// leastText returns the one of tied, allOf entries admitting alike, whose
-// text is the least, bytewise: the pick shows in little more than where its
-// node sits, and the text, its keys sorted, reads no order the entries are
-// written in. Of a schema written twice, the first copy names both, the
-// one place order shows, and only in that node's pointer.
+// leastText returns the one of tied whose text, keys sorted, is least
+// bytewise, which no order written decides. Of a schema written twice, the
+// first copy names both: the one place order shows, in that node's pointer.
 func leastText(admissionReaderValue *admissionReader, tied []*conjunct) *conjunct {
 	best := tied[0]
 	for _, conjunct := range tied[1:] {
@@ -163,10 +154,8 @@ func leastText(admissionReaderValue *admissionReader, tied []*conjunct) *conjunc
 }
 
 // narrowestRef returns the one of refs lying within the most conjuncts, a tie
-// going to the least reference text, then to the least text of the entry
-// writing it: a $ref's name stays put under edits to what it names, so no
-// order written decides. Of a $ref written twice alike, the first copy is taken
-// for both, and keepsAtOutcome keeps neither.
+// going by refBefore, so no order written decides. Of a $ref written twice
+// alike, the first copy is taken for both.
 func narrowestRef(admissionReaderValue *admissionReader, conjuncts []conjunct, refs []*conjunct) *conjunct {
 	best, most := refs[0], admissionReaderValue.countConjunctsContaining(conjuncts, refs[0].read)
 	for _, ref := range refs[1:] {
@@ -178,9 +167,8 @@ func narrowestRef(admissionReaderValue *admissionReader, conjuncts []conjunct, r
 	return best
 }
 
-// refBefore reports whether the $ref conjunct a goes before b where both lie
-// within as many conjuncts: by reference text, then by the text of the entry
-// as written, the keywords beside its reference among them (entryText).
+// refBefore reports whether the $ref conjunct a goes before b: by reference
+// text, which edits to its target leave alone, then by the entry's text.
 func refBefore(admissionReaderValue *admissionReader, a, b *conjunct) bool {
 	if order := strings.Compare(refText(a), refText(b)); order != 0 {
 		return order < 0
@@ -189,10 +177,8 @@ func refBefore(admissionReaderValue *admissionReader, a, b *conjunct) bool {
 }
 
 // entryText is the text of the allOf entry the $ref conjunct schemaStatement
-// names, as written: where the entry writes keywords beside its reference,
-// schemaStatement writes the reference alone (statement.Schema.WrittenBeside),
-// so two entries alike but for those keywords would tie, and the order written
-// would decide; the statement the bindings hold at its site writes them all.
+// names, with the keywords beside its reference, which schemaStatement leaves
+// out: without them two entries alike but for those would tie on order.
 func entryText(loweringContext lowering.Ctx, schemaStatement *statement.Statement) ir.RawValue {
 	if at, placed := siteOf(schemaStatement.Schema); placed {
 		if held := loweringContext.Statements().At(at); held.Schema != nil && held.Schema != schemaStatement.Schema {
@@ -208,11 +194,9 @@ func refText(conjunct *conjunct) string {
 	return text
 }
 
-// narrowsAll reports whether conjunct i is a value set within every other
-// conjunct and more than a restatement of what a $ref of refs fixes, which a
-// $ref's own is not. The keywords beside the allOf are one where they write an
-// enum or a const (allOfDecides). No set is compared with itself, which answers
-// nothing and walks the whole set.
+// narrowsAll reports whether conjunct i is a value set within every other and
+// more than a restatement of what a $ref of refs fixes. No set is compared
+// with itself, which answers nothing and walks the whole set.
 func (reader *admissionReader) narrowsAll(conjuncts []conjunct, i int, refs []*conjunct) bool {
 	candidate := &conjuncts[i]
 	if !candidate.read.fixed || slices.Contains(refs, candidate) ||
