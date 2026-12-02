@@ -246,11 +246,11 @@ yourself. These rules are the ways that reading still lies.
 
 - **Rule.** Where the tree must stay unwritten, plant a defect, swap in an alternative or add a
   scratch test through `go test -overlay` before unpacking a copy, within
-  `references/mutation.md#overlay-reaches-the-compiler-alone`'s reach: a `Replace` key naming a
-  path absent on disk adds the file. Compare two packages' unexported readers, neither copied, by a
-  non-test shim exporting the imported package's (an `export_test.go` builds into its own
-  package's tests alone) and a scratch internal test in the importer, either way round with no
-  import between them.
+  `references/mutation.md#overlay-reaches-the-compiler-alone`'s reach: a `Replace` key naming an
+  absent path adds the file. Compare two packages' unexported readers, neither copied, by a
+  non-test shim exporting the imported package's (an `export_test.go` builds into its
+  package's tests alone) and a scratch internal test in the importer. Where neither package
+  imports the other, either can hold the shim.
 - **Why.** Every route for an unwritten tree took a copy, so comparing `compilers/compile`'s
   `neutralHint` with `ir`'s `canonicalWordsExactly` meant pasting one into the other's test
   (#2382).
