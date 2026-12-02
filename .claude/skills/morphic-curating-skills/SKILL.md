@@ -48,14 +48,14 @@ Word caps, evidence, citations, headings and routing live in `references/rule-fo
   one.
 - Everything works from a fresh clone's root, where paths start, bar those inside the skill's
   folder, and paths sit in code spans the lint holds to the tree.
-- Scripts are executable Python 3.14, standard library only, each with a `test_<name>.py` beside it.
+- Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`.
   Run a skill's tests with `python3.14 -m unittest discover -s .claude/skills/<skill>/scripts`.
 
 ## Upkeep
 
 - Run `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py`, which no gate
   runs, and
-  `go test ./internal/archtest -run '^TestDocuments_LinksResolve$|^TestDocuments_NameOnlyTestsThatExist$|^TestDocuments_OpenNoLineWithAPlus$|^TestDocuments_CiteNoRetiredPage$|^TestAgentFiles_ReachAntigravity$'`
+  `go test ./internal/archtest ./compilers/openapi/internal/canary ./compilers/openapi/e2e -run '^TestDocuments_LinksResolve$|^TestDocuments_NameOnlyTestsThatExist$|^TestDocuments_OpenNoLineWithAPlus$|^TestDocuments_CiteNoRetiredPage$|^TestAgentFiles_ReachAntigravity$|^TestRecord_CitationsNameAnEntry$|^TestLoweringSpec_CitationsNameARule$'`
   after every edit.
 - After changing a Why, confirm each item it cites is the work its clause describes.
 - A lesson failing again means its skill failed: sharpen the wording or trigger, not add a copy.
