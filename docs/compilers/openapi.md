@@ -9691,7 +9691,7 @@ declaration both mounts share.
   `pagination.TestInferWalks_ReadsTheBodyMembersEveryContentHolds`,
   `pagination.TestInferWalks_SaysWhyAPostIsNoWalk`, `pagination.TestInferWalks_ReadsALinkWalkOnlyOffAPage`,
   `pagination.TestInferWalks_AllocatesLinearInTheBodiesItReads`,
-  `compileddoc.TestDocument_StandsReadsThroughAliasScalarsToTheEnd`,
+  `compileddoc.TestDocument_ChainEndNodeReadsThroughAliasScalarsToTheEnd`,
   `compileddoc.TestDocument_ListsEveryOperationOnce`,
   `pagination.TestInference_TheZeroValueHonoursThePolicy`,
   `openapi.TestDecodeOptions_TextReachesEveryField`

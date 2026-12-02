@@ -85,11 +85,11 @@ func New(doc *ir.Document) *CompiledDocumentView {
 	return compiledDocumentView
 }
 
-// Stands returns the type id stands for, read through its alias scalars
-// however many there are (AliasChains), and nil for a cycle of them or where
-// the registry holds none, a typed nil included, so a caller's comma-ok
-// assertion holds a node.
-func (w *CompiledDocumentView) Stands(id ir.TypeID) ir.TypeDef {
+// ChainEndNode returns the node id's alias chain ends on, read through its
+// alias scalars however many there are (AliasChains), and nil for a cycle of
+// them or where the registry holds none, a typed nil included, so a caller's
+// comma-ok assertion holds a node.
+func (w *CompiledDocumentView) ChainEndNode(id ir.TypeID) ir.TypeDef {
 	end, cyclic := w.aliases.End(id)
 	typeDef := w.Types[end]
 	if cyclic || ir.IsNilTypeDef(typeDef) {
@@ -99,14 +99,14 @@ func (w *CompiledDocumentView) Stands(id ir.TypeID) ir.TypeDef {
 }
 
 // AliasChains returns the index of the document's alias chains, read as the
-// registry stands when each is first asked: the one a step reading a chain
+// registry is when each is first asked: the one a step reading a chain
 // reads it through, so each is read once for the run. Like the view, it is
 // not safe for concurrent use.
 func (w *CompiledDocumentView) AliasChains() *ir.AliasChainIndex { return w.aliases }
 
-// Member returns the declaration the flattening of the model id stands for
-// (Stands) takes for the wire name wire (ir.MemberReader), and false where id
-// stands for no model or the model holds no such member, so it reads a chain
+// Member returns the declaration the flattening of the model id's chain ends
+// on (ChainEndNode) takes for the wire name wire (ir.MemberReader), and false
+// where id's chain ends on no model or the model holds no such member, so it reads a chain
 // of alias scalars as Members does. Each answer is read once, by a walk of
 // the model's composition, so a model read for n names costs n walks (#1955).
 func (w *CompiledDocumentView) Member(id ir.TypeID, wire string) (*ir.Property, bool) {
@@ -115,7 +115,7 @@ func (w *CompiledDocumentView) Member(id ir.TypeID, wire string) (*ir.Property, 
 		return property, property != nil
 	}
 	var irProperty *ir.Property
-	if model, ok := w.Stands(id).(*ir.Model); ok {
+	if model, ok := w.ChainEndNode(id).(*ir.Model); ok {
 		if decl, held := w.names.Member(model.ID, wire); held {
 			irProperty = decl.Property
 		}
@@ -141,12 +141,13 @@ func (w *CompiledDocumentView) Walk(root ir.TypeID, tokens []string) ([]ir.Prope
 	return segments, true
 }
 
-// Members returns the members of the model id stands for (Stands), in layout
-// order (ir.FlattenedProperties), and none for any other type. It flattens
+// Members returns the members of the model id's chain ends on
+// (ChainEndNode), in layout order (ir.FlattenedProperties), and none for any
+// other type. It flattens
 // each model once, however many aliases name it, for a step that reads every
 // member; one asking for a name reads it with Member, which flattens nothing.
 func (w *CompiledDocumentView) Members(id ir.TypeID) []*ir.Property {
-	model, ok := w.Stands(id).(*ir.Model)
+	model, ok := w.ChainEndNode(id).(*ir.Model)
 	if !ok {
 		return nil
 	}

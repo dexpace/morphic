@@ -143,7 +143,7 @@ func queryPlaced(placements []compileddoc.Placement) (ir.HTTPLocation, bool) {
 // sendable returns the primitive the type id stands for, read through alias
 // scalars, when a walk can send it or count with it (sendableAs).
 func sendable(compiledDocumentView *compileddoc.CompiledDocumentView, id ir.TypeID) (ir.PrimitiveKind, bool) {
-	return sendableAs(compiledDocumentView.Stands(id))
+	return sendableAs(compiledDocumentView.ChainEndNode(id))
 }
 
 // sendableAs returns td's primitive when a walk can send it or count with it:

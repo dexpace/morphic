@@ -175,7 +175,7 @@ func (r *reader) page(key pageKey) page {
 // readPage reads where the body key names holds a page: a list holds its items
 // whole and nothing more, and a model holds them at a member.
 func (r *reader) readPage(key pageKey) page {
-	switch td := r.w.Stands(key.body).(type) {
+	switch td := r.w.ChainEndNode(key.body).(type) {
 	case *ir.List:
 		if key.cursor != "" {
 			return page{nextWhy: "is a list, which holds no next cursor"}
@@ -429,7 +429,7 @@ func (ms *models) of(id ir.TypeID) *model {
 	}
 	modelValue := &model{scalars: map[string][]scalar{}, urls: map[string][]*ir.Property{}}
 	for _, property := range ms.w.Members(id) {
-		switch td := ms.w.Stands(property.Type.Target).(type) {
+		switch td := ms.w.ChainEndNode(property.Type.Target).(type) {
 		case *ir.List:
 			modelValue.lists = append(modelValue.lists, property)
 		case *ir.Model:
