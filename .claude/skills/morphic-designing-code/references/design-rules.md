@@ -146,9 +146,8 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   noun another package uses otherwise is renamed, not explained in a doc comment.
 - **Why.** Names that needed their comments, and comments that needed other coined names, left
   the code and the compiled IR unreadable to their owner (#2130).
-- **Probe.** This lists a change's one-letter parameters, and
-  `references/design-rules.md#read-each-declared-name` reads the rest:
-  `git diff origin/main -- '*.go' | grep -nE '^\+func [A-Za-z][^(]*\((.*[, ])?[a-z] [*A-Za-z.]+[,)]'`.
+- **Probe.** `references/design-rules.md#one-letter-names-by-kind` lists a change's one-letter
+  names, and `references/design-rules.md#read-each-declared-name` reads the rest.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`
@@ -163,6 +162,19 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** This lists each declaration and assignment to read, a struct field by the lines
   reading it:
   `git diff origin/main -U0 -- '*.go' | grep -nE '^\+.*(:= |\b(var|const|func|type) )'`.
+
+## Hold each one-letter parameter, field and local a change adds
+`one-letter-names-by-kind`
+
+- **Rule.** Hold each one-letter name the probe lists (a parameter of a function, method or
+  function literal, a struct field, a `:=` or `var` local) to
+  `references/design-rules.md#name-what-it-holds`. The probe passes a receiver, a `for` counter,
+  a leading comparison pair and `t *testing.T`. Reading lines, it misses a wrapped signature's
+  parameter not opening its line. An `internal/lintrules` analyzer waits: it needs a baseline of
+  the tree's one-letter names or their rename, a separate decision.
+- **Why.** The probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
+  one-letter names.
+- **Probe.** `git diff origin/main -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
 
 ## Place shared code by its second user
 `second-user`
