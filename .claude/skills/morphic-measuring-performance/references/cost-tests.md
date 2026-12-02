@@ -7,8 +7,9 @@ gives. A clock does none of that reliably; a counter does.
 `count-work-not-wall-clock`
 
 - **Rule.** Pin a cost by counting the steps a walk takes through an explicit budget
-  (`compilers/openapi/internal/budget`, passed as a parameter, never package state), over shapes
-  that vary the spelling as well as the size, and assert their growth as
+  (`compilers/openapi/internal/budget`, passed as a parameter, never package state; without one,
+  `references/cost-tests.md#cost-without-a-budget-or-seam`), over shapes that vary the spelling as
+  well as the size, and assert their growth as
   `references/cost-tests.md#marginal-growth-on-one-path` gives it. Charge every loop, and test that
   an exactly spent budget takes no step, since other phases' charges mask a loop that charges
   nothing. Count steps, not allocations, where each step is a map insert.
@@ -24,11 +25,25 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** Measure at n, 2n and 4n and assert `A(4n)-A(2n) <= 2.5*(A(2n)-A(n))`: fixed cost
   cancels, linear growth gives 2 and quadratic 4. Require the same diagnostics at each size,
   since a refused size runs other code, and pick sizes at which every planted defect still
-  finishes.
+  finishes and the cost expected leaves a margin under the bar
+  (`references/cost-tests.md#n-log-n-reads-near-the-bar`).
 - **Why.** A ratio of totals let a quadratic term hide behind fixed cost at small n, bounds pinned
   to one toolchain's measurement failed on the next, and an oversized row made a mutant run take
   minutes (#999).
 - **Probe.** Plant a quadratic term and time the mutant run; it reddens within seconds.
+
+## Size an n log n cost's marginal growth away from the bar
+`n-log-n-reads-near-the-bar`
+
+- **Rule.** An n log n cost's marginal growth reads `2 + 2 / (log2 n + 2)`: 2.4 at n = 8, 2.25 at
+  n = 64. Pick n of 64 or more where a cost may be n log n, so step growth and noise
+  (`references/cost-tests.md#smooth-step-growth`) keep a margin under 2.5. The bar admits n log n
+  from n = 4, so it holds linearity against quadratic growth alone: against n log n, count the step
+  itself or set a bar under its ratio at a larger n.
+- **Why.** At sizes picked so planted defects finish fast, an n log n cost reads 2.5 at n = 4 and
+  fails at n = 2 (#2358).
+- **Probe.** `python3.14 -c 'import math; A=lambda n:n*math.log2(n); print([round((A(4*n)-A(2*n))/(A(2*n)-A(n)),3) for n in (2,8,64)])'`
+  prints `[2.667, 2.4, 2.25]`.
 
 ## Average a byte count across a doubling
 `smooth-step-growth`
@@ -72,15 +87,36 @@ gives. A clock does none of that reliably; a counter does.
 ## Give an optimization a counting seam
 `counting-seam-for-optimizations`
 
-- **Rule.** An optimization changes no output, so a mutant that removes it survives as
-  "equivalent". Count through the seam the code already has: a function parameter a pure function
+- **Rule.** An optimization changes no output, so a mutant removing it passes every test reading
+  outputs alone. A counting seam is what lets a test observe that mutant, so it is never equivalent
+  (`.claude/skills/morphic-verifying-changes/references/mutation.md#equivalent-means-every-input`).
+  Count through the seam the code already has: a function parameter a pure function
   takes, passed a counting closure from a `_internal_test.go` file, or, where a type does the work,
   a function field set at construction and counted through an `export_test.go` helper, as
-  `OnVerify` in `engine/export_test.go` counts verifications. Assert the count per scenario.
+  `OnVerify` in `engine/export_test.go` counts verifications. Assert the count per scenario. Code
+  with neither a seam nor a budget takes `references/cost-tests.md#cost-without-a-budget-or-seam`.
 - **Why.** Removing a "do not verify again" shortcut changed no result and would have doubled
   `--verify`'s cost (#1119); `leastOf`'s early stop is held through the reader it takes as a
   parameter, by `TestLeastOf_StopsAtOther` (#1435).
 - **Probe.** Remove the shortcut; the count assertion reddens.
+
+## Pin a cost the code gives no budget or seam to count
+`cost-without-a-budget-or-seam`
+
+- **Rule.** Count through, in order: the code's own budget
+  (`references/cost-tests.md#count-work-not-wall-clock`) or seam
+  (`references/cost-tests.md#counting-seam-for-optimizations`); a seam the change adds that
+  production sets and a test replaces or wraps
+  (`.claude/skills/morphic-designing-code/references/design-rules.md#production-sets-each-parameter`);
+  failing both, no test, but statement counts from a coverage profile at n, 2n and 4n in the PR body
+  (`references/finding-cost.md#attribute-by-statement-counts`), the gap no test holds stated as
+  `.claude/skills/morphic-shipping-prs/references/commits-and-prs.md#limitation-stated-where-it-lives`
+  places it.
+- **Why.** The budget package is internal to the OpenAPI compiler, so `ir`, `pass`, `irverify` and
+  `engine` cannot count through it, and `pass/validate_scaling_test.go` measures allocations,
+  which a read-only walk does not move (#2359).
+- **Probe.** A file under `ir/` importing `compilers/openapi/internal/budget` fails `go build ./ir`
+  with `use of internal package ... not allowed`.
 
 ## Measure a render through a real walk, not a zero path
 `allocs-miss-a-free-render`

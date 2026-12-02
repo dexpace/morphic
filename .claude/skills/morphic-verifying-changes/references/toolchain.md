@@ -31,6 +31,20 @@
   planted race in every run (#1271).
 - **Probe.** `go test -race -count=1 ./<pkg>` per touched package, or `make race` for the suite.
 
+## Run every schema case before a change that can move one is done
+`cases-before-done`
+
+- **Rule.** A change to any package the schema cases compile through
+  (`go list -deps ./internal/harness/openapicases`), such as `pass`, `ir` or `engine` as well as
+  `compilers/openapi` and `internal/harness`, runs `make cases` at its final head before it is
+  called done, and its review runs it again on the merged tree as its own cell: a pull request's
+  run reaches the core cases alone, and the nightly `make cases` meets a moved finding only after
+  the merge.
+- **Why.** A run of the full cases at a head whose CI was green found 115 stale records, and only
+  the full cases caught a lowering's spelling asymmetry, whose fix moved no core record (#2363).
+- **Probe.** `awk '/^  [[:alnum:]_-]+:$/{j=$1;c=""} /^    if:/{c=$0} /make cases|-full/{print j c}' .github/workflows/gate.yml`
+  prints the nightly `race:` alone; `make cases` at the head passes.
+
 ## Run long commands in the background with output in a file
 `run-long-commands-in-the-background`
 
@@ -112,7 +126,8 @@
 - **Why.** Under `bash -c '... & wait'`, an `INT` trap never ran and a script without one survived
   the interrupt (#1382, #1604).
 - **Probe.** `bash -c 'env --default-signal=INT bash -c "trap \"echo trapped\" INT; kill -INT \$\$" & wait'`
-  prints `trapped`; without `env --default-signal=INT` it prints nothing.
+  prints `trapped`; without `env --default-signal=INT` it prints nothing (on macOS, `genv` from
+  `coreutils`).
 
 ## A test's go children never reach a go wrapper on PATH
 `test-go-children-ignore-path`
@@ -187,12 +202,27 @@
 - **Rule.** Stop a process only by the pid it was started under (`$!`, or one the run printed),
   never by a pattern: `pkill -f` and `kill` over `pgrep -f` match every process whose command line
   holds the words, and `killall` every one of that name, other sessions' runs among them. A killed
-  shell's children live on, so stop each by its own pid, and a plant run by
+  shell's children live on, so stop each by its own pid, listed first by
+  `references/toolchain.md#list-a-run-by-descent`, and a plant run by
   `references/mutation.md#stop-a-plant-run`.
 - **Why.** During #1938's verification, a `pkill -f plant.py` matched every plant runner on the
   machine and may have stopped another run's plants (#1938).
 - **Probe.** `sh -c 'sleep 3; : plant.py' & pgrep -lf plant.py` lists a shell running no plant;
   after `kill` of `sh -c 'sleep 30 & wait'`, `ps -o ppid= -p <the sleep>` prints 1.
+
+## Freeze and list a run's processes before stopping it
+`list-a-run-by-descent`
+
+- **Rule.** Before stopping a run, freeze and list its processes at every depth, so none starts
+  another: `kill -STOP <its pid>`, then
+  `k() { for p in $(pgrep -P "$1"); do kill -STOP "$p"; echo "$p"; k "$p"; done; }; k <its pid>`.
+  Then `kill -KILL` the run and each listed (a stopped process holds `TERM`), and see
+  `ps -o pid=,comm= -p <them, comma-separated>` print nothing.
+- **Why.** `pgrep -P` missed a `gtimeout` that `xargs` started, and a loop whose listed `gtimeout`
+  was killed started another (#2379).
+- **Probe.** With `k` defined, `bash -c 'echo 1 | xargs -I{} timeout 30 sleep 29' & sleep 1; kill -STOP $!; k $!`
+  (on macOS, `gtimeout` from `coreutils`) prints three pids where `pgrep -P $!` prints one,
+  `xargs`'s; end them by the Rule's `kill -KILL`, as they stay stopped.
 
 ## Spell a class in `git grep -E` the POSIX way, and control every zero
 `git-grep-posix-classes`
@@ -205,6 +235,21 @@
   on #1145 reported no test named and an empty ID list, each from such a pattern (#1181, #1145).
 - **Probe.** On macOS, `git grep -cE '^\s+return' -- ir/document.go` prints nothing, and
   `git grep -cE '^[[:space:]]+return' -- ir/document.go` prints a count.
+
+## Filter go test output through grep -a
+`grep-test-output-as-text`
+
+- **Rule.** Filter `go test` output, piped or written to a file, with `grep -a`: macOS's grep
+  judges input binary from its first read, so a NUL in a test's message prints
+  `Binary file (standard input) matches` in place of every matching line, still exiting 0. `-c`
+  and `-q` count and exit alike either way. Under `-v` the NUL can land past that first read and
+  hide nothing, so one clean run clears no filter.
+- **Why.** A filter for `--- FAIL`, `FAIL` and `ok` lines printed none while a test failed on a
+  message holding a NUL (#2383).
+- **Probe.** In a scratch module whose one test calls `t.Errorf("got %s", "a\x00b")`,
+  `go test -count=1 . 2>&1 | /usr/bin/grep -E '^(--- FAIL|ok|FAIL)'` prints
+  `Binary file (standard input) matches` and exits 0; with `-a` it prints `--- FAIL`, and `-c`
+  prints 4.
 
 ## Diff sorted sets in one collation
 `one-collation-for-sort-and-comm`

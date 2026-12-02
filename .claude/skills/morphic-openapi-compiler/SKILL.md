@@ -36,6 +36,8 @@ drew it (`references/lossless-and-diagnostics.md`).
   `references/openapi-lessons.md#conformance-case`, and passes
   `go test ./internal/harness ./compilers/openapi/...`.
 - Run `go test ./...` once: tests in other packages read the corpus too.
+- Run `make cases` at the final head: CI runs the core schema cases alone
+  (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cases-before-done`).
 
 ## Traps that recur
 

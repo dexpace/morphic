@@ -22,24 +22,75 @@ import (
 	"github.com/dexpace/morphic/ir/irtest"
 )
 
-// testNameSpan is a span of code that is a test's name alone, optionally
-// qualified by its package's name and followed by a subtest path, which is not
-// read.
-var testNameSpan = regexp.MustCompile(`^(?:([a-z][a-z0-9]*)\.)?(Test[A-Za-z0-9_]*)(?:/\S*)?$`)
+var (
+	// testNameSpan is a span of code that is a test's name alone, optionally
+	// qualified by its package's name and followed by a subtest path, which is
+	// not read.
+	testNameSpan = regexp.MustCompile(`^(?:([a-z][a-z0-9]*)\.)?(Test[A-Za-z0-9_]*)(?:/\S*)?$`)
+	// runPattern is the pattern a go test command's -run flag takes, quoted or
+	// bare, before any shell operator ends the command.
+	runPattern = regexp.MustCompile(`\bgo test\b[^;&|]*?\s--?run[= ]('[^']*'|"[^"]*"|[^\s'"]+)`)
+	// runAlternative is an alternative of a -run pattern that is a test's name
+	// alone, anchored or not.
+	runAlternative = regexp.MustCompile(`^\^?(Test[A-Za-z0-9_]*)\$?$`)
+	// tableRow is a row of a Markdown table, which every table here opens
+	// with a pipe, indented by at most three spaces.
+	tableRow = regexp.MustCompile(`^ {0,3}\|`)
+)
 
-// testNamePlaceholders are the spans written as a test's name that stand for
-// no test, each with the reason.
+// testNamePlaceholders are the names written as a test's that stand for no
+// test, each with the reason.
 var testNamePlaceholders = map[string]string{
 	"TestFunc_Scenario": "the root guidance's naming convention, spelled as a shape",
+	"TestName":          "the root guidance's command running one test, spelled as a shape",
 	"package.TestName":  "the lowering specification's citation form, spelled as a shape",
 }
 
+// namedTest is a test a document names, with the package qualifying it, empty
+// where nothing does, the -run alternative naming it, nil where a span names
+// it alone, and the text naming it as the document writes it: a span whole, a
+// subtest's path included, or a -run alternative with its anchors, which
+// decide what it matches.
+type namedTest struct {
+	run                        *regexp.Regexp
+	packageName, name, written string
+}
+
+// declaredIn reports whether declared holds the test's name, or a test in the
+// family the name prefixes, in the test's package, or in any package where it
+// has none. A -run alternative takes only a test it matches as go test -run
+// matches one, so `^TestFamily$` takes no TestFamily_ test.
+func (t namedTest) declaredIn(declared map[string]map[string]bool) bool {
+	for name, declaringPackages := range declared {
+		if name != t.name && !strings.HasPrefix(name, t.name+"_") {
+			continue
+		}
+		if t.run != nil && !t.run.MatchString(name) {
+			continue
+		}
+		if t.packageName == "" || declaringPackages[t.packageName] {
+			return true
+		}
+	}
+	return false
+}
+
+// qualifiedName returns the test's name as pkg.TestName, or as TestName where
+// nothing qualifies it.
+func (t namedTest) qualifiedName() string {
+	if t.packageName == "" {
+		return t.name
+	}
+	return t.packageName + "." + t.name
+}
+
 // TestDocuments_NameOnlyTestsThatExist reads every Markdown document of the
-// repository and fails on a span of code naming a test no test file declares,
-// or, written as pkg.TestName, none of package pkg's does. The documents send
-// a reader to a test by name — the contributor guide's steps each name the
-// check that fails when the step is missed — so a test renamed or moved
-// without them sends the reader nowhere.
+// repository, the skills' among them, and fails on a span of code naming a
+// test, alone or in a go test command's -run pattern, that no test file
+// declares, or, written as pkg.TestName, none of package pkg's does. The
+// documents send a reader to a test by name — the contributor guide's steps
+// each name the check that fails when the step is missed — so a test renamed or
+// moved without them sends the reader nowhere.
 func TestDocuments_NameOnlyTestsThatExist(t *testing.T) {
 	t.Parallel()
 	root := irtest.RepoRoot(t)
@@ -54,56 +105,91 @@ func TestDocuments_NameOnlyTestsThatExist(t *testing.T) {
 	}
 }
 
-// testNameProblems reports each test a Markdown document under root names
-// that declared lacks, and counts the names it read. A span naming a family by
-// its prefix, `TestLoweringSpec` for the TestLoweringSpec_ tests, names a test
-// when one is declared in that family.
+// testNameProblems reports each test a Markdown document in the
+// keydoc.DocumentTrees under root names that declared lacks, and counts the
+// names it read. A span naming a family by its prefix, `TestLoweringSpec` for
+// the TestLoweringSpec_ tests, names a test when declaredIn finds one in that
+// family. It reads a name only in one line's span, as the span whole or in a go
+// test command's -run pattern, so it holds no -skip pattern, no other command's
+// pattern, no span wrapped across lines and no name in prose.
 func testNameProblems(root string, declared map[string]map[string]bool) ([]string, int, error) {
 	var problems []string
 	named := 0
-	err := keydoc.Walk(root, ".", func(path string) error {
-		rel := keydoc.Rel(root, path)
-		if filepath.Ext(path) != ".md" || slices.Contains(strings.Split(rel, "/"), "testdata") {
+	visit := func(path string) error {
+		relativePath := keydoc.Rel(root, path)
+		if filepath.Ext(path) != ".md" || slices.Contains(strings.Split(relativePath, "/"), "testdata") {
 			return nil
 		}
 		text, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		for i, line := range strings.Split(string(text), "\n") {
-			for _, span := range keydoc.Spans(line) {
-				m := testNameSpan.FindStringSubmatch(span)
-				if m == nil || testNamePlaceholders[strings.TrimPrefix(m[1]+"."+m[2], ".")] != "" {
+		found, read := documentTestProblems(relativePath, string(text), declared)
+		problems, named = append(problems, found...), named+read
+		return nil
+	}
+	if err := keydoc.WalkDocuments(root, visit); err != nil {
+		return nil, 0, err
+	}
+	return problems, named, nil
+}
+
+// documentTestProblems reports each test the Markdown text of the document at
+// relativePath names that declared lacks, and counts the names it read.
+func documentTestProblems(relativePath, text string, declared map[string]map[string]bool) ([]string, int) {
+	var problems []string
+	named := 0
+	for i, line := range strings.Split(text, "\n") {
+		for _, span := range keydoc.Spans(line) {
+			for _, test := range spanTests(renderedSpan(line, span)) {
+				if testNamePlaceholders[test.qualifiedName()] != "" {
 					continue
 				}
 				named++
-				if declaresTest(declared, m[1], m[2]) {
+				if test.declaredIn(declared) {
 					continue
 				}
 				which := "no test file"
-				if m[1] != "" {
-					which = "no test file of package " + m[1]
+				if test.packageName != "" {
+					which = "no test file of package " + test.packageName
 				}
-				problems = append(problems, fmt.Sprintf("%s:%d names %q, which %s declares", rel, i+1, span, which))
+				problems = append(problems, fmt.Sprintf("%s:%d names %q, which %s declares", relativePath, i+1, test.written, which))
 			}
 		}
-		return nil
-	})
-	return problems, named, err
+	}
+	return problems, named
 }
 
-// declaresTest reports whether declared holds name, or a test in the family
-// name prefixes, in package pkg, or in any package when pkg is empty.
-func declaresTest(declared map[string]map[string]bool, pkg, name string) bool {
-	for d, pkgs := range declared {
-		if d != name && !strings.HasPrefix(d, name+"_") {
-			continue
-		}
-		if pkg == "" || pkgs[pkg] {
-			return true
+// renderedSpan returns span as its line renders it: a table row writes a pipe
+// in a span as \|, which renders as the pipe a -run pattern's alternatives are
+// split by. Outside a table, \| stays as written.
+func renderedSpan(line, span string) string {
+	if !tableRow.MatchString(line) {
+		return span
+	}
+	return strings.ReplaceAll(span, `\|`, "|")
+}
+
+// spanTests returns each test a span of code names: the span itself where it
+// is a test's name alone, or each alternative of a go test command's -run
+// pattern that is one. A subtest's pattern, past a slash, is not read, nor is
+// an alternative wider than a name, which names no one test.
+func spanTests(span string) []namedTest {
+	if nameMatch := testNameSpan.FindStringSubmatch(span); nameMatch != nil {
+		return []namedTest{{packageName: nameMatch[1], name: nameMatch[2], written: span}}
+	}
+	var tests []namedTest
+	for _, command := range runPattern.FindAllStringSubmatch(span, -1) {
+		topLevel, _, _ := strings.Cut(strings.Trim(command[1], `'"`), "/")
+		for alternative := range strings.SplitSeq(topLevel, "|") {
+			if alternativeMatch := runAlternative.FindStringSubmatch(alternative); alternativeMatch != nil {
+				tests = append(tests, namedTest{
+					run: regexp.MustCompile(alternative), name: alternativeMatch[1], written: alternative,
+				})
+			}
 		}
 	}
-	return false
+	return tests
 }
 
 // declaredTests returns the name of every test function the test files under
@@ -150,17 +236,21 @@ func takesTestingT(fn *ast.FuncDecl, testingNames []string) bool {
 }
 
 // TestTestNameProblems_ReportsANameNoTestDeclares plants names in Markdown a
-// test declares, a family prefix, a subtest, a placeholder, a name inside a
-// longer span, and names nothing declares, in a document and under testdata,
-// each bare and qualified by its package, the wrong one and one no file has.
-// A test file imports testing under another name, and one imports a package
-// that only shares testing's name.
+// test declares, a family prefix, a subtest, a placeholder, also under a real
+// package, a name inside a longer span or another command's -run, and names
+// nothing declares, in a document, a skill and under testdata, each bare,
+// qualified by its package, the wrong one and one no file has, and in -run
+// patterns: a family's prefix anchored at its end, a span's second command,
+// and an escaped pipe in a table row and an indented code block. One test file
+// imports testing under another name, one a package sharing only testing's
+// name.
 func TestTestNameProblems_ReportsANameNoTestDeclares(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeDocFile(t, filepath.Join(root, "a", "a_test.go"),
 		"package a\n\nimport \"testing\"\n\nfunc TestReal(t *testing.T) {}\n\n"+
-			"func TestFamily_One(t *testing.T) {}\n\nfunc TestHelper() {}\n")
+			"func TestFamily_One(t *testing.T) {}\n\nfunc TestFamily_TestFamily(t *testing.T) {}\n\n"+
+			"func TestHelper() {}\n")
 	writeDocFile(t, filepath.Join(root, "a", "b.go"), "package a\n\nfunc TestNotATest(t *testing.T) {}\n")
 	writeDocFile(t, filepath.Join(root, "b", "b_test.go"),
 		"package b_test\n\nimport \"testing\"\n\nfunc TestOther(t *testing.T) {}\n")
@@ -177,31 +267,55 @@ func TestAliased(t *tst.T) {}
 func TestImpostor(t *testing.T) {}
 `)
 	writeDocFile(t, filepath.Join(root, "GUIDE.md"), "Run `TestReal`, `TestFamily`, `TestReal/sub` and\n"+
-		"`TestFunc_Scenario`; `go test -run TestGone` is a command.\n`TestGone` and `TestHelper` and `TestNotATest`.\n"+
+		"`TestFunc_Scenario`; `TestGone(t)` is a call, `gotest -run TestGone` no command.\n"+
+		"`TestGone` and `TestHelper` and `TestNotATest`.\n"+
 		"`a.TestReal`, `a.TestFamily`, `b.TestOther/sub` and `package.TestName`.\n"+
-		"`b.TestReal` and `c.TestReal`.\n")
+		"`b.TestReal`, `c.TestReal` and `a.TestName`.\n"+
+		"`go test ./a -run TestReal`, `go test -run=TestFamily/Sub ./a`, `go test -v --run '^TestOther$'`,\n"+
+		"`go test ./a -run '^TestFamily$'`, `go test ./a -run '^TestFamily_One$|^TestFamily'` and `go test ./a -run 'TestFamily$'`.\n"+
+		"`go test ./a -run 'TestReal|TestRea|Test.*Wide' -update`, `go test -run \"TestAliased|^TestGone$/^row$\"`,\n"+
+		"`go test ./x -run '^TestName$'`, `go test -run '<Test>'`, `go vet ./a && go test ./a -run TestHelper`,\n"+
+		"`go test ./a | grep -run TestGone`.\n"+
+		"   | A row | `go test ./a -run 'TestGone\\|TestReal'` |\n"+
+		"Outside a table `go test ./a -run 'TestGone\\|TestReal'` escapes a pipe.\n"+
+		"`cargo test -run TestGone`, `go tests -run TestGone` and `go test ./dry-run TestGone` take no -run.\n"+
+		"`go test ./a -run TestReal && go test ./b -run TestGone` runs two commands.\n"+
+		"\n    | `go test ./a -run 'TestGone\\|TestReal'` | indents a code block, not a table.\n")
+	writeDocFile(t, filepath.Join(root, filepath.FromSlash(keydoc.SkillsTree), "s", "SKILL.md"),
+		"`TestReal`, `TestGone` and `go test ./a -run 'TestOther|TestGone'`, `TestGone/sub`.\n")
 	writeDocFile(t, filepath.Join(root, "x", "testdata", "fixture.md"), "`TestUnread`\n")
 	writeDocFile(t, filepath.Join(root, ".hidden", "h.md"), "`TestUnreadHidden`\n")
 
 	declared, err := declaredTests(root)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]map[string]bool{
-		"TestReal":       {"a": true},
-		"TestFamily_One": {"a": true},
-		"TestOther":      {"b": true},
-		"TestAliased":    {"c": true},
+		"TestReal":              {"a": true},
+		"TestFamily_One":        {"a": true},
+		"TestFamily_TestFamily": {"a": true},
+		"TestOther":             {"b": true},
+		"TestAliased":           {"c": true},
 	}, declared, "a test is recorded under its package, an external test package's under the package it tests, "+
 		"and testing is read under the name its file imports it as")
 
 	problems, named, err := testNameProblems(root, declared)
 	require.NoError(t, err)
-	assert.Equal(t, 11, named, "each name read is counted once")
+	assert.Equal(t, 35, named, "each name read is counted once")
 	assert.Equal(t, []string{
 		`GUIDE.md:3 names "TestGone", which no test file declares`,
 		`GUIDE.md:3 names "TestHelper", which no test file declares`,
 		`GUIDE.md:3 names "TestNotATest", which no test file declares`,
 		`GUIDE.md:5 names "b.TestReal", which no test file of package b declares`,
 		`GUIDE.md:5 names "c.TestReal", which no test file of package c declares`,
+		`GUIDE.md:5 names "a.TestName", which no test file of package a declares`,
+		`GUIDE.md:7 names "^TestFamily$", which no test file declares`,
+		`GUIDE.md:8 names "TestRea", which no test file declares`,
+		`GUIDE.md:8 names "^TestGone$", which no test file declares`,
+		`GUIDE.md:9 names "TestHelper", which no test file declares`,
+		`GUIDE.md:11 names "TestGone", which no test file declares`,
+		`GUIDE.md:14 names "TestGone", which no test file declares`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone", which no test file declares`,
+		keydoc.SkillsTree + `/s/SKILL.md:1 names "TestGone/sub", which no test file declares`,
 	}, problems)
 
 	_, _, err = testNameProblems(filepath.Join(root, "absent"), declared)

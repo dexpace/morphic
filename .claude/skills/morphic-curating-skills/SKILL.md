@@ -37,25 +37,26 @@ List the skills with `grep -h '^description:' .claude/skills/*/SKILL.md`, not a 
 - **Probe.** The command or planted defect that shows whether it holds, unless the Rule is one.
 ```
 
-Word caps, evidence pinning and citation form live in `references/rule-format.md`.
+Word caps, evidence, citations, headings and routing live in `references/rule-format.md`.
 
 ## Limits
 
-- A `SKILL.md` body stays within 500 words. Its description stays within 500 characters, as every
-  session loads it, and starts "Use when": it says when to load the skill, never what it does,
-  as an agent follows a summary, not the body. Other frontmatter follows
-  `https://agentskills.io/specification`.
+- A `SKILL.md` body stays within 500 words. Its description stays within 500 characters and
+  starts "Use when": it says when to load the skill, never what it does, as an agent follows a
+  summary, not the body. Other frontmatter follows `https://agentskills.io/specification`.
 - A reference file stays within 4,000 words. A full file takes a rule only by merging or removing
   one.
 - Everything works from a fresh clone's root, where paths start, bar those inside the skill's
   folder, and paths sit in code spans the lint holds to the tree.
-- Scripts are executable Python 3.14, standard library only, each with a `test_<name>.py` beside it.
+- Scripts are executable Python 3.14, standard library only, each beside a `test_<name>.py`.
   Run a skill's tests with `python3.14 -m unittest discover -s .claude/skills/<skill>/scripts`.
 
 ## Upkeep
 
-- Run `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py` after every edit:
-  no gate runs it.
+- Run `python3.14 .claude/skills/morphic-curating-skills/scripts/skills_lint.py`, which no gate
+  runs, and
+  `go test ./internal/archtest ./compilers/openapi/internal/canary ./compilers/openapi/e2e -run '^TestDocuments_LinksResolve$|^TestDocuments_NameOnlyTestsThatExist$|^TestDocuments_OpenNoLineWithAPlus$|^TestDocuments_CiteNoRetiredPage$|^TestAgentFiles_ReachAntigravity$|^TestRecord_CitationsNameAnEntry$|^TestLoweringSpec_CitationsNameARule$'`
+  after every edit.
 - After changing a Why, confirm each item it cites is the work its clause describes.
 - A lesson failing again means its skill failed: sharpen the wording or trigger, not add a copy.
 - An edit to `CLAUDE.md`, `AGENTS.md` or a skill needs the maintainer's own message, or an open

@@ -63,9 +63,12 @@ Which issues a pull request closes, and how to show each is finished before a re
   `## Out of scope` item, to an open issue or the PR's own text, stated where
   `references/commits-and-prs.md#limitation-stated-where-it-lives` places it.
 - **Why.** #1714 closed #1699 while dropping #1699's open question ("wants its own decision"),
-  which round 2 caught and #1716 now holds (#1717).
-- **Probe.** `gh issue view <N> --json body,comments --jq '.body, .comments[].body' | grep -niE 'decision|decide|own issue|left open|later|separately'`,
-  each hit matched to an open issue or the PR text.
+  which round 2 caught and #1716 now holds (#1717). Items phrased as "whether", "a separate
+  question" or "filed beside this" passed the grep (#2352), as did an alternative left "for that
+  issue to weigh" (#2363).
+- **Probe.** Read the issue's `## Out of scope` and `## Direction` sections whole, and
+  `gh issue view <N> --json body,comments --jq '.body, .comments[].body' | grep -niE 'decision|decide|whether|own issue|separate|left open|later|beside|apart|alternative|weigh'`;
+  each item and hit is matched to an open issue or the PR text.
 
 ## Hold a closing issue's title and Direction to the head
 `closing-issue-met-at-its-site`

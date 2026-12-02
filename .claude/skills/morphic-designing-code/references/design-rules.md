@@ -2,21 +2,64 @@
 
 How new code keeps scaling with the document, takes the next format and emitter without a rewrite,
 and stays simple. Each rule is a cost a later refactor or performance change had to pay.
+`references/deciding-once.md` holds the rules on deciding a fact once and folding declarations.
 
-## Write a function of what it reads, not a method on a growing struct
+## Write a function of what it reads; split a type or package as it grows
 `functional-core`
 
 - **Rule.** A lowering, check, pass or helper is a function of its inputs (a context, the document,
   its options) returning its value and diagnostics (in `irverify`, its violations). A run's
-  accumulators are locals of the function owning it, bar
-  `references/design-rules.md#shared-run-state`. A method belongs on a type only when it reads or
-  guards that type's own state, and a type nearing the method cap is split by the state its methods
-  read.
-- **Why.** The OpenAPI lowerer reached 159 methods on 13 fields without one long function, and
-  dissolving it into functions of an immutable context ended in #217. The cap that now holds it
-  counts `compilers/` alone (#1159).
+  accumulators are its owning function's locals, bar `references/design-rules.md#shared-run-state`.
+  A method belongs on a type only when it reads or guards that type's state. A type nearing the
+  method cap splits by the state its methods read
+  (`references/design-rules.md#function-over-a-type-is-its-method`), a package past 300 free
+  functions by phase (`references/design-rules.md#split-a-package-by-phase`).
+- **Why.** The OpenAPI lowerer reached 159 methods on 13 fields without one long function, until
+  #217 dissolved it into functions of an immutable context. The cap now holding it counts
+  `compilers/` alone (#1159).
 - **Probe.** For a type outside `compilers/`, against `maxMethodsPerType`:
   `git grep -hE '^func \(([[:alnum:]_]+ )?\*?<Type>(\[[^]]*\])?\) ' -- ':(glob)<dir>/*.go' ':!*_test.go' | wc -l`.
+
+## Count a function over a type as one of its methods
+`function-over-a-type-is-its-method`
+
+- **Rule.** A function in a type's package taking it, or a pointer to it, as any of its parameters
+  and reading its fields counts toward its method cap, as it could be a method; another package's,
+  such as each lowering over `lowering.Ctx`, counts for none. #2377 lists the types over 20, and
+  `references/design-rules.md#leave-a-type-by-a-narrower-input` says how one sheds a function.
+- **Why.** `reftable`'s `binder` held 20 methods and 15 functions over it (#2365). A first-parameter
+  count is evaded by reordering parameters, and misses 34 of the 40 functions taking
+  `allOfComposition`, 28 of them after `lowering.Ctx` at 4a7a384c9 (#2377).
+- **Probe.** Beside the receiver count `references/design-rules.md#functional-core` gives, read each
+  function this lists for a field read; it misses a signature wrapping or holding a parenthesis
+  before the type:
+  `git grep -hE '^func [[:alnum:]_]+(\[[^]]*\])?\(([^()]*[ ,])?\*?<Type>(\[[^]]*\])?[,)]' -- ':(glob)<dir>/*.go' ':!*_test.go'`.
+
+## Shed a function from a type by giving it the narrower input it reads
+`leave-a-type-by-a-narrower-input`
+
+- **Rule.** A type over the cap sheds a function by giving it the narrower input it reads, as #2081
+  moved `admission`'s methods to `lowering.Ctx` and a `declarationSet` reader, never by making a
+  method a function over the same type, which still counts while `internal/archtest`, counting
+  receivers, stays green.
+- **Why.** `reftable`'s `binder` held 20 methods beside 15 functions over it, and a builder near the
+  cap read that as the convention (#2365).
+- **Probe.** `references/design-rules.md#function-over-a-type-is-its-method`'s count for the type
+  falls across the change.
+
+## Probe a grown package's phases, and split one past 300 free functions
+`split-a-package-by-phase`
+
+- **Rule.** A package past 300 free functions splits by phase: read, build, keep and report
+  (#2408 splits `schema`). Probe each grown package, marking phases by a parameter (`schema`'s
+  builds take `*compile.Types`, its reads `*statement.Schema` without it); a listed file mixes
+  phases where something besides its build calls a read.
+  `TestRegistryFreeFiles_NameNoRegistry` holds its listed `schema` files free of `compile.Types`;
+  a cross-package measure waits for a proxy omitting a build's reads of its own source.
+- **Why.** `schema` reached 755 free functions, 21 of its 55 files mixing phases, under the method
+  cap, growing #2083's copied build decisions and #2077's disagreeing phases (#2398).
+- **Probe.** This counts free functions, listing mixed files:
+  `awk '/^func [A-Za-z]/{free++} /^func /{if(index($0,"<build>"))build[FILENAME]; else if(index($0,"<read>"))read[FILENAME]} END{print free; for (file in build) if (file in read) print file}' $(git ls-files ':(glob)<dir>/*.go' ':!*_test.go') </dev/null`.
 
 ## Share a run-wide holder through one pointer, and say what it changes
 `shared-run-state`
@@ -39,7 +82,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   once per run, adding a visitor to `ir.WalkValues`
   (`references/design-rules.md#prune-a-visitor-to-its-carriers`) or a field to the run's index,
   never its own scan per query; a remembered reading takes
-  `references/design-rules.md#remembered-reading-keys-what-it-reads`. Compute a fact once, at its
+  `references/deciding-once.md#remembered-reading-keys-what-it-reads`. Compute a fact once, at its
   owning level: a path item's, not per operation it mounts.
 - **Why.** Each repeat was removed later: two parses and four walks per compile (#340), seventeen
   walks per `irverify.Verify` (#1125), two walks building one list (#290), a scan per pointer hop
@@ -49,29 +92,21 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   and work at n, 2n and 4n
   (`.claude/skills/morphic-measuring-performance/references/cost-tests.md#count-work-not-wall-clock`).
 
-## Key a remembered reading on everything it reads that can vary
-`remembered-reading-keys-what-it-reads`
-
-- **Rule.** A remembered reading's key (`ReadOncePerRun` in
-  `compilers/openapi/internal/lowering/lowering.go`) holds everything the reading reads that can
-  differ between callers: the context's document, and through it its dialect, as `admissionsIn` in
-  `compilers/openapi/internal/schema/admission.go` keys admissions by the asking dialect.
-- **Why.** #1996 keyed an `allOf` decision by schema alone while reading `c.SchemaRules()`, leaking
-  the first caller's dialect across documents (#2093).
-- **Probe.** List what the reading and its callees read off the context (`git grep -n 'c\.'`) and
-  confirm each item that can differ between callers sits in the key.
-
 ## Read another node's source schema through bindings, not the registry
 `read-the-source-not-the-registry`
 
-- **Rule.** A lowering deciding one node's fields from another node reads that node's source schema
+- **Rule.** A lowering deciding one node's fields from another reads that node's source schema
   through the bindings, not its registry node (`Node`, `NodeAt` in `compilers/compile/types.go`),
-  except the position's own node built before the read.
+  except a node the position's own build registered before the read, its own node or one at an ID
+  only that build mints, such as an inline variant `buildsVariants` in
+  `compilers/openapi/internal/schema/variant.go` says the schema builds itself. A `$ref`'d variant
+  is another declaration's node. `TestRegistryReads_HeldToTheBaseline` fails each new read unless
+  it replaces one.
 - **Why.** A referenced node registers when its own declaration lowers or its build returns, so
   reading the registry made #1977's draft `order-dependent` on a `$ref` cycle (`U`/`C`/`D`/`H`)
-  (#1978).
+  (#1978); whether a build may read its own nodes went unsaid (#2350).
 - **Probe.** `go run ./cmd/morphic-harness <spec>` over a spec declaring the read node after the
-  reader, and over #1978's `$ref` cycle.
+  reader, and #1978's `$ref` cycle.
 
 ## Prune a visitor to the path to its carriers
 `prune-a-visitor-to-its-carriers`
@@ -108,12 +143,13 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   an `Index` that indexes nothing), a question for a bool (`HasFilename`), and its type's noun for a
   parameter (`schema`, not `s`). One letter names only a loop counter, a receiver, a comparison
   pair or a standard-library convention (`t *testing.T`). A figurative word, an abbreviation or a
-  noun another package uses otherwise is renamed, not explained in a doc comment.
+  noun another package uses otherwise is renamed, not explained in a doc comment, but a normative
+  document's term stays, figurative or not
+  (`references/design-rules.md#normative-term-outranks-figurative`).
 - **Why.** Names that needed their comments, and comments that needed other coined names, left
   the code and the compiled IR unreadable to their owner (#2130).
-- **Probe.** This lists a change's one-letter parameters, and
-  `references/design-rules.md#read-each-declared-name` reads the rest:
-  `git diff origin/main -- '*.go' | grep -nE '^\+func [A-Za-z][^(]*\((.*[, ])?[a-z] [*A-Za-z.]+[,)]'`.
+- **Probe.** `references/design-rules.md#one-letter-names-by-kind` lists a change's one-letter
+  names, and `references/design-rules.md#read-each-declared-name` reads the rest.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`
@@ -128,6 +164,31 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** This lists each declaration and assignment to read, a struct field by the lines
   reading it:
   `git diff origin/main -U0 -- '*.go' | grep -nE '^\+.*(:= |\b(var|const|func|type) )'`.
+
+## Hold each one-letter parameter, field and local a change adds
+`one-letter-names-by-kind`
+
+- **Rule.** Hold each one-letter name the probe lists (a parameter of a function, method or
+  function literal, a struct field, a `:=` or `var` local) to
+  `references/design-rules.md#name-what-it-holds`. The probe passes a receiver, a `for`
+  statement's first variable, counter or not, `t *testing.T` and a parameter list's leading pair
+  sharing a type (`(k, v string)`). Reading lines, it misses a wrapped signature's parameter not
+  opening its line. An `internal/lintrules` analyzer waits on #2410.
+- **Why.** The probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
+  one-letter names.
+- **Probe.** `git diff origin/main -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
+
+## Keep a normative document's term, even a figurative one
+`normative-term-outranks-figurative`
+
+- **Rule.** Where a normative document (the source format's specification, `docs/ir`,
+  `docs/compilers/<format>.md`, `docs/emitters`) uses a word as its term for a concept, the code
+  takes that word, figurative or not, so a name leads to its document. A change to the term
+  changes the document first.
+- **Why.** `travelsAs` takes the documents' "travels as", a figurative term the naming rule both
+  asked for and renamed (#2395).
+- **Probe.** Before renaming a name as figurative, `git grep -n -w '<word>' -- docs/` lists the
+  word's uses, a normative one keeping the name.
 
 ## Place shared code by its second user
 `second-user`
@@ -149,14 +210,30 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 
 - **Rule.** Add no wrapper, re-export or helper that only forwards a call or supplies one argument:
   call the function. Add an interface only for a second implementation or a seam a test uses, and
-  an option only with a caller that sets it. The second user decides where code goes, not what is
-  built before it exists.
+  an option or parameter only where production sets it
+  (`references/design-rules.md#production-sets-each-parameter`). The second user decides where
+  code goes, not what is built beforehand.
 - **Why.** Three of the hoisting helpers' six methods were one-line delegations (#195), four
   wrappers only supplied the source index and swallowed diagnostics (#199), and a re-export gave one
   call two spellings and a false dependency (#1100). Members only tests reached were removed, and
   are now refused (#1122).
 - **Probe.** Each new function does more than call another, each new interface has two
-  implementations or a test seam, and `go test ./internal/archtest` passes.
+  implementations or a test seam, each new option or parameter passes
+  `references/design-rules.md#production-sets-each-parameter`; `go test ./internal/archtest`
+  passes.
+
+## Add an option or parameter only where production sets it to a value it uses
+`production-sets-each-parameter`
+
+- **Rule.** An option or parameter production passes only as nil, a zero or a no-op, for tests
+  alone to fill, is refused as a function only tests call is. A test may replace or wrap what
+  production sets, as `OnVerify` in `engine/export_test.go` wraps the engine's verifier.
+- **Why.** `internal/archtest` counts a function's callers, not what they pass, so a parameter
+  production hands nil passes it (#2359); a line grep missed split and value calls (#2379).
+- **Probe.** `go run golang.org/x/tools/cmd/callgraph -algo cha -format '{{.Filename}}:{{.Line}} {{.Callee}}' ./... | grep -E '\.<function>(\[.*\])?$'`
+  lists each production call, a value call under each function of its signature: refused where
+  each passes nil, zero or a no-op. `git grep -nE '(^|[^[:alnum:]_])<Option> *(:|=[^=])' -- '*.go' ':!*_test.go'`
+  lists production settings of an option, empty where tests alone set it.
 
 ## Weigh a maintained tool's feature before a hand-rolled mechanism
 `maintained-mechanism-first`
@@ -240,48 +317,6 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   in each (#834). Of five reference-cycle checks, one chain walk was owned once and two YAML guards
   stayed apart, as sharing would change what they report (#789).
 - **Probe.** Diff every site's results over the shared table.
-
-## Decide a fact once, or ask the code that decides
-`decide-once`
-
-- **Rule.** Decide a fact one phase sets and another reports or acts on once, recording it on the
-  value read later or asking the deciding code; a phase that cannot says why in a comment. Call
-  library readings (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#reuse-library-readings`,
-  `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#override-a-library-misreading`);
-  a mirror stays only where no library call answers, held by a differential
-  (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#mirror-library-read-rules-exactly`,
-  `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#acyclic-trees`).
-- **Why.** `disjoint` in `compilers/openapi/internal/schema/decision.go` parted from `disjointAtoms`
-  in `compilers/openapi/internal/schema/allof_disjoint.go` (#2077); `declaresPositionScoped` drifted
-  thrice (#138, #1053, #2009); #1016 and #2132 deleted copies (#2280).
-- **Probe.** Find each predicate behind a message or later phase (`git grep -n`) and compile a grid
-  over kinds, value sets and formats (#2077's `EnumEnum`/`ConstConst`/`StrEnum`).
-
-## Implement a specification rule once across all spellings
-`one-rule-one-implementation`
-
-- **Rule.** A lowering rule the specification states once for every place it can be written is
-  implemented once, each spelling reaching it. An implementation per spelling leaves mixed spellings
-  to none of them.
-- **Why.** Separate `oneOf`/`anyOf` lowerings for standalone schemas, beside `allOf` and on `allOf`
-  entries left a `oneOf` beside an `allOf` whose partner sat on an entry to fall between them
-  (#2110, #2129).
-- **Probe.** Write the mixed spelling (a `oneOf` beside an `allOf` whose partner sits on an entry)
-  and compile it beside each pure spelling.
-
-## Fold several declarations of one thing from the whole set
-`fold-the-whole-set`
-
-- **Rule.** A merge of several declarations of one thing chooses from all of them at once, never
-  folding each into what the ones before it left; refuses values the result cannot admit before any
-  first-wins tiebreak; reports every drop; and bounds any pairwise judgement it makes. Sweep it with
-  three declarations in all six orders, as pairs cannot show a chain's order dependence.
-- **Why.** #1000's allOf merge first folded a field's declarations as a chain, so
-  `int32, uint32, uint16` reported an overlap and kept `uint32` verbatim while
-  `uint16, int32, uint32` reported nothing; a 741-pair sweep was clean, and only triples showed it
-  (#1000).
-- **Probe.** The triple sweep in every order gives each result and report alike, up to the ties
-  the merge reports.
 
 ## Refuse a callback's whole operation through one choke point
 `refusal-inside-a-callback`

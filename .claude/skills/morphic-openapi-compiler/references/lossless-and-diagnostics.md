@@ -309,13 +309,27 @@ and every diagnostic is true, located, and decided from what actually happened.
 
 - **Rule.** When a change reads a concept the source can spell several ways (nullability as a
   keyword or a null branch, `schema` or `content`, ASCII and non-ASCII twins, case-insensitive
-  tokens in another case, both orders of an adjacency), write one case per spelling and assert
-  identical IR, severities and exit codes.
+  tokens in another case, both orders of an adjacency, a reference chain
+  (`references/lossless-and-diagnostics.md#reference-chain-beside-its-twin`)), write one case per
+  spelling and assert identical IR, severities and exit codes.
 - **Why.** The null-spelling fix handled keyword spellings only, so a null `oneOf` branch dropped
   `Nullable` at every reference, and a header written with `content` lowered as untyped (#101,
   #185).
-- **Probe.** Build a table of equivalent spellings and assert identical IR and diagnostic codes
-  across it.
+- **Probe.** For a spelling `internal/harness/openapicases` writes (a named schema's `$ref` beside
+  its keywords or in an `allOf`), `go run ./cmd/morphic-harness -cases full` reports no spelling
+  finding the records leave unexplained. For the others, build a table of the spellings and assert
+  identical IR and diagnostic codes.
+
+## Write a reference chain beside its one-hop twin until the schema cases write it
+`reference-chain-beside-its-twin`
+
+- **Rule.** A conjunct, branch or target written through a schema that is only a `$ref`, or in 3.1
+  a `$dynamicRef`, is a spelling of its own: write it beside its twin naming the target, one case
+  each, until the schema cases write the chain (#2404).
+- **Why.** A two-hop `allOf` target lowered closed where its one-hop twin kept `unevaluated`
+  (#2372).
+- **Probe.** Compile each pair and diff their IR, the chain's `base` naming the alias where its
+  twin names the target, and their diagnostics.
 
 ## Search a target spelling's open defects before converging onto it
 `converging-spelling-imports-defects`

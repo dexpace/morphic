@@ -310,7 +310,7 @@ These all exist already — extend them rather than building a parallel mechanis
   `TestDocuments_LinksResolve` holds a document's links, a path from the root on any of its lines,
   the citations in a Go or YAML comment, and a Go string naming a design document or a compiler's
   specification to a file and a heading, so a section moved or renamed fails until what cites it
-  follows; `skills_lint` holds the skills to the design documents' headings.
+  follows, a skill included.
 - **Oracles**: `internal/harness` runs a spec through the engine as `morphic compile --verify` does,
   its passes included and every stage's document verified, and drives it through no-panic →
   `irverify` invariants → no error diagnostic → JSON round-trip → determinism → pass idempotence →
@@ -473,11 +473,11 @@ departs from it, with what holds each difference.
 - **Concurrency:** prefer synchronous APIs — the caller adds concurrency; `ctx context.Context`
   first parameter, never stored in a struct; every goroutine has a documented lifetime and stop
   mechanism; `errgroup` for groups; bounded fan-out.
-- **Naming:** MixedCaps; scope-proportional length; no `Get` prefix on getters; initialisms in
-  one consistent case; package names short lowercase nouns; never shadow builtins or imports.
-  Names are long, literal and plain, in the specification's words: no figurative or abbreviated
-  name, and one letter only for a loop counter, a receiver, a comparison pair or a standard-library
-  convention such as `t *testing.T`
+- **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
+  names short lowercase nouns; never shadow builtins or imports. Names are long, literal and plain,
+  in the specification's words, a normative document's term even if figurative: no other
+  figurative or abbreviated name, and one letter only for a loop counter, a receiver, a comparison
+  pair or a standard-library convention such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`).
 - **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
   preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding

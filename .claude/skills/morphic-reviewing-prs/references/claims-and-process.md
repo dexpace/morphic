@@ -11,8 +11,10 @@ PR ships by the repository's rules. It loads `morphic-shipping-prs`.
    (`references/claims-and-process.md#cut-against-mains-words`) and as an edited rule beside the
    rule it cites (`references/claims-and-process.md#edited-rule-against-its-neighbours`), and run
    each command an edited rule prescribes
-   (`references/claims-and-process.md#run-prescribed-commands`), with the flags a neighbouring rule
-   passes the same tool (`references/claims-and-process.md#command-keeps-its-neighbours-flags`).
+   (`references/claims-and-process.md#run-prescribed-commands`), quoting the line holding the fact
+   each Probe asks for (`references/claims-and-process.md#probe-output-holds-its-fact`), with the
+   flags a neighbouring rule passes the same tool
+   (`references/claims-and-process.md#command-keeps-its-neighbours-flags`).
    Run each guarantee a doc comment states on the input that breaks it
    (`.claude/skills/morphic-verifying-changes/references/claims.md#doc-names-every-outcome`).
 2. **Process.** Run the push checklist in `morphic-shipping-prs` without its push, on the PR's tree
@@ -51,8 +53,8 @@ The matrix is each claim class with the members checked, and each closed issue w
 
 - **Rule.** Before the first finding, list the change's claim classes and check every member: each
   name against the tree, citation against the item it cites
-  (`references/claims-and-process.md#citation-per-case`), no claim resting on an open PR's head
-  (`gh pr view <N> --json state,headRefOid`), statement about `main`'s code, library statement
+  (`references/claims-and-process.md#citation-per-case`), no claim resting on another open PR's
+  head (`gh pr view <N> --json state,headRefOid`), statement about `main`'s code, library statement
   against its `docs/parser-library.md` entry, quoted command run from the root, script run in each
   context (a subdirectory, each platform branch), body sentence on the final tree, normative
   sentence (`references/claims-and-process.md#normative-sentence-probed`), construct a rule settles
@@ -130,6 +132,22 @@ The matrix is each claim class with the members checked, and each closed issue w
   the pair, and passed review on reading (#1364). Three `git grep` Probes matched nothing, or were
   refused, on such values until they took `-F` (#1532).
 - **Probe.** The report lists each prescribed command with its exit status.
+
+## Quote the output line holding the fact each edited Probe asks for
+`probe-output-holds-its-fact`
+
+- **Rule.** For each edited Probe, name the fact its sentence asks for, such as a time, a count, a
+  listed name or a verdict, and quote the line of its command's output, run by
+  `references/claims-and-process.md#run-prescribed-commands`, holding that fact. A command whose
+  output cannot hold the fact leaves the Probe unrunnable as written, an `issue:` whatever its exit
+  status.
+- **Why.** A Probe asked for each comment since a tracking issue's last body edit, and named
+  `gh issue view <N> --json body`, which exits 0 while no field that command offers holds an edit
+  time (#2407).
+- **Probe.** At #2379's `753c282b2`, the fact
+  `.claude/skills/morphic-planning-work/references/large-changes.md#tracker-state-in-its-body`'s
+  Probe asks for is the body's last edit time: `gh issue view 1918 --json body` prints the body
+  alone, and `gh issue view 1918 --json 2>&1 | grep -ciE 'edit'` prints 0.
 
 ## Pass a tool the flags a neighbouring rule passes it
 `command-keeps-its-neighbours-flags`
