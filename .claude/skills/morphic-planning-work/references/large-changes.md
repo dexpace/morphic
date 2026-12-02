@@ -68,8 +68,8 @@ ones.
   changed or overturned decisions inside their own builds (#1918, #2098).
 - **Probe.** Each departure from the design names its report and the decision recorded for it.
 
-## Word a decision so that it admits one result
-`decision-admits-one-result`
+## Word a decision that orders, selects or ranks so that it admits one result
+`order-or-choice-admits-one-result`
 
 - **Rule.** A decision that orders, selects or ranks is stated as a function a builder can compute:
   a total key with its tie-break. Its acceptance is an input with more than one candidate whose
