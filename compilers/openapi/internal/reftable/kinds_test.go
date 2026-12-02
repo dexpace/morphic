@@ -144,7 +144,7 @@ func TestKinds_StopsAtTheTokenCap(t *testing.T) {
 
 // TestReadingAt_ReadsWhatKindsReadsLast pins a Reading against Kinds: the
 // position Kinds ends at is a schema exactly where ReadingAt reads one, and
-// can stand for a reference object exactly where ReadingAt reads that, in the
+// can name a reference object exactly where ReadingAt reads that, in the
 // source and in a document only a reference reads.
 func TestReadingAt_ReadsWhatKindsReadsLast(t *testing.T) {
 	t.Parallel()

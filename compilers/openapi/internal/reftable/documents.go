@@ -322,7 +322,7 @@ func (d *docs) refOf(id DocID, node *yaml.Node) (string, bool) {
 	return refNode.Value, true
 }
 
-// reading is where a read of a pointer stands: the position, the node there,
+// reading is where a read of a pointer is: the position, the node there,
 // and its place in the grammar.
 type reading struct {
 	at   DocumentPointer

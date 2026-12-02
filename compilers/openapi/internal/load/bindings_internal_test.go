@@ -101,7 +101,7 @@ func TestBindingDiags_ReportsAFailedRefOnceWhereItIsWrittenAtEveryBudget(t *test
 	cfg := reftable.Config{Self: "spec.yaml", Open: func(string, string) (*yaml.Node, error) { return &other, nil }}
 	want := []ir.Diagnostic{diag.Newf(ir.SeverityError, diag.UnresolvedRef, ir.Provenance{Source: 1, Pointer: "/Y"},
 		`unresolved $ref "#/Missing": it names nothing in the document it points into`)}
-	reported, silent := 0, 0
+	reported, unreported := 0, 0
 	// Every limit up to the first the reading fits in, which a table so small
 	// reaches well within the cap.
 	for limit, exhausted := 1, true; exhausted; limit++ {
@@ -121,14 +121,14 @@ func TestBindingDiags_ReportsAFailedRefOnceWhereItIsWrittenAtEveryBudget(t *test
 		}
 		assert.Equal(t, table.Exhausted(), crossed, "a cut table reports the budget, limit %d", limit)
 		if len(failed) == 0 {
-			silent++
+			unreported++
 			continue
 		}
 		reported++
 		assert.Empty(t, cmp.Diff(want, failed), "limit %d", limit)
 	}
 	assert.Positive(t, reported, "some limit cut short of the full table reports the failure")
-	assert.Positive(t, silent, "and some limit cuts the table before the walk that reads it")
+	assert.Positive(t, unreported, "and some limit cuts the table before the walk that reads it")
 }
 
 // TestBindingDiags_NamesALoopsMembersByTheirDocument pins how a loop is

@@ -54,8 +54,8 @@ func setAside(judgmentValue judgment, a *aside) {
 			a.spoil(node)
 		default:
 			// The model reads a Reference Object by the keys the mapping writes
-			// itself, so one whose $ref a `<<` merges in stands in its place.
-			a.standIn(ref)
+			// itself, so one whose $ref a `<<` merges in takes its place.
+			a.readAsEmptyReference(ref)
 		}
 	}
 	for key := range judgmentValue.seen {

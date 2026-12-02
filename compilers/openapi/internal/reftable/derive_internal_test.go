@@ -61,7 +61,7 @@ func TestObjectFields_ReadsEveryObjectOfTheTable(t *testing.T) {
 // TestObjectFields_ReadsAReferenceWhereTheTableAdmitsOne holds refKinds to the
 // rule table, both ways: an object state is read as a reference object where
 // it writes a $ref exactly where its object is one a Reference Object may
-// stand in for at some minor, or defines a $ref of its own, as a Path Item
+// take the place of at some minor, or defines a $ref of its own, as a Path Item
 // Object does. A schema's $ref is a site of its own (finder.visit).
 func TestObjectFields_ReadsAReferenceWhereTheTableAdmitsOne(t *testing.T) {
 	t.Parallel()

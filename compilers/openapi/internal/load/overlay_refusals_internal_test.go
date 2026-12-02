@@ -30,7 +30,7 @@ func overlayOf(doc string) Options {
 }
 
 // updateBomb writes an overlay whose update value defines anchors a0..aL, each
-// listing eight aliases to the one before: a few hundred bytes that stand for
+// listing eight aliases to the one before: a few hundred bytes that name
 // 8^L nodes once the aliases are followed.
 func updateBomb(levels int) string {
 	var b strings.Builder

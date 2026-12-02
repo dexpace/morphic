@@ -11,7 +11,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 )
 
-// state is where the OpenAPI grammar stands after reading a pointer's tokens.
+// state is where the OpenAPI grammar is after reading a pointer's tokens.
 type state uint8
 
 const (
@@ -82,7 +82,7 @@ func withSchema(objects map[state]map[string]state) map[state]map[string]state {
 // one, so the lowering keeps each verbatim. place.below is its one reader.
 var unheld = map[state]map[string]bool{sEncoding: {"encoding": true, "prefixEncoding": true, "itemEncoding": true}}
 
-// place is where a read stands in the grammar: the state it reads a position
+// place is where a read is in the grammar: the state it reads a position
 // at, and whether a token it read since it began, or since the last reference
 // it passed, named a field whose content no model holds (unheld). Beneath one a
 // schema is raw YAML to the model, as one under an extension is
@@ -188,7 +188,7 @@ var entries = map[state]state{
 var extensible = map[state]bool{sPaths: true, sResponses: true, sCallback: true}
 
 // refKinds holds the states of the objects modelled as a Reference Object when
-// they write a $ref, each with the kind of object the reference stands for: the
+// they write a $ref, each with the kind of object the reference names: the
 // parser's own kinds, and a Media Type Object, which the load phase models
 // (GitHub #856). A pointer read through one reads on in the object its chain
 // ends on (binder.through).

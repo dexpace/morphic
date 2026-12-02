@@ -291,7 +291,7 @@ func (l *loading) readTable(ctx context.Context) (*reftable.ReferenceTargetTable
 
 // reread builds again, from the tree a late turn changed (bindRefs), what was
 // read off it before: the shapes set aside, the parser's model and what it
-// leaves out. The anchors are released already, and the version stands as the
+// leaves out. The anchors are released already, and the version is as the
 // first build read it: a value the table refuses there is one the model
 // decodes nothing from (docs/parser-library.md#undecoded-scalar), which that
 // build refused.
@@ -335,7 +335,7 @@ func (l *loading) reach(context.Context) (bool, error) {
 
 // unreportedRepeats returns each key another document writes twice that no
 // check of an object a reference reached in it reports at the same place,
-// under the same code: the object's wording stands (GitHub #1033).
+// under the same code: the object's wording remains (GitHub #1033).
 func unreportedRepeats(repeats, reached []ir.Diagnostic) []ir.Diagnostic {
 	type place struct {
 		code    string

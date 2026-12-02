@@ -54,10 +54,10 @@ func (a *aside) spoil(node *yaml.Node) {
 	*node = yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle, Line: node.Line, Column: node.Column}
 }
 
-// standIn has the mapping node read as a Reference Object whose $ref is an
-// empty sequence, as spoil leaves one, until restore.
-func (a *aside) standIn(node *yaml.Node) {
-	a.keep(node, func() { a.standIn(node) })
+// readAsEmptyReference has the mapping node read as a Reference Object whose
+// $ref is an empty sequence, as spoil leaves one, until restore.
+func (a *aside) readAsEmptyReference(node *yaml.Node) {
+	a.keep(node, func() { a.readAsEmptyReference(node) })
 	node.Content = []*yaml.Node{
 		{Kind: yaml.ScalarNode, Tag: "!!str", Value: "$ref", Line: node.Line, Column: node.Column},
 		{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle, Line: node.Line, Column: node.Column},
