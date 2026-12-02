@@ -136,7 +136,7 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
   the first run unread whatever it exits
   (`references/reading-a-run.md#fresh-binary-first-run-unread`).
 
-## Run a freshly built binary once, unread, before counting its runs
+## Run a freshly built or copied binary once, unread, before counting its runs
 `fresh-binary-first-run-unread`
 
 - **Rule.** Run each newly built or copied binary once on the command to be measured, without
