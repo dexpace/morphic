@@ -1313,6 +1313,13 @@ it sees. Changes made together in one bump are listed together under it.
       `maxLength`, 15 `pattern`, 1 `minLength`) are kept so, with 51 `openapi/unhomed-construct`.
       `Enum.Constraints` takes the bounds an enum's values hold in place of `openapi:<keyword>`
       entries (corpus 3 enums, golden spec 1).
+    - A value set beside a `$ref` is bounded by what the `$ref` reaches, along its chain of `$ref`s
+      and `allOf` entries, as by the same bounds written flat: an `Enum`, or the `Union` of literals
+      a mixed `enum` lowers to, holds them in `Constraints`, a length beside an instant is kept
+      verbatim `no_ir_home` on it, and a union of value sets beside the `$ref` leaves out a member
+      they refuse. The `$ref` stays kept verbatim (`{$ref: T, enum: [a, abcd]}`, `T` being
+      `{type: string, maxLength: 3}`, holds the length and draws `pass/enum-member-outside-bounds`,
+      as `{type: string, maxLength: 3, enum: [a, abcd]}` does; corpus and golden spec: none).
     - An enum's bounds admitting no value of its kind (`ir.ConstraintsAdmitNoValue`) are the cause
       of every member they refuse, and draw `pass/bounds-admit-no-value` alone: neither
       `pass/enum-member-outside-bounds` nor the all-refused `openapi/unsatisfiable-schema`

@@ -416,9 +416,10 @@ func forgiveLaterVersion(t *testing.T, version string, readings openapitest.Read
 	})
 }
 
-// forgiveKeptRef forgives, for the spellings writing ref, a $ref to a schema
-// stating nothing, which is no body, kept verbatim, and the one info it
-// draws, which stays where the row's first spelling draws one of its own.
+// forgiveKeptRef forgives, for the spellings writing ref, a $ref kept
+// verbatim, as one to a schema stating nothing, which is no body, is, and the
+// one info it draws, which stays where the row's first spelling draws one of
+// its own.
 func forgiveKeptRef(t *testing.T, readings openapitest.Readings[spelledPosition], rows []openapitest.Row, ref string) {
 	t.Helper()
 	const info = "info " + diag.DegradedConstruct
@@ -432,7 +433,7 @@ func forgiveKeptRef(t *testing.T, readings openapitest.Readings[spelledPosition]
 			reading.View.Kept = maps.Clone(reading.View.Kept)
 			delete(reading.View.Kept, "openapi:$ref")
 			if !slices.Contains(first.Findings, info) {
-				reading.Findings = slices.Delete(slices.Clone(reading.Findings), at, at+1)
+				reading.Findings = slices.Concat(reading.Findings[:at], reading.Findings[at+1:])
 			}
 			return reading, true
 		},
