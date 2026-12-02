@@ -89,7 +89,7 @@ func refusedMembers(chains *aliasChains, id ir.TypeID, enum *ir.Enum) string {
 	for i := range enum.Members {
 		if memberRefused(chains, id, &enum.Members[i]) {
 			value := enum.Members[i].Value
-			spelled = append(spelled, memberText(value)+" by "+boundsRefusing(enum.Constraints, value))
+			spelled = append(spelled, memberText(value)+" by its "+boundsRefusing(enum.Constraints, value))
 		}
 	}
 	return strings.Join(spelled, "; ")
@@ -109,67 +109,26 @@ func memberText(value ir.Value) string {
 	return key
 }
 
-// memberBound is one bound that can refuse an enum member, named by its IR JSON
-// member: alone is the set holding constraints' value of it and nothing else,
-// with that value spelled.
-type memberBound struct {
-	name  string
-	alone func(constraints *ir.Constraints) (*ir.Constraints, string)
-}
-
-// memberBounds are the bounds ir refuses a number, a string or bytes by
-// (ir.ConstraintsAdmit). A Pattern, a Precision and a Scale refuse none, as ir
-// does not read them; TestMemberBounds_NameEveryBoundIrRefusesAMemberBy holds
-// the list to the Constraints fields ir refuses a member by.
-var memberBounds = [...]memberBound{
-	{"min", func(constraints *ir.Constraints) (*ir.Constraints, string) {
-		return &ir.Constraints{Min: constraints.Min}, decimalText(constraints.Min)
-	}},
-	{"exclusiveMin", func(constraints *ir.Constraints) (*ir.Constraints, string) {
-		return &ir.Constraints{ExclusiveMin: constraints.ExclusiveMin}, decimalText(constraints.ExclusiveMin)
-	}},
-	{"max", func(constraints *ir.Constraints) (*ir.Constraints, string) {
-		return &ir.Constraints{Max: constraints.Max}, decimalText(constraints.Max)
-	}},
-	{"exclusiveMax", func(constraints *ir.Constraints) (*ir.Constraints, string) {
-		return &ir.Constraints{ExclusiveMax: constraints.ExclusiveMax}, decimalText(constraints.ExclusiveMax)
-	}},
-	{"multipleOf", func(constraints *ir.Constraints) (*ir.Constraints, string) {
-		return &ir.Constraints{MultipleOf: constraints.MultipleOf}, decimalText(constraints.MultipleOf)
-	}},
-	{"minLength", func(constraints *ir.Constraints) (*ir.Constraints, string) {
-		return &ir.Constraints{MinLength: constraints.MinLength}, countText(constraints.MinLength)
-	}},
-	{"maxLength", func(constraints *ir.Constraints) (*ir.Constraints, string) {
-		return &ir.Constraints{MaxLength: constraints.MaxLength}, countText(constraints.MaxLength)
-	}},
-}
-
-// boundsRefusing names each of memberBounds that constraints set and that
-// refuses value held alone, with its value, joined by "and".
+// boundsRefusing names, by its IR JSON member, each keyword constraints sets
+// that refuses value held alone (ir.ConstraintsAdmit), joined by "and".
 func boundsRefusing(constraints *ir.Constraints, value ir.Value) string {
 	var names []string
-	for _, bound := range memberBounds {
-		alone, limit := bound.alone(constraints)
-		if ir.ConstraintsAdmit(alone, value) == ir.AdmitsNo {
-			names = append(names, bound.name+" "+limit)
+	for keyword := range ir.ConstraintKeywords() {
+		if constraints.SetsKeyword(keyword) && ir.ConstraintsAdmit(holdingAlone(constraints, keyword), value) == ir.AdmitsNo {
+			names = append(names, keyword.String())
 		}
 	}
 	return strings.Join(names, " and ")
 }
 
-// decimalText spells a numeric bound as written, "" where it is unset.
-func decimalText(bigVal *ir.BigVal) string {
-	if bigVal == nil {
-		return ""
+// holdingAlone is a new set holding constraints' value of keyword and of no
+// other keyword.
+func holdingAlone(constraints *ir.Constraints, keyword ir.ConstraintKeyword) *ir.Constraints {
+	var others []ir.ConstraintKeyword
+	for other := range ir.ConstraintKeywords() {
+		if other != keyword {
+			others = append(others, other)
+		}
 	}
-	return string(*bigVal)
-}
-
-// countText spells a count bound, "" where it is unset.
-func countText(count *int64) string {
-	if count == nil {
-		return ""
-	}
-	return strconv.FormatInt(*count, 10)
+	return constraints.WithoutKeywords(others...)
 }

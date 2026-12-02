@@ -121,7 +121,7 @@ func TestEnumBounds_TheGoldenModeTwinHoldsItsLength(t *testing.T) {
 	found, err := pass.Validate(t.Context(), doc)
 	require.NoError(t, err)
 	requireErrorsAndWarnings(t, found, []wantFinding{{code: "pass/enum-member-outside-bounds",
-		pointer: "/components/schemas/firewall_components-schemas-mode", contains: []string{`"managed_challenge" by maxLength 12`}}})
+		pointer: "/components/schemas/firewall_components-schemas-mode", contains: []string{`"managed_challenge" by its maxLength`}}})
 	for name, key := range map[string]string{
 		"traffic_exclusions/items": "openapi:maxItems", "waitingroom_enabled_origin_commands/items": "openapi:uniqueItems",
 	} {
@@ -196,8 +196,8 @@ func TestEnumBounds_ValidateReadsAUnionOfLiteralsBounds(t *testing.T) {
 	require.NoError(t, err)
 	const at = "/components/schemas/Holder/properties/"
 	requireErrorsAndWarnings(t, found, []wantFinding{
-		{code: "pass/enum-member-outside-bounds", pointer: "/components/schemas/Text", contains: []string{`"abc" by maxLength 2`}},
-		{code: "pass/enum-member-outside-bounds", pointer: "/components/schemas/TextDefaulted", contains: []string{`"abc" by maxLength 2`}},
+		{code: "pass/enum-member-outside-bounds", pointer: "/components/schemas/Text", contains: []string{`"abc" by its maxLength`}},
+		{code: "pass/enum-member-outside-bounds", pointer: "/components/schemas/TextDefaulted", contains: []string{`"abc" by its maxLength`}},
 		{code: "pass/default-outside-type", pointer: at + "mixedPast"},
 		{code: "pass/default-outside-type", pointer: at + "textPast", contains: []string{"outside the bounds"}},
 		{code: "pass/default-outside-type", pointer: at + "inlinePast"},

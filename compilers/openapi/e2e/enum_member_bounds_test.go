@@ -36,7 +36,7 @@ func TestEnumMemberBounds_OneDefectDrawsOneFinding(t *testing.T) {
 	}
 	const at = "/components/schemas/"
 	member := func(name string) wantFinding {
-		return wantFinding{code: "pass/enum-member-outside-bounds", pointer: at + name, contains: []string{`"abcd" by maxLength 3`}}
+		return wantFinding{code: "pass/enum-member-outside-bounds", pointer: at + name, contains: []string{`"abcd" by its maxLength`}}
 	}
 	every := func(name string) wantFinding {
 		return wantFinding{code: "openapi/unsatisfiable-schema", pointer: at + name, contains: []string{"each member lying outside the bounds"}}

@@ -47,20 +47,20 @@ func TestValidate_AMemberItsEnumsBoundsRefuseIsNamed(t *testing.T) {
 		message string
 	}{
 		{"one member past a length", boundedEnum(ir.PrimitiveString, maxThree, *text("a"), *text("abcd")),
-			`"abcd" by maxLength 3`},
+			`"abcd" by its maxLength`},
 		{"every member past a length", boundedEnum(ir.PrimitiveString, maxThree, *text("abcd"), *text("abcde")), ""},
 		{"no member past a length", boundedEnum(ir.PrimitiveString, maxThree, *text("a"), *text("abc")), ""},
 		{"no bounds", boundedEnum(ir.PrimitiveString, nil, *text("a"), *text("abcd")), ""},
 		{"a member only a pattern may refuse", boundedEnum(ir.PrimitiveString, &ir.Constraints{Pattern: "^(?!b)"}, *text("a"), *text("b")), ""},
 		{"a length beside a pattern", boundedEnum(ir.PrimitiveString, &ir.Constraints{Pattern: "^(?!b)", MaxLength: new(int64(3))},
-			*text("a"), *text("abcd")), `"abcd" by maxLength 3`},
+			*text("a"), *text("abcd")), `"abcd" by its maxLength`},
 		{"a member under a minimum length", boundedEnum(ir.PrimitiveString, &ir.Constraints{MinLength: new(int64(2))},
-			*text("a"), *text("ab"), *text("b")), `"a" by minLength 2; "b" by minLength 2`},
+			*text("a"), *text("ab"), *text("b")), `"a" by its minLength; "b" by its minLength`},
 		{"numbers past each numeric bound", boundedEnum(ir.PrimitiveInteger, withMultiple(numeric("1", "0", "100", "101"), "2"),
 			*number("2"), *number("200"), *number("7"), *number("-2")),
-			"200 by max 100 and exclusiveMax 101; 7 by multipleOf 2; -2 by min 1 and exclusiveMin 0"},
+			"200 by its max and exclusiveMax; 7 by its multipleOf; -2 by its min and exclusiveMin"},
 		{"bytes past a length", boundedEnum(ir.PrimitiveBytes, maxThree, bytesOf("ab"), bytesOf("abcd")),
-			`bytes:YWJjZA by maxLength 3`},
+			`bytes:YWJjZA by its maxLength`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -95,8 +95,8 @@ func TestValidate_AnEnumEveryMemberOfWhichItsBoundsRefuseDrawsNoMemberFinding(t 
 // rather than listed: each count or number field, set alone to a limit that
 // leaves one candidate member admitted and refuses another
 // (ir.ConstraintsAdmit), draws the finding naming that field by its JSON
-// member and its limit. A field ir judges no member by draws none, and at
-// least the bounds ir declares today are reached.
+// member. A field ir judges no member by draws none, and at least the bounds
+// ir declares today are reached.
 func TestMemberBounds_NameEveryBoundIrRefusesAMemberBy(t *testing.T) {
 	t.Parallel()
 	numbers := []ir.Value{*number("1"), *number("5"), *number("20")}
@@ -121,7 +121,7 @@ func TestMemberBounds_NameEveryBoundIrRefusesAMemberBy(t *testing.T) {
 				}
 				got := found(t, boundedEnum(valueType, alone, append([]ir.Value{*admitted}, refused...)...), memberBoundsCode)
 				if assert.Len(t, got, 1, "%s %s", name, limit) {
-					assert.Contains(t, got[0].message, " by "+name+" "+limit, "%s %s names the field", name, limit)
+					assert.Contains(t, got[0].message, " by its "+name, "%s %s names the field", name, limit)
 				}
 				named[name] = true
 			}
