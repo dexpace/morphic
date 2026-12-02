@@ -30,7 +30,7 @@ func TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits(t *testing.T
 	reg := narrowingRegistry()
 	reg["type/admitting"] = alias("type/admitting", "/untyped/admitting", top, not)
 	reg["type/refusing"] = alias("type/refusing", "/refusing/x", top, not)
-	reg["type/some"] = alias("type/some", "/some", top, not)
+	reg["type/some"] = alias("type/some", "/some/x", top, not)
 	reg["type/loose"] = alias("type/loose", "/loose/x", top, not)
 	reg["type/other-top"] = alias("type/other-top", "/untyped/other-top", top, ir.Unmodeled{"openapi:not": kept(`{"type":"integer"}`)})
 	reg["type/conditional"] = alias("type/conditional", "/untyped/conditional", top, condition)
@@ -57,6 +57,7 @@ func TestTypeJudge_AnAliasOfTheTopTypeIsJudgedByWhatItsSourceAdmits(t *testing.T
 		{"a source admitting every integer", "type/admitting", integer, secondTypeIsNarrower},
 		{"a source admitting no integer", "type/refusing", integer, relDisjoint},
 		{"a source admitting some integers", "type/some", integer, relOverlap},
+		{"a source admitting some integers beside int32", "type/some", primitiveRef(ir.PrimitiveInt32), relUndecided},
 		{"a source read inexactly", "type/loose", integer, relUndecided},
 		{"an if whose source admits every integer", "type/conditional", integer, secondTypeIsNarrower},
 		{"an if beside a source admitting none", "type/conditional-refusing", integer, relDisjoint},
@@ -112,7 +113,7 @@ func TestTopAliasAgainstKind_ReadsNothingOfAChainItCannotRead(t *testing.T) {
 	stubbed, _ := stubMerger(narrowingRegistry())
 	td := &ir.Scalar{ID: "type/alias", Base: new(ref("type/missing")), Provenance: ptrAt("/untyped/alias")}
 
-	_, read := topAliasAgainstKind(judge(stubbed), td, valueKind{primitive: ir.PrimitiveAny}, nil, 0, InstanceInteger)
+	_, read := topAliasAgainstKind(judge(stubbed), td, valueKind{primitive: ir.PrimitiveAny}, nil, 0, InstanceInteger, true)
 
 	assert.False(t, read)
 }

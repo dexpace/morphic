@@ -116,9 +116,12 @@ type stubWalk struct {
 	interned   []jsontext.Pointer
 	hierarchy  []jsontext.Pointer
 	apart      bool
-	alike      map[[2]ir.TypeID]bool
-	minted     int
-	brought    map[ir.TypeID][]jsontext.Pointer
+	// apartAt lists the places a declaration is written apart from every
+	// other, as apart does everywhere.
+	apartAt []jsontext.Pointer
+	alike   map[[2]ir.TypeID]bool
+	minted  int
+	brought map[ir.TypeID][]jsontext.Pointer
 }
 
 // Mint is FieldDeclarationContext.Mint.
@@ -183,8 +186,11 @@ func (w *stubWalk) IsComposedOf(id, target ir.TypeID) bool {
 	return false
 }
 
-// Alike is FieldDeclarationContext.Alike.
-func (w *stubWalk) Alike(ir.Provenance, ir.Provenance) bool { return !w.apart }
+// Alike is FieldDeclarationContext.Alike: everywhere but where apart or apartAt
+// says otherwise.
+func (w *stubWalk) Alike(a, b ir.Provenance) bool {
+	return !w.apart && !slices.Contains(w.apartAt, a.Pointer) && !slices.Contains(w.apartAt, b.Pointer)
+}
 
 // AdmitsAlike is FieldDeclarationContext.AdmitsAlike: two nodes reg holds
 // encoded alike but for their sites (siteless), or a pair alike lists.
@@ -222,19 +228,19 @@ func sitelessNode(node ir.TypeDef) any {
 	return typeDef
 }
 
-// Admits is FieldDeclarationContext.Admits: every instance under /untyped,
-// none under /refusing, and some elsewhere, exactly, and every one inexactly
-// under /loose.
+// Admits is FieldDeclarationContext.Admits: every instance under /untyped and
+// some under /some, exactly, every one inexactly under /loose, and none
+// elsewhere, as a structure stating its instance type admits none of another.
 func (w *stubWalk) Admits(at ir.Provenance, _ JSONInstanceKind) (admits KindAdmission, exact bool) {
 	switch {
 	case untypedAt(at):
 		return AdmitsEveryOfKind, true
 	case strings.HasPrefix(string(at.Pointer), "/loose/"):
 		return AdmitsEveryOfKind, false
-	case strings.HasPrefix(string(at.Pointer), "/refusing/"):
-		return AdmitsNoneOfKind, true
-	default:
+	case strings.HasPrefix(string(at.Pointer), "/some/"):
 		return AdmitsSomeOfKind, true
+	default:
+		return AdmitsNoneOfKind, true
 	}
 }
 

@@ -1392,6 +1392,13 @@ it sees. Changes made together in one bump are listed together under it.
     - `pass/default-outside-type` becomes `openapi/degraded-construct` where a default the fold
       refuses is kept at its declaration (corpus: 1).
     - `openapi/validation-only-keyword` becomes `openapi/degraded-construct` (corpus: 1).
+    - `openapi/conflicting-redeclaration` becomes `openapi/degraded-construct` where a fold reported
+      two types incompatible though only part of one's kind, or nothing it could read, showed it,
+      and `openapi/degraded-construct` becomes `openapi/conflicting-redeclaration` where an `if`
+      whose `then` or `else` is `false` admits none of the other's kind
+      ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
+    - An `openapi/degraded-construct` a fold reported for a value it could not judge, beside a
+      `pattern` or a step past the digits it reads, is gone: the value is adopted.
     - `openapi/degraded-construct` is an info where it was a warning, at 3 corpus pointers
       (`allof-inline-residue`, `codeclared-keywords`, `merge-depth-bound`).
   - **Codes**, by count, base to head:

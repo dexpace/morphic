@@ -109,19 +109,32 @@ func (readings *AliasChainReadings) admissionOf(kind JSONInstanceKind) *ir.Alias
 
 // admissionThrough returns what the chain from id says of an instance of
 // kind: what its aliases say, read once a run, and what the node it ends on
-// says, read as it stands now. It is false where the chain repeats a type or
-// names one the registry lacks.
+// says, read as it stands now: admitting every instance, none, or neither
+// shown. It is false where the chain repeats a type or names one the registry
+// lacks.
 func (readings *AliasChainReadings) admissionThrough(id ir.TypeID, kind JSONInstanceKind) (instanceAdmission, bool) {
 	aliases, read := readings.admissionOf(kind).AnswerFor(id)
 	if !read || !aliases.admits {
-		return instanceAdmission{}, read
+		return instanceAdmission{none: aliases.none}, read
 	}
 	end, _ := readings.index.End(id)
 	node, held := readings.node(end)
-	if !held || ir.IsNilTypeDef(node) || !isStructural(node) || !sourceAdmits(readings.walk, node.Common().Provenance, kind) {
+	if _, literal := node.(*ir.Literal); literal {
+		// A literal judged here holds a value of another kind than the one
+		// asked (classify), so it admits none of it.
+		return instanceAdmission{none: true}, true
+	}
+	if !held || ir.IsNilTypeDef(node) || !isStructural(node) {
 		return instanceAdmission{}, true
 	}
-	return instanceAdmission{admits: true, saysNothing: aliases.saysNothing && structureAddsNothingBeyondBase(node, false)}, true
+	switch own, _ := sourceAdmission(readings.walk, node.Common().Provenance, kind); own {
+	case AdmitsNoneOfKind:
+		return instanceAdmission{none: true}, true
+	case AdmitsEveryOfKind:
+		return instanceAdmission{admits: true, saysNothing: aliases.saysNothing && structureAddsNothingBeyondBase(node, false)}, true
+	default:
+		return instanceAdmission{}, true
+	}
 }
 
 // endOf returns the node the alias scalar stands for, the node its chain ends

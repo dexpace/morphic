@@ -3611,10 +3611,13 @@ holding a schema saying more than a type or an `if` whose `then` or `else` does,
 `$ref`, a cycle of conjuncts or a `$ref` landing on no schema, the structure reads as stating its
 type; a `not` of a schema stating only a type refuses that type's instances alone, and a `not` or an
 `if` written `null` is the keyword left out ([`null-schema`](#null-schema)) and refuses nothing. An
-`if` whose `then` and `else` each state only a type, or are left out, is read per kind by that same
+`if` whose `then` and `else` each state only a type, are `true` or `false`, which admit every kind
+and none, or are left out, is read per kind by that same
 read of its `if` schema: a kind whose every instance the `if` admits meets its `then` alone, a kind
 it admits no instance of its `else` alone, and any other kind either branch, admitted only in part.
-So `{if: {required: [k]}, then: {type: object}, else: {type: integer}}` admits no integer, as
+So `{if: {minimum: 0}, then: false, else: {type: string}}` admits nothing, no number meeting either
+branch and every other instance the `then` alone, and
+`{if: {required: [k]}, then: {type: object}, else: {type: integer}}` admits no integer, as
 `required` holds for every instance that is no object, and `{if: {minimum: 3}, then: {type: object},
 else: {type: integer}}` some integers. An `if` schema the read does not settle, one leading back to
 the schema writing it or one written down an `allOf` entry whose dynamic reference is read
@@ -3766,26 +3769,23 @@ disjoint from one it says does not, and unrelated where it cannot tell; two valu
 member but null meet at null alone, the closed `Enum` of no member at the fold's key behind a
 nullable reference, which keeps each set a declaration the model holds alone gives verbatim under
 the key its pointer below that schema names, with an info `openapi/degraded-construct` each. A
-`default` or `examples` a broader declaration gives is taken only where the run's value admission
-reader says the field's type admits it, judged per keyword and all or nothing: a union by its
-variants, a model by its composition, a kind by its grammar, the `full-time` grammar where a
-`Scalar` is hoisted for `time`, and the constraints a node carries, each bound, `multipleOf`, a
-length counted in code points, an item or property count, `uniqueItems` and a `pattern` in the
-subset the reader reads ([patterns](../ir/values.md#patterns)), while one outside it leaves it
-unknown, so no value beside one is taken. A keyword another
-declaration keeps verbatim with no IR home is read by its keyword. Every
+`default` or `examples` a declaration gives is refused only where something shows the field does not
+admit it, judged per keyword and all or nothing: the run's value admission reader judges it against
+the field's type, a union by its variants, a model by its composition, a kind by its grammar, the
+`full-time` grammar where a `Scalar` is hoisted for `time`, and the constraints a node carries, each
+bound, `multipleOf`, a length counted in code points, an item or property count, `uniqueItems` and a
+`pattern` in the subset the reader reads ([patterns](../ir/values.md#patterns)), while what it
+cannot read, a `pattern` outside that subset or a step past the digits it reads, leaves the value
+unknown, and unknown refuses nothing. A keyword another declaration keeps verbatim with no IR home
+is read by its keyword. Every
 declaration's value is held by the same checks to each bound the field keeps that another
 declaration brought, on the property or on a node, and to the bounds its own declaration states on
 the property, which bind it as the same bounds on its type's node do: `{$ref: T, minLength: 8}`
 refuses a shorter default as a `T` holding `minLength: 8` does, whether an `allOf` entry or a part's
-member writes it. A bound of its own refuses a value only where it says no, so its own `pattern`
-outside the subset the reader reads refuses none, whichever type the field keeps. Against its own
-type, where that is the field's but for bounds, a value is refused only where the value admission
-reader, judging it at its position, says no, and taken where it cannot tell, as beside such a
-`pattern` on the node or on the property. A
-node the merge builds can hold members or values the declaration's own does not, so a value written
-beside it is judged against that node. No declaration's type is a composed field's own, so a composed field takes a
-value every model it composes admits. A value the field does not take is reported in an info
+member writes it, whichever type the field keeps, its own or one narrower. A node the merge builds
+can hold members or values the declaration's own does not, so a value written beside it is judged
+against that node, and a composed field refuses a value one model it composes refuses. A value the
+field does not take is reported in an info
 `openapi/degraded-construct` at
 each declaration that wrote it, which is kept verbatim beside the field. Of the values it takes, the
 last written is kept, and a declaration giving another is reported and kept; two values are one
@@ -3857,8 +3857,9 @@ warning where their types are incompatible — disjoint kinds (`string` against 
 against `date-time`, `time` against `time-local`), an enum none of whose members the other kind
 admits, two `const`s of different values, a `const` against a node ending in a kind that the value
 admission reader says refuses its value, two enums sharing no value, a scalar against a
-structure stating its instance type or admitting the scalar's kind only in part, two structures of different instance types each stating
-theirs, or two lists or maps whose members share no
+structure or an alias of the top type admitting none of the scalar's kind, as one stating its
+instance type does or `{if: {minimum: 0}, then: false, else: {type: string}}` beside `integer`, two
+structures of different instance types each stating theirs, or two lists or maps whose members share no
 value where one is never empty. Types that share values but that the merge does not narrow to one
 (`int32` against `uint32`, an enum of `integer` against an `int32` that admits one of its members,
 a `const` against a node that ends in a kind admitting its value, but for the `time` node
@@ -3866,13 +3867,16 @@ above, or against a `const` of its value saying more, two `Scalar`s of different
 `format: hex` against `format: byte`, which no one node holds, two nodes saying one set of values
 differently, two enums listing the values they share in different orders, two enums of value types
 neither within the other sharing a value, two nodes giving one
-detail differently or examples only one gives, or two lists or maps whose members share only null
+detail differently or examples only one gives, a structure or an alias of the top type admitting
+some instances of a kind beside that kind's bare primitive, `string`, `integer`, `number` or
+`boolean`, which holds every one, or two lists or maps whose members share only null
 or share nothing while both admit the empty one) are named in an info `openapi/degraded-construct`,
 and so are two types the merge cannot show to share a value or to share none, saying only that (a
 `const` against a kind with no judge or a node whose value the value admission reader cannot judge,
-an alias of the top type whose source the read does not follow, as `{if: {minimum: 0}, then: false,
-else: {type: string}}` beside `integer`, or two nodes alike but for references not shown to land
-alike), lowered as an overlap, and two types the judgment does not compare (a list and a tuple, a map or a union with no
+a structure or an alias of the top type whose source the read does not follow, or that admits some
+instances of a kind beside a type narrower than that kind, as `int32` or an `email` node, two nodes
+each saying of its values what the other lacks where no one node holds both, as two patterns, or two
+nodes alike but for references not shown to land alike), lowered as an overlap, and two types the judgment does not compare (a list and a tuple, a map or a union with no
 model to compose with, an opaque scalar, a node a degraded lowering minted, or models beside a type
 that keeps them from composing), since which of them the field keeps then follows declaration
 order. No declaration is dropped without a
@@ -4039,7 +4043,7 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `schema.TestAllOf_ANullNotOrIfIsTheKeywordLeftOut`,
   `schema.TestAllOf_ADistributedVariantIsReadWithItsUnion`,
   `e2e.TestCompile_AFieldRedeclaredAsAStructureAdmittingItsKindIsNotAConflict`,
-  `e2e.TestCompile_AStructureAdmittingPartOfAKindConflictsWithIt`,
+  `e2e.TestCompile_AStructureAdmittingPartOfAKindSharesItsValues`,
   `e2e.TestCompile_AVariantIsReadWithEverySchemaHoldingItsUnion`,
   `schema.TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch`,
   `schema.TestAdmissionOf_PartialIsWhatAKeywordRefusesInPart`,
@@ -4172,8 +4176,9 @@ removed by post-settlement pruning ([`unreferenced-anonymous-types`](#unreferenc
   `e2e.TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue`,
   `e2e.TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished`,
   `e2e.TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants`,
+  `e2e.TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted`,
   `ir.TestMultipleOfAdmits_JudgesExactly`,
-  `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsNotAdopted`,
+  `e2e.TestSteps_ADefaultPastTheJudgmentsBoundIsAdoptedUnjudged`,
   `schema.TestAllOf_AWinnersConstraintsRefuseADefaultInEitherOrder`,
   `merge.TestClassify_ALiteralOverlapsWhatHoldsValues`,
   `schema.TestAllOf_NonBareNarrowingIsOrderInvariant`,

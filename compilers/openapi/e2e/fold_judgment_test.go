@@ -707,8 +707,8 @@ components:
 // TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat holds the fold's
 // source format over what the base judged typed: a length kept beside a
 // uuid is read by its keyword, a default it admits adopted and one it refuses
-// reported and kept, and a kept pattern, which it cannot read, leaves the
-// default unadopted, in either order of the entries.
+// reported and kept, and a kept pattern, which it cannot read, refuses
+// nothing, in either order of the entries.
 func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat(t *testing.T) {
 	t.Parallel()
 	const id = "'00000000-0000-0000-0000-000000000000'"
@@ -722,7 +722,7 @@ func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat(t *testing.T) {
 		field("Pattern", "pattern: '^0'"))
 	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
 		doc, diags := compiledAndValidated(t, spec)
-		for name, adopted := range map[string]bool{"LengthMet": true, "LengthBroken": false, "Pattern": false} {
+		for name, adopted := range map[string]bool{"LengthMet": true, "LengthBroken": false, "Pattern": true} {
 			member := componentMemberOf(t, doc, name, "p")
 			assert.Equal(t, adopted, member.Default != nil, "%s: the default is adopted", name)
 			assert.Equal(t, map[bool]int{true: 0, false: 1}[adopted],
@@ -893,10 +893,12 @@ func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
 
 // TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished holds the
 // report on two declarations' types to what the judgment showed, in either
-// order of the entries: int32 and uint32 share values; a const the value
-// admission reader says a kind node refuses shares none, a conflict; and an
-// alias of the top type whose if the read does not follow, or a const beside
-// bytes, which the reader cannot judge, is reported as neither.
+// order of the entries: a shared value (int32 and uint32, the integers a `true`
+// branch admits, some integers or strings beside `integer` or `string`); none,
+// a conflict (a const the reader refuses, an if whose `false` branch leaves no
+// integer or string); or neither (an if the read does not follow, a const
+// beside bytes, a partial source beside int32 or email, two patterns no node
+// holds together).
 func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testing.T) {
 	t.Parallel()
 	field := func(name, first, second string) string {
@@ -904,8 +906,21 @@ func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testi
 	}
 	spec := admissionSpec("3.1.0", "",
 		"NoInt: {if: {minimum: 0}, then: false, else: {type: string}}",
+		"Unfollowed: {if: {minimum: 0}, then: {type: string, minLength: 1}, else: {type: string}}",
+		"ThenTrue: {if: {minimum: 0}, then: true, else: {type: string}}",
 		"Count: {type: integer, description: a count}",
-		field("Unread", "type: integer", "$ref: '#/components/schemas/NoInt'"),
+		"SomeInts: {if: {minimum: 0}, then: {type: integer}, else: {type: string}}",
+		"StartsA: {type: string, pattern: '^a', description: starts with a}",
+		"StartsB: {type: string, pattern: '^b', description: starts with b}",
+		field("SomeShared", "type: integer", "$ref: '#/components/schemas/SomeInts'"),
+		field("SomeBesideNarrower", "type: integer, format: int32", "$ref: '#/components/schemas/SomeInts'"),
+		field("PartShared", "type: string", "properties: {x: {type: string}}, minLength: 2"),
+		field("PartBesideNarrower", "type: string, format: email", "properties: {x: {type: string}}, minLength: 2"),
+		field("TwoPatterns", "$ref: '#/components/schemas/StartsA'", "$ref: '#/components/schemas/StartsB'"),
+		field("SharedThroughThen", "type: integer", "$ref: '#/components/schemas/ThenTrue'"),
+		field("Unread", "type: integer", "$ref: '#/components/schemas/Unfollowed'"),
+		field("NoneAdmitted", "type: integer", "$ref: '#/components/schemas/NoInt'"),
+		field("NoTextAdmitted", "type: string", "$ref: '#/components/schemas/NoInt'"),
 		field("Unjudged", "const: abc", "type: string, format: binary"),
 		field("Refused", "const: abc", "$ref: '#/components/schemas/Count'"),
 		field("Shared", "type: integer, format: int32", "type: integer, format: uint32"))
@@ -913,12 +928,22 @@ func TestFoldJudgment_AComparisonReportSaysOnlyWhatTheReaderEstablished(t *testi
 	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
 		_, diags := compiledAndValidated(t, spec)
 		for name, want := range map[string]struct{ code, says string }{
-			"Unread":   {diag.DegradedConstruct, undecided},
-			"Unjudged": {diag.DegradedConstruct, undecided},
-			"Refused":  {diag.ConflictingRedecl, disjoint},
-			"Shared":   {diag.DegradedConstruct, overlap},
+			"SharedThroughThen":  {diag.DegradedConstruct, overlap},
+			"SomeShared":         {diag.DegradedConstruct, overlap},
+			"SomeBesideNarrower": {diag.DegradedConstruct, undecided},
+			"PartShared":         {diag.DegradedConstruct, overlap},
+			"PartBesideNarrower": {diag.DegradedConstruct, undecided},
+			"TwoPatterns":        {diag.DegradedConstruct, undecided},
+			"Unread":             {diag.DegradedConstruct, undecided},
+			"NoneAdmitted":       {diag.ConflictingRedecl, disjoint},
+			"NoTextAdmitted":     {diag.ConflictingRedecl, disjoint},
+			"Unjudged":           {diag.DegradedConstruct, undecided},
+			"Refused":            {diag.ConflictingRedecl, disjoint},
+			"Shared":             {diag.DegradedConstruct, overlap},
 		} {
-			reports := componentFindings(diags, name)
+			reports := slices.DeleteFunc(componentFindings(diags, name), func(line string) bool {
+				return !strings.Contains(line, "give types") && !strings.Contains(line, disjoint)
+			})
 			require.Len(t, reports, 1, name)
 			assert.Contains(t, reports[0], " "+want.code+" ", name)
 			for _, says := range []string{undecided, overlap, disjoint} {
@@ -986,6 +1011,35 @@ func componentFindings(diags []ir.Diagnostic, name string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted holds a value a
+// declaration broader than the field's type writes to a refusal only where the
+// value admission reader says no, in either order of the entries: a default a
+// lookahead pattern on the narrower node leaves unjudged is adopted, and one
+// the node's length refuses is reported and kept.
+func TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted(t *testing.T) {
+	t.Parallel()
+	field := func(name, narrower string) string {
+		return name + ": {allOf: [{properties: {p: {type: string, default: abc}}}, " +
+			"{properties: {p: {$ref: '#/components/schemas/" + narrower + "'}}}]}"
+	}
+	spec := admissionSpec("3.1.0", "",
+		"Lookahead: {type: string, pattern: '^(?=a)', description: starts with a}",
+		"Short: {type: string, maxLength: 2, description: two at most}",
+		field("Unjudged", "Lookahead"),
+		field("Refused", "Short"))
+	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
+		doc, diags := compiledAndValidated(t, spec)
+		unjudged := componentMemberOf(t, doc, "Unjudged", "p")
+		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Lookahead"), unjudged.Type.Target, "the narrower type")
+		assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "abc"}, unjudged.Default)
+		assert.Zero(t, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Unjudged", "admits the default"))
+		refused := componentMemberOf(t, doc, "Refused", "p")
+		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Short"), refused.Type.Target, "the narrower type")
+		assert.Nil(t, refused.Default)
+		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Refused", "admits the default"))
+	})
 }
 
 // foldKeepsMessage is how the fold's info at a declaration it keeps keywords

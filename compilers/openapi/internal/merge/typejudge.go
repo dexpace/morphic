@@ -399,9 +399,9 @@ func (j typeJudge) classify(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 		}
 		return relOverlap
 	case aok && isStructural(bu):
-		return j.againstOtherInstance(bt, bSites, depth, primitiveInstance(ak.primitive)).flipped()
+		return j.againstOtherInstance(bt, bSites, depth, primitiveInstance(ak.primitive), coversItsInstanceKind(at)).flipped()
 	case bok && isStructural(au):
-		return j.againstOtherInstance(at, aSites, depth, primitiveInstance(bk.primitive))
+		return j.againstOtherInstance(at, aSites, depth, primitiveInstance(bk.primitive), coversItsInstanceKind(bt))
 	case aok:
 		return j.againstKind(j.view(bt, ""), a, j.view(at, ""), ak).flipped()
 	case bok:
@@ -409,22 +409,20 @@ func (j typeJudge) classify(a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 	case isLiteral(au) && isLiteral(bu):
 		return relOverlap
 	case saysItsValues(au) && saysItsValues(bu) && instanceKind(au) != instanceKind(bu):
-		return acrossInstances(j.againstOtherInstance(at, aSites, depth, nodeInstance(bu)),
-			j.againstOtherInstance(bt, bSites, depth, nodeInstance(au)))
+		return acrossInstances(j.againstOtherInstance(at, aSites, depth, nodeInstance(bu), false),
+			j.againstOtherInstance(bt, bSites, depth, nodeInstance(au), false))
 	default:
 		return relUnrelated
 	}
 }
 
 // againstOtherInstance is the verdict on td, a structure through any aliases,
-// against a type whose values are of the kind other, from td's side. Where td's
-// source and each alias's admit every instance of that kind, exactly
-// (FieldDeclarationContext.Admits), td admits every value of the other type, so
-// that one is narrower: `properties` alone constrains objects and admits a
-// string. A node saying more than that, such as examples, overlaps instead, as
-// topAt reads an alias of `{}`, since a type replacing it would lose it. Any
-// other structure is disjoint from the other type.
-func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, depth int, other JSONInstanceKind) relation {
+// against a type whose values are of the kind other, every one of them where
+// otherWhole, from td's side, by what td's source and each alias's admit of
+// that kind (instanceRelation): `properties` alone constrains objects and
+// admits every string, so a string is narrower. A literal of another kind is
+// disjoint from the other type.
+func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, depth int, other JSONInstanceKind, otherWhole bool) relation {
 	// A $ref carries the docs, deprecation and redaction of what it reaches
 	// down to the property, so a field's own type the declaration written at
 	// sites reached through one may hold them; one written there keeps them on
@@ -432,16 +430,54 @@ func (j typeJudge) againstOtherInstance(td ir.TypeDef, sites []ir.Provenance, de
 	carried := depth == 0 && !hoistedAt(td, sites)
 	scalar, alias := td.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
-		if !isStructural(td) || !sourceAdmits(j.sites.walk, td.Common().Provenance, other) {
+		if !isStructural(td) {
 			return relDisjoint
 		}
-		return narrowerUnlessSaid(structureAddsNothingBeyondBase(td, carried))
+		own, exact := sourceAdmission(j.sites.walk, td.Common().Provenance, other)
+		return instanceRelation(own, exact, instanceAdmission{admits: true}, structureAddsNothingBeyondBase(td, carried), otherWhole)
 	}
 	below, read := chainsAsking(j.registry, j.sites.walk, scalar.Base.Target).admissionThrough(scalar.Base.Target, other)
-	if !read || !below.admits || !sourceAdmits(j.sites.walk, scalar.Provenance, other) {
-		return relDisjoint
+	if !read {
+		return relUndecided
 	}
-	return narrowerUnlessSaid(below.saysNothing && aliasAddsNothingBeyondBase(scalar, carried))
+	own, exact := sourceAdmission(j.sites.walk, scalar.Provenance, other)
+	return instanceRelation(own, exact, below, below.saysNothing && aliasAddsNothingBeyondBase(scalar, carried), otherWhole)
+}
+
+// instanceRelation is the other type's verdict against a source admitting own
+// of the other's kind, by a read exact or not, below a chain admitting below of
+// it, and saying nothing more where saysNothing: disjoint where either admits
+// no instance of the kind; narrower, or overlapping where the source says
+// more, where both admit every one; overlapping where they admit some and the
+// other type holds every instance (otherWhole); and undecided where nothing
+// shows a shared value or none.
+func instanceRelation(own KindAdmission, exact bool, below instanceAdmission, saysNothing, otherWhole bool) relation {
+	switch {
+	case own == AdmitsNoneOfKind || below.none:
+		return relDisjoint
+	case !exact || !below.admits:
+		return relUndecided
+	case own == AdmitsEveryOfKind:
+		return narrowerUnlessSaid(saysNothing)
+	case otherWhole:
+		return relOverlap
+	default:
+		return relUndecided
+	}
+}
+
+// coversItsInstanceKind reports whether td is a bare primitive whose values are
+// every instance of the JSON kind they are (wholeInstanceKind).
+func coversItsInstanceKind(td ir.TypeDef) bool {
+	primitive, ok := td.(*ir.Primitive)
+	return ok && wholeInstanceKind(primitive.PrimitiveKind)
+}
+
+// wholeInstanceKind reports whether a value of kind may be any instance of the
+// JSON kind it is (primitiveInstance): a string, an integer, a number or a
+// boolean, which no format narrows.
+func wholeInstanceKind(kind ir.PrimitiveKind) bool {
+	return kind == ir.PrimitiveString || kind == ir.PrimitiveInteger || kind == ir.PrimitiveNumber || kind == ir.PrimitiveBool
 }
 
 // narrowerUnlessSaid is the other type's verdict against a structure admitting
@@ -461,14 +497,6 @@ func chainsAsking(registryValue registry, walk FieldDeclarationContext, start ir
 		return registryValue.readings
 	}
 	return NewAliasChainReadings(registryValue.resolve, ir.NewAliasChainIndex(registryValue.resolve), walk)
-}
-
-// sourceAdmits reports whether the source written at at admits every instance
-// of kind (sourceAdmission): where the read cannot tell, the structure stays
-// disjoint from the other type.
-func sourceAdmits(walk FieldDeclarationContext, at ir.Provenance, kind JSONInstanceKind) bool {
-	admission, _ := sourceAdmission(walk, at, kind)
-	return admission == AdmitsEveryOfKind
 }
 
 // sourceAdmission is what the source written at at admits of the instances of
@@ -582,11 +610,14 @@ const keptReferenceKey = "openapi:$ref"
 // acrossInstances joins the verdicts againstOtherInstance gives two structures
 // of different instance types, a's against b and b's against a, each from its
 // own side. Where both admit every value of the other's type they share every
-// value of a third, so they overlap.
+// value of a third, so they overlap; where neither verdict shows a shared value
+// or none, nothing does.
 func acrossInstances(a, b relation) relation {
 	switch {
 	case a == relDisjoint && b == relDisjoint:
 		return relDisjoint
+	case a == relUndecided && b == relUndecided:
+		return relUndecided
 	case a == relDisjoint:
 		return b.flipped()
 	case b == relDisjoint:
@@ -957,7 +988,7 @@ func (j typeJudge) nodeAgainstBare(ref ir.TypeRef, td ir.TypeDef, sites []ir.Pro
 	if _, met := formatMeetKind(j.registry, td, bareKind); met {
 		return relMeet
 	}
-	if rel, read := topAliasAgainstKind(j, td, valueKindValue, sites, depth, primitiveInstance(bareKind)); read {
+	if rel, read := topAliasAgainstKind(j, td, valueKindValue, sites, depth, primitiveInstance(bareKind), wholeInstanceKind(bareKind)); read {
 		return rel
 	}
 	if rel == secondTypeIsNarrower {
