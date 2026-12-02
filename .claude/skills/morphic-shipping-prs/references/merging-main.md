@@ -293,8 +293,8 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 - **Why.** The joint-claim rule gave a step for a diff that applies and one that applies nothing,
   none for one stopping on a conflict, whose file then holds both sides between markers (#2379).
 - **Probe.** After the conflicting apply `references/merging-main.md#failed-apply-without-markers`
-  probes, the file listed holds `<<<<<<<`; resolved and added, it leaves
-  `git diff --name-only --diff-filter=U` printing nothing.
+  probes, `git diff --name-only --diff-filter=U` lists a file holding `<<<<<<<`, and nothing once
+  it is resolved and added.
 
 ## Read a failed `git apply --3way` with nothing unmerged as nothing applied
 `failed-apply-without-markers`
