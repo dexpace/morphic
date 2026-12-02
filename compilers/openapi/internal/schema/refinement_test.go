@@ -738,6 +738,40 @@ func TestRefinement_ACollectionBoundLandsAtEveryPosition(t *testing.T) {
 	}
 }
 
+// TestRefinement_AFormatNarrowingTheTargetSaysWhatEachIs pins the report on a
+// $ref kept beside a format narrowing what its target is rooted at: the format
+// and where it is written, an entry, beside the allOf or beside the $ref, what
+// it makes the position, and what the target is, plain or rooted at a
+// primitive of its own.
+func TestRefinement_AFormatNarrowingTheTargetSaysWhatEachIs(t *testing.T) {
+	t.Parallel()
+	_, diags := parseFull(t, openapitest.ComponentSpecVer("3.1.0", `    Id: {type: string}
+    Big: {type: integer, format: int64}
+    InEntry: {allOf: [{$ref: '#/components/schemas/Id'}, {format: uuid}]}
+    BesideAllOf: {allOf: [{$ref: '#/components/schemas/Id'}], format: uuid}
+    BesideRef: {$ref: '#/components/schemas/Id', format: uuid}
+    Narrower: {allOf: [{$ref: '#/components/schemas/Big'}, {format: int32}]}
+    Blob: {allOf: [{$ref: '#/components/schemas/Id'}, {format: binary}]}
+    Nested: {allOf: [{allOf: [{$ref: '#/components/schemas/Id'}, {format: date}]}]}
+`))
+	openapitest.RequireNoErrorDiags(t, diags)
+	const plainString = `the $ref target "#/components/schemas/Id" is a plain string`
+	for position, want := range map[string]string{
+		"InEntry/allOf/0":        "format: uuid on allOf/1 makes this allOf a uuid, while " + plainString + "; lowered as a uuid",
+		"BesideAllOf/allOf/0":    "format: uuid beside the allOf makes this allOf a uuid, while " + plainString + "; lowered as a uuid",
+		"BesideRef":              "format: uuid beside its $ref makes this schema a uuid, while " + plainString + "; lowered as a uuid",
+		"Blob/allOf/0":           "format: binary on allOf/1 makes this allOf bytes, while " + plainString + "; lowered as bytes",
+		"Nested/allOf/0/allOf/0": "format: date on allOf/0/allOf/1 makes this allOf a date, while " + plainString + "; lowered as a date",
+		"Narrower/allOf/0": `format: int32 on allOf/1 makes this allOf an int32, while the $ref target "#/components/schemas/Big" ` +
+			"is an int64; lowered as an int32",
+	} {
+		reports := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/"+position)
+		if assert.Len(t, reports, 1, position) {
+			assert.Equal(t, want+" with the $ref kept under Unmodeled", reports[0].Message, position)
+		}
+	}
+}
+
 // TestRefinement_KeptKeywordsLandAtEveryPosition pins what no reference can
 // hold: a narrower keyword beside the allOf or in an entry, kept verbatim under
 // its own key where the position keeps what it writes, with one report. A
@@ -757,11 +791,13 @@ func TestRefinement_KeptKeywordsLandAtEveryPosition(t *testing.T) {
 	}{
 		"a narrower type beside": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Port'}], type: integer, format: int32}",
-			key:    "openapi:$ref", report: "selects a primitive narrower than the one the target is rooted at",
+			key:    "openapi:$ref", report: `format: int32 beside the allOf makes this allOf an int32, while the $ref target ` +
+				`"#/components/schemas/Port" is a plain integer; lowered as an int32 with the $ref kept under Unmodeled`,
 		},
 		"a format in an entry": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Port'}, {type: integer, format: int32}]}",
-			key:    "openapi:$ref", report: "selects a primitive narrower than the one the target is rooted at",
+			key:    "openapi:$ref", report: `format: int32 on allOf/1 makes this allOf an int32, while the $ref target ` +
+				`"#/components/schemas/Port" is a plain integer; lowered as an int32 with the $ref kept under Unmodeled`,
 		},
 		"a type narrowing a number": {
 			schema: "{allOf: [{$ref: '#/components/schemas/Num'}, {type: integer}]}",

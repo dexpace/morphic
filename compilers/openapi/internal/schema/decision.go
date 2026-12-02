@@ -142,17 +142,15 @@ type decisionAt struct {
 // decision is what a position's readers share: a refinement, where it is one,
 // its composition, principal and ref left for refinementOf to read at the
 // pointer asked; the indices of that principal and ref among the entries, -1
-// for none and the principal for the keywords beside the allOf; whether a
-// union written beside the allOf shares no kind with the rest, which the
-// position leaves out and keeps (unionAside); apart, what each conjunct
-// states where the election found they share no value (apartNames).
+// for none and the principal for the keywords beside the allOf; apart, what
+// each conjunct states where the election found they share no value
+// (apartNames).
 type decision struct {
 	r           refinement
 	apart       []string
 	principalAt int
 	refAt       int
 	refines     bool
-	aside       bool
 	// keepsAllOfWhole marks an allOf nesting past the flattening depth: the
 	// position is the top type keeping the allOf whole (entriesCut).
 	keepsAllOfWhole bool
@@ -478,7 +476,7 @@ func decide(loweringContext lowering.Ctx, schema *statement.Schema) decision {
 		names = apartNames(schema, comp, conjuncts, joint, emptySetApart(joint, conjuncts))
 	}
 	read := electionRead{schema: schema, comp: comp, conjuncts: conjuncts, joint: joint, kinds: kinds, inferred: inferred,
-		one: one, aside: aside, contradicts: contradicts, apart: apart, names: names, emptyEnumType: emptyEnumType}
+		one: one, contradicts: contradicts, apart: apart, names: names, emptyEnumType: emptyEnumType}
 	if principal == nil && (contradicts || kinds == kindObject && !one) {
 		elected, settled, done := read.composing(loweringContext, &admissionReader)
 		if done {
@@ -544,28 +542,28 @@ func nullJointDecision(loweringContext lowering.Ctx, conjuncts []conjunct, joint
 func (read electionRead) composing(loweringContext lowering.Ctx, admissionReaderValue *admissionReader) (*conjunct, decision, bool) {
 	emptySet := statesEmptySet(read.conjuncts)
 	if read.contradicts && !emptySet && (setsTypeNoEnum(read.joint) || pairsBottom(loweringContext, read.conjuncts)) {
-		return nil, decision{aside: read.aside, apart: apartNames(read.schema, read.comp, read.conjuncts, read.joint, true), bottom: true}, true
+		return nil, decision{apart: apartNames(read.schema, read.comp, read.conjuncts, read.joint, true), bottom: true}, true
 	}
 	principal := setElected(admissionReaderValue, read.schema, read.conjuncts)
 	if principal != nil || read.apart {
 		return principal, decision{}, false
 	}
 	bottom := read.contradicts && bodyKinds(admissionReaderValue, read.conjuncts) == 0 && !emptySet
-	return nil, decision{aside: read.aside, apart: read.names, bottom: bottom, inferred: read.inferred}, true
+	return nil, decision{apart: read.names, bottom: bottom, inferred: read.inferred}, true
 }
 
 // electionRead is what decide read of a position before it elects the
 // conjunct the position lowers from: its composition and conjuncts, what they
 // admit together and lower to, and how they contradict one another.
 type electionRead struct {
-	schema                                   *statement.Schema
-	comp                                     allOfComposition
-	conjuncts                                []conjunct
-	joint                                    admitted
-	names                                    []string
-	emptyEnumType                            ir.PrimitiveKind
-	kinds                                    kindSet
-	inferred, one, aside, contradicts, apart bool
+	schema                            *statement.Schema
+	comp                              allOfComposition
+	conjuncts                         []conjunct
+	joint                             admitted
+	names                             []string
+	emptyEnumType                     ir.PrimitiveKind
+	kinds                             kindSet
+	inferred, one, contradicts, apart bool
 }
 
 // elect returns the refinement read decides, principal being the conjunct an
@@ -604,7 +602,7 @@ func (read electionRead) elect(loweringContext lowering.Ctx, admissionReader *ad
 	if !refines {
 		return cutRead(loweringContext, read.schema, conjuncts, len(read.comp.entries), budgetCut(admissionReader))
 	}
-	return decision{r: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, refines: refines, aside: read.aside}
+	return decision{r: refinementValue, apart: read.names, principalAt: principal.at, refAt: refAt, refines: refines}
 }
 
 // nullAloneConjunct returns, where joint, what conjuncts admit together, is
