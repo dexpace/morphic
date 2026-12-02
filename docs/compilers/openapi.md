@@ -4801,8 +4801,11 @@ is a `Union` of the two encodings. Where one branch alone lives, it is the choic
 so the position is that branch's node so conjoined, a `Scalar` over it holding the body's bounds,
 and no `Union` of one variant: `{type: string, oneOf: [{type: integer}, {format: uuid}]}` is
 `uuid`, keeping the union as below. A body holding one `$ref` to a scalar, beside it of a shape
-only a `type` naming the scalar's kind and bounds, the union on the position or on an entry writing
-nothing else, is conjoined so too, each variant what the `allOf` of the body's `$ref`, the `type`
+only a `type` naming the scalar's kind and bounds, is conjoined so too, wherever its `$ref`, its
+bounds and the union are written: on the position, on one entry together, as
+`{allOf: [{$ref: B, oneOf: […], maxLength: 5}]}`, or on entries of their own at any depth, the
+union's entry writing the bound or the `$ref` in an `allOf` of its own among them, each spelling
+lowering as the flat one does. Each variant is what the `allOf` of the body's `$ref`, the `type`
 beside it, and its branch lowers to, lowered by the conjunction lowering itself
 ([`allof-refinement`](#allof-refinement)), its node minted at the branch's key: `{allOf: [{$ref: B}], oneOf: [{format: uuid}, {format: date}]}` over a
 string `B` is the `Union` of the `uuid` and the `date`, each keeping the `$ref`, as a recognized
@@ -5198,6 +5201,7 @@ judged as one whose branches declare shape.
   `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,
   `e2e.TestUnionBesideBody_ATypeListBranchIsSplitByKind`,
   `e2e.TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf`,
+  `e2e.TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest`,
   `schema.TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf`,
   `schema.TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline`,
   `schema.TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds`,
