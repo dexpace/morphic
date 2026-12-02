@@ -14,9 +14,9 @@ and how several declarations of one thing fold into it.
   a mirror stays only where no library call answers, held by a differential
   (`.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#mirror-library-read-rules-exactly`,
   `.claude/skills/morphic-openapi-compiler/references/openapi-lessons.md#acyclic-trees`).
-- **Why.** `disjoint` in `compilers/openapi/internal/schema/decision.go` parted from `disjointAtoms`
-  in `compilers/openapi/internal/schema/allof_disjoint.go` (#2077); `declaresPositionScoped` drifted
-  thrice (#138, #1053, #2009); #1016 and #2132 deleted copies (#2280).
+- **Why.** In `compilers/openapi/internal/schema`, `disjoint` parted from `disjointAtoms` (#2077);
+  `declaresPositionScoped` drifted thrice (#138, #1053, #2009); #1016 and #2132 deleted copies
+  (#2280).
 - **Probe.** Find each predicate behind a message or later phase (`git grep -n`) and compile a grid
   over kinds, value sets and formats (#2077's `EnumEnum`/`ConstConst`/`StrEnum`).
 
