@@ -18,15 +18,16 @@ import (
 type admission struct {
 	// admitted is what an election compares.
 	admitted admitted
-	// admits is the kinds of instance the statement's keywords leave, null
-	// aside; words those the keywords beside its $ref leave; and kinds those it
+	// admits is the kinds of instance the statement's keywords leave, null aside;
+	// besideRefKinds those the keywords beside its $ref leave; and kinds those it
 	// lowers to, which a bound is placed by (settleKinds).
-	admits, words, kinds kindSet
-	// firm is the kinds what the statement declares leaves, its `type` and
-	// value sets conjoined with each conjunct's; claims the kinds the
-	// kind-inference policy reads off its own shape keywords (claimedKinds),
-	// united with the kinds of each conjunct whose kinds are claims.
-	firm, claims kindSet
+	admits, besideRefKinds, kinds kindSet
+	// firm is the kinds what the statement declares leaves, its `type` and value
+	// sets conjoined with each conjunct's; inferredKinds the kinds the
+	// kind-inference policy reads off its own shape keywords
+	// (kindsInferredFromShape), united with the kinds of each conjunct whose kinds
+	// are inferred.
+	firm, inferredKinds kindSet
 	// partial is the kinds some instance of which a keyword the read took in
 	// refuses while admitting others (narrowedWithin), so admits holds every
 	// instance of a kind only where partial does not hold it.
@@ -34,7 +35,7 @@ type admission struct {
 	// loose marks a statement meeting a keyword the read does not follow that
 	// could refuse a kind (logicKinds), a $dynamicRef the bindings read as no
 	// $ref among them, so admits may claim more than the schema admits;
-	// inferred one whose kinds are its claims, nothing it declares naming a
+	// inferred one whose kinds are its inferredKinds, nothing it declares naming a
 	// kind.
 	loose, inferred bool
 	// expands marks a statement whose dynamic reference, or one its allOf's
@@ -65,7 +66,7 @@ func (r *admission) conjoin(child *admission) {
 func (r *admission) conjoinKinds(child *admission) {
 	r.firm &= child.firm
 	if child.inferred {
-		r.claims |= child.kinds
+		r.inferredKinds |= child.kinds
 	}
 }
 
@@ -76,8 +77,8 @@ func (r *admission) settleKinds() {
 	switch {
 	case r.firm != everyKindButNull:
 		r.kinds, r.inferred = r.firm, false
-	case r.claims != 0 && r.claims != everyKindButNull:
-		r.kinds, r.inferred = r.claims, true
+	case r.inferredKinds != 0 && r.inferredKinds != everyKindButNull:
+		r.kinds, r.inferred = r.inferredKinds, true
 	default:
 		r.kinds, r.inferred = everyKindButNull, false
 	}
@@ -123,7 +124,7 @@ func (r *admission) past(child *admission) {
 // starts: every kind, which a loop admits there, so the reading is the
 // greatest fixpoint (settleCycle).
 func cycleSeed() *admission {
-	return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, words: everyKindButNull, kinds: everyKindButNull,
+	return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, besideRefKinds: everyKindButNull, kinds: everyKindButNull,
 		firm: everyKindButNull, reads: 1}
 }
 
@@ -152,7 +153,7 @@ func (w *admissionWalk) settleCycle(members []*statement.Statement) {
 		changed := false
 		for i, member := range members {
 			next, previous := w.readOne(member, edges[i], conditions[i]), w.store.read[member]
-			changed = changed || next.firm != previous.firm || next.admits != previous.admits || next.claims != previous.claims
+			changed = changed || next.firm != previous.firm || next.admits != previous.admits || next.inferredKinds != previous.inferredKinds
 			w.store.read[member] = next
 		}
 		if !changed {
@@ -335,7 +336,7 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 		if st.Truth.ReadsFalse() {
 			return &admission{reads: 1}
 		}
-		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, words: everyKindButNull, kinds: everyKindButNull,
+		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, besideRefKinds: everyKindButNull, kinds: everyKindButNull,
 			firm: everyKindButNull, reads: 1}
 	}
 	admissionValue := readOwnAdmission(w.loweringContext, st, condition)
@@ -358,7 +359,7 @@ func (w *admissionWalk) readOne(st *statement.Statement, edges []*statement.Stat
 			edges = edges[len(branches):]
 		}
 	}
-	admissionValue.words = admissionValue.admits
+	admissionValue.besideRefKinds = admissionValue.admits
 	switch {
 	case st.Ref != nil && len(edges) == 0:
 		// A $ref landing on no schema admits every kind and cuts nothing
@@ -436,7 +437,7 @@ func readUnexpanded(loweringContext lowering.Ctx, entry *statement.Statement) *a
 		own.settleKinds()
 		unexpanded.conjoin(own)
 	}
-	unexpanded.words = unexpanded.admits
+	unexpanded.besideRefKinds = unexpanded.admits
 	unexpanded.settleKinds()
 	unexpanded.admitted.root = unexpanded.admitted.settledRoot(entry.Schema)
 	return unexpanded
@@ -448,7 +449,7 @@ func readUnexpanded(loweringContext lowering.Ctx, entry *statement.Statement) *a
 func readOwnAdmission(loweringContext lowering.Ctx, st *statement.Statement, condition conditionKinds) *admission {
 	own := admissionReader{loweringContext: loweringContext, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
 	admissionValue := &admission{reads: 1, admitted: own.written(st.Schema, definesNullableFor(loweringContext, st.Schema))}
-	admissionValue.firm, admissionValue.claims = ownKinds(loweringContext, st.Schema)
+	admissionValue.firm, admissionValue.inferredKinds = ownKinds(loweringContext, st.Schema)
 	logic, logicPartial, exact := logicKinds(loweringContext, st.Schema, condition)
 	admissionValue.firm &= logic
 	admissionValue.admits = admissionValue.firm
@@ -463,12 +464,13 @@ func readOwnAdmission(loweringContext lowering.Ctx, st *statement.Statement, con
 
 // ownKinds returns the kinds the keywords schema writes itself leave: firm,
 // those its type declares met with those its value sets hold (valueKinds), and
-// claims, those the kind-inference policy reads off its shape keywords
-// (claimedKinds). The walk (readOwnAdmission), restKinds, which reads a schema with its
-// union left out, and the union reading (restOfConjunction) take them from here; toldWhereWritten
-// still meets a schema's type with its value sets in a switch arm of its own.
-func ownKinds(loweringContext lowering.Ctx, schema *statement.Schema) (firm, claims kindSet) {
-	return declaredInstanceTypes(schema) & valueKinds(loweringContext, schema), claimedKinds(loweringContext, schema)
+// inferredKinds, those the kind-inference policy reads off its shape keywords
+// (kindsInferredFromShape). The walk (readOwnAdmission), restKinds, which reads
+// a schema with its union left out, and the union reading (restOfConjunction)
+// take them from here; toldWhereWritten still meets a schema's type with its
+// value sets in a switch arm of its own.
+func ownKinds(loweringContext lowering.Ctx, schema *statement.Schema) (firm, inferredKinds kindSet) {
+	return declaredInstanceTypes(schema) & valueKinds(loweringContext, schema), kindsInferredFromShape(loweringContext, schema)
 }
 
 // unionOfBranches is what any of a union's settled branches admits, declares

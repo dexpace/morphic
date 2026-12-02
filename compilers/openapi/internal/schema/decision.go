@@ -1048,14 +1048,14 @@ func competingSet(admissionReaderValue *admissionReader, schema *statement.Schem
 // them; the rest of its conjunction holds them (readConjunctionRest).
 func restKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet, bool) {
 	var rest admission
-	rest.firm, rest.claims = ownKinds(loweringContext, schema)
+	rest.firm, rest.inferredKinds = ownKinds(loweringContext, schema)
 	for _, entry := range allOfEntries(loweringContext, schema, "").entries {
 		bs := entry.schema.Schema
 		if entry.schema.Ref == nil && (declaresUnion(bs) || entry.wrapper) {
 			// An entry's union is the one left out, as s's own, and a
 			// wrapper's own keywords are its conjunct, its entries listed apart.
 			var own admission
-			own.firm, own.claims = ownKinds(loweringContext, bs)
+			own.firm, own.inferredKinds = ownKinds(loweringContext, bs)
 			rest.conjoinKinds(&own)
 			continue
 		}
@@ -1172,12 +1172,12 @@ func keptByTheBody(loweringContext lowering.Ctx, schema *statement.Schema) bool 
 // whose read is the target's.
 func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposition, alone bool) ([]conjunct, *conjunct) {
 	out := make([]conjunct, 0, 1+len(comp.entries))
-	claims := inferredClaims(w.loweringContext, schema)
+	inferredKinds := inferredConjunctKinds(w.loweringContext, schema)
 	// A union the position writes itself says what it is, as its union
 	// reading lowers it there; one the body's node keeps says nothing of the
 	// kind, which a conjunct writing it may.
 	own := conjunct{read: w.written(schema, w.nullable), schema: schema, entryIndex: annotation.BesideAllOf,
-		declaresKind: declaresReadKind(w.loweringContext, schema) || claimsAll(w.loweringContext, schema, claims) || declaresUnion(schema) && !keptByTheBody(w.loweringContext, schema)}
+		declaresKind: declaresReadKind(w.loweringContext, schema) || writesEveryInferredKind(w.loweringContext, schema, inferredKinds) || declaresUnion(schema) && !keptByTheBody(w.loweringContext, schema)}
 	if nullIdiomConsumes(w.loweringContext, schema, schema) {
 		// The null is the reference's, which the policy widens (nullIdiomConsumes).
 		own.read, own.declaresKind = admitted{kinds: kindAny}, false
@@ -1210,10 +1210,10 @@ func (w *admissionReader) conjuncts(schema *statement.Schema, comp allOfComposit
 			out = append(out, conjunct{entry: entry, entryIndex: at, read: read, schema: bs, declaresKind: true})
 		case !lowersUnion:
 			out = append(out, conjunct{entry: entry, entryIndex: at, read: inlineConjunct(w, bs), schema: bs,
-				declaresKind: declaresReadKind(w.loweringContext, bs) || claimsAll(w.loweringContext, bs, claims)})
+				declaresKind: declaresReadKind(w.loweringContext, bs) || writesEveryInferredKind(w.loweringContext, bs, inferredKinds)})
 		default:
 			out = append(out, conjunct{entry: entry, entryIndex: at, read: w.written(bs, w.nullable), schema: bs,
-				declaresKind: declaresReadKind(w.loweringContext, bs) || claimsAll(w.loweringContext, bs, claims)})
+				declaresKind: declaresReadKind(w.loweringContext, bs) || writesEveryInferredKind(w.loweringContext, bs, inferredKinds)})
 		}
 	}
 	if principal < 0 {
@@ -1235,10 +1235,10 @@ func unionPrincipal(loweringContext lowering.Ctx, schema *statement.Schema) *sta
 	return loweredUnion.holder
 }
 
-// inferredClaims returns the kinds schema lowers to, null aside, where the
-// kind-inference policy read them off the claims of its conjuncts, and none
+// inferredConjunctKinds returns the kinds schema lowers to, null aside, where
+// the kind-inference policy read them off the claims of its conjuncts, and none
 // where schema or a conjunct declares a kind.
-func inferredClaims(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
+func inferredConjunctKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
 	if !inferred {
 		return 0
@@ -1246,13 +1246,14 @@ func inferredClaims(loweringContext lowering.Ctx, schema *statement.Schema) kind
 	return kinds &^ kindNull
 }
 
-// claimsAll reports whether the keywords schema writes itself claim every kind of
-// claims, the kinds the position lowers to by the kind-inference policy
-// (inferredClaims): schema then says what kind of value the position is, as one
-// writing that `type` would, so `{allOf: [{items: X}]}` is a use of the list
-// its entry is, as `{items: X}` is one (docs/compilers/openapi.md#shape-applicator).
-func claimsAll(loweringContext lowering.Ctx, schema *statement.Schema, claims kindSet) bool {
-	return claims != 0 && claims&^claimedKinds(loweringContext, schema) == 0
+// writesEveryInferredKind reports whether the keywords schema writes itself
+// name every kind of inferredKinds, the kinds the position lowers to by the
+// kind-inference policy (inferredConjunctKinds): schema then says what kind of
+// value the position is, as one writing that `type` would, so `{allOf: [{items:
+// X}]}` is a use of the list its entry is, as `{items: X}` is one
+// (docs/compilers/openapi.md#shape-applicator).
+func writesEveryInferredKind(loweringContext lowering.Ctx, schema *statement.Schema, inferredKinds kindSet) bool {
+	return inferredKinds != 0 && inferredKinds&^kindsInferredFromShape(loweringContext, schema) == 0
 }
 
 // inlineConjunct is what bs, an inline entry, admits as w reads it: its own

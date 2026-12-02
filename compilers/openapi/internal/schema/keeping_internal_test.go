@@ -27,10 +27,10 @@ func componentOf(t *testing.T, components, name string) (*Lowerer, *statement.St
 	return lowerer, lowerer.Ctx.Statements().Of(decl), jsontext.Pointer("/components/schemas/" + name)
 }
 
-// TestClaimKeeping_ClaimsOnlyAKeyTheSchemaWrites pins a keeping listing keys
+// TestAddPendingKeeping_AddsOnlyAKeyTheSchemaWrites pins a keeping listing keys
 // its schema does not write, an exclusive flag among them, whose bound a claim
 // reads off what is written: nothing is claimed of them, the keys written are.
-func TestClaimKeeping_ClaimsOnlyAKeyTheSchemaWrites(t *testing.T) {
+func TestAddPendingKeeping_AddsOnlyAKeyTheSchemaWrites(t *testing.T) {
 	t.Parallel()
 	lowerer, schema, at := lowererDeclaringS(t)
 	var pendingKeeps annotation.KeptKeywordClaims

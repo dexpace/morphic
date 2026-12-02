@@ -21,12 +21,12 @@ import (
 // policy's where it read any, off schema or a conjunct, the document's
 // otherwise.
 func untypedKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindSet, bool) {
-	claims := shapeKinds(schema)
-	if claims == 0 || !stated(schema) {
+	inferredKinds := shapeKinds(schema)
+	if inferredKinds == 0 || !stated(schema) {
 		return 0, false
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
-	if kinds&^claims != 0 {
+	if kinds&^inferredKinds != 0 {
 		return 0, false
 	}
 	return kinds, inferred
@@ -62,21 +62,21 @@ func lowerTypeList(loweringContext lowering.Ctx, ts *compile.Types, depth int, s
 	return built, diags
 }
 
-// claimedKinds returns the kinds c's kind-inference policy reads off the
-// keywords s writes that give a type to the instances they apply to, a
+// kindsInferredFromShape returns the kinds c's kind-inference policy reads off
+// the keywords s writes that give a type to the instances they apply to, a
 // member's, an element's or a value's (siblingKeyword.infers), and none where
 // the policy is off. The run's admission reads it as the kinds a statement
 // declaring none lowers to (readOne), which lowerTyping lowers by
 // (untypedKinds).
-func claimedKinds(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
+func kindsInferredFromShape(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
 	if !loweringContext.KindInference.Honours() {
 		return 0
 	}
 	var out kindSet
 	for _, set := range [...][]siblingKeyword{shapeKeywords, narrowingKeywords} {
 		for _, siblingKeyword := range set {
-			if siblingKeyword.infers != nil && siblingKeyword.claims&^out != 0 && siblingKeyword.infers(loweringContext.Statements(), schema) {
-				out |= siblingKeyword.claims
+			if siblingKeyword.infers != nil && siblingKeyword.inferredKinds&^out != 0 && siblingKeyword.infers(loweringContext.Statements(), schema) {
+				out |= siblingKeyword.inferredKinds
 			}
 		}
 	}
@@ -96,8 +96,8 @@ func shapeKinds(schema *statement.Schema) kindSet {
 	}
 	for _, set := range [...][]siblingKeyword{shapeKeywords, narrowingKeywords} {
 		for _, siblingKeyword := range set {
-			if siblingKeyword.claims&^out != 0 && siblingKeyword.writes(schema) {
-				out |= siblingKeyword.claims
+			if siblingKeyword.inferredKinds&^out != 0 && siblingKeyword.writes(schema) {
+				out |= siblingKeyword.inferredKinds
 			}
 		}
 	}
@@ -116,13 +116,13 @@ func markKindInferred(td ir.TypeDef) {
 // leaves something for the position to carry, with how a schema writes it, the
 // kind of instance it speaks of where it applies to one kind alone, and, for a
 // keyword giving the type of a member, an element or a value, where it does,
-// which a schema naming no kind is read as (claimedKinds). infers is nil for a
-// keyword that never does.
+// which a schema naming no kind is read as (kindsInferredFromShape). infers is
+// nil for a keyword that never does.
 type siblingKeyword struct {
-	key    string
-	writes func(*statement.Schema) bool
-	claims kindSet
-	infers func(*statement.MemoizingSchemaReader, *statement.Schema) bool
+	key           string
+	writes        func(*statement.Schema) bool
+	inferredKinds kindSet
+	infers        func(*statement.MemoizingSchemaReader, *statement.Schema) bool
 }
 
 // shapeKeywords are the keywords that declare data shape — a type, a property
