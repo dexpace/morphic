@@ -44,10 +44,8 @@ func referredOf(loweringContext lowering.Ctx, position *statement.Schema) referr
 	}
 	conjuncts := func(from *statement.Statement) []*statement.Schema {
 		follow(from)
-		for _, entry := range from.Entries {
-			if entry.Ref != nil {
-				follow(loweringContext.Statements().Read(entry.Schema))
-			}
+		for ref := range allOfRefEntries(loweringContext, from.Schema) {
+			follow(ref)
 		}
 		return inlineConjuncts(loweringContext, from.Schema)
 	}

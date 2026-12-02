@@ -874,13 +874,10 @@ func restAddsToBranches(loweringContext lowering.Ctx, schema *statement.Schema, 
 		// their base, whatever they say.
 		return writesSiblingKeyword(schema)
 	}
-	for _, entry := range loweringContext.Statements().Read(schema).Entries {
-		if entry.Ref == nil || !stated(entry.Schema) {
-			continue
-		}
+	for ref := range allOfRefEntries(loweringContext, schema) {
 		// A target is read as an inline conjunct is: by its shape keywords,
 		// notes and bounds alone naming no body.
-		target, _ := declaredOf(loweringContext, loweringContext.Statements().Read(entry.Schema))
+		target, _ := declaredOf(loweringContext, ref)
 		if target == nil || !stated(target.Schema) || writesSiblingKeyword(target.Schema) || declaresUnion(target.Schema) {
 			return true
 		}
