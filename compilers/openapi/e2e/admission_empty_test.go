@@ -35,7 +35,7 @@ var emptyConjuncts = []emptyConjunct{
 	{"an inline type beside a value set of another", bothVersions, nil,
 		[]string{"{type: string, enum: [1]}", "{type: object}"},
 		[]wantFinding{
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C", contains: []string{disjoint, "/type: string", "/enum: integer", "object"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C", contains: []string{disjoint, "/type: string", "/enum: [1]", "object"}},
 			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C/allOf/{0}/enum/0", contains: []string{"no instance matches"}},
 		}},
 	{"an inline empty enum", bothVersions, nil,
@@ -44,19 +44,19 @@ var emptyConjuncts = []emptyConjunct{
 	{"a lone inline conjunct", bothVersions, nil,
 		[]string{"{type: string, enum: [1]}"},
 		[]wantFinding{
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C", contains: []string{disjoint, "allOf/0/type: string", "allOf/0/enum: integer"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C", contains: []string{disjoint, "allOf/0/type: string", "allOf/0/enum: [1]"}},
 			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C/allOf/0/enum/0", contains: []string{"no instance matches"}},
 		}},
 	{"a target its union beside a scalar reports", bothVersions, []string{"X: {type: string, anyOf: [{type: integer}, {type: boolean}]}"},
 		[]string{"{$ref: '#/components/schemas/X'}", "{type: string}"},
 		[]wantFinding{
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/X", contains: []string{"share no value", "anyOf: integer or boolean"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/X", contains: []string{"no value satisfies", "anyOf: integer or boolean"}},
 			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C"},
 		}},
 	{"a target its dead union reports", bothVersions, []string{"X: {type: object, anyOf: [{type: string}, {type: integer}]}"},
 		[]string{"{$ref: '#/components/schemas/X'}", "{type: object}"},
 		[]wantFinding{
-			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/X", contains: []string{"share no value", "anyOf: string or integer"}},
+			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/X", contains: []string{"no value satisfies", "anyOf: string or integer"}},
 			{code: diag.UnsatisfiableSchema, pointer: "/components/schemas/C", contains: []string{disjoint, "allOf/{0}: no value", "object"}},
 		}},
 	{"a target its value set reports", bothVersions, []string{"S: {type: string, enum: [1]}"},

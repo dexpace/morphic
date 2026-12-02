@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -63,7 +62,8 @@ func TestElection_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere(t *te
 // on one entry, on two in either order and one allOf deeper, in either order of
 // the branches and the components: the one live branch, the string, is the
 // position's node, as beside the allOf, not collapsed to a reference on two
-// entries, keeping the oneOf as validation_only (GitHub #2011).
+// entries, keeping the oneOf as validation_only (GitHub #2011), its Base
+// admitting the null every conjunct admits, as the Scalar's own schema does.
 func TestElection_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
@@ -78,14 +78,11 @@ func TestElection_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t 
 					if reversed {
 						anyOf = reversedBranches(t, anyOf)
 					}
-					spellings := openapitest.Except(unionPairSpellings(stringOrNullBodies[version], "[{required: [a]}]", anyOf),
-						"defect: MixedRev, an anyOf of a null and a $ref beside an allOf whose entry holds the oneOf, "+
-							"admits null on the position's reference where the other spellings do not",
-						"MixedRev")
-					doc, _ := compileSpellingsAlike(t, site, version, spellings)
+					doc, _ := compileSpellingsAlike(t, site, version, unionPairSpellings(stringOrNullBodies[version], "[{required: [a]}]", anyOf))
 					node, ok := kindNode(t, doc, entryPositionID(site.at)).(*ir.Scalar)
 					require.True(t, ok, "the position is its one live branch's node")
-					assert.Equal(t, &ir.TypeRef{Target: componentID("Kstr")}, node.Base)
+					assert.Equal(t, componentID("Kstr"), node.Base.Target)
+					assert.True(t, node.Base.Nullable, "null satisfies the body, the oneOf's one branch and the anyOf's null")
 					assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:oneOf": ir.ReasonValidationOnly}, keptOn(node))
 				})
 			}

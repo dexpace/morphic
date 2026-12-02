@@ -90,7 +90,7 @@ var schemaRecursion = []string{
 	"hoistSubSchema", "hoistUseHome", "internOwnNode", "keepUncomposedRefs", "kindVariant", "lower",
 	"lowerAllOf", "lowerArray", "lowerBesideUnmodeledUnion", "lowerCoDeclaredUnion",
 	"lowerConjunctionUnion", "lowerDiscriminator", "lowerDispatched", "lowerDistributedUnion",
-	"lowerModel", "lowerModelAt", "lowerOneOfAnyOf", "lowerPrincipal", "lowerSchemaBody",
+	"lowerModel", "lowerModelAt", "lowerNoLiveUnion", "lowerOneOfAnyOf", "lowerPrincipal", "lowerSchemaBody",
 	"lowerSubtypeUnion", "lowerTypeList", "lowerTypeVariant", "lowerTyped", "lowerTyping", "lowerUnion",
 	"mintUnion", "patternProperties", "promiseKeptTargets", "refConjoinedVariant", "refReserver.drain",
 	"refSiteRef", "refTypeRef", "resolveAt", "resolveBeaten", "resolvePointer", "resolveSchemaRef",

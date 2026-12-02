@@ -274,14 +274,13 @@ func (t *MemoizingSchemaReader) flattenFrom(st *Statement, list []Subschema, rel
 }
 
 // Conjoined returns the statement of the allOf of a position's body and
-// branch, the statement of one branch of a union, written at rel below
-// position, the schema the position's statement reads: position's keys but
-// those drop names, the reference it writes beside them, and its conjuncts
-// but holder, the entry at that Rel writing the union, and those beneath it,
-// each but a reference less the keys drop names, then branch's,
-// flattened as an allOf entry is. Its Rels stay position's, so the lowering
-// reads each conjunct where it is written. It is built once per position and
-// branch.
+// branch, one branch of a union, written at rel below position, the schema
+// the position's statement reads: position's keys but those drop names, the
+// reference it writes beside them, and its conjuncts but the keywords at
+// holder writing the union, each but a reference less the keys drop names,
+// then branch's, flattened as an allOf entry is. A reference or an allOf
+// written with the union stays. Its Rels stay position's, so each conjunct is
+// read where it is written. It is built once per position and branch.
 func (t *MemoizingSchemaReader) Conjoined(position *Schema, drop []string, holder jsontext.Pointer, branch *Statement, rel jsontext.Pointer,
 ) *Statement {
 	key := conjoinedKey{position: position, rel: rel}
@@ -291,7 +290,9 @@ func (t *MemoizingSchemaReader) Conjoined(position *Schema, drop []string, holde
 	conjunction := *t.Without(position, drop)
 	conjunction.BesideRef, conjunction.AllOf = position.BesideRef, nil
 	for i, sub := range position.AllOf {
-		if "/allOf/"+jsontext.Pointer(strconv.Itoa(i)) != holder {
+		// An entry holding more than the holder stays, its union read once
+		// more beside the branch it lists, which admits what the branch does.
+		if entry := t.read(sub.m); "/allOf/"+jsontext.Pointer(strconv.Itoa(i)) != holder || conjoins(entry) || len(entry.AllOf) > 0 {
 			conjunction.AllOf = append(conjunction.AllOf, sub)
 		}
 	}
@@ -300,7 +301,7 @@ func (t *MemoizingSchemaReader) Conjoined(position *Schema, drop []string, holde
 	st := &Statement{Schema: &conjunction}
 	conjunction.of = st
 	for _, entry := range t.Read(position).Entries {
-		if holder != "" && holder.Contains(entry.Rel) {
+		if holder != "" && entry.Rel == holder && entry.Ref == nil {
 			continue
 		}
 		if entry.Ref == nil {

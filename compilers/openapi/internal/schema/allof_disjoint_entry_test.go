@@ -26,10 +26,10 @@ func TestAllOf_AnEntryLoweringAsItsValueSetIsReadAsBesideTheAllOf(t *testing.T) 
 		name, s, want string
 	}{
 		{"a const outside its type", `{allOf: [` + refString + `, {type: integer, const: z}]}`,
-			"allOf/0: string, allOf/1/type: integer, allOf/1/const: string)"},
+			`allOf/0: string, allOf/1/type: integer, allOf/1/const: "z")`},
 		{"a const beside a union of another kind",
 			`{allOf: [{$ref: '#/components/schemas/U'}, {const: 1, oneOf: [{type: string}, {type: boolean}]}]}`,
-			"allOf/1/const: integer, allOf/1/oneOf: string or boolean)"},
+			"allOf/1/const: 1, allOf/1/oneOf: string or boolean)"},
 		{"a const and an enum of two kinds", `{allOf: [{$ref: '#/components/schemas/U'}, {const: 1, enum: [a]}]}`,
 			"allOf/1: no value)"},
 		{"an empty enum, elected as beside the allOf", `{allOf: [` + refString + `, {enum: []}]}`, ""},

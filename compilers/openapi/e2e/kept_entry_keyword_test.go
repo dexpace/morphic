@@ -289,9 +289,10 @@ func TestKeptEntryKeyword_AChoiceIsKeptUnderItsKeywordWithItsReason(t *testing.T
 			name: "one-of-sharing-no-kind-with-an-object", principal: keptObj, twin: true,
 			keyword: "oneOf: [{type: string}, {type: boolean}]",
 			want:    degradedKept("openapi:oneOf"),
+			// The one warning says the position keeps the oneOf, which draws
+			// no info of its own.
 			finds: []keptFinding{
-				{severity: ir.SeverityWarning, code: diag.UnsatisfiableSchema, at: "", words: []string{disjoint}},
-				keptDegraded("/allOf/{i}", "oneOf"),
+				{severity: ir.SeverityWarning, code: diag.UnsatisfiableSchema, at: "", words: []string{disjoint, "oneOf kept verbatim under Unmodeled"}},
 			},
 		},
 	})

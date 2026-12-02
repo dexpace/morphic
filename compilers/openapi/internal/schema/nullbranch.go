@@ -67,13 +67,6 @@ func policyWidens(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	return readNull(loweringContext, st, nullSkip{}, nullVerdictStore(loweringContext).settled).widens()
 }
 
-// unionNull is what the unions schema writes say of null, their branches each
-// read for their verdict, conjoined.
-func unionNull(loweringContext lowering.Ctx, schema *statement.Schema) nullReading {
-	nullVerdictOf(loweringContext, loweringContext.Statements().Read(schema))
-	return ownUnionsNull(loweringContext, schema, nullSkip{}, nullVerdictStore(loweringContext).settled)
-}
-
 // inlineBranch reports whether js is a schema written in place: no boolean,
 // and no reference site (typed.Bindings.RefSite).
 func inlineBranch(js *statement.Statement) bool {

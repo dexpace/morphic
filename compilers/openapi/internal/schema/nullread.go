@@ -176,17 +176,28 @@ var structureKeywords = []string{"properties", "items", "prefixItems", "addition
 // under each reading: forbidden where every branch forbids it; admitted and
 // held by the reference where a branch the union lifts admits it
 // (nullBranch); admitted and held by the variants where another branch admits
-// it; and silent otherwise.
+// it; and silent otherwise. Where the union lifts a branch beside one other,
+// it collapses to the reference to that one, which holds the null it admits
+// (docs/compilers/openapi.md#union-null-variant), so held counts it there.
 func branchesNull(loweringContext lowering.Ctx, branches []statement.Subschema, verdictOf func(*statement.Statement) nullReading) nullReading {
-	declared, lenient := branchesRead{forbid: true}, branchesRead{forbid: true}
+	declared, lenient, held := branchesRead{forbid: true}, branchesRead{forbid: true}, branchesRead{forbid: true}
+	liftedCount := 0
 	for _, branch := range branches {
 		branchStatement := loweringContext.Statements().Subschema(branch)
 		verdict := verdictOf(branchStatement)
 		lifted := inlineBranch(branchStatement) && leavesOnlyNull(loweringContext, branchStatement.Schema) && verdict.admits(loweringContext)
 		declared.add(verdict.declared, lifted)
 		lenient.add(verdict.lenient, lifted)
+		held.add(verdict.held, lifted)
+		if lifted {
+			liftedCount++
+		}
 	}
-	return nullReading{declared: declared.verdict(), lenient: lenient.verdict()}
+	out := nullReading{declared: declared.verdict(), lenient: lenient.verdict(), held: held.verdict()}
+	if liftedCount > 0 && len(branches)-liftedCount == 1 && out.held == nullAdmittedByVariants {
+		out.held = nullAdmittedByReference
+	}
+	return out
 }
 
 // branchesRead is what a union's branches read so far say of null under one
