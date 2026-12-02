@@ -12,12 +12,11 @@ import (
 
 // enums relates two enums alike but for their members, value types and
 // TypeCommon by the values they hold: none shared is disjoint, and otherwise
-// answer judges the values with the value types (valueTypeHolding) beside what
-// else each says. Two listing shared values in different orders hold no enum of
-// both, whose order would be one's (inOneOrder). Two of value types neither
-// within the other, of one set of values of one value type or in different
-// orders, or saying a shared value's member differently (sharedMembers) are left
-// unrelated, for classify to judge by kind, as is any other pair.
+// answer judges the values with the value types (valueTypeSubsumption) beside
+// what else each says. Two listing shared values in different orders hold no
+// enum of both, whose order would be one's, so they are left unrelated, for
+// classify to judge by kind, as are two of value types neither within the
+// other or saying a shared value's member differently.
 func (j typeJudge) enums(a, b *ir.Enum) relation {
 	as, bs := *a, *b
 	as.TypeCommon, bs.TypeCommon, as.Members, bs.Members = ir.TypeCommon{}, ir.TypeCommon{}, nil, nil
@@ -44,10 +43,9 @@ func (j typeJudge) enums(a, b *ir.Enum) relation {
 	return relationOfValues(subsumption{a: aWithin, b: bWithin}.and(kinds), detail)
 }
 
-// valueTypeSubsumption is the holding of two enums' value types: the narrower says
-// all the other does (typeformat.Relate), and one says all the other does of
-// itself. It is false where neither is within the other, since no value type
-// says both.
+// valueTypeSubsumption is the holding of two enums' value types: the narrower
+// says all the other does (typeformat.Relate). It is false where neither is
+// within the other, since no value type says both.
 func valueTypeSubsumption(a, b ir.PrimitiveKind) (subsumption, bool) {
 	return subsumptionOf(fromTypeformat(typeformat.Relate(a, b)))
 }
@@ -156,8 +154,8 @@ func (x memberIndex) find(value ir.Value) (int, bool) {
 // literalBesideDetail relates lit, a literal a Scalar node admits, against
 // that node where it holds more than saysOnlyFormat allows: the literal is
 // narrower where it says all the node says beside its values too, and the two
-// intersect where a literal can hold what the node adds (answer). A node saying more
-// of its values than a held format and bounds overlaps the literal, as before.
+// intersect where a literal can hold what the node adds. A node saying more of
+// its values than a held format and bounds overlaps the literal.
 func (j typeJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relation {
 	scalar, ok := node.(*ir.Scalar)
 	if !ok {

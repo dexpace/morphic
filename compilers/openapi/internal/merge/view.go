@@ -12,13 +12,12 @@ import (
 )
 
 // view returns the node the judgment compares, and the builder builds from, for
-// td (docs/compilers/openapi.md#allof-redeclared-property): td, or, for a chain
-// of aliases ending in an enum, a const, a Scalar, a list, a map or a tuple, a
-// copy of that node holding what the chain adds, read down to stop, where the
-// alias naming stop is the node, as where the chain ends on a primitive. A
-// chain giving an encoding or bounds no one value states, or keeping a
-// reference under Unmodeled, is td. What the aliases add is one combination
-// (AliasChainAnswerMemos.views), costing a logarithm of the chain.
+// typeDef (docs/compilers/openapi.md#allof-redeclared-property): typeDef, or,
+// for a chain of aliases ending in an enum, a const, a Scalar, a list, a map
+// or a tuple, a copy of that node holding what the chain adds, read down to
+// stop, where the alias naming stop is the node. A chain giving an encoding or
+// bounds no one value states, or keeping a reference under Unmodeled, is
+// typeDef. What the aliases add costs a logarithm of the chain to combine.
 func (r registryReader) view(typeDef ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {
@@ -111,11 +110,10 @@ func (memos *AliasChainAnswerMemos) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
 }
 
 // aliasView is what a run of aliases down a chain adds, nearest first, as view
-// reads it: the bounds of all but the last and the last's own, which view intersects
-// in the order the merge always has, the end's or the stop's first; the
-// TypeCommon a reference to the first reads (nearerCommon); whether any keeps a
-// reference under Unmodeled; whether any but the last, and the last, gives an
-// encoding; and the last alias itself.
+// reads it: the bounds of all but the last and the last's own, which view
+// intersects after the end's or the stop's; the TypeCommon a reference to the
+// first reads; whether any keeps a reference under Unmodeled; whether any but
+// the last, and the last, gives an encoding; and the last alias itself.
 type aliasView struct {
 	bounds, lastBounds         ir.ConstraintIntersection
 	common                     ir.TypeCommon
@@ -169,12 +167,10 @@ func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
 }
 
 // sharedAlias returns the first node every alias chain from tds names, and ""
-// where no node is named by all of them. Each chain is a path one Base at a time,
-// so where two intersect they share the rest, and the first node they share is where
-// aliases of one node stop being read through: what each adds to it is judged
-// against what the others add, and a node built of them stays an alias of it.
-// No primitive counts (sharedAliasBelow), and each pair
-// costs the logarithm of the chains' lengths.
+// where none is. There aliases of one node stop being read through: what each
+// adds to it is judged against what the others add, and a node built of them
+// stays an alias of it. No primitive counts, and each pair costs the logarithm
+// of the chains' lengths.
 func (r registryReader) sharedAlias(tds ...ir.TypeDef) ir.TypeID {
 	first, alias := tds[0].(*ir.Scalar)
 	if !alias || first.Base == nil {
@@ -311,16 +307,14 @@ func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (i
 	}
 }
 
-// relateAliasChainTo relates td, named by a use admitting null where
-// useNullable, to the type id names where td is an alias whose chain reaches
-// id: td reads all id says and may say more, so it is within id
-// (firstTypeIsNarrower), unless an alias on the chain admits null the use
-// admits too (docs/ir/scalars.md#aliases). A chain whose every alias says
-// nothing else (aliasAddsNothingBeyondBase), docs counting
-// (docs/compilers/openapi.md#ref-use-site), adds only null, so id is within td
-// (secondTypeIsNarrower). Any other is relUnrelated, as is a td whose chain
-// does not reach id or repeats a type. The aliases between combine once
-// (AliasChainAnswerMemos.adds).
+// relateAliasChainTo relates typeDef, named by a use admitting null where
+// useNullable, to the type id names where typeDef is an alias whose chain
+// reaches id: typeDef reads all id says and may say more, so it is within id,
+// unless an alias on the chain admits null the use admits too
+// (docs/ir/scalars.md#aliases). A chain whose every alias says nothing else,
+// docs counting (docs/compilers/openapi.md#ref-use-site), adds only null, so id
+// is within typeDef. Any other is relUnrelated, as is a typeDef whose chain
+// does not reach id or repeats a type.
 func (r registryReader) relateAliasChainTo(typeDef ir.TypeDef, id ir.TypeID, useNullable bool) relation {
 	scalar, alias := typeDef.(*ir.Scalar)
 	if !alias || scalar.Base == nil {

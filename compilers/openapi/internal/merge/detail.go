@@ -25,9 +25,9 @@ func (h subsumption) and(combined subsumption) subsumption {
 	return subsumption{a: h.a && combined.a, b: h.b && combined.b}
 }
 
-// subsumptionOf reads a answer on two parts as a holding: the narrower says all
-// the broader does, and two that intersect each say what the other lacks. Any other
-// answer is no holding, since nothing builds a part saying both.
+// subsumptionOf reads an answer on two parts as a holding: the narrower says
+// all the broader does, and two that intersect each say what the other lacks.
+// Any other answer is no holding, since nothing builds a part saying both.
 func subsumptionOf(rel relation) (subsumption, bool) {
 	switch rel {
 	case relSame:
@@ -49,13 +49,11 @@ func nullSubsumption(a, b ir.TypeRef) subsumption {
 	return subsumption{a: !a.Nullable || b.Nullable, b: !b.Nullable || a.Nullable}
 }
 
-// relationOfValues judges two nodes of one kind by what they say of their values and
-// else (nodeDetail). Two saying one set of values are one type where they say
-// the rest alike but for notes, and otherwise overlap. Otherwise the one saying
-// all the other does is narrower, and two each saying what the other lacks intersect
-// in a node the fold builds where one can hold both (adoptable). Where none
-// can, one whose values the other holds overlaps it, and two neither holding
-// the other's values, as two patterns, are undecided.
+// relationOfValues judges two nodes of one kind by what they say of their
+// values and else (nodeDetail). Two each saying what the other lacks intersect
+// where one node can hold both (adoptable); where none can, one whose values
+// the other holds overlaps it, and two neither holding the other's values, as
+// two patterns, are undecided.
 func relationOfValues(values subsumption, detail nodeDetail) relation {
 	if values.a && values.b {
 		if detail.besideNotes == bothSubsume {
@@ -88,13 +86,9 @@ type nodeDetail struct {
 }
 
 // detailOf judges what two nodes say beside their values: their encoding and
-// their TypeCommon but where each was declared (siteless). A field one sets
-// and the other leaves empty is said by the first alone, and one both set
-// differently by neither. adoptable reports whether one node could say all
-// both do: no field set differently, and no examples only one gives, since
-// nothing shows the node built of the two admits them. besideNotes leaves out
-// a node's notes, examples and kept use-bound keywords, which say nothing of
-// what it admits.
+// their TypeCommon but where each was declared (siteless). One node can say
+// all both do where no field is set differently and no examples only one
+// gives, since nothing shows the node built of the two admits them.
 func (j typeJudge) detailOf(a, b extras) nodeDetail {
 	combined, adoptable := fieldSubsumption(reflect.ValueOf(a.Encoding), reflect.ValueOf(b.Encoding))
 	um, umOK := unmodeledSubsumption(a.Common.Unmodeled, b.Common.Unmodeled, j.sites.walk)
@@ -115,10 +109,9 @@ func (j typeJudge) detailOf(a, b extras) nodeDetail {
 	return nodeDetail{subsumption: combined, besideNotes: besideNotes, adoptable: adoptable}
 }
 
-// judgedEntries returns the entries of unmodeled a answer on values reads:
-// every one but a kept use-bound keyword, readOnly or writeOnly, which binds a
-// use of the type and says nothing of what it admits. It writes to no map it
-// was given.
+// judgedEntries returns the entries of unmodeled an answer on values reads:
+// every one but a kept readOnly or writeOnly, which binds a use of the type and
+// says nothing of what it admits. It writes to no map it was given.
 func judgedEntries(unmodeled ir.Unmodeled) ir.Unmodeled {
 	readOnly, writeOnly := annotation.EntryKey("", "readOnly"), annotation.EntryKey("", "writeOnly")
 	_, hasReadOnly := unmodeled[readOnly]
@@ -171,12 +164,10 @@ func unmodeledSubsumption(a, b ir.Unmodeled, walk FieldDeclarationContext) (subs
 }
 
 // adopt returns base holding, beside all it says, each field of others that
-// base leaves empty, as a reference to each would read it: the first of others
-// to set it gives it. differ hears of each later one setting it otherwise, and
-// of each setting otherwise a field base sets, -1 naming base: by its index,
-// the index of the one it took the value from, the name a document spells the
-// field with, and which of others give that value. Base keeps its site, its
-// examples (detailOf) and its Unmodeled (builder.intersectionEntries).
+// base leaves empty, the first of others to set it giving it. differ hears of
+// each later one setting it otherwise, and of each setting otherwise a field
+// base sets, -1 naming base. Base keeps its site, its examples and its
+// Unmodeled.
 func adopt(base ir.TypeCommon, others []ir.TypeCommon,
 	differ func(passedOver, chosen int, field string, agrees func(k int) bool),
 ) ir.TypeCommon {

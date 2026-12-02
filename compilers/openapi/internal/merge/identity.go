@@ -74,11 +74,9 @@ func withoutAllOfIndices(pointer jsontext.Pointer) string {
 
 // identify gives merged the identity of the declaration identityDeclaration
 // chooses, or one of its own, named and placed at key, where a node sits
-// between that declaration and schema, which holds every declaration
-// (fieldSpan): a model holding it without the others would otherwise share it,
-// as a $ref to an allOf entry makes one. That is a minted identity, so it takes
-// a namespace of its own (docs/ir/identity.md#the-id-grammar), placed by the
-// declarations it is assembled from.
+// between that declaration and schema (fieldSpan): a model holding it without
+// the others would otherwise share it. That is a minted identity, so it takes
+// a namespace of its own (docs/ir/identity.md#the-id-grammar).
 func (g *Merger) identify(merged *ir.Property, decls []declaration, schema, key jsontext.Pointer) {
 	chosenIdentity, inferred := identityDeclaration(decls).property, merged.Provenance.Inferred
 	merged.ID, merged.Provenance = chosenIdentity.ID, chosenIdentity.Provenance

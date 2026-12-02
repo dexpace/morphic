@@ -61,21 +61,18 @@ func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) posi
 	return position
 }
 
-// subsumes reports whether member i's type is the same as member j's or narrower,
-// or intersects it: a type of member i's, with what a intersecting adds, loses nothing
-// member j says of its type.
+// subsumes reports whether member i's type is the same as member j's,
+// narrower, or intersects it, so a type of member i's, with what an
+// intersection adds, loses nothing member j says of its type.
 func (p position) subsumes(i, j int) bool {
 	return p.rel[i][j] == relSame || p.rel[i][j] == firstTypeIsNarrower || p.rel[i][j] == relIntersect
 }
 
 // widestCone returns the member whose type holds the most members' types: of
 // those holding as many, the one representing its type (represents), and of
-// different types the last, where a spec writes the specialization. A type
-// within every other is the intersection and wins whatever the order; types
-// that intersect each hold the other, and the chosen member's node takes what
-// each adds (builder). Otherwise the type losing the fewest members is chosen,
-// each loss reported. Of the chosen member's copies the least wins
-// (leastOfItsCopies), so no order of them decides which node the field names.
+// different types the last, where a spec writes the specialization. Of the
+// chosen member's copies the least wins (leastOfItsCopies), so no order of
+// them decides which node the field names.
 func (p position) widestCone() int {
 	best, widest := 0, 0
 	for i := range p.members {
@@ -92,10 +89,10 @@ func (p position) widestCone() int {
 	return p.leastOfItsCopies(best)
 }
 
-// leastOfItsCopies returns, of chosen member and every member whose type is the same
-// as its, the one representing the rest (represents): the least target, which a
-// tie in the loop above may have passed over where a copy came before a member
-// of another type it then lost to.
+// leastOfItsCopies returns, of member chosen and every member whose type is
+// the same as its, the one representing the rest (represents), which a tie in
+// widestCone may have passed over where a copy came before a member of another
+// type it then lost to.
 func (p position) leastOfItsCopies(chosen int) int {
 	best := chosen
 	for k := range p.members {
@@ -106,9 +103,9 @@ func (p position) leastOfItsCopies(chosen int) int {
 	return best
 }
 
-// represents reports whether member i is the one member j is read as, the two of one type: the
-// one whose target is the least (compareTargets), so no declaration order
-// decides which node the field names, else the later.
+// represents reports whether member i is the one member j, of one type with
+// it, is read as: the one whose target is the least (compareTargets), so no
+// declaration order decides which node the field names, else the later.
 func (p position) represents(i, j int) bool {
 	if order := p.compareTargets(i, j); order != 0 {
 		return order < 0
@@ -126,11 +123,11 @@ func (p position) compareTargets(i, j int) int {
 	return compareWrittenTargets(a, p.written[i], b, p.written[j])
 }
 
-// intersecting returns the chosen member and each other member of the cone whose type
-// intersects its (relIntersect), or is a copy of it whose node nothing else holds
-// (unheldCopy), the members a node holding them all is built of, the later
-// first: what two give differently is the first's (builder.adoptInto). A copy
-// differing in its notes alone gives them to that node, so no note is lost.
+// intersecting returns the chosen member and each other member of the cone
+// whose type intersects its, or is a copy of it whose node nothing else holds
+// (unheldCopy), the later first: the members a node holding them all is built
+// of. A copy differing in its notes alone gives them to that node, so no note
+// is lost.
 func (p position) intersecting(cone, unheldCopy func(k int) bool) (member, []member) {
 	var partners []member
 	for k, member := range slices.Backward(p.members) {
@@ -145,9 +142,9 @@ func (p position) intersecting(cone, unheldCopy func(k int) bool) (member, []mem
 }
 
 // null is what null the type of the members cone keeps admits: where every one
-// of them does (intersectNull), as foldNullVerdicts states for a single schema.
-// The top type admits null whatever its bit says, so a member of it below a
-// chosen member of another type says nothing of null.
+// of them does (intersectNull). The top type admits null whatever its bit
+// says, so a member of it below a chosen member of another type says nothing
+// of null.
 func (p position) null(reg registryReader, cone func(k int) bool, depth int) ir.TypeRef {
 	var merged ir.TypeRef
 	seeded := false

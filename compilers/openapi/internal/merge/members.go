@@ -42,12 +42,10 @@ func DeclaredAt(propertyDecl ir.PropertyDecl) Declared {
 
 // Settle folds each member of the model more than one declaration decides,
 // its own and those its entries bring
-// (docs/compilers/openapi.md#allof-redeclared-property), which the flattening
-// would take one of by where it reads it, judging none. Each fold reads them in
-// the order the walk met them, an entry's where it met the entry, so a $ref
-// and the schema it names written inline fold alike, but for a tie the entry
-// settled. tables holds the RedeclaredWireNameTable of each type the model
-// composes (ir.ComposedOf), settled first, and shared the names more than one
+// (docs/compilers/openapi.md#allof-redeclared-property), in the order the walk
+// met them, so a $ref and the schema it names written inline fold alike, but
+// for a tie the entry settled. tables holds the RedeclaredWireNameTable of each
+// type the model composes, settled first, and shared the names more than one
 // model declares. It returns the model's RedeclaredWireNameTable.
 func (idx *ModelPropertyDeclarations) Settle(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool) ([]ir.Diagnostic, RedeclaredWireNameTable) {
 	entryDeclarations, inherited := idx.entryDeclarations(merger, tables)
@@ -89,12 +87,10 @@ func (idx *ModelPropertyDeclarations) members(shared map[string]bool, inherited 
 
 // settle folds decls, one member's declarations, where at least two are, into
 // the model's property at pos, or appends one where pos is -1. A member only
-// the model declares keeps its identity (Merger.fold), and so does one it
-// declares beside an entry's where no other model holds the own declaration
-// identityDeclaration chooses (heldAlone), so no order of them moves it (GitHub
-// #1931). Any other takes an identity in the composed namespace
-// (composedMember), placed by where its declarations are written
-// (assembledFrom). Each report lists the member it decided (deciding).
+// the model declares keeps its identity, as does one whose own declaration no
+// other model holds (heldAlone), so no order of them moves it (GitHub #1931);
+// any other takes an identity in the composed namespace, placed by where its
+// declarations are written.
 func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []declaration) []ir.Diagnostic {
 	if len(decls) < 2 {
 		return nil
@@ -186,12 +182,11 @@ func (g *Merger) typeSites(merged ir.Property, decls []declaration) []ir.Provena
 	}
 }
 
-// builtSites returns where the nodes of td, which a fold of decls built, are
-// written: where td sits, and, for each node it holds (heldTypes), the first
+// builtSites returns where the nodes of typeDef, which a fold of decls built,
+// are written: where typeDef sits, and, for each node it holds, the first
 // place a declaration says that holds it. A node none holds was reached by a
-// $ref, and so was what it holds. A hierarchy building a node at every level
-// so records what each node holds, not its depth. It reads each node once,
-// maxTypeSites of them at most.
+// $ref, and so was what it holds. It reads each node once, maxTypeSites of
+// them at most.
 func (g *Merger) builtSites(typeDef ir.TypeDef, decls []declaration) []ir.Provenance {
 	places := make([][]ir.Provenance, len(decls))
 	for i, declaration := range decls {
@@ -322,12 +317,10 @@ func (idx *ModelPropertyDeclarations) place(pos int, property ir.Property) {
 	idx.m.Properties[pos] = property
 }
 
-// deciding returns diags, each listing id, the property the fold decided,
-// among what it concerns (ir.RelatedDecided), at the source and pointer of
-// model, the place of the model declaring it: every model composing the
-// declarations a report is about draws it alike, and the run says it once for
-// all of them, naming each (ReportOnce), where one node named beside its place
-// could not say which.
+// deciding returns diags, each listing id, the property the fold decided, as
+// ir.RelatedDecided at model, the place of the model declaring it: every model
+// composing the declarations a report is about draws it alike, and the run
+// says it once for all of them, naming each (ReportOnce).
 func deciding(diags []ir.Diagnostic, id ir.PropertyID, model ir.Provenance) []ir.Diagnostic {
 	for i := range diags {
 		diags[i].Related = append(diags[i].Related, ir.Related{
@@ -346,13 +339,12 @@ type candidate struct {
 	listed int
 }
 
-// entryDeclarations returns, by wire name, the declarations the model's parts bring, as
-// tables holds them, each read where the walk met the entry naming its part
-// (parts), and the one declaration each name its parts leave one of. A
-// declaration two parts bring is read once, at the first, and one within
-// another's composition is left out: the model composing it narrows it there
-// already (candidatesNotReadElsewhere). A part on a cycle may hold the model's own declaration,
-// which the model reads as its own, not taken from an entry.
+// entryDeclarations returns, by wire name, the declarations the model's parts
+// bring, each read where the walk met the entry naming its part, and the one
+// declaration each name its parts leave one of. A declaration two parts bring
+// is read once, and one within another's composition is left out, as the
+// model composing it narrows it there already. A part on a cycle may hold the
+// model's own declaration, which the model reads as its own.
 func (idx *ModelPropertyDeclarations) entryDeclarations(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable) (map[string][]declaration, RedeclaredWireNameTable) {
 	parts := idx.parts()
 	byWire := map[string][]candidate{}
@@ -376,12 +368,11 @@ func (idx *ModelPropertyDeclarations) entryDeclarations(merger Merger, tables ma
 	return out, inherited
 }
 
-// candidatesNotReadElsewhere returns cs, one name's candidates in part order, but those it reads
-// elsewhere: one an earlier part brings, or one whose model another
-// candidate's composes without being composed by it in turn, as two models on
-// a cycle each compose the other. The walk answers what composes what
-// (FieldDeclarationContext.IsComposedOf) at any depth, so no cut decides
-// which candidates remain.
+// candidatesNotReadElsewhere returns cs, one name's candidates in part order,
+// but those read elsewhere: one an earlier part brings, or one whose model
+// another candidate's composes without being composed by it in turn, as two
+// models on a cycle each compose the other. The walk answers what composes
+// what at any depth, so no cut decides which candidates remain.
 func candidatesNotReadElsewhere(walk FieldDeclarationContext, cs []candidate) []candidate {
 	type key struct {
 		owner ir.TypeID
