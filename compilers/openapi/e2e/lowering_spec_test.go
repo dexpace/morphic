@@ -408,10 +408,10 @@ func TestLoweringSpec_CitationsAreReadInEveryForm(t *testing.T) {
 	root := t.TempDir()
 	text := specDoc + "#from-the-root, compilers/openapi.md#from-the-parent and openapi.md#bare.\n"
 	layout(t, root, map[string]string{keydoc.SkillsTree + "/s/SKILL.md": text})
-	cites, err := keydoc.Citations(root, specDoc, specCitedAs)
+	citations, err := keydoc.Citations(root, specDoc, specCitedAs)
 	require.NoError(t, err)
-	keys := make([]string, 0, len(cites))
-	for _, citation := range cites {
+	keys := make([]string, 0, len(citations))
+	for _, citation := range citations {
 		keys = append(keys, citation.Key)
 	}
 	assert.Equal(t, []string{"from-the-root", "from-the-parent", "bare"}, keys)

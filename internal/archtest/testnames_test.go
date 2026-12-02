@@ -52,8 +52,8 @@ var testNamePlaceholders = map[string]string{
 // subtest's path included, or a -run alternative with its anchors, which
 // decide what it matches.
 type namedTest struct {
-	run                *regexp.Regexp
-	pkg, name, written string
+	run                        *regexp.Regexp
+	packageName, name, written string
 }
 
 // declaredIn reports whether declared holds the test's name, or a test in the
@@ -61,14 +61,14 @@ type namedTest struct {
 // has none. A -run alternative takes only a test it matches as go test -run
 // matches one, so `^TestFamily$` takes no TestFamily_ test.
 func (t namedTest) declaredIn(declared map[string]map[string]bool) bool {
-	for name, pkgs := range declared {
+	for name, declaringPackages := range declared {
 		if name != t.name && !strings.HasPrefix(name, t.name+"_") {
 			continue
 		}
 		if t.run != nil && !t.run.MatchString(name) {
 			continue
 		}
-		if t.pkg == "" || pkgs[t.pkg] {
+		if t.packageName == "" || declaringPackages[t.packageName] {
 			return true
 		}
 	}
@@ -78,10 +78,10 @@ func (t namedTest) declaredIn(declared map[string]map[string]bool) bool {
 // qualifiedName returns the test's name as pkg.TestName, or as TestName where
 // nothing qualifies it.
 func (t namedTest) qualifiedName() string {
-	if t.pkg == "" {
+	if t.packageName == "" {
 		return t.name
 	}
-	return t.pkg + "." + t.name
+	return t.packageName + "." + t.name
 }
 
 // TestDocuments_NameOnlyTestsThatExist reads every Markdown document of the
@@ -116,15 +116,15 @@ func testNameProblems(root string, declared map[string]map[string]bool) ([]strin
 	var problems []string
 	named := 0
 	visit := func(path string) error {
-		rel := keydoc.Rel(root, path)
-		if filepath.Ext(path) != ".md" || slices.Contains(strings.Split(rel, "/"), "testdata") {
+		relativePath := keydoc.Rel(root, path)
+		if filepath.Ext(path) != ".md" || slices.Contains(strings.Split(relativePath, "/"), "testdata") {
 			return nil
 		}
 		text, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		found, read := documentTestProblems(rel, string(text), declared)
+		found, read := documentTestProblems(relativePath, string(text), declared)
 		problems, named = append(problems, found...), named+read
 		return nil
 	}
@@ -134,9 +134,9 @@ func testNameProblems(root string, declared map[string]map[string]bool) ([]strin
 	return problems, named, nil
 }
 
-// documentTestProblems reports each test the Markdown text of the document rel
-// names that declared lacks, and counts the names it read.
-func documentTestProblems(rel, text string, declared map[string]map[string]bool) ([]string, int) {
+// documentTestProblems reports each test the Markdown text of the document at
+// relativePath names that declared lacks, and counts the names it read.
+func documentTestProblems(relativePath, text string, declared map[string]map[string]bool) ([]string, int) {
 	var problems []string
 	named := 0
 	for i, line := range strings.Split(text, "\n") {
@@ -150,10 +150,10 @@ func documentTestProblems(rel, text string, declared map[string]map[string]bool)
 					continue
 				}
 				which := "no test file"
-				if test.pkg != "" {
-					which = "no test file of package " + test.pkg
+				if test.packageName != "" {
+					which = "no test file of package " + test.packageName
 				}
-				problems = append(problems, fmt.Sprintf("%s:%d names %q, which %s declares", rel, i+1, test.written, which))
+				problems = append(problems, fmt.Sprintf("%s:%d names %q, which %s declares", relativePath, i+1, test.written, which))
 			}
 		}
 	}
@@ -176,7 +176,7 @@ func renderedSpan(line, span string) string {
 // an alternative wider than a name, which names no one test.
 func spanTests(span string) []namedTest {
 	if nameMatch := testNameSpan.FindStringSubmatch(span); nameMatch != nil {
-		return []namedTest{{pkg: nameMatch[1], name: nameMatch[2], written: span}}
+		return []namedTest{{packageName: nameMatch[1], name: nameMatch[2], written: span}}
 	}
 	var tests []namedTest
 	for _, command := range runPattern.FindAllStringSubmatch(span, -1) {

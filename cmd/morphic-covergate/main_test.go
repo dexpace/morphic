@@ -74,17 +74,17 @@ func TestRun_JudgesAProfile(t *testing.T) {
 		{"empty-bodied blocks alone record nothing", head + "x/a.go:1.1,2.2 0 0\n", 1,
 			[]string{"COVERAGE FAIL: the profile records no statements"}, nil},
 	}
-	for _, tc := range tests {
+	for _, testCase := range tests {
 		for _, flags := range [][]string{nil, {"-all"}} {
-			t.Run(fmt.Sprintf("%s %q", tc.name, flags), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s %q", testCase.name, flags), func(t *testing.T) {
 				t.Parallel()
-				code, out := judge(t, tc.profile, flags...)
-				assert.Equal(t, tc.want, code, out)
-				for _, text := range tc.holds {
-					assert.Contains(t, out, text)
+				code, stdout := judge(t, testCase.profile, flags...)
+				assert.Equal(t, testCase.want, code, stdout)
+				for _, text := range testCase.holds {
+					assert.Contains(t, stdout, text)
 				}
-				for _, text := range tc.lacks {
-					assert.NotContains(t, out, text)
+				for _, text := range testCase.lacks {
+					assert.NotContains(t, stdout, text)
 				}
 			})
 		}
@@ -113,26 +113,26 @@ func TestRun_BoundsTheListing(t *testing.T) {
 		{"one past the bound, all", []string{"-all"}, maxReported + 1, maxReported + 1},
 		{"well past the bound, all", []string{"-all"}, 2 * maxReported, 2 * maxReported},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 			var profile, want strings.Builder
 			profile.WriteString("mode: atomic\n")
-			for line := 1; line <= tc.gaps; line++ {
+			for line := 1; line <= testCase.gaps; line++ {
 				fmt.Fprintf(&profile, "x/c.go:%d.1,%d.9 1 0\n", line, line)
-				if line <= tc.listed {
+				if line <= testCase.listed {
 					fmt.Fprintf(&want, "COVERAGE FAIL: x/c.go:%d.1,%d.9 (1 statement(s) uncovered)\n", line, line)
 				}
 			}
-			if over := tc.gaps - tc.listed; over > 0 {
+			if over := testCase.gaps - testCase.listed; over > 0 {
 				fmt.Fprintf(&want, "  ... and %d more uncovered block(s)\n", over)
 			}
-			fmt.Fprintf(&want, "Coverage gate failed: %d of %d statements uncovered; 100%% is required.\n", tc.gaps, tc.gaps)
+			fmt.Fprintf(&want, "Coverage gate failed: %d of %d statements uncovered; 100%% is required.\n", testCase.gaps, testCase.gaps)
 
-			code, out := judge(t, profile.String(), tc.flags...)
+			code, stdout := judge(t, profile.String(), testCase.flags...)
 
 			assert.Equal(t, 1, code)
-			assert.Equal(t, want.String(), out)
+			assert.Equal(t, want.String(), stdout)
 		})
 	}
 }
@@ -189,11 +189,11 @@ func TestRun_RefusesAnythingButOneProfile(t *testing.T) {
 		{[]string{"-all=maybe", "a.out"}, `morphic-covergate: invalid boolean value "maybe" for -all: parse error` + "\n"},
 		{[]string{"-h"}, "morphic-covergate: flag: help requested\n"},
 	}
-	for _, tc := range tests {
+	for _, testCase := range tests {
 		var stdout, stderr bytes.Buffer
-		assert.Equal(t, 2, run(tc.args, &stdout, &stderr), "args %q", tc.args)
-		assert.Equal(t, tc.why+usage+"\n", stderr.String(), "args %q", tc.args)
-		assert.Empty(t, stdout.String(), "args %q", tc.args)
+		assert.Equal(t, 2, run(testCase.args, &stdout, &stderr), "args %q", testCase.args)
+		assert.Equal(t, testCase.why+usage+"\n", stderr.String(), "args %q", testCase.args)
+		assert.Empty(t, stdout.String(), "args %q", testCase.args)
 	}
 }
 
@@ -202,8 +202,8 @@ func TestRun_RefusesAnythingButOneProfile(t *testing.T) {
 // message and usage there, not to run's writer, so only this reading sees them
 // beside run's refusal.
 func TestMain_ExitsWithRunsCodeInItsOwnWordsAlone(t *testing.T) {
-	origArgs, origExit, origStderr := os.Args, osExit, os.Stderr
-	t.Cleanup(func() { os.Args, osExit, os.Stderr = origArgs, origExit, origStderr })
+	originalArgs, originalExit, originalStderr := os.Args, osExit, os.Stderr
+	t.Cleanup(func() { os.Args, osExit, os.Stderr = originalArgs, originalExit, originalStderr })
 	tests := []struct {
 		args []string
 		why  string // the refusal's line before the usage, empty when there is none
@@ -211,21 +211,21 @@ func TestMain_ExitsWithRunsCodeInItsOwnWordsAlone(t *testing.T) {
 		{nil, ""},
 		{[]string{"-every", "a.out"}, "morphic-covergate: flag provided but not defined: -every\n"},
 	}
-	for _, tc := range tests {
+	for _, testCase := range tests {
 		captured, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
 		require.NoError(t, err)
 		t.Cleanup(func() { assert.NoError(t, captured.Close()) })
 
 		var got int
 		osExit = func(code int) { got = code }
-		os.Args = append([]string{"morphic-covergate"}, tc.args...)
+		os.Args = append([]string{"morphic-covergate"}, testCase.args...)
 		os.Stderr = captured
 
 		main()
 
 		written, err := os.ReadFile(captured.Name())
 		require.NoError(t, err)
-		assert.Equal(t, 2, got, "args %q", tc.args)
-		assert.Equal(t, tc.why+usage+"\n", string(written), "args %q", tc.args)
+		assert.Equal(t, 2, got, "args %q", testCase.args)
+		assert.Equal(t, testCase.why+usage+"\n", string(written), "args %q", testCase.args)
 	}
 }
