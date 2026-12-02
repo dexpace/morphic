@@ -96,8 +96,8 @@ func readPartBranch(serviceContext service.Ctx, branch *oas3.JSONSchema[oas3.Ref
 }
 
 // isArraySchema reports whether s writes the type array, alone or with null.
-func isArraySchema(schema *oas3.Schema) bool {
-	return schema != nil && slices.Equal(withoutNull(schema.GetType()), []oas3.SchemaType{oas3.SchemaTypeArray})
+func isArraySchema(oasSchema *oas3.Schema) bool {
+	return oasSchema != nil && slices.Equal(withoutNull(oasSchema.GetType()), []oas3.SchemaType{oas3.SchemaTypeArray})
 }
 
 // readElements reads the elements of the array js, whose schema is s, as one:

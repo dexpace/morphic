@@ -467,8 +467,8 @@ func (f *fieldFold) intersectionField() ir.TypeID {
 // takes must hold, and a report about what two copies say otherwise names the
 // first written of those agreeing, an identical copy among them. A node
 // another model's declaration brings stays there, and one declared apart
-// sits where it was declared. A copy of a model, which no intersection builds,
-// joins only where it says what the chosen declaration's does not.
+// sits where it was declared. A copy of a model joins only where it says
+// what the chosen one's does not.
 func unheldCopy(fieldFold *fieldFold, position position) func(k int) bool {
 	return func(k int) bool {
 		declaration := fieldFold.decls[position.members[k].decl]

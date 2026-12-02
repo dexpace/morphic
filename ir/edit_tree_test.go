@@ -947,7 +947,7 @@ type treeID struct {
 // randomTree returns a tree of up to three services, each group holding up to
 // three operations and up to two groups, three levels deep at most, every ID
 // distinct.
-func randomTree(rand *rand.Rand) *ir.Document {
+func randomTree(random *rand.Rand) *ir.Document {
 	next := 0
 	id := func(prefix string) string {
 		next++
@@ -959,9 +959,9 @@ func randomTree(rand *rand.Rand) *ir.Document {
 			return nil
 		}
 		var out []ir.OperationGroup
-		for range rand.IntN(3) {
+		for range random.IntN(3) {
 			var operations []ir.Operation
-			for range rand.IntN(4) {
+			for range random.IntN(4) {
 				operations = append(operations, treeOperation(ir.OperationID(id("o/"))))
 			}
 			out = append(out, treeGroup(ir.GroupID(id("operation-group/")), operations, groups(depth+1)...))
@@ -969,7 +969,7 @@ func randomTree(rand *rand.Rand) *ir.Document {
 		return out
 	}
 	doc := &ir.Document{}
-	for range 1 + rand.IntN(3) {
+	for range 1 + random.IntN(3) {
 		s := id("service/")
 		doc.Services = append(doc.Services, treeService(ir.ServiceID(s), groups(0)...))
 	}
