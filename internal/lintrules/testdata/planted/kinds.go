@@ -53,8 +53,8 @@ func plantTypeDefSwitch(td ir.TypeDef) int {
 	}
 }
 
-func plantLocalTypeSwitch(x localSum) int {
-	switch x.(type) {
+func plantLocalTypeSwitch(sum localSum) int {
+	switch sum.(type) {
 	case *localA:
 		return 1
 	default:
