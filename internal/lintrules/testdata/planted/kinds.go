@@ -43,8 +43,8 @@ type (
 func (*localA) localSum() {}
 func (*localB) localSum() {}
 
-func plantTypeDefSwitch(td ir.TypeDef) int {
-	switch td.(type) { // want "missing cases in type switch: *ir.Any (exhaustive)"
+func plantTypeDefSwitch(typeDef ir.TypeDef) int {
+	switch typeDef.(type) { // want "missing cases in type switch: *ir.Any (exhaustive)"
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum,
 		*ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External:
 		return 1
