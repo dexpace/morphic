@@ -10,7 +10,7 @@ linters:
     - durationcheck # no time.Duration multiplied by another
     - errname # Err… sentinels and …Error types
     - errorlint # %w discipline: errors.Is/As over == and type assertions
-    - exhaustive # a switch over an IR enum names every member
+    - exhaustive # a switch over an IR enum or ir.TypeDef names every member or kind
     - fatcontext # no context wrapped again on each turn of a loop
     - forbidigo # no stage output or logs, no recover outside barrier or tests, no hand-built child
     - forcetypeassert # comma-ok on every type assertion outside tests
@@ -54,24 +54,20 @@ linters:
             - pkg: encoding/json$
               desc: use encoding/json/v2 and encoding/json/jsontext
     exhaustive:
-      # A switch over one of the IR's enums names every member, default or not:
-      # a guessing default absorbs a new kind as whatever it asserts, and
-      # ir.ValueKind is a bare string enum with no marker method to hold it
-      # otherwise. Only package ir's enums are held. The rest are ignored by
-      # pattern: the standard library (no dot in its path), the two libraries
-      # whose enums the module switches over, and every package of the module
-      # but ir (its path after morphic/ is anything but exactly ir). A switch
-      # over a library's enum names the few members it handles, so an enum of
-      # any other library is held until it is named here. An arm whose value no
-      # member declares is not refused: it is dead. Any constant expression
-      # matching a member's value, a literal included, counts as covering it; a
-      # non-constant expression does not.
+      # A switch over one of package ir's enums, or a type switch over one of
+      # its interfaces (ir.TypeDef), names every member or concrete kind,
+      # default or not: a guessing default absorbs a new kind as whatever it
+      # asserts, and ir.ValueKind is a bare string enum with no marker method
+      # to hold it otherwise. Only package ir's types are held. An arm whose
+      # value no member declares is not refused: it is dead. In an expression
+      # switch, any constant expression matching a member's value, a literal
+      # included, counts as covering it; a non-constant expression does not.
+      check:
+        - switch
+        - typeswitch
       default-signifies-exhaustive: false
-      ignore-types:
-        - ^[^.]+\.\w+$
-        - ^go\.yaml\.in/yaml/v3\.\w+$
-        - ^github\.com/speakeasy-api/openapi/.+\.\w+$
-        - ^github\.com/dexpace/morphic/([^i.][^.]*|i[^r.][^.]*|ir[^.]+|i)\.\w+$
+      only-types:
+        - ^github\.com/dexpace/morphic/ir\.\w+$
     forbidigo:
       # Invariant 5: a pipeline stage writes nothing to stdout or stderr and
       # logs nothing. It returns diagnostics, and the engine or the CLI decides

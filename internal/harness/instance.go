@@ -96,8 +96,12 @@ func excused(doc *ir.Document, carrierValue carrier) bool {
 		kind = ir.ValueObject
 	case *ir.List, *ir.Tuple:
 		kind = ir.ValueList
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
+		// A node of no one kind is not narrowed to a kind.
 	default:
-		return false // a node of no one kind is not narrowed to a kind
+	}
+	if kind == "" {
+		return false
 	}
 	inferred := strings.Split(string(td.Common().Provenance.Inferred), ",")
 	return slices.Contains(inferred, kindInference) && carrierValue.def.Kind != kind

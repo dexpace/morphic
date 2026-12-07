@@ -151,8 +151,9 @@ in the docs.
 ## Go representation conventions the design mandates
 
 - **Closed sums = sealed interfaces**: unexported marker method (`typeDef()`), one concrete struct
-  per kind, a `Kind()` accessor for switch-dispatch, and a switch-completeness test over the kind
-  enum (the `assertNever` lesson). None of it is code-generated — the module has no `go:generate`
+  per kind, a `Kind()` accessor, and switch-completeness checks over both the kind enum and type
+  switches on `ir.TypeDef` (`exhaustive` in `.golangci.yml`, with `default-signifies-exhaustive:
+  false`, the `assertNever` lesson). None of it is code-generated — the module has no `go:generate`
   at all (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
   iterates a hand-written `allKinds`, and `TestTypeDef_HandWrittenKindListsAreComplete` holds that
   list and every other hand-written kind list to the kinds the `ir` sources declare, so adding a

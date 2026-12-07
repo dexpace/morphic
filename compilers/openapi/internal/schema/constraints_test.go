@@ -566,11 +566,14 @@ func statedBounds(t *testing.T, doc *ir.Document, wire string) bounds {
 	switch n := td.(type) {
 	case *ir.List:
 		out.node = n.Constraints
+		return out
 	case *ir.Tuple:
 		out.node = n.Constraints
+		return out
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		t.Fatalf("%s lowered to %T", wire, td)
 	}
+	t.Fatalf("%s lowered to %T", wire, td)
 	return out
 }
 
@@ -924,9 +927,10 @@ func nodeConstraints(td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.MapT:
 		return n.Constraints
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }
 
 // TestCollectionBound_ANodeOfAnotherShapeKeepsItVerbatim pins the positions the
@@ -1103,9 +1107,10 @@ func heldBounds(td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Union:
 		return n.Constraints
+	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }
 
 // TestConstraints_ACountAVariantKeepsIsKeptOnce pins a count no field states

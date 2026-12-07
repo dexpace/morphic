@@ -186,9 +186,10 @@ func (r *reader) readPage(key pageKey) page {
 			return r.linkPage(td.ID)
 		}
 		return modelPage(r.models, r.models.of(td.ID), key)
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return page{why: "is neither an object nor a list"}
 	}
+	return page{why: "is neither an object nor a list"}
 }
 
 // modelPage reads where the model body holds a page: its items, its next
@@ -429,19 +430,23 @@ func (ms *models) of(id ir.TypeID) *model {
 	}
 	modelValue := &model{scalars: map[string][]scalar{}, urls: map[string][]*ir.Property{}}
 	for _, property := range ms.w.Members(id) {
-		switch td := ms.w.Stands(property.Type.Target).(type) {
+		td := ms.w.Stands(property.Type.Target)
+		switch td := td.(type) {
 		case *ir.List:
 			modelValue.lists = append(modelValue.lists, property)
+			continue
 		case *ir.Model:
 			modelValue.objects = append(modelValue.objects, object{member: property, id: td.ID})
+			continue
+		case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			if primitive, ok := sendableAs(td); ok {
-				modelValue.scalars[property.Name.Canonical] = append(modelValue.scalars[property.Name.Canonical], scalar{member: property, primitive: primitive})
-			} else if isBool(td) {
-				modelValue.flags = append(modelValue.flags, property)
-			} else if isURL(td) {
-				modelValue.urls[property.Name.Canonical] = append(modelValue.urls[property.Name.Canonical], property)
-			}
+		}
+		if primitive, ok := sendableAs(td); ok {
+			modelValue.scalars[property.Name.Canonical] = append(modelValue.scalars[property.Name.Canonical], scalar{member: property, primitive: primitive})
+		} else if isBool(td) {
+			modelValue.flags = append(modelValue.flags, property)
+		} else if isURL(td) {
+			modelValue.urls[property.Name.Canonical] = append(modelValue.urls[property.Name.Canonical], property)
 		}
 	}
 	ms.read[id] = modelValue

@@ -31,3 +31,33 @@ func plantLocalKinds(s shade) int {
 		return 0
 	}
 }
+
+// localSum is a sealed interface of this package, which exhaustive does not hold.
+type localSum interface{ localSum() }
+
+type (
+	localA struct{}
+	localB struct{}
+)
+
+func (*localA) localSum() {}
+func (*localB) localSum() {}
+
+func plantTypeDefSwitch(td ir.TypeDef) int {
+	switch td.(type) { // want "missing cases in type switch: *ir.Any (exhaustive)"
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum,
+		*ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func plantLocalTypeSwitch(x localSum) int {
+	switch x.(type) {
+	case *localA:
+		return 1
+	default:
+		return 0
+	}
+}

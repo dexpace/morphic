@@ -180,9 +180,11 @@ func rawBytes(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef) bool {
 				return false
 			}
 			id = t.Base.Target
+			continue
+		case *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			return false
 		}
+		return false
 	}
 	return false
 }

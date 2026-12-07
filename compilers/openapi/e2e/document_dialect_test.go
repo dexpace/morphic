@@ -50,6 +50,8 @@ func lowerBounds(doc *ir.Document) map[jsontext.Pointer][2]ir.BigVal {
 			for _, property := range n.Properties {
 				add(property.Provenance, property.Constraints)
 			}
+		case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		default:
 		}
 	}
 	return out

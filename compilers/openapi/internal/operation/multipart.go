@@ -311,9 +311,10 @@ func mayHoldParts(td ir.TypeDef) bool {
 		return t.Value.Kind == ir.ValueObject
 	case *ir.Primitive:
 		return t.PrimitiveKind == ir.PrimitiveAny
+	case *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // declared returns the encoding of keyedPartValue as property, one of the
@@ -889,9 +890,11 @@ func memberFlags(node func(ir.TypeID) (ir.TypeDef, bool), ref ir.TypeRef, multip
 				return false, false, true
 			}
 			id = t.Base.Target
+			continue
+		case *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			return false, false, false
 		}
+		return false, false, false
 	}
 	return false, false, true
 }

@@ -433,8 +433,9 @@ func valueSetReads(set *statement.Schema, td ir.TypeDef) keySet {
 		if valueTypeHoldsFormat(n.ValueType, set) {
 			read |= keyBit("format")
 		}
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 		// The top type and the union of literals hold no ValueType.
+	default:
 	}
 	return read
 }
@@ -452,9 +453,10 @@ func valueSetTypeRead(set *statement.Schema, td ir.TypeDef) bool {
 		return literalTyped(n, set)
 	case *ir.Any:
 		return true
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External:
 	default:
-		return len(effectiveTypes(set)) == 0
 	}
+	return len(effectiveTypes(set)) == 0
 }
 
 // structural reports whether st names an object or an array, which no

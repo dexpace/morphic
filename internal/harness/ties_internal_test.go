@@ -513,9 +513,10 @@ func said(doc *ir.Document, id ir.TypeID, depth int) string {
 		return "model{" + strings.Join(members, ",") + "}"
 	case *ir.List:
 		return "list<" + said(doc, td.ElementType.Target, depth+1) + ">"
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return string(id)
 	}
+	return string(id)
 }
 
 // redeclarations writes the i-th generated document, and whether it writes a

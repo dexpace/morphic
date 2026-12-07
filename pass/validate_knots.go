@@ -79,9 +79,11 @@ func leadsToUnion(doc *ir.Document, td ir.TypeDef) bool {
 				return false
 			}
 			td = doc.Types[t.Base.Target]
+			continue
+		case *ir.Primitive, *ir.Model, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			return false
 		}
+		return false
 	}
 	return false
 }
@@ -150,8 +152,9 @@ func eachEdge(td ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
 				sink.emit(ix, &t.Variants[j].Type, edgeVariant, j)
 			}
 		}
-	default:
+	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 		// no other type needs another for a value
+	default:
 	}
 }
 

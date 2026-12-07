@@ -275,6 +275,8 @@ func TestScalar_AnEncodedFormatBesideAValueSetLowersAsByteDoes(t *testing.T) {
 				assert.Equal(t, tc.value, n.ValueType, "typed by the JSON type")
 			case *ir.Literal:
 				assert.Equal(t, tc.value, n.ValueType, "typed by the JSON type")
+			case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+				t.Fatalf("unexpected node %T", n)
 			default:
 				t.Fatalf("unexpected node %T", n)
 			}
