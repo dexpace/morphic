@@ -63,10 +63,15 @@ linters:
       # but ir (its path after morphic/ is anything but exactly ir). A switch
       # over a library's enum names the few members it handles, so an enum of
       # any other library is held until it is named here. An arm whose value no
-      # member declares is not refused: it is dead, and a literal spelling a
-      # member's value does not count as naming that member.
+      # member declares is not refused: it is dead. Any constant expression
+      # matching a member's value, a literal included, counts as covering it; a
+      # non-constant expression does not.
       default-signifies-exhaustive: false
-      ignore-enum-types: ^([^.]+|go\.yaml\.in/yaml/v3|github\.com/speakeasy-api/openapi/.+|github\.com/dexpace/morphic/([^i.][^.]*|i[^r.][^.]*|ir[^.]+|i))\.\w+$
+      ignore-types:
+        - ^[^.]+\.\w+$
+        - ^go\.yaml\.in/yaml/v3\.\w+$
+        - ^github\.com/speakeasy-api/openapi/.+\.\w+$
+        - ^github\.com/dexpace/morphic/([^i.][^.]*|i[^r.][^.]*|ir[^.]+|i)\.\w+$
     forbidigo:
       # Invariant 5: a pipeline stage writes nothing to stdout or stderr and
       # logs nothing. It returns diagnostics, and the engine or the CLI decides

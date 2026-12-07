@@ -14,7 +14,7 @@ const (
 )
 
 func plantKinds(k ir.ValueKind, s shade) int {
-	switch k { // want "missing cases in switch of type ir.ValueKind: ir.ValueConstructor (exhaustive)"
+	switch k { // want "missing cases in expression switch: ir.ValueConstructor (exhaustive)"
 	case ir.ValueNull, ir.ValueBool, ir.ValueString, ir.ValueNumber, ir.ValueBytes, ir.ValueSymbol,
 		ir.ValueList, ir.ValueObject, ir.ValueRefKind, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
 		return 1
