@@ -228,9 +228,10 @@ func holdsClosure(typeDef ir.TypeDef) bool {
 		return t != nil
 	case *ir.Model:
 		return t != nil && (t.AdditionalProperties != nil || t.Additional != ir.AdditionalUnspecified)
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // closureOf returns what bounds the members typeDef does not declare: a map's
@@ -245,6 +246,7 @@ func closureOf(typeDef ir.TypeDef) (*ir.AdditionalProperties, ir.AdditionalMode)
 		if t != nil {
 			return t.AdditionalProperties, t.Additional
 		}
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return nil, ir.AdditionalUnspecified

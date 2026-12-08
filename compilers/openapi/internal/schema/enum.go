@@ -263,9 +263,10 @@ func valueSetBoundsRead(set *statement.Schema, typeDef ir.TypeDef, homes boundHo
 		return nodeBoundsRead(set, homes.value, n.Constraints, n.Unmodeled) | held
 	case *ir.Union:
 		return nodeBoundsRead(set, homes.value, n.Constraints, n.Unmodeled) | held
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return 0
 	}
+	return 0
 }
 
 // enumEntry is one entry of a value set as written: its node, where it is
@@ -749,8 +750,9 @@ func valueSetReadsBeside(loweringContext lowering.Ctx, set, listed *statement.Sc
 		if valueTypeHoldsFormat(n.ValueType, set) {
 			read |= keyBit("format")
 		}
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 		// The top type and the union of literals hold no ValueType.
+	default:
 	}
 	return read
 }
@@ -770,11 +772,12 @@ func valueSetTypeRead(loweringContext lowering.Ctx, set, listed *statement.Schem
 		return literalTyped(n, set)
 	case *ir.Any:
 		return true
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External:
 	default:
-		_, union := typeDef.(*ir.Union)
-		admitsNull := loweringContext.SchemaRules().Defines("nullable") && nullableTrue(set)
-		return len(effectiveTypes(set)) == 0 || union && len(listed.Enum()) > 0 && writtenMembersTyped(set.Types(), admitsNull, listed.Enum())
 	}
+	_, union := typeDef.(*ir.Union)
+	admitsNull := loweringContext.SchemaRules().Defines("nullable") && nullableTrue(set)
+	return len(effectiveTypes(set)) == 0 || union && len(listed.Enum()) > 0 && writtenMembersTyped(set.Types(), admitsNull, listed.Enum())
 }
 
 // writtenMembersTyped reports whether every member, as an enum writes it, is a

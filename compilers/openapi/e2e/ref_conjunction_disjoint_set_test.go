@@ -117,8 +117,9 @@ func TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef(t *testing.T) {
 				}
 			case *ir.Literal:
 				assert.Empty(t, tc.chosen, "%s, %s: sets sharing no member are no Literal", name, spelling)
-			default:
+			case nil, *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 				t.Errorf("%s, %s: the entry lowers to %T, not the value set chosen", name, spelling, node)
+			default:
 			}
 		}
 	}

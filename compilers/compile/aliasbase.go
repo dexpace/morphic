@@ -75,9 +75,10 @@ func chainReadingDigest(typeDef ir.TypeDef) [sha256.Size]byte {
 		return nodeDigest(&ir.Scalar{ID: node.ID, Constraints: node.Constraints, Encoding: node.Encoding})
 	case *ir.Primitive:
 		return nodeDigest(&ir.Primitive{ID: node.ID, PrimitiveKind: node.PrimitiveKind})
+	case *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return sha256.Sum256([]byte(string(node.Kind()) + " " + string(node.Common().ID)))
 	}
+	return sha256.Sum256([]byte(string(typeDef.Kind()) + " " + string(typeDef.Common().ID)))
 }
 
 // nodeDigest is the digest of typeDef's encoding, which tags its kind, or of

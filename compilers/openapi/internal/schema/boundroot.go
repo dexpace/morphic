@@ -195,9 +195,10 @@ func valueSetNodeRoot(loweringContext lowering.Ctx, site valueSetSite, typeDef i
 			}
 		}
 		return out
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return rootIsValue
 	}
+	return rootIsValue
 }
 
 // valueSetRootAt returns the boundRoot of the node the value set of

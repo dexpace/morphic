@@ -216,9 +216,10 @@ func heldBoundsOf(node ir.TypeDef) *ir.Constraints {
 		return typed.Constraints
 	case *ir.Scalar:
 		return typed.Constraints
+	case *ir.Primitive, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }
 
 // boundInfosAt returns the infos at pointer saying a position had no home for

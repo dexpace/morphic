@@ -103,9 +103,10 @@ func (chains *aliasChains) settle(target ir.TypeID) chainAnswer {
 		reading.bounds = said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Any:
 		reading.shape = shapeAnything
-	default:
+	case *ir.Union, *ir.Literal, *ir.External:
 		// any other node is a shape the checks read no further, bound by the
 		// chain's aliases alone
+	default:
 	}
 	return reading
 }

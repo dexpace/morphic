@@ -98,8 +98,9 @@ func catchAllKey(typeDef ir.TypeDef) (*ir.TypeRef, string) {
 		if node != nil && node.AdditionalProperties != nil {
 			return node.AdditionalProperties.Key, "AdditionalProperties.Key"
 		}
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind types its members under a key.
+	default:
 	}
 	return nil, ""
 }

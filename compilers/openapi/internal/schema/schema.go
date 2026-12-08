@@ -955,9 +955,10 @@ func emptySetNode(typeDef ir.TypeDef) bool {
 		return node.Closed && len(node.Members) == 0
 	case *ir.Model:
 		return node.Additional == ir.AdditionalClosed && len(node.Properties) == 0
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // keepSetApart keeps verbatim the enum schema writes beside a const sharing no

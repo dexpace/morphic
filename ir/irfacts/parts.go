@@ -46,8 +46,9 @@ func (p *typeParts) read(typeDef ir.TypeDef) {
 			p.alias = t.Base.Target
 		}
 		p.held = appendDecoded(p.held, t.Encoding)
-	default:
+	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 		// Primitive, Enum, Literal, External and Any name no type a value holds.
+	default:
 	}
 }
 

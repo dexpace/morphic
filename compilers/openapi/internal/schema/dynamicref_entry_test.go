@@ -39,6 +39,7 @@ func dynamicSpellingOf(t *testing.T, typeDef ir.TypeDef) dynamicSpelling {
 		}
 	case *ir.Scalar:
 		out.Base = n.Base.Target
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return out

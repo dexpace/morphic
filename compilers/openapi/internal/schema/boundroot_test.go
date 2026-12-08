@@ -218,9 +218,10 @@ func boundsHeldBy(typeDef ir.TypeDef) *ir.Constraints {
 		return node.Constraints
 	case *ir.Union:
 		return node.Constraints
+	case *ir.Primitive, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }
 
 // heldFields returns the value bounds constraints holds, by their JSON names,

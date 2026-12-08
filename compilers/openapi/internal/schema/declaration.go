@@ -215,9 +215,10 @@ func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built 
 		return built.closesAfterComposition
 	case *ir.Union:
 		return buildsVariants(loweringContext, schema) && built.closesAfterComposition
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // principalDiscriminatorKeys returns what the discriminator the inline
@@ -326,8 +327,9 @@ func promoteNode(loweringContext lowering.Ctx, schema *statement.Schema, pointer
 			openness = promotion.EnumOpenness
 		}
 		diags = append(diags, openness(loweringContext.Promoter(), common.Unmodeled, &n.Closed, &common.Provenance)...)
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// Openness is a fact of an enum's or a union's value space alone.
+	default:
 	}
 	return diags
 }

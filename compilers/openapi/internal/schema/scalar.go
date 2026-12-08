@@ -607,7 +607,8 @@ func holdsContent(loweringContext lowering.Ctx, schema *statement.Schema, typeDe
 		return n.Encoding != nil && (!refined || refinement.principal == nil)
 	case *ir.Union:
 		return lowersTypeArray(loweringContext, schema, pointer)
+	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }

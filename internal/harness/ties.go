@@ -349,9 +349,10 @@ func contentOf(doc *ir.Document, id ir.TypeID, depth int) string {
 		return "model{" + strings.Join(members, ",") + "}"
 	case *ir.List:
 		return "list<" + contentOf(doc, td.ElementType.Target, depth+1) + ">"
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return string(id)
 	}
+	return string(id)
 }
 
 // pointerOf is the pointer of a place placeOf wrote.

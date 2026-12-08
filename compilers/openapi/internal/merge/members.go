@@ -247,9 +247,10 @@ func heldTypes(typeDef ir.TypeDef) []ir.TypeID {
 			held = append(held, t.Rest.Target)
 		}
 		return held
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return ir.ComposedOf(typeDef)
 	}
+	return ir.ComposedOf(typeDef)
 }
 
 // composedMember is where model declares a member named wire that takes an

@@ -365,10 +365,11 @@ func discriminatorAt(t *testing.T, doc *ir.Document, id ir.TypeID) *ir.Discrimin
 		return node.Discriminator
 	case *ir.Model:
 		return node.Discriminator
-	default:
+	case nil, *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		require.FailNow(t, "no union or model declares a discriminator", "at %s: %T", id, node)
-		return nil
+	default:
 	}
+	return nil
 }
 
 // routeMessage is the finding a discriminator on where draws for routing the

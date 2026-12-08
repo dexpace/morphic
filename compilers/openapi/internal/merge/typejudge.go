@@ -666,9 +666,10 @@ func isStructural(typeDef ir.TypeDef) bool {
 	switch typeDef.(type) {
 	case *ir.Model, *ir.List, *ir.MapT, *ir.Tuple:
 		return true
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // instanceKind folds typeDef's kind onto the JSON instance type it describes: a
@@ -786,9 +787,10 @@ func sameNode(a, b ir.TypeDef) bool {
 	case *ir.Enum:
 		enum, ok := b.(*ir.Enum)
 		return ok && sameEnum(*x, *enum)
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // sameBesideCommon reports whether a and b are nodes of one kind equal but for
@@ -1058,9 +1060,10 @@ func (j typeJudge) boundedNodes(at, bt ir.TypeDef, depth int) relation {
 			return relUnrelated
 		}
 		return j.tuples(a, b, depth)
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return relUnrelated
 	}
+	return relUnrelated
 }
 
 // scalars relates two Scalars of one base and encoding by their bounds and what

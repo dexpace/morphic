@@ -308,9 +308,10 @@ func mayHoldParts(typeDef ir.TypeDef) bool {
 		return t.Value.Kind == ir.ValueObject
 	case *ir.Primitive:
 		return t.PrimitiveKind == ir.PrimitiveAny
+	case *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // declared returns the encoding of keyedPart as property, one of the
@@ -882,9 +883,10 @@ func memberFlags(chains *runChains, ref ir.TypeRef, multipart bool) structuralFl
 		return structuralFlags{file: multipart && rawBytes(chains, ref), decided: true}
 	case *ir.Scalar:
 		return structuralFlags{decided: end.cyclic || t.Base == nil}
+	case *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return structuralFlags{}
 	}
+	return structuralFlags{}
 }
 
 // buildPartEncoding assembles the explicit encoding config of the part named

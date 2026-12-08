@@ -86,9 +86,10 @@ func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 		return node.Constraints
 	case *ir.Tuple:
 		return node.Constraints
+	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }
 
 // withBounds returns a copy of typeDef holding constraints, and typeDef itself
@@ -116,9 +117,10 @@ func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 		own := *node
 		own.Constraints = constraints
 		return &own
+	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return typeDef
 	}
+	return typeDef
 }
 
 // intersectConstraints returns what sets say together (Constraints), whatever

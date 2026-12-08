@@ -11,10 +11,16 @@ rather than restating them.
 ## Before you start
 
 - **Toolchain.** The Go release `go.mod`'s `go` directive names, or newer. Lint runs
-  golangci-lint at the version `make print-lint-version` prints. Another build can fail to
-  type-check this module, reporting `typecheck` errors rather than findings, so install that
-  version with the toolchain you build with:
-  `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(make print-lint-version)`.
+  golangci-lint at the version `make print-lint-version` prints, built with the Go release
+  `make print-go-version` prints, as CI builds it. Another build can fail to type-check this
+  module, reporting `typecheck` errors rather than findings, or silently skip a rule that reads
+  types, which `make lint-planted` notices only where it plants a finding for that rule, so
+  `make lint` warns when yours is not CI's. To install CI's:
+
+  ```bash
+  GOTOOLCHAIN=go$(make print-go-version) go install \
+    github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(make print-lint-version)
+  ```
 - **The gate.** `make gate` runs every check CI runs, in the order CI runs them, and
   `go test ./...` passing is not evidence it passes. [Run the checks](#run-the-checks) says what it
   holds and how to run one part of it while iterating: one package

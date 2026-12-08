@@ -286,8 +286,9 @@ func TestScalar_AnEncodedFormatBesideAValueSetLowersAsByteDoes(t *testing.T) {
 				assert.Equal(t, testCase.value, n.ValueType, "typed by the JSON type")
 			case *ir.Literal:
 				assert.Equal(t, testCase.value, n.ValueType, "typed by the JSON type")
-			default:
+			case nil, *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 				t.Fatalf("unexpected node %T", n)
+			default:
 			}
 			entry, ok := node.Common().Unmodeled["openapi:format"]
 			require.True(t, ok, "the format is kept verbatim")

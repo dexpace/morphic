@@ -92,10 +92,11 @@ func NodeConstraints(tb TB, td ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Tuple:
 		return n.Constraints
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		tb.Fatalf("a %T holds no constraints here", td)
-		return nil
 	}
+	tb.Fatalf("a %T holds no constraints here", td)
+	return nil
 }
 
 // RequireNoErrorDiags fails the test if any diagnostic has error severity,

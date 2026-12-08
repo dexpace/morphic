@@ -457,6 +457,8 @@ func twinRegistry() map[ir.TypeID]ir.TypeDef {
 		switch typeDef.(type) {
 		case *ir.Enum, *ir.Literal, *ir.Scalar:
 			typeDef.Common().Anonymous = true
+		case *ir.Primitive, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+		default:
 		}
 	}
 	reg["type/enum/x-named"] = enum("type/enum/x-named", members("xn/", "a", "b"), "")

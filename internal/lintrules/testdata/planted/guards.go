@@ -26,7 +26,7 @@ type holdsContext struct {
 var noPeriod = 1
 
 // plantGuards draws the guards' findings.
-func plantGuards(v any, len int) (int, error) { // want "param len has same name as predeclared identifier (predeclared)"
+func plantGuards(v any, len int) (int, error) { // want "len: shadows predeclared identifier (predeclared)"
 	n := v.(int) // want "type assertion must be checked (forcetypeassert)"
 	m, ok := v.(int)
 	if !ok {

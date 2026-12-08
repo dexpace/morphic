@@ -98,8 +98,9 @@ func ComposedOf(typeDef TypeDef) []TypeID {
 				parts = append(parts, part)
 			}
 		}
-	default:
+	case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
 		// No other kind composes another.
+	default:
 	}
 	return parts
 }
@@ -323,7 +324,9 @@ func partSources(dst []TypeID, typeDef TypeDef, stepsLeft *int, visit func(Prope
 			return dst, false, true // an opaque scalar names nothing.
 		}
 		return append(dst, t.Base.Target), false, true
+	case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
+		// No other kind exposes parts.
 	default:
-		return dst, false, true // no other kind exposes parts.
 	}
+	return dst, false, true
 }

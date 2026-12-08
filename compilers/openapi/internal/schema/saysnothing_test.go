@@ -80,6 +80,8 @@ func viewSayingNothing(node ir.TypeDef) map[string]any {
 		view["base"], view["bounds"] = typed.Base, typed.Constraints
 	case *ir.Union:
 		view["variants"] = len(typed.Variants)
+	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	default:
 	}
 	return view
 }

@@ -261,8 +261,8 @@ func bareAlias(node ir.TypeDef, held bool) (ir.TypeID, bool) {
 	case *ir.Model:
 		alone := *typed
 		base, alone.Base, bare, empty = typed.Base, nil, &alone, &ir.Model{}
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return "", false
 	}
 	if base == nil || base.Nullable {
 		return "", false

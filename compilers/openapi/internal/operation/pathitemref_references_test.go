@@ -741,8 +741,8 @@ func mapsTag(doc *ir.Document, tag string) bool {
 			discriminator = n.Discriminator
 		case *ir.Model:
 			discriminator = n.Discriminator
+		case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			continue
 		}
 		if discriminator == nil {
 			continue

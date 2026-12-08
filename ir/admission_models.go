@@ -61,6 +61,7 @@ func (reader *ValueAdmissionReader) modelFactsOf(id TypeID) *modelFacts {
 				facts.holdsUnion = true
 			case *MapT:
 				facts.holdsMap = true
+			case *Primitive, *Scalar, *Enum, *List, *Tuple, *Literal, *External, *Any:
 			default:
 			}
 		}

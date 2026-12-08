@@ -103,11 +103,13 @@ func (call *admissionCall) localAnswer(id TypeID, node TypeDef, value *Value, de
 		return kept.and(call.mapAnswer(typed, value, depth)), nil
 	case *Union:
 		return kept.and(constraintsAnswer(typed.Constraints, value, depth, call.reader.patterns)), call.reader.unionEdges(id, typed)
+	case *Primitive, *Scalar, *Model, *Enum, *Literal, *External, *Any:
+		// A model and a leaf are answered above. An opaque scalar or an
+		// external type decides nothing: no alias chain ends on an alias but a
+		// cyclic one, which is never judged.
 	default:
-		// An opaque scalar or an external type: no alias chain ends on an
-		// alias but a cyclic one, which is never judged.
-		return kept.and(undecided()), nil
 	}
+	return kept.and(undecided()), nil
 }
 
 // leafAnswer is what node decides of value where it is a leaf, a node no
@@ -123,8 +125,9 @@ func (reader *ValueAdmissionReader) leafAnswer(node TypeDef, value *Value, depth
 		local = reader.enumAnswer(typed, value, depth)
 	case *Literal:
 		local = sameValueAnswer(&typed.Value, value, depth)
-	default:
+	case nil, *Scalar, *Model, *Union, *List, *MapT, *Tuple, *External:
 		return admissionAnswer{}, false
+	default:
 	}
 	return keptEntryAnswer(node.Common().Unmodeled, reader.sourceFormats, value).and(local), true
 }

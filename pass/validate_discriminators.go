@@ -28,10 +28,10 @@ func checkDiscriminators(doc *ir.Document, live []ir.TypeID, facts *irfacts.Docu
 			diags = append(diags, checkUnroutedVariants(chains, t, &read.routes)...)
 		case *ir.Model:
 			diags = append(diags, checkModelDiscriminator(doc, facts, t, &read)...)
-		default:
+		case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 			// Only Union and Model can declare a discriminator; every other
-			// TypeDef kind has nothing to check. A new discriminator-bearing
-			// kind must add a case above rather than fall through here.
+			// TypeDef kind has nothing to check.
+		default:
 		}
 	}
 	return append(diags, checkUnroutedSubtypes(chains, live, facts, &read.routes)...)

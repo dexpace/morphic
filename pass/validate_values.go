@@ -176,8 +176,9 @@ func (s *valueSite) fits(value *ir.Value) string {
 			return ""
 		}
 		return "is not the value of literal " + string(s.ref.Target)
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Any:
 		// a value of any other type is judged by the reader below
+	default:
 	}
 	if holdsParts(sh) && !admits(sh, value.Kind) && typeDef.Common().Provenance.Inferred != "" {
 		return "" // a heuristic gave the node its kind, so the source may admit every kind, null among them

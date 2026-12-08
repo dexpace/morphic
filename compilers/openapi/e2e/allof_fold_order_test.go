@@ -127,7 +127,8 @@ func foldedField(t *testing.T, first, second string) (string, []string) {
 			codes = append(codes, diagnostic.Code)
 		}
 	}
-	switch td := doc.Types[property.Type.Target].(type) {
+	td := doc.Types[property.Type.Target]
+	switch td := td.(type) {
 	case *ir.Primitive:
 		return string(td.PrimitiveKind), codes
 	case *ir.Scalar:
@@ -138,9 +139,10 @@ func foldedField(t *testing.T, first, second string) (string, []string) {
 			desc += " " + string(primitiveAt(t, doc, *td.Encoding.WireType))
 		}
 		return desc, codes
+	case *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return string(td.Kind()), codes
 	}
+	return string(td.Kind()), codes
 }
 
 // primitiveAt returns the primitive ref names, which it must.

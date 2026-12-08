@@ -65,9 +65,11 @@ func mayBeEnum(types ir.TypeRegistry, union *ir.Union) bool {
 			if ir.IsNilTypeDef(typeDef) || !typeDef.Common().Anonymous {
 				return false
 			}
+			continue
+		case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 		default:
-			return false
 		}
+		return false
 	}
 	return true
 }

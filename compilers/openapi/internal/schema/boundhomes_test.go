@@ -96,10 +96,11 @@ func constraintsOf(t *testing.T, typeDef ir.TypeDef) *ir.Constraints {
 		return n.Constraints
 	case *ir.Model:
 		return n.Constraints
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		require.Failf(t, "no constraints", "got %T", typeDef)
-		return nil
 	}
+	require.Failf(t, "no constraints", "got %T", typeDef)
+	return nil
 }
 
 // TestRefinement_AnOwnedNodeOfAnUntypedShapeKeepsNothingItHolds covers the nodes a

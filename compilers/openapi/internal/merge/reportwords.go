@@ -84,7 +84,8 @@ func kindInWords(typeDef ir.TypeDef) string {
 		return "an external type"
 	case *ir.Any:
 		return "any value"
+	case *ir.Primitive, *ir.Scalar:
 	default:
-		return "a scalar"
 	}
+	return "a scalar"
 }

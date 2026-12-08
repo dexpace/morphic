@@ -165,6 +165,8 @@ func describeNode(doc *ir.Document, node ir.TypeDef, depth int, view *bodyView) 
 	case *ir.Literal:
 		view.Members = []string{fmt.Sprint(typed.Value)}
 		view.ValueType = typed.ValueType
+	case *ir.Primitive, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
+	default:
 	}
 }
 

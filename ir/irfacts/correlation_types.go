@@ -87,8 +87,9 @@ func (c *correlator) typeParts(key string, typeDef ir.TypeDef) {
 	case *ir.Scalar:
 		c.ref(part(key, "base"), t.Base)
 		c.decoded(key, t.Encoding)
-	default:
+	case *ir.Primitive, *ir.Literal, *ir.External, *ir.Any:
 		// Primitive, Literal, External and Any name nothing.
+	default:
 	}
 }
 

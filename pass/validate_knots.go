@@ -131,8 +131,9 @@ func eachEdge(typeDef ir.TypeDef, ix typeIndex, set edgeSet, sink *edgeSink) {
 				sink.emit(ix, &t.Variants[j].Type, edgeVariant, j)
 			}
 		}
-	default:
+	case *ir.Primitive, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 		// no other type needs another for a value
+	default:
 	}
 }
 

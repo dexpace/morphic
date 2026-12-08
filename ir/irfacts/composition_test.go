@@ -37,6 +37,7 @@ func compositionEdges(typeDef ir.TypeDef) []ir.TypeID {
 		if node != nil && node.Base != nil {
 			out = append(out, node.Base.Target)
 		}
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return out

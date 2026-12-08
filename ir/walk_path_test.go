@@ -78,18 +78,6 @@ func TestWalkPath_ZeroValueIsEmpty(t *testing.T) {
 	assert.Equal(t, []byte("kept"), walkPath.AppendTo([]byte("kept")))
 }
 
-// Roots that embed a primitive: Outer through Middle, so a primitive's Name is
-// promoted through three embedded structs, and Shadowed beside a Name of its
-// own, which hides the promoted one from Go but not from a walk.
-type (
-	Outer    struct{ Middle }
-	Middle   struct{ ir.Primitive }
-	Shadowed struct {
-		ir.Primitive
-		Name ir.Naming
-	}
-)
-
 // fieldAt is what WalkPath.Field reports at one path.
 type fieldAt struct {
 	owner reflect.Type
@@ -142,15 +130,27 @@ func TestWalkPath_FieldIsTheFieldThePathEndsIn(t *testing.T) {
 		assert.Equal(t, tc.want, doc[tc.path], tc.path)
 	}
 
-	outer := reflect.TypeFor[Outer]()
-	assert.Equal(t, []fieldAt{none, none, none, none}, fieldsOf(Outer{})["document"],
-		"Outer and the three structs it embeds, each spelled as the root")
-	assert.Equal(t, []fieldAt{{outer, "Name", true}}, fieldsOf(Outer{})["document.Name"],
+	// Roots that embed a primitive: outer through middle, so a primitive's Name
+	// is promoted through three embedded structs, and shadowed beside a Name of
+	// its own, which hides the promoted one from Go but not from a walk.
+	type (
+		middle   struct{ ir.Primitive }
+		outer    struct{ middle }
+		shadowed struct {
+			ir.Primitive
+			Name ir.Naming
+		}
+	)
+
+	outerType := reflect.TypeFor[outer]()
+	assert.Equal(t, []fieldAt{none, none, none, none}, fieldsOf(outer{})["document"],
+		"outer and the three structs it embeds, each spelled as the root")
+	assert.Equal(t, []fieldAt{{outerType, "Name", true}}, fieldsOf(outer{})["document.Name"],
 		"a field promoted through three embedded structs is spelled on the outermost")
 
-	shadowed := reflect.TypeFor[Shadowed]()
-	assert.Equal(t, []fieldAt{{shadowed, "Name", true}, {shadowed, "Name", true}}, fieldsOf(Shadowed{})["document.Name"],
-		"the promoted Name and the one beside it are both spelled on Shadowed")
+	shadowedType := reflect.TypeFor[shadowed]()
+	assert.Equal(t, []fieldAt{{shadowedType, "Name", true}, {shadowedType, "Name", true}}, fieldsOf(shadowed{})["document.Name"],
+		"the promoted Name and the one beside it are both spelled on shadowed")
 }
 
 // TestWalkPath_FieldOfTheZeroPathIsNone pins the zero WalkPath, which no walk

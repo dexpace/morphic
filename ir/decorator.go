@@ -23,8 +23,8 @@ func Decorated(typeDef TypeDef) (TypeRef, bool) {
 			return TypeRef{}, false
 		}
 		base, common = node.Base, &node.TypeCommon
+	case *Primitive, *Union, *Enum, *List, *MapT, *Tuple, *Literal, *External, *Any:
 	default:
-		return TypeRef{}, false
 	}
 	if base == nil || !common.Anonymous || !annotatesOnly(common) {
 		return TypeRef{}, false

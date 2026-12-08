@@ -110,9 +110,11 @@ func chainEnd(doc *ir.Document, ref ir.TypeRef) (ir.PrimitiveKind, bool) {
 				return "", false
 			}
 			ref = *node.Base
+			continue
+		case *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			return "", false
 		}
+		return "", false
 	}
 	return "", false
 }

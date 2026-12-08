@@ -747,9 +747,10 @@ func (f *fieldFold) ownBounds(i declarationIndex) *ir.Constraints {
 		return node.Constraints
 	case *ir.Union:
 		return node.Constraints
+	case *ir.Primitive, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }
 
 // intersectedOrNil returns a copy of a and b intersected (Constraints), writing

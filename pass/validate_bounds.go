@@ -228,10 +228,11 @@ func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, typeDef ir.TypeDef) s
 		return unionUnsatisfiable(t.Constraints)
 	case *ir.Model:
 		return chains.modelUnsatisfiable(id, t)
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		own, target, self := typeBounds(typeDef)
-		return chains.unsatisfiable(own, target, self)
 	}
+	own, target, self := typeBounds(typeDef)
+	return chains.unsatisfiable(own, target, self)
 }
 
 // memberCounts returns the member counts an instance of model, the type id
@@ -314,10 +315,11 @@ func typeBounds(typeDef ir.TypeDef) (*ir.Constraints, ir.TypeID, shape) {
 		return t.Constraints, "", shapeObject
 	case *ir.Enum:
 		return t.Constraints, "", primitiveShape(t.ValueType)
-	default:
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.Literal, *ir.External, *ir.Any:
 		// no other type declares bounds a value is read against with a chain;
 		// a union's are judged kind by kind and a model's across its
 		// composition (typeUnsatisfiable)
+	default:
 	}
 	return nil, "", shapeNotChecked
 }

@@ -167,9 +167,10 @@ func builtIn(typeDef ir.TypeDef) bool {
 	switch typeDef.(type) {
 	case *ir.Primitive, *ir.Any, *ir.External:
 		return true
+	case *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal:
 	default:
-		return false
 	}
+	return false
 }
 
 // typeParts reads the named parts of the type at id, its properties, members
@@ -199,8 +200,9 @@ func (r *nameReader) typeParts(id ir.TypeID, typeDef ir.TypeDef) {
 			r.report(scope{in: "union", id: string(id), one: "variant", many: "variants",
 				ids: idsOf(len(t.Variants), func(i int) string { return string(t.Variants[i].Type.Target) })})
 		}
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// No other kind names its parts.
+	default:
 	}
 }
 

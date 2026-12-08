@@ -200,9 +200,10 @@ func kindWalkEndAtEnd(node func(ir.TypeID) (ir.TypeDef, bool), id ir.TypeID) end
 		return endKind{primitive: t.PrimitiveKind, read: true}
 	case *ir.Enum:
 		return endKind{primitive: t.ValueType, isEnum: true, read: true}
+	case *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return endKind{}
 	}
+	return endKind{}
 }
 
 // endKind is the primitive kind a kind walk's end gives (kindWalkEndAtEnd),

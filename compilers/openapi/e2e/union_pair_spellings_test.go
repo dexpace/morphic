@@ -145,6 +145,8 @@ func viewOfVariant(doc *ir.Document, ref ir.TypeRef) variantView {
 		for _, enumMember := range n.Members {
 			variantViewValue.Members = append(variantViewValue.Members, fmt.Sprint(enumMember.Value))
 		}
+	case *ir.Primitive, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	default:
 	}
 	return variantViewValue
 }

@@ -47,9 +47,10 @@ func foreignBounds(typeDef ir.TypeDef) (string, bool) {
 		return "tuple", node != nil && beyondItems(node.Constraints)
 	case *ir.Enum:
 		return "enum", node != nil && hasBoundBeyondMemberValues(node.ValueType, node.Constraints)
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return "", false
 	}
+	return "", false
 }
 
 // beyondProperties reports whether constraints holds a bound other than the

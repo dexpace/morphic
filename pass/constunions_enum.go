@@ -159,9 +159,10 @@ func (r *unionReading) branchValues(id ir.TypeID) ([]valuePart, ir.PrimitiveKind
 		default:
 			return []valuePart{{of: vs}}, vs.primitive, vs.union.TypeCommon, true
 		}
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return nil, "", ir.TypeCommon{}, false
 	}
+	return nil, "", ir.TypeCommon{}, false
 }
 
 // valueKey returns the key of the string value (ir.EnumMemberKey), which every

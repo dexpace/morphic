@@ -43,10 +43,11 @@ func heldDiscriminator(t *testing.T, doc *ir.Document, name string) *ir.Discrimi
 		return node.Discriminator
 	case *ir.Union:
 		return node.Discriminator
-	default:
+	case nil, *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		require.Failf(t, "no discriminator holder", "%s lowers to %T", name, node)
-		return nil
+	default:
 	}
+	return nil
 }
 
 // spelledRoutes spells each route's target by its component name, keeping any

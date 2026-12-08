@@ -145,7 +145,8 @@ func (r registryReader) composable(ref ir.TypeRef) (ir.TypeDef, bool) {
 	switch node := r.unaliased(typeDef).(type) {
 	case *ir.Model, *ir.MapT, *ir.Union:
 		return node, true
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil, false
 	}
+	return nil, false
 }

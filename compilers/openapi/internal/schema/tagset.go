@@ -106,9 +106,10 @@ func leaf(typeDef ir.TypeDef) tagSet {
 		}
 		slices.Sort(tags)
 		return tagSet{strings: slices.Compact(tags), closed: true}
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return anyString()
 	}
+	return anyString()
 }
 
 // throughAliases returns the type the alias scalars from id sit over. A hop's

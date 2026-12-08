@@ -161,9 +161,10 @@ func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
 		})
 	case *ir.Literal:
 		return nil, ir.ConstraintsAdmit(bounds, node.Value) == ir.AdmitsYes
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return bounds, true
 	}
+	return bounds, true
 }
 
 // sharedAlias returns the first node every alias chain from tds names, and ""
@@ -302,9 +303,10 @@ func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (i
 		out := *node
 		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.External, *ir.Any:
 	default:
-		return nil, false
 	}
+	return nil, false
 }
 
 // relateAliasChainTo relates typeDef, named by a use admitting null where
