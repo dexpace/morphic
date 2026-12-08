@@ -452,10 +452,9 @@ func (ms *models) of(id ir.TypeID) *model {
 	return modelValue
 }
 
-// isBool reports whether td is the boolean primitive.
-func isBool(td ir.TypeDef) bool {
-	primitive, ok := td.(*ir.Primitive)
-	return ok && primitive.PrimitiveKind == ir.PrimitiveBool
+// isBool reports whether primitive is the boolean primitive.
+func isBool(primitive *ir.Primitive) bool {
+	return primitive.PrimitiveKind == ir.PrimitiveBool
 }
 
 // wireNames lists the members' wire names, two or more, as listed does.

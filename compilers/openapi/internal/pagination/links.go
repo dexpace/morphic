@@ -113,10 +113,9 @@ func headerCursor(compiledDocumentView *compileddoc.CompiledDocumentView, operat
 	return nil, ""
 }
 
-// isURL reports whether td is the url primitive.
-func isURL(td ir.TypeDef) bool {
-	primitive, ok := td.(*ir.Primitive)
-	return ok && primitive.PrimitiveKind == ir.PrimitiveURL
+// isURL reports whether primitive is the url primitive.
+func isURL(primitive *ir.Primitive) bool {
+	return primitive.PrimitiveKind == ir.PrimitiveURL
 }
 
 // linkWalk returns the walk operation's response alone continues, where no
