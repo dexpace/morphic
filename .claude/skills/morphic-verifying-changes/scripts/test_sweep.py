@@ -298,12 +298,36 @@ class SweepTest(unittest.TestCase):
             sweep.compare(self.bins["base"], self.bins["head"], [self.corpus / "same.yaml"],
                           self.root / "out", [], 20, 1, prefixes=[])
 
-    def test_path_prefix_is_spelled_as_the_ir_writes_it(self):
-        # A quote and a backslash are escaped as JSON writes them, and a name that is not UTF-8
-        # keeps its bytes rather than raising.
-        self.assertEqual(sweep.path_prefix(Path('/tmp/a"b')), b'/tmp/a\\"b/')
-        self.assertEqual(sweep.path_prefix(Path("/tmp/a\\b")), b"/tmp/a\\\\b/")
-        self.assertEqual(sweep.path_prefix(Path(os.fsdecode(b"/tmp/a\xffb"))), b"/tmp/a\xffb/")
+    def test_path_prefix_spells_every_byte_as_rfc_8785_writes_it(self):
+        # Every byte a directory name can hold, spelled as RFC 8785 section 3.2.2.2, which the IR's
+        # encoding pins, writes it: five short escapes, every other control a lowercase \u00xx, a
+        # quote and a backslash escaped, and the rest as itself. A byte that is not UTF-8 keeps
+        # its bytes rather than raising, though no IR holds such a path.
+        short = {0x08: b"\\b", 0x09: b"\\t", 0x0A: b"\\n", 0x0C: b"\\f", 0x0D: b"\\r"}
+        for byte in range(1, 256):
+            if byte == ord("/"):
+                continue
+            if byte in short:
+                want = short[byte]
+            elif byte < 0x20:
+                want = b"\\u%04x" % byte
+            elif byte in b'"\\':
+                want = b"\\" + bytes([byte])
+            else:
+                want = bytes([byte])
+            with self.subTest(byte=hex(byte)):
+                name = os.fsdecode(b"/d/x" + bytes([byte]) + b"y")
+                self.assertEqual(sweep.path_prefix(Path(name)), b"/d/x" + want + b"y/")
+
+    def test_path_prefix_writes_each_code_point_rfc_8785_leaves_unescaped(self):
+        # A code point at each end of each UTF-8 length, and those an HTML- or JavaScript-safe
+        # encoder would escape, are written as their UTF-8.
+        points = [0x7F, 0x80, 0x7FF, 0x800, 0x2028, 0x2029, 0xD7FF, 0xE000, 0xFFFD, 0xFFFE, 0xFFFF,
+                  0x10000, 0x10FFFF, *map(ord, "<>&'")]
+        for point in points:
+            with self.subTest(point=hex(point)):
+                name = "/d/x" + chr(point)
+                self.assertEqual(sweep.path_prefix(Path(name)), name.encode() + b"/")
 
     def test_spec_base_prefers_the_root_then_the_corpus_directory_holding_the_spec(self):
         root = Path(self.dir.name) / "repo"

@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -231,6 +232,37 @@ class LintTest(unittest.TestCase):
                                   (2, "."), (2, ":"))]
         want.append(f"{skill}:{n + 3}: references/r.md holds no rule .")
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_rule_citations_reads_every_punctuation_mark_as_documented(self):
+        # The reading rule_citations documents, stated here rather than taken from its constants
+        # so that a mark dropped from or added to them is seen. In prose, after a space or a span,
+        # these marks end a key and sentence punctuation leaves its end; in a span the key runs to
+        # the span's end, short of the mark closing a quote or bracket just before the citation.
+        # The first mark ending a key ends it, wherever it stands, and a key left empty is read as
+        # written.
+        prose_ends, sentence = ",;)]\"'", ".:!?"
+        closes = {"'": "'", '"': '"', "(": ")", "[": "]"}
+        marks = [mark for mark in string.punctuation if mark != "`"]
+        for stem in ("do-the-thing", ""):
+            cite = "references/r.md#" + stem
+            for mark in marks:
+                for tail in ("", "s", "s" + mark):
+                    written = stem + mark + tail
+                    if mark in prose_ends:
+                        prose = stem
+                    elif mark in sentence and written.endswith(mark):
+                        prose = written[:-1]
+                    else:
+                        prose = written
+                    cases = [(f"See {cite}{mark}{tail} more.", prose),
+                             (f"`a`{cite}{mark}{tail} more.", prose)]
+                    cases += [(f"`{opener}{cite}{mark}{tail}`",
+                               stem if closes.get(opener) == mark else written)
+                              for opener in ["", *marks]]
+                    for line, key in cases:
+                        with self.subTest(line=line):
+                            self.assertEqual(list(skills_lint.rule_citations(line)),
+                                             [("references/r.md", key or written)])
 
     def test_a_module_path_off_golang_org_is_not_a_tree_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"

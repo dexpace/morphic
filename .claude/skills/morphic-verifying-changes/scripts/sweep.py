@@ -190,7 +190,9 @@ def path_prefix(base: Path) -> bytes:
 
 def ir_bytes(ir: bytes, prefix: bytes) -> int:
     """Return the byte length of ir with each occurrence of prefix discounted, so the IR byte total
-    does not depend on where the checkout or corpus sits on disk."""
+    does not depend on where the checkout or corpus sits on disk. A spelling of the path other than
+    the IR's own stays counted: a message quoting a path that holds a quote or a backslash escapes
+    it again, and one reading a backslash in a name as a separator (#2440) writes a `/`."""
     return len(ir) - ir.count(prefix) * len(prefix) if prefix else len(ir)
 
 
