@@ -59,13 +59,13 @@ it.
 `moved-import-path-escaped`
 
 - **Rule.** When a change moves an import path, grep its regex-escaped spelling as well as the plain
-  one: `.golangci.yml` and other pattern lists write `go\.yaml\.in/yaml/v3`, which a substring grep
-  for the plain path misses.
+  one: `.golangci.yml` and other pattern lists write `github\.com/speakeasy-api/openapi/openapi`,
+  which a substring grep for the plain path misses.
 - **Why.** #1116 moved the YAML import path across the module, and lint then failed on `exhaustive`
   because `ignore-enum-types` still named the old path escaped, until a third commit pointed it at
   the new one (#1116).
-- **Probe.** `git grep -nF 'go\.yaml\.in' -- .golangci.yml` prints the `ignore-enum-types` line,
-  and `git grep -nF 'go.yaml.in' -- .golangci.yml` prints nothing.
+- **Probe.** `git grep -nF 'github\.com/speakeasy-api' -- .golangci.yml` prints forbidigo's `pkg:`
+  lines, which `git grep -nF 'github.com' -- .golangci.yml` misses, printing gci's `prefix` line.
 
 ## Sweep the spellings of a declaration a design document moves
 `sweep-a-design-stated-move`
