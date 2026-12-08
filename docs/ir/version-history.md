@@ -1282,10 +1282,9 @@ it sees. Changes made together in one bump are listed together under it.
   refuses the document on the new `targets` member.
 - **0.74.0** — two members and one role's spelling, and the values and IDs the OpenAPI compiler
   writes change with them. A consumer pinned to 0.73.0 refuses a document carrying either member or
-  the role. Each count is of the 301
-  documents compiled from `testdata` (corpus) or of the golden spec (cloudflare/api-schemas
-  @904c5434, which @fc15c3b6 counts alike), compiled by morphic @4a7a384c9 and @0c457e650 with types
-  paired by source pointer and kind. By what a consumer does about it:
+  the role. Each count is of the 315 documents in `testdata` that both revisions compile to IR
+  (corpus) or of the golden spec (cloudflare/api-schemas @904c5434), compiled by morphic @c016a699c
+  and @dfa8061b6 with types paired by source pointer and kind. By what a consumer does about it:
   - **Shape**, to decode:
     - `Discriminator.DecodeOnlyRoutes` (`decodeOnlyRoutes`, omitted when empty) maps a wire value to
       the type a payload carrying it routes to, for each route the source gives that `Mapping`
@@ -1307,10 +1306,18 @@ it sees. Changes made together in one bump are listed together under it.
       subtype it routes, `DecodeOnlyRoutes` each other route. `Model.DiscriminatorValue` keeps its
       value and routes nothing; it is what an encoder writes only through the discriminator on an
       ancestor. An entry routing to neither the model nor a subtype is typed in no map and kept
-      verbatim under `openapi:discriminator/mapping` (`no_ir_home`; corpus: 4 in 3 documents)
+      verbatim under `openapi:discriminator/mapping` (`no_ir_home`; corpus: 5 in 4 documents)
       ([models](./models.md#discriminator),
       [`discriminator`](../compilers/openapi.md#discriminator)). Golden spec: 245 decode-only routes
-      under 45 unions. Corpus: 35 under 22 discriminators.
+      under 45 unions. Corpus: 36 under 23 discriminators.
+    - A discriminator an inline `allOf` entry writes is the composed `Model`'s `Discriminator`, as
+      one written beside the `allOf` is, where c016a699c kept it verbatim under
+      `openapi:discriminator` (`degraded_lowering`) with an `openapi/degraded-construct` info. What
+      it writes that no field holds is kept as that twin keeps it, under
+      `openapi:discriminator/<key>` at the pointer it is written at: an `x-` extension as
+      `vendor_extension`, and a key OpenAPI defines for no Discriminator Object, such as `required`,
+      as `out_of_scope` ([`discriminator`](../compilers/openapi.md#discriminator)). Corpus and
+      golden spec: none.
     - `Model.Constraints` holds the member counts the model's own schema writes. A reader
       intersects them across `Base` and `Mixins` with `ir.PropertyCountBounds`
       ([models](./models.md#the-flattening)); no document differs.
@@ -1358,24 +1365,43 @@ it sees. Changes made together in one bump are listed together under it.
       [`dynamic-ref`](../compilers/openapi.md#dynamic-ref)). A property a model restates as its
       `Base` declares it is no longer repeated, its requiredness moving to `Requires` (golden spec:
       one model, 3 properties).
+    - A keyword written at the value its dialect equates with its absence, as `minLength: 0` or
+      `readOnly: false`, is read as left out wherever it is written
+      ([`null-keywords`](../compilers/openapi.md#null-keywords)): `{type: string, minLength: 0}` is
+      a `Scalar` with no `Constraints`, where c016a699c held `minLength` 0, and a false `readOnly`
+      or `writeOnly` on a type declaration is neither kept nor reported, where c016a699c kept it
+      `no_ir_home` with an `openapi/degraded-construct` info. Corpus: 4 such entries are no longer
+      kept (`uniqueItems` 2, `pattern` 1, `writeOnly` 1); golden spec: none.
     - The kind at an ID follows what the conjunction reads, not the construct written: an `allOf` is
       a `Model` only where its kinds are an object alone, and one whose kinds or value sets share no
       value is the closed `Enum` or `Model` with no member
-      ([`allof-refinement`](../compilers/openapi.md#allof-refinement)). Corpus: 14 types change kind
+      ([`allof-refinement`](../compilers/openapi.md#allof-refinement)). Corpus: 13 types change kind
       at their ID (`model`->`enum` 2, `union`->`scalar` 2, `scalar`->`model` 3, `list`->`scalar` 2,
       `map`->`scalar` 1, `union`->`enum` 1, `scalar`->`union` 1, `model`->`scalar` 1); golden spec:
-      none. `type/primitive/any` is newly named in 5 corpus documents.
+      none. `type/primitive/any` is newly named in 2 corpus documents. A union beside a value set
+      it empties is such a closed `Enum`: `{const: b, type: string, anyOf: [{enum: [c]}, {enum:
+      [d]}], oneOf: [{const: c, minLength: 1}, {const: b}]}` keeps the `const` and both unions and
+      names its dead branches in one `openapi/unsatisfiable-schema` warning, where c016a699c lowered
+      it to the `Literal` `b` (corpus and golden spec: none).
     - An unevaluated keyword is typed where every evaluator it applies to is one the IR types:
       `unevaluatedItems: false` beside `prefixItems` alone is a closed `Tuple` with no `Rest`, where
       `Rest` was the top type and the keyword kept
       ([`validation-only`](../compilers/openapi.md#validation-only); corpus `tuples-prefixitems`).
       An `items` or `additionalProperties` writing only notes is no `List` or `MapT`, but a `Scalar`
       over the top type keeping it (corpus `silent-applicator`, counted above as kind changes).
-    - `Unmodeled` entries change by key and reason, base to head. Golden spec: `openapi:type`
-      `degraded_lowering` 9 to 2, `openapi:anyOf` `degraded_lowering` 5 to 13 and `validation_only`
-      13 to 12, `openapi:nullable` 2 to 0, `openapi:allOf` 2 to 0, `openapi:schema` `no_ir_home` 20
-      to 26. Corpus: `openapi:discriminator` `degraded_lowering` 10 to 7, `openapi:uniqueItems` 2 to
-      0, `openapi:anyOf` `validation_only` 5 to 3.
+    - `Unmodeled` entries change in number, base to head, by reason and by the keyword their key
+      opens with (`openapi:allOf/0` counts as `allOf`), those counted above among them; every other
+      count is unchanged. Golden spec, `degraded_lowering`: `$ref` 22 to 24, `additionalProperties`
+      0 to 2, `allOf` 2 to 0, `anyOf` 5 to 13, `format` 4 to 2, `items` 13 to 11, `maxLength` 7 to
+      6, `minLength` 404 to 389, `nullable` 2 to 0, `type` 9 to 2; `no_ir_home`: `maxLength` 0 to
+      32, `minLength` 0 to 1, `pattern` 0 to 15, `schema` 20 to 26; `validation_only`: `anyOf` 13 to
+      12. Corpus, `degraded_lowering`: `$ref` 27 to 34, `additionalProperties` 1 to 5, `allOf` 16 to
+      17, `anyOf` 7 to 9, `discriminator` 10 to 7, `format` 14 to 9, `items` 5 to 7, `maxLength` 6
+      to 5, `maximum` 2 to 1, `minLength` 9 to 8, `minimum` 3 to 2, `oneOf` 18 to 20, `pattern` 3 to
+      1, `patternProperties` 0 to 1, `properties` 6 to 8, `schema` 17 to 16, `type` 6 to 4,
+      `uniqueItems` 2 to 0; `no_ir_home`: `discriminator` 0 to 5, `maxLength` 0 to 2, `minLength` 0
+      to 4, `minimum` 0 to 1, `pattern` 0 to 1, `writeOnly` 3 to 2; `validation_only`: `allOf` 4 to
+      5, `anyOf` 5 to 3, `enum` 0 to 2.
     - A `decided` entry the OpenAPI member fold lists in a report's `Related` carries, beside the
       member's ID in `Node`, the source and pointer of the model declaring it, which the report's
       message names, where it was on `NoSource` ([provenance](./provenance.md#related-places)).
@@ -1384,11 +1410,12 @@ it sees. Changes made together in one bump are listed together under it.
     properties and enum members follow it:
     - The fold of a field's declarations mints at `<schema>/allOf/properties/<name>`, where it
       minted beneath the entry that brought a declaration (`.../allOf/1/properties/result`). Golden
-      spec: 137 types and 45 properties; corpus: 41 types, 3 properties and 10 enum members
+      spec: 137 types and 45 properties; corpus: 41 types, 2 properties and 10 enum members
       ([`allof-redeclared-property`](../compilers/openapi.md#allof-redeclared-property)).
     - A variant a position distributes from the union an inline entry `k` writes sits at
       `<position>/allOf/-/k/...`, where it sat at `<position>/allOf/k/...`; `-` names no array
-      element. Golden spec: 35 types; corpus: 16 (`allof-union-branch`).
+      element. Golden spec: 35 types; corpus: 16 (`allof-union-branch` 14,
+      `encoding-union-branches` 2).
     - A type list's variant reads its schema where it is written: 9 corpus properties move from
       beneath `<pointer>/type/<index>` to the places the source writes them, and 1 type from
       `type/anonymous/.../Vehicle/type/0` to `type/composed/.../Vehicle/oneOf/0`
@@ -1397,11 +1424,16 @@ it sees. Changes made together in one bump are listed together under it.
       committed corpus holds none, so the witness is `{properties: {a: {type: string}}, minLength:
       3, oneOf: [{type: [object, string]}, {type: integer}]}`, a `Scalar` at 4a7a384c9 and a `Union`
       whose first variant holds that object at 97b71d9c1.
+    - A `Literal` of a mixed `enum` beside a union of its members' value sets sits at
+      `<schema>/enum/<k>`, where it sat at the branch writing it, `<schema>/oneOf/<k>`, and holds
+      the docs and deprecation that branch writes, as it did there: `{enum: [a, 1], oneOf: [{const:
+      a, description: dA}, {const: 1}]}`, which now draws the `openapi/degraded-construct` info a
+      mixed `enum` alone draws (corpus and golden spec: none).
     - A node minted at a key naming no construct takes the key's path as `Provenance.Pointer`.
       Golden spec: 169 `Model`s, 3 `List`s and 45 properties.
   - **Codes**, to rekey what is keyed by a diagnostic code. At one pointer:
     - `openapi/degraded-construct` becomes `openapi/unsatisfiable-schema` where no instance
-      satisfies the schema. Golden spec: 13, and 1 where two findings become one; corpus: 15, and 1.
+      satisfies the schema. Golden spec: 13, and 1 where two findings become one; corpus: 11, and 5.
     - `openapi/degraded-construct` becomes `openapi/conflicting-redeclaration` where a fold's
       declarations disagree (golden spec: 5), and two become one `openapi/composition-lowering`
       (corpus: 1).
@@ -1419,8 +1451,8 @@ it sees. Changes made together in one bump are listed together under it.
     - An `openapi/degraded-construct` a fold reported for a value it could not judge, beside a
       `pattern` or a step past the digits it reads, is gone: the value is adopted. Golden spec: 2,
       an `errors` example 14 response types now carry.
-    - `openapi/degraded-construct` is an info where it was a warning, at 3 corpus pointers
-      (`allof-inline-residue`, `codeclared-keywords`, `merge-depth-bound`).
+    - `openapi/degraded-construct` is an info where it was a warning, at 1 corpus pointer
+      (`allof-inline-residue`).
     - `openapi/unpreservable-construct`, an error, becomes `openapi/degraded-construct`, a warning,
       where a construct kept whole holds a vendor extension whose value converts to no JSON: the
       construct is kept without the extension, which the warning names at the object holding it,
@@ -1438,9 +1470,11 @@ it sees. Changes made together in one bump are listed together under it.
       `openapi/inferred-nullable` 212 to 222, `pass/enum-member-outside-bounds` 0 to 1,
       `pass/default-outside-type` 1 to 34, `pass/example-outside-type` 2,159 to 2,188,
       `openapi/degraded-construct` 1,766 to 1,225.
-    - Corpus: `openapi/unsatisfiable-schema` 0 to 31, `openapi/unhomed-construct` 4 to 17,
-      `pass/discriminator-unrouted-variant` 0 to 14, `pass/enum-member-outside-bounds` 0 to 1,
-      `pass/default-outside-type` 3 to 1, `openapi/degraded-construct` 327 to 297.
+    - Corpus: `openapi/unsatisfiable-schema` 0 to 31, `openapi/unhomed-construct` 4 to 18,
+      `pass/discriminator-unrouted-variant` 0 to 18, `pass/enum-member-outside-bounds` 0 to 1,
+      `pass/default-outside-type` 3 to 1, `pass/discriminator-missing-variant` 6 to 2,
+      `openapi/composition-lowering` 30 to 31, `openapi/validation-only-keyword` 60 to 59,
+      `openapi/degraded-construct` 327 to 291.
     - `openapi/unsatisfiable-schema`, `openapi/unwidened-nullable` (a warning),
       `pass/enum-member-outside-bounds`, `pass/discriminator-unrouted-variant`,
       `pass/discriminator-variant-refuses-tag`, `ir/discriminator-route-duplicate` and
@@ -1460,8 +1494,9 @@ it sees. Changes made together in one bump are listed together under it.
       maxProperties: 1}`, and once, at its least model, where a cycle of models composing one
       another does ([constraints](./constraints.md#constraints)). 4a7a384c9 draws neither.
   - **Codes**, disappearing:
-    - `pass/discriminator-missing-variant` for a route to a type that is no variant: corpus 3 to 0,
-      the route kept verbatim as above.
+    - `pass/discriminator-missing-variant` for a model's route to a type that is no subtype:
+      corpus 4 to 0, the route kept verbatim as above. A union's route to a type that is no variant
+      draws it still (corpus: 2).
     - `pass/name-collision` between a union's variant and an earlier one naming the same type: the
       repeated-variant finding reports the pair ([unions](./unions.md#a-type-listed-twice),
       [naming](./naming.md#names-one-scope-shares)). Probe: `oneOf: [{$ref: A}, {$ref: A}, {type:
