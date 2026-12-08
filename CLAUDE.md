@@ -267,8 +267,9 @@ structure replaced reached 159 methods without ever writing a long function, so 
 force stayed green while it grew. A failure is a prompt to ask what the type has started doing.
 
 No lint suppression stands in the source: `internal/archtest` refuses a `//nolint`, `revive:`,
-`lint:ignore` or `exhaustive:ignore` comment. A suppression is a rule under `exclusions` in
-`.golangci.yml`, kept as narrow as the finding it excuses, with its reason beside it.
+`lint:ignore`, `exhaustive:ignore` or `exhaustive:defrequire=0` comment. A suppression is a rule
+under `exclusions` in `.golangci.yml`, kept as narrow as the finding it excuses, with its reason
+beside it.
 
 ## Testing strategy
 
