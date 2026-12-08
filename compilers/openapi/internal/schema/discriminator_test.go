@@ -425,7 +425,8 @@ func discriminatorIn(td ir.TypeDef) *ir.Discriminator {
 		return n.Discriminator
 	case *ir.Union:
 		return n.Discriminator
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }

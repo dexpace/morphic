@@ -151,9 +151,11 @@ in the docs.
 ## Go representation conventions the design mandates
 
 - **Closed sums = sealed interfaces**: unexported marker method (`typeDef()`), one concrete struct
-  per kind, a `Kind()` accessor for switch-dispatch, and a switch-completeness test over the kind
-  enum (the `assertNever` lesson). None of it is code-generated — the module has no `go:generate`
-  at all (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
+  per kind, a `Kind()` accessor, a switch-completeness test over the kind enum, and `exhaustive`
+  (`.golangci.yml`, with `default-signifies-exhaustive: false`) holding each type switch on
+  `ir.TypeDef` to name every kind, so no `default:` arm stands in for one (the `assertNever`
+  lesson). None of it is code-generated — the module has no `go:generate` at all
+  (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
   iterates a hand-written `allKinds`, and `TestTypeDef_HandWrittenKindListsAreComplete` holds that
   list and every other hand-written kind list to the kinds the `ir` sources declare, so adding a
   kind without updating a list reddens there instead of quietly narrowing what a test covers. JSON
@@ -266,8 +268,9 @@ structure replaced reached 159 methods without ever writing a long function, so 
 force stayed green while it grew. A failure is a prompt to ask what the type has started doing.
 
 No lint suppression stands in the source: `internal/archtest` refuses a `//nolint`, `revive:`,
-`lint:ignore` or `exhaustive:ignore` comment. A suppression is a rule under `exclusions` in
-`.golangci.yml`, kept as narrow as the finding it excuses, with its reason beside it.
+`lint:ignore`, `exhaustive:ignore` or `exhaustive:defrequire=0` comment. A suppression is a rule
+under `exclusions` in `.golangci.yml`, kept as narrow as the finding it excuses, with its reason
+beside it.
 
 ## Testing strategy
 

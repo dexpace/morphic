@@ -759,17 +759,19 @@ func TestDiscriminatorMapping_ToRawTargetsIsOrderInvariant(t *testing.T) {
 // discriminatorOf returns the discriminator the model or union id declares.
 func discriminatorOf(t *testing.T, doc *ir.Document, id ir.TypeID) *ir.Discriminator {
 	t.Helper()
-	switch td := doc.Types[id].(type) {
+	td := doc.Types[id]
+	switch td := td.(type) {
 	case *ir.Model:
 		require.NotNil(t, td.Discriminator, id)
 		return td.Discriminator
 	case *ir.Union:
 		require.NotNil(t, td.Discriminator, id)
 		return td.Discriminator
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		require.Failf(t, "not a discriminated type", "%s is a %T", id, td)
-		return nil
 	}
+	require.Failf(t, "not a discriminated type", "%s is a %T", id, td)
+	return nil
 }
 
 // rawBase is a discriminated Pet whose mapping is mapping, followed by whatever

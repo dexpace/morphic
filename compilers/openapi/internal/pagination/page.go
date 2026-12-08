@@ -186,9 +186,10 @@ func (r *reader) readPage(key pageKey) page {
 			return r.linkPage(td.ID)
 		}
 		return modelPage(r.models, r.models.of(td.ID), key)
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return page{why: "is neither an object nor a list"}
 	}
+	return page{why: "is neither an object nor a list"}
 }
 
 // modelPage reads where the model body holds a page: its items, its next
@@ -434,7 +435,7 @@ func (ms *models) of(id ir.TypeID) *model {
 			modelValue.lists = append(modelValue.lists, property)
 		case *ir.Model:
 			modelValue.objects = append(modelValue.objects, object{member: property, id: td.ID})
-		default:
+		case *ir.Primitive:
 			if primitive, ok := sendableAs(td); ok {
 				modelValue.scalars[property.Name.Canonical] = append(modelValue.scalars[property.Name.Canonical], scalar{member: property, primitive: primitive})
 			} else if isBool(td) {
@@ -442,16 +443,18 @@ func (ms *models) of(id ir.TypeID) *model {
 			} else if isURL(td) {
 				modelValue.urls[property.Name.Canonical] = append(modelValue.urls[property.Name.Canonical], property)
 			}
+		case *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+			// A page reads a scalar, a flag or a URL off a primitive alone.
+		default:
 		}
 	}
 	ms.read[id] = modelValue
 	return modelValue
 }
 
-// isBool reports whether td is the boolean primitive.
-func isBool(td ir.TypeDef) bool {
-	primitive, ok := td.(*ir.Primitive)
-	return ok && primitive.PrimitiveKind == ir.PrimitiveBool
+// isBool reports whether primitive is the boolean primitive.
+func isBool(primitive *ir.Primitive) bool {
+	return primitive.PrimitiveKind == ir.PrimitiveBool
 }
 
 // wireNames lists the members' wire names, two or more, as listed does.

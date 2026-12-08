@@ -539,9 +539,10 @@ func (f *folding) ownBounds(i int) *ir.Constraints {
 		return n.Constraints
 	case *ir.Union:
 		return n.Constraints
+	case *ir.Primitive, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return nil
 	}
+	return nil
 }
 
 // metOrNil returns a copy of a and b met (Constraints), writing to neither, or

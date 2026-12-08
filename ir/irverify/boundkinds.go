@@ -43,9 +43,10 @@ func foreignBounds(td ir.TypeDef) (string, bool) {
 		return "list", n != nil && beyondItems(n.Constraints)
 	case *ir.Tuple:
 		return "tuple", n != nil && beyondItems(n.Constraints)
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return "", false
 	}
+	return "", false
 }
 
 // beyondProperties reports whether constraints holds a bound other than the

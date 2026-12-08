@@ -363,19 +363,22 @@ func TestVariantHolders_ClimbsEverySchemaHoldingAUnionBranch(t *testing.T) {
 func loweredKinds(t *testing.T, doc *ir.Document, id ir.TypeID) kindSet {
 	t.Helper()
 	for range 8 {
-		switch td := doc.Types[id].(type) {
+		td := doc.Types[id]
+		switch td := td.(type) {
 		case *ir.Scalar:
 			require.NotNil(t, td.Base, "%s is an alias", id)
 			id = td.Base.Target
+			continue
 		case *ir.Primitive:
 			return map[ir.PrimitiveKind]kindSet{ir.PrimitiveString: kindString, ir.PrimitiveAny: anyInstance}[td.PrimitiveKind]
 		case *ir.List:
 			return kindArray
 		case *ir.Model:
 			return kindObject
+		case *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			t.Fatalf("%s lowers to %T", id, td)
 		}
+		t.Fatalf("%s lowers to %T", id, td)
 	}
 	t.Fatalf("%s is an alias of an alias past the walk", id)
 	return 0

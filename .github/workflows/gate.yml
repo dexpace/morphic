@@ -66,10 +66,16 @@ jobs:
       - name: lint version
         id: lint-version
         run: echo "version=$(make -s print-lint-version)" >>"$GITHUB_OUTPUT"
+      # Build golangci-lint with the pinned Go toolchain rather than downloading
+      # its prebuilt binary: v2.15.0's release binary is built with go1.27.0,
+      # whose stdlib go/importer cannot decode go1.27.4 export data (v5), so
+      # revive's TypeCheck fails silently and drops type-checked rules such as
+      # unexported-return (which lint-planted catches).
       - name: lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: ${{ steps.lint-version.outputs.version }}
+          install-mode: goinstall
       - name: lint rules draw their planted findings
         run: make lint-planted
       - name: fuzz

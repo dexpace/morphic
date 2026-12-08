@@ -295,6 +295,7 @@ func ComposedOf(td ir.TypeDef) []ir.TypeID {
 		for _, typeRef := range t.Mixins {
 			parts = append(parts, typeRef.Target)
 		}
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return parts
@@ -562,9 +563,10 @@ func isStructural(td ir.TypeDef) bool {
 	switch td.(type) {
 	case *ir.Model, *ir.List, *ir.MapT, *ir.Tuple:
 		return true
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // instanceKind folds td's kind onto the JSON instance type it describes: a MapT
@@ -690,9 +692,10 @@ func sameNode(a, b ir.TypeDef) bool {
 	case *ir.Enum:
 		enum, ok := b.(*ir.Enum)
 		return ok && sameEnum(*x, *enum)
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // sameEnum compares two enums as sameNode does, members by position.
@@ -923,9 +926,10 @@ func (j typeJudge) boundedNodes(at, bt ir.TypeDef, depth int) relation {
 			return relUnrelated
 		}
 		return j.tuples(a, b, depth)
+	case *ir.Primitive, *ir.Model, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return relUnrelated
 	}
+	return relUnrelated
 }
 
 // scalars relates two Scalars of one base and encoding by their bounds and what
@@ -1164,9 +1168,11 @@ func (r registry) kindOf(ref ir.TypeRef) (valueKind, bool) {
 				first = t.Encoding
 			}
 			id = r.travelsAs(t)
+			continue
+		case *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
-			return valueKind{}, false
 		}
+		return valueKind{}, false
 	}
 	return valueKind{}, false
 }
@@ -1257,9 +1263,10 @@ func (r registry) admitsAt(ref ir.TypeRef, value ir.Value, depth int) bool {
 	case *ir.MapT:
 		return value.Kind == ir.ValueObject && admitsConstraints(t.Constraints, value, depth) &&
 			r.admitsFields(t.Value, value.Object, depth)
+	case *ir.Model, *ir.Union, *ir.Tuple, *ir.External:
 	default:
-		return false
 	}
+	return false
 }
 
 // encodingAdmits reports whether a Scalar with the Encoding enc lets value

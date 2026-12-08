@@ -170,8 +170,9 @@ func (s *valueSite) fits(value *ir.Value) string {
 			return ""
 		}
 		return "is not the value of literal " + string(target)
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Any:
 		// a value of any other type is judged by its kind below
+	default:
 	}
 	if value.Kind == ir.ValueNull {
 		if nullOK {

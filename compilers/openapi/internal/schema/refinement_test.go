@@ -1064,8 +1064,9 @@ func TestRefinement_AValueSetIsTypedByEveryConjunct(t *testing.T) {
 				assert.Equal(t, tc.want, n.ValueType)
 			case *ir.Enum:
 				assert.Equal(t, tc.want, n.ValueType)
-			default:
+			case nil, *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 				t.Fatalf("lowered to %T", node)
+			default:
 			}
 			assert.Equal(t, tc.kept, unmodeledKeys(node.Common().Unmodeled), "the value set stands at the position")
 		})

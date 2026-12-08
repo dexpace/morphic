@@ -724,20 +724,21 @@ func projectTarget(doc *ir.Document, id ir.TypeID) string {
 // each projected in turn. depth bounds the descent, which a union's variants
 // reach once.
 func viewOf(doc *ir.Document, id ir.TypeID, depth int) composedView {
-	var composedViewValue composedView
 	switch td := doc.Types[id].(type) {
 	case *ir.Model:
-		composedViewValue = modelView(doc, td)
+		return modelView(doc, td)
 	case *ir.Union:
+		var composedViewValue composedView
 		if depth > 0 {
 			for _, variant := range td.Variants {
 				composedViewValue.Variants = append(composedViewValue.Variants, viewOf(doc, variant.Type.Target, depth-1))
 			}
 		}
+		return composedViewValue
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		composedViewValue.Base = "not a model or union: " + string(id)
 	}
-	return composedViewValue
+	return composedView{Base: "not a model or union: " + string(id)}
 }
 
 // modelView projects a model's composition, properties, the required names it

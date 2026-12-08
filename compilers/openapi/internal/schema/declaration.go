@@ -250,9 +250,10 @@ func closureTyped(loweringContext lowering.Ctx, ts *compile.Types, schema *state
 		return closedAfterComposition(n)
 	case *ir.Union:
 		return buildsVariants(loweringContext, schema) && slices.ContainsFunc(variantNodes(ts, n), closedAfterComposition)
+	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
-		return false
 	}
+	return false
 }
 
 // variantNodes returns the registered nodes of union's variants.
@@ -348,8 +349,9 @@ func attachDeclaredAnnotations(loweringContext lowering.Ctx, ts *compile.Types, 
 			openness = promotion.EnumOpenness
 		}
 		diags = append(diags, openness(loweringContext.Promoter(), common.Unmodeled, &n.Closed, &common.Provenance)...)
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// Openness is a fact of an enum's or a union's value space alone.
+	default:
 	}
 	if len(a.Examples) > 0 {
 		common.Examples = a.Examples

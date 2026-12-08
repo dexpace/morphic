@@ -66,8 +66,9 @@ func (r catchAllReading) parts(holder ir.TypeDef) (parts ir.CatchAllParts, says 
 				parts.Patterns[patternProperties.Pattern] = pe
 			}
 		}
-	default:
+	case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		// ir.CatchAllHolders gives only maps and models.
+	default:
 	}
 	return parts, parts.Value != nil || len(parts.Patterns) > 0
 }
