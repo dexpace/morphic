@@ -58,13 +58,15 @@ linters:
       # its interfaces (ir.TypeDef), names every member or concrete kind,
       # default or not: a guessing default absorbs a new kind as whatever it
       # asserts, and ir.ValueKind is a bare string enum with no marker method
-      # to hold it otherwise. Only package ir's types are held. #1001 held a
+      # to hold it otherwise. Only package ir's types are held: a sealed sum
+      # declared elsewhere is held once a pattern here names it. #1001 held a
       # library's enum until it was named here, but a type pattern cannot tell
-      # an enum from an interface, and a type switch over a library's interface
-      # would have to name every exported type implementing it in the switching
-      # package's imports. An arm whose value no member declares is not
-      # refused: it is dead. In an expression switch, any constant expression
-      # matching a member's value, a literal included, counts as covering it; a
+      # an enum from an interface, and a type switch over a held interface must
+      # name every type implementing it that the switching package declares or
+      # any package it depends on exports, a type embedding one of ir.TypeDef's
+      # kinds included. An arm whose value no member declares is not refused:
+      # it is dead. In an expression switch, any constant expression matching a
+      # member's value, a literal included, counts as covering it; a
       # non-constant expression does not.
       check:
         - switch
