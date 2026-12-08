@@ -133,7 +133,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   unverified (#1142), and "no bound" spelled four ways beside `-1` for none, two of whose
   disagreements were bugs (#1140).
 - **Probe.** This lists what to type or justify:
-  `git diff origin/main...HEAD -- '*.go' ':!*_test.go' | grep -nE '^\+.*(((return|case|[=!]=|:?=|[:,]) |[({])-1([^[:alnum:]_]|$)|strings\.(Split|Join)\()'`.
+  `git diff origin/main...HEAD -- '*.go' ':!*_test.go' | grep -nE '^\+.*(((return|case|[=!<>]=|:?=|[:,<>]) |[({])-1([^[:alnum:]_]|$)|strings\.(Split|Join)\()'`.
 
 ## Name a declaration for what it holds, in the specification's words
 `name-what-it-holds`

@@ -206,6 +206,32 @@ class LintTest(unittest.TestCase):
         ]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
+    def test_a_rule_citation_key_in_a_span_runs_to_the_spans_end(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # In a span, punctuation after a key is the key's, wherever the citation stands in the
+        # span, bar a quote or bracket closing one that opens the citation. In prose, punctuation
+        # after a key ends its sentence, and a key of punctuation alone is reported.
+        bad = ("`references/r.md#do-the-thing,` `references/r.md#do-the-thing;` "
+               "`references/r.md#do-the-thing)`\n"
+               "`references/r.md#do-the-thing]` `references/r.md#do-the-thing\"` "
+               "`references/r.md#do-the-thing'`\n"
+               "`see references/r.md#do-the-thing.` and `see references/r.md#do-the-thing: now`\n"
+               "Prose with a key of punctuation alone, references/r.md#.\n")
+        good = ("`grep -F 'references/r.md#do-the-thing' x`, "
+                "`grep \"references/r.md#do-the-thing\" x`, `(references/r.md#do-the-thing)` and\n"
+                "`f([references/r.md#do-the-thing], 'references/r.md#do-the-thing',)`.\n"
+                "Prose references/r.md#do-the-thing: references/r.md#do-the-thing! "
+                "references/r.md#do-the-thing? (references/r.md#do-the-thing), "
+                "references/r.md#do-the-thing; \"references/r.md#do-the-thing\" "
+                "'references/r.md#do-the-thing' [references/r.md#do-the-thing].\n")
+        write(self.root, skill, GOOD_SKILL + bad + good)
+        n = GOOD_SKILL.count("\n") + 1
+        want = [f"{skill}:{n + line}: references/r.md holds no rule do-the-thing{end}"
+                for line, end in ((0, ","), (0, ";"), (0, ")"), (1, "]"), (1, '"'), (1, "'"),
+                                  (2, "."), (2, ":"))]
+        want.append(f"{skill}:{n + 3}: references/r.md holds no rule .")
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
     def test_a_module_path_off_golang_org_is_not_a_tree_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         # Go module paths under any host name pass; a relative ./ prefix, .., dotfiles and
@@ -214,13 +240,14 @@ class LintTest(unittest.TestCase):
         good = ("Run `git grep -nF 'github.com/speakeasy-api' -- ir/a.go`, "
                 "`go get github.com/spf13/cobra`, `go get golang.org/x/text`,\n"
                 "`go get go.yaml.in/yaml/v3` and `go get gopkg.in/yaml.v3`.\n")
+        # A first segment that is no host name, as a label a hyphen opens or closes, is held too.
         bad = ("Not `./github.com/speakeasy-api`, `../outside.md`, `.claude/gone/x.md`, "
-               "`CLAUDE.md/x` or `gone/a.go`.\n")
+               "`CLAUDE.md/x`, `gone/a.go`, `a-.b/c` or `a.-b/c`.\n")
         write(self.root, skill, GOOD_SKILL + good + bad)
         n = GOOD_SKILL.count("\n") + 3
         want = [f"{skill}:{n}: {p} does not exist" for p in (
             "./github.com/speakeasy-api", "../outside.md", ".claude/gone/x.md",
-            "CLAUDE.md/x", "gone/a.go")]
+            "CLAUDE.md/x", "gone/a.go", "a-.b/c", "a.-b/c")]
         self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_span_path_is_held_whatever_its_first_segment(self):

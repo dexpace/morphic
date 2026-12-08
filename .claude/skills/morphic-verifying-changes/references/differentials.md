@@ -235,7 +235,7 @@ whether the answer means anything.
 - **Rule.** A build rerun over one spec, such as `main`'s side of repeated sweeps, takes
   `--cache-dir <dir>`, after `--` for `scripts/sweep.py`; a build of changed code misses, so only
   an unchanged side gains, and a `--verify` run takes no part. The key holds the spec's path and
-  key holds the spec's path and the working directory, so keep both fixed
+  the working directory, so keep both fixed
   (`references/differentials.md#cache-key-names-the-executable`). A cost measurement never takes
   the flag, as it would time the hit.
 - **Why.** Golden `validate` on one thread, the collector on, took 103.7G instructions (101.1 to

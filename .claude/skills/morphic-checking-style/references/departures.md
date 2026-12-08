@@ -209,7 +209,7 @@ the rule here rather than reading it across.
 
 - **Rule.** Rule 2.8's builtin half is held by `predeclared` and its import half by revive's
   `import-shadowing`. Its package-level and outer-local halves are held by no configured tool:
-  `.golangci.yml` leaves `shadow` off, and `shadow` reports only a local matching a package-level
+  `.golangci.yml` leaves `shadow` off, and `shadow` reports only a local matching the shadowed
   name's exact type, never a function or another type. Hold lines a change adds to rule 2.8 in
   review, and do not report sites already in the tree (#2033).
 - **Why.** `golangci-lint run ./internal/harness/...` prints `0 issues` with 27 package-level sites

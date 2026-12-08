@@ -298,6 +298,34 @@ class SweepTest(unittest.TestCase):
             sweep.compare(self.bins["base"], self.bins["head"], [self.corpus / "same.yaml"],
                           self.root / "out", [], 20, 1, prefixes=[])
 
+    def test_path_prefix_is_spelled_as_the_ir_writes_it(self):
+        # A quote and a backslash are escaped as JSON writes them, and a name that is not UTF-8
+        # keeps its bytes rather than raising.
+        self.assertEqual(sweep.path_prefix(Path('/tmp/a"b')), b'/tmp/a\\"b/')
+        self.assertEqual(sweep.path_prefix(Path("/tmp/a\\b")), b"/tmp/a\\\\b/")
+        self.assertEqual(sweep.path_prefix(Path(os.fsdecode(b"/tmp/a\xffb"))), b"/tmp/a\xffb/")
+
+    def test_spec_base_prefers_the_root_then_the_corpus_directory_holding_the_spec(self):
+        root = Path(self.dir.name) / "repo"
+        ext = Path(self.dir.name) / "ext"
+        (root / "testdata").mkdir(parents=True)
+        (ext / "sub").mkdir(parents=True)
+        inside, outside = root / "testdata" / "x.yaml", ext / "sub" / "x.yaml"
+        elsewhere = Path(self.dir.name) / "elsewhere" / "y.yaml"
+        cases = [
+            # A spec in the repository is discounted to its root, whatever the argument, so a
+            # path the IR names elsewhere in the repository is discounted too.
+            (inside, root / "testdata", root),
+            (inside, inside, root),
+            (outside, ext, ext),
+            (outside, outside, ext / "sub"),
+            # A spec a symlink under the corpus directory reaches outside it.
+            (elsewhere, ext, elsewhere.parent),
+        ]
+        for spec, corpus_arg, want in cases:
+            with self.subTest(spec=spec, corpus_arg=corpus_arg):
+                self.assertEqual(sweep.spec_base(spec, corpus_arg, root), want)
+
 
 # A stand-in that opens its document with a version of its own, as cmd/morphic does: "moved" changes
 # the head's IR, "diag" its diagnostics, "late" puts the version past the first member, "gone" has
@@ -511,7 +539,8 @@ class MainTest(unittest.TestCase):
             f'cat > "$2" <<\'EOF\'\n#!{sys.executable}\n'
             'import json, sys\n'
             'p = sys.argv[-1]\n'
-            'print(json.dumps({"sources": [{"path": p}], "diagnostics": [{"message": "open " + p}]}, ensure_ascii=False))\n'
+            'doc = {"sources": [{"path": p}], "diagnostics": [{"message": "open " + p}]}\n'
+            'print(json.dumps(doc, ensure_ascii=False))\n'
             'EOF\nchmod +x "$2"\n'
         )
 

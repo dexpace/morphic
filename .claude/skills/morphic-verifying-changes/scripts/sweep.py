@@ -180,10 +180,12 @@ def spec_base(spec: Path, corpus_arg: Path, root: Path) -> Path:
 
 def path_prefix(base: Path) -> bytes:
     """Return the JSON-encoded directory prefix to discount from IR byte totals, or b"" for a
-    filesystem root. Uses ensure_ascii=False to match ir.Document's UTF-8 JSON encoding."""
+    filesystem root. Uses ensure_ascii=False to match ir.Document's UTF-8 JSON encoding. A
+    directory name that is not UTF-8 keeps its own bytes rather than stopping the sweep, though
+    no IR holds it, as morphic writes no document naming such a path."""
     if base.parent == base:
         return b""
-    return json.dumps(str(base) + os.sep, ensure_ascii=False)[1:-1].encode()
+    return json.dumps(str(base) + os.sep, ensure_ascii=False)[1:-1].encode(errors="surrogateescape")
 
 
 def ir_bytes(ir: bytes, prefix: bytes) -> int:
@@ -279,7 +281,8 @@ def unheld_base_warning(root: Path, sha: str) -> str | None:
 
 
 def resolve_base(base: str) -> tuple[Path, str]:
-    """Return the resolved repository root the current directory is in, and the commit base names."""
+    """Return the resolved repository root the current directory is in, and the commit base
+    names."""
     root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel")).resolve()
     return root, git(root, "rev-parse", "--verify", f"{base}^{{commit}}")
 

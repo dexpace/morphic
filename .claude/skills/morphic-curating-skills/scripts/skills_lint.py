@@ -46,11 +46,15 @@ BULLET = re.compile(r"^- \*\*([A-Za-z]+)\.\*\* \S")
 RULE_BULLETS = (["Rule", "Why"], ["Rule", "Why", "Probe"])
 CITATION = re.compile(r"#[0-9]+")
 # A rule is cited by the file that holds it: references/<file>.md#<key> within its skill, or with
-# the path from the repository root from another. Read the key to the citation's end so a typo
-# such as an uppercase letter or punctuation inside backticks is reported rather than cut short or
-# skipped.
+# the path from the repository root from another. The key is read to the end of its word, so a
+# typo such as an uppercase letter or punctuation is reported rather than cut short or skipped;
+# rule_citations says where a key in a code span and one in prose end.
 RULE_CITE = re.compile(
-    r"((?:\.claude/skills/[a-z0-9-]+/)?references/[A-Za-z0-9_.-]+\.md)#([^`\s),;\]\"']+)")
+    r"((?:\.claude/skills/[a-z0-9-]+/)?references/[A-Za-z0-9_.-]+\.md)#([^`\s]+)")
+# What ends a key in prose, where the punctuation after a citation belongs to its sentence.
+PROSE_KEY_END = re.compile(r"[),;\]\"']")
+# A quote or bracket opening a citation in a code span, beside the one closing it.
+CLOSER = {"'": "'", '"': '"', "(": ")", "[": "]"}
 # A bare code span of lowercase words joined by hyphens, which may be a rule key written alone.
 BARE_KEY = re.compile(r"`([a-z0-9]+(?:-[a-z0-9]+)+)`")
 # A rule key cited by #key alone, which names no file to hold it to: a span of a # and a key with a
@@ -228,14 +232,18 @@ def cites_alone(key: str) -> str:
 
 
 def rule_citations(line: str) -> Iterator[tuple[str, str]]:
-    """Return each (path, key) rule citation on line. Outside a backtick span, trailing sentence
-    punctuation ends the prose around the citation rather than the key."""
+    """Return each (path, key) rule citation on line. In a code span the key runs to a space or
+    the span's end, short of a quote or bracket closing one just before the citation, so any other
+    character there is the key's. In prose a closing bracket, a quote, a comma or a semicolon
+    ends the key, and so does sentence punctuation after it."""
+    spans = [m.span() for m in ANY_SPAN.finditer(line)]
     for m in RULE_CITE.finditer(line):
         path, key = m.groups()
-        in_span = (m.start() > 0 and line[m.start() - 1] == "`"
-                   and m.end() < len(line) and line[m.end()] == "`")
-        if not in_span:
-            key = key.rstrip(".:!?") or key
+        if any(start < m.start() < end for start, end in spans):
+            if closer := CLOSER.get(line[m.start() - 1]):
+                key = key.split(closer, 1)[0] or key
+        else:
+            key = PROSE_KEY_END.split(key, 1)[0].rstrip(".:!?") or key
         yield path, key
 
 

@@ -359,7 +359,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 - **Rule.** Where a branch changes a meaning (an IR field's, a lowering's, a code's), also scan
   `main`'s added lines since the pre-merge base (`<pre>` is `<merge>^1` after a merge, else
   `<head>`):
-  `git diff "$(git merge-base <pre> "$main")" "$main" | awk -v pat='<field>|<old value>' '/^diff --git/{f=$4} /^\+[^+]/ && $0 ~ pat {print f": "$0}'`.
+  `git diff "$(git merge-base <pre> "$main")" "$main" | awk -v pat='<field>|<old value>' '/^diff --git/{f=$4; h=0} /^@@/{h=1} h && /^\+/ && $0 ~ pat {print f": "$0}'`.
   Read each hit against the new meaning.
 - **Why.** #1784 touched none of #1783's files (0, 0) while `main`'s added lines held 41
   `Explode`/`explode` hits, including `docs/emitters/refine/text.md` (`0cd087ff6`, #1794).

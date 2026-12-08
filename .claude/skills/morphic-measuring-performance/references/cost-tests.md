@@ -90,10 +90,10 @@ gives. A clock does none of that reliably; a counter does.
 - **Rule.** An optimization changes no output, so removing it passes output-only tests. A counting
   seam lets a test observe that mutant, so it is never equivalent
   (`.claude/skills/morphic-verifying-changes/references/mutation.md#equivalent-means-every-input`).
-  Count through the seam the code already has: a pure function's function parameter given a
-  counting closure in `_internal_test.go`, or a type's construction function field counted through
-  an `export_test.go` helper (`OnVerify` in `engine/export_test.go`). Assert the count per
-  scenario. Code lacking both a seam and a budget takes
+  Count through the seam the code already has: a function parameter of a pure function, passed a
+  counting closure from a `_internal_test.go` file, or a function field a type is built with,
+  counted through an `export_test.go` helper, as `OnVerify` in `engine/export_test.go` counts
+  verifications. Assert the count per scenario. Code with neither a seam nor a budget takes
   `references/cost-tests.md#cost-without-a-budget-or-seam`.
 - **Why.** Removing a "do not verify again" shortcut changed no result and would have doubled
   `--verify`'s cost (#1119); `leastOf`'s early stop is held through the reader it takes as a
