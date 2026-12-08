@@ -1429,6 +1429,13 @@ it sees. Changes made together in one bump are listed together under it.
       the docs and deprecation that branch writes, as it did there: `{enum: [a, 1], oneOf: [{const:
       a, description: dA}, {const: 1}]}`, which now draws the `openapi/degraded-construct` info a
       mixed `enum` alone draws (corpus and golden spec: none).
+    - A union of value sets of several kinds beside a `type` lowers each member to a `Literal` in
+      the `composed` namespace beneath the branch writing it, `<schema>/oneOf/<k>/const` or
+      `<schema>/oneOf/<k>/enum/<j>`, where c016a699c held the branch at
+      `type/anonymous/<schema>/oneOf/<k>`, an `enum` there being an `Enum` of one member. One at a
+      `const` is named as its branch, `variant_<k>`, and one at an `enum` `variant_<k>_<j>`:
+      `{type: [string, integer], oneOf: [{const: a}, {enum: [1]}]}`, which draws the info a mixed
+      `enum` draws (corpus and golden spec: none).
     - A node minted at a key naming no construct takes the key's path as `Provenance.Pointer`.
       Golden spec: 169 `Model`s, 3 `List`s and 45 properties.
   - **Codes**, to rekey what is keyed by a diagnostic code. At one pointer:
