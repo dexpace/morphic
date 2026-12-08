@@ -78,6 +78,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1payments/get/parameters/0"
@@ -149,6 +150,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1payments/post/parameters/0"
@@ -224,6 +226,7 @@
                   },
                   "required": true,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/components/parameters/Key"
@@ -241,6 +244,7 @@
                   },
                   "required": true,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1payments~1{id}/parameters/0"
@@ -324,6 +328,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1payments~1{id}/delete/parameters/0"
@@ -341,6 +346,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1payments~1{id}/delete/parameters/1"
@@ -358,6 +364,7 @@
                   },
                   "required": true,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1payments~1{id}/parameters/0"
@@ -445,6 +452,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1payments~1{id}/patch/parameters/0"
@@ -462,6 +470,7 @@
                   },
                   "required": true,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1payments~1{id}/parameters/0"

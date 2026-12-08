@@ -237,15 +237,15 @@ func TestPageStrategy_Constants(t *testing.T) {
 }
 
 // TestParameter_JSONContract pins Parameter's omitempty contract — ID, Name,
-// Type, Required, Docs, and Provenance carry no omitempty since every parameter
-// has an identity, a naming, a type, a required flag, a docs object, and a declaring
-// position; everything else is optional — and that a fully populated Parameter
-// round-trips.
+// Type, Required, Docs, Secret, and Provenance carry no omitempty since every
+// parameter has an identity, a naming, a type, a required flag, a docs object, a
+// redaction flag, and a declaring position; everything else is optional — and
+// that a fully populated Parameter round-trips.
 func TestParameter_JSONContract(t *testing.T) {
 	t.Parallel()
 	assertJSONContract(t, ir.Parameter{},
 		`{"id":"","name":{},"type":{"target":"","nullable":false},"required":false,"docs":{},`+
-			`"provenance":{"source":0}}`,
+			`"secret":false,"provenance":{"source":0}}`,
 		ir.Parameter{
 			ID:           "parameter/openapi/paths/~1items/get/parameters/id/query",
 			Name:         populatedNaming(),

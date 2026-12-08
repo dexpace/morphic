@@ -91,6 +91,7 @@
                       },
                       "required": true,
                       "docs": {},
+                      "secret": false,
                       "provenance": {
                         "source": 0,
                         "pointer": "/paths/~1accounts~1{account_id}~1members/parameters/0"

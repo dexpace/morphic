@@ -87,6 +87,7 @@
                     "message": "use filter instead",
                     "removalDate": "2027-01-15"
                   },
+                  "secret": false,
                   "unmodeled": {
                     "openapi:x-deprecated-reason": {
                       "reason": "vendor_extension",
@@ -303,6 +304,7 @@
                   "deprecation": {
                     "removalDate": "2031-01-01"
                   },
+                  "secret": false,
                   "unmodeled": {
                     "openapi:x-fern-availability": {
                       "reason": "vendor_extension",

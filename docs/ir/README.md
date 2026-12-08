@@ -100,8 +100,15 @@ compiler is planned to follow is [`planned-lowerings.md`](../compilers/planned-l
    not this generation's: a string that is not UTF-8, an object naming one member twice, and on
    reading a value the schema does not define, such as an unknown member, a type with no kind or a
    number where a string goes, or an absent or foreign `irVersion` ([ir-version](./ir-version.md)).
-   Every other invariant is `irverify`'s: a document breaking one, such as an `IDSpaces` kind
-   declared with no namespace, encodes and decodes as it is, bar a structure holding itself, above,
+   A plain `bool` is written even when false, so a reader sees each flag's value without knowing
+   its default; `Value.Bool` alone is left out at false, since a value's `kind` names its type and
+   every payload member of a `Value` is left out when zero
+   (`TestIR_EveryBooleanIsWrittenWhenFalse`). A decode reads the document alone: a member it
+   leaves out is zero whatever the destination held
+   (`TestDocument_UnmarshalReadsTheDocumentAlone`), and a refused one writes nothing
+   (`TestDocument_UnmarshalLeavesARefusedReceiverAsItWas`). Every other invariant is `irverify`'s:
+   a document breaking one, such as an `IDSpaces` kind declared with no namespace, encodes and
+   decodes as it is, bar a structure holding itself, above,
    and a nil type (`ir/nil-type`), which encodes as `null` and so reads back as a type with no kind.
    Refusing more in the codec would be a second reader of each invariant to keep in step with
    `irverify`, and a document breaking one could no longer be written out to see what broke.

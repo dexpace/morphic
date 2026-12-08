@@ -510,11 +510,14 @@ departs from it, with what holds each difference.
 - **Serialization:** JSON goes through `encoding/json/v2` and `encoding/json/jsontext` only;
   `encoding/json` (v1) is banned by the depguard lint, tests included. Explicit struct tags on
   every field: `omitempty` only on strings, slices and maps whose empty and absent forms mean the
-  same; `omitzero` on every other optional field (pointers, bools, numbers), because v2's
-  `omitempty` keeps a zero number or bool and drops a pointer to an empty struct, and on a
-  collection where nil and empty differ (`Operation.Auth`: absent inherits, `[]` is explicitly
-  public). A `Document` owns its bytes both ways: `MarshalJSONTo` pins the canonical options
-  (sorted maps, RFC 8785 minimal escaping, no invalid UTF-8), and `UnmarshalJSONFrom` reads
+  same; `omitzero` on every other optional field (pointers, numbers, a `bool` outside the IR),
+  because v2's `omitempty` keeps a zero number or bool and drops a pointer to an empty struct, and
+  on a collection where nil and empty differ (`Operation.Auth`: absent inherits, `[]` is explicitly
+  public). A plain `bool` a `Document` reaches takes neither: it is written even when false, so a
+  reader sees each flag's value without knowing its default, bar `Value.Bool`, whose `kind` names
+  the type (`TestIR_EveryBooleanIsWrittenWhenFalse`). A `Document` owns its bytes both ways:
+  `MarshalJSONTo` pins the canonical options (sorted maps, RFC 8785 minimal escaping, no invalid
+  UTF-8), and `UnmarshalJSONFrom` reads
   `irVersion` first, then refuses unknown members, duplicate names and invalid UTF-8 whatever the
   caller's options. A sub-structure encoded on its own takes the caller's options: pass
   `json.Deterministic(true)`. Each `TypeDef` kind codes itself through one generic kind-tagged

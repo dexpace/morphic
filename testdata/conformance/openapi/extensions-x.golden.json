@@ -103,6 +103,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:x-mark": {
                       "reason": "vendor_extension",
@@ -408,6 +409,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:x-mark": {
                       "reason": "vendor_extension",
