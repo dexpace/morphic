@@ -104,9 +104,11 @@ func TestSuppressionViolations_PlantedSpellingsAreCaught(t *testing.T) {
 		{"exhaustive ignore of a required default", "//exhaustive:ignore-default-case-required", "exhaustive:ignore"},
 		{"exhaustive ignore after a space", "// exhaustive:ignore", "exhaustive:ignore"},
 		{"exhaustive ignore in a block comment", "/*exhaustive:ignore*/", "exhaustive:ignore"},
+		{"exhaustive ignore in capitals", "//EXHAUSTIVE:IGNORE", "exhaustive:ignore"},
 		{"exhaustive defrequire=0", "//exhaustive:defrequire=0", "exhaustive:defrequire=0"},
 		{"exhaustive defrequire=0 after a space", "// exhaustive:defrequire=0", "exhaustive:defrequire=0"},
 		{"exhaustive defrequire=0 in a block comment", "/*exhaustive:defrequire=0*/", "exhaustive:defrequire=0"},
+		{"exhaustive defrequire=0 in mixed case", "//Exhaustive:DefRequire=0", "exhaustive:defrequire=0"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
