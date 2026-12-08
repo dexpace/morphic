@@ -80,6 +80,7 @@
                   "docs": {
                     "summary": "use-summary"
                   },
+                  "secret": false,
                   "unmodeled": {
                     "openapi:reference/0/required": {
                       "reason": "out_of_scope",
@@ -117,6 +118,7 @@
                   "docs": {
                     "summary": "s"
                   },
+                  "secret": false,
                   "unmodeled": {
                     "openapi:reference/1/x-alias": {
                       "reason": "out_of_scope",
@@ -334,6 +336,7 @@
                   "docs": {
                     "summary": "s"
                   },
+                  "secret": false,
                   "unmodeled": {
                     "openapi:reference/0/x-alias": {
                       "reason": "out_of_scope",

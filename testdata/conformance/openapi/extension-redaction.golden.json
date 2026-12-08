@@ -165,6 +165,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1keys/post/parameters/3"
@@ -182,6 +183,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:schema/x-sensitive": {
                       "reason": "vendor_extension",
@@ -209,6 +211,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "unmodeled": {
                     "openapi:schema/x-sensitive": {
                       "reason": "vendor_extension",
@@ -236,6 +239,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1keys/post/parameters/6"

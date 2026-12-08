@@ -78,6 +78,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "examples": [
                     {
                       "name": "five",

@@ -1278,3 +1278,8 @@ it sees. Changes made together in one bump are listed together under it.
   `Document.Types` (`ir/unreferenced-anonymous-type`,
   [type-graph](./type-graph.md#reachability-of-anonymous-types)). A consumer pinned to 0.72.0
   refuses the document on the new `targets` member.
+- **0.74.0** — `Parameter.Secret` is written when false, as `Property.Secret` and every other plain
+  `bool` but `Value.Bool` are ([design rule 5](./README.md#design-rules)), so a parameter no
+  redaction reaches carries `"secret": false` where it carried no `secret` member. No ID and no
+  diagnostic code moves. A consumer pinned to 0.73.0 refuses the document as another generation's;
+  read regardless, it would find the member it already reads, now on every parameter.
