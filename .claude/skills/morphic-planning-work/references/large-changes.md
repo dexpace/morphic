@@ -81,7 +81,7 @@ ones.
 - **Probe.** For each such decision, write its two most natural readings and the input telling them
   apart; the text excludes one.
 
-## Hand work on by pointing at the design, with every count a cap
+## Cite the design with capped counts at handoff, and probe returned claims
 `handoff-points-at-the-design`
 
 - **Rule.** A task handed to another session cites the design's section rather than restating it,
@@ -104,7 +104,7 @@ ones.
 - **Probe.** A grep of each record for the old wording prints nothing: the design's file,
   `gh issue view <tracker> --json body`, and `gh pr view <N> --json body`.
 
-## Give each issue found an owner and a number
+## Route each out-of-task defect to its mechanism's owner with a number or reason
 `found-issue-goes-to-its-mechanism`
 
 - **Rule.** A report names each defect it saw outside its task with an issue number or a written
@@ -210,8 +210,9 @@ ones.
 ## Review together the pull requests that touch one fact
 `review-together-what-touches-one-fact`
 
-- **Rule.** Pull requests that read or write one fact are reviewed on their trial merge before
-  either lands, or become one: reviewed apart, a defect only their merged build shows passes both.
+- **Rule.** A plan's pull requests that read or write one fact are reviewed on their trial merge
+  before either lands, or become one: reviewed apart, a defect only their merged build shows passes
+  both.
 - **Why.** A review of eleven open pull requests found defects only their merged build showed, silent
   in another merge order (#1809, #1810, #1813), and the merge train found more (#1840 with #1819,
   #1846 with #1833).
@@ -222,7 +223,7 @@ ones.
   its conflict form for a pair still conflicting once each has taken `main`
   (`.claude/skills/morphic-shipping-prs/references/merging-main.md#merge-main-first`).
 
-## Assign no version ahead of the merge
+## Assign no queued IRVersion in a multi-PR plan ahead of merge
 `no-version-ahead-of-the-merge`
 
 - **Rule.** A plan of several pull requests assigns none of them an `IRVersion`: each branch takes

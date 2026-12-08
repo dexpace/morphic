@@ -5,7 +5,7 @@ description: Use when writing or changing a test, a verifier, a lint or archtest
 
 # Verifying changes in morphic
 
-A result is evidence only when something outside it could have disagreed: a planted defect, a
+A result holds only when something outside could disagree: a planted defect, a
 probe, a `main` control, the opposite order. `CLAUDE.md`'s "Verify by executing" is the rule; this
 skill is how.
 
@@ -23,8 +23,8 @@ goes to the type owning the broken state
 | test T catches defect D | plant D by `references/mutation.md#plant-in-a-throwaway-worktree` or `references/mutation.md#overlay-before-a-copy`; the output names T failing, the mutant compiled, and the clean tree passes |
 | this guard or branch matters | force each side (`cond \|\| true`, `cond && false`); a test reddens for each. Coverage cannot see a side holding no statement |
 | order-independent | swap the declaration order; diff the documents, and the diagnostics as a sorted multiset |
-| no regression against main | `scripts/sweep.py`, against an unmerged base's head too (`references/differentials.md#sweep-against-the-unmerged-base`), or `references/differentials.md#argv-differential` for a change under `cmd/`; each new probe fails on `main`, and a build with the fix broken differs |
-| the fixture reaches the check | confirm where it lands: `morphic-harness` names what each oracle declined |
+| no regression against main | `scripts/sweep.py`, against an unmerged base's head too (`references/differentials.md#sweep-against-the-unmerged-base`), or `references/differentials.md#argv-differential` for a change under `cmd/morphic`; each new probe fails on `main`, and a build with the fix broken differs |
+| the fixture reaches the check | check `morphic-harness` names what each oracle declined |
 | a bound of N holds | lower it by one at each site; a test at N and N+1 notices |
 | this test reaches no network | `references/claims.md#no-network-through-a-logging-proxy` |
 | lowers to X, is dropped, is refused | compile that literal input; read the IR and every diagnostic (`.claude/skills/morphic-openapi-compiler/references/lossless-and-diagnostics.md#compile-and-read-every-finding`) |
@@ -36,7 +36,7 @@ goes to the type owning the broken state
   (`references/differentials.md#validate-the-instrument-first`).
 - Read every result line: an uncompiled mutant, an unrun test and another test's panic look like
   verdicts.
-- Iterate with `go test` on touched packages; before calling it done take `make gate` or CI's run
+- Iterate with `go test` on touched packages; before finishing run `make gate` or CI's run
   on the final head: `go test` passing is not the coverage gate
   (`references/toolchain.md#coverage-per-package`), and the gate neither races
   (`references/toolchain.md#race-before-done`) nor runs the full schema cases
@@ -50,13 +50,14 @@ It judges nothing: `references/differentials.md` reads the codes, `--help` the o
 
 ## References
 
-- `references/claims.md`: what comments, docs, commits and PR bodies say.
+- `references/claims.md`: what comments, docs, commits, PR bodies and safety arguments claim.
 - `references/derive-never-maintain.md`: counts, lists and copies that drift.
 - `references/sweep-every-site.md`: every site and sentence a change touches.
 - `references/tests-that-bite.md`: tests that fail when the code is wrong.
-- `references/assertions-and-reach.md`: what an assertion and a fixture reach.
-- `references/checkers.md`: scanners, lint and archtest rules that reach what they claim.
+- `references/assertions-and-reach.md`: assertions, fixtures, goldens, subtests, stability, failure
+  safety and test rewrites.
+- `references/checkers.md`: scanners, loaders, lint and archtest rules that reach what they claim.
 - `references/mutation.md`: planting defects without fooling yourself.
 - `references/differentials.md`: controls, corpus sweeps and generated inputs.
-- `references/toolchain.md`: Go versions, caches, coverage, test output, ports, runs and shell
-  tools that mislead probes.
+- `references/toolchain.md`: Go versions, dependency bumps, caches, coverage, test output, ports,
+  runs and shell tools.

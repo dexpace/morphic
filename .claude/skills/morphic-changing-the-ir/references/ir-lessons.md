@@ -52,8 +52,9 @@ design.
 - **Rule.** A struct field anywhere in package `ir`, unexported walker state included, meets the
   classification tests in `ir/irverify` and `ir`: an integer field needs an `integerFields` entry,
   a `[]string` a `stringLists` entry, an ID-typed field an `idPositions` entry in `ir`, and no map
-  may key an ID to an ID. Shrink walker state before classifying it. Remove a deleted field's
-  entry with it: each table's test refuses a stale entry.
+  may key an ID to an ID. Shrink walker state before classifying it (and keep `typeDef` reserved:
+  `references/ir-lessons.md#sealed-marker-reserved`). Remove a deleted field's entry with it: each
+  table's test refuses a stale entry.
 - **Why.** Walker state added for `ir.FlattenedProperties` failed all three tests, and an alias
   memo mapping an ID to an ID was refused (#1141); a pair of reference-key fields failed the
   integer test (#737).
@@ -155,15 +156,18 @@ design.
 - **Probe.** `go run ./cmd/morphic compile --verify` on #1980's two-owner spec (exit 2 at
   `162f83147`, exit 0 at `main`).
 
-## Never give a type in ir a method named typeDef
+## Never give a non-`TypeDef` type a `typeDef` method or embed a `TypeDef` kind
 `sealed-marker-reserved`
 
-- **Rule.** The `TypeDef` sum's completeness tests find its members by the unexported marker
-  method `typeDef`, so any type in `ir` with a method of that name becomes a phantom member. When
-  those tests redden after adding a type, check its method names before touching `allKinds`.
-- **Why.** A walker's `typeDef` method failed the kind-list tests and miscounted the payload
-  carriers in `pass` (#814).
-- **Probe.** `go test ./ir -run TestTypeDef` and `go test ./pass -run TestEncodingCarriers`.
+- **Rule.** The `TypeDef` completeness tests find members by the unexported marker method
+  `typeDef`, and `exhaustive` in `.golangci.yml` checks `ir.TypeDef` type switches against every
+  implementing type in scope. Any non-`TypeDef` type in `ir` declaring `typeDef`, or any type
+  anywhere embedding a `TypeDef` concrete kind, becomes a phantom member. Check method names and
+  embeds before touching `allKinds` or switch arms.
+- **Why.** A walker's `typeDef` method failed kind-list tests and miscounted payload carriers in
+  `pass` (#814); `.golangci.yml` enabled `exhaustive` on `ir.TypeDef` type switches (#2431).
+- **Probe.** `go test ./ir -run TestTypeDef`, `go test ./pass -run TestEncodingCarriers`, and
+  `make lint`.
 
 ## Restore what the old type guaranteed when you change it
 `type-held-invariants`
@@ -234,7 +238,7 @@ design.
   the PR body. Then take `references/ir-lessons.md#widened-field-consumers` and
   `.claude/skills/morphic-verifying-changes/references/sweep-every-site.md#sweep-prose-a-meaning-change-falsifies`.
 
-## A verdict landing on another node changes no meaning
+## Another node or a new ID namespace bumps nothing
 `verdict-on-another-node`
 
 - **Rule.** A lowering that mints a new node of a declared kind, moves a reference to another node,
@@ -322,10 +326,10 @@ design.
 
 - **Rule.** Before choosing a shape a consumer will use, write the job they do with it and the fact
   about real input it rests on, then count it on the golden spec and corpus through `ir`'s own
-  derivations
-  (`.claude/skills/morphic-reviewing-prs/references/design.md#program-from-the-document`).
+  derivations (`references/ir-lessons.md#measure-through-irs-own-derivation`,
+  `.claude/skills/morphic-reviewing-prs/references/design.md#program-from-the-document`).
   A program running the proposed rules shows only that they are total, assuming that fact;
-  a worked example, chosen because it fits, shows nothing; for code not yet built,
+  a worked example, chosen to fit, shows nothing; for code not yet built,
   `references/ir-lessons.md#premise-about-planned-code`.
 - **Why.** A design kept one error type per body, as a worked example had it, and a run placed every
   failure, yet most operations with several error bodies used one type for all, status telling
@@ -345,7 +349,7 @@ design.
 - **Probe.** `git grep -nE 'jsontext\.Value|RawValue' -- docs/emitters` lists the hint among its
   hits.
 
-## Reach an unexported IR derivation through `export_test.go`, never a copy
+## Measure with an unexported IR derivation through `export_test.go`, never a copy
 `measure-through-irs-own-derivation`
 
 - **Rule.** A measurement needing a derivation `ir` keeps unexported reaches it through a test-only

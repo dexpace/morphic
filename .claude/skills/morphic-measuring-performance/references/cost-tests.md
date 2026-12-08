@@ -56,7 +56,7 @@ gives. A clock does none of that reliably; a counter does.
   cost failed its ratio test (#1125).
 - **Probe.** Plant a quadratic, such as a walk per question, and see the averaged test redden.
 
-## Count allocations in each build that runs the test, and take the fewest
+## Run allocation and byte-count tests in every build that runs them, taking the fewest
 `count-in-the-gates-build`
 
 - **Rule.** Run an allocation or byte-count test in both of its builds before claiming it:
@@ -71,7 +71,7 @@ gives. A clock does none of that reliably; a counter does.
 - **Probe.** `go test ./<pkg> -covermode=atomic -coverprofile=/dev/null -count=50 -run '<Test>'`,
   then under `-race` alone.
 
-## Expect instrumentation to move what escapes
+## Avoid escapes from iterator closures, neighbour fields and map hints past eight
 `what-allocates-when-instrumented`
 
 - **Rule.** A closure over an iterator is free only where the compiler inlines it, which
@@ -84,17 +84,17 @@ gives. A clock does none of that reliably; a counter does.
 - **Probe.** `go build -gcflags=-m=1 ./<pkg>` for "moved to heap" and "leaking param content" on
   the types involved, then the allocation test in the gate's build.
 
-## Give an optimization a counting seam
+## Count an optimization through the seam the code already has
 `counting-seam-for-optimizations`
 
-- **Rule.** An optimization changes no output, so a mutant removing it passes every test reading
-  outputs alone. A counting seam is what lets a test observe that mutant, so it is never equivalent
+- **Rule.** An optimization changes no output, so removing it passes output-only tests. A counting
+  seam lets a test observe that mutant, so it is never equivalent
   (`.claude/skills/morphic-verifying-changes/references/mutation.md#equivalent-means-every-input`).
-  Count through the seam the code already has: a function parameter a pure function
-  takes, passed a counting closure from a `_internal_test.go` file, or, where a type does the work,
-  a function field set at construction and counted through an `export_test.go` helper, as
-  `OnVerify` in `engine/export_test.go` counts verifications. Assert the count per scenario. Code
-  with neither a seam nor a budget takes `references/cost-tests.md#cost-without-a-budget-or-seam`.
+  Count through the seam the code already has: a pure function's function parameter given a
+  counting closure in `_internal_test.go`, or a type's construction function field counted through
+  an `export_test.go` helper (`OnVerify` in `engine/export_test.go`). Assert the count per
+  scenario. Code lacking both a seam and a budget takes
+  `references/cost-tests.md#cost-without-a-budget-or-seam`.
 - **Why.** Removing a "do not verify again" shortcut changed no result and would have doubled
   `--verify`'s cost (#1119); `leastOf`'s early stop is held through the reader it takes as a
   parameter, by `TestLeastOf_StopsAtOther` (#1435).
@@ -118,7 +118,7 @@ gives. A clock does none of that reliably; a counter does.
 - **Probe.** A file under `ir/` importing `compilers/openapi/internal/budget` fails `go build ./ir`
   with `use of internal package ... not allowed`.
 
-## Measure a render through a real walk, not a zero path
+## Measure visitor allocations on real walks and on first meetings
 `allocs-miss-a-free-render`
 
 - **Rule.** `testing.AllocsPerRun` sees neither a render the compiler turns into a no-copy map
@@ -144,7 +144,7 @@ gives. A clock does none of that reliably; a counter does.
 - **Probe.** Allocate 64 MB inside the window and call `runtime.GC()` before the other window only;
   the count must hold.
 
-## Read allocation totals after the runtime has published them
+## Read allocation profiles and totals after the runtime has published them
 `exact-alloc-totals`
 
 - **Rule.** The `allocs` profile reflects the heap as of the last completed collection, and

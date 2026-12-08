@@ -41,7 +41,7 @@ it.
 - **Probe.** `git grep` each reader of the state's accessors and fields; the fix changes what
   every one of them reads, not one call site.
 
-## Retarget everything that names a renamed or deleted symbol
+## Retarget everything naming a renamed, moved, deleted or replaced symbol or mechanism
 `sweep-old-name-after-rename-or-delete`
 
 - **Rule.** When a change renames, moves, deletes or replaces a function, type, table or mechanism,
@@ -65,7 +65,7 @@ it.
   because `ignore-enum-types` still named the old path escaped, until a third commit pointed it at
   the new one (#1116).
 - **Probe.** `git grep -nF 'github\.com/speakeasy-api' -- .golangci.yml` prints forbidigo's `pkg:`
-  lines, which `git grep -nF 'github.com' -- .golangci.yml` misses, printing gci's `prefix` line.
+  lines, and `git grep -nF 'github.com/speakeasy-api' -- .golangci.yml` prints nothing.
 
 ## Sweep the spellings of a declaration a design document moves
 `sweep-a-design-stated-move`
@@ -94,7 +94,7 @@ it.
   `git grep -nF '<input>'` over the tree for each input whose result changed; read each hit against
   the new code; list callers for each precondition.
 
-## Sweep the tree for prose stating a field's old meaning
+## Sweep tree and doc code blocks for a field's or value's old meaning
 `sweep-prose-a-meaning-change-falsifies`
 
 - **Rule.** A change to what a field or a value means falsifies sentences stating the old meaning,
@@ -106,7 +106,7 @@ it.
   three sentences crediting the overlay outlived several review rounds, one in
   `docs/architecture.md`, outside the touched packages (#1680). An amended lookup in
   `docs/emitters/contract/type-table.md` kept its old comparison in its own Go block (#2241 at
-  095e4ba4f).
+  #2305's `095e4ba4f`).
 - **Probe.** `git grep -nE '<pattern>' -- . ':!testdata'`, as
   `(credit|Source).*overlay|overlay.*(credit|Source|index)|fallback` hit all three at `f060e417a`.
 
@@ -136,7 +136,7 @@ it.
 - **Probe.** `git grep -nE 'any target may render alike' 1d5b2bd69 -- .` hits all three stale
   summaries.
 
-## Find the guards a removed state served by coverage, not by name
+## Find guards serving a removed zero or empty state by coverage, not by name
 `removed-state-guards-by-coverage`
 
 - **Rule.** When a change makes a value's zero or empty state invalid, convert the tests off it,

@@ -1,9 +1,10 @@
 # Later rounds
 
-What a round reads from the third on, when it narrows to the fixes, when a miss sends it over the
-whole change again, and when a mechanism found twice is settled by a sweep, each from the reports
-`references/later-rounds.md#keep-each-rounds-report` keeps. `references/rounds.md` says how a
-round runs and when the loop ends.
+What a round reads from the third on, when it questions earlier fix text
+(`references/later-rounds.md#question-the-fixed-text-first`), narrows to fixes, widens on a miss,
+or settles a repeat mechanism (`references/later-rounds.md#mechanism-found-twice-gets-a-sweep`),
+each from the reports `references/later-rounds.md#keep-each-rounds-report` keeps.
+`references/rounds.md` says how a round runs and when the loop ends.
 
 ## Keep each round's report where the next round reads it
 `keep-each-rounds-report`
@@ -36,7 +37,7 @@ round runs and when the loop ends.
   the merged `HEAD`, a stacked PR's list held `main`'s files (#1614).
 - **Probe.** The reader's brief lists those cells; the report runs or settles each.
 
-## Question whether text an earlier fix added is needed before repairing it
+## From the third round, question whether earlier fix text is needed before repairing it
 `question-the-fixed-text-first`
 
 - **Rule.** From the third round on, answer a finding against text an earlier fix added by asking
@@ -49,15 +50,15 @@ round runs and when the loop ends.
 - **Probe.** For each fix, `git log -S'<sentence fixed>' --format='%h %s'` names the adding commit,
   and the report states whether that commit was a fix.
 
-## Narrow the round after a nit-only round to its fixes
+## From round 3, narrow a post-nit round whose fixes change no behaviour
 `nit-round-checks-its-fixes`
 
-- **Rule.** A nit-only round finds a `nit:` and no `issue:` or `question:`, or nothing but an
-  unreached or reopened cell. From the third round, the round after one reads only what
-  `references/later-rounds.md#narrowed-round-reads-the-fixes` lists, where each commit since fixes
-  a finding, leaving unchanged what production code, a script, rule or normative text does
+- **Rule.** A nit-only round finds a `nit:` and no `issue:` or `question:`, or only an unreached or
+  reopened cell. From round 3, the next round reads only
+  `references/later-rounds.md#narrowed-round-reads-the-fixes` where every commit since fixes a
+  finding without changing what production code, a script, rule or normative text does
   (`references/later-rounds.md#narrowing-reads-each-commit`), and no merge touched the change's
-  files. Its brief records that, or its report's `narrowed:` line where no agent runs. An `issue:`
+  files. Its brief (or report's `narrowed:` line when no agent runs) records that. An `issue:`
   sends the next round to `references/later-rounds.md#later-rounds-read-what-moved`; a wrong
   record, this one.
 - **Why.** Whatever their fixes, such rounds took 34% of reviewer CPU for 17% of `issue:` findings

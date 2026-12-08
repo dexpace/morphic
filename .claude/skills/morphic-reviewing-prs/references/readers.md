@@ -19,7 +19,7 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Probe.** Each reader's brief names one angle and its directory, and holds no finding of
   another's.
 
-## Give each later round an unanchored reader
+## Give each round from the second on an unanchored reader
 `fresh-reader-for-the-second-round`
 
 - **Rule.** From the second round, one fresh agent runs the angles, or two in a split round
@@ -51,7 +51,7 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
 - **Probe.** The reader's brief names each cell with its share and the budget as the shares' sum,
   and the report runs each cell or quotes why it could not.
 
-## Start every delegated reader at effort `xhigh`, never on a smaller model
+## Start delegated readers at effort `xhigh` where supported, never a smaller model
 `start-readers-at-xhigh`
 
 - **Rule.** Start each delegated reader at effort `xhigh` where the host has an effort setting, and
@@ -84,15 +84,15 @@ Who runs a round's angles, and how a delegated reader is briefed, housed and aud
   - Claude Code: effort
     `jq -r 'select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="Agent") | .input.effort // "unset"'`;
     batching
-    `jq -r 'select(.type=="assistant") | "\(.message.id) \([.message.content[]? | select(.type=="tool_use")] | length)"' | awk '{n[$1]+=$2} END {for (i in n) {c++; b+=n[i]>1}; print c, b}'`.
+    `jq -r 'select(.type=="assistant") | "\(.message.id) \([.message.content[]? | select(.type=="tool_use")] | length)"' | awk '{n[$1]+=$2} END {for (i in n) {c++; b+=n[i]>1}; if (c) print c, b}'`.
   - Antigravity: effort
     `jq -r '.tool_calls[]? | select(.name=="invoke_subagent") | .args.Model // "unset"'`; batching
-    `jq -r 'select(.tool_calls? != null) | (.tool_calls | length)' | awk '{c++; b+=$1>1} END {print c, b}'`.
+    `jq -r 'select(.tool_calls? != null) | (.tool_calls | length)' | awk '{c++; b+=$1>1} END {if (c) print c, b}'`.
 - **Why.** Claude Code's `.message.content[]` queries returned `0` and blank on an 83-call
   Antigravity transcript with 29 turns and 23 batched (#2272).
 - **Probe.** Run the host's queries on a recorded transcript and confirm non-zero turns.
 
-## Brief a reader to bound its commands
+## Brief a reader to bound long commands and confirm trial merges
 `reader-bounds-its-commands`
 
 - **Rule.** A delegated reader's brief asks it to bound each command that can outlast a few minutes

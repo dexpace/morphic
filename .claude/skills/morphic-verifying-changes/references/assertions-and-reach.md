@@ -51,12 +51,11 @@ it.
 - **Probe.** Write the one-line mutation the name describes and confirm that test, specifically,
   reddens; an unrelated change leaves it green.
 
-## Make test guards, globs and oracles fail on what they cannot classify
+## Make guards, self-checks, globs, fixtures and oracles fail on missing or unclassified input
 `test-guards-fail-closed`
 
-- **Rule.** A guard over declarations, a self-check, a glob, a fixture path or an oracle that can
-  decline fails on input it cannot classify or find: no silent skip of unparsed spellings or
-  aliases, no log-only self-check, no glob matching nothing, no `t.Skip` on a missing fixture in a
+- **Rule.** A declaration guard, self-check, glob, fixture path or oracle that can decline fails on
+  input it cannot classify or find: no silent skip of unparsed spellings or aliases, no log-only self-check, no glob matching nothing, no `t.Skip` on a missing fixture in a
   gate run, no oracle returning ok without comparing, no case expecting failure that does not
   first assert its fixture exists.
 - **Why.** Const-block guards skipped conversions and aliases, a benchmark read a missing path and
@@ -279,7 +278,7 @@ it.
 - **Probe.** Make the code take the first site in sort order instead of applying the rule; the
   fixture whose right site sorts last reddens.
 
-## When moving tests, keep every case and the right package
+## When moving or rewriting tests, keep every case and the right file and package
 `test-moves-preserve-cases-and-scope`
 
 - **Rule.** Diff test case names before and after a table rewrite; file each test with the source

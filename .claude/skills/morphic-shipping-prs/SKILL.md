@@ -5,8 +5,7 @@ description: Use when committing in this repository, writing or editing a commit
 
 # Shipping morphic changes
 
-`CLAUDE.md`'s "Commits & pull requests" section is the rule; this skill is how to meet it before a
-reviewer has to. A PR lands under its title, or its one commit's subject, and its pushed branch is
+`CLAUDE.md`'s "Commits & pull requests" section is the rule; this skill meets it before review. A PR lands under its title, or its one commit's subject, and its pushed branch is
 never rewritten.
 
 ## Before each commit
@@ -23,7 +22,7 @@ never rewritten.
 
 ## Before each push
 
-Run this from the repository root; with no `origin`, fetch by
+Run from the repository root; with no `origin`, fetch by
 `.claude/skills/morphic-reviewing-prs/references/rounds.md#review-without-origin` instead. N is the
 PR's number, or before it exists one past
 `gh api 'repos/dexpace/morphic/issues?state=all&per_page=1' --jq '.[0].number'`. `<base>` is the
@@ -55,7 +54,7 @@ serves until the PR opens.
 ```bash
 t=$(gh pr view N --json title --jq .title 2>/dev/null) || t="<title>"
 h=$(gh pr view N --json headRefName --jq .headRefName 2>/dev/null) || h=$(git branch --show-current)
-cd -P . && make check-lint-version && golangci-lint run --new-from-merge-base="origin/<base>" ./... &&
+cd -P . && make check-lint-version && golangci-lint run --allow-serial-runners --new-from-merge-base="origin/<base>" ./... &&
   <Upkeep's checks> &&
   python3.14 .claude/skills/morphic-shipping-prs/scripts/subjects.py --base "origin/<base>" --pushed "origin/$h" N "$t" &&
   git push origin "HEAD:refs/heads/${h:?name the branch}"
@@ -88,6 +87,8 @@ from the live copy (`references/commits-and-prs.md#edit-pr-body-from-live-copy`)
 
 ## References
 
-- `references/commits-and-prs.md`: commit and PR text, scope, recorded decisions, commit contents.
+- `references/commits-and-prs.md`: commit and PR text, scope, recorded decisions, commit contents,
+  `.gitignore`, splitting commits.
 - `references/closing-issues.md`: closing issues.
-- `references/merging-main.md`: merging `main` in, rewording unpushed commits, losing neither side.
+- `references/merging-main.md`: merging `main` in, rewording unpushed commits, recorded bases,
+  losing neither side.

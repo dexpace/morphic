@@ -24,7 +24,8 @@ whether the answer means anything.
 `planted-control`
 
 - **Rule.** Before trusting "identical to main", run a build with the fix deliberately broken. It
-  must differ.
+  must differ (for spelling or equivalence claims, take
+  `references/differentials.md#transform-differential`).
 - **Why.** All 40 generated documents agreed with `main` and with a broken fix, because none held
   the shape that differs (#772).
 
@@ -53,7 +54,7 @@ whether the answer means anything.
   generator found both on its first run (842 against 5 mismatches over 400 seeds) (#2014).
 - **Probe.** Plant a defect in the second level alone; the generator reports it.
 
-## Try an oracle change on a generator someone else wrote
+## Try a change to what an oracle forgives on a generator someone else wrote
 `oracle-change-meets-another-generator`
 
 - **Rule.** A change to what an oracle forgives is tried on inputs from a generator its author did
@@ -81,7 +82,8 @@ whether the answer means anything.
   library that wrote it: for the harness's re-encoding, compile the rewritten output and compare it
   against compiling the source.
 - **Why.** Sweeping 673,680 re-encodings with yaml.v3 missed a literal block scalar ending in
-  raw U+2029, causing 192 false order findings at `4c3574d8` merged with `cfb36631` (#2279).
+  raw U+2029, causing 192 false order findings at #2179's `4c3574d8` merged with `cfb36631`
+  (#2279).
 - **Probe.** Plant a value the writer's library and consumer read differently (a literal block
   scalar ending in raw U+2029); the check reports it.
 
@@ -94,7 +96,7 @@ whether the answer means anything.
   end the binder could not place (#1016; `TestBindAll_BindsEveryRefInTheCorpus`
   is the kept probe).
 
-## Plant every field a structured comparison key leaves out
+## Plant every field a replaced whole-value comparison read
 `structured-key-plants-every-field`
 
 - **Rule.** A structured key built from chosen fields replacing a whole-value comparison drops
@@ -116,13 +118,14 @@ whether the answer means anything.
   check had reached nothing (#933). A transform differential showed docs moving rather than lost
   (#728).
 
-## Classify crashes against a build with the refusal off
+## Check a refusal change against main and a build with the refusal off
 `three-build`
 
 - **Rule.** For a change to what is refused, run each generated document through `main`, the branch,
-  and the branch with the refusal planted off. Require: a branch crash implies a `main` crash; a
-  clean `main` compile implies a clean branch compile; a branch-only refusal fails in the no-refusal
-  build.
+  and the branch with the refusal planted off (classifying crashes by
+  `references/differentials.md#crash-oracle-text`). Require: a branch crash implies a `main` crash;
+  a clean `main` compile implies a clean branch compile; a branch-only refusal fails in the
+  no-refusal build.
 - **Why.** It found crashes `main` had and a draft refusal of a clean document (#946).
 
 ## A crash oracle reads the crash, not the exit status
@@ -133,17 +136,19 @@ whether the answer means anything.
 - **Why.** A panic also exits with status 2, so an oracle reading the status alone records any panic
   as the overflow it looks for; the reach oracle classifies its child's output instead (#942).
 
-## Compare diagnostics as a sorted multiset
+## Compare types, operation targets and diagnostics as a multiset in a two-order test
 `two-order-diagnostics`
 
 - **Rule.** In a two-order test, compare types order-invariantly and diagnostics as a sorted
   multiset keyed as `diagnosticSet` in `internal/harness/order.go` keys them: severity, code,
-  pointer, node, source and whether a position is set, but not the message, which may list
-  keywords in source order. Compare each operation's type targets too.
+  pointer, whether a position is set, node, source, `WrittenBy`, `Inferred`, and each `Related`
+  entry's role and provenance fields, but not the message, which may list keywords in source order
+  (`references/differentials.md#structured-key-plants-every-field`,
+  `references/differentials.md#cmp-diff-random`). Compare each operation's type targets too.
 - **Why.** Diagnostics append in walk order, which the permutation changes (#808). A types-only diff
   missed a reference that took a type already interned at its pointer (#591).
 
-## A clean order oracle says nothing of an order it forgives
+## A clean order oracle says nothing of what it forgives or never permutes
 `order-oracle-reads-what-it-compares`
 
 - **Rule.** Before trusting a clean order oracle, read what it forgives: `orderFree` and
@@ -215,8 +220,8 @@ whether the answer means anything.
 `argv-differential`
 
 - **Rule.** `scripts/sweep.py` runs only `compile`, with one set of flags on both builds, so it
-  cannot see a change to argument parsing, help or another subcommand. For a change under `cmd/`,
-  run both builds over every spelling `docs/cli.md` documents and each misuse class (no operand, an
+  cannot see a change to argument parsing, help or another subcommand. For a change under
+  `cmd/morphic`, run both builds over every spelling `docs/cli.md` documents and each misuse class (no operand, an
   unknown flag, conflicting flags, a stray `--`, a one-dash long flag), and read stdout, stderr and
   the exit code against `docs/cli.md#exit-codes`.
 - **Why.** Moving the CLI onto a framework turned `morphic -- compile <spec>`, which had compiled,
@@ -230,8 +235,9 @@ whether the answer means anything.
 - **Rule.** A build rerun over one spec, such as `main`'s side of repeated sweeps, takes
   `--cache-dir <dir>`, after `--` for `scripts/sweep.py`; a build of changed code misses, so only
   an unchanged side gains, and a `--verify` run takes no part. The key holds the spec's path and
-  the working directory, so keep both fixed. A cost measurement never takes the flag, as it would
-  time the hit.
+  key holds the spec's path and the working directory, so keep both fixed
+  (`references/differentials.md#cache-key-names-the-executable`). A cost measurement never takes
+  the flag, as it would time the hit.
 - **Why.** Golden `validate` on one thread, the collector on, took 103.7G instructions (101.1 to
   104.5) uncached and 9.47G (9.46 to 9.58) on a hit (#1304), diagnostics identical (spec
   @d04a1ddd, morphic @c1d984a06).
@@ -261,23 +267,28 @@ whether the answer means anything.
   difference from a sweep with no flag, and exit 2 on four specs with `-- --verify` (#1513, #1553).
 - **Probe.** The planted control's sweep, with the flag, lists a difference.
 
-## Settle a change to no production code with two identical builds
+## Settle a change to no code `cmd/morphic` links with two identical builds
 `identical-builds-for-no-production-change`
 
-- **Rule.** For a change that alters no production code, build `cmd/morphic` on both sides with
+- **Rule.** For a change altering no code `cmd/morphic` links (packages outside its graph, such as
+  `emitters/*`, `pathfold` and other binaries under `cmd/`, are checked by their own builds),
+  build `cmd/morphic` on both sides with
   `go build -trimpath -buildvcs=false -o <file> ./cmd/morphic`: byte-identical builds settle every
-  angle reading output at once. Without both flags, two trees of one revision build different
-  binaries, as each records its path and its VCS state.
+  angle reading its output at once. Without both flags, two trees of one revision build different
+  binaries, as each records its path and VCS state.
 - **Why.** Two unpacked copies of one revision, one with a `git init`, built different binaries
   under a plain `go build` and under `-trimpath` alone, and one under both, and two reviews worked
   this out unaided (#1381, #1515, #1554).
-- **Probe.** `cmp` of the two builds exits 0, and exits 1 with a production file planted on one
-  side.
+- **Probe.** `cmp` of the two builds exits 0, and exits 1 with a file `cmd/morphic` links planted on
+  one side.
 
 ## A real-world corpus guards against regressions; it does not prove a fix
 `corpus-is-a-guard`
 
-- **Rule.** Sweep every corpus you have, but show that a fix works with inputs that spell the case.
+- **Rule.** Sweep every corpus you have (or settle no-code changes by
+  `references/differentials.md#identical-builds-for-no-production-change` and check joins by
+  `references/differentials.md#invariant-probe`), but show that a fix works with inputs that spell
+  the case.
 - **Why.** About two thousand real specs were identical on `main` and a fixing branch, because a few
   dozen wrote the construct at all (#781).
 
@@ -298,8 +309,8 @@ whether the answer means anything.
 - **Rule.** An empty, passing or "identical" result counts only if the check reached the input. Run
   each verifier, command and differential once against a known positive. Beside any "identical", "0
   differ" or "none found", report the exit codes on each side, the bytes of output, the files parsed
-  and the positive control's hit. A transform oracle re-parses its rewritten input before blaming
-  the code.
+  and the positive control's hit. A transform oracle re-parses its rewritten input through its
+  consumer (`references/differentials.md#judge-a-rewrite-by-its-consumer`) before blaming the code.
 - **Why.** A verifier was wired into CI and never met the output it checked; an invalid flag made
   every run exit 2, so a sweep read "identical"; a missing YAML parser, relative paths and a missing
   `timeout` each produced a false zero (#135, #200, #566, #591, #592, #933, #1032).

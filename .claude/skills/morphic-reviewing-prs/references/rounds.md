@@ -101,8 +101,8 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   `GH_REPO=<owner>/<repo>`, which `gh` and its placeholders read without a remote. Where the
   repository must stay unwritten, probe through
   `.claude/skills/morphic-verifying-changes/references/mutation.md#overlay-before-a-copy`; review
-  in a local clone holding the history and writing only its directory: `git clone -n <repo> <dir>`,
-  `git -C <dir> update-ref refs/remotes/origin/main <base>`, then
+  in a local clone with history (`references/rounds.md#clone-with-no-checkout`):
+  `git clone -n <repo> <dir>`, `git -C <dir> update-ref refs/remotes/origin/main <base>`, then
   `git -C <dir> switch --detach <head>`.
 - **Why.** #1233's, #1235's and #1238's reviews improvised these, one writing metadata its round
   ruled out. `subjects.py` exits 2 when `main` sits in a ref of another name (#1403). With no
@@ -167,7 +167,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   run missing.
 - **Probe.** The command at the head, beside `gh pr view <N> --json headRefOid,statusCheckRollup`.
 
-## Pass a full SHA and `--event pull_request`
+## Pass a full SHA and `--event pull_request` to `gh run list --commit`
 `gate-run-needs-a-full-sha`
 
 - **Rule.** `gh run list --commit` matches full SHAs only: pass `"$(git rev-parse <head>)"` and
@@ -222,7 +222,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 - **Probe.** For each finding, name the text that could have excused it and what sorted the tool's
   hits.
 
-## A deliberate oddity is excused only by a comment at its line
+## Excuse an oddity only by a line comment or a reasoned `.golangci.yml` exclusion
 `oddity-needs-a-comment`
 
 - **Rule.** A deliberate oddity, such as a policy or a choice resting on an open issue, is a finding
@@ -246,20 +246,18 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   false breaches (#1178).
 - **Probe.** Each `issue:` and `nit:` in the report gives its command, its input and its quoted rule.
 
-## Read the reviews already standing once the angles are done
+## Read standing reviews and PR comments once the angles are done
 `read-standing-reviews`
 
-- **Rule.** After the angles, not before, as a list read first sets the agenda as a PR body does,
-  read the PR's reviews and comments with the commit each was written on, or a conversation
-  comment's time. Check each against the head: one fixed is not reported again, one open is
-  carried into the report, and one its author declined is answered, not repeated
-  (`references/rounds.md#disprove-a-decline`).
-- **Why.** A review requested changes while later work went on as though the PR only awaited an
-  approval, seen only when a status check happened to print it (#1169). #2179's conversation held
-  three `nit:` findings the review comments' path did not list (#2379).
+- **Rule.** After the angles, not before (a list read first sets the agenda like a PR body), read
+  the PR's reviews and comments with each review's commit or comment's time. Check each against the
+  head: fixed ones stay silent, open ones enter the report, and declined ones are answered, not
+  repeated (`references/rounds.md#disprove-a-decline`).
+- **Why.** A review requested changes while work continued unseen (#1169); #2179's conversation
+  held three `nit:` findings review comments missed (#2379).
 - **Probe.** `gh api --paginate repos/dexpace/morphic/pulls/<N>/reviews --jq '.[] | [.user.login, .state, .commit_id] | @tsv'`,
-  the same path ending `comments`, and `issues/<N>/comments`, printing `.created_at` for the
-  commit it lacks.
+  `pulls/<N>/comments` (`[.user.login, .commit_id]`), and `issues/<N>/comments`
+  (`[.user.login, .created_at]`).
 
 ## Disprove the fact a decline rests on, as a finding
 `disprove-a-decline`
@@ -275,7 +273,8 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 `design-the-fix-first`
 
 - **Rule.** Before writing a fix, a redesign or any edit a finding calls for, name the mechanism
-  behind the finding and every site of it, and at least two candidates: the smallest change and the
+  behind the finding and every site of it, and at least two candidates
+  (`references/later-rounds.md#question-the-fixed-text-first`): the smallest change and the
   one at the owner of the broken invariant. Check each against every requirement the mechanism must
   meet
   (`.claude/skills/morphic-changing-the-ir/references/designing-emitters.md#prototype-against-every-requirement`),
@@ -338,7 +337,7 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   doubled by counting transcript records, with no sign either was unchecked (#1532, #1542).
 - **Probe.** The first calls after a compaction read those three.
 
-## Review the tree as it will merge
+## Recheck the merged tree after fixes land or `main` or the base merges in
 `recheck-against-final-tree`
 
 - **Rule.** After review fixes land, short of
@@ -357,9 +356,10 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
 ## Grep main's added lines for a changed meaning
 `recheck-reads-mains-added-lines`
 
-- **Rule.** Where a branch changes a meaning (an IR field's, a lowering's, a code's), also grep
-  `main`'s added lines since the merge base for the field and its old values:
-  `git diff "$(git merge-base <head> "$main")" "$main" | grep -E '^\+' | grep -nE '<field>|<old value>'`.
+- **Rule.** Where a branch changes a meaning (an IR field's, a lowering's, a code's), also scan
+  `main`'s added lines since the pre-merge base (`<pre>` is `<merge>^1` after a merge, else
+  `<head>`):
+  `git diff "$(git merge-base <pre> "$main")" "$main" | awk -v pat='<field>|<old value>' '/^diff --git/{f=$4} /^\+[^+]/ && $0 ~ pat {print f": "$0}'`.
   Read each hit against the new meaning.
 - **Why.** #1784 touched none of #1783's files (0, 0) while `main`'s added lines held 41
   `Explode`/`explode` hits, including `docs/emitters/refine/text.md` (`0cd087ff6`, #1794).
@@ -380,15 +380,16 @@ narrowed: <round before>, <its findings>, <each commit since, its finding, why i
   sampled what it checked (#1402).
 - **Probe.** The report gives each round's matrices in full, and each miss its cell.
 
-## End a review only on a round that finds nothing and leaves nothing
+## End a review only on a round with no `issue:`, `nit:` or open cell
 `review-ends-with-nothing-left`
 
 - **Rule.** A cell a round's budget leaves is named unreached, never reported clean. The review
   ends on a round with no `issue:` or `nit:` and no cell unreached or reopened
   (`references/readers.md#audit-what-a-reader-cleared`,
   `references/rounds.md#unfinished-run-leaves-its-cell-unreached`); after any other, the next round
-  runs from the setup, and from the third round reads what
-  `references/later-rounds.md#later-rounds-read-what-moved` or
+  runs from the setup (settling repeat mechanisms by
+  `references/later-rounds.md#mechanism-found-twice-gets-a-sweep`), and from the third round reads
+  what `references/later-rounds.md#later-rounds-read-what-moved` or
   `references/later-rounds.md#nit-round-checks-its-fixes` says.
 - **Why.** A round of #1522 listed beside its findings the prescribed commands it had not run;
   under a bar of no `issue:` or `nit:` alone, that list beside no findings would have ended the

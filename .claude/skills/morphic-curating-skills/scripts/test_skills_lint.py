@@ -177,6 +177,52 @@ class LintTest(unittest.TestCase):
             f"notes.txt:1: {cited} holds no rule gone",
         ])
 
+    def test_a_rule_citation_key_is_read_whole_including_uppercase(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # Trailing, leading and interior uppercase letters, underscores and in-span dots are all
+        # read as part of the key, while sentence punctuation outside backticks ends the sentence.
+        bad = ("Bad `references/r.md#do-the-thingX`, `references/r.md#Do-the-thing`,\n"
+               "`references/r.md#do-the-Thing`, `references/r.md#do_the_thing` and "
+               "`references/r.md#do-the-thing.`.\n"
+               "Prose references/r.md#do-the-thing. and references/r.md#do-the-thingX. and "
+               "references/r.md#Do-the-thing.\n")
+        write(self.root, skill, GOOD_SKILL + bad)
+        write(self.root, "CLAUDE.md",
+              "See `.claude/skills/good-skill/references/r.md#do-the-thingX`,\n"
+              "`.claude/skills/good-skill/references/r.md#Do-the-thing`, and\n"
+              ".claude/skills/good-skill/references/r.md#do-the-thing.\n")
+        n = GOOD_SKILL.count("\n") + 1
+        cited = ".claude/skills/good-skill/references/r.md"
+        want = [
+            f"{skill}:{n}: references/r.md holds no rule do-the-thingX",
+            f"{skill}:{n}: references/r.md holds no rule Do-the-thing",
+            f"{skill}:{n + 1}: references/r.md holds no rule do-the-Thing",
+            f"{skill}:{n + 1}: references/r.md holds no rule do_the_thing",
+            f"{skill}:{n + 1}: references/r.md holds no rule do-the-thing.",
+            f"{skill}:{n + 2}: references/r.md holds no rule do-the-thingX",
+            f"{skill}:{n + 2}: references/r.md holds no rule Do-the-thing",
+            f"CLAUDE.md:1: {cited} holds no rule do-the-thingX",
+            f"CLAUDE.md:2: {cited} holds no rule Do-the-thing",
+        ]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_a_module_path_off_golang_org_is_not_a_tree_path(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # Go module paths under any host name pass; a relative ./ prefix, .., dotfiles and
+        # uppercase filenames remain held to the tree.
+        write(self.root, "CLAUDE.md", "# CLAUDE\n")
+        good = ("Run `git grep -nF 'github.com/speakeasy-api' -- ir/a.go`, "
+                "`go get github.com/spf13/cobra`, `go get golang.org/x/text`,\n"
+                "`go get go.yaml.in/yaml/v3` and `go get gopkg.in/yaml.v3`.\n")
+        bad = ("Not `./github.com/speakeasy-api`, `../outside.md`, `.claude/gone/x.md`, "
+               "`CLAUDE.md/x` or `gone/a.go`.\n")
+        write(self.root, skill, GOOD_SKILL + good + bad)
+        n = GOOD_SKILL.count("\n") + 3
+        want = [f"{skill}:{n}: {p} does not exist" for p in (
+            "./github.com/speakeasy-api", "../outside.md", ".claude/gone/x.md",
+            "CLAUDE.md/x", "gone/a.go")]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
     def test_a_span_path_is_held_whatever_its_first_segment(self):
         skill = ".claude/skills/good-skill/SKILL.md"
         # Each span below names no repository path, by its form or by its first segment.

@@ -88,7 +88,7 @@ yourself. These rules are the ways that reading still lies.
 - **Probe.** `timeout 5 go test -count=1 ./<hanging package>; echo $?` prints 124 and no `FAIL`
   (on macOS, `gtimeout` from `coreutils`).
 
-## Count a table row's kill only from the row run alone
+## Count a shared-state table row's kill only from the row run alone
 `a-kill-in-a-row-run-alone`
 
 - **Rule.** Where a table's rows share state, run each row a mutant fails on its own before counting

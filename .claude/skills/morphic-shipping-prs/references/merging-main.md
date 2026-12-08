@@ -115,7 +115,7 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 - **Probe.** `git log --merges --format=%s "origin/<base>"..HEAD | grep -E "into HEAD$|'refs/"`
   prints nothing; the push checklist's `cs` grep matches `into HEAD`.
 
-## Replay a branch's own diff onto main to leave a stack
+## Replay a branch's diff onto main off an unneeded/missing base
 `replay-own-diff-onto-main`
 
 - **Rule.** To move a PR off a base it does not need, or merge one whose base head is gone, replay
@@ -364,7 +364,7 @@ merge says nothing about it. These rules are the ways a merge loses one side.
 - **Probe.** Each of those checks on each tree `references/merging-main.md#trial-merge-happened`
   builds and confirms.
 
-## Count a cap two open PRs share at each one's head
+## Count a cap two open PRs share by net change at each head and on their trial merge
 `cap-two-prs-share`
 
 - **Rule.** When a change brings a capped type or file within what another open PR adds, count the

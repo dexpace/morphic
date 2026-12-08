@@ -59,12 +59,15 @@
 - **Probe.** Each long command names an output file and runs in the background or under its own
   flag; `grep -nE 'until |while .*sleep|perl -e'` over the round's commands is empty.
 
-## A re-exec'd child writes coverage only when it exits through os.Exit
+## Re-exec'd test children discard coverage; cover their paths in-process and run `make coverage`
 `child-coverage`
 
-- **Rule.** After changing how a re-exec'd test child starts or exits, run `make coverage`.
+- **Rule.** `internal/exectest/exectest.go` redirects `GOCOVERDIR` to a discarded temp directory on
+  every child, so a re-exec'd test child adds no coverage to `make coverage`. Cover child-only
+  statements in-process as well, and run `make coverage` after changing how a re-exec'd test child
+  starts or exits.
 - **Why.** Moving an oracle from a `TestMain` hook to a `-test.run` child dropped a statement's only
-  coverage (#942).
+  coverage (#942); `exectest.Command` later isolated child coverage (#1233, #1414).
 
 ## A failed result is not cached, so the rerun names the package
 `cached-rerun`
@@ -116,7 +119,7 @@
 - **Probe.** For a fast test, `git checkout` an input its `-test.testlogfile` lists, run twice,
   `sleep 2` and run twice more: only the last is `(cached)`.
 
-## A script started with `&` ignores an interrupt
+## A script a non-interactive shell starts with `&` ignores SIGINT
 `background-start-ignores-sigint`
 
 - **Rule.** A script a non-interactive shell starts with `&` inherits SIGINT ignored, and bash
@@ -239,17 +242,16 @@
 ## Filter go test output through grep -a
 `grep-test-output-as-text`
 
-- **Rule.** Filter `go test` output, piped or written to a file, with `grep -a`: macOS's grep
-  judges input binary from its first read, so a NUL in a test's message prints
-  `Binary file (standard input) matches` in place of every matching line, still exiting 0. `-c`
-  and `-q` count and exit alike either way. Under `-v` the NUL can land past that first read and
-  hide nothing, so one clean run clears no filter.
-- **Why.** A filter for `--- FAIL`, `FAIL` and `ok` lines printed none while a test failed on a
-  message holding a NUL (#2383).
-- **Probe.** In a scratch module whose one test calls `t.Errorf("got %s", "a\x00b")`,
-  `go test -count=1 . 2>&1 | /usr/bin/grep -E '^(--- FAIL|ok|FAIL)'` prints
-  `Binary file (standard input) matches` and exits 0; with `-a` it prints `--- FAIL`, and `-c`
-  prints 4.
+- **Rule.** Filter `go test` output, piped or in a file, with `grep -a`: macOS BSD grep (from its
+  first read) and GNU grep on Linux treat input holding a NUL as binary, suppressing matching lines
+  and printing `Binary file (standard input) matches` (macOS) or
+  `grep: (standard input): binary file matches` (Linux) while exiting 0. `-c` and `-q` work either
+  way. Under `-v` on macOS, a NUL can land past the first read and hide nothing, so one clean run
+  clears no filter.
+- **Why.** A filter for `--- FAIL`, `FAIL` and `ok` printed none when a failure held a NUL (#2383).
+- **Probe.** On a scratch test calling `t.Errorf("got %s", "a\x00b")`,
+  `go test -count=1 . 2>&1 | /usr/bin/grep -E '^(--- FAIL|ok|FAIL)'` prints the binary-file notice
+  and exits 0; `-a` prints `--- FAIL`, and `-c` prints 4.
 
 ## Diff sorted sets in one collation
 `one-collation-for-sort-and-comm`
@@ -264,7 +266,7 @@
   `printf 'B\na\n' > x; printf 'a\n' > y; LC_ALL=en_US.UTF-8 comm -13 x y` prints `a`, and
   `LC_ALL=C comm -13 x y` prints nothing.
 
-## Take into a hand-made bump only what its modules require
+## Follow CONTRIBUTING on every dependency update, taking only required indirects by hand
 `dependency-bump-takes-what-it-requires`
 
 - **Rule.** A dependency update follows `CONTRIBUTING.md`'s "Merge a dependency update", which sends
@@ -299,5 +301,5 @@
   defect in the change: install the version the `Makefile` pins and rerun.
   `make check-lint-version` only warns of the mismatch, and whether it should fail is #1524.
 - **Why.** A local `make gate` on #1278's merged tree stopped at lint on `could not import math`,
-  under golangci-lint 2.13.2 where CI pins 2.14.0 (#1286).
+  under golangci-lint 2.13.2 where CI pinned 2.14.0 (#1286).
 - **Probe.** `make check-lint-version` prints the local and pinned versions.
