@@ -236,33 +236,37 @@ class LintTest(unittest.TestCase):
     def test_rule_citations_reads_every_punctuation_mark_as_documented(self):
         # The reading rule_citations documents, stated here rather than taken from its constants
         # so that a mark dropped from or added to them is seen. In prose, after a space or a span,
-        # these marks end a key and sentence punctuation leaves its end; in a span the key runs to
-        # the span's end, short of the mark closing a quote or bracket just before the citation.
-        # The first mark ending a key ends it, wherever it stands, and a key left empty is read as
-        # written.
+        # a key ends at its first mark of prose_ends, and then every sentence mark at its end is
+        # stripped; in a span it runs to the span's end, cut at the first mark closing a quote or
+        # bracket just before the citation. A key left empty is read as written. Each mark but the
+        # backtick is tried alone, before a letter and before each such mark, as the steps compose.
         prose_ends, sentence = ",;)]\"'", ".:!?"
         closes = {"'": "'", '"': '"', "(": ")", "[": "]"}
         marks = [mark for mark in string.punctuation if mark != "`"]
+
+        def in_prose(written: str) -> str:
+            ends = [written.index(mark) for mark in prose_ends if mark in written]
+            return written[:min(ends, default=len(written))].rstrip(sentence)
+
+        def in_span(written: str, opener: str) -> str:
+            closer = closes.get(opener)
+            return written[:written.index(closer)] if closer and closer in written else written
+
+        wrong = []
         for stem in ("do-the-thing", ""):
             cite = "references/r.md#" + stem
-            for mark in marks:
-                for tail in ("", "s", "s" + mark):
-                    written = stem + mark + tail
-                    if mark in prose_ends:
-                        prose = stem
-                    elif mark in sentence and written.endswith(mark):
-                        prose = written[:-1]
-                    else:
-                        prose = written
-                    cases = [(f"See {cite}{mark}{tail} more.", prose),
-                             (f"`a`{cite}{mark}{tail} more.", prose)]
-                    cases += [(f"`{opener}{cite}{mark}{tail}`",
-                               stem if closes.get(opener) == mark else written)
+            for first in marks:
+                for rest in ("", "s", *marks):
+                    written = stem + first + rest
+                    cases = [(f"See {cite}{first}{rest} more.", in_prose(written)),
+                             (f"`a`{cite}{first}{rest} more.", in_prose(written))]
+                    cases += [(f"`{opener}{cite}{first}{rest}`", in_span(written, opener))
                               for opener in ["", *marks]]
                     for line, key in cases:
-                        with self.subTest(line=line):
-                            self.assertEqual(list(skills_lint.rule_citations(line)),
-                                             [("references/r.md", key or written)])
+                        read = list(skills_lint.rule_citations(line))
+                        if read != [("references/r.md", key or written)]:
+                            wrong.append((line, read, key or written))
+        self.assertEqual(wrong[:10], [], f"{len(wrong)} lines read otherwise than documented")
 
     def test_a_module_path_off_golang_org_is_not_a_tree_path(self):
         skill = ".claude/skills/good-skill/SKILL.md"

@@ -300,9 +300,9 @@ class SweepTest(unittest.TestCase):
 
     def test_path_prefix_spells_every_byte_as_rfc_8785_writes_it(self):
         # Every byte a directory name can hold, spelled as RFC 8785 section 3.2.2.2, which the IR's
-        # encoding pins, writes it: five short escapes, every other control a lowercase \u00xx, a
-        # quote and a backslash escaped, and the rest as itself. A byte that is not UTF-8 keeps
-        # its bytes rather than raising, though no IR holds such a path.
+        # encoding pins, writes it: five short escapes, every other byte below 0x20 a lowercase
+        # \u00xx, a quote and a backslash escaped, and the rest as itself. A byte that is not UTF-8
+        # keeps its bytes rather than raising, though no IR holds such a path.
         short = {0x08: b"\\b", 0x09: b"\\t", 0x0A: b"\\n", 0x0C: b"\\f", 0x0D: b"\\r"}
         for byte in range(1, 256):
             if byte == ord("/"):
