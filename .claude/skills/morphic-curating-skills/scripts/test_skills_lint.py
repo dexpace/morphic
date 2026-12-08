@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -176,6 +177,114 @@ class LintTest(unittest.TestCase):
             f"ir/testdata/in.md:1: {cited} holds no rule gone",
             f"notes.txt:1: {cited} holds no rule gone",
         ])
+
+    def test_a_rule_citation_key_is_read_whole_including_uppercase(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # Trailing, leading and interior uppercase letters, underscores and in-span dots are all
+        # read as part of the key, while sentence punctuation outside backticks ends the sentence.
+        bad = ("Bad `references/r.md#do-the-thingX`, `references/r.md#Do-the-thing`,\n"
+               "`references/r.md#do-the-Thing`, `references/r.md#do_the_thing` and "
+               "`references/r.md#do-the-thing.`.\n"
+               "Prose references/r.md#do-the-thing. and references/r.md#do-the-thingX. and "
+               "references/r.md#Do-the-thing.\n")
+        write(self.root, skill, GOOD_SKILL + bad)
+        write(self.root, "CLAUDE.md",
+              "See `.claude/skills/good-skill/references/r.md#do-the-thingX`,\n"
+              "`.claude/skills/good-skill/references/r.md#Do-the-thing`, and\n"
+              ".claude/skills/good-skill/references/r.md#do-the-thing.\n")
+        n = GOOD_SKILL.count("\n") + 1
+        cited = ".claude/skills/good-skill/references/r.md"
+        want = [
+            f"{skill}:{n}: references/r.md holds no rule do-the-thingX",
+            f"{skill}:{n}: references/r.md holds no rule Do-the-thing",
+            f"{skill}:{n + 1}: references/r.md holds no rule do-the-Thing",
+            f"{skill}:{n + 1}: references/r.md holds no rule do_the_thing",
+            f"{skill}:{n + 1}: references/r.md holds no rule do-the-thing.",
+            f"{skill}:{n + 2}: references/r.md holds no rule do-the-thingX",
+            f"{skill}:{n + 2}: references/r.md holds no rule Do-the-thing",
+            f"CLAUDE.md:1: {cited} holds no rule do-the-thingX",
+            f"CLAUDE.md:2: {cited} holds no rule Do-the-thing",
+        ]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_a_rule_citation_key_in_a_span_runs_to_the_spans_end(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # In a span, punctuation after a key is the key's, wherever the citation stands in the
+        # span, bar a quote or bracket closing one that opens the citation. In prose, punctuation
+        # after a key ends its sentence, and a key of punctuation alone is reported.
+        bad = ("`references/r.md#do-the-thing,` `references/r.md#do-the-thing;` "
+               "`references/r.md#do-the-thing)`\n"
+               "`references/r.md#do-the-thing]` `references/r.md#do-the-thing\"` "
+               "`references/r.md#do-the-thing'`\n"
+               "`see references/r.md#do-the-thing.` and `see references/r.md#do-the-thing: now`\n"
+               "Prose with a key of punctuation alone, references/r.md#.\n")
+        good = ("`grep -F 'references/r.md#do-the-thing' x`, "
+                "`grep \"references/r.md#do-the-thing\" x`, `(references/r.md#do-the-thing)` and\n"
+                "`f([references/r.md#do-the-thing], 'references/r.md#do-the-thing',)`.\n"
+                "Prose references/r.md#do-the-thing: references/r.md#do-the-thing! "
+                "references/r.md#do-the-thing? (references/r.md#do-the-thing), "
+                "references/r.md#do-the-thing; \"references/r.md#do-the-thing\" "
+                "'references/r.md#do-the-thing' [references/r.md#do-the-thing].\n")
+        write(self.root, skill, GOOD_SKILL + bad + good)
+        n = GOOD_SKILL.count("\n") + 1
+        want = [f"{skill}:{n + line}: references/r.md holds no rule do-the-thing{end}"
+                for line, end in ((0, ","), (0, ";"), (0, ")"), (1, "]"), (1, '"'), (1, "'"),
+                                  (2, "."), (2, ":"))]
+        want.append(f"{skill}:{n + 3}: references/r.md holds no rule .")
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
+
+    def test_rule_citations_reads_every_punctuation_mark_as_documented(self):
+        # The reading rule_citations documents, stated here rather than taken from its constants
+        # so that a mark dropped from or added to them is seen. In prose, after a space or a span,
+        # a key ends at its first mark of prose_ends, and then every sentence mark at its end is
+        # stripped; in a span it runs to the span's end, cut at the first mark closing a quote or
+        # bracket just before the citation. A key left empty is read as written. Each mark but the
+        # backtick is tried alone, before a letter and before each such mark, as the steps compose.
+        prose_ends, sentence = ",;)]\"'", ".:!?"
+        closes = {"'": "'", '"': '"', "(": ")", "[": "]"}
+        marks = [mark for mark in string.punctuation if mark != "`"]
+
+        def in_prose(written: str) -> str:
+            ends = [written.index(mark) for mark in prose_ends if mark in written]
+            return written[:min(ends, default=len(written))].rstrip(sentence)
+
+        def in_span(written: str, opener: str) -> str:
+            closer = closes.get(opener)
+            return written[:written.index(closer)] if closer and closer in written else written
+
+        wrong = []
+        for stem in ("do-the-thing", ""):
+            cite = "references/r.md#" + stem
+            for first in marks:
+                for rest in ("", "s", *marks):
+                    written = stem + first + rest
+                    cases = [(f"See {cite}{first}{rest} more.", in_prose(written)),
+                             (f"`a`{cite}{first}{rest} more.", in_prose(written))]
+                    cases += [(f"`{opener}{cite}{first}{rest}`", in_span(written, opener))
+                              for opener in ["", *marks]]
+                    for line, key in cases:
+                        read = list(skills_lint.rule_citations(line))
+                        if read != [("references/r.md", key or written)]:
+                            wrong.append((line, read, key or written))
+        self.assertEqual(wrong[:10], [], f"{len(wrong)} lines read otherwise than documented")
+
+    def test_a_module_path_off_golang_org_is_not_a_tree_path(self):
+        skill = ".claude/skills/good-skill/SKILL.md"
+        # Go module paths under any host name pass; a relative ./ prefix, .., dotfiles and
+        # uppercase filenames remain held to the tree.
+        write(self.root, "CLAUDE.md", "# CLAUDE\n")
+        good = ("Run `git grep -nF 'github.com/speakeasy-api' -- ir/a.go`, "
+                "`go get github.com/spf13/cobra`, `go get golang.org/x/text`,\n"
+                "`go get go.yaml.in/yaml/v3` and `go get gopkg.in/yaml.v3`.\n")
+        # A first segment that is no host name, as a label a hyphen opens or closes, is held too.
+        bad = ("Not `./github.com/speakeasy-api`, `../outside.md`, `.claude/gone/x.md`, "
+               "`CLAUDE.md/x`, `gone/a.go`, `a-.b/c` or `a.-b/c`.\n")
+        write(self.root, skill, GOOD_SKILL + good + bad)
+        n = GOOD_SKILL.count("\n") + 3
+        want = [f"{skill}:{n}: {p} does not exist" for p in (
+            "./github.com/speakeasy-api", "../outside.md", ".claude/gone/x.md",
+            "CLAUDE.md/x", "gone/a.go", "a-.b/c", "a.-b/c")]
+        self.assertEqual(sorted(self.lint()[1]), sorted(want))
 
     def test_a_span_path_is_held_whatever_its_first_segment(self):
         skill = ".claude/skills/good-skill/SKILL.md"

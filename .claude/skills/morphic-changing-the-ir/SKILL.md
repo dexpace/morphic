@@ -46,8 +46,8 @@ Passes: architecture §2.2.
   (`references/ir-lessons.md#version-collisions`).
 - **Mentions.** A position only mentioning a type needs more than classifying
   (`references/ir-lessons.md#mention-is-no-use`).
-- **Hand lists.** A new field, ID class or sum kind meets classification tests in `ir` and
-  `ir/irverify`; `references/ir-lessons.md` says which list each meets.
+- **Hand lists.** A new field, ID class or sum kind meets classification tests in `ir`, `ir/irverify`
+  and `exhaustive` (`.golangci.yml`); `references/ir-lessons.md` lists them.
 - **Goldens.** A new namespace in a compiler's `Namespaces` rewrites the `idSpaces` of every golden
   (`references/ir-lessons.md#new-id-namespace`).
 - **Values.** A lowering writing a value a field never held, one a consumer switches on, or
@@ -62,7 +62,8 @@ Passes: architecture §2.2.
 
 ## References
 
-- `references/ir-lessons.md`: version bumps, hand lists, namespaces, invariants, field values,
-  flattened members, premises.
+- `references/ir-lessons.md`: version bumps, hand lists, namespaces, invariants, field
+  values/predicates, flattened members, premises.
 - `references/designing-emitters.md`: emitter design rules.
-- `references/verifier-and-codecs.md`: what the verifier, text predicates and codecs must reach.
+- `references/verifier-and-codecs.md`: what the verifier, text predicates and codecs reach and
+  reject.

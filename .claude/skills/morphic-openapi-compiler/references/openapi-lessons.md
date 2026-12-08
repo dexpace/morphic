@@ -39,8 +39,9 @@ canary. A behaviour found that the page lacks is added there.
 `readers-of-a-moved-base`
 
 - **Rule.** A lowering keeping a `Scalar` and moving what its `Base` chain ends in has readers too:
-  `git grep -nE 'Base\.Target' -- 'compilers/*.go' 'pass/*.go' ':!*_test.go'`. Compile each reader's
-  output on `main` and the branch.
+  `git grep -nE 'Base\.Target' -- '*.go' ':!*_test.go'`. Compile each reader's output on `main` and
+  the branch, and check open defects on the target spelling
+  (`references/lossless-and-diagnostics.md#converging-spelling-imports-defects`).
 - **Why.** Moving `base64url` and `http-date` onto `bytes` and `datetime_offset` turned a
   `base64url` part into a file part and stripped `Secret` from an `http-date` credential (#1893,
   #1897).
@@ -69,22 +70,23 @@ canary. A behaviour found that the page lacks is added there.
   reader is a candidate, not a verdict.
 - **Why.** This found four drops a careful read of the diff missed (#272; #291, #292, #293).
 
-## Call the library's reading; never re-derive it
+## Call the library's non-resolver helpers where they match the standard
 `reuse-library-readings`
 
-- **Rule.** Call the library for readings it implements (reference parsing, anchors, URI
-  resolution) and `nodeview.View` for tree reads; compare schemas by
-  `references/openapi-lessons.md#compare-raw-nodes` and override a wrong reading by
-  `references/openapi-lessons.md#override-a-library-misreading`. Call a `yml` function `nodeview`
-  lacks directly, under its own allowlist entry
+- **Rule.** Call the library for non-resolver helpers it implements (reference parsing, URI
+  utilities) and `nodeview.View` for tree reads; production calls into the library's resolver are
+  refused (`resolutionBaseline` in `internal/archtest/resolution_test.go` is empty; `reftable` binds
+  `$ref` and `$anchor`). Compare schemas by `references/openapi-lessons.md#compare-raw-nodes` and
+  override misreadings by `references/openapi-lessons.md#override-a-library-misreading`. Call a
+  `yml` function `nodeview` lacks directly under its own allowlist entry
   (`.claude/skills/morphic-designing-code/references/design-rules.md#no-forwarding-layer`). Key a
-  per-node map by a set when an alias makes one node several schemas. A guard agreeing with the
-  resolver makes its call.
-- **Why.** Each miss of a reach check was a re-derived reading (#563). `View` and the resolver
-  disagree on a duplicate key (#763, `docs/parser-library.md#duplicate-key`). #1278 widened an
-  allowlist for `yml`, no rule saying whether a wrapper should stand instead.
-- **Probe.** Generate documents with percent-encoding, a second `#`, `.` and `..`, aliases and
-  `<<`, and run each through the raw resolver in a bounded subprocess.
+  per-node map by a set when aliases reuse one node.
+- **Why.** Re-derived readings missed reach checks (#563); `View` and the resolver disagree on
+  duplicate keys (#763, `docs/parser-library.md#duplicate-key`); #1278 widened a `yml` allowlist;
+  #920 retired resolver calls.
+- **Probe.** Probe library helpers on percent-encoding, a second `#`, `.` and `..`, aliases and
+  `<<` (for the raw resolver, `references/openapi-lessons.md#resolver-probe`), and run
+  `go test ./internal/archtest -run TestResolutionCalls`.
 
 ## Override a library misreading in one function and respell its input
 `override-a-library-misreading`
@@ -139,14 +141,6 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** #566 lost errors `main` gave and went cubic in depth. #1046 dropped the only report of
   values the decoder cannot hold.
 
-## Library calls run before the escape restore
-`escape-window`
-
-- **Rule.** Load respells `+` in reference fragments for the library and restores the trees after. A
-  new library call over models or trees runs inside that window; pin it with a `+`-spelled
-  reference.
-- **Why.** Moving validation after the restore regressed messages (#1016).
-
 ## A new site under an existing code changes its contract
 `diag-code-sites`
 
@@ -158,7 +152,8 @@ canary. A behaviour found that the page lacks is added there.
 `spec-text`
 
 - **Rule.** Before deciding a value is valid for a version, read that version's text: fixed fields,
-  MUSTs, ABNF grammars, and the RFC grammars it cites. Diff the requirements across versions.
+  MUSTs, ABNF grammars, and the RFC grammars it cites. Diff requirements across versions, keeping
+  validity apart from IR numeric range (`references/openapi-lessons.md#validity-vs-range`).
 - **Why.** The published schemas admit an empty server URL and an empty path parameter name that the
   text refuses (#884).
 
@@ -180,8 +175,8 @@ canary. A behaviour found that the page lacks is added there.
 ## A two-run difference shows where versions disagree, not why
 `two-run-diff`
 
-- **Rule.** When findings are dropped by validating at two versions, diff the two meta-schemas first
-  and scope the drop by finding class. Pin it with a counterfactual test.
+- **Rule.** When findings are dropped by comparing two spec versions' validations, diff the two
+  versions' rules first and scope the drop by finding class. Pin it with a counterfactual test.
 - **Why.** One 3.2 keyword dropped every other schema's missing-`propertyName` finding (#870).
 
 ## "The validator already reports it" holds only for what it walks
@@ -209,7 +204,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** A skip-by-name guess, read as "raw YAML" by a second reader, let documents overflow the
   stack (#946).
 
-## IDs and labels must not depend on how the spec is invoked
+## Keep IDs, labels and shared-component names independent of invocation and order
 `invocation-axis`
 
 - **Rule.** For any ID, label or path rule, compile by a relative path, an absolute path and from a
@@ -261,7 +256,8 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** A lowering bound narrowing a guess had no rule, and "reported" did not fit a cut that
   leaves the output only less guessed (#1440).
 - **Probe.** Compile a document at the bound and one past it, read every diagnostic, and diff the IR
-  past it against a build without the reading.
+  past it against a build without the reading (owning each bound directly:
+  `references/lossless-and-diagnostics.md#explicit-guard-not-incidental`).
 
 ## A refusal after a `$ref` has read a document keeps its findings in its source table
 `refusal-findings-in-its-table`
@@ -329,7 +325,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Probe.** Compile `x-a: &a [*a]` and see load refuse it as `openapi/cyclic-ref`; delete the
   mirror's check and its hand-built cycle test reddens.
 
-## Probe the external-document reader by counting fetches
+## Probe external-document reads for repeated fetches, MaxInt limits and byte changes
 `external-reader-probes`
 
 - **Rule.** For a change to how external documents are read, count fetches per refused document with
@@ -391,7 +387,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Probe.** Diff the mirror's answer against the library's whole read for each special case: a
   duplicate key, an alias, a merge key, a chain past your cap.
 
-## Validate a fixed-shape token at every character, and dispatch on the dialect
+## Check every token character, escaped delimiters and dialect dispatch
 `exact-token-grammar`
 
 - **Rule.** When validating a fixed-shape token, check its length and every character position. When
@@ -401,7 +397,7 @@ canary. A behaviour found that the page lacks is added there.
 - **Why.** A wildcard status check read two of three characters and admitted `1XY`, an escaped
   backslash before a pipe merged two cells, and a boolean `exclusiveMinimum` under 2020-12 was
   accepted as a degenerate bound (#263, #23).
-- **Probe.** Write rejected spellings for each length and character position, a cell holding `\|`,
+- **Probe.** Write rejected spellings for each length and character position, a cell holding `\\|`,
   and each bound keyword in the other dialect's form.
 
 ## Re-validate text after percent or escape decoding before it becomes an identifier

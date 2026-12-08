@@ -46,9 +46,15 @@ BULLET = re.compile(r"^- \*\*([A-Za-z]+)\.\*\* \S")
 RULE_BULLETS = (["Rule", "Why"], ["Rule", "Why", "Probe"])
 CITATION = re.compile(r"#[0-9]+")
 # A rule is cited by the file that holds it: references/<file>.md#<key> within its skill, or with
-# the path from the repository root from another.
+# the path from the repository root from another. The key is read to the end of its word, so a
+# typo such as an uppercase letter or punctuation is reported rather than cut short or skipped;
+# rule_citations says where a key in a code span and one in prose end.
 RULE_CITE = re.compile(
-    r"((?:\.claude/skills/[a-z0-9-]+/)?references/[A-Za-z0-9_.-]+\.md)#([a-z0-9-]+)")
+    r"((?:\.claude/skills/[a-z0-9-]+/)?references/[A-Za-z0-9_.-]+\.md)#([^`\s]+)")
+# What ends a key in prose, where the punctuation after a citation belongs to its sentence.
+PROSE_KEY_END = re.compile(r"[),;\]\"']")
+# A quote or bracket opening a citation in a code span, beside the one closing it.
+CLOSER = {"'": "'", '"': '"', "(": ")", "[": "]"}
 # A bare code span of lowercase words joined by hyphens, which may be a rule key written alone.
 BARE_KEY = re.compile(r"`([a-z0-9]+(?:-[a-z0-9]+)+)`")
 # A rule key cited by #key alone, which names no file to hold it to: a span of a # and a key with a
@@ -103,14 +109,17 @@ LINE_SUFFIX = re.compile(":" + LINE)
 # path holds), or a colon before anything but a line suffix, as a URL, a refspec (main:refs/x) and a
 # pathspec's magic (:/, :(top)) hold, which no path here does.
 NOT_A_PATH = re.compile(r"^(?:/|-|\+|\$)|:(?!" + LINE + r")|[\[<>{}|^\\()]")
-# The first segments of what a span names outside the tree. Any other first segment is held to
-# the tree, then to the Go toolchain's sources, so a misspelt or renamed directory is reported
-# rather than passed.
+# A Go module path's first segment is a host name (dot-separated lowercase labels), as github.com,
+# golang.org, go.yaml.in and gopkg.in are; no top-level directory in the tree holds an interior
+# dot, and this rejects "..", ".claude" and uppercase file names such as CLAUDE.md.
+MODULE_HOST = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
+# The first segments of what a span names outside the tree. Any other first segment (bar a
+# MODULE_HOST) is held to the tree, then to the Go toolchain's sources, so a misspelt or renamed
+# directory is reported rather than passed.
 ELSEWHERE = {
     ".git": "git's own files, which no listing holds and a worktree keeps elsewhere",
     "origin": "a remote's branch",
     "go": "a Go package",
-    "golang.org": "a Go module",
     "runtime": "a Go package",
     "refs": "a git ref",
     "repos": "a GitHub REST API path",
@@ -222,10 +231,28 @@ def cites_alone(key: str) -> str:
     return f"cites {key} by its key alone: cite references/<file>.md{key}"
 
 
+def rule_citations(line: str) -> Iterator[tuple[str, str]]:
+    """Return each (path, key) rule citation on line. In a code span the key runs to a space or
+    the span's end, short of a quote or bracket closing one just before the citation, so any other
+    character there is the key's. In prose a closing bracket, a quote, a comma or a semicolon
+    ends the key, and so does sentence punctuation after it."""
+    spans = [m.span() for m in ANY_SPAN.finditer(line)]
+    for m in RULE_CITE.finditer(line):
+        path, key = m.groups()
+        if any(start < m.start() < end for start, end in spans):
+            if closer := CLOSER.get(line[m.start() - 1]):
+                key = key.split(closer, 1)[0] or key
+        else:
+            key = PROSE_KEY_END.split(key, 1)[0].rstrip(".:!?") or key
+        yield path, key
+
+
 def names_a_path(tok: str) -> bool:
     """Report whether a span's token names a repository path: it holds a "/", and neither its
     form nor its first segment marks it as something else."""
     if "/" not in tok or NOT_A_PATH.search(tok):
+        return False
+    if MODULE_HOST.fullmatch(tok.split("/", 1)[0]):
         return False
     return tok.removeprefix("./").split("/", 1)[0] not in ELSEWHERE
 
@@ -457,7 +484,7 @@ class Linter:
                 self.check_span(d, f, i, tok)
             if not RULE_KEY.match(line):
                 self.citations += [(f, i, k) for k in BARE_KEY.findall(line)]
-            for path, key in RULE_CITE.findall(line):
+            for path, key in rule_citations(line):
                 held = d / path if path.startswith("references/") else self.root / path
                 self.check_cite(f, i, path, held, key)
             for command in (s for s in ANY_SPAN.findall(line) if " " in s):
@@ -559,7 +586,7 @@ class Linter:
             if b"\0" in data or b".claude/skills/" not in data:
                 continue
             for i, line in enumerate(data.decode(errors="replace").split("\n"), 1):
-                for path, key in RULE_CITE.findall(line):
+                for path, key in rule_citations(line):
                     if path.startswith(".claude/skills/"):
                         self.check_cite(f, i, path, self.root / path, key)
 

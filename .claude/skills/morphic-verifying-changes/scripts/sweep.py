@@ -17,7 +17,9 @@ compiles run at once (default half the CPUs), each holding its output in memory 
 compared. OUTDIR defaults to a new temporary directory, and a run replaces its runs/ directory: a
 spec that differs keeps both sides' outputs under OUTDIR/runs/<n>/ for diffing, and when they cannot
 be written the sweep goes on and says so, as nothing it compares is on disk. OUTDIR holds a row per
-spec in results.tsv: its number, both exit codes, what differs and its path. The IR version a
+spec in results.tsv: its number, both exit codes, what differs and its path. Each side's IR byte
+total discounts the repository root (or, for a corpus outside it, the corpus directory) from paths
+in the IR so the total compares across checkouts. The IR version a
 document opens with is set aside before comparing, so a bump lists only the specs that moved: the
 summary gives it once, and a spec differing in nothing else is "stamp" in results.tsv and keeps no
 outputs. The .yaml, .yml and .json files CORPUS names, and those under its directories (default
@@ -165,22 +167,58 @@ def keep(run: Path, b: Output, h: Output) -> str:
     return ""
 
 
+def spec_base(spec: Path, corpus_arg: Path, root: Path) -> Path:
+    """Return the directory prefix discounted from spec's IR byte total: the repository root for a
+    spec inside it, otherwise the corpus directory holding spec, or spec's own parent for a file
+    argument or a symlink reaching outside that directory."""
+    if spec.is_relative_to(root):
+        return root
+    if corpus_arg.is_dir() and spec.is_relative_to(corpus_arg):
+        return corpus_arg
+    return spec.parent
+
+
+def path_prefix(base: Path) -> bytes:
+    """Return the JSON-encoded directory prefix to discount from IR byte totals, or b"" for a
+    filesystem root. Uses ensure_ascii=False to match ir.Document's UTF-8 JSON encoding. A
+    directory name that is not UTF-8 keeps its own bytes rather than stopping the sweep, though
+    no IR holds it, as morphic writes no document naming such a path."""
+    if base.parent == base:
+        return b""
+    return json.dumps(str(base) + os.sep, ensure_ascii=False)[1:-1].encode(errors="surrogateescape")
+
+
+def ir_bytes(ir: bytes, prefix: bytes) -> int:
+    """Return the byte length of ir with each occurrence of prefix, the base directory and its
+    separator as sources[].path spells them, discounted. Only that spelling is, so a total holding
+    another still depends on where the checkout or corpus sits: a message naming the base without
+    its separator or a path outside it, escaping a quote or backslash again, or reading a backslash
+    as a separator (#2440)."""
+    return len(ir) - ir.count(prefix) * len(prefix) if prefix else len(ir)
+
+
 def compare(base: Path, head: Path, specs: list[Path], out: Path, flags: list[str],
-            limit: int, jobs: int) -> list[Result]:
+            limit: int, jobs: int, prefixes: list[bytes] | None = None) -> list[Result]:
     """Run both binaries over every spec, keeping the outputs of each that differs but for its
     stamp, which is what a later diff can use."""
+    if prefixes is not None and len(prefixes) != len(specs):
+        raise ValueError(f"got {len(prefixes)} prefixes for {len(specs)} specs")
+
     def one(item):
-        n, spec = item
+        n, spec, prefix = item
         b = compile_one(base, spec, flags, limit)
         h = compile_one(head, spec, flags, limit)
         what, stamps = difference(b, h)
         unkept = keep(out / "runs" / str(n), b, h) if what not in ("", STAMP_ALONE) else ""
-        return Result(n, spec, (b.code, h.code), (len(b.ir), len(h.ir)), what, stamps, unkept)
+        sizes = (ir_bytes(b.ir, prefix), ir_bytes(h.ir, prefix))
+        return Result(n, spec, (b.code, h.code), sizes, what, stamps, unkept)
 
     # A number names another spec once the corpus changes, so no earlier run's pair may stand.
     shutil.rmtree(out / "runs", ignore_errors=True)
+    items = [(n, spec, prefixes[n - 1] if prefixes is not None else b"")
+             for n, spec in enumerate(specs, 1)]
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-        return list(pool.map(one, enumerate(specs, 1)))
+        return list(pool.map(one, items))
 
 
 def write_table(results: list[Result], table: Path, rel) -> str:
@@ -246,8 +284,9 @@ def unheld_base_warning(root: Path, sha: str) -> str | None:
 
 
 def resolve_base(base: str) -> tuple[Path, str]:
-    """Return the repository root the current directory is in, and the commit base names."""
-    root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
+    """Return the resolved repository root the current directory is in, and the commit base
+    names."""
+    root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel")).resolve()
     return root, git(root, "rev-parse", "--verify", f"{base}^{{commit}}")
 
 
@@ -291,7 +330,10 @@ def build_pair(root: Path, sha: str, out: Path) -> tuple[Path, Path]:
 
 
 def build(src: Path, package: str, dest: Path, buildvcs: bool = True) -> None:
-    cmd = ["go", "build", *([] if buildvcs else ["-buildvcs=false"]), "-o", str(dest), package]
+    # -trimpath keeps the base binary's hash independent of out/base-src's temporary path, so
+    # repeated sweeps with -- --cache-dir hit the IR cache on base's side.
+    cmd = ["go", "build", "-trimpath", *([] if buildvcs else ["-buildvcs=false"]),
+           "-o", str(dest), package]
     subprocess.run(cmd, cwd=src, check=True, capture_output=True, text=True, errors="replace")
 
 
@@ -337,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"sweep: {e}", file=sys.stderr)
         return 2
     specs = [p for _, found in groups for p in found]
+    prefixes = [path_prefix(spec_base(p, d, root)) for d, found in groups for p in found]
     counts = [(d, len(found)) for d, found in groups]
     print(f"sweep: building head from the working tree and base at {sha[:12]}")
     try:
@@ -344,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
     except subprocess.CalledProcessError as e:
         print(f"sweep: {(e.stderr or '').strip() or e}", file=sys.stderr)
         return 2
-    results = compare(base, head, specs, out, args.flags, args.limit, args.jobs)
+    results = compare(base, head, specs, out, args.flags, args.limit, args.jobs, prefixes=prefixes)
     return report(results, root, out, counts)
 
 

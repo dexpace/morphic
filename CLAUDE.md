@@ -479,8 +479,9 @@ departs from it, with what holds each difference.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
   names short lowercase nouns; never shadow builtins or imports. Names are long, literal and plain,
   in the specification's words, a normative document's term even if figurative: no other
-  figurative or abbreviated name, and one letter only for a loop counter, a receiver, a comparison
-  pair or a standard-library convention such as `t *testing.T`
+  figurative or abbreviated name (bar `ctx`, `err`, `tc` for a table-test case and `pkg`/`pkgs`
+  for a Go package, where `package` is a keyword), and one letter only for a loop counter, a
+  receiver, a comparison pair or a standard-library convention such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`).
 - **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
   preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding

@@ -8,23 +8,23 @@ two together both ways.
 
 - **Rule.** A comment or doc states no count of fields, cases, packages or rules, and no issue's
   open or closed state, unless a command beside it derives the number or a revision pins it. Name
-  the members or the mechanism instead, and put no count beside the list it counts. For a set code
-  defines, state what decides membership, not a copy of it.
+  members or mechanisms instead, putting no count beside the list it counts. For a code-defined set,
+  state what decides membership, not a copy.
 - **Why.** Each such count went stale silently ("thirteen" internal packages when there were
   fourteen, "one of the two" policies after a third merged), and no test reads prose (#301, #119).
-- **Probe.** `git diff origin/main...HEAD | grep -nE '^\+.*\b(one|two|three|four|five|six|seven|eight|nine|ten|[0-9]+)\b'`
-  over comments and docs; derive or delete each hit. That pattern over
-  `git log --format=%B origin/main..HEAD` reads what a default squash pastes: fix a false count
-  there in the squash body at merge (#1162).
+- **Probe.** `git diff origin/main...HEAD | grep -nE '^\+(.*[^[:alnum:]_])?(one|two|three|four|five|six|seven|eight|nine|ten|[0-9]+)([^[:alnum:]_]|$)'`
+  over comments and docs; derive or delete each hit. With `(^|[^[:alnum:]_])` for the `^\+`
+  prefix, run it over `git log --format=%B origin/main..HEAD` for what a default squash pastes: fix
+  false counts in the squash body at merge (#1162).
 
 ## Derive a list that mirrors code, or hold it to the code both ways
 `derive-lists-from-their-source`
 
-- **Rule.** A hand-written list of fields, carriers, packages, kinds or keys that mirrors a type
-  graph, a writer or the tree is derived from it (reflection, the AST, the writer's own result) or
-  held to it by a test that fails in both directions. A completeness test takes its members from the
-  declarations, a test claiming "the only X" enumerates every X, and a parse that discovers targets
-  is cross-checked against an independent count.
+- **Rule.** A hand-written list of fields, carriers, packages, kinds or keys mirroring a type
+  graph, writer or the tree is derived from it (reflection, AST, the writer's own result; for pins,
+  `references/tests-that-bite.md#pin-hashes-what-is-derived`) or held to it by a test failing both
+  ways. A completeness test reads declarations, a test claiming "the only X" enumerates every X, and
+  a parse discovering targets cross-checks an independent count.
 - **Why.** A hand-written reference-field list drifted behind the IR, and an announcement predicate
   restated a writer's construct list without parameters, so new members went unchecked with the
   suite green (#119, #382).
@@ -42,13 +42,14 @@ two together both ways.
   tables in `README.md`, `CLAUDE.md` and `docs/architecture.md` drifted apart, and a pre-flight list
   omitted the coverage gate (#301, #837, #227).
 - **Probe.** Diff each list against `git ls-files '*/*.go' | xargs -n1 dirname | sort -u`,
-  `ls docs/`, the `rules` map and `harness.Check`'s body.
+  `git ls-files 'docs/*.md'`, the `rules` map and `harness.Check`'s body.
 
 ## Make two implementations that must agree share one source
 `parallel-implementations-agree`
 
-- **Rule.** When a parser, derivation, seed list or validity rule exists twice, compute it once in
-  a shared helper; a second reading in production takes
+- **Rule.** When a parser, derivation (`references/derive-never-maintain.md#keys-canonical-single-derivation`),
+  seed list or validity rule exists twice, compute it once in a shared helper; a second reading in
+  production takes
   `.claude/skills/morphic-designing-code/references/deciding-once.md#decide-once`, and a checking
   reading takes `references/derive-never-maintain.md#table-only-for-a-checking-reading`. When the
   writer starts refusing an input, the checker refuses it in the same change. A guard sharing a

@@ -102,7 +102,7 @@ vet:
 	./scripts/vet-rules.sh
 
 lint: check-lint-version
-	golangci-lint run
+	golangci-lint run --allow-serial-runners
 
 # The rules in .golangci.yml that a clean tree cannot prove, held to the findings
 # planted for them; scripts/lint-planted.sh says how. In CI it runs after the

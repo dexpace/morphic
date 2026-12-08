@@ -29,7 +29,7 @@ the rule here rather than reading it across.
 - **Probe.** `git grep -ln '"encoding/json"' -- '*.go'` lists only the plants under
   `internal/lintrules/testdata`.
 
-## Recover a panic through `barrier.Catch` alone
+## Recover a panic outside tests through `barrier.Catch` alone
 `recover-through-barrier`
 
 - **Rule.** Rule 3.16 allows `recover()` at a boundary. Outside tests a boundary here calls
@@ -92,7 +92,7 @@ the rule here rather than reading it across.
   states the rule and no check has to (#1144).
 - **Probe.** `grep -rn '^    TypeCommon$' docs/ir`.
 
-## A change is done at `make gate`
+## A Go change is done at `make gate`
 `done-is-make-gate`
 
 - **Rule.** The go-styleguide skill ends on `gofmt`, `golangci-lint`, `go vet` and `go test`. Here a
@@ -103,7 +103,7 @@ the rule here rather than reading it across.
   and falsified a PR body (#22, #373).
 - **Probe.** `grep -n '^gate:' Makefile`.
 
-## Write an assertion helper where tests share the check
+## Testify assertion helpers stand with `t.Helper()`; a table-case body needs none
 `assertion-helpers-stand`
 
 - **Rule.** Rule 6.4 bars a project helper that takes `*testing.T` and fails the test itself, test
@@ -132,7 +132,7 @@ the rule here rather than reading it across.
   finds no `assert.Equal` or `require.Equal` a change adds on a value holding an unexported field or
   `Equal` method; `git grep -n 'reflect\.DeepEqual(' -- '*_test.go'` names no call.
 
-## Alias a type to name it at a boundary or to shorten it
+## Alias a type at a public face, for a `docs/ir` shape, or as a private shorthand
 `type-aliases-that-stand`
 
 - **Rule.** Rule 5.9 keeps type aliases for migration. Three kinds stand here: a public face naming
@@ -154,7 +154,7 @@ the rule here rather than reading it across.
 - **Probe.** `git log -30 --first-parent --format=%s origin/main | grep -cE '^[a-z]+(\([^)]*\))?!:'`
   counts the recent merges that broke the API.
 
-## Assert interface compliance for an exported pair alone
+## Assert this module's exported pairs alone, bar optional interfaces
 `interface-assertions-stay-narrow`
 
 - **Rule.** Rule 5.26 asks for compile-time compliance assertions. Here an exported type
@@ -170,7 +170,7 @@ the rule here rather than reading it across.
   `git grep -nE -e '^(var )?[[:space:]]*_(,[[:space:]]*_)* +[^=]*[^[:space:]=] +=' -e '^var _(, _)* +=' -- '*.go' ':!*_test.go' ':!*testdata*'`
   lists, bar a conversion inside a `var (...)` group.
 
-## Convert a type where it is passed to an optional interface
+## Assert every type satisfying an optional interface; a test type may convert at call
 `optional-interface-converted`
 
 - **Rule.** An optional interface, found by a run-time assertion such as the one `ir.WalkValues`
@@ -191,29 +191,30 @@ the rule here rather than reading it across.
 `names-long-at-any-scope`
 
 - **Rule.** Rules 2.1 and 2.18 size a name to its scope, allowing one letter or `cfg` in a few
-  lines. Here a name is long, literal and unabbreviated at any scope, bar the one-letter names
-  `.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds` allows,
-  the standard-library conventions `r io.Reader` and `w io.Writer` among them, and the `ctx` and
-  `err` that `CLAUDE.md` writes. Rule 2.18's point 5, no type information in a name, still holds.
-  `.golangci.yml` leaves off `varnamelen`, which both rules name, as it measures how far a name is
-  used from where it is declared.
-- **Why.** Names that needed their comments left the code unreadable to its owner (#2130); a
-  reviewer reading chapter 02 could accept `ts *compile.Types` in a short function (#2394).
+  lines. Here names stay long, literal and unabbreviated at any scope, bar the one-letter names
+  `.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds` allows
+  (`r io.Reader`, `w io.Writer` among them), `ctx`, `err`, `tc` (table-test case), and
+  `pkg`/`pkgs` (Go package, since `package` is a keyword). Rule 2.18's point 5 (no type
+  information) still holds. `.golangci.yml` leaves off `varnamelen`, which measures distance
+  from declaration.
+- **Why.** Names needing comments left code unreadable (#2130); chapter 02 allowed
+  `ts *compile.Types` in short functions (#2394); `tc` and `pkg`/`pkgs` stay as unambiguous
+  idioms (#2416).
 - **Probe.** `grep -c varnamelen .golangci.yml` prints 0, and
   `.claude/skills/morphic-designing-code/references/design-rules.md#one-letter-names-by-kind`
   lists a change's one-letter names.
 
-## Hold the shadowing rule's package-level half in review
+## Hold rule 2.8's package-level and outer-local shadowing in review
 `shadowing-package-half-unheld`
 
 - **Rule.** Rule 2.8's builtin half is held by `predeclared` and its import half by revive's
-  `import-shadowing`. Its package-level half is held by no configured tool: `.golangci.yml` leaves
-  `shadow` off, and `shadow` reports only a local matching a package-level name's exact type, never
-  a function or another type. Hold lines a change adds to rule 2.8 in review, and do not report
-  sites already in the tree (#2033).
+  `import-shadowing`. Its package-level and outer-local halves are held by no configured tool:
+  `.golangci.yml` leaves `shadow` off, and `shadow` misses a local whose type differs from the
+  shadowed name's. Hold lines a change adds to rule 2.8 in review, and do not report sites already
+  in the tree (#2033).
 - **Why.** `golangci-lint run ./internal/harness/...` prints `0 issues` with 27 package-level sites
   in `internal/harness` (#2033, #2034) and a closure shadowing a package function in #1996.
-- **Probe.** `golangci-lint run ./internal/harness/...` prints `0 issues`;
+- **Probe.** `golangci-lint run --allow-serial-runners ./internal/harness/...` prints `0 issues`;
   `go build -o <dir>/shadow golang.org/x/tools/go/analysis/passes/shadow/cmd/shadow` then
   `go vet -vettool=<dir>/shadow ./internal/harness` prints 9 findings at `cfb366317` (4 `fake`
   locals over `type fake`, including `internal/harness/presence_internal_test.go` and
@@ -239,9 +240,10 @@ the rule here rather than reading it across.
 
 - **Rule.** Rule 10.6 bars the `http.DefaultClient` `engine/reader/disk.go` falls back to (#1036),
   6.15 `cmp.Diff` failures printing no direction key (#1206), 6.24 test doubles with no behaviour
-  prefix (#1279), and 5.28 enums with an unexplained ordinary zero (#2378). A line a change adds is
-  held to the rule, since surrounding code is no defence (`CLAUDE.md`, "Correctness comes first").
-  A row leaves when its issue's fix lands.
+  prefix (#1279), and 5.28 enums with an unexplained ordinary zero (#2378,
+  `references/departures.md#enum-zero-states-its-meaning`). New lines are held to each rule, since
+  surrounding code is no defence (`CLAUDE.md`, "Correctness comes first"). A row leaves when its
+  issue's fix lands.
 - **Why.** The list is what someone met and filed, not every rule the tree breaks: rules 6.15 and
   6.24 went unlisted until reviews raised them (#1192, #1208). The fallback waits on a time bound
   for a network read (#1036, #1173).

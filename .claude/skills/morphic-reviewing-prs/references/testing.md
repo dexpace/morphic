@@ -51,8 +51,10 @@ package's suite is CI's (`references/rounds.md#ci-is-the-gate`).
    (`references/correctness.md#refactor-differential-fuzz`).
 6. Find each guard the change adds or alters that only unit tests reach
    (`references/testing.md#guard-only-unit-tests-reach`). Where the change adds one predicate at
-   many sites, revert each site alone (`references/testing.md#redundant-guard`), and where a test
-   stays green with either of two mechanisms removed, remove both
+   many sites, revert each site alone (`references/testing.md#redundant-guard`), prove any test
+   duplication claim with the narrowest plant
+   (`.claude/skills/morphic-verifying-changes/references/tests-that-bite.md#narrow-plant-for-duplication`),
+   and where a test stays green with either of two mechanisms removed, remove both
    (`references/testing.md#two-mechanisms-one-test`).
 7. Tell a failure that is the machine's, a full disk, a removed cache or load, from the change's
    (`.claude/skills/morphic-verifying-changes/references/toolchain.md#full-disk-reads-as-a-failure`,
@@ -108,13 +110,13 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   `anyOf` pointers drew the report and passed (#1514, #1594).
 - **Probe.** Each class with no row names its plant and the test that reddened.
 
-## Hold a test the change leaves alone to a claim it widens
+## Hold untouched tests and doc comments to a member added to their set
 `claim-the-change-widens`
 
-- **Rule.** Where the change adds a member to a set, such as a method to a type, hold to it each
-  test name and each doc comment on the set that claims something of every member, though the
-  change leaves them alone: plant in the new member a defect the claim covers
-  (`references/testing.md#plant-each-class-a-claim-covers`) and see a test redden.
+- **Rule.** Where a change adds a member to a set (such as a method on a type), hold each test name
+  and doc comment on the set claiming something of every member, even untouched ones: plant in the
+  new member a defect the claim covers (`references/testing.md#plant-each-class-a-claim-covers`)
+  and watch a test redden.
 - **Why.** #1354 added two methods to `irfacts.DocumentFacts`, documented as safe for concurrent
   use, and its first round, holding only tests it edited, never met
   `TestIndex_EveryMethodIsSafeForConcurrentUse`, which asked neither: an unsynchronized build behind
@@ -191,7 +193,7 @@ function-by-class cells and the mutants planted, killed and judged equivalent, e
   `branch.go:132.3,133.1` unreached, whose `panic` plant leaves `./compilers/openapi/e2e` green
   and fails `TestConjunctsIn_ANilSchemaWritesNone`.
 
-## A guard no input observes stands where it keeps a reading whole
+## Keep an unobserved guard that mirrors delivery or defends an unsent input class
 `guard-no-input-observes`
 
 - **Rule.** A guard whose removal no input observes stands, with a comment at its line saying why

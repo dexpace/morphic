@@ -37,9 +37,9 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
 - **Rule.** Compare CPU per execution with `-test.fuzzminimizetime=0x`. A share of time spent
   minimizing, read from `GODEBUG=fuzzdebug=1`, adds each `minimizing took: 0s` line times the bound
   to the lines' sum: a minimization the bound cuts logs `0s` and restarts its worker.
-- **Why.** `FuzzCanonicalWords` read 340 µs an execution with default minimization and 145 µs
-  without it, and a plain sum of the log read minimizing as 13% of worker time where the bound
-  put it near 84% (#1385, #1552).
+- **Why.** `FuzzCanonicalWords_Properties` read 340 µs an execution with default minimization and
+  145 µs without it, and a plain sum of the log read minimizing as 13% of worker time where the
+  bound put it near 84% (#1385, #1552).
 - **Probe.** The count of `0s` lines comes close to the worker starts past each worker's first,
   counted by a line a scratch `init` writes when `-test.fuzzworker` starts.
 
@@ -56,7 +56,7 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
   none of its functions calling another. Then
   `references/finding-cost.md#share-no-module-frame-holds`.
 
-## Quote the samples no module frame holds, and attribute them by allocation
+## Quote the runtime share outside the module and dependencies, and attribute it
 `share-no-module-frame-holds`
 
 - **Rule.** Beside a share of named functions, quote the share of samples whose stack holds no frame
@@ -215,14 +215,15 @@ Reading the code shows neither a quadratic loop nor an escape. These rules say w
 - **Why.** A test at the nesting bound ran a binary to 21 GB before it was killed (#811).
 - **Probe.** Build the key for twenty levels and assert it stays under a few kilobytes.
 
-## Diff escape sites and size classes on a hot path
+## Diff escape sites, allocations and bytes on a hot path
 `escapes-on-hot-paths`
 
 - **Rule.** Escape analysis is field-insensitive: storing a value in a heap slice moves its whole
-  struct, and a method value on a large struct copies it into a closure. For a change to a hot
-  lowering path, diff `go build -gcflags=-m` escape sites per package against `main`, and compare
-  allocations and bytes per compile on both trees; a getter read through a helper takes
-  `references/finding-cost.md#getter-through-a-helper-escapes`.
+  struct, and a method value on a large struct copies it into a closure
+  (`references/cost-tests.md#what-allocates-when-instrumented`). For a change to a hot lowering
+  path, diff `go build -gcflags=-m` escape sites per package against `main`, and compare
+  allocations and bytes per compile (`references/cost-tests.md#exact-alloc-totals`); a getter read
+  through a helper takes `references/finding-cost.md#getter-through-a-helper-escapes`.
 - **Why.** A change cost every path item mount allocations and every reference bytes, invisible to
   the allocation counts its body quoted (#591).
 - **Probe.** `go build -gcflags=-m ./... 2>&1 | grep -E 'escapes to heap|moved to heap'` on both

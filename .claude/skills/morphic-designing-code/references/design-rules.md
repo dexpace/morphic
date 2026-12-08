@@ -20,7 +20,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
 - **Probe.** For a type outside `compilers/`, against `maxMethodsPerType`:
   `git grep -hE '^func \(([[:alnum:]_]+ )?\*?<Type>(\[[^]]*\])?\) ' -- ':(glob)<dir>/*.go' ':!*_test.go' | wc -l`.
 
-## Count a function over a type as one of its methods
+## Count a same-package function reading a type's fields as its method
 `function-over-a-type-is-its-method`
 
 - **Rule.** A function in a type's package taking it, or a pointer to it, as any of its parameters
@@ -133,23 +133,23 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   unverified (#1142), and "no bound" spelled four ways beside `-1` for none, two of whose
   disagreements were bugs (#1140).
 - **Probe.** This lists what to type or justify:
-  `git diff origin/main -- '*.go' ':!*_test.go' | grep -nE '^\+.*((return|[=!]=|:?=) -1\b|strings\.(Split|Join)\()'`.
+  `git diff origin/main...HEAD -- '*.go' ':!*_test.go' | grep -nE '^\+.*(((return|case|[=!<>]=|:?=|[:,<>]) |[({])-1([^[:alnum:]_]|$)|strings\.(Split|Join)\()'`.
 
 ## Name a declaration for what it holds, in the specification's words
 `name-what-it-holds`
 
-- **Rule.** A name is long, literal and plain: the specification's term where it has one
-  (`foldingAllOfEntries`, not `voicesAmong`), the kind of thing it declares (`Measurements`, not
-  an `Index` that indexes nothing), a question for a bool (`HasFilename`), and its type's noun for a
-  parameter (`schema`, not `s`). One letter names only a loop counter, a receiver, a comparison
-  pair or a standard-library convention (`t *testing.T`). A figurative word, an abbreviation or a
-  noun another package uses otherwise is renamed, not explained in a doc comment, but a normative
-  document's term stays, figurative or not
+- **Rule.** Names stay long, literal and plain: the specification's term (`foldingAllOfEntries`,
+  not `voicesAmong`), what it declares (`Measurements`, not an `Index` indexing nothing), a
+  question for a bool (`HasFilename`), and its type's noun for a parameter (`schema`, not `s`).
+  One letter names only a loop counter, receiver, comparison pair or standard-library convention
+  (`t *testing.T`). Figurative words, abbreviations (bar `ctx`, `err`, `tc` for a table case and
+  `pkg`/`pkgs` for a package, where `package` is a keyword) and nouns another package uses
+  otherwise are renamed, not explained in comments; normative terms stay
   (`references/design-rules.md#normative-term-outranks-figurative`).
-- **Why.** Names that needed their comments, and comments that needed other coined names, left
-  the code and the compiled IR unreadable to their owner (#2130).
-- **Probe.** `references/design-rules.md#one-letter-names-by-kind` lists a change's one-letter
-  names, and `references/design-rules.md#read-each-declared-name` reads the rest.
+- **Why.** Coined names left code and IR unreadable (#2130); `tc` and `pkg`/`pkgs` stay as
+  unambiguous idioms (#2416).
+- **Probe.** `references/design-rules.md#one-letter-names-by-kind` lists one-letter names;
+  `references/design-rules.md#read-each-declared-name` reads the rest.
 
 ## Read each name a change declares against what it holds
 `read-each-declared-name`
@@ -159,11 +159,11 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   `encoded` did for a decoded value. Rename it by
   `references/design-rules.md#name-what-it-holds`.
 - **Why.** `whole`, `encoded`, `unencoded` and `invalid` passed the one-letter grep and a first
-  reading of the type table's packages, found a round later (#2240 at 006e245ff); a test field
-  `tableRow` held a kind (#2241 at ac199cb0b).
+  reading of the type table's packages, found a round later (#2240 at #2305's `006e245ff`); a test
+  field `tableRow` held a kind (#2241 at #2305's `ac199cb0b`).
 - **Probe.** This lists each declaration and assignment to read, a struct field by the lines
   reading it:
-  `git diff origin/main -U0 -- '*.go' | grep -nE '^\+.*(:= |\b(var|const|func|type) )'`.
+  `git diff origin/main...HEAD -U0 -- '*.go' | grep -nE '^\+.*:= |^\+(.*[^[:alnum:]_])?(var|const|func|type) '`.
 
 ## Hold each one-letter parameter, field and local a change adds
 `one-letter-names-by-kind`
@@ -176,7 +176,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   opening its line. An `internal/lintrules` analyzer waits on #2410.
 - **Why.** The probe read only an unwrapped function with no receiver, listing 1 of #2393's 6
   one-letter names.
-- **Probe.** `git diff origin/main -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
+- **Probe.** `git diff origin/main...HEAD -- '*.go' | grep -nE -e '^\+.*func( \([^()]*\))?( [[:alnum:]_]+)?(\[.*\])?\(([^()][^()]+, )?[a-z] [][*.]*[[:alpha:]]' -e '^\+[[:space:]]+[a-z](, [a-z])* +[][*.]*[[:alpha:]]' -e '^\+[[:space:]]+((if|switch|case) |for [[:alnum:]_]+, )?([[:alnum:]_]+, )*[a-z](, [[:alnum:]_]+)* := ' -e '^\+[[:space:]]*var ([[:alnum:]_]+, )*[a-z][ ,]' | grep -vE '\([tbfm] \*?testing\.[[:alpha:]]+(, ([[:alnum:]_]{2,}|_)( [^,()]+)?)*\)'`.
 
 ## Keep a normative document's term, even a figurative one
 `normative-term-outranks-figurative`
@@ -339,10 +339,10 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   it does not read) was chosen for, and the caller's. Where the fallback is unsafe for the caller,
   the reader reports that it fell back, as `Budget.Exhausted` reports a cut, and the caller takes
   its own safe answer.
-- **Why.** `conjunctTypes` answers `anyInstance` for what it skips, keeping
-  `allof-disjoint-conjuncts` silent. #1656 reused it as `Merger.Untyped` (now `Walk.Untyped`), where
-  `anyInstance` let `{allOf: [{$ref: NotStr}], properties: …}` beside `{type: string}` lower to a
-  bare string past three rounds (#1673).
+- **Why.** `conjunctTypes` answered `anyInstance` for what it skipped, keeping
+  `allof-disjoint-conjuncts` silent. #1656 reused it as `Merger.Untyped` (later `Walk.Untyped`,
+  replaced in #1996), where `anyInstance` let `{allOf: [{$ref: NotStr}], properties: …}` beside
+  `{type: string}` lower to a bare string past three rounds (#1673).
 - **Probe.** Through the new caller, compile one input per construct the reader does not read
   (`references/design-rules.md#reused-reader-past-its-bound`), checking each verdict against the
   source.
@@ -370,7 +370,7 @@ and stays simple. Each rule is a cost a later refactor or performance change had
   `barrier.Catch` alone did (#1130).
 - **Probe.** List the domain types each new declaration names; one naming none is a candidate.
 
-## Order a struct's fields for the size `fieldalignment` reports as optimal
+## Order a new or grown production struct's fields for the size `fieldalignment` reports as optimal
 `fields-in-optimal-size-order`
 
 - **Rule.** A production struct a change adds or grows orders its fields to the size
