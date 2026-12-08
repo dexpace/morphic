@@ -430,23 +430,22 @@ func (ms *models) of(id ir.TypeID) *model {
 	}
 	modelValue := &model{scalars: map[string][]scalar{}, urls: map[string][]*ir.Property{}}
 	for _, property := range ms.w.Members(id) {
-		td := ms.w.Stands(property.Type.Target)
-		switch td := td.(type) {
+		switch td := ms.w.Stands(property.Type.Target).(type) {
 		case *ir.List:
 			modelValue.lists = append(modelValue.lists, property)
-			continue
 		case *ir.Model:
 			modelValue.objects = append(modelValue.objects, object{member: property, id: td.ID})
-			continue
-		case *ir.Primitive, *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+		case *ir.Primitive:
+			if primitive, ok := sendableAs(td); ok {
+				modelValue.scalars[property.Name.Canonical] = append(modelValue.scalars[property.Name.Canonical], scalar{member: property, primitive: primitive})
+			} else if isBool(td) {
+				modelValue.flags = append(modelValue.flags, property)
+			} else if isURL(td) {
+				modelValue.urls[property.Name.Canonical] = append(modelValue.urls[property.Name.Canonical], property)
+			}
+		case *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+			// A page reads a scalar, a flag or a URL off a primitive alone.
 		default:
-		}
-		if primitive, ok := sendableAs(td); ok {
-			modelValue.scalars[property.Name.Canonical] = append(modelValue.scalars[property.Name.Canonical], scalar{member: property, primitive: primitive})
-		} else if isBool(td) {
-			modelValue.flags = append(modelValue.flags, property)
-		} else if isURL(td) {
-			modelValue.urls[property.Name.Canonical] = append(modelValue.urls[property.Name.Canonical], property)
 		}
 	}
 	ms.read[id] = modelValue
