@@ -151,10 +151,11 @@ in the docs.
 ## Go representation conventions the design mandates
 
 - **Closed sums = sealed interfaces**: unexported marker method (`typeDef()`), one concrete struct
-  per kind, a `Kind()` accessor, and switch-completeness checks over both the kind enum and type
-  switches on `ir.TypeDef` (`exhaustive` in `.golangci.yml`, with `default-signifies-exhaustive:
-  false`, the `assertNever` lesson). None of it is code-generated — the module has no `go:generate`
-  at all (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
+  per kind, a `Kind()` accessor, a switch-completeness test over the kind enum, and `exhaustive`
+  (`.golangci.yml`, with `default-signifies-exhaustive: false`) holding each type switch on
+  `ir.TypeDef` to name every kind, so no `default:` arm stands in for one (the `assertNever`
+  lesson). None of it is code-generated — the module has no `go:generate` at all
+  (`grep -rn go:generate --include='*.go' .` is empty). `TestTypeDef_KindDispatchIsComplete`
   iterates a hand-written `allKinds`, and `TestTypeDef_HandWrittenKindListsAreComplete` holds that
   list and every other hand-written kind list to the kinds the `ir` sources declare, so adding a
   kind without updating a list reddens there instead of quietly narrowing what a test covers. JSON
