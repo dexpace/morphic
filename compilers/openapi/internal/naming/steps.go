@@ -106,6 +106,12 @@ func stepOf(enclosing chain, rest []string) step {
 	if role, ok := structuralRoles[keyword]; ok {
 		return step{hint: enclosing.then(role), tokens: 1}
 	}
+	if keyword == "const" {
+		// The literal a const is lowered to, where the lowering mints one for
+		// a member of a union of value sets, is the schema's one value, so it
+		// is named as the schema is.
+		return step{hint: enclosing, tokens: 1}
+	}
 	if len(rest) < 2 {
 		return step{hint: chain{base: keyword}, tokens: 1}
 	}
