@@ -118,10 +118,10 @@ lint-planted: check-lint-version
 # to refuse to run the gate at all.
 check-lint-version:
 	@have="$$(golangci-lint version --short 2>/dev/null || true)"; \
-	built="$$(golangci-lint version 2>/dev/null | sed -n 's/.* built with go\([0-9.]*\).*/\1/p')"; \
-	found="$${have:+$$have built with go$${built:-?}}"; \
+	built="$$(golangci-lint version 2>/dev/null | sed -n 's/.* built with \(.*\) from .*/\1/p')"; \
+	found="$${have:+$$have built with $${built:-an unnamed toolchain}}"; \
 	want="$(GOLANGCI_LINT_VERSION)"; \
-	if [ "$$have" != "$${want#v}" ] || [ "$$built" != "$(GO_VERSION)" ]; then \
+	if [ "$$have" != "$${want#v}" ] || [ "$$built" != "go$(GO_VERSION)" ]; then \
 		echo "warning: local golangci-lint is $${found:-absent}, CI builds $$want with go$(GO_VERSION)" >&2; \
 		echo "warning:   GOTOOLCHAIN=go$(GO_VERSION) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$$want" >&2; \
 	fi
