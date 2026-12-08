@@ -204,8 +204,9 @@ x-defs:
 
 // TestCompile_AnAnchoredReferenceKeepsItsPlusWhereItIsText pins that a scalar
 // an alias makes both a $ref and a description stays as written in the
-// description, wherever the anchor is: load respells the $ref for the resolver
-// only where it is a $ref.
+// description, wherever the anchor is, while the $ref reads its '+' as a plus:
+// fragment.Pointer respells a copy of the $ref for the parser library, never
+// the node the alias shares.
 func TestCompile_AnAnchoredReferenceKeepsItsPlusWhereItIsText(t *testing.T) {
 	t.Parallel()
 	const text = "#/paths/~1a+b/get/responses/200/content/application~1json/schema"
