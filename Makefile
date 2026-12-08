@@ -110,16 +110,20 @@ lint: check-lint-version
 lint-planted: check-lint-version
 	./scripts/lint-planted.sh
 
-# CI installs the pinned release through golangci-lint-action; here the binary
-# is whatever is on PATH. A mismatch is reported rather than fatal — a developer
-# on a newer release should know their finding set is not CI's, but a tool
-# version is not a reason to refuse to run the gate at all.
+# CI builds the pinned release with go.mod's toolchain, through
+# golangci-lint-action; here the binary is whatever is on PATH. Another release,
+# or the pinned one built with another toolchain, which can skip a rule that
+# reads types without a word, is reported rather than fatal (#1524): a developer
+# should know their finding set is not CI's, but a tool's build is not a reason
+# to refuse to run the gate at all.
 check-lint-version:
 	@have="$$(golangci-lint version --short 2>/dev/null || true)"; \
+	built="$$(golangci-lint version 2>/dev/null | sed -n 's/.* built with go\([0-9.]*\).*/\1/p')"; \
+	found="$${have:+$$have built with go$${built:-?}}"; \
 	want="$(GOLANGCI_LINT_VERSION)"; \
-	if [ "$$have" != "$${want#v}" ]; then \
-		echo "warning: local golangci-lint is $${have:-absent}, CI pins $$want" >&2; \
-		echo "warning:   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$$want" >&2; \
+	if [ "$$have" != "$${want#v}" ] || [ "$$built" != "$(GO_VERSION)" ]; then \
+		echo "warning: local golangci-lint is $${found:-absent}, CI builds $$want with go$(GO_VERSION)" >&2; \
+		echo "warning:   GOTOOLCHAIN=go$(GO_VERSION) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$$want" >&2; \
 	fi
 
 build:
