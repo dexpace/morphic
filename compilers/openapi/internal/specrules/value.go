@@ -433,6 +433,9 @@ func rawRepeats(walkerValue *walker, val *yaml.Node, depth int) {
 	}
 	if node.Kind == yaml.SequenceNode {
 		for i, item := range node.Content {
+			if walkerValue.cancelled {
+				return
+			}
 			mark := walkerValue.path.PushIndex(i)
 			rawRepeats(walkerValue, item, depth+1)
 			walkerValue.path.Pop(mark)

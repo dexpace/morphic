@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/internal/ctxtest"
@@ -406,10 +407,10 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 	}
 }
 
-// TestCheck_GrowsNoPathBufferOnceRefused pins that loops pushing mapping keys
-// onto the walker's path buffer (map fields, extensions and raw mappings)
-// leave immediately once cancelled, so keys of growing length after a refusal
-// cause no buffer reallocation. It runs alone, as allocation counts are the
+// TestCheck_GrowsNoPathBufferOnceRefused pins that loops pushing keys or
+// indices onto the walker's path buffer (map fields, extensions, raw mappings
+// and raw sequences) leave immediately once cancelled, so remaining entries
+// cause zero buffer reallocations. It runs alone, as allocation counts are the
 // process's.
 func TestCheck_GrowsNoPathBufferOnceRefused(t *testing.T) {
 	document := specrules.Options{}
@@ -434,11 +435,56 @@ func TestCheck_GrowsNoPathBufferOnceRefused(t *testing.T) {
 			doc:  "examples:\n  -\n" + growingExplicitKeys("    ", "k", "{a: 1}", 10),
 			opts: schema,
 		},
+		{
+			name: "raw sequence",
+			doc:  documentHead + "paths: {}\nx-aaaaaaaaaaa: [" + strings.Repeat("{a: 1}, ", 20) + "]\n",
+			opts: document,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			most := mostAfterRefusal(t, tc.doc, tc.opts)
-			assert.LessOrEqual(t, most, uint64(allocationNoise),
-				"%d allocations after a refusal (growing keys should not reallocate path)", most)
+			assert.Zero(t, most,
+				"%d allocations after a refusal (remaining entries should not reallocate path)", most)
 		})
 	}
+}
+
+// TestCheck_BudgetWithSkipAsksContextOnceAndKeepsOpenFrames pins that
+// Options.Skip neither doubles context asks on a live run nor calls Skip or
+// asks the context once the work budget stops the walk, so a context cancelled
+// after BudgetExceeded does not suppress open-frame diagnostics.
+func TestCheck_BudgetWithSkipAsksContextOnceAndKeepsOpenFrames(t *testing.T) {
+	t.Parallel()
+	var root yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(documentHead+
+		"paths: {}\nunknownKey: 1\ncomponents:\n  parameters:\n"+
+		writtenTimes(8, "    P%d: {name: p%d, in: query, schema: {type: string}}\n")), &root))
+
+	liveNoSkip := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
+	specrules.NewChecker().Check(liveNoSkip, &root, "3.1.0", specrules.Options{})
+	liveWithSkip := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
+	specrules.NewChecker().Check(liveWithSkip, &root, "3.1.0", specrules.Options{
+		Skip: func(specrules.Kind, *yaml.Node) bool { return false },
+	})
+	assert.Equal(t, liveNoSkip.Calls, liveWithSkip.Calls, "Options.Skip must not double context asks")
+
+	limit := budget.AtMost(4)
+	budgetNoSkip := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
+	diagsNoSkip := specrules.NewChecker().Check(budgetNoSkip, &root, "3.1.0", specrules.Options{Budget: limit})
+	require.Equal(t, 5, budgetNoSkip.Calls, "budget of 4 asks four objects and stops on the fifth")
+	require.Len(t, diagsNoSkip, 2, "open Document frame still reports unknownKey beside BudgetExceeded")
+
+	// Refuse any ask past the five needed to reach BudgetExceeded: a walker
+	// that kept asking ctx.Err after BudgetExceeded would flip cancelled=true
+	// and drop unknownKey on the open Document frame.
+	budgetWithSkip := &ctxtest.Countdown{Context: t.Context(), Left: 5}
+	skipCalls := 0
+	diagsWithSkip := specrules.NewChecker().Check(budgetWithSkip, &root, "3.1.0", specrules.Options{
+		Budget: limit,
+		Skip:   func(specrules.Kind, *yaml.Node) bool { skipCalls++; return false },
+	})
+	assert.Equal(t, budgetNoSkip.Calls, budgetWithSkip.Calls, "no context ask after BudgetExceeded")
+	assert.False(t, budgetWithSkip.Refused(), "context must not be refused after BudgetExceeded")
+	assert.LessOrEqual(t, skipCalls, 5, "Skip must not be called on siblings after BudgetExceeded")
+	assert.Len(t, diagsWithSkip, len(diagsNoSkip), "open-frame diagnostics must survive BudgetExceeded with Skip")
 }

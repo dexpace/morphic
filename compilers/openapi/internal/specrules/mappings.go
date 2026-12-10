@@ -85,6 +85,7 @@ func (f *formatCheck) visit(node *yaml.Node, _ int) nodeview.Step {
 		merged := f.merged[node]
 		delete(f.merged, node)
 		for i, item := range node.Content {
+			// Merged sequence entries inherit the merging mapping's pointer; skip spelling an unread index pointer.
 			if merged {
 				f.at[item] = ptr
 				continue

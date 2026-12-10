@@ -164,13 +164,13 @@ func (c Checker) walker(ctx context.Context, declared string, opts Options) (*wa
 }
 
 // walker is one check in progress. It holds the context the check runs under
-// for spend, which every read of an object asks first: a check stops reading
+// for object and charge, which every read asks first: a check stops reading
 // once its context is done, as it stops at its budget, though silently, since
 // what stopped it is no finding about the document. Nor is anything after
-// it: every loop that descends into objects, pushes keys, reports or hands
-// back something leaves once cancelled, and deferred or skipped objects ask
-// the context before invoking their callbacks, where after the budget a walk
-// goes on judging what it holds open.
+// it: every loop that descends, pushes onto the path, reports or hands back
+// something leaves once cancelled, and deferred or skipped objects ask the
+// context before invoking their callbacks, where after the budget a walk goes
+// on judging what it holds open.
 type walker struct {
 	ctx        context.Context
 	spec       Spec
@@ -280,13 +280,15 @@ func (f frame) in(minor Minor) string {
 
 // spend charges one unit of work and reports whether the walk may go on. The
 // first time the depth or the budget runs out it says so, an error as any
-// crossed budget is, and stops reading.
+// crossed budget is, and stops reading. Its caller (object) has already
+// checked stopped and the context.
 func (w *walker) spend(depth int) bool {
-	ok, stops := w.charge(depth)
-	if stops {
-		reportStop(w)
+	if depth <= MaxDepth && w.work.Spend(1) {
+		return true
 	}
-	return ok
+	w.stopped = true
+	reportStop(w)
+	return false
 }
 
 // charge charges one unit of work at depth and reports whether the walk may
@@ -333,22 +335,16 @@ func (w *walker) object(objectToCheckValue objectToCheck, depth int) {
 	if !ok || node == nil {
 		return
 	}
+	if !w.stopped && w.ctx.Err() != nil {
+		w.stopped, w.cancelled = true, true
+		return
+	}
 	if objectToCheckValue.kind == Schema && objectToCheckValue.in != Schema && w.later != nil {
-		if w.ctx.Err() != nil {
-			w.stopped, w.cancelled = true, true
-			return
-		}
 		w.later(Pending{at: objectToCheckValue, ptr: w.path.Pointer(), depth: depth})
 		return
 	}
-	if w.skip != nil && node.Kind == yaml.MappingNode {
-		if w.ctx.Err() != nil {
-			w.stopped, w.cancelled = true, true
-			return
-		}
-		if w.skip(objectToCheckValue.kind, node) {
-			return
-		}
+	if w.stopped || (w.skip != nil && node.Kind == yaml.MappingNode && w.skip(objectToCheckValue.kind, node)) {
+		return
 	}
 	if !w.spend(depth) {
 		return
