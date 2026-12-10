@@ -10,6 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 )
@@ -203,5 +204,5 @@ func pointerOwner(tokens []string) (int, string) {
 
 // pointerOf joins tokens into a pointer.
 func pointerOf(tokens []string) jsontext.Pointer {
-	return ids.Ptr(tokens...)
+	return jsonpointer.Append("", tokens...)
 }

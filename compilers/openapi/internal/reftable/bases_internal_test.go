@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 )
 
@@ -82,18 +83,18 @@ func positionsOf(table *ReferenceTargetTable, id DocID) []DocumentPointer {
 		switch node.Kind {
 		case yaml.MappingNode:
 			for _, pair := range view.MappingPairs(node) {
-				walk(pair.Val, at.AppendToken(pair.Key), depth+1)
+				walk(pair.Val, jsonpointer.Append(at, pair.Key), depth+1)
 			}
 		case yaml.SequenceNode:
 			for i, child := range node.Content {
-				walk(child, at.AppendToken(strconv.Itoa(i)), depth+1)
+				walk(child, jsonpointer.Append(at, strconv.Itoa(i)), depth+1)
 			}
 		default:
 		}
 	}
 	walk(table.docs[id].Root, "", 0)
 	for _, documentPointer := range slices.Clone(out[:min(len(out), 12)]) {
-		out = append(out, DocumentPointer{Doc: id, Pointer: documentPointer.Pointer.AppendToken("missing").AppendToken("deeper")},
+		out = append(out, DocumentPointer{Doc: id, Pointer: jsonpointer.Append(documentPointer.Pointer, "missing", "deeper")},
 			DocumentPointer{Doc: id, Pointer: jsontext.Pointer(strings.TrimPrefix(string(documentPointer.Pointer), "/"))})
 	}
 	return out
@@ -167,7 +168,7 @@ func TestBases_AnswerAsAWalkFromTheRoot(t *testing.T) {
 			var out []DocumentPointer
 			at := jsontext.Pointer("/components/schemas/A")
 			for i := range levels {
-				if at = at.AppendToken("properties").AppendToken("p"); i%100 == 0 || i == levels-1 {
+				if at = jsonpointer.Append(at, "properties", "p"); i%100 == 0 || i == levels-1 {
 					out = append(out, DocumentPointer{Pointer: at})
 				}
 			}
@@ -268,7 +269,7 @@ func TestBases_WalkEachPositionOnce(t *testing.T) {
 	at := jsontext.Pointer("/a")
 	spine = append(spine, DocumentPointer{}, DocumentPointer{Pointer: at})
 	for range levels {
-		at = at.AppendToken("p")
+		at = jsonpointer.Append(at, "p")
 		spine = append(spine, DocumentPointer{Pointer: at})
 	}
 	for name, order := range map[string][]DocumentPointer{"down": spine, "up": reversed(spine)} {

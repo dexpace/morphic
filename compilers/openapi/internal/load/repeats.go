@@ -14,6 +14,7 @@ import (
 	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/ir"
@@ -126,7 +127,7 @@ func paramRepeats(at func(jsontext.Pointer) ir.Provenance, b *typed.Bindings, pa
 		if p == nil {
 			continue
 		}
-		entry := owner.AppendToken("parameters").AppendToken(strconv.Itoa(i))
+		entry := jsonpointer.Append(owner, "parameters", strconv.Itoa(i))
 		name, in := p.GetName(), string(p.GetIn())
 		first, repeated := firstAt[ids.SlotOf(name, in)]
 		if !repeated {
@@ -156,7 +157,7 @@ func serverRepeats(at func(jsontext.Pointer) ir.Provenance, servers []*soa.Serve
 		if name == "" {
 			continue
 		}
-		key := owner.AppendToken("servers").AppendToken(strconv.Itoa(i)).AppendToken("name")
+		key := jsonpointer.Append(owner, "servers", strconv.Itoa(i), "name")
 		first, repeated := firstAt[name]
 		if !repeated {
 			firstAt[name] = key

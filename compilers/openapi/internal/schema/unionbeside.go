@@ -10,7 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -502,7 +502,7 @@ func diagUnresolvedBranches(loweringContext lowering.Ctx, schema *statement.Sche
 		}
 		keyword, ref := refSpelling(st)
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityError, diag.UnresolvedRef,
-			pointer+ids.Ptr(key, strconv.Itoa(i)),
+			jsonpointer.Append(pointer, key, strconv.Itoa(i)),
 			"union branch %s %q is unresolved%s; the branch is kept verbatim", keyword, ref, unresolvedWhy(loweringContext, st)))
 	}
 	return diags

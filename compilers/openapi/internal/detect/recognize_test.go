@@ -163,7 +163,7 @@ func TestRecognize_Formats(t *testing.T) {
 		{"unparseable json", `{"openapi": "3.1.0", "info": {`,
 			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
 		// A key that is not UTF-8 refuses the whole document, which is what lets
-		// ids.Ptr assume every token it escapes is UTF-8.
+		// jsonpointer.Append assume every token it escapes is UTF-8.
 		{"undecodable yaml key", "openapi: 3.1.0\ninfo: {}\n\xff: x\n",
 			compilers.SourceFormat{}, false, []string{diag.UndecodableSource}},
 		{"undecodable json key", "{\"openapi\": \"3.1.0\", \"\xff\": 1}",

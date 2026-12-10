@@ -14,7 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -125,7 +125,7 @@ func deadOf(loweringContext lowering.Ctx, unionAtValue unionAt, dead []bool) []d
 	var out []deadBranchAt
 	for i, b := range branches {
 		if dead[i] {
-			out = append(out, deadBranchAt{st: loweringContext.Statements().Subschema(b), at: unionAtValue.at + ids.Ptr(key, strconv.Itoa(i))})
+			out = append(out, deadBranchAt{st: loweringContext.Statements().Subschema(b), at: jsonpointer.Append(unionAtValue.at, key, strconv.Itoa(i))})
 		}
 	}
 	return out
@@ -308,7 +308,7 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionAtValue unionAt) []deadRout
 		if nullBranch(loweringContext, st) {
 			continue
 		}
-		branchIndex.key(loweringContext, st, unionAtValue.at+ids.Ptr(key, strconv.Itoa(n)), n)
+		branchIndex.key(loweringContext, st, jsonpointer.Append(unionAtValue.at, key, strconv.Itoa(n)), n)
 		if name, _, ok := componentNamed(loweringContext.RefScope(), referenceOf(loweringContext, st)); ok {
 			named[name] = append(named[name], n)
 		}
@@ -358,7 +358,7 @@ func keepDeadRoutes(loweringContext lowering.Ctx, union *ir.Union, unionAtValue 
 		if deadRoute.keyword == "mapping" {
 			tokens = append(tokens, deadRoute.tag)
 		}
-		at := ids.Ptr(tokens...)
+		at := jsonpointer.Append("", tokens...)
 		node := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: deadRoute.target}
 		_, keptDiags := preserveNode(loweringContext, &union.Unmodeled, "openapi:"+scope+string(at), node,
 			ir.ReasonDegradedLowering, owner+at)

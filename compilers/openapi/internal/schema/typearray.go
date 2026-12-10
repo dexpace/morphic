@@ -10,7 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
@@ -38,7 +38,7 @@ func lowerUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, sche
 		collect := finisher(func(_ ir.TypeDef, variant keySet, _ *principalKept) { read |= variant })
 		variants := make([]ir.Variant, 0, len(types))
 		for i, st := range types {
-			vptr := at + ids.Ptr("type", strconv.Itoa(i))
+			vptr := jsonpointer.Append(at, "type", strconv.Itoa(i))
 			vid, shared, vDiags := lowerTypeVariant(loweringContext, ts, depth, schema, vptr, st, list, collect)
 			read |= shared
 			diags = append(diags, vDiags...)

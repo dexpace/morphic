@@ -153,6 +153,14 @@ linters:
         - pattern: ^openapi\.Reference\.(GetObject|GetResolvedObject|MustGetObject|GetObjectAny|GetReferenceResolutionInfo|IsResolved)$
           pkg: ^github\.com/speakeasy-api/openapi/openapi$
           msg: read what a reference stands for through componentlookup.Object, which asks the bindings
+        # The OpenAPI compiler spells a pointer for most nodes a compile reads,
+        # and the library's AppendToken makes two allocations for each, where
+        # jsonpointer.Append makes one for any number of tokens. Outside the
+        # compiler's internal packages, and in jsonpointer, which calls the
+        # library's in its tests alone, exclusions below excuse it.
+        - pattern: ^jsontext\.Pointer\.AppendToken$
+          pkg: ^encoding/json/jsontext$
+          msg: spell a pointer through jsonpointer.Append, in one allocation
     funlen:
       # The styleguide's hard cap. Statements are not capped as well: a function
       # is long because of what it does, and two limits on the same axis only
@@ -293,6 +301,17 @@ linters:
         linters:
           - forbidigo
         text: not the version
+      # Only the OpenAPI compiler's internal packages spell their pointers
+      # through jsonpointer, whose own tests hold it to the library's spelling.
+      # The paths are unanchored so the plants' look-alikes are held too.
+      - path-except: (^|/)compilers/openapi/internal/
+        linters:
+          - forbidigo
+        text: through jsonpointer\.Append
+      - path: (^|/)compilers/openapi/internal/jsonpointer/
+        linters:
+          - forbidigo
+        text: through jsonpointer\.Append
       - path: _test\.go
         linters:
           - forcetypeassert

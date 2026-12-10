@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/ir"
 )
@@ -194,6 +195,6 @@ func (r reader) carriedBySome(variants []ir.ParamVariant) string {
 
 // at is where, one token deeper.
 func at(where ir.Provenance, token string) ir.Provenance {
-	where.Pointer = where.Pointer.AppendToken(token)
+	where.Pointer = jsonpointer.Append(where.Pointer, token)
 	return where
 }

@@ -8,6 +8,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -44,11 +45,11 @@ func (k *keyPlacer) place(key string) ir.Provenance {
 	}
 	value := k.shared[key]
 	if value == nil {
-		return k.w.locate(k.at.AppendToken(key))
+		return k.w.locate(jsonpointer.Append(k.at, key))
 	}
 	place := k.w.locate(k.at)
 	if place.Pointer != "" || k.w.rootAt+k.at == "" {
-		place.Pointer = place.Pointer.AppendToken(key)
+		place.Pointer = jsonpointer.Append(place.Pointer, key)
 	}
 	place.Position = ir.Position{Line: value.Line, Column: value.Column}
 	return place

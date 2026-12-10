@@ -12,6 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -263,11 +264,11 @@ func composedMember(documentIDNamespace ids.DocumentIDNamespace, model *ir.Model
 
 // settledAt is composedMember's path for model, one allOf deeper where deeper.
 func settledAt(model *ir.Model, wire string, deeper bool) jsontext.Pointer {
-	at := model.Provenance.Pointer + ids.Ptr("allOf")
+	at := jsonpointer.Append(model.Provenance.Pointer, "allOf")
 	if deeper {
-		at += ids.Ptr("allOf")
+		at += jsonpointer.Append("", "allOf")
 	}
-	return at + ids.Ptr("properties", wire)
+	return jsonpointer.Append(at, "properties", wire)
 }
 
 // assembledFrom returns where the model writes each of decls, a member's

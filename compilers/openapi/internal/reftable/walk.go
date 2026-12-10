@@ -10,6 +10,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 )
 
@@ -286,7 +287,7 @@ func (w *finder) landOn(from DocumentPointer, hop Hop) {
 // reads a value naming no schema. The parser reads none
 // (docs/parser-library.md#mapping-unresolved), so each is bound here.
 func (w *finder) mappingsOf(node *yaml.Node, at DocumentPointer) {
-	disc := DocumentPointer{Doc: at.Doc, Pointer: at.Pointer.AppendToken("discriminator")}
+	disc := DocumentPointer{Doc: at.Doc, Pointer: jsonpointer.Append(at.Pointer, "discriminator")}
 	for _, mappingValue := range mappingValues(w.docs.list[at.Doc].view, node) {
 		if w.docs.components[mappingValue.Value] {
 			continue
@@ -363,7 +364,7 @@ func (w *finder) refsOnly(node *yaml.Node, frameValue frame) bool {
 
 // below is the position token names under p.
 func (p DocumentPointer) below(token string) DocumentPointer {
-	return DocumentPointer{Doc: p.Doc, Pointer: p.Pointer.AppendToken(token)}
+	return DocumentPointer{Doc: p.Doc, Pointer: jsonpointer.Append(p.Pointer, token)}
 }
 
 // landed notes the root a resolved hop gives a walk, and, where the model

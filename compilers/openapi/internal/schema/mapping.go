@@ -12,7 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -81,7 +81,7 @@ func chainOf(loweringContext lowering.Ctx, discriminator *statement.Discriminato
 // no schema.
 func valuePosition(loweringContext lowering.Ctx, discriminator *statement.Discriminator, value string) (reftable.DocumentPointer, *statement.Statement, bool) {
 	if loweringContext.DeclaresSchema(value) {
-		at := reftable.DocumentPointer{Doc: reftable.Source, Pointer: ids.Ptr("components", "schemas", value)}
+		at := reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsonpointer.Append("", "components", "schemas", value)}
 		return at, loweringContext.Statements().At(at), true
 	}
 	at, ok := loweringContext.RefScope().MappingTarget(discriminator.At, value)
@@ -193,7 +193,7 @@ func indexBranches(loweringContext lowering.Ctx, unionAtValue unionAt, variants 
 		if !unionAtValue.variantBranch(loweringContext, n, st) || i == len(variants) {
 			continue
 		}
-		vptr := unionAtValue.at + ids.Ptr(key, strconv.Itoa(n))
+		vptr := jsonpointer.Append(unionAtValue.at, key, strconv.Itoa(n))
 		branchIndexValue.pointers = append(branchIndexValue.pointers, vptr)
 		keepFirst(branchIndexValue.is, variants[i].Type.Target, i)
 		branchIndexValue.key(loweringContext, st, vptr, i)
@@ -260,7 +260,7 @@ func discriminatorMapping(loweringContext lowering.Ctx, ts *compile.Types, discr
 			continue
 		}
 		id, ok, entryDiags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
-			pointer+ids.Ptr("discriminator", "mapping", mappingEntry.Value))
+			jsonpointer.Append(pointer, "discriminator", "mapping", mappingEntry.Value))
 		diags = append(diags, entryDiags...)
 		if ok {
 			out[mappingEntry.Value] = id
@@ -279,7 +279,7 @@ func discriminatorDefault(loweringContext lowering.Ctx, ts *compile.Types, discr
 	if dm == "" || branchIndexValue.routesDead("defaultMapping", "") {
 		return "", nil
 	}
-	id, ok, diags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, dm, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))
+	id, ok, diags := routeEntry(loweringContext, ts, discriminator, branchIndexValue, dm, "discriminator defaultMapping", jsonpointer.Append(pointer, "discriminator", "defaultMapping"))
 	if !ok {
 		return "", diags
 	}
@@ -354,7 +354,7 @@ func resolveDiscriminatorRoutes(loweringContext lowering.Ctx, ts *compile.Types,
 	}
 	mapping, diags := discriminatorMapping(loweringContext, ts, discriminator, nil, pointer)
 	def, defaultDiags := discriminatorDefault(loweringContext, ts, discriminator, nil, pointer)
-	recordKeptDiscriminatorRoutes(loweringContext, pointer+ids.Ptr("discriminator"), discriminator, mapping, def)
+	recordKeptDiscriminatorRoutes(loweringContext, jsonpointer.Append(pointer, "discriminator"), discriminator, mapping, def)
 	return append(diags, defaultDiags...)
 }
 

@@ -6,11 +6,13 @@ package specrules
 import (
 	"encoding/json/jsontext"
 	"slices"
+	"strconv"
 	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -82,7 +84,7 @@ func tagParents(rulerValue ruler, rule Rule) {
 		kv := rulerValue.keysOf(item)
 		name, named := textOf(kv["name"])
 		up, nested := textOf(kv["parent"])
-		ptr := itemPointer(rulerValue.f.at.ptr.AppendToken("tags"), i).AppendToken("parent")
+		ptr := jsonpointer.Append(rulerValue.f.at.ptr, "tags", strconv.Itoa(i), "parent")
 		switch {
 		case !named || !nested:
 		case !declared[up]:
@@ -143,12 +145,12 @@ func operationsOf(rulerValue ruler, item map[string]*yaml.Node, ptr jsontext.Poi
 	var out []operationAt
 	for _, m := range standardMethods() {
 		if operation, ok := item[m]; ok {
-			out = append(out, operationAt{node: operation, ptr: ptr.AppendToken(m)})
+			out = append(out, operationAt{node: operation, ptr: jsonpointer.Append(ptr, m)})
 		}
 	}
-	extra := ptr.AppendToken("additionalOperations")
+	extra := jsonpointer.Append(ptr, "additionalOperations")
 	for _, pair := range rulerValue.w.view.MappingPairs(item["additionalOperations"]) {
-		out = append(out, operationAt{node: pair.Val, ptr: extra.AppendToken(pair.Key)})
+		out = append(out, operationAt{node: pair.Val, ptr: jsonpointer.Append(extra, pair.Key)})
 	}
 	return out
 }
@@ -214,7 +216,7 @@ func distinctTemplates(rulerValue ruler, rule Rule) {
 			shape = strings.Replace(shape, "{"+name+"}", "{}", 1)
 		}
 		if earlier, dup := first[shape]; dup {
-			rulerValue.fail(rule, classDuplicate, rulerValue.f.at.ptr.AppendToken(pair.Key),
+			rulerValue.fail(rule, classDuplicate, jsonpointer.Append(rulerValue.f.at.ptr, pair.Key),
 				"path "+quote(pair.Key)+" is identical to "+quote(earlier)+" once the template names are set aside")
 			continue
 		}
@@ -298,9 +300,9 @@ func templateParameters(rulerValue ruler, rule Rule) {
 // shares what the item it names holds with the operations written beside it,
 // as the lowering does, so a path parameter there may answer for any of them.
 func checkPathItem(rulerValue ruler, rule Rule, path string, item map[string]*yaml.Node) {
-	ptr := rulerValue.f.at.ptr.AppendToken(path)
+	ptr := jsonpointer.Append(rulerValue.f.at.ptr, path)
 	exprs := expressions(path)
-	shared := pathParams(rulerValue, item["parameters"], ptr.AppendToken("parameters"))
+	shared := pathParams(rulerValue, item["parameters"], jsonpointer.Append(ptr, "parameters"))
 	if _, refers := item["$ref"]; refers {
 		shared.unread = true
 	}
@@ -308,7 +310,7 @@ func checkPathItem(rulerValue ruler, rule Rule, path string, item map[string]*ya
 	operations := operationsOf(rulerValue, item, ptr)
 	perOperation := make([]paramList, 0, len(operations))
 	for _, operation := range operations {
-		own := pathParams(rulerValue, rulerValue.keysOf(operation.node)["parameters"], operation.ptr.AppendToken("parameters"))
+		own := pathParams(rulerValue, rulerValue.keysOf(operation.node)["parameters"], jsonpointer.Append(operation.ptr, "parameters"))
 		reportStrayParams(rulerValue, rule, path, exprs, own)
 		perOperation = append(perOperation, own)
 	}
@@ -344,7 +346,7 @@ func serverTemplate(rulerValue ruler, rule Rule) {
 		return
 	}
 	if fault := templateFault(url); fault != "" {
-		rulerValue.fail(rule, classSyntax, rulerValue.f.at.ptr.AppendToken("url"), "field \"url\" "+fault)
+		rulerValue.fail(rule, classSyntax, jsonpointer.Append(rulerValue.f.at.ptr, "url"), "field \"url\" "+fault)
 	}
 }
 
@@ -359,7 +361,7 @@ func serverVariables(rulerValue ruler, rule Rule) {
 	defined := rulerValue.keysOf(rulerValue.f.byKey["variables"])
 	for _, name := range braced(url) {
 		if _, ok := defined[name]; !ok && name != "" && !strings.Contains(name, "{") {
-			rulerValue.fail(rule, classReference, rulerValue.f.at.ptr.AppendToken("url"),
+			rulerValue.fail(rule, classReference, jsonpointer.Append(rulerValue.f.at.ptr, "url"),
 				"field \"url\" names the variable "+quote(name)+", which variables does not define")
 		}
 	}
@@ -378,7 +380,7 @@ func serverURLParts(rulerValue ruler, rule Rule) {
 	}
 	if i := strings.IndexAny(literal, "?#"); i >= 0 {
 		part := map[byte]string{'?': "a query", '#': "a fragment"}[literal[i]]
-		rulerValue.fail(rule, classSyntax, rulerValue.f.at.ptr.AppendToken("url"), "field \"url\" carries "+part)
+		rulerValue.fail(rule, classSyntax, jsonpointer.Append(rulerValue.f.at.ptr, "url"), "field \"url\" carries "+part)
 	}
 }
 
@@ -411,10 +413,10 @@ func templateFault(url string) string {
 // additionalMethods reports an additionalOperations entry named for a method
 // that has a field of its own.
 func additionalMethods(rulerValue ruler, rule Rule) {
-	base := rulerValue.f.at.ptr.AppendToken("additionalOperations")
+	base := jsonpointer.Append(rulerValue.f.at.ptr, "additionalOperations")
 	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["additionalOperations"]) {
 		if slices.Contains(standardMethods(), strings.ToLower(pair.Key)) {
-			rulerValue.fail(rule, classValues, base.AppendToken(pair.Key),
+			rulerValue.fail(rule, classValues, jsonpointer.Append(base, pair.Key),
 				"additionalOperations holds an entry for "+quote(pair.Key)+", which the field "+quote(strings.ToLower(pair.Key))+" defines")
 		}
 	}
@@ -451,7 +453,7 @@ func encodingApplies(rulerValue ruler, rule Rule) {
 			scope = "to request bodies alone"
 		}
 		if scope != "" {
-			rulerValue.fail(rule, classNoEffect, rulerValue.f.at.ptr.AppendToken(field),
+			rulerValue.fail(rule, classNoEffect, jsonpointer.Append(rulerValue.f.at.ptr, field),
 				"field "+quote(field)+" has no effect under "+quote(rulerValue.f.at.held)+", which the specification applies "+scope)
 		}
 	}
@@ -469,7 +471,7 @@ func nullableApplies(rulerValue ruler, rule Rule) {
 		rulerValue.f.writes("type", rulerValue.w.minor) || rulerValue.f.writes("$ref", rulerValue.w.minor) {
 		return
 	}
-	rulerValue.fail(rule, classNoEffect, rulerValue.f.at.ptr.AppendToken("nullable"),
+	rulerValue.fail(rule, classNoEffect, jsonpointer.Append(rulerValue.f.at.ptr, "nullable"),
 		`field "nullable" has no effect without a "type" written in the same Schema Object, to which the specification applies it`)
 }
 
@@ -477,9 +479,9 @@ func nullableApplies(rulerValue ruler, rule Rule) {
 // strings, and a string an entry lists twice: each lists the properties an
 // instance holding the entry's key must hold too.
 func dependentRequired(rulerValue ruler, rule Rule) {
-	base := rulerValue.f.at.ptr.AppendToken("dependentRequired")
+	base := jsonpointer.Append(rulerValue.f.at.ptr, "dependentRequired")
 	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["dependentRequired"]) {
-		ptr := base.AppendToken(pair.Key)
+		ptr := jsonpointer.Append(base, pair.Key)
 		list := nodeview.Deref(pair.Val)
 		if list == nil || !matches(StringList, list) {
 			rulerValue.fail(rule, classType, ptr, "field \"dependentRequired\" entry "+quote(pair.Key)+" must be a list of strings")
@@ -495,9 +497,9 @@ func dependentRequired(rulerValue ruler, rule Rule) {
 // vocabulary reports a $vocabulary key that is no URI with a scheme, and a
 // value that is no boolean, which says whether the vocabulary is required.
 func vocabulary(rulerValue ruler, rule Rule) {
-	base := rulerValue.f.at.ptr.AppendToken("$vocabulary")
+	base := jsonpointer.Append(rulerValue.f.at.ptr, "$vocabulary")
 	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["$vocabulary"]) {
-		ptr := base.AppendToken(pair.Key)
+		ptr := jsonpointer.Append(base, pair.Key)
 		if !ValidFormat(AbsoluteURI, pair.Key) {
 			rulerValue.fail(rule, classFormat, ptr, "field \"$vocabulary\" has the key "+quote(pair.Key)+", which must be "+describeFormat(AbsoluteURI))
 		}
@@ -512,12 +514,12 @@ func vocabulary(rulerValue ruler, rule Rule) {
 // any other entry is a schema, read as one, as the binder places it
 // (reftable.DialectRule.Dependencies), and one that is neither is reported.
 func dependencies(rulerValue ruler, rule Rule) {
-	base := rulerValue.f.at.ptr.AppendToken("dependencies")
+	base := jsonpointer.Append(rulerValue.f.at.ptr, "dependencies")
 	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["dependencies"]) {
 		if rulerValue.w.cancelled {
 			return
 		}
-		ptr := base.AppendToken(pair.Key)
+		ptr := jsonpointer.Append(base, pair.Key)
 		entry := nodeview.Deref(pair.Val)
 		switch {
 		case entry != nil && entry.Kind == yaml.SequenceNode:

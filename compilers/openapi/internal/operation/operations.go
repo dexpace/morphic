@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/auth"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -53,7 +54,7 @@ func LowerService(ctx context.Context, serviceContext service.Ctx, ts *compile.T
 	// lowers to no node — its entries become operations. The service is the
 	// nearest node holding an Unmodeled map, so they are kept there under the
 	// keyword they were written at.
-	pathsExt, pathsDiags := annotation.ExtensionsUnder(serviceContext.Doc.GetPaths().GetExtensions(), serviceContext.Place(), ids.Ptr("paths"), "paths")
+	pathsExt, pathsDiags := annotation.ExtensionsUnder(serviceContext.Doc.GetPaths().GetExtensions(), serviceContext.Place(), jsonpointer.Append("", "paths"), "paths")
 	svc.Unmodeled = annotation.MergeUnmodeled(svc.Unmodeled, pathsExt)
 	diags = append(diags, pathsDiags...)
 	groups := newServiceGroups(serviceContext.Doc.GetTags())
@@ -240,7 +241,7 @@ func operationTags(serviceContext service.Ctx, written []string, decl jsontext.P
 	tags, repeats := service.FirstOccurrences(written)
 	diags := make([]ir.Diagnostic, 0, len(repeats))
 	for _, repeat := range repeats {
-		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.RepeatedEntry, decl+ids.Ptr("tags", strconv.Itoa(repeat.At)),
+		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.RepeatedEntry, jsonpointer.Append(decl, "tags", strconv.Itoa(repeat.At)),
 			"tag %q repeats the entry at index %d; it is kept once", written[repeat.At], repeat.First))
 	}
 	return tags, diags
@@ -255,12 +256,12 @@ func operationTags(serviceContext service.Ctx, written []string, decl jsontext.P
 // status codes the document chooses, so an undeclared key there reads as one
 // more response.
 func applyOperationAnnotations(serviceContext service.Ctx, operation *ir.Operation, src *soa.Operation, decl jsontext.Pointer) []ir.Diagnostic {
-	docsPtr := decl + ids.Ptr("externalDocs")
+	docsPtr := jsonpointer.Append(decl, "externalDocs")
 	ext, diags := annotation.ExtensionsAt(serviceContext.Place(),
 		annotation.ExtensionSite{Owner: decl, Ext: src.GetExtensions()},
 		annotation.ExtensionSite{Scope: "externalDocs", Owner: docsPtr,
 			Ext: src.GetExternalDocs().GetExtensions()},
-		annotation.ExtensionSite{Scope: "responses", Owner: decl + ids.Ptr("responses"),
+		annotation.ExtensionSite{Scope: "responses", Owner: jsonpointer.Append(decl, "responses"),
 			Ext: src.GetResponses().GetExtensions()},
 	)
 	operation.Unmodeled = annotation.MergeUnmodeled(operation.Unmodeled, ext)

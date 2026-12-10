@@ -15,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/dialect"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -168,7 +169,7 @@ func writtenIn(view *nodeview.View, table *reftable.ReferenceTargetTable, docume
 // site writes (reftable.Landing), the one landing a schema holds as its own
 // field.
 func isTupleRest(landing reftable.Landing) bool {
-	return landing.At.Doc == landing.Site.Doc && landing.At.Pointer == landing.Site.Pointer.AppendToken("additionalItems")
+	return landing.At.Doc == landing.Site.Doc && landing.At.Pointer == jsonpointer.Append(landing.Site.Pointer, "additionalItems")
 }
 
 // isBoolean reports whether node is a boolean scalar, a schema JSON Schema

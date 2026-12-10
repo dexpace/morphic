@@ -11,6 +11,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
@@ -57,7 +58,7 @@ func place(ix operationIndex, compiledDocumentView *compileddoc.CompiledDocument
 	}
 	var diags []ir.Diagnostic
 	if linkDraft.server != nil {
-		id, serverDiags := srv.At(linkDraft.c, linkDraft.server, linkDraft.ptr+ids.Ptr("server"))
+		id, serverDiags := srv.At(linkDraft.c, linkDraft.server, jsonpointer.Append(linkDraft.ptr, "server"))
 		link.Server = &id
 		diags = serverDiags
 	}

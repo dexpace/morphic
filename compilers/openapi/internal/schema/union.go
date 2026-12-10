@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -153,7 +153,7 @@ func nullUnionCollapse(loweringContext lowering.Ctx, schema *statement.Schema, p
 	if nullCount == 0 || nonNullCount != 1 {
 		return nil, "", false
 	}
-	return nonNull, pointer + ids.Ptr(key, strconv.Itoa(nonNullIdx)), true
+	return nonNull, jsonpointer.Append(pointer, key, strconv.Itoa(nonNullIdx)), true
 }
 
 // pairedPrincipal reports whether the union lowering where st says is the
@@ -417,7 +417,7 @@ func buildUnion(loweringContext lowering.Ctx, ts *compile.Types, unionAtValue un
 		if !unionAtValue.variantBranch(loweringContext, i, st) {
 			continue // a null branch lifts to the enclosing ref's Nullable bit; a dead one is kept
 		}
-		vptr := unionAtValue.at + ids.Ptr(key, strconv.Itoa(i))
+		vptr := jsonpointer.Append(unionAtValue.at, key, strconv.Itoa(i))
 		typeRef := variantType(st, vptr)
 		if typeRef.Nullable && keepsNull() {
 			// A null is shared only where every conjunct may admit it, so a
@@ -473,7 +473,7 @@ func keepEntryDiscriminatorKeys(loweringContext lowering.Ctx, union *ir.Union, u
 // written, and the scope what a node at pointer keeps of it is keyed by: its
 // path beneath pointer, or `discriminator` where it is not beneath it.
 func discriminatorScope(unionAtValue unionAt, pointer jsontext.Pointer) (jsontext.Pointer, string) {
-	owner := unionAtValue.discAt + ids.Ptr("discriminator")
+	owner := jsonpointer.Append(unionAtValue.discAt, "discriminator")
 	if rest, beneath := strings.CutPrefix(string(owner), string(pointer)+"/"); beneath {
 		return owner, rest
 	}

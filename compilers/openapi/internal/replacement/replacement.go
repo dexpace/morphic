@@ -11,6 +11,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/compileddoc"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/ir"
 )
@@ -106,7 +107,7 @@ func (r *resolver) scheme(name string) (ir.EntityRef, int) {
 
 // schema finds the schema the source's components/schemas declares under name.
 func (r *resolver) schema(name string) (ir.EntityRef, int) {
-	id := ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", name))
+	id := ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", name))
 	if _, declared := r.w.Types[id]; !declared {
 		return ir.EntityRef{}, 0
 	}

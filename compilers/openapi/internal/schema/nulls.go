@@ -12,7 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -154,7 +154,7 @@ func (s nullSite) child(tokens ...string) nullSite {
 	if !s.ok {
 		return s
 	}
-	return siteAt(s.at + ids.Ptr(tokens...))
+	return siteAt(jsonpointer.Append(s.at, tokens...))
 }
 
 // nulls reads what schemas say about null: across each $ref along its chain,
@@ -455,7 +455,7 @@ func (n *nulls) widen(schema *statement.Schema, own, nullReadingValue nullReadin
 		return nullReadingValue
 	}
 	if nullReadingValue.declared != nullAdmitted && site.ok {
-		n.found = append(n.found, nullFinding{at: site.at + ids.Ptr("nullable"), message: "nullable: true is " +
+		n.found = append(n.found, nullFinding{at: jsonpointer.Append(site.at, "nullable"), message: "nullable: true is " +
 			"read as admitting null under the nullable-inference policy, though " + n.why(schema, own) +
 			"; a reference whose null rests on it is marked inferred"})
 	}
@@ -777,7 +777,7 @@ func (n *nulls) widenByEntry(schema *statement.Schema, nullReadingValue nullRead
 			break // a read across a $ref reports nothing, so one widening is all it needs
 		}
 		if nullReadingValue.declared != nullAdmitted && n.keywords(entry.schema.Schema, nullSite{}).declared == nullAdmitted {
-			n.found = append(n.found, nullFinding{at: site.at + entry.pointer + ids.Ptr("nullable"), message: "nullable: true " +
+			n.found = append(n.found, nullFinding{at: jsonpointer.Append(site.at+entry.pointer, "nullable"), message: "nullable: true " +
 				"is read as admitting null under the nullable-inference policy, though another conjunct of this allOf " +
 				"excludes null, and OpenAPI 3.0's nullable does not override it; a reference whose null rests on it " +
 				"is marked inferred"})

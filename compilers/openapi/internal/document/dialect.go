@@ -6,7 +6,7 @@ package document
 import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
@@ -18,7 +18,7 @@ import (
 // `$schema` is (annotation.DialectKeywords()): ReasonOutOfScope, read only for
 // the dialect a schema naming none of its own is read in.
 func keepJSONSchemaDialect(serviceContext service.Ctx, unmodeled *ir.Unmodeled) []ir.Diagnostic {
-	at := ids.Ptr("jsonSchemaDialect")
+	at := jsonpointer.Append("", "jsonSchemaDialect")
 	node := nodeview.Child(serviceContext.Doc.GetRootNode(), "jsonSchemaDialect")
 	kept, diags := annotation.PreserveNodeInto(unmodeled, annotation.EntryKey("", "jsonSchemaDialect"), node,
 		ir.ReasonOutOfScope, serviceContext.Place().At(at))

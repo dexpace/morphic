@@ -12,6 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -218,7 +219,7 @@ func (w *walker) repeated(node *yaml.Node, ptr jsontext.Pointer, what string) {
 	for _, key := range keys {
 		w.add(diag.Newf(ir.SeverityWarning, diag.Validation+"/"+classDuplicate, places.place(key),
 			"%s writes the key %q more than once, and only the last copy is read in OpenAPI %s (Format)",
-			what, key, w.minor), ptr.AppendToken(key))
+			what, key, w.minor), jsonpointer.Append(ptr, key))
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -373,7 +374,7 @@ func rawKeys(walkerValue *walker, frameValue frame, depth int) {
 		if _, later := frameValue.addedLater(pair.Key, walkerValue.minor); later {
 			continue
 		}
-		rawRepeats(walkerValue, pair.Val, frameValue.at.ptr.AppendToken(pair.Key), depth+1)
+		rawRepeats(walkerValue, pair.Val, jsonpointer.Append(frameValue.at.ptr, pair.Key), depth+1)
 	}
 }
 
@@ -401,7 +402,7 @@ func (w *walker) unknown(frameValue frame) {
 				"summary and description, so OpenAPI ignores it", pair.Key)
 		}
 		w.add(diag.Newf(ir.SeverityWarning, diag.UnknownObjectKey, places.place(pair.Key), "%s", message),
-			frameValue.at.ptr.AppendToken(pair.Key))
+			jsonpointer.Append(frameValue.at.ptr, pair.Key))
 	}
 }
 
@@ -455,18 +456,18 @@ func (w *walker) reference(frameValue frame, depth int) bool {
 	switch {
 	case frameValue.obj.Referenceable.Holds(w.minor):
 	case frameValue.obj.Referenceable.Later(w.minor):
-		w.laterField(frameValue.obj, "$ref", "", frameValue.obj.Referenceable.Since, frameValue.at.ptr.AppendToken("$ref"))
+		w.laterField(frameValue.obj, "$ref", "", frameValue.obj.Referenceable.Since, jsonpointer.Append(frameValue.at.ptr, "$ref"))
 	case frameValue.obj.RefSiblings.Later(w.minor):
 		for _, pair := range frameValue.pairs {
 			if pair.Key != "$ref" {
-				w.laterSibling(frameValue.obj, pair.Key, w.minor, frameValue.obj.RefSiblings.Since, frameValue.at.ptr.AppendToken(pair.Key))
+				w.laterSibling(frameValue.obj, pair.Key, w.minor, frameValue.obj.RefSiblings.Since, jsonpointer.Append(frameValue.at.ptr, pair.Key))
 			}
 		}
 		return false
 	case frameValue.rows.IgnoresRefFields():
 		for _, pair := range frameValue.pairs {
 			if readsBesideRef(frameValue.rows, pair.Key) {
-				w.ignoredBesideRef(pair.Key, frameValue.at.ptr.AppendToken(pair.Key))
+				w.ignoredBesideRef(pair.Key, jsonpointer.Append(frameValue.at.ptr, pair.Key))
 			}
 		}
 		return false
@@ -518,7 +519,7 @@ func (w *walker) fields(frameValue frame, depth int) {
 		if !ok {
 			continue
 		}
-		ptr := frameValue.at.ptr.AppendToken(pair.Key)
+		ptr := jsonpointer.Append(frameValue.at.ptr, pair.Key)
 		if frameValue.rows.rows == nil {
 			w.laterField(frameValue.obj, pair.Key, "", fld.Defined.Since, ptr)
 			w.value(frameValue, fld, pair.Val, depth)
@@ -604,7 +605,7 @@ func (w *walker) patterned(frameValue frame, depth int) {
 			continue
 		}
 		if pat.Keys != FormatNone && !ValidFormat(pat.Keys, pair.Key) {
-			w.report(ir.SeverityError, classFormat, frameValue.at.ptr.AppendToken(pair.Key),
+			w.report(ir.SeverityError, classFormat, jsonpointer.Append(frameValue.at.ptr, pair.Key),
 				"%s has the key %q, which must be %s in %s (%s)",
 				frameValue.obj.Name, pair.Key, describeFormat(pat.Keys), frameValue.in(w.minor), citeFor(pat.Cites, w.minor).Section)
 		}
@@ -654,7 +655,7 @@ func (f frame) defines(key string) bool {
 
 // itemPointer is the pointer of item i of the sequence at ptr.
 func itemPointer(ptr jsontext.Pointer, i int) jsontext.Pointer {
-	return ptr.AppendToken(strconv.Itoa(i))
+	return jsonpointer.Append(ptr, strconv.Itoa(i))
 }
 
 // citeFor picks the citation to name for a finding at minor minor: the latest

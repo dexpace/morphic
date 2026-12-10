@@ -11,7 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -171,7 +171,7 @@ func oauthNoFlowDiag(serviceContext service.Ctx, decl jsontext.Pointer) ir.Diagn
 func applyFlowAnnotations(serviceContext service.Ctx, lowered []ir.OAuthFlow, flows *soa.OAuthFlows, flowsPtr jsontext.Pointer) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for i, sourceFlow := range presentFlows(flows) {
-		fptr := flowsPtr + ids.Ptr(sourceFlow.keyword)
+		fptr := jsonpointer.Append(flowsPtr, sourceFlow.keyword)
 		ext, extDiags := annotation.ExtensionsFrom(sourceFlow.src.GetExtensions(), serviceContext.Place(), fptr)
 		lowered[i].Unmodeled = annotation.MergeUnmodeled(lowered[i].Unmodeled, ext)
 		diags = append(diags, extDiags...)
@@ -200,7 +200,7 @@ func preserveUndefinedFlowFields(serviceContext service.Ctx, fl *ir.OAuthFlow, s
 		if slices.Contains(defined, field.name) {
 			continue
 		}
-		at := fptr + ids.Ptr(field.name)
+		at := jsonpointer.Append(fptr, field.name)
 		kept, keptDiags := annotation.PreserveNodeInto(&fl.Unmodeled, "openapi:"+field.name,
 			nodeview.Child(sourceFlowValue.src.GetRootNode(), field.name), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)

@@ -17,6 +17,7 @@ import (
 
 	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/ir"
@@ -114,7 +115,7 @@ func mediaTypesFrom(ctx context.Context, doc *soa.OpenAPI, tree provenance.Tree,
 			continue
 		}
 		mediaTypes.declared = append(mediaTypes.declared, declaredMediaType{model: model,
-			pointer: jsontext.Pointer("/components/mediaTypes").AppendToken(entry.Key)})
+			pointer: jsonpointer.Append(jsontext.Pointer("/components/mediaTypes"), entry.Key)})
 		if !model.IsReference() {
 			mediaTypes.canonical[node] = model
 		}

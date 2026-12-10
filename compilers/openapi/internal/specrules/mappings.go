@@ -12,6 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -82,7 +83,7 @@ func (f *formatCheck) visit(node *yaml.Node, _ int) nodeview.Step {
 		f.mapping(node, ptr)
 	case yaml.SequenceNode:
 		for i, item := range node.Content {
-			f.at[item] = ptr.AppendToken(strconv.Itoa(i))
+			f.at[item] = jsonpointer.Append(ptr, strconv.Itoa(i))
 			if f.merged[node] {
 				f.at[item] = ptr
 			}
@@ -126,7 +127,7 @@ func (f *formatCheck) mapping(node *yaml.Node, ptr jsontext.Pointer) {
 		}
 		name, own := nodeview.KeyOf(key)
 		if own {
-			f.at[key], f.at[val] = ptr.AppendToken(name), ptr.AppendToken(name)
+			f.at[key], f.at[val] = jsonpointer.Append(ptr, name), jsonpointer.Append(ptr, name)
 			continue
 		}
 		// The entry is left out, so it has no pointer of its own: two such keys of
@@ -219,11 +220,11 @@ func repeatedIn(node *yaml.Node, ptr jsontext.Pointer, at map[*yaml.Node]jsontex
 		if !own {
 			continue
 		}
-		at[node.Content[i+1]] = ptr.AppendToken(key)
+		at[node.Content[i+1]] = jsonpointer.Append(ptr, key)
 		if copies[key]++; copies[key] != 2 {
 			continue
 		}
-		diagnostic := diag.Newf(ir.SeverityWarning, diag.Validation+"/"+classDuplicate, locate(ptr.AppendToken(key)),
+		diagnostic := diag.Newf(ir.SeverityWarning, diag.Validation+"/"+classDuplicate, locate(jsonpointer.Append(ptr, key)),
 			"a mapping writes the key %q more than once, and only the last copy is read in OpenAPI %s (Format)", key, minor)
 		diagnostic.Provenance.Position = ir.Position{Line: node.Content[i].Line, Column: node.Content[i].Column}
 		diags = append(diags, diagnostic)

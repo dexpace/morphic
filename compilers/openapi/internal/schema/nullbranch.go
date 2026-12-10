@@ -10,7 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -105,7 +105,7 @@ func liftedNulls(loweringContext lowering.Ctx, position, schema *statement.Schem
 			continue
 		}
 		index := strconv.Itoa(i)
-		out = append(out, liftedNull{schema: st.Schema, at: pointer + ids.Ptr(key, index), key: "openapi:" + key + "/" + index})
+		out = append(out, liftedNull{schema: st.Schema, at: jsonpointer.Append(pointer, key, index), key: "openapi:" + key + "/" + index})
 	}
 	return out
 }

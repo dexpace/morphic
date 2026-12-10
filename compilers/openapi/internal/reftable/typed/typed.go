@@ -16,6 +16,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 )
@@ -331,10 +332,9 @@ func PointerOf[T any](locations walk.Locations[T]) jsontext.Pointer {
 	return jsontext.Pointer(out)
 }
 
-// appendToken appends token to the pointer spelled in b, escaped as
-// jsontext.Pointer.AppendToken escapes one.
+// appendToken appends token to the pointer spelled in b, after a separator.
 func appendToken(b []byte, token string) []byte {
-	return append(b, jsontext.Pointer("").AppendToken(token)...)
+	return jsonpointer.AppendEscaped(append(b, '/'), token)
 }
 
 // errNothingThere is why no schema is built for a landing whose document

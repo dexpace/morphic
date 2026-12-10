@@ -507,7 +507,7 @@ func MergesNothing(node *yaml.Node) bool {
 // 6901 reads it, returning the root and each node reached, aliases
 // dereferenced. complete reports whether every token was followed; if not, the
 // path ends at the last node reached. A lone '/' names the root's member keyed
-// "", as ids.Ptr("") spells it, so a caller reading $id down a path sees one
+// "", as jsonpointer.Append("", "") spells it, so a caller reading $id down a path sees one
 // written there.
 func (v *View) DocumentPath(root *yaml.Node, pointer jsontext.Pointer) (path []*yaml.Node, complete bool) {
 	cur := Deref(root)

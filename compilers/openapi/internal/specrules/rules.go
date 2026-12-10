@@ -12,6 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -212,7 +213,7 @@ func (r ruler) entryCount(field string) (int, jsontext.Pointer, bool) {
 		return written(r.f.pairs, func(pair nodeview.Pair) bool { return !strings.HasPrefix(pair.Key, "x-") }), r.f.at.ptr, true
 	}
 	node := nodeview.Deref(r.f.byKey[field])
-	ptr := r.f.at.ptr.AppendToken(field)
+	ptr := jsonpointer.Append(r.f.at.ptr, field)
 	if node == nil {
 		return 0, ptr, false
 	}
@@ -258,7 +259,7 @@ func (r ruler) forbiddenWhen(rule Rule) {
 		where = " when " + describeTerms(rule.When)
 	}
 	for _, name := range r.present(rule.Fields) {
-		r.fail(rule, classForbidden, r.f.at.ptr.AppendToken(name), `field "`+name+`" MUST NOT be written`+where)
+		r.fail(rule, classForbidden, jsonpointer.Append(r.f.at.ptr, name), `field "`+name+`" MUST NOT be written`+where)
 	}
 }
 
@@ -269,7 +270,7 @@ func (r ruler) reportFieldWithoutRequiredValue(rule Rule) {
 	if !ok || r.f.test(rule.When) != answerYes || strings.EqualFold(got, rule.Value) {
 		return
 	}
-	r.fail(rule, classValues, r.f.at.ptr.AppendToken(rule.Field),
+	r.fail(rule, classValues, jsonpointer.Append(r.f.at.ptr, rule.Field),
 		`field "`+rule.Field+`" must be `+rule.Value+` when `+describeTerms(rule.When))
 }
 
@@ -285,7 +286,7 @@ func (r ruler) member(rule Rule) {
 			return
 		}
 	}
-	r.fail(rule, classValues, r.f.at.ptr.AppendToken(rule.Field),
+	r.fail(rule, classValues, jsonpointer.Append(r.f.at.ptr, rule.Field),
 		`field "`+rule.Field+`" must be one of the values of "`+rule.Of+`"`)
 }
 
@@ -296,7 +297,7 @@ func (r ruler) syntax(rule Rule) {
 	if !ok || ValidFormat(rule.Format, got) || r.f.test(rule.When) != answerYes {
 		return
 	}
-	r.fail(rule, classFormat, r.f.at.ptr.AppendToken(rule.Field),
+	r.fail(rule, classFormat, jsonpointer.Append(r.f.at.ptr, rule.Field),
 		`field "`+rule.Field+`" must be `+describeFormat(rule.Format)+` when `+describeTerms(rule.When))
 }
 
@@ -307,12 +308,12 @@ func (r ruler) unique(rule Rule) {
 	if list == nil || list.Kind != yaml.SequenceNode {
 		return
 	}
-	base := r.f.at.ptr.AppendToken(rule.Field)
+	base := jsonpointer.Append(r.f.at.ptr, rule.Field)
 	at := func(i int) jsontext.Pointer { return itemPointer(base, i) }
 	text, what := textOf, strconv.Quote
 	if rule.Key != "" {
 		text = func(node *yaml.Node) (string, bool) { return textOf(r.keysOf(node)[rule.Key]) }
-		at = func(i int) jsontext.Pointer { return itemPointer(base, i).AppendToken(rule.Key) }
+		at = func(i int) jsontext.Pointer { return jsonpointer.Append(itemPointer(base, i), rule.Key) }
 		what = func(s string) string { return "the " + rule.Key + " " + strconv.Quote(s) }
 	}
 	repeats(list, text, func(i, first int, s string) {
@@ -352,7 +353,7 @@ func (r ruler) inapplicable(rule Rule) {
 	if !r.f.writes(rule.Field, r.w.minor) || r.f.test(rule.When) != answerYes {
 		return
 	}
-	ptr := r.f.at.ptr.AppendToken(rule.Field)
+	ptr := jsonpointer.Append(r.f.at.ptr, rule.Field)
 	r.w.add(diag.Newf(ir.SeverityWarning, diag.InapplicableLocationKeyword, r.w.locate(ptr),
 		"%s field %s has no effect for %s in OpenAPI %s, which applies it %s; lowered as declared",
 		r.f.obj.noun(), rule.Field, r.place(rule.When), r.w.minor, rule.Scope), ptr)
@@ -369,7 +370,7 @@ func reservedNames(rulerValue ruler, rule Rule) {
 	if node == nil || rulerValue.f.test(rule.When) != answerYes {
 		return
 	}
-	ptr := rulerValue.f.at.ptr.AppendToken(rule.Field)
+	ptr := jsonpointer.Append(rulerValue.f.at.ptr, rule.Field)
 	if name, ok := textOf(node); ok {
 		if reserved, is := reservedName(name, rule.Names); is {
 			place := newKeyPlacer(rulerValue.w, rulerValue.f.at.node, rulerValue.f.at.ptr).place(rule.Field)
@@ -386,7 +387,7 @@ func reservedNames(rulerValue ruler, rule Rule) {
 		if reserved, is := reservedName(pair.Key, rule.Names); is {
 			rulerValue.w.add(diag.Newf(severity(rule.Level), diag.ReservedHeaderName, places.place(pair.Key), "header %q is "+
 				"reserved: OpenAPI says a %s entry in a headers map SHALL be ignored", pair.Key, reserved),
-				ptr.AppendToken(pair.Key))
+				jsonpointer.Append(ptr, pair.Key))
 		}
 	}
 }
@@ -408,7 +409,7 @@ func (r ruler) misplaced(rule Rule) {
 		return
 	}
 	for _, name := range r.present(rule.Fields) {
-		ptr := r.f.at.ptr.AppendToken(name)
+		ptr := jsonpointer.Append(r.f.at.ptr, name)
 		r.w.add(diag.Newf(ir.SeverityWarning, diag.InvalidLocationKeyword, r.w.locate(ptr),
 			"%s field %s is not allowed for %s; lowered as declared", r.f.obj.noun(), name, r.place(rule.When)), ptr)
 	}

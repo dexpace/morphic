@@ -6,6 +6,8 @@
 package schema
 
 import (
+	"encoding/json/jsontext"
+
 	soa "github.com/speakeasy-api/openapi/openapi"
 
 	"github.com/dexpace/morphic/internal/lintrules/testdata/planted/compilers/openapi/internal/specrules"
@@ -29,4 +31,15 @@ func plantVersion(c lowering, doc *soa.OpenAPI, m soa.Matcher, item soa.WalkItem
 	_, _ = m.OpenAPI, item.OpenAPI
 	_ = soa.OpenAPI{OpenAPI: "3.0.3"}
 	_, _ = read, value
+}
+
+// plantPointer spells a pointer through the library's AppendToken, by a call,
+// a method value and a method expression, each refused. Reading a pointer the
+// library's way spells nothing, and is not.
+func plantPointer(p jsontext.Pointer) {
+	_ = p.AppendToken("x")                  // want "use of `p.AppendToken` forbidden because \"spell a pointer through jsonpointer.Append, in one allocation\" (forbidigo)"
+	appended := p.AppendToken               // want "use of `p.AppendToken` forbidden because \"spell a pointer through jsonpointer.Append, in one allocation\" (forbidigo)"
+	spelled := jsontext.Pointer.AppendToken // want "use of `jsontext.Pointer.AppendToken` forbidden because \"spell a pointer through jsonpointer.Append, in one allocation\" (forbidigo)"
+	_, _, _ = p.Parent(), p.LastToken(), p.IsValid()
+	_, _ = appended, spelled
 }

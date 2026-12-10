@@ -10,7 +10,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -259,7 +259,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	keepKeyword := func(keyword string) {
 		kept, kwDiags := PreserveValidationOnlyKeyword(&unmodeled, schema, keyword, pointer, doc)
 		if !kept && len(kwDiags) > 0 {
-			unpreserved = append(unpreserved, doc.At(pointer+ids.Ptr(keyword)))
+			unpreserved = append(unpreserved, doc.At(jsonpointer.Append(pointer, keyword)))
 		}
 		diags = append(diags, kwDiags...)
 	}
@@ -319,7 +319,7 @@ func keepCombinedValidationOnly(unmodeled *ir.Unmodeled, unpreserved *[]ir.Prove
 ) []ir.Diagnostic {
 	from := make([]jsontext.Pointer, 0, len(combined))
 	for _, keyword := range combined {
-		from = append(from, pointer+ids.Ptr(keyword))
+		from = append(from, jsonpointer.Append(pointer, keyword))
 	}
 	entry := doc.At(pointer, from...)
 	if err != nil {

@@ -73,18 +73,25 @@ var rules = map[string][]string{
 	// a limit, the lowest of them included, can count through it rather than
 	// keep a counter of its own.
 	"compilers/openapi/internal/budget": {},
-	// Pointer construction and the OpenAPI derivation of an ID from a pointer. It
-	// reaches the framework for the grammar wrapped around a path and nothing
-	// else: what is OpenAPI's here is the path, and a package that could reach
-	// the compiler would be able to derive one from something other than a
+	// The spelling of a JSON Pointer, the library's byte for byte in one
+	// allocation. It reaches the standard library alone, so every package
+	// spelling a pointer, the lowest of them included, spells it here.
+	"compilers/openapi/internal/jsonpointer": {},
+	// The OpenAPI derivation of an ID from a pointer. It reaches the framework
+	// for the grammar wrapped around a path, and the spelling of the path, and
+	// nothing else: what is OpenAPI's here is the path, and a package that could
+	// reach the compiler would be able to derive one from something other than a
 	// source coordinate.
-	"compilers/openapi/internal/ids": {module + "/ir", module + "/compilers/compile"},
+	"compilers/openapi/internal/ids": {
+		module + "/ir", module + "/compilers/compile", module + "/compilers/openapi/internal/jsonpointer",
+	},
 	// Where a finding or a lowered position is placed: which input document
 	// supplied a pointer, or a node of a decoded tree. It reaches ir and the YAML
 	// node alone, so the overlay that records an attribution, the scans and
 	// checks that place a node and the lowerings that place a pointer reach one
 	// answer as a value, without reaching each other.
-	"compilers/openapi/internal/provenance": {module + "/ir", "go.yaml.in/yaml/v3"},
+	"compilers/openapi/internal/provenance": {module + "/ir", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The one classification of a YAML scalar, and value lowering built on it.
 	// It reaches ir for the value types, yaml for the node it reads and nodeview
 	// for a mapping's members as the parser reads them, and nothing else: a
@@ -118,7 +125,8 @@ var rules = map[string][]string{
 	"compilers/openapi/internal/specrules": {module + "/ir", module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/nodeview",
-		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The one reading of a $ref fragment, and the spelling the resolver is handed
 	// for it (GitHub #911). It reaches the library's reference type for the
 	// resolver's own reading and nothing of the compiler, so the scans, the loader
@@ -142,7 +150,8 @@ var rules = map[string][]string{
 	"compilers/openapi/internal/reftable": {module + "/compilers/openapi/internal/budget",
 		module + "/compilers/openapi/internal/fragment",
 		module + "/compilers/openapi/internal/nodeview", module + "/compilers/openapi/internal/specrules",
-		"go.yaml.in/yaml/v3"},
+		"go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The typed side of a reftable.ReferenceTargetTable: each schema of the
 	// parsed model known by the position it was read at, located through the
 	// library's walk, and one the library's decoder builds from raw YAML where
@@ -151,7 +160,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/nodeview",
 		"github.com/speakeasy-api/openapi/jsonschema/oas3", "github.com/speakeasy-api/openapi/marshaller",
-		"github.com/speakeasy-api/openapi/walk", "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi/walk", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The name of every node the lowering builds, as a function of the
 	// documents and the node's coordinate (GitHub #981). It reads the grammar
 	// through a reftable.ReferenceTargetTable, the raw tree through nodeview
@@ -164,7 +174,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/fragment",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/nodeview",
-		module + "/compilers/openapi/internal/statement", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/statement", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// One walk over the decoded source tree, answering what the pre-lowering
 	// refusals would otherwise each walk it to ask. It reaches nodeview for the
 	// document root and budget for the steps its measure takes, and nothing
@@ -181,7 +192,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/nodeview",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/sourcetreestats", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/sourcetreestats", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a schema or a carrier says about itself rather than about its shape,
 	// plus how a construct is kept verbatim under Unmodeled, the validation-only
 	// keywords among them. It reads each schema from its statement and the raw
@@ -203,7 +215,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/statement",
 		module + "/compilers/openapi/internal/value",
 		"github.com/speakeasy-api/openapi/extensions",
-		"github.com/speakeasy-api/openapi/yml", "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi/yml", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a schema position writes, read once into one value: each key in the
 	// slot specrules gives it, each slot's values typed, and the inline allOf
 	// entries flattened. It reaches the bindings for where each schema was read
@@ -248,7 +261,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/jsonpath",
 		module + "/compilers/openapi/internal/nodeview",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The entry side: parse, check, resolve. It indexes the tree its one decode
 	// produced through sourcetreestats, runs the pre-lowering refusals over
 	// that index through scan, applies the caller's overlay through overlay,
@@ -279,7 +293,8 @@ var rules = map[string][]string{
 		"github.com/speakeasy-api/openapi/marshaller",
 		"github.com/speakeasy-api/openapi/openapi",
 		"github.com/speakeasy-api/openapi/openapi/core",
-		"github.com/speakeasy-api/openapi/yml", "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi/yml", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// Recognition of a source from its bytes, before the compile. It reaches load
 	// for the parse the compile goes on to lower, budget for the byte budget that
 	// parse is held to, and nodeview to read the root mapping as the parser does,
@@ -310,7 +325,8 @@ var rules = map[string][]string{
 		"github.com/speakeasy-api/openapi/openapi",
 		"github.com/speakeasy-api/openapi/openapi/core",
 		"github.com/speakeasy-api/openapi/references",
-		"go.yaml.in/yaml/v3"},
+		"go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// allOf property reconciliation. It reaches annotation for the one field a
 	// redeclaration unions rather than intersects, budget for the model pairs a
 	// judgment compares, diag for what a fold reports, ids for the identity a
@@ -324,7 +340,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/provenance",
-		module + "/compilers/openapi/internal/typeformat"},
+		module + "/compilers/openapi/internal/typeformat",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The table that maps a (type, format) pair to a primitive kind, and the
 	// relation between two kinds that table and ir's value domains give. It is its
 	// own package because merge reads the relation and may not import schema,
@@ -338,7 +355,8 @@ var rules = map[string][]string{
 	// both read it.
 	"compilers/openapi/internal/promotion": {module + "/ir",
 		module + "/compilers/openapi/internal/diag",
-		module + "/compilers/openapi/internal/ids"},
+		module + "/compilers/openapi/internal/ids",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What the schema lowering reads: the document whose content it reads, the
 	// caller's policies and the indexes derived at entry. It is the substrate
 	// the schema walk and the service walks share and so must reach neither. It
@@ -387,7 +405,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/provenance",
 		module + "/compilers/openapi/internal/componentlookup",
-		"github.com/speakeasy-api/openapi/openapi", "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi/openapi", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The context the compiler's tests lower under, over a document the load
 	// phase read. It is apart from openapitest, which internal tests of load
 	// and of packages beneath it import, and so could not import a package that
@@ -411,7 +430,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/componentlookup",
 		module + "/compilers/openapi/internal/service",
-		"github.com/speakeasy-api/openapi/openapi"},
+		"github.com/speakeasy-api/openapi/openapi",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a deprecation names as its replacement, by a key or in its message,
 	// read once the document is whole. It reaches promotion for the promotion
 	// that reads the names, compileddoc for the document they name, ids for the
@@ -421,7 +441,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/diag",
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/compileddoc"},
+		module + "/compilers/openapi/internal/compileddoc",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a document's names imply, read once the document is whole: an
 	// operation's idempotency token, a credential's redaction and a header's
 	// HTTP-date text. It reaches promotion for the promotion whose keys it
@@ -470,7 +491,8 @@ var rules = map[string][]string{
 	// nothing of the walks.
 	"compilers/openapi/internal/paramchoice": {module + "/ir",
 		module + "/compilers/openapi/internal/promotion",
-		module + "/compilers/openapi/internal/compileddoc"},
+		module + "/compilers/openapi/internal/compileddoc",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The servers a document declares, whichever object declares them, and the
 	// registry they are lowered into. It is its own package for the reason auth
 	// is: the service walk lowers the document's own list and the operation walk
@@ -481,7 +503,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/ids",
 		module + "/compilers/openapi/internal/promotion",
 		module + "/compilers/openapi/internal/service",
-		"github.com/speakeasy-api/openapi/openapi"},
+		"github.com/speakeasy-api/openapi/openapi",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The schema walk, and everything that recurses with it: composition,
 	// reference following, and the preservation that hangs off both. It is one
 	// package because they are one cycle (micro-compiler-design §5), and it
@@ -505,7 +528,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/componentlookup",
 		module + "/compilers/openapi/internal/typeformat",
 		module + "/compilers/openapi/internal/statement",
-		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3"},
+		module + "/compilers/openapi/internal/value", "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The operation walk: path items, webhooks and callbacks, the parameters
 	// merged onto them, and the content of every body, response and header. It
 	// reaches the schema walk for the positions it hoists, auth for the
@@ -533,7 +557,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/statement",
 		module + "/compilers/openapi/internal/value",
 		module + "/compilers/openapi/internal/compileddoc",
-		"github.com/speakeasy-api/openapi" + subtreeSuffix, "go.yaml.in/yaml/v3"},
+		"github.com/speakeasy-api/openapi" + subtreeSuffix, "go.yaml.in/yaml/v3",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// What a document says about itself: its info, and what the objects around
 	// it write that lowers to no node of its own. It runs after both walks and
 	// reaches neither: the compiler hands it the context and assigns what it
@@ -545,7 +570,8 @@ var rules = map[string][]string{
 		module + "/compilers/openapi/internal/nodeview",
 		module + "/compilers/openapi/internal/service",
 		"github.com/speakeasy-api/openapi/extensions",
-		"github.com/speakeasy-api/openapi/openapi"},
+		"github.com/speakeasy-api/openapi/openapi",
+		module + "/compilers/openapi/internal/jsonpointer"},
 	// The canaries that pin docs/parser-library.md. Its one production file is
 	// the package doc: the tests call the library directly, and test files are
 	// outside these rules.

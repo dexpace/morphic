@@ -14,6 +14,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
@@ -25,7 +26,7 @@ import (
 // instead (dialectShape).
 func (w *walker) value(frameValue frame, fld Field, val *yaml.Node, depth int) {
 	node := nodeview.Deref(val)
-	ptr := frameValue.at.ptr.AppendToken(fld.Name)
+	ptr := jsonpointer.Append(frameValue.at.ptr, fld.Name)
 	shared := frameValue.shared || sharedNode(val)
 	if frameValue.rows.rows != nil && dialectShape(w, frameValue, fld, node, ptr) {
 		w.accept(shared, node)
@@ -370,11 +371,11 @@ func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.No
 		places := newKeyPlacer(w, node, ptr)
 		for _, keyFinding := range keyFindings(frameValue.obj, fld, pairs, w.minor) {
 			w.add(diag.Newf(keyFinding.sev, diag.Validation+"/"+keyFinding.class, places.place(keyFinding.key), "%s", keyFinding.message),
-				ptr.AppendToken(keyFinding.key))
+				jsonpointer.Append(ptr, keyFinding.key))
 		}
 		for i := 0; !w.cancelled && i < len(pairs); i++ {
 			if pair := pairs[i]; !frameValue.holdsBoolean(fld, pair.Val) {
-				w.object(objectToCheck{kind: fld.Of, node: pair.Val, ptr: ptr.AppendToken(pair.Key), held: pair.Key, rows: frameValue.rows,
+				w.object(objectToCheck{kind: fld.Of, node: pair.Val, ptr: jsonpointer.Append(ptr, pair.Key), held: pair.Key, rows: frameValue.rows,
 					in: frameValue.obj.Kind, shared: frameValue.shared}, depth+1)
 			}
 		}
@@ -393,7 +394,7 @@ func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.No
 		}
 	case StringMap:
 		for _, pair := range w.view.MappingPairs(node) {
-			w.text(frameValue, fmt.Sprintf("field %q entry %q", fld.Name, pair.Key), fld, nodeview.Deref(pair.Val), ptr.AppendToken(pair.Key))
+			w.text(frameValue, fmt.Sprintf("field %q entry %q", fld.Name, pair.Key), fld, nodeview.Deref(pair.Val), jsonpointer.Append(ptr, pair.Key))
 		}
 	default:
 		// A scalar, or a container of values the table leaves unread, which the
@@ -456,7 +457,7 @@ func rawPointer(ptr jsontext.Pointer, steps []rawStep) jsontext.Pointer {
 			ptr = itemPointer(ptr, rawStep.index)
 			continue
 		}
-		ptr = ptr.AppendToken(rawStep.key)
+		ptr = jsonpointer.Append(ptr, rawStep.key)
 	}
 	return ptr
 }

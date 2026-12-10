@@ -10,7 +10,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -61,7 +61,7 @@ func preserveSchemaKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled
 ) (bool, []ir.Diagnostic) {
 	kept, diags := annotation.PreserveSchemaKeyword(unmodeled, schema, keyword, reason, pointer, loweringContext.Place())
 	if !kept && len(diags) > 0 {
-		RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+		RecordDiscardedSite(loweringContext, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
 	}
 	return kept, diags
 }
@@ -74,7 +74,7 @@ func preserveValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.U
 ) []ir.Diagnostic {
 	kept, diags := annotation.PreserveValidationOnlyKeyword(unmodeled, schema, keyword, pointer, loweringContext.Place())
 	if !kept && len(diags) > 0 {
-		RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+		RecordDiscardedSite(loweringContext, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
 	}
 	return diags
 }
