@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -56,7 +56,7 @@ func appendPluralExample(serviceContext service.Ctx, out []ir.Example, re *soa.R
 	// keywords are written: a $ref entry holds none of them. ir.Example carries an
 	// Unmodeled map, so neither the object's x-* nor its undeclared keys need a
 	// scope.
-	use := pointer + ids.Ptr("examples", name)
+	use := jsonpointer.Append(pointer, "examples", name)
 	ex, dc, decl := service.Declared[soa.Example](serviceContext, re, use)
 	if ex == nil {
 		return out, nil
@@ -124,7 +124,7 @@ func appendExampleValue(serviceContext, dc service.Ctx, out []ir.Example, proto 
 		return append(out, proto), diags
 	}
 	return out, append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct,
-		pointer+ids.Ptr("examples", name), "example declares no value"))
+		jsonpointer.Append(pointer, "examples", name), "example declares no value"))
 }
 
 // appendExampleData lowers one example node under keyword — the spelling it was
@@ -148,7 +148,7 @@ func appendExampleData(serviceContext service.Ctx, out []ir.Example, proto ir.Ex
 func keepExampleSpelling(serviceContext service.Ctx, unmodeled *ir.Unmodeled, node *yaml.Node, keyword string,
 	reason ir.UnmodeledReason, decl jsontext.Pointer, why string,
 ) (bool, []ir.Diagnostic) {
-	at := decl + ids.Ptr(keyword)
+	at := jsonpointer.Append(decl, keyword)
 	kept, diags := annotation.PreserveNodeInto(unmodeled, annotation.EntryKey("", keyword), node, reason, serviceContext.Place().At(at))
 	if !kept {
 		return false, diags

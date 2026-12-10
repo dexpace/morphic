@@ -14,6 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -41,7 +42,7 @@ func LowerSecuritySchemes(serviceContext service.Ctx) (map[ir.AuthID]ir.AuthSche
 		// A summary or description beside a $ref of the entry's chain documents
 		// this entry rather than the scheme it names (GitHub #610).
 		scheme.Docs = componentlookup.UseDocs[soa.SecurityScheme](serviceContext.Bindings(), rs, scheme.Docs)
-		beside, besideDiags := service.Beside[soa.SecurityScheme](serviceContext, rs, ids.Ptr("components", "securitySchemes", name), true)
+		beside, besideDiags := service.Beside[soa.SecurityScheme](serviceContext, rs, jsonpointer.Append("", "components", "securitySchemes", name), true)
 		scheme.Unmodeled = annotation.MergeUnmodeled(scheme.Unmodeled, beside)
 		diags = append(diags, besideDiags...)
 		declared[scheme.ID] = scheme
@@ -58,7 +59,7 @@ func namesNothing(rs *soa.ReferencedSecurityScheme) bool {
 
 // lowerEntry lowers the securitySchemes entry called name, as written in rs.
 func lowerEntry(serviceContext service.Ctx, name string, rs *soa.ReferencedSecurityScheme) (ir.AuthScheme, []ir.Diagnostic) {
-	entry := ids.Ptr("components", "securitySchemes", name)
+	entry := jsonpointer.Append("", "components", "securitySchemes", name)
 	ss, dc, decl := service.Declared[soa.SecurityScheme](serviceContext, rs, entry)
 	if ss == nil {
 		return unresolvableScheme(serviceContext, name, rs, entry)
@@ -80,7 +81,7 @@ func unresolvableScheme(serviceContext service.Ctx, name string, rs *soa.Referen
 	}
 	scheme.Docs = docsBeside(rs)
 	_, keptDiags := annotation.PreserveNodeInto(&scheme.Unmodeled, "openapi:$ref", rs.GetCore().Reference.ValueNode,
-		ir.ReasonDegradedLowering, serviceContext.Place().At(entry+ids.Ptr("$ref")))
+		ir.ReasonDegradedLowering, serviceContext.Place().At(jsonpointer.Append(entry, "$ref")))
 	return scheme, keptDiags
 }
 
@@ -158,7 +159,7 @@ func applySchemeAnnotations(serviceContext service.Ctx, scheme *ir.AuthScheme, s
 		return diags
 	}
 	flows := ss.GetFlows()
-	flowsPtr := decl + ids.Ptr("flows")
+	flowsPtr := jsonpointer.Append(decl, "flows")
 	flowsExt, flowsDiags := annotation.ExtensionsUnder(flows.GetExtensions(), serviceContext.Place(), flowsPtr, "flows")
 	scheme.Unmodeled = annotation.MergeUnmodeled(scheme.Unmodeled, flowsExt)
 	diags = append(diags, flowsDiags...)
@@ -306,7 +307,7 @@ func preserveUnreadFields(serviceContext service.Ctx, scheme *ir.AuthScheme, ss 
 		if slices.Contains(defined, field) {
 			continue
 		}
-		at := decl + ids.Ptr(field)
+		at := jsonpointer.Append(decl, field)
 		kept, keptDiags := annotation.PreserveNodeInto(&scheme.Unmodeled, "openapi:"+field,
 			nodeview.Child(ss.GetRootNode(), field), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
 		diags = append(diags, keptDiags...)

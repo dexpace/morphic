@@ -7,6 +7,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
@@ -38,7 +39,7 @@ func retainUnreferencedComponents(serviceContext service.Ctx) (ir.Unmodeled, []i
 	var diags []ir.Diagnostic
 	for _, section := range retainedSections() {
 		for _, entry := range view.MappingPairs(view.ChildByToken(nodeview.Deref(components), section)) {
-			pointer := ids.Ptr("components", section, entry.Key)
+			pointer := jsonpointer.Append("", "components", section, entry.Key)
 			if serviceContext.Reached(pointer) {
 				continue
 			}
@@ -48,7 +49,7 @@ func retainUnreferencedComponents(serviceContext service.Ctx) (ir.Unmodeled, []i
 		}
 	}
 	if view.Exhausted() {
-		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, ids.Ptr("components"),
+		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, jsonpointer.Append("", "components"),
 			"components merges through `<<` deeper than %d levels; entries past that are not kept", nodeview.MergeDepthLimit))
 	}
 	return out, diags

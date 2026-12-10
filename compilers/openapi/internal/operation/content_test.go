@@ -17,7 +17,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
@@ -81,7 +81,7 @@ func TestContent_MixedCaseFormContentKeepsEncoding(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 			assert.Equal(t, tc.mt, content.MediaType, "the declared spelling is what the IR records")
-			metaProperty := ir.PropertyID("property/openapi" + ids.Ptr("paths", "/upload", "post", "requestBody", "content", tc.mt, "schema", "properties", "meta"))
+			metaProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/upload", "post", "requestBody", "content", tc.mt, "schema", "properties", "meta"))
 			enc, ok := content.Encoding[metaProperty]
 			require.True(t, ok, "encoding keyed by the part property's PropertyID; got keys %v", content.Encoding)
 			assert.Equal(t, []string{"application/json"}, enc.ContentTypes)
@@ -122,7 +122,7 @@ func TestContent_MixedCaseURLEncodedKeepsPartEncoding(t *testing.T) {
 			openapitest.RequireNoErrorDiags(t, diags)
 			content := openapitest.FirstOperation(t, svc).Request.Contents[0]
 			assert.Equal(t, tc.mt, content.MediaType, "the declared spelling is what the IR records")
-			tagsProperty := ir.PropertyID("property/openapi" + ids.Ptr("paths", "/submit", "post", "requestBody", "content", tc.mt, "schema", "properties", "tags"))
+			tagsProperty := ir.PropertyID(jsonpointer.Append("property/openapi", "paths", "/submit", "post", "requestBody", "content", tc.mt, "schema", "properties", "tags"))
 			enc, ok := content.Encoding[tagsProperty]
 			require.True(t, ok, "a repeated part carries a PartEncoding keyed by its PropertyID; got keys %v", content.Encoding)
 			assert.True(t, enc.RepeatsPerArrayItem, "the structural flag is read off the part")

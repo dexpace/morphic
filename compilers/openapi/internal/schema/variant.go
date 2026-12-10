@@ -10,7 +10,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -105,7 +105,7 @@ func lowerSubtypeUnion(loweringContext lowering.Ctx, ts *compile.Types, depth in
 // unionAtValue would be.
 func mintUnion(loweringContext lowering.Ctx, ts *compile.Types, depth int, unionAtValue unionAt) (ir.TypeID, []ir.Diagnostic) {
 	_, key, _ := unionAtValue.branches(loweringContext)
-	at := unionAtValue.at + ids.Ptr(key)
+	at := jsonpointer.Append(unionAtValue.at, key)
 	id := loweringContext.IDs().ComposedType(at)
 	common := commonFor(loweringContext, id, at)
 	common.Name = compile.NamingHint(compile.SubHint(lowering.NameAt(loweringContext, unionAtValue.at), key))

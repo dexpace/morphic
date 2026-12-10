@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -164,8 +164,8 @@ func TestPathKeys_FragmentIsLeftOutOfTheTemplate(t *testing.T) {
 			require.True(t, ok, "the binding keeps the fragment")
 			assert.Equal(t, ir.ReasonDegradedLowering, kept.Reason)
 			assert.JSONEq(t, strconv.Quote(tc.fragment), string(kept.Value))
-			assert.Equal(t, ids.Ptr("paths", tc.key), kept.Provenance.Pointer, "at the key that writes it")
-			message := openapitest.DiagMessageAt(t, diags, diag.InvalidPathKey, ir.SeverityWarning, string(ids.Ptr("paths", tc.key)))
+			assert.Equal(t, jsonpointer.Append("", "paths", tc.key), kept.Provenance.Pointer, "at the key that writes it")
+			message := openapitest.DiagMessageAt(t, diags, diag.InvalidPathKey, ir.SeverityWarning, string(jsonpointer.Append("", "paths", tc.key)))
 			assert.Equal(t, "path key "+strconv.Quote(tc.key)+" is not a valid path template: "+tc.defects+
 				"; the URI template is the key less its fragment, which each operation's HTTP binding keeps", message)
 		})

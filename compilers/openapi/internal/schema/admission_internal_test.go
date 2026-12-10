@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
@@ -118,11 +119,11 @@ func statementsOfDocument(lowerer *Lowerer, visit func(at jsontext.Pointer, st *
 		switch node.Kind {
 		case yaml.MappingNode:
 			for i := 0; i+1 < len(node.Content); i += 2 {
-				walk(node.Content[i+1], at.AppendToken(node.Content[i].Value), depth+1)
+				walk(node.Content[i+1], jsonpointer.Append(at, node.Content[i].Value), depth+1)
 			}
 		case yaml.SequenceNode:
 			for i, child := range node.Content {
-				walk(child, at.AppendToken(strconv.Itoa(i)), depth+1)
+				walk(child, jsonpointer.Append(at, strconv.Itoa(i)), depth+1)
 			}
 		default:
 		}

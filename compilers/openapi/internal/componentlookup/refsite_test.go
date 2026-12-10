@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 )
 
@@ -89,6 +90,6 @@ func TestResolveComponentRef_NonCanonicalEscape(t *testing.T) {
 	assert.Equal(t, ids.NamedComponent, state)
 	assert.Equal(t, ids.DocumentIDNamespace{}.NamedType("/components/schemas/A~0B"), id,
 		"the ID is canonically re-escaped to match the interned node")
-	assert.Equal(t, ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", "A~B")), id,
+	assert.Equal(t, ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "A~B")), id,
 		"and equals the ID the component was interned under")
 }

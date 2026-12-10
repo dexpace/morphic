@@ -76,8 +76,8 @@ type Config struct {
 	KeysByURI func(name string) bool
 	// pushed, where set, is told each position a walk pushes a frame for, and
 	// whether a mapping holds it, whose key is a node at that pointer too. Only
-	// this package's tests set it, to total the pointers a table's walks spell
-	// (Config.Spelling).
+	// this package's tests set it, to total the pointers a table's walks may
+	// spell, as a walk spells a frame's once it reads the frame (Config.Spelling).
 	pushed func(at DocumentPointer, member bool)
 }
 
@@ -138,6 +138,8 @@ func (e *UnparsableError) Unwrap() error { return e.Err }
 type work struct {
 	ctx   context.Context
 	steps budget.Budget
+	// contextDone is set once ctx is done, which it stays from then on.
+	contextDone bool
 }
 
 // spend charges n steps and reports whether the binding may go on.
@@ -153,8 +155,12 @@ func (w *work) over() bool { return w.steps.Exhausted() || w.cancelled() }
 // cancelled reports whether the binding's context is done. A loop over what is
 // left to read asks it, and leaves: past an exhausted budget each item is
 // still recorded, cut, but a cancelled binding is read by no one. A binding
-// its context stopped reports nothing, the budget included.
-func (w *work) cancelled() bool { return w.ctx.Err() != nil }
+// its context stopped reports nothing, the budget included. Once the context
+// is done, it is not asked again.
+func (w *work) cancelled() bool {
+	w.contextDone = w.contextDone || w.ctx.Err() != nil
+	return w.contextDone
+}
 
 // binder is the state of one pass of a table's building: every reference read
 // once against the URIs its identifiers hold (identifiers.commit). reads is
@@ -186,7 +192,7 @@ type binder struct {
 
 // Bind reads every reference the source tree src holds, a schema's or a
 // Reference Object's, and every position one reaches, into a table, within the
-// budget. It stops once ctx is done, leaving a table no caller may read.
+// budget. Once ctx is done it returns an empty table.
 //
 // It reads in passes, as whether a URI is an identifier turns on which
 // documents are read, and which are read on what the URIs name. A pass reruns
@@ -201,6 +207,9 @@ func Bind(ctx context.Context, src *yaml.Node, cfg Config) *ReferenceTargetTable
 	for passes := 1; ; passes++ {
 		b := newBinder(cfg, docs, workValue, ids, asked)
 		referenceTargetTable := run(b)
+		if workValue.cancelled() {
+			return &ReferenceTargetTable{}
+		}
 		if !reread(b) {
 			referenceTargetTable.passes = passes
 			return b.table(referenceTargetTable)

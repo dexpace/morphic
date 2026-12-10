@@ -4,7 +4,6 @@
 package specrules
 
 import (
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"slices"
@@ -24,17 +23,17 @@ import (
 // whose reading its dialect decides beyond its shape is judged as read
 // instead (dialectShape).
 func (w *walker) value(frameValue frame, fld Field, val *yaml.Node, depth int) {
+	defer w.path.Pop(w.path.Push(fld.Name))
 	node := nodeview.Deref(val)
-	ptr := frameValue.at.ptr.AppendToken(fld.Name)
 	shared := frameValue.shared || sharedNode(val)
-	if frameValue.rows.rows != nil && dialectShape(w, frameValue, fld, node, ptr) {
+	if frameValue.rows.rows != nil && dialectShape(w, frameValue, fld, node) {
 		w.accept(shared, node)
 		return
 	}
 	shape, ok := shapeOf(frameValue, fld, node, w.minor)
 	if !ok {
 		w.refuse(node)
-		w.mismatch(frameValue, fld, node, ptr)
+		w.mismatch(frameValue, fld, node)
 		return
 	}
 	// A field of any shape reads no type: its value is the values' to render as
@@ -44,10 +43,10 @@ func (w *walker) value(frameValue frame, fld Field, val *yaml.Node, depth int) {
 		w.accept(shared, node)
 	}
 	if shape == String {
-		w.text(frameValue, fmt.Sprintf("field %q", fld.Name), fld, node, ptr)
+		w.text(frameValue, fmt.Sprintf("field %q", fld.Name), fld, node)
 	}
-	w.scalar(frameValue, fld, node, ptr)
-	w.entries(frameValue, fld, shape, node, ptr, depth)
+	w.scalar(frameValue, fld, node)
+	w.entries(frameValue, fld, shape, node, depth)
 }
 
 // dialectShape judges a value of a Schema Object field that the schema lowering
@@ -57,14 +56,15 @@ func (w *walker) value(frameValue frame, fld Field, val *yaml.Node, depth int) {
 // such as a multipleOf of 0; and an `items` written as a list where the rows
 // read no tuple, which a JSON Schema draft reads as one, an error saying what
 // the document's version writes instead.
-func dialectShape(walkerValue *walker, frameValue frame, fld Field, node *yaml.Node, ptr jsontext.Pointer) bool {
+func dialectShape(walkerValue *walker, frameValue frame, fld Field, node *yaml.Node) bool {
 	switch {
 	case fld.Decimal && !isNull(node) && !outsideRuleset(node) && (matches(fld.Shape, node) || !outOfRange(fld.Shape, node)):
-		decimalBound(walkerValue, frameValue, fld, node, ptr)
+		decimalBound(walkerValue, frameValue, fld, node)
 		return true
 	case fld.Name == "items" && node.Kind == yaml.SequenceNode && !frameValue.rows.Takes("items", List):
-		walkerValue.add(diag.Newf(ir.SeverityError, diag.InvalidItemsList, walkerValue.locate(ptr),
-			"items must be a schema in this schema's dialect, not a list; %s", itemsListRemedy(frameValue.rows)), ptr)
+		at := walkerValue.path.Pointer()
+		walkerValue.add(diag.Newf(ir.SeverityError, diag.InvalidItemsList, walkerValue.locate(at),
+			"items must be a schema in this schema's dialect, not a list; %s", itemsListRemedy(frameValue.rows)), at)
 		return true
 	default:
 		return false
@@ -75,13 +75,14 @@ func dialectShape(walkerValue *walker, frameValue frame, fld Field, node *yaml.N
 // frameValue's rows give it, a boolean modifying the bound beside it or a
 // number of its own, and a bound, a boolean exclusive bound aside, no decimal
 // spells, quoted or not (value.NumericLiteral), each an error at the value.
-func decimalBound(walkerValue *walker, frameValue frame, fld Field, node *yaml.Node, ptr jsontext.Pointer) {
+func decimalBound(walkerValue *walker, frameValue frame, fld Field, node *yaml.Node) {
 	if fld.Name == "exclusiveMinimum" || fld.Name == "exclusiveMaximum" {
 		boolean := frameValue.rows.Takes(fld.Name, Boolean)
 		if written := matches(Boolean, node); written != boolean {
 			want := map[bool]string{true: "a boolean", false: "a number"}[boolean]
-			walkerValue.add(diag.Newf(ir.SeverityError, diag.ExclusiveBoundForm, walkerValue.locate(ptr),
-				"%s must be %s in this schema's dialect", fld.Name, want), ptr)
+			at := walkerValue.path.Pointer()
+			walkerValue.add(diag.Newf(ir.SeverityError, diag.ExclusiveBoundForm, walkerValue.locate(at),
+				"%s must be %s in this schema's dialect", fld.Name, want), at)
 			return
 		}
 		if boolean {
@@ -89,8 +90,9 @@ func decimalBound(walkerValue *walker, frameValue frame, fld Field, node *yaml.N
 		}
 	}
 	if _, err := value.NumericLiteral(node); err != nil {
-		walkerValue.add(diag.Newf(ir.SeverityError, diag.NumericPrecision, walkerValue.locate(ptr),
-			"%s literal %q: %s", fld.Name, node.Value, err.Error()), ptr)
+		at := walkerValue.path.Pointer()
+		walkerValue.add(diag.Newf(ir.SeverityError, diag.NumericPrecision, walkerValue.locate(at),
+			"%s literal %q: %s", fld.Name, node.Value, err.Error()), at)
 	}
 }
 
@@ -109,18 +111,18 @@ func itemsListRemedy(rules SchemaRules) string {
 // document breaks its version's typing, which is JSON's, while the text it
 // writes says what it means, which a string field reads. label names the
 // value: a field, or an item or entry of one.
-func (w *walker) text(frameValue frame, label string, fld Field, node *yaml.Node, ptr jsontext.Pointer) {
+func (w *walker) text(frameValue frame, label string, fld Field, node *yaml.Node) {
 	what := map[string]string{"!!int": "the number", "!!float": "the number", "!!bool": "the boolean"}[node.Tag]
 	if what == "" {
 		return
 	}
-	w.report(ir.SeverityWarning, classType, ptr, "%s %s must be a string in %s (%s); it is %s %s",
+	w.report(ir.SeverityWarning, classType, w.path.Pointer(), "%s %s must be a string in %s (%s); it is %s %s",
 		frameValue.obj.Name, label, frameValue.in(w.minor), citeFor(fld.Cites, w.minor).Section, what, node.Value)
 }
 
 // mismatch reports a value that has none of the shapes its field admits, an
 // error unless it is a null read otherwise (frame.nullRead).
-func (w *walker) mismatch(frameValue frame, fld Field, node *yaml.Node, ptr jsontext.Pointer) {
+func (w *walker) mismatch(frameValue frame, fld Field, node *yaml.Node) {
 	sev, null := ir.SeverityError, ""
 	if isNull(node) {
 		switch frameValue.nullRead(fld, w.minor) {
@@ -136,7 +138,7 @@ func (w *walker) mismatch(frameValue frame, fld Field, node *yaml.Node, ptr json
 		null = fmt.Sprintf("; it is tagged %q, outside YAML 1.2's JSON schema ruleset, to which OpenAPI %s limits tags (Format)",
 			tagged.Tag, w.minor)
 	}
-	w.report(sev, classType, ptr, "%s field %q must be %s in %s (%s)%s",
+	w.report(sev, classType, w.path.Pointer(), "%s field %q must be %s in %s (%s)%s",
 		frameValue.obj.Name, fld.Name, describeShape(fld), frameValue.in(w.minor), citeFor(fld.Cites, w.minor).Section, null)
 }
 
@@ -294,7 +296,7 @@ func (f frame) holdsBoolean(fld Field, node *yaml.Node) bool {
 // booleanHeld reports whether the kind admits a boolean in its place at minor
 // minor.
 func (s Spec) booleanHeld(kind Kind, minor Minor) bool {
-	obj, ok := s.Object(kind)
+	obj, ok := s.object(kind)
 	return ok && obj.Boolean.Holds(minor)
 }
 
@@ -302,25 +304,26 @@ func (s Spec) booleanHeld(kind Kind, minor Minor) bool {
 // that, that it is one the field enumerates, and that it has its syntax. The
 // empty string is judged as any text is, so a format it breaks, as an absolute
 // URI's, refuses it, and one admitting it says so in ValidFormat.
-func (w *walker) scalar(frameValue frame, fld Field, node *yaml.Node, ptr jsontext.Pointer) {
+func (w *walker) scalar(frameValue frame, fld Field, node *yaml.Node) {
 	if node.Kind != yaml.ScalarNode {
 		return
 	}
 	section := citeFor(fld.Cites, w.minor).Section
 	switch {
 	case fld.NonEmpty.Holds(w.minor) && node.Value == "":
-		w.report(ir.SeverityError, classEmpty, ptr, "%s field %q must not be empty in %s (%s)",
+		w.report(ir.SeverityError, classEmpty, w.path.Pointer(), "%s field %q must not be empty in %s (%s)",
 			frameValue.obj.Name, fld.Name, frameValue.in(w.minor), section)
 	case len(fld.Values) > 0:
-		w.enumerated(frameValue, fld, node.Value, ptr)
+		w.enumerated(frameValue, fld, node.Value)
 	case fld.Format != FormatNone && !ValidFormat(fld.Format, node.Value):
-		w.report(ir.SeverityError, classFormat, ptr, "%s field %q must be %s in %s (%s)",
+		w.report(ir.SeverityError, classFormat, w.path.Pointer(), "%s field %q must be %s in %s (%s)",
 			frameValue.obj.Name, fld.Name, describeFormat(fld.Format), frameValue.in(w.minor), section)
 	}
 }
 
-// enumerated checks text against the values the field admits.
-func (w *walker) enumerated(frameValue frame, fld Field, text string, ptr jsontext.Pointer) {
+// enumerated checks text against the values the field admits; a field
+// enumerating none admits any text.
+func (w *walker) enumerated(frameValue frame, fld Field, text string) {
 	for _, valueValue := range fld.Values {
 		if valueValue.Name != text || frameValue.test(valueValue.When) == answerNo {
 			continue
@@ -329,15 +332,17 @@ func (w *walker) enumerated(frameValue frame, fld Field, text string, ptr jsonte
 			return
 		}
 		if valueValue.Span.Later(w.minor) {
-			w.laterField(frameValue.obj, fld.Name, text, valueValue.Span.Since, ptr)
+			w.laterField(frameValue.obj, fld.Name, text, valueValue.Span.Since, w.path.Pointer())
 			return
 		}
 	}
+	// None is admitted where the field enumerates none, or where the sibling
+	// the values depend on names none, which that sibling reports itself.
 	admitted := frameValue.admitted(fld, w.minor)
 	if admitted == "" {
-		return // the sibling the values depend on names none, which it reports itself
+		return
 	}
-	w.report(ir.SeverityError, classValues, ptr, "%s field %q must be one of %s in %s (%s)",
+	w.report(ir.SeverityError, classValues, w.path.Pointer(), "%s field %q must be one of %s in %s (%s)",
 		frameValue.obj.Name, fld.Name, admitted, frameValue.in(w.minor), citeFor(fld.Cites, w.minor).Section)
 }
 
@@ -355,108 +360,95 @@ func (f frame) admitted(fld Field, minor Minor) string {
 
 // entries checks what a container value holds: the object, or the objects of a
 // map or list, each read as the kind the field names.
-func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.Node, ptr jsontext.Pointer, depth int) {
+func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.Node, depth int) {
 	switch shape {
 	case Nested:
-		w.object(objectToCheck{kind: fld.Of, node: node, ptr: ptr, held: fld.Name, rows: frameValue.rows, in: frameValue.obj.Kind,
+		w.object(objectToCheck{kind: fld.Of, node: node, held: fld.Name, rows: frameValue.rows, in: frameValue.obj.Kind,
 			shared: frameValue.shared}, depth+1)
 	case Map:
-		w.repeated(node, ptr, "field "+strconv.Quote(fld.Name)+" of the "+frameValue.obj.Name)
+		w.repeated(node, "field "+strconv.Quote(fld.Name)+" of the "+frameValue.obj.Name)
 		pairs := w.view.MappingPairs(node)
-		places := newKeyPlacer(w, node, ptr)
+		places := newKeyPlacer(w, node)
 		for _, keyFinding := range keyFindings(frameValue.obj, fld, pairs, w.minor) {
 			w.add(diag.Newf(keyFinding.sev, diag.Validation+"/"+keyFinding.class, places.place(keyFinding.key), "%s", keyFinding.message),
-				ptr.AppendToken(keyFinding.key))
+				w.path.Child(keyFinding.key))
 		}
-		for _, pair := range pairs {
+		for index := 0; !w.cancelled && index < len(pairs); index++ {
+			pair := pairs[index]
 			if !frameValue.holdsBoolean(fld, pair.Val) {
-				w.object(objectToCheck{kind: fld.Of, node: pair.Val, ptr: ptr.AppendToken(pair.Key), held: pair.Key, rows: frameValue.rows,
+				mark := w.path.Push(pair.Key)
+				w.object(objectToCheck{kind: fld.Of, node: pair.Val, held: pair.Key, rows: frameValue.rows,
 					in: frameValue.obj.Kind, shared: frameValue.shared}, depth+1)
+				w.path.Pop(mark)
 			}
 		}
 	case List:
-		for i, item := range node.Content {
+		for index := 0; !w.cancelled && index < len(node.Content); index++ {
+			item := node.Content[index]
 			if !frameValue.holdsBoolean(fld, item) {
-				w.object(objectToCheck{kind: fld.Of, node: item, ptr: itemPointer(ptr, i), rows: frameValue.rows, in: frameValue.obj.Kind,
+				mark := w.path.PushIndex(index)
+				w.object(objectToCheck{kind: fld.Of, node: item, rows: frameValue.rows, in: frameValue.obj.Kind,
 					shared: frameValue.shared}, depth+1)
+				w.path.Pop(mark)
 			}
 		}
 	case StringList:
 		for i, item := range node.Content {
-			item = nodeview.Deref(item)
-			w.text(frameValue, fmt.Sprintf("field %q item %d", fld.Name, i), fld, item, itemPointer(ptr, i))
-			if len(fld.Values) > 0 {
-				w.enumerated(frameValue, fld, item.Value, itemPointer(ptr, i))
-			}
+			mark := w.path.PushIndex(i)
+			dereferenced := nodeview.Deref(item)
+			w.text(frameValue, fmt.Sprintf("field %q item %d", fld.Name, i), fld, dereferenced)
+			w.enumerated(frameValue, fld, dereferenced.Value)
+			w.path.Pop(mark)
 		}
 	case StringMap:
 		for _, pair := range w.view.MappingPairs(node) {
-			w.text(frameValue, fmt.Sprintf("field %q entry %q", fld.Name, pair.Key), fld, nodeview.Deref(pair.Val), ptr.AppendToken(pair.Key))
+			mark := w.path.Push(pair.Key)
+			w.text(frameValue, fmt.Sprintf("field %q entry %q", fld.Name, pair.Key), fld, nodeview.Deref(pair.Val))
+			w.path.Pop(mark)
 		}
 	default:
 		// A scalar, or a container of values the table leaves unread, which the
 		// lowering keeps verbatim or reads as a value.
-		rawRepeats(w, node, ptr, depth+1)
+		rawRepeats(w, node, depth+1)
 	}
 }
 
 // rawRepeats warns of each key a mapping written in a value the table reads as
 // no object writes more than once, at its later copy, as repeated warns of one
 // an object writes: the lowering reads such a value at the copy the model
-// reads. It spends the walk's own budget, one unit a mapping or list. ptr is
-// where the value is, and the one pointer the walk spells unless it places a
-// finding below (rawPointer): the pointer bound counts such a value by its
-// root alone (docs/compilers/openapi.md#source-budgets).
-func rawRepeats(walkerValue *walker, val *yaml.Node, ptr jsontext.Pointer, depth int) {
+// reads. It spends the walk's own budget, one unit a mapping or list, and
+// spells no pointer but where it places a finding: the pointer bound counts
+// such a value by its root alone (docs/compilers/openapi.md#source-budgets).
+func rawRepeats(walkerValue *walker, val *yaml.Node, depth int) {
 	node := nodeview.Deref(val)
 	if node == nil || node.Kind != yaml.MappingNode && node.Kind != yaml.SequenceNode {
 		return
 	}
-	ok, stops := walkerValue.charge(depth)
-	if stops {
-		reportStop(walkerValue, rawPointer(ptr, walkerValue.raw))
-	}
-	if !ok {
+	if !walkerValue.charge(depth) {
 		return
 	}
 	if node.Kind == yaml.SequenceNode {
 		for i, item := range node.Content {
-			walkerValue.raw = append(walkerValue.raw, rawStep{index: i, item: true})
-			rawRepeats(walkerValue, item, ptr, depth+1)
-			walkerValue.raw = walkerValue.raw[:len(walkerValue.raw)-1]
+			if walkerValue.cancelled {
+				return
+			}
+			mark := walkerValue.path.PushIndex(i)
+			rawRepeats(walkerValue, item, depth+1)
+			walkerValue.path.Pop(mark)
 		}
 		return
 	}
 	if len(nodeview.RepeatedKeys(node)) > 0 {
-		walkerValue.repeated(node, rawPointer(ptr, walkerValue.raw), "a mapping")
+		walkerValue.repeated(node, "a mapping")
 	}
 	for _, pair := range walkerValue.view.MappingPairs(node) {
-		walkerValue.raw = append(walkerValue.raw, rawStep{key: pair.Key})
-		rawRepeats(walkerValue, pair.Val, ptr, depth+1)
-		walkerValue.raw = walkerValue.raw[:len(walkerValue.raw)-1]
-	}
-}
-
-// rawStep names a node of a value the table reads as no object, under the
-// node holding it: a mapping's key, or with item a list's index.
-type rawStep struct {
-	key   string
-	index int
-	item  bool
-}
-
-// rawPointer spells where steps lead from ptr, a raw value's root. A walk of
-// one keeps its steps (walker.raw) in place of a pointer a node, which costs
-// the bytes of every key above a node at each.
-func rawPointer(ptr jsontext.Pointer, steps []rawStep) jsontext.Pointer {
-	for _, rawStep := range steps {
-		if rawStep.item {
-			ptr = itemPointer(ptr, rawStep.index)
-			continue
+		if walkerValue.cancelled {
+			return
 		}
-		ptr = ptr.AppendToken(rawStep.key)
+		mark := walkerValue.path.Push(pair.Key)
+		rawRepeats(walkerValue, pair.Val, depth+1)
+		walkerValue.path.Pop(mark)
 	}
-	return ptr
 }
 
 // keyFinding is one finding about a key of a map (keyFindings).

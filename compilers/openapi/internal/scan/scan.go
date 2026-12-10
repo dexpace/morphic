@@ -8,12 +8,12 @@ import (
 	"encoding/json/jsontext"
 	"slices"
 	"strconv"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/sourcetreestats"
@@ -139,11 +139,10 @@ func eachChild(node *yaml.Node, visit func(child *yaml.Node, token string, held 
 // pointerOf returns node's pointer in the tree steps indexes, or "" when the
 // tree does not hold node. A holder is indexed before what it holds, so the
 // walk up ends at the top in as many steps as node is deep. The pointer is
-// spelled into one buffer: appending token by token to a pointer copies it at
+// spelled in one call: appending token by token to a pointer copies it at
 // each, half node's depth in copies of the whole.
 func pointerOf(steps map[*yaml.Node]step, node *yaml.Node) jsontext.Pointer {
 	var tokens []string
-	size := 0
 	for at := node; ; {
 		step, ok := steps[at]
 		if !ok {
@@ -153,15 +152,10 @@ func pointerOf(steps map[*yaml.Node]step, node *yaml.Node) jsontext.Pointer {
 			break
 		}
 		tokens = append(tokens, step.token)
-		size += len(step.token) + 1
 		at = step.holder
 	}
-	escaped := strings.NewReplacer("~", "~0", "/", "~1") // RFC 6901, section 3
-	spelled := make([]byte, 0, size)
-	for _, token := range slices.Backward(tokens) {
-		spelled = append(append(spelled, '/'), escaped.Replace(token)...)
-	}
-	return jsontext.Pointer(spelled)
+	slices.Reverse(tokens) // read from the node up, written from the root down
+	return jsonpointer.Append("", tokens...)
 }
 
 // scanRecovered runs scan behind diag.Catch and, on any panic from its

@@ -16,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
@@ -185,7 +186,7 @@ func TestReadDialects_GivesAnotherDocumentsOwnRowsToWhatNoRootHolds(t *testing.T
 	node := func(name, file string) *yaml.Node {
 		for id := range reftable.DocID(table.Documents()) {
 			if strings.HasSuffix(table.Document(id).Name, file) {
-				at := jsontext.Pointer("/components/schemas").AppendToken(name)
+				at := jsonpointer.Append(jsontext.Pointer("/components/schemas"), name)
 				s := doc.Bindings.At(reftable.DocumentPointer{Doc: id, Pointer: at})
 				require.NotNil(t, s, name)
 				return s.GetSchema().GetRootNode()

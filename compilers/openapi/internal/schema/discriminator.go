@@ -14,6 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -477,7 +478,7 @@ func (d besideUnionDiscriminator) Settle(_ context.Context, reg ir.TypeRegistry)
 	if model.Discriminator == nil || routesToSubtypes(reg, model, d.named) {
 		return nil
 	}
-	at := d.pointer + ids.Ptr("discriminator")
+	at := jsonpointer.Append(d.pointer, "discriminator")
 	kept, diags := preserveSchemaKeyword(d.c, &model.Unmodeled, d.s, "discriminator",
 		ir.ReasonDegradedLowering, d.pointer)
 	if !kept {

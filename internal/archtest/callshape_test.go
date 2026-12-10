@@ -95,7 +95,7 @@ var callShapeBaseline = map[string]map[string]int{
 		// repeat an alias makes, a policy, and the others observe or steer the
 		// walk, RootRows answering the rows of each schema it enters and Later
 		// taking each it leaves unread: traversal callbacks.
-		"compilers/openapi/internal/load": 29,
+		"compilers/openapi/internal/load": 30,
 	},
 	"compilers/openapi/internal/promotion": {
 		// Promoter.Referent calls the function it is handed before it returns: an

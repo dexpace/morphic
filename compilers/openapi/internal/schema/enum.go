@@ -14,7 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -114,7 +114,7 @@ func enumEntries(loweringContext lowering.Ctx, schema *statement.Schema, entries
 	kept := make([]enumEntry, 0, len(entries))
 	var diags []ir.Diagnostic
 	for _, enumEntry := range entries {
-		at := pointer + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
+		at := jsonpointer.Append(pointer, "enum", strconv.Itoa(enumEntry.index))
 		switch {
 		case enumEntry.isNull():
 			if !admitsNull {
@@ -284,7 +284,7 @@ func enumAsUnion(loweringContext lowering.Ctx, ts *compile.Types, site valueSetS
 		"heterogeneous or non-scalar enum lowered as a union of literals")}
 	variants := make([]ir.Variant, 0, len(entries))
 	for _, enumEntry := range entries {
-		lptr := site.written + ids.Ptr("enum", strconv.Itoa(enumEntry.index))
+		lptr := jsonpointer.Append(site.written, "enum", strconv.Itoa(enumEntry.index))
 		litID, litDiags := hoistLiteral(loweringContext, ts, site.memberSite(lptr), enumEntry.node)
 		diags = append(diags, litDiags...)
 		variants = append(variants, ir.Variant{
@@ -316,7 +316,7 @@ func lowerConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSi
 		return id, diags // hoistLiteral reported it
 	}
 	if types := site.set.Types(); !typesAdmit(types, val) {
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.written+ids.Ptr("const"),
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, jsonpointer.Append(site.written, "const"),
 			"const %s is no value of the declared type %s, which JSON Schema conjoins with const, so no instance "+
 				"matches it; the literal holds the value as written", describeValue(val), typeList(types)))
 	}
@@ -333,7 +333,7 @@ func nullConst(loweringContext lowering.Ctx, ts *compile.Types, site valueSetSit
 	if schemaAdmitsNull(loweringContext, site.set) {
 		return id, nil
 	}
-	return id, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, site.written+ids.Ptr("const"),
+	return id, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, jsonpointer.Append(site.written, "const"),
 		"const null admits no instance: a keyword beside the const excludes null, and JSON Schema "+
 			"conjoins the two; lowered as an enum with no member, and the reference admits no null")}
 }
@@ -564,7 +564,7 @@ func enumRepeats(loweringContext lowering.Ctx, entries []enumEntry, pointer json
 			continue
 		}
 		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.DuplicateEnumValue,
-			pointer+ids.Ptr("enum", strconv.Itoa(enumEntry.index)),
+			jsonpointer.Append(pointer, "enum", strconv.Itoa(enumEntry.index)),
 			"enum value repeats the entry at index %d; every occurrence is kept", first))
 	}
 	return diags

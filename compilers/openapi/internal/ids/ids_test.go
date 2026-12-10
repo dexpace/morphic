@@ -13,43 +13,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestPtr_EscapesPerRFC6901 pins the escaping every ID in this format is built
-// on. A segment that escapes wrongly derives an ID for a coordinate the source
-// never wrote, and two coordinates that should differ can collapse onto one.
-func TestPtr_EscapesPerRFC6901(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		segments []string
-		want     jsontext.Pointer
-	}{
-		{name: "plain", segments: []string{"components", "schemas", "User"}, want: "/components/schemas/User"},
-		{name: "slash in segment", segments: []string{"paths", "/users/{id}", "get"}, want: "/paths/~1users~1{id}/get"},
-		{name: "tilde in segment", segments: []string{"components", "schemas", "a~b"}, want: "/components/schemas/a~0b"},
-		{name: "tilde before slash, so a ~1 in the source survives", segments: []string{"x", "~/"}, want: "/x/~0~1"},
-		{name: "no segments is the whole document", segments: nil, want: ""},
-		{name: "an empty segment is still a segment", segments: []string{""}, want: "/"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tc.want, ids.Ptr(tc.segments...))
-		})
-	}
-}
-
-// TestScope_EscapesLikePtrWithoutTheLeadingSeparator pins the Unmodeled key
-// scope: Ptr's escaping, joined without a leading separator because a scope is a
-// relative path.
+// TestScope_EscapesLikeAPointerWithoutTheLeadingSeparator pins the Unmodeled
+// key scope: a pointer's escaping, joined without a leading separator because a
+// scope is a relative path.
 //
 // The slash case is the one that matters. A scope addressing an object the
 // document names — a form part, a callback — takes that name as one segment, and
 // leaving a "/" in it unescaped let two such objects spell one key between them
 // with the survivor following declaration order.
-func TestScope_EscapesLikePtrWithoutTheLeadingSeparator(t *testing.T) {
+func TestScope_EscapesLikeAPointerWithoutTheLeadingSeparator(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name     string
@@ -83,38 +59,6 @@ func TestScope_DistinguishesNamesThatDifferOnlyBySeparator(t *testing.T) {
 	slashed := ids.Scope("encoding", "q/x-a") + "/x-b"
 	assert.NotEqual(t, plain, slashed,
 		"a part named q/x-a must not land on the key a part named q writes")
-}
-
-// TestPtr_TokensRoundTripAndValidate pins that a pointer Ptr builds reads back
-// token for token through jsontext.Pointer, which is how every component name is
-// recovered, and is a valid RFC 6901 pointer. A name holding a slash or a tilde
-// that did not come back would be read as a different name.
-func TestPtr_TokensRoundTripAndValidate(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		tokens []string
-	}{
-		{name: "plain", tokens: []string{"User"}},
-		{name: "tilde", tokens: []string{"a~b"}},
-		{name: "slash", tokens: []string{"a/b"}},
-		{name: "a name spelled like the escape of a slash", tokens: []string{"~1"}},
-		{name: "a name spelled like the escape of a tilde", tokens: []string{"~0"}},
-		{name: "tilde zero one", tokens: []string{"~01"}},
-		{name: "empty token", tokens: []string{""}},
-		{name: "tilde then slash", tokens: []string{"a~b/c"}},
-		{name: "non-ASCII", tokens: []string{"é"}},
-		{name: "multiple tokens including an empty one", tokens: []string{"a", "", "b~c"}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			pointer := ids.Ptr(tc.tokens...)
-			assert.Equal(t, tc.tokens, slices.Collect(pointer.Tokens()),
-				"escaping %q produced %q, which does not come back", tc.tokens, pointer)
-			assert.True(t, pointer.IsValid(), "%q is not a valid RFC 6901 pointer", pointer)
-		})
-	}
 }
 
 // TestComponentEntry_ParsesOnlyATopLevelEntry pins the one place the
@@ -478,12 +422,12 @@ func TestServer_NamedWhereDeclared(t *testing.T) {
 		got  ir.ServerID
 		want ir.ServerID
 	}{
-		{name: "the document's own", got: ids.In("").Server(ids.Ptr("servers", "0")), want: "server/openapi/servers/0"},
-		{name: "a path item's", got: ids.In("").Server(ids.Ptr("paths", "/a", "servers", "1")),
+		{name: "the document's own", got: ids.In("").Server(jsonpointer.Append("", "servers", "0")), want: "server/openapi/servers/0"},
+		{name: "a path item's", got: ids.In("").Server(jsonpointer.Append("", "paths", "/a", "servers", "1")),
 			want: "server/openapi/paths/~1a/servers/1"},
-		{name: "an operation's", got: ids.In("").Server(ids.Ptr("paths", "/a", "get", "servers", "0")),
+		{name: "an operation's", got: ids.In("").Server(jsonpointer.Append("", "paths", "/a", "get", "servers", "0")),
 			want: "server/openapi/paths/~1a/get/servers/0"},
-		{name: "another document's", got: ids.In("b/c.yaml").Server(ids.Ptr("paths", "/a", "servers", "0")),
+		{name: "another document's", got: ids.In("b/c.yaml").Server(jsonpointer.Append("", "paths", "/a", "servers", "0")),
 			want: "server/openapi@b~1c.yaml/paths/~1a/servers/0"},
 		{name: "the default", got: ids.DefaultServer(), want: "server/default"},
 	}

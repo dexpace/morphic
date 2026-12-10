@@ -12,6 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -365,7 +366,7 @@ func recordKeptDiscriminatorRoutes(loweringContext lowering.Ctx, pointer jsontex
 	for _, tag := range slices.Sorted(maps.Keys(mapping)) {
 		routes[site] = append(routes[site], Landing{
 			ID:            mapping[tag],
-			Path:          ids.Ptr("mapping", tag),
+			Path:          jsonpointer.Append("", "mapping", tag),
 			Ref:           written[tag],
 			Discriminator: true,
 		})
@@ -373,7 +374,7 @@ func recordKeptDiscriminatorRoutes(loweringContext lowering.Ctx, pointer jsontex
 	if def != "" {
 		routes[site] = append(routes[site], Landing{
 			ID:            def,
-			Path:          ids.Ptr("defaultMapping"),
+			Path:          jsonpointer.Append("", "defaultMapping"),
 			Ref:           discriminator.DefaultMapping,
 			Discriminator: true,
 		})
@@ -398,7 +399,7 @@ func ReferenceLandings(loweringContext lowering.Ctx) map[LandingSite][]Landing {
 				site := LandingSite{Source: fromCtx.Place().Source, Pointer: referenceSite.Site.Pointer}
 				out[site] = append(out[site], Landing{
 					ID:   id,
-					Path: ids.Ptr(referenceSite.Keyword),
+					Path: jsonpointer.Append("", referenceSite.Keyword),
 					Ref:  referenceSite.Hop.Ref,
 				})
 			}

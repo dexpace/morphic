@@ -5,6 +5,8 @@ package reftable
 
 import (
 	"encoding/json/jsontext"
+
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 )
 
 // readPointer reads pointer from the root of document id, as RFC 6901 reads
@@ -45,7 +47,7 @@ func (b *binder) readFrom(id DocID, pointer jsontext.Pointer, settle bool) (read
 		if child == nil {
 			return readingValue.spelledAs(soFar), b.docs.absent(readingValue.at.Doc, readingValue.node), objectKey{}
 		}
-		soFar = append(soFar, jsontext.Pointer("").AppendToken(token)...)
+		soFar = jsonpointer.AppendEscaped(append(soFar, '/'), token)
 		readingValue = reading{at: DocumentPointer{Doc: readingValue.at.Doc}, node: child, place: readingValue.below(token)}
 		grammar = step(grammar, token)
 	}
