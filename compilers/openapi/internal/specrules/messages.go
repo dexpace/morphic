@@ -12,7 +12,6 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -207,19 +206,19 @@ func (r *reporter) laterSibling(obj Object, key string, minor, since Minor, ptr 
 		key, obj.Name, minor, since, r.declared, since, minor), ptr)
 }
 
-// repeated warns of each key the mapping at ptr writes more than once: the
-// model reads the last copy and drops the rest without a word. what names the
-// mapping in the message.
-func (w *walker) repeated(node *yaml.Node, ptr jsontext.Pointer, what string) {
+// repeated warns of each key the mapping at the walk's path writes more than
+// once: the model reads the last copy and drops the rest without a word. what
+// names the mapping in the message.
+func (w *walker) repeated(node *yaml.Node, what string) {
 	keys := nodeview.RepeatedKeys(node)
 	if len(keys) == 0 {
 		return
 	}
-	places := newKeyPlacer(w, node, ptr)
+	places := newKeyPlacer(w, node)
 	for _, key := range keys {
 		w.add(diag.Newf(ir.SeverityWarning, diag.Validation+"/"+classDuplicate, places.place(key),
 			"%s writes the key %q more than once, and only the last copy is read in OpenAPI %s (Format)",
-			what, key, w.minor), jsonpointer.Append(ptr, key))
+			what, key, w.minor), w.path.Child(key))
 	}
 }
 

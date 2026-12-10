@@ -33,6 +33,24 @@ func TestCheck_AnUnknownCodeRuleIsATableError(t *testing.T) {
 	assert.Contains(t, diags[0].Message, "no-such-predicate")
 }
 
+// TestReturned_ReportsAWalkEndingElsewhereThanItBegan holds the check a walk
+// closes on: a path back at its start says nothing, and one a descent left
+// below it is a broken invariant, placed where the path ended.
+func TestReturned_ReportsAWalkEndingElsewhereThanItBegan(t *testing.T) {
+	t.Parallel()
+	located := func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
+	walkerValue, ok := NewChecker().walker(t.Context(), "3.1.0", Options{Locate: located})
+	require.True(t, ok)
+	returned(walkerValue, 0)
+	assert.Empty(t, walkerValue.diags, "a path back at its start")
+
+	walkerValue.path.Push("paths")
+	returned(walkerValue, 0)
+	require.Len(t, walkerValue.diags, 1)
+	assert.Equal(t, diag.InternalInvariant, walkerValue.diags[0].Code)
+	assert.Equal(t, jsontext.Pointer("/paths"), walkerValue.diags[0].Provenance.Pointer)
+}
+
 // TestCheck_WorkIsBounded pins that the walk stops past its budget, not at it,
 // and at its depth whatever the budget, and says so once, as an error at the
 // node it stopped on, one inside a value read as no object among them. An unset
@@ -211,7 +229,7 @@ func TestKeyPlacer_ReadsTheMappingOnce(t *testing.T) {
 	}
 	walkerValue := &walker{}
 	walkerValue.locate = located
-	places := newKeyPlacer(walkerValue, doc.Content[0], "")
+	places := newKeyPlacer(walkerValue, doc.Content[0])
 	assert.Equal(t, ir.Provenance{Pointer: "/a", Position: ir.Position{Line: 3, Column: 4}}, places.place("a"))
 	assert.Equal(t, ir.Provenance{Pointer: "/c", Position: ir.Position{Line: 99}}, places.place("c"))
 
@@ -237,6 +255,6 @@ func TestKeyPlacer_PlacesAKeyWhoseValueIsAnchoredAtItsOwn(t *testing.T) {
 		}
 		return ir.Provenance{Pointer: "/a"}
 	}
-	places := newKeyPlacer(walkerValue, doc.Content[0], "")
+	places := newKeyPlacer(walkerValue, doc.Content[0])
 	assert.Equal(t, ir.Provenance{Pointer: "/b", Position: ir.Position{Line: 1, Column: 4}}, places.place("b"))
 }

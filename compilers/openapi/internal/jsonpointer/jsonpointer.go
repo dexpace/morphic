@@ -19,18 +19,29 @@ func Append(p jsontext.Pointer, tokens ...string) jsontext.Pointer {
 	if len(tokens) == 0 {
 		return p
 	}
-	size := len(p)
+	var b strings.Builder
+	b.Grow(len(p) + tokensLen(tokens))
+	b.WriteString(string(p))
+	writeTokens(&b, tokens)
+	return jsontext.Pointer(b.String())
+}
+
+// tokensLen is how many bytes tokens take appended to a pointer, each after a
+// separator.
+func tokensLen(tokens []string) int {
+	size := 0
 	for _, token := range tokens {
 		size += 1 + escapedLen(token)
 	}
-	var b strings.Builder
-	b.Grow(size)
-	b.WriteString(string(p))
+	return size
+}
+
+// writeTokens writes tokens to b, each after a separator.
+func writeTokens(b *strings.Builder, tokens []string) {
 	for _, token := range tokens {
 		b.WriteByte('/')
-		writeEscaped(&b, token)
+		writeEscaped(b, token)
 	}
-	return jsontext.Pointer(b.String())
 }
 
 // AppendEscaped appends token to dst as a reference token is spelled, with no
