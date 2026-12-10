@@ -345,26 +345,26 @@ func TestBuild_CostsLinearInItsLandings(t *testing.T) {
 // the process's.
 func TestBuilder_WalkBuildsOneMatcher(t *testing.T) {
 	const properties = 50
-	var b strings.Builder
-	b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S:\n      type: object\n      properties:\n")
+	var source strings.Builder
+	source.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S:\n      type: object\n      properties:\n")
 	for i := range properties {
-		fmt.Fprintf(&b, "        p%d: {type: string}\n", i)
+		fmt.Fprintf(&source, "        p%d: {type: string}\n", i)
 	}
-	doc, _, err := soa.Unmarshal(t.Context(), strings.NewReader(b.String()))
+	doc, _, err := soa.Unmarshal(t.Context(), strings.NewReader(source.String()))
 	require.NoError(t, err)
 	schema, ok := doc.Components.GetSchemas().Get("S")
 	require.True(t, ok)
 
-	bd := typed.NewBuilder(nil)
+	builder := typed.NewBuilder(nil)
 	start := reftable.DocumentPointer{Pointer: "/components/schemas/S"}
-	bd.Walk(t.Context(), schema, start)
+	builder.Walk(t.Context(), schema, start)
 
 	drain := testing.AllocsPerRun(10, func() {
 		for range oas3.Walk(t.Context(), schema) {
 		}
 	})
 	walked := testing.AllocsPerRun(10, func() {
-		bd.Walk(t.Context(), schema, start)
+		builder.Walk(t.Context(), schema, start)
 	})
 	assert.LessOrEqual(t, walked-drain, float64(properties+4),
 		"overhead %.0f allocations for %d schemas (one matcher plus one pointer per nested schema)", walked-drain, properties)

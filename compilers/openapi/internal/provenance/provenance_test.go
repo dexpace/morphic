@@ -228,9 +228,9 @@ func TestAttribution_AtSpellsDeepPointersLinearly(t *testing.T) {
 		return fewest
 	}
 
-	const n = 128
-	small, mid, large := bytesAt(n), bytesAt(2*n), bytesAt(4*n)
+	const baseDepth = 128
+	small, mid, large := bytesAt(baseDepth), bytesAt(2*baseDepth), bytesAt(4*baseDepth)
 	assert.LessOrEqual(t, float64(large-mid), 2.5*float64(mid-small),
-		"bytes at depth %d/%d/%d: %d/%d/%d (marginal %.2fx)", n, 2*n, 4*n, small, mid, large,
+		"bytes at depth %d/%d/%d: %d/%d/%d (marginal %.2fx)", baseDepth, 2*baseDepth, 4*baseDepth, small, mid, large,
 		float64(large-mid)/float64(mid-small))
 }
