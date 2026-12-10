@@ -129,29 +129,33 @@ func TestPointersIn_IndexesUnderTheLoadsContext(t *testing.T) {
 }
 
 // TestNewOthers_ListsNothingOnceTheContextIsDone pins the context the list of
-// other documents asks before each: a done one ends it with the context's
-// error, listing none of the documents read, where a live one lists each.
+// other documents asks before each and after the last: a refusal at any ask,
+// inside the last document's checks included, ends it with the context's error
+// and lists none of the documents read, where a live one lists each.
 func TestNewOthers_ListsNothingOnceTheContextIsDone(t *testing.T) {
 	t.Parallel()
 	read := newExternalReads(sourceDocument{}, budget.Unbounded())
 	for _, key := range []string{"a.yaml", "b.yaml"} {
-		data := []byte("A: {type: string}\n")
+		data := []byte("A: {type: string, type: integer}\n")
 		root, err := parseTree(t.Context(), data)
 		require.NoError(t, err)
 		read.recordTree(key, doctree.ParsedYAMLDocument{Root: root}, data)
 	}
 	source := &dialects{spec: specrules.Table(), version: "3.1.0", minor: "3.1"}
-	cancelled, cancel := context.WithCancel(t.Context())
-	cancel()
-
-	listed, err := newOthers(cancelled, read, 1, source, nil)
-
-	require.ErrorIs(t, err, context.Canceled)
-	assert.Empty(t, listed.list)
-	assert.Empty(t, listed.trees)
-	live, err := newOthers(t.Context(), read, 1, source, nil)
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+	live, err := newOthers(whole, read, 1, source, nil)
 	require.NoError(t, err)
-	assert.Len(t, live.list, 2, "each document read is listed")
+	require.Len(t, live.list, 2, "each document read is listed")
+	require.Len(t, live.repeats, 2, "live, repeated keys in each document are found")
+	require.Positive(t, whole.Calls)
+
+	for left := range whole.Calls {
+		listed, err := newOthers(&ctxtest.Countdown{Context: t.Context(), Left: left}, read, 1, source, nil)
+		require.ErrorIs(t, err, context.Canceled, "ask %d of %d", left+1, whole.Calls)
+		assert.Empty(t, listed.list, "ask %d of %d", left+1, whole.Calls)
+		assert.Empty(t, listed.trees, "ask %d of %d", left+1, whole.Calls)
+		assert.Empty(t, listed.repeats, "ask %d of %d", left+1, whole.Calls)
+	}
 }
 
 // TestLabelOf_IsTheLocationTheSourcesDirectoryReachesADocumentBy pins the

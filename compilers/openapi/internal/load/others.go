@@ -126,7 +126,7 @@ func unreachedKeys(table *reftable.ReferenceTargetTable) map[string]bool {
 // ways, are one document, as RFC 3986 reads a path. Each is read at the minor
 // it declares, one declaring none the table covers at the source's (dialects),
 // and in the dialect its jsonSchemaDialect names. It asks the context before
-// each document, and returns its error once done.
+// each document and once after the last, and returns its error once done.
 func newOthers(ctx context.Context, read *externalReads, first int, source *dialects, unused map[string]bool) (Others, error) {
 	read.mu.Lock()
 	defer read.mu.Unlock()
@@ -160,6 +160,9 @@ func newOthers(ctx context.Context, read *externalReads, first int, source *dial
 		for _, key := range keys {
 			others.byName[key] = i
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Others{}, err
 	}
 	return others, nil
 }
