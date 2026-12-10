@@ -324,9 +324,6 @@ func (w *walker) scalar(frameValue frame, fld Field, node *yaml.Node) {
 // enumerated checks text against the values the field admits; a field
 // enumerating none admits any text.
 func (w *walker) enumerated(frameValue frame, fld Field, text string) {
-	if len(fld.Values) == 0 {
-		return
-	}
 	for _, valueValue := range fld.Values {
 		if valueValue.Name != text || frameValue.test(valueValue.When) == answerNo {
 			continue
@@ -339,9 +336,11 @@ func (w *walker) enumerated(frameValue frame, fld Field, text string) {
 			return
 		}
 	}
+	// None is admitted where the field enumerates none, or where the sibling
+	// the values depend on names none, which that sibling reports itself.
 	admitted := frameValue.admitted(fld, w.minor)
 	if admitted == "" {
-		return // the sibling the values depend on names none, which it reports itself
+		return
 	}
 	w.report(ir.SeverityError, classValues, w.path.Pointer(), "%s field %q must be one of %s in %s (%s)",
 		frameValue.obj.Name, fld.Name, admitted, frameValue.in(w.minor), citeFor(fld.Cites, w.minor).Section)
