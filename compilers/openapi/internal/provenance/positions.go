@@ -77,9 +77,6 @@ func (at *Position) pointer() jsontext.Pointer {
 	for ; at.holder != nil; at = at.holder {
 		tokens = append(tokens, at.token)
 	}
-	var out jsontext.Pointer
-	for _, token := range slices.Backward(tokens) {
-		out = jsonpointer.Append(out, token)
-	}
-	return out
+	slices.Reverse(tokens)
+	return jsonpointer.Append("", tokens...)
 }

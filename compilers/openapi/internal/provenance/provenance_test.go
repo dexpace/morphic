@@ -5,9 +5,11 @@ package provenance_test
 
 import (
 	"encoding/json/jsontext"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
@@ -193,4 +195,42 @@ func TestPositions_ChildRecordsAPositionOnce(t *testing.T) {
 	assert.Same(t, first, positions.Child(positions.Root(), "a"))
 	assert.NotSame(t, first, positions.Child(positions.Root(), "b"))
 	assert.NotSame(t, first, positions.Child(first, "a"), "a token names a position within its holder alone")
+}
+
+// TestAttribution_AtSpellsDeepPointersLinearly holds Position.pointer to linear
+// bytes in depth: spelling a deep pointer in one allocation grows linearly,
+// where appending token by token in a loop grows with the square of depth.
+// It runs alone, since TotalAlloc is the process's.
+func TestAttribution_AtSpellsDeepPointersLinearly(t *testing.T) {
+	bytesAt := func(depth int) uint64 {
+		positions := provenance.NewPositions()
+		at := positions.Root()
+		for range depth {
+			at = positions.Child(at, "properties")
+		}
+		node := &yaml.Node{}
+		positions.Place(node, at)
+		attribution := provenance.Attributed(1, positions)
+
+		var fewest uint64
+		for i := range 5 {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			got, ok := attribution.At(node)
+			runtime.ReadMemStats(&after)
+			require.True(t, ok)
+			require.Len(t, got, depth*len("/properties"))
+			spent := after.TotalAlloc - before.TotalAlloc
+			if i == 0 || spent < fewest {
+				fewest = spent
+			}
+		}
+		return fewest
+	}
+
+	const n = 128
+	small, mid, large := bytesAt(n), bytesAt(2*n), bytesAt(4*n)
+	assert.LessOrEqual(t, float64(large-mid), 2.5*float64(mid-small),
+		"bytes at depth %d/%d/%d: %d/%d/%d (marginal %.2fx)", n, 2*n, 4*n, small, mid, large,
+		float64(large-mid)/float64(mid-small))
 }

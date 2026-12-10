@@ -816,7 +816,7 @@ func (s ExtensionSource) value(entry ir.UnmodeledEntry) (ir.RawValue, ir.Provena
 		return nil, entry.Provenance, members, statesNothing
 	}
 	at := entry.Provenance
-	at.Pointer += jsonpointer.Append("", s.Member)
+	at.Pointer = jsonpointer.Append(at.Pointer, s.Member)
 	return raw, at, members, states
 }
 

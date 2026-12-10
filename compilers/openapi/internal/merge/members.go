@@ -264,11 +264,10 @@ func composedMember(documentIDNamespace ids.DocumentIDNamespace, model *ir.Model
 
 // settledAt is composedMember's path for model, one allOf deeper where deeper.
 func settledAt(model *ir.Model, wire string, deeper bool) jsontext.Pointer {
-	at := jsonpointer.Append(model.Provenance.Pointer, "allOf")
 	if deeper {
-		at += jsonpointer.Append("", "allOf")
+		return jsonpointer.Append(model.Provenance.Pointer, "allOf", "allOf", "properties", wire)
 	}
-	return jsonpointer.Append(at, "properties", wire)
+	return jsonpointer.Append(model.Provenance.Pointer, "allOf", "properties", wire)
 }
 
 // assembledFrom returns where the model writes each of decls, a member's
