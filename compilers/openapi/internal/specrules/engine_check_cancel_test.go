@@ -85,3 +85,87 @@ func TestCheckFormat_StopsSilentlyOnceTheContextIsDone(t *testing.T) {
 		})
 	}
 }
+
+// TestCheck_DoesNextToNothingOnceItRefusesACancel cancels a check at every ask
+// of its context, at two sizes of each document, and requires the most
+// allocations it makes after the refusal not to grow with the document. Each
+// document is wide or deep where one loop of the walk runs, so a loop that
+// goes on through what it has left once its context refuses grows the count:
+// a pointer, a finding or a step for each entry left, at every depth held open.
+//
+// It runs alone, since the allocation counts are the process's.
+func TestCheck_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
+	const size = 16
+	document := specrules.Options{}
+	schema := specrules.Options{Start: specrules.Schema}
+	for _, tc := range []struct {
+		name  string
+		write func(n int) string
+		opts  specrules.Options
+	}{
+		{"nested schemas", func(n int) string {
+			return strings.Repeat("{type: object, description: d, properties: {p: ", n) + "{}" + strings.Repeat("}}", n)
+		}, schema},
+		{"a keyword a later dialect added, nested", func(n int) string {
+			return strings.Repeat("{$defs: {a: ", n) + "{}" + strings.Repeat("}, examples: 5}", n)
+		}, specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft04)}},
+		{"many components", paramsMissingIn, document},
+		{"many servers", func(n int) string {
+			return documentHead + "paths: {}\nservers:\n" + writtenTimes(n, "  - {url: /s%d, description: d}\n")
+		}, document},
+		{"many paths", func(n int) string { return documentHead + "paths:\n" + writtenTimes(n, "  /p%d: {summary: s}\n") }, document},
+		{"many unknown keys", func(n int) string {
+			return documentHead + "paths: {}\ncomponents: {schemas: {A: {type: string}}}\n" + writtenTimes(n, "u%d: 1\n")
+		}, document},
+		{"many extensions", func(n int) string { return documentHead + "paths: {}\n" + writtenTimes(n, "x-e%d: {a: {b: 1}}\n") }, document},
+		{"many dependencies", func(n int) string { return "{dependencies: {" + writtenTimes(n, "d%d: {type: string}, ") + "}}" },
+			specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft07)}},
+		{"a wide value read as none of the table's objects", func(n int) string {
+			return "{examples: [{" + writtenTimes(n, "k%d: {a: 1}, ") + "}]}"
+		}, schema},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			small := mostAfterRefusal(t, tc.write(size), tc.opts)
+			large := mostAfterRefusal(t, tc.write(2*size), tc.opts)
+
+			assert.LessOrEqual(t, large, small+allocationNoise,
+				"%d allocations after a refusal at size %d, %d at size %d", large, 2*size, small, size)
+		})
+	}
+}
+
+// allocationNoise is how many more allocations a check of the larger document
+// may make after a refusal for no growth of its own: two, as ten runs in each
+// build the gate and the race job run measured none, where a loop that went on
+// through what it has left adds one or more for each of size entries.
+const allocationNoise = 2
+
+// documentHead opens an OpenAPI 3.1 document with the fields it requires but
+// its paths.
+const documentHead = "openapi: 3.1.0\ninfo: {title: t, version: '1'}\n"
+
+// writtenTimes writes format n times, the i-th time with i as its one verb.
+func writtenTimes(n int, format string) string {
+	var b strings.Builder
+	for i := range n {
+		fmt.Fprintf(&b, format, i)
+	}
+	return b.String()
+}
+
+// mostAfterRefusal checks doc once for each ask of its context a whole check
+// makes, refused at that ask, and returns the most allocations a check made
+// after its refusal.
+func mostAfterRefusal(t *testing.T, doc string, opts specrules.Options) uint64 {
+	t.Helper()
+	var root yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
+	opts.Locate = func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
+
+	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
+		specrules.NewChecker().Check(ctx, &root, "3.1.0", opts)
+	})
+
+	require.NoError(t, err)
+	return most
+}

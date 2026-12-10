@@ -514,6 +514,9 @@ func vocabulary(rulerValue ruler, rule Rule) {
 func dependencies(rulerValue ruler, rule Rule) {
 	base := rulerValue.f.at.ptr.AppendToken("dependencies")
 	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["dependencies"]) {
+		if rulerValue.w.cancelled {
+			return
+		}
 		ptr := base.AppendToken(pair.Key)
 		entry := nodeview.Deref(pair.Val)
 		switch {

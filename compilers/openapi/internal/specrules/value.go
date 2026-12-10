@@ -319,8 +319,12 @@ func (w *walker) scalar(frameValue frame, fld Field, node *yaml.Node, ptr jsonte
 	}
 }
 
-// enumerated checks text against the values the field admits.
+// enumerated checks text against the values the field admits; a field
+// enumerating none admits any text.
 func (w *walker) enumerated(frameValue frame, fld Field, text string, ptr jsontext.Pointer) {
+	if len(fld.Values) == 0 {
+		return
+	}
 	for _, valueValue := range fld.Values {
 		if valueValue.Name != text || frameValue.test(valueValue.When) == answerNo {
 			continue
@@ -368,26 +372,24 @@ func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.No
 			w.add(diag.Newf(keyFinding.sev, diag.Validation+"/"+keyFinding.class, places.place(keyFinding.key), "%s", keyFinding.message),
 				ptr.AppendToken(keyFinding.key))
 		}
-		for _, pair := range pairs {
-			if !frameValue.holdsBoolean(fld, pair.Val) {
+		for i := 0; !w.cancelled && i < len(pairs); i++ {
+			if pair := pairs[i]; !frameValue.holdsBoolean(fld, pair.Val) {
 				w.object(objectToCheck{kind: fld.Of, node: pair.Val, ptr: ptr.AppendToken(pair.Key), held: pair.Key, rows: frameValue.rows,
 					in: frameValue.obj.Kind, shared: frameValue.shared}, depth+1)
 			}
 		}
 	case List:
-		for i, item := range node.Content {
-			if !frameValue.holdsBoolean(fld, item) {
+		for i := 0; !w.cancelled && i < len(node.Content); i++ {
+			if item := node.Content[i]; !frameValue.holdsBoolean(fld, item) {
 				w.object(objectToCheck{kind: fld.Of, node: item, ptr: itemPointer(ptr, i), rows: frameValue.rows, in: frameValue.obj.Kind,
 					shared: frameValue.shared}, depth+1)
 			}
 		}
 	case StringList:
 		for i, item := range node.Content {
-			item = nodeview.Deref(item)
-			w.text(frameValue, fmt.Sprintf("field %q item %d", fld.Name, i), fld, item, itemPointer(ptr, i))
-			if len(fld.Values) > 0 {
-				w.enumerated(frameValue, fld, item.Value, itemPointer(ptr, i))
-			}
+			item, at := nodeview.Deref(item), itemPointer(ptr, i)
+			w.text(frameValue, fmt.Sprintf("field %q item %d", fld.Name, i), fld, item, at)
+			w.enumerated(frameValue, fld, item.Value, at)
 		}
 	case StringMap:
 		for _, pair := range w.view.MappingPairs(node) {

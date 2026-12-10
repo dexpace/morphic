@@ -16,8 +16,11 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers"
+	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/doctree"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
+	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/internal/ctxtest"
 )
 
@@ -123,6 +126,32 @@ func TestPointersIn_IndexesUnderTheLoadsContext(t *testing.T) {
 
 	assert.True(t, ok)
 	assert.Positive(t, ctx.Calls)
+}
+
+// TestNewOthers_ListsNothingOnceTheContextIsDone pins the context the list of
+// other documents asks before each: a done one ends it with the context's
+// error, listing none of the documents read, where a live one lists each.
+func TestNewOthers_ListsNothingOnceTheContextIsDone(t *testing.T) {
+	t.Parallel()
+	read := newExternalReads(sourceDocument{}, budget.Unbounded())
+	for _, key := range []string{"a.yaml", "b.yaml"} {
+		data := []byte("A: {type: string}\n")
+		root, err := parseTree(t.Context(), data)
+		require.NoError(t, err)
+		read.recordTree(key, doctree.ParsedYAMLDocument{Root: root}, data)
+	}
+	source := &dialects{spec: specrules.Table(), version: "3.1.0", minor: "3.1"}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	listed, err := newOthers(cancelled, read, 1, source, nil)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, listed.list)
+	assert.Empty(t, listed.trees)
+	live, err := newOthers(t.Context(), read, 1, source, nil)
+	require.NoError(t, err)
+	assert.Len(t, live.list, 2, "each document read is listed")
 }
 
 // TestLabelOf_IsTheLocationTheSourcesDirectoryReachesADocumentBy pins the

@@ -158,7 +158,9 @@ func (c Checker) walker(ctx context.Context, declared string, opts Options) (*wa
 // walker is one check in progress. It holds the context the check runs under
 // for spend, which every read of an object asks first: a check stops reading
 // once its context is done, as it stops at its budget, though silently, since
-// what stopped it is no finding about the document.
+// what stopped it is no finding about the document. Nor is anything after
+// it: a loop whose step can ask the context leaves once it is done
+// (cancelled), where after the budget it goes on judging what it holds open.
 type walker struct {
 	ctx        context.Context
 	spec       Spec
@@ -167,6 +169,7 @@ type walker struct {
 	root       *yaml.Node
 	work       budget.Budget
 	stopped    bool
+	cancelled  bool
 	seen       func(Kind, *yaml.Node)
 	judged     func(*yaml.Node, bool)
 	referenced func(Kind, *yaml.Node)
@@ -285,7 +288,7 @@ func (w *walker) charge(depth int) (ok, stops bool) {
 		return false, false
 	}
 	if w.ctx.Err() != nil {
-		w.stopped = true
+		w.stopped, w.cancelled = true, true
 		return false, false
 	}
 	if depth <= MaxDepth && w.work.Spend(1) {
@@ -344,6 +347,9 @@ func (w *walker) object(objectToCheckValue objectToCheck, depth int) {
 	}
 	w.fields(frameValue, depth)
 	w.patterned(frameValue, depth)
+	if w.cancelled {
+		return
+	}
 	w.unknown(frameValue)
 	rawKeys(w, frameValue, depth)
 	w.rules(frameValue)
@@ -357,6 +363,9 @@ func (w *walker) object(objectToCheckValue objectToCheck, depth int) {
 func rawKeys(walkerValue *walker, frameValue frame, depth int) {
 	_, patterned := frameValue.obj.patternAt(walkerValue.minor)
 	for _, pair := range frameValue.pairs {
+		if walkerValue.cancelled {
+			return
+		}
 		extension := strings.HasPrefix(pair.Key, "x-") && frameValue.obj.Extensible
 		if !extension && (patterned || frameValue.defines(pair.Key)) {
 			continue
@@ -488,6 +497,9 @@ func (f frame) refers() bool {
 // read as that minor or dialect reads it.
 func (w *walker) fields(frameValue frame, depth int) {
 	for _, fld := range frameValue.obj.Fields {
+		if w.cancelled {
+			return
+		}
 		if !fld.Defined.Holds(w.minor) {
 			continue
 		}
@@ -499,6 +511,9 @@ func (w *walker) fields(frameValue frame, depth int) {
 		w.value(frameValue, fld, val, depth)
 	}
 	for _, pair := range frameValue.pairs {
+		if w.cancelled {
+			return
+		}
 		fld, ok := frameValue.addedLater(pair.Key, w.minor)
 		if !ok {
 			continue
@@ -582,6 +597,9 @@ func (w *walker) patterned(frameValue frame, depth int) {
 		return
 	}
 	for _, pair := range frameValue.pairs {
+		if w.cancelled {
+			return
+		}
 		if frameValue.defines(pair.Key) || (frameValue.obj.Extensible && strings.HasPrefix(pair.Key, "x-")) {
 			continue
 		}

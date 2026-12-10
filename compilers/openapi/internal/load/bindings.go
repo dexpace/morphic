@@ -76,13 +76,19 @@ func bindTable(ctx context.Context, doc *soa.OpenAPI, self sourceDocument, reade
 
 // bindAll indexes the model's schemas and wrappers where table places them,
 // then builds an object or a schema for each landing. doc is the source's
-// model, and media yields the media types the parser does not model.
-func bindAll(ctx context.Context, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, sibs *Siblings, media MediaTypes) bound {
+// model, and media yields the media types the parser does not model. It
+// returns the context's error where a cancel cut any of that short, as what a
+// cancel left unbuilt is reported by no one.
+func bindAll(ctx context.Context, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, sibs *Siblings, media MediaTypes) (bound, error) {
 	bd := typed.NewBuilder(table)
 	faults := mediaFaults{}
 	indexWalk(bd, walkSource(ctx, doc, *sibs, media), reftable.DocumentPointer{}, faults)
 	objects := buildObjects(ctx, bd, table, media, faults, sibs)
-	return bound{bindings: bd.Bindings(), objects: objects, built: bd.Build(ctx), faults: faults}
+	built := bd.Build(ctx)
+	if err := ctx.Err(); err != nil {
+		return bound{}, err
+	}
+	return bound{bindings: bd.Bindings(), objects: objects, built: built, faults: faults}, nil
 }
 
 // declaredIn returns the OpenAPI version the document named name declares: the

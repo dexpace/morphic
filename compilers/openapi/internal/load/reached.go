@@ -55,7 +55,7 @@ type reached struct {
 	// Objects, and judging the test seam told each object read (Options).
 	judged  judgment
 	judging func(specrules.Kind, *yaml.Node)
-	// cut is the context's error where it ended the checks before the last.
+	// cut is the context's error where it ended the checks or cut one short.
 	cut error
 }
 
@@ -79,11 +79,16 @@ func (t reachedTarget) inSource() bool { return t.at.Doc == reftable.Source }
 // or a node of another document (GitHub #545, #759, #872, #1928). Each finding
 // is reported once, where it is placed (see locatorFor), and none the source's
 // own check made. It returns the findings and what it judged, the acceptances
-// of the source's check counted, for settle to read the tree by, and the
-// context's error where it cut the checks short.
+// of the source's check counted, for settle to read the tree by. A cancel
+// before or during the checks returns the context's error, judging nothing.
 func judgeReached(ctx context.Context, sites places, table *reftable.ReferenceTargetTable, doc *soa.OpenAPI, opts Options,
 	self sourceDocument, others Others, dialects dialect.SchemaDialectRows,
 ) ([]ir.Diagnostic, judgment, error) {
+	// The checks copy the source's judgments, and a target costs a walk to its
+	// node, so a cancel builds none of them.
+	if err := ctx.Err(); err != nil {
+		return nil, judgment{}, err
+	}
 	checks := newReached(doc, opts, self.tree, self.judged)
 	checks.others, checks.dialects = others, dialects
 	view := nodeview.New()
@@ -93,8 +98,13 @@ func judgeReached(ctx context.Context, sites places, table *reftable.ReferenceTa
 	targets := landingTargets(table.Landings(), written)
 	targets = append(targets, objectTargets(table.ObjectLandings(), written)...)
 	found := checkReached(ctx, sites, targets, reftable.PositionOrder(table), checks)
+	if checks.cut != nil {
+		// What a cut judging saw is no judgment of the tree, so settle is
+		// given none to turn or set aside anything by.
+		return nil, judgment{}, checks.cut
+	}
 	checks.judged.seen = checks.seen
-	return found, checks.judged, checks.cut
+	return found, checks.judged, nil
 }
 
 // objectTargets returns the targets the table's object landings make, each
@@ -251,7 +261,9 @@ func newReached(doc *soa.OpenAPI, opts Options, tree provenance.Tree, judged jud
 // placed at a $ref lands at the least whose object's check draws it, whatever
 // the declaration order. An object already read as the kind a target expects,
 // inside a container checked before it or by the source's own check, is not
-// read again; an extension's content, which no container reads, is.
+// read again; an extension's content, which no container reads, is. The
+// context is asked before each check and once after the last, which a cancel
+// may have cut short too.
 func (v *reached) checkAll(ctx context.Context, sites places, targets map[objectKey]reachedTarget,
 	compare func(documentPointer, reftableDocumentPointer reftable.DocumentPointer) int,
 ) []ir.Diagnostic {
@@ -271,6 +283,9 @@ func (v *reached) checkAll(ctx context.Context, sites places, targets map[object
 			continue
 		}
 		diags = append(diags, v.check(ctx, sites.position(reachedTarget.site), reachedTarget)...)
+	}
+	if v.cut == nil {
+		v.cut = ctx.Err()
 	}
 	return diags
 }

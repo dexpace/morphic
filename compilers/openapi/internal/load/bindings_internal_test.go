@@ -4,9 +4,11 @@
 package load
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -27,6 +29,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -493,5 +496,24 @@ components:
 	for value, bound := range map[string]bool{"Cat": false, "Pet": false, "cat.yaml": true} {
 		_, ok := got.Bindings.Table().Mapping(disc, value)
 		assert.Equal(t, bound, ok, value)
+	}
+}
+
+// TestBindAll_ReportsACancelThatCutsItShort refuses the context at each ask a
+// whole binding makes: each returns the context's error, the last of the
+// object builds among them, so nothing a cancel left unbuilt is reported.
+func TestBindAll_ReportsACancelThatCutsItShort(t *testing.T) {
+	t.Parallel()
+	doc, table := boundExtensionLandings(t)
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+	boundValue, err := bindAll(whole, table, doc, &Siblings{}, MediaTypes{})
+	require.NoError(t, err)
+	landing := table.ObjectLandings()[0]
+	require.NotNil(t, boundValue.bindings.ObjectAt(landing.At, landing.Kind), "the landings are built")
+
+	for left := range whole.Calls {
+		_, err := bindAll(&ctxtest.Countdown{Context: t.Context(), Left: left}, table, doc, &Siblings{}, MediaTypes{})
+
+		require.ErrorIs(t, err, context.Canceled, "ask %d of %d", left+1, whole.Calls)
 	}
 }
