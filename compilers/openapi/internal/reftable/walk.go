@@ -303,7 +303,7 @@ func (w *finder) landOn(from DocumentPointer, hop Hop) {
 func (w *finder) mappingsOf(node *yaml.Node, at DocumentPointer) {
 	values := mappingValues(w.docs.list[at.Doc].view, node)
 	if len(values) == 0 {
-		return
+		return // an optimization: no pointer is spelled that nothing reads
 	}
 	disc := at.below("discriminator")
 	for _, mappingValue := range values {
