@@ -373,10 +373,8 @@ func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.No
 			w.add(diag.Newf(keyFinding.sev, diag.Validation+"/"+keyFinding.class, places.place(keyFinding.key), "%s", keyFinding.message),
 				w.path.Child(keyFinding.key))
 		}
-		for _, pair := range pairs {
-			if w.cancelled {
-				return
-			}
+		for index := 0; !w.cancelled && index < len(pairs); index++ {
+			pair := pairs[index]
 			if !frameValue.holdsBoolean(fld, pair.Val) {
 				mark := w.path.Push(pair.Key)
 				w.object(objectToCheck{kind: fld.Of, node: pair.Val, held: pair.Key, rows: frameValue.rows,
@@ -385,12 +383,10 @@ func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.No
 			}
 		}
 	case List:
-		for i, item := range node.Content {
-			if w.cancelled {
-				return
-			}
+		for index := 0; !w.cancelled && index < len(node.Content); index++ {
+			item := node.Content[index]
 			if !frameValue.holdsBoolean(fld, item) {
-				mark := w.path.PushIndex(i)
+				mark := w.path.PushIndex(index)
 				w.object(objectToCheck{kind: fld.Of, node: item, rows: frameValue.rows, in: frameValue.obj.Kind,
 					shared: frameValue.shared}, depth+1)
 				w.path.Pop(mark)

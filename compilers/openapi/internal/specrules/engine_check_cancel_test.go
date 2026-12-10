@@ -364,13 +364,12 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 
 	var declared []string
 	optionsType := reflect.TypeFor[specrules.Options]()
-	for index := range optionsType.NumField() {
-		field := optionsType.Field(index)
+	for field := range optionsType.Fields() {
 		if field.Type.Kind() == reflect.Func {
 			declared = append(declared, field.Name)
 		}
 	}
-	var covered []string
+	covered := make([]string, 0, len(cases))
 	for _, tc := range cases {
 		covered = append(covered, tc.callback)
 	}
@@ -397,6 +396,7 @@ func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 					}
 				})
 				assert.Zero(t, callsAfterRefusal, "ask %d of %d: callback fired after refusal", left+1, whole.Calls)
+				assert.Equal(t, left+1, ctx.Calls, "ask %d of %d: context asked again after refusal", left+1, whole.Calls)
 				if left == 0 {
 					assert.True(t, ctx.Refused(), "pre-cancelled context must be asked")
 					assert.Zero(t, totalCalls, "pre-cancelled context must invoke no callback")
