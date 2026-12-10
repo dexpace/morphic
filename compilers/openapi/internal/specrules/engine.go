@@ -132,6 +132,9 @@ func (c Checker) CheckPending(ctx context.Context, pending []Pending, declared s
 		return nil
 	}
 	for _, pendingValue := range pending {
+		if walker.cancelled {
+			break
+		}
 		walker.path.Reset(pendingValue.ptr)
 		walker.object(pendingValue.at, pendingValue.depth)
 		reportPathNotReturned(walker, len(pendingValue.ptr))
@@ -494,6 +497,9 @@ func (w *walker) reference(frameValue frame, depth int) bool {
 	w.fields(rf, depth)
 	w.unknown(rf)
 	rawKeys(w, rf, depth)
+	if w.cancelled {
+		return true
+	}
 	if w.referenced != nil {
 		w.referenced(frameValue.at.kind, nodeview.Deref(frameValue.at.node))
 	}

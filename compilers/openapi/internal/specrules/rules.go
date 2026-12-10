@@ -76,6 +76,9 @@ func textOf(node *yaml.Node) (string, bool) {
 func (w *walker) rules(frameValue frame) {
 	rulerValue := ruler{w: w, f: frameValue}
 	for _, rule := range frameValue.obj.Rules {
+		if w.cancelled {
+			return
+		}
 		if rule.Span.Holds(w.minor) && rule.Owner == "" {
 			rulerValue.apply(rule)
 		}

@@ -122,6 +122,10 @@ func TestCheck_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
 			return documentHead + "paths: {}\ncomponents: {schemas: {A: {type: string}}}\n" + writtenTimes(n, "u%d: 1\n")
 		}, document},
 		{"many extensions", func(n int) string { return documentHead + "paths: {}\n" + writtenTimes(n, "x-e%d: {a: {b: 1}}\n") }, document},
+		{"rules after an extension", func(n int) string {
+			return documentHead + "paths:\n  x-e: {a: {b: 1}}\n" +
+				writtenTimes(n, "  /p%d/{missing}: {get: {responses: {'200': {description: ok}}}}\n")
+		}, document},
 		{"many dependencies", func(n int) string { return "{dependencies: {" + writtenTimes(n, "d%d: {type: string}, ") + "}}" },
 			specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft07)}},
 		{"many dependencies judged where they are written, after a schema", func(n int) string {
@@ -175,4 +179,65 @@ func mostAfterRefusal(t *testing.T, doc string, opts specrules.Options) uint64 {
 
 	require.NoError(t, err)
 	return most
+}
+
+// TestCheck_DoesNotReportReferencedOnceRefused pins that a cancel refused
+// inside a Reference Object's extensions keeps Options.Referenced silent.
+func TestCheck_DoesNotReportReferencedOnceRefused(t *testing.T) {
+	t.Parallel()
+	var root yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(documentHead+
+		"paths:\n  /a:\n    parameters:\n      - $ref: '#/components/parameters/P'\n        x-e: {a: {b: 1}}\n"), &root))
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
+	live := 0
+	specrules.NewChecker().Check(whole, &root, "3.1.0", specrules.Options{
+		Referenced: func(specrules.Kind, *yaml.Node) { live++ },
+	})
+	require.Equal(t, 1, live, "live, the reference is reported")
+
+	for left := range whole.Calls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+		after := 0
+		specrules.NewChecker().Check(ctx, &root, "3.1.0", specrules.Options{
+			Referenced: func(specrules.Kind, *yaml.Node) {
+				if ctx.Refused() {
+					after++
+				}
+			},
+		})
+		assert.Zero(t, after, "ask %d of %d: Referenced called after refusal", left+1, whole.Calls)
+	}
+}
+
+// TestCheckPending_StopsWalkingOnceRefused pins that CheckPending leaves its
+// loop once the context is refused, calling Options.Skip on no remaining
+// schema and resetting the path buffer for none.
+func TestCheckPending_StopsWalkingOnceRefused(t *testing.T) {
+	t.Parallel()
+	doc := documentHead + "paths: {}\ncomponents:\n  schemas:\n" + writtenTimes(8, "    S%d: {type: string}\n")
+	var root yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
+	var pending []specrules.Pending
+	specrules.NewChecker().Check(t.Context(), &root, "3.1.0", specrules.Options{
+		Later: func(item specrules.Pending) { pending = append(pending, item) },
+	})
+	require.Len(t, pending, 8)
+
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
+	specrules.NewChecker().CheckPending(whole, pending, "3.1.0", specrules.Options{})
+	require.Positive(t, whole.Calls)
+
+	for left := range whole.Calls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+		skippedAfter := 0
+		specrules.NewChecker().CheckPending(ctx, pending, "3.1.0", specrules.Options{
+			Skip: func(specrules.Kind, *yaml.Node) bool {
+				if ctx.Refused() {
+					skippedAfter++
+				}
+				return false
+			},
+		})
+		assert.Zero(t, skippedAfter, "ask %d of %d: Skip called after refusal", left+1, whole.Calls)
+	}
 }
