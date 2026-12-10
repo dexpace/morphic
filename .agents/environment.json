@@ -1,0 +1,3 @@
+{
+  "install": "./scripts/env-setup.sh"
+}
