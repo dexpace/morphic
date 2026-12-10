@@ -495,7 +495,7 @@ func TestCheck_BudgetWithSkipAsksContextOnceAndKeepsOpenFrames(t *testing.T) {
 // while open-frame findings still report.
 func TestCheck_BudgetWithLaterStopsBeforeLaterAndKeepsOpenFrames(t *testing.T) {
 	t.Parallel()
-	const doc = documentHead + `paths: {}
+	const document = documentHead + `paths: {}
 components:
   requestBodies:
     Body:
@@ -508,21 +508,21 @@ components:
           itemSchema: {type: string}
 `
 	var root yaml.Node
-	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
+	require.NoError(t, yaml.Unmarshal([]byte(document), &root))
 
 	// Exhaust budget on e2 (7th object spent, 8th crosses budget) before
 	// MediaType's addedLater loop reaches itemSchema.
 	limit := budget.AtMost(7)
 	ctx := &ctxtest.Countdown{Context: t.Context(), Left: 8}
-	laterCalls := 0
-	diags := specrules.NewChecker().Check(ctx, &root, "3.1.0", specrules.Options{
+	var laterCalls int
+	diagnostics := specrules.NewChecker().Check(ctx, &root, "3.1.0", specrules.Options{
 		Budget: limit,
 		Later:  func(specrules.Pending) { laterCalls++ },
 	})
 	assert.Equal(t, 8, ctx.Calls, "no context ask after BudgetExceeded")
 	assert.False(t, ctx.Refused(), "context must not be refused after BudgetExceeded")
 	assert.Zero(t, laterCalls, "Options.Later must not run once the walk stopped at its budget")
-	assert.Len(t, diags, 2, "open MediaType frame still reports later-version itemSchema beside BudgetExceeded")
+	assert.Len(t, diagnostics, 2, "open MediaType frame still reports later-version itemSchema beside BudgetExceeded")
 }
 
 // TestCheck_RawValueStopsSilentlyOnceTheContextIsDone pins charge's context
@@ -541,28 +541,61 @@ func TestCheck_RawValueStopsSilentlyOnceTheContextIsDone(t *testing.T) {
 	var root yaml.Node
 	require.NoError(t, yaml.Unmarshal([]byte(source.String()), &root))
 
-	opts := specrules.Options{
+	options := specrules.Options{
 		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
 	}
 	whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
-	live := specrules.NewChecker().Check(whole, &root, "3.1.0", opts)
+	live := specrules.NewChecker().Check(whole, &root, "3.1.0", options)
 	require.Len(t, live, containers, "live, every raw mapping reports its repeated key")
 	require.GreaterOrEqual(t, whole.Calls, containers+3, "every raw container asks the context")
 
 	// Cancel partway through the raw mappings (after Document, Info, Paths,
 	// x-raw, and two of its child mappings).
-	stopped := specrules.NewChecker().Check(&ctxtest.Countdown{Context: t.Context(), Left: 6}, &root, "3.1.0", opts)
+	stopped := specrules.NewChecker().Check(&ctxtest.Countdown{Context: t.Context(), Left: 6}, &root, "3.1.0", options)
 	assert.Less(t, len(stopped), containers, "raw value walk stops once the context refuses")
 	for _, diagnostic := range stopped {
 		assert.NotEqual(t, diag.BudgetExceeded, diagnostic.Code, "a cancel in a raw value is no budget crossed")
 	}
 }
 
+// TestCheck_BudgetInRawValueStopsBeforeContextCheckAndKeepsOpenFrames pins
+// that charge checks stopped before ctx.Err: once rawRepeats exhausts the
+// work budget, remaining raw siblings ask no further context checks, so a
+// later cancel does not suppress open-frame rules on the enclosing object.
+func TestCheck_BudgetInRawValueStopsBeforeContextCheckAndKeepsOpenFrames(t *testing.T) {
+	t.Parallel()
+	const document = documentHead + `paths:
+  x-raw:
+    k0: {a: 1}
+    k1: {a: 1}
+    k2: {a: 1}
+  /p/{missing}:
+    get:
+      responses:
+        '200': {description: ok}
+`
+	var root yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(document), &root))
+
+	// Budget of 8 spends up through x-raw/k0 and crosses budget on x-raw/k1
+	// (9th ask); k2 must hit stopped before ctx.Err so Paths' template-param
+	// rule still reports the missing path parameter.
+	ctx := &ctxtest.Countdown{Context: t.Context(), Left: 9}
+	diagnostics := specrules.NewChecker().Check(ctx, &root, "3.1.0", specrules.Options{
+		Budget: budget.AtMost(8),
+		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
+	})
+	assert.Equal(t, 9, ctx.Calls, "no context ask on remaining raw siblings after BudgetExceeded")
+	assert.False(t, ctx.Refused(), "context must not be refused after BudgetExceeded in raw value")
+	require.Len(t, diagnostics, 2, "open Paths frame still reports missing path parameter beside BudgetExceeded")
+	assert.Equal(t, diag.BudgetExceeded, diagnostics[0].Code)
+}
+
 // TestCheck_SkipIsAskedOnlyForMappings pins Options.Skip's contract that it is
 // invoked only for mapping nodes, never for boolean schemas or scalar values.
 func TestCheck_SkipIsAskedOnlyForMappings(t *testing.T) {
 	t.Parallel()
-	const doc = documentHead + `paths: {}
+	const document = documentHead + `paths: {}
 components:
   schemas:
     Bool: true
@@ -570,10 +603,9 @@ components:
     Obj: {type: string}
 `
 	var root yaml.Node
-	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
+	require.NoError(t, yaml.Unmarshal([]byte(document), &root))
 
-	nonMappingSkips := 0
-	mappingSkips := 0
+	var nonMappingSkips, mappingSkips int
 	specrules.NewChecker().Check(t.Context(), &root, "3.1.0", specrules.Options{
 		Skip: func(_ specrules.Kind, node *yaml.Node) bool {
 			if node.Kind == yaml.MappingNode {

@@ -132,7 +132,7 @@ func (c Checker) CheckPending(ctx context.Context, pending []Pending, declared s
 		return nil
 	}
 	for _, pendingValue := range pending {
-		if walker.cancelled {
+		if walker.stopped {
 			break
 		}
 		walker.path.Reset(pendingValue.ptr)
@@ -280,14 +280,15 @@ func (f frame) in(minor Minor) string {
 
 // spend charges one unit of work and reports whether the walk may go on. The
 // first time the depth or the budget runs out it says so, an error as any
-// crossed budget is, and stops reading. Its caller (object) has already
-// checked stopped and the context.
+// crossed budget is, and stops reading. Its callers (object and charge) have
+// already checked stopped and the context.
 func (w *walker) spend(depth int) bool {
 	if depth <= MaxDepth && w.work.Spend(1) {
 		return true
 	}
 	w.stopped = true
-	reportStop(w)
+	w.diags = append(w.diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, w.locate(w.path.Pointer()),
+		"the OpenAPI %s check stopped at this depth or work budget; what lies below is unchecked", w.minor))
 	return false
 }
 
@@ -302,12 +303,6 @@ func (w *walker) charge(depth int) bool {
 		return false
 	}
 	return w.spend(depth)
-}
-
-// reportStop reports that walkerValue's check stopped at its path.
-func reportStop(walkerValue *walker) {
-	walkerValue.diags = append(walkerValue.diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, walkerValue.locate(walkerValue.path.Pointer()),
-		"the OpenAPI %s check stopped at this depth or work budget; what lies below is unchecked", walkerValue.minor))
 }
 
 // reportPathNotReturned reports a broken invariant where path is not back at
