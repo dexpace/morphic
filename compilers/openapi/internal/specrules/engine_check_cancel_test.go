@@ -124,6 +124,9 @@ func TestCheck_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
 		{"many extensions", func(n int) string { return documentHead + "paths: {}\n" + writtenTimes(n, "x-e%d: {a: {b: 1}}\n") }, document},
 		{"many dependencies", func(n int) string { return "{dependencies: {" + writtenTimes(n, "d%d: {type: string}, ") + "}}" },
 			specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft07)}},
+		{"many dependencies judged where they are written, after a schema", func(n int) string {
+			return "{dependencies: {a: {type: string}, " + writtenTimes(n, "l%[1]d: [x, x], s%[1]d: 1, ") + "}}"
+		}, specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft07)}},
 		{"a wide value read as none of the table's objects", func(n int) string {
 			return "{examples: [{" + writtenTimes(n, "k%d: {a: 1}, ") + "}]}"
 		}, schema},
