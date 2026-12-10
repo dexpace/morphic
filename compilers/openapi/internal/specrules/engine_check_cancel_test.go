@@ -89,9 +89,10 @@ func TestCheckFormat_StopsSilentlyOnceTheContextIsDone(t *testing.T) {
 // TestCheck_DoesNextToNothingOnceItRefusesACancel cancels a check at every ask
 // of its context, at two sizes of each document, and requires the most
 // allocations it makes after the refusal not to grow with the document. Each
-// document is wide or deep where one loop of the walk runs, so a loop that
-// goes on through what it has left once its context refuses grows the count:
-// a pointer, a finding or a step for each entry left, at every depth held open.
+// document is wide or deep where one loop of the walk runs, so a loop whose
+// steps build anything once its context refuses grows the count: a pointer, a
+// finding or a schema handed back for each entry left, at every depth held
+// open.
 //
 // It runs alone, since the allocation counts are the process's.
 func TestCheck_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
@@ -114,6 +115,9 @@ func TestCheck_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
 			return documentHead + "paths: {}\nservers:\n" + writtenTimes(n, "  - {url: /s%d, description: d}\n")
 		}, document},
 		{"many paths", func(n int) string { return documentHead + "paths:\n" + writtenTimes(n, "  /p%d: {summary: s}\n") }, document},
+		{"a callback whose keys are no expression", func(n int) string {
+			return documentHead + "paths: {}\ncomponents:\n  callbacks:\n    C:\n" + writtenTimes(n, "      '{k%d': {summary: s}\n")
+		}, document},
 		{"many unknown keys", func(n int) string {
 			return documentHead + "paths: {}\ncomponents: {schemas: {A: {type: string}}}\n" + writtenTimes(n, "u%d: 1\n")
 		}, document},

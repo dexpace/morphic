@@ -533,9 +533,6 @@ func vocabulary(rulerValue ruler, rule Rule) {
 // (reftable.DialectRule.Dependencies), and one that is neither is reported.
 func dependencies(rulerValue ruler, rule Rule) {
 	for _, pair := range rulerValue.w.view.MappingPairs(rulerValue.f.byKey["dependencies"]) {
-		if rulerValue.w.cancelled {
-			return
-		}
 		entry := nodeview.Deref(pair.Val)
 		switch {
 		case entry != nil && entry.Kind == yaml.SequenceNode:

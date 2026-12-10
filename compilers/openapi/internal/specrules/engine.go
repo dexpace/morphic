@@ -164,8 +164,9 @@ func (c Checker) walker(ctx context.Context, declared string, opts Options) (*wa
 // for spend, which every read of an object asks first: a check stops reading
 // once its context is done, as it stops at its budget, though silently, since
 // what stopped it is no finding about the document. Nor is anything after
-// it: a loop whose step can ask the context leaves once it is done
-// (cancelled), where after the budget it goes on judging what it holds open.
+// it: a loop that would report or hand back something for each entry it has
+// left leaves once the context is done (cancelled), where after the budget it
+// goes on judging what it holds open. Any other step left returns at spend.
 type walker struct {
 	ctx        context.Context
 	spec       Spec
@@ -379,9 +380,6 @@ func (w *walker) object(objectToCheckValue objectToCheck, depth int) {
 func rawKeys(walkerValue *walker, frameValue frame, depth int) {
 	_, patterned := frameValue.obj.patternAt(walkerValue.minor)
 	for _, pair := range frameValue.pairs {
-		if walkerValue.cancelled {
-			return
-		}
 		extension := strings.HasPrefix(pair.Key, "x-") && frameValue.obj.Extensible
 		if !extension && (patterned || frameValue.defines(pair.Key)) {
 			continue
