@@ -5,7 +5,6 @@ package typed
 
 import (
 	"context"
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"strconv"
@@ -303,39 +302,41 @@ func (bd *Builder) Walk(ctx context.Context, js *schemaRef, documentPointer reft
 		if ctx.Err() != nil {
 			return
 		}
-		at := reftable.DocumentPointer{Doc: documentPointer.Doc, Pointer: documentPointer.Pointer + PointerOf(item.Location)}
 		// Match returns only what its matcher does, and this one never fails.
 		_ = item.Match(oas3.SchemaMatcher{
-			Schema: func(s *schemaRef) error { bd.Schema(s, at); return nil },
+			Schema: func(s *schemaRef) error {
+				bd.Schema(s, PositionOf(documentPointer, item.Location))
+				return nil
+			},
 		})
 	}
 }
 
-// PointerOf is the JSON pointer locations spell, relative to where the walk
-// that yielded them started. The library's own rendering writes a lone '/' for
-// none and '//' before a walk's first key, which name other positions. It is
-// spelled once, in steps linear in its length: extending a pointer a token at
-// a time copies it at each, which costs the square of a deep schema's depth.
-func PointerOf[T any](locations walk.Locations[T]) jsontext.Pointer {
-	var out []byte
+// PositionOf is the position locations name below base, where the walk that
+// yielded them started. The library's own rendering writes a lone '/' for none
+// and '//' before a walk's first key, which name other positions. Its pointer
+// is spelled once, in steps linear in its length, and in one allocation where
+// locations step no more than tokensOnStack tokens below base.
+func PositionOf[T any](base reftable.DocumentPointer, locations walk.Locations[T]) reftable.DocumentPointer {
+	var stack [tokensOnStack]string
+	tokens := stack[:0]
 	for _, l := range locations {
 		if l.ParentField != "" {
-			out = appendToken(out, l.ParentField)
+			tokens = append(tokens, l.ParentField)
 		}
 		switch {
 		case l.ParentKey != nil:
-			out = appendToken(out, *l.ParentKey)
+			tokens = append(tokens, *l.ParentKey)
 		case l.ParentIndex != nil:
-			out = appendToken(out, strconv.Itoa(*l.ParentIndex))
+			tokens = append(tokens, strconv.Itoa(*l.ParentIndex))
 		}
 	}
-	return jsontext.Pointer(out)
+	return reftable.DocumentPointer{Doc: base.Doc, Pointer: jsonpointer.Append(base.Pointer, tokens...)}
 }
 
-// appendToken appends token to the pointer spelled in b, after a separator.
-func appendToken(b []byte, token string) []byte {
-	return jsonpointer.AppendEscaped(append(b, '/'), token)
-}
+// tokensOnStack is how many tokens PositionOf gathers before it allocates a
+// list of them: deeper than a document's schemas usually nest.
+const tokensOnStack = 32
 
 // errNothingThere is why no schema is built for a landing whose document
 // holds nothing at its position, which no table reports.

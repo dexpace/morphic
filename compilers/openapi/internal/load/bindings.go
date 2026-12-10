@@ -106,16 +106,21 @@ func declaredIn(doc *soa.OpenAPI, opened map[string]*yaml.Node, self sourceDocum
 // parser faulted building a reference from.
 func indexWalk(bd *typed.Builder, items iter.Seq[soa.WalkItem], base reftable.DocumentPointer, faults mediaFaults) {
 	for item := range items {
-		at := reftable.DocumentPointer{Doc: base.Doc, Pointer: base.Pointer + typed.PointerOf(item.Location)}
 		// Match returns only what its matcher does, and this one never fails.
 		_ = item.Match(soa.Matcher{
-			Schema: func(js *schemaRef) error { bd.Schema(js, at); return nil },
+			Schema: func(js *schemaRef) error { bd.Schema(js, typed.PositionOf(base, item.Location)); return nil },
 			Any: func(model any) error {
-				if kind, ok := refKindOf(model); ok {
-					bd.Object(model, kind, at)
+				kind, isObject := refKindOf(model)
+				mediaFaultValue, isFault := model.(mediaFault)
+				if !isObject && !isFault {
+					return nil
 				}
-				if mediaFaultValue, ok := model.(mediaFault); ok {
-					faults.note(at, mediaFaultValue)
+				position := typed.PositionOf(base, item.Location)
+				if isObject {
+					bd.Object(model, kind, position)
+				}
+				if isFault {
+					faults.note(position, mediaFaultValue)
 				}
 				return nil
 			},

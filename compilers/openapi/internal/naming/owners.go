@@ -93,16 +93,16 @@ func (n *Namer) Document(doc reftable.DocID) string {
 // components/mediaTypes entry declaring it, a parameter's name and a header's
 // key. ok is false for a schema nothing names an owner of.
 func (n *Namer) ownerOf(doc reftable.DocID, tokens []string, kinds []reftable.Kind, i int) (string, bool) {
-	holder := pointerOf(tokens[:i])
 	switch kinds[i] {
 	case reftable.KindSchemaMap:
 		return tokens[i], i > 0 && kinds[i-1] == reftable.KindComponents
 	case reftable.KindParameter:
-		return n.parameterName(doc, holder), true
+		return n.parameterName(doc, pointerOf(tokens[:i])), true
 	case reftable.KindHeader:
+		holder := pointerOf(tokens[:i])
 		return ids.DeclarationHint(holder, holder.LastToken()), true
 	case reftable.KindMediaType:
-		hint, ok := n.mediaTypeOwner(doc, holder, kinds[:i])
+		hint, ok := n.mediaTypeOwner(doc, pointerOf(tokens[:i]), kinds[:i])
 		if ok && tokens[i] == "itemSchema" {
 			return compile.SubHint(hint, "item"), true
 		}

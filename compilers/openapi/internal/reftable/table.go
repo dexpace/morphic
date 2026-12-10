@@ -76,8 +76,8 @@ type Config struct {
 	KeysByURI func(name string) bool
 	// pushed, where set, is told each position a walk pushes a frame for, and
 	// whether a mapping holds it, whose key is a node at that pointer too. Only
-	// this package's tests set it, to total the pointers a table's walks spell
-	// (Config.Spelling).
+	// this package's tests set it, to total the pointers a table's walks may
+	// spell, as a walk spells a frame's once it reads the frame (Config.Spelling).
 	pushed func(at DocumentPointer, member bool)
 }
 

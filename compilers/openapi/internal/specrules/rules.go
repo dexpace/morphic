@@ -177,16 +177,24 @@ func (r ruler) anyOf(rule Rule) {
 // count reports a map or list holding too few or too many entries. The field
 // "" is the object itself, its extensions aside.
 func (r ruler) count(rule Rule) {
-	n, ptr, ok := r.entryCount(rule.Field)
+	n, ok := r.entryCount(rule.Field)
 	if !ok {
 		return
 	}
+	var held string
 	switch {
 	case n < rule.Min:
-		r.fail(rule, classCount, ptr, r.named(rule.Field)+"must hold at least "+plural(rule.Min))
+		held = "must hold at least " + plural(rule.Min)
 	case rule.Max > 0 && n > rule.Max:
-		r.fail(rule, classCount, ptr, r.named(rule.Field)+"must hold at most "+plural(rule.Max))
+		held = "must hold at most " + plural(rule.Max)
+	default:
+		return
 	}
+	at := r.f.at.ptr
+	if rule.Field != "" {
+		at = jsonpointer.Append(at, rule.Field)
+	}
+	r.fail(rule, classCount, at, r.named(rule.Field)+held)
 }
 
 // plural spells n entries.
@@ -208,25 +216,24 @@ func (r ruler) named(field string) string {
 // report. A map's entry written null is read as left out, so it is not counted.
 // A list's is: the counted lists whose shape admits a null hold schemas, and
 // the schema lowering reads one as the empty schema.
-func (r ruler) entryCount(field string) (int, jsontext.Pointer, bool) {
+func (r ruler) entryCount(field string) (int, bool) {
 	if field == "" {
-		return written(r.f.pairs, func(pair nodeview.Pair) bool { return !strings.HasPrefix(pair.Key, "x-") }), r.f.at.ptr, true
+		return written(r.f.pairs, func(pair nodeview.Pair) bool { return !strings.HasPrefix(pair.Key, "x-") }), true
 	}
 	node := nodeview.Deref(r.f.byKey[field])
-	ptr := jsonpointer.Append(r.f.at.ptr, field)
 	if node == nil {
-		return 0, ptr, false
+		return 0, false
 	}
 	if _, ok := shapeOf(r.f, r.f.fieldAt(field, r.w.minor), node, r.w.minor); !ok {
-		return 0, ptr, false
+		return 0, false
 	}
 	switch node.Kind {
 	case yaml.MappingNode:
-		return written(r.w.view.MappingPairs(node), func(nodeview.Pair) bool { return true }), ptr, true
+		return written(r.w.view.MappingPairs(node), func(nodeview.Pair) bool { return true }), true
 	case yaml.SequenceNode:
-		return len(node.Content), ptr, true
+		return len(node.Content), true
 	}
-	return 0, ptr, false
+	return 0, false
 }
 
 // written counts the pairs counted keeps whose value is not null.
