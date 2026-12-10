@@ -12,12 +12,12 @@ import (
 )
 
 // keyPlacer places the keys of one mapping, asked while the walk's path is at
-// it, as the table places a field: at its value, where it is written. The value of a key the
-// mapping writes itself that another place may read, an alias or an anchored
-// node (sharedNode), is placed at the least position reading it, maybe another
-// key's, so that key is placed at its own instead, at its value. Every finding
-// about a key goes through one, whatever its kind, so no two kinds place one
-// key apart.
+// it, as the table places a field: at its value, where it is written. The value
+// of a key the mapping writes itself that another place may read, an alias or
+// an anchored node (sharedNode), is placed at the least position reading it,
+// maybe another key's, so that key is placed at its own instead, at its value.
+// Every finding about a key goes through one, whatever its kind, so no two
+// kinds place one key apart.
 type keyPlacer struct {
 	w       *walker
 	mapping *yaml.Node

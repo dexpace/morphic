@@ -560,9 +560,9 @@ func TestDocumentPath_RootAndNil(t *testing.T) {
 }
 
 // TestDocumentPath_SeparatesTheLoneSlashFromTheRoot pins '/' as RFC 6901 reads
-// it, one empty token: jsonpointer.Append("", "") spells the root member keyed "" exactly '/',
-// so reading it as the root walks past the member the pointer names, and a
-// caller reading $id down the path would miss one written there.
+// it, one empty token: jsonpointer.Append("", "") spells the root member keyed
+// "" exactly '/', so reading it as the root walks past the member the pointer
+// names, and a caller reading $id down the path would miss one written there.
 func TestDocumentPath_SeparatesTheLoneSlashFromTheRoot(t *testing.T) {
 	t.Parallel()
 	member := ynode.Map(ynode.Scalar("$id"), ynode.Scalar("https://example.com/root-member"))

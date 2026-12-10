@@ -75,7 +75,8 @@ var rules = map[string][]string{
 	"compilers/openapi/internal/budget": {},
 	// The spelling of a JSON Pointer, the library's byte for byte in one
 	// allocation. It reaches the standard library alone, so every package
-	// spelling a pointer, the lowest of them included, spells it here.
+	// appending a token to a pointer, the lowest of them included, can append
+	// it here.
 	"compilers/openapi/internal/jsonpointer": {},
 	// The OpenAPI derivation of an ID from a pointer. It reaches the framework
 	// for the grammar wrapped around a path, and the spelling of the path, and

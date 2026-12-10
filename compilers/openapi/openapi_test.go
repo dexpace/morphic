@@ -233,9 +233,9 @@ func TestCompile_UnmarshalError(t *testing.T) {
 		"no document comes back, but SourceTable names the source a refusal indexes")
 }
 
-// TestCompile_KeyThatIsNotUTF8IsRefused pins what jsonpointer.Append relies on: a source with
-// a mapping key that is not UTF-8 is refused before anything lowers, so no such
-// key becomes a pointer token.
+// TestCompile_KeyThatIsNotUTF8IsRefused pins what jsonpointer.Append relies on:
+// a source with a mapping key that is not UTF-8 is refused before anything
+// lowers, so no such key becomes a pointer token.
 func TestCompile_KeyThatIsNotUTF8IsRefused(t *testing.T) {
 	t.Parallel()
 	spec := "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths: {}\n\xff: x\n"
