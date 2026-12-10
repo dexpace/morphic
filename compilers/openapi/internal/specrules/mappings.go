@@ -82,13 +82,15 @@ func (f *formatCheck) visit(node *yaml.Node, _ int) nodeview.Step {
 	case yaml.MappingNode:
 		f.mapping(node, ptr)
 	case yaml.SequenceNode:
-		for i, item := range node.Content {
-			f.at[item] = jsonpointer.Append(ptr, strconv.Itoa(i))
-			if f.merged[node] {
-				f.at[item] = ptr
-			}
-		}
+		merged := f.merged[node]
 		delete(f.merged, node)
+		for i, item := range node.Content {
+			if merged {
+				f.at[item] = ptr
+				continue
+			}
+			f.at[item] = jsonpointer.Append(ptr, strconv.Itoa(i))
+		}
 	default:
 	}
 	return nodeview.Descend

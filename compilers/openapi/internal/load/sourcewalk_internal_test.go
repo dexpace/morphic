@@ -259,3 +259,20 @@ func TestWalkSource_WalksADocumentWithoutModelsAsTheLibraryDoes(t *testing.T) {
 	assert.LessOrEqual(t, overheads[0], 4.0, "a few allocations for the walk, none per item")
 	assert.Equal(t, overheads[0], overheads[1], "asking the context costs the same whatever the walk's length")
 }
+
+// TestInterleaved_CostsNothingForAnItemItDoesNotEnter pins Siblings.interleaved's
+// cost over items that are not referenced path items, tags here, beside the
+// underlying walk's own: one matcher reads every item, so unmatched items
+// allocate nothing. Not parallel, as the count is the process's.
+func TestInterleaved_CostsNothingForAnItemItDoesNotEnter(t *testing.T) {
+	overheads := make([]float64, 0, 2)
+	for _, tags := range []int{1, 200} {
+		doc := modelOf(t, siblingSpec+"tags: ["+strings.Repeat("{name: t}, ", tags)+"]\n")
+		siblings, _ := modelSiblings(t.Context(), doc, provenance.Tree{})
+		require.NotEmpty(t, siblings.list)
+		walked := testing.AllocsPerRun(10, func() { drain(walk(t.Context(), doc)) })
+		interleaved := testing.AllocsPerRun(10, func() { drain(siblings.interleaved(t.Context(), walk(t.Context(), doc))) })
+		overheads = append(overheads, interleaved-walked)
+	}
+	assert.Equal(t, overheads[0], overheads[1], "a tag costs interleaved nothing beside the walk")
+}
