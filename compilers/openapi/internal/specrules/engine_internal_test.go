@@ -68,6 +68,7 @@ func TestCheck_WorkIsBounded(t *testing.T) {
 		limit budget.Limit
 		at    string
 	}{
+		{"a budget several short of the objects", five, budget.AtMost(2), "/properties/b"},
 		{"a budget one short of the objects", five, budget.AtMost(4), "/properties/d"},
 		{"a budget of the objects", five, budget.AtMost(5), ""},
 		// One schema, then a list and three mappings read as no object.

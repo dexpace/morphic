@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,9 +124,9 @@ func TestCheck_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
 			return documentHead + "paths: {}\ncomponents: {schemas: {A: {type: string}}}\n" + writtenTimes(n, "u%d: 1\n")
 		}, document},
 		{"many extensions", func(n int) string { return documentHead + "paths: {}\n" + writtenTimes(n, "x-e%d: {a: {b: 1}}\n") }, document},
-		{"rules after an extension", func(n int) string {
+		{"rules after an extension", func(count int) string {
 			return documentHead + "paths:\n  x-e: {a: {b: 1}}\n" +
-				writtenTimes(n, "  /p%d/{missing}: {get: {responses: {'200': {description: ok}}}}\n")
+				writtenTimes(count, "  /p%d/{missing}: {get: {responses: {'200': {description: ok}}}}\n")
 		}, document},
 		{"many dependencies", func(n int) string { return "{dependencies: {" + writtenTimes(n, "d%d: {type: string}, ") + "}}" },
 			specrules.Options{Start: specrules.Schema, Rows: rulesOf("3.1.0", draft07)}},
@@ -164,6 +166,18 @@ func writtenTimes(n int, format string) string {
 	return b.String()
 }
 
+// growingExplicitKeys writes count explicit YAML mapping entries whose key
+// lengths double across entries so pushing later keys onto the path buffer
+// would reallocate repeatedly if a loop kept running after a cancel.
+func growingExplicitKeys(indent, prefix, value string, count int) string {
+	var builder strings.Builder
+	for index := range count {
+		key := prefix + strings.Repeat("a", 1<<(index+4))
+		fmt.Fprintf(&builder, "%s? %s\n%s: %s\n", indent, key, indent, value)
+	}
+	return builder.String()
+}
+
 // mostAfterRefusal checks doc once for each ask of its context a whole check
 // makes, refused at that ask, and returns the most allocations a check made
 // after its refusal.
@@ -181,63 +195,250 @@ func mostAfterRefusal(t *testing.T, doc string, opts specrules.Options) uint64 {
 	return most
 }
 
-// TestCheck_DoesNotReportReferencedOnceRefused pins that a cancel refused
-// inside a Reference Object's extensions keeps Options.Referenced silent.
-func TestCheck_DoesNotReportReferencedOnceRefused(t *testing.T) {
+// TestCheck_InvokesNoCallbackOnceRefused sweeps every callback field Options
+// declares (verified by reflection) across Check and CheckPending — maps,
+// lists, references, rules, deferred schemas (Later), and skipped objects
+// (Skip returning false or true) — refusing each ask from the first
+// (pre-cancelled, Left: 0) onward, and requires no callback to fire once the
+// context has refused (nor on Left: 0 at all).
+func TestCheck_InvokesNoCallbackOnceRefused(t *testing.T) {
 	t.Parallel()
-	var root yaml.Node
-	require.NoError(t, yaml.Unmarshal([]byte(documentHead+
-		"paths:\n  /a:\n    parameters:\n      - $ref: '#/components/parameters/P'\n        x-e: {a: {b: 1}}\n"), &root))
-	whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
-	live := 0
-	specrules.NewChecker().Check(whole, &root, "3.1.0", specrules.Options{
-		Referenced: func(specrules.Kind, *yaml.Node) { live++ },
+	parse := func(source string) *yaml.Node {
+		var root yaml.Node
+		require.NoError(t, yaml.Unmarshal([]byte(source), &root))
+		return &root
+	}
+	nestedSchemaDoc := parse(documentHead + "paths: {}\ncomponents:\n  schemas:\n    Root:\n      type: object\n      properties:\n" +
+		writtenTimes(8, "        p%d: {type: string}\n"))
+	var nestedPending []specrules.Pending
+	specrules.NewChecker().Check(t.Context(), nestedSchemaDoc, "3.1.0", specrules.Options{
+		Later: func(item specrules.Pending) { nestedPending = append(nestedPending, item) },
 	})
-	require.Equal(t, 1, live, "live, the reference is reported")
+	require.Len(t, nestedPending, 1)
 
-	for left := range whole.Calls {
-		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-		after := 0
-		specrules.NewChecker().Check(ctx, &root, "3.1.0", specrules.Options{
-			Referenced: func(specrules.Kind, *yaml.Node) {
-				if ctx.Refused() {
-					after++
-				}
+	flatSchemaDoc := parse(documentHead + "paths: {}\ncomponents:\n  schemas:\n" + writtenTimes(8, "    S%d: {type: string}\n"))
+	var flatPending []specrules.Pending
+	specrules.NewChecker().Check(t.Context(), flatSchemaDoc, "3.1.0", specrules.Options{
+		Later: func(item specrules.Pending) { flatPending = append(flatPending, item) },
+	})
+	require.Len(t, flatPending, 8)
+
+	paramMapDoc := parse(documentHead + "paths: {}\ncomponents:\n  parameters:\n" +
+		writtenTimes(8, "    P%d: {name: p%d, in: query, schema: {type: string}}\n"))
+	serverListDoc := parse(documentHead + "paths: {}\nservers:\n" + writtenTimes(8, "  - {url: /s%d}\n"))
+	schemaRootDoc := parse("{type: object, properties: {a: {type: string}, b: {type: string}}}")
+	refWithExtDoc := parse(documentHead + "paths:\n  /a:\n    parameters:\n      - $ref: '#/components/parameters/P'\n        x-e: {a: {b: 1}}\n")
+	rulesAfterExtDoc := parse(documentHead + "paths:\n  x-e: {a: {b: 1}}\n  /p/{missing}: {get: {responses: {'200': {description: ok}}}}\n")
+
+	type runCase struct {
+		name     string
+		callback string
+		minAsks  int
+		run      func(ctx *ctxtest.Countdown, record func())
+	}
+	cases := []runCase{
+		{
+			name:     "Locate on rules after an extension",
+			callback: "Locate",
+			minAsks:  1,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().Check(ctx, rulesAfterExtDoc, "3.1.0", specrules.Options{
+					Locate: func(pointer jsontext.Pointer) ir.Provenance { record(); return ir.Provenance{Pointer: pointer} },
+				})
 			},
+		},
+		{
+			name:     "Seen on map entries",
+			callback: "Seen",
+			minAsks:  1,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().Check(ctx, paramMapDoc, "3.1.0", specrules.Options{
+					Seen: func(specrules.Kind, *yaml.Node) { record() },
+				})
+			},
+		},
+		{
+			name:     "Judged on shared map entries",
+			callback: "Judged",
+			minAsks:  1,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().Check(ctx, paramMapDoc, "3.1.0", specrules.Options{
+					Shared: true,
+					Judged: func(*yaml.Node, bool) { record() },
+				})
+			},
+		},
+		{
+			name:     "Referenced after a reference extension",
+			callback: "Referenced",
+			minAsks:  1,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().Check(ctx, refWithExtDoc, "3.1.0", specrules.Options{
+					Referenced: func(specrules.Kind, *yaml.Node) { record() },
+				})
+			},
+		},
+		{
+			name:     "RootRows on nested schemas",
+			callback: "RootRows",
+			minAsks:  1,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().Check(ctx, schemaRootDoc, "3.1.0", specrules.Options{
+					Start:    specrules.Schema,
+					RootRows: func(jsontext.Pointer) (specrules.SchemaRules, bool) { record(); return specrules.SchemaRules{}, false },
+				})
+			},
+		},
+		{
+			name:     "Skip on map entries",
+			callback: "Skip",
+			minAsks:  1,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().Check(ctx, paramMapDoc, "3.1.0", specrules.Options{
+					Skip: func(specrules.Kind, *yaml.Node) bool { record(); return false },
+				})
+			},
+		},
+		{
+			name:     "Skip on list entries",
+			callback: "Skip",
+			minAsks:  1,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().Check(ctx, serverListDoc, "3.1.0", specrules.Options{
+					Skip: func(specrules.Kind, *yaml.Node) bool { record(); return false },
+				})
+			},
+		},
+		{
+			name:     "Skip on CheckPending outer loop",
+			callback: "Skip",
+			minAsks:  8,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().CheckPending(ctx, flatPending, "3.1.0", specrules.Options{
+					Skip: func(specrules.Kind, *yaml.Node) bool { record(); return false },
+				})
+			},
+		},
+		{
+			name:     "Skip on CheckPending nested properties",
+			callback: "Skip",
+			minAsks:  1,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().CheckPending(ctx, nestedPending, "3.1.0", specrules.Options{
+					Skip: func(specrules.Kind, *yaml.Node) bool { record(); return false },
+				})
+			},
+		},
+		{
+			name:     "Skip returning true on CheckPending",
+			callback: "Skip",
+			minAsks:  8,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().CheckPending(ctx, flatPending, "3.1.0", specrules.Options{
+					Skip: func(specrules.Kind, *yaml.Node) bool { record(); return true },
+				})
+			},
+		},
+		{
+			name:     "Later on Start Schema",
+			callback: "Later",
+			minAsks:  1,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().Check(ctx, schemaRootDoc, "3.1.0", specrules.Options{
+					Start: specrules.Schema,
+					Later: func(specrules.Pending) { record() },
+				})
+			},
+		},
+		{
+			name:     "Later on components schemas map",
+			callback: "Later",
+			minAsks:  10,
+			run: func(ctx *ctxtest.Countdown, record func()) {
+				specrules.NewChecker().Check(ctx, flatSchemaDoc, "3.1.0", specrules.Options{
+					Later: func(specrules.Pending) { record() },
+				})
+			},
+		},
+	}
+
+	var declared []string
+	optionsType := reflect.TypeFor[specrules.Options]()
+	for index := range optionsType.NumField() {
+		field := optionsType.Field(index)
+		if field.Type.Kind() == reflect.Func {
+			declared = append(declared, field.Name)
+		}
+	}
+	var covered []string
+	for _, tc := range cases {
+		covered = append(covered, tc.callback)
+	}
+	slices.Sort(declared)
+	slices.Sort(covered)
+	require.Equal(t, declared, slices.Compact(covered), "sweep must cover every callback field Options declares")
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
+			liveCalls := 0
+			tc.run(whole, func() { liveCalls++ })
+			require.Positive(t, liveCalls, "live run must exercise the callback")
+			require.GreaterOrEqual(t, whole.Calls, tc.minAsks, "live run must ask the context")
+
+			for left := range whole.Calls {
+				ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+				totalCalls, callsAfterRefusal := 0, 0
+				tc.run(ctx, func() {
+					totalCalls++
+					if ctx.Refused() {
+						callsAfterRefusal++
+					}
+				})
+				assert.Zero(t, callsAfterRefusal, "ask %d of %d: callback fired after refusal", left+1, whole.Calls)
+				if left == 0 {
+					assert.True(t, ctx.Refused(), "pre-cancelled context must be asked")
+					assert.Zero(t, totalCalls, "pre-cancelled context must invoke no callback")
+				}
+			}
 		})
-		assert.Zero(t, after, "ask %d of %d: Referenced called after refusal", left+1, whole.Calls)
 	}
 }
 
-// TestCheckPending_StopsWalkingOnceRefused pins that CheckPending leaves its
-// loop once the context is refused, calling Options.Skip on no remaining
-// schema and resetting the path buffer for none.
-func TestCheckPending_StopsWalkingOnceRefused(t *testing.T) {
-	t.Parallel()
-	doc := documentHead + "paths: {}\ncomponents:\n  schemas:\n" + writtenTimes(8, "    S%d: {type: string}\n")
-	var root yaml.Node
-	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
-	var pending []specrules.Pending
-	specrules.NewChecker().Check(t.Context(), &root, "3.1.0", specrules.Options{
-		Later: func(item specrules.Pending) { pending = append(pending, item) },
-	})
-	require.Len(t, pending, 8)
-
-	whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
-	specrules.NewChecker().CheckPending(whole, pending, "3.1.0", specrules.Options{})
-	require.Positive(t, whole.Calls)
-
-	for left := range whole.Calls {
-		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
-		skippedAfter := 0
-		specrules.NewChecker().CheckPending(ctx, pending, "3.1.0", specrules.Options{
-			Skip: func(specrules.Kind, *yaml.Node) bool {
-				if ctx.Refused() {
-					skippedAfter++
-				}
-				return false
-			},
+// TestCheck_GrowsNoPathBufferOnceRefused pins that loops pushing mapping keys
+// onto the walker's path buffer (map fields, extensions and raw mappings)
+// leave immediately once cancelled, so keys of growing length after a refusal
+// cause no buffer reallocation. It runs alone, as allocation counts are the
+// process's.
+func TestCheck_GrowsNoPathBufferOnceRefused(t *testing.T) {
+	document := specrules.Options{}
+	schema := specrules.Options{Start: specrules.Schema}
+	for _, tc := range []struct {
+		name string
+		doc  string
+		opts specrules.Options
+	}{
+		{
+			name: "map field",
+			doc:  documentHead + "paths: {}\ncomponents:\n  parameters:\n" + growingExplicitKeys("    ", "P", "{name: p, in: query, schema: {type: string}}", 10),
+			opts: document,
+		},
+		{
+			name: "extensions",
+			doc:  documentHead + "paths: {}\n" + growingExplicitKeys("", "x-e", "{a: {b: 1}}", 10),
+			opts: document,
+		},
+		{
+			name: "raw mapping",
+			doc:  "examples:\n  -\n" + growingExplicitKeys("    ", "k", "{a: 1}", 10),
+			opts: schema,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			most := mostAfterRefusal(t, tc.doc, tc.opts)
+			assert.LessOrEqual(t, most, uint64(allocationNoise),
+				"%d allocations after a refusal (growing keys should not reallocate path)", most)
 		})
-		assert.Zero(t, skippedAfter, "ask %d of %d: Skip called after refusal", left+1, whole.Calls)
 	}
 }

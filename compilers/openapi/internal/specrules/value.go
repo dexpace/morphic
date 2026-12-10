@@ -374,6 +374,9 @@ func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.No
 				w.path.Child(keyFinding.key))
 		}
 		for _, pair := range pairs {
+			if w.cancelled {
+				return
+			}
 			if !frameValue.holdsBoolean(fld, pair.Val) {
 				mark := w.path.Push(pair.Key)
 				w.object(objectToCheck{kind: fld.Of, node: pair.Val, held: pair.Key, rows: frameValue.rows,
@@ -383,6 +386,9 @@ func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.No
 		}
 	case List:
 		for i, item := range node.Content {
+			if w.cancelled {
+				return
+			}
 			if !frameValue.holdsBoolean(fld, item) {
 				mark := w.path.PushIndex(i)
 				w.object(objectToCheck{kind: fld.Of, node: item, rows: frameValue.rows, in: frameValue.obj.Kind,
@@ -441,6 +447,9 @@ func rawRepeats(walkerValue *walker, val *yaml.Node, depth int) {
 		walkerValue.repeated(node, "a mapping")
 	}
 	for _, pair := range walkerValue.view.MappingPairs(node) {
+		if walkerValue.cancelled {
+			return
+		}
 		mark := walkerValue.path.Push(pair.Key)
 		rawRepeats(walkerValue, pair.Val, depth+1)
 		walkerValue.path.Pop(mark)
