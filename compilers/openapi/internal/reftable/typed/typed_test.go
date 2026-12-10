@@ -278,15 +278,18 @@ func TestPositionOf(t *testing.T) {
 }
 
 // TestPositionOf_AllocatesOnce pins that a position below a start is spelled
-// in one allocation, start and locations together. It is not parallel, as the
-// count is the process's.
+// in one allocation, start and locations together, an index of three digits
+// among them, which strconv.Itoa would allocate for, and that a start with no
+// location below it allocates nothing. It is not parallel, as the count is the
+// process's.
 func TestPositionOf_AllocatesOnce(t *testing.T) {
 	start := reftable.DocumentPointer{Doc: 1, Pointer: "/components/schemas/a"}
 	locations := walk.Locations[any]{{ParentField: "properties", ParentKey: new("p")},
-		{ParentField: "allOf", ParentIndex: new(2)}, {ParentField: "items"}}
-	require.Equal(t, jsontext.Pointer("/components/schemas/a/properties/p/allOf/2/items"),
+		{ParentField: "allOf", ParentIndex: new(150)}, {ParentField: "items"}}
+	require.Equal(t, jsontext.Pointer("/components/schemas/a/properties/p/allOf/150/items"),
 		typed.PositionOf(start, locations).Pointer)
 	assert.InDelta(t, 1, testing.AllocsPerRun(100, func() { _ = typed.PositionOf(start, locations) }), 0)
+	assert.Zero(t, testing.AllocsPerRun(100, func() { _ = typed.PositionOf(start, walk.Locations[any]{}) }))
 }
 
 // TestPositionOf_CostsItsLength pins that a location is spelled once: one twice

@@ -5,6 +5,7 @@ package typed
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"strconv"
@@ -316,27 +317,31 @@ func (bd *Builder) Walk(ctx context.Context, js *schemaRef, documentPointer reft
 // yielded them started. The library's own rendering writes a lone '/' for none
 // and '//' before a walk's first key, which name other positions. Its pointer
 // is spelled once, in steps linear in its length, and in one allocation where
-// locations step no more than tokensOnStack tokens below base.
+// it is no longer than pointerOnStack bytes.
 func PositionOf[T any](base reftable.DocumentPointer, locations walk.Locations[T]) reftable.DocumentPointer {
-	var stack [tokensOnStack]string
-	tokens := stack[:0]
+	var stack [pointerOnStack]byte
+	spelled := append(stack[:0], base.Pointer...)
 	for _, l := range locations {
 		if l.ParentField != "" {
-			tokens = append(tokens, l.ParentField)
+			spelled = jsonpointer.AppendEscaped(append(spelled, '/'), l.ParentField)
 		}
 		switch {
 		case l.ParentKey != nil:
-			tokens = append(tokens, *l.ParentKey)
+			spelled = jsonpointer.AppendEscaped(append(spelled, '/'), *l.ParentKey)
 		case l.ParentIndex != nil:
-			tokens = append(tokens, strconv.Itoa(*l.ParentIndex))
+			spelled = strconv.AppendInt(append(spelled, '/'), int64(*l.ParentIndex), 10)
 		}
 	}
-	return reftable.DocumentPointer{Doc: base.Doc, Pointer: jsonpointer.Append(base.Pointer, tokens...)}
+	if len(spelled) == len(base.Pointer) {
+		return base
+	}
+	return reftable.DocumentPointer{Doc: base.Doc, Pointer: jsontext.Pointer(spelled)}
 }
 
-// tokensOnStack is how many tokens PositionOf gathers before it allocates a
-// list of them: deeper than a document's schemas usually nest.
-const tokensOnStack = 32
+// pointerOnStack is how many bytes PositionOf spells a pointer in before it
+// allocates a buffer for it: longer than any position the golden spec's
+// document names.
+const pointerOnStack = 512
 
 // errNothingThere is why no schema is built for a landing whose document
 // holds nothing at its position, which no table reports.
