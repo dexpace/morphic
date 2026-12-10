@@ -356,9 +356,9 @@ func componentKey(ref string) (string, bool) {
 	if !named || strings.Contains(token, "/") {
 		return "", false
 	}
-	unescaped := strings.NewReplacer("~1", "/", "~0", "~").Replace(token)
 	if strings.Count(token, "~") != strings.Count(token, "~0")+strings.Count(token, "~1") {
 		return "", false
 	}
-	return unescaped, true
+	// token holds no '/', so it is the last token of the pointer it spells.
+	return jsontext.Pointer(token).LastToken(), true
 }

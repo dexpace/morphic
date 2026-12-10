@@ -274,7 +274,7 @@ func localParameter(rulerValue ruler, ref string) *yaml.Node {
 	if !ok || rulerValue.w.root == nil || strings.Contains(name, "/") {
 		return nil
 	}
-	name = strings.NewReplacer("~1", "/", "~0", "~").Replace(name)
+	name = jsontext.Pointer(name).LastToken() // name holds no '/', so it is the one token
 	node := rulerValue.w.view.ChildByToken(nodeview.Deref(rulerValue.w.root), "components")
 	node = rulerValue.w.view.ChildByToken(nodeview.Deref(node), "parameters")
 	return rulerValue.w.view.ChildByToken(nodeview.Deref(node), name)
