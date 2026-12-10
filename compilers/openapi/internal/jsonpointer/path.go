@@ -35,11 +35,11 @@ func (p *Path) Push(token string) int {
 	return mark
 }
 
-// PushIndex appends the index of a list's item, i, as Push appends its decimal
+// PushIndex appends the index of a list's item as Push appends its decimal
 // spelling.
-func (p *Path) PushIndex(i int) int {
+func (p *Path) PushIndex(index int) int {
 	mark := len(p.bytes)
-	p.bytes = strconv.AppendInt(append(p.bytes, '/'), int64(i), 10)
+	p.bytes = strconv.AppendInt(append(p.bytes, '/'), int64(index), 10)
 	return mark
 }
 

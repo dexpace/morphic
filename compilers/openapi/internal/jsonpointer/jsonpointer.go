@@ -9,19 +9,19 @@ import (
 	"unicode/utf8"
 )
 
-// Append returns p with each of tokens appended as one more reference token,
-// spelled as the library's p.AppendToken spells each: '~' as "~0", '/' as
-// "~1", and a byte that is not UTF-8 as U+FFFD. Appended to the empty pointer,
-// the whole document, tokens make a pointer of their own. It returns p itself
-// for no token. A source that is not UTF-8 is refused before anything lowers,
-// so no two keys a document writes spell one pointer.
-func Append(p jsontext.Pointer, tokens ...string) jsontext.Pointer {
+// Append returns base with each of tokens appended as one more reference
+// token, spelled as the library's base.AppendToken spells each: '~' as "~0",
+// '/' as "~1", and a byte that is not UTF-8 as U+FFFD. Appended to the empty
+// pointer, the whole document, tokens make a pointer of their own. It returns
+// base itself for no token. A source that is not UTF-8 is refused before
+// anything lowers, so no two keys a document writes spell one pointer.
+func Append(base jsontext.Pointer, tokens ...string) jsontext.Pointer {
 	if len(tokens) == 0 {
-		return p
+		return base
 	}
 	var b strings.Builder
-	b.Grow(len(p) + tokensLen(tokens))
-	b.WriteString(string(p))
+	b.Grow(len(base) + tokensLen(tokens))
+	b.WriteString(string(base))
 	writeTokens(&b, tokens)
 	return jsontext.Pointer(b.String())
 }

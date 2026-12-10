@@ -117,7 +117,7 @@ func (c Checker) Check(ctx context.Context, root *yaml.Node, declared string, op
 	}
 	walker.root = nodeview.DocumentRoot(root)
 	walker.object(objectToCheck{kind: start, node: walker.root, shared: opts.Shared}, 0)
-	reportPathNotReturned(walker, 0)
+	reportPathNotReturned(&walker.reporter, &walker.path, walker.minor, 0)
 	return walker.diags
 }
 
@@ -137,7 +137,7 @@ func (c Checker) CheckPending(ctx context.Context, pending []Pending, declared s
 		}
 		walker.path.Reset(pendingValue.ptr)
 		walker.object(pendingValue.at, pendingValue.depth)
-		reportPathNotReturned(walker, len(pendingValue.ptr))
+		reportPathNotReturned(&walker.reporter, &walker.path, walker.minor, len(pendingValue.ptr))
 	}
 	return walker.diags
 }
@@ -312,16 +312,16 @@ func reportStop(walkerValue *walker) {
 		"the OpenAPI %s check stopped at this depth or work budget; what lies below is unchecked", walkerValue.minor))
 }
 
-// reportPathNotReturned reports a broken invariant where walkerValue's path is
-// not back at start, the mark it began at: a descent that did not pop back
-// would have placed each later finding below where it was read.
-func reportPathNotReturned(walkerValue *walker, start int) {
-	if walkerValue.path.Mark() == start {
+// reportPathNotReturned reports a broken invariant where path is not back at
+// start, the mark it began at: a descent that did not pop back would have
+// placed each later finding below where it was read.
+func reportPathNotReturned(out *reporter, path *jsonpointer.Path, minor Minor, start int) {
+	if path.Mark() == start {
 		return
 	}
-	at := walkerValue.path.Pointer()
-	walkerValue.add(diag.Newf(ir.SeverityError, diag.InternalInvariant, walkerValue.locate(at),
-		"the OpenAPI %s check ended its walk at %q, not where it began", walkerValue.minor, at), at)
+	at := path.Pointer()
+	out.add(diag.Newf(ir.SeverityError, diag.InternalInvariant, out.locate(at),
+		"the OpenAPI %s check ended its walk at %q, not where it began", minor, at), at)
 }
 
 // object checks the mapping objectToCheckValue holds as an object of its kind,

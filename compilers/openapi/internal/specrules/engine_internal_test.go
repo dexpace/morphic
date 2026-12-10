@@ -42,11 +42,11 @@ func TestReportPathNotReturned_ReportsAWalkEndingElsewhereThanItBegan(t *testing
 	located := func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
 	walkerValue, ok := NewChecker().walker(t.Context(), "3.1.0", Options{Locate: located})
 	require.True(t, ok)
-	reportPathNotReturned(walkerValue, 0)
+	reportPathNotReturned(&walkerValue.reporter, &walkerValue.path, walkerValue.minor, 0)
 	assert.Empty(t, walkerValue.diags, "a path back at its start")
 
 	walkerValue.path.Push("paths")
-	reportPathNotReturned(walkerValue, 0)
+	reportPathNotReturned(&walkerValue.reporter, &walkerValue.path, walkerValue.minor, 0)
 	require.Len(t, walkerValue.diags, 1)
 	assert.Equal(t, diag.InternalInvariant, walkerValue.diags[0].Code)
 	assert.Equal(t, jsontext.Pointer("/paths"), walkerValue.diags[0].Provenance.Pointer)

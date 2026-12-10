@@ -87,10 +87,10 @@ var rules = map[string][]string{
 		module + "/ir", module + "/compilers/compile", module + "/compilers/openapi/internal/jsonpointer",
 	},
 	// Where a finding or a lowered position is placed: which input document
-	// supplied a pointer, or a node of a decoded tree. It reaches ir and the YAML
-	// node alone, so the overlay that records an attribution, the scans and
-	// checks that place a node and the lowerings that place a pointer reach one
-	// answer as a value, without reaching each other.
+	// supplied a pointer, or a node of a decoded tree. It reaches ir, the YAML
+	// node and jsonpointer alone, so the overlay that records an attribution,
+	// the scans and checks that place a node and the lowerings that place a
+	// pointer reach one answer as a value, without reaching each other.
 	"compilers/openapi/internal/provenance": {module + "/ir", "go.yaml.in/yaml/v3",
 		module + "/compilers/openapi/internal/jsonpointer"},
 	// The one classification of a YAML scalar, and value lowering built on it.

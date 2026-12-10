@@ -153,11 +153,11 @@ linters:
         - pattern: ^openapi\.Reference\.(GetObject|GetResolvedObject|MustGetObject|GetObjectAny|GetReferenceResolutionInfo|IsResolved)$
           pkg: ^github\.com/speakeasy-api/openapi/openapi$
           msg: read what a reference stands for through componentlookup.Object, which asks the bindings
-        # The library's AppendToken makes two allocations for each token,
-        # where jsonpointer.Append makes one for any number of tokens, so the
-        # OpenAPI compiler's internal packages append every token through it.
-        # Outside them, and in jsonpointer, which calls the library's in its
-        # tests alone, exclusions below excuse it.
+        # The library's AppendToken makes one to three allocations per token
+        # (two or three past 32 bytes), where jsonpointer.Append makes one for
+        # any number of tokens, so the OpenAPI compiler appends every token
+        # through it. Outside compilers/openapi, and in jsonpointer's own tests,
+        # which hold it to the library's spelling, exclusions below excuse it.
         - pattern: ^jsontext\.Pointer\.AppendToken$
           pkg: ^encoding/json/jsontext$
           msg: spell a pointer through jsonpointer.Append, in one allocation
@@ -301,14 +301,14 @@ linters:
         linters:
           - forbidigo
         text: not the version
-      # Only the OpenAPI compiler's internal packages spell their pointers
-      # through jsonpointer, whose own tests hold it to the library's spelling.
-      # The paths are unanchored so the plants' look-alikes are held too.
-      - path-except: (^|/)compilers/openapi/internal/
+      # Only the OpenAPI compiler spells its pointers through jsonpointer, whose
+      # own tests hold it to the library's spelling. The paths are unanchored so
+      # the plants' look-alikes are held too.
+      - path-except: (^|/)compilers/openapi/
         linters:
           - forbidigo
         text: through jsonpointer\.Append
-      - path: (^|/)compilers/openapi/internal/jsonpointer/
+      - path: (^|/)compilers/openapi/internal/jsonpointer/.*_test\.go$
         linters:
           - forbidigo
         text: through jsonpointer\.Append

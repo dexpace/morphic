@@ -392,9 +392,10 @@ func (w *walker) entries(frameValue frame, fld Field, shape Shape, node *yaml.No
 		}
 	case StringList:
 		for i, item := range node.Content {
-			item, mark := nodeview.Deref(item), w.path.PushIndex(i)
-			w.text(frameValue, fmt.Sprintf("field %q item %d", fld.Name, i), fld, item)
-			w.enumerated(frameValue, fld, item.Value)
+			mark := w.path.PushIndex(i)
+			dereferenced := nodeview.Deref(item)
+			w.text(frameValue, fmt.Sprintf("field %q item %d", fld.Name, i), fld, dereferenced)
+			w.enumerated(frameValue, fld, dereferenced.Value)
 			w.path.Pop(mark)
 		}
 	case StringMap:
