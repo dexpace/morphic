@@ -117,7 +117,7 @@ func (c Checker) Check(ctx context.Context, root *yaml.Node, declared string, op
 	}
 	walker.root = nodeview.DocumentRoot(root)
 	walker.object(objectToCheck{kind: start, node: walker.root, shared: opts.Shared}, 0)
-	returned(walker, 0)
+	reportPathNotReturned(walker, 0)
 	return walker.diags
 }
 
@@ -134,7 +134,7 @@ func (c Checker) CheckPending(ctx context.Context, pending []Pending, declared s
 	for _, pendingValue := range pending {
 		walker.path.Reset(pendingValue.ptr)
 		walker.object(pendingValue.at, pendingValue.depth)
-		returned(walker, len(pendingValue.ptr))
+		reportPathNotReturned(walker, len(pendingValue.ptr))
 	}
 	return walker.diags
 }
@@ -309,10 +309,10 @@ func reportStop(walkerValue *walker) {
 		"the OpenAPI %s check stopped at this depth or work budget; what lies below is unchecked", walkerValue.minor))
 }
 
-// returned reports a broken invariant where walkerValue's path is not back at
-// start, the mark it began at: a descent that did not pop back would have
-// placed each later finding below where it was read.
-func returned(walkerValue *walker, start int) {
+// reportPathNotReturned reports a broken invariant where walkerValue's path is
+// not back at start, the mark it began at: a descent that did not pop back
+// would have placed each later finding below where it was read.
+func reportPathNotReturned(walkerValue *walker, start int) {
 	if walkerValue.path.Mark() == start {
 		return
 	}

@@ -34,19 +34,19 @@ func TestCheck_AnUnknownCodeRuleIsATableError(t *testing.T) {
 	assert.Contains(t, diags[0].Message, "no-such-predicate")
 }
 
-// TestReturned_ReportsAWalkEndingElsewhereThanItBegan holds the check a walk
-// closes on: a path back at its start says nothing, and one a descent left
-// below it is a broken invariant, placed where the path ended.
-func TestReturned_ReportsAWalkEndingElsewhereThanItBegan(t *testing.T) {
+// TestReportPathNotReturned_ReportsAWalkEndingElsewhereThanItBegan holds the
+// check a walk closes on: a path back at its start says nothing, and one a
+// descent left below it is a broken invariant, placed where the path ended.
+func TestReportPathNotReturned_ReportsAWalkEndingElsewhereThanItBegan(t *testing.T) {
 	t.Parallel()
 	located := func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
 	walkerValue, ok := NewChecker().walker(t.Context(), "3.1.0", Options{Locate: located})
 	require.True(t, ok)
-	returned(walkerValue, 0)
+	reportPathNotReturned(walkerValue, 0)
 	assert.Empty(t, walkerValue.diags, "a path back at its start")
 
 	walkerValue.path.Push("paths")
-	returned(walkerValue, 0)
+	reportPathNotReturned(walkerValue, 0)
 	require.Len(t, walkerValue.diags, 1)
 	assert.Equal(t, diag.InternalInvariant, walkerValue.diags[0].Code)
 	assert.Equal(t, jsontext.Pointer("/paths"), walkerValue.diags[0].Provenance.Pointer)

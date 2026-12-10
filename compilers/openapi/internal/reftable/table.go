@@ -138,8 +138,8 @@ func (e *UnparsableError) Unwrap() error { return e.Err }
 type work struct {
 	ctx   context.Context
 	steps budget.Budget
-	// refused is set once ctx has refused, which it does from then on.
-	refused bool
+	// contextDone is set once ctx is done, which it stays from then on.
+	contextDone bool
 }
 
 // spend charges n steps and reports whether the binding may go on.
@@ -156,10 +156,10 @@ func (w *work) over() bool { return w.steps.Exhausted() || w.cancelled() }
 // left to read asks it, and leaves: past an exhausted budget each item is
 // still recorded, cut, but a cancelled binding is read by no one. A binding
 // its context stopped reports nothing, the budget included. Once the context
-// has refused, it is not asked again.
+// is done, it is not asked again.
 func (w *work) cancelled() bool {
-	w.refused = w.refused || w.ctx.Err() != nil
-	return w.refused
+	w.contextDone = w.contextDone || w.ctx.Err() != nil
+	return w.contextDone
 }
 
 // binder is the state of one pass of a table's building: every reference read
@@ -192,7 +192,7 @@ type binder struct {
 
 // Bind reads every reference the source tree src holds, a schema's or a
 // Reference Object's, and every position one reaches, into a table, within the
-// budget. Once ctx is done it returns an empty table, which no caller reads.
+// budget. Once ctx is done it returns an empty table.
 //
 // It reads in passes, as whether a URI is an identifier turns on which
 // documents are read, and which are read on what the URIs name. A pass reruns
