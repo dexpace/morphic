@@ -488,3 +488,102 @@ func TestCheck_BudgetWithSkipAsksContextOnceAndKeepsOpenFrames(t *testing.T) {
 	assert.LessOrEqual(t, skipCalls, 5, "Skip must not be called on siblings after BudgetExceeded")
 	assert.Len(t, diagsWithSkip, len(diagsNoSkip), "open-frame diagnostics must survive BudgetExceeded with Skip")
 }
+
+// TestCheck_BudgetWithLaterStopsBeforeLaterAndKeepsOpenFrames pins that once a
+// check crosses its work budget, Options.Later is neither invoked on remaining
+// schemas nor bypasses the stopped guard when the context cancels afterwards,
+// while open-frame findings still report.
+func TestCheck_BudgetWithLaterStopsBeforeLaterAndKeepsOpenFrames(t *testing.T) {
+	t.Parallel()
+	const doc = documentHead + `paths: {}
+components:
+  requestBodies:
+    Body:
+      content:
+        application/json:
+          examples:
+            e1: {summary: a}
+            e2: {summary: b}
+            e3: {summary: c}
+          itemSchema: {type: string}
+`
+	var root yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
+
+	// Exhaust budget on e2 (7th object spent, 8th crosses budget) before
+	// MediaType's addedLater loop reaches itemSchema.
+	limit := budget.AtMost(7)
+	ctx := &ctxtest.Countdown{Context: t.Context(), Left: 8}
+	laterCalls := 0
+	diags := specrules.NewChecker().Check(ctx, &root, "3.1.0", specrules.Options{
+		Budget: limit,
+		Later:  func(specrules.Pending) { laterCalls++ },
+	})
+	assert.Equal(t, 8, ctx.Calls, "no context ask after BudgetExceeded")
+	assert.False(t, ctx.Refused(), "context must not be refused after BudgetExceeded")
+	assert.Zero(t, laterCalls, "Options.Later must not run once the walk stopped at its budget")
+	assert.Len(t, diags, 2, "open MediaType frame still reports later-version itemSchema beside BudgetExceeded")
+}
+
+// TestCheck_RawValueStopsSilentlyOnceTheContextIsDone pins charge's context
+// check inside raw values (extensions and examples read as no OpenAPI object):
+// a live check asks once per raw container and reports every repeated key,
+// whereas cancelling partway stops silently with fewer findings and no
+// BudgetExceeded.
+func TestCheck_RawValueStopsSilentlyOnceTheContextIsDone(t *testing.T) {
+	t.Parallel()
+	const containers = 12
+	var source strings.Builder
+	source.WriteString(documentHead + "paths: {}\nx-raw:\n")
+	for index := range containers {
+		fmt.Fprintf(&source, "  k%d: {a: 1, a: 2}\n", index)
+	}
+	var root yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(source.String()), &root))
+
+	opts := specrules.Options{
+		Locate: func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} },
+	}
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: 1 << 30}
+	live := specrules.NewChecker().Check(whole, &root, "3.1.0", opts)
+	require.Len(t, live, containers, "live, every raw mapping reports its repeated key")
+	require.GreaterOrEqual(t, whole.Calls, containers+3, "every raw container asks the context")
+
+	// Cancel partway through the raw mappings (after Document, Info, Paths,
+	// x-raw, and two of its child mappings).
+	stopped := specrules.NewChecker().Check(&ctxtest.Countdown{Context: t.Context(), Left: 6}, &root, "3.1.0", opts)
+	assert.Less(t, len(stopped), containers, "raw value walk stops once the context refuses")
+	for _, diagnostic := range stopped {
+		assert.NotEqual(t, diag.BudgetExceeded, diagnostic.Code, "a cancel in a raw value is no budget crossed")
+	}
+}
+
+// TestCheck_SkipIsAskedOnlyForMappings pins Options.Skip's contract that it is
+// invoked only for mapping nodes, never for boolean schemas or scalar values.
+func TestCheck_SkipIsAskedOnlyForMappings(t *testing.T) {
+	t.Parallel()
+	const doc = documentHead + `paths: {}
+components:
+  schemas:
+    Bool: true
+    Bad: 5
+    Obj: {type: string}
+`
+	var root yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(doc), &root))
+
+	nonMappingSkips := 0
+	mappingSkips := 0
+	specrules.NewChecker().Check(t.Context(), &root, "3.1.0", specrules.Options{
+		Skip: func(_ specrules.Kind, node *yaml.Node) bool {
+			if node.Kind == yaml.MappingNode {
+				mappingSkips++
+			} else {
+				nonMappingSkips++
+			}
+			return false
+		},
+	})
+	assert.Positive(t, mappingSkips, "mappings still consult Options.Skip")
+	assert.Zero(t, nonMappingSkips, "boolean and scalar schemas must not consult Options.Skip")
+}

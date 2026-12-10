@@ -291,22 +291,17 @@ func (w *walker) spend(depth int) bool {
 	return false
 }
 
-// charge charges one unit of work at depth and reports whether the walk may
-// go on, and whether this charge is the one the depth or the budget runs out
-// at, which its caller reports (reportStop).
-func (w *walker) charge(depth int) (ok, stops bool) {
+// charge checks stopped and the context, then spends one unit of work at
+// depth (spend), reporting whether a raw value walk may go on.
+func (w *walker) charge(depth int) bool {
 	if w.stopped {
-		return false, false
+		return false
 	}
 	if w.ctx.Err() != nil {
 		w.stopped, w.cancelled = true, true
-		return false, false
+		return false
 	}
-	if depth <= MaxDepth && w.work.Spend(1) {
-		return true, false
-	}
-	w.stopped = true
-	return false, true
+	return w.spend(depth)
 }
 
 // reportStop reports that walkerValue's check stopped at its path.
@@ -335,7 +330,10 @@ func (w *walker) object(objectToCheckValue objectToCheck, depth int) {
 	if !ok || node == nil {
 		return
 	}
-	if !w.stopped && w.ctx.Err() != nil {
+	if w.stopped {
+		return
+	}
+	if w.ctx.Err() != nil {
 		w.stopped, w.cancelled = true, true
 		return
 	}
@@ -343,7 +341,7 @@ func (w *walker) object(objectToCheckValue objectToCheck, depth int) {
 		w.later(Pending{at: objectToCheckValue, ptr: w.path.Pointer(), depth: depth})
 		return
 	}
-	if w.stopped || (w.skip != nil && node.Kind == yaml.MappingNode && w.skip(objectToCheckValue.kind, node)) {
+	if w.skip != nil && node.Kind == yaml.MappingNode && w.skip(objectToCheckValue.kind, node) {
 		return
 	}
 	if !w.spend(depth) {

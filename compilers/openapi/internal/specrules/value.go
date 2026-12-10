@@ -424,11 +424,7 @@ func rawRepeats(walkerValue *walker, val *yaml.Node, depth int) {
 	if node == nil || node.Kind != yaml.MappingNode && node.Kind != yaml.SequenceNode {
 		return
 	}
-	ok, stops := walkerValue.charge(depth)
-	if stops {
-		reportStop(walkerValue)
-	}
-	if !ok {
+	if !walkerValue.charge(depth) {
 		return
 	}
 	if node.Kind == yaml.SequenceNode {
