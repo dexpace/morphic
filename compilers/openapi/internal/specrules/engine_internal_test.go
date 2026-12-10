@@ -20,9 +20,10 @@ import (
 )
 
 // TestCheck_AnUnknownCodeRuleIsATableError pins that a Code row the engine
-// does not implement is reported, never skipped.
+// does not implement is reported, never skipped. It plants the row in a table
+// of its own, since every other caller reads the one Table returns.
 func TestCheck_AnUnknownCodeRuleIsATableError(t *testing.T) {
-	spec := Table()
+	spec := build()
 	obj := spec.must(Info)
 	obj.Rules = append(obj.Rules, code(Always(), "no-such-predicate", "", Cite{Minor: V30, Section: "Info Object", Sentence: "x"}))
 	spec.objects[spec.index[Info]] = obj

@@ -17,7 +17,7 @@ func (s Spec) SecurityRules(version string) SecurityRules {
 	if !ok {
 		return SecurityRules{}
 	}
-	obj, ok := s.Object(SecurityRequirement)
+	obj, ok := s.object(SecurityRequirement)
 	if !ok {
 		return SecurityRules{}
 	}

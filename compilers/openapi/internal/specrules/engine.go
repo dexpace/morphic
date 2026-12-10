@@ -307,7 +307,7 @@ func reportStop(walkerValue *walker, ptr jsontext.Pointer) {
 // object checks the mapping objectToCheckValue holds as an object of its kind,
 // and what lies below it.
 func (w *walker) object(objectToCheckValue objectToCheck, depth int) {
-	obj, ok := w.spec.Object(objectToCheckValue.kind)
+	obj, ok := w.spec.object(objectToCheckValue.kind)
 	node := nodeview.Deref(objectToCheckValue.node)
 	if !ok || node == nil {
 		return

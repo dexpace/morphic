@@ -56,7 +56,7 @@ func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bo
 	if !ok {
 		return SchemaRules{}, false
 	}
-	obj, ok := s.Object(Schema)
+	obj, ok := s.object(Schema)
 	if !ok {
 		return SchemaRules{}, false
 	}

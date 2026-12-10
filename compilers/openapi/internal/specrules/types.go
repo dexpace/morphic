@@ -424,8 +424,20 @@ type Spec struct {
 	index   map[Kind]int
 }
 
-// Object returns the object of kind kind.
+// Object returns a copy of the object of kind kind, sharing no storage with
+// the table: every caller reads the one table (Table), so a write to what one
+// caller holds must not reach another's read.
 func (s Spec) Object(kind Kind) (Object, bool) {
+	object, ok := s.object(kind)
+	if !ok {
+		return Object{}, false
+	}
+	return object.clone(), true
+}
+
+// object returns the object of kind kind as the table holds it, uncopied, for
+// this package's readers, none of which writes to it.
+func (s Spec) object(kind Kind) (Object, bool) {
 	i, ok := s.index[kind]
 	if !ok {
 		return Object{}, false
@@ -436,8 +448,16 @@ func (s Spec) Object(kind Kind) (Object, bool) {
 // must returns the object of kind kind, which the table holds for every kind.
 func (s Spec) must(kind Kind) Object { return s.objects[s.index[kind]] }
 
-// Table returns the specification's rules for OpenAPI 3.0, 3.1 and 3.2.
-func Table() Spec {
+// table is the rule table, built once for the process: it depends on no input,
+// and a load asks for it once per document it checks.
+var table = build()
+
+// Table returns the specification's rules for OpenAPI 3.0, 3.1 and 3.2. Every
+// call returns the same table, which Spec.Object copies from.
+func Table() Spec { return table }
+
+// build builds the table.
+func build() Spec {
 	objs := slices.Concat(documentObjects(), pathObjects(), parameterObjects(), responseObjects(),
 		componentObjects(), securityObjects(), schemaObjects())
 	index := make(map[Kind]int, len(objs))

@@ -294,7 +294,7 @@ func (f frame) holdsBoolean(fld Field, node *yaml.Node) bool {
 // booleanHeld reports whether the kind admits a boolean in its place at minor
 // minor.
 func (s Spec) booleanHeld(kind Kind, minor Minor) bool {
-	obj, ok := s.Object(kind)
+	obj, ok := s.object(kind)
 	return ok && obj.Boolean.Holds(minor)
 }
 
