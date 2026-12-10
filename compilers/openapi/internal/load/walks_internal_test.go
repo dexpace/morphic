@@ -101,3 +101,21 @@ func TestDecodeObject_BuildsNothingWhereTheDocumentHoldsNothing(t *testing.T) {
 	_, _, err := decodeObject(t.Context(), reftable.RefParameter, nil)
 	assert.ErrorIs(t, err, errNothingThere)
 }
+
+// TestEachSighting_CostsNothingForAnItemItDoesNotVisit pins eachSighting's
+// cost over items of other kinds, tags here, beside the walk's own: one
+// matcher reads every item, so items visit does not match allocate nothing. It
+// is not parallel, as the count is the process's.
+func TestEachSighting_CostsNothingForAnItemItDoesNotVisit(t *testing.T) {
+	overheads := make([]float64, 0, 2)
+	for _, tags := range []int{1, 200} {
+		doc := modelOf(t, "openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths: {}\ntags: ["+strings.Repeat("{name: t}, ", tags)+"]\n")
+		walked := testing.AllocsPerRun(10, func() { drain(walk(t.Context(), doc)) })
+		sighted := testing.AllocsPerRun(10, func() {
+			_, err := eachSighting(walk(t.Context(), doc), "walk", func(soa.Locations, *soa.Operation) error { return nil })
+			require.NoError(t, err)
+		})
+		overheads = append(overheads, sighted-walked)
+	}
+	assert.Equal(t, overheads[0], overheads[1], "a tag costs eachSighting nothing beside the walk")
+}

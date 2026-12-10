@@ -18,8 +18,8 @@ import (
 func eachModel[T any](items iter.Seq[soa.WalkItem], what string,
 	visit func(jsontext.Pointer, T) error,
 ) (jsontext.Pointer, error) {
-	return eachSighting(items, what, func(locations soa.Locations, m T) error {
-		return visit(jsontext.Pointer(locations.ToJSONPointer()), m)
+	return eachSighting(items, what, func(locations soa.Locations, model T) error {
+		return visit(jsontext.Pointer(locations.ToJSONPointer()), model)
 	})
 }
 
@@ -34,15 +34,18 @@ func eachSighting[T any](items iter.Seq[soa.WalkItem], what string,
 	visit func(soa.Locations, T) error,
 ) (jsontext.Pointer, error) {
 	var site jsontext.Pointer
+	var location soa.Locations
+	matcher := soa.Matcher{Any: func(raw any) error {
+		model, ok := raw.(T)
+		if !ok {
+			return nil
+		}
+		return visitAt(location, model, visit, &site)
+	}}
 	err := runRecovered(what, func() error {
 		for item := range items {
-			if err := item.Match(soa.Matcher{Any: func(model any) error {
-				m, ok := model.(T)
-				if !ok {
-					return nil
-				}
-				return visitAt(item.Location, m, visit, &site)
-			}}); err != nil {
+			location = item.Location
+			if err := item.Match(matcher); err != nil {
 				return err
 			}
 		}
@@ -51,18 +54,18 @@ func eachSighting[T any](items iter.Seq[soa.WalkItem], what string,
 	return site, err
 }
 
-// visitAt calls visit with m, the model at locations, and spells locations into
-// site where the visit fails, by an error or a panic. It spells them while the
-// walk still holds them, before the walk unwinds: the walk builds a location by
-// appending to its parent's, so another item's may share its array.
-func visitAt[T any](locations soa.Locations, m T, visit func(soa.Locations, T) error, site *jsontext.Pointer) error {
+// visitAt calls visit with model, the model at locations, and spells locations
+// into site where the visit fails, by an error or a panic. It spells them while
+// the walk still holds them, before the walk unwinds: the walk builds a
+// location by appending to its parent's, so another item's may share its array.
+func visitAt[T any](locations soa.Locations, model T, visit func(soa.Locations, T) error, site *jsontext.Pointer) error {
 	failed := true
 	defer func() {
 		if failed {
 			*site = jsontext.Pointer(locations.ToJSONPointer())
 		}
 	}()
-	err := visit(locations, m)
+	err := visit(locations, model)
 	failed = err != nil
 	return err
 }

@@ -338,6 +338,38 @@ func TestBuild_CostsLinearInItsLandings(t *testing.T) {
 	assert.Less(t, cost(2_000), 3*cost(1_000), "twice the landings, about twice the bytes")
 }
 
+// TestBuilder_WalkBuildsOneMatcher pins that Builder.Walk constructs its
+// matcher once per walk rather than once per item: over a schema whose items
+// are already recorded, each nested schema costs only its one pointer
+// allocation beside the library's walk. It is not parallel, as the count is
+// the process's.
+func TestBuilder_WalkBuildsOneMatcher(t *testing.T) {
+	const properties = 50
+	var b strings.Builder
+	b.WriteString("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents:\n  schemas:\n    S:\n      type: object\n      properties:\n")
+	for i := range properties {
+		fmt.Fprintf(&b, "        p%d: {type: string}\n", i)
+	}
+	doc, _, err := soa.Unmarshal(t.Context(), strings.NewReader(b.String()))
+	require.NoError(t, err)
+	schema, ok := doc.Components.GetSchemas().Get("S")
+	require.True(t, ok)
+
+	bd := typed.NewBuilder(nil)
+	start := reftable.DocumentPointer{Pointer: "/components/schemas/S"}
+	bd.Walk(t.Context(), schema, start)
+
+	drain := testing.AllocsPerRun(10, func() {
+		for range oas3.Walk(t.Context(), schema) {
+		}
+	})
+	walked := testing.AllocsPerRun(10, func() {
+		bd.Walk(t.Context(), schema, start)
+	})
+	assert.LessOrEqual(t, walked-drain, float64(properties+4),
+		"overhead %.0f allocations for %d schemas (one matcher plus one pointer per nested schema)", walked-drain, properties)
+}
+
 // allocated is the fewest bytes five runs of f allocate on the heap, over
 // three tries: whatever else the process allocates meanwhile only adds to a
 // count, so the least is the one f alone accounts for.

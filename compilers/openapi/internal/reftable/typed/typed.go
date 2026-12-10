@@ -299,17 +299,20 @@ func (bd *Builder) HoldsObject(documentPointer reftable.DocumentPointer, kind re
 // context (docs/parser-library.md#context-unread), so Walk asks it before each
 // item.
 func (bd *Builder) Walk(ctx context.Context, js *schemaRef, documentPointer reftable.DocumentPointer) {
+	var location walk.Locations[oas3.SchemaMatchFunc]
+	matcher := oas3.SchemaMatcher{
+		Schema: func(schema *schemaRef) error {
+			bd.Schema(schema, PositionOf(documentPointer, location))
+			return nil
+		},
+	}
 	for item := range oas3.Walk(ctx, js) {
 		if ctx.Err() != nil {
 			return
 		}
+		location = item.Location
 		// Match returns only what its matcher does, and this one never fails.
-		_ = item.Match(oas3.SchemaMatcher{
-			Schema: func(s *schemaRef) error {
-				bd.Schema(s, PositionOf(documentPointer, item.Location))
-				return nil
-			},
-		})
+		_ = item.Match(matcher)
 	}
 }
 
