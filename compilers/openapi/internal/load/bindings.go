@@ -105,26 +105,31 @@ func declaredIn(doc *soa.OpenAPI, opened map[string]*yaml.Node, self sourceDocum
 // location. It notes in faults where it meets each content entry the
 // parser faulted building a reference from.
 func indexWalk(bd *typed.Builder, items iter.Seq[soa.WalkItem], base reftable.DocumentPointer, faults mediaFaults) {
+	// One matcher reads every item, at the location set before each: built for
+	// each item, its closures were allocated for each.
+	var at soa.Locations
+	matcher := soa.Matcher{
+		Schema: func(js *schemaRef) error { bd.Schema(js, typed.PositionOf(base, at)); return nil },
+		Any: func(model any) error {
+			kind, isObject := refKindOf(model)
+			mediaFaultValue, isFault := model.(mediaFault)
+			if !isObject && !isFault {
+				return nil // an optimization: no position is spelled that nothing reads
+			}
+			position := typed.PositionOf(base, at)
+			if isObject {
+				bd.Object(model, kind, position)
+			}
+			if isFault {
+				faults.note(position, mediaFaultValue)
+			}
+			return nil
+		},
+	}
 	for item := range items {
+		at = item.Location
 		// Match returns only what its matcher does, and this one never fails.
-		_ = item.Match(soa.Matcher{
-			Schema: func(js *schemaRef) error { bd.Schema(js, typed.PositionOf(base, item.Location)); return nil },
-			Any: func(model any) error {
-				kind, isObject := refKindOf(model)
-				mediaFaultValue, isFault := model.(mediaFault)
-				if !isObject && !isFault {
-					return nil
-				}
-				position := typed.PositionOf(base, item.Location)
-				if isObject {
-					bd.Object(model, kind, position)
-				}
-				if isFault {
-					faults.note(position, mediaFaultValue)
-				}
-				return nil
-			},
-		})
+		_ = item.Match(matcher)
 	}
 }
 

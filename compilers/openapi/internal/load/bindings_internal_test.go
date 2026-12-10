@@ -517,3 +517,22 @@ func TestBindAll_ReportsACancelThatCutsItShort(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled, "ask %d of %d", left+1, whole.Calls)
 	}
 }
+
+// TestIndexWalk_CostsNothingForAnItemItDoesNotIndex pins indexWalk's cost over
+// items it indexes none of, tags here, beside the walk's own: a few
+// allocations for the walk and none for each item, for no position is spelled
+// that nothing reads and one matcher reads them all. It is not parallel, as
+// the count is the process's.
+func TestIndexWalk_CostsNothingForAnItemItDoesNotIndex(t *testing.T) {
+	overheads := make([]float64, 0, 2)
+	for _, tags := range []int{1, 200} {
+		doc := modelOf(t, "openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths: {}\ntags: ["+strings.Repeat("{name: t}, ", tags)+"]\n")
+		bd := typed.NewBuilder(reftable.Bind(t.Context(), doc.GetRootNode(), reftable.Config{Self: "spec.yaml"}))
+		walked := testing.AllocsPerRun(10, func() { drain(walkSource(t.Context(), doc, Siblings{}, MediaTypes{})) })
+		indexed := testing.AllocsPerRun(10, func() {
+			indexWalk(bd, walkSource(t.Context(), doc, Siblings{}, MediaTypes{}), reftable.DocumentPointer{}, mediaFaults{})
+		})
+		overheads = append(overheads, indexed-walked)
+	}
+	assert.Equal(t, overheads[0], overheads[1], "a tag costs indexWalk nothing beside the walk")
+}

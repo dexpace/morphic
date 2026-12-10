@@ -7,7 +7,6 @@ import (
 	"encoding/json/jsontext"
 	"go/ast"
 	"go/types"
-	"iter"
 	"runtime"
 	"slices"
 	"strings"
@@ -250,11 +249,6 @@ func TestWalkSource_ReleasesEveryWalkItOpens(t *testing.T) {
 // a constant, the same for a document of any size, for asking the context
 // before each item (walk).
 func TestWalkSource_WalksADocumentWithoutModelsAsTheLibraryDoes(t *testing.T) {
-	drain := func(items iter.Seq[soa.WalkItem]) {
-		for range items {
-			continue
-		}
-	}
 	overheads := make([]float64, 0, 2)
 	for _, spec := range []string{siblingSpec, siblingSpec + "x-pad: [" + strings.Repeat("{a: b}, ", 200) + "]\n"} {
 		doc := modelOf(t, spec)
