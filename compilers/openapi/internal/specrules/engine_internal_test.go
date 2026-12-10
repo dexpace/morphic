@@ -15,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -93,22 +94,40 @@ func TestCheck_WorkIsBounded(t *testing.T) {
 
 // TestKeyPlace_NamesNoPointerItCannotDerive holds an aliased key of an object
 // placed by its line alone, as a merge source written inline is, to no pointer:
-// only the root's key is the empty pointer's own, so only it is named.
+// only the root's key is the empty pointer's own, so only it is named, and only
+// where the check reads the document's own root (Options.Root).
 func TestKeyPlace_NamesNoPointerItCannotDerive(t *testing.T) {
 	doc := openapitest.YAMLDocument(t, "openapi: 3.1.0\nx-m: &m 1\ninfo: {title: t, version: v, bogus: *m}\npaths: {}\nroot: *m\n")
-	diags := NewChecker().Check(t.Context(), doc, "3.1.0", Options{
-		Locate: func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Position: ir.Position{Line: 1}} },
-	})
+	lineOnly := Options{Locate: func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Position: ir.Position{Line: 1}} }}
+	assert.Equal(t, []ir.Provenance{
+		{Position: ir.Position{Line: 3, Column: 37}},
+		{Pointer: "/root", Position: ir.Position{Line: 5, Column: 7}},
+	}, unknownKeyPlaces(t, doc, lineOnly), "each at its alias, and a pointer only for the root's key")
+
+	var info *yaml.Node
+	for _, pair := range nodeview.New().MappingPairs(nodeview.DocumentRoot(doc)) {
+		if pair.Key == "info" {
+			info = pair.Val
+		}
+	}
+	require.NotNil(t, info)
+	belowTheRoot := lineOnly
+	belowTheRoot.Start, belowTheRoot.Root = Info, "/info"
+	assert.Equal(t, []ir.Provenance{{Position: ir.Position{Line: 3, Column: 37}}}, unknownKeyPlaces(t, info, belowTheRoot),
+		"an object read below the document's root names no key of that root")
+}
+
+// unknownKeyPlaces returns where checking doc with opts places each finding of
+// a key its object does not define.
+func unknownKeyPlaces(t *testing.T, doc *yaml.Node, opts Options) []ir.Provenance {
+	t.Helper()
 	var places []ir.Provenance
-	for _, diagnostic := range diags {
+	for _, diagnostic := range NewChecker().Check(t.Context(), doc, "3.1.0", opts) {
 		if diagnostic.Code == diag.UnknownObjectKey {
 			places = append(places, diagnostic.Provenance)
 		}
 	}
-	assert.Equal(t, []ir.Provenance{
-		{Position: ir.Position{Line: 3, Column: 37}},
-		{Pointer: "/root", Position: ir.Position{Line: 5, Column: 7}},
-	}, places, "each at its alias, and a pointer only for the root's key")
+	return places
 }
 
 // TestCheck_DefaultsFillTheUnsetOptions pins the options a caller may leave out.
