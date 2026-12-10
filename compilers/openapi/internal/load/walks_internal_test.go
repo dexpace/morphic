@@ -48,10 +48,22 @@ func TestEachSighting_StopsAtTheModelAVisitRefuses(t *testing.T) {
 	t.Parallel()
 	doc := modelOf(t, "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths:\n  /a: {get: {responses: {'200': {description: ok}}}}\n")
 	refused := errors.New("refused")
-	site, err := eachSighting(walk(t.Context(), doc), "walk", func(jsontext.Pointer, soa.Locations, *soa.Operation) error {
+	site, err := eachSighting(walk(t.Context(), doc), "walk", func(soa.Locations, *soa.Operation) error {
 		return refused
 	})
 	assert.Same(t, refused, err)
+	assert.Equal(t, jsontext.Pointer("/paths/~1a/get"), site)
+}
+
+// TestEachSighting_APanicInAVisitNamesItsModel pins that a visit that panics
+// stops the walk at the model it was visiting, as one returning an error does.
+func TestEachSighting_APanicInAVisitNamesItsModel(t *testing.T) {
+	t.Parallel()
+	doc := modelOf(t, "openapi: 3.1.0\ninfo: {title: T, version: \"1\"}\npaths:\n  /a: {get: {responses: {'200': {description: ok}}}}\n")
+	site, err := eachSighting(walk(t.Context(), doc), "walk", func(soa.Locations, *soa.Operation) error {
+		panic("the visit faulted")
+	})
+	require.ErrorContains(t, err, "walk panicked")
 	assert.Equal(t, jsontext.Pointer("/paths/~1a/get"), site)
 }
 
@@ -73,7 +85,7 @@ func TestEachSighting_APanicBetweenModelsNamesNone(t *testing.T) {
 			}
 		}
 	}
-	site, err := eachSighting(items, "walk", func(jsontext.Pointer, soa.Locations, *soa.Operation) error {
+	site, err := eachSighting(items, "walk", func(soa.Locations, *soa.Operation) error {
 		visited++
 		return nil
 	})

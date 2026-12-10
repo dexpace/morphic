@@ -34,7 +34,7 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *type
 	items iter.Seq[soa.WalkItem],
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	site, err := eachModel(items, "repeat check", func(site jsontext.Pointer, model any) error {
+	site, err := eachSighting(items, "repeat check", func(locations soa.Locations, model any) error {
 		switch m := model.(type) {
 		case *soa.OpenAPI:
 			// Placed from "", not site: the library renders the root's location
@@ -42,11 +42,13 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *type
 			// GetServers stands in a server the source never wrote.
 			diags = append(diags, serverRepeats(at, m.Servers, "")...)
 		case *soa.ReferencedPathItem:
+			site := jsontext.Pointer(locations.ToJSONPointer())
 			if item, ok := writtenItem(m, b, sibs, site); ok {
 				diags = append(diags, paramRepeats(at, b, item.GetParameters(), site)...)
 				diags = append(diags, serverRepeats(at, item.GetServers(), site)...)
 			}
 		case *soa.Operation:
+			site := jsontext.Pointer(locations.ToJSONPointer())
 			diags = append(diags, paramRepeats(at, b, m.GetParameters(), site)...)
 			diags = append(diags, serverRepeats(at, m.GetServers(), site)...)
 		default:
