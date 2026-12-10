@@ -7,6 +7,7 @@ import (
 	"math"
 	"runtime/debug"
 	"runtime/metrics"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -68,6 +69,56 @@ func TestMostAllocatedAfterRefusal_TurnsCollectionOffForEachRefusedRun(t *testin
 	percentAfter, limitAfter := collectorSettings()
 	assert.Equal(t, uint64(percent), percentAfter)
 	assert.Equal(t, uint64(limit), limitAfter)
+}
+
+// TestMostAllocatedAfterRefusal_RunsNoCollectionInARefusedRun has a goroutine
+// allocate beside the helper under a tight memory limit, so that a collection
+// is often starting as the helper turns collection off, and holds each refused
+// run to no cycle completed inside it. Work allocates as it asks, to give a
+// collection started there time to complete.
+func TestMostAllocatedAfterRefusal_RunsNoCollectionInARefusedRun(t *testing.T) {
+	defer debug.SetMemoryLimit(debug.SetMemoryLimit(4 << 20))
+	var churn atomic.Pointer[[]byte]
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				chunk := make([]byte, 64<<10)
+				churn.Store(&chunk)
+			}
+		}
+	}()
+	defer func() { close(stop); <-stopped }()
+	const asks = 256
+	var kept []byte
+	var completed uint64
+	work := func(countdown *ctxtest.Countdown) {
+		start, refused := cyclesCompleted(), false
+		for range asks {
+			refused = countdown.Err() != nil || refused
+			kept = make([]byte, 64<<10)
+		}
+		if refused {
+			completed = max(completed, cyclesCompleted()-start)
+		}
+	}
+
+	_, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), work)
+
+	require.NoError(t, err)
+	assert.Len(t, kept, 64<<10)
+	assert.Zero(t, completed, "the most cycles completed inside one refused run")
+}
+
+// cyclesCompleted returns how many collection cycles the process has completed.
+func cyclesCompleted() uint64 {
+	samples := []metrics.Sample{{Name: "/gc/cycles/total:gc-cycles"}}
+	metrics.Read(samples)
+	return samples[0].Value.Uint64()
 }
 
 // collectorSettings returns the collector's percentage and memory limit as the

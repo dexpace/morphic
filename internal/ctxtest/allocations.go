@@ -24,9 +24,10 @@ var ErrNotRefused = errors.New("the work returned before its refusal")
 // nothing, counting its asks, then once refused at each of them, and returns
 // the most heap objects one refused run allocated from its refusal until work
 // returned. Collection is off for each refused run, by percentage and by
-// memory limit, since one starting inside it empties every sync.Pool, whose
-// next Get allocates, and the more asks work makes the likelier that is. The
-// settings are the process's, so it must not run beside other tests.
+// memory limit, since one running inside it allocates for its own work and
+// empties every sync.Pool, whose next Get allocates, and the more asks work
+// makes the likelier that is. The settings are the process's, so it must not
+// run beside other tests.
 func MostAllocatedAfterRefusal(parent context.Context, work func(*Countdown)) (uint64, error) {
 	if work == nil {
 		return 0, errors.New("no work to refuse")
@@ -49,12 +50,15 @@ func MostAllocatedAfterRefusal(parent context.Context, work func(*Countdown)) (u
 }
 
 // allocatedAfterRefusal runs work once, refused from ask left+1 on with no
-// collection able to start, and returns the heap objects it allocated from its
-// refusal on. Turning collection off waits for a mark already running, and a
-// pool is emptied only as a collection starts, so none is emptied in between.
+// collection running, and returns the heap objects it allocated from its
+// refusal on. Turning collection off waits for a mark already running, but not
+// for a collection a goroutine has begun to start, nor one the memory limit
+// starts before it is lifted: a collection of its own waits both out, and
+// none can start after it.
 func allocatedAfterRefusal(parent context.Context, left int, work func(*Countdown)) (uint64, error) {
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	defer debug.SetMemoryLimit(debug.SetMemoryLimit(math.MaxInt64))
+	runtime.GC()
 
 	var refusedAt uint64
 	countdown := &Countdown{Context: parent, Left: left, OnRefuse: func() { refusedAt = heapObjectsAllocated() }}
