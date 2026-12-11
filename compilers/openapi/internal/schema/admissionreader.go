@@ -84,13 +84,13 @@ func (reader *admissionReader) take(admission *admission) admitted {
 }
 
 // lowered is what schemaStatement admits as the node it lowers to does: what
-// admissionReaderValue reads of it, narrowed to the kinds the kind-inference
+// reader reads of it, narrowed to the kinds the kind-inference
 // policy read off shape keywords where nothing schemaStatement declares names a
 // kind (asLowered). A choice weighs what each conjunct declares, and reads
 // admissionReader.of; a reader asking whether a position already says what a
 // keyword does reads this.
-func lowered(admissionReaderValue *admissionReader, schemaStatement *statement.Statement) admitted {
-	return admissionReaderValue.loweredFrom(admissionOf(admissionReaderValue.loweringContext, schemaStatement))
+func lowered(reader *admissionReader, schemaStatement *statement.Statement) admitted {
+	return reader.loweredFrom(admissionOf(reader.loweringContext, schemaStatement))
 }
 
 // loweredFrom is what admission admits as the node its statement lowers to
@@ -98,17 +98,19 @@ func lowered(admissionReaderValue *admissionReader, schemaStatement *statement.S
 // allOf entry, admission is the reading of the composition listing it
 // (composedEntryAdmission).
 func (reader *admissionReader) loweredFrom(admission *admission) admitted {
-	return asLowered(admission, reader.take(admission))
+	read := reader.take(admission)
+	read.kinds = narrowedLoweredKinds(admission, read.kinds)
+	return read
 }
 
-// asLowered is read narrowed to the kinds admission lowers to where the
-// kind-inference policy read them (settleKinds), as the node it lowers to
-// excludes every other kind.
-func asLowered(admission *admission, read admitted) admitted {
+// narrowedLoweredKinds is kinds narrowed to the kinds admission lowers to
+// where the kind-inference policy read them (settleKinds), as the node it
+// lowers to excludes every other kind.
+func narrowedLoweredKinds(admission *admission, kinds kindSet) kindSet {
 	if admission.inferred {
-		read.kinds &= admission.kinds
+		return kinds & admission.kinds
 	}
-	return read
+	return kinds
 }
 
 // lowersTo returns the kinds schemaStatement lowers to, null aside, and whether
@@ -119,18 +121,18 @@ func lowersTo(loweringContext lowering.Ctx, schemaStatement *statement.Statement
 	return admission.kinds, admission.inferred
 }
 
-// writtenLowered is what schema's own keywords admit as admissionReaderValue
+// writtenLowered is what schema's own keywords admit as reader
 // reads them (admissionReader.written), narrowed, where it writes no type, to
 // the kinds it lowers to (untypedKinds): those its conjuncts declare where its
 // keywords speak of them, else those the kind-inference policy reads off them.
 // So a body beside branches each declaring an object admits what it would
 // writing `type: object`.
-func writtenLowered(admissionReaderValue *admissionReader, schema *statement.Schema, nullable bool) admitted {
-	read := admissionReaderValue.written(schema, nullable)
+func writtenLowered(reader *admissionReader, schema *statement.Schema, nullable bool) admitted {
+	read := reader.written(schema, nullable)
 	if writesType(schema) {
 		return read
 	}
-	if kinds, _ := untypedKinds(admissionReaderValue.loweringContext, schema); kinds != 0 {
+	if kinds, _ := untypedKinds(reader.loweringContext, schema); kinds != 0 {
 		read.kinds &= kinds
 	}
 	return read
@@ -197,22 +199,22 @@ func (d *declarationSet) property(memoizingSchemaReader *statement.MemoizingSche
 }
 
 // declarationsOf returns what schema declares: itself, each allOf conjunct and
-// what a $ref lands on, read as admissionReaderValue reads them and within the
+// what a $ref lands on, read as reader reads them and within the
 // same budget.
-func declarationsOf(admissionReaderValue *admissionReader, schema *statement.Schema) declarationSet {
+func declarationsOf(reader *admissionReader, schema *statement.Schema) declarationSet {
 	out := newDeclarationSet()
-	out.add(admissionReaderValue.loweringContext.Statements(), schema)
-	out.declare(admissionReaderValue, conjunctsIn(admissionReaderValue.loweringContext, schema))
+	out.add(reader.loweringContext.Statements(), schema)
+	out.declare(reader, conjunctsIn(reader.loweringContext, schema))
 	return out
 }
 
 // admits returns what place's declarations admit together, as
-// admissionReaderValue reads them, read once.
-func (place *place) admits(admissionReaderValue *admissionReader) admitted {
+// reader reads them, read once.
+func (place *place) admits(reader *admissionReader) admitted {
 	if place.admitsTogether == nil {
-		admitsTogether := lowered(admissionReaderValue, place.decls[0])
+		admitsTogether := lowered(reader, place.decls[0])
 		for _, schemaStatement := range place.decls[1:] {
-			admitsTogether = admitsTogether.and(lowered(admissionReaderValue, schemaStatement))
+			admitsTogether = admitsTogether.and(lowered(reader, schemaStatement))
 		}
 		place.admitsTogether = &admitsTogether
 	}
@@ -221,10 +223,10 @@ func (place *place) admits(admissionReaderValue *admissionReader) admitted {
 
 // declares returns what place's declarations declare together, as
 // declarationsOf reads one, read once.
-func (place *place) declares(admissionReaderValue *admissionReader) declarationSet {
+func (place *place) declares(reader *admissionReader) declarationSet {
 	if place.inner == nil {
 		inner := newDeclarationSet()
-		inner.declare(admissionReaderValue, slices.Clone(place.decls))
+		inner.declare(reader, slices.Clone(place.decls))
 		place.inner = &inner
 	}
 	return *place.inner
@@ -236,14 +238,14 @@ func (place *place) declares(admissionReaderValue *admissionReader) declarationS
 // budget or a $ref landing nowhere, is one fewer to restate, which errs towards
 // shape. The walk keeps its own stack, so it adds no recursion cycle, and the
 // order of each list is no answer.
-func (d *declarationSet) declare(admissionReaderValue *admissionReader, stack []*statement.Statement) {
-	for len(stack) > 0 && admissionReaderValue.reads.Spend(1) {
+func (d *declarationSet) declare(reader *admissionReader, stack []*statement.Statement) {
+	for len(stack) > 0 && reader.reads.Spend(1) {
 		schemaStatement := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		d.composed = append(d.composed, schemaStatement)
-		d.add(admissionReaderValue.loweringContext.Statements(), schemaStatement.Schema)
-		stack = append(stack, conjunctsIn(admissionReaderValue.loweringContext, schemaStatement.Schema)...)
-		if next, _ := declaredOf(admissionReaderValue.loweringContext, schemaStatement); next != nil {
+		d.add(reader.loweringContext.Statements(), schemaStatement.Schema)
+		stack = append(stack, conjunctsIn(reader.loweringContext, schemaStatement.Schema)...)
+		if next, _ := declaredOf(reader.loweringContext, schemaStatement); next != nil {
 			stack = append(stack, next)
 		}
 	}

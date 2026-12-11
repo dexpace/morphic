@@ -41,7 +41,7 @@ func scalarTypeID(loweringContext lowering.Ctx, types *compile.Types, depth int,
 	if scalar, ok := built.node.(*ir.Scalar); ok {
 		// The restriction names the position's schema, where a type list's
 		// variant names one kind of it, which admits no null of its own.
-		scalar.Base = new(scalarBase(loweringContext, schema, placement, scalar.Base.Target))
+		scalar.Base = new(scalarBase(loweringContext, placement.positionOrSchema(schema), scalar.Base.Target))
 	}
 	return built, 0, diags
 }
@@ -97,9 +97,9 @@ type scalarShape struct {
 	base   ir.PrimitiveKind
 	format string
 	wire   *ir.PrimitiveKind
-	shared bool
 	// read is the format the shape was selected by, none where it names none.
-	read keySet
+	read   keySet
+	shared bool
 }
 
 // scalarShapeOf returns what a scalar of type typeName, with format, lowers to,
@@ -226,9 +226,9 @@ func hoistScalar(loweringContext lowering.Ctx, types *compile.Types, depth int, 
 	flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer, placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
-	var text []string
+	var textBoundKeywords []string
 	var pendingKeeps annotation.PendingKeeps
-	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, placement: placement}
+	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, position: placement.position, positionPointer: placement.positionPointer}
 	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		baseRef := types.PrimitiveRef(shape.base)
 		contentConjuncts := contentConjuncts(schema, pointer, flattenedEntries)
@@ -255,7 +255,7 @@ func hoistScalar(loweringContext lowering.Ctx, types *compile.Types, depth int, 
 			// which keeps none, nor reads them: its union keeps them unread for
 			// the whole entry.
 		case placement.position != nil:
-			text = writtenKept(schema, homes.otherText)
+			textBoundKeywords = writtenKept(schema, homes.otherText)
 		default:
 			textDiags = keepOwnText(loweringContext, &sc.Unmodeled, schema, homes, pointer)
 		}
@@ -265,11 +265,11 @@ func hoistScalar(loweringContext lowering.Ctx, types *compile.Types, depth int, 
 			return reports
 		})
 		diags = append(append(diags, textDiags...), consDiags...)
-		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, homes.value, sc.Constraints, sc.Unmodeled) | keySetOf(text...) | homes.textYields | homes.textIntersection.consumedFrom(schema)
+		return sc, scalarTypeRead(schema) | shape.read | nodeBoundsRead(schema, homes.value, sc.Constraints, sc.Unmodeled) | keySetOf(textBoundKeywords...) | homes.textYields | homes.textIntersection.consumedFrom(schema)
 	})
 	if placement.position != nil && built.node != nil {
 		// The text bounds of a principal are kept once its position has written.
-		diags = append(diags, keepTextAround(loweringContext, placement, &built, schema, text, flattenedEntries, pointer, homes)...)
+		diags = append(diags, keepTextAround(loweringContext, placement.position, placement.positionPointer, &built, schema, textBoundKeywords, flattenedEntries, pointer, homes)...)
 	}
 	// What the build kept on a principal's node is added as pending keeps after
 	// its readers.
@@ -296,24 +296,24 @@ func keepOwnText(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *
 }
 
 // keepTextAround adds pending keeps on built, the node an inline principal
-// schema written at pointer builds for placement's position, text, the value
-// bounds of homes.otherText schema writes, but those the value its
-// flattenedEntries and it intersect in replaces, and that value where none of
-// them writes it (intersectTextBounds). A flattened entry writing the
-// textIntersection value keeps it where it is read.
-func keepTextAround(loweringContext lowering.Ctx, placement nodePlacement, built *builtPosition, schema *statement.Schema, text []string,
+// schema written at pointer builds for position at positionPointer,
+// textBoundKeywords, the value-bound keywords of homes.otherText schema writes,
+// but those the value its flattenedEntries and it intersect in replaces, and
+// that value where none of them writes it (intersectTextBounds). A flattened
+// entry writing the textIntersection value keeps it where it is read.
+func keepTextAround(loweringContext lowering.Ctx, position *statement.Schema, positionPointer jsontext.Pointer, built *builtPosition, schema *statement.Schema, textBoundKeywords []string,
 	flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer, homes boundHomes,
 ) []ir.Diagnostic {
 	textIntersection := intersectTextBounds(loweringContext, schema, flattenedEntries, homes.otherText)
 	replaced := textIntersection.consumedFrom(schema)
-	own := slices.DeleteFunc(slices.Clone(text), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
-	diags := keepAround(loweringContext, placement, built, schema, pointer, textBounds(loweringContext, schema, own, pointer, homes.root))
+	own := slices.DeleteFunc(slices.Clone(textBoundKeywords), func(keyword string) bool { return replaced&keyBit(keyword) != 0 })
+	diags := keepAround(loweringContext, position, positionPointer, built, schema, pointer, textBoundKeeping(loweringContext, schema, own, pointer, homes.root))
 	for _, keyword := range valueConstraintKeywords {
 		value, computed := textIntersection.values[keyword]
 		if !computed {
 			continue
 		}
-		diags = append(diags, keepAround(loweringContext, placement, built, textIntersection.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
+		diags = append(diags, keepAround(loweringContext, position, positionPointer, built, textIntersection.consumed[keyword][0], pointer, keeping{keys: []string{keyword}, reason: ir.ReasonNoIRHome,
 			keep: func(unmodeled *ir.Unmodeled, _ []string) []ir.Diagnostic {
 				return keepIntersectedTextBound(loweringContext, unmodeled, schema, keyword, value, pointer, homes.root)
 			}})...)
@@ -321,10 +321,10 @@ func keepTextAround(loweringContext lowering.Ctx, placement nodePlacement, built
 	return diags
 }
 
-// textBounds is the keeping of bounds, the value bounds schema, written at
+// textBoundKeeping is the keeping of bounds, the value bounds schema, written at
 // pointer, writes on a Scalar carrying text of root's kind, which holds none
 // of them (keepTextBounds).
-func textBounds(loweringContext lowering.Ctx, schema *statement.Schema, bounds []string, pointer jsontext.Pointer, root boundRoot) keeping {
+func textBoundKeeping(loweringContext lowering.Ctx, schema *statement.Schema, bounds []string, pointer jsontext.Pointer, root boundRoot) keeping {
 	return keeping{keys: bounds, reason: ir.ReasonNoIRHome, keep: func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic {
 		return keepTextBounds(loweringContext, unmodeled, schema, keys, pointer, root)
 	}}

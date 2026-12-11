@@ -167,8 +167,8 @@ func TestBoundsHeldAt_DecidesValueCollectionAndNumberText(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, valErrs)
 	entry := []annotation.FlattenedAllOfEntry{{Node: StandaloneSchema(jsonSchema.GetSchema()), At: "/components/schemas/Arr/allOf/0"}}
-	assert.Nil(t, collectionBoundsIntersectedWithFlattenedEntries(nil, entry, boundHomes{}))
-	got := collectionBoundsIntersectedWithFlattenedEntries(nil, entry, boundHomes{collection: true})
+	assert.Nil(t, collectionBoundsIntersectedWithFlattenedEntries(nil, entry, false))
+	got := collectionBoundsIntersectedWithFlattenedEntries(nil, entry, true)
 	require.NotNil(t, got)
 	assert.Equal(t, new(int64(2)), got.MinItems)
 }

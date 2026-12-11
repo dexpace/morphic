@@ -17,18 +17,19 @@ import (
 // position is the top type keeping its allOf whole; more than
 // maxRefinedConjuncts entries leave what the conjuncts say to decide (cutRead).
 // A false entry leaves the decision to the composition, which keeps it.
-func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, one bool) refinementDecision {
+func entriesCut(loweringContext lowering.Ctx, schema *statement.Schema, entries []allOfEntry, one bool) refinementDecision {
 	switch {
-	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
-		return refinementDecision{}
-	case slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.capped }):
-		return refinementDecision{outcome: decisionRefinesKeepingAllOfWhole,
-			refinement: refinement{refChoiceReasons: make([]refChoiceReason, len(comp.entries)), admittedTogether: admitted{kinds: kindAny}, loweredAdmits: admitted{kinds: kindAny}}}
+	case slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }):
+		return composedDecision{}
+	case slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.capped }):
+		return refinedKeepingAllOfWholeDecision{
+			refinement: refinement{refChoiceReasons: make([]refChoiceReason, len(entries)), admittedTogether: admitted{kinds: kindAny}, loweredAdmits: admitted{kinds: kindAny}},
+		}
 	}
 	admissionReader := newAdmissionReader(loweringContext)
 	admissionReader.nullable = definesNullableFor(loweringContext, schema)
-	conjuncts, _ := admissionReader.conjuncts(schema, comp, one)
-	return cutRead(loweringContext, schema, conjuncts, len(comp.entries), "the "+strconv.Itoa(maxRefinedConjuncts)+" conjuncts one election compares")
+	conjuncts, _ := (conjunctChooser{reader: &admissionReader}).conjuncts(schema, entries, one)
+	return cutRead(loweringContext, schema, conjuncts, len(entries), "the "+strconv.Itoa(maxRefinedConjuncts)+" conjuncts one choice compares")
 }
 
 // cutRead decides schema, whose conjunct reading the bound named cut short, by
@@ -43,42 +44,41 @@ func cutRead(loweringContext lowering.Ctx, schema *statement.Schema, conjuncts [
 	if set != nil {
 		remaining = []*conjunct{set}
 		admissionReader := newAdmissionReader(loweringContext)
-		whole = competingSet(&admissionReader, set.schema)
+		whole = (conjunctChooser{reader: &admissionReader}).competingSet(set.schema)
 	}
 	fitsPrincipal := len(remaining) == 1 && (set != nil || cutPrincipalFitsKinds(loweringContext, schema, remaining[0], kinds))
 	if !fitsPrincipal && (kinds&^kindNull == 0 || kinds&^kindNull == kindObject) {
 		// The kinds are read whole, so these decide as within the bounds.
-		composed := refinementDecision{outcome: decisionComposes}
 		if kinds == 0 {
-			composed.outcome = decisionComposesBottom
+			return composedBottomDecision{}
 		}
-		return composed
+		return composedDecision{}
 	}
-	refinementValue := refinement{refChoiceReasons: make([]refChoiceReason, entries), admittedTogether: whole, loweredAdmits: whole}
-	out := refinementDecision{outcome: decisionRefines}
+	refined := refinement{refChoiceReasons: make([]refChoiceReason, entries), admittedTogether: whole, loweredAdmits: whole}
+	var out refinedDecision
 	switch {
 	case fitsPrincipal:
-		out.principalAt, out.hasPrincipal = remaining[0].entryIndex, true
+		out.principal = new(remaining[0].entryIndex)
 	case len(remaining) >= 1:
-		refinementValue.cutBy, refinementValue.kindsNamed = bound, true
+		refined.cutBy, refined.kindsNamed = bound, true
 	default:
-		refinementValue.kindsNamed = true
+		refined.kindsNamed = true
 	}
-	principal, hasPrincipal := out.principal()
+	principal, hasPrincipal := decisionPrincipal(out)
 	_, principalIsEntry := namedEntry(principal, hasPrincipal)
 	for _, conjunct := range conjuncts {
 		if !conjunct.writesRef() {
 			continue
 		}
 		if hasPrincipal && conjunct.entryIndex == principal {
-			out.refAt, out.readsThrough = conjunct.entryIndex, true
+			out.ref = new(conjunct.entryIndex)
 		} else if !principalIsEntry {
 			// A principal beside the allOf chooses no entry: each $ref is kept
 			// as the cut read leaves it.
-			refinementValue.refChoiceReasons[conjunct.entryIndex] = refCut
+			refined.refChoiceReasons[conjunct.entryIndex] = refCut
 		}
 	}
-	out.refinement = refinementValue
+	out.refinement = refined
 	return out
 }
 
@@ -150,9 +150,9 @@ func soleValueSet(loweringContext lowering.Ctx, conjuncts []conjunct) *conjunct 
 	return set
 }
 
-// budgetCut names the cap admissionReaderValue's read went past.
-func budgetCut(admissionReaderValue *admissionReader) string {
-	if admissionReaderValue.members.Exhausted() {
+// budgetCut names the cap a read went past.
+func budgetCut(membersExhausted bool) string {
+	if membersExhausted {
 		return "the " + strconv.Itoa(maxAdmissionMembers) + " value-set members one reading takes in"
 	}
 	return "the " + strconv.Itoa(maxAdmissionReads) + " schemas one reading takes in"

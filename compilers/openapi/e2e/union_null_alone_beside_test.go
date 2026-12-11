@@ -163,14 +163,14 @@ func requireNullAloneUnion(t *testing.T, site bothKeywordsSite, version, keyword
 	assert.Equal(t, map[string]ir.UnmodeledReason{"openapi:" + keyword: ir.ReasonDegradedLowering}, keptOn(model))
 }
 
-// TestChoice_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere
+// TestChoice_TwoUnionsKeptBesideARestAdmittingNullKeepTheirReasonEverywhere
 // holds that a oneOf of an object and null and an anyOf of null alone over a
 // $ref to an object or null, which admit null alone together, lower alike
 // beside the allOf, on one entry, on two in either order and one allOf deeper,
 // in either order of the branches and the components: the position admits
 // null alone, the closed empty Enum behind a nullable reference keeping both
 // unions as degraded_lowering, as beside the allOf (GitHub #2111, #2115).
-func TestChoice_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere(t *testing.T) {
+func TestChoice_TwoUnionsKeptBesideARestAdmittingNullKeepTheirReasonEverywhere(t *testing.T) {
 	t.Parallel()
 	const body = "{$ref: '#/components/schemas/TN'}"
 	sites := []bothKeywordsSite{

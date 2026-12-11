@@ -55,7 +55,7 @@ func scratchAlias(loweringContext lowering.Ctx, schema *statement.Schema, target
 	cons, kept, reports := referenceBoundsKept(loweringContext, nil, schema, positionFlattenedEntries(loweringContext, schema, pointer, target), target, pointer)
 	alias := aliasHolding(commonFor(loweringContext, loweringContext.IDs().ForPointer(pointer), pointer), cons, target)
 	alias.Encoding = enc
-	return alias, addBuiltPendingKeeps(loweringContext, nodePlacement{}, pendingKeeps, pointer, kept, reports)
+	return alias, addBuiltPendingKeeps(loweringContext, nil, "", pendingKeeps, pointer, kept, reports)
 }
 
 // declarationOn adds to built's pending keeps what the declaration schema,
@@ -81,7 +81,7 @@ func declarationOn(loweringContext lowering.Ctx, schema *statement.Schema, targe
 // promotions off what the node holds, as a promotion reads the kept entries.
 func settleNode(loweringContext lowering.Ctx, schema *statement.Schema, target ir.TypeRef, pointer jsontext.Pointer, built *builtPosition) []ir.Diagnostic {
 	common := built.node.Common()
-	diags := settleOn(loweringContext, &common.Unmodeled, &built.pendingKeeps, pointer)
+	diags := SettleOn(loweringContext, &common.Unmodeled, &built.pendingKeeps, pointer)
 	if !stated(schema) {
 		return diags
 	}
@@ -172,7 +172,7 @@ func declaresPositionScoped(loweringContext lowering.Ctx, schema *statement.Sche
 		declaresBound(schema) || // scratchAlias
 		hasAnyKey(schema, useBoundKeywords) || // recordUseBound
 		declaresContentVocabulary(schema) || // recordUnplacedContent
-		besideRefOf(loweringContext, schema).outcome == besideRefRestricts || // scratchAlias
+		besideRefOf(loweringContext, schema).outcome == (besideRefRestricts{}) || // scratchAlias
 		keepsUnexpandedDynamicRef(loweringContext, schema, pointer) ||
 		keepsUnknownKeywords(loweringContext, schema, pointer)
 }
@@ -231,7 +231,7 @@ func closureTyped(loweringContext lowering.Ctx, schema *statement.Schema, built 
 func principalDiscriminatorKeys(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, target ir.TypeRef,
 ) (ir.Unmodeled, annotation.KeptReports) {
 	refinement, refines := refinementOf(loweringContext, schema, pointer)
-	if !refines || !inlinePrincipalBuiltPositionNode(loweringContext, refinement, target, pointer) {
+	if !refines || !inlinePrincipalBuiltPositionNode(loweringContext, refinement.principal, target, pointer) {
 		return nil, nil
 	}
 	return annotation.DiscriminatorKeys(refinement.principal.schema.Schema, refinement.principal.pointer, loweringContext.Place())
@@ -348,7 +348,7 @@ func addFlattenedEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *a
 	for _, flattenedEntry := range flattenedEntries {
 		site := flattenedEntrySite(loweringContext, schema, comp, flattenedEntry.At)
 		if len(flattenedEntry.Unmodeled) > 0 {
-			recordFlattenedEntry(loweringContext, pendingKeeps, comp, site)
+			recordFlattenedEntry(loweringContext, pendingKeeps, comp.entries, site)
 		}
 		var written *statement.Schema
 		if i, listed := site.Order.Entry(); listed {

@@ -36,7 +36,7 @@ func lowerTypeArrayUnion(loweringContext lowering.Ctx, types *compile.Types, dep
 	built := internNode(loweringContext, types, at, func(common ir.TypeCommon) (ir.TypeDef, keySet) {
 		list.flattenedEntries = placement.flattenedEntries(loweringContext, schema, pointer)
 		list.keptWholeByPosition = placement.keptWhole(loweringContext, pointer)
-		list.objectConjuncts = objectConjunctsBeside(loweringContext, schema, pointer, placement)
+		list.objectConjuncts = objectConjunctsBeside(loweringContext, schema, pointer, placement.position, placement.positionPointer)
 		var read keySet
 		variants := make([]ir.Variant, 0, len(listedKinds))
 		for i, variantKind := range listedKinds {
@@ -80,16 +80,16 @@ type typeArray struct {
 	objectConjuncts []objectConjunct
 }
 
-// listComposesMembers reports whether the type list refinementValue lowers
+// listComposesMembers reports whether the type list refined lowers
 // position by, the inline principal's or else position's own, lists an object
 // whose variant composes what the conjuncts beside it write of key, a
 // `properties` or a `required` (objectConjunctsBeside).
-func listComposesMembers(loweringContext lowering.Ctx, refinementValue refinement, position *statement.Schema, key string) bool {
+func listComposesMembers(loweringContext lowering.Ctx, refined refinement, position *statement.Schema, key string) bool {
 	if key != "properties" && key != "required" {
 		return false
 	}
 	conjunctSchema := position
-	if principal := refinementValue.principal; principal != nil && principal.schema.Ref == nil {
+	if principal := refined.principal; principal != nil && principal.schema.Ref == nil {
 		conjunctSchema = principal.schema.Schema
 	}
 	types := typingOf(loweringContext, conjunctSchema).types
@@ -108,12 +108,14 @@ type objectConjunct struct {
 // placement names one, and the inline entries of the position's allOf but the
 // list's own, each as its flat twin would merge them, by kind
 // (docs/compilers/openapi.md#type-arrays).
-func objectConjunctsBeside(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement) []objectConjunct {
-	position, at := schema, pointer
+func objectConjunctsBeside(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, position *statement.Schema, positionPointer jsontext.Pointer) []objectConjunct {
+	at := pointer
 	var out []objectConjunct
-	if placement.position != nil {
-		position, at = placement.position, placement.positionPointer
-		out = append(out, objectConjunct{schema: placement.position, at: placement.positionPointer})
+	if position != nil {
+		at = positionPointer
+		out = append(out, objectConjunct{schema: position, at: positionPointer})
+	} else {
+		position = schema
 	}
 	for _, entry := range allOfEntries(loweringContext, position, at).entries {
 		if entry.schema.Ref == nil && entry.schema.Schema != schema {
@@ -157,7 +159,7 @@ func lowerTypeVariant(loweringContext lowering.Ctx, types *compile.Types, depth 
 		}
 		return built, 0, diags
 	case statement.KindArray:
-		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, nodePlacement{positionPointer: at}, list.flattenedEntries, variantHomes)
+		built, diags := lowerArray(loweringContext, types, depth, schema, pointer, nil, at, list.flattenedEntries, variantHomes.collection)
 		if list.inferred && built.node != nil {
 			markKindInferred(built.node)
 		}

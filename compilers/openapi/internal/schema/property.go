@@ -35,7 +35,7 @@ func FillPropertyDetail(loweringContext lowering.Ctx, types *compile.Types, prop
 	var pendingKeeps annotation.PendingKeeps
 	diags = append(diags, fillPropertyAnnotations(loweringContext, property, &pendingKeeps, schemaStatement.Schema, use, pointer)...)
 	diags = append(diags, KeepRefSiteKeywords(loweringContext, types, &pendingKeeps, schemaStatement, property.Type, pointer, nil)...)
-	return append(diags, SettleCarrier(loweringContext, &property.Unmodeled, &pendingKeeps, pointer)...)
+	return append(diags, SettleOn(loweringContext, &property.Unmodeled, &pendingKeeps, pointer)...)
 }
 
 // fillPropertyVisibility lowers readOnly/writeOnly onto the property and reports
@@ -120,12 +120,6 @@ func AddCarrierPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 ) []ir.Diagnostic {
 	diags := addPendingKeepsKeptAs(loweringContext, pendingKeeps, positionSite(pointer), kept, reports, annotation.KeptByReader, nil, false)
 	return append(diags, addFlattenedEntryPendingKeeps(loweringContext, pendingKeeps, schema, pointer, flattenedEntries)...)
-}
-
-// SettleCarrier settles a carrier's pendingKeeps onto unmodeled, its
-// Unmodeled, counting what it holds already as its schema's.
-func SettleCarrier(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer) []ir.Diagnostic {
-	return settleOn(loweringContext, unmodeled, pendingKeeps, pointer)
 }
 
 // KeepCarriedKeywords keeps on unmodeled, a carrier's Unmodeled, what a

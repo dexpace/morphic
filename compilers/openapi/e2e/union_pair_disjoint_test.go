@@ -11,13 +11,13 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 )
 
-// TestChoice_TwoUnionsSharingNoValueWarnOnceBesideAnyBody holds that a
+// TestChoice_TwoUnionsSharingNoValueWarnOnceBesideAnyRest holds that a
 // oneOf and an anyOf sharing no value, a null shared only where both admit
 // it, lower alike beside a string, a string or null, an array, an object or
 // null and an object, on one schema, beside an allOf, on one entry or two, in
 // either order: as the schema writing them beside its body lowers, with the
 // one warning that the conjuncts share no value (GitHub #2011).
-func TestChoice_TwoUnionsSharingNoValueWarnOnceBesideAnyBody(t *testing.T) {
+func TestChoice_TwoUnionsSharingNoValueWarnOnceBesideAnyRest(t *testing.T) {
 	t.Parallel()
 	bodies := []string{"{type: string}", "{type: [string, 'null']}", "{type: array, items: {type: string}}",
 		"{type: [object, 'null'], properties: {a: {type: string}}}", "{type: object, properties: {a: {type: string}}}"}

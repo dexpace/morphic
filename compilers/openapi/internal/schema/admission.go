@@ -438,7 +438,7 @@ func (walk *admissionWalk) readOne(schemaStatement *statement.Statement, edges [
 		return &admission{admitted: admitted{kinds: kindAny}, admits: everyKindButNull, besideRefKinds: everyKindButNull, kinds: everyKindButNull,
 			firm: everyKindButNull, reads: 1}
 	}
-	admissionValue := readOwnAdmission(walk.loweringContext, schemaStatement, logic)
+	adm := readOwnAdmission(walk.loweringContext, schemaStatement, logic)
 	choice := schemaStatement.ChoiceKeywords()
 	conjuncts := len(schemaStatement.AllOf)
 	if schemaStatement.BesideRef != nil {
@@ -446,33 +446,33 @@ func (walk *admissionWalk) readOne(schemaStatement *statement.Statement, edges [
 	}
 	for _, edge := range edges[:conjuncts] {
 		entry := walk.entryAdmission(schemaStatement, edge)
-		admissionValue.conjoin(schemaStatement.Schema, entry)
+		adm.conjoin(schemaStatement.Schema, entry)
 		// An entry in place expands as written at schemaStatement, so
 		// schemaStatement expands what it does, and beside another conjunct is read
 		// unexpanded too.
-		admissionValue.expands = admissionValue.expands || entry.expands
+		adm.expands = adm.expands || entry.expands
 	}
 	edges = edges[conjuncts:]
 	for i, branches := range [][]statement.Subschema{choice.OneOf, choice.AnyOf} {
 		if len(branches) > 0 {
-			admissionValue.conjoin(schemaStatement.Schema, walk.unionOfBranches(edges[:len(branches)], i == 0))
+			adm.conjoin(schemaStatement.Schema, walk.unionOfBranches(edges[:len(branches)], i == 0))
 			edges = edges[len(branches):]
 		}
 	}
-	admissionValue.besideRefKinds = admissionValue.admits
+	adm.besideRefKinds = adm.admits
 	switch {
 	case schemaStatement.Ref != nil && len(edges) == 0:
 		// A $ref landing on no schema admits every kind and cuts nothing
 		// (docs/compilers/openapi.md#allof-refinement).
 	case schemaStatement.Ref != nil:
-		admissionValue.conjoin(schemaStatement.Schema, walk.store.read[edges[0]])
+		adm.conjoin(schemaStatement.Schema, walk.store.read[edges[0]])
 	case len(edges) > 0:
-		admissionValue.expands = true
-		admissionValue.conjoin(schemaStatement.Schema, walk.store.read[edges[0]])
+		adm.expands = true
+		adm.conjoin(schemaStatement.Schema, walk.store.read[edges[0]])
 	}
-	admissionValue.settleKinds()
-	admissionValue.admitted.root = admissionValue.admitted.settledRoot(schemaStatement.Schema)
-	return admissionValue
+	adm.settleKinds()
+	adm.admitted.root = adm.admitted.settledRoot(schemaStatement.Schema)
+	return adm
 }
 
 // entryAdmission returns what entry, a conjunct schemaStatement lists, admits
@@ -554,18 +554,18 @@ func readUnexpanded(loweringContext lowering.Ctx, store *admissions, entry *stat
 // hold. The `if` schemaStatement writes is read as logic tells (logicKinds).
 func readOwnAdmission(loweringContext lowering.Ctx, schemaStatement *statement.Statement, logic conditional) *admission {
 	own := admissionReader{loweringContext: loweringContext, reads: budget.New(budget.Unbounded()), members: budget.New(budget.Unbounded())}
-	admissionValue := &admission{reads: 1, admitted: own.written(schemaStatement.Schema, definesNullableFor(loweringContext, schemaStatement.Schema))}
-	admissionValue.firm, admissionValue.inferredKinds = ownKinds(loweringContext, schemaStatement.Schema)
+	adm := &admission{reads: 1, admitted: own.written(schemaStatement.Schema, definesNullableFor(loweringContext, schemaStatement.Schema))}
+	adm.firm, adm.inferredKinds = ownKinds(loweringContext, schemaStatement.Schema)
 	logicAdmits, logicPartial, exact := logicKinds(loweringContext, schemaStatement.Schema, logic)
-	admissionValue.firm &= logicAdmits
-	admissionValue.admits = admissionValue.firm
-	admissionValue.partial = narrowedWithin(loweringContext.Statements(), schemaStatement.Schema) | logicPartial
-	admissionValue.members = min(own.members.Spent(), maxAdmissionMembers+1)
-	if !admissionValue.within() {
-		admissionValue.past(schemaStatement.Schema, admissionValue)
+	adm.firm &= logicAdmits
+	adm.admits = adm.firm
+	adm.partial = narrowedWithin(loweringContext.Statements(), schemaStatement.Schema) | logicPartial
+	adm.members = min(own.members.Spent(), maxAdmissionMembers+1)
+	if !adm.within() {
+		adm.past(schemaStatement.Schema, adm)
 	}
-	admissionValue.loose = declaresDynamicRef(schemaStatement.Schema) && schemaStatement.Ref == nil || !exact
-	return admissionValue
+	adm.loose = declaresDynamicRef(schemaStatement.Schema) && schemaStatement.Ref == nil || !exact
+	return adm
 }
 
 // ownKinds returns the kinds the keywords schema writes itself leave: firm,

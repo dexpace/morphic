@@ -274,9 +274,9 @@ func TestUnionAlone_OnAnEntryLowersAsWrittenAtThePosition(t *testing.T) {
 // being alone: a property set, a $ref and a `type` the null branch does not
 // say, each paired with the schema writing the same keywords beside the union.
 // An allOf of notes beside the union is no body
-// (TestUnionBesideBody_NotesBesideAUnionAreNoBody), and a discriminator
+// (TestUnionBesideRest_NotesBesideAUnionAreNoBody), and a discriminator
 // wherever written stays with the union
-// (TestUnionBesideBody_ADiscriminatorStaysWithItsUnion).
+// (TestUnionBesideRest_ADiscriminatorStaysWithItsUnion).
 var aloneBodies = []struct {
 	name, entry, flat string
 }{

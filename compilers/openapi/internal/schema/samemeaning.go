@@ -340,7 +340,7 @@ type tokenPlace uint8
 
 const (
 	// encodedToken is a token of the IR's encoding that names no member.
-	encodedToken tokenPlace = iota
+	encodedToken tokenPlace = iota + 1
 	// encodedName names a member of an object the IR's encoding writes.
 	encodedName
 	// verbatimToken is a token of a value kept verbatim under Unmodeled,

@@ -38,7 +38,7 @@ func TestRecordFlattenedEntryKeeps_KeepsWhatItsFlattenedEntriesWrite(t *testing.
 	var pendingKeeps annotation.PendingKeeps
 	assert.Empty(t, recordFlattenedEntryKeeps(lowerer.Ctx, &pendingKeeps, beside, at, flattenedEntries), "its reports are its pending keeps'")
 	var node ir.Unmodeled
-	assert.NotEmpty(t, settleOn(lowerer.Ctx, &node, &pendingKeeps, at))
+	assert.NotEmpty(t, SettleOn(lowerer.Ctx, &node, &pendingKeeps, at))
 	assert.Contains(t, node, "openapi:readOnly", "the node in hand keeps what its flattened entry writes")
 }
 
@@ -78,7 +78,8 @@ func TestRefinementOf_ReadsASchemaOnce(t *testing.T) {
 	require.NotNil(t, refinement.principal)
 	assert.Equal(t, jsontext.Pointer("/elsewhere/allOf/0"), refinement.principal.pointer, "its entries sit at the pointer asked")
 	assert.Same(t, refinement.principal, refinement.ref, "the principal is the $ref read through")
-	assert.True(t, decisionOf(lowerer.Ctx, StatedIn(lowerer, schemaObject)).refines(), "a reader with no pointer reads it too")
+	_, refines := decisionRefines(decisionOf(lowerer.Ctx, StatedIn(lowerer, schemaObject)))
+	assert.True(t, refines, "a reader with no pointer reads it too")
 }
 
 // TestAdmissionReader_ReadsAValueSetOnce pins that an enum is read once a run however
@@ -368,8 +369,9 @@ func TestChooseConjunctToLowerFrom_WalksOnlyTheSetItNarrows(t *testing.T) {
 		admissionReader := newAdmissionReader(lowerer.Ctx)
 		total := 0
 		admissionReader.walked = func(n int) { total += n }
-		conjuncts, _ := admissionReader.conjuncts(StatedIn(lowerer, schemaObject), allOfEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), ""), false)
-		principal := admissionReader.chooseConjunctToLowerFrom(conjuncts, []*conjunct{&conjuncts[1]})
+		chooser := conjunctChooser{reader: &admissionReader}
+		conjuncts, _ := chooser.conjuncts(StatedIn(lowerer, schemaObject), allOfEntries(lowerer.Ctx, StatedIn(lowerer, schemaObject), "").entries, false)
+		principal := chooser.chooseConjunctToLowerFrom(conjuncts, []*conjunct{&conjuncts[1]})
 		require.NotNil(t, principal.entry)
 		require.Nil(t, statement.ParsedAt(principal.entry.schema).GetSchema().Ref, "the narrowing is chosen")
 		return total
@@ -398,10 +400,11 @@ func TestChooseConjunctToLowerFrom_ComparesEachPairOnce(t *testing.T) {
 			lowerer, _ := LoweredFor(t, openapitest.ComponentSpec("    T: {allOf: ["+strings.Join(entries, ", ")+"]}\n"))
 			schema := StatedIn(lowerer, componentSchema(t, lowerer, "T"))
 			admissionReader := newAdmissionReader(lowerer.Ctx)
-			conjuncts, _ := admissionReader.conjuncts(schema, allOfEntries(lowerer.Ctx, schema, ""), false)
+			chooser := conjunctChooser{reader: &admissionReader}
+			conjuncts, _ := chooser.conjuncts(schema, allOfEntries(lowerer.Ctx, schema, "").entries, false)
 			compared := 0
 			admissionReader.compared = func() { compared++ }
-			admissionReader.chooseConjunctToLowerFrom(conjuncts, nil)
+			chooser.chooseConjunctToLowerFrom(conjuncts, nil)
 			assert.LessOrEqual(t, compared, n*len(conjuncts)+2*n, "%s at %d", entry, n)
 			assert.GreaterOrEqual(t, compared, n*len(conjuncts), "%s at %d: every pair is compared", entry, n)
 		}

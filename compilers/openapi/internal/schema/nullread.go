@@ -60,7 +60,7 @@ func (s nullSkip) skips(schema *statement.Schema, keyword unionKeyword) bool {
 
 // readNull reads schemaStatement's conjunction for null over answerOf, the
 // answers of the schemas it reads (nullReadsOf), the union skip names aside.
-func readNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, skip nullSkip, answerOf func(*statement.Statement) nullAnswerReadings) nullConjunctionRead {
+func readNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, skip nullSkip, answerOf nullAnswerLookup) nullConjunctionRead {
 	var read nullConjunctionRead
 	if schemaStatement.Truth != statement.Stated {
 		if schemaStatement.Truth.ReadsFalse() {
@@ -68,11 +68,11 @@ func readNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement
 		}
 		return read
 	}
-	for _, conjunctValue := range nullConjuncts(schemaStatement) {
-		if conjunctValue.Ref != nil {
+	for _, conj := range nullConjuncts(schemaStatement) {
+		if conj.Ref != nil {
 			read.references++
 		}
-		read.add(loweringContext, conjunctValue, skip, answerOf)
+		read.add(loweringContext, conj, skip, answerOf)
 	}
 	if expansion := nullExpansionOf(loweringContext, schemaStatement); expansion != nil {
 		read.references++
@@ -81,38 +81,38 @@ func readNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement
 	return read
 }
 
-// add conjoins conjunctValue, one conjunct of the conjunction r reads, the
+// add conjoins conj, one conjunct of the conjunction r reads, the
 // union skip names left out.
-func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conjunctValue statement.AllOfConjunct, skip nullSkip,
-	answerOf func(*statement.Statement) nullAnswerReadings,
+func (r *nullConjunctionRead) add(loweringContext lowering.Ctx, conj statement.AllOfConjunct, skip nullSkip,
+	answerOf nullAnswerLookup,
 ) {
 	switch {
-	case conjunctValue.Ref != nil:
-		target := nullTargetOf(loweringContext, conjunctValue.Schema)
+	case conj.Ref != nil:
+		target := nullTargetOf(loweringContext, conj.Schema)
 		if target == nil {
 			return
 		}
 		r.total = r.total.conjoin(answerOf(target))
 		r.landsOnReference = r.landsOnReference || target.Ref != nil
-	case conjunctValue.Truth.ReadsFalse():
+	case conj.Truth.ReadsFalse():
 		r.total, r.own = r.total.conjoin(nullAnswerReadingsAlike(nullForbidden)), r.own.conjoin(nullAnswerReadingsAlike(nullForbidden))
-	case stated(conjunctValue.Schema):
-		own := ownNull(loweringContext, conjunctValue.Schema, skip, answerOf)
-		if conjunctValue.Capped {
-			for _, entry := range conjunctValue.AllOf {
+	case stated(conj.Schema):
+		own := ownNull(loweringContext, conj.Schema, skip, answerOf)
+		if conj.Capped {
+			for _, entry := range conj.AllOf {
 				own = own.conjoin(answerOf(loweringContext.Statements().Subschema(entry)))
 			}
 		}
 		r.total, r.own = r.total.conjoin(own), r.own.conjoin(own)
-		r.union = r.union || writesUnionBut(conjunctValue.Schema, skip)
-		r.structure = r.structure || hasAnyKey(conjunctValue.Schema, structureKeywords)
-		r.nullable = r.nullable || nullableTrue(conjunctValue.Schema)
+		r.union = r.union || writesUnionBut(conj.Schema, skip)
+		r.structure = r.structure || hasAnyKey(conj.Schema, structureKeywords)
+		r.nullable = r.nullable || nullableTrue(conj.Schema)
 	}
 }
 
 // ownNull is what schema, one object of a conjunction, says of null by its own
 // keywords, the union skip names aside.
-func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
+func ownNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, answerOf nullAnswerLookup) nullAnswerReadings {
 	return writtenNull(loweringContext, schema).conjoin(ownUnionsNull(loweringContext, schema, skip, answerOf))
 }
 
@@ -129,7 +129,7 @@ func writtenNull(loweringContext lowering.Ctx, schema *statement.Schema) nullAns
 
 // ownUnionsNull is what the unions schema writes but the one skip names say of
 // null, conjoined (branchesNull).
-func ownUnionsNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
+func ownUnionsNull(loweringContext lowering.Ctx, schema *statement.Schema, skip nullSkip, answerOf nullAnswerLookup) nullAnswerReadings {
 	out := nullAnswerReadingsAlike(nullSaysNothing)
 	for _, union := range unionKeywords {
 		if branches := union.branchesOf(schema); len(branches) > 0 && !skip.skips(schema, union) {
@@ -155,7 +155,7 @@ var structureKeywords = []string{"properties", "items", "prefixItems", "addition
 // under each reading. Where the union lifts a branch beside one other, it
 // collapses to the reference to that one, which holds the null it admits
 // (docs/compilers/openapi.md#union-null-variant), so asLowered counts it there.
-func branchesNull(loweringContext lowering.Ctx, branches []statement.Subschema, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
+func branchesNull(loweringContext lowering.Ctx, branches []statement.Subschema, answerOf nullAnswerLookup) nullAnswerReadings {
 	declared, lenient, asLowered := branchesRead{forbid: true}, branchesRead{forbid: true}, branchesRead{forbid: true}
 	liftedCount := 0
 	for _, branch := range branches {

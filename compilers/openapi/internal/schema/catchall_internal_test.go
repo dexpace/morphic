@@ -55,7 +55,8 @@ func TestCloserOf_NamesTheObjectWhoseClosureTypesTheModel(t *testing.T) {
 			require.True(t, ok)
 			schema := lowerer.Ctx.Statements().Of(decl).Schema
 			const at = jsontext.Pointer("/components/schemas/M")
-			got := catchAllSourceOf(schema, allOfEntries(lowerer.Ctx, schema, at))
+			comp := allOfEntries(lowerer.Ctx, schema, at)
+			got := catchAllSourceOf(schema, comp.pointer, comp.entries)
 			switch testCase.want {
 			case "own":
 				assert.True(t, got.own)

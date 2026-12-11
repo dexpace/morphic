@@ -121,7 +121,7 @@ func TestKeepSchemaKeyword_TheCensusLeavesItsEntryAlone(t *testing.T) {
 	assert.Equal(t, ir.ReasonDegradedLowering, unmodeled[EntryKey("", "nullable")].Reason, "nor rewrites this one")
 }
 
-// TestKeepSchemaKeyword_LeavesOutAKeywordWrittenAsAbsent pins T09 directly: a
+// TestKeepSchemaKeyword_LeavesOutAKeywordWrittenAsAbsent pins that a
 // keyword written as its absent form (such as an empty dependentRequired map)
 // keeps no entry and emits no diagnostic.
 func TestKeepSchemaKeyword_LeavesOutAKeywordWrittenAsAbsent(t *testing.T) {

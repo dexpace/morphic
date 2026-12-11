@@ -40,47 +40,49 @@ type deadBranchAt struct {
 	at              jsontext.Pointer
 }
 
-// deadOf returns the branches of unionSite that dead marks, in branch order.
-func deadOf(loweringContext lowering.Ctx, unionSite loweredUnionSite, dead []bool) []deadBranchAt {
-	key := unionSite.loweredKeyword(loweringContext)
-	branches := key.branchesOf(unionSite.holder)
+// deadOf returns the branches of holder, the union lowered for schema at
+// pointer, that dead marks, in branch order.
+func deadOf(loweringContext lowering.Ctx, schema, holder *statement.Schema, pointer jsontext.Pointer, dead []bool) []deadBranchAt {
+	key := loweredKeyword(loweringContext, schema, holder)
+	branches := key.branchesOf(holder)
 	var out []deadBranchAt
 	for i, branch := range branches {
 		if dead[i] {
-			out = append(out, deadBranchAt{schemaStatement: loweringContext.Statements().Subschema(branch), at: key.branchAt(unionSite.pointer, i)})
+			out = append(out, deadBranchAt{schemaStatement: loweringContext.Statements().Subschema(branch), at: key.branchAt(pointer, i)})
 		}
 	}
 	return out
 }
 
-// keepDeadBranches keeps each branch of unionSite, a union distributed over
-// body, written at pointer, that no instance of body satisfies
-// (unionSite.dead) verbatim under unmodeled, the Union's Unmodeled
-// (unionBranchKey), and reports them once, at body (diagDeadBranches), the
-// report of a branch it cannot keep paired with its key. Such a branch is no
-// variant and lowers nowhere, so this is its one home.
-func keepDeadBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, body *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer,
+// keepDeadBranches keeps each branch of holder, written at holderPointer for
+// the union distributed over body at pointer, that dead marks verbatim under
+// unmodeled, the Union's Unmodeled (unionBranchKey), and reports them once at
+// body (diagDeadBranches), the report of a branch it cannot keep paired with
+// its key. Such a branch is no variant and lowers nowhere, so this is its one
+// home.
+func keepDeadBranches(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, body, holder *statement.Schema, holderPointer jsontext.Pointer,
+	holderIsAllOfEntry, deadBranchesAdmitOnlyNull bool, dead []bool, deadRoutes []deadRoute, pointer jsontext.Pointer,
 ) annotation.KeptReports {
 	var reports annotation.KeptReports
 	all := true
-	for _, deadBranchAt := range deadOf(loweringContext, unionSite, unionSite.dead) {
+	for _, deadBranchAt := range deadOf(loweringContext, body, holder, holderPointer, dead) {
 		key := unionBranchKey(deadBranchAt.at)
 		kept, keptDiags := keepNode(loweringContext, unmodeled, key, deadBranchAt.schemaStatement.Node, ir.ReasonDegradedLowering, deadBranchAt.at)
 		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 		all = all && kept
 	}
-	return append(reports, annotation.ReportsOf("", diagDeadBranches(loweringContext, body, unionSite, unionSite.dead, pointer, all)...)...)
+	return append(reports, annotation.ReportsOf("", diagDeadBranches(loweringContext, body, holder, holderPointer, holderIsAllOfEntry, deadBranchesAdmitOnlyNull, dead, deadRoutes, pointer, all)...)...)
 }
 
 // diagDeadBranches is the one warning body, written at pointer, draws whose
-// union unionSite holds branches no instance of it satisfies, as dead marks
-// them: it names each by its path from the body, with the kinds it admits, and
-// says whether the union lives on in the others, keeping them where kept says
-// each was stored, or the body lowers alone.
-func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unionSite loweredUnionSite, dead []bool, pointer jsontext.Pointer,
-	kept bool,
+// union holder at holderPointer holds branches no instance of it satisfies, as
+// dead marks them: it names each by its path from the body, with the kinds it
+// admits, and says whether the union lives on in the others, keeping them where
+// kept says each was stored, or the body lowers alone.
+func diagDeadBranches(loweringContext lowering.Ctx, body, holder *statement.Schema, holderPointer jsontext.Pointer,
+	holderIsAllOfEntry, deadBranchesAdmitOnlyNull bool, dead []bool, deadRoutes []deadRoute, pointer jsontext.Pointer, kept bool,
 ) []ir.Diagnostic {
-	found := deadOf(loweringContext, unionSite, dead)
+	found := deadOf(loweringContext, body, holder, holderPointer, dead)
 	if len(found) == 0 {
 		return nil
 	}
@@ -88,19 +90,19 @@ func diagDeadBranches(loweringContext lowering.Ctx, body *statement.Schema, unio
 	for _, deadBranchAt := range found {
 		names = append(names, pathFrom(pointer, deadBranchAt.at)+": "+deadBranchWords(loweringContext, deadBranchAt.schemaStatement))
 	}
-	report := deadReport{listed: strings.Join(names, ", "), deadCount: len(found), deadAdmitOnlyNull: unionSite.deadBranchesAdmitOnlyNull, kept: kept,
+	report := deadReport{listed: strings.Join(names, ", "), deadCount: len(found), deadAdmitOnlyNull: deadBranchesAdmitOnlyNull, kept: kept,
 		admits: readLoweredUnion(loweringContext, body).restKinds &^ kindNull}
-	report.key = unionSite.loweredKeyword(loweringContext)
-	report.branches = report.key.branchesOf(unionSite.holder)
-	if unionSite.holderIsAllOfEntry {
-		report.entryPath = pathFrom(pointer, unionSite.pointer)
+	report.key = loweredKeyword(loweringContext, body, holder)
+	report.branches = report.key.branchesOf(holder)
+	if holderIsAllOfEntry {
+		report.entryPath = pathFrom(pointer, holderPointer)
 	}
-	if hasLiveBranch(loweringContext, unionSite, dead) {
-		report.routes = routesClause(unionSite, "it")
+	if hasLiveBranch(loweringContext, report.branches, dead) {
+		report.routes = routesClause(deadRoutes, "it")
 		if report.deadCount > 1 {
-			report.routes = routesClause(unionSite, "them")
+			report.routes = routesClause(deadRoutes, "them")
 		}
-		report.forbidsNull = !restNull(loweringContext, body, unionSite.holder).mayAdmit(loweringContext)
+		report.forbidsNull = !restNull(loweringContext, body, holder).mayAdmit(loweringContext)
 		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s", report.withLiveBranches())}
 	}
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer, "%s",
@@ -187,14 +189,17 @@ func (r deadReport) withoutLiveBranch(loweringContext lowering.Ctx, body *statem
 // (docs/compilers/openapi.md#allof-disjoint-conjuncts) reports nothing, as
 // where a null branch of unionSite takes a null the rest admits, which the two
 // then share; schema lowered as shape.
-func diagDeadEntryUnion(loweringContext lowering.Ctx, schema *statement.Schema, unionSite loweredUnionSite, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
-	if len(disjointNames(loweringContext, schema, allOfEntries(loweringContext, schema, pointer))) > 0 {
+func diagDeadEntryUnion(loweringContext lowering.Ctx, schema, holder *statement.Schema, holderPointer jsontext.Pointer,
+	holderIsAllOfEntry, deadBranchesAdmitOnlyNull bool, deadRoutes []deadRoute, pointer jsontext.Pointer, shape string,
+) []ir.Diagnostic {
+	comp := allOfEntries(loweringContext, schema, pointer)
+	if len(disjointNames(loweringContext, schema, comp.pointer, comp.entries)) > 0 {
 		return nil
 	}
 	if refused := diagRefusedBranches(loweringContext, schema, pointer, shape); len(refused) > 0 {
 		return refused
 	}
-	return diagDeadBranches(loweringContext, schema, unionSite, deadBranches(loweringContext, schema, unionSite.holder), pointer, false)
+	return diagDeadBranches(loweringContext, schema, holder, holderPointer, holderIsAllOfEntry, deadBranchesAdmitOnlyNull, deadBranches(loweringContext, schema, holder), deadRoutes, pointer, false)
 }
 
 // deadRouteKind is how the discriminator beside a union routes to a
@@ -203,7 +208,7 @@ type deadRouteKind uint8
 
 const (
 	// routeByMapping is the mapping entry keyed tag, written to target.
-	routeByMapping deadRouteKind = iota
+	routeByMapping deadRouteKind = iota + 1
 	// routeByDefaultMapping is the defaultMapping, written to target.
 	routeByDefaultMapping
 	// routeByComponentName is the implicit route by tag, the name of the
@@ -225,12 +230,12 @@ type deadRoute struct {
 // indexBranches indexes a variant's, and the name of each dead branch's
 // component that no entry keys and no other branch names, which OpenAPI routes
 // by. A union with no dead branch has none.
-func deadRoutesOf(loweringContext lowering.Ctx, unionSite loweredUnionSite) []deadRoute {
-	if unionSite.discriminator == nil || !slices.Contains(unionSite.dead, true) {
+func deadRoutesOf(loweringContext lowering.Ctx, schema, holder *statement.Schema, pointer jsontext.Pointer, discriminator *statement.Discriminator, dead []bool) []deadRoute {
+	if discriminator == nil || !slices.Contains(dead, true) {
 		return nil
 	}
-	key := unionSite.loweredKeyword(loweringContext)
-	branches := key.branchesOf(unionSite.holder)
+	key := loweredKeyword(loweringContext, schema, holder)
+	branches := key.branchesOf(holder)
 	branchIndex := newBranchIndex(nil)
 	named := map[string][]int{}
 	for n, branch := range branches {
@@ -238,50 +243,50 @@ func deadRoutesOf(loweringContext lowering.Ctx, unionSite loweredUnionSite) []de
 		if nullBranch(loweringContext, schemaStatement) {
 			continue
 		}
-		branchIndex.key(loweringContext, schemaStatement, key.branchAt(unionSite.pointer, n), n)
+		branchIndex.key(loweringContext, schemaStatement, key.branchAt(pointer, n), n)
 		if name, _, ok := componentNamed(loweringContext.RefScope(), referenceOf(loweringContext, schemaStatement)); ok {
 			named[name] = append(named[name], n)
 		}
 	}
 	routesToDeadBranch := func(value string) bool {
-		chain, ok := chainOf(loweringContext, unionSite.discriminator, value)
+		chain, ok := chainOf(loweringContext, discriminator, value)
 		if !ok {
 			return false
 		}
 		n, _, routed := branchIndex.route(chain)
-		return routed && unionSite.dead[n]
+		return routed && dead[n]
 	}
 	var out []deadRoute
-	for _, mappingEntry := range unionSite.discriminator.Mapping {
+	for _, mappingEntry := range discriminator.Mapping {
 		if routesToDeadBranch(mappingEntry.Target) {
 			out = append(out, deadRoute{kind: routeByMapping, tag: mappingEntry.Value, target: mappingEntry.Target})
 		}
 		delete(named, mappingEntry.Value) // an entry keying the name overrides its route
 	}
-	if defaultMapping := unionSite.discriminator.DefaultMapping; defaultMapping != "" && routesToDeadBranch(defaultMapping) {
+	if defaultMapping := discriminator.DefaultMapping; defaultMapping != "" && routesToDeadBranch(defaultMapping) {
 		out = append(out, deadRoute{kind: routeByDefaultMapping, target: defaultMapping})
 	}
 	for _, name := range slices.Sorted(maps.Keys(named)) {
-		if branchIndexes := named[name]; len(branchIndexes) == 1 && unionSite.dead[branchIndexes[0]] {
+		if branchIndexes := named[name]; len(branchIndexes) == 1 && dead[branchIndexes[0]] {
 			out = append(out, deadRoute{kind: routeByComponentName, tag: name})
 		}
 	}
 	return out
 }
 
-// keepDeadRoutes keeps on unmodeled each route the discriminator of union, the
-// Union of unionSite, writes to a dead branch, which union's Discriminator
-// leaves out: verbatim, keyed by its path from union's position as the
-// discriminator's extensions are (discriminatorScope),
+// keepDeadRoutes keeps on unmodeled each route of deadRoutes that the
+// discriminator of union at discriminatorPointer writes to a dead branch, which
+// union's Discriminator leaves out: verbatim, keyed by its path from union's
+// position as the discriminator's extensions are (discriminatorScope),
 // `openapi:discriminator/mapping/<tag>` beside the union, each report paired
 // with its key. Where union holds no discriminator it is kept whole, unread.
-func keepDeadRoutes(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, union *ir.Union, unionSite loweredUnionSite) annotation.KeptReports {
+func keepDeadRoutes(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, union *ir.Union, deadRoutes []deadRoute, discriminatorPointer jsontext.Pointer) annotation.KeptReports {
 	if union.Discriminator == nil {
 		return nil
 	}
-	owner, scope := discriminatorScope(unionSite, union.Provenance.Pointer)
+	owner, scope := discriminatorScope(discriminatorPointer, union.Provenance.Pointer)
 	var reports annotation.KeptReports
-	for _, deadRoute := range unionSite.deadRoutes {
+	for _, deadRoute := range deadRoutes {
 		var at jsontext.Pointer
 		switch deadRoute.kind {
 		case routeByMapping:
@@ -299,19 +304,19 @@ func keepDeadRoutes(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, union
 	return reports
 }
 
-// routesClause is what the warning of unionSite's dead branches says of the
-// routes its discriminator takes to them (deadRoutesOf), pronoun naming the
-// branches: none routes, and those it writes are kept. Each route is listed by
-// the byte order of what the clause says of it, which puts the defaultMapping
-// first, then the mapping keys and then the names, as no order of the mapping
-// is the document's.
-func routesClause(unionSite loweredUnionSite, pronoun string) string {
-	if len(unionSite.deadRoutes) == 0 {
+// routesClause is what the warning of dead branches says of the routes its
+// discriminator takes to them (deadRoutes), pronoun naming the branches: none
+// routes, and those it writes are kept. Each route is listed by the byte order
+// of what the clause says of it, which puts the defaultMapping first, then the
+// mapping keys and then the names, as no order of the mapping is the
+// document's.
+func routesClause(deadRoutes []deadRoute, pronoun string) string {
+	if len(deadRoutes) == 0 {
 		return ""
 	}
-	tags := make([]string, 0, len(unionSite.deadRoutes))
+	tags := make([]string, 0, len(deadRoutes))
 	written := false
-	for _, deadRoute := range unionSite.deadRoutes {
+	for _, deadRoute := range deadRoutes {
 		switch deadRoute.kind {
 		case routeByMapping:
 			tags = append(tags, "mapping "+strconv.Quote(deadRoute.tag))
@@ -330,10 +335,9 @@ func routesClause(unionSite loweredUnionSite, pronoun string) string {
 	return clause
 }
 
-// hasLiveBranch reports whether some branch of unionSite is neither dead nor
+// hasLiveBranch reports whether some branch of branches is neither dead nor
 // null.
-func hasLiveBranch(loweringContext lowering.Ctx, unionSite loweredUnionSite, dead []bool) bool {
-	branches := unionSite.branches(loweringContext)
+func hasLiveBranch(loweringContext lowering.Ctx, branches []statement.Subschema, dead []bool) bool {
 	for i, branch := range branches {
 		if !dead[i] && !nullBranch(loweringContext, loweringContext.Statements().Subschema(branch)) {
 			return true
@@ -357,7 +361,8 @@ func keepsDeadUnion(loweringContext lowering.Ctx, schema *statement.Schema) bool
 		return false
 	}
 	in, _ := lowering.InDocument(loweringContext, at.Doc)
-	return hasUnionSiblings(loweringContext, schema) && readLoweredUnion(in, schema).besideRest == unionLeavesNoBranch
+	_, leavesNoBranch := readLoweredUnion(in, schema).besideRest.(unionLeavesNoBranch)
+	return hasUnionSiblings(loweringContext, schema) && leavesNoBranch
 }
 
 // unionBranchKey is the Unmodeled key a branch of a distributed union, written

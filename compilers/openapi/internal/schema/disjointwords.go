@@ -77,11 +77,11 @@ func memberText(node *yaml.Node) string {
 // report, holds as read: by the members it writes, else, where it is held
 // another way, as by an allOf of sets, by its size. A union of sets on an
 // entry is the union's to report (readLoweredUnion), so none is read here.
-func fixedWords(loweringContext lowering.Ctx, schemaStatement *statement.Statement, read admitted) string {
+func fixedWords(loweringContext lowering.Ctx, schemaStatement *statement.Statement, setSize int) string {
 	if keyword, members, ok := writtenSet(loweringContext, schemaStatement); ok {
 		return setWords(keyword, members)
 	}
-	return "a value set of size " + strconv.Itoa(read.size())
+	return "a value set of size " + strconv.Itoa(setSize)
 }
 
 // branchSetWords spells the members of the value sets the branches of one
@@ -118,16 +118,15 @@ func atomWords(loweringContext lowering.Ctx, atom conjunctAtom) string {
 	return instanceWords(atom.admits)
 }
 
-// unionWords spells what a union of branches, read as read, admits for a
-// disjoint report.
-func unionWords(loweringContext lowering.Ctx, branches []statement.Subschema, read admitted) string {
-	if read.fixed {
+// unionWords spells what a union of branches admits for a disjoint report.
+func unionWords(loweringContext lowering.Ctx, branches []statement.Subschema, fixed bool, setSize int, kinds kindSet, forms []scalarForm) string {
+	if fixed {
 		if words, ok := branchSetWords(loweringContext, branches); ok {
 			return words
 		}
-		return "a value set of size " + strconv.Itoa(read.size())
+		return "a value set of size " + strconv.Itoa(setSize)
 	}
-	return readWords(read)
+	return readWords(kinds, forms)
 }
 
 // deadBranchWords spells what schemaStatement, a branch a report names dead,

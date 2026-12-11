@@ -197,7 +197,7 @@ func TestNumberText_TwoConjunctsIntersectingInAValueNoneWritesKeepIt(t *testing.
 		assert.Equal(t, ir.ReasonNoIRHome, kept["openapi:multipleOf"].Reason, name)
 		assert.Len(t, kept, 1, "%s keeps no conjunct apart", name)
 		message := openapitest.DiagMessageAt(t, diags, diag.UnhomedConstruct, ir.SeverityInfo, string(kept["openapi:multipleOf"].Provenance.Pointer))
-		assert.Contains(t, message, "meet in 6", name)
+		assert.Contains(t, message, "intersect in 6", name)
 	}
 	pattern := typeByName(doc, "P")
 	require.NotNil(t, pattern)

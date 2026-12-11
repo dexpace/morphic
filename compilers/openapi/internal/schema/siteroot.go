@@ -127,9 +127,9 @@ func siteRoot(loweringContext lowering.Ctx, schema *statement.Schema, at reftabl
 		if !ok {
 			return rootIsValue
 		}
-		refinementValue, _ := refinementOf(inDocument, schema, at.Pointer)
+		refined, _ := refinementOf(inDocument, schema, at.Pointer)
 		variants, _, _ := conjoinedVariantsRoot(inDocument, schema)
-		return valueSetRootAt(inDocument, refinementValue, schema, at.Pointer) | variants
+		return valueSetRootAt(inDocument, refined, schema, at.Pointer) | variants
 	})
 }
 
@@ -180,7 +180,8 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 	}
 	reading := readLoweredUnion(loweringContext, position)
 	loweredUnion, ok := readConjunction(loweringContext, position).loweredUnion()
-	if !ok || reading.besideRest != unionConjoined {
+	conjoined, isConjoined := reading.besideRest.(unionConjoined)
+	if !ok || !isConjoined {
 		return rootIsValue, nil, false
 	}
 	var ref *statement.Statement
@@ -194,7 +195,7 @@ func conjoinedVariantsRoot(loweringContext lowering.Ctx, position *statement.Sch
 			continue
 		}
 		branch := loweringContext.Statements().Subschema(branch)
-		out |= conjoinedVariantRoot(loweringContext, branch, reading.kind, ref)
+		out |= conjoinedVariantRoot(loweringContext, branch, conjoined.kind, ref)
 		if branch.Ref != nil {
 			refs = append(refs, branch)
 		}

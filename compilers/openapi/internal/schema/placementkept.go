@@ -28,75 +28,75 @@ type keeping struct {
 	keepAtPosition func(unmodeled *ir.Unmodeled, keys []string) []ir.Diagnostic
 }
 
-// keepAround records keepingValue for one reader of schema, written at pointer,
+// keepAround records keepSpec for one reader of schema, written at pointer,
 // on built. On the schema's own node it keeps immediately. On the node set up
-// for placement's position the reader adds what it keeps as pending keeps,
-// which the frame owning that node settles with what every other conjunct of it
-// adds (docs/compilers/openapi.md#allof-inline-residue).
-func keepAround(loweringContext lowering.Ctx, placement nodePlacement, built *builtPosition, schema *statement.Schema, pointer jsontext.Pointer, keepingValue keeping) []ir.Diagnostic {
-	if placement.position == nil {
-		return keepingValue.keep(&built.node.Common().Unmodeled, keepingValue.keys)
+// for position at positionPointer the reader adds what it keeps as pending
+// keeps, which the frame owning that node settles with what every other
+// conjunct of it adds (docs/compilers/openapi.md#allof-inline-residue).
+func keepAround(loweringContext lowering.Ctx, position *statement.Schema, positionPointer jsontext.Pointer, built *builtPosition, schema *statement.Schema, pointer jsontext.Pointer, keepSpec keeping) []ir.Diagnostic {
+	if position == nil {
+		return keepSpec.keep(&built.node.Common().Unmodeled, keepSpec.keys)
 	}
-	built.shape = cmp.Or(keepingValue.shape, built.shape)
-	if len(keepingValue.keys) == 0 {
+	built.shape = cmp.Or(keepSpec.shape, built.shape)
+	if len(keepSpec.keys) == 0 {
 		return nil
 	}
-	addPendingKeeping(loweringContext, &built.pendingKeeps, principalSite(loweringContext, placement, &built.pendingKeeps, pointer), schema, keepingValue)
+	addPendingKeeping(loweringContext, &built.pendingKeeps, principalSite(loweringContext, position, positionPointer, &built.pendingKeeps, pointer), schema, keepSpec)
 	return nil
 }
 
 // principalSite is the conjunct site of the inline principal written at pointer
-// of the allOf placement's position writes, an entry the position lowers from,
-// recorded on pendingKeeps with the report of what it keeps apart.
-func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer) annotation.ConjunctSite {
-	comp := allOfEntries(loweringContext, placement.position, placement.positionPointer)
+// of the allOf position writes at positionPointer, an entry the position lowers
+// from, recorded on pendingKeeps with the report of what it keeps apart.
+func principalSite(loweringContext lowering.Ctx, position *statement.Schema, positionPointer jsontext.Pointer, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer) annotation.ConjunctSite {
+	comp := allOfEntries(loweringContext, position, positionPointer)
 	site := entrySiteAt(comp, pointer, annotation.WritesLoweredFrom)
 	if i, listed := site.Order.Entry(); listed {
-		pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
+		pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp.pointer, comp.subject(), comp.entries[i], site))
 	}
 	return site
 }
 
-// loweredEntrySite is allOfEntryValue, an entry of comp the position lowers
-// from, written at site, as the node's pending keeps hold it before the
-// position says whether it keeps it whole.
-func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.ConjunctSite) annotation.KeptAllOfEntry {
-	whole, _ := renderedWhole(allOfEntryValue.schema.Node)
+// loweredEntrySite is entry, an entry of the allOf at compPointer
+// with subject that the position lowers from, written at site, as the node's
+// pending keeps hold it before the position says whether it keeps it whole.
+func loweredEntrySite(loweringContext lowering.Ctx, compPointer jsontext.Pointer, subject string, entry allOfEntry, site annotation.ConjunctSite) annotation.KeptAllOfEntry {
+	whole, _ := renderedWhole(entry.schema.Node)
 	apartReport := runTrackersOf(loweringContext).settlementHandlers.addApartReport(func(apart []string) []ir.Diagnostic {
-		return append([]ir.Diagnostic{otherwiseReport(loweringContext, comp, apart, allOfEntryValue.pointer)},
-			discriminatorsKept(loweringContext, apart, allOfEntryValue.pointer)...)
+		return append([]ir.Diagnostic{otherwiseReport(loweringContext, compPointer, subject, apart, entry.pointer)},
+			discriminatorsKept(loweringContext, apart, entry.pointer)...)
 	})
 	return annotation.KeptAllOfEntry{
 		Site:        site,
 		Whole:       whole,
-		Provenance:  loweringContext.Place().At(allOfEntryValue.pointer),
+		Provenance:  loweringContext.Place().At(entry.pointer),
 		ApartReport: apartReport,
 	}
 }
 
-// addBuiltPendingKeeps adds to pendingKeeps, those of the node placement
-// places, each entry of kept, what the build of the schema written at pointer
-// keeps there, with the reports paired with its key, and returns the reports
-// paired with none. The build reports what it kept wherever it is kept, so the
-// report of an entry kept whole names it not again
+// addBuiltPendingKeeps adds to pendingKeeps, those of the node placed at
+// position/positionPointer, each entry of kept, what the build of the schema
+// written at pointer keeps there, with the reports paired with its key, and
+// returns the reports paired with none. The build reports what it kept wherever
+// it is kept, so the report of an entry kept whole names it not again
 // (docs/compilers/openapi.md#allof-inline-residue).
-func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer, kept ir.Unmodeled,
+func addBuiltPendingKeeps(loweringContext lowering.Ctx, position *statement.Schema, positionPointer jsontext.Pointer, pendingKeeps *annotation.PendingKeeps, pointer jsontext.Pointer, kept ir.Unmodeled,
 	keptReports annotation.KeptReports,
 ) []ir.Diagnostic {
 	reports, rest := keyedReports(kept, keptReports)
 	diags := keptReports.Diagnostics()
 	var comp allOfComposition
-	if placement.position != nil {
-		comp = allOfEntries(loweringContext, placement.position, placement.positionPointer)
+	if position != nil {
+		comp = allOfEntries(loweringContext, position, positionPointer)
 	}
 	for _, key := range reportOrder(kept, reports, len(diags)) {
 		entry := kept[key]
-		site := positionSite(placement.pointer(pointer))
-		if placement.position != nil {
-			site = conjunctSiteAt(comp, entry.Provenance.Pointer, pointer)
+		site := positionSite(placedPointer(positionPointer, pointer))
+		if position != nil {
+			site = conjunctSiteAt(comp.pointer, comp.entries, entry.Provenance.Pointer, pointer)
 		}
 		if i, listed := site.Order.Entry(); listed {
-			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
+			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp.pointer, comp.subject(), comp.entries[i], site))
 		}
 		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, 0)
 		pendingKeep.Provenance, pendingKeep.Source = entry.Provenance, annotation.KeptByBuild
@@ -109,43 +109,45 @@ func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement,
 }
 
 // builtKeeps is where the build of the schema written at pointer keeps what no
-// field of the node placement places holds: on the schema's own node
-// immediately, else in pendingKeeps, which the frame owning the node settles.
+// field of the node holds: on the schema's own node immediately, else in
+// pendingKeeps for position at positionPointer, which the frame owning the node
+// settles.
 type builtKeeps struct {
-	pendingKeeps *annotation.PendingKeeps
-	pointer      jsontext.Pointer
-	placement    nodePlacement
+	pendingKeeps    *annotation.PendingKeeps
+	pointer         jsontext.Pointer
+	position        *statement.Schema
+	positionPointer jsontext.Pointer
 }
 
 // keep runs write, one keeping of the build, on unmodeled, the node's own
 // Unmodeled, or on a scratch it adds to (addBuiltPendingKeeps), and returns the
 // reports it added with no entry.
 func (k builtKeeps) keep(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, write func(*ir.Unmodeled) annotation.KeptReports) []ir.Diagnostic {
-	if k.placement.position == nil {
+	if k.position == nil {
 		return write(unmodeled).Diagnostics()
 	}
 	var kept ir.Unmodeled
 	reports := write(&kept)
-	return addBuiltPendingKeeps(loweringContext, k.placement, k.pendingKeeps, k.pointer, kept, reports)
+	return addBuiltPendingKeeps(loweringContext, k.position, k.positionPointer, k.pendingKeeps, k.pointer, kept, reports)
 }
 
-// conjunctSiteAt returns the conjunct site of what is written at at, among the
-// entries of comp, principal being the inline principal's pointer: the entry
-// written at or above at, else the position.
-func conjunctSiteAt(comp allOfComposition, at, principal jsontext.Pointer) annotation.ConjunctSite {
+// conjunctSiteAt returns the conjunct site of what is written at at, among
+// entries at compPointer, principal being the inline principal's pointer: the
+// entry written at or above at, else the position.
+func conjunctSiteAt(compPointer jsontext.Pointer, entries []allOfEntry, at, principal jsontext.Pointer) annotation.ConjunctSite {
 	best := -1
-	for i, entry := range comp.entries {
-		if entry.pointer.Contains(at) && (best < 0 || len(entry.pointer) > len(comp.entries[best].pointer)) {
+	for i, entry := range entries {
+		if entry.pointer.Contains(at) && (best < 0 || len(entry.pointer) > len(entries[best].pointer)) {
 			best = i
 		}
 	}
 	switch {
 	case best < 0:
-		return positionSite(comp.pointer)
-	case lowersFrom(principal, comp.entries[best]):
-		return entrySiteAt(comp, comp.entries[best].pointer, annotation.WritesLoweredFrom)
+		return positionSite(compPointer)
+	case lowersFrom(principal, entries[best]):
+		return annotation.ConjunctSite{Pointer: entries[best].pointer, EntryKey: allOfEntryKey(compPointer, entries[best].pointer), Role: annotation.WritesLoweredFrom, Order: annotation.ConjunctIndex(best)}
 	default:
-		return entrySiteAt(comp, comp.entries[best].pointer, annotation.WritesBeside)
+		return annotation.ConjunctSite{Pointer: entries[best].pointer, EntryKey: allOfEntryKey(compPointer, entries[best].pointer), Role: annotation.WritesBeside, Order: annotation.ConjunctIndex(best)}
 	}
 }
 
@@ -188,7 +190,7 @@ func (placement nodePlacement) keptWhole(loweringContext lowering.Ctx, pointer j
 
 // holdsWhole reports whether k keeps the entry written at pointer whole.
 func (k outcomeKeeps) holdsWhole(pointer jsontext.Pointer) bool {
-	return slices.ContainsFunc(k.entries, func(keptEntryValue keptEntry) bool {
-		return keptEntryValue.entry.pointer == pointer && keptEntryValue.keptWhole()
+	return slices.ContainsFunc(k.entries, func(kept keptEntry) bool {
+		return kept.entry.pointer == pointer && kept.keptWhole()
 	})
 }

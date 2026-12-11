@@ -83,9 +83,9 @@ func (s ConjunctSite) contains(other ConjunctSite) bool {
 }
 
 // KeepingID identifies a caller-owned keyword keeping that writes a group of
-// settled keywords onto a node's Unmodeled and returns their diagnostics. Zero
-// means no external keeping: the pending keep writes its own Value and emits
-// its own Report.
+// settled keywords onto a node's Unmodeled and returns their diagnostics
+// (GitHub #2422). Zero means no external keeping: the pending keep writes its
+// own Value and emits its own Report.
 type KeepingID int
 
 // EntryID identifies a caller-owned allOf-entry reporter that builds

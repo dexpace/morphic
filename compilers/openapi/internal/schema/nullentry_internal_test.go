@@ -80,7 +80,7 @@ func TestNullAnswer_SettlesAlikeFromEveryEntryPoint(t *testing.T) {
 		case "Refuse":
 			require.True(t, want.refusesNull, "the oneOf refuses the null")
 		default:
-			require.Equal(t, unionMembersFilteredByRest, want.besideRest, "the union intersects the body")
+			require.IsType(t, unionMembersFilteredByRest{}, want.besideRest, "the union intersects the rest")
 		}
 	}
 }

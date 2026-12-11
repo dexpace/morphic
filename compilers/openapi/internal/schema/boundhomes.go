@@ -21,14 +21,15 @@ import (
 // its builder reads off whichever conjunct writes it: the `items` group, the
 // format and the content vocabulary.
 type boundHomes struct {
-	value      kindSet
-	collection bool
+	// textIntersection is, of a Scalar carrying text of another kind, what its
+	// conjuncts of each value bound intersect in (intersectTextBounds): which
+	// writings the intersected value replaces, and the value no conjunct writes.
+	textIntersection textBoundIntersection
 	// otherText is the value bounds the Scalar built for the position keeps
 	// verbatim, its value text of another kind (boundRoot.ownKept); heldText
 	// those the node or carrier holding the position's bounds over such a value
 	// keeps itself, which it reads; root what that text is of.
 	otherText, heldText keySet
-	root                boundRoot
 	// textKeeps is the value bounds a type list's variant carrying text of another
 	// kind takes of its flattened entries, the intersected value kept
 	// (intersectTextBounds).
@@ -36,13 +37,12 @@ type boundHomes struct {
 	// textYields is the list's own value bounds such a variant keeps a flattened
 	// entry's value of, or the value they intersect in, instead.
 	textYields keySet
-	// textIntersection is, of a Scalar carrying text of another kind, what its
-	// conjuncts of each value bound intersect in (intersectTextBounds): which
-	// writings the intersected value replaces, and the value no conjunct writes.
-	textIntersection textBoundIntersection
-	elements         bool
-	format           bool
-	content          bool
+	value      kindSet
+	root       boundRoot
+	collection bool
+	elements   bool
+	format     bool
+	content    bool
 }
 
 // reads returns the bounds schema writes that a node holding what homes says
@@ -128,7 +128,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 	refinement, refined := refinementOf(loweringContext, schema, pointer)
 	if refined && refinement.principal != nil {
 		entry := refinement.principal
-		if _, set := valueSetPrincipal(refinement); set && principalDispatch(*entry).lowered != "enum" || entry.schema.Ref != nil {
+		if _, set := valueSetPrincipal(refinement); set && principalDispatch(entry.schema.Schema, entry.wrapper).lowered != "enum" || entry.schema.Ref != nil {
 			return boundHomes{}
 		}
 		root |= referentRoot(loweringContext, entry.schema)
@@ -137,7 +137,7 @@ func boundsHeldAt(loweringContext lowering.Ctx, schema *statement.Schema, pointe
 		if flatSpellingType := refinement.besideRef.flatSpellingTypeOf(entry.schema.Schema); flatSpellingType != "" {
 			return typingHomes(contentConjuncts, typingOfFlatSpelling(typingOf(loweringContext, entry.schema.Schema), flatSpellingType), takes)
 		}
-		principal := principalDispatch(*entry)
+		principal := principalDispatch(entry.schema.Schema, entry.wrapper)
 		homes := nodeHomes(loweringContext, entry.schema.Schema, contentConjuncts, principal, takes, heldRoot(loweringContext, refinement, schema, pointer, principal, root))
 		return unionHomes(loweringContext, schema, withTextIntersection(loweringContext, homes, entry.schema.Schema, flattenedEntries), takes)
 	}
@@ -165,13 +165,13 @@ func unionHomes(loweringContext lowering.Ctx, schema *statement.Schema, homes bo
 }
 
 // heldRoot returns the boundRoot of the node the position schema builds by
-// dispatchValue: an enum's ValueType's, as its build reads it
+// dispatched: an enum's ValueType's, as its build reads it
 // (valueSetSite.homesOf), and any other's root.
-func heldRoot(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, pointer jsontext.Pointer,
-	dispatchValue dispatch, root boundRoot,
+func heldRoot(loweringContext lowering.Ctx, refined refinement, schema *statement.Schema, pointer jsontext.Pointer,
+	dispatched dispatch, root boundRoot,
 ) boundRoot {
-	if dispatchValue.lowered == "enum" {
-		return valueSetRootAt(loweringContext, refinementValue, schema, pointer)
+	if dispatched.lowered == "enum" {
+		return valueSetRootAt(loweringContext, refined, schema, pointer)
 	}
 	return root
 }
@@ -398,12 +398,12 @@ func ownBound(loweringContext lowering.Ctx, schema *statement.Schema, keyword st
 	}
 }
 
-// nodeHomes returns which bounds the node schema lowers to by dispatchValue
+// nodeHomes returns which bounds the node schema lowers to by dispatched
 // holds, takes being the kinds its position admits. A union holds the value
 // bounds where it is the node, none beside it (hasUnionSiblings), and an enum
 // or a union holds none of a kind root marks (heldOver).
-func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, contentConjuncts contentWriting, dispatchValue dispatch, takes kindSet, root boundRoot) boundHomes {
-	switch dispatchValue.lowered {
+func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, contentConjuncts contentWriting, dispatched dispatch, takes kindSet, root boundRoot) boundHomes {
+	switch dispatched.lowered {
 	case "const":
 		return boundHomes{}
 	case "enum":
@@ -417,16 +417,16 @@ func nodeHomes(loweringContext lowering.Ctx, schema *statement.Schema, contentCo
 	return typingHomes(contentConjuncts, typingOf(loweringContext, schema), takes)
 }
 
-// typingHomes returns the boundHomes held by a node built for typingValue,
+// typingHomes returns the boundHomes held by a node built for typed,
 // conjuncts writing the format and the contentEncoding it takes, where the
 // enclosing position admits takes.
-func typingHomes(contentConjuncts contentWriting, typingValue typing, takes kindSet) boundHomes {
-	if typingValue.top() {
+func typingHomes(contentConjuncts contentWriting, typed typing, takes kindSet) boundHomes {
+	if typed.top() {
 		return boundHomes{value: takes}
 	}
 	var homes boundHomes
-	for _, typeName := range typingValue.types {
-		typeHomes := typeHome(contentConjuncts, typeName, typingValue.types, takes)
+	for _, typeName := range typed.types {
+		typeHomes := typeHome(contentConjuncts, typeName, typed.types, takes)
 		homes.value |= typeHomes.value
 		homes.collection = homes.collection || typeHomes.collection
 		homes.otherText |= typeHomes.otherText

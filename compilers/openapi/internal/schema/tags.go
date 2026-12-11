@@ -98,7 +98,7 @@ func (t unionTags) mapDeclared(types aliasedTypes, union *ir.Union) []ir.Diagnos
 		return t.invariant("holds no discriminator, though its source declares one")
 	}
 	if len(t.implicit) != len(union.Variants) {
-		return t.invariant("has a variant no branch stands for")
+		return t.invariant("has a variant no branch represents")
 	}
 	memo := tagSetMemoOf(t.loweringContext)
 	tags, ok := pinnedTags(types, memo, flattenVariants(types.registry, union.Variants), discriminator.PropertyName, false /* required */)
@@ -125,7 +125,7 @@ func (t unionTags) mapLeftOut(types aliasedTypes, union *ir.Union) []ir.Diagnost
 		return t.invariant("holds no discriminator, though its source declares one")
 	}
 	if len(t.implicit) != len(union.Variants) {
-		return t.invariant("has a variant no branch stands for")
+		return t.invariant("has a variant no branch represents")
 	}
 	leftOut := t.leftOut(discriminator, union.Variants)
 	if len(leftOut) == 0 {
@@ -323,7 +323,7 @@ func flattenVariants(reg ir.TypeRegistry, variants []ir.Variant) []variantFlat {
 // one fixes the tags of a set (tagSet.fixesTags) and no two share a string: a
 // mapping routes a tag to one variant. Where required is set, each variant must
 // require the property too, as a tag no payload need carry names no variant.
-func pinnedTags(types aliasedTypes, tagReadingsValue *tagSetMemo, flats []variantFlat, name string, required bool) ([][]string, bool) {
+func pinnedTags(types aliasedTypes, readings *tagSetMemo, flats []variantFlat, name string, required bool) ([][]string, bool) {
 	tags := make([][]string, 0, len(flats))
 	seen := map[string]bool{}
 	for _, variantFlat := range flats {
@@ -331,7 +331,7 @@ func pinnedTags(types aliasedTypes, tagReadingsValue *tagSetMemo, flats []varian
 		if required && !flatProperty.Required {
 			return nil, false
 		}
-		got := tagReadingsValue.object(types, variantFlat.flat, flatProperty, declared, name)
+		got := readings.object(types, variantFlat.flat, flatProperty, declared, name)
 		if !got.fixesTags() {
 			return nil, false
 		}

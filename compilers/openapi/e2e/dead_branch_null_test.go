@@ -123,7 +123,7 @@ func TestCompile_ABranchIsDeadWhereItOrItsBodyAdmitsNoNull(t *testing.T) {
 
 // requireDeadAsTheNullsSay holds P and Pr's branch over T dead or living as
 // dead says, and the warning a dead one draws to what the body admits.
-func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, keyword string, dead, bodyNull bool) {
+func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnostic, keyword string, dead, restNull bool) {
 	t.Helper()
 	for name, at := range map[string]string{"P": keyword + "/0", "Pr": keyword + "/1"} {
 		union, ok := typeByName(doc, name).(*ir.Union)
@@ -142,7 +142,7 @@ func requireDeadAsTheNullsSay(t *testing.T, doc *ir.Document, diags []ir.Diagnos
 		}
 		require.Len(t, warning, 1, name)
 		said := "admits objects alone, and 1 of its branches admits no object ("
-		if bodyNull {
+		if restNull {
 			said = "admits objects alone, null aside, and 1 of its branches admits no object and no null ("
 		}
 		assert.Contains(t, warning[0], said, name)

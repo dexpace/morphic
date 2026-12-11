@@ -406,7 +406,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this allOf share no value, and its value set is elected before the rest, holding values this $ref's target does not, so the $ref is kept verbatim under Unmodeled",
+      "message": "the conjuncts of this allOf share no value, and its value set is chosen before the rest, holding values this $ref's target does not, so the $ref is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NarrowedEnum/allOf/0"
@@ -424,7 +424,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "the conjuncts of this allOf share no value, and its value set is elected before the rest, holding values this $ref's target does not, so the $ref is kept verbatim under Unmodeled",
+      "message": "the conjuncts of this allOf share no value, and its value set is chosen before the rest, holding values this $ref's target does not, so the $ref is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/NarrowedConst/allOf/0"

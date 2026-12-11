@@ -169,7 +169,7 @@ func TestNullableInference_ANullableBesideAReferenceItWidensNothingIsReported(t 
 		if testCase.excluded != "" {
 			assert.False(t, holderP(t, doc).Nullable, testCase.p)
 			assert.Equal(t, "nullable: true makes nothing nullable here: "+testCase.excluded+" null, so "+testCase.holder+
-				" is not nullable; the nullable-inference policy widens only a $ref standing alone",
+				" is not nullable; the nullable-inference policy widens only a $ref written alone",
 				openapitest.DiagMessageAt(t, diags, diag.UnwidenedNullable, ir.SeverityWarning, at), testCase.p)
 		}
 		_, offDiags := compileNullable(t, openapitest.HolderSpec("3.1.0", testCase.p, rest), true)

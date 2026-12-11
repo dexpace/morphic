@@ -26,21 +26,21 @@ import (
 // routes, each mapping value and the defaultMapping read by
 // discriminatorMapping. model is the model declaring it, whose property's
 // PropertyID locates the tag, else PropertyName; a nil model, for a union,
-// names it by PropertyName alone. branchIndexValue is a union's branches, nil
+// names it by PropertyName alone. branchIdx is a union's branches, nil
 // for a model: a union routes to its variants (branchIndex.route), a model to
 // the type each value's chain ends on (hierarchyRoute).
-func lowerDiscriminator(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, pointer jsontext.Pointer, model *ir.Model, branchIndexValue *branchIndex) (*ir.Discriminator, []ir.Diagnostic) {
+func lowerDiscriminator(loweringContext lowering.Ctx, types *compile.Types, discriminator *statement.Discriminator, pointer jsontext.Pointer, model *ir.Model, branchIdx *branchIndex) (*ir.Discriminator, []ir.Diagnostic) {
 	if discriminator == nil || !tagLocated(discriminator, model) {
 		return nil, nil
 	}
-	mapping, diags := discriminatorMapping(loweringContext, types, discriminator, branchIndexValue, pointer)
+	mapping, diags := discriminatorMapping(loweringContext, types, discriminator, branchIdx, pointer)
 	disc := &ir.Discriminator{Mapping: mapping}
 	if pid, ok := propertyIDByName(model, discriminator.PropertyName); ok {
 		disc.Property = pid
 	} else {
 		disc.PropertyName = discriminator.PropertyName
 	}
-	defaultID, defaultDiags := discriminatorDefault(loweringContext, types, discriminator, branchIndexValue, pointer)
+	defaultID, defaultDiags := discriminatorDefault(loweringContext, types, discriminator, branchIdx, pointer)
 	disc.Default = defaultID
 	return disc, append(diags, defaultDiags...)
 }
@@ -195,13 +195,13 @@ type composedByOf struct {
 // union of its subtypes would no longer be
 // (docs/compilers/openapi.md#union-beside-structure). Every reader of the
 // position asks, so it is read once a run.
-func composedByBranch(loweringContext lowering.Ctx, schema *statement.Schema, unionSite loweredUnionSite) bool {
+func composedByBranch(loweringContext lowering.Ctx, schema, holder *statement.Schema) bool {
 	discriminator := schema.Discriminator()
 	if discriminator == nil {
 		return false
 	}
-	return lowering.ReadOncePerRun(loweringContext, composedByOf{schema, unionSite.holder}, func() bool {
-		branches := unionSite.branches(loweringContext)
+	return lowering.ReadOncePerRun(loweringContext, composedByOf{schema, holder}, func() bool {
+		branches := loweredKeyword(loweringContext, schema, holder).branchesOf(holder)
 		return slices.ContainsFunc(branches, func(branch statement.Subschema) bool {
 			schemaStatement := loweringContext.Statements().Subschema(branch)
 			target := schemaStatement.Schema

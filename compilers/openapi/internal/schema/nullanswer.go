@@ -24,7 +24,7 @@ import (
 type nullAnswer uint8
 
 const (
-	// nullSaysNothing is a schema saying nothing of null, which forbids nothing.
+	// nullSaysNothing is the zero value: a schema saying nothing of null, which forbids nothing.
 	nullSaysNothing nullAnswer = iota
 	// nullForbidden is a schema null is no value of.
 	nullForbidden
@@ -58,6 +58,9 @@ func conjoinNullAnswers(a, b nullAnswer) nullAnswer {
 type nullAnswerReadings struct {
 	asDeclared, underInference, asLowered nullAnswer
 }
+
+// nullAnswerLookup returns the settled null answers of a schema statement.
+type nullAnswerLookup func(*statement.Statement) nullAnswerReadings
 
 // nullAnswerReadingsAlike is the reading of what reads the same under both
 // policies.
@@ -202,11 +205,11 @@ func typedNull(loweringContext lowering.Ctx, schema *statement.Schema) nullAnswe
 // so the result then conjoins like any type. Where it does not, nullable says
 // nothing.
 func declaredTypeAnswer(schema *statement.Schema, nullable bool) nullAnswer {
-	nullAnswerValue := typeNullAnswer(schema)
-	if nullAnswerValue == nullForbidden && nullable && nullableTrue(schema) {
+	answer := typeNullAnswer(schema)
+	if answer == nullForbidden && nullable && nullableTrue(schema) {
 		return nullAdmittedByReference
 	}
-	return nullAnswerValue
+	return answer
 }
 
 // foldNullAnswers conjoins keyword answers (conjoinNullAnswers): a schema no

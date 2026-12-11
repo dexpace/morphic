@@ -19,27 +19,38 @@ import (
 
 // besideRefOutcome is how a format or content keyword written on a conjunct
 // beside one $ref to a scalar lowers, read as its flat twin, the keyword over
-// the target's JSON type, reads it (docs/compilers/openapi.md#allof-refinement).
-type besideRefOutcome uint8
+// the target's JSON type, reads it (docs/compilers/openapi.md#allof-refinement;
+// GitHub #2426).
+type besideRefOutcome interface {
+	besideRefOutcome()
+}
 
-const (
-	// besideRefNone marks a conjunction writing no such keyword.
-	besideRefNone besideRefOutcome = iota
-	// besideRefRestricts marks a keyword selecting no primitive of its own:
-	// the position restricts the reference, carrying the twin's Encoding.
-	besideRefRestricts
-	// besideRefConjunctIsPrincipal marks a format selecting a primitive narrower
-	// than the target's root, or a contentEncoding beside a root read from the
-	// text: the conjunct writing it is the principal, the $ref kept.
-	besideRefConjunctIsPrincipal
-	// besideRefRestates marks a format the target's root already is, or lies
-	// within: it says nothing.
-	besideRefRestates
-	// besideRefKept marks a keyword kept as written beside any use: the
-	// target carries an Encoding of another name, or the format selects a
-	// primitive neither within nor wider than the target's.
-	besideRefKept
-)
+// besideRefNone marks a conjunction writing no such keyword.
+type besideRefNone struct{}
+
+// besideRefRestricts marks a keyword selecting no primitive of its own:
+// the position restricts the reference, carrying the twin's Encoding.
+type besideRefRestricts struct{}
+
+// besideRefConjunctIsPrincipal marks a format selecting a primitive narrower
+// than the target's root, or a contentEncoding beside a root read from the
+// text: the conjunct writing it is the principal, the $ref kept.
+type besideRefConjunctIsPrincipal struct{}
+
+// besideRefRestates marks a format the target's root already is, or lies
+// within: it says nothing.
+type besideRefRestates struct{}
+
+// besideRefKept marks a keyword kept as written beside any use: the
+// target carries an Encoding of another name, or the format selects a
+// primitive neither within nor wider than the target's.
+type besideRefKept struct{}
+
+func (besideRefNone) besideRefOutcome()                {}
+func (besideRefRestricts) besideRefOutcome()           {}
+func (besideRefConjunctIsPrincipal) besideRefOutcome() {}
+func (besideRefRestates) besideRefOutcome()            {}
+func (besideRefKept) besideRefOutcome()                {}
 
 // keywordBesideRef is the reading of a format, or the content vocabulary,
 // written beside a conjunction's one $ref to a scalar: the conjunct writing
@@ -51,7 +62,8 @@ const (
 // maxScalarChainNodes schemas, which leaves the keyword unread against the
 // scalar it ends on.
 type keywordBesideRef struct {
-	conjunctSchema *statement.Schema
+	outcome        besideRefOutcome
+	conjunctSchema *statement.Schema // conjunct writing the chosen format, contentEncoding, or contentMediaType
 	media          *statement.Schema
 	chainMedia     *statement.Schema
 	jsonType       statement.JSONSchemaTypeName
@@ -59,7 +71,6 @@ type keywordBesideRef struct {
 	conjunctAt     annotation.ConjunctIndex
 	mediaAt        annotation.ConjunctIndex
 	refAt          annotation.ConjunctIndex
-	outcome        besideRefOutcome
 	cut            bool
 }
 
@@ -72,16 +83,22 @@ func (r keywordBesideRef) writes(schema *statement.Schema) bool {
 // consumes reports whether the outcome reads key, a keyword schema writes, as
 // said: the conjunct's keyword where it restricts the reference or restates it.
 func (r keywordBesideRef) consumes(schema *statement.Schema, key string) bool {
-	if !r.writes(schema) || r.outcome != besideRefRestricts && r.outcome != besideRefRestates {
+	if !r.writes(schema) {
 		return false
 	}
-	return key == "format" || slices.Contains(contentKeywords, key)
+	switch r.outcome.(type) {
+	case besideRefRestricts, besideRefRestates:
+		return key == "format" || slices.Contains(contentKeywords, key)
+	case besideRefNone, besideRefConjunctIsPrincipal, besideRefKept:
+	default:
+	}
+	return false
 }
 
 // principalAt returns where the conjunct the position lowers from is among the
 // conjuncts: the conjunct where it is chosen, else the $ref.
 func (r keywordBesideRef) principalAt() annotation.ConjunctIndex {
-	if r.outcome == besideRefConjunctIsPrincipal {
+	if _, ok := r.outcome.(besideRefConjunctIsPrincipal); ok {
 		return r.conjunctAt
 	}
 	return r.refAt
@@ -120,7 +137,7 @@ type chainNodeConjuncts struct {
 	mediaAt    annotation.ConjunctIndex
 }
 
-// conjunct returns the conjunct whose keyword decides the reading, the
+// conjunctSchema returns the conjunct whose keyword decides the reading, the
 // format's, else contentEncoding's, else the content vocabulary's, and where it
 // is among the conjuncts, nil where none writes one.
 func (l chainNodeConjuncts) conjunctSchema() (*statement.Schema, annotation.ConjunctIndex) {
@@ -166,7 +183,7 @@ func besideRefsOf(loweringContext lowering.Ctx) *besideRefStore {
 // once a run, and the zero reading where it writes no such conjunction.
 func besideRefOf(loweringContext lowering.Ctx, schema *statement.Schema) keywordBesideRef {
 	if !writesConjuncts(schema) {
-		return keywordBesideRef{}
+		return keywordBesideRef{outcome: besideRefNone{}}
 	}
 	store := besideRefsOf(loweringContext)
 	if read, ok := store.read[schema]; ok {
@@ -185,14 +202,14 @@ func readBesideRef(loweringContext lowering.Ctx, schema *statement.Schema) keywo
 	chainNode, ok := chainNodeConjunctsOf(loweringContext, schema)
 	conjunctSchema, _ := chainNode.conjunctSchema()
 	if !ok || conjunctSchema == nil {
-		return keywordBesideRef{}
+		return keywordBesideRef{outcome: besideRefNone{}}
 	}
 	target, within := scalarChainOf(loweringContext, chainNode.ref)
 	if !within {
-		return keywordBesideRef{conjunctSchema: conjunctSchema, cut: true}
+		return keywordBesideRef{outcome: besideRefNone{}, conjunctSchema: conjunctSchema, cut: true}
 	}
 	if !target.ok || !chainNode.typesWithin(target.root.jsonType) {
-		return keywordBesideRef{}
+		return keywordBesideRef{outcome: besideRefNone{}}
 	}
 	return chainNode.read(target.root)
 }
@@ -338,15 +355,15 @@ func (l chainNodeConjuncts) read(target scalarRoot) keywordBesideRef {
 func enumOutcome(target scalarRoot, conjunctSchema *statement.Schema, flatShape scalarShape) besideRefOutcome {
 	switch {
 	case declaresContentVocabulary(conjunctSchema):
-		return besideRefNone
+		return besideRefNone{}
 	case !flatShape.selectsNoPrimitive(target.jsonType):
-		return besideRefKept
+		return besideRefKept{}
 	case !target.carries:
-		return besideRefRestricts
+		return besideRefRestricts{}
 	case target.encoding == writtenFormat(conjunctSchema):
-		return besideRefRestates
+		return besideRefRestates{}
 	default:
-		return besideRefKept
+		return besideRefKept{}
 	}
 }
 
@@ -360,13 +377,13 @@ func enumOutcome(target scalarRoot, conjunctSchema *statement.Schema, flatShape 
 func contentOutcome(target scalarRoot, content string) besideRefOutcome {
 	switch {
 	case target.jsonType != statement.KindString:
-		return besideRefNone
+		return besideRefNone{}
 	case encodesTextRoot(target, content):
-		return besideRefConjunctIsPrincipal
+		return besideRefConjunctIsPrincipal{}
 	case target.carries && target.encoding != "" && target.encoding != content:
-		return besideRefKept
+		return besideRefKept{}
 	default:
-		return besideRefRestricts
+		return besideRefRestricts{}
 	}
 }
 
@@ -400,19 +417,19 @@ func formatOutcome(target scalarRoot, flatShape scalarShape) besideRefOutcome {
 	switch {
 	case flatShape.selectsNoPrimitive(target.jsonType) && target.carries:
 		if target.encoding == flatShape.format {
-			return besideRefRestates
+			return besideRefRestates{}
 		}
-		return besideRefKept
+		return besideRefKept{}
 	case flatShape.selectsNoPrimitive(target.jsonType):
-		return besideRefRestricts
+		return besideRefRestricts{}
 	case flatShape.base == target.root:
-		return besideRefRestates
+		return besideRefRestates{}
 	case target.root == plain, typeformat.Relate(flatShape.base, target.root) == typeformat.ANarrower:
-		return besideRefConjunctIsPrincipal
+		return besideRefConjunctIsPrincipal{}
 	case typeformat.Relate(target.root, flatShape.base) == typeformat.ANarrower:
-		return besideRefRestates
+		return besideRefRestates{}
 	default:
-		return besideRefKept
+		return besideRefKept{}
 	}
 }
 
@@ -498,7 +515,8 @@ func chainNodeOver(chainNode chainNodeConjuncts, read chainedRoot) chainedRoot {
 	if conjunctSchema, _ := chainNode.conjunctSchema(); conjunctSchema == nil {
 		return read
 	}
-	switch over := chainNode.read(read.root); over.outcome {
+	over := chainNode.read(read.root)
+	switch over.outcome.(type) {
 	case besideRefRestricts:
 		read.root.encoding, read.root.carries = restrictionName(over), true
 		read.root.media = over.mediaConjunct()
@@ -509,6 +527,7 @@ func chainNodeOver(chainNode chainNodeConjuncts, read chainedRoot) chainedRoot {
 			break
 		}
 		read.root.root, read.root.encoding, read.root.carries = over.flatShape.base, over.flatShape.format, !over.flatShape.shared
+	case besideRefNone, besideRefRestates, besideRefKept:
 	default:
 	}
 	return read
@@ -614,17 +633,17 @@ func enumRootOf(schema *statement.Schema, jsonType statement.JSONSchemaTypeName)
 // the principal, or the conjunct writing a format it chooses, read as its flat
 // twin, the $ref then kept as a beaten conjunct; on both sides of a bound of
 // the read alike, as the chain's root is read whole.
-func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct) (refinementDecision, bool) {
+func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, entryCount int, conjuncts []conjunct) (refinementDecision, bool) {
 	read := besideRefOf(loweringContext, schema)
-	if read.outcome == besideRefNone {
-		return refinementDecision{}, false
+	if _, none := read.outcome.(besideRefNone); none {
+		return nil, false
 	}
 	at := slices.IndexFunc(conjuncts, func(conjunct conjunct) bool { return conjunct.entryIndex == read.principalAt() })
 	if at < 0 {
-		return refinementDecision{}, false
+		return nil, false
 	}
-	refChoiceReasons := make([]refChoiceReason, len(comp.entries))
-	if read.outcome == besideRefConjunctIsPrincipal {
+	refChoiceReasons := make([]refChoiceReason, entryCount)
+	if _, chosen := read.outcome.(besideRefConjunctIsPrincipal); chosen {
 		refChoiceReasons[read.refAt] = refChoiceReasonBesideConjunct(read)
 		conjuncts[at].read = flatSpellingRead(conjuncts[at].read, read)
 	}
@@ -633,9 +652,13 @@ func besideRefDecision(loweringContext lowering.Ctx, schema *statement.Schema, c
 		admittedTogether = admittedTogether.and(conjunct.read)
 	}
 	principal := &conjuncts[at]
-	refinementValue := refinement{refChoiceReasons: refChoiceReasons, admittedTogether: admittedTogether, loweredAdmits: loweredAdmitsOf(loweringContext, schema, principal), besideRef: read}
+	refined := refinement{refChoiceReasons: refChoiceReasons, admittedTogether: admittedTogether, loweredAdmits: loweredAdmitsOf(loweringContext, schema, principal), besideRef: read}
 	refAt, readsThrough := readThrough(conjuncts, principal)
-	return refinementDecision{refinement: refinementValue, principalAt: principal.entryIndex, refAt: refAt, outcome: decisionRefines, hasPrincipal: true, readsThrough: readsThrough}, true
+	out := refinedDecision{refinement: refined, principal: new(principal.entryIndex)}
+	if readsThrough {
+		out.ref = new(refAt)
+	}
+	return out, true
 }
 
 // refChoiceReasonBesideConjunct returns how the $ref a chosen conjunct passed
@@ -651,14 +674,14 @@ func refChoiceReasonBesideConjunct(read keywordBesideRef) refChoiceReason {
 // flatSpellingRead is what a chosen conjunct's conjunct, read as admitted,
 // admits as its flat twin does: the kinds of the target's JSON type, null as it
 // reads it, held to the format the twin's primitive is where it writes one.
-func flatSpellingRead(read admitted, besideRefValue keywordBesideRef) admitted {
-	read.kinds &= kindsOfTypeName(besideRefValue.jsonType) | kindNull
-	format := writtenFormat(besideRefValue.conjunctSchema)
+func flatSpellingRead(read admitted, beside keywordBesideRef) admitted {
+	read.kinds &= kindsOfTypeName(beside.jsonType) | kindNull
+	format := writtenFormat(beside.conjunctSchema)
 	if format == "" {
 		return read
 	}
-	primitive, listed := typeformat.Lookup(string(besideRefValue.jsonType) + "/" + format)
-	read.forms = []scalarForm{{conjunctSchema: besideRefValue.conjunctSchema, spelled: format, primitive: primitive, listed: listed}}
+	primitive, listed := typeformat.Lookup(string(beside.jsonType) + "/" + format)
+	read.forms = []scalarForm{{conjunctSchema: beside.conjunctSchema, spelled: format, primitive: primitive, listed: listed}}
 	return read
 }
 
@@ -666,20 +689,20 @@ func flatSpellingRead(read admitted, besideRefValue keywordBesideRef) admitted {
 // flat twin: the target's JSON type where schema is the chosen format's
 // conjunct writing no type, and "" for any other.
 func (r keywordBesideRef) flatSpellingTypeOf(schema *statement.Schema) statement.JSONSchemaTypeName {
-	if r.outcome != besideRefConjunctIsPrincipal || schema != r.conjunctSchema || writesType(schema) {
+	if _, chosen := r.outcome.(besideRefConjunctIsPrincipal); !chosen || schema != r.conjunctSchema || writesType(schema) {
 		return ""
 	}
 	return r.jsonType
 }
 
-// typingOfFlatSpelling returns typingValue, a schema's own typing, or, where it
+// typingOfFlatSpelling returns typed, a schema's own typing, or, where it
 // names no type and flatSpellingType does, the type it names
 // (nodePlacement.flatSpellingType).
-func typingOfFlatSpelling(typingValue typing, flatSpellingType statement.JSONSchemaTypeName) typing {
-	if flatSpellingType == "" || !typingValue.top() {
-		return typingValue
+func typingOfFlatSpelling(typed typing, flatSpellingType statement.JSONSchemaTypeName) typing {
+	if flatSpellingType == "" || !typed.top() {
+		return typed
 	}
-	return typing{types: []statement.JSONSchemaTypeName{flatSpellingType}}
+	return typing{types: []statement.JSONSchemaTypeName{flatSpellingType}, by: byType}
 }
 
 // restrictionEncoding returns the Encoding schema, written at pointer,
@@ -691,7 +714,7 @@ func typingOfFlatSpelling(typingValue typing, flatSpellingType statement.JSONSch
 func restrictionEncoding(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
 ) (*ir.Encoding, []ir.Diagnostic) {
 	read := besideRefOf(loweringContext, schema)
-	if read.outcome != besideRefRestricts {
+	if _, restricts := read.outcome.(besideRefRestricts); !restricts {
 		return nil, nil
 	}
 	if !takesContent(kindsOfTypeNameOrAny(read.jsonType)) {
@@ -731,7 +754,7 @@ func conjunctPointer(loweringContext lowering.Ctx, schema *statement.Schema, poi
 // $ref reads where no conjunct writes them, as its flat twin reads the
 // target's, nil where none does or the reading chooses no contentEncoding.
 func (r keywordBesideRef) chosenEncodingMedia() *statement.Schema {
-	if r.outcome != besideRefConjunctIsPrincipal || r.conjunctSchema == nil || writtenFormat(r.conjunctSchema) != "" {
+	if _, chosen := r.outcome.(besideRefConjunctIsPrincipal); !chosen || r.conjunctSchema == nil || writtenFormat(r.conjunctSchema) != "" {
 		return nil
 	}
 	return r.chainMedia
@@ -742,14 +765,23 @@ func (r keywordBesideRef) chosenEncodingMedia() *statement.Schema {
 // writes it as a conjunct whose restriction carries it, or keeps it as a
 // keyword beside a target carrying an Encoding of another name (keptContent).
 func (r keywordBesideRef) readsContentOf(schema *statement.Schema) bool {
-	return r.writes(schema) && (r.outcome == besideRefRestricts || r.outcome == besideRefKept) && declaresContentVocabulary(schema)
+	if !r.writes(schema) || !declaresContentVocabulary(schema) {
+		return false
+	}
+	switch r.outcome.(type) {
+	case besideRefRestricts, besideRefKept:
+		return true
+	case besideRefNone, besideRefConjunctIsPrincipal, besideRefRestates:
+	default:
+	}
+	return false
 }
 
 // keptContent returns the content keywords schema, the position, writes that
 // it keeps beside a target carrying an Encoding of another name, as a format
 // written there is kept, where it writes them as its own keywords.
 func (r keywordBesideRef) keptContent(schema *statement.Schema) []string {
-	if !r.writes(schema) || r.outcome != besideRefKept {
+	if _, kept := r.outcome.(besideRefKept); !kept || !r.writes(schema) {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(contentKeywords), func(key string) bool { return !hasKey(schema, key) })
@@ -759,7 +791,8 @@ func (r keywordBesideRef) keptContent(schema *statement.Schema) []string {
 // writes is kept beside a target carrying an Encoding of another name, so
 // it is reported as a kept format is, not as content no shape holds.
 func (r keywordBesideRef) keepsContentOf(schema *statement.Schema) bool {
-	return r.outcome == besideRefKept && r.writes(schema) && declaresContentVocabulary(schema)
+	_, kept := r.outcome.(besideRefKept)
+	return kept && r.writes(schema) && declaresContentVocabulary(schema)
 }
 
 // restrictedUse interns at pointer the Scalar over target carrying enc, the
@@ -783,7 +816,7 @@ func restrictedUse(loweringContext lowering.Ctx, types *compile.Types, target ir
 // what the schema deciding it writes (DecidingSchema) otherwise.
 func RestrictionContentEncoding(loweringContext lowering.Ctx, schema *statement.Schema) string {
 	read := besideRefOf(loweringContext, schema)
-	if read.outcome != besideRefRestricts {
+	if _, restricts := read.outcome.(besideRefRestricts); !restricts {
 		return ""
 	}
 	return read.conjunctSchema.TextKeywords().ContentEncoding

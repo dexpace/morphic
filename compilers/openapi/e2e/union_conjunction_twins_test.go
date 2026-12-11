@@ -41,7 +41,7 @@ func nullBranch(version string) string {
 	return "type: 'null'"
 }
 
-// TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject holds that a union of
+// TestUnionBesideRest_ALoneNullBranchLiftsOntoTheObject holds that a union of
 // null branches alone beside an object keeping null out lowers, in every
 // spelling and at 3.0 and 3.1, with the nullable-inference policy on, to the
 // object's Model behind a reference admitting null that the policy marks, its
@@ -50,7 +50,7 @@ func nullBranch(version string) string {
 // kept on the Model. With the policy off the null branch is dead: the Model
 // keeps the union, and the schema draws the warning that no instance
 // satisfies it.
-func TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject(t *testing.T) {
+func TestUnionBesideRest_ALoneNullBranchLiftsOntoTheObject(t *testing.T) {
 	t.Parallel()
 	const object = "type: object, properties: {a: {type: string}}"
 	for _, version := range []string{"3.0.3", "3.1.0"} {
@@ -91,7 +91,7 @@ func TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject(t *testing.T) {
 	}
 }
 
-// TestUnionBesideBody_ATypeListBranchIsSplitByKind holds that a branch listing
+// TestUnionBesideRest_ATypeListBranchIsSplitByKind holds that a branch listing
 // several types beside a body split by kind is distributed over its kinds in
 // every spelling, at 3.1 and 3.2, where a type list is written, and under
 // either policy: its variant is a Union of one node per type, the object's a
@@ -99,7 +99,7 @@ func TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject(t *testing.T) {
 // string bounds over the branch's own string node, which keeps what the
 // branch writes of strings, and a null listed is the variant's. No string the
 // source admits is left without a variant admitting it.
-func TestUnionBesideBody_ATypeListBranchIsSplitByKind(t *testing.T) {
+func TestUnionBesideRest_ATypeListBranchIsSplitByKind(t *testing.T) {
 	t.Parallel()
 	const body = "properties: {a: {type: string}}, minLength: 3"
 	rows := openapitest.Rows(map[string][2]string{
@@ -139,10 +139,10 @@ func TestUnionBesideBody_ATypeListBranchIsSplitByKind(t *testing.T) {
 	}
 }
 
-// refBodyShared are the components the $ref-body rows name: the body's
+// refRestShared are the components the $ref-body rows name: the body's
 // scalar, a uuid and a patterned string a branch names, and the allOf of the
 // body and each branch, whose lowering each variant is.
-var refBodyShared = []string{
+var refRestShared = []string{
 	"B: {type: string, maxLength: 40}",
 	"U: {type: string, format: uuid}",
 	"C: {type: string, pattern: '^c'}",
@@ -157,22 +157,22 @@ var refBodyShared = []string{
 	"TwinBoundedU: {allOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/U', maxLength: 3}]}",
 }
 
-// refBodyTwins names, for each $ref-body row, the twin of each of its
+// refRestTwins names, for each $ref-body row, the twin of each of its
 // branches: the allOf of the body and that branch, written as a component.
-var refBodyTwins = map[string][]string{
+var refRestTwins = map[string][]string{
 	"Formats": {"TwinUuid", "TwinFoo"}, "Refs": {"TwinU", "TwinC"}, "Bounded": {"TwinUuid", "TwinDate"},
 	"Typed": {"TwinTypedUuid", "TwinTypedShort"}, "RefSiblings": {"TwinDescribedC", "TwinBoundedU"},
 }
 
 // sameNode holds got, a variant's view, to want, the view of the node its allOf
 // twin lowers to, in all but where each sits.
-func sameNode(t *testing.T, want, got bodyView, label string) {
+func sameNode(t *testing.T, want, got restView, label string) {
 	t.Helper()
 	want.Space, got.Space, want.Nullable, got.Nullable = "", "", false, false
 	assert.Equal(t, want, got, "%s lowers as its allOf twin", label)
 }
 
-// TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf holds that a union
+// TestUnionBesideRest_ARefRestConjoinsEachBranchAsItsAllOf holds that a union
 // beside a body holding one $ref to a scalar is a Union of the branches, each
 // lowered as the allOf of the body and the branch lowers, in every spelling, at
 // 3.0 and 3.1: a recognized format the primitive it chooses with the $ref kept,
@@ -180,7 +180,7 @@ func sameNode(t *testing.T, want, got bodyView, label string) {
 // its $ref too, the one of the two $refs the choice keeps, and a type beside
 // the body's $ref in each variant. The target's bounds stay its own; the Union
 // keeps the body's length, which binds no uuid's text.
-func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
+func TestUnionBesideRest_ARefRestConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	t.Parallel()
 	const body = "$ref: '#/components/schemas/B'"
 	rows := openapitest.Rows(map[string][2]string{
@@ -193,11 +193,11 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
-			readings := compileSpellingRowsWith(t, openapi.Options{}, version, refBodyShared, rows)
+			readings := compileSpellingRowsWith(t, openapi.Options{}, version, refRestShared, rows)
 			forgiveLaterVersion(t, version, readings, rows)
 			openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 			doc := compileRefTwins(t, version)
-			for row, names := range refBodyTwins {
+			for row, names := range refRestTwins {
 				union := readings[false][row]["Flat"]["component"].View
 				require.Equal(t, ir.KindUnion, union.Kind, row)
 				require.Len(t, union.Variants, len(names), row)
@@ -215,12 +215,12 @@ func TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf(t *testing.T) {
 	}
 }
 
-// TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest holds that a
+// TestUnionBesideRest_ARefRestConjoinsWhereverItsConjunctsNest holds that a
 // union beside a body holding one $ref to a scalar lowers as written flat
 // wherever the body's conjuncts stay, at 3.0 and 3.1: on the one entry writing
 // the $ref, a type, a note and a bound beside the union, with the bound in an
 // allOf of the union's own entry, and with the $ref there.
-func TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest(t *testing.T) {
+func TestUnionBesideRest_ARefRestConjoinsWhereverItsConjunctsNest(t *testing.T) {
 	t.Parallel()
 	const ref, union = "$ref: '#/components/schemas/B'", "oneOf: [{format: uuid}, {format: date}]"
 	rows := []openapitest.Row{{Name: "Nested", Spellings: map[string]string{
@@ -232,7 +232,7 @@ func TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest(t *testing.T) 
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
-			readings := compileSpellingRowsWith(t, openapi.Options{}, version, refBodyShared, rows)
+			readings := compileSpellingRowsWith(t, openapi.Options{}, version, refRestShared, rows)
 			forgiveLaterVersion(t, version, readings, rows)
 			openapitest.RequireRowsAlike(t, readings, rows, "Flat")
 			union := readings[false]["Nested"]["Flat"]["component"].View
@@ -242,11 +242,11 @@ func TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest(t *testing.T) 
 	}
 }
 
-// compileRefTwins compiles refBodyShared at version.
+// compileRefTwins compiles refRestShared at version.
 func compileRefTwins(t *testing.T, version string) *ir.Document {
 	t.Helper()
 	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{
-		{Path: "twins.yaml", Data: []byte(admissionSpec(version, "", refBodyShared...))},
+		{Path: "twins.yaml", Data: []byte(admissionSpec(version, "", refRestShared...))},
 	}, compilers.Options{})
 	require.NoError(t, err)
 	requireVerifies(t, doc, diags)
@@ -278,7 +278,7 @@ func flatEnumRows(version string) (rows, twins []openapitest.Row) {
 // asFlatTwin is view as its flat twin's is compared: the union it keeps aside,
 // and each variant's namespace, a Literal minted for a union's member where an
 // enum's own is hoisted.
-func asFlatTwin(view bodyView) bodyView {
+func asFlatTwin(view restView) restView {
 	view.Kept = nil
 	view.Variants = slices.Clone(view.Variants)
 	for i := range view.Variants {
@@ -287,14 +287,14 @@ func asFlatTwin(view bodyView) bodyView {
 	return view
 }
 
-// TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum holds that a union
+// TestUnionBesideRest_AUnionOfValueSetsLowersAsItsFlatEnum holds that a union
 // whose branches are all value sets, beside a body, lowers as the flat enum of
 // the members the body admits lowers, in every spelling, at 3.0 and 3.1 under
 // either policy, members spanning a string and a number or holding null:
 // two kinds make the Union of literals a mixed enum does, and a null is the
 // reference's as beside an enum listing it. The node holds the union whole,
 // which is kept nowhere, the findings alike.
-func TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum(t *testing.T) {
+func TestUnionBesideRest_AUnionOfValueSetsLowersAsItsFlatEnum(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0"} {
 		rows, twins := flatEnumRows(version)

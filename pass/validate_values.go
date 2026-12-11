@@ -61,8 +61,9 @@ func checkValues(doc *ir.Document, chains *aliasChains, admission *valueAdmissio
 		diags = site.appendExamples(diags, position.examples)
 	})
 	var params []ir.ParameterID
+	base := valueSite{chains: chains, admission: admission}
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		diags = appendScenarioValues(diags, chains, admission, &operation, &params)
+		diags = appendScenarioValues(diags, base, &operation, &params)
 	})
 	return admission.appendUnjudged(diags)
 }
@@ -102,19 +103,16 @@ func exampleLabel(ex *ir.Example, i int) string {
 // what they name does not admit: each input parameter, against the parameter of
 // its ID, and the content of the error a scenario ends in, against the error's
 // type. params holds the sorted IDs of one input.
-func appendScenarioValues(diags []ir.Diagnostic, chains *aliasChains, admission *valueAdmission,
-	operation *ir.Operation, params *[]ir.ParameterID,
-) []ir.Diagnostic {
+func appendScenarioValues(diags []ir.Diagnostic, base valueSite, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
+	base.node, base.from = string(operation.ID), operation.Provenance
 	for i := range operation.Examples {
 		ex := &operation.Examples[i]
 		if ex.Input != nil {
-			diags = appendInputValues(diags, chains, admission, operation, ex, i, params)
+			diags = appendInputValues(diags, base, operation, ex, i, params)
 		}
 		if ex.Error != nil {
-			site := valueSite{
-				chains: chains, admission: admission, node: string(operation.ID),
-				from: operation.Provenance, ref: ex.Error.Type,
-			}
+			site := base
+			site.ref = ex.Error.Type
 			if why := site.fits(&ex.Error.Content); why != "" {
 				diags = append(diags, site.finding("pass/example-outside-type",
 					"scenario "+exampleLabel(ex, i)+" error "+why))
@@ -128,9 +126,7 @@ func appendScenarioValues(diags []ir.Diagnostic, chains *aliasChains, admission 
 // operation, whose value the parameter's type does not admit, in the order of
 // their IDs. An input naming a parameter operation does not declare is skipped:
 // pass/param-binding-mismatch has it.
-func appendInputValues(diags []ir.Diagnostic, chains *aliasChains, admission *valueAdmission,
-	operation *ir.Operation, ex *ir.Example, i int, params *[]ir.ParameterID,
-) []ir.Diagnostic {
+func appendInputValues(diags []ir.Diagnostic, base valueSite, operation *ir.Operation, ex *ir.Example, i int, params *[]ir.ParameterID) []ir.Diagnostic {
 	*params = (*params)[:0]
 	for id := range ex.Input.Params {
 		*params = append(*params, id)
@@ -141,10 +137,8 @@ func appendInputValues(diags []ir.Diagnostic, chains *aliasChains, admission *va
 		if pm == nil {
 			continue
 		}
-		site := valueSite{
-			chains: chains, admission: admission, node: string(operation.ID),
-			from: operation.Provenance, ref: pm.Type, own: pm.Constraints,
-		}
+		site := base
+		site.ref, site.own = pm.Type, pm.Constraints
 		value := ex.Input.Params[id]
 		if why := site.fits(&value); why != "" {
 			diags = append(diags, site.finding("pass/example-outside-type",

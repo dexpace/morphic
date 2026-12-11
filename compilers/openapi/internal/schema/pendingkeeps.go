@@ -44,21 +44,21 @@ func entrySiteAt(comp allOfComposition, pointer jsontext.Pointer, role annotatio
 }
 
 // addPendingKeeping records on pendingKeeps, as site's, a pending keep of each
-// of keepingValue's keys schema writes, by the YAML node the node renders when
+// of keepSpec's keys schema writes, by the YAML node the node renders when
 // it settles; a key schema does not write is never kept.
 func addPendingKeeping(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, site annotation.ConjunctSite, schema *statement.Schema,
-	keepingValue keeping,
+	keepSpec keeping,
 ) {
-	if len(keepingValue.keys) == 0 {
+	if len(keepSpec.keys) == 0 {
 		return
 	}
-	keepingID := runTrackersOf(loweringContext).settlementHandlers.addKeeping(keepingValue)
-	for _, keyword := range keepingValue.keys {
+	keepingID := runTrackersOf(loweringContext).settlementHandlers.addKeeping(keepSpec)
+	for _, keyword := range keepSpec.keys {
 		node := keyNode(schema, keyword)
 		if node == nil {
 			continue
 		}
-		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", keyword), keyword, nil, keepingValue.reason, keepingID)
+		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", keyword), keyword, nil, keepSpec.reason, keepingID)
 		pendingKeep.Written, pendingKeep.Modifies = node, boundModifiedBy(keyword, node)
 		pendingKeeps.Add(pendingKeep)
 	}
@@ -136,8 +136,8 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 	for _, keyword := range pendingKept {
 		keywords[keyword] = true
 	}
-	for _, keptEntryValue := range kept {
-		for _, key := range keptEntryValue.own {
+	for _, entryKept := range kept {
+		for _, key := range entryKept.own {
 			keywords[key] = true
 		}
 	}
@@ -147,7 +147,7 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 	addWrittenPendingKeeps(loweringContext, pendingKeeps, positionSite(comp.pointer), schema, keywords, textIntersection.consumedFrom(schema))
 	principalAt, inline := inlinePrincipal(principal)
 	for _, entry := range comp.entries {
-		if !stated(entry.schema.Schema) || entry.schema.Ref != nil && !failedRef(loweringContext, entry) {
+		if !stated(entry.schema.Schema) || entry.schema.Ref != nil && !failedRef(loweringContext, entry.schema) {
 			continue
 		}
 		role := annotation.WritesBeside
@@ -156,7 +156,7 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 		}
 		site := entrySiteAt(comp, entry.pointer, role)
 		if addWrittenPendingKeeps(loweringContext, pendingKeeps, site, entry.schema.Schema, keywords, textIntersection.consumedFrom(entry.schema.Schema)) {
-			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, entry, site))
+			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp.pointer, comp.subject(), entry, site))
 		}
 	}
 }
@@ -167,9 +167,9 @@ func addWritingPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 // nothing (docs/compilers/openapi.md#allof-inline-residue). Its record carries
 // no report: a flattened entry keeps nothing another conjunct writes otherwise.
 // An entry comp does not hold is not recorded.
-func recordFlattenedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, comp allOfComposition, site annotation.ConjunctSite) {
+func recordFlattenedEntry(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, entries []allOfEntry, site annotation.ConjunctSite) {
 	if i, listed := site.Order.Entry(); listed {
-		entry := comp.entries[i]
+		entry := entries[i]
 		whole, _ := renderedWhole(entry.schema.Node)
 		pendingKeeps.AddEntry(annotation.KeptAllOfEntry{Site: site, Whole: whole, Provenance: loweringContext.Place().At(entry.pointer)})
 	}
@@ -264,8 +264,8 @@ type pendingSettlementHandlers struct {
 	muteFilters  []func(ir.Diagnostic) bool
 }
 
-func (handlers *pendingSettlementHandlers) addKeeping(keepingValue keeping) annotation.KeepingID {
-	handlers.keepings = append(handlers.keepings, keepingValue)
+func (handlers *pendingSettlementHandlers) addKeeping(keepSpec keeping) annotation.KeepingID {
+	handlers.keepings = append(handlers.keepings, keepSpec)
 	return annotation.KeepingID(len(handlers.keepings))
 }
 
@@ -284,10 +284,10 @@ func (handlers *pendingSettlementHandlers) addMute(filter func(ir.Diagnostic) bo
 	return annotation.MuteGroup(len(handlers.muteFilters))
 }
 
-// settleOn settles pendingKeeps onto unmodeled, a node's or a carrier's,
+// SettleOn settles pendingKeeps onto unmodeled, a node's or a carrier's,
 // reading what unmodeled already holds as written at the position at, its
 // reports already drawn.
-func settleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.PendingKeeps, at jsontext.Pointer) []ir.Diagnostic {
+func SettleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeeps *annotation.PendingKeeps, at jsontext.Pointer) []ir.Diagnostic {
 	if pendingKeeps.Empty() {
 		return nil
 	}

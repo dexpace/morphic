@@ -14,38 +14,37 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// lowerPrincipal lowers refinementValue's principal where schema, written at
+// lowerPrincipal lowers refined's principal where schema, written at
 // pointer, refines (docs/compilers/openapi.md#allof-refinement): an inline
 // entry's node stands at pointer for the whole conjunction, its children and
 // reports where they are written.
-func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refinementValue refinement,
+func lowerPrincipal(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, refined refinement,
 ) (builtPosition, []ir.Diagnostic) {
-	entry := refinementValue.principal
-	resolvePassedOverRefs(loweringContext, types, refinementValue)
+	entry := refined.principal
+	resolvePassedOverRefs(loweringContext, types, refined.comp.entries, entry)
 	if entry.schema.Ref != nil {
 		ref, diags := schemaRefHomed(loweringContext, types, depth, entry.schema, entry.pointer, annotation.HomeOwnNode)
 		return builtPosition{id: ref.Target}, diags
 	}
-	placement := nodePlacement{position: schema, positionPointer: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), flatSpellingType: refinementValue.besideRef.flatSpellingTypeOf(entry.schema.Schema)}
+	placement := nodePlacement{position: schema, positionPointer: pointer, homes: boundsHeldAt(loweringContext, schema, pointer), flatSpellingType: refined.besideRef.flatSpellingTypeOf(entry.schema.Schema)}
 	built, ref, bodyDiags, afterDiags := lowerSchemaBody(loweringContext, types, depth, entry.schema.Schema, entry.pointer, placement)
 	diags := slices.Concat(bodyDiags, afterDiags)
 	if built.node != nil {
 		// The node keeps the content vocabulary the entry writes where it holds
 		// none, as the entry's own node would (recordUnplacedContent).
 		keeping := unplacedContent(loweringContext, entry.schema.Schema, built.node, entry.pointer)
-		diags = append(diags, keepAround(loweringContext, placement, &built, entry.schema.Schema, entry.pointer, keeping)...)
+		diags = append(diags, keepAround(loweringContext, placement.position, placement.positionPointer, &built, entry.schema.Schema, entry.pointer, keeping)...)
 	} else {
 		built.id = ref.Target
 	}
 	return built, diags
 }
 
-// resolvePassedOverRefs resolves each $ref of refinementValue but its
-// principal: nothing else may lower what a $ref the principal was chosen over
-// names.
-func resolvePassedOverRefs(loweringContext lowering.Ctx, types *compile.Types, refinementValue refinement) {
-	for _, entry := range refinementValue.comp.entries {
-		if entry.schema.Ref != nil && !refinementValue.principalIs(entry) {
+// resolvePassedOverRefs resolves each $ref of entries but principal: nothing
+// else may lower what a $ref the principal was chosen over names.
+func resolvePassedOverRefs(loweringContext lowering.Ctx, types *compile.Types, entries []allOfEntry, principal *allOfEntry) {
+	for _, entry := range entries {
+		if entry.schema.Ref != nil && (principal == nil || principal.pointer != entry.pointer || principal.schema != entry.schema) {
 			resolveSchemaRef(loweringContext, types, entry.schema)
 		}
 	}
@@ -55,15 +54,16 @@ func resolvePassedOverRefs(loweringContext lowering.Ctx, types *compile.Types, r
 // lowered to, for the reports of what it keeps and of conjuncts sharing no
 // value: a use of a conjunct for a $ref principal, and for an inline one what
 // it lowers to written alone.
-func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, principal *allOfEntry, positionNode ir.TypeDef,
+func refinedShape(loweringContext lowering.Ctx, schema *statement.Schema, subject string, principal *allOfEntry, positionNode ir.TypeDef,
 	named string,
 ) string {
+	_, isNullIntersection := decisionOf(loweringContext, schema).(refinedNullIntersectionDecision)
 	switch {
-	case principal == nil && decisionOf(loweringContext, schema).outcome == decisionRefinesNullIntersection:
+	case principal == nil && isNullIntersection:
 		return nodeShape(ir.KindEnum)
 	case principal == nil:
 		return undecidedShape
-	case principal.schema.Ref != nil && comp.subject() == "this schema":
+	case principal.schema.Ref != nil && subject == "this schema":
 		return "a use of one of its conjuncts"
 	case principal.schema.Ref != nil:
 		return "a use of one of its allOf conjuncts"
@@ -102,12 +102,14 @@ func undecidedTypes(loweringContext lowering.Ctx, schema *statement.Schema) []st
 	decision := decisionOf(loweringContext, schema)
 	// A principal the keywords beside the allOf are chooses no entry, so the
 	// types are read here as where none is chosen.
-	if _, principalIsEntry := namedEntry(decision.principal()); !decision.refines() || principalIsEntry || decision.outcome == decisionRefinesKeepingAllOfWhole {
+	refined, refines := decisionRefines(decision)
+	_, keepsAllOfWhole := decision.(refinedKeepingAllOfWholeDecision)
+	if _, principalIsEntry := namedEntry(decisionPrincipal(decision)); !refines || principalIsEntry || keepsAllOfWhole {
 		return nil
 	}
 	kinds, inferred := lowersTo(loweringContext, loweringContext.Statements().Read(schema))
-	kinds &= sharedKinds(decision.refinement.admittedTogether) &^ kindNull
-	named := decision.refinement.kindsNamed && kinds != everyKindButNull
+	kinds &= sharedKinds(refined.admittedTogether) &^ kindNull
+	named := refined.kindsNamed && kinds != everyKindButNull
 	if kinds == 0 || !named && (kinds&^primitiveKinds != 0 || inferred) {
 		return nil
 	}

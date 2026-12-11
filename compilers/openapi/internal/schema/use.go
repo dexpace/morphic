@@ -200,12 +200,12 @@ type readThroughAllOfReference struct {
 // pointer, and false for a schema a use does not read past.
 func readThroughAllOfReferenceOf(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer) (readThroughAllOfReference, bool) {
 	if refinement, refined := refinementOf(loweringContext, schema, pointer); refined {
-		readThroughAllOfReferenceValue := readThroughAllOfReference{admits: refinement.admittedTogether}
+		allOfReadThrough := readThroughAllOfReference{admits: refinement.admittedTogether}
 		if refinement.ref != nil {
-			readThroughAllOfReferenceValue.ref, readThroughAllOfReferenceValue.passedOver = refinement.ref.schema, !refinement.principalIs(*refinement.ref)
-			readThroughAllOfReferenceValue.narrows = readThroughAllOfReferenceValue.passedOver || refinement.loweredAdmits.narrowedTo(refinement.admittedTogether)
+			allOfReadThrough.ref, allOfReadThrough.passedOver = refinement.ref.schema, !refinement.principalIs(*refinement.ref)
+			allOfReadThrough.narrows = allOfReadThrough.passedOver || refinement.loweredAdmits.narrowedTo(refinement.admittedTogether)
 		}
-		return readThroughAllOfReferenceValue, true
+		return allOfReadThrough, true
 	}
 	ref := throughRef(loweringContext, schema)
 	if ref == nil {
@@ -233,8 +233,9 @@ func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *stateme
 		}
 		return refs[0]
 	}
-	if decision := decisionOf(loweringContext, schema); decision.refines() {
-		i, readsThrough := namedEntry(decision.ref())
+	decision := decisionOf(loweringContext, schema)
+	if _, refines := decisionRefines(decision); refines {
+		i, readsThrough := namedEntry(decisionRef(decision))
 		if !readsThrough {
 			return nil
 		}
@@ -252,11 +253,11 @@ func throughRef(loweringContext lowering.Ctx, schema *statement.Schema) *stateme
 // nested past the flattening depth.
 func decoratesOnly(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	comp := allOfEntries(loweringContext, schema, "")
-	if shapeKinds(schema)&kindObject != 0 || !refinableEntries(comp) {
+	if shapeKinds(schema)&kindObject != 0 || !refinableEntries(comp.entries) {
 		return false
 	}
-	return !slices.ContainsFunc(comp.entries, func(allOfEntryValue allOfEntry) bool {
-		return allOfEntryValue.schema.Ref == nil && shapeKinds(allOfEntryValue.schema.Schema)&kindObject != 0
+	return !slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool {
+		return entry.schema.Ref == nil && shapeKinds(entry.schema.Schema)&kindObject != 0
 	})
 }
 
@@ -282,20 +283,20 @@ func UseOf(loweringContext lowering.Ctx, schemaStatement *statement.Statement, t
 		use.nullable = typeRef.Nullable
 		return use
 	}
-	useValue := Use{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
+	used := Use{FlattenedAllOfEntries: positionFlattenedEntries(loweringContext, schemaStatement.Schema, pointer, typeRef), nullable: typeRef.Nullable}
 	readThroughAllOfReference, ok := readThroughAllOfReferenceOf(loweringContext, schemaStatement.Schema, pointer)
 	if !ok {
-		return useValue
+		return used
 	}
 	if readThroughAllOfReference.ref == nil {
-		return useValue
+		return used
 	}
-	useValue.narrowedFrom = len(useValue.Referents)
-	useValue.appendFallbackReferents(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext))
+	used.narrowedFrom = len(used.Referents)
+	used.appendFallbackReferents(readThroughAllOfReference.referenceReferentsNearestFirst(loweringContext))
 	if readThroughAllOfReference.narrows {
-		useValue.narrowed = &readThroughAllOfReference.admits
+		used.narrowed = &readThroughAllOfReference.admits
 	}
-	return useValue
+	return used
 }
 
 // nodeUse reads what speaks for the node a position owns at pointer, which
@@ -548,8 +549,9 @@ func (referent referentPlace) beneath(below jsontext.Pointer) referentPlace {
 func DecidingSchema(loweringContext lowering.Ctx, schema *statement.Schema) *statement.Schema {
 	for range maxFallbackReferenceHops {
 		decision := decisionOf(loweringContext, schema)
-		i, principalIsEntry := namedEntry(decision.principal())
-		if !decision.refines() || !principalIsEntry {
+		_, refines := decisionRefines(decision)
+		i, principalIsEntry := namedEntry(decisionPrincipal(decision))
+		if !refines || !principalIsEntry {
 			// A principal the keywords beside the allOf are is schema's own.
 			break
 		}

@@ -32,31 +32,58 @@ type conjunctionKey struct {
 	schema *statement.Schema
 }
 
+// conjunctionChoice is whether a position's conjunction chooses a union to
+// lower or leaves every union as a conjunct of the schema writing it (GitHub
+// #2426).
+type conjunctionChoice interface {
+	conjunctionChoice()
+}
+
+// noLoweredUnion marks a conjunction whose choice picks no union.
+type noLoweredUnion struct{}
+
+// chosenConjunctionUnion is the union a conjunction's choice picks beside the
+// other unions it passes over in order.
+type chosenConjunctionUnion struct {
+	lowered    conjunctionUnion
+	keptBeside []conjunctionUnion
+}
+
+func (noLoweredUnion) conjunctionChoice()         {}
+func (chosenConjunctionUnion) conjunctionChoice() {}
+
 // conjunction is what one position's schema says beside its unions, read once
 // per run (docs/compilers/openapi.md#union-beside-structure): the unions its
-// conjuncts write that readConjunction lists, the position's own first; where
-// lowersUnion says the choice chooses one (chooseLoweredUnion), lowered, the
-// one the position lowers, and keptBeside, the others in order, which it passes
-// over and keeps. Where it chooses none, each union is a conjunct of the schema
-// writing it.
+// conjuncts write that readConjunction lists, the position's own first, the
+// inline conjuncts the rest writes itself (written), and the sealed choice of
+// which union the position lowers.
 type conjunction struct {
-	unions     []conjunctionUnion
-	keptBeside []conjunctionUnion
-	// written are the conjuncts the body writes itself (inlineConjuncts).
-	written     []*statement.Schema
-	lowered     conjunctionUnion
-	lowersUnion bool
+	choice  conjunctionChoice
+	unions  []conjunctionUnion
+	written []*statement.Schema
 }
 
 // loweredUnion returns the union c chooses, and false where it chooses none.
 func (c conjunction) loweredUnion() (conjunctionUnion, bool) {
-	return c.lowered, c.lowersUnion
+	switch chosen := c.choice.(type) {
+	case chosenConjunctionUnion:
+		return chosen.lowered, true
+	case noLoweredUnion:
+	default:
+	}
+	return conjunctionUnion{}, false
 }
 
 // passed returns the unions c's choice passes over, in order: none where it
 // chooses none.
 func (c conjunction) passed() []conjunctionUnion {
-	return c.keptBeside
+	switch chosen := c.choice.(type) {
+	case chosenConjunctionUnion:
+		return chosen.keptBeside
+	case noLoweredUnion:
+	default:
+	}
+	return nil
 }
 
 // readConjunction is schema's conjunction, read once a run: the position's own
@@ -68,7 +95,11 @@ func (c conjunction) passed() []conjunctionUnion {
 // conjunct, and its target's unions its own.
 func readConjunction(loweringContext lowering.Ctx, schema *statement.Schema) conjunction {
 	return lowering.ReadOncePerRun(loweringContext, conjunctionKey{schema}, func() conjunction {
-		conjunctionRead := conjunction{unions: unionsOf(schema, ""), written: inlineConjuncts(loweringContext, schema)}
+		conjunctionRead := conjunction{
+			choice:  noLoweredUnion{},
+			unions:  unionsOf(schema, ""),
+			written: inlineConjuncts(loweringContext, schema),
+		}
 		var holders []*statement.Statement
 		for _, entry := range loweringContext.Statements().Read(schema).Entries {
 			if entry.Ref != nil || entry.Capped || !stated(entry.Schema) || writesUnevaluated(entry.Schema) || !declaresUnion(entry.Schema) {
@@ -82,8 +113,10 @@ func readConjunction(loweringContext lowering.Ctx, schema *statement.Schema) con
 			conjunctionRead.unions = append(conjunctionRead.unions, unionsOf(entry.Schema, entry.Rel)...)
 		}
 		if at, lowersUnion := chooseLoweredUnion(loweringContext, schema, conjunctionRead.unions); lowersUnion {
-			conjunctionRead.lowered, conjunctionRead.lowersUnion = conjunctionRead.unions[at], true
-			conjunctionRead.keptBeside = slices.Delete(slices.Clone(conjunctionRead.unions), at, at+1)
+			conjunctionRead.choice = chosenConjunctionUnion{
+				lowered:    conjunctionRead.unions[at],
+				keptBeside: slices.Delete(slices.Clone(conjunctionRead.unions), at, at+1),
+			}
 		}
 		return conjunctionRead
 	})
@@ -216,59 +249,37 @@ type unionReadingKey struct {
 }
 
 // unionReading is what a conjunction decides of the union it chooses, read once
-// a run: how it is beside the rest (besideRest), by branch which are dead,
-// sharing no value with the rest of the conjunction (branchOverlapOf), whether
-// the rest holds an object, which keeps each dead branch apart rather than the
-// whole union, whether a closure refused every dead branch, and the one kind a
-// conjoined branch is read as. What a value-set unionBesideRest holds is apart,
-// held by pointer, nil for any other.
+// a run: how it sits beside the rest (besideRest), by branch which are dead,
+// sharing no value with the rest of the conjunction (branchOverlapOf), what the
+// rest admits beside the union (restKinds), whether a closure refused any dead
+// branch, whether an exclusive union refuses null admitted by the rest, and
+// any value-set members shared with the rest (sharedMembers). Variant-specific
+// data lives on besideRest's concrete variant.
 type unionReading struct {
-	dead       []bool
-	kind       statement.JSONSchemaTypeName
-	besideRest unionBesideRest
-	// restKinds is what the rest of the conjunction admits beside the union.
-	restKinds kindSet
-	refused   bool
-	// nullTwice marks a oneOf two branches of which share the rest's null
-	// and no other value, so it refuses that null too.
-	nullTwice bool
+	besideRest    unionBesideRest
+	sharedMembers *unionSharedMembers
+	dead          []bool
+	restKinds     kindSet
+	refused       bool
 	// refusesNull marks a oneOf beside a rest naming a kind and admitting
 	// null, more than one live branch of which leaves that null in, so null
 	// matches each and the oneOf refuses it (oneOfLeavesNullTwice), where the
 	// reference holds the union's null.
 	refusesNull bool
-	// widened marks a conjunction the nullable-inference policy reads as
-	// admitting null while no branch lives (conjunctionRest.widened, or a
-	// lifted null branch): the position is null alone, its dead branches
-	// reported at the union. lifted is the index of the first null branch the
-	// policy lifts, where lifts marks one, which liftedBranch reads.
-	widened bool
-	lifts   bool
-	lifted  int
-	// sharedMembers is what the rest's value set and the union share, the members
-	// the body's node holds, and nil where the node holds the set whole.
-	sharedMembers *unionSharedMembers
-	// admittedMembers is what a union of value sets intersects a body stating none
-	// in, for unionMembersFilteredByRest alone, and nil for every other value.
-	admittedMembers *unionAdmittedMembers
-	// judgedBesideSet marks a union whose members were judged against the
-	// value set the rest states (readValueSetUnion, judgeSetMembers): the
-	// node's members hold what its branches say of each (unionNotesBesideSet).
-	judgedBesideSet bool
 }
 
 // unionSharedMembers is what a union beside a rest stating a value set shares
 // with it (readValueSetUnion, judgeSetMembers, judgeReferencedUnions): members,
-// those of the set the body's node holds, and refused, those a union of typed
+// those of the set the rest's node holds, and refused, those a union of typed
 // branches beside it or a $ref names refuses.
 type unionSharedMembers struct {
 	members admitted
 	refused []refusedMember
 }
 
-// unionAdmittedMembers is what a union of value sets beside a body stating none
+// unionAdmittedMembers is what a union of value sets beside a rest stating none
 // intersects it in (readMembersFilteredByRest): members, those of its branches
-// the body admits, refused, those it refuses, and pastBudget, how many its
+// the rest admits, refused, those it refuses, and pastBudget, how many its
 // branches write where the enum budget admits fewer, none read, and zero
 // otherwise. unheld marks a branch saying of its members what none of them
 // holds (filteredMemberNotes).
@@ -279,28 +290,30 @@ type unionAdmittedMembers struct {
 	unheld     bool
 }
 
-// heldWhole reports whether r is a union of value sets whose members the body
+// heldWhole reports whether r is a union of value sets whose members the rest
 // filters and the node holds whole: no branch dead, nor saying of its members
 // what none holds, so it is kept nowhere (keepFilteredUnion).
 func (r unionReading) heldWhole() bool {
-	return r.besideRest == unionMembersFilteredByRest && r.admittedMembers.pastBudget == 0 && !r.admittedMembers.unheld && !slices.Contains(r.dead, true)
+	filtered, ok := r.besideRest.(unionMembersFilteredByRest)
+	return ok && filtered.admittedMembers.pastBudget == 0 && !filtered.admittedMembers.unheld && !slices.Contains(r.dead, true)
 }
 
 // liftedBranch returns the index of the null branch whose null the
-// nullable-inference policy lifts for the whole position, where it reads the
-// conjunction as admitting null (widened), and false where it lifts none.
+// nullable-inference policy lifts for the whole position, and false where it
+// lifts none.
 func (r unionReading) liftedBranch() (int, bool) {
-	return r.lifted, r.widened && r.lifts
+	return unionLiftedBranch(r.besideRest)
 }
 
-// membersPastBudget is how many members a union of value sets beside a body
+// membersPastBudget is how many members a union of value sets beside a rest
 // stating none writes where the enum budget admits fewer
 // (unionAdmittedMembers), and zero for any other union.
 func (r unionReading) membersPastBudget() int {
-	if r.admittedMembers == nil {
+	filtered, ok := r.besideRest.(unionMembersFilteredByRest)
+	if !ok {
 		return 0
 	}
-	return r.admittedMembers.pastBudget
+	return filtered.admittedMembers.pastBudget
 }
 
 // readLoweredUnion is schema's unionReading, read once a run: how the union
@@ -318,7 +331,7 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 	conjunctionRead := readConjunction(loweringContext, schema)
 	loweredUnion, ok := conjunctionRead.loweredUnion()
 	if !ok {
-		return judgeReferencedUnions(loweringContext, schema, unionReading{})
+		return judgeReferencedUnions(loweringContext, schema, unionReading{besideRest: unionNoneLowered{}})
 	}
 	rest := readConjunctionRest(loweringContext, schema)
 	if reading, ok := readValueSetUnion(loweringContext, schema, conjunctionRead, loweredUnion, rest); ok {
@@ -332,7 +345,7 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 		for i := range dead {
 			dead[i] = true
 		}
-		return unionReading{dead: dead, besideRest: unionKeptByRest, sharedMembers: &unionSharedMembers{members: rest.set}}
+		return unionReading{dead: dead, besideRest: unionKeptByRest{shape: keptRestDegraded}, sharedMembers: &unionSharedMembers{members: rest.set}}
 	}
 	restAddsToBranches := restAddsToBranches(loweringContext, schema, conjunctionRead, loweredUnion)
 	// A union nothing conjoins with is read against no rest: each branch is a
@@ -341,21 +354,31 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 		(rest.kinds&kindNull != 0 || !slices.ContainsFunc(loweredUnion.branches(), func(branch statement.Subschema) bool {
 			return nullBranch(loweringContext, loweringContext.Statements().Subschema(branch))
 		}))
-	out, overlaps := readBranchOverlaps(loweringContext, schema, loweredUnion, rest, alone)
-	out.besideRest, out.nullTwice = noLiveBranchBesideRest(overlaps, out, loweredUnion.keyword, alone, rest)
+	branchRead, overlaps := readBranchOverlaps(loweringContext, schema, loweredUnion, rest, alone)
+	besideRest := noLiveBranchBesideRest(overlaps, branchRead, loweredUnion.keyword, alone, rest)
 	switch {
-	case out.besideRest != unionNoneLowered:
+	case besideRest != nil:
 	case alone || !restAddsToBranches:
-		out.besideRest = unionAlone
+		besideRest = unionAlone{}
 	default:
-		out.besideRest, out.kind = besideRestAddingToBranches(loweringContext, schema, loweredUnion, rest, overlaps, out.dead)
+		besideRest = besideRestAddingToBranches(loweringContext, schema, loweredUnion, rest, overlaps, branchRead.dead)
 	}
-	out.widened = out.widened && out.besideRest.takesWidenedNull()
-	// A union distributed over a body holds null on its variants, each as its
+	// A union distributed over a rest holds null on its variants, each as its
 	// branch does, so it refuses none on the reference.
-	out.refusesNull = loweredUnion.keyword.Exclusive() && !out.besideRest.holdsNullOnVariants() && !out.nullTwice &&
-		rest.kinds&kindNull != 0 && rest.kinds&^kindNull != everyKindButNull && len(oneOfLeavesNullTwice(loweringContext, loweredUnion.branches(), out.dead)) > 1
+	refusesNull := loweredUnion.keyword.Exclusive() && !unionHoldsNullOnVariants(besideRest) && !unionNullTwice(besideRest) &&
+		rest.kinds&kindNull != 0 && rest.kinds&^kindNull != everyKindButNull && len(oneOfLeavesNullTwice(loweringContext, loweredUnion.branches(), branchRead.dead)) > 1
+	out := unionReading{besideRest: besideRest, dead: branchRead.dead, restKinds: branchRead.restKinds, refused: branchRead.refused, refusesNull: refusesNull}
 	return judgeReferencedUnions(loweringContext, schema, judgeSetMembers(loweringContext, schema, conjunctionRead, loweredUnion, rest, out))
+}
+
+// branchOverlapsRead holds the per-branch overlap flags read before deciding
+// which concrete unionBesideRest variant applies.
+type branchOverlapsRead struct {
+	lifted    *int
+	dead      []bool
+	restKinds kindSet
+	refused   bool
+	widened   bool
 }
 
 // readBranchOverlaps reads the overlap of each branch of loweredUnion, the
@@ -364,18 +387,19 @@ func readUnionBesideRest(loweringContext lowering.Ctx, schema *statement.Schema)
 // dead, which null branch the policy lifts and whether the policy widens the
 // conjunction, and the overlaps together.
 func readBranchOverlaps(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest, alone bool,
-) (unionReading, branchOverlapTally) {
-	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), restKinds: rest.kinds}
-	catchAll := catchAllSourceOf(schema, allOfEntries(loweringContext, schema, ""))
+) (branchOverlapsRead, branchOverlapTally) {
+	out := branchOverlapsRead{dead: make([]bool, len(loweredUnion.branches())), restKinds: rest.kinds}
+	comp := allOfEntries(loweringContext, schema, "")
+	catchAll := catchAllSourceOf(schema, comp.pointer, comp.entries)
 	var overlaps branchOverlapTally
 	for i, branch := range loweredUnion.branches() {
 		schemaStatement := loweringContext.Statements().Subschema(branch)
 		overlap, refused := loweredUnionBranchOverlap(loweringContext, schema, schemaStatement, rest, alone, catchAll)
 		out.refused = out.refused || refused
 		overlaps.note(loweringContext, schemaStatement, overlap, rest)
-		out.dead[i] = overlap == branchDisjoint
-		if overlap == branchNullForPolicy && !out.lifts {
-			out.lifted, out.lifts = i, true
+		out.dead[i] = overlap == (branchDisjoint{})
+		if overlap == (branchNullForPolicy{}) && out.lifted == nil {
+			out.lifted = new(i)
 		}
 	}
 	out.widened = !overlaps.sharesKind && !alone && (rest.widened || overlaps.nullForPolicy)
@@ -383,34 +407,38 @@ func readBranchOverlaps(loweringContext lowering.Ctx, schema *statement.Schema, 
 }
 
 // judgeShape judges the shape of the union schema's conjunction chooses where
-// its body would keep or compose it (docs/compilers/openapi.md#union-beside-structure),
-// out being how it sits: one a body that is no object keeps is kept with its
+// its rest would keep or compose it (docs/compilers/openapi.md#union-beside-structure),
+// out being how it sits: one a rest that is no object keeps is kept with its
 // dead branches reported, as validation logic where no branch declares shape
-// against the body, and else degraded; distribution refuses one whose branches
+// against the rest, and else degraded; distribution refuses one whose branches
 // declare no shape, whose $ref branch names nothing resolved, at the base of a
 // hierarchy its discriminator routes, or at a subtype an ancestor's routes.
 func judgeShape(loweringContext lowering.Ctx, schema *statement.Schema, out unionReading) unionReading {
 	loweredUnion, _ := readConjunction(loweringContext, schema).loweredUnion()
-	switch out.besideRest {
+	switch outcome := out.besideRest.(type) {
 	case unionKeptByRest:
 		switch {
 		case slices.Contains(out.dead, true):
-			out.besideRest = unionKeptWithDeadBranch
+			outcome.shape = keptRestWithDeadBranch
 		case !setsDeclareShape(loweringContext, schema, loweredUnion.branches()):
-			out.besideRest = unionKeptAsValidation
+			outcome.shape = keptRestAsValidation
 		}
-	case unionDistributed, unionSplitByKind:
-		unionSite := loweredUnionSite{holder: loweredUnion.holder, schema: schema}
+		out.besideRest = outcome
+	case unionComposedWithRest:
 		switch {
 		case !setsDeclareShape(loweringContext, schema, loweredUnion.branches()):
-			out.besideRest = unionValidationOnly
+			outcome.shape = composedValidationOnly
 		case !branchesNameReferents(loweringContext, schema, loweredUnion.holder):
-			out.besideRest = unionUnresolvedBranch
-		case composedByBranch(loweringContext, schema, unionSite):
-			out.besideRest = unionHierarchyBase
+			outcome.shape = composedUnresolvedBranch
+		case composedByBranch(loweringContext, schema, loweredUnion.holder):
+			outcome.shape = composedHierarchyBase
 		case routedAtItsSite(loweringContext, schema):
-			out.besideRest = unionRoutedSubtype
+			outcome.shape = composedRoutedSubtype
 		}
+		out.besideRest = outcome
+	case unionNoneLowered, unionAlone, unionLeavesNullAlone, unionLiftsNull, unionLeavesNoBranch,
+		unionConjoined, unionMembersFilteredByRest, unionSaysNothing:
+	default:
 	}
 	return out
 }
@@ -441,34 +469,33 @@ func oneOfLeavesNullTwice(loweringContext lowering.Ctx, branches []statement.Sub
 // noLiveBranchBesideRest returns how a union of keyword whose branches overlap
 // the rest as overlaps say sits where no branch of it lives, out holding its
 // dead branches and whether the policy widens the conjunction, alone whether
-// nothing conjoins with it and rest what does, and unionNoneLowered where a
-// branch lives. A union the policy widens to admit null, and one leaving null
-// alone, is the null type, but for one of null branches alone, which lifts onto
-// the body; a null two branches of a oneOf admit matches both, so the oneOf
-// refuses it.
-func noLiveBranchBesideRest(overlaps branchOverlapTally, out unionReading, keyword unionKeyword, alone bool, rest conjunctionRest) (unionBesideRest, bool) {
+// nothing conjoins with it and rest what does, and nil where a branch lives.
+// A union the policy widens to admit null, and one leaving null alone, is the
+// null type, but for one of null branches alone, which lifts onto the rest; a
+// null two branches of a oneOf admit matches both, so the oneOf refuses it.
+func noLiveBranchBesideRest(overlaps branchOverlapTally, out branchOverlapsRead, keyword unionKeyword, alone bool, rest conjunctionRest) unionBesideRest {
 	switch {
 	case overlaps.sharesKind:
-		return unionNoneLowered, false
+		return nil
 	case out.widened && overlaps.nullForPolicy && !slices.Contains(out.dead, true):
-		// Every branch is a null the policy lifts, so none narrows the body:
-		// the position is the body, its null the reference's.
-		return unionLiftsNull, false
+		// Every branch is a null the policy lifts, so none narrows the rest:
+		// the position is the rest, its null the reference's.
+		return unionLiftsNull{lifted: *out.lifted}
 	case out.widened:
 		// The policy reads the whole conjunction or null, so no live branch
 		// leaves that null alone, a oneOf's too.
-		return unionLeavesNullAlone, false
+		return unionLeavesNullAlone{widened: true, lifted: out.lifted}
 	case overlaps.sharesOnlyNull && (overlaps.sharingOnlyNull == 1 || !keyword.Exclusive() || alone):
-		return unionLeavesNullAlone, false
+		return unionLeavesNullAlone{}
 	case overlaps.sharesOnlyNull:
-		return unionLeavesNoBranch, true
-	case rest.bodyKinds == kindNull:
-		// A body admitting null alone is no object, so the body keeps the
+		return unionLeavesNoBranch{nullTwice: true}
+	case rest.outsideUnionKinds == kindNull:
+		// A rest admitting null alone is no object, so the rest keeps the
 		// union and its dead branches are reported at it.
-		return unionKeptByRest, false
+		return unionKeptByRest{shape: keptRestDegraded}
 	default:
 		// No branch lives, shares null or is lifted: each is dead.
-		return unionLeavesNoBranch, false
+		return unionLeavesNoBranch{}
 	}
 }
 
@@ -484,16 +511,16 @@ func loweredUnionBranchOverlap(loweringContext lowering.Ctx, schema *statement.S
 ) (branchOverlap, bool) {
 	overlap := branchOverlapOf(loweringContext, schemaStatement, rest)
 	switch {
-	case alone && (nullBranch(loweringContext, schemaStatement) || overlap == branchSharesOnlyNull && typesNull(loweringContext, schema)):
-		return branchSharesOnlyNull, false
-	case alone || rest.bodyKinds == 0:
-		return branchSharesKind, false
-	case overlap != branchDisjoint && catchAllRejects(loweringContext, catchAll, schemaStatement):
-		return branchDisjoint, true
-	case overlap == branchNullForPolicy && !loweringContext.NullableInference.Honours():
-		// Only the policy lifts a null the body keeps out; read as written,
+	case alone && (nullBranch(loweringContext, schemaStatement) || overlap == (branchSharesOnlyNull{}) && typesNull(loweringContext, schema)):
+		return branchSharesOnlyNull{}, false
+	case alone || rest.outsideUnionKinds == 0:
+		return branchSharesKind{}, false
+	case overlap != (branchDisjoint{}) && catchAllRejects(loweringContext, catchAll, schemaStatement):
+		return branchDisjoint{}, true
+	case overlap == (branchNullForPolicy{}) && !loweringContext.NullableInference.Honours():
+		// Only the policy lifts a null the rest keeps out; read as written,
 		// the branch shares no value with it.
-		return branchDisjoint, false
+		return branchDisjoint{}, false
 	default:
 		return overlap, false
 	}
@@ -501,7 +528,7 @@ func loweredUnionBranchOverlap(loweringContext lowering.Ctx, schema *statement.S
 
 // branchOverlapTally is what the branches of a chosen union are, together:
 // whether one shares a kind, one shares only null with the rest, one is a null
-// the policy lifts beside a body keeping it out, and among the live, whether
+// the policy lifts beside a rest keeping it out, and among the live, whether
 // one shares an object with the rest and not every kind, one every kind, and
 // one another kind than an object.
 type branchOverlapTally struct {
@@ -513,7 +540,7 @@ type branchOverlapTally struct {
 // note adds branch, a branch of overlap, to f, rest being what the conjunction
 // admits outside the union.
 func (f *branchOverlapTally) note(loweringContext lowering.Ctx, branch *statement.Statement, overlap branchOverlap, rest conjunctionRest) {
-	switch overlap {
+	switch overlap.(type) {
 	case branchSharesOnlyNull:
 		f.sharesOnlyNull = true
 		f.sharingOnlyNull++
@@ -523,7 +550,7 @@ func (f *branchOverlapTally) note(loweringContext lowering.Ctx, branch *statemen
 		if kinds&^kindNull == everyKindButNull || inferred && kinds&rest.kinds&^kindNull == 0 {
 			// A branch admitting every kind declares none, nor does one the
 			// policy alone reads as a kind the rest admits none of: it takes
-			// the body whole.
+			// the rest whole.
 			f.every = true
 			return
 		}
@@ -533,20 +560,21 @@ func (f *branchOverlapTally) note(loweringContext lowering.Ctx, branch *statemen
 	case branchNullForPolicy:
 		f.nullForPolicy = true
 	case branchDisjoint:
+	default:
 	}
 }
 
 // besideRestAddingToBranches returns how the chosen union of schema's
-// conjunction sits beside a body saying more, its branches overlapping as
+// conjunction sits beside a rest saying more, its branches overlapping as
 // overlaps say: by kind where a live branch admits an object and another
-// another kind, or the body is no Model; beside a Model where the body, or the
+// another kind, or the rest is no Model; beside a Model where the rest, or the
 // live branches where it names no kind, admit objects alone, null aside, and no
 // value set, and a live branch admits objects or every kind; conjoined with the
-// body's one kind where it declares one, no object, and a live branch declares
-// shape; else kept by the body.
+// rest's one kind where it declares one, no object, and a live branch declares
+// shape; else kept by the rest.
 func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.Schema, loweredUnion conjunctionUnion, rest conjunctionRest, overlaps branchOverlapTally,
 	dead []bool,
-) (unionBesideRest, statement.JSONSchemaTypeName) {
+) unionBesideRest {
 	var live []statement.Subschema
 	for i, branch := range loweredUnion.branches() {
 		if !dead[i] {
@@ -561,30 +589,30 @@ func besideRestAddingToBranches(loweringContext lowering.Ctx, schema *statement.
 	}
 	namesNone := inferred || kinds&^kindNull == everyKindButNull
 	if kinds&^kindNull == everyKindButNull {
-		// A body naming no kind lowers to what the live branches admit
+		// A rest naming no kind lowers to what the live branches admit
 		// (docs/compilers/openapi.md#shape-applicator).
 		kinds = liveKinds
 	}
 	model := kinds&^kindNull == kindObject && !bodyWritesValueSet(loweringContext, schema)
 	switch {
 	case overlaps.object && (overlaps.other || !model):
-		return unionSplitByKind, ""
+		return unionComposedWithRest{shape: composedSplitByKind}
 	case namesNone && !overlaps.object && !overlaps.every && liveKinds&kindObject == 0 && kindCount(liveKinds) > 1 &&
 		bodyKeywordsApplyTo(loweringContext, schema, liveKinds&primitiveKinds):
-		// Beside branches of several kinds and no object, a body naming none
+		// Beside branches of several kinds and no object, a rest naming none
 		// and writing a bound a scalar one of them takes goes to each by the
 		// kinds its keywords apply to.
-		return unionSplitByKind, ""
+		return unionComposedWithRest{shape: composedSplitByKind}
 	case (overlaps.object || overlaps.every) && model:
 		// A branch of another kind beside one admitting every kind lives
-		// only where the policy made the body an object; its variant keeps it.
-		return unionDistributed, ""
+		// only where the policy made the rest an object; its variant keeps it.
+		return unionComposedWithRest{shape: composedDistributed}
 	}
-	kind, one := bodyKind(loweringContext, schema)
+	kind, one := restKind(loweringContext, schema)
 	if one && setsDeclareShape(loweringContext, schema, live) {
-		return unionConjoined, kind
+		return unionConjoined{kind: kind}
 	}
-	return unionKeptByRest, ""
+	return unionKeptByRest{shape: keptRestDegraded}
 }
 
 // bodyKeywordsApplyTo reports whether schema or an inline entry of its
@@ -605,13 +633,13 @@ func bodyWritesValueSet(loweringContext lowering.Ctx, schema *statement.Schema) 
 	return slices.ContainsFunc(readConjunction(loweringContext, schema).written, func(written *statement.Schema) bool { return enumWritten(written) || written.Const() != nil })
 }
 
-// bodyKind returns the one kind, null aside, the body of schema's conjunction
+// restKind returns the one kind, null aside, the body of schema's conjunction
 // declares where it declares one a primitive is: the type of the scalar its one
 // $ref names, where it is that $ref (oneRefRestOf), else the types schema and
 // its inline entries write, together, and false where they write none, several,
 // an object or an array, or a $ref entry writes the body beside them. A branch
 // is conjoined with that kind (conjoinedVariant).
-func bodyKind(loweringContext lowering.Ctx, schema *statement.Schema) (statement.JSONSchemaTypeName, bool) {
+func restKind(loweringContext lowering.Ctx, schema *statement.Schema) (statement.JSONSchemaTypeName, bool) {
 	if rest, isRef := oneRefRestOf(loweringContext, schema); isRef {
 		return rest.root.jsonType, true
 	}
@@ -638,27 +666,27 @@ func bodyKind(loweringContext lowering.Ctx, schema *statement.Schema) (statement
 // whether the kind-inference policy read any of them, which then decide
 // nothing.
 type conjunctionRest struct {
+	// set is what the rest admits outside every union, a value set where it
+	// states one, which each union passed over narrows (readValueSetUnion).
+	set   admitted
 	kinds kindSet
-	// bodyKinds is what the rest admits outside every union.
-	bodyKinds kindSet
-	// bodyNull marks a rest whose keywords, outside every union, admit null:
+	// outsideUnionKinds is what the rest admits outside every union.
+	outsideUnionKinds kindSet
+	// ownKinds is what the conjunction's own keywords and entries declare,
+	// every union it writes left out, and ownInferred whether the
+	// kind-inference policy read them (restKinds).
+	ownKinds kindSet
+	// restNull marks a rest whose keywords, outside every union, admit null:
 	// one keeping null out alone lifts a null branch beside it, which no
 	// passed union keeps out.
-	bodyNull bool
+	restNull bool
 	// passedNull marks unions passed over each admitting null, as no union
 	// passed over does.
 	passedNull bool
 	// widened marks a conjunction the nullable-inference policy reads as
 	// admitting null whatever its unions say (policyWidens).
-	widened  bool
-	inferred bool
-	// set is what the rest admits outside every union, a value set where it
-	// states one, which each union passed over narrows (readValueSetUnion).
-	set admitted
-	// ownKinds is what the conjunction's own keywords and entries declare,
-	// every union it writes left out, and ownInferred whether the
-	// kind-inference policy read them (restKinds).
-	ownKinds    kindSet
+	widened     bool
+	inferred    bool
 	ownInferred bool
 }
 
@@ -693,7 +721,7 @@ func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c
 		case entry.Capped:
 			// An allOf nested past the flattening depth is read no further,
 			// and a rest cut short decides nothing.
-			return conjunctionRest{kinds: kindAny, bodyKinds: kindAny, bodyNull: true, passedNull: true, inferred: inferred}
+			return conjunctionRest{kinds: kindAny, outsideUnionKinds: kindAny, restNull: true, passedNull: true, inferred: inferred}
 		case !stated(entry.Schema):
 		case entry.Ref != nil:
 			_, targetInferred := lowersTo(loweringContext, schemaStatement)
@@ -703,13 +731,13 @@ func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c
 			read = read.and(admissionReader.written(entry.Schema, admissionReader.nullable))
 		}
 	}
-	// The body's null is its answer, which no read's cap cuts (bodyNull).
-	bodyAdmitsNull := admitsBodyNull(loweringContext, schema, read.kinds&kindNull != 0)
+	// The rest's null is its answer, which no read's cap cuts (restNullWithoutUnions).
+	restAdmitsNull := admitsRestNull(loweringContext, schema, read.kinds&kindNull != 0)
 	read.kinds &^= kindNull
-	if bodyAdmitsNull {
+	if restAdmitsNull {
 		read.kinds |= kindNull
 	}
-	bodyKinds, set := read.kinds, read
+	outsideUnionKinds, set := read.kinds, read
 	passedNull := true
 	for _, passed := range conjunctionRead.passed() {
 		union := admissionReader.union(passed.branches())
@@ -720,22 +748,22 @@ func restOfConjunction(loweringContext lowering.Ctx, schema *statement.Schema, c
 		}
 	}
 	if admissionReader.incomplete() {
-		return cutRest(loweringContext, schema, bodyAdmitsNull, inferred)
+		return cutRest(loweringContext, schema, restAdmitsNull, inferred)
 	}
 	kinds := read.kinds
-	if bodyAdmitsNull && len(conjunctionRead.passed()) == 0 {
+	if restAdmitsNull && len(conjunctionRead.passed()) == 0 {
 		kinds |= kindNull
 	}
-	return conjunctionRest{kinds: kinds, bodyKinds: bodyKinds, bodyNull: bodyAdmitsNull, passedNull: passedNull,
+	return conjunctionRest{kinds: kinds, outsideUnionKinds: outsideUnionKinds, restNull: restAdmitsNull, passedNull: passedNull,
 		widened: policyWidens(loweringContext, schema), inferred: inferred, set: set}
 }
 
-// admitsBodyNull reports whether schema's body, outside every union, admits
-// null as its answer says (bodyNull), and, where that says nothing of null,
-// as read says, what the body's keywords admit: an empty enum admits nothing,
-// and a schema writing no type admits null.
-func admitsBodyNull(loweringContext lowering.Ctx, schema *statement.Schema, read bool) bool {
-	switch answer := bodyNull(loweringContext, schema).selected(loweringContext); {
+// admitsRestNull reports whether schema's rest, outside every union, admits
+// null as its answer says (restNullWithoutUnions), and, where that says nothing
+// of null, as read says, what the rest's keywords admit: an empty enum admits
+// nothing, and a schema writing no type admits null.
+func admitsRestNull(loweringContext lowering.Ctx, schema *statement.Schema, read bool) bool {
+	switch answer := restNullWithoutUnions(loweringContext, schema).selected(loweringContext); {
 	case answer == nullForbidden:
 		return false
 	case answer.admits():
@@ -746,9 +774,9 @@ func admitsBodyNull(loweringContext lowering.Ctx, schema *statement.Schema, read
 }
 
 // cutRest is the rest of schema's conjunction where its read is cut short: the
-// kinds its conjuncts declare, and null where the body admits it (bodyNull),
-// which no cut reaches.
-func cutRest(loweringContext lowering.Ctx, schema *statement.Schema, bodyAdmitsNull, inferred bool) conjunctionRest {
+// kinds its conjuncts declare, and null where the rest admits it
+// (restNullWithoutUnions), which no cut reaches.
+func cutRest(loweringContext lowering.Ctx, schema *statement.Schema, restAdmitsNull, inferred bool) conjunctionRest {
 	kinds := declaredInstanceTypes(schema)
 	for _, entry := range loweringContext.Statements().Read(schema).Entries {
 		switch {
@@ -760,31 +788,39 @@ func cutRest(loweringContext lowering.Ctx, schema *statement.Schema, bodyAdmitsN
 			kinds &= declaredInstanceTypes(entry.Schema)
 		}
 	}
-	if bodyAdmitsNull {
+	if restAdmitsNull {
 		kinds |= kindNull
 	}
-	return conjunctionRest{kinds: kinds, bodyKinds: kinds, bodyNull: bodyAdmitsNull, passedNull: true,
+	return conjunctionRest{kinds: kinds, outsideUnionKinds: kinds, restNull: restAdmitsNull, passedNull: true,
 		widened: policyWidens(loweringContext, schema), inferred: inferred}
 }
 
 // branchOverlap is how one branch of a lowered union overlaps the rest of its
-// conjunction.
-type branchOverlap uint8
+// conjunction (GitHub #2426).
+type branchOverlap interface {
+	branchOverlap()
+}
 
-const (
-	// branchSharesKind marks a branch sharing a kind but null with the rest.
-	branchSharesKind branchOverlap = iota
-	// branchSharesOnlyNull marks one sharing only null with the rest, a null
-	// branch among them, where the rest admits null.
-	branchSharesOnlyNull
-	// branchDisjoint marks one sharing no value with the rest, which no
-	// instance satisfies together with it.
-	branchDisjoint
-	// branchNullForPolicy marks a null branch beside a body keeping null out, which
-	// is no variant and lifts nothing
-	// (docs/compilers/openapi.md#union-null-variant).
-	branchNullForPolicy
-)
+// branchSharesKind marks a branch sharing a kind other than null with the rest.
+type branchSharesKind struct{}
+
+// branchSharesOnlyNull marks one sharing only null with the rest, a null branch
+// among them, where the rest admits null.
+type branchSharesOnlyNull struct{}
+
+// branchDisjoint marks one sharing no value with the rest, which no instance
+// satisfies together with it.
+type branchDisjoint struct{}
+
+// branchNullForPolicy marks a null branch beside a rest keeping null out, which
+// is no variant and lifts nothing
+// (docs/compilers/openapi.md#union-null-variant).
+type branchNullForPolicy struct{}
+
+func (branchSharesKind) branchOverlap()     {}
+func (branchSharesOnlyNull) branchOverlap() {}
+func (branchDisjoint) branchOverlap()       {}
+func (branchNullForPolicy) branchOverlap()  {}
 
 // branchOverlapOf returns how branch, a branch of a conjunction's lowered
 // union, overlaps rest, what the conjunction admits outside it: by the kinds
@@ -792,32 +828,32 @@ const (
 // read, on either side, decide nothing, so such a branch lives; so does one
 // whose read is past the admission's caps where the rest admits null, its own
 // null unread. A null branch shares the rest's null, is dead where a passed
-// union or a body that is no object keeps it out, and is lifted where an object
-// body does.
+// union or a rest that is no object keeps it out, and is lifted where an object
+// rest does.
 func branchOverlapOf(loweringContext lowering.Ctx, branch *statement.Statement, rest conjunctionRest) branchOverlap {
 	if nullBranch(loweringContext, branch) {
 		switch {
 		case rest.kinds&kindNull != 0:
-			return branchSharesOnlyNull
-		case rest.bodyNull || !rest.passedNull || rest.kinds&kindObject == 0:
-			// A union passed over keeps the null out, or a body that is no
+			return branchSharesOnlyNull{}
+		case rest.restNull || !rest.passedNull || rest.kinds&kindObject == 0:
+			// A union passed over keeps the null out, or a rest that is no
 			// object shares no kind with it.
-			return branchDisjoint
+			return branchDisjoint{}
 		default:
-			return branchNullForPolicy
+			return branchNullForPolicy{}
 		}
 	}
 	kinds, inferred := lowersTo(loweringContext, branch)
 	if inferred || rest.inferred || kinds&rest.kinds&^kindNull != 0 {
-		return branchSharesKind
+		return branchSharesKind{}
 	}
 	if rest.kinds&kindNull == 0 {
-		return branchDisjoint
+		return branchDisjoint{}
 	}
 	if !admissionOf(loweringContext, branch).within() || nullAnswerReadingsOf(loweringContext, branch).mayAdmit(loweringContext) {
-		return branchSharesOnlyNull
+		return branchSharesOnlyNull{}
 	}
-	return branchDisjoint
+	return branchDisjoint{}
 }
 
 // routesUnion reports whether conjunct, schema or an inline entry of its allOf,
@@ -826,7 +862,7 @@ func branchOverlapOf(loweringContext lowering.Ctx, branch *statement.Statement, 
 // lowers the union (unionBesideRest.readsType).
 func routesUnion(loweringContext lowering.Ctx, schema, conjunctSchema *statement.Schema) bool {
 	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
-	if !ok || conjunctSchema.Discriminator() == nil || !readLoweredUnion(loweringContext, schema).besideRest.readsType() || unionCollapses(loweringContext, schema, loweredUnion.holder) {
+	if !ok || conjunctSchema.Discriminator() == nil || !unionReadsType(readLoweredUnion(loweringContext, schema).besideRest) || unionCollapses(loweringContext, schema, loweredUnion.holder) {
 		return false
 	}
 	disc, _ := discriminatorBesideUnion(loweringContext, schema, "", loweredUnion)
@@ -845,11 +881,11 @@ func unionCollapses(loweringContext lowering.Ctx, position, holder *statement.Sc
 }
 
 // splitTakes is the kinds the branches of the union schema's conjunction
-// chooses split off by kind take the body's bounds of (splitsOff), none where
-// the body is not split by kind.
+// chooses split off by kind take the rest's bounds of (splitsOff), none where
+// the rest is not split by kind.
 func splitTakes(loweringContext lowering.Ctx, schema *statement.Schema) kindSet {
 	loweredUnion, ok := readConjunction(loweringContext, schema).loweredUnion()
-	if !ok || readLoweredUnion(loweringContext, schema).besideRest != unionSplitByKind {
+	if !ok || !unionIsComposed(readLoweredUnion(loweringContext, schema).besideRest, composedSplitByKind) {
 		return 0
 	}
 	var out kindSet
@@ -890,7 +926,7 @@ func typesNull(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 // it; one declaring none narrows it
 // (docs/compilers/openapi.md#union-beside-structure).
 func restAddsToBranches(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion) bool {
-	if composedByBranch(loweringContext, schema, loweredUnionSite{holder: loweredUnion.holder, schema: schema}) {
+	if composedByBranch(loweringContext, schema, loweredUnion.holder) {
 		// A discriminator routing to branches composing the body keeps it,
 		// their base, whatever they say.
 		return writesSiblingKeyword(schema)

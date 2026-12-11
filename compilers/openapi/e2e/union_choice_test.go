@@ -16,11 +16,11 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestChoice_TwoAnyOfUnionsBesideABodyDistributeNeither holds that two anyOf
+// TestChoice_TwoAnyOfUnionsBesideARestDistributeNeither holds that two anyOf
 // unions whose branches declare objects, beside a body, distribute neither:
 // the position is the model of the body keeping both entries whole under
 // their indices, each reported, in both orders.
-func TestChoice_TwoAnyOfUnionsBesideABodyDistributeNeither(t *testing.T) {
+func TestChoice_TwoAnyOfUnionsBesideARestDistributeNeither(t *testing.T) {
 	t.Parallel()
 	first := "{anyOf: [{type: object, properties: {a: {type: string}}}, {type: object, properties: {b: {type: string}}}]}"
 	second := "{anyOf: [{type: object, properties: {c: {type: string}}}, {type: object, properties: {d: {type: string}}}]}"
@@ -196,11 +196,11 @@ func TestChoice_TwoUnionsOfOneKeywordChooseNeither(t *testing.T) {
 	}
 }
 
-// TestChoice_TwoUnionsBesideABodyDistributeTheOneOf holds that a oneOf and an
+// TestChoice_TwoUnionsBesideARestDistributeTheOneOf holds that a oneOf and an
 // anyOf whose branches declare objects, each on an entry beside a body, lower
 // to the union of the oneOf whichever is written first, keeping the anyOf
 // once, no variant keeping it.
-func TestChoice_TwoUnionsBesideABodyDistributeTheOneOf(t *testing.T) {
+func TestChoice_TwoUnionsBesideARestDistributeTheOneOf(t *testing.T) {
 	t.Parallel()
 	for _, version := range choiceVersions {
 		t.Run(version, func(t *testing.T) {

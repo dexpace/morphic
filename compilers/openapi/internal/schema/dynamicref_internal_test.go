@@ -206,8 +206,9 @@ func TestBases_AnUnknownBaseIsNoMatch(t *testing.T) {
 
 	assert.True(t, sameText(lowerer.Ctx, lowerer.Ctx.Statements().Of(at("Plain")), lowerer.Ctx.Statements().Of(at("Twin"))))
 	assert.False(t, sameText(lowerer.Ctx, lowerer.Ctx.Statements().Of(at("Plain")), lowerer.Ctx.Statements().Of(at("Deep"))))
-	assert.True(t, readsAtPosition(lowerer.Ctx, entry("Plain")))
-	assert.False(t, readsAtPosition(lowerer.Ctx, entry("Deep")))
+	plain, deep := entry("Plain"), entry("Deep")
+	assert.True(t, readsAtPosition(lowerer.Ctx, plain.schema.Schema, plain.pointer))
+	assert.False(t, readsAtPosition(lowerer.Ctx, deep.schema.Schema, deep.pointer))
 	assert.True(t, fields.DeclarationsAdmitAlike(prov("Plain"), prov("Twin")))
 	assert.False(t, fields.DeclarationsAdmitAlike(prov("Plain"), prov("Deep")))
 }

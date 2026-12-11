@@ -183,7 +183,7 @@ func keepIntersectedTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmode
 	}
 	annotation.KeepInto(unmodeled, annotation.EntryKey("", keyword), intersectionValue, ir.ReasonNoIRHome, loweringContext.Place().At(at))
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
-		"%s%s; its writers meet in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), intersectionValue)}
+		"%s%s; its writers intersect in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), intersectionValue)}
 }
 
 // exclusiveIsBoolean reports whether schema spells an exclusive bound as a
@@ -449,24 +449,24 @@ func referenceBoundsKept(loweringContext lowering.Ctx, held ir.Unmodeled, schema
 	}
 	homes := homesAt(loweringContext, schema, target, pointer)
 	cons, kept, reports := boundsKept(loweringContext, held, schema, flattenedEntries, pointer, homes.value)
-	text, textReports := heldTextKept(loweringContext, schema, flattenedEntries, pointer, homes)
+	text, textReports := heldTextKept(loweringContext, schema, flattenedEntries, pointer, homes.heldText, homes.root)
 	kept, reports = annotation.MergeUnmodeled(kept, text), append(reports, textReports...)
-	if !referenceHoldsCollection(homes) {
+	if !referenceHoldsCollection(homes.value) {
 		return cons, kept, reports
 	}
 	cons = merge.Constraints(cons, heldCollectionBounds(schema))
-	return collectionBoundsIntersectedWithFlattenedEntries(cons, flattenedEntries, homes), kept, reports
+	return collectionBoundsIntersectedWithFlattenedEntries(cons, flattenedEntries, homes.collection), kept, reports
 }
 
 // heldTextKept returns, each report paired with its key, the bounds of
-// homes.heldText that schema and the position's own schema beside its allOf
+// heldText that schema and the position's own schema beside its allOf
 // write, kept as keepTextBounds keeps them. The position, the outermost
 // conjunct, takes the plain key; a principal writing a bound otherwise takes
 // its entry key. An allOf entry keeps its own (addOwnKeywordPendingKeeps).
 func heldTextKept(loweringContext lowering.Ctx, schema *statement.Schema, flattenedEntries []annotation.FlattenedAllOfEntry, pointer jsontext.Pointer,
-	homes boundHomes,
+	heldText keySet, root boundRoot,
 ) (ir.Unmodeled, annotation.KeptReports) {
-	if homes.heldText == 0 {
+	if heldText == 0 {
 		return nil, nil
 	}
 	var kept ir.Unmodeled
@@ -474,19 +474,19 @@ func heldTextKept(loweringContext lowering.Ctx, schema *statement.Schema, flatte
 	var plain []string
 	besides := slices.DeleteFunc(slices.Clone(flattenedEntries), func(flattenedAllOfEntry annotation.FlattenedAllOfEntry) bool { return !flattenedAllOfEntry.Beside })
 	for _, beside := range besides {
-		reports = append(reports, textBoundsKept(loweringContext, &kept, beside.Node, writtenKept(beside.Node, homes.heldText), beside.At, homes.root)...)
+		reports = append(reports, textBoundsKept(loweringContext, &kept, beside.Node, writtenKept(beside.Node, heldText), beside.At, root)...)
 	}
-	for _, keyword := range writtenKept(schema, homes.heldText) {
+	for _, keyword := range writtenKept(schema, heldText) {
 		at := slices.IndexFunc(besides, func(beside annotation.FlattenedAllOfEntry) bool { return hasKey(beside.Node, keyword) })
 		switch {
 		case at < 0:
 			plain = append(plain, keyword)
 		case !keyWrittenAlike(besides[at].Node, schema, keyword):
 			key := annotation.EntryKey(strings.TrimPrefix(string(pointer), string(besides[at].At)+"/"), keyword)
-			reports = append(reports, annotation.ReportsOf(key, keepTextBoundAs(loweringContext, &kept, schema, keyword, key, pointer, homes.root)...)...)
+			reports = append(reports, annotation.ReportsOf(key, keepTextBoundAs(loweringContext, &kept, schema, keyword, key, pointer, root)...)...)
 		}
 	}
-	return kept, append(reports, textBoundsKept(loweringContext, &kept, schema, plain, pointer, homes.root)...)
+	return kept, append(reports, textBoundsKept(loweringContext, &kept, schema, plain, pointer, root)...)
 }
 
 // textBoundsKept is keepTextBounds with each report paired with the key of
@@ -503,10 +503,10 @@ func textBoundsKept(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 }
 
 // collectionBoundsIntersectedWithFlattenedEntries is cons intersected with the
-// collection bounds flattenedEntries write where homes.collection holds, which
+// collection bounds flattenedEntries write where holdsCollection holds, which
 // agree where they speak (allOfEntryFoldingOf).
-func collectionBoundsIntersectedWithFlattenedEntries(cons *ir.Constraints, flattenedEntries []annotation.FlattenedAllOfEntry, homes boundHomes) *ir.Constraints {
-	if !homes.collection {
+func collectionBoundsIntersectedWithFlattenedEntries(cons *ir.Constraints, flattenedEntries []annotation.FlattenedAllOfEntry, holdsCollection bool) *ir.Constraints {
+	if !holdsCollection {
 		return cons
 	}
 	for _, flattenedAllOfEntry := range flattenedEntries {
@@ -517,9 +517,9 @@ func collectionBoundsIntersectedWithFlattenedEntries(cons *ir.Constraints, flatt
 
 // referenceHoldsCollection reports whether the alias or carrier of a position
 // lowered to a reference holds the collection bounds the position writes:
-// where homes admit an array.
-func referenceHoldsCollection(homes boundHomes) bool {
-	return homes.value&kindArray != 0
+// where valueKinds admit an array.
+func referenceHoldsCollection(valueKinds kindSet) bool {
+	return valueKinds&kindArray != 0
 }
 
 // heldCollectionBounds returns the collection bounds of schema that a

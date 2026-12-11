@@ -13,25 +13,31 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
+// conjunctChooser weighs and picks among the conjuncts of an allOf using one
+// budgeted admissionReader.
+type conjunctChooser struct {
+	reader *admissionReader
+}
+
 // chooseConjunctToLowerFrom picks the conjunct the position lowers from, refs
 // being the $refs that may be: an inline value set within every other, since
 // it fixes the values; else a $ref, since replacing it drops what its target
 // says; else the conjunct naming a kind within the most others. No tie goes
 // by the order written.
-func (reader *admissionReader) chooseConjunctToLowerFrom(conjuncts []conjunct, refs []*conjunct) *conjunct {
+func (chooser conjunctChooser) chooseConjunctToLowerFrom(conjuncts []conjunct, refs []*conjunct) *conjunct {
 	for i := range conjuncts {
-		if reader.narrowsAll(conjuncts, i, refs) {
-			return untie(reader, conjuncts, narrowingSets(conjuncts, i, refs))
+		if chooser.narrowsAll(conjuncts, i, refs) {
+			return untie(chooser.reader.loweringContext, conjuncts, narrowingSets(conjuncts, i, refs))
 		}
 	}
 	if len(refs) > 0 {
-		return narrowestRef(reader, conjuncts, refs)
+		return narrowestRef(chooser, conjuncts, refs)
 	}
-	tied := mostWithin(reader, conjuncts)
-	if len(tied) > 1 && !admitAlike(reader, tied) {
+	tied := mostWithin(chooser, conjuncts)
+	if len(tied) > 1 && !admitAlike(chooser, tied) {
 		return &conjuncts[0]
 	}
-	return untie(reader, conjuncts, tied)
+	return untie(chooser.reader.loweringContext, conjuncts, tied)
 }
 
 // narrowingSets returns the value sets within every other conjunct, the first
@@ -42,22 +48,18 @@ func narrowingSets(conjuncts []conjunct, i int, refs []*conjunct) []*conjunct {
 	sets := []*conjunct{first}
 	for j := i + 1; j < len(conjuncts); j++ {
 		conjunct := &conjuncts[j]
-		if conjunct.read.fixed && !slices.Contains(refs, conjunct) && sameValues(conjunct.read, first.read) {
+		if conjunct.read.fixed && !slices.Contains(refs, conjunct) &&
+			conjunct.read.kindsWithin(first.read) && first.read.kindsWithin(conjunct.read) &&
+			conjunct.read.valuesWithin(first.read) && first.read.valuesWithin(conjunct.read) {
 			sets = append(sets, conjunct)
 		}
 	}
 	return sets
 }
 
-// sameValues reports whether a and b, two value sets, admit the same kinds and
-// hold the same members.
-func sameValues(a, b admitted) bool {
-	return a.kindsWithin(b) && b.kindsWithin(a) && a.valuesWithin(b) && b.valuesWithin(a)
-}
-
 // mostWithin returns the conjuncts naming a kind that lie within the most
 // conjuncts, in the order written.
-func mostWithin(admissionReaderValue *admissionReader, conjuncts []conjunct) []*conjunct {
+func mostWithin(chooser conjunctChooser, conjuncts []conjunct) []*conjunct {
 	var tied []*conjunct
 	most := 0
 	for i := range conjuncts {
@@ -65,7 +67,7 @@ func mostWithin(admissionReaderValue *admissionReader, conjuncts []conjunct) []*
 		if !conjunct.declaresKind {
 			continue
 		}
-		switch n := admissionReaderValue.countConjunctsContaining(conjuncts, conjunct.read); {
+		switch n := chooser.countConjunctsContaining(conjuncts, conjunct.read); {
 		case n > most:
 			tied, most = append(tied[:0], conjunct), n
 		case n == most:
@@ -77,24 +79,24 @@ func mostWithin(admissionReaderValue *admissionReader, conjuncts []conjunct) []*
 
 // admitAlike reports whether each of tied lies within every other: what they admit
 // is one, so far as a reading holds it.
-func admitAlike(admissionReaderValue *admissionReader, tied []*conjunct) bool {
+func admitAlike(chooser conjunctChooser, tied []*conjunct) bool {
 	first := tied[0].read
 	return !slices.ContainsFunc(tied[1:], func(conjunct *conjunct) bool {
-		return !admissionReaderValue.within(first, conjunct.read) || !admissionReaderValue.within(conjunct.read, first)
+		return !chooser.reader.within(first, conjunct.read) || !chooser.reader.within(conjunct.read, first)
 	})
 }
 
 // untie returns which of tied the position lowers from. With none tied, the
 // keywords beside the allOf, conjuncts[0], decide
 // (docs/compilers/openapi.md#allof-refinement).
-func untie(admissionReaderValue *admissionReader, conjuncts []conjunct, tied []*conjunct) *conjunct {
+func untie(loweringContext lowering.Ctx, conjuncts []conjunct, tied []*conjunct) *conjunct {
 	switch len(tied) {
 	case 0:
 		return &conjuncts[0]
 	case 1:
 		return tied[0]
 	default:
-		return untieWords(admissionReaderValue, &conjuncts[0], tied)
+		return untieWords(loweringContext, &conjuncts[0], tied)
 	}
 }
 
@@ -107,7 +109,7 @@ var principalKeywords = slices.Concat([]string{"items", "prefixItems", "addition
 // lowers from. The pick shows only in principalKeywords, so it is one writing
 // every such keyword any other does, alike, else beside, the keywords beside
 // the allOf.
-func untieWords(admissionReaderValue *admissionReader, beside *conjunct, tied []*conjunct) *conjunct {
+func untieWords(loweringContext lowering.Ctx, beside *conjunct, tied []*conjunct) *conjunct {
 	most := slices.MaxFunc(tied, func(a, b *conjunct) int {
 		return countKeys(a.schema, principalKeywords) - countKeys(b.schema, principalKeywords)
 	})
@@ -118,7 +120,7 @@ func untieWords(admissionReaderValue *admissionReader, beside *conjunct, tied []
 	if slices.Contains(tied, beside) {
 		return beside
 	}
-	return leastText(admissionReaderValue, tied)
+	return leastText(loweringContext, tied)
 }
 
 // countKeys counts the keys of keys schema writes (hasKey).
@@ -143,10 +145,10 @@ func writesWithin(a, b *statement.Schema) bool {
 // leastText returns the one of tied whose text, keys sorted, is least
 // bytewise, which no order written decides. Of a schema written twice, the
 // first copy names both: the one place order shows, in that node's pointer.
-func leastText(admissionReaderValue *admissionReader, tied []*conjunct) *conjunct {
+func leastText(loweringContext lowering.Ctx, tied []*conjunct) *conjunct {
 	best := tied[0]
 	for _, conjunct := range tied[1:] {
-		if bytes.Compare(writtenText(admissionReaderValue.loweringContext, conjunct.entry.schema), writtenText(admissionReaderValue.loweringContext, best.entry.schema)) < 0 {
+		if bytes.Compare(writtenText(loweringContext, conjunct.entry.schema), writtenText(loweringContext, best.entry.schema)) < 0 {
 			best = conjunct
 		}
 	}
@@ -156,11 +158,11 @@ func leastText(admissionReaderValue *admissionReader, tied []*conjunct) *conjunc
 // narrowestRef returns the one of refs lying within the most conjuncts, a tie
 // going by refBefore, so no order written decides. Of a $ref written twice
 // alike, the first copy is taken for both.
-func narrowestRef(admissionReaderValue *admissionReader, conjuncts []conjunct, refs []*conjunct) *conjunct {
-	best, most := refs[0], admissionReaderValue.countConjunctsContaining(conjuncts, refs[0].read)
+func narrowestRef(chooser conjunctChooser, conjuncts []conjunct, refs []*conjunct) *conjunct {
+	best, most := refs[0], chooser.countConjunctsContaining(conjuncts, refs[0].read)
 	for _, ref := range refs[1:] {
-		n := admissionReaderValue.countConjunctsContaining(conjuncts, ref.read)
-		if n > most || n == most && refBefore(admissionReaderValue, ref, best) {
+		n := chooser.countConjunctsContaining(conjuncts, ref.read)
+		if n > most || n == most && refBefore(chooser.reader.loweringContext, ref, best) {
 			best, most = ref, n
 		}
 	}
@@ -169,11 +171,11 @@ func narrowestRef(admissionReaderValue *admissionReader, conjuncts []conjunct, r
 
 // refBefore reports whether the $ref conjunct a goes before b: by reference
 // text, which edits to its target leave alone, then by the entry's text.
-func refBefore(admissionReaderValue *admissionReader, a, b *conjunct) bool {
+func refBefore(loweringContext lowering.Ctx, a, b *conjunct) bool {
 	if order := strings.Compare(refText(a), refText(b)); order != 0 {
 		return order < 0
 	}
-	return bytes.Compare(entryText(admissionReaderValue.loweringContext, a.entry.schema), entryText(admissionReaderValue.loweringContext, b.entry.schema)) < 0
+	return bytes.Compare(entryText(loweringContext, a.entry.schema), entryText(loweringContext, b.entry.schema)) < 0
 }
 
 // entryText is the text of the allOf entry the $ref conjunct schemaStatement
@@ -197,14 +199,14 @@ func refText(conjunct *conjunct) string {
 // narrowsAll reports whether conjunct i is a value set within every other and
 // more than a restatement of what a $ref of refs fixes. No set is compared
 // with itself, which answers nothing and walks the whole set.
-func (reader *admissionReader) narrowsAll(conjuncts []conjunct, i int, refs []*conjunct) bool {
+func (chooser conjunctChooser) narrowsAll(conjuncts []conjunct, i int, refs []*conjunct) bool {
 	candidate := &conjuncts[i]
 	if !candidate.read.fixed || slices.Contains(refs, candidate) ||
-		slices.ContainsFunc(refs, func(ref *conjunct) bool { return reader.setWithin(ref.read, candidate.read) }) {
+		slices.ContainsFunc(refs, func(ref *conjunct) bool { return chooser.reader.setWithin(ref.read, candidate.read) }) {
 		return false
 	}
 	for j := range conjuncts {
-		if conjunct := &conjuncts[j]; j != i && (!candidate.read.kindsWithin(conjunct.read) || !reader.setWithin(candidate.read, conjunct.read)) {
+		if conjunct := &conjuncts[j]; j != i && (!candidate.read.kindsWithin(conjunct.read) || !chooser.reader.setWithin(candidate.read, conjunct.read)) {
 			return false
 		}
 	}
@@ -221,10 +223,10 @@ func (reader *admissionReader) setWithin(a, b admitted) bool {
 }
 
 // countConjunctsContaining counts the conjuncts what read admits lies within.
-func (reader *admissionReader) countConjunctsContaining(conjuncts []conjunct, read admitted) int {
+func (chooser conjunctChooser) countConjunctsContaining(conjuncts []conjunct, read admitted) int {
 	n := 0
 	for j := range conjuncts {
-		if reader.within(read, conjuncts[j].read) {
+		if chooser.reader.within(read, conjuncts[j].read) {
 			n++
 		}
 	}

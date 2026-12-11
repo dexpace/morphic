@@ -28,12 +28,12 @@ func nullFindings(loweringContext lowering.Ctx, schemaStatement *statement.State
 	// declared reading too (settleUnionNull).
 	read.total.asDeclared = store.of[schemaStatement].asDeclared
 	var out []ir.Diagnostic
-	for _, conjunctValue := range nullConjuncts(schemaStatement) {
-		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
+	for _, conj := range nullConjuncts(schemaStatement) {
+		if conj.Ref != nil || !stated(conj.Schema) {
 			continue
 		}
-		reader := nullWhy{loweringContext: loweringContext, schemaStatement: schemaStatement, conjunct: conjunctValue, read: read, answerOf: store.settled}
-		at := pointer + conjunctValue.Rel
+		reader := nullWhy{loweringContext: loweringContext, schemaStatement: schemaStatement, conjunct: conj, read: read, answerOf: store.settled}
+		at := pointer + conj.Rel
 		if reader.keywordsFinding() {
 			out = append(out, loweringContext.DiagAt(ir.SeverityInfo, diag.InferredNullable, at, "%s", reader.besideReferenceFinding()))
 		}
@@ -51,9 +51,8 @@ func liftedFinding(loweringContext lowering.Ctx, schemaStatement *statement.Stat
 	if nullAnswerMemoOf(loweringContext).of[schemaStatement].underInference != nullAdmittedByReference || read.answer().underInference == nullAdmittedByReference {
 		return nil
 	}
-	reading := readLoweredUnion(loweringContext, schemaStatement.Schema)
-	index, lifted := reading.liftedBranch()
-	if reading.besideRest == unionMembersFilteredByRest || !lifted {
+	index, lifted := readLoweredUnion(loweringContext, schemaStatement.Schema).liftedBranch()
+	if !lifted {
 		return nil
 	}
 	loweredUnion, _ := readConjunction(loweringContext, schemaStatement.Schema).loweredUnion()
@@ -75,7 +74,7 @@ type nullWhy struct {
 	schemaStatement *statement.Statement
 	conjunct        statement.AllOfConjunct
 	read            nullConjunctionRead
-	answerOf        func(*statement.Statement) nullAnswerReadings
+	answerOf        nullAnswerLookup
 }
 
 // own reports whether the conjunct is the keywords schemaStatement's own object
@@ -134,7 +133,7 @@ func (reason nullWhy) unwidenedFinding() string {
 		holder = "the schema writing this allOf"
 	}
 	return "nullable: true makes nothing nullable here: " + strings.Join(excluders, " and ") + " " + verb +
-		" null, so a reference to " + holder + " is not nullable; the nullable-inference policy widens only a $ref standing alone"
+		" null, so a reference to " + holder + " is not nullable; the nullable-inference policy widens only a $ref written alone"
 }
 
 // nullExcluders names, by its path from schemaStatement's position, each
@@ -142,33 +141,33 @@ func (reason nullWhy) unwidenedFinding() string {
 // lenient reading, as readNull conjoins them. A $dynamicRef schemaStatement
 // expands sits beside keywords saying null alone, which the policy widens it
 // by, so it is none.
-func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Statement, answerOf func(*statement.Statement) nullAnswerReadings) []string {
+func nullExcluders(loweringContext lowering.Ctx, schemaStatement *statement.Statement, answerOf nullAnswerLookup) []string {
 	var out []string
-	for _, conjunctValue := range nullConjuncts(schemaStatement) {
-		path := strings.TrimPrefix(string(conjunctValue.Rel), "/")
+	for _, conj := range nullConjuncts(schemaStatement) {
+		path := strings.TrimPrefix(string(conj.Rel), "/")
 		switch {
-		case conjunctValue.Ref != nil:
-			if target := nullTargetOf(loweringContext, conjunctValue.Schema); target != nil && answerOf(target).underInference == nullForbidden {
-				out = append(out, joinedPath(path, "$ref")+" ("+conjunctValue.Ref.Text+")")
+		case conj.Ref != nil:
+			if target := nullTargetOf(loweringContext, conj.Schema); target != nil && answerOf(target).underInference == nullForbidden {
+				out = append(out, joinedPath(path, "$ref")+" ("+conj.Ref.Text+")")
 			}
-		case stated(conjunctValue.Schema):
-			out = append(out, keywordsExcludingNull(loweringContext, conjunctValue, path, answerOf)...)
+		case stated(conj.Schema):
+			out = append(out, keywordsExcludingNull(loweringContext, conj, path, answerOf)...)
 		}
 	}
 	return out
 }
 
-// keywordsExcludingNull names, below path, each keyword conjunctValue writes
+// keywordsExcludingNull names, below path, each keyword conj writes
 // that keeps null out under the lenient reading (ownNull).
-func keywordsExcludingNull(loweringContext lowering.Ctx, conjunctValue statement.AllOfConjunct, path string,
-	answerOf func(*statement.Statement) nullAnswerReadings,
+func keywordsExcludingNull(loweringContext lowering.Ctx, conj statement.AllOfConjunct, path string,
+	answerOf nullAnswerLookup,
 ) []string {
-	schema := conjunctValue.Schema
+	schema := conj.Schema
 	excludes := map[string]bool{
 		"type":  !nullableTrue(schema) && typeNullAnswer(schema) == nullForbidden,
 		"const": constNullAnswer(schema) == nullForbidden,
 		"enum":  enumNullAnswer(schema) == nullForbidden,
-		"allOf": conjunctValue.Capped && slices.ContainsFunc(conjunctValue.AllOf, func(entry statement.Subschema) bool {
+		"allOf": conj.Capped && slices.ContainsFunc(conj.AllOf, func(entry statement.Subschema) bool {
 			return answerOf(loweringContext.Statements().Subschema(entry)).underInference == nullForbidden
 		}),
 	}

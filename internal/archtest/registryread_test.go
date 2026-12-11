@@ -90,8 +90,15 @@ func TestRegistryReads_HeldToTheBaseline(t *testing.T) {
 // what a lowering built before it (GitHub #1991). A file listed here that the
 // package no longer holds fails too, so the list follows the package.
 var registryFreeFiles = []string{
-	"admission.go", "admissionreader.go", "admitted.go", "agreement.go", "allof_disjoint.go", "branchshape.go", "keywordkinds.go",
-	"kinds.go", "nullbranch.go", "nullverdict.go", "writtentext.go",
+	"admission.go", "admissionreader.go", "admitted.go", "agreement.go", "allof_disjoint.go", "allof_flattening.go",
+	"ancestors.go", "boundhomes.go", "boundroot.go", "branchshape.go", "carriedannotations.go", "catchallreach.go",
+	"componentsettle.go", "constraints.go", "cutread.go", "deadbranch.go", "decidingconjunct.go", "disjointwords.go",
+	"doc.go", "dynamicref.go", "entrydiscriminator.go", "entrykept.go", "keep.go", "keys.go", "keywordkinds.go",
+	"kinds.go", "looplink.go", "nullanswer.go", "nullanswermemo.go", "nullbranch.go", "nullfindings.go", "nullread.go",
+	"pendingkeeps.go", "placement.go", "placementkept.go", "reads.go", "refbounds.go", "refchain.go",
+	"refinementdecision.go", "refkept.go", "samemeaning.go", "siteroot.go", "tagreadings.go", "tagset.go", "twin.go",
+	"unionbesiderest.go", "unionbesidestructure.go", "unionkeyword.go", "unionresidue.go", "use.go",
+	"valuesetbranches.go", "valuesetunion.go", "writtentext.go",
 }
 
 // TestRegistryFreeFiles_NameNoRegistry holds each of registryFreeFiles to

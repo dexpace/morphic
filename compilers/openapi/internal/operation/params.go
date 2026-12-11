@@ -166,7 +166,7 @@ func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Pa
 	// property and a header keep them (schema.FillPropertyDetail).
 	diags = append(diags, schema.KeepRefSiteKeywords(serviceContext.Ctx, ts, &pendingKeeps, serviceContext.Statements().Of(js), param.Type, pointer,
 		paramXMLKeeper{serviceContext: serviceContext})...)
-	return append(diags, schema.SettleCarrier(serviceContext.Ctx, written, &pendingKeeps, pointer)...)
+	return append(diags, schema.SettleOn(serviceContext.Ctx, written, &pendingKeeps, pointer)...)
 }
 
 // fillParamSchemaAnnotations records what a parameter's schema declares on the

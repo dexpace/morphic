@@ -32,19 +32,19 @@ func (c catchAllSource) entryAt(at jsontext.Pointer) bool {
 // composed from comp types (docs/compilers/openapi.md#additional-properties):
 // the position's own, else the one inline entry writing one, so the catch-all
 // has one source; two such entries give none.
-func catchAllSourceOf(schema *statement.Schema, comp allOfComposition) catchAllSource {
+func catchAllSourceOf(schema *statement.Schema, pointer jsontext.Pointer, entries []allOfEntry) catchAllSource {
 	if writesCatchAll(schema) {
-		return catchAllSource{schema: schema, at: comp.pointer, own: true}
+		return catchAllSource{schema: schema, at: pointer, own: true}
 	}
 	var entry catchAllSource
-	entries := 0
-	for _, schemaEntry := range comp.entries {
+	count := 0
+	for _, schemaEntry := range entries {
 		if schemaEntry.schema.Truth == statement.Stated && schemaEntry.schema.Ref == nil && writesCatchAll(schemaEntry.schema.Schema) {
-			entries++
+			count++
 			entry = catchAllSource{schema: schemaEntry.schema.Schema, at: schemaEntry.pointer}
 		}
 	}
-	if entries != 1 {
+	if count != 1 {
 		return catchAllSource{}
 	}
 	return entry
@@ -73,29 +73,30 @@ func catchAllKeyword(keyword string) bool {
 // catchAllSourceOf names. An entry's additionalProperties evaluates every
 // member it could apply to, so it leaves an unevaluatedProperties: false
 // beside the allOf saying nothing (JSON Schema 2020-12 §11.3).
-func fillComposedAdditional(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
-	if comp.catchAll.own && closedByFalseBesideMembers(comp) {
-		return keepUnclosing(loweringContext, model, schema, comp.pointer)
+func fillComposedAdditional(loweringContext lowering.Ctx, types *compile.Types, depth int, model *ir.Model, schema *statement.Schema,
+	pointer jsontext.Pointer, catchAll catchAllSource, entries []allOfEntry,
+) []ir.Diagnostic {
+	if catchAll.own && closedByFalseBesideMembers(entries) {
+		return keepUnclosing(loweringContext, model, schema, pointer)
 	}
-	if comp.catchAll.own {
-		return fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, comp.pointer, closesAfterComposition(loweringContext, schema))
+	if catchAll.own {
+		return fillCatchAll(loweringContext, types, depth, model, schema.ObjectKeywords().AdditionalProperties, schema, pointer, closesAfterComposition(loweringContext, schema))
 	}
 
 	closes := closesAfterComposition(loweringContext, schema)
-	catchAll := comp.catchAll
 	if catchAll.schema == nil {
-		return fillCatchAll(loweringContext, types, depth, model, statement.Subschema{}, schema, comp.pointer, closes)
+		return fillCatchAll(loweringContext, types, depth, model, statement.Subschema{}, schema, pointer, closes)
 	}
 	additionalProperties := catchAll.schema.ObjectKeywords().AdditionalProperties
 	return fillCatchAll(loweringContext, types, depth, model, additionalProperties, catchAll.schema, catchAll.at, closes && additionalProperties.SchemaValueForm() == statement.Unwritten)
 }
 
-// closedByFalseBesideMembers reports whether comp holds a `false` entry beside
-// one declaring members, so the model admits no instance and the position's
-// closure types nothing of it.
-func closedByFalseBesideMembers(comp allOfComposition) bool {
-	return slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }) &&
-		slices.ContainsFunc(comp.entries, func(entry allOfEntry) bool {
+// closedByFalseBesideMembers reports whether entries holds a `false` entry
+// beside one declaring members, so the model admits no instance and the
+// position's closure types nothing of it.
+func closedByFalseBesideMembers(entries []allOfEntry) bool {
+	return slices.ContainsFunc(entries, func(entry allOfEntry) bool { return entry.schema.Truth.ReadsFalse() }) &&
+		slices.ContainsFunc(entries, func(entry allOfEntry) bool {
 			return stated(entry.schema.Schema) && declaresMembers(entry.schema.Schema)
 		})
 }
@@ -104,12 +105,12 @@ func closedByFalseBesideMembers(comp allOfComposition) bool {
 // members the composition brings (diagCatchAllScope), and reports a $ref
 // entry's closed model refusing a member another conjunct requires
 // (diagClosedTargets).
-func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
-	diags := diagClosedTargets(loweringContext, schema, comp)
-	if comp.catchAll.own && closedByFalseBesideMembers(comp) {
+func diagComposedCatchAll(loweringContext lowering.Ctx, model *ir.Model, schema *statement.Schema, pointer jsontext.Pointer, catchAll catchAllSource, entries []allOfEntry) []ir.Diagnostic {
+	diags := diagClosedTargets(loweringContext, schema, pointer, entries)
+	if catchAll.own && closedByFalseBesideMembers(entries) {
 		return diags
 	}
-	return append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, comp.catchAll, schema, func() composedMembers {
+	return append(diags, diagCatchAllScopeFor(loweringContext, &model.Unmodeled, catchAll, schema, func() composedMembers {
 		return membersOfConjunction(loweringContext, schema)
 	})...)
 }

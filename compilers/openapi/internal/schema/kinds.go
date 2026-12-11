@@ -131,16 +131,16 @@ var kindWords = []struct {
 	{kindBoolean, string(statement.KindBoolean)},
 }
 
-// instanceWords spells kindSetValue, a set of instance types, for a diagnostic.
-func instanceWords(kindSetValue kindSet) string {
-	if kindSetValue == 0 {
+// instanceWords spells kindMask, a set of instance types, for a diagnostic.
+func instanceWords(kindMask kindSet) string {
+	if kindMask == 0 {
 		return string(statement.KindNull)
 	}
 	out := make([]string, 0, len(kindWords))
 	for _, w := range kindWords {
-		if kindSetValue&w.kinds == w.kinds {
+		if kindMask&w.kinds == w.kinds {
 			out = append(out, w.word)
-			kindSetValue &^= w.kinds
+			kindMask &^= w.kinds
 		}
 	}
 	return strings.Join(out, " or ")

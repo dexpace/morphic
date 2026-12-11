@@ -23,16 +23,16 @@ import (
 // lowerArray hoists an array schema, written at pointer, as a Tuple where its
 // `items` is a list its dialect reads as one or it writes prefixItems, else as
 // a List, with the collection bounds it and flattenedEntries write intersected.
-func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement,
-	flattenedEntries []annotation.FlattenedAllOfEntry, homes boundHomes,
+func lowerArray(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer,
+	position *statement.Schema, positionPointer jsontext.Pointer, flattenedEntries []annotation.FlattenedAllOfEntry, holdsCollection bool,
 ) (builtPosition, []ir.Diagnostic) {
 	var diags []ir.Diagnostic
 	var pendingKeeps annotation.PendingKeeps
-	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, placement: placement}
+	keeps := builtKeeps{pendingKeeps: &pendingKeeps, pointer: pointer, position: position, positionPointer: positionPointer}
 	read := keyBit("items") | typeReadAs(schema, statement.KindArray) | collectionReads(schema)
 	conjunctSchema, written := elementConjunct(schema, pointer, flattenedEntries)
-	built := internNode(loweringContext, types, placement.pointer(pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		cons := collectionBoundsIntersectedWithFlattenedEntries(ownCollectionConstraints(schema), flattenedEntries, homes)
+	built := internNode(loweringContext, types, placedPointer(positionPointer, pointer), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
+		cons := collectionBoundsIntersectedWithFlattenedEntries(ownCollectionConstraints(schema), flattenedEntries, holdsCollection)
 		if n, tuple := listedTuple(loweringContext, conjunctSchema); tuple {
 			typeDef, tupleDiags := buildListedTuple(loweringContext, types, depth, conjunctSchema, common, written, n, cons, keeps)
 			diags = append(diags, tupleDiags...)

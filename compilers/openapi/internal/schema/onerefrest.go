@@ -74,7 +74,7 @@ func oneRefEntry(loweringContext lowering.Ctx, schema *statement.Schema) (*state
 func writesOnlyBound(schema *statement.Schema, kind statement.JSONSchemaTypeName) bool {
 	return !slices.ContainsFunc(schema.Keys, func(key statement.Key) bool {
 		switch {
-		case !bodyKeyword(schema, key):
+		case !restKeyword(schema, key):
 			return false
 		case key.Name == "type":
 			types := schema.Types()
@@ -85,29 +85,29 @@ func writesOnlyBound(schema *statement.Schema, kind statement.JSONSchemaTypeName
 	})
 }
 
-// bodyKeyword reports whether key, which schema, a body, writes beside its
+// restKeyword reports whether key, which schema, a body, writes beside its
 // unions, says what each variant conjoins: none saying nothing of a value
 // (keySaysNothing), a discriminator, an allOf or a union, which the
 // position's own node keeps.
-func bodyKeyword(schema *statement.Schema, key statement.Key) bool {
+func restKeyword(schema *statement.Schema, key statement.Key) bool {
 	return !isUnionKeyword(key.Name) && key.Name != "allOf" && key.Name != "discriminator" && !keySaysNothing(schema, key)
 }
 
 // writesBesideUnion reports whether schema writes beside its unions, its allOf
 // and its $ref a keyword saying anything of a value but a discriminator
-// (bodyKeyword).
+// (restKeyword).
 func writesBesideUnion(schema *statement.Schema) bool {
-	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool { return bodyKeyword(schema, key) })
+	return slices.ContainsFunc(schema.Keys, func(key statement.Key) bool { return restKeyword(schema, key) })
 }
 
 // notBodyKeywords returns the keys schema and its inline entries write that no
-// variant of the union beside its body conjoins (bodyKeyword): its unions,
+// variant of the union beside its body conjoins (restKeyword): its unions,
 // their notes and the rest the position's own node keeps.
 func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []string {
 	var out []string
 	for _, conjunctSchema := range inlineConjuncts(loweringContext, schema) {
 		for _, key := range conjunctSchema.Keys {
-			if !bodyKeyword(conjunctSchema, key) && key.Name != "allOf" && !slices.Contains(out, key.Name) {
+			if !restKeyword(conjunctSchema, key) && key.Name != "allOf" && !slices.Contains(out, key.Name) {
 				out = append(out, key.Name)
 			}
 		}
@@ -119,7 +119,7 @@ func notBodyKeywords(loweringContext lowering.Ctx, schema *statement.Schema) []s
 // it chooses lowers as the Union of its live branches, each conjoined with a
 // body holding one $ref (oneRefRestOf), and false otherwise.
 func conjoinedOneRefRest(loweringContext lowering.Ctx, schema *statement.Schema) (oneRefRest, bool) {
-	if readLoweredUnion(loweringContext, schema).besideRest != unionConjoined {
+	if _, isConjoined := readLoweredUnion(loweringContext, schema).besideRest.(unionConjoined); !isConjoined {
 		return oneRefRest{}, false
 	}
 	return oneRefRestOf(loweringContext, schema)
@@ -154,12 +154,12 @@ func oneRefRestBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, rea
 // the body each variant of the union schema's conjunction chooses conjoins
 // (refConjoinedVariant), so no refinement of schema keeps it: one but the
 // entry writing that union.
-func conjoinedEntry(loweringContext lowering.Ctx, schema *statement.Schema, entry allOfEntry) bool {
+func conjoinedEntry(loweringContext lowering.Ctx, schema, entrySchema *statement.Schema) bool {
 	if _, conjoined := conjoinedOneRefRest(loweringContext, schema); !conjoined {
 		return false
 	}
 	loweredUnion, _ := readConjunction(loweringContext, schema).loweredUnion()
-	return entry.schema.Schema != loweredUnion.holder
+	return entrySchema != loweredUnion.holder
 }
 
 // refConjoinedVariant is the variant over branch, a live branch written at
@@ -169,7 +169,7 @@ func conjoinedEntry(loweringContext lowering.Ctx, schema *statement.Schema, entr
 // branch's key (composedVariantKey). The body's notes and bounds stay the
 // position's, which the Union holds.
 func refConjoinedVariant(loweringContext lowering.Ctx, types *compile.Types, depth int, branch *statement.Statement, variantPointer jsontext.Pointer,
-	body composedBody, rest oneRefRest,
+	body composedRest, rest oneRefRest,
 ) (ir.TypeRef, []ir.Diagnostic) {
 	position := body.comp.pointer
 	conjunction := loweringContext.Statements().Conjoined(body.schema, slices.Concat(notBodyKeywords(loweringContext, body.schema), valueConstraintKeywords), rest.unionEntryRel, branch,

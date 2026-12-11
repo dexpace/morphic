@@ -4,6 +4,7 @@
 package schema
 
 import (
+	"encoding/json/jsontext"
 	"maps"
 	"slices"
 	"strconv"
@@ -437,12 +438,12 @@ func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 // pointer, draws where a model a $ref entry brings is closed by its own
 // additionalProperties and declares no member another conjunct requires: no
 // instance satisfies the two (docs/compilers/openapi.md#additional-properties).
-func diagClosedTargets(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) []ir.Diagnostic {
+func diagClosedTargets(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, entries []allOfEntry) []ir.Diagnostic {
 	required := map[string]bool{}
 	for _, name := range schema.ObjectKeywords().Required {
 		required[name] = true
 	}
-	for _, entry := range comp.entries {
+	for _, entry := range entries {
 		if entry.schema.Ref == nil && stated(entry.schema.Schema) {
 			for _, name := range entry.schema.ObjectKeywords().Required {
 				required[name] = true
@@ -453,14 +454,14 @@ func diagClosedTargets(loweringContext lowering.Ctx, schema *statement.Schema, c
 		return nil
 	}
 	sortedRequired := slices.Sorted(maps.Keys(required))
-	for _, entry := range comp.entries {
+	for _, entry := range entries {
 		target, _ := declaredOf(loweringContext, entry.schema)
 		if target == nil || !stated(target.Schema) || !loweringContext.Statements().Subschema(target.ObjectKeywords().AdditionalProperties).Truth.ReadsFalse() {
 			continue
 		}
 		if refused := refusedByClosedTarget(loweringContext, target, sortedRequired); len(refused) > 0 {
 			_, ref := refSpelling(entry.schema)
-			return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, comp.pointer,
+			return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,
 				"%s is closed by its own additionalProperties and declares no %s, which another conjunct of this allOf "+
 					"requires, so no instance satisfies this schema", ref, namedCatchAllMembers(refused, false))}
 		}

@@ -78,41 +78,41 @@ type foldRendering struct {
 	canonical string
 }
 
-// agrees reports whether r and foldRenderingValue write an entry alike.
-func (r foldRendering) agrees(foldRenderingValue foldRendering) bool {
-	return r.err == nil && foldRenderingValue.err == nil && r.canonical == foldRenderingValue.canonical
+// agrees reports whether r and rendered write an entry alike.
+func (r foldRendering) agrees(rendered foldRendering) bool {
+	return r.err == nil && rendered.err == nil && r.canonical == rendered.canonical
 }
 
 // foldValue renders what schema writes for entry, a group's members together
 // (groupMembers).
 func foldValue(loweringContext lowering.Ctx, schema *statement.Schema, entry string) foldRendering {
-	var foldRenderingValue foldRendering
+	var rendered foldRendering
 	switch members := groupMembers(loweringContext, schema, entry); {
 	case entry == "examples":
-		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.ExamplesRaw(schema)
+		rendered.raw, _, rendered.err = annotation.ExamplesRaw(schema)
 	case entry == "if":
-		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.IfThenElseRaw(schema)
+		rendered.raw, _, rendered.err = annotation.IfThenElseRaw(schema)
 	case entry == "contains":
-		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.ContainsRaw(schema)
+		rendered.raw, _, rendered.err = annotation.ContainsRaw(schema)
 	case len(members) > 1 || len(members) == 1 && members[0] != entry:
-		foldRenderingValue.raw, _, foldRenderingValue.err = annotation.CombinedRaw(schema, members...)
+		rendered.raw, _, rendered.err = annotation.CombinedRaw(schema, members...)
 	default:
 		return keyRendering(schema, entry)
 	}
-	if foldRenderingValue.err == nil {
-		foldRenderingValue.canonical = annotation.CanonicalRendering(foldRenderingValue.raw)
+	if rendered.err == nil {
+		rendered.canonical = annotation.CanonicalRendering(rendered.raw)
 	}
-	return foldRenderingValue
+	return rendered
 }
 
 // keyRendering renders what schema writes under key alone.
 func keyRendering(schema *statement.Schema, key string) foldRendering {
-	var foldRenderingValue foldRendering
-	foldRenderingValue.raw, foldRenderingValue.err = annotation.RawFromNode(keyNode(schema, key))
-	if foldRenderingValue.err == nil {
-		foldRenderingValue.canonical = annotation.CanonicalRendering(foldRenderingValue.raw)
+	var rendered foldRendering
+	rendered.raw, rendered.err = annotation.RawFromNode(keyNode(schema, key))
+	if rendered.err == nil {
+		rendered.canonical = annotation.CanonicalRendering(rendered.raw)
 	}
-	return foldRenderingValue
+	return rendered
 }
 
 // groupMembers returns the keys schema writes that fold as entry, in the order
@@ -142,7 +142,8 @@ func allOfDecides(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	if dispatchOf(schema).lowered == "allOf" {
 		return true
 	}
-	return decisionOf(loweringContext, schema).refines()
+	_, refines := decisionRefines(decisionOf(loweringContext, schema))
+	return refines
 }
 
 // allOfEntryFoldingKey keys what allOfEntryFoldingOf reads of one schema.
@@ -206,16 +207,16 @@ func readAllOfEntryFolding(loweringContext lowering.Ctx, schema *statement.Schem
 	n := len(comp.entries)
 	out := allOfEntryFolding{entryFoldsIntoPosition: make([]bool, n), addsKeywordNoEarlierEntryWrites: make([]bool, n), rebased: make([]bool, n),
 		apart: make([]map[string]bool, n)}
-	if decisionOf(loweringContext, schema).refinement.cutBy != "" {
+	if decisionCutBy(decisionOf(loweringContext, schema)) != "" {
 		// A read a bound cut keeps each conjunct saying something verbatim,
 		// as their comparison was cut (cutRead).
 		return out
 	}
 	writes := make([][]string, n)
-	ids := idWrappers(comp)
+	ids := idWrappers(comp.entries)
 	for i, entry := range comp.entries {
 		if stated(entry.schema.Schema) && entry.schema.Ref == nil {
-			if out.rebased[i] = underID(entry, entry.schema.Schema, ids) && foldsReference(loweringContext, entry.schema.Schema) && !readsAtPosition(loweringContext, entry); !out.rebased[i] {
+			if out.rebased[i] = underID(entry, entry.schema.Schema, ids) && foldsReference(loweringContext, entry.schema.Schema) && !readsAtPosition(loweringContext, entry.schema.Schema, entry.pointer); !out.rebased[i] {
 				writes[i] = entryAgreement.write(entry.schema.Schema)
 			}
 		}
@@ -272,9 +273,9 @@ func foldingNode(loweringContext lowering.Ctx, schema *statement.Schema, i int, 
 // idWrappers returns where the flattened wrappers of comp writing an
 // identifier are (writesIdentifier), each one that may give what it holds
 // another base than the position's.
-func idWrappers(comp allOfComposition) map[jsontext.Pointer]bool {
+func idWrappers(entries []allOfEntry) map[jsontext.Pointer]bool {
 	out := map[jsontext.Pointer]bool{}
-	for _, entry := range comp.entries {
+	for _, entry := range entries {
 		if entry.wrapper && writesIdentifier(entry.schema.Schema) {
 			out[entry.pointer] = true
 		}
@@ -288,11 +289,11 @@ func idWrappers(comp allOfComposition) map[jsontext.Pointer]bool {
 // position without a base being looked up. The wrappers holding e are the
 // prefixes of its pointer, as many as statement.MaxFlattenDepth allows, so each
 // is looked up.
-func underID(allOfEntryValue allOfEntry, entrySchema *statement.Schema, wrappers map[jsontext.Pointer]bool) bool {
+func underID(entry allOfEntry, entrySchema *statement.Schema, wrappers map[jsontext.Pointer]bool) bool {
 	if writesIdentifier(entrySchema) {
 		return true
 	}
-	p := string(allOfEntryValue.pointer)
+	p := string(entry.pointer)
 	for i := strings.LastIndexByte(p, '/'); i > 0; i = strings.LastIndexByte(p[:i], '/') {
 		if wrappers[jsontext.Pointer(p[:i])] {
 			return true
@@ -324,25 +325,25 @@ func foldsReference(loweringContext lowering.Ctx, entrySchema *statement.Schema)
 // another URI gives the same spelling another schema. The position is e's site
 // less e's path from it, as the allOf may be read where a $ref landed. A base
 // the bindings cannot tell is no match.
-func readsAtPosition(loweringContext lowering.Ctx, allOfEntryValue allOfEntry) bool {
-	site, placed := siteOf(allOfEntryValue.schema.Schema)
-	at := reftable.DocumentPointer{Doc: site.Doc, Pointer: jsontext.Pointer(strings.TrimSuffix(string(site.Pointer), string(allOfEntryValue.pointer)))}
+func readsAtPosition(loweringContext lowering.Ctx, entrySchema *statement.Schema, rel jsontext.Pointer) bool {
+	site, placed := siteOf(entrySchema)
+	at := reftable.DocumentPointer{Doc: site.Doc, Pointer: jsontext.Pointer(strings.TrimSuffix(string(site.Pointer), string(rel)))}
 	own, known := loweringContext.Bindings().Table().Base(site)
 	position, knownAt := loweringContext.Bindings().Table().Base(at)
 	return placed && known && knownAt && own == position
 }
 
 // disagreedWhy words why an entry that would have folded is kept, as
-// entryNamesValue names it: its keywords have homes, and what they say is what
+// names names it: its keywords have homes, and what they say is what
 // is in question. folded says it folds what its conjuncts agree on, which
 // unreadKeywords then leaves out.
-func disagreedWhy(unreadKeywords []string, entryNamesValue entryNames, folded bool) string {
+func disagreedWhy(unreadKeywords []string, names entryNames, folded bool) string {
 	outcome := "so nothing it writes folds"
 	if folded {
 		outcome = "so what they disagree on does not fold, though what they agree on does"
 	}
-	return "the conjuncts of this allOf disagree on a keyword " + entryNamesValue.this + " writes, " + outcome + "; " +
-		entryNamesValue.kept + " (" + strings.Join(unreadKeywords, ", ") + ") is kept verbatim under Unmodeled"
+	return "the conjuncts of this allOf disagree on a keyword " + names.this + " writes, " + outcome + "; " +
+		names.kept + " (" + strings.Join(unreadKeywords, ", ") + ") is kept verbatim under Unmodeled"
 }
 
 // disagreed reports whether the unread keywords, what an entry that did not

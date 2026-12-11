@@ -10,7 +10,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 )
 
-// TestUnionBesideBody_AValueSetBesideThePositionsUnionLowersAsFlat holds that
+// TestUnionBesideRest_AValueSetBesideThePositionsUnionLowersAsFlat holds that
 // a value set, type, format or content keyword beside the union the position
 // is lowers as written flat in every spelling, at 3.0 and 3.1, at a component
 // and a property, in either order of the components: read by the closed
@@ -18,7 +18,7 @@ import (
 // kept beside a union collapsing to the nullable reference to its one
 // non-null branch where that reference has no home for it
 // (docs/compilers/openapi.md#allof-inline-residue).
-func TestUnionBesideBody_AValueSetBesideThePositionsUnionLowersAsFlat(t *testing.T) {
+func TestUnionBesideRest_AValueSetBesideThePositionsUnionLowersAsFlat(t *testing.T) {
 	t.Parallel()
 	const kstr = "{$ref: '#/components/schemas/Kstr'}"
 	cases := map[string]map[string][2]string{

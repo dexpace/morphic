@@ -68,7 +68,7 @@ components:
 			// The budget bounds what the IR holds, so the members must not come
 			// back as bytes. The finishing of a node keeps verbatim whatever its
 			// build did not read, and ir.Any has a field for nothing — so without
-			// the build of Any saying it read `enum` (valueSetReads),
+			// the build of Any saying it read `enum` (valueSetReadsBeside),
 			// refusing the members here put every one of them straight back under
 			// Unmodeled, leaving only the per-member amplification bounded.
 			assert.Empty(t, node.Common().Unmodeled,

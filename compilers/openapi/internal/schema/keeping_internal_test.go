@@ -50,13 +50,13 @@ func TestConjunctSiteAt_NamesTheEntryWritingAKeptValue(t *testing.T) {
 	comp := allOfEntries(lowerer.Ctx, schemaStatement.Schema, at)
 	principal := at + "/allOf/0"
 
-	beside := conjunctSiteAt(comp, at+"/allOf/1/description", principal)
+	beside := conjunctSiteAt(comp.pointer, comp.entries, at+"/allOf/1/description", principal)
 	assert.Equal(t, annotation.WritesBeside, beside.Role)
 	assert.Equal(t, at+"/allOf/1", beside.Pointer)
-	lowered := conjunctSiteAt(comp, principal+"/type", principal)
+	lowered := conjunctSiteAt(comp.pointer, comp.entries, principal+"/type", principal)
 	assert.Equal(t, annotation.WritesLoweredFrom, lowered.Role)
 	assert.Equal(t, principal, lowered.Pointer)
-	assert.Equal(t, positionSite(at), conjunctSiteAt(comp, at+"/description", principal))
+	assert.Equal(t, positionSite(at), conjunctSiteAt(comp.pointer, comp.entries, at+"/description", principal))
 }
 
 // TestKeptAllOfEntrySite_ReportsWhatItKeepsApartByItsConjuncts pins the report a kept
@@ -67,7 +67,7 @@ func TestKeptAllOfEntrySite_ReportsWhatItKeepsApartByItsConjuncts(t *testing.T) 
 	lowerer, schemaStatement, at := componentOf(t, "    S: {allOf: [{type: string}, {x-k: 1}], x-k: 2}\n", "S")
 	comp := allOfEntries(lowerer.Ctx, schemaStatement.Schema, at)
 	entry := comp.entries[1]
-	held := keptEntrySite(lowerer.Ctx, comp, keptEntry{entry: entry}, entrySiteAt(comp, entry.pointer, annotation.WritesBeside),
+	held := keptEntrySite(lowerer.Ctx, comp.pointer, comp.subject(), keptEntry{entry: entry}, entrySiteAt(comp, entry.pointer, annotation.WritesBeside),
 		func(keptEntry) ir.Diagnostic { return ir.Diagnostic{} })
 	require.NotZero(t, held.ApartReport)
 

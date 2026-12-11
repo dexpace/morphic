@@ -57,16 +57,16 @@ func membersOf(loweringContext lowering.Ctx) *members {
 	})
 }
 
-// note records the model modelFieldsValue builds as one with members to settle,
+// note records the model fields builds as one with members to settle,
 // and queues the settlement at the first model noted (settleMembers). The first
 // fields to note a model place what is minted and reported for it.
-func (rec *members) note(modelFieldsValue modelFields) {
+func (rec *members) note(fields modelFields) {
 	if !rec.queued {
-		modelFieldsValue.types.QueueSettlementBeforeDeferredOnes(settleMembers{loweringContext: modelFieldsValue.loweringContext})
+		fields.types.QueueSettlementBeforeDeferredOnes(settleMembers{loweringContext: fields.loweringContext})
 		rec.queued = true
 	}
-	if _, ok := rec.byID[modelFieldsValue.model.ID]; !ok {
-		rec.byID[modelFieldsValue.model.ID] = modelFieldsValue
+	if _, ok := rec.byID[fields.model.ID]; !ok {
+		rec.byID[fields.model.ID] = fields
 	}
 }
 
@@ -105,20 +105,15 @@ const maxMemberRounds = 8
 // bound each model left settles its own declarations alone.
 const maxMemberReads = 1 << 24
 
-// Settle settles each noted model. What every model composing a member's
-// declarations reports alike is said once after pruning (merge.ReportOnce).
-func (k settleMembers) Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	return k.inRounds(ctx, reg, aliases)
-}
-
-// inRounds settles each noted model in rounds, each round in settleOrder, so
+// Settle settles each noted model in rounds, each round in settleOrder, so
 // every model settles after each noted model it composes, however deep a
 // hierarchy nests, and the order models are declared in decides nothing. A
 // cyclic component of the round's composition settles as one unit once each of
 // its members is reached (settleRound). It asks ctx before each model, as one
 // fold may judge 64 declarations pair by pair, and returns once it is done:
-// the run then assembles no document.
-func (k settleMembers) inRounds(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
+// the run then assembles no document. What every model composing a member's
+// declarations reports alike is said once after pruning (merge.ReportOnce).
+func (k settleMembers) Settle(ctx context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
 	rec := membersOf(k.loweringContext)
 	rec.shared, rec.reg, rec.aliases = sharedNames(reg), reg, aliases
 	sources := k.loweringContext.Sources()
@@ -139,7 +134,7 @@ func (k settleMembers) inRounds(ctx context.Context, reg ir.TypeRegistry, aliase
 		first := rec.byID[pending[0]]
 		diags = append(diags, first.loweringContext.DiagAt(ir.SeverityError, diag.BudgetExceeded, first.pointer,
 			"models composing what a fold composes nest past the %d rounds their members are settled in; %d models "+
-				"are left as their declarations stand", maxMemberRounds, len(pending)))
+				"are left as their declarations are written", maxMemberRounds, len(pending)))
 	}
 	return append(diags, rec.budgetCut()...)
 }
@@ -266,45 +261,38 @@ func (rec *members) settleCycle(ctx context.Context, reg ir.TypeRegistry, compon
 	return append(diags, rec.readBefore(least)...)
 }
 
-// mergerFor returns the Merger the model modelFieldsValue builds settles
+// mergerFor returns the Merger the model fields builds settles
 // through, reading the run's alias chains through the readings built at the
 // first model settled.
-func (rec *members) mergerFor(reg ir.TypeRegistry, modelFieldsValue modelFields, sources []ir.SourceInfo) merge.Merger {
+func (rec *members) mergerFor(reg ir.TypeRegistry, fields modelFields, sources []ir.SourceInfo) merge.Merger {
 	if rec.aliasChainMemos == nil {
-		rec.aliasChainMemos = merge.NewAliasChainAnswerMemos(reg.Lookup, rec.aliases, modelFieldsValue)
+		rec.aliasChainMemos = merge.NewAliasChainAnswerMemos(reg.Lookup, rec.aliases, fields)
 	}
-	trackers := runTrackersOf(modelFieldsValue.loweringContext)
-	return merge.Merger{
-		Reg:                   reg,
-		IDs:                   modelFieldsValue.loweringContext.IDs(),
-		Doc:                   modelFieldsValue.loweringContext.Place(),
-		Sources:               sources,
-		AliasChainAnswerMemos: rec.aliasChainMemos,
-		ValueAdmissionReader:  runValueAdmissionReader(rec, reg),
-		Discarded:             trackers.discarded,
-		DiscardedSites:        &trackers.discardedSites,
-		Walk:                  modelFieldsValue,
-	}
-}
-
-// runValueAdmissionReader returns the run's value admission reader, which each
-// fold's is Fresh of, built at first use so a chain or an enum many folds'
-// values read is read once.
-func runValueAdmissionReader(rec *members, reg ir.TypeRegistry) *ir.ValueAdmissionReader {
 	if rec.valueAdmission == nil {
 		rec.valueAdmission = merge.NewFoldValueAdmissionReader(reg.Lookup, rec.aliases)
 	}
-	return rec.valueAdmission
+	trackers := runTrackersOf(fields.loweringContext)
+	return merge.Merger{
+		Reg:                   reg,
+		IDs:                   fields.loweringContext.IDs(),
+		Doc:                   fields.loweringContext.Place(),
+		Sources:               sources,
+		AliasChainAnswerMemos: rec.aliasChainMemos,
+		ValueAdmissionReader:  rec.valueAdmission,
+		Discarded:             trackers.discarded,
+		DiscardedSites:        &trackers.discardedSites,
+		Walk:                  fields,
+	}
 }
 
-// readBefore reports, at the model modelFieldsValue builds, a tag reading
+// readBefore reports, at the model fields builds, a tag reading
 // stored before its members settled: a tag reading reads the members it
 // settles (tagSetMemo), so one stored before it is a compiler bug.
-func (rec *members) readBefore(modelFieldsValue modelFields) []ir.Diagnostic {
-	if !tagSetMemoOf(modelFieldsValue.loweringContext).stored() {
+func (rec *members) readBefore(fields modelFields) []ir.Diagnostic {
+	if !tagSetMemoOf(fields.loweringContext).stored() {
 		return nil
 	}
-	return []ir.Diagnostic{modelFieldsValue.loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, modelFieldsValue.pointer,
+	return []ir.Diagnostic{fields.loweringContext.DiagAt(ir.SeverityError, diag.InternalInvariant, fields.pointer,
 		"internal: the model's members settle after a discriminator-inference reading is stored, which may "+
 			"have read them unsettled")}
 }

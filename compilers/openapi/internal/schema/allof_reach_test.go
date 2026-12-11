@@ -186,7 +186,7 @@ func TestAllOf_TwoValueSetsInACutReadChooseNeither(t *testing.T) {
 	assert.Contains(t, scalar.Unmodeled, "openapi:allOf/65")
 	assert.Contains(t, scalar.Unmodeled, "openapi:allOf/66")
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/M"),
-		"passed the 64 conjuncts one election compares")
+		"passed the 64 conjuncts one choice compares")
 }
 
 // TestAllOf_ACutReadNamingAnObjectAndAStringIsTheirUnion holds an allOf whose
@@ -208,7 +208,7 @@ func TestAllOf_ACutReadNamingAnObjectAndAStringIsTheirUnion(t *testing.T) {
 	assert.ElementsMatch(t, []ir.TypeKind{ir.KindModel, ir.KindPrimitive}, kinds, "an object and a string")
 	assert.Len(t, union.Unmodeled, 65, "each conjunct is kept")
 	assert.Contains(t, openapitest.DiagMessageAt(t, diags, diag.DegradedConstruct, ir.SeverityInfo, "/components/schemas/U"),
-		"passed the 64 conjuncts one election compares")
+		"passed the 64 conjuncts one choice compares")
 }
 
 // TestDeadBranch_ARestCutShortDecidesNothing holds an object body beside a

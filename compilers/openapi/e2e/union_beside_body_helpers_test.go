@@ -21,28 +21,28 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// bodyView is what a reader of a position is given, with every pointer the
+// restView is what a reader of a position is given, with every pointer the
 // spelling oracle relocates left out: what its reference names (a primitive, a
 // named component, or a node the position owns, by namespace and facts),
 // whether it admits null, the node's facts down to a bounded depth, and at a
 // property what the property keeps.
-type bodyView struct {
+type restView struct {
 	Ref           string
 	Space         string
 	Nullable      bool
 	Kind          ir.TypeKind
-	Base          *bodyView
-	Mixins        []bodyView
+	Base          *restView
+	Mixins        []restView
 	Properties    []string
-	PropertyTypes []bodyView
+	PropertyTypes []restView
 	Requires      []string
 	Additional    ir.AdditionalMode
-	CatchAll      *bodyView
+	CatchAll      *restView
 	Encoding      string
 	Constraints   string
 	ValueType     ir.PrimitiveKind
 	Members       []string
-	Variants      []bodyView
+	Variants      []restView
 	Exclusive     bool
 	Closed        bool
 	Discriminator string
@@ -71,9 +71,9 @@ func relocatedKey(key string) string {
 }
 
 // viewOfRef describes what ref names in doc, components and primitives by name.
-func viewOfRef(doc *ir.Document, ref ir.TypeRef, depth int) bodyView {
+func viewOfRef(doc *ir.Document, ref ir.TypeRef, depth int) restView {
 	target := string(ref.Target)
-	view := bodyView{Nullable: ref.Nullable}
+	view := restView{Nullable: ref.Nullable}
 	if primitive, ok := strings.CutPrefix(target, "type/primitive/"); ok {
 		view.Ref = primitive
 		return view
@@ -95,8 +95,8 @@ func viewOfRef(doc *ir.Document, ref ir.TypeRef, depth int) bodyView {
 // viewOfComponent describes the component name's own node in doc, its
 // reference read from holder's property of that name, which admits null where
 // a reader of the component is given null.
-func viewOfComponent(doc *ir.Document, name, holder string) bodyView {
-	view := bodyView{Space: "openapi"}
+func viewOfComponent(doc *ir.Document, name, holder string) restView {
+	view := restView{Space: "openapi"}
 	if model, ok := doc.Types[componentID(holder)].(*ir.Model); ok {
 		if property, found := propertyByWire(model, name); found {
 			view.Nullable = property.Type.Nullable
@@ -110,14 +110,14 @@ func viewOfComponent(doc *ir.Document, name, holder string) bodyView {
 
 // viewOfProperty describes the type of holder's property wire in doc, and
 // what the property itself keeps.
-func viewOfProperty(doc *ir.Document, holder, wire string) bodyView {
+func viewOfProperty(doc *ir.Document, holder, wire string) restView {
 	model, ok := doc.Types[componentID(holder)].(*ir.Model)
 	if !ok {
-		return bodyView{Ref: "no holder"}
+		return restView{Ref: "no holder"}
 	}
 	property, found := propertyByWire(model, wire)
 	if !found {
-		return bodyView{Ref: "no property"}
+		return restView{Ref: "no property"}
 	}
 	view := viewOfRef(doc, property.Type, 0)
 	view.PropertyKept = map[string]ir.UnmodeledReason{}
@@ -128,13 +128,13 @@ func viewOfProperty(doc *ir.Document, holder, wire string) bodyView {
 }
 
 // describeNode fills view with node's facts.
-func describeNode(doc *ir.Document, node ir.TypeDef, depth int, view *bodyView) {
+func describeNode(doc *ir.Document, node ir.TypeDef, depth int, view *restView) {
 	view.Kind = node.Kind()
 	view.Kept = map[string]ir.UnmodeledReason{}
 	for key, entry := range node.Common().Unmodeled {
 		view.Kept[relocatedKey(key)] = entry.Reason
 	}
-	nested := func(ref ir.TypeRef) bodyView { return viewOfRef(doc, ref, depth+1) }
+	nested := func(ref ir.TypeRef) restView { return viewOfRef(doc, ref, depth+1) }
 	switch typed := node.(type) {
 	case *ir.Scalar:
 		view.Base = refView(typed.Base, nested)
@@ -171,7 +171,7 @@ func describeNode(doc *ir.Document, node ir.TypeDef, depth int, view *bodyView) 
 }
 
 // describeModel fills view with model's facts.
-func describeModel(model *ir.Model, nested func(ir.TypeRef) bodyView, view *bodyView) {
+func describeModel(model *ir.Model, nested func(ir.TypeRef) restView, view *restView) {
 	view.Base = refView(model.Base, nested)
 	for _, mixin := range model.Mixins {
 		view.Mixins = append(view.Mixins, nested(mixin))
@@ -196,7 +196,7 @@ func describeModel(model *ir.Model, nested func(ir.TypeRef) bodyView, view *body
 }
 
 // refView is the view of ref, nil where there is none.
-func refView(ref *ir.TypeRef, nested func(ir.TypeRef) bodyView) *bodyView {
+func refView(ref *ir.TypeRef, nested func(ir.TypeRef) restView) *restView {
 	if ref == nil {
 		return nil
 	}
@@ -265,13 +265,13 @@ func messagesBeneath(diags []ir.Diagnostic, code, pointer string) []string {
 // spelledPosition is one spelling of a schema at one position: the view of
 // what it lowers to and the findings at it.
 type spelledPosition struct {
-	View     bodyView
+	View     restView
 	Findings []string
 }
 
-// bodyHolder is the component whose properties hold a reference to each
+// restHolder is the component whose properties hold a reference to each
 // component a spelling row declares, so the reference's null is read.
-const bodyHolder = "Holder"
+const restHolder = "Holder"
 
 // compileSpellingRows is compileSpellingRowsWith at 3.1 and the default
 // options.
@@ -301,7 +301,7 @@ func compileSpellingRowsWith(
 	}
 	schemas = append(schemas, shared...)
 	schemas = append(schemas,
-		bodyHolder+": {type: object, properties: {"+strings.Join(references, ", ")+"}}",
+		restHolder+": {type: object, properties: {"+strings.Join(references, ", ")+"}}",
 		"Props: {type: object, properties: {"+strings.Join(properties, ", ")+"}}")
 	out := openapitest.Readings[spelledPosition]{}
 	for _, reversed := range []bool{false, true} {
@@ -331,7 +331,7 @@ func readSpellingRows(
 			name := row.Name + "_" + spelling
 			out[row.Name][spelling] = map[string]spelledPosition{
 				"component": {
-					View:     viewOfComponent(doc, name, bodyHolder),
+					View:     viewOfComponent(doc, name, restHolder),
 					Findings: findingsBeneath(diags, "/components/schemas/"+name),
 				},
 				"property": {

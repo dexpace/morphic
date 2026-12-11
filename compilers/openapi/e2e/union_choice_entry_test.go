@@ -312,7 +312,7 @@ func TestChoice_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *te
 	}
 }
 
-// TestChoice_TwoUnionsOverABodyLowerAlikeWhereverWritten holds that a oneOf and
+// TestChoice_TwoUnionsOverARestLowerAlikeWhereverWritten holds that a oneOf and
 // an anyOf over a body lower alike beside the allOf, on one entry or on two, at
 // every version and position, where the anyOf alone declares shape, where it
 // admits objects alone beside a oneOf branch of another kind, and where it
@@ -320,7 +320,7 @@ func TestChoice_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside(t *te
 // other is a conjunct of the rest wherever it is written, kept once on the
 // Union, which keeps both on the body's Model where it shares no kind with the
 // body.
-func TestChoice_TwoUnionsOverABodyLowerAlikeWhereverWritten(t *testing.T) {
+func TestChoice_TwoUnionsOverARestLowerAlikeWhereverWritten(t *testing.T) {
 	t.Parallel()
 	objects := "[{type: object, properties: {d: {type: string}}}, {type: object, properties: {e: {type: string}}}]"
 	shapes := []struct {

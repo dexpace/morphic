@@ -5,6 +5,7 @@ package schema
 
 import (
 	"cmp"
+	"encoding/json/jsontext"
 	"math"
 	"slices"
 	"strconv"
@@ -50,7 +51,9 @@ type setMember struct {
 func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, conjunctionRead conjunction, loweredUnion conjunctionUnion,
 	rest conjunctionRest, out unionReading,
 ) unionReading {
-	if !rest.set.fixed || (out.besideRest != unionKeptByRest && out.besideRest != unionConjoined) ||
+	_, isKept := out.besideRest.(unionKeptByRest)
+	_, isConjoined := out.besideRest.(unionConjoined)
+	if !rest.set.fixed || (!isKept && !isConjoined) ||
 		!writesTypedBranch(loweringContext, loweredUnion.branches()) {
 		return out
 	}
@@ -62,16 +65,16 @@ func judgeSetMembers(loweringContext lowering.Ctx, schema *statement.Schema, con
 	switch {
 	case !judged, len(judgments.refused) == 0 && judgments.unknown:
 		return out
-	case len(judgments.refused) == 0 && (len(conjunctionRead.passed()) > 0 || !setHoldsUnion(loweringContext, schema, loweredUnion, rest, rest.set)):
+	case len(judgments.refused) == 0 && (len(conjunctionRead.passed()) > 0 || !setHoldsUnion(loweringContext, schema, loweredUnion, rest, rest.set.hasMember)):
 		// Every member satisfies the union, but a branch says what the node
 		// does not hold, a note or an extension, or a union passed over is
 		// kept beside it: the union is kept.
-		out.besideRest, out.kind, out.judgedBesideSet = unionKeptByRest, "", true
+		out.besideRest = unionKeptByRest{shape: keptRestDegraded, judgedBesideSet: true}
 		return out
 	case len(judgments.refused) == 0:
-		return unionReading{dead: make([]bool, len(out.dead)), besideRest: unionSaysNothing, judgedBesideSet: true}
+		return unionReading{dead: make([]bool, len(out.dead)), besideRest: unionSaysNothing{judgedBesideSet: true}}
 	}
-	out.besideRest, out.kind, out.judgedBesideSet = unionKeptByRest, "", true
+	out.besideRest = unionKeptByRest{shape: keptRestDegraded, judgedBesideSet: true}
 	out.sharedMembers = &unionSharedMembers{members: setOfMembers(judgments.kept), refused: judgments.refused}
 	return out
 }
@@ -476,11 +479,7 @@ func (j *memberJudge) kindsRef(path string, types []statement.JSONSchemaTypeName
 // refusedByUnion returns the members of the value set vs lowers that a union
 // it is conjoined with refuses (judgeSetMembers, judgeReferencedUnions), and
 // whether the unions admit none of them.
-func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMember, bool) {
-	position := vs.schema
-	if vs.placement.position != nil {
-		position = vs.placement.position
-	}
+func refusedByUnion(loweringContext lowering.Ctx, position *statement.Schema) ([]refusedMember, bool) {
 	shared := readLoweredUnion(loweringContext, position).sharedMembers
 	if shared == nil {
 		return nil, true
@@ -488,14 +487,14 @@ func (vs valueSetSite) refusedByUnion(loweringContext lowering.Ctx) ([]refusedMe
 	return shared.refused, shared.members.size() == 0
 }
 
-// refusedSetMemberReports reports, once at the position site's value set
-// lowers at, wherever the set and the unions are written, the members of the
+// refusedSetMemberReports reports, once at nodePointer for the value set at
+// position, wherever the set and the unions are written, the members of the
 // set a union conjoined with it refuses: each named, ordered by its key, with
 // how many of the refusing union's branches it satisfies, as values no
 // instance is, or, where the unions refuse every member, as a schema no
 // instance satisfies (docs/compilers/openapi.md#union-beside-structure).
-func refusedSetMemberReports(loweringContext lowering.Ctx, site valueSetSite) []ir.Diagnostic {
-	refused, none := site.refusedByUnion(loweringContext)
+func refusedSetMemberReports(loweringContext lowering.Ctx, position *statement.Schema, nodePointer jsontext.Pointer) []ir.Diagnostic {
+	refused, none := refusedByUnion(loweringContext, position)
 	if len(refused) == 0 {
 		return nil
 	}
@@ -523,11 +522,11 @@ func refusedSetMemberReports(loweringContext lowering.Ctx, site valueSetSite) []
 		kept = ", and " + by.keptAs()
 	}
 	if none {
-		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.nodePointer(),
+		return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, nodePointer,
 			"no member of this value set satisfies %s (%s), so no instance satisfies this schema: it lowers to the enum "+
 				"with no member%s", refusing, strings.Join(judged, ", "), kept)}
 	}
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.nodePointer(),
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, nodePointer,
 		"this value set lists values that do not satisfy %s (%s), so no instance is one of them: what this position "+
 			"lowers to leaves them out%s", refusing, strings.Join(judged, ", "), kept)}
 }
@@ -618,5 +617,12 @@ func setOfMembers(members []setMember) admitted {
 // position the node its value set lowers to: no union, one saying nothing, or
 // one the body keeps.
 func positionIsTheSet(besideRest unionBesideRest) bool {
-	return besideRest == unionNoneLowered || besideRest == unionSaysNothing || besideRest == unionKeptByRest
+	switch besideRest.(type) {
+	case unionNoneLowered, unionSaysNothing, unionKeptByRest:
+		return true
+	case unionAlone, unionLeavesNullAlone, unionLiftsNull, unionLeavesNoBranch,
+		unionConjoined, unionMembersFilteredByRest, unionComposedWithRest:
+	default:
+	}
+	return false
 }

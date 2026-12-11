@@ -60,7 +60,7 @@ var besideShared = []string{
 	"O: {type: object, properties: {a: {type: string}}}",
 }
 
-// TestUnionBesideBody_EverySpellingLowersAlike holds that a union, or a oneOf
+// TestUnionBesideRest_EverySpellingLowersAlike holds that a union, or a oneOf
 // with an anyOf, beside each body above lowers to one result in every
 // spelling: flat, beside an allOf of the body, on an entry after or before
 // it, one allOf deeper, split or one beside the allOf; at a component and a
@@ -69,7 +69,7 @@ var besideShared = []string{
 // version. The nullable-inference policy is off: where it widens a $ref
 // beside a union is its own question (GitHub #2109), which the rows below
 // read with it on.
-func TestUnionBesideBody_EverySpellingLowersAlike(t *testing.T) {
+func TestUnionBesideRest_EverySpellingLowersAlike(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		t.Run(version, func(t *testing.T) {
@@ -103,12 +103,12 @@ func requireOneUnsatisfiable(t *testing.T, diags []ir.Diagnostic, schema, union 
 	}
 }
 
-// TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody holds that a
+// TestUnionBesideRest_AUnionDeclaringNoShapeIsKeptByAScalarBody holds that a
 // union whose branches restate, bound or pattern a string or an array body,
 // in every spelling, is the body's node keeping the union as validation logic,
 // with one validation-only finding and no warning, at a property as at a
 // component: the property is not the union's home (GitHub #2108).
-func TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody(t *testing.T) {
+func TestUnionBesideRest_AUnionDeclaringNoShapeIsKeptByAScalarBody(t *testing.T) {
 	t.Parallel()
 	rows := openapitest.Rows(map[string][2]string{
 		"Restate":  {"type: string", "oneOf: [{type: string}]"},
@@ -138,14 +138,14 @@ func TestUnionBesideBody_AUnionDeclaringNoShapeIsKeptByAScalarBody(t *testing.T)
 	}
 }
 
-// TestUnionBesideBody_ADeadBranchBesideAScalarBodyIsReported holds that a
+// TestUnionBesideRest_ADeadBranchBesideAScalarBodyIsReported holds that a
 // branch sharing no kind with a string or an array body is dead in every
 // spelling: the body's node keeps the whole union once as degraded_lowering,
 // with one report at the union keyword naming each dead branch. The first two
 // are the golden spec's: a flat oneOf of a string, a number and a boolean
 // beside a string, and an anyOf of the same on an entry before a bounded
 // string (GitHub #2108, #2089).
-func TestUnionBesideBody_ADeadBranchBesideAScalarBodyIsReported(t *testing.T) {
+func TestUnionBesideRest_ADeadBranchBesideAScalarBodyIsReported(t *testing.T) {
 	t.Parallel()
 	scalarBranches := "[{type: string}, {type: number}, {type: boolean}]"
 	rows := openapitest.Rows(map[string][2]string{
@@ -180,14 +180,14 @@ func TestUnionBesideBody_ADeadBranchBesideAScalarBodyIsReported(t *testing.T) {
 	}
 }
 
-// TestUnionBesideBody_ABranchDeclaringShapeBesideAStringMakesAUnion holds that
+// TestUnionBesideRest_ABranchDeclaringShapeBesideAStringMakesAUnion holds that
 // live branches of which one writes a format or a $ref beside a string body
 // make a Union of the branches conjoined with the body, alike in every
 // spelling: formats alone as with the type written, the golden spec's
 // references to strings and to formatted strings, and two encodings; the
 // body's length, which binds no uuid's or date's text, is kept on the Union
 // (GitHub #2108).
-func TestUnionBesideBody_ABranchDeclaringShapeBesideAStringMakesAUnion(t *testing.T) {
+func TestUnionBesideRest_ABranchDeclaringShapeBesideAStringMakesAUnion(t *testing.T) {
 	t.Parallel()
 	shared := []string{
 		"C1: {type: string, description: one}", "C2: {type: string, description: two}",
@@ -203,7 +203,7 @@ func TestUnionBesideBody_ABranchDeclaringShapeBesideAStringMakesAUnion(t *testin
 	})
 	readings := compileSpellingRows(t, shared, rows)
 	openapitest.RequireRowsAlike(t, readings, rows, "Flat")
-	view := func(row string) bodyView { return readings[false][row]["Flat"]["component"].View }
+	view := func(row string) restView { return readings[false][row]["Flat"]["component"].View }
 	for _, row := range []string{"Formats", "TypedFormats", "Bounded", "Codes", "Addresses", "Encodings"} {
 		assert.Equal(t, ir.KindUnion, view(row).Kind, row)
 		assert.Len(t, view(row).Variants, 2, row)
@@ -221,7 +221,7 @@ func TestUnionBesideBody_ABranchDeclaringShapeBesideAStringMakesAUnion(t *testin
 }
 
 // refsOf lists what each of views names.
-func refsOf(views []bodyView) []string {
+func refsOf(views []restView) []string {
 	out := make([]string, 0, len(views))
 	for _, view := range views {
 		out = append(out, view.Ref)
@@ -229,11 +229,11 @@ func refsOf(views []bodyView) []string {
 	return out
 }
 
-// TestUnionBesideBody_EveryBranchDeadLowersAsTheRest holds that a union no
+// TestUnionBesideRest_EveryBranchDeadLowersAsTheRest holds that a union no
 // branch of which shares a kind with a string body lowers, in every spelling,
 // as the body, keeping the union as degraded_lowering, with the one report at
 // the schema that its conjuncts share no value.
-func TestUnionBesideBody_EveryBranchDeadLowersAsTheRest(t *testing.T) {
+func TestUnionBesideRest_EveryBranchDeadLowersAsTheRest(t *testing.T) {
 	t.Parallel()
 	rows := openapitest.Rows(map[string][2]string{
 		"Scalars": {"type: string", "oneOf: [{type: integer}, {type: boolean}]"},
@@ -274,13 +274,13 @@ func unsatisfiableAt(diags []ir.Diagnostic, pointer string) int {
 	return count
 }
 
-// TestUnionBesideBody_TwoUnionsAreReadTogether holds that a oneOf and an anyOf
+// TestUnionBesideRest_TwoUnionsAreReadTogether holds that a oneOf and an anyOf
 // conjoin wherever each is written: the chosen union's branch sharing no kind
 // with the other is dead, and where only null survives the position is the
 // closed empty Enum behind a nullable reference (GitHub #2115), and one written
 // beside an allOf whose entry writes the other lowers as the two on one schema,
 // whichever is beside the allOf (GitHub #2110).
-func TestUnionBesideBody_TwoUnionsAreReadTogether(t *testing.T) {
+func TestUnionBesideRest_TwoUnionsAreReadTogether(t *testing.T) {
 	t.Parallel()
 	shared := []string{
 		"T: {type: object, properties: {a: {type: string}}}",
@@ -316,12 +316,12 @@ func TestUnionBesideBody_TwoUnionsAreReadTogether(t *testing.T) {
 	}
 }
 
-// TestUnionBesideBody_NullAloneIsTheClosedEmptyEnum holds that a union
+// TestUnionBesideRest_NullAloneIsTheClosedEmptyEnum holds that a union
 // sharing null alone with a type list holding an object, or with a null type,
 // is in every spelling the closed empty Enum behind a nullable reference,
 // keeping the union as degraded_lowering with one degraded-construct info
 // (GitHub #2111, #2106).
-func TestUnionBesideBody_NullAloneIsTheClosedEmptyEnum(t *testing.T) {
+func TestUnionBesideRest_NullAloneIsTheClosedEmptyEnum(t *testing.T) {
 	t.Parallel()
 	shared := []string{"Null: {type: 'null'}"}
 	objectOrNull := "type: [object, 'null'], properties: {a: {type: string}}"
@@ -351,13 +351,13 @@ func TestUnionBesideBody_NullAloneIsTheClosedEmptyEnum(t *testing.T) {
 	}
 }
 
-// TestUnionBesideBody_ADiscriminatorStaysWithItsUnion holds that a union
+// TestUnionBesideRest_ADiscriminatorStaysWithItsUnion holds that a union
 // alone on an allOf entry, its discriminator written beside it, beside the
 // allOf or on another entry, lowers as the union written with it at the
 // schema: a Union of the branches routed by the discriminator, with a null
 // branch the nullable reference to the other, and so with a oneOf and an
 // anyOf, the discriminator on either (GitHub #2104).
-func TestUnionBesideBody_ADiscriminatorStaysWithItsUnion(t *testing.T) {
+func TestUnionBesideRest_ADiscriminatorStaysWithItsUnion(t *testing.T) {
 	t.Parallel()
 	shared := []string{
 		"X: {type: object, properties: {id: {type: string}}}",
@@ -395,12 +395,12 @@ func pairWithDiscriminator(chosen, passed, discriminator string) map[string]stri
 	return spellings
 }
 
-// TestUnionBesideBody_NotesBesideAUnionAreNoBody holds that an allOf of notes
+// TestUnionBesideRest_NotesBesideAUnionAreNoBody holds that an allOf of notes
 // alone, or of nothing, beside a union or holding it is no body to distribute:
 // each spelling lowers as the union with the notes written beside it (GitHub
 // #2105). A $ref to a schema stating nothing is no body either, but nothing
 // reads it, so it is kept verbatim, with its one info, beside that lowering.
-func TestUnionBesideBody_NotesBesideAUnionAreNoBody(t *testing.T) {
+func TestUnionBesideRest_NotesBesideAUnionAreNoBody(t *testing.T) {
 	t.Parallel()
 	shared := []string{
 		"X: {type: object, properties: {id: {type: string}}}",
@@ -429,10 +429,10 @@ func TestUnionBesideBody_NotesBesideAUnionAreNoBody(t *testing.T) {
 	}
 }
 
-// TestUnionBesideBody_ATypeListOnAnEntryIsReadAsBesideTheUnion holds that a
+// TestUnionBesideRest_ATypeListOnAnEntryIsReadAsBesideTheUnion holds that a
 // type list holding an object and null, beside a union or on an entry beside
 // it, is read alike: no variant keeps the list (GitHub #2112).
-func TestUnionBesideBody_ATypeListOnAnEntryIsReadAsBesideTheUnion(t *testing.T) {
+func TestUnionBesideRest_ATypeListOnAnEntryIsReadAsBesideTheUnion(t *testing.T) {
 	t.Parallel()
 	shared := []string{"Null: {type: 'null'}"}
 	rows := openapitest.Rows(map[string][2]string{
@@ -450,13 +450,13 @@ func TestUnionBesideBody_ATypeListOnAnEntryIsReadAsBesideTheUnion(t *testing.T) 
 	}
 }
 
-// TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest holds that a branch
+// TestUnionBesideRest_ADeadBranchIsReadAgainstAnyRest holds that a branch
 // sharing no kind with a rest admitting an object and a string is dead, as
 // beside a rest of objects alone: no variant, the branch kept under its own
 // key, one report at the schema, as a body holding an object keeps a dead
 // branch; that a string or null beside an object or null leaves null alone;
 // and that two unions sharing no value are reported (GitHub #2089).
-func TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
+func TestUnionBesideRest_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
 	t.Parallel()
 	rows := openapitest.Rows(map[string][2]string{
 		"ObjectOrString": {"type: [object, string]", "oneOf: [{$ref: '#/components/schemas/A'}, {type: boolean}]"},
@@ -483,12 +483,12 @@ func TestUnionBesideBody_ADeadBranchIsReadAgainstAnyRest(t *testing.T) {
 		"two unions sharing no value draw one report")
 }
 
-// TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo holds a
+// TestUnionBesideRest_ADeadBranchBesideObjectsAndStringsIsNamedSo holds a
 // boolean branch beside a rest admitting an object or a string, the union on
 // an entry, beside an allOf and flat, to no variant, kept, with one warning
 // whose words say what the rest admits, never objects alone, as beside an
 // object; and two unions sharing no value to one warning (GitHub #2089).
-func TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo(t *testing.T) {
+func TestUnionBesideRest_ADeadBranchBesideObjectsAndStringsIsNamedSo(t *testing.T) {
 	t.Parallel()
 	const union = "oneOf: [{$ref: '#/components/schemas/A'}, {type: boolean}]"
 	doc, diags := compileAnnotationSpec(t, "rest", admissionSpec("3.1.0", "",
@@ -524,11 +524,11 @@ func notInfos(findings []string) []string {
 	return slices.DeleteFunc(slices.Clone(findings), isInfo)
 }
 
-// TestUnionBesideBody_AnEntryKeepsWhatItCannotHoldOnceOnTheUnion holds that a
+// TestUnionBesideRest_AnEntryKeepsWhatItCannotHoldOnceOnTheUnion holds that a
 // keyword the IR has no home for, written beside a union on an allOf entry, is
 // kept once on the Union as beside the allOf, no variant copying it (GitHub
 // #2054).
-func TestUnionBesideBody_AnEntryKeepsWhatItCannotHoldOnceOnTheUnion(t *testing.T) {
+func TestUnionBesideRest_AnEntryKeepsWhatItCannotHoldOnceOnTheUnion(t *testing.T) {
 	t.Parallel()
 	shared := []string{
 		"T: {type: object, properties: {a: {type: string}}}",
@@ -554,13 +554,13 @@ func TestUnionBesideBody_AnEntryKeepsWhatItCannotHoldOnceOnTheUnion(t *testing.T
 	}
 }
 
-// TestUnionBesideBody_ResourceKeywordsInABranchDeclareNoShape holds that a
+// TestUnionBesideRest_ResourceKeywordsInABranchDeclareNoShape holds that a
 // branch narrowing an object body and writing $schema, $vocabulary or an $id
 // with no relative reference beneath it declares no shape, as one writing an
 // $anchor: the body's Model keeps the union as validation logic, with one
 // validation-only finding; an $id over a relative reference does declare
 // shape (GitHub #1859).
-func TestUnionBesideBody_ResourceKeywordsInABranchDeclareNoShape(t *testing.T) {
+func TestUnionBesideRest_ResourceKeywordsInABranchDeclareNoShape(t *testing.T) {
 	t.Parallel()
 	body := "type: object, properties: {a: {type: string}, b: {type: string}}"
 	branch := func(keyword string) string { return "oneOf: [{required: [a], " + keyword + "}, {required: [b]}]" }

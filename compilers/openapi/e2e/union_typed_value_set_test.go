@@ -450,7 +450,7 @@ func TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember(t *testing.T) {
 }
 
 // variantMembers is the value of each Literal the Union view holds, in order.
-func variantMembers(view bodyView) []string {
+func variantMembers(view restView) []string {
 	var out []string
 	for _, variant := range view.Variants {
 		out = append(out, variant.Members...)

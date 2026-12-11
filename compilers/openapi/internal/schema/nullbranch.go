@@ -26,19 +26,19 @@ func nullBranch(loweringContext lowering.Ctx, schemaStatement *statement.Stateme
 	return inlineBranch(schemaStatement) && NullAlone(loweringContext, schemaStatement.Schema)
 }
 
-// restNull is what body says of null by all it writes but the union of holder
-// it chooses, holder being body or an entry of its allOf, so the union passed
+// restNull is what rest says of null by all it writes but the union of holder
+// it chooses, holder being rest or an entry of its allOf, so the union passed
 // over is a conjunct of that rest wherever it is written
 // (docs/compilers/openapi.md#union-beside-structure).
-func restNull(loweringContext lowering.Ctx, body, holder *statement.Schema) nullAnswerReadings {
-	keyword := loweredKeyword(loweringContext, body, holder)
-	return settledNullRead(loweringContext, loweringContext.Statements().Read(body), nullSkip{schema: holder, keyword: keyword}).answer()
+func restNull(loweringContext lowering.Ctx, rest, holder *statement.Schema) nullAnswerReadings {
+	keyword := loweredKeyword(loweringContext, rest, holder)
+	return settledNullRead(loweringContext, loweringContext.Statements().Read(rest), nullSkip{schema: holder, keyword: keyword}).answer()
 }
 
-// bodyNull is what schema says of null outside every union its conjunction
-// holds, widened where the policy widens the whole conjunction. No depth cuts
-// it.
-func bodyNull(loweringContext lowering.Ctx, schema *statement.Schema) nullAnswerReadings {
+// restNullWithoutUnions is what schema says of null outside every union its
+// conjunction holds, widened where the policy widens the whole conjunction. No
+// depth cuts it.
+func restNullWithoutUnions(loweringContext lowering.Ctx, schema *statement.Schema) nullAnswerReadings {
 	out := settledNullRead(loweringContext, loweringContext.Statements().Read(schema), nullSkip{every: true}).total
 	if policyWidens(loweringContext, schema) {
 		out.underInference = nullAdmittedByReference

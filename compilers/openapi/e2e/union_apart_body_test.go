@@ -15,13 +15,13 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// TestChoice_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody
+// TestChoice_AUnionSharingNoKindWithARestThatIsNoModelLowersAsTheRest
 // holds that a oneOf or an anyOf of objects, which shares no kind with a
 // string, a string or null, an integer or an array body, lowers as the body
 // keeping the union, with the one warning that the conjuncts share no value:
 // beside the body's keywords, beside an allOf of it and on an entry in either
 // order, at a component, in either order of the components.
-func TestChoice_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody(t *testing.T) {
+func TestChoice_AUnionSharingNoKindWithARestThatIsNoModelLowersAsTheRest(t *testing.T) {
 	t.Parallel()
 	bodies := []struct {
 		body string
@@ -64,12 +64,12 @@ func TestChoice_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody(t *test
 	}
 }
 
-// TestChoice_AUnionRestatingAScalarBodyIsKeptByTheBody holds that a oneOf
+// TestChoice_AUnionRestatingAScalarRestIsKeptByTheRest holds that a oneOf
 // of a string beside a string body, a union declaring no shape the body does
 // not, is the body's Scalar keeping it as validation logic in every spelling:
 // beside the body's keywords, beside an allOf of it and on an entry, with one
 // validation-only finding each and none warned (GitHub #2108).
-func TestChoice_AUnionRestatingAScalarBodyIsKeptByTheBody(t *testing.T) {
+func TestChoice_AUnionRestatingAScalarRestIsKeptByTheRest(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileAnnotationSpec(t, "shared", bothKeywordsDoc("3.1.0", "", false,
 		"Flat: {type: string, oneOf: [{type: string}]}", "Beside: {allOf: [{type: string}], oneOf: [{type: string}]}",

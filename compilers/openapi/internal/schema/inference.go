@@ -37,7 +37,7 @@ func untypedKinds(loweringContext lowering.Ctx, schema *statement.Schema) (kindS
 // whichever order the keywords are written in.
 var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, statement.KindArray}
 
-// lowerTypeList lowers schema, at pointer, by the several types typingValue
+// lowerTypeList lowers schema, at pointer, by the several types typed
 // names, one variant per type, each from this same schema
 // (lowerTypeArrayUnion): the types it lists, an object and an array its shape
 // keywords speak of, or the kinds an allOf choosing no entry admits (typingOf).
@@ -45,19 +45,19 @@ var inferredKinds = []statement.JSONSchemaTypeName{statement.KindObject, stateme
 // them, so its `type` is read. Where the policy read the kinds, the union and
 // each variant are marked, as each variant's kind was read off the keywords
 // too. The union is placed where placement says.
-func lowerTypeList(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, typingValue typing,
+func lowerTypeList(loweringContext lowering.Ctx, types *compile.Types, depth int, schema *statement.Schema, pointer jsontext.Pointer, typed typing,
 	placement nodePlacement,
 ) (builtPosition, []ir.Diagnostic) {
 	var read keySet
-	if typingValue.by == byType {
+	if typed.by == byType {
 		read = keyBit("type")
 	}
-	built, diags := lowerTypeArrayUnion(loweringContext, types, depth, schema, pointer, typeArray{types: typingValue.types, inferred: typingValue.inferred}, placement)
+	built, diags := lowerTypeArrayUnion(loweringContext, types, depth, schema, pointer, typeArray{types: typed.types, inferred: typed.inferred}, placement)
 	if built.node != nil {
-		if typingValue.inferred {
+		if typed.inferred {
 			markKindInferred(built.node)
 		}
-		diags = append(diags, keepUnreadAcross(loweringContext, schema, nodeShape(ir.KindUnion), read, pointer, placement, &built)...)
+		diags = append(diags, keepUnreadAcross(loweringContext, schema, nodeShape(ir.KindUnion), read, pointer, placement.position, placement.positionPointer, &built)...)
 	}
 	return built, diags
 }
@@ -199,8 +199,8 @@ func siblingKeywords(schema *statement.Schema) []string {
 // keyword but those but names, without building the list, as most schemas a
 // reader asks of write one.
 func writesSiblingKeyword(schema *statement.Schema, but ...string) bool {
-	writes := func(siblingKeywordValue siblingKeyword) bool {
-		return !slices.Contains(but, siblingKeywordValue.key) && siblingKeywordValue.writes(schema)
+	writes := func(sibling siblingKeyword) bool {
+		return !slices.Contains(but, sibling.key) && sibling.writes(schema)
 	}
 	return slices.ContainsFunc(shapeKeywords, writes) || slices.ContainsFunc(narrowingKeywords, writes)
 }

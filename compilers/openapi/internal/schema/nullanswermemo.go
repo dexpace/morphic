@@ -147,18 +147,21 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullAnswerMemo, schema
 	union := readLoweredUnion(loweringContext, schemaStatement.Schema)
 	store.readingUnionNull = false
 	_, liftsBranch := union.liftedBranch()
+	filtered, isFiltered := union.besideRest.(unionMembersFilteredByRest)
+	_, leavesNull := union.besideRest.(unionLeavesNullAlone)
 	switch {
-	case union.besideRest == unionMembersFilteredByRest:
-		answer = filteredMembersNull(loweringContext, schemaStatement, union.admittedMembers.members, store.settled)
+	case isFiltered:
+		answer = filteredMembersNull(loweringContext, schemaStatement, filtered.admittedMembers.members, store.settled)
 	case lifts && liftsBranch:
 		answer.underInference = nullAdmittedByReference
 	case refuses && union.refusesNull:
 		answer = refusedUnionNull(loweringContext, schemaStatement, store.settled)
-	case variantsNull && union.besideRest == unionLeavesNullAlone:
+	case variantsNull && leavesNull:
 		answer = promoteVariantsNull(answer)
 	case (variantsNull || refuses) && stated(schemaStatement.Schema):
 		conjunctionRead := readConjunction(loweringContext, schemaStatement.Schema)
-		if len(conjunctionRead.unions) > 1 && !conjunctionRead.lowersUnion && admissionOf(loweringContext, schemaStatement).admits == 0 {
+		_, lowersUnion := conjunctionRead.loweredUnion()
+		if len(conjunctionRead.unions) > 1 && !lowersUnion && admissionOf(loweringContext, schemaStatement).admits == 0 {
 			if unchosenOneOfRefusesNull(loweringContext, conjunctionRead.unions, store.settled) {
 				answer = refusedUnionNull(loweringContext, schemaStatement, store.settled)
 			} else if variantsNull {
@@ -171,7 +174,7 @@ func settleUnionNull(loweringContext lowering.Ctx, store *nullAnswerMemo, schema
 
 // refusedUnionNull returns the null reading when a oneOf refuses null,
 // preserving lenient widening where the policy widens the conjunction.
-func refusedUnionNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
+func refusedUnionNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, answerOf nullAnswerLookup) nullAnswerReadings {
 	answer := nullAnswerReadingsAlike(nullForbidden)
 	if readNull(loweringContext, schemaStatement, nullSkip{}, answerOf).widens() {
 		answer.underInference = nullAdmittedByReference
@@ -197,7 +200,7 @@ func promoteVariantsNull(answer nullAnswerReadings) nullAnswerReadings {
 
 // unchosenOneOfRefusesNull reports whether any exclusive union in unions has
 // more than one branch leaving null in under settled answers.
-func unchosenOneOfRefusesNull(loweringContext lowering.Ctx, unions []conjunctionUnion, answerOf func(*statement.Statement) nullAnswerReadings) bool {
+func unchosenOneOfRefusesNull(loweringContext lowering.Ctx, unions []conjunctionUnion, answerOf nullAnswerLookup) bool {
 	for _, union := range unions {
 		if !union.keyword.Exclusive() {
 			continue
@@ -219,7 +222,7 @@ func unchosenOneOfRefusesNull(loweringContext lowering.Ctx, unions []conjunction
 // body filters (unionMembersFilteredByRest), says of null: what the body says
 // beside a flat enum of members, those it admits, read as that enum's schema
 // is (nullConjunctionRead.answer).
-func filteredMembersNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, members []unionMember, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
+func filteredMembersNull(loweringContext lowering.Ctx, schemaStatement *statement.Statement, members []unionMember, answerOf nullAnswerLookup) nullAnswerReadings {
 	loweredUnion, _ := readConjunction(loweringContext, schemaStatement.Schema).loweredUnion()
 	read := readNull(loweringContext, schemaStatement, nullSkip{schema: loweredUnion.holder, keyword: loweredUnion.keyword}, answerOf)
 	listed := nullAnswerReadingsAlike(membersNull(members))
@@ -246,11 +249,11 @@ func holdsValueSetUnion(loweringContext lowering.Ctx, schemaStatement *statement
 	if schemaStatement.Truth != statement.Stated {
 		return false
 	}
-	return slices.ContainsFunc(nullConjuncts(schemaStatement), func(conjunctValue statement.AllOfConjunct) bool {
-		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
+	return slices.ContainsFunc(nullConjuncts(schemaStatement), func(conj statement.AllOfConjunct) bool {
+		if conj.Ref != nil || !stated(conj.Schema) {
 			return false
 		}
-		choice := conjunctValue.ChoiceKeywords()
+		choice := conj.ChoiceKeywords()
 		return len(choice.OneOf) > 0 && pureValueSets(loweringContext, choice.OneOf) || len(choice.AnyOf) > 0 && pureValueSets(loweringContext, choice.AnyOf)
 	})
 }
@@ -259,8 +262,8 @@ func holdsValueSetUnion(loweringContext lowering.Ctx, schemaStatement *statement
 // reference writes a oneOf of more than one branch, the one kind of union that
 // refuses a null two of its branches leave in.
 func holdsOneOf(schemaStatement *statement.Statement) bool {
-	return schemaStatement.Truth == statement.Stated && slices.ContainsFunc(nullConjuncts(schemaStatement), func(conjunctValue statement.AllOfConjunct) bool {
-		return conjunctValue.Ref == nil && stated(conjunctValue.Schema) && len(conjunctValue.ChoiceKeywords().OneOf) > 1
+	return schemaStatement.Truth == statement.Stated && slices.ContainsFunc(nullConjuncts(schemaStatement), func(conj statement.AllOfConjunct) bool {
+		return conj.Ref == nil && stated(conj.Schema) && len(conj.ChoiceKeywords().OneOf) > 1
 	})
 }
 
@@ -272,11 +275,11 @@ func holdsNullBranch(loweringContext lowering.Ctx, schemaStatement *statement.St
 	if schemaStatement.Truth != statement.Stated {
 		return false
 	}
-	return slices.ContainsFunc(nullConjuncts(schemaStatement), func(conjunctValue statement.AllOfConjunct) bool {
-		if conjunctValue.Ref != nil || !stated(conjunctValue.Schema) {
+	return slices.ContainsFunc(nullConjuncts(schemaStatement), func(conj statement.AllOfConjunct) bool {
+		if conj.Ref != nil || !stated(conj.Schema) {
 			return false
 		}
-		choice := conjunctValue.ChoiceKeywords()
+		choice := conj.ChoiceKeywords()
 		return slices.ContainsFunc(slices.Concat(choice.OneOf, choice.AnyOf), func(branch statement.Subschema) bool {
 			branchStatement := loweringContext.Statements().Subschema(branch)
 			return inlineBranch(branchStatement) && leavesOnlyNull(loweringContext, branchStatement.Schema)
@@ -292,7 +295,7 @@ func (n *nullAnswerMemo) settled(schemaStatement *statement.Statement) nullAnswe
 
 // readNullCounted is readNull's answer on schemaStatement over answerOf,
 // counted in store.
-func readNullCounted(loweringContext lowering.Ctx, store *nullAnswerMemo, schemaStatement *statement.Statement, answerOf func(*statement.Statement) nullAnswerReadings) nullAnswerReadings {
+func readNullCounted(loweringContext lowering.Ctx, store *nullAnswerMemo, schemaStatement *statement.Statement, answerOf nullAnswerLookup) nullAnswerReadings {
 	store.reads++
 	read := readNull(loweringContext, schemaStatement, nullSkip{}, answerOf)
 	if read.landsOnReference {

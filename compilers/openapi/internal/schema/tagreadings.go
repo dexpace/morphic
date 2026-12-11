@@ -236,11 +236,11 @@ func closedUnionTagSets(union *ir.Union, sets []tagSet) tagSet {
 // declarations name one Enum.
 func (r *tagSetMemo) refOf(types aliasedTypes, typeRef ir.TypeRef) tagSet {
 	id := throughAliases(types.aliases, typeRef.Target)
-	readKeyValue := readKey{id: id}
-	got, read := r.read[readKeyValue]
+	keyRead := readKey{id: id}
+	got, read := r.read[keyRead]
 	if !read { // no union, which fold reads first
 		got = leaf(types.registry[id])
-		r.read[readKeyValue] = got
+		r.read[keyRead] = got
 	}
 	got.null = got.null || typeRef.Nullable
 	return got
@@ -256,31 +256,31 @@ func (r *tagSetMemo) memberOf(types aliasedTypes, flatProperty ir.FlatProperty) 
 	return got
 }
 
-// children returns the readings readKeyValue names directly: a union's variants
+// children returns the readings keyRead names directly: a union's variants
 // that are unions, for a value reading; and for an object reading, a union's
 // variants that are models or unions, or a model's own tag property unions and
 // its direct Base, Implements, and Mixins targets that are models or unions.
-func children(types aliasedTypes, readKeyValue readKey) []readKey {
+func children(types aliasedTypes, keyRead readKey) []readKey {
 	var kids []readKey
-	if union := unionNode(types.registry, readKeyValue.id); union != nil {
+	if union := unionNode(types.registry, keyRead.id); union != nil {
 		for _, variant := range union.Variants {
-			if !readKeyValue.object {
+			if !keyRead.object {
 				if id := throughAliases(types.aliases, variant.Type.Target); unionNode(types.registry, id) != nil {
 					kids = append(kids, readKey{id: id})
 				}
-			} else if kid, ok := instanceKey(types, variant.Type.Target, readKeyValue.name); ok {
+			} else if kid, ok := instanceKey(types, variant.Type.Target, keyRead.name); ok {
 				kids = append(kids, kid)
 			}
 		}
 		return kids
 	}
-	model := modelNode(types.registry, readKeyValue.id) // a model's, as no object reading keys another node
-	for _, propType := range modelOwnTagTypes(model, readKeyValue.name) {
+	model := modelNode(types.registry, keyRead.id) // a model's, as no object reading keys another node
+	for _, propType := range modelOwnTagTypes(model, keyRead.name) {
 		if id := throughAliases(types.aliases, propType.Target); unionNode(types.registry, id) != nil {
 			kids = append(kids, readKey{id: id})
 		}
 	}
-	return append(kids, modelCompositionKeys(types, model, readKeyValue.name)...)
+	return append(kids, modelCompositionKeys(types, model, keyRead.name)...)
 }
 
 // modelOwnTagTypes returns the declared Types of model's own properties whose

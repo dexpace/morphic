@@ -181,10 +181,10 @@ func TestChoice_ValueSetsAlikeGoByTheirText(t *testing.T) {
 	}
 }
 
-// TestChoice_TwoOneOfUnionsBesideABodyDistributeNeither holds that two oneOf
+// TestChoice_TwoOneOfUnionsBesideARestDistributeNeither holds that two oneOf
 // unions whose branches declare objects, beside a body, distribute neither:
 // the position is the model of the body keeping both entries, in both orders.
-func TestChoice_TwoOneOfUnionsBesideABodyDistributeNeither(t *testing.T) {
+func TestChoice_TwoOneOfUnionsBesideARestDistributeNeither(t *testing.T) {
 	t.Parallel()
 	doc, diags := compileInEveryOrder(t, "3.1.0", func(swapped bool) []string {
 		return pairSchemas(swapped, "OneOneObj", "{"+oneObjBranches+"}",

@@ -231,8 +231,8 @@ func writtenSetRoot(loweringContext lowering.Ctx, schema *statement.Schema) (bou
 }
 
 // valueSetNodeRoot returns the boundRoot of typeDef, the node a value set
-// listing entries lowered to at site.
-func valueSetNodeRoot(loweringContext lowering.Ctx, site valueSetSite, typeDef ir.TypeDef, entries []enumEntry) boundRoot {
+// listing entries on schema lowered to.
+func valueSetNodeRoot(schema *statement.Schema, typeDef ir.TypeDef, entries []enumEntry) boundRoot {
 	switch node := typeDef.(type) {
 	case *ir.Enum:
 		return primitiveRoot(node.ValueType)
@@ -240,7 +240,7 @@ func valueSetNodeRoot(loweringContext lowering.Ctx, site valueSetSite, typeDef i
 		var out boundRoot
 		for _, entry := range entries {
 			if entry.err == nil && !entry.isNull() {
-				out |= primitiveRoot(site.memberSite(entry.at).literalType(loweringContext, entry.val))
+				out |= primitiveRoot(literalValueType(schema, entry.val))
 			}
 		}
 		return out
@@ -251,14 +251,14 @@ func valueSetNodeRoot(loweringContext lowering.Ctx, site valueSetSite, typeDef i
 }
 
 // valueSetRootAt returns the boundRoot of the node the value set of
-// refinementValue's position schema, written at pointer, lowers to, read from
+// refined's position schema, written at pointer, lowers to, read from
 // the source alone as its build types it.
-func valueSetRootAt(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, pointer jsontext.Pointer) boundRoot {
-	if primitive, typed := refinedValueType(loweringContext, refinementValue, schema, pointer).valueType(); typed {
+func valueSetRootAt(loweringContext lowering.Ctx, refined refinement, schema *statement.Schema, pointer jsontext.Pointer) boundRoot {
+	if primitive, typed := refinedValueType(loweringContext, refined, schema, pointer).valueType(); typed {
 		return primitiveRoot(primitive)
 	}
 	set := schema
-	if entry, ok := valueSetPrincipal(refinementValue); ok {
+	if entry, ok := valueSetPrincipal(refined); ok {
 		set = entry.schema.Schema
 	}
 	root, _ := writtenSetRoot(loweringContext, set)

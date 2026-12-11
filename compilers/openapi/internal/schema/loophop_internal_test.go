@@ -68,6 +68,6 @@ func TestHopRefOf_ReadsAHopAsAPureHopIs(t *testing.T) {
 func TestKeptWhy_ALoopAloneIsTheTopType(t *testing.T) {
 	t.Parallel()
 	refEntry := keptRefEntry{choiceReason: refAround}
-	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, allOfComposition{}, refEntry, true), "nothing beside it says more, so the position is the top type")
-	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, allOfComposition{}, refEntry, false), "so what its other conjuncts say decides")
+	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, "", nil, refEntry, true), "nothing beside it says more, so the position is the top type")
+	assert.Contains(t, keptWhy(lowering.Ctx{}, nil, "", nil, refEntry, false), "so what its other conjuncts say decides")
 }

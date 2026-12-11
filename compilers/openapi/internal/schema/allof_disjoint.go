@@ -49,8 +49,8 @@ const noValue = "no value"
 // states where they share no value: what their kinds leave (disjointAtoms),
 // else, where those share a kind, what the choice found apart
 // (conjunctsApart).
-func disjointNames(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) []string {
-	if names := disjointAtoms(loweringContext, schema, conjunctAtoms(loweringContext, schema, comp)); len(names) > 0 {
+func disjointNames(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, entries []allOfEntry) []string {
+	if names := disjointAtoms(loweringContext, schema, conjunctAtoms(loweringContext, schema, pointer, entries)); len(names) > 0 {
 		return names
 	}
 	return conjunctsApart(loweringContext, schema)
@@ -61,7 +61,7 @@ func disjointNames(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 // as two enums sharing no member do (decision.apart). A null they may share is
 // a value, so it names none there.
 func conjunctsApart(loweringContext lowering.Ctx, schema *statement.Schema) []string {
-	names := decisionOf(loweringContext, schema).apart
+	names := decisionApart(decisionOf(loweringContext, schema))
 	if len(names) == 0 {
 		return nil
 	}
@@ -72,18 +72,18 @@ func conjunctsApart(loweringContext lowering.Ctx, schema *statement.Schema) []st
 }
 
 // apartNames names what each conjunct of schema, as the choice reads it,
-// states where their reads share no value, the null included, admittedTogether
-// being what they admit together (conjunctWords), one admitting every kind
-// left out. It names none where a conjunct admits no value by itself, which
-// its own schema reports, or fewer than two are named; at the bottom, which
-// reports itself, one is enough, such a conjunct named as admitting none.
-func apartNames(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, conjuncts []conjunct, admittedTogether admitted, bottom bool) []string {
-	if admittedTogether.reachable() {
+// states where their reads share no value, the null included (conjunctWords),
+// one admitting every kind left out. It names none where a conjunct admits no
+// value by itself, which its own schema reports, or fewer than two are named;
+// at the bottom, which reports itself, one is enough, such a conjunct named as
+// admitting none.
+func apartNames(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, entries []allOfEntry, conjuncts []conjunct, reachable, bottom bool) []string {
+	if reachable {
 		return nil
 	}
 	names := make([]string, 0, len(conjuncts))
 	for _, conjunct := range conjuncts {
-		name := conjunctName(schema, comp, conjunct)
+		name := conjunctName(schema, pointer, entries, conjunct)
 		word := conjunctWords(loweringContext, name, conjunct)
 		switch {
 		case conjunct.read.reachable():
@@ -109,9 +109,9 @@ func apartNames(loweringContext lowering.Ctx, schema *statement.Schema, comp all
 func conjunctWords(loweringContext lowering.Ctx, name string, conjunct conjunct) string {
 	switch {
 	case !conjunct.read.fixed:
-		return readWords(conjunct.read)
+		return readWords(conjunct.read.kinds, conjunct.read.forms)
 	case conjunct.entry != nil:
-		return fixedWords(loweringContext, conjunct.entry.schema, conjunct.read)
+		return fixedWords(loweringContext, conjunct.entry.schema, conjunct.read.size())
 	case name == "const":
 		return membersWords(name, []*yaml.Node{conjunct.schema.Const()})
 	default:
@@ -119,16 +119,16 @@ func conjunctWords(loweringContext lowering.Ctx, name string, conjunct conjunct)
 	}
 }
 
-// conjunctName is how a disjoint report names conjunct, a conjunct of comp, the
-// allOf s writes, as conjunctAtoms names one: the keywords beside the allOf by
-// the value set or the type they write, an entry by its path, a $ref written
-// beside other keys by its own.
-func conjunctName(schema *statement.Schema, comp allOfComposition, conjunct conjunct) string {
+// conjunctName is how a disjoint report names conjunct, a conjunct of entries
+// written at pointer for schema, as conjunctAtoms names one: the keywords
+// beside the allOf by the value set or the type they write, an entry by its
+// path, a $ref written beside other keys by its own.
+func conjunctName(schema *statement.Schema, pointer jsontext.Pointer, entries []allOfEntry, conjunct conjunct) string {
 	switch {
-	case conjunct.entry != nil && conjunct.entry.split && comp.writesBeside(conjunct.entry.pointer):
-		return comp.entryPath(conjunct.entry.pointer) + "/$ref"
+	case conjunct.entry != nil && conjunct.entry.split && writesBesideEntry(entries, conjunct.entry.pointer):
+		return allOfEntryPath(pointer, conjunct.entry.pointer) + "/$ref"
 	case conjunct.entry != nil:
-		return comp.entryPath(conjunct.entry.pointer)
+		return allOfEntryPath(pointer, conjunct.entry.pointer)
 	case schema.Const() != nil:
 		return "const"
 	case enumWritten(schema):
@@ -138,15 +138,15 @@ func conjunctName(schema *statement.Schema, comp allOfComposition, conjunct conj
 	}
 }
 
-// readWords spells what read, no value set, admits for a disjoint report: its
-// kinds, null aside, with the formats it is held to, and nothing for a read
-// admitting every kind and held to none.
-func readWords(read admitted) string {
-	formats := make([]string, 0, len(read.forms))
-	for _, scalarForm := range read.forms {
+// readWords spells what a non-value-set reading admits for a disjoint report:
+// its kinds, null aside, with the formats it is held to, and nothing for a
+// reading admitting every kind and held to none.
+func readWords(admittedKinds kindSet, forms []scalarForm) string {
+	formats := make([]string, 0, len(forms))
+	for _, scalarForm := range forms {
 		formats = append(formats, scalarForm.spelled)
 	}
-	kinds := read.kinds &^ kindNull
+	kinds := admittedKinds &^ kindNull
 	switch {
 	case len(formats) == 0 && kinds == everyKindButNull:
 		return ""
@@ -159,19 +159,19 @@ func readWords(read admitted) string {
 	}
 }
 
-// contradictionShape describes what the refinement refinementValue of schema,
+// contradictionShape describes what the refinement refined of schema,
 // whose conjuncts share no value, lowered as, for diagDisjointConjuncts: the
 // closed empty Enum of sets sharing no member, else the value set chosen
 // before them, else what the keywords beside the allOf write, a family or a
 // type, else the top type, where they write neither. No union is the principal
 // of conjuncts sharing no value: decideRefinement reads them so only where none
 // is (unionPrincipal).
-func contradictionShape(refinementValue refinement, schema *statement.Schema) string {
-	if refinementValue.sharesNoMember {
+func contradictionShape(refined refinement, schema *statement.Schema) string {
+	if refined.sharesNoMember {
 		// The set chosen lowers to the closed empty Enum, a const among them.
 		return "a closed enum with no member"
 	}
-	if chosenSet := chosenSetKeyword(refinementValue, schema); chosenSet != "" {
+	if chosenSet := chosenSetKeyword(refined, schema); chosenSet != "" {
 		return "its " + chosenSet
 	}
 	if kinds := declaredInstanceTypes(schema); kinds != everyKindButNull {
@@ -250,26 +250,27 @@ func disjointAtoms(loweringContext lowering.Ctx, schema *statement.Schema, atoms
 // as cut, an inline entry writing two unions as the one it chooses and the
 // other, and a $ref entry writing keywords that narrow what it admits as the
 // reference and the keywords beside it.
-func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition) []conjunctAtom {
-	out := make([]conjunctAtom, 0, 4+len(comp.entries))
+func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, entries []allOfEntry) []conjunctAtom {
+	out := make([]conjunctAtom, 0, 4+len(entries))
 	out = append(out, conjunctAtom{name: "type", admits: declaredInstanceTypes(schema), keywordsSchema: schema})
 	if atom, ok := valueSetAtom(loweringContext, schema); ok {
 		out = append(out, atom)
 	}
-	if readLoweredUnion(loweringContext, schema).besideRest == unionLeavesNoBranch || declaresUnion(schema) && !unionBranchesDeclareShape(loweringContext, schema) {
+	_, leavesNoBranch := readLoweredUnion(loweringContext, schema).besideRest.(unionLeavesNoBranch)
+	if leavesNoBranch || declaresUnion(schema) && !unionBranchesDeclareShape(loweringContext, schema) {
 		out = append(out, writtenUnionAtoms(loweringContext, "", schema)...)
 	} else if passed, ok := passedOver(loweringContext, schema, schema); ok {
 		out = append(out, unionAtoms(loweringContext, string(passed), passed.branchesOf(schema))...)
 	}
-	for _, entry := range comp.entries {
-		name := comp.entryPath(entry.pointer)
+	for _, entry := range entries {
+		name := allOfEntryPath(pointer, entry.pointer)
 		admission := composedEntryAdmission(loweringContext, schema, entry.schema)
 		ref, _ := declaredOf(loweringContext, entry.schema)
 		passed, passes := passedOver(loweringContext, schema, entry.schema.Schema)
 		switch {
 		case entry.wrapper:
 			out = append(out, conjunctAtom{name: name, admits: declaredInstanceTypes(entry.schema.Schema), keywordsSchema: entry.schema.Schema})
-		case entry.split && comp.writesBeside(entry.pointer):
+		case entry.split && writesBesideEntry(entries, entry.pointer):
 			out = append(out, conjunctAtom{name: name + "/$ref", admits: admission.admits, schemaStatement: entry.schema, written: ref})
 		case passes && entry.schema.Ref == nil:
 			out = append(out, entryAtomWithChosenUnion(loweringContext, schema, entry, name, ref))
@@ -291,9 +292,9 @@ func conjunctAtoms(loweringContext lowering.Ctx, schema *statement.Schema, comp 
 // its `type`, its set and each union it writes, a set holding no value its own
 // type admits saying so where it is written (valueSetAtom), as the dispatch of
 // competing keywords lowers it there (chosenSetConjunct).
-func refinedAtoms(loweringContext lowering.Ctx, schema *statement.Schema, refinementValue refinement) []conjunctAtom {
-	atoms := conjunctAtoms(loweringContext, schema, refinementValue.comp)
-	entry, ok := valueSetPrincipal(refinementValue)
+func refinedAtoms(loweringContext lowering.Ctx, schema *statement.Schema, refined refinement) []conjunctAtom {
+	atoms := conjunctAtoms(loweringContext, schema, refined.comp.pointer, refined.comp.entries)
+	entry, ok := valueSetPrincipal(refined)
 	if !ok {
 		return atoms
 	}
@@ -367,21 +368,22 @@ func toldWhereWritten(loweringContext lowering.Ctx, schemaStatement *statement.S
 func conjunctsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema) bool {
 	at, _ := siteOf(schema)
 	kindsTogether := everyKindButNull
-	for _, atom := range conjunctAtoms(loweringContext, schema, allOfEntries(loweringContext, schema, at.Pointer)) {
+	comp := allOfEntries(loweringContext, schema, at.Pointer)
+	for _, atom := range conjunctAtoms(loweringContext, schema, comp.pointer, comp.entries) {
 		kindsTogether &= atom.admits
 	}
 	return kindsTogether == 0
 }
 
-// entryAtomWithChosenUnion is the inline entry allOfEntryValue of schema's
+// entryAtomWithChosenUnion is the inline entry entry of schema's
 // allOf, named name, writing two unions, as a conjunct beside the one it passes
 // over: its own keywords and the union it chooses.
-func entryAtomWithChosenUnion(loweringContext lowering.Ctx, schema *statement.Schema, allOfEntryValue allOfEntry, name string, ref *statement.Statement) conjunctAtom {
+func entryAtomWithChosenUnion(loweringContext lowering.Ctx, schema *statement.Schema, entry allOfEntry, name string, ref *statement.Statement) conjunctAtom {
 	admissionReader := newAdmissionReader(loweringContext)
-	chosenBranches := loweredKeyword(loweringContext, schema, allOfEntryValue.schema.Schema).branchesOf(allOfEntryValue.schema.Schema)
-	read := admissionReader.written(allOfEntryValue.schema.Schema, admissionReader.nullable).and(admissionReader.union(chosenBranches))
-	return conjunctAtom{name: name, admits: read.kinds &^ kindNull, null: read.kinds&kindNull != 0, schemaStatement: allOfEntryValue.schema,
-		cut: admissionReader.incomplete() || allOfEntryValue.capped, written: ref}
+	chosenBranches := loweredKeyword(loweringContext, schema, entry.schema.Schema).branchesOf(entry.schema.Schema)
+	read := admissionReader.written(entry.schema.Schema, admissionReader.nullable).and(admissionReader.union(chosenBranches))
+	return conjunctAtom{name: name, admits: read.kinds &^ kindNull, null: read.kinds&kindNull != 0, schemaStatement: entry.schema,
+		cut: admissionReader.incomplete() || entry.capped, written: ref}
 }
 
 // writtenUnionAtoms returns the atoms of the oneOf and the anyOf schema
@@ -434,14 +436,14 @@ func admitsNoValue(loweringContext lowering.Ctx, atom conjunctAtom) bool {
 // names the conjuncts of (disjointSubject), each with what it states, what
 // schema lowered as and the unions it keeps (keptDeadUnions), and that one of
 // them is to be removed or corrected.
-func diagDisjointConjuncts(loweringContext lowering.Ctx, schema *statement.Schema, comp allOfComposition, shape string) []ir.Diagnostic {
-	if len(comp.disjoint) == 0 {
+func diagDisjointConjuncts(loweringContext lowering.Ctx, schema *statement.Schema, disjoint []string, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
+	if len(disjoint) == 0 {
 		return nil
 	}
-	names := slices.Clone(comp.disjoint)
+	names := slices.Clone(disjoint)
 	slices.SortStableFunc(names, compareConjunctNames)
 	subject, one := disjointSubject(names)
-	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, comp.pointer,
+	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, pointer,
 		"no value satisfies %s (%s); lowered as %s%s — remove or correct %s",
 		subject, strings.Join(names, ", "), shape, keptDeadUnions(loweringContext, schema), one)}
 }
@@ -503,7 +505,7 @@ func unionShape(loweringContext lowering.Ctx, schema *statement.Schema) string {
 func diagUnionsShareNothing(loweringContext lowering.Ctx, schema *statement.Schema, pointer jsontext.Pointer, shape string) []ir.Diagnostic {
 	comp := allOfComposition{pointer: pointer}
 	comp.disjoint = pairReadingOf(loweringContext, schema).apart
-	return diagDisjointConjuncts(loweringContext, schema, comp, shape)
+	return diagDisjointConjuncts(loweringContext, schema, comp.disjoint, comp.pointer, shape)
 }
 
 // keywordRank orders the keywords a disjoint report names a conjunct by: an
@@ -561,7 +563,7 @@ type unionPairReading struct {
 func pairReadingOf(loweringContext lowering.Ctx, schema *statement.Schema) unionPairReading {
 	return lowering.ReadOncePerRun(loweringContext, pairApartKey{schema}, func() unionPairReading {
 		comp := allOfEntries(loweringContext, schema, "")
-		if !writesUnionPair(schema, comp) {
+		if !writesUnionPair(schema, comp.entries) {
 			return unionPairReading{}
 		}
 		admissionReader := newAdmissionReader(loweringContext)
@@ -594,19 +596,19 @@ type unionPairTally struct {
 }
 
 // read adds the oneOf and the anyOf schema writes, at the path at from the
-// position, as admissionReaderValue reads each.
-func (tally *unionPairTally) read(admissionReaderValue *admissionReader, at string, schema *statement.Schema) {
+// position, as reader reads each.
+func (tally *unionPairTally) read(reader *admissionReader, at string, schema *statement.Schema) {
 	for _, union := range unionKeywords {
 		branches := union.branchesOf(schema)
 		if len(branches) == 0 {
 			continue
 		}
-		read := admissionReaderValue.union(branches)
+		read := reader.union(branches)
 		tally.admittedTogether = tally.admittedTogether.and(read)
 		tally.nullUnion = tally.nullUnion || read.reachable() && read.kinds == kindNull
 		// A union admitting no value leaves every branch of the other dead,
 		// so no union read here is one (readLoweredUnion).
-		if word := unionWords(admissionReaderValue.loweringContext, branches, read); word != "" {
+		if word := unionWords(reader.loweringContext, branches, read.fixed, read.size(), read.kinds, read.forms); word != "" {
 			tally.names = append(tally.names, strings.TrimPrefix(at+"/"+string(union), "/")+": "+word)
 		}
 	}

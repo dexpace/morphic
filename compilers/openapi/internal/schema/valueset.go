@@ -20,27 +20,19 @@ import (
 
 // valueSetSite is where a value set lowers: schema, the schema writing it at
 // pointer, and the node it lowers to, placed where placement says
-// (docs/compilers/openapi.md#allof-refinement). member marks a member of an
-// enum lowered as a union of literals, which no conjunct types, and
-// unionMembers the members of a union of value sets beside a body.
+// (docs/compilers/openapi.md#allof-refinement), unionMembers marking the
+// members of a union of value sets beside a rest.
 type valueSetSite struct {
 	schema       *statement.Schema
 	placement    nodePlacement
 	pointer      jsontext.Pointer
-	member       bool
 	unionMembers bool
 }
 
 // placedValueSet is the site of the value set schema, written at pointer,
 // lowers to, its node placed where placement says.
-func placedValueSet(schema *statement.Schema, pointer jsontext.Pointer, placement nodePlacement) valueSetSite {
-	return valueSetSite{schema: schema, pointer: pointer, placement: placement}
-}
-
-// memberSite is the site of a member of vs's set lowered as a Literal of its
-// own at at, typed by its value and its set's schema alone.
-func (vs valueSetSite) memberSite(at jsontext.Pointer) valueSetSite {
-	return valueSetSite{schema: vs.schema, pointer: at, member: true, unionMembers: vs.unionMembers}
+func placedValueSet(schema *statement.Schema, pointer jsontext.Pointer, position *statement.Schema, positionPointer jsontext.Pointer) valueSetSite {
+	return valueSetSite{schema: schema, pointer: pointer, placement: nodePlacement{position: position, positionPointer: positionPointer}}
 }
 
 // nodePointer returns where the node vs lowers to is placed.
@@ -54,14 +46,11 @@ func (vs valueSetSite) nodePointer() jsontext.Pointer {
 // a union they choose leaving null alone types it by no kind, as
 // `{type: 'null'}` is (docs/compilers/openapi.md#null-alone).
 func (vs valueSetSite) valueType(loweringContext lowering.Ctx, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
-	if vs.member {
-		return own
-	}
 	position := vs.schema
 	if vs.placement.position != nil {
 		position = vs.placement.position
 	}
-	if readLoweredUnion(loweringContext, position).besideRest == unionLeavesNullAlone {
+	if _, leavesNull := readLoweredUnion(loweringContext, position).besideRest.(unionLeavesNullAlone); leavesNull {
 		// The conjunction admits null alone, as `{type: 'null'}` does, which
 		// types its node by no kind, whatever kind the body names.
 		return ir.PrimitiveAny
@@ -126,8 +115,8 @@ func (vs valueSetSite) enumMembers(loweringContext lowering.Ctx) []*yaml.Node {
 type constEnumOverlap uint8
 
 const (
-	// constEnumNotDisjoint marks no such pair: a const or an enum alone, a null
-	// const, sets sharing a member, or one the read cannot answer.
+	// constEnumNotDisjoint is the zero value: no such pair (a const or an enum
+	// alone, a null const, sets sharing a member, or one the read cannot answer).
 	constEnumNotDisjoint constEnumOverlap = iota
 	// constEnumExcludedByType marks sets of one value type the schema's type
 	// excludes, which lower as the const as written (enumEntries, lowerConst).
@@ -178,53 +167,53 @@ func constEnumOverlapOf(loweringContext lowering.Ctx, schema *statement.Schema) 
 	}
 }
 
-// valueSetPrincipal returns the inline principal of refinementValue that
+// valueSetPrincipal returns the inline principal of refined that
 // lowers to a value set, an enum, a const or a type of null alone, whose node
 // sits at the position, and false for any other principal or none.
-func valueSetPrincipal(refinementValue refinement) (allOfEntry, bool) {
-	allOfEntryValue := refinementValue.principal
-	if allOfEntryValue == nil || allOfEntryValue.schema.Ref != nil || refinementValue.unionPrincipal {
+func valueSetPrincipal(refined refinement) (allOfEntry, bool) {
+	entry := refined.principal
+	if entry == nil || entry.schema.Ref != nil || refined.unionPrincipal {
 		return allOfEntry{}, false
 	}
-	if lowered := principalDispatch(*allOfEntryValue).lowered; lowered == "const" || lowered == "enum" || lowered == "" && typeOfNullAlone(allOfEntryValue.schema.Schema) {
-		return *allOfEntryValue, true
+	if lowered := principalDispatch(entry.schema.Schema, entry.wrapper).lowered; lowered == "const" || lowered == "enum" || lowered == "" && typeOfNullAlone(entry.schema.Schema) {
+		return *entry, true
 	}
 	return allOfEntry{}, false
 }
 
-// chosenSetKeyword names the keyword of the value set refinementValue, a
+// chosenSetKeyword names the keyword of the value set refined, a
 // refinement of schema whose conjuncts share no value, is chosen for: its
 // inline principal's, else the one written beside the allOf, an enum or a const
 // either way (chosenSetConjunct).
-func chosenSetKeyword(refinementValue refinement, schema *statement.Schema) string {
-	if entry, ok := valueSetPrincipal(refinementValue); ok {
-		return principalDispatch(entry).lowered
+func chosenSetKeyword(refined refinement, schema *statement.Schema) string {
+	if entry, ok := valueSetPrincipal(refined); ok {
+		return principalDispatch(entry.schema.Schema, entry.wrapper).lowered
 	}
 	return dispatchOf(schema).besideAllOf().lowered
 }
 
-// principalDispatch is the dispatch of the inline principal allOfEntryValue's
-// own keywords: a flattened wrapper's allOf is no rival of its value set, its
+// principalDispatch is the dispatch of an inline principal entrySchema's own
+// keywords: a flattened wrapper's allOf is no rival of its value set, its
 // entries being conjuncts of the position (allOfEntries).
-func principalDispatch(allOfEntryValue allOfEntry) dispatch {
-	dispatchValue := dispatchOf(allOfEntryValue.schema.Schema)
-	if allOfEntryValue.wrapper {
-		return dispatchValue.besideAllOf()
+func principalDispatch(entrySchema *statement.Schema, wrapper bool) dispatch {
+	dispatched := dispatchOf(entrySchema)
+	if wrapper {
+		return dispatched.besideAllOf()
 	}
-	return dispatchValue
+	return dispatched
 }
 
-// lowerPrincipalValueSet lowers the value set allOfEntryValue, the inline
+// lowerPrincipalValueSet lowers the value set entry, the inline
 // principal of schema's refinement, writes, its node at pointer, where schema
 // is written, so one node names the position whichever conjunct decides it
 // (docs/compilers/openapi.md#allof-refinement). ownDiags reports what the
 // position keeps unread of its own keywords, after what the principal keeps.
-func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, allOfEntryValue allOfEntry, pointer jsontext.Pointer,
+func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, entry allOfEntry, pointer jsontext.Pointer,
 ) (built builtPosition, diags, ownDiags []ir.Diagnostic) {
-	entrySchema := allOfEntryValue.schema.Schema
-	dispatch := principalDispatch(allOfEntryValue)
+	entrySchema := entry.schema.Schema
+	dispatch := principalDispatch(entrySchema, entry.wrapper)
 	placement := nodePlacement{position: schema, positionPointer: pointer}
-	site := valueSetSite{schema: entrySchema, pointer: allOfEntryValue.pointer, placement: placement}
+	site := valueSetSite{schema: entrySchema, pointer: entry.pointer, placement: placement}
 	var builtDiags []ir.Diagnostic
 	switch dispatch.lowered {
 	case "const":
@@ -232,7 +221,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, 
 	case "enum":
 		built, builtDiags = lowerEnum(loweringContext, types, site)
 	default:
-		built = lowerNullAlone(loweringContext, types, site)
+		built = lowerNullAlone(loweringContext, types, site.schema, site.nodePointer(), site.enumType(loweringContext, admitsEvery, ir.PrimitiveAny))
 	}
 	var keptDiags []ir.Diagnostic
 	if built.node != nil {
@@ -240,7 +229,7 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, 
 		// readers add, as the settlement orders them.
 		buildPendingKeeps := built.pendingKeeps
 		built.pendingKeeps = annotation.PendingKeeps{}
-		keptDiags = keepUnread(loweringContext, entrySchema, allOfEntryValue.pointer, &built, dispatch, placement)
+		keptDiags = keepUnread(loweringContext, entrySchema, entry.pointer, &built, dispatch, placement.position, placement.positionPointer)
 		built.pendingKeeps.AddAll(buildPendingKeeps)
 		// The position's own keywords type the value set as a conjunct does, and
 		// it keeps unread what they leave before the principal keeps its own. A
@@ -249,21 +238,21 @@ func lowerPrincipalValueSet(loweringContext lowering.Ctx, types *compile.Types, 
 		ownBuilt := builtPosition{node: built.node, id: built.id, read: valueSetReadsBeside(loweringContext, schema, entrySchema, built.node) | valueSetBoundsRead(schema, built.node, site.homesOf(loweringContext, built.node))}
 		ownDispatch := dispatchOf(schema).besideAllOf()
 		apart := site.sharesNoMember(loweringContext)
-		refinementValue, _ := refinementOf(loweringContext, schema, pointer)
+		refined, _ := refinementOf(loweringContext, schema, pointer)
 		for _, rival := range []string{"enum", "const"} {
 			switch {
 			case !hasKey(schema, rival):
-			case apart || refinementValue.emptyEnumType != "":
+			case apart || refined.emptyEnumType != "":
 				// Sets sharing no member are each kept, the position's as its
 				// node holds none of their members, and none passed over.
-				ownDiags = append(ownDiags, keepChosenSet(loweringContext, builtKeeps{}, &built.node.Common().Unmodeled, placedValueSet(schema, pointer, nodePlacement{}), rival)...)
+				ownDiags = append(ownDiags, keepChosenSet(loweringContext, builtKeeps{}, &built.node.Common().Unmodeled, schema, schema, pointer, rival)...)
 				ownBuilt.read |= keyBit(rival)
 			case rival != dispatch.lowered && dispatch.lowered != "":
 				ownDispatch.lowered, ownDispatch.skipped = dispatch.lowered, append(ownDispatch.skipped, rival)
 				ownBuilt.read &^= keyBit(rival)
 			}
 		}
-		ownDiags = append(ownDiags, keepUnread(loweringContext, schema, pointer, &ownBuilt, ownDispatch, nodePlacement{})...)
+		ownDiags = append(ownDiags, keepUnread(loweringContext, schema, pointer, &ownBuilt, ownDispatch, nil, "")...)
 	}
 	return built, slices.Concat(builtDiags, keptDiags), ownDiags
 }
@@ -283,17 +272,17 @@ func typedSet(primitive ir.PrimitiveKind) setType { return setType{primitive: pr
 func (t setType) valueType() (ir.PrimitiveKind, bool) { return t.primitive, t.lowers }
 
 // refinedValueType returns the ValueType of the Enum or Literal the refinement
-// refinementValue of schema, written at pointer, lowers to, as its build types
+// refined of schema, written at pointer, lowers to, as its build types
 // it, and none where it lowers to no such node: its principal is a $ref or no
 // value set, or its set lowers to a union of literals or the top type. It reads
 // the source alone, so a reader of the position asks no registry.
-func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, pointer jsontext.Pointer) setType {
-	site := placedValueSet(schema, pointer, nodePlacement{})
+func refinedValueType(loweringContext lowering.Ctx, refined refinement, schema *statement.Schema, pointer jsontext.Pointer) setType {
+	site := placedValueSet(schema, pointer, nil, "")
 	dispatch := dispatchOf(schema).besideAllOf()
-	if entry, ok := valueSetPrincipal(refinementValue); ok {
+	if entry, ok := valueSetPrincipal(refined); ok {
 		site = valueSetSite{schema: entry.schema.Schema, pointer: entry.pointer, placement: nodePlacement{position: schema, positionPointer: pointer}}
-		dispatch = principalDispatch(entry)
-	} else if refinementValue.principal != nil {
+		dispatch = principalDispatch(entry.schema.Schema, entry.wrapper)
+	} else if refined.principal != nil {
 		return setType{}
 	}
 	switch dispatch.lowered {
@@ -302,8 +291,8 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 	case "const":
 		return constSetType(loweringContext, site)
 	case "":
-		if refinementValue.sharesNoMember {
-			return typedSet(refSetsType(loweringContext, site, refinementValue.admittedTogether))
+		if refined.sharesNoMember {
+			return typedSet(site.enumType(loweringContext, admitsEvery, refSetsPrimitive(refined.admittedTogether.kinds)))
 		}
 	}
 	if !typeOfNullAlone(site.schema) {
@@ -315,27 +304,25 @@ func refinedValueType(loweringContext lowering.Ctx, refinementValue refinement, 
 // lowerRefSets lowers schema, written at pointer, whose conjuncts' value sets,
 // each a $ref target's, share no member: the closed Enum with no member of
 // their one value type, typed as an inline set sharing none is.
-func lowerRefSets(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, admittedTogether admitted) builtPosition {
-	site := placedValueSet(schema, pointer, nodePlacement{})
+func lowerRefSets(loweringContext lowering.Ctx, types *compile.Types, schema *statement.Schema, pointer jsontext.Pointer, kinds kindSet) builtPosition {
+	site := placedValueSet(schema, pointer, nil, "")
 	return internNode(loweringContext, types, site.nodePointer(), func(common ir.TypeCommon) (ir.TypeDef, keySet) {
-		enum := &ir.Enum{TypeCommon: common, ValueType: refSetsType(loweringContext, site, admittedTogether), Closed: true}
-		return enum, valueSetReads(loweringContext, schema, enum)
+		enum := &ir.Enum{TypeCommon: common, ValueType: site.enumType(loweringContext, admitsEvery, refSetsPrimitive(kinds)), Closed: true}
+		return enum, valueSetReadsBeside(loweringContext, schema, schema, enum)
 	})
 }
 
-// refSetsType is the ValueType of the closed empty Enum value sets sharing no
-// member lower to at site: the primitive an Enum of their members takes, any
-// number a number, narrowed as the site types it.
-func refSetsType(loweringContext lowering.Ctx, site valueSetSite, admittedTogether admitted) ir.PrimitiveKind {
-	primitive := ir.PrimitiveNumber
-	switch admittedTogether.kinds &^ kindNull {
+// refSetsPrimitive is the base PrimitiveKind of the closed empty Enum value
+// sets sharing no member lower to for kinds: any number a number.
+func refSetsPrimitive(kinds kindSet) ir.PrimitiveKind {
+	switch kinds &^ kindNull {
 	case kindString:
-		primitive = ir.PrimitiveString
+		return ir.PrimitiveString
 	case kindBoolean:
-		primitive = ir.PrimitiveBool
+		return ir.PrimitiveBool
 	default:
+		return ir.PrimitiveNumber
 	}
-	return site.enumType(loweringContext, admitsEvery, primitive)
 }
 
 // enumSetType is refinedValueType for an enum: the Enum's ValueType, as
@@ -396,12 +383,12 @@ func valueTypeHoldsFormat(primitive ir.PrimitiveKind, schema *statement.Schema) 
 }
 
 // conjunctPrimitive returns, of own and the primitive each conjunct of
-// refinementValue selects, the one narrowing every other, and own where none
+// refined selects, the one narrowing every other, and own where none
 // does: two formats neither of which narrows the other say no one primitive.
 // own is "" for a value no primitive types, which none fits, so it remains.
-func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
+func conjunctPrimitive(loweringContext lowering.Ctx, refined refinement, schema *statement.Schema, own ir.PrimitiveKind, fits func(ir.PrimitiveKind) bool) ir.PrimitiveKind {
 	primitives := []ir.PrimitiveKind{own}
-	for _, cs := range conjunctSchemas(loweringContext, refinementValue, schema) {
+	for _, cs := range conjunctSchemas(loweringContext, refined, schema) {
 		if primitive, ok := declaredPrimitive(cs, fits); ok {
 			primitives = append(primitives, primitive)
 		} else if primitive, ok := typelessFormatPrimitive(cs, fits); ok {
@@ -416,13 +403,13 @@ func conjunctPrimitive(loweringContext lowering.Ctx, refinementValue refinement,
 	return own
 }
 
-// conjunctSchemas returns the schemas whose keywords refinementValue's
+// conjunctSchemas returns the schemas whose keywords refined's
 // conjuncts write: schema, then each entry, a $ref's being what decides what
 // it lands on, and an inline one's less what its conjuncts write otherwise, so
 // a type two entries state alike types the set where their formats disagree.
-func conjunctSchemas(loweringContext lowering.Ctx, refinementValue refinement, schema *statement.Schema) []*statement.Schema {
+func conjunctSchemas(loweringContext lowering.Ctx, refined refinement, schema *statement.Schema) []*statement.Schema {
 	out := []*statement.Schema{schema}
-	for i, entry := range refinementValue.comp.entries {
+	for i, entry := range refined.comp.entries {
 		entrySchema := entry.schema.Schema
 		if entry.schema.Ref != nil {
 			entrySchema = DecidingSchema(loweringContext, refBranchTarget(loweringContext, entry.schema))

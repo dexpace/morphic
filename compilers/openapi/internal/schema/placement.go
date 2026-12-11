@@ -46,22 +46,34 @@ func (placement nodePlacement) positionOrSchema(schema *statement.Schema) *state
 
 // pointer returns where the node of a schema written at written is placed.
 func (placement nodePlacement) pointer(written jsontext.Pointer) jsontext.Pointer {
-	if placement.positionPointer == "" {
+	return placedPointer(placement.positionPointer, written)
+}
+
+// placedPointer returns positionPointer where non-empty, else written.
+func placedPointer(positionPointer, written jsontext.Pointer) jsontext.Pointer {
+	if positionPointer == "" {
 		return written
 	}
-	return placement.positionPointer
+	return positionPointer
 }
 
 // flattenedEntries returns what the node of schema, written at written, reads
 // as its own beside schema: placed at another position, that position's own
 // keywords and each flattened entry of its allOf but schema.
 func (placement nodePlacement) flattenedEntries(loweringContext lowering.Ctx, schema *statement.Schema, written jsontext.Pointer) []annotation.FlattenedAllOfEntry {
-	if placement.position == nil {
+	return placedFlattenedEntries(loweringContext, schema, written, placement.position, placement.positionPointer)
+}
+
+// placedFlattenedEntries returns what the node of schema, written at written
+// and placed at position/positionPointer where non-nil, reads as its own beside
+// schema.
+func placedFlattenedEntries(loweringContext lowering.Ctx, schema *statement.Schema, written jsontext.Pointer, position *statement.Schema, positionPointer jsontext.Pointer) []annotation.FlattenedAllOfEntry {
+	if position == nil {
 		return positionFlattenedEntries(loweringContext, schema, written, ir.TypeRef{})
 	}
-	flattenedEntries := positionFlattenedEntries(loweringContext, placement.position, placement.positionPointer, ir.TypeRef{})
+	flattenedEntries := positionFlattenedEntries(loweringContext, position, positionPointer, ir.TypeRef{})
 	out := make([]annotation.FlattenedAllOfEntry, 0, len(flattenedEntries)+1)
-	beside := flattenedEntryAt(loweringContext, placement.position, placement.positionPointer)
+	beside := flattenedEntryAt(loweringContext, position, positionPointer)
 	beside.Beside = true
 	out = append(out, beside)
 	for _, flattenedAllOfEntry := range flattenedEntries {
@@ -72,9 +84,9 @@ func (placement nodePlacement) flattenedEntries(loweringContext lowering.Ctx, sc
 	return out
 }
 
-// inlinePrincipalBuiltPositionNode reports whether refinementValue's principal
-// is inline and built the node the position written at pointer owns, having
-// lowered to target.
-func inlinePrincipalBuiltPositionNode(loweringContext lowering.Ctx, refinementValue refinement, target ir.TypeRef, pointer jsontext.Pointer) bool {
-	return refinementValue.principal != nil && refinementValue.principal.schema.Ref == nil && LoweredToOwnNode(loweringContext, pointer, target)
+// inlinePrincipalBuiltPositionNode reports whether principal is inline and
+// built the node the position written at pointer owns, having lowered to
+// target.
+func inlinePrincipalBuiltPositionNode(loweringContext lowering.Ctx, principal *allOfEntry, target ir.TypeRef, pointer jsontext.Pointer) bool {
+	return principal != nil && principal.schema.Ref == nil && LoweredToOwnNode(loweringContext, pointer, target)
 }

@@ -2986,15 +2986,15 @@ keeping such an `allOf` a decorator for emitters to collapse is weighed in
   `e2e.TestKeywordScope_AnEntryReadAloneByAMappingNamesNoRef`,
   `e2e.TestKeywordScope_TheContentVocabularyBesideARefToAnEnumLowersAsItsTwin`,
   `e2e.TestKeywordScope_AUUIDBesideARefToAStringIsAUUID`,
-  `e2e.TestChoice_TwoUnionsKeptBesideABodyAdmittingNullKeepTheirReasonEverywhere`,
-  `e2e.TestChoice_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept`,
+  `e2e.TestChoice_TwoUnionsKeptBesideARestAdmittingNullKeepTheirReasonEverywhere`,
+  `e2e.TestChoice_TwoUnionsSharingNullAloneBesideARestAdmittingNullAreKept`,
   `schema.TestRefinement_AnAnnotationOnlyEntryLandsTyped`,
   `e2e.TestKindInference_AnEntryClaimingThePositionsKindIsItsPrincipal`,
   `e2e.TestKindInference_AnEntryClaimingTheKindIsPickedInEitherOrder`,
   `schema.TestRefinementUndecided_ValueSetsIntersectAsAFlatEnumOfWhatTheyShare`,
   `schema.TestValueSetUnion_IsOneSetConjunctInEverySpelling`,
   `schema.TestValueSetUnion_BesideABodyIsTheEnumTheBodyAdmits`,
-  `e2e.TestUnionBesideBody_AUnionOfValueSetsLowersAsItsFlatEnum`,
+  `e2e.TestUnionBesideRest_AUnionOfValueSetsLowersAsItsFlatEnum`,
   `schema.TestLowerComponentSchemas_AUnionOfValueSetsTakesTheEnumBudget`,
   `schema.TestValueSetUnion_AnIdentifierOnABranchSaysNothing`,
   `e2e.TestRefConjunction_AnEntrysValueSetLowersAsBesideItsRef`,
@@ -3372,7 +3372,7 @@ one drawn at the position for entries keeping a value alike (above).
   `openapi/unknown-schema-keyword`, `openapi/unresolved-ref`, `openapi/cyclic-ref`,
   `openapi/unpreservable-construct`
 - Tests: `schema.TestAllOfEntryFolding_AFalseFlagAgreesWithATrue`,
-  `e2e.TestUnionBesideBody_AValueSetBesideThePositionsUnionLowersAsFlat`,
+  `e2e.TestUnionBesideRest_AValueSetBesideThePositionsUnionLowersAsFlat`,
   `schema.TestAllOfEntryFolding_ATypedNullableIsReadUnderEitherPolicy`,
   `e2e.TestKeywordScope_EntriesAgreeingOnAKeywordFoldItApartFromAnother`,
   `e2e.TestKeywordScope_ACommentStaysInItsOwnObject`,
@@ -4004,7 +4004,7 @@ pointer of the model declaring it. Every model composing the declarations draws 
 the run says it once, after pruning
 ([`unreferenced-anonymous-types`](#unreferenced-anonymous-types)): a member pruning removed leaves
 the list, a report left deciding none goes, since the document no longer holds what it decided, but
-for an error, which stays, so pruning changes no compile's verdict, and reports alike but for the
+for an error, which stays, so pruning changes no compile's outcome, and reports alike but for the
 members they decided are one, naming after the field each model holding it by its pointer, in the
 order they are written, `field "x" of M1 and M2`. A consumer counting the warnings counts one per
 pair of declarations, member and outcome, two models keeping opposite declarations of one pair
@@ -4505,7 +4505,7 @@ as above.
 - Cases: `allof-disjoint-conjuncts`
 - Codes: `openapi/unsatisfiable-schema`
 - Tests: `schema.TestUnion_ABottomKeepingAUnionDrawsOneFindingSayingSo`,
-  `e2e.TestChoice_TwoUnionsOverABodyLowerAlikeWhereverWritten`,
+  `e2e.TestChoice_TwoUnionsOverARestLowerAlikeWhereverWritten`,
   `e2e.TestChoice_TwoUnionsAloneLowerAsOneSchemaWritingBoth`,
   `schema.TestUnion_TwoUnionsAloneSharingNoValueWarnOnceWhereverWritten`,
   `schema.TestAllOf_AnEntryLoweringAsItsValueSetIsReadAsBesideTheAllOf`,
@@ -4767,7 +4767,7 @@ place of the warning. Where two branches of a `oneOf` share that null alone, bot
   `schema.TestUnion_AOneOfRefusesANullItsBranchesShare`,
   `schema.TestOneOf_TheWarningOfADeadBranchSaysWhereTheUnionIs`,
   `schema.TestLowerNullAlone_KeepsWhatTheEnumCannotHold`,
-  `e2e.TestChoice_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere`
+  `e2e.TestChoice_TwoUnionsOfNullAloneBesideARestKeepTheirReasonEverywhere`
 
 ### `union-beside-structure`
 
@@ -5278,11 +5278,11 @@ judged as one whose branches declare shape.
   `e2e.TestUnionBesideValueSet_AMixedSetIsJudgedMemberByMember`,
   `e2e.TestUnionBesideValueSet_EachBranchIsCountedThreeWays`,
   `schema.TestReferencedUnions_JudgeASetAsOneWrittenBesideIt`,
-  `e2e.TestUnionBesideBody_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
-  `e2e.TestUnionBesideBody_ALoneNullBranchLiftsOntoTheObject`,
-  `e2e.TestUnionBesideBody_ATypeListBranchIsSplitByKind`,
-  `e2e.TestUnionBesideBody_ARefBodyConjoinsEachBranchAsItsAllOf`,
-  `e2e.TestUnionBesideBody_ARefBodyConjoinsWhereverItsConjunctsNest`,
+  `e2e.TestUnionBesideRest_ADeadBranchBesideObjectsAndStringsIsNamedSo`,
+  `e2e.TestUnionBesideRest_ALoneNullBranchLiftsOntoTheObject`,
+  `e2e.TestUnionBesideRest_ATypeListBranchIsSplitByKind`,
+  `e2e.TestUnionBesideRest_ARefRestConjoinsEachBranchAsItsAllOf`,
+  `e2e.TestUnionBesideRest_ARefRestConjoinsWhereverItsConjunctsNest`,
   `schema.TestUnionBeside_ARefBodyConjoinsEachBranchAsItsAllOf`,
   `schema.TestUnionBeside_ARefBodysBoundsAreTheUnionsAsInline`,
   `schema.TestUnionByKind_ATypeListHoldingAnObjectSplitsOverItsKinds`,
@@ -5290,7 +5290,7 @@ judged as one whose branches declare shape.
   `schema.TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNot`,
   `schema.TestUnionBeside_AnEntrysTypeAndFormatLowerAsTheirFlatTwin`,
   `schema.TestUnion_ANullOnlyBodyNamesItsDeadBranchesAtTheUnion`,
-  `e2e.TestUnionBesideBody_AValueSetBesideThePositionsUnionLowersAsFlat`,
+  `e2e.TestUnionBesideRest_AValueSetBesideThePositionsUnionLowersAsFlat`,
   `schema.TestUnion_ThePolicysNullIsSaidToBeThePolicys`,
   `schema.TestUnion_ThePolicysNullableLeavesNullAloneWhereNoBranchLives`,
   `schema.TestCollapsedUnion_APassedBranchSayingNothingOfNullSharesIt`,
@@ -5301,8 +5301,8 @@ judged as one whose branches declare shape.
   `schema.TestUnion_AConstNullPairBesideARefWarnsOnceWhereverWritten`,
   `schema.TestUnion_AUnionPassedOverLeavingTheBodyNullAloneIsApartWhereverWritten`,
   `schema.TestUnion_APairSharingNullAloneWithANullableBodyIsNullAloneWhereverWritten`,
-  `e2e.TestChoice_AUnionSharingNoKindWithABodyThatIsNoModelLowersAsTheBody`,
-  `e2e.TestChoice_AUnionRestatingAScalarBodyIsKeptByTheBody`,
+  `e2e.TestChoice_AUnionSharingNoKindWithARestThatIsNoModelLowersAsTheRest`,
+  `e2e.TestChoice_AUnionRestatingAScalarRestIsKeptByTheRest`,
   `e2e.TestChoice_AnEntryTypeSharingNoKindWithItsUnionLowersAsBesideTheAllOf`,
   `e2e.TestCompile_ADeadBranchIsReadAgainstWhatTheRestAdmits`,
   `e2e.TestCompile_AReadPastTheAdmissionCapsKeepsItsKinds`,
@@ -5350,16 +5350,16 @@ judged as one whose branches declare shape.
   `schema.TestOneOf_CoDeclaredBareRequiredConjoinsObjectBranches`,
   `schema.TestUnion_AListOfItemsBesideTheBranchesIsNotSaid`,
   `schema.TestAllOf_AUnionEntryDistributesAsBesideTheAllOf`,
-  `e2e.TestChoice_TwoUnionsBesideABodyDistributeTheOneOf`,
+  `e2e.TestChoice_TwoUnionsBesideARestDistributeTheOneOf`,
   `e2e.TestChoice_BothKeywordsOnOneEntryDistributeTheOneOf`,
   `e2e.TestChoice_BothKeywordsOnOneEntryKeepWhatTheyKeepBesideTheAllOf`,
   `e2e.TestChoice_AnEntryWritingBothBesideAnotherOneOfDistributesNeither`,
   `e2e.TestChoice_BothKeywordsOnOneEntryOfARoutedSubtypeKeepTheAnyOfAsBeside`,
-  `e2e.TestChoice_TwoUnionsOverABodyLowerAlikeWhereverWritten`,
+  `e2e.TestChoice_TwoUnionsOverARestLowerAlikeWhereverWritten`,
   `e2e.TestChoice_AnEntryHoldingBothIsJudgedWithoutThemAtAnyDepth`,
   `schema.TestUnion_AnEntryHoldingBothIsReadWithoutThemWhereverListed`,
-  `e2e.TestChoice_TwoAnyOfUnionsBesideABodyDistributeNeither`,
-  `e2e.TestChoice_TwoOneOfUnionsBesideABodyDistributeNeither`,
+  `e2e.TestChoice_TwoAnyOfUnionsBesideARestDistributeNeither`,
+  `e2e.TestChoice_TwoOneOfUnionsBesideARestDistributeNeither`,
   `schema.TestUnion_ARoutedSubtypeComposesItsUnionAsAMixin`,
   `schema.TestUnion_ARoutedSubtypeKeepsAUnionItPassesOverOnItsMixin`,
   `schema.TestUnion_ARoutedSubtypeSharedByTwoOperationsComposesItsUnionOnce`,
@@ -5396,7 +5396,7 @@ judged as one whose branches declare shape.
   `e2e.TestChoice_AUnionOfNullAloneBesideAnAllOfDrawsOneWarning`,
   `e2e.TestChoice_ANullBranchIsReadAgainstTheUnionPassedOver`,
   `schema.TestUnion_ANullBranchIsReadAgainstTheUnionPassedOver`,
-  `e2e.TestChoice_TwoUnionsSharingNoValueWarnOnceBesideAnyBody`,
+  `e2e.TestChoice_TwoUnionsSharingNoValueWarnOnceBesideAnyRest`,
   `schema.TestUnion_TwoUnionsSharingNoValueBesideAScalarKeepBoth`
 - Status: partly built: a discriminator routing to the model holding it moves though that route is
   legal (#1806).
@@ -5504,13 +5504,13 @@ asserts, and keeps nothing, and a `type` beside an `allOf` that refines is
   `schema.TestCoDeclaredFamily_UnpreservableIsNotAnnounced`,
   `schema.TestUnionCombinators_AKeptBranchSetDropsAnExtensionNoJSONHolds`,
   `e2e.TestChoice_BothKeywordsChooseTheOneOfWhicheverIsWrittenFirst`,
-  `e2e.TestChoice_TwoUnionsBesideABodyDistributeTheOneOf`,
+  `e2e.TestChoice_TwoUnionsBesideARestDistributeTheOneOf`,
   `e2e.TestChoice_BothKeywordsOnOneEntryDistributeTheOneOf`,
-  `e2e.TestChoice_TwoUnionsOverABodyLowerAlikeWhereverWritten`,
+  `e2e.TestChoice_TwoUnionsOverARestLowerAlikeWhereverWritten`,
   `e2e.TestChoice_TwoUnionsNoInstanceSatisfiesLowerAlikeWhereverWritten`,
   `e2e.TestChoice_TwoUnionsAloneLowerAsOneSchemaWritingBoth`,
   `e2e.TestChoice_AUnionPassedOverThatSaysNothingIsKeptEverywhere`,
-  `e2e.TestChoice_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf`,
+  `e2e.TestChoice_APrincipalUnionBesideAPairAndARestCollapsesAsBesideTheAllOf`,
   `e2e.TestChoice_TwoUnionEntriesChooseByCompetingKeywords`,
   `e2e.TestChoice_AnEntryWritingBothChoosesAgainstThePosition`,
   `e2e.TestChoice_AUnionPairLowersAlikeInEverySpelling`,
@@ -6520,7 +6520,7 @@ its own schema's before a conjunct's and of conjuncts the first, each other writ
 two steps whose common multiple neither writes, the node keeps the value, `6` of `2` and `3`, its
 info naming it, but beside an inline principal kept whole, which holds that value with it, each
 writer's own is kept as written, the position's under its key and an entry's under the entry's;
-writers meeting in none, two patterns, keep their entries whole, reported as conjuncts that disagree
+writers intersecting in none, two patterns, keep their entries whole, reported as conjuncts that disagree
 (`openapi/degraded-construct`). A type list whose other listed type pairs with the format leaves its
 `string` variant the text, which reads a length or a `pattern` written beside it or beside an
 `allOf` whose principal the list is, as each variant reads the bounds of its kind there, and nothing

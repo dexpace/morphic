@@ -30,34 +30,34 @@ func readValueSetUnion(loweringContext lowering.Ctx, schema *statement.Schema, c
 	if !rest.set.fixed {
 		return readMembersFilteredByRest(loweringContext, schema, loweredUnion, rest)
 	}
-	admissionReaderValue := newAdmissionReader(loweringContext)
-	union := admissionReaderValue.union(loweredUnion.branches())
+	reader := newAdmissionReader(loweringContext)
+	union := reader.union(loweredUnion.branches())
 	if loweredUnion.keyword.Exclusive() {
-		union = admissionReaderValue.matchedOnce(loweredUnion.branches(), union)
+		union = reader.matchedOnce(loweredUnion.branches(), union)
 	}
-	if admissionReaderValue.incomplete() {
+	if reader.incomplete() {
 		// A read past the admission's bounds weighs the branches by kind.
 		return unionReading{}, false
 	}
-	out := unionReading{dead: make([]bool, len(loweredUnion.branches())), judgedBesideSet: true}
+	out := unionReading{dead: make([]bool, len(loweredUnion.branches()))}
 	// A set the union passed over leaves no member lies within every union
 	// and holds no value: the node holds none.
-	within := admissionReaderValue.setWithin(rest.set, union) && (!passed || rest.set.size() > 0)
+	within := reader.setWithin(rest.set, union) && (!passed || rest.set.size() > 0)
 	if within && !passed && branchesSayNothingBeside(loweringContext, loweredUnion.branches()) {
-		out.besideRest = unionSaysNothing
+		out.besideRest = unionSaysNothing{judgedBesideSet: true}
 		return out, true
 	}
 	for i, branch := range loweredUnion.branches() {
-		out.dead[i] = admissionReaderValue.of(loweringContext.Statements().Subschema(branch)).and(rest.set).size() == 0
+		out.dead[i] = reader.of(loweringContext.Statements().Subschema(branch)).and(rest.set).size() == 0
 	}
-	out.besideRest = unionKeptByRest
+	out.besideRest = unionKeptByRest{shape: keptRestDegraded, judgedBesideSet: true}
 	node := rest.set
 	if !within {
 		node = rest.set.and(union)
 		out.sharedMembers = &unionSharedMembers{members: node}
 	}
-	if !passed && !slices.Contains(out.dead, true) && setHoldsUnion(loweringContext, schema, loweredUnion, rest, node) {
-		out.besideRest = unionSaysNothing
+	if !passed && !slices.Contains(out.dead, true) && setHoldsUnion(loweringContext, schema, loweredUnion, rest, node.hasMember) {
+		out.besideRest = unionSaysNothing{judgedBesideSet: true}
 	}
 	return out, true
 }

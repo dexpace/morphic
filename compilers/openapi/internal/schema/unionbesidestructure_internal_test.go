@@ -50,10 +50,10 @@ func TestConjunction_ACutRestReadsWhatItsEntriesDeclare(t *testing.T) {
 			want |= kindNull
 		}
 		assert.Equal(t, want, rest.kinds, bodyAdmitsNull)
-		assert.Equal(t, rest.kinds, rest.bodyKinds)
-		assert.Equal(t, bodyAdmitsNull, rest.bodyNull)
+		assert.Equal(t, rest.kinds, rest.outsideUnionKinds)
+		assert.Equal(t, bodyAdmitsNull, rest.restNull)
 	}
-	kind, ok := bodyKind(lowerer.Ctx, position)
+	kind, ok := restKind(lowerer.Ctx, position)
 	assert.True(t, ok)
 	assert.Equal(t, statement.KindString, kind)
 }
@@ -103,7 +103,7 @@ func TestConjunction_AUnionTheConjunctionDoesNotChooseIsReadAsWritten(t *testing
 `))
 	position, other := conjunctionSchema(t, lowerer, "U"), conjunctionSchema(t, lowerer, "V")
 	assert.Equal(t, statement.JSONSchemaTypeName(""), conjoinedKind(lowerer.Ctx, position, other))
-	at := unionAtPlacement(lowerer.Ctx, other, "/components/schemas/V", nodePlacement{position: position})
+	at := unionAtPlacement(lowerer.Ctx, other, "/components/schemas/V", position, "")
 	assert.Equal(t, other, at.holder)
 	assert.Equal(t, position, at.schema, "it sits at the position read")
 	assert.True(t, anyOfChosen(lowerer.Ctx, position, other), "of V, only the anyOf declares shape")

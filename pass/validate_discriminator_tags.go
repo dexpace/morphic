@@ -197,30 +197,30 @@ func admitsText(admission *valueAdmission, ref ir.TypeRef, text string, union *i
 // included.
 func composition(chains *aliasChains, live []ir.TypeID, root ir.TypeID, marks *visits, parts []ir.TypeID) []ir.TypeID {
 	marks.start(len(live))
-	parts = appendPart(chains, live, marks, parts[:0], root)
-	for i := 0; i < len(parts); i++ {
-		model, isModel := chains.types[parts[i]].(*ir.Model)
+	appendTarget := func(target ir.TypeID) {
+		target = chains.end(target)
+		if vertex, isLive := slices.BinarySearch(live, target); isLive && !marks.first(vertex) {
+			return
+		}
+		parts = append(parts, target)
+	}
+	parts = parts[:0]
+	appendTarget(root)
+	for head := 0; head < len(parts); {
+		current := parts[head]
+		head++
+		model, isModel := chains.types[current].(*ir.Model)
 		if !isModel || model == nil {
 			continue
 		}
 		if model.Base != nil {
-			parts = appendPart(chains, live, marks, parts, model.Base.Target)
+			appendTarget(model.Base.Target)
 		}
 		for _, mixin := range model.Mixins {
-			parts = appendPart(chains, live, marks, parts, mixin.Target)
+			appendTarget(mixin.Target)
 		}
 	}
 	return parts
-}
-
-// appendPart appends the type target names, its alias chain's end, to parts
-// unless it is a live type marks holds.
-func appendPart(chains *aliasChains, live []ir.TypeID, marks *visits, parts []ir.TypeID, target ir.TypeID) []ir.TypeID {
-	target = chains.end(target)
-	if vertex, isLive := slices.BinarySearch(live, target); isLive && !marks.first(vertex) {
-		return parts
-	}
-	return append(parts, target)
 }
 
 // holdsClosure reports whether typeDef can refuse a member it does not

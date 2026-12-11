@@ -142,8 +142,9 @@ func TestValueSetsIntersect_ASetAReferenceStatesIntersectsNothing(t *testing.T) 
 		Ref: &statement.Reference{Keyword: "$ref", Text: "#/components/schemas/T"},
 	}}}, read: fixedSet("b", "c", "d")}
 	conjuncts := []conjunct{inlineEntryConjunct(fixedSet("a", "b")), inlineEntryConjunct(fixedSet("b", "c")), ref}
-	require.True(t, valueSetsIntersect(&admissionReader{}, conjuncts[:2], fixedSet("b"), &conjuncts[0]), "the inline sets alone intersect")
-	assert.False(t, valueSetsIntersect(&admissionReader{}, conjuncts, fixedSet("b"), &conjuncts[0]))
+	chooser := conjunctChooser{reader: &admissionReader{}}
+	require.True(t, chooser.valueSetsIntersect(conjuncts[:2], fixedSet("b"), &conjuncts[0]), "the inline sets alone intersect")
+	assert.False(t, chooser.valueSetsIntersect(conjuncts, fixedSet("b"), &conjuncts[0]))
 }
 
 // TestValueSetsIntersect_NoInlineSetIntersectsNothing pins that an intersection
@@ -152,5 +153,5 @@ func TestValueSetsIntersect_ASetAReferenceStatesIntersectsNothing(t *testing.T) 
 func TestValueSetsIntersect_NoInlineSetIntersectsNothing(t *testing.T) {
 	t.Parallel()
 	conjuncts := []conjunct{{read: admitted{kinds: kindAny}}, inlineEntryConjunct(admitted{kinds: kindString})}
-	assert.False(t, valueSetsIntersect(&admissionReader{}, conjuncts, fixedSet("a"), &conjuncts[1]))
+	assert.False(t, (conjunctChooser{reader: &admissionReader{}}).valueSetsIntersect(conjuncts, fixedSet("a"), &conjuncts[1]))
 }

@@ -151,7 +151,7 @@ func readElsewhere(schema *statement.Schema) keySet {
 }
 
 // readBeside is readElsewhere for typeDef, the node a position lowered to: the
-// type of an Enum or a Literal is its own typing's to read (valueSetReads),
+// type of an Enum or a Literal is its own typing's to read (valueSetReadsBeside),
 // which the nulls reader leaves.
 func readBeside(schema *statement.Schema, typeDef ir.TypeDef) keySet {
 	read := readElsewhere(schema)
@@ -162,12 +162,12 @@ func readBeside(schema *statement.Schema, typeDef ir.TypeDef) keySet {
 }
 
 // referenceReads returns what the alias or carrier of a position schema lowered
-// to a reference reads, of homes, homesAt's for that position: the value bounds
-// of homes.value, and the collection bounds schema writes itself, not
-// homes.collection's of its flattened entries, where a reference holds them.
-func referenceReads(schema *statement.Schema, homes boundHomes) keySet {
-	out := homes.valueReads(schema)
-	if referenceHoldsCollection(homes) {
+// to a reference reads: the value bounds of valueKinds, the text bounds of
+// heldText it keeps itself, and the collection bounds schema writes itself
+// where a reference holds them.
+func referenceReads(schema *statement.Schema, valueKinds kindSet, heldText keySet) keySet {
+	out := boundsRead(schema, valueKinds, nil) | keySetOf(writtenKept(schema, heldText)...)
+	if referenceHoldsCollection(valueKinds) {
 		out |= heldCollectionReads(schema)
 	}
 	return out

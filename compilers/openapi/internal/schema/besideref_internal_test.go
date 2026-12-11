@@ -64,54 +64,54 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 	t.Parallel()
 	ref := func(name string) string { return "$ref: '#/components/schemas/" + name + "'" }
 	uses := map[string]besideRefOutcome{
-		"{" + ref("S") + ", format: x-fmt}":                                             besideRefRestricts,
-		"{allOf: [{" + ref("S") + "}, {format: uuid}]}":                                 besideRefConjunctIsPrincipal,
-		"{" + ref("SU") + ", format: uuid}":                                             besideRefRestates,
-		"{" + ref("SX") + ", format: x-other}":                                          besideRefRestates,
-		"{" + ref("I32") + ", format: int64}":                                           besideRefRestates,
-		"{" + ref("SX") + ", format: x-fmt}":                                            besideRefKept,
-		"{" + ref("D") + ", format: date-time}":                                         besideRefKept,
-		"{" + ref("S") + ", contentEncoding: base64}":                                   besideRefRestricts,
-		"{" + ref("B64") + ", contentEncoding: base64}":                                 besideRefRestricts,
-		"{" + ref("SX") + ", contentEncoding: base64}":                                  besideRefKept,
-		"{" + ref("I") + ", contentEncoding: base64}":                                   besideRefNone,
-		"{" + ref("DT") + ", contentEncoding: base64}":                                  besideRefConjunctIsPrincipal,
-		"{" + ref("SU") + ", contentEncoding: base64}":                                  besideRefConjunctIsPrincipal,
-		"{" + ref("N64") + ", contentEncoding: base64}":                                 besideRefConjunctIsPrincipal,
-		"{" + ref("TextLink") + ", contentEncoding: base64}":                            besideRefConjunctIsPrincipal,
-		"{" + ref("DT") + ", contentMediaType: text/plain}":                             besideRefRestricts,
-		"{" + ref("N64") + ", contentMediaType: text/plain}":                            besideRefKept,
-		"{" + ref("EncodedText") + ", contentEncoding: base64}":                         besideRefRestricts,
-		"{" + ref("EncodedText") + ", format: x-fmt}":                                   besideRefKept,
-		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}":                        besideRefConjunctIsPrincipal,
-		"{" + ref("FormatLink") + ", format: x-other}":                                  besideRefKept,
-		"{" + ref("ContentLink") + ", format: x-fmt}":                                   besideRefKept,
-		"{" + ref("TextLink") + ", format: x-fmt}":                                      besideRefKept,
-		"{" + ref("TypedLink") + ", format: uuid}":                                      besideRefNone,
-		"{" + ref("LoopA") + ", format: uuid}":                                          besideRefNone,
-		"{" + ref("S") + ", format: uuid, contentEncoding: b}":                          besideRefNone,
-		"{" + ref("E") + ", format: uuid}":                                              besideRefKept,
-		"{" + ref("E") + ", format: email}":                                             besideRefRestricts,
-		"{" + ref("SN") + ", format: x-fmt}":                                            besideRefRestricts,
-		"{" + ref("Conjoined") + ", format: x-fmt}":                                     besideRefRestricts,
-		"{allOf: [{" + ref("Conjoined") + "}, {format: uuid}]}":                         besideRefConjunctIsPrincipal,
-		"{" + ref("ConjoinedText") + ", contentEncoding: base64}":                       besideRefConjunctIsPrincipal,
-		"{" + ref("ConjoinedContent") + ", contentEncoding: base64}":                    besideRefRestricts,
-		"{" + ref("ConjoinedFormatMedia") + ", contentEncoding: base64}":                besideRefConjunctIsPrincipal,
-		"{" + ref("ConjoinedMediaFormat") + ", contentEncoding: base64}":                besideRefConjunctIsPrincipal,
-		"{" + ref("MixedLink") + ", format: x-fmt}":                                     besideRefNone,
-		"{allOf: [{" + ref("S") + "}, {format: uuid}, {contentMediaType: text/plain}]}": besideRefNone,
-		"{" + ref("NoKind") + ", format: x-fmt}":                                        besideRefNone,
-		"{" + ref("TwoKinds") + ", format: x-fmt}":                                      besideRefNone,
-		"{" + ref("ObjectKind") + ", format: x-fmt}":                                    besideRefNone,
-		"{" + ref("FalseConjunct") + ", format: x-fmt}":                                 besideRefNone,
-		"{" + ref("E") + ", contentEncoding: base64}":                                   besideRefNone,
-		"{" + ref("EnumLink") + ", format: email}":                                      besideRefRestates,
-		"{" + ref("EnumLink") + ", format: uuid}":                                       besideRefKept,
-		"{" + ref("EnumLink") + ", format: hostname}":                                   besideRefKept,
-		"{" + ref("EF") + ", format: uuid}":                                             besideRefNone,
-		"{" + ref("Obj") + ", format: uuid}":                                            besideRefNone,
-		"{" + ref("Const") + ", format: uuid}":                                          besideRefNone,
+		"{" + ref("S") + ", format: x-fmt}":                                             besideRefRestricts{},
+		"{allOf: [{" + ref("S") + "}, {format: uuid}]}":                                 besideRefConjunctIsPrincipal{},
+		"{" + ref("SU") + ", format: uuid}":                                             besideRefRestates{},
+		"{" + ref("SX") + ", format: x-other}":                                          besideRefRestates{},
+		"{" + ref("I32") + ", format: int64}":                                           besideRefRestates{},
+		"{" + ref("SX") + ", format: x-fmt}":                                            besideRefKept{},
+		"{" + ref("D") + ", format: date-time}":                                         besideRefKept{},
+		"{" + ref("S") + ", contentEncoding: base64}":                                   besideRefRestricts{},
+		"{" + ref("B64") + ", contentEncoding: base64}":                                 besideRefRestricts{},
+		"{" + ref("SX") + ", contentEncoding: base64}":                                  besideRefKept{},
+		"{" + ref("I") + ", contentEncoding: base64}":                                   besideRefNone{},
+		"{" + ref("DT") + ", contentEncoding: base64}":                                  besideRefConjunctIsPrincipal{},
+		"{" + ref("SU") + ", contentEncoding: base64}":                                  besideRefConjunctIsPrincipal{},
+		"{" + ref("N64") + ", contentEncoding: base64}":                                 besideRefConjunctIsPrincipal{},
+		"{" + ref("TextLink") + ", contentEncoding: base64}":                            besideRefConjunctIsPrincipal{},
+		"{" + ref("DT") + ", contentMediaType: text/plain}":                             besideRefRestricts{},
+		"{" + ref("N64") + ", contentMediaType: text/plain}":                            besideRefKept{},
+		"{" + ref("EncodedText") + ", contentEncoding: base64}":                         besideRefRestricts{},
+		"{" + ref("EncodedText") + ", format: x-fmt}":                                   besideRefKept{},
+		"{allOf: [{" + ref("FormatLink") + "}, {format: uuid}]}":                        besideRefConjunctIsPrincipal{},
+		"{" + ref("FormatLink") + ", format: x-other}":                                  besideRefKept{},
+		"{" + ref("ContentLink") + ", format: x-fmt}":                                   besideRefKept{},
+		"{" + ref("TextLink") + ", format: x-fmt}":                                      besideRefKept{},
+		"{" + ref("TypedLink") + ", format: uuid}":                                      besideRefNone{},
+		"{" + ref("LoopA") + ", format: uuid}":                                          besideRefNone{},
+		"{" + ref("S") + ", format: uuid, contentEncoding: b}":                          besideRefNone{},
+		"{" + ref("E") + ", format: uuid}":                                              besideRefKept{},
+		"{" + ref("E") + ", format: email}":                                             besideRefRestricts{},
+		"{" + ref("SN") + ", format: x-fmt}":                                            besideRefRestricts{},
+		"{" + ref("Conjoined") + ", format: x-fmt}":                                     besideRefRestricts{},
+		"{allOf: [{" + ref("Conjoined") + "}, {format: uuid}]}":                         besideRefConjunctIsPrincipal{},
+		"{" + ref("ConjoinedText") + ", contentEncoding: base64}":                       besideRefConjunctIsPrincipal{},
+		"{" + ref("ConjoinedContent") + ", contentEncoding: base64}":                    besideRefRestricts{},
+		"{" + ref("ConjoinedFormatMedia") + ", contentEncoding: base64}":                besideRefConjunctIsPrincipal{},
+		"{" + ref("ConjoinedMediaFormat") + ", contentEncoding: base64}":                besideRefConjunctIsPrincipal{},
+		"{" + ref("MixedLink") + ", format: x-fmt}":                                     besideRefNone{},
+		"{allOf: [{" + ref("S") + "}, {format: uuid}, {contentMediaType: text/plain}]}": besideRefNone{},
+		"{" + ref("NoKind") + ", format: x-fmt}":                                        besideRefNone{},
+		"{" + ref("TwoKinds") + ", format: x-fmt}":                                      besideRefNone{},
+		"{" + ref("ObjectKind") + ", format: x-fmt}":                                    besideRefNone{},
+		"{" + ref("FalseConjunct") + ", format: x-fmt}":                                 besideRefNone{},
+		"{" + ref("E") + ", contentEncoding: base64}":                                   besideRefNone{},
+		"{" + ref("EnumLink") + ", format: email}":                                      besideRefRestates{},
+		"{" + ref("EnumLink") + ", format: uuid}":                                       besideRefKept{},
+		"{" + ref("EnumLink") + ", format: hostname}":                                   besideRefKept{},
+		"{" + ref("EF") + ", format: uuid}":                                             besideRefNone{},
+		"{" + ref("Obj") + ", format: uuid}":                                            besideRefNone{},
+		"{" + ref("Const") + ", format: uuid}":                                          besideRefNone{},
 	}
 	var spec strings.Builder
 	spec.WriteString(besideRefTargets)
@@ -129,7 +129,7 @@ func TestBesideRef_ReadsEachOutcome(t *testing.T) {
 		read := besideRefOf(lowerer.Ctx, schema)
 		assert.Equal(t, uses[use], read.outcome, use)
 		content := ""
-		if read.outcome == besideRefRestricts && strings.Contains(use, "contentEncoding") {
+		if read.outcome == (besideRefRestricts{}) && strings.Contains(use, "contentEncoding") {
 			content = "base64"
 		}
 		assert.Equal(t, content, RestrictionContentEncoding(lowerer.Ctx, schema), "%s: what the restriction carries", use)
@@ -154,9 +154,10 @@ func TestBesideRef_AChainIsReadToItsBound(t *testing.T) {
 		return builder.String()
 	}
 	for _, hops := range []int{maxScalarChainNodes, maxScalarChainNodes + 1} {
-		want, cut := besideRefConjunctIsPrincipal, false
+		var want besideRefOutcome = besideRefConjunctIsPrincipal{}
+		cut := false
 		if hops > maxScalarChainNodes {
-			want, cut = besideRefNone, true
+			want, cut = besideRefNone{}, true
 		}
 		for _, order := range [][]string{{"F", "Mid"}, {"Mid", "F"}} {
 			lowerer, _ := LoweredFor(t, openapitest.ComponentSpecVer("3.1.0", chain(hops)))
@@ -166,7 +167,7 @@ func TestBesideRef_AChainIsReadToItsBound(t *testing.T) {
 			}
 			assert.Equal(t, want, reads["F"].outcome, "%d schemas, read in order %v", hops, order)
 			assert.Equal(t, cut, reads["F"].cut, "%d schemas, read in order %v", hops, order)
-			assert.Equal(t, besideRefConjunctIsPrincipal, reads["Mid"].outcome, "%d schemas, read in order %v: Mid lands on one fewer", hops, order)
+			assert.Equal(t, besideRefConjunctIsPrincipal{}, reads["Mid"].outcome, "%d schemas, read in order %v: Mid lands on one fewer", hops, order)
 			assert.False(t, reads["Mid"].cut, "%d schemas, read in order %v", hops, order)
 		}
 	}
@@ -182,11 +183,11 @@ func TestBesideRefDecision_DecidesNothingWithoutItsPrincipal(t *testing.T) {
 	schema := StatedIn(lowerer, componentSchema(t, lowerer, "F"))
 	comp := allOfEntries(lowerer.Ctx, schema, "")
 	admissionReader := newAdmissionReader(lowerer.Ctx)
-	conjuncts, _ := admissionReader.conjuncts(schema, comp, false)
+	conjuncts, _ := (conjunctChooser{reader: &admissionReader}).conjuncts(schema, comp.entries, false)
 	require.Len(t, conjuncts, 3)
-	_, decided := besideRefDecision(lowerer.Ctx, schema, comp, conjuncts[:2])
+	_, decided := besideRefDecision(lowerer.Ctx, schema, len(comp.entries), conjuncts[:2])
 	assert.False(t, decided, "the conjunct of the chosen format is no conjunct read")
-	_, decided = besideRefDecision(lowerer.Ctx, schema, comp, conjuncts)
+	_, decided = besideRefDecision(lowerer.Ctx, schema, len(comp.entries), conjuncts)
 	assert.True(t, decided)
 }
 
@@ -201,13 +202,17 @@ func TestBesideRefDecision_AChosenContentEncodingReadsNoForm(t *testing.T) {
 	schema := StatedIn(lowerer, componentSchema(t, lowerer, "F"))
 	comp := allOfEntries(lowerer.Ctx, schema, "")
 	admissionReader := newAdmissionReader(lowerer.Ctx)
-	conjuncts, _ := admissionReader.conjuncts(schema, comp, false)
-	decided, ok := besideRefDecision(lowerer.Ctx, schema, comp, conjuncts)
+	conjuncts, _ := (conjunctChooser{reader: &admissionReader}).conjuncts(schema, comp.entries, false)
+	decided, ok := besideRefDecision(lowerer.Ctx, schema, len(comp.entries), conjuncts)
 	require.True(t, ok)
-	spelled := make([]string, 0, len(decided.refinement.admittedTogether.forms))
-	for _, form := range decided.refinement.admittedTogether.forms {
+	refined, refines := decisionRefines(decided)
+	require.True(t, refines)
+	spelled := make([]string, 0, len(refined.admittedTogether.forms))
+	for _, form := range refined.admittedTogether.forms {
 		spelled = append(spelled, form.spelled)
 	}
 	assert.Equal(t, []string{"date-time"}, spelled)
-	assert.Equal(t, refContentEncodesText, decided.refinement.refChoiceReasons[0], "the $ref passed over sat beside the encoding")
+	assert.Equal(t, refContentEncodesText, refined.refChoiceReasons[0], "the $ref passed over sat beside the encoding")
+	assert.False(t, besideRefOf(lowerer.Ctx, schema).readsContentOf(besideRefOf(lowerer.Ctx, schema).conjunctSchema),
+		"a contentEncoding chosen as the principal lowers the scalar itself rather than restricting the $ref")
 }

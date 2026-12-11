@@ -27,7 +27,7 @@ type discriminatorLowering uint8
 
 const (
 	// lowersDiscriminator lowers it onto the Model.
-	lowersDiscriminator discriminatorLowering = iota
+	lowersDiscriminator discriminatorLowering = iota + 1
 	// leavesDiscriminator leaves it to the Union of the type list the Model is
 	// the object variant of, which keeps it unread.
 	leavesDiscriminator

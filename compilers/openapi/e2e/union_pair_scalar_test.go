@@ -32,12 +32,12 @@ var stringOrNullBodies = map[string]string{
 	"3.2.0": "{type: [string, 'null']}",
 }
 
-// TestChoice_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere holds
+// TestChoice_TwoUnionsOfNullAloneBesideARestKeepTheirReasonEverywhere holds
 // that a oneOf and an anyOf each of null alone, beside a string or null, lower
 // alike beside the allOf, on one entry, on two in either order and one allOf
 // deeper, in either order of the components: null alone, keeping both unions
 // as degraded_lowering, as beside the allOf (GitHub #2011).
-func TestChoice_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere(t *testing.T) {
+func TestChoice_TwoUnionsOfNullAloneBesideARestKeepTheirReasonEverywhere(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		for _, site := range scalarPairSites {
@@ -56,7 +56,7 @@ func TestChoice_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere(t *test
 	}
 }
 
-// TestChoice_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf holds
+// TestChoice_APrincipalUnionBesideAPairAndARestCollapsesAsBesideTheAllOf holds
 // that an anyOf of null and a $ref to a string, chosen over a oneOf declaring
 // no shape, beside a string or null, lowers alike beside the allOf, on one
 // entry, on two in either order and one allOf deeper, in either order of the
@@ -64,7 +64,7 @@ func TestChoice_TwoUnionsOfNullAloneBesideABodyKeepTheirReasonEverywhere(t *test
 // position's node, as beside the allOf, not collapsed to a reference on two
 // entries, keeping the oneOf as validation_only (GitHub #2011), its Base
 // admitting the null every conjunct admits, as the Scalar's own schema does.
-func TestChoice_APrincipalUnionBesideAPairAndABodyCollapsesAsBesideTheAllOf(t *testing.T) {
+func TestChoice_APrincipalUnionBesideAPairAndARestCollapsesAsBesideTheAllOf(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"3.0.3", "3.1.0", "3.2.0"} {
 		for _, site := range scalarPairSites {
@@ -179,7 +179,7 @@ func TestChoice_AnEntryWritingBothChoosesAgainstThePosition(t *testing.T) {
 	}
 }
 
-// TestChoice_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept holds
+// TestChoice_TwoUnionsSharingNullAloneBesideARestAdmittingNullAreKept holds
 // that a oneOf of an object and null and an anyOf of a string and null, which
 // share null alone, beside a $ref to an object or null, lower alike beside the
 // allOf, on one entry, on two in either order and one allOf deeper, in either
@@ -188,7 +188,7 @@ func TestChoice_AnEntryWritingBothChoosesAgainstThePosition(t *testing.T) {
 // degraded_lowering, as null is a value every conjunct admits, the one warning
 // naming at the oneOf its object branch, which the rest leaves dead (GitHub
 // #2011, #2111).
-func TestChoice_TwoUnionsSharingNullAloneBesideABodyAdmittingNullAreKept(t *testing.T) {
+func TestChoice_TwoUnionsSharingNullAloneBesideARestAdmittingNullAreKept(t *testing.T) {
 	t.Parallel()
 	const body = "{$ref: '#/components/schemas/TN'}"
 	const tn = "TN: {type: [object, 'null'], properties: {a: {type: string}}}"
