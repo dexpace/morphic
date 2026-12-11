@@ -146,10 +146,10 @@ func declarationCutKey(places placeContext, decl declaration) string {
 	property.ID, property.Provenance = "", ir.Provenance{}
 	property.Unmodeled = sitelessUnmodeled(property.Unmodeled)
 	if typeDef, ok := places.reg[property.Type.Target]; ok && hoistedAt(typeDef, decl.sites()) {
-		property.Type.Target = ir.TypeID(withoutAllOfIndices(typeDef.Common().Provenance.Pointer))
+		property.Type.Target = ""
 		rawProp, _ := json.Marshal(property, json.Deterministic(true))
 		rawNode, _ := json.Marshal(sitelessNodeCopy(typeDef), json.Deterministic(true))
-		return string(rawProp) + "\x00" + string(rawNode)
+		return string(rawProp) + "\x00" + withoutAllOfIndices(typeDef.Common().Provenance.Pointer) + "\x00" + string(rawNode)
 	}
 	rawProp, _ := json.Marshal(property, json.Deterministic(true))
 	return string(rawProp)

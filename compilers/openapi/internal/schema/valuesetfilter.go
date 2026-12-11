@@ -234,14 +234,20 @@ func restMemberFilterOf(loweringContext lowering.Ctx, schema *statement.Schema, 
 	return restMemberFilter{kinds: rest.kinds, judge: judge}, true
 }
 
-// judgeLookup builds an O(1) lookup map of a judge's own nodes, which are in
-// no document and so in no type registry.
+// judgeLookup builds an O(1) lookup of a judge's own nodes, which are in no
+// document and so in no type registry.
 func judgeLookup(judgeNodes []ir.TypeDef) ir.TypeLookup {
-	byID := make(ir.TypeRegistry, len(judgeNodes))
-	for _, judgeNode := range judgeNodes {
-		byID[judgeNode.Common().ID] = judgeNode
+	byID := make(map[ir.TypeID]int, len(judgeNodes))
+	for i, judgeNode := range judgeNodes {
+		byID[judgeNode.Common().ID] = i
 	}
-	return byID.Lookup
+	return func(id ir.TypeID) (ir.TypeDef, bool) {
+		index, ok := byID[id]
+		if !ok {
+			return nil, false
+		}
+		return judgeNodes[index], true
+	}
 }
 
 // rejects reports whether filter rejects member: its kind is none the rest

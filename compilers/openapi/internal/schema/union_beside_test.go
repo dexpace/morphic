@@ -1360,7 +1360,7 @@ func TestUnionBeside_ADiscriminatorBesideADistributingAllOfIsKeptAsWhereItDoesNo
 		"    Dog: {type: object, properties: {kind: {type: string}, bark: {type: boolean}}}\n"
 	for _, c := range []struct{ name, members string }{
 		{"distributing over the allOf", "        - {type: object, properties: {kind: {type: string}}}\n"},
-		{"standing alone", ""},
+		{"alone", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
