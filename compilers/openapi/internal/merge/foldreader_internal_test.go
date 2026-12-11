@@ -59,9 +59,10 @@ func TestFold_AReadingDoesNotOutliveTheSettlementAfterIt(t *testing.T) {
 		"after it, the model is read as it is")
 }
 
-// TestMerger_WithFoldReaderLeavesTheRunsReader pins withFoldReader: a fold
-// reads through a reader of its own, leaving the Merger's as it was, and a
-// Merger holding none folds through one each judgment builds (valueAdmission).
+// TestMerger_WithFoldReaderLeavesTheRunsReader pins withFoldReader and
+// newRegistryReader: a fold reads through a reader of its own, leaving the
+// Merger's as it was, and passing a nil reader panics rather than rebuilding
+// alias or admission state silently per query.
 func TestMerger_WithFoldReaderLeavesTheRunsReader(t *testing.T) {
 	t.Parallel()
 	stubbed, _ := stubMerger(judgeRegistry())
@@ -70,6 +71,8 @@ func TestMerger_WithFoldReaderLeavesTheRunsReader(t *testing.T) {
 	require.NotNil(t, fold.ValueAdmissionReader)
 	assert.NotSame(t, run, fold.ValueAdmissionReader, "a fold reads through its own")
 	assert.Same(t, run, stubbed.ValueAdmissionReader, "the Merger keeps the run's")
-	bare := &Merger{}
-	assert.Same(t, bare, bare.withFoldReader(), "a Merger holding none is left as it is")
+	assert.Panics(t, func() { (&Merger{}).withFoldReader() }, "a nil ValueAdmissionReader panics")
+	assert.Panics(t, func() { newRegistryReader(nil, stubbed.AliasChainAnswerMemos, run) }, "nil resolve panics")
+	assert.Panics(t, func() { newRegistryReader(stubbed.resolve, nil, run) }, "nil memos panics")
+	assert.Panics(t, func() { newRegistryReader(stubbed.resolve, stubbed.AliasChainAnswerMemos, nil) }, "nil admission panics")
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -57,10 +58,22 @@ func atRoot(walk FieldDeclarationContext) declarationSites {
 	return declarationSites{walk: walk, written: [2][]ir.Provenance{sitesAt(""), sitesAt("")}}
 }
 
-// judge is the type judgment over the registry stubbedValue reads, its
-// declarations read against one base.
+// testRegistryReader builds a registryReader over resolve and walk with fresh
+// alias-chain memos and a fold value admission reader.
+func testRegistryReader(resolve ir.TypeLookup, walk FieldDeclarationContext) registryReader {
+	index := ir.NewAliasChainIndex(resolve)
+	return newRegistryReader(resolve, NewAliasChainAnswerMemos(resolve, index, walk), NewFoldValueAdmissionReader(resolve, index))
+}
+
+// testJudge builds a typeJudge over resolve and sites using testRegistryReader.
+func testJudge(resolve ir.TypeLookup, sites declarationSites) typeJudge {
+	return typeJudge{registryReader: testRegistryReader(resolve, sites.walk), sites: sites}
+}
+
+// judge is the type judgment over the registry stubbed reads, its declarations
+// read against one base.
 func judge(stubbed *stubbed) typeJudge {
-	return typeJudge{resolve: stubbed.resolve, sites: atRoot(stubbed.walk)}
+	return testJudge(stubbed.resolve, atRoot(stubbed.walk))
 }
 
 // untypedAt reports whether a node of a registry is written under /untyped,
@@ -94,7 +107,7 @@ func stubMerger(reg map[ir.TypeID]ir.TypeDef) (*stubbed, *[]ir.Diagnostic) {
 
 // stubMergerOver is stubMerger with its alias index and memos built over
 // lookup, which a cost test counts.
-func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup func(ir.TypeID) (ir.TypeDef, bool)) (*stubbed, *[]ir.Diagnostic) {
+func stubMergerOver(reg map[ir.TypeID]ir.TypeDef, lookup ir.TypeLookup) (*stubbed, *[]ir.Diagnostic) {
 	walk := &stubWalk{reg: reg}
 	recorded := &[]ir.Diagnostic{}
 	index := ir.NewAliasChainIndex(lookup)
@@ -191,29 +204,30 @@ func (w *stubWalk) DeclarationsAdmitAlike(a, b ir.Provenance) bool {
 func (w *stubWalk) NodesAdmitAlike(a, b ir.TypeID) bool {
 	nodeA, heldA := w.reg[a]
 	nodeB, heldB := w.reg[b]
-	return w.alike[[2]ir.TypeID{a, b}] || heldA && heldB && reflect.DeepEqual(sitelessNode(nodeA), sitelessNode(nodeB))
+	return w.alike[[2]ir.TypeID{a, b}] || heldA && heldB && cmp.Equal(sitelessNode(nodeA), sitelessNode(nodeB))
 }
 
 // AnnotationsCarried is FieldDeclarationContext.AnnotationsCarried: kept and
-// other admit alike (NodesAdmitAlike), and other's own docs and deprecation say
-// nothing or what kept's say.
+// other admit alike (NodesAdmitAlike), and other's own docs, deprecation, and
+// examples say nothing or what kept's say.
 func (w *stubWalk) AnnotationsCarried(kept, other ir.TypeID) AnnotationCarriage {
 	type annotations struct {
-		docs        ir.Docs
-		deprecation *ir.Deprecation
+		Docs        ir.Docs
+		Deprecation *ir.Deprecation
+		Examples    []ir.Example
 	}
 	of := func(id ir.TypeID) annotations {
 		node, held := w.reg[id]
 		if !held {
 			return annotations{}
 		}
-		return annotations{node.Common().Docs, node.Common().Deprecation}
+		return annotations{Docs: node.Common().Docs, Deprecation: node.Common().Deprecation, Examples: node.Common().Examples}
 	}
 	others := of(other)
 	switch {
 	case !w.NodesAdmitAlike(kept, other):
 		return TypesAdmitApart
-	case reflect.DeepEqual(others, annotations{}) || reflect.DeepEqual(of(kept), others):
+	case cmp.Equal(others, annotations{}) || cmp.Equal(of(kept), others):
 		return AlikeAnnotationsCarried
 	default:
 		return AlikeAnnotatedApart

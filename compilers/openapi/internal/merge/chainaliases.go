@@ -31,46 +31,46 @@ func chainContains(index *ir.AliasChainIndex, from, to ir.TypeID) bool {
 	return contains
 }
 
-// sharedAliasBelow returns the first node the chains of a and b, two aliases,
-// both name below themselves, nearest a, and false where they share none or
-// it is a primitive.
-func sharedAliasBelow(index *ir.AliasChainIndex, node func(ir.TypeID) (ir.TypeDef, bool), a, b ir.TypeID) (ir.TypeID, bool) {
-	aDepth, aAcyclic := index.Depth(a)
-	bDepth, bAcyclic := index.Depth(b)
-	aEnd, _ := index.End(a)
-	bEnd, _ := index.End(b)
-	if !aAcyclic || !bAcyclic || aDepth == 0 || bDepth == 0 || aEnd != bEnd {
+// sharedAliasBelow returns the first node the chains of first and second, two
+// aliases, both name below themselves, nearest first, and false where they
+// share none or it is a primitive.
+func sharedAliasBelow(index *ir.AliasChainIndex, node ir.TypeLookup, first, second ir.TypeID) (ir.TypeID, bool) {
+	firstDepth, firstAcyclic := index.Depth(first)
+	secondDepth, secondAcyclic := index.Depth(second)
+	firstEnd, _ := index.End(first)
+	secondEnd, _ := index.End(second)
+	if !firstAcyclic || !secondAcyclic || firstDepth == 0 || secondDepth == 0 || firstEnd != secondEnd {
 		return "", false
 	}
-	x, _ := index.Ancestor(a, 1)
-	y, _ := index.Ancestor(b, 1)
-	shared := lowestCommonAlias(index, x, aDepth-1, y, bDepth-1)
+	firstBase, _ := index.Ancestor(first, 1)
+	secondBase, _ := index.Ancestor(second, 1)
+	shared := lowestCommonAlias(index, firstBase, firstDepth-1, secondBase, secondDepth-1)
 	if typeDef, _ := node(shared); isPrimitive(typeDef) {
 		return "", false
 	}
 	return shared, true
 }
 
-// lowestCommonAlias returns the nearest type x and y, at depths xDepth and
-// yDepth on chains ending on one acyclic end, both are or lie above: the
-// deeper lifted to the other's depth, then both lifted by each power of two,
-// greatest first, that leaves them apart.
-func lowestCommonAlias(index *ir.AliasChainIndex, x ir.TypeID, xDepth int, y ir.TypeID, yDepth int) ir.TypeID {
-	if xDepth < yDepth {
-		x, xDepth, y, yDepth = y, yDepth, x, xDepth
+// lowestCommonAlias returns the nearest type first and second, at depths
+// firstDepth and secondDepth on chains ending on one acyclic end, both are or
+// lie above: the deeper lifted to the other's depth, then both lifted by each
+// power of two, greatest first, that leaves them apart.
+func lowestCommonAlias(index *ir.AliasChainIndex, first ir.TypeID, firstDepth int, second ir.TypeID, secondDepth int) ir.TypeID {
+	if firstDepth < secondDepth {
+		first, firstDepth, second, secondDepth = second, secondDepth, first, firstDepth
 	}
-	x, _ = index.Ancestor(x, xDepth-yDepth)
-	if x == y {
-		return x
+	first, _ = index.Ancestor(first, firstDepth-secondDepth)
+	if first == second {
+		return first
 	}
-	for k := bits.Len(uint(yDepth)) - 1; k >= 0; k-- {
-		upX, xOK := index.Ancestor(x, 1<<k)
-		upY, yOK := index.Ancestor(y, 1<<k)
-		if xOK && yOK && upX != upY {
-			x, y = upX, upY
+	for bit := bits.Len(uint(secondDepth)) - 1; bit >= 0; bit-- {
+		upFirst, firstOK := index.Ancestor(first, 1<<bit)
+		upSecond, secondOK := index.Ancestor(second, 1<<bit)
+		if firstOK && secondOK && upFirst != upSecond {
+			first, second = upFirst, upSecond
 		}
 	}
-	up, _ := index.Ancestor(x, 1)
+	up, _ := index.Ancestor(first, 1)
 	return up
 }
 
@@ -87,7 +87,7 @@ func isPrimitive(typeDef ir.TypeDef) bool {
 // summary first. Like its index, it is not safe for concurrent use.
 type aliasRunSummaries[T any] struct {
 	index        *ir.AliasChainIndex
-	node         func(ir.TypeID) (ir.TypeDef, bool)
+	node         ir.TypeLookup
 	aliasSummary func(*ir.Scalar) T
 	combineRuns  func(T, T) T
 	// segments holds, for each alias summarized, the combination of the 2^k
@@ -97,7 +97,7 @@ type aliasRunSummaries[T any] struct {
 
 // newAliasRunSummaries summarizes each alias node reads by aliasSummary and
 // combines two adjacent runs of aliases by combineRuns, the nearer first.
-func newAliasRunSummaries[T any](index *ir.AliasChainIndex, node func(ir.TypeID) (ir.TypeDef, bool), aliasSummary func(*ir.Scalar) T,
+func newAliasRunSummaries[T any](index *ir.AliasChainIndex, node ir.TypeLookup, aliasSummary func(*ir.Scalar) T,
 	combineRuns func(T, T) T,
 ) *aliasRunSummaries[T] {
 	return &aliasRunSummaries[T]{index: index, node: node, aliasSummary: aliasSummary, combineRuns: combineRuns, segments: map[ir.TypeID][]T{}}

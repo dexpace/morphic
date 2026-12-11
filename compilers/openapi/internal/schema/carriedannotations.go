@@ -43,10 +43,11 @@ func (m *sameMeaning) chainAnnotations(id ir.TypeID) map[givenAnnotation]bool {
 	return items
 }
 
-// The types annotationsOf reads: each member of a Docs, and a Deprecation.
+// The types annotationsOf reads: each member of a Docs, Deprecation, or Examples.
 var (
 	docsType        = reflect.TypeFor[ir.Docs]()
 	deprecationType = reflect.TypeFor[*ir.Deprecation]()
+	examplesType    = reflect.TypeFor[[]ir.Example]()
 )
 
 // annotationsOf returns the annotations typeDef gives wherever it holds them,
@@ -60,7 +61,7 @@ func annotationsOf(typeDef ir.TypeDef, held bool) []givenAnnotation {
 	// bounds, its values nesting no deeper than the compiler's own limit.
 	ir.WalkValues(typeDef, "", ir.VisitFunc(func(v reflect.Value, at ir.WalkPath) bool {
 		owner, _, isField := at.Field()
-		if (!isField || owner != docsType) && v.Type() != deprecationType {
+		if (!isField || owner != docsType) && v.Type() != deprecationType && v.Type() != examplesType {
 			return true
 		}
 		if item, given := annotationAt(v, at); given {
@@ -71,9 +72,9 @@ func annotationsOf(typeDef ir.TypeDef, held bool) []givenAnnotation {
 	return items
 }
 
-// annotationAt returns the annotation v, a member of a Docs or a Deprecation,
-// gives at at, and false where the encoding omits it, being empty, or cannot
-// write it.
+// annotationAt returns the annotation v, a member of Docs, Deprecation, or
+// Examples, gives at at, and false where the encoding omits it, being empty,
+// or cannot write it.
 func annotationAt(v reflect.Value, at ir.WalkPath) (givenAnnotation, bool) {
 	if v.IsZero() || (v.Kind() == reflect.Slice && v.Len() == 0) {
 		return givenAnnotation{}, false

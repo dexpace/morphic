@@ -20,7 +20,7 @@ import (
 // no keyword, or a value no JSON instance spells, unknown.
 func TestSourceFormatAdmissions_ReadsAKeptEntryByItsKeyword(t *testing.T) {
 	t.Parallel()
-	kept := func(value string) ir.UnmodeledEntry {
+	unmodeledEntry := func(value string) ir.UnmodeledEntry {
 		return ir.UnmodeledEntry{Reason: ir.ReasonNoIRHome, Value: ir.RawValue(value)}
 	}
 	for _, tc := range []struct {
@@ -67,7 +67,7 @@ func TestSourceFormatAdmissions_ReadsAKeptEntryByItsKeyword(t *testing.T) {
 		{"a key scoped below its carrier", "openapi:maxLength/inner", "1", stringValue("abc"), ir.AdmitsNo},
 		{"a key of another format", "graphql:maxLength", "1", stringValue("abc"), ir.AdmitsUnknown},
 	} {
-		assert.Equal(t, tc.want, sourceFormatAdmissions{}.AdmitsUnderUnmodeledEntry(tc.key, kept(tc.value), tc.judged), tc.name)
+		assert.Equal(t, tc.want, sourceFormatAdmissions{}.AdmitsUnderUnmodeledEntry(tc.key, unmodeledEntry(tc.value), tc.judged), tc.name)
 	}
 }
 

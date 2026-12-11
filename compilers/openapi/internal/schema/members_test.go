@@ -231,7 +231,7 @@ func TestMembers_AMemberAPartIntersectsIsJudgedAtEachDeclarationItHolds(t *testi
 			assert.Nil(t, b.Default, name)
 			refusals := diagsAtPointer(diags, diag.DegradedConstruct, writtenAt)
 			require.Len(t, refusals, 1, name)
-			assert.Contains(t, refusals[0].Message, "admits the default", name)
+			assert.Contains(t, refusals[0].Message, "the type its declarations merge to refuses the default", name)
 		}
 	}
 }
@@ -342,7 +342,7 @@ func TestMembers_AReportNamesABroughtMemberWhereItSaysWhatItDoes(t *testing.T) {
 		})
 		require.Len(t, at, 1, name)
 		assert.Contains(t, at[0].Message, ": /components/schemas/C/properties/p and "+testCase.over+" disagree:", name)
-		assert.Contains(t, at[0].Message, "; chose what the first says; the second stays declared on its model", name)
+		assert.Contains(t, at[0].Message, "; chose what /components/schemas/C/properties/p says; "+testCase.over+" stays declared on its model", name)
 	}
 }
 
@@ -436,7 +436,7 @@ func TestMembers_ASettledMembersDescriptionIsReportedWhereItIsWritten(t *testing
 	at := diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/Base/properties/p")
 	require.Len(t, at, 1, "%+v", diags)
 	assert.Contains(t, at[0].Message, ": /components/schemas/N/allOf/1/properties/p and /components/schemas/Base/properties/p "+
-		"give its description differently; chose the one the first gives")
+		"give its description differently; chose the one /components/schemas/N/allOf/1/properties/p gives")
 	assert.Empty(t, diagsAtPointer(diags, diag.DegradedConstruct, "/components/schemas/M/allOf/1/properties/p"))
 }
 
@@ -459,7 +459,7 @@ func TestMembers_AModelIsSettledAfterWhatItComposes(t *testing.T) {
 		require.Len(t, found, 2, "%+v", diags)
 		for i, model := range []string{"Aliased", "Top"} {
 			assert.Contains(t, found[i].Message, ": /components/schemas/"+model+"/allOf/1/properties/id and /components/schemas/Base/properties/id "+
-				"disagree: incompatible types string and integer; chose what the first says", model)
+				"disagree: incompatible types string and integer; chose what /components/schemas/"+model+"/allOf/1/properties/id says", model)
 		}
 	}
 }

@@ -402,7 +402,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its default differently; chose the one the first gives; the second is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its default differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
@@ -428,7 +428,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its examples differently; chose the one the first gives; the second is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its examples differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
@@ -454,7 +454,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its title differently; chose the one the first gives; the second is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its title differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
@@ -480,7 +480,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its description differently; chose the one the first gives; the second is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its description differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
@@ -506,7 +506,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its external docs differently; chose the one the first gives; the second is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Described: /components/schemas/Described/allOf/1/properties/id and /components/schemas/Described/allOf/0/properties/id give its external docs differently; chose the one /components/schemas/Described/allOf/1/properties/id gives; /components/schemas/Described/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Described/allOf/0/properties/id"
@@ -532,7 +532,7 @@
     {
       "severity": "warning",
       "code": "openapi/conflicting-redeclaration",
-      "message": "field \"id\" of /components/schemas/Identified: /components/schemas/Identified/allOf/1/properties/id and /components/schemas/Identified/allOf/0/properties/id disagree: incompatible types string and integer; chose what the first says; the second is kept verbatim under Unmodeled",
+      "message": "field \"id\" of /components/schemas/Identified: /components/schemas/Identified/allOf/1/properties/id and /components/schemas/Identified/allOf/0/properties/id disagree: incompatible types string and integer; chose what /components/schemas/Identified/allOf/1/properties/id says; /components/schemas/Identified/allOf/0/properties/id is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Identified/allOf/0/properties/id"
@@ -558,7 +558,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"n\" of /components/schemas/Overlapping: /components/schemas/Overlapping/allOf/1/properties/n and /components/schemas/Overlapping/allOf/0/properties/n give types uint32 and int32 whose values overlap but that the merge does not narrow to one; chose the type the first gives; the second is kept verbatim under Unmodeled",
+      "message": "field \"n\" of /components/schemas/Overlapping: /components/schemas/Overlapping/allOf/1/properties/n and /components/schemas/Overlapping/allOf/0/properties/n give types uint32 and int32 whose values overlap but that the merge does not narrow to one; chose the type /components/schemas/Overlapping/allOf/1/properties/n gives; /components/schemas/Overlapping/allOf/0/properties/n is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Overlapping/allOf/0/properties/n"
@@ -584,7 +584,7 @@
     {
       "severity": "warning",
       "code": "openapi/conflicting-redeclaration",
-      "message": "field \"clone_url\" of /components/schemas/Repository: /components/schemas/Repository/allOf/1/properties/clone_url and /components/schemas/Repository/allOf/0/properties/clone_url disagree: incompatible types integer and url; chose what the first says; the second is kept verbatim under Unmodeled",
+      "message": "field \"clone_url\" of /components/schemas/Repository: /components/schemas/Repository/allOf/1/properties/clone_url and /components/schemas/Repository/allOf/0/properties/clone_url disagree: incompatible types integer and url; chose what /components/schemas/Repository/allOf/1/properties/clone_url says; /components/schemas/Repository/allOf/0/properties/clone_url is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/Repository/allOf/0/properties/clone_url"

@@ -80,7 +80,7 @@ func withoutAllOfIndices(pointer jsontext.Pointer) string {
 func (g *Merger) identify(merged *ir.Property, decls []declaration, schema, key jsontext.Pointer) {
 	chosenIdentity, inferred := identityDeclaration(decls).property, merged.Provenance.Inferred
 	merged.ID, merged.Provenance = chosenIdentity.ID, chosenIdentity.Provenance
-	if g.carriedApart(chosenIdentity.Provenance, schema) {
+	if carriedApart(g.Walk, chosenIdentity.Provenance, schema) {
 		merged.ID, merged.Provenance = g.IDs.ComposedProperty(key), g.Doc.At(key, declarationPointers(decls)...)
 	}
 	merged.Provenance.Inferred = inferred
@@ -89,8 +89,8 @@ func (g *Merger) identify(merged *ir.Property, decls []declaration, schema, key 
 // declarationPointers returns where each of decls is written.
 func declarationPointers(decls []declaration) []jsontext.Pointer {
 	out := make([]jsontext.Pointer, len(decls))
-	for i, declaration := range decls {
-		out[i] = declaration.property.Provenance.Pointer
+	for i, decl := range decls {
+		out[i] = decl.property.Provenance.Pointer
 	}
 	return out
 }
@@ -98,9 +98,9 @@ func declarationPointers(decls []declaration) []jsontext.Pointer {
 // carriedApart reports whether a node sits at a schema inside whole that holds
 // the declaration at first, in first's document. Such a node's field holds
 // fewer declarations than one of whole's, so the two are different fields.
-func (g *Merger) carriedApart(first ir.Provenance, whole jsontext.Pointer) bool {
+func carriedApart(walk FieldDeclarationContext, first ir.Provenance, whole jsontext.Pointer) bool {
 	for schema := schemaOf(first.Pointer); len(schema) > len(whole); schema = schemaOf(schema) {
-		if g.Walk.Interned(ir.Provenance{Source: first.Source, Pointer: schema}) {
+		if walk.Interned(ir.Provenance{Source: first.Source, Pointer: schema}) {
 			return true
 		}
 	}

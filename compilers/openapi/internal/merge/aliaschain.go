@@ -194,8 +194,8 @@ func (memos *AliasChainAnswerMemos) endOf(scalar *ir.Scalar) ir.TypeDef {
 // type it ends on, none where it ends in no kind, and the first Encoding met on
 // the way, which decides how a primitive's values are read.
 type kindWalkEnd struct {
-	end      ir.TypeID
 	encoding *ir.Encoding
+	end      ir.TypeID
 }
 
 // kindAt returns where the kind walk from id ends (kindWalkEndFrom), each alias
@@ -219,7 +219,7 @@ func kindWalkEndAtChainEnd(id ir.TypeID, typeDef ir.TypeDef) kindWalkEnd {
 // kindWalkEndFrom is where the kind walk from the alias scalar ends, next where
 // it ends from scalar's Base: next, or the type scalar's values travel as
 // (travelsAs).
-func kindWalkEndFrom(node func(ir.TypeID) (ir.TypeDef, bool), scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
+func kindWalkEndFrom(node ir.TypeLookup, scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
 	if travels := travelsAs(node, scalar); travels != scalar.Base.Target {
 		next = kindWalkEnd{end: travels}
 	}
@@ -232,16 +232,16 @@ func kindWalkEndFrom(node func(ir.TypeID) (ir.TypeDef, bool), scalar *ir.Scalar,
 // kindWalkEndAtEnd is what a kind walk reads of the type id it ended on, found
 // through node as that type is: a primitive's kind, or an enum's value
 // type, and false for any other type, or none.
-func kindWalkEndAtEnd(node func(ir.TypeID) (ir.TypeDef, bool), id ir.TypeID) endKind {
+func kindWalkEndAtEnd(node ir.TypeLookup, id ir.TypeID) endKind {
 	typeDef, held := node(id)
 	if !held || ir.IsNilTypeDef(typeDef) {
 		return endKind{}
 	}
-	switch t := typeDef.(type) {
+	switch typed := typeDef.(type) {
 	case *ir.Primitive:
-		return endKind{primitive: t.PrimitiveKind, read: true}
+		return endKind{primitive: typed.PrimitiveKind, read: true}
 	case *ir.Enum:
-		return endKind{primitive: t.ValueType, isEnum: true, read: true}
+		return endKind{primitive: typed.ValueType, isEnum: true, read: true}
 	case *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
@@ -261,7 +261,7 @@ type endKind struct {
 // travel as that type, as an instant written as its seconds is a number. A Base
 // the WireType spells keeps its own kind, as bytes written as a base64 string
 // do.
-func travelsAs(node func(ir.TypeID) (ir.TypeDef, bool), scalar *ir.Scalar) ir.TypeID {
+func travelsAs(node ir.TypeLookup, scalar *ir.Scalar) ir.TypeID {
 	if scalar.Encoding == nil || scalar.Encoding.WireType == nil {
 		return scalar.Base.Target
 	}

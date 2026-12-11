@@ -495,7 +495,7 @@ func TestFold_AnExampleIsHeldToTheBoundsOthersBringAsAWhole(t *testing.T) {
 
 	assert.Empty(t, got.Examples)
 	require.Len(t, *recorded, 1)
-	assert.Contains(t, (*recorded)[0].Message, "admits the examples")
+	assert.Contains(t, (*recorded)[0].Message, "refuses the examples")
 }
 
 // TestFold_ANodesBoundsJudgeAValueWrittenAgainstItsOwnKind pins what a declaration
@@ -587,16 +587,16 @@ func TestTypeJudge_ATupleOfTuplesCostsItsWidthNotItsWidthToTheDepth(t *testing.T
 		reg[leaf] = &ir.Primitive{ID: leaf, PrimitiveKind: ir.PrimitiveString}
 	}
 	reads := 0
-	typeJudge := typeJudge{
-		resolve: func(id ir.TypeID) (ir.TypeDef, bool) {
+	judgment := testJudge(
+		func(id ir.TypeID) (ir.TypeDef, bool) {
 			reads++
 			typeDef, ok := reg[id]
 			return typeDef, ok
 		},
-		sites: declarationSites{written: [2][]ir.Provenance{sitesAt("/a"), sitesAt("/b")}, walk: &stubWalk{}},
-	}
+		declarationSites{written: [2][]ir.Provenance{sitesAt("/a"), sitesAt("/b")}, walk: &stubWalk{}},
+	)
 
-	rel := typeJudge.relate(ref("type/a/0"), ref("type/b/0"))
+	rel := judgment.relate(ref("type/a/0"), ref("type/b/0"))
 
 	assert.Equal(t, relUnrelated, rel, "a tuple holding tuples is compared by no position")
 	assert.LessOrEqual(t, reads, 2*width*depth, "the reads grow with the document, not with its width to the depth")
@@ -610,10 +610,10 @@ func TestTypeJudge_ATuplesPositionsCompareOnlyAtAFieldsOwnDepth(t *testing.T) {
 	reg := judgeRegistry()
 	reg["type/held-min"] = &ir.List{ID: "type/held-min", ElementType: ref("type/tuple-min")}
 	reg["type/held-bare"] = &ir.List{ID: "type/held-bare", ElementType: ref("type/tuple")}
-	typeJudge := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{})}
+	judgment := testJudge(stubResolve(reg), atRoot(&stubWalk{}))
 
-	assert.Equal(t, firstTypeIsNarrower, typeJudge.relate(ref("type/tuple-min"), ref("type/tuple")), "as a field's own type")
-	assert.Equal(t, relUnrelated, typeJudge.relate(ref("type/held-min"), ref("type/held-bare")), "as what a list holds")
+	assert.Equal(t, firstTypeIsNarrower, judgment.relate(ref("type/tuple-min"), ref("type/tuple")), "as a field's own type")
+	assert.Equal(t, relUnrelated, judgment.relate(ref("type/held-min"), ref("type/held-bare")), "as what a list holds")
 }
 
 // TestFold_AValueOnAListInAnotherDocumentIsJudgedAsItsOwn pins whose copies a
@@ -710,7 +710,7 @@ func TestIntersectConstraints_NamesWhatGivesTheValueIntersected(t *testing.T) {
 			want: []heard{{passedOver: 1, chosen: 2, agreeing: []int{0, 2}}}},
 	} {
 		var got []heard
-		intersectConstraints(tc.sets, func(i, j declarationIndex) bool { return i < j }, func(passedOver, chosen declarationIndex, _, _ string, agrees func(declarationIndex) bool) {
+		intersectConstraints(tc.sets, func(i, j declarationIndex) bool { return i < j }, func(passedOver, chosen declarationIndex, _, _ string, agrees declarationPredicate) {
 			said := heard{passedOver: int(passedOver), chosen: int(chosen)}
 			for j := range declarationIndex(len(tc.sets)) {
 				if agrees(j) {
@@ -743,7 +743,7 @@ func TestIntersectConstraints_SpellsAValueAsTheFirstWrittenGivingIt(t *testing.T
 			before := func(i, j declarationIndex) bool { return int(i) == writtenFirst && int(j) != writtenFirst }
 			conflicts := 0
 
-			intersected := intersectConstraints(tc.sets, before, func(declarationIndex, declarationIndex, string, string, func(declarationIndex) bool) { conflicts++ })
+			intersected := intersectConstraints(tc.sets, before, func(declarationIndex, declarationIndex, string, string, declarationPredicate) { conflicts++ })
 
 			require.NotNil(t, intersected, name)
 			assert.Equal(t, *tc.read(tc.sets[writtenFirst]), *tc.read(intersected), "%s, set %d written first", name, writtenFirst)
@@ -794,7 +794,7 @@ func TestIntersectConstraints_SaysTheDifferenceFromTheIntersection(t *testing.T)
 			want: "conflicting multipleOf (5 and " + longest + ")", intersected: "5"},
 	} {
 		var said []string
-		intersected := intersectConstraints(tc.sets, func(i, j declarationIndex) bool { return i < j }, func(_, _ declarationIndex, _, detail string, _ func(declarationIndex) bool) {
+		intersected := intersectConstraints(tc.sets, func(i, j declarationIndex) bool { return i < j }, func(_, _ declarationIndex, _, detail string, _ declarationPredicate) {
 			said = append(said, detail)
 		})
 

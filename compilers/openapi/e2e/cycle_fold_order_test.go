@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -227,7 +228,7 @@ func TestCompile_ARingKeepsEveryLosingDeclarationVerbatim(t *testing.T) {
 				var reported []string
 				for _, diagnostic := range diags {
 					if diagnostic.Code == "openapi/conflicting-redeclaration" || diagnostic.Code == "openapi/degraded-construct" {
-						assert.Contains(t, diagnostic.Message, "; the second is kept verbatim under Unmodeled", "%v", order)
+						assert.Contains(t, diagnostic.Message, " is kept verbatim under Unmodeled", "%v", order)
 						reported = append(reported, string(diagnostic.Provenance.Pointer))
 					}
 				}
@@ -249,12 +250,12 @@ func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 	t.Parallel()
 	at := func(name string) string { return "/components/schemas/" + name + "/properties/id" }
 	disagree := func(detail, kept, lost string) string {
-		return ": " + at(kept) + " and " + at(lost) + " disagree: " + detail + "; chose what the first says; the second is kept " +
+		return ": " + at(kept) + " and " + at(lost) + " disagree: " + detail + "; chose what " + at(kept) + " says; " + at(lost) + " is kept " +
 			"verbatim under Unmodeled"
 	}
 	described := func(kept, lost string) string {
-		return ": " + at(kept) + " and " + at(lost) + " give its description differently; chose the one the first gives; the " +
-			"second is kept verbatim under Unmodeled"
+		return ": " + at(kept) + " and " + at(lost) + " give its description differently; chose the one " + at(kept) + " gives; " + at(lost) + " is " +
+			"kept verbatim under Unmodeled"
 	}
 	for name, tc := range map[string]struct {
 		declarations map[string]string
@@ -309,7 +310,11 @@ func TestCompile_ARingSaysEachLossAgainstWhatItsFieldKeeps(t *testing.T) {
 			for i, member := range members {
 				members[i] = "/components/schemas/" + member
 			}
-			once := `field "id" of ` + strings.Join(members[:len(members)-1], ", ") + " and " + members[len(members)-1]
+			summary := strings.Join(members[:len(members)-1], ", ") + " and " + members[len(members)-1]
+			if len(members) > 3 {
+				summary = fmt.Sprintf("%s and %d more", strings.Join(members[:3], ", "), len(members)-3)
+			}
+			once := `field "id" of ` + summary
 			want := make(map[string]string, len(tc.want))
 			for pointer, message := range tc.want {
 				want[pointer] = once + message

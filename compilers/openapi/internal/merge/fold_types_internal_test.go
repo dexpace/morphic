@@ -53,7 +53,7 @@ func TestFold_AConflictingTypeTakesNothingWithIt(t *testing.T) {
 // the other does not, so the intersection forbids it. Neither reconciled nor
 // preserved before, and the answer flipped with entry order — the same source
 // compiled to nullable: true or false depending on which entry was written
-// first. foldNullVerdicts already states the conjunction rule for the
+// first. foldNullAnswers already states the conjunction rule for the
 // single-schema case; this is the same rule across a redeclaration.
 func TestFold_NullabilityIntersectsWhenTargetsAgree(t *testing.T) {
 	t.Parallel()

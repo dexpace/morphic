@@ -91,7 +91,7 @@ func fieldComparisonReports(diags []ir.Diagnostic) []string {
 	var out []string
 	for _, diagnostic := range diags {
 		aboutTwo := slices.ContainsFunc(diagnostic.Related, func(related ir.Related) bool { return related.Role == ir.RelatedChosen })
-		if aboutTwo || strings.Contains(diagnostic.Message, "the merge cannot show that the type its declarations merge to") {
+		if aboutTwo || strings.Contains(diagnostic.Message, "the type its declarations merge to refuses the ") {
 			out = append(out, diagnostic.Code+" "+string(diagnostic.Provenance.Pointer))
 		}
 	}
@@ -233,8 +233,8 @@ func TestFoldJudgment_NotesAndKeywordsSayingNothingDecideNothing(t *testing.T) {
 
 // TestFoldJudgment_AliasesDifferingInExamplesAreOneType holds the two folds of
 // the golden spec's firewall_anomaly_package: aliases of string differing only
-// in their examples are one type, the field taking the least target, with no
-// overlap reported, in either order.
+// in their examples are one type, the field taking the least target in either
+// order, and the dropped alias's differing example is reported once at Def.
 func TestFoldJudgment_AliasesDifferingInExamplesAreOneType(t *testing.T) {
 	t.Parallel()
 	spec := admissionSpec("3.1.0", "",
@@ -245,7 +245,7 @@ func TestFoldJudgment_AliasesDifferingInExamplesAreOneType(t *testing.T) {
 	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
 		doc, diags := compiledAndValidated(t, spec)
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/AName"), componentMemberOf(t, doc, "Pkg", "name").Type.Target)
-		assert.Empty(t, fieldComparisonReports(diags))
+		assert.Equal(t, []string{diag.DegradedConstruct + " /components/schemas/Def/properties/name"}, fieldComparisonReports(diags))
 	})
 }
 
@@ -579,7 +579,7 @@ func TestFoldJudgment_AKeptEntryIsJudgedByTheFoldsSourceFormat(t *testing.T) {
 			member := componentMemberOf(t, doc, name, "p")
 			assert.Equal(t, adopted, member.Default != nil, "%s: the default is adopted", name)
 			assert.Equal(t, map[bool]int{true: 0, false: 1}[adopted],
-				infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), "%s: and reported where not", name)
+				infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "refuses the default"), "%s: and reported where not", name)
 		}
 	})
 }
@@ -599,7 +599,7 @@ func TestFoldJudgment_ADefaultItsFieldsEnumBoundRefusesIsNotAdopted(t *testing.T
 		member := componentMemberOf(t, doc, "X", "p")
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/E"), member.Type.Target)
 		assert.Nil(t, member.Default, "the default the enum's bound refuses")
-		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/X", "admits the default"))
+		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/X", "refuses the default"))
 		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
 	})
 }
@@ -627,15 +627,15 @@ func TestFoldJudgment_AValueItsOwnTypeRefusesIsNotAdopted(t *testing.T) {
 		doc, diags := compiledAndValidated(t, spec)
 		refused := componentMemberOf(t, doc, "Refused", "p")
 		assert.Nil(t, refused.Default, "the default the enum's bound refuses")
-		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Refused", "admits the default"))
+		assert.Equal(t, 1, diagsAtSeverity(diags, ir.SeverityWarning, diag.DegradedConstruct, "/components/schemas/Refused", "refuses the default"))
 		assert.Len(t, refused.Unmodeled, 1, "the declaration writing it is kept")
 		patternRefused := componentMemberOf(t, doc, "PatternRefused", "p")
 		assert.Nil(t, patternRefused.Default, "the default a pattern the reader reads refuses")
-		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/PatternRefused", "admits the default"))
+		assert.Equal(t, 1, diagsAtSeverity(diags, ir.SeverityWarning, diag.DegradedConstruct, "/components/schemas/PatternRefused", "refuses the default"))
 		assert.Len(t, patternRefused.Unmodeled, 1, "the declaration writing it is kept")
 		unjudged := componentMemberOf(t, doc, "Unjudged", "p")
 		assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "b"}, unjudged.Default, "a default only a pattern might refuse")
-		assert.Zero(t, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Unjudged", "admits the default"))
+		assert.Zero(t, diagsAtSeverity(diags, ir.SeverityWarning, diag.DegradedConstruct, "/components/schemas/Unjudged", "refuses the default"))
 		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
 	})
 }
@@ -679,7 +679,7 @@ func TestFoldJudgment_ABroaderDeclarationsOwnBoundJudgesItsValue(t *testing.T) {
 			if taken == nil {
 				refusals = 1
 			}
-			assert.Equal(t, refusals, infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), name)
+			assert.Equal(t, refusals, diagsAtSeverity(diags, ir.SeverityWarning, diag.DegradedConstruct, "/components/schemas/"+name, "refuses the default"), name)
 		}
 		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"))
 	})
@@ -722,7 +722,7 @@ func TestFoldJudgment_AValueInAUnionIsCountedAcrossItsVariants(t *testing.T) {
 			if taken == nil {
 				refusals = 1
 			}
-			assert.Equal(t, refusals, infosAt(diags, diag.DegradedConstruct, "/components/schemas/"+name, "admits the default"), name)
+			assert.Equal(t, refusals, diagsAtSeverity(diags, ir.SeverityWarning, diag.DegradedConstruct, "/components/schemas/"+name, "refuses the default"), name)
 		}
 	})
 }
@@ -748,11 +748,11 @@ func TestFoldJudgment_ABroaderValueTheReaderCannotJudgeIsAdopted(t *testing.T) {
 		unjudged := componentMemberOf(t, doc, "Unjudged", "p")
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Lookahead"), unjudged.Type.Target, "the narrower type")
 		assert.Equal(t, &ir.Value{Kind: ir.ValueString, String: "abc"}, unjudged.Default)
-		assert.Zero(t, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Unjudged", "admits the default"))
+		assert.Zero(t, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Unjudged", "refuses the default"))
 		refused := componentMemberOf(t, doc, "Refused", "p")
 		assert.Equal(t, ir.TypeID("type/openapi/components/schemas/Short"), refused.Type.Target, "the narrower type")
 		assert.Nil(t, refused.Default)
-		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Refused", "admits the default"))
+		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "/components/schemas/Refused", "refuses the default"))
 	})
 }
 

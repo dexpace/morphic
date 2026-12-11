@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"fmt"
 	"slices"
@@ -55,7 +56,7 @@ func cycleRegistry() ir.TypeRegistry {
 // reg, every name shared, and returns what it reports and its tables.
 func settleCycle(reg ir.TypeRegistry, members []*ModelPropertyDeclarations) ([]ir.Diagnostic, map[ir.TypeID]RedeclaredWireNameTable) {
 	stubbed, _ := stubMerger(reg)
-	return SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+	return SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
 }
 
 // idOf returns the member id the model id declares.
@@ -164,9 +165,9 @@ func TestSettleCompositionCycle_AThreeModelCycleSettlesToItsFixpoint(t *testing.
 // TestSettleCompositionCycle_ALongCycleFoldsAsAModelsFoldPastTheBound pins a
 // cycle of 250 models alternating a rising minimum and a falling maximum: the
 // cycle folds as a model's fold does, judging the first maxFoldDeclarations
-// written and reporting once, at the first left unjudged, that the rest are
-// kept verbatim, so every model takes the member those first ones intersect to,
-// {62, 937}, beside the rest.
+// written and reporting once, at the first left unjudged, so every model takes
+// the member those first ones intersect to, {62, 937}, and each past-bound
+// declaration is kept verbatim only on its owning model (O(n) total entries).
 func TestSettleCompositionCycle_ALongCycleFoldsAsAModelsFoldPastTheBound(t *testing.T) {
 	t.Parallel()
 	const n = 250
@@ -187,15 +188,22 @@ func TestSettleCompositionCycle_ALongCycleFoldsAsAModelsFoldPastTheBound(t *test
 	assert.Equal(t, jsontext.Pointer(fmt.Sprintf("/C%03d/properties/id", maxFoldDeclarations)), diags[0].Provenance.Pointer)
 	assert.Len(t, decidedBy(diags[0]), n, "the report decides every model's member")
 	want := &ir.Constraints{Min: new(ir.BigVal("62")), Max: new(ir.BigVal("937"))}
+	totalKept := 0
 	var short []string
-	for _, member := range members {
+	for i, member := range members {
 		property := idOf(t, reg, ir.TypeID("type/"+member.name))
-		if !sameBounds(want, property.Constraints) || len(property.Unmodeled) != n-maxFoldDeclarations {
-			short = append(short, fmt.Sprintf("%s %v..%v keeping %d", member.name, property.Constraints.Min,
-				property.Constraints.Max, len(property.Unmodeled)))
+		wantKept := 0
+		if i >= maxFoldDeclarations {
+			wantKept = 1
+		}
+		totalKept += len(property.Unmodeled)
+		if !sameBounds(want, property.Constraints) || len(property.Unmodeled) != wantKept {
+			short = append(short, fmt.Sprintf("%s %v..%v keeping %d (want %d)", member.name, property.Constraints.Min,
+				property.Constraints.Max, len(property.Unmodeled), wantKept))
 		}
 	}
 	assert.Empty(t, short, "the models holding another member")
+	assert.Equal(t, n-maxFoldDeclarations, totalKept, "total kept entries across the cycle stay linear in n")
 }
 
 // TestSettleCompositionCycle_MintsAtItsLeastMembersBroughtForm pins where a
@@ -221,7 +229,7 @@ func TestSettleCompositionCycle_MintsAtItsLeastMembersBroughtForm(t *testing.T) 
 		cycleMember{name: "C", next: "D", target: enum("type/enum/C", "x", "y", "z")})
 	stubbed, _ := stubMerger(reg)
 	for _, members := range [][]*ModelPropertyDeclarations{first, second} {
-		SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+		SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
 	}
 
 	for _, tc := range []struct {
@@ -271,7 +279,7 @@ func TestSettleCompositionCycle_ARingOfModelsComposesEveryDeclaration(t *testing
 		members := modelRing(reg, names...)
 		stubbed, _ := stubMerger(reg)
 
-		diags, _ := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+		diags, _ := SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
 
 		assert.Empty(t, diags, name)
 		assert.Equal(t, 1, stubbed.walk.minted, "%s: one model is registered", name)
@@ -351,10 +359,9 @@ func closingRangeCycle(reg ir.TypeRegistry, count int) []*ModelPropertyDeclarati
 
 // TestSettleCompositionCycle_ALongCycleCostsOneFoldPastTheBound pins the cost
 // of a cycle past one fold's bound: at 250, 500 and 1,000 models, what the
-// fold asks of the walk and reads of the registry stays as it is, since it
-// judges the first maxFoldDeclarations written and keeps the rest unread; the
-// walk registers one node, every model takes it, and the one report is the
-// cut.
+// fold asks of the walk and reads of the registry stays constant, total kept
+// Unmodeled entries stay linear in n (one per past-bound model), the walk
+// registers one node, every model takes it, and the one report is the cut.
 func TestSettleCompositionCycle_ALongCycleCostsOneFoldPastTheBound(t *testing.T) {
 	t.Parallel()
 	var counts [3]int
@@ -370,7 +377,7 @@ func TestSettleCompositionCycle_ALongCycleCostsOneFoldPastTheBound(t *testing.T)
 		walk := &countingWalk{stubWalk: stubbed.walk}
 		stubbed.Walk = walk
 
-		diags, _ := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
+		diags, _ := SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{"id": true})
 
 		require.Len(t, diags, 1, "%d models: %+v", n, diags)
 		require.Equal(t, diag.BudgetExceeded, diags[0].Code, "%d models", n)
@@ -380,9 +387,13 @@ func TestSettleCompositionCycle_ALongCycleCostsOneFoldPastTheBound(t *testing.T)
 		require.True(t, ok, "%d models: %s is a scalar", n, minted)
 		want := &ir.Constraints{Min: new(ir.BigVal("62")), Max: new(ir.BigVal(fmt.Sprint(10*n - 63)))}
 		assert.True(t, sameBounds(want, node.Constraints), "%d models: %+v", n, node.Constraints)
+		totalKept := 0
 		for _, member := range members {
-			require.Equal(t, minted, idOf(t, reg, member.m.ID).Type.Target, "%d models: %s", n, member.m.ID)
+			prop := idOf(t, reg, member.model.ID)
+			require.Equal(t, minted, prop.Type.Target, "%d models: %s", n, member.model.ID)
+			totalKept += len(prop.Unmodeled)
 		}
+		assert.Equal(t, n-maxFoldDeclarations, totalKept, "%d models: linear kept entries", n)
 		counts[i] = walk.asked + reads
 	}
 	assert.Equal(t, [3]int{counts[0], counts[0], counts[0]}, counts, "what a cycle of 250, 500 and 1,000 models asks and reads")
@@ -409,7 +420,7 @@ func TestSettleCompositionCycle_APartBringingAMembersDeclarationIsAnError(t *tes
 	}
 	stubbed, _ := stubMerger(reg)
 
-	diags, _ := SettleCompositionCycle(members, stubbed.Merger, tables, map[string]bool{"id": true})
+	diags, _ := SettleCompositionCycle(context.Background(), members, stubbed.Merger, tables, map[string]bool{"id": true})
 
 	require.Len(t, diags, 1, "%+v", diags)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
@@ -431,7 +442,7 @@ func TestSettleCompositionCycle_ATableNamesOnlySharedNames(t *testing.T) {
 		members[0].MergeProperty(declared("solo", "type/primitive/string", "/A/properties/solo"), written(`{"own":true}`), "")
 		stubbed, _ := stubMerger(reg)
 
-		_, tables := SettleCompositionCycle(members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{},
+		_, tables := SettleCompositionCycle(context.Background(), members, stubbed.Merger, map[ir.TypeID]RedeclaredWireNameTable{},
 			map[string]bool{"id": true, "solo": shared})
 
 		_, named := tables["type/B"]["solo"]

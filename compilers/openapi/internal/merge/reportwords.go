@@ -13,20 +13,68 @@ import (
 
 // aboutPair is the message of a report at decls[passedOver], written at
 // passedOverAt, about a field it and the declaration written at chosenPlace
-// give otherwise. It names no model: every model composing the two draws it
-// alike, and the run names them as it says it once (ReportOnce).
-func aboutPair(fieldFold *fieldFold, passedOver declarationIndex, passedOverAt, chosenPlace ir.Provenance, gives, chosenWhat string) string {
-	return fmt.Sprintf("field %q: %s and %s %s; chose %s; the second %s", fieldFold.merged.WireName,
-		placeName(fieldFold.g.Sources, chosenPlace, passedOverAt.Source), placeName(fieldFold.g.Sources, passedOverAt, passedOverAt.Source), gives, chosenWhat,
-		fieldFold.decls[passedOver].keptAs())
+// give otherwise. It names the chosen and passed-over places directly so the
+// sentence reads one way regardless of declaration order, and names no model:
+// every model composing the two draws it alike, and ReportOnce names them once.
+func (reports *foldReports) aboutPair(passedOver declarationIndex, passedOverAt, chosenPlace ir.Provenance, gives, chosenPrefix string) string {
+	chosen := placeName(reports.merger.Sources, chosenPlace, passedOverAt.Source)
+	other := placeName(reports.merger.Sources, passedOverAt, passedOverAt.Source)
+	return fmt.Sprintf("field %q: %s and %s %s; chose %s; %s %s", reports.wireName,
+		chosen, other, gives, chosenPrefix, other, reports.decls[passedOver].keptAs())
 }
 
-// listed joins names as a sentence lists them: "A", "A and B", "A, B and C".
-func listed(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
+// maxNamedEnumMembers bounds the members enumInWords lists when distinguishing
+// two anonymous enums in a diagnostic.
+const maxNamedEnumMembers = 3
+
+// typePairNames returns how a diagnostic names chosenID and otherID together:
+// each by typeNamed, or by its enum members where both would otherwise read
+// identically as "an enum".
+func typePairNames(reg registryReader, chosenID, otherID ir.TypeID) (string, string) {
+	chosenName, otherName := typeNamed(reg, chosenID), typeNamed(reg, otherID)
+	if chosenName == "an enum" && otherName == "an enum" {
+		chosenDef, _ := reg.resolve(chosenID)
+		otherDef, _ := reg.resolve(otherID)
+		if firstEnum, secondEnum, ok := bothEnums(reg.unaliased(chosenDef), reg.unaliased(otherDef)); ok {
+			return enumInWords(firstEnum), enumInWords(secondEnum)
+		}
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	return chosenName, otherName
+}
+
+// enumInWords describes an anonymous enum by up to maxNamedEnumMembers of its
+// member values so two disagreeing anonymous enums read distinctly.
+func enumInWords(enum *ir.Enum) string {
+	if len(enum.Members) == 0 {
+		return "an empty enum"
+	}
+	limit := min(len(enum.Members), maxNamedEnumMembers)
+	values := make([]string, 0, limit+1)
+	for _, member := range enum.Members[:limit] {
+		values = append(values, valueInWords(member.Value))
+	}
+	if len(enum.Members) > maxNamedEnumMembers {
+		values = append(values, "...")
+	}
+	return "enum [" + strings.Join(values, ", ") + "]"
+}
+
+// valueInWords formats one enum member value concisely for a diagnostic.
+func valueInWords(value ir.Value) string {
+	switch value.Kind {
+	case ir.ValueString, ir.ValueSymbol:
+		return strconv.Quote(value.String)
+	case ir.ValueNumber:
+		return string(value.Number)
+	case ir.ValueBool:
+		return strconv.FormatBool(value.Bool)
+	case ir.ValueNull:
+		return "null"
+	case ir.ValueBytes, ir.ValueList, ir.ValueObject, ir.ValueRefKind,
+		ir.ValueConstructor, ir.ValueInfinity, ir.ValueNegativeInfinity, ir.ValueNaN:
+	default:
+	}
+	return string(value.Kind)
 }
 
 // typeNamed is how a report names the type id refers to, as an author wrote

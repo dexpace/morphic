@@ -75,7 +75,7 @@ func keywordDifference(keyword ir.ConstraintKeyword, a, b *ir.Constraints) strin
 }
 
 // keywordName returns the name a report gives keyword, the JSON Schema
-// keyword it lowers from, and "keyword N" for a value no constant names.
+// keyword it lowers from.
 func keywordName(keyword ir.ConstraintKeyword) string {
 	switch keyword {
 	case ir.ConstraintKeywordMin:
@@ -87,11 +87,11 @@ func keywordName(keyword ir.ConstraintKeyword) string {
 	case ir.ConstraintKeywordExclusiveMax:
 		return "exclusiveMaximum"
 	case ir.ConstraintKeywordMultipleOf, ir.ConstraintKeywordPrecision, ir.ConstraintKeywordScale,
-		ir.ConstraintKeywordMinLength, ir.ConstraintKeywordMaxLength, ir.ConstraintKeywordMinItems,
-		ir.ConstraintKeywordMaxItems, ir.ConstraintKeywordMinProperties, ir.ConstraintKeywordMaxProperties,
+		ir.ConstraintKeywordMinLength, ir.ConstraintKeywordMaxLength,
+		ir.ConstraintKeywordMinItems, ir.ConstraintKeywordMaxItems,
+		ir.ConstraintKeywordMinProperties, ir.ConstraintKeywordMaxProperties,
 		ir.ConstraintKeywordPattern, ir.ConstraintKeywordPatternMessage:
-		return keyword.String()
 	default:
-		return fmt.Sprintf("keyword %d", keyword)
 	}
+	return keyword.String()
 }

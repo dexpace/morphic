@@ -296,7 +296,7 @@ func keptTexts(typeDef ir.TypeDef) []ir.UnmodeledEntry {
 // placingMembers are the members of a node's encoding that say where it and
 // what it holds were written, how they are named and documented, none of which
 // changes what it admits.
-var placingMembers = map[string]bool{"id": true, "provenance": true, "name": true, "anonymous": true, "docs": true, "deprecation": true}
+var placingMembers = map[string]bool{"id": true, "provenance": true, "name": true, "anonymous": true, "docs": true, "deprecation": true, "examples": true}
 
 // meaningText is typeDef's encoding as a stream of tokens, less each member
 // placingMembers names and with each ID of edges, the nodes it names, spelled

@@ -123,8 +123,8 @@ func TestIntersectionEntries_KeepsNothingAnotherModelBringsOrTheEnumKeepsWhole(t
 	stubbed, _ := stubMerger(narrowingRegistry())
 	decls := declsOf("type/a", "type/b")
 	decls[1].via = &composedEntry{target: "type/other", at: "/other"}
-	f := &fieldFold{g: &stubbed.Merger, decls: decls, fieldPointer: foldKey, notes: make([][]note, 2)}
-	b := builder{f: f}
+	reports := &foldReports{merger: &stubbed.Merger, decls: decls, notes: make([][]note, 2)}
+	b := builder{reports: reports, fieldPointer: foldKey}
 	all := []member{{decl: 0}, {decl: 1}}
 	nodes := []ir.TypeDef{node(0, "1"), node(1, "2")}
 
@@ -261,7 +261,7 @@ func TestIntersectionEntries_ALengthNotEveryHolderKeepsAsACountIsKeptApart(t *te
 		return &ir.Scalar{Base: &uuid, Unmodeled: ir.Unmodeled{"openapi:maxLength": entryKeptAt(count, "maxLength", value, ir.ReasonNoIRHome)}}
 	}
 	stubbed, _ := stubMerger(narrowingRegistry())
-	b := builder{f: &fieldFold{g: &stubbed.Merger, decls: declsOf("type/a", "type/b"), fieldPointer: foldKey, notes: make([][]note, 2)}}
+	b := builder{reports: &foldReports{merger: &stubbed.Merger, decls: declsOf("type/a", "type/b"), notes: make([][]note, 2)}, fieldPointer: foldKey}
 	nodes := []ir.TypeDef{node(0, "3"), node(1, `"4"`)}
 
 	got := b.intersectionEntries(nodes[0].Common().Unmodeled, []member{{decl: 0}, {decl: 1}}, nodes, false, true)

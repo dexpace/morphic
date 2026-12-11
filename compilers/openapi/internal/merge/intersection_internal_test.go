@@ -484,13 +484,13 @@ func TestBuilder_RefusesWhatNoNodeHolds(t *testing.T) {
 		{"a tuple admitting more beside one that does not", m("type/A-rest-tuple", 0), m("type/A-tuple", 1)},
 		{"an enum beside a list", m("type/ab", 0), m("type/i32s", 1)},
 	} {
-		b := builder{f: folding, dry: true}
+		b := builder{reports: folding.reports, fieldPointer: folding.fieldPointer, dry: true}
 		b.intersectionNode(tc.base, []member{tc.partner}, declaredAt(1), 0)
 		assert.True(t, b.failed, tc.name)
 	}
 
-	typeJudge := judge(stubbed)
-	assert.Equal(t, relOverlap, typeJudge.literalBesideDetail(&ir.Literal{Value: stringValue("a")}, reg["type/ab"]))
+	judgment := judge(stubbed)
+	assert.Equal(t, relOverlap, judgment.literalBesideDetail(&ir.Literal{Value: stringValue("a")}, reg["type/ab"]))
 }
 
 // TestFold_AValueIsJudgedByTheNodeTheFieldHolds pins a value written beside a

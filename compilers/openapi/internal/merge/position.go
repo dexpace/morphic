@@ -26,10 +26,10 @@ type position struct {
 	// written is where each member's target node is written, the zero
 	// provenance for one the registry does not hold (compareTargets).
 	written []ir.Provenance
-	// chosen is the member whose type holds the most members' types.
-	chosen int
 	// conjuncts are the members the position composes (composition), or none.
 	conjuncts []conjunct
+	// chosen is the member whose type holds the most members' types.
+	chosen int
 }
 
 // judgePosition judges ms, members of decls at depth, against each other, each
@@ -37,12 +37,12 @@ type position struct {
 // (widestCone) and the conjuncts (composition).
 func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) position {
 	memberCount := len(ms)
-	position := position{members: ms, rel: make([][]relation, memberCount), written: make([]ir.Provenance, memberCount)}
+	pos := position{members: ms, rel: make([][]relation, memberCount), written: make([]ir.Provenance, memberCount)}
 	for i := range memberCount {
-		position.rel[i] = make([]relation, memberCount)
-		position.rel[i][i] = relSame
+		pos.rel[i] = make([]relation, memberCount)
+		pos.rel[i][i] = relSame
 		if typeDef, ok := g.resolve(ms[i].ref.Target); ok {
-			position.written[i] = typeDef.Common().Provenance
+			pos.written[i] = typeDef.Common().Provenance
 		}
 	}
 	sites := make([][]ir.Provenance, len(decls))
@@ -53,12 +53,12 @@ func (g *Merger) judgePosition(decls []declaration, ms []member, depth int) posi
 		for j := i + 1; j < memberCount; j++ {
 			judge := g.judgeAt(sites[ms[i].decl], sites[ms[j].decl])
 			rel := judge.relateFrom(ms[i].ref, ms[j].ref, depth)
-			position.rel[i][j], position.rel[j][i] = rel, rel.flipped()
+			pos.rel[i][j], pos.rel[j][i] = rel, rel.flipped()
 		}
 	}
-	position.chosen = position.widestCone()
-	position.conjuncts = position.composition(g.registryReader())
-	return position
+	pos.chosen = pos.widestCone()
+	pos.conjuncts = pos.composition(g.registryReader())
+	return pos
 }
 
 // subsumes reports whether member i's type is the same as member j's,
@@ -141,29 +141,39 @@ func (p position) intersecting(cone, unheldCopy func(k int) bool) (member, []mem
 	return p.members[p.chosen], partners
 }
 
-// null is what null the type of the members cone keeps admits: where every one
-// of them does (intersectNull). The top type admits null whatever its bit
-// says, so a member of it below a chosen member of another type says nothing
-// of null.
-func (p position) null(reg registryReader, cone func(k int) bool, depth int) ir.TypeRef {
-	var merged ir.TypeRef
+// null returns a TypeRef targeting target whose null admission is the
+// intersection of every cone member's null admission (reg.nullAdmission),
+// including null admitted via union variants or the top type. When every cone
+// member admits null and target itself already admits null (e.g. a union with a
+// nullable variant or the top type), Nullable is set only if every cone
+// member's reference also sets Nullable; otherwise Nullable is set with the
+// joined inference markers of every cone member's null admission.
+func (p position) null(reg registryReader, cone func(k int) bool, target ir.TypeID, depth int) ir.TypeRef {
+	var refNull ir.TypeRef
 	seeded := false
-	for k, member := range p.members {
-		switch {
-		case !cone(k):
-		case p.rel[p.chosen][k] != relSame && targetsTop(reg, member.ref, depth):
-		case !seeded:
-			merged, seeded = member.ref, true
-		default:
-			merged = intersectNull(merged, member.ref)
+	everyAdmitsNull := true
+	var joinedInferred ir.Inferred
+	for index, member := range p.members {
+		if !cone(index) {
+			continue
+		}
+		admits, inferred := reg.nullAdmission(member.ref, depth)
+		if !admits {
+			everyAdmitsNull = false
+			break
+		}
+		joinedInferred = ir.JoinInferred(joinedInferred, inferred)
+		if !seeded {
+			refNull, seeded = member.ref, true
+		} else {
+			refNull = intersectNull(refNull, member.ref)
 		}
 	}
-	return merged
-}
-
-// targetsTop reports whether ref, a member's type at depth, targets the
-// schemaless top type as the judgment reads one (registry.topAt).
-func targetsTop(reg registryReader, ref ir.TypeRef, depth int) bool {
-	typeDef, ok := reg.resolve(ref.Target)
-	return ok && reg.topAt(typeDef, depth)
+	if !everyAdmitsNull {
+		return ir.TypeRef{Target: target}
+	}
+	if targetAdmitsNull, _ := reg.targetNullAdmission(target, depth); targetAdmitsNull {
+		return ir.TypeRef{Target: target, Nullable: refNull.Nullable, Inferred: refNull.Inferred}
+	}
+	return ir.TypeRef{Target: target, Nullable: true, Inferred: joinedInferred}
 }

@@ -461,13 +461,13 @@ func assertEveryWriterOfARefusedValueIsKept(t *testing.T) {
 	half, two := number("1.5"), number("2.5")
 	for _, keyword := range []string{"default", "examples"} {
 		valueDeclaration := func(name string) decl {
-			decl := decl{kind: ir.PrimitiveNumber, raw: `{"writer":"` + name + `"}`}
+			item := decl{kind: ir.PrimitiveNumber, raw: `{"writer":"` + name + `"}`}
 			if keyword == "default" {
-				decl.def = &half
+				item.def = &half
 			} else {
-				decl.examples = []ir.Value{two}
+				item.examples = []ir.Value{two}
 			}
-			return decl
+			return item
 		}
 		decls := map[string]decl{"a": valueDeclaration("a"), "b": valueDeclaration("b"), "c": {kind: ir.PrimitiveInteger, raw: `{"type":"integer"}`}}
 		for _, order := range []string{"abc", "acb", "bac", "bca", "cab", "cba"} {
@@ -475,12 +475,12 @@ func assertEveryWriterOfARefusedValueIsKept(t *testing.T) {
 			want := ir.Unmodeled{}
 			var wantPtrs []jsontext.Pointer
 			for i, name := range order {
-				decl := decls[string(name)]
-				decl.ptr = jsontext.Pointer("/allOf/" + string(rune('0'+i)))
-				placed = append(placed, decl)
+				item := decls[string(name)]
+				item.ptr = jsontext.Pointer("/allOf/" + string(rune('0'+i)))
+				placed = append(placed, item)
 				if name != 'c' {
-					want[passedOverDeclarationKey+string(decl.ptr)] = entry(decl)[passedOverDeclarationKey+string(decl.ptr)]
-					wantPtrs = append(wantPtrs, decl.ptr)
+					want[passedOverDeclarationKey+string(item.ptr)] = entry(item)[passedOverDeclarationKey+string(item.ptr)]
+					wantPtrs = append(wantPtrs, item.ptr)
 				}
 			}
 			label := keyword + " " + order

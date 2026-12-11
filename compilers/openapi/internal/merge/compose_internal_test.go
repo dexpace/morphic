@@ -308,15 +308,16 @@ func TestOwnBounds_ReadsTheNodeADeclarationOwns(t *testing.T) {
 		"type/map":    &ir.MapT{TypeCommon: common("type/map"), Value: stringType, Constraints: bound},
 		"type/scalar": &ir.Scalar{TypeCommon: common("type/scalar"), Base: &stringType, Constraints: length},
 		"type/union":  &ir.Union{TypeCommon: common("type/union"), Variants: []ir.Variant{{Type: stringType}}, Constraints: length},
+		"type/enum":   &ir.Enum{TypeCommon: common("type/enum"), ValueType: ir.PrimitiveString, Constraints: length},
 		"type/list":   &ir.List{TypeCommon: common("type/list"), ElementType: stringType, Constraints: &ir.Constraints{MinItems: new(int64(1))}},
 		"type/named":  &ir.Model{ID: "type/named", Provenance: ptrAt("/components/schemas/N"), Constraints: bound},
 	}
 	stubbed, _ := stubMerger(reg)
 	for target, want := range map[ir.TypeID]*ir.Constraints{
-		"type/model": bound, "type/map": bound, "type/scalar": length, "type/union": length,
+		"type/model": bound, "type/map": bound, "type/scalar": length, "type/union": length, "type/enum": length,
 		"type/list": nil, "type/named": nil, "type/missing": nil,
 	} {
-		folding := &fieldFold{g: &stubbed.Merger, decls: declsOf(target)}
+		folding := &fieldFold{reports: &foldReports{merger: &stubbed.Merger, decls: declsOf(target)}}
 		assert.Equal(t, want, folding.ownBounds(0), target)
 	}
 }
@@ -394,7 +395,7 @@ func TestFold_AComposedFieldAdoptsWhatItsCompositionAdmits(t *testing.T) {
 			assert.Nil(t, got.Default)
 			require.Len(t, *recorded, 1)
 			assert.Equal(t, diag.DegradedConstruct, (*recorded)[0].Code)
-			assert.Contains(t, (*recorded)[0].Message, "admits the default "+string(declaredAt(tc.at))+" gives")
+			assert.Contains(t, (*recorded)[0].Message, "refuses the default "+string(declaredAt(tc.at))+" gives")
 			assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+string(declaredAt(tc.at)))
 		})
 	}
@@ -459,11 +460,11 @@ func TestComposedParts_AConjunctOutOfDeclarationOrderIsAnError(t *testing.T) {
 	t.Parallel()
 	for _, dry := range []bool{false, true} {
 		stubbed, _ := stubMerger(narrowingRegistry())
-		f := &fieldFold{g: &stubbed.Merger, decls: declsOf("type/a", "type/b"), fieldPointer: foldKey, notes: make([][]note, 2)}
-		b := builder{f: f, dry: dry}
+		reports := &foldReports{merger: &stubbed.Merger, decls: declsOf("type/a", "type/b"), notes: make([][]note, 2)}
+		b := builder{reports: reports, fieldPointer: foldKey, dry: dry}
 		conjuncts := []conjunct{
-			{member{ref: ir.TypeRef{Target: "type/b"}, decl: 1}, &ir.Model{ID: "type/b"}},
-			{member{ref: ir.TypeRef{Target: "type/a"}, decl: 0}, &ir.Model{ID: "type/a"}},
+			{ref: ir.TypeRef{Target: "type/b"}, decl: 1, node: &ir.Model{ID: "type/b"}},
+			{ref: ir.TypeRef{Target: "type/a"}, decl: 0, node: &ir.Model{ID: "type/a"}},
 		}
 
 		parts := b.composedParts(conjuncts)
@@ -473,13 +474,13 @@ func TestComposedParts_AConjunctOutOfDeclarationOrderIsAnError(t *testing.T) {
 			targets[i] = part.target
 		}
 		assert.Equal(t, []ir.TypeID{"type/b", "type/a"}, targets, "dry %t", dry)
-		assert.Empty(t, f.notes[1], "dry %t", dry)
+		assert.Empty(t, reports.notes[1], "dry %t", dry)
 		if dry {
-			assert.Empty(t, f.notes[0], "a dry run notes nothing")
+			assert.Empty(t, reports.notes[0], "a dry run notes nothing")
 			continue
 		}
-		require.Len(t, f.notes[0], 1)
-		assert.Equal(t, diag.InternalInvariant, f.notes[0][0].code)
-		assert.Contains(t, f.notes[0][0].message, "after a later one")
+		require.Len(t, reports.notes[0], 1)
+		assert.Equal(t, diag.InternalInvariant, reports.notes[0][0].code)
+		assert.Contains(t, reports.notes[0][0].message, "after a later one")
 	}
 }

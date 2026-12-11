@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -61,6 +62,9 @@ func sameBounds(a, b *ir.Constraints) bool {
 // without each keyword own states at the value constraints holds. It writes to
 // neither.
 func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
+	if constraints == nil {
+		return nil
+	}
 	var said []ir.ConstraintKeyword
 	for keyword := range ir.ConstraintKeywords() {
 		if ir.SameKeywordValue(constraints, own, keyword) {
@@ -71,17 +75,22 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 	if beyond == nil {
 		return nil
 	}
-	beyond.UniqueItems = constraints.UniqueItems && !own.UniqueItems
+	beyond.UniqueItems = constraints.UniqueItems && (own == nil || !own.UniqueItems)
+	if *beyond == (ir.Constraints{}) {
+		return nil
+	}
 	return beyond
 }
 
 // boundsOf returns the constraints typeDef's own node holds. A node of any
-// other kind than the five the judgment can intersect holds none it reads.
+// other kind than the six the judgment can intersect holds none it reads.
 func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 	switch node := typeDef.(type) {
 	case *ir.Union:
 		return node.Constraints
 	case *ir.Scalar:
+		return node.Constraints
+	case *ir.Enum:
 		return node.Constraints
 	case *ir.List:
 		return node.Constraints
@@ -89,7 +98,7 @@ func boundsOf(typeDef ir.TypeDef) *ir.Constraints {
 		return node.Constraints
 	case *ir.Tuple:
 		return node.Constraints
-	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Model, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return nil
@@ -108,6 +117,10 @@ func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 		own := *node
 		own.Constraints = constraints
 		return &own
+	case *ir.Enum:
+		own := *node
+		own.Constraints = constraints
+		return &own
 	case *ir.List:
 		own := *node
 		own.Constraints = constraints
@@ -120,10 +133,37 @@ func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 		own := *node
 		own.Constraints = constraints
 		return &own
-	case *ir.Primitive, *ir.Model, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
+	case *ir.Primitive, *ir.Model, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	return typeDef
+}
+
+// enumAdmitsBounds reports whether an ir.Enum of valueType may hold constraints
+// without violating docs/ir/enums.md#bounds: text bounds for string and bytes,
+// numeric bounds for numeric primitives, both for any, and none for booleans or
+// formatted text primitives, never collection or object count bounds.
+func enumAdmitsBounds(valueType ir.PrimitiveKind, constraints *ir.Constraints) bool {
+	if sameBounds(constraints, nil) {
+		return true
+	}
+	kinds := boundKinds(constraints)
+	var allowed typeformat.JSONInstanceKinds
+	switch valueType {
+	case ir.PrimitiveString, ir.PrimitiveBytes:
+		allowed = typeformat.InstanceString
+	case ir.PrimitiveAny:
+		allowed = typeformat.InstanceString | typeformat.InstanceInteger | typeformat.InstanceNumber
+	case ir.PrimitiveInt8, ir.PrimitiveInt16, ir.PrimitiveInt32, ir.PrimitiveInt64,
+		ir.PrimitiveUint8, ir.PrimitiveUint16, ir.PrimitiveUint32, ir.PrimitiveUint64,
+		ir.PrimitiveInteger, ir.PrimitiveFloat32, ir.PrimitiveFloat64, ir.PrimitiveFloat,
+		ir.PrimitiveNumber, ir.PrimitiveDecimal, ir.PrimitiveDecimal128:
+		allowed = typeformat.InstanceInteger | typeformat.InstanceNumber
+	case ir.PrimitiveBool, ir.PrimitiveDate, ir.PrimitiveTime, ir.PrimitiveDatetime,
+		ir.PrimitiveDatetimeOffset, ir.PrimitiveDuration, ir.PrimitiveURL, ir.PrimitiveUUID:
+	default:
+	}
+	return kinds&^allowed == 0
 }
 
 // intersectConstraints returns what sets say together (Constraints), whatever
@@ -132,7 +172,7 @@ func withBounds(typeDef ir.TypeDef, constraints *ir.Constraints) ir.TypeDef {
 // set's value, and disagree hears, once the sets are intersected, of each
 // earlier set pinning it otherwise. None is written.
 func intersectConstraints(sets []*ir.Constraints, before func(i, j declarationIndex) bool,
-	disagree func(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees func(declarationIndex) bool),
+	disagree func(i, chosenIndex declarationIndex, reportedField, disagreesOver string, agrees declarationPredicate),
 ) *ir.Constraints {
 	var setBy [ir.ConstraintKeywordPatternMessage + 1]declarationIndex
 	var intersected *ir.Constraints
@@ -231,7 +271,7 @@ func onlyKeyword(constraints *ir.Constraints, keyword ir.ConstraintKeyword) *ir.
 // but sets[passedOver] giving that value, or, where none gives it alone, every
 // set but sets[passedOver] stating keyword, as sets[setter] does. Each is read
 // against what all say, so no order of the sets changes which it holds.
-func intersectionValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, intersected *ir.Constraints, passedOver, setter declarationIndex) (declarationIndex, func(declarationIndex) bool) {
+func intersectionValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeyword, intersected *ir.Constraints, passedOver, setter declarationIndex) (declarationIndex, declarationPredicate) {
 	states := func(j declarationIndex) bool { return j != passedOver && sets[j].SetsKeyword(keyword) }
 	gives := func(j declarationIndex) bool { return states(j) && ir.SameKeywordValue(sets[j], intersected, keyword) }
 	for j := range declarationIndex(len(sets)) {
@@ -243,8 +283,8 @@ func intersectionValueGivers(sets []*ir.Constraints, keyword ir.ConstraintKeywor
 }
 
 // nodeBounds returns the constraints on the node ref names.
-func nodeBounds(typeJudge typeJudge, ref ir.TypeRef) *ir.Constraints {
-	typeDef, ok := typeJudge.resolve(ref.Target)
+func nodeBounds(resolve ir.TypeLookup, ref ir.TypeRef) *ir.Constraints {
+	typeDef, ok := resolve(ref.Target)
 	if !ok {
 		return nil
 	}
@@ -253,7 +293,7 @@ func nodeBounds(typeJudge typeJudge, ref ir.TypeRef) *ir.Constraints {
 
 // allBounds returns the bounds property holds and those on its type's node
 // together.
-func allBounds(typeJudge typeJudge, property *ir.Property) *ir.Constraints {
+func allBounds(resolve ir.TypeLookup, property *ir.Property) *ir.Constraints {
 	var all ir.Constraints
-	return Constraints(Constraints(&all, property.Constraints), nodeBounds(typeJudge, property.Type))
+	return Constraints(Constraints(&all, property.Constraints), nodeBounds(resolve, property.Type))
 }

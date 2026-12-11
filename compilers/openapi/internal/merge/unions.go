@@ -17,44 +17,48 @@ const maxVariantReads = 64
 // unionArms relates a type to an untagged union, each read through aliases, by
 // the union's variants: the type is within the union where it is within one
 // variant and nothing on the way bounds the union's values of its kinds
-// (boundsBeside), and a closed union within the type where every variant is.
-// Any other pair is unrelated here. A variant is judged against the site its
-// union was declared at, so swapping a and b flips the answer and changes
+// (boundsBeside), and a closed union within the type where every variant is and
+// the union's variants do not admit null that the type refuses. Any other pair
+// is unrelated here. A variant is judged against the site its union was
+// declared at, so swapping first and second flips the answer and changes
 // nothing else.
-func unionArms(typeJudge typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.TypeDef, depth int) relation {
-	au, aUnion := typeJudge.unaliased(at).(*ir.Union)
-	bu, bUnion := typeJudge.unaliased(bt).(*ir.Union)
-	if aUnion && bUnion {
-		return unionsAlike(typeJudge, a, au, b, bu, depth)
+func unionArms(judge typeJudge, firstRef ir.TypeRef, firstType ir.TypeDef, secondRef ir.TypeRef, secondType ir.TypeDef, depth int) relation {
+	firstUnion, firstIsUnion := judge.unaliased(firstType).(*ir.Union)
+	secondUnion, secondIsUnion := judge.unaliased(secondType).(*ir.Union)
+	if firstIsUnion && secondIsUnion {
+		return unionsAlike(judge, firstRef, firstUnion, secondRef, secondUnion, depth)
 	}
-	if aUnion == bUnion {
+	if firstIsUnion == secondIsUnion {
 		return relUnrelated
 	}
-	if bUnion {
-		against := func(typeRef ir.TypeRef) relation { return typeJudge.relateAt(a, typeRef, depth+1) }
-		return byVariants(typeJudge, against, bu, !boundsBeside(typeJudge.registryReader, bt, typeJudge.typeKinds(a, at)))
+	if secondIsUnion {
+		against := func(typeRef ir.TypeRef) relation { return judge.relateAt(firstRef, typeRef, depth+1) }
+		otherNull, _ := judge.nullAdmission(firstRef, depth)
+		return byVariants(judge, against, secondUnion, !boundsBeside(judge.registryReader, secondType, judge.typeKinds(firstRef, firstType)), otherNull, depth)
 	}
-	against := func(typeRef ir.TypeRef) relation { return typeJudge.relateAt(typeRef, b, depth+1).flipped() }
-	return byVariants(typeJudge, against, au, !boundsBeside(typeJudge.registryReader, at, typeJudge.typeKinds(b, bt))).flipped()
+	against := func(typeRef ir.TypeRef) relation { return judge.relateAt(typeRef, secondRef, depth+1).flipped() }
+	otherNull, _ := judge.nullAdmission(secondRef, depth)
+	return byVariants(judge, against, firstUnion, !boundsBeside(judge.registryReader, firstType, judge.typeKinds(secondRef, secondType)), otherNull, depth).flipped()
 }
 
 // unionsAlike relates two untagged unions of one exclusiveness and closedness
 // whose variants pair off as the same type (sameSet), so the two admit the
 // same values but for the bounds each holds beside them, which decide with
 // what else each says (GitHub #2041). Any other pair is unrelated here.
-func unionsAlike(j typeJudge, a ir.TypeRef, au *ir.Union, b ir.TypeRef, bu *ir.Union, depth int) relation {
-	if tagged(au) || tagged(bu) || au.Exclusive != bu.Exclusive || au.Closed != bu.Closed ||
-		j.variants == nil || !j.variants.Spend(len(au.Variants)) {
+func unionsAlike(judge typeJudge, firstRef ir.TypeRef, firstUnion *ir.Union, secondRef ir.TypeRef, secondUnion *ir.Union, depth int) relation {
+	if tagged(firstUnion) || tagged(secondUnion) || firstUnion.Exclusive != secondUnion.Exclusive || firstUnion.Closed != secondUnion.Closed ||
+		judge.variants == nil || !judge.variants.Spend(len(firstUnion.Variants)) {
 		return relUnrelated
 	}
 	same := func(rel relation) bool { return rel == relSame }
-	if !sameSet(j, variantTypes(au), variantTypes(bu), same, depth) {
+	if !sameSet(judge, variantTypes(firstUnion), variantTypes(secondUnion), same, judge.variants, depth) {
 		return relUnrelated
 	}
-	rel := relationOfValues(boundsSubsumption(au.Constraints, bu.Constraints), j.detailOf(extras{Common: au.TypeCommon, Kinds: typeformat.EveryInstanceKind},
-		extras{Common: bu.TypeCommon, Kinds: typeformat.EveryInstanceKind}))
+	rel := relationOfValues(boundsSubsumption(firstUnion.Constraints, secondUnion.Constraints),
+		detailOf(judge.sites.walk, extras{Common: firstUnion.TypeCommon, Kinds: typeformat.EveryInstanceKind},
+			extras{Common: secondUnion.TypeCommon, Kinds: typeformat.EveryInstanceKind}))
 	if rel == relSame {
-		return j.sites.alikeInValues(a, au, b, bu)
+		return judge.sites.alikeInValues(judge.registryReader, firstRef, firstUnion, secondRef, secondUnion, depth)
 	}
 	return rel
 }
@@ -81,7 +85,7 @@ func boundsBeside(registry registryReader, typeDef ir.TypeDef, kinds typeformat.
 	if !alias || scalar.Base == nil {
 		return false
 	}
-	bounded, _ := registry.chainAnswerMemos(nil).kindsBoundBeside.ValueFor(scalar.Base.Target)
+	bounded, _ := registry.answerMemos.kindsBoundBeside.ValueFor(scalar.Base.Target)
 	return (boundKinds(scalar.Constraints)|bounded)&kinds != 0
 }
 
@@ -89,11 +93,11 @@ func boundsBeside(registry registryReader, typeDef ir.TypeDef, kinds typeformat.
 // type judged against one of union's variants: narrower where it is within
 // union, which holds says it may be, broader where union is within it, and
 // unrelated otherwise.
-func byVariants(typeJudge typeJudge, against func(typeRef ir.TypeRef) relation, union *ir.Union, holds bool) relation {
+func byVariants(judge typeJudge, against func(typeRef ir.TypeRef) relation, union *ir.Union, holds, otherAdmitsNull bool, depth int) relation {
 	switch {
-	case holds && withinUnion(typeJudge, against, union):
+	case holds && withinUnion(judge, against, union):
 		return firstTypeIsNarrower
-	case unionWithin(typeJudge, against, union):
+	case unionWithin(judge, against, union, otherAdmitsNull, depth):
 		return secondTypeIsNarrower
 	default:
 		return relUnrelated
@@ -106,15 +110,22 @@ func byVariants(typeJudge typeJudge, against func(typeRef ir.TypeRef) relation, 
 func tagged(union *ir.Union) bool { return union.WireTagged || union.Discriminator != nil }
 
 // unionWithin reports whether every value of union, an untagged union, is a
-// value of the type against judges: union is closed and has a variant, and each
-// is within that type. An open union admits a variant it does not list, which
-// nothing holds within the type. A read past the judgment's budget is no proof.
-func unionWithin(typeJudge typeJudge, against func(typeRef ir.TypeRef) relation, union *ir.Union) bool {
+// value of the type against judges: union is closed and has a variant, each is
+// within that type, and if union admits null through its variants then the
+// other type also admits null (because choosing union cannot clear a variant's
+// nullability). An open union admits a variant it does not list, which nothing
+// holds within the type. A read past the judgment's budget is no proof.
+func unionWithin(judge typeJudge, against func(typeRef ir.TypeRef) relation, union *ir.Union, otherAdmitsNull bool, depth int) bool {
 	if tagged(union) || !union.Closed || len(union.Variants) == 0 {
 		return false
 	}
+	if !otherAdmitsNull {
+		if unionAdmitsNull, _ := judge.targetNullAdmission(union.ID, depth); unionAdmitsNull {
+			return false
+		}
+	}
 	for _, variant := range union.Variants {
-		if typeJudge.variants == nil || !typeJudge.variants.Spend(1) {
+		if judge.variants == nil || !judge.variants.Spend(1) {
 			return false
 		}
 		if rel := against(variant.Type); rel != relSame && rel != secondTypeIsNarrower {
@@ -129,13 +140,13 @@ func unionWithin(typeJudge typeJudge, against func(typeRef ir.TypeRef) relation,
 // one, which admits what any variant does, or within exactly one variant of an
 // exclusive one and disjoint from every other, as one admits no value two
 // variants share. A read past the judgment's budget is no proof.
-func withinUnion(typeJudge typeJudge, against func(typeRef ir.TypeRef) relation, union *ir.Union) bool {
+func withinUnion(judge typeJudge, against func(typeRef ir.TypeRef) relation, union *ir.Union) bool {
 	if tagged(union) {
 		return false
 	}
 	within := 0
 	for _, variant := range union.Variants {
-		if typeJudge.variants == nil || !typeJudge.variants.Spend(1) {
+		if judge.variants == nil || !judge.variants.Spend(1) {
 			return false
 		}
 		switch rel := against(variant.Type); {

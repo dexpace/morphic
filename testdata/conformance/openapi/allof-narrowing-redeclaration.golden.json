@@ -3351,7 +3351,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"p\" of /components/schemas/InadmissibleDefaultBroadFirst: the merge cannot show that the type its declarations merge to admits the default /components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/InadmissibleDefaultBroadFirst: the type its declarations merge to refuses the default /components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/InadmissibleDefaultBroadFirst/allOf/0/properties/p"
@@ -3370,7 +3370,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"p\" of /components/schemas/InadmissibleDefaultNarrowFirst: the merge cannot show that the type its declarations merge to admits the default /components/schemas/InadmissibleDefaultNarrowFirst/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/InadmissibleDefaultNarrowFirst: the type its declarations merge to refuses the default /components/schemas/InadmissibleDefaultNarrowFirst/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/InadmissibleDefaultNarrowFirst/allOf/1/properties/p"
@@ -3389,7 +3389,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"p\" of /components/schemas/RefusedLateDefaultFirst: the merge cannot show that the type its declarations merge to admits the default /components/schemas/RefusedLateDefaultFirst/allOf/2/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/RefusedLateDefaultFirst: the type its declarations merge to refuses the default /components/schemas/RefusedLateDefaultFirst/allOf/2/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefusedLateDefaultFirst/allOf/2/properties/p"
@@ -3408,7 +3408,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"p\" of /components/schemas/RefusedLateDefaultLast: the merge cannot show that the type its declarations merge to admits the default /components/schemas/RefusedLateDefaultLast/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/RefusedLateDefaultLast: the type its declarations merge to refuses the default /components/schemas/RefusedLateDefaultLast/allOf/1/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefusedLateDefaultLast/allOf/1/properties/p"
@@ -3427,7 +3427,7 @@
     {
       "severity": "info",
       "code": "openapi/degraded-construct",
-      "message": "field \"p\" of /components/schemas/RefusedLateDefaultMiddle: the merge cannot show that the type its declarations merge to admits the default /components/schemas/RefusedLateDefaultMiddle/allOf/2/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
+      "message": "field \"p\" of /components/schemas/RefusedLateDefaultMiddle: the type its declarations merge to refuses the default /components/schemas/RefusedLateDefaultMiddle/allOf/2/properties/p gives; not adopted, and that declaration is kept verbatim under Unmodeled",
       "provenance": {
         "source": 0,
         "pointer": "/components/schemas/RefusedLateDefaultMiddle/allOf/2/properties/p"

@@ -15,8 +15,8 @@ import (
 // names minLength or maxLength, as lengthAdmission reads one. It is false for
 // any other key and for a count that is no whole number at least zero.
 func keptLength(key string, entry ir.UnmodeledEntry) (keyword string, count int64, ok bool) {
-	keyword = keptEntryKeyword(key)
-	if key != annotation.EntryKey("", keyword) || keyword != "minLength" && keyword != "maxLength" {
+	keyword, ok = annotation.EntryKeyword(key)
+	if !ok || key != annotation.EntryKey("", keyword) || keyword != "minLength" && keyword != "maxLength" {
 		return "", 0, false
 	}
 	if err := json.Unmarshal(entry.Value, &count); err != nil || count < 0 {
@@ -62,12 +62,12 @@ func withEntry(unmodeled ir.Unmodeled, key string, entry ir.UnmodeledEntry) ir.U
 // each a bound on their values: a node keeping one the other does not says
 // more, and two keeping one keyword at counts apart each say what the other
 // lacks.
-func keptLengthsHolding(a, b ir.Unmodeled) subsumption {
+func keptLengthsHolding(first, second ir.Unmodeled) subsumption {
 	out := bothSubsume
-	for key, entry := range a {
-		other, ok := b[key]
+	for key, entry := range first {
+		other, ok := second[key]
 		if !ok {
-			out.b = false
+			out.second = false
 			continue
 		}
 		_, count, _ := keptLength(key, entry)
@@ -76,9 +76,9 @@ func keptLengthsHolding(a, b ir.Unmodeled) subsumption {
 			out = subsumption{}
 		}
 	}
-	for key := range b {
-		if _, ok := a[key]; !ok {
-			out.a = false
+	for key := range second {
+		if _, ok := first[key]; !ok {
+			out.first = false
 		}
 	}
 	return out

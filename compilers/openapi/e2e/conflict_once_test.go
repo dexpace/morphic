@@ -84,7 +84,7 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 	}
 	const (
 		commonFailure = ": " + failure + " and " + common
-		stays         = "; chose what the first says; the second stays declared on its model"
+		stays         = "; chose what " + failure + " says; " + common + "success stays declared on its model"
 	)
 	for name, tc := range map[string]struct {
 		models []string
@@ -95,7 +95,7 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 			want: []report{{
 				at: common + "success", kept: failure,
 				says: `field "success" of /components/schemas/M0, /components/schemas/M1 and /components/schemas/M2` + commonFailure +
-					"success disagree: incompatible types an enum and an enum" + stays,
+					"success disagree: incompatible types enum [false] and enum [true]" + stays,
 				decided: []string{member(0, "success"), member(1, "success"), member(2, "success")},
 			}},
 		},
@@ -103,7 +103,8 @@ func TestConflictOnce_IsReportedOncePerPairOfDeclarations(t *testing.T) {
 			models: []string{composing("Common", "Failure")},
 			want: []report{{
 				at: common + "success", kept: failure,
-				says:    `field "success" of /components/schemas/M0` + commonFailure + "success disagree: incompatible types an enum and an enum" + stays,
+				says: `field "success" of /components/schemas/M0` + commonFailure +
+					"success disagree: incompatible types enum [false] and enum [true]" + stays,
 				decided: []string{member(0, "success")},
 			}},
 		},

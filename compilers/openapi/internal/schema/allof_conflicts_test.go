@@ -866,7 +866,7 @@ func TestAllOf_TypeConflictMessageNamesBothTypes(t *testing.T) {
 	conflicts := conflictDiags(diags)
 	require.Len(t, conflicts, 1)
 	assert.Contains(t, conflicts[0].Message, "/components/schemas/T/allOf/1/properties/v and /components/schemas/T/allOf/0/properties/v "+
-		"disagree: incompatible types integer and string; chose what the first says", "names each entry's type, the chosen one's first")
+		"disagree: incompatible types integer and string; chose what /components/schemas/T/allOf/1/properties/v says", "names each entry's type, the chosen one's first")
 	assert.NotContains(t, conflicts[0].Message, "type/", "names no type ID")
 }
 

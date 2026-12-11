@@ -191,10 +191,16 @@ func TestCompile_AnAllOfCycleBesideABoundIsReadAlikeFromEveryEntry(t *testing.T)
 // infosAt counts the infos of code whose pointer is at or under pointer and
 // whose message holds word.
 func infosAt(diags []ir.Diagnostic, code, pointer, word string) int {
+	return diagsAtSeverity(diags, ir.SeverityInfo, code, pointer, word)
+}
+
+// diagsAtSeverity counts diagnostics of severity and code whose pointer is at
+// or under pointer and whose message holds word.
+func diagsAtSeverity(diags []ir.Diagnostic, severity ir.Severity, code, pointer, word string) int {
 	n := 0
 	for _, diagnostic := range diags {
 		at := string(diagnostic.Provenance.Pointer)
-		if diagnostic.Severity == ir.SeverityInfo && diagnostic.Code == code &&
+		if diagnostic.Severity == severity && diagnostic.Code == code &&
 			(at == pointer || strings.HasPrefix(at, pointer+"/")) && strings.Contains(diagnostic.Message, word) {
 			n++
 		}

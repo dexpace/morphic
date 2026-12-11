@@ -87,33 +87,35 @@ func permutationsOf(count int) [][]int {
 
 // TestAnnotationsHeldApart_TakesTheNotesOnAHeldTypesAnnotations pins what a
 // copy annotated apart folds into its one report: each note that it gives the
-// docs or the deprecation of a type the field holds otherwise, named once and
-// sorted, while a note on any other field of a held type, and any other note,
-// stays its own.
+// docs, deprecation, or examples of a type the field holds otherwise, named once
+// and sorted, while a note on any other field of a held type, and any other
+// note, stays its own.
 func TestAnnotationsHeldApart_TakesTheNotesOnAHeldTypesAnnotations(t *testing.T) {
 	t.Parallel()
-	f := &fieldFold{notes: [][]note{{
-		{message: "docs", heldField: "docs"}, {message: "examples", heldField: "examples"},
-		{message: "deprecation", heldField: "deprecation"}, {message: "docs again", heldField: "docs"}, {message: "plain"},
+	reports := &foldReports{notes: [][]note{{
+		{message: "docs", heldField: "docs"}, {message: "encoding", heldField: "encoding"},
+		{message: "examples", heldField: "examples"}, {message: "deprecation", heldField: "deprecation"},
+		{message: "docs again", heldField: "docs"}, {message: "plain"},
 	}}}
 
-	held := annotationsHeldApart(f, 0)
+	held := reports.annotationsHeldApart(0)
 
-	assert.Equal(t, []string{"deprecation", "docs"}, held)
-	left := make([]string, 0, len(f.notes[0]))
-	for _, note := range f.notes[0] {
-		left = append(left, note.message)
+	assert.Equal(t, []string{"deprecation", "docs", "examples"}, held)
+	left := make([]string, 0, len(reports.notes[0]))
+	for _, n := range reports.notes[0] {
+		left = append(left, n.message)
 	}
-	assert.Equal(t, []string{"examples", "plain"}, left)
+	assert.Equal(t, []string{"encoding", "plain"}, left)
 }
 
 // TestAnnotationFields_NameTheAnnotationsOfATypeCommon holds annotationFields
 // to the names a document spells the TypeCommon fields giving a type's
-// annotations with, its Docs and its Deprecation (jsonName).
+// annotations with, its Docs, Deprecation, and Examples (jsonName).
 func TestAnnotationFields_NameTheAnnotationsOfATypeCommon(t *testing.T) {
 	t.Parallel()
 	common := reflect.TypeFor[ir.TypeCommon]()
 	docs, _ := common.FieldByName("Docs")
 	deprecation, _ := common.FieldByName("Deprecation")
-	assert.ElementsMatch(t, []string{jsonName(docs), jsonName(deprecation)}, annotationFields)
+	examples, _ := common.FieldByName("Examples")
+	assert.ElementsMatch(t, []string{jsonName(docs), jsonName(deprecation), jsonName(examples)}, annotationFields)
 }

@@ -6,7 +6,6 @@ package merge
 import (
 	"encoding/json/v2"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
@@ -17,16 +16,17 @@ import (
 // whether a type admits a value, over the types node finds and their alias
 // chains, index, reading what ir cannot as OpenAPI reads it. A run builds one
 // and sets it on each Merger.
-func NewFoldValueAdmissionReader(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex) *ir.ValueAdmissionReader {
+func NewFoldValueAdmissionReader(node ir.TypeLookup, index *ir.AliasChainIndex) *ir.ValueAdmissionReader {
 	return ir.NewValueAdmissionReader(node, index, sourceFormatAdmissions{}, nil)
 }
 
 // withFoldReader returns g with a value admission reader of one fold's own
 // (ir.ValueAdmissionReader.Fresh): a settlement places a model's members
-// between two folds, so no reading outlives the fold that took it.
+// between two folds, so no reading outlives the fold that took it. It panics
+// when ValueAdmissionReader is nil, which no production path passes.
 func (g *Merger) withFoldReader() *Merger {
 	if g.ValueAdmissionReader == nil {
-		return g
+		panic("merge: Merger.ValueAdmissionReader must not be nil")
 	}
 	fold := *g
 	fold.ValueAdmissionReader = g.ValueAdmissionReader.Fresh()
@@ -57,7 +57,7 @@ func (sourceFormatAdmissions) AdmitsUnderEncoding(encoding *ir.Encoding, value i
 // of a value admits it, and any other answers unknown, as does a value of no
 // JSON kind.
 func (sourceFormatAdmissions) AdmitsUnderUnmodeledEntry(key string, entry ir.UnmodeledEntry, value ir.Value) ir.Admission {
-	keyword := keptEntryKeyword(key)
+	keyword, _ := annotation.EntryKeyword(key)
 	kinds, isInstance := typeformat.KindsOfValue(value)
 	switch {
 	case !isInstance:
@@ -119,54 +119,50 @@ func writtenAtOrUnder(at, declared ir.Provenance) bool {
 	return at.Source == declared.Source && declared.Pointer.Contains(at.Pointer)
 }
 
-// keptEntryKeyword is the keyword an Unmodeled key of the OpenAPI compiler
-// names: what follows its prefix, up to the first path separator.
-func keptEntryKeyword(key string) string {
-	keyword, ok := strings.CutPrefix(key, annotation.EntryKey("", ""))
-	if !ok {
-		return ""
-	}
-	keyword, _, _ = strings.Cut(keyword, "/")
-	return keyword
-}
-
-// lengthAdmission judges value, a string, against a kept length, keyword
-// holding the count written: by its code points, and a count that is no whole
-// number unknown.
+// lengthAdmission judges value, a string, against a kept length via
+// ir.ConstraintsAdmit; a count that is no whole number at least zero answers
+// unknown.
 func lengthAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Admission {
 	var count int64
 	if err := json.Unmarshal(written, &count); err != nil || count < 0 {
 		return ir.AdmitsUnknown
 	}
-	length := int64(utf8.RuneCountInString(value.String))
+	var constraints ir.Constraints
 	if keyword == "minLength" {
-		return ir.AdmissionOf(length >= count)
+		constraints.MinLength = &count
+	} else {
+		constraints.MaxLength = &count
 	}
-	return ir.AdmissionOf(length <= count)
+	return ir.ConstraintsAdmit(&constraints, value)
 }
 
-// numberAdmission judges value, a number, against a kept numeric bound or
-// step, and a bound or a value that reads as no number answers unknown.
+// numberAdmission judges value, a JSON number, against a kept numeric bound or
+// step via ir.ConstraintsAdmit; non-finite values and bounds that read as no
+// decimal answer unknown.
 func numberAdmission(keyword string, written ir.RawValue, value ir.Value) ir.Admission {
-	bound, err := ir.ParseDecimal(strings.TrimSpace(string(written)))
-	if err != nil {
+	// Non-finite values have no JSON number form, so raw numeric keywords kept
+	// verbatim leave them unjudged rather than reading IEEE ordering into source
+	// keywords.
+	if value.Kind != ir.ValueNumber {
 		return ir.AdmitsUnknown
 	}
-	number, err := value.Number.Decimal()
-	if err != nil {
+	raw := strings.TrimSpace(string(written))
+	if _, err := ir.ParseDecimal(raw); err != nil {
 		return ir.AdmitsUnknown
 	}
-	order := number.Cmp(bound)
+	bound := ir.BigVal(raw)
+	var constraints ir.Constraints
 	switch keyword {
 	case "minimum":
-		return ir.AdmissionOf(order >= 0)
+		constraints.Min = &bound
 	case "maximum":
-		return ir.AdmissionOf(order <= 0)
+		constraints.Max = &bound
 	case "exclusiveMinimum":
-		return ir.AdmissionOf(order > 0)
+		constraints.ExclusiveMin = &bound
 	case "exclusiveMaximum":
-		return ir.AdmissionOf(order < 0)
+		constraints.ExclusiveMax = &bound
 	default:
-		return ir.MultipleOfAdmits(bound, number)
+		constraints.MultipleOf = &bound
 	}
+	return ir.ConstraintsAdmit(&constraints, value)
 }

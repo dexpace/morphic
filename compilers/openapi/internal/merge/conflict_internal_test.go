@@ -86,8 +86,6 @@ func TestClassify_MapAndModelAreOneObjectKind(t *testing.T) {
 		"type/model": declaring("type/model"),
 		"type/list":  &ir.List{ID: "type/list"},
 	})
-	ref := func(id ir.TypeID) ir.TypeRef { return ir.TypeRef{Target: id} }
-
 	assert.Equal(t, relUnrelated, judge(stubbed).relate(ref("type/map"), ref("type/model")), "map against model")
 	assert.Equal(t, relUnrelated, judge(stubbed).relate(ref("type/model"), ref("type/map")), "model against map")
 	assert.Equal(t, relDisjoint, judge(stubbed).relate(ref("type/map"), ref("type/list")), "map against list")

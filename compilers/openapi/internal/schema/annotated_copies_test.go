@@ -52,7 +52,7 @@ func TestFold_ACopyAnnotatedApartLosesNothing(t *testing.T) {
 		"a deprecation and a description": {[]string{"{type: string, format: hostname, deprecated: true}",
 			"{type: string, format: hostname, description: two}"}, []string{"deprecat", "two"}, 1, false},
 		"examples apart": {[]string{"{type: string, format: hostname, examples: [exone]}",
-			"{type: string, format: hostname, examples: [extwo]}"}, []string{"exone", "extwo"}, 0, false},
+			"{type: string, format: hostname, examples: [extwo]}"}, []string{"exone", "extwo"}, 1, false},
 		"extensions apart": {[]string{"{type: string, format: hostname, x-note: one}",
 			"{type: string, format: hostname, x-note: two}"}, []string{"one", "two"}, 0, false},
 		"a member's description": {[]string{"{type: object, properties: {x: {type: string, description: one}}}",

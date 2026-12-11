@@ -124,13 +124,13 @@ func TestTypeJudge_ModelsAlikeAreCopies(t *testing.T) {
 		{"two copies whose catch-alls differ", "type/copy0-open", "type/copy1-open-other", relUnrelated},
 	} {
 		for i, order := range [][2]ir.TypeID{{tc.a, tc.b}, {tc.b, tc.a}} {
-			typeJudge := typeJudge{resolve: stubResolve(reg), sites: declarationSites{
-				walk: &stubWalk{}, written: [2][]ir.Provenance{sitesAt(declaredAt(i)), sitesAt(declaredAt(1 - i))}}}
+			judgment := testJudge(stubResolve(reg), declarationSites{
+				walk: &stubWalk{}, written: [2][]ir.Provenance{sitesAt(declaredAt(i)), sitesAt(declaredAt(1 - i))}})
 			want := tc.want
 			if i == 1 {
 				want = want.flipped()
 			}
-			assert.Equal(t, want, typeJudge.relate(ref(order[0]), ref(order[1])), "%s (order %d)", tc.name, i)
+			assert.Equal(t, want, judgment.relate(ref(order[0]), ref(order[1])), "%s (order %d)", tc.name, i)
 		}
 	}
 }
@@ -149,9 +149,9 @@ func TestTypeJudge_ModelsKeepingAReferenceAreAlikeUnderOneBase(t *testing.T) {
 		{false, relSame},
 		{true, relUnrelated},
 	} {
-		typeJudge := typeJudge{resolve: stubResolve(reg), sites: declarationSites{
-			walk: &stubWalk{apart: tc.apart}, written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}}}
-		assert.Equal(t, tc.want, typeJudge.relate(ref("type/copy0-ref"), ref("type/copy1-ref")))
+		judgment := testJudge(stubResolve(reg), declarationSites{
+			walk: &stubWalk{apart: tc.apart}, written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}})
+		assert.Equal(t, tc.want, judgment.relate(ref("type/copy0-ref"), ref("type/copy1-ref")))
 	}
 }
 
@@ -236,14 +236,14 @@ func TestTypeJudge_ModelPairsStopAtTheirBudget(t *testing.T) {
 			}
 			reg[outer.ID] = outer
 		}
-		typeJudge := typeJudge{resolve: stubResolve(reg), sites: declarationSites{
-			walk: &stubWalk{}, written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}}}
+		judgment := testJudge(stubResolve(reg), declarationSites{
+			walk: &stubWalk{}, written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}})
 
 		want := relSame
 		if nested == maxModelPairs {
 			want = relUnrelated
 		}
-		assert.Equal(t, want, typeJudge.relate(ref("type/0"), ref("type/1")), "%d nested pairs", nested)
+		assert.Equal(t, want, judgment.relate(ref("type/0"), ref("type/1")), "%d nested pairs", nested)
 	}
 }
 
@@ -269,16 +269,16 @@ func TestTypeJudge_NestedModelsCostTheirBudgetNotTheirWidthToTheDepth(t *testing
 		reg[leaf] = &ir.Primitive{ID: leaf, PrimitiveKind: ir.PrimitiveString}
 	}
 	reads := 0
-	typeJudge := typeJudge{
-		resolve: func(id ir.TypeID) (ir.TypeDef, bool) {
+	judgment := testJudge(
+		func(id ir.TypeID) (ir.TypeDef, bool) {
 			reads++
 			typeDef, ok := reg[id]
 			return typeDef, ok
 		},
-		sites: declarationSites{written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}, walk: &stubWalk{}},
-	}
+		declarationSites{written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}, walk: &stubWalk{}},
+	)
 
-	rel := typeJudge.relate(ref("type/0/0"), ref("type/1/0"))
+	rel := judgment.relate(ref("type/0/0"), ref("type/1/0"))
 
 	require.Equal(t, relUnrelated, rel, "past the budget the two are unrelated")
 	assert.LessOrEqual(t, reads, 4*maxModelPairs*width, "the reads grow with the budget, not with the width to the depth")
@@ -297,9 +297,9 @@ func TestTypeJudge_NodesTheWalkShowsAlikeAreCopies(t *testing.T) {
 		if alike {
 			walk.alike[[2]ir.TypeID{"type/copy0", "type/copy1-more"}] = true
 		}
-		typeJudge := typeJudge{resolve: stubResolve(reg), sites: declarationSites{
-			walk: walk, written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}}}
+		judgment := testJudge(stubResolve(reg), declarationSites{
+			walk: walk, written: [2][]ir.Provenance{sitesAt(declaredAt(0)), sitesAt(declaredAt(1))}})
 
-		assert.Equal(t, want, typeJudge.relate(ir.TypeRef{Target: "type/copy0"}, ir.TypeRef{Target: "type/copy1-more"}), "alike %t", alike)
+		assert.Equal(t, want, judgment.relate(ir.TypeRef{Target: "type/copy0"}, ir.TypeRef{Target: "type/copy1-more"}), "alike %t", alike)
 	}
 }

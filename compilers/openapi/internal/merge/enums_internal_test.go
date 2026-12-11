@@ -59,7 +59,7 @@ func TestFold_TwoEnumsCostTheirWidth(t *testing.T) {
 func TestMemberIndex_FindsTheFirstMemberHoldingAValue(t *testing.T) {
 	t.Parallel()
 	raw := ir.Value{Kind: ir.ValueBytes, Bytes: []byte("x")}
-	memberIndex := indexMembers([]ir.EnumMember{{Value: number("1")}, {Value: raw}, {Value: number("1.0")}, {Value: stringValue("a")}})
+	indexed := indexMembers([]ir.EnumMember{{Value: number("1")}, {Value: raw}, {Value: number("1.0")}, {Value: stringValue("a")}})
 	for _, tc := range []struct {
 		name  string
 		v     ir.Value
@@ -72,7 +72,7 @@ func TestMemberIndex_FindsTheFirstMemberHoldingAValue(t *testing.T) {
 		{"other bytes", ir.Value{Kind: ir.ValueBytes, Bytes: []byte("y")}, 0, false},
 		{"a string no member holds", stringValue("b"), 0, false},
 	} {
-		at, found := memberIndex.find(tc.v)
+		at, found := indexed.find(tc.v)
 		assert.Equal(t, tc.found, found, tc.name)
 		assert.Equal(t, tc.at, at, tc.name)
 	}

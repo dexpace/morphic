@@ -7,38 +7,41 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// topAliasAgainstKind relates typeDef, written at sites and read as tdKind, to
-// a type whose values are instances of kind, where typeDef is an alias of the
-// top type: by what its source and each alias below it admit
+// topAliasAgainstKind relates typeDef, written at sites and read as kindInfo,
+// to a type whose values are instances of kind, where typeDef is an alias of
+// the top type: by what its source and each alias below it admit
 // (instanceRelation), otherWhole saying the other type holds every instance of
 // kind. It reads nothing for another typeDef.
-func topAliasAgainstKind(j typeJudge, typeDef ir.TypeDef, tdKind valueKind, sites []ir.Provenance, depth int,
+func topAliasAgainstKind(judge siteJudge, typeDef ir.TypeDef, kindInfo valueKind, sites []ir.Provenance, depth int,
 	kind JSONInstanceKind, otherWhole bool,
 ) (relation, bool) {
 	scalar, alias := typeDef.(*ir.Scalar)
-	if !alias || scalar.Base == nil || tdKind.primitive != ir.PrimitiveAny {
+	if !alias || scalar.Base == nil || kindInfo.primitive != ir.PrimitiveAny {
 		return relUnrelated, false
 	}
-	below, read := j.registryReader.chainAnswerMemos(j.sites.walk).admissionOf(kind).ValueFor(scalar.Base.Target)
+	below, read := judge.answerMemos.admissionOf(kind).ValueFor(scalar.Base.Target)
 	if !read {
 		return relUnrelated, false
 	}
-	own, exact := sourceAdmission(j.sites.walk, scalar.Provenance, kind)
+	own, exact := sourceAdmission(judge.sites.walk, scalar.Provenance, kind)
 	saysNothing := below.saysNothing && replacedLosesNothing(scalar, depth == 0 && !hoistedAt(typeDef, sites))
 	return instanceRelation(own, exact, below, saysNothing, otherWhole), true
 }
 
-// topAliasAgainstKindNode relates at and bt, two types ending in kinds, ak and
-// bk, one of them the top type (classify), as topAliasAgainstKind judges the
-// alias of it against the other's kind; unrelated where it reads nothing.
-func topAliasAgainstKindNode(j typeJudge, at ir.TypeDef, ak valueKind, aSites []ir.Provenance, bt ir.TypeDef, bk valueKind,
-	bSites []ir.Provenance, depth int,
+// topAliasAgainstKindNode relates firstType and secondType, two types ending in
+// kinds firstKind and secondKind, one of them the top type (classify), as
+// topAliasAgainstKind judges the alias of it against the other's kind;
+// unrelated where it reads nothing.
+func topAliasAgainstKindNode(judge siteJudge, firstType ir.TypeDef, firstKind valueKind, firstSites []ir.Provenance,
+	secondType ir.TypeDef, secondKind valueKind, secondSites []ir.Provenance, depth int,
 ) relation {
-	if ak.primitive == ir.PrimitiveAny {
-		rel, _ := topAliasAgainstKind(j, at, ak, aSites, depth, primitiveInstance(bk.primitive), coversItsInstanceKind(bt))
+	if firstKind.primitive == ir.PrimitiveAny {
+		rel, _ := topAliasAgainstKind(judge, firstType, firstKind, firstSites, depth,
+			primitiveInstance(secondKind.primitive), coversItsInstanceKind(secondType))
 		return rel
 	}
-	rel, _ := topAliasAgainstKind(j, bt, bk, bSites, depth, primitiveInstance(ak.primitive), coversItsInstanceKind(at))
+	rel, _ := topAliasAgainstKind(judge, secondType, secondKind, secondSites, depth,
+		primitiveInstance(firstKind.primitive), coversItsInstanceKind(firstType))
 	return rel.flipped()
 }
 

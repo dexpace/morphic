@@ -6,7 +6,6 @@ package merge
 import (
 	"maps"
 	"reflect"
-	"slices"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -23,7 +22,7 @@ func (r registryReader) view(typeDef ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 	if !alias || scalar.Base == nil {
 		return typeDef
 	}
-	memos := r.chainAnswerMemos(nil)
+	memos := r.answerMemos
 	if stop != "" {
 		if out, read := memos.viewDownTo(scalar, stop); read {
 			return out
@@ -33,7 +32,7 @@ func (r registryReader) view(typeDef ir.TypeDef, stop ir.TypeID) ir.TypeDef {
 		out, _ := memos.viewDownTo(scalar, end)
 		return out
 	}
-	return memos.viewToEnd(scalar)
+	return memos.viewToEnd(scalar, r.admission)
 }
 
 // primitiveEnd returns the primitive scalar's chain ends on, and "" where it
@@ -78,7 +77,7 @@ func (memos *AliasChainAnswerMemos) viewDownTo(scalar *ir.Scalar, stop ir.TypeID
 // viewToEnd is the view of scalar read to the end of its chain, a node of no
 // primitive kind: a copy of it holding what every alias of the chain adds,
 // beside what it holds itself.
-func (memos *AliasChainAnswerMemos) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
+func (memos *AliasChainAnswerMemos) viewToEnd(scalar *ir.Scalar, admission *ir.ValueAdmissionReader) ir.TypeDef {
 	end, cyclic := memos.index.End(scalar.Base.Target)
 	node, held := memos.node(end)
 	if cyclic || !held || ir.IsNilTypeDef(node) || keepsReference(node) {
@@ -98,7 +97,7 @@ func (memos *AliasChainAnswerMemos) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
 	if len(intersected.DisagreeingKeywords()) > 0 {
 		return scalar
 	}
-	bounds, ok := endBounds(node, intersected.AgreedConstraints())
+	bounds, ok := endBounds(node, intersected.AgreedConstraints(), admission)
 	if !ok {
 		return scalar
 	}
@@ -115,9 +114,9 @@ func (memos *AliasChainAnswerMemos) viewToEnd(scalar *ir.Scalar) ir.TypeDef {
 // first reads; whether any keeps a reference under Unmodeled; whether any but
 // the last, and the last, gives an encoding; and the last alias itself.
 type aliasView struct {
+	last                       *ir.Scalar
 	bounds, lastBounds         ir.ConstraintIntersection
 	common                     ir.TypeCommon
-	last                       *ir.Scalar
 	references                 bool
 	encodedBefore, encodedLast bool
 }
@@ -144,70 +143,66 @@ func combineViews(near, far aliasView) aliasView {
 }
 
 // endBounds returns the bounds a view of end holds, bounds being what end and
-// every alias of its chain say together, and false where none can exist. A
-// closed enum or a const holds none: bounds every value it lists intersects say
-// nothing of it, and false is returned where they cut a value or have no judge
-// (ir.ConstraintsAdmit), since the node they leave lists values none of its
-// declarations do. An open enum's bounds also constrain the values it does not
-// list, which no node of its kind holds, so false is returned for any.
-func endBounds(end ir.TypeDef, bounds *ir.Constraints) (*ir.Constraints, bool) {
+// every alias of its chain say together, and false where end cannot hold them.
+// An Enum holds bounds of its ValueType's kind (docs/ir/enums.md#bounds). A
+// Literal holds none: bounds its value satisfies say nothing of it, and false
+// is returned where they refuse its value or have no judge.
+func endBounds(end ir.TypeDef, bounds *ir.Constraints, admission *ir.ValueAdmissionReader) (*ir.Constraints, bool) {
 	switch node := end.(type) {
 	case *ir.Enum:
-		if !node.Closed && !sameBounds(bounds, nil) {
+		if !enumAdmitsBounds(node.ValueType, bounds) {
 			return nil, false
 		}
-		return nil, !slices.ContainsFunc(node.Members, func(enumMember ir.EnumMember) bool {
-			return ir.ConstraintsAdmit(bounds, enumMember.Value) != ir.AdmitsYes
-		})
+		return bounds, true
 	case *ir.Literal:
-		return nil, ir.ConstraintsAdmit(bounds, node.Value) == ir.AdmitsYes
+		return nil, admission.ConstraintsAdmit(bounds, node.Value) == ir.AdmitsYes
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.External, *ir.Any:
 	default:
 	}
 	return bounds, true
 }
 
-// sharedAlias returns the first node every alias chain from tds names, and ""
-// where none is. There aliases of one node stop being read through: what each
-// adds to it is judged against what the others add, and a node built of them
-// stays an alias of it. No primitive counts, and each pair costs the logarithm
-// of the chains' lengths.
-func (r registryReader) sharedAlias(tds ...ir.TypeDef) ir.TypeID {
-	first, alias := tds[0].(*ir.Scalar)
+// sharedAlias returns the first node every alias chain from typeDefs names, and
+// "" where none is. There aliases of one node stop being read through: what
+// each adds to it is judged against what the others add, and a node built of
+// them stays an alias of it. No primitive counts, and each pair costs the
+// logarithm of the chains' lengths.
+func (r registryReader) sharedAlias(typeDefs ...ir.TypeDef) ir.TypeID {
+	first, alias := typeDefs[0].(*ir.Scalar)
 	if !alias || first.Base == nil {
 		return ""
 	}
-	memos := r.chainAnswerMemos(nil)
+	memos := r.answerMemos
 	var shared ir.TypeID
-	for k, typeDef := range tds[1:] {
-		scalar, alias := typeDef.(*ir.Scalar)
-		if !alias || scalar.Base == nil {
+	for index, typeDef := range typeDefs[1:] {
+		scalar, isAlias := typeDef.(*ir.Scalar)
+		if !isAlias || scalar.Base == nil {
 			return ""
 		}
-		sharedAlias, ok := memos.nearestSharedAlias(first, scalar)
+		sharedID, ok := memos.nearestSharedAlias(first, scalar)
 		switch {
 		case !ok:
 			return ""
-		case k == 0 || chainContains(memos.index, shared, sharedAlias):
-			shared = sharedAlias
+		case index == 0 || chainContains(memos.index, shared, sharedID):
+			shared = sharedID
 		}
 	}
 	return shared
 }
 
-// nearestSharedAlias returns the first alias the chains of a and b both name,
-// nearest a, and false where they share none: a's Base where b's chain names
-// it, b's where a's names it, and otherwise the first both name below them
-// (sharedAliasBelow), no primitive counted.
-func (memos *AliasChainAnswerMemos) nearestSharedAlias(a, b *ir.Scalar) (ir.TypeID, bool) {
-	x, y := a.Base.Target, b.Base.Target
+// nearestSharedAlias returns the first alias the chains of first and second
+// both name, nearest first, and false where they share none: first's Base where
+// second's chain names it, second's where first's names it, and otherwise the
+// first both name below them (sharedAliasBelow), no primitive counted.
+func (memos *AliasChainAnswerMemos) nearestSharedAlias(first, second *ir.Scalar) (ir.TypeID, bool) {
+	firstBase, secondBase := first.Base.Target, second.Base.Target
 	switch {
-	case x == y || chainContains(memos.index, y, x):
-		return memos.noPrimitive(x)
-	case chainContains(memos.index, x, y):
-		return memos.noPrimitive(y)
+	case firstBase == secondBase || chainContains(memos.index, secondBase, firstBase):
+		return memos.noPrimitive(firstBase)
+	case chainContains(memos.index, firstBase, secondBase):
+		return memos.noPrimitive(secondBase)
 	default:
-		return sharedAliasBelow(memos.index, memos.node, x, y)
+		return sharedAliasBelow(memos.index, memos.node, firstBase, secondBase)
 	}
 }
 
@@ -281,7 +276,7 @@ func viewOf(end ir.TypeDef, typeCommon ir.TypeCommon, bounds *ir.Constraints) (i
 	switch node := end.(type) {
 	case *ir.Enum:
 		out := *node
-		out.TypeCommon = typeCommon
+		out.TypeCommon, out.Constraints = typeCommon, bounds
 		return &out, true
 	case *ir.Literal:
 		out := *node
@@ -326,7 +321,7 @@ func (r registryReader) relateAliasChainTo(typeDef ir.TypeDef, id ir.TypeID, use
 	if scalar.Base.Target == id {
 		return relationOf(adds)
 	}
-	below, reaches := r.chainAnswerMemos(nil).aliasesAdd.summaryBetween(scalar.Base.Target, id)
+	below, reaches := r.answerMemos.aliasesAdd.summaryBetween(scalar.Base.Target, id)
 	if !reaches {
 		return relUnrelated
 	}

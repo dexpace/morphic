@@ -224,7 +224,7 @@ func (rec *members) settleRound(ctx context.Context, reg ir.TypeRegistry, pendin
 		if unsettled[componentIndex]--; len(components[componentIndex]) < 2 {
 			diags = append(diags, rec.settle(reg, id, sources)...)
 		} else if unsettled[componentIndex] == 0 {
-			diags = append(diags, rec.settleCycle(reg, components[componentIndex], sources)...)
+			diags = append(diags, rec.settleCycle(ctx, reg, components[componentIndex], sources)...)
 		}
 	}
 	return diags, true
@@ -247,7 +247,7 @@ func (rec *members) settle(reg ir.TypeRegistry, id ir.TypeID, sources []ir.Sourc
 // composition, as one unit (merge.SettleCompositionCycle), through a Merger
 // built for its member of least ID, reading the table of each model they
 // compose outside it.
-func (rec *members) settleCycle(reg ir.TypeRegistry, component []ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
+func (rec *members) settleCycle(ctx context.Context, reg ir.TypeRegistry, component []ir.TypeID, sources []ir.SourceInfo) []ir.Diagnostic {
 	ids := slices.Sorted(slices.Values(component))
 	inComponent := map[ir.TypeID]bool{}
 	declarations := make([]*merge.ModelPropertyDeclarations, len(ids))
@@ -260,7 +260,7 @@ func (rec *members) settleCycle(reg ir.TypeRegistry, component []ir.TypeID, sour
 		maps.Copy(tables, rec.partTables(reg, rec.byID[id].model, inComponent))
 	}
 	least := rec.byID[ids[0]]
-	diags, settled := merge.SettleCompositionCycle(declarations, rec.mergerFor(reg, least, sources), tables, rec.shared)
+	diags, settled := merge.SettleCompositionCycle(ctx, declarations, rec.mergerFor(reg, least, sources), tables, rec.shared)
 	maps.Copy(rec.tables, settled)
 	rec.cutAt(least.model.ID)
 	return append(diags, rec.readBefore(least)...)

@@ -146,7 +146,7 @@ func TestTextBounds_TheFoldStillRefusesAnOverlongInstant(t *testing.T) {
 	inBothAllOfOrders(t, spec, func(t *testing.T, spec string) {
 		doc, diags := compiledAndValidated(t, spec)
 		assert.Nil(t, componentMemberOf(t, doc, "F", "t").Default, "the fold refuses the default by the kept length")
-		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "", "admits the default"), "and says so once")
+		assert.Equal(t, 1, infosAt(diags, diag.DegradedConstruct, "", "refuses the default"), "and says so once")
 		assert.NotNil(t, componentMemberOf(t, doc, "H", "at").Default, "a use keeps its own default")
 		assert.Empty(t, codedPointers(diags, "pass/default-outside-type"), "which pass no longer reads the kept length against")
 	})

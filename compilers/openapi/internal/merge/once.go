@@ -8,16 +8,23 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/ir"
 )
+
+// maxNamedModels bounds the model places named in a single ReportOnce message
+// so a conflict inherited by many models stays readable; every decided member
+// remains listed in diagnostic.Related.
+const maxNamedModels = 3
 
 // ReportOnce returns diags, a run's findings after pruning, with each member
 // fold report, one listing a member it decided (ir.RelatedDecided), held to
 // types, the pruned registry, and said once. A decided entry naming a member
 // no model holds goes, and so does a report left deciding none, unless an
 // error. Reports alike but for what they decided are one, where the first is,
-// naming every model holding the field and listing every member by ascending
-// ID, so no order the models settled in shows. It reuses diags' array.
+// naming up to maxNamedModels models holding the field and listing every member
+// by ascending ID, so no order the models settled in shows. It reuses diags'
+// array.
 func ReportOnce(diags []ir.Diagnostic, types ir.TypeRegistry, sources []ir.SourceInfo) []ir.Diagnostic {
 	var held map[string]string
 	said := map[ir.DiagnosticKey]*foldReport{}
@@ -54,8 +61,8 @@ func ReportOnce(diags []ir.Diagnostic, types ir.TypeRegistry, sources []ir.Sourc
 // foldReport is one report of the member fold as every model drawing it says
 // it: where it sits in the reports kept, and each member it decided.
 type foldReport struct {
-	at      int
 	decided []ir.Related
+	at      int
 }
 
 // withMembersListed is bare, a report deciding none, listing each member report
@@ -79,7 +86,8 @@ func (report *foldReport) withMembersListed(bare ir.Diagnostic, held map[string]
 
 // modelsNamed names the model each of decided says declares its member, by
 // its place, as a report written in the document in names it. Each is named
-// once, in written order, so no order the models settled in shows.
+// once, in written order, capped at maxNamedModels with an "and N more" tail
+// so no order the models settled in shows and wide hierarchies stay legible.
 func modelsNamed(decided []ir.Related, in int, sources []ir.SourceInfo) string {
 	places := make([]ir.Provenance, len(decided))
 	for i, related := range decided {
@@ -87,11 +95,15 @@ func modelsNamed(decided []ir.Related, in int, sources []ir.SourceInfo) string {
 	}
 	slices.SortFunc(places, compareSourceOrder)
 	places = slices.Compact(places)
-	names := make([]string, len(places))
-	for i, place := range places {
-		names[i] = placeName(sources, place, in)
+	shown := min(len(places), maxNamedModels)
+	names := make([]string, shown)
+	for i := range shown {
+		names[i] = placeName(sources, places[i], in)
 	}
-	return listed(names)
+	if extra := len(places) - shown; extra > 0 {
+		return fmt.Sprintf("%s and %d more", strings.Join(names, ", "), extra)
+	}
+	return diag.Series(names)
 }
 
 // heldMembers is the wire name of each member the models of types declare,

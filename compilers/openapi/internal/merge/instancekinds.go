@@ -62,7 +62,8 @@ func (r registryReader) scalarKinds(scalar *ir.Scalar) typeformat.JSONInstanceKi
 // against a node of those kinds
 // (docs/compilers/openapi.md#allof-redeclared-property).
 func saysNothingBeside(key string, entry ir.UnmodeledEntry, kinds typeformat.JSONInstanceKinds) bool {
-	return typeformat.InstanceKindsKeywordAppliesTo(keptEntryKeyword(key), entry.Value)&kinds == 0
+	keyword, _ := annotation.EntryKeyword(key)
+	return typeformat.InstanceKindsKeywordAppliesTo(keyword, entry.Value)&kinds == 0
 }
 
 // judgedAgainst returns the entries of unmodeled judgedEntries reads, less
@@ -88,13 +89,13 @@ func judgedAgainst(unmodeled ir.Unmodeled, kinds typeformat.JSONInstanceKinds) i
 // bareKind at, and false where it intersects none: typeDef is an alias of the
 // top type keeping only a format bareKind's JSON type pairs with in the format
 // table, so `{format: uuid}` beside `string` intersects at `uuid`.
-func formatIntersectionKind(registry registryReader, typeDef ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
+func formatIntersectionKind(resolve ir.TypeLookup, typeDef ir.TypeDef, bareKind ir.PrimitiveKind) (ir.PrimitiveKind, bool) {
 	scalar, ok := typeDef.(*ir.Scalar)
 	if !ok || scalar.Base == nil || scalar.Encoding != nil || scalar.Constraints != nil {
 		return "", false
 	}
 	formatKey := annotation.EntryKey("", "format")
-	base, held := registry.resolve(scalar.Base.Target)
+	base, held := resolve(scalar.Base.Target)
 	entry, kept := scalar.Unmodeled[formatKey]
 	jsonType, typed := bareJSONType(bareKind)
 	if !held || !isTop(base) || !kept || !typed {
@@ -134,13 +135,13 @@ func bareJSONType(primitiveKind ir.PrimitiveKind) (string, bool) {
 // primitive the format pairs bare's type with, which then holds the format.
 // It is false where the two intersect at none.
 func (b *builder) formatIntersection(alias *ir.Scalar, bare *ir.Primitive) (ir.TypeDef, bool) {
-	intersected, ok := formatIntersectionKind(b.f.g.registryReader(), alias, bare.PrimitiveKind)
+	intersected, ok := formatIntersectionKind(b.reports.merger.resolve, alias, bare.PrimitiveKind)
 	if !ok {
 		return nil, false
 	}
 	target := ir.PrimitiveTypeID(intersected)
 	if !b.dry {
-		target = b.f.g.Walk.Primitive(intersected)
+		target = b.reports.merger.Walk.Primitive(intersected)
 	}
 	out := *alias
 	out.Base = &ir.TypeRef{Target: target}
@@ -194,11 +195,11 @@ func keywordBoundKinds(keyword ir.ConstraintKeyword) typeformat.JSONInstanceKind
 
 // typeKinds is the set of JSON instance kinds the values of ref, naming
 // typeDef, are, every kind for a type it reads no kind of.
-func (j typeJudge) typeKinds(ref ir.TypeRef, typeDef ir.TypeDef) typeformat.JSONInstanceKinds {
-	if kind, ok := j.kindOf(ref); ok {
+func (r registryReader) typeKinds(ref ir.TypeRef, typeDef ir.TypeDef) typeformat.JSONInstanceKinds {
+	if kind, ok := r.kindOf(ref); ok {
 		return primitiveKinds(kind.primitive)
 	}
-	end := j.unaliased(typeDef)
+	end := r.unaliased(typeDef)
 	if lit, ok := end.(*ir.Literal); ok {
 		if kinds, isInstance := typeformat.KindsOfValue(lit.Value); isInstance {
 			return kinds

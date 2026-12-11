@@ -429,7 +429,7 @@ func TestFoldReports_ARefusalSitsWhereEachValueIsWritten(t *testing.T) {
 		q       = "Q: {type: object, properties: {id: {type: string, enum: [z]}}}"
 		m       = "M: {allOf: [{$ref: '#/components/schemas/P'}, {$ref: '#/components/schemas/Q'}]}"
 		p       = "P: {allOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]}"
-		refusal = `: the merge cannot show that the type its declarations merge to admits the `
+		refusal = `: the type its declarations merge to refuses the `
 		suffix  = ` gives; not adopted, and that declaration stays declared on its model`
 	)
 	refused := func(what, at string) string {

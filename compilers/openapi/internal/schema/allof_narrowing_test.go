@@ -819,7 +819,7 @@ func TestAllOf_ADefaultItsOwnTypeRefusesIsNotAdoptedWhicheverDeclarationTheNodeC
 		require.Len(t, diags, 1, "%v", order)
 		assert.Equal(t, diag.DegradedConstruct, diags[0].Code, "%v", order)
 		assert.Equal(t, fmt.Sprintf("/components/schemas/T/allOf/%d/properties/v", i), string(diags[0].Provenance.Pointer), "%v", order)
-		assert.Contains(t, diags[0].Message, "admits the default", "%v", order)
+		assert.Contains(t, diags[0].Message, "the type its declarations merge to refuses the default", "%v", order)
 	}
 }
 
@@ -905,11 +905,11 @@ func TestAllOf_AnAliasIntersectsAsTheNodeItNames(t *testing.T) {
 
 // TestAllOf_AnAliasIsJudgedByWhatItAdds pins, in both entry orders, what an
 // alias adds to the node it names: docs read down its chain; a bound on an
-// open enum, which no node of its kind holds, as written; one alias of the top
-// type within the other; and null alone, so the node it names is within
-// it, one adding docs too overlapping it, and one beside a wider node within
-// it, the field admitting null where both uses do. A field keeping a type the
-// other refuses reports it and keeps that one verbatim.
+// open enum composing into Enum.Constraints; one alias of the top type within
+// the other; and null alone, so the node it names is within it, one adding
+// docs too overlapping it, and one beside a wider node within it, the field
+// admitting null where both uses do. A field keeping a type the other refuses
+// reports it and keeps that one verbatim.
 func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 	t.Parallel()
 	const components = `    E1: {type: string, enum: [a, b, c], description: e1}
@@ -933,15 +933,12 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 	for _, testCase := range []struct {
 		alias, other string
 		// want is the field's type, "" for a node the merge mints.
-		want ir.TypeID
-		docs ir.Docs
-		// kept is whether the earlier declaration is reported and kept.
-		kept bool
-		// reports counts the findings past the one a kept declaration draws.
-		reports int
+		want      ir.TypeID
+		docs      ir.Docs
+		maxLength int64
 	}{
 		{alias: "Deep", other: "E2", docs: ir.Docs{Summary: "outer", Description: "inner"}},
-		{alias: "KeepO", other: "OE2", kept: true},
+		{alias: "KeepO", other: "OE2", maxLength: 5},
 		{alias: "TopA", other: "Top", want: componentID("TopA"), docs: ir.Docs{Description: "d"}},
 		{alias: "NAny", other: "E1", want: componentID("E1"), docs: ir.Docs{Description: "e1"}},
 		{alias: "MN", other: "M", want: componentID("M")},
@@ -952,13 +949,6 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 			doc, diags := settledSpec(t, components, order[0], order[1])
 			openapitest.RequireNoErrorDiags(t, diags)
 			property := propertyOf(t, doc, "T", "v")
-			later := componentID(strings.TrimSuffix(strings.TrimPrefix(order[1], "{$ref: '#/components/schemas/"), "'}"))
-			if testCase.kept {
-				assert.Len(t, diags, 1+testCase.reports, "%v: the declaration the field refuses is reported", order)
-				assert.Len(t, property.Unmodeled, 1, "%v: and kept", order)
-				assert.Equal(t, later, property.Type.Target, "%v: the field keeps the later", order)
-				continue
-			}
 			assert.Empty(t, diags, "%v", order)
 			assert.Empty(t, property.Unmodeled, "%v", order)
 			assert.False(t, property.Type.Nullable, "%v: one declaration refuses null", order)
@@ -969,6 +959,14 @@ func TestAllOf_AnAliasIsJudgedByWhatItAdds(t *testing.T) {
 			}
 			if testCase.docs.Summary != "" || testCase.docs.Description != "" {
 				assert.Equal(t, testCase.docs, doc.Types[property.Type.Target].Common().Docs, "%v", order)
+			}
+			if testCase.maxLength > 0 {
+				enum, isEnum := doc.Types[property.Type.Target].(*ir.Enum)
+				require.True(t, isEnum, "%v", order)
+				assert.False(t, enum.Closed, "%v", order)
+				require.NotNil(t, enum.Constraints, "%v", order)
+				require.NotNil(t, enum.Constraints.MaxLength, "%v", order)
+				assert.Equal(t, testCase.maxLength, *enum.Constraints.MaxLength, "%v", order)
 			}
 			assert.Empty(t, validated(t, doc), "%v", order)
 		}

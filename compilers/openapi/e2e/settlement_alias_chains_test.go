@@ -193,10 +193,13 @@ func sharedAliasPastSixtyFour(n, far int) string {
 // foldReports returns, sorted, the messages of the reports at pointer, each
 // spelling head as <head>, so chains of two lengths report comparably.
 func foldReports(diags []ir.Diagnostic, pointer string, head ir.TypeID) []string {
+	headName := strings.TrimPrefix(string(head), "type/openapi/components/schemas/")
 	var out []string
 	for _, diagnostic := range diags {
 		if string(diagnostic.Provenance.Pointer) == pointer {
-			out = append(out, diagnostic.Code+": "+strings.ReplaceAll(diagnostic.Message, string(head), "<head>"))
+			message := strings.ReplaceAll(diagnostic.Message, string(head), "<head>")
+			message = strings.ReplaceAll(message, `"`+headName+`"`, `"<head>"`)
+			out = append(out, diagnostic.Code+": "+message)
 		}
 	}
 	slices.Sort(out)
@@ -211,7 +214,7 @@ func foldReports(diags []ir.Diagnostic, pointer string, head ir.TypeID) []string
 // does not compare.
 func TestAliasChains_ASharedAliasIsReadAtAnyDepth(t *testing.T) {
 	t.Parallel()
-	const at = "/components/schemas/W/allOf/0/properties/f"
+	const at = "/components/schemas/W/allOf/1/properties/f"
 	control, controlDiags := parseVerified(t, sharedAliasPastSixtyFour(60, 0))
 	want := memberOf(t, modelNamed(t, control, "W"), "f")
 	require.Equal(t, componentID("I59"), want.Type.Target, "the head at 60 aliases")

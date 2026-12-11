@@ -59,10 +59,10 @@ func settled(t *testing.T, reg ir.TypeRegistry, steps ...func(idx *ModelProperty
 // not settled.
 func settleFlat(stubbed *stubbed, idx *ModelPropertyDeclarations, reg ir.TypeRegistry) []ir.Diagnostic {
 	parts, shared := map[ir.TypeID]RedeclaredWireNameTable{}, map[string]bool{}
-	for _, target := range ir.ComposedOf(idx.m) {
+	for _, target := range ir.ComposedOf(idx.model) {
 		parts[target] = RedeclaredWireNameTable{}
 		for _, member := range ir.FlattenedProperties(reg, target).Properties {
-			if propertyDecl, ok := TakenOutside(member, idx.m.ID); ok {
+			if propertyDecl, ok := TakenOutside(member, idx.model.ID); ok {
 				parts[target][member.Property.WireName] = DeclaredAt(propertyDecl)
 			}
 		}
@@ -81,7 +81,7 @@ func settleFlat(stubbed *stubbed, idx *ModelPropertyDeclarations, reg ir.TypeReg
 // composes composes target as written at /M/allOf/<n>, recording it as Mixins.
 func composes(target ir.TypeID, n string) func(idx *ModelPropertyDeclarations) {
 	return func(idx *ModelPropertyDeclarations) {
-		idx.m.Mixins = append(idx.m.Mixins, ir.TypeRef{Target: target})
+		idx.model.Mixins = append(idx.model.Mixins, ir.TypeRef{Target: target})
 		idx.Compose(target, jsontext.Pointer("/M/allOf/"+n))
 	}
 }
@@ -164,7 +164,7 @@ func TestPropertyIndex_ReadsAnOwnDeclarationWhereTheWalkMetIt(t *testing.T) {
 	assert.Equal(t, ir.TypeID("type/primitive/string"), model.Properties[0].Type.Target, "the own declaration, written later")
 
 	reg := membersRegistry()
-	model, _ = settled(t, reg, func(idx *ModelPropertyDeclarations) { idx.m.Requires = []string{"p"} }, composes("type/A", "0"), composes("type/B", "1"))
+	model, _ = settled(t, reg, func(idx *ModelPropertyDeclarations) { idx.model.Requires = []string{"p"} }, composes("type/A", "0"), composes("type/B", "1"))
 	assert.True(t, model.Properties[0].Required)
 	assert.Empty(t, model.Requires)
 }
@@ -185,7 +185,7 @@ func TestPropertyIndex_PlacesADeclarationAtTheEntryBringingIt(t *testing.T) {
 	assert.Equal(t, jsontext.Pointer("/B/p"), diags[0].Provenance.Pointer, "B's, through the entry composing it")
 
 	reg = membersRegistry()
-	model, diags = settled(t, reg, func(idx *ModelPropertyDeclarations) { idx.m.Base = &ir.TypeRef{Target: "type/B"} }, composes("type/A", "0"))
+	model, diags = settled(t, reg, func(idx *ModelPropertyDeclarations) { idx.model.Base = &ir.TypeRef{Target: "type/B"} }, composes("type/A", "0"))
 	assert.Equal(t, ir.TypeID("type/primitive/string"), model.Properties[0].Type.Target, "B's, read first at the model")
 	require.Len(t, diags, 1)
 	assert.Equal(t, jsontext.Pointer("/B/p"), diags[0].Provenance.Pointer)
@@ -488,21 +488,21 @@ func TestTypeSites_NamesWhereAFieldTypesNodesAreWritten(t *testing.T) {
 	twin := declaration{property: declared("p", "type/primitive/string", "/M/q")}
 	field := func(target ir.TypeID) ir.Property { return declared("p", target, "/M/p") }
 
-	kept := stubbed.typeSites(field("type/primitive/string"), []declaration{own, fromEntries})
+	kept := typeSites(stubbed.resolve, field("type/primitive/string"), []declaration{own, fromEntries})
 	assert.Equal(t, partSites, kept)
 	assert.Same(t, &partSites[0], &kept[0], "one declaration's list is the member's, uncopied")
-	assert.Nil(t, stubbed.typeSites(field("type/primitive/string"), []declaration{fromEntries, own, twin}), "no declaration writes a primitive")
-	assert.Nil(t, stubbed.typeSites(field("type/unregistered"), []declaration{own}))
+	assert.Nil(t, typeSites(stubbed.resolve, field("type/primitive/string"), []declaration{fromEntries, own, twin}), "no declaration writes a primitive")
+	assert.Nil(t, typeSites(stubbed.resolve, field("type/unregistered"), []declaration{own}))
 
 	named := func(pointer string) declaration { return declaration{property: declared("p", "type/enum", pointer)} }
 	assert.Equal(t, sitesAt("/part/allOf/1/p"),
-		stubbed.typeSites(field("type/enum"), []declaration{named("/M/a"), own, named("/part/allOf/1/p")}), "the one whose place holds the node")
+		typeSites(stubbed.resolve, field("type/enum"), []declaration{named("/M/a"), own, named("/part/allOf/1/p")}), "the one whose place holds the node")
 	assert.Equal(t, sitesAt("/M/a"),
-		stubbed.typeSites(field("type/enum"), []declaration{named("/M/a"), named("/M/b")}), "the first, where a $ref brought it to each")
+		typeSites(stubbed.resolve, field("type/enum"), []declaration{named("/M/a"), named("/M/b")}), "the first, where a $ref brought it to each")
 	for _, built := range []ir.TypeID{"type/built", "type/built-list", "type/built-map", "type/built-rest", "type/built-model",
 		"type/built-nested", "type/built-cycle"} {
 		assert.Equal(t, []ir.Provenance{ptrAt("/M/p"), ptrAt("/part/allOf/1/p")},
-			stubbed.typeSites(field(built), []declaration{own, fromEntries}), "%s: where it is, then where what it holds is written", built)
+			typeSites(stubbed.resolve, field(built), []declaration{own, fromEntries}), "%s: where it is, then where what it holds is written", built)
 	}
 }
 
@@ -528,7 +528,7 @@ func TestBuiltSites_ReadsNoMoreNodesThanItsBound(t *testing.T) {
 		reg["type/built"] = built
 		stubbed, _ := stubMerger(reg)
 
-		got := stubbed.typeSites(declared("p", "type/built", "/M/p"), decls)
+		got := typeSites(stubbed.resolve, declared("p", "type/built", "/M/p"), decls)
 
 		require.Len(t, got, 1+maxTypeSites, "%d held", held)
 		assert.Equal(t, ptrAt(jsontext.Pointer(fmt.Sprintf("/part%d/p", maxTypeSites-1))), got[maxTypeSites], "%d held", held)
@@ -555,7 +555,7 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 		property := declared("p", "type/primitive/string", pointer)
 		return declarationFromEntry(Declared{Owner: owner, Property: &property, TypeAt: typeAt}, entry)
 	}
-	folding := &fieldFold{g: &stubbed.Merger, decls: []declaration{
+	decls := []declaration{
 		fromEntries("type/part", "/part/allOf/0/p", sitesAt("/part/allOf/1/p")),
 		fromEntries("type/part", "/part/allOf/0/p", built),
 		fromEntries("type/part", "/part/allOf/properties/p", built),
@@ -565,12 +565,13 @@ func TestFold_NamesABroughtDeclarationWhereItSaysWhatItDoes(t *testing.T) {
 		fromEntries("type/part", "/part/allOf/0/p", nil),
 		fromEntries("type/primitive/string", "/part/allOf/properties/p", built),
 		{property: declared("p", "type/primitive/string", "/M/allOf/properties/p")},
-	}}
+	}
+	places := stubbed.places()
 
 	for i, want := range []string{"/part/allOf/1/p", "/part/allOf/0/p", "/part", "/part", "/part/allOf/1/p",
 		"/part", "/part/allOf/0/p", "/part/allOf/properties/p", "/M/allOf/properties/p"} {
-		place := fieldPlace(folding.g, folding.decls[i], fieldGivenTogether)
-		assert.Equal(t, want, placeName(folding.g.Sources, place, place.Source), "declaration %d", i)
+		place := fieldPlace(places, decls[i], fieldGivenTogether)
+		assert.Equal(t, want, placeName(stubbed.Sources, place, place.Source), "declaration %d", i)
 	}
 }
 

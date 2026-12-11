@@ -39,7 +39,7 @@ func (b *builder) intersectionEntries(own ir.Unmodeled, all []member, nodes []ir
 	apart := map[declarationIndex]map[string]jsontext.Value{}
 	for _, key := range slices.Sorted(maps.Keys(holders)) {
 		held := holders[key]
-		if entry, alike := keptAlike(b.f.g.Walk, key, held, entriesOf); alike {
+		if entry, alike := keptAlike(b.reports.merger.Walk, key, held, entriesOf); alike {
 			annotation.KeepInto(&out, key, entry.Value, entry.Reason, entry.Provenance)
 			continue
 		}
@@ -63,8 +63,8 @@ func (b *builder) intersectionEntries(own ir.Unmodeled, all []member, nodes []ir
 // apart.
 func keptAlike(walk FieldDeclarationContext, key string, holders []int, entriesOf func(int) ir.Unmodeled) (ir.UnmodeledEntry, bool) {
 	first := entriesOf(holders[0])[key]
-	for _, k := range holders[1:] {
-		entry := entriesOf(k)[key]
+	for _, index := range holders[1:] {
+		entry := entriesOf(index)[key]
 		if !sameEntry(walk, first, entry) {
 			return ir.UnmodeledEntry{}, false
 		}
@@ -82,15 +82,15 @@ func (b *builder) collectApart(apart map[declarationIndex]map[string]jsontext.Va
 	entriesOf func(int) ir.Unmodeled,
 ) {
 	keyword := strings.TrimPrefix(key, annotation.EntryKey("", ""))
-	for _, k := range holders {
-		decl := all[k].decl
-		if b.f.decls[decl].via != nil {
+	for _, index := range holders {
+		decl := all[index].decl
+		if b.reports.decls[decl].via != nil {
 			continue
 		}
 		if apart[decl] == nil {
 			apart[decl] = map[string]jsontext.Value{}
 		}
-		apart[decl][keyword] = entriesOf(k)[key].Value
+		apart[decl][keyword] = entriesOf(index)[key].Value
 	}
 }
 
@@ -99,21 +99,21 @@ func (b *builder) collectApart(apart map[declarationIndex]map[string]jsontext.Va
 // node, with one info where the build is no dry run. An object that will not
 // encode fails the build.
 func (b *builder) keepApart(out *ir.Unmodeled, decl declarationIndex, keywords map[string]jsontext.Value) {
-	at := b.f.decls[decl].property.Provenance
+	at := b.reports.decls[decl].property.Provenance
 	raw, err := json.Marshal(keywords, json.Deterministic(true))
 	if err != nil {
 		b.failed = true
 		return
 	}
-	key := chosenDeclarationKey(b.f.fieldPointer, at.Pointer)
+	key := chosenDeclarationKey(b.fieldPointer, at.Pointer)
 	annotation.KeepInto(out, key, raw, ir.ReasonDegradedLowering, at)
 	if b.dry {
 		return
 	}
-	b.f.note(decl, ir.SeverityInfo, diag.DegradedConstruct,
+	b.reports.note(decl, ir.SeverityInfo, diag.DegradedConstruct,
 		"field %q: the other declarations write %s differently from this one, and one Unmodeled entry under a "+
 			"keyword holds one value; this declaration's are kept verbatim under Unmodeled under the key naming "+
 			"it, %s, on the node built as the intersection of the field's declarations, the rest of it folded",
-		b.f.merged.WireName, strings.Join(slices.Sorted(maps.Keys(keywords)), ", "),
+		b.reports.wireName, diag.Series(slices.Sorted(maps.Keys(keywords))),
 		strings.TrimPrefix(key, annotation.EntryKey("", "")))
 }

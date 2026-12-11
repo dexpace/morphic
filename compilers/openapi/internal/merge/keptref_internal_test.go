@@ -27,7 +27,7 @@ func TestKeptReferences_AStructureKeepingAGhostRefSaysNothingMore(t *testing.T) 
 	assert.Equal(t, ir.Unmodeled{"openapi:x-k": ref}, withoutKeptReferences(more.Unmodeled))
 	assert.Equal(t, ir.Unmodeled{"openapi:x-k": ref}, withoutKeptReferences(ir.Unmodeled{"openapi:x-k": ref}), "nothing to leave out")
 
-	reg := registryReader{resolve: stubResolve(map[ir.TypeID]ir.TypeDef{ghost.ID: ghost, "type/scalar": &ir.Scalar{}})}
+	reg := testRegistryReader(stubResolve(map[ir.TypeID]ir.TypeDef{ghost.ID: ghost, "type/scalar": &ir.Scalar{}}), nil)
 	given := ir.Unmodeled{"openapi:x-own": ref}
 	assert.Equal(t, ir.Unmodeled{"openapi:$ref": ref, "openapi:$ref/1": ref, "openapi:x-own": ref},
 		withNarrowedStructureReferences(reg, ghost.ID, given), "the field carries the structure's references")

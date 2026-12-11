@@ -27,12 +27,12 @@ type RedeclaredWireNameTable map[string]Declared
 // first declaration's identity whichever gave its type, so its own pointer
 // does not say (declaration.sites).
 type Declared struct {
-	ir.PropertyDecl
-	TypeAt []ir.Provenance
 	// ValueAt is, for a settled member, where the value of each field its
 	// fold took from one declaration is written, by the field's name in a
 	// report (singleSource).
 	ValueAt map[string]ir.Provenance
+	ir.PropertyDecl
+	TypeAt []ir.Provenance
 }
 
 // DeclaredAt is propertyDecl as a model's flattening takes it unsettled: its
@@ -51,13 +51,13 @@ func DeclaredAt(propertyDecl ir.PropertyDecl) Declared {
 func (idx *ModelPropertyDeclarations) Settle(merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool) ([]ir.Diagnostic, RedeclaredWireNameTable) {
 	entryDeclarations, inherited := idx.entryDeclarations(merger, tables)
 	diags := make([]ir.Diagnostic, 0, len(idx.byWire))
-	for _, field := range slices.SortedFunc(maps.Values(idx.byWire), func(a, b *field) int { return cmp.Compare(a.pos, b.pos) }) {
-		decls := slices.Clone(field.decls)
-		decls[0].property = idx.m.Properties[field.pos]
+	for _, fld := range slices.SortedFunc(maps.Values(idx.byWire), func(first, second *field) int { return cmp.Compare(first.pos, second.pos) }) {
+		decls := slices.Clone(fld.decls)
+		decls[0].property = idx.model.Properties[fld.pos]
 		wire := decls[0].property.WireName
 		decls = inOrder(decls, entryDeclarations[wire])
 		delete(entryDeclarations, wire)
-		diags = append(diags, idx.settle(merger, field.pos, decls)...)
+		diags = append(diags, idx.settle(merger, fld.pos, decls)...)
 	}
 	for _, wire := range slices.Sorted(maps.Keys(entryDeclarations)) {
 		diags = append(diags, idx.settle(merger, -1, entryDeclarations[wire])...)
@@ -72,12 +72,12 @@ func (idx *ModelPropertyDeclarations) Settle(merger Merger, tables map[ir.TypeID
 func (idx *ModelPropertyDeclarations) members(shared map[string]bool, inherited RedeclaredWireNameTable) RedeclaredWireNameTable {
 	out := make(RedeclaredWireNameTable, len(inherited))
 	maps.Copy(out, inherited)
-	for i := range idx.m.Properties {
-		property := &idx.m.Properties[i]
+	for i := range idx.model.Properties {
+		property := &idx.model.Properties[i]
 		if !shared[property.WireName] {
 			continue
 		}
-		declared := DeclaredAt(ir.PropertyDecl{Owner: idx.m.ID, Property: property})
+		declared := DeclaredAt(ir.PropertyDecl{Owner: idx.model.ID, Property: property})
 		if at, settled := idx.typeAt[property.WireName]; settled {
 			declared.TypeAt, declared.ValueAt = at, idx.valueWrittenAt[property.WireName]
 		}
@@ -98,29 +98,29 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 	}
 	if !slices.ContainsFunc(decls, isFromEntry) {
 		merged, valueWrittenAt, diags := merger.fold(decls)
-		merger.discardDropped(decls, merged)
+		discardDropped(merger.Discarded, decls, merged)
 		idx.place(pos, merged)
-		idx.typeAt[merged.WireName], idx.valueWrittenAt[merged.WireName] = merger.typeSites(merged, decls), valueWrittenAt
-		return deciding(diags, merged.ID, idx.m.Provenance)
+		idx.typeAt[merged.WireName], idx.valueWrittenAt[merged.WireName] = typeSites(merger.resolve, merged, decls), valueWrittenAt
+		return deciding(diags, merged.ID, idx.model.Provenance)
 	}
 	own := slices.DeleteFunc(slices.Clone(decls), isFromEntry)
 	var fieldPointer jsontext.Pointer
 	var chosenIdentity ir.Property
 	if len(own) > 0 {
-		judged, _ := judgedFirst(&merger, own)
+		judged, _ := judgedFirst(merger.places(), own)
 		chosenIdentity = identityDeclaration(judged).property
 		_, fieldPointer = fieldSpan(judged)
 	}
 	identityKept := len(own) > 0 && idx.heldAlone(merger, chosenIdentity)
 	if !identityKept {
-		fieldPointer = composedMember(merger.IDs, idx.m, decls[0].property.WireName)
+		fieldPointer = composedMember(merger.IDs, idx.model, decls[0].property.WireName)
 	}
 	var assembled []jsontext.Pointer
 	if !identityKept {
 		assembled = assembledFrom(decls)
 	}
 	merged, valueWrittenAt, diags := merger.foldAt(decls, fieldPointer, assembled)
-	merger.discardDropped(decls, merged)
+	discardDropped(merger.Discarded, decls, merged)
 	inferred := merged.Provenance.Inferred
 	if identityKept {
 		merged.ID, merged.Provenance = chosenIdentity.ID, chosenIdentity.Provenance
@@ -128,31 +128,31 @@ func (idx *ModelPropertyDeclarations) settle(merger Merger, pos int, decls []dec
 		merged.ID, merged.Provenance = merger.IDs.ComposedProperty(fieldPointer), merger.Doc.At(fieldPointer, assembled...)
 	}
 	merged.Provenance.Inferred = inferred
-	if i := slices.Index(idx.m.Requires, merged.WireName); i >= 0 {
-		idx.m.Requires = slices.Delete(idx.m.Requires, i, i+1)
+	if i := slices.Index(idx.model.Requires, merged.WireName); i >= 0 {
+		idx.model.Requires = slices.Delete(idx.model.Requires, i, i+1)
 		merged.Required = true
 	}
 	idx.place(pos, merged)
-	idx.typeAt[merged.WireName], idx.valueWrittenAt[merged.WireName] = merger.typeSites(merged, decls), valueWrittenAt
-	return deciding(diags, merged.ID, idx.m.Provenance)
+	idx.typeAt[merged.WireName], idx.valueWrittenAt[merged.WireName] = typeSites(merger.resolve, merged, decls), valueWrittenAt
+	return deciding(diags, merged.ID, idx.model.Provenance)
 }
 
 // discardDropped records any TypeID a declaration in decls carried that merged
 // did not adopt, so post-settlement pruning can remove superseded anonymous
 // nodes (and their unreachable descendants) without hiding unrelated orphans.
-func (g *Merger) discardDropped(decls []declaration, merged ir.Property) {
-	if g.Discarded == nil {
+func discardDropped(discarded map[ir.TypeID]bool, decls []declaration, merged ir.Property) {
+	if discarded == nil {
 		return
 	}
 	for _, declared := range decls {
 		if declared.property.Type.Target != merged.Type.Target {
-			g.Discarded[declared.property.Type.Target] = true
+			discarded[declared.property.Type.Target] = true
 		}
 	}
 }
 
 // maxTypeSites bounds the nodes a settled member reads of a type its fold
-// built, to record where they are written (Merger.builtSites; styleguide
+// built, to record where they are written (builtSites; styleguide
 // bounded-everything rule). A node past them reads as one a $ref reached.
 const maxTypeSites = 2 * maxFoldDeclarations
 
@@ -162,14 +162,14 @@ const maxTypeSites = 2 * maxFoldDeclarations
 // node says; nowhere for a named node or a primitive several name, which no
 // declaration writes; for a hoisted node several name, where the first whose
 // places hold it says; and builtSites for a node the fold built.
-func (g *Merger) typeSites(merged ir.Property, decls []declaration) []ir.Provenance {
+func typeSites(resolve ir.TypeLookup, merged ir.Property, decls []declaration) []ir.Provenance {
 	var naming [][]ir.Provenance
-	for _, declaration := range decls {
-		if declaration.property.Type.Target == merged.Type.Target {
-			naming = append(naming, declaration.sites())
+	for _, decl := range decls {
+		if decl.property.Type.Target == merged.Type.Target {
+			naming = append(naming, decl.sites())
 		}
 	}
-	typeDef, registered := g.resolve(merged.Type.Target)
+	typeDef, registered := resolve(merged.Type.Target)
 	switch {
 	case len(naming) == 1:
 		return naming[0]
@@ -179,7 +179,7 @@ func (g *Merger) typeSites(merged ir.Property, decls []declaration) []ir.Provena
 		at := slices.IndexFunc(naming, func(sites []ir.Provenance) bool { return hoistedAt(typeDef, sites) })
 		return naming[max(at, 0)]
 	default:
-		return g.builtSites(typeDef, decls)
+		return builtSites(resolve, typeDef, decls)
 	}
 }
 
@@ -188,10 +188,10 @@ func (g *Merger) typeSites(merged ir.Property, decls []declaration) []ir.Provena
 // place a declaration says that holds it. A node none holds was reached by a
 // $ref, and so was what it holds. It reads each node once, maxTypeSites of
 // them at most.
-func (g *Merger) builtSites(typeDef ir.TypeDef, decls []declaration) []ir.Provenance {
+func builtSites(resolve ir.TypeLookup, typeDef ir.TypeDef, decls []declaration) []ir.Provenance {
 	places := make([][]ir.Provenance, len(decls))
-	for i, declaration := range decls {
-		places[i] = declaration.sites()
+	for i, decl := range decls {
+		places[i] = decl.sites()
 	}
 	out := []ir.Provenance{typeDef.Common().Provenance}
 	seen := map[ir.TypeID]bool{}
@@ -199,7 +199,7 @@ func (g *Merger) builtSites(typeDef ir.TypeDef, decls []declaration) []ir.Proven
 	for len(queue) > 0 && len(seen) < maxTypeSites {
 		id := queue[0]
 		queue = queue[1:]
-		node, registered := g.resolve(id)
+		node, registered := resolve(id)
 		if seen[id] || !registered {
 			continue
 		}
@@ -234,18 +234,18 @@ func writtenAt(node ir.TypeDef, places [][]ir.Provenance) (ir.Provenance, bool) 
 // value, a tuple's positions and what follows them, and what a model or an
 // alias composes (ir.ComposedOf).
 func heldTypes(typeDef ir.TypeDef) []ir.TypeID {
-	switch t := typeDef.(type) {
+	switch typed := typeDef.(type) {
 	case *ir.List:
-		return []ir.TypeID{t.ElementType.Target}
+		return []ir.TypeID{typed.ElementType.Target}
 	case *ir.MapT:
-		return []ir.TypeID{t.Value.Target}
+		return []ir.TypeID{typed.Value.Target}
 	case *ir.Tuple:
-		held := make([]ir.TypeID, 0, len(t.ElementTypes)+1)
-		for _, typeRef := range t.ElementTypes {
+		held := make([]ir.TypeID, 0, len(typed.ElementTypes)+1)
+		for _, typeRef := range typed.ElementTypes {
 			held = append(held, typeRef.Target)
 		}
-		if t.Rest != nil {
-			held = append(held, t.Rest.Target)
+		if typed.Rest != nil {
+			held = append(held, typed.Rest.Target)
 		}
 		return held
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.Literal, *ir.External, *ir.Any:
@@ -278,24 +278,24 @@ func settledAt(model *ir.Model, wire string, deeper bool) jsontext.Pointer {
 // that wrote each (provenance.Attribution.WriterOf).
 func assembledFrom(decls []declaration) []jsontext.Pointer {
 	out := make([]jsontext.Pointer, len(decls))
-	for i, declaration := range decls {
-		out[i] = declaration.assemblyPointer()
+	for i, decl := range decls {
+		out[i] = decl.assemblyPointer()
 	}
 	return out
 }
 
-// isFromEntry reports whether declaration is one an entry brings,
-// which another model holds.
-func isFromEntry(declaration declaration) bool { return declaration.via != nil }
+// isFromEntry reports whether decl is one an entry brings, which another model
+// holds.
+func isFromEntry(decl declaration) bool { return decl.via != nil }
 
 // heldAlone reports whether no model but this one holds declared, its own
 // declaration, so the member it decides may keep declared's identity: declared
 // is written inside the model's schema, as the body a distributed variant
 // shares with its siblings is not, and no schema between the two serves as a
-// node of its own (Merger.carriedApart).
+// node of its own (carriedApart).
 func (idx *ModelPropertyDeclarations) heldAlone(merger Merger, declared ir.Property) bool {
-	model, at := idx.m.Provenance.Pointer, declared.Provenance
-	return model.Contains(at.Pointer) && !merger.carriedApart(at, model)
+	model, at := idx.model.Provenance.Pointer, declared.Provenance
+	return model.Contains(at.Pointer) && !carriedApart(merger.Walk, at, model)
 }
 
 // place writes property as the model's property at pos, or appends it where pos
@@ -304,18 +304,18 @@ func (idx *ModelPropertyDeclarations) heldAlone(merger Merger, declared ir.Prope
 // read it, which the model now declares
 // (docs/compilers/openapi.md#discriminator).
 func (idx *ModelPropertyDeclarations) place(pos int, property ir.Property) {
-	discriminator := idx.m.Discriminator
+	discriminator := idx.model.Discriminator
 	if pos < 0 {
-		idx.m.Properties = append(idx.m.Properties, property)
+		idx.model.Properties = append(idx.model.Properties, property)
 		if discriminator != nil && discriminator.Property == "" && discriminator.PropertyName != "" && discriminator.PropertyName == property.Name.Source {
 			discriminator.Property, discriminator.PropertyName = property.ID, ""
 		}
 		return
 	}
-	if discriminator != nil && discriminator.Property == idx.m.Properties[pos].ID {
+	if discriminator != nil && discriminator.Property == idx.model.Properties[pos].ID {
 		discriminator.Property = property.ID
 	}
-	idx.m.Properties[pos] = property
+	idx.model.Properties[pos] = property
 }
 
 // deciding returns diags, each listing id, the property the fold decided, as
@@ -335,9 +335,6 @@ func deciding(diags []ir.Diagnostic, id ir.PropertyID, model ir.Provenance) []ir
 type candidate struct {
 	decl Declared
 	part int
-	// listed is where the candidate sits in the list its caller hands
-	// candidatesNotReadElsewhere, so the caller reads what it knows of each candidate left.
-	listed int
 }
 
 // entryDeclarations returns, by wire name, the declarations the model's parts
@@ -351,7 +348,7 @@ func (idx *ModelPropertyDeclarations) entryDeclarations(merger Merger, tables ma
 	byWire := map[string][]candidate{}
 	for i, part := range parts {
 		for wire, declared := range tables[part.target] {
-			if declared.Owner != idx.m.ID {
+			if declared.Owner != idx.model.ID {
 				byWire[wire] = append(byWire[wire], candidate{decl: declared, part: i})
 			}
 		}
@@ -359,8 +356,8 @@ func (idx *ModelPropertyDeclarations) entryDeclarations(merger Merger, tables ma
 	out, inherited := map[string][]declaration{}, RedeclaredWireNameTable{}
 	for _, wire := range slices.Sorted(maps.Keys(byWire)) {
 		left := candidatesNotReadElsewhere(merger.Walk, byWire[wire])
-		for _, cd := range left {
-			out[wire] = append(out[wire], declarationFromEntry(cd.decl, &parts[cd.part]))
+		for _, item := range left {
+			out[wire] = append(out[wire], declarationFromEntry(item.decl, &parts[item.part]))
 		}
 		if len(left) == 1 {
 			inherited[wire] = left[0].decl
@@ -369,35 +366,35 @@ func (idx *ModelPropertyDeclarations) entryDeclarations(merger Merger, tables ma
 	return out, inherited
 }
 
-// candidatesNotReadElsewhere returns cs, one name's candidates in part order,
-// but those read elsewhere: one an earlier part brings, or one whose model
-// another candidate's composes without being composed by it in turn, as two
-// models on a cycle each compose the other. The walk answers what composes
+// candidatesNotReadElsewhere returns items, one name's candidates in part
+// order, but those read elsewhere: one an earlier part brings, or one whose
+// model another candidate's composes without being composed by it in turn, as
+// two models on a cycle each compose the other. The walk answers what composes
 // what at any depth, so no cut decides which candidates remain.
-func candidatesNotReadElsewhere(walk FieldDeclarationContext, cs []candidate) []candidate {
+func candidatesNotReadElsewhere(walk FieldDeclarationContext, items []candidate) []candidate {
 	type key struct {
 		owner ir.TypeID
 		id    ir.PropertyID
 	}
 	var owners []ir.TypeID
-	for _, cd := range cs {
-		if !slices.Contains(owners, cd.decl.Owner) {
-			owners = append(owners, cd.decl.Owner)
+	for _, item := range items {
+		if !slices.Contains(owners, item.decl.Owner) {
+			owners = append(owners, item.decl.Owner)
 		}
 	}
 	entryDeclarations := map[key]bool{}
 	var out []candidate
-	for _, cd := range cs {
-		key := key{owner: cd.decl.Owner, id: cd.decl.Property.ID}
-		if entryDeclarations[key] {
+	for _, item := range items {
+		entryKey := key{owner: item.decl.Owner, id: item.decl.Property.ID}
+		if entryDeclarations[entryKey] {
 			continue
 		}
-		entryDeclarations[key] = true
+		entryDeclarations[entryKey] = true
 		within := func(by ir.TypeID) bool {
-			return by != cd.decl.Owner && walk.IsComposedOf(by, cd.decl.Owner) && !walk.IsComposedOf(cd.decl.Owner, by)
+			return by != item.decl.Owner && walk.IsComposedOf(by, item.decl.Owner) && !walk.IsComposedOf(item.decl.Owner, by)
 		}
 		if !slices.ContainsFunc(owners, within) {
-			out = append(out, cd)
+			out = append(out, item)
 		}
 	}
 	return out
@@ -409,10 +406,10 @@ func candidatesNotReadElsewhere(walk FieldDeclarationContext, cs []candidate) []
 // (candidatesNotReadElsewhere).
 func (idx *ModelPropertyDeclarations) parts() []composedEntry {
 	var out []composedEntry
-	for _, target := range ir.ComposedOf(idx.m) {
-		at := slices.IndexFunc(idx.entries, func(composedEntry composedEntry) bool { return composedEntry.target == target })
+	for _, target := range ir.ComposedOf(idx.model) {
+		at := slices.IndexFunc(idx.entries, func(entry composedEntry) bool { return entry.target == target })
 		if at < 0 {
-			out = append(out, composedEntry{target: target, at: idx.m.Provenance.Pointer})
+			out = append(out, composedEntry{target: target, at: idx.model.Provenance.Pointer})
 			continue
 		}
 		out = append(out, idx.entries[at])
@@ -442,12 +439,12 @@ func TakenOutside(member ir.FlatProperty, from ir.TypeID) (ir.PropertyDecl, bool
 // its marker is read as covering that too (declaration.secretBy), as
 // foldAnnotations reads one covering a deprecation.
 func declarationFromEntry(from Declared, via *composedEntry) declaration {
-	declaration := declaration{property: *from.Property, order: via.order, via: via, typeAt: from.TypeAt, owner: from.Owner,
+	decl := declaration{property: *from.Property, order: via.order, via: via, typeAt: from.TypeAt, owner: from.Owner,
 		valueWrittenAt: from.ValueAt}
-	if declaration.property.Secret {
-		declaration.secretBy = declaration.property.Provenance.Inferred
+	if decl.property.Secret {
+		decl.secretBy = decl.property.Provenance.Inferred
 	}
-	return declaration
+	return decl
 }
 
 // inOrder returns own and carried, the declarations of one member, in the

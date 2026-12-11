@@ -113,7 +113,7 @@ func TestTopAliasAgainstKind_ReadsNothingOfAChainItCannotRead(t *testing.T) {
 	stubbed, _ := stubMerger(narrowingRegistry())
 	typeDef := &ir.Scalar{ID: "type/alias", Base: new(ref("type/missing")), Provenance: ptrAt("/untyped/alias")}
 
-	_, read := topAliasAgainstKind(judge(stubbed), typeDef, valueKind{primitive: ir.PrimitiveAny}, nil, 0, InstanceInteger, true)
+	_, read := topAliasAgainstKind(judge(stubbed).siteJudge, typeDef, valueKind{primitive: ir.PrimitiveAny}, nil, 0, InstanceInteger, true)
 
 	assert.False(t, read)
 }

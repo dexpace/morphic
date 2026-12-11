@@ -747,17 +747,20 @@ func assertAllOfRedeclaredBounds(t *testing.T, doc *ir.Document, diags []ir.Diag
 		assert.Equal(t, []ir.Severity{ir.SeverityWarning}, diagsAt(diags, "openapi/conflicting-redeclaration", lost), tc.model)
 	}
 
-	for _, tc := range []struct{ model, wrote string }{
-		{"DefaultPastAnotherBoundDefaultFirst", "allOf/0"},
-		{"DefaultPastAnotherBoundBoundFirst", "allOf/1"},
-		{"DefaultPastItsOwnBoundFirst", "allOf/0"},
-		{"DefaultPastItsOwnBoundLast", "allOf/1"},
+	for _, tc := range []struct {
+		model, wrote string
+		severity     ir.Severity
+	}{
+		{"DefaultPastAnotherBoundDefaultFirst", "allOf/0", ir.SeverityInfo},
+		{"DefaultPastAnotherBoundBoundFirst", "allOf/1", ir.SeverityInfo},
+		{"DefaultPastItsOwnBoundFirst", "allOf/0", ir.SeverityWarning},
+		{"DefaultPastItsOwnBoundLast", "allOf/1", ir.SeverityWarning},
 	} {
 		property := narrowedProperty(t, doc, tc.model)
 		wrote := "/components/schemas/" + tc.model + "/" + tc.wrote + "/properties/p"
 		assert.Nil(t, property.Default, "%s: the field does not take it", tc.model)
 		assert.Contains(t, property.Unmodeled, "openapi:conflicting-redeclaration"+wrote, tc.model)
-		assert.Equal(t, []ir.Severity{ir.SeverityInfo}, diagsAt(diags, "openapi/degraded-construct", wrote), tc.model)
+		assert.Equal(t, []ir.Severity{tc.severity}, diagsAt(diags, "openapi/degraded-construct", wrote), tc.model)
 	}
 }
 

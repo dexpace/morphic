@@ -32,7 +32,7 @@ func settledModel(t *testing.T, reg ir.TypeRegistry, id ir.TypeID, at string, st
 // partAt composes target as the model's allOf entry n.
 func partAt(target ir.TypeID, n string) func(idx *ModelPropertyDeclarations, at string) {
 	return func(idx *ModelPropertyDeclarations, at string) {
-		idx.m.Mixins = append(idx.m.Mixins, ir.TypeRef{Target: target})
+		idx.model.Mixins = append(idx.model.Mixins, ir.TypeRef{Target: target})
 		idx.Compose(target, jsontext.Pointer(at+"/allOf/"+n))
 	}
 }

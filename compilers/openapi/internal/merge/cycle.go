@@ -5,102 +5,144 @@ package merge
 
 import (
 	"cmp"
+	"context"
 	"encoding/json/jsontext"
 	"maps"
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/ir"
 )
 
+// settledAdopter records the least-ID cycle member that adopted a settled wire
+// name and its index in that member's Properties slice, read post-loop by
+// cycleTables once no further slice appends can reallocate Properties.
+type settledAdopter struct {
+	member *ModelPropertyDeclarations
+	pos    int
+}
+
 // SettleCompositionCycle settles the members of a cyclic composition component
 // as one unit: one fold per wire name over every member's declarations, own and
-// carried, each member taking its result. tables holds the settled table of
-// each type a member composes outside the component. It returns each member's
-// table.
+// carried, selectively adopted onto each member that declares, requires,
+// discriminates on, or directly composes an outside part bringing that wire
+// name, with each past-bound declaration kept only on its owning model. It
+// stops cleanly if ctx is cancelled, returning the tables synced so far.
 //
 // merger is built for the member of least type ID, and a fold mints at that
 // member's carried form, <member>/allOf/properties/<name> (composedMember): one
 // model belongs to one component.
-func SettleCompositionCycle(cycleModels []*ModelPropertyDeclarations, merger Merger,
+func SettleCompositionCycle(ctx context.Context, cycleModels []*ModelPropertyDeclarations, merger Merger,
 	tables map[ir.TypeID]RedeclaredWireNameTable, shared map[string]bool,
 ) ([]ir.Diagnostic, map[ir.TypeID]RedeclaredWireNameTable) {
-	cycleModels = slices.SortedFunc(slices.Values(cycleModels), func(a, b *ModelPropertyDeclarations) int { return cmp.Compare(a.m.ID, b.m.ID) })
+	cycleModels = slices.SortedFunc(slices.Values(cycleModels), func(first, second *ModelPropertyDeclarations) int {
+		return cmp.Compare(first.model.ID, second.model.ID)
+	})
 	inCycle := make(map[ir.TypeID]bool, len(cycleModels))
 	for _, member := range cycleModels {
-		inCycle[member.m.ID] = true
+		inCycle[member.model.ID] = true
 	}
-	entryDeclarations, inherited, diags := cycleEntryDeclarations(cycleModels, merger, tables, inCycle)
+	entryDeclarations, inherited, broughtBy, diags := cycleEntryDeclarations(cycleModels, merger, tables, inCycle)
 	own := cycleOwnDeclarations(cycleModels)
+	settledBy := map[string]settledAdopter{}
 	for _, wire := range slices.Sorted(maps.Keys(own)) {
-		diags = append(diags, settleAcross(cycleModels, merger, slices.Concat(own[wire], entryDeclarations[wire]))...)
+		if ctx.Err() != nil {
+			return diags, cycleTables(cycleModels, own, inherited, settledBy, shared)
+		}
+		decls := slices.Concat(own[wire], entryDeclarations[wire])
 		delete(entryDeclarations, wire)
+		wireDiags, adopter, adopted := settleAcross(cycleModels, merger, decls, broughtBy[wire])
+		diags = append(diags, wireDiags...)
+		if adopted {
+			settledBy[wire] = adopter
+		}
 	}
 	for _, wire := range slices.Sorted(maps.Keys(entryDeclarations)) {
-		diags = append(diags, settleAcross(cycleModels, merger, entryDeclarations[wire])...)
+		if ctx.Err() != nil {
+			return diags, cycleTables(cycleModels, own, inherited, settledBy, shared)
+		}
+		wireDiags, adopter, adopted := settleAcross(cycleModels, merger, entryDeclarations[wire], broughtBy[wire])
+		diags = append(diags, wireDiags...)
+		if adopted {
+			settledBy[wire] = adopter
+		}
 	}
-	return diags, cycleTables(cycleModels, own, inherited, shared)
+	return diags, cycleTables(cycleModels, own, inherited, settledBy, shared)
 }
 
 // cycleEntryDeclarations returns, by wire name, the declarations the parts of
 // the component's members outside it bring, each carried once through the
-// entry naming its part, and the one declaration each name its parts leave one
-// of. A part outside the component bringing a member's declaration is an
-// internal error, since a part composing a member is in the component.
-func cycleEntryDeclarations(cycleModels []*ModelPropertyDeclarations, merger Merger, tables map[ir.TypeID]RedeclaredWireNameTable,
-	inCycle map[ir.TypeID]bool,
-) (map[string][]declaration, RedeclaredWireNameTable, []ir.Diagnostic) {
-	type entryCandidate struct {
-		candidate
-		parts []composedEntry
-	}
-	byWire := map[string][]entryCandidate{}
+// entry naming its part, the one declaration each name its parts leave one of,
+// which members directly compose an outside part bringing each wire name, and
+// an internal error for any part naming a member's declaration.
+func cycleEntryDeclarations(cycleModels []*ModelPropertyDeclarations, merger Merger,
+	tables map[ir.TypeID]RedeclaredWireNameTable, inCycle map[ir.TypeID]bool,
+) (map[string][]declaration, RedeclaredWireNameTable, map[string]map[ir.TypeID]bool, []ir.Diagnostic) {
+	var parts []composedEntry
+	byWire := map[string][]candidate{}
+	broughtBy := map[string]map[ir.TypeID]bool{}
 	var diags []ir.Diagnostic
 	for _, member := range cycleModels {
-		parts := member.parts()
-		for i, part := range parts {
-			for _, wire := range slices.Sorted(maps.Keys(tables[part.target])) {
-				declared := tables[part.target][wire]
-				if inCycle[declared.Owner] {
-					diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, merger.Doc.At(part.at),
-						"internal: %s, outside a cycle of compositions, brings %q as %s declares it, a model of the cycle", part.target,
-						wire, declared.Owner))
-					continue
-				}
-				byWire[wire] = append(byWire[wire], entryCandidate{decl: declared, part: i, parts: parts})
+		for _, part := range member.parts() {
+			if inCycle[part.target] {
+				continue
 			}
+			partIndex := len(parts)
+			parts = append(parts, part)
+			diags = collectOutsidePartDeclarations(member.model.ID, part, partIndex, merger.Doc, tables[part.target], inCycle, byWire, broughtBy, diags)
 		}
 	}
 	out, inherited := map[string][]declaration{}, RedeclaredWireNameTable{}
 	for _, wire := range slices.Sorted(maps.Keys(byWire)) {
-		candidates := make([]candidate, len(byWire[wire]))
-		for i, brought := range byWire[wire] {
-			candidates[i] = brought.candidate
-			candidates[i].listed = i
-		}
-		left := candidatesNotReadElsewhere(merger.Walk, candidates)
-		for _, left := range left {
-			from := byWire[wire][left.listed]
-			out[wire] = append(out[wire], declarationFromEntry(left.decl, &from.parts[from.part]))
+		left := candidatesNotReadElsewhere(merger.Walk, byWire[wire])
+		for _, item := range left {
+			out[wire] = append(out[wire], declarationFromEntry(item.decl, &parts[item.part]))
 		}
 		if len(left) == 1 {
 			inherited[wire] = left[0].decl
 		}
 	}
-	return out, inherited, diags
+	return out, inherited, broughtBy, diags
 }
 
-// cycleOwnDeclarations returns, by wire name, every declaration the component's
-// members make themselves, the first of each member's read off its model, each
-// naming the member as its owner.
+// collectOutsidePartDeclarations records the declarations brought by one
+// outside part composed by memberID, reporting an internal invariant error if
+// that part names a declaration owned inside the cycle.
+func collectOutsidePartDeclarations(memberID ir.TypeID, part composedEntry, partIndex int, doc provenance.Doc,
+	partTable RedeclaredWireNameTable, inCycle map[ir.TypeID]bool,
+	byWire map[string][]candidate, broughtBy map[string]map[ir.TypeID]bool, diags []ir.Diagnostic,
+) []ir.Diagnostic {
+	for _, wire := range slices.Sorted(maps.Keys(partTable)) {
+		declared := partTable[wire]
+		if inCycle[declared.Owner] {
+			diags = append(diags, diag.Newf(ir.SeverityError, diag.InternalInvariant, doc.At(part.at),
+				"composition cycle: outside part %s brings %q as %s declares it, which is in the cycle",
+				part.target, wire, declared.Owner))
+			continue
+		}
+		if broughtBy[wire] == nil {
+			broughtBy[wire] = map[ir.TypeID]bool{}
+		}
+		broughtBy[wire][memberID] = true
+		byWire[wire] = append(byWire[wire], candidate{decl: declared, part: partIndex})
+	}
+	return diags
+}
+
+// cycleOwnDeclarations returns, by wire name, every declaration written on the
+// members of cycleModels, tagged with its owning model ID so past-bound keeps
+// stay on the owning model.
 func cycleOwnDeclarations(cycleModels []*ModelPropertyDeclarations) map[string][]declaration {
 	out := map[string][]declaration{}
 	for _, member := range cycleModels {
-		for _, field := range member.byWire {
-			decls := slices.Clone(field.decls)
-			decls[0].property = member.m.Properties[field.pos]
+		for _, fld := range slices.SortedFunc(maps.Values(member.byWire), func(first, second *field) int {
+			return cmp.Compare(first.pos, second.pos)
+		}) {
+			decls := slices.Clone(fld.decls)
+			decls[0].property = member.model.Properties[fld.pos]
 			for i := range decls {
-				decls[i].owner = member.m.ID
+				decls[i].owner = member.model.ID
 			}
 			wire := decls[0].property.WireName
 			out[wire] = append(out[wire], decls...)
@@ -109,85 +151,137 @@ func cycleOwnDeclarations(cycleModels []*ModelPropertyDeclarations) map[string][
 	return out
 }
 
-// settleAcross folds decls, every declaration of one wire name the component
-// holds, where at least two are, in one flat fold in the order they are
-// written, every member taking the result at an identity of its own
-// (adoptSettled) and each report listing every member's field as decided.
-func settleAcross(cycleModels []*ModelPropertyDeclarations, merger Merger, decls []declaration) []ir.Diagnostic {
+// settleAcross folds decls, one wire name's declarations across cycleModels in
+// written order, into each cycle member that declares, requires, discriminates
+// on, or directly composes an outside part bringing the wire name. Each
+// past-bound declaration is kept verbatim only on its owning model so output
+// stays O(n), and merged.Unmodeled is cloned per adopter so no two models
+// alias one map.
+func settleAcross(cycleModels []*ModelPropertyDeclarations, merger Merger, decls []declaration,
+	brought map[ir.TypeID]bool,
+) ([]ir.Diagnostic, settledAdopter, bool) {
 	if len(decls) < 2 {
-		return nil
+		return nil, settledAdopter{}, false
 	}
-	written := inWrittenOrder(&merger, decls)
+	places := merger.places()
+	written := inWrittenOrder(places, decls)
 	wire := written[0].property.WireName
-	fieldPointer := composedMember(merger.IDs, cycleModels[0].m, wire)
-	merged, valueWrittenAt, diags := merger.foldAt(written, fieldPointer, assembledFrom(written))
-	merger.discardDropped(written, merged)
-	assembled, typeSites := assembledFrom(written), merger.typeSites(merged, written)
-	for _, member := range cycleModels {
-		id := member.adoptSettled(merger, merged, assembled)
-		member.typeAt[wire], member.valueWrittenAt[wire] = typeSites, valueWrittenAt
-		diags = deciding(diags, id, member.m.Provenance)
+	fieldPointer := composedMember(merger.IDs, cycleModels[0].model, wire)
+	assembled := assembledFrom(written)
+	judged, past := judgedFirst(places, written)
+	merged, valueWrittenAt, diags := merger.foldJudged(judged, fieldPointer, assembled)
+	discardDropped(merger.Discarded, written, merged)
+	typeSites := typeSites(merger.resolve, merged, written)
+	var pastByOwner map[ir.TypeID][]declaration
+	if len(past) > 0 {
+		diags = append(diags, merger.budgetExceededDiag(merged.WireName, past))
+		pastByOwner = map[ir.TypeID][]declaration{}
+		for _, decl := range past {
+			if decl.via == nil {
+				pastByOwner[decl.owner] = append(pastByOwner[decl.owner], decl)
+			}
+		}
 	}
-	return diags
+	var firstAdopter settledAdopter
+	adopted := false
+	var ownerDiags []ir.Diagnostic
+	for _, member := range cycleModels {
+		if !memberNeedsSettled(member, wire, merged.Name.Source, brought) {
+			continue
+		}
+		memberMerged := merged
+		memberMerged.Unmodeled = maps.Clone(merged.Unmodeled)
+		var unpreservable []ir.Diagnostic
+		for _, decl := range pastByOwner[member.model.ID] {
+			unpreservable = append(unpreservable, merger.keepPassedOverDeclaration(&memberMerged, decl.property.Provenance, decl.source)...)
+		}
+		id, pos := member.adoptSettled(merger, memberMerged, assembled)
+		member.typeAt[wire], member.valueWrittenAt[wire] = typeSites, valueWrittenAt
+		diags = deciding(diags, id, member.model.Provenance)
+		if len(unpreservable) > 0 {
+			ownerDiags = append(ownerDiags, deciding(unpreservable, id, member.model.Provenance)...)
+		}
+		if !adopted {
+			firstAdopter, adopted = settledAdopter{member: member, pos: pos}, true
+		}
+	}
+	return append(diags, ownerDiags...), firstAdopter, adopted
 }
 
-// inWrittenOrder returns decls in the order they are written (writtenOrder).
-func inWrittenOrder(merger *Merger, decls []declaration) []declaration {
-	out := make([]declaration, len(decls))
-	for i, at := range writtenOrder(merger, decls) {
-		out[i] = decls[at]
+// memberNeedsSettled reports whether member must place wire on its own
+// Properties: it declares wire itself, directly composes an outside part
+// bringing wire, lists wire in Requires, or has a discriminator naming it.
+func memberNeedsSettled(member *ModelPropertyDeclarations, wire, sourceName string, brought map[ir.TypeID]bool) bool {
+	if _, declares := member.byWire[wire]; declares || brought[member.model.ID] || slices.Contains(member.model.Requires, wire) {
+		return true
 	}
-	return out
+	disc := member.model.Discriminator
+	return disc != nil && disc.Property == "" && disc.PropertyName != "" && disc.PropertyName == sourceName
 }
 
 // adoptSettled places merged, the member a component's fold settled, on the
-// model at the identity its own declarations give it, and returns that
-// identity.
-func (idx *ModelPropertyDeclarations) adoptSettled(merger Merger, merged ir.Property, assembled []jsontext.Pointer) ir.PropertyID {
-	wire := merged.WireName
-	pos := -1
-	var own []declaration
-	if field, declares := idx.byWire[wire]; declares {
-		pos, own = field.pos, field.decls
+// model: keeping the identity of the model's own declaration where it holds
+// one alone, and otherwise taking one in its composed namespace. It returns
+// the property's ID and its index in model.Properties.
+func (idx *ModelPropertyDeclarations) adoptSettled(merger Merger, merged ir.Property, assembled []jsontext.Pointer) (ir.PropertyID, int) {
+	wire, pos := merged.WireName, -1
+	var own ir.Property
+	hasOwn := false
+	if fld, declares := idx.byWire[wire]; declares {
+		pos = fld.pos
+		judged, _ := judgedFirst(merger.places(), fld.decls)
+		own, hasOwn = identityDeclaration(judged).property, true
 	}
 	inferred := merged.Provenance.Inferred
-	var chosenIdentity ir.Property
-	if len(own) > 0 {
-		judged, _ := judgedFirst(&merger, own)
-		chosenIdentity = identityDeclaration(judged).property
-	}
-	if len(own) > 0 && idx.heldAlone(merger, chosenIdentity) {
-		merged.ID, merged.Provenance = chosenIdentity.ID, chosenIdentity.Provenance
+	if hasOwn && idx.heldAlone(merger, own) {
+		merged.ID, merged.Provenance = own.ID, own.Provenance
 	} else {
-		fieldPointer := composedMember(merger.IDs, idx.m, wire)
-		merged.ID, merged.Provenance = merger.IDs.ComposedProperty(fieldPointer), merger.Doc.At(fieldPointer, assembled...)
+		at := composedMember(merger.IDs, idx.model, wire)
+		merged.ID, merged.Provenance = merger.IDs.ComposedProperty(at), merger.Doc.At(at, assembled...)
 	}
 	merged.Provenance.Inferred = inferred
-	if i := slices.Index(idx.m.Requires, wire); i >= 0 {
-		idx.m.Requires = slices.Delete(idx.m.Requires, i, i+1)
+	if i := slices.Index(idx.model.Requires, wire); i >= 0 {
+		idx.model.Requires = slices.Delete(idx.model.Requires, i, i+1)
 		merged.Required = true
 	}
-	idx.place(pos, merged)
-	return merged.ID
+	if pos < 0 {
+		pos = len(idx.model.Properties)
+		idx.place(-1, merged)
+	} else {
+		idx.place(pos, merged)
+	}
+	return merged.ID, pos
 }
 
 // cycleTables returns each member's table once the component settled: every
-// shared name a member declares, at its own, and every other the component
-// holds one declaration of, the one a member declares or a part brings.
+// member declares its own properties and shares every settled cycle property
+// (resolved post-loop so slice pointers are final) plus every single-declaration
+// name declared by one member or carried by one outside part.
 func cycleTables(cycleModels []*ModelPropertyDeclarations, own map[string][]declaration, inherited RedeclaredWireNameTable,
-	shared map[string]bool,
+	settledBy map[string]settledAdopter, shared map[string]bool,
 ) map[ir.TypeID]RedeclaredWireNameTable {
 	single := maps.Clone(inherited)
+	for _, wire := range slices.Sorted(maps.Keys(settledBy)) {
+		if !shared[wire] {
+			continue
+		}
+		adopter := settledBy[wire]
+		declared := DeclaredAt(ir.PropertyDecl{Owner: adopter.member.model.ID, Property: &adopter.member.model.Properties[adopter.pos]})
+		declared.TypeAt, declared.ValueAt = adopter.member.typeAt[wire], adopter.member.valueWrittenAt[wire]
+		single[wire] = declared
+	}
 	for _, member := range cycleModels {
-		for wire, decls := range own {
-			if field, declares := member.byWire[wire]; declares && len(decls) == 1 && shared[wire] {
-				single[wire] = DeclaredAt(ir.PropertyDecl{Owner: member.m.ID, Property: &member.m.Properties[field.pos]})
+		for _, wire := range slices.Sorted(maps.Keys(own)) {
+			if fld, declares := member.byWire[wire]; declares && len(own[wire]) == 1 && shared[wire] {
+				if _, alreadySettled := settledBy[wire]; !alreadySettled {
+					single[wire] = DeclaredAt(ir.PropertyDecl{Owner: member.model.ID, Property: &member.model.Properties[fld.pos]})
+				}
 			}
 		}
 	}
 	out := make(map[ir.TypeID]RedeclaredWireNameTable, len(cycleModels))
 	for _, member := range cycleModels {
-		out[member.m.ID] = member.members(shared, single)
+		out[member.model.ID] = member.members(shared, single)
 	}
 	return out
 }

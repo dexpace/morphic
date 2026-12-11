@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestView_ReadsEveryEndThroughOneCombination(t *testing.T) {
 	reg["type/L-pattern-b"] = &ir.Scalar{ID: "type/L-pattern-b", Base: &ir.TypeRef{Target: "type/L-pattern-a"}, Constraints: &ir.Constraints{Pattern: "^b"}}
 	reg["type/O"] = &ir.Scalar{ID: "type/O", Constraints: &ir.Constraints{MaxLength: new(int64(3))}}
 	reg["type/O-min"] = &ir.Scalar{ID: "type/O-min", Base: &ir.TypeRef{Target: "type/O"}, Constraints: &ir.Constraints{MinLength: new(int64(1))}}
-	registry := registryReader{resolve: stubResolve(reg)}
+	registry := testRegistryReader(stubResolve(reg), nil)
 
 	list, ok := registry.view(reg["type/L-max-docs"], "type/E").(*ir.List)
 	require.True(t, ok, "a stop the chain does not name reads as no stop")
@@ -125,7 +126,7 @@ func TestSettleCompositionCycle_ReadsWhatPartsOutsideItBring(t *testing.T) {
 	}
 	stubbed, _ := stubMerger(reg)
 
-	diags, settled := SettleCompositionCycle([]*ModelPropertyDeclarations{bFields, aFields}, stubbed.Merger, tables,
+	diags, settled := SettleCompositionCycle(context.Background(), []*ModelPropertyDeclarations{bFields, aFields}, stubbed.Merger, tables,
 		map[string]bool{"id": true, "tag": true, "note": true, "solo": true})
 
 	assert.Equal(t, ir.PropertyID("property/A/properties/id"), idOf(t, reg, a.ID).ID, "A keeps its own declaration's identity")

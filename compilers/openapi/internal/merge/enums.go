@@ -10,57 +10,66 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-// enums relates two enums alike but for their members, value types and
+// enums relates two enums alike but for their members, value types, bounds and
 // TypeCommon by the values they hold: none shared is disjoint, and otherwise
-// answer judges the values with the value types (valueTypeSubsumption) beside
-// what else each says. Two listing shared values in different orders hold no
-// enum of both, whose order would be one's, so they are left unrelated, for
-// classify to judge by kind, as are two of value types neither within the
-// other or saying a shared value's member differently.
-func (j typeJudge) enums(a, b *ir.Enum) relation {
-	as, bs := *a, *b
-	as.TypeCommon, bs.TypeCommon, as.Members, bs.Members = ir.TypeCommon{}, ir.TypeCommon{}, nil, nil
-	as.ValueType, bs.ValueType = "", ""
-	if !reflect.DeepEqual(as, bs) {
+// relationOfValues judges the values with the value types (valueTypeSubsumption)
+// and bounds (boundsSubsumption) beside what else each says. Two listing shared
+// values in different orders hold no enum of both, whose order would be one's,
+// so they are left unrelated, for classify to judge by kind, as are two of
+// value types neither within the other or saying a shared value's member
+// differently.
+func (judge siteJudge) enums(first, second *ir.Enum) relation {
+	firstSkeleton, secondSkeleton := *first, *second
+	firstSkeleton.TypeCommon, secondSkeleton.TypeCommon = ir.TypeCommon{}, ir.TypeCommon{}
+	firstSkeleton.Members, secondSkeleton.Members = nil, nil
+	firstSkeleton.ValueType, secondSkeleton.ValueType = "", ""
+	firstSkeleton.Constraints, secondSkeleton.Constraints = nil, nil
+	if !reflect.DeepEqual(firstSkeleton, secondSkeleton) {
 		return relUnrelated
 	}
-	ai, bi := indexMembers(a.Members), indexMembers(b.Members)
-	aWithin, shared, aok := sharedMembers(a.Members, bi)
-	bWithin, _, bok := sharedMembers(b.Members, ai)
-	kinds, related := valueTypeSubsumption(a.ValueType, b.ValueType)
-	ordered := inOneOrder(a.Members, bi)
+	firstIndex, secondIndex := indexMembers(first.Members), indexMembers(second.Members)
+	firstWithin, shared, firstOK := sharedMembers(first.Members, secondIndex)
+	secondWithin, _, secondOK := sharedMembers(second.Members, firstIndex)
+	kinds, related := valueTypeSubsumption(first.ValueType, second.ValueType)
+	bounds := boundsSubsumption(first.Constraints, second.Constraints)
+	ordered := inOneOrder(first.Members, secondIndex)
 	switch {
-	case !aok || !bok:
+	case !firstOK || !secondOK:
 		return relUnrelated
 	case shared == 0:
 		return relDisjoint
-	case !related, aWithin && bWithin && (kinds == bothSubsume || !ordered):
+	case !related, firstWithin && secondWithin && (kinds == bothSubsume && bounds == bothSubsume || !ordered):
 		return relUnrelated
 	}
-	detail := j.detailOf(extras{Common: a.TypeCommon, Kinds: primitiveKinds(a.ValueType)},
-		extras{Common: b.TypeCommon, Kinds: primitiveKinds(b.ValueType)})
-	detail.adoptable = detail.adoptable && ordered
-	return relationOfValues(subsumption{a: aWithin, b: bWithin}.and(kinds), detail)
+	narrowerKind := first.ValueType
+	if !kinds.first {
+		narrowerKind = second.ValueType
+	}
+	detail := detailOf(judge.sites.walk, extras{Common: first.TypeCommon, Kinds: primitiveKinds(first.ValueType)},
+		extras{Common: second.TypeCommon, Kinds: primitiveKinds(second.ValueType)})
+	detail.adoptable = detail.adoptable && ordered &&
+		enumAdmitsBounds(narrowerKind, first.Constraints) && enumAdmitsBounds(narrowerKind, second.Constraints)
+	return relationOfValues(subsumption{first: firstWithin, second: secondWithin}.and(kinds).and(bounds), detail)
 }
 
 // valueTypeSubsumption is the holding of two enums' value types: the narrower
 // says all the other does (typeformat.Relate). It is false where neither is
 // within the other, since no value type says both.
-func valueTypeSubsumption(a, b ir.PrimitiveKind) (subsumption, bool) {
-	return subsumptionOf(fromTypeformat(typeformat.Relate(a, b)))
+func valueTypeSubsumption(first, second ir.PrimitiveKind) (subsumption, bool) {
+	return subsumptionOf(fromTypeformat(typeformat.Relate(first, second)))
 }
 
 // narrowestValueType returns the value type within every other of the enums
 // nodes holds, and false where no one is, or a node is no enum.
 func narrowestValueType(nodes []ir.TypeDef) (ir.PrimitiveKind, bool) {
 	var narrowest ir.PrimitiveKind
-	for k, typeDef := range nodes {
+	for index, typeDef := range nodes {
 		enum, ok := typeDef.(*ir.Enum)
 		if !ok {
 			return "", false
 		}
 		switch rel := typeformat.Relate(enum.ValueType, narrowest); {
-		case k == 0, rel == typeformat.ANarrower:
+		case index == 0, rel == typeformat.ANarrower:
 			narrowest = enum.ValueType
 		case rel != typeformat.Same && rel != typeformat.BNarrower:
 			return "", false
@@ -69,18 +78,18 @@ func narrowestValueType(nodes []ir.TypeDef) (ir.PrimitiveKind, bool) {
 	return narrowest, true
 }
 
-// sharedMembers counts the members of xs whose value ys holds, and reports
-// whether ys holds every one. It is false where a member of ys holding one of
-// those values says anything else of it otherwise, its ID aside.
-func sharedMembers(xs []ir.EnumMember, ys memberIndex) (within bool, shared int, ok bool) {
+// sharedMembers counts the members of left whose value right holds, and reports
+// whether right holds every one. It is false where a member of right holding one
+// of those values says anything else of it otherwise, its ID aside.
+func sharedMembers(left []ir.EnumMember, right memberIndex) (within bool, shared int, ok bool) {
 	within = true
-	for _, enumMember := range xs {
-		k, found := ys.find(enumMember.Value)
+	for _, enumMember := range left {
+		pos, found := right.find(enumMember.Value)
 		if !found {
 			within = false
 			continue
 		}
-		irEnumMember := ys.members[k]
+		irEnumMember := right.members[pos]
 		enumMember.ID, irEnumMember.ID, irEnumMember.Value = "", "", enumMember.Value
 		if !reflect.DeepEqual(enumMember, irEnumMember) {
 			return false, 0, false
@@ -90,19 +99,19 @@ func sharedMembers(xs []ir.EnumMember, ys memberIndex) (within bool, shared int,
 	return within, shared, true
 }
 
-// inOneOrder reports whether ys lists the values it shares with xs in the order
-// xs lists them.
-func inOneOrder(xs []ir.EnumMember, ys memberIndex) bool {
+// inOneOrder reports whether right lists the values it shares with left in the
+// order left lists them.
+func inOneOrder(left []ir.EnumMember, right memberIndex) bool {
 	last := -1
-	for _, enumMember := range xs {
-		k, found := ys.find(enumMember.Value)
+	for _, enumMember := range left {
+		pos, found := right.find(enumMember.Value)
 		if !found {
 			continue
 		}
-		if k < last {
+		if pos < last {
 			return false
 		}
-		last = k
+		last = pos
 	}
 	return true
 }
@@ -120,32 +129,32 @@ type memberIndex struct {
 	rest []int
 }
 
-// indexMembers indexes ms by value.
-func indexMembers(ms []ir.EnumMember) memberIndex {
-	memberIndex := memberIndex{members: ms, by: make(map[string]int, len(ms))}
-	for i, enumMember := range ms {
+// indexMembers indexes members by value.
+func indexMembers(members []ir.EnumMember) memberIndex {
+	indexed := memberIndex{members: members, by: make(map[string]int, len(members))}
+	for i, enumMember := range members {
 		key, ok := ir.CanonicalValueSpelling(enumMember.Value)
 		if !ok {
-			memberIndex.rest = append(memberIndex.rest, i)
+			indexed.rest = append(indexed.rest, i)
 			continue
 		}
-		if _, seen := memberIndex.by[key]; !seen {
-			memberIndex.by[key] = i
+		if _, seen := indexed.by[key]; !seen {
+			indexed.by[key] = i
 		}
 	}
-	return memberIndex
+	return indexed
 }
 
 // find returns the position of the first member holding value, and false where
 // none does.
-func (x memberIndex) find(value ir.Value) (int, bool) {
+func (index memberIndex) find(value ir.Value) (int, bool) {
 	if key, ok := ir.CanonicalValueSpelling(value); ok {
-		i, found := x.by[key]
-		return i, found
+		pos, found := index.by[key]
+		return pos, found
 	}
-	for _, i := range x.rest {
-		if reflect.DeepEqual(x.members[i].Value, value) {
-			return i, true
+	for _, pos := range index.rest {
+		if reflect.DeepEqual(index.members[pos].Value, value) {
+			return pos, true
 		}
 	}
 	return 0, false
@@ -156,7 +165,7 @@ func (x memberIndex) find(value ir.Value) (int, bool) {
 // narrower where it says all the node says beside its values too, and the two
 // intersect where a literal can hold what the node adds. A node saying more of
 // its values than a held format and bounds overlaps the literal.
-func (j typeJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relation {
+func (judge siteJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relation {
 	scalar, ok := node.(*ir.Scalar)
 	if !ok {
 		return relOverlap
@@ -166,21 +175,23 @@ func (j typeJudge) literalBesideDetail(lit *ir.Literal, node ir.TypeDef) relatio
 	if !scalarSaysOnlyFormat(&bare) {
 		return relOverlap
 	}
-	return relationOfValues(subsumption{a: true}, j.detailOf(extras{Common: lit.TypeCommon, Kinds: typeformat.EveryInstanceKind},
+	return relationOfValues(subsumption{first: true}, detailOf(judge.sites.walk,
+		extras{Common: lit.TypeCommon, Kinds: typeformat.EveryInstanceKind},
 		extras{Common: scalar.TypeCommon, Kinds: typeformat.EveryInstanceKind}))
 }
 
-// bothEnums returns a and b as enums, and false where either is not one.
-func bothEnums(a, b ir.TypeDef) (*ir.Enum, *ir.Enum, bool) {
-	ae, aok := a.(*ir.Enum)
-	be, bok := b.(*ir.Enum)
-	return ae, be, aok && bok
+// bothEnums returns first and second as enums, and false where either is not
+// one.
+func bothEnums(first, second ir.TypeDef) (*ir.Enum, *ir.Enum, bool) {
+	firstEnum, firstOK := first.(*ir.Enum)
+	secondEnum, secondOK := second.(*ir.Enum)
+	return firstEnum, secondEnum, firstOK && secondOK
 }
 
-// differentLiterals reports whether a and b are two literals of different
-// values (sameValue), which no value but a null both admit satisfies.
-func differentLiterals(a, b ir.TypeDef) bool {
-	al, aok := a.(*ir.Literal)
-	bl, bok := b.(*ir.Literal)
-	return aok && bok && !sameValue(al.Value, bl.Value)
+// differentLiterals reports whether first and second are two literals of
+// different values (sameValue), which no value but a null both admit satisfies.
+func differentLiterals(first, second ir.TypeDef) bool {
+	firstLiteral, firstOK := first.(*ir.Literal)
+	secondLiteral, secondOK := second.(*ir.Literal)
+	return firstOK && secondOK && !sameValue(firstLiteral.Value, secondLiteral.Value)
 }

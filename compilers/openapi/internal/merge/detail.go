@@ -15,14 +15,14 @@ import (
 
 // subsumption is which of two nodes says all the other does of one part of them:
 // both where they say the same, neither where each says what the other lacks.
-type subsumption struct{ a, b bool }
+type subsumption struct{ first, second bool }
 
 // bothSubsume is the holding of a part two nodes say alike.
-var bothSubsume = subsumption{a: true, b: true}
+var bothSubsume = subsumption{first: true, second: true}
 
 // and is the holding of two parts together.
-func (h subsumption) and(combined subsumption) subsumption {
-	return subsumption{a: h.a && combined.a, b: h.b && combined.b}
+func (holding subsumption) and(combined subsumption) subsumption {
+	return subsumption{first: holding.first && combined.first, second: holding.second && combined.second}
 }
 
 // subsumptionOf reads an answer on two parts as a holding: the narrower says
@@ -33,20 +33,14 @@ func subsumptionOf(rel relation) (subsumption, bool) {
 	case relSame:
 		return bothSubsume, true
 	case firstTypeIsNarrower:
-		return subsumption{a: true}, true
+		return subsumption{first: true}, true
 	case secondTypeIsNarrower:
-		return subsumption{b: true}, true
+		return subsumption{second: true}, true
 	case relIntersect:
 		return subsumption{}, true
 	default:
 		return subsumption{}, false
 	}
-}
-
-// nullSubsumption is the holding of two references' null admission: the one
-// admitting no null the other refuses says all the other does of null.
-func nullSubsumption(a, b ir.TypeRef) subsumption {
-	return subsumption{a: !a.Nullable || b.Nullable, b: !b.Nullable || a.Nullable}
 }
 
 // relationOfValues judges two nodes of one kind by what they say of their
@@ -55,7 +49,7 @@ func nullSubsumption(a, b ir.TypeRef) subsumption {
 // the other holds overlaps it, and two neither holding the other's values, as
 // two patterns, are undecided.
 func relationOfValues(values subsumption, detail nodeDetail) relation {
-	if values.a && values.b {
+	if values.first && values.second {
 		if detail.besideNotes == bothSubsume {
 			return relSame
 		}
@@ -63,13 +57,13 @@ func relationOfValues(values subsumption, detail nodeDetail) relation {
 	}
 	combined := values.and(detail.subsumption)
 	switch {
-	case combined.a:
+	case combined.first:
 		return firstTypeIsNarrower
-	case combined.b:
+	case combined.second:
 		return secondTypeIsNarrower
 	case detail.adoptable:
 		return relIntersect
-	case values.a || values.b:
+	case values.first || values.second:
 		return relOverlap
 	default:
 		return relUndecided
@@ -89,24 +83,40 @@ type nodeDetail struct {
 // their TypeCommon but where each was declared (siteless). One node can say
 // all both do where no field is set differently and no examples only one
 // gives, since nothing shows the node built of the two admits them.
-func (j typeJudge) detailOf(a, b extras) nodeDetail {
-	combined, adoptable := fieldSubsumption(reflect.ValueOf(a.Encoding), reflect.ValueOf(b.Encoding))
-	um, umOK := unmodeledSubsumption(a.Common.Unmodeled, b.Common.Unmodeled, j.sites.walk)
-	judgedUm, _ := unmodeledSubsumption(judgedAgainst(a.Common.Unmodeled, b.Kinds), judgedAgainst(b.Common.Unmodeled, a.Kinds), j.sites.walk)
-	ex, exOK := fieldSubsumption(reflect.ValueOf(a.Common.Examples), reflect.ValueOf(b.Common.Examples))
-	besideNotes := combined.and(judgedUm)
-	combined, adoptable = combined.and(um).and(ex), adoptable && umOK && exOK && ex == bothSubsume
-	ac, bc := siteless(a.Common), siteless(b.Common)
-	ac.Unmodeled, bc.Unmodeled, ac.Examples, bc.Examples = nil, nil, nil, nil
-	av, bv := reflect.ValueOf(ac), reflect.ValueOf(bc)
-	for i := range av.NumField() {
-		fh, ok := fieldSubsumption(av.Field(i), bv.Field(i))
-		combined, adoptable = combined.and(fh), adoptable && ok
-		if av.Type().Field(i).Name != "Docs" {
-			besideNotes = besideNotes.and(fh)
+func detailOf(walk FieldDeclarationContext, first, second extras) nodeDetail {
+	combined, adoptable := fieldSubsumption(reflect.ValueOf(first.Encoding), reflect.ValueOf(second.Encoding))
+	unmodeled, unmodeledOK := unmodeledSubsumption(first.Common.Unmodeled, second.Common.Unmodeled, walk)
+	judgedUnmodeled, _ := unmodeledSubsumption(judgedAgainst(first.Common.Unmodeled, second.Kinds),
+		judgedAgainst(second.Common.Unmodeled, first.Kinds), walk)
+	examples, examplesOK := examplesSubsumption(first.Common.Examples, second.Common.Examples)
+	besideNotes := combined.and(judgedUnmodeled)
+	combined, adoptable = combined.and(unmodeled).and(examples), adoptable && unmodeledOK && examplesOK && examples == bothSubsume
+	firstCommon, secondCommon := siteless(first.Common), siteless(second.Common)
+	firstCommon.Unmodeled, secondCommon.Unmodeled, firstCommon.Examples, secondCommon.Examples = nil, nil, nil, nil
+	firstValue, secondValue := reflect.ValueOf(firstCommon), reflect.ValueOf(secondCommon)
+	for i := range firstValue.NumField() {
+		fieldHolding, ok := fieldSubsumption(firstValue.Field(i), secondValue.Field(i))
+		combined, adoptable = combined.and(fieldHolding), adoptable && ok
+		if firstValue.Type().Field(i).Name != "Docs" {
+			besideNotes = besideNotes.and(fieldHolding)
 		}
 	}
 	return nodeDetail{subsumption: combined, besideNotes: besideNotes, adoptable: adoptable}
+}
+
+// examplesSubsumption is the holding of two nodes' example lists (sameExamples),
+// and false where both set differing examples.
+func examplesSubsumption(first, second []ir.Example) (subsumption, bool) {
+	switch {
+	case sameExamples(first, second):
+		return bothSubsume, true
+	case len(second) == 0:
+		return subsumption{first: true}, true
+	case len(first) == 0:
+		return subsumption{second: true}, true
+	default:
+		return subsumption{}, false
+	}
 }
 
 // judgedEntries returns the entries of unmodeled an answer on values reads:
@@ -127,37 +137,37 @@ func judgedEntries(unmodeled ir.Unmodeled) ir.Unmodeled {
 
 // fieldSubsumption is the holding of one field two nodes may set, and false where
 // both set it differently.
-func fieldSubsumption(a, b reflect.Value) (subsumption, bool) {
+func fieldSubsumption(first, second reflect.Value) (subsumption, bool) {
 	switch {
-	case reflect.DeepEqual(a.Interface(), b.Interface()):
+	case reflect.DeepEqual(first.Interface(), second.Interface()):
 		return bothSubsume, true
-	case b.IsZero():
-		return subsumption{a: true}, true
-	case a.IsZero():
-		return subsumption{b: true}, true
+	case second.IsZero():
+		return subsumption{first: true}, true
+	case first.IsZero():
+		return subsumption{second: true}, true
 	default:
 		return subsumption{}, false
 	}
 }
 
 // unmodeledSubsumption is the holding of what two nodes keep under Unmodeled, key
-// by key as fieldHolding reads a field, and false where both keep a key
+// by key as fieldSubsumption reads a field, and false where both keep a key
 // differently, as sameEntry reads two entries through walk.
-func unmodeledSubsumption(a, b ir.Unmodeled, walk FieldDeclarationContext) (subsumption, bool) {
+func unmodeledSubsumption(first, second ir.Unmodeled, walk FieldDeclarationContext) (subsumption, bool) {
 	combined := bothSubsume
-	for _, k := range slices.Sorted(maps.Keys(a)) {
-		other, ok := b[k]
+	for _, key := range slices.Sorted(maps.Keys(first)) {
+		other, ok := second[key]
 		if !ok {
-			combined.b = false
+			combined.second = false
 			continue
 		}
-		if !sameEntry(walk, a[k], other) {
+		if !sameEntry(walk, first[key], other) {
 			return subsumption{}, false
 		}
 	}
-	for k := range b {
-		if _, ok := a[k]; !ok {
-			combined.a = false
+	for key := range second {
+		if _, ok := first[key]; !ok {
+			combined.first = false
 		}
 	}
 	return combined, true

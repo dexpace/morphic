@@ -13,8 +13,8 @@ import (
 // conjunct is one type a position composes: the member naming it, and the node
 // that member's type represents.
 type conjunct struct {
-	member
 	node ir.TypeDef
+	member
 }
 
 // composition returns the types the position composes
@@ -54,26 +54,26 @@ func (p position) heldByAnother(i int) bool {
 	return false
 }
 
-// compose returns the model that composes cs' parts, minted at pointer, as a
-// written allOf of them composes: SelectBase picks its Base among those
+// compose returns the model that composes conjuncts' parts, minted at pointer,
+// as a written allOf of them composes: SelectBase picks its Base among those
 // written as a $ref, and the rest are Mixins in declaration order. The pointer
 // is the declaration last to widen the field (fieldSpan), so swapping two
 // entries renames the model, and moves a report on a member it settles
 // (GitHub #1921, #1992).
-func (b *builder) compose(cs []conjunct, pointer jsontext.Pointer) ir.TypeID {
-	parts := b.composedParts(cs)
+func (b *builder) compose(conjuncts []conjunct, pointer jsontext.Pointer) ir.TypeID {
+	parts := b.composedParts(conjuncts)
 	var refs []int
-	for k, part := range parts {
+	for index, part := range parts {
 		if part.ref {
-			refs = append(refs, k)
+			refs = append(refs, index)
 		}
 	}
-	base, hasBase := SelectBase(refs, func(k int) bool { return b.f.g.Walk.InDiscriminatorHierarchy(parts[k].place) })
+	base, hasBase := SelectBase(refs, func(index int) bool { return b.reports.merger.Walk.InDiscriminatorHierarchy(parts[index].place) })
 	composed := &ir.Model{}
 	var partPointers []jsontext.Pointer
-	for k, part := range parts {
+	for index, part := range parts {
 		ref := ir.TypeRef{Target: part.target}
-		if hasBase && k == base {
+		if hasBase && index == base {
 			composed.Base = &ref
 			partPointers = append([]jsontext.Pointer{part.writtenAt}, partPointers...)
 			continue
@@ -90,29 +90,30 @@ func (b *builder) compose(cs []conjunct, pointer jsontext.Pointer) ir.TypeID {
 // it the Base.
 type composedPart struct {
 	node      ir.TypeDef
+	place     ir.Provenance
 	target    ir.TypeID
 	writtenAt jsontext.Pointer
-	place     ir.Provenance
 	ref       bool
 }
 
-// composedParts returns the parts the model composing cs composes, one for
-// each conjunct, in declaration order. A conjunct handed in before one it
+// composedParts returns the parts the model composing conjuncts composes, one
+// for each conjunct, in declaration order. A conjunct handed in before one it
 // follows is an internal error, noted at its declaration outside a dry run,
 // and composed where it sits.
-func (b *builder) composedParts(cs []conjunct) []composedPart {
-	parts := make([]composedPart, 0, len(cs))
-	for k, conjunct := range cs {
-		declaration := b.f.decls[conjunct.decl]
-		if k > 0 && conjunct.decl < cs[k-1].decl && !b.dry {
-			at := fieldPlace(b.f.g, declaration, fieldGivenTogether)
-			b.f.note(conjunct.decl, ir.SeverityError, diag.InternalInvariant,
-				"internal: field %q composes the declaration at %s after a later one", b.f.merged.WireName,
-				placeName(b.f.g.Sources, at, at.Source))
+func (b *builder) composedParts(conjuncts []conjunct) []composedPart {
+	places := b.reports.merger.places()
+	parts := make([]composedPart, 0, len(conjuncts))
+	for index, part := range conjuncts {
+		decl := b.reports.decls[part.decl]
+		if index > 0 && part.decl < conjuncts[index-1].decl && !b.dry {
+			at := fieldPlace(places, decl, fieldGivenTogether)
+			b.reports.note(part.decl, ir.SeverityError, diag.InternalInvariant,
+				"internal: field %q composes the declaration at %s after a later one", b.reports.wireName,
+				placeName(b.reports.merger.Sources, at, at.Source))
 		}
 		parts = append(parts, composedPart{
-			node: conjunct.node, target: conjunct.ref.Target, writtenAt: declaration.assemblyPointer(),
-			place: fieldPlace(b.f.g, declaration, fieldGivenTogether), ref: !hoistedAt(conjunct.node, declaration.sites()),
+			node: part.node, target: part.ref.Target, writtenAt: decl.assemblyPointer(),
+			place: fieldPlace(places, decl, fieldGivenTogether), ref: !hoistedAt(part.node, decl.sites()),
 		})
 	}
 	return parts

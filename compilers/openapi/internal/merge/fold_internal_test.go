@@ -171,7 +171,7 @@ func TestFold_AConstraintConflictNamesTheDeclarationKeptFrom(t *testing.T) {
 		assert.Equal(t, "^x$", got.Constraints.Pattern, name)
 		require.Len(t, *recorded, 1, "%s: an agreeing declaration is no conflict", name)
 		assert.Equal(t, jsontext.Pointer("/a"), (*recorded)[0].Provenance.Pointer, name)
-		assert.Contains(t, (*recorded)[0].Message, `field "p": /b and /a disagree: conflicting pattern ("^x$" and "^y$"); chose what the first says`, name)
+		assert.Contains(t, (*recorded)[0].Message, `field "p": /b and /a disagree: conflicting pattern ("^x$" and "^y$"); chose what /b says; /a is kept verbatim under Unmodeled`, name)
 		require.Len(t, (*recorded)[0].Related, 1, name)
 		assert.Equal(t, ir.Related{Role: ir.RelatedChosen, Provenance: ptrAt("/b")}, (*recorded)[0].Related[0], name)
 	}
@@ -446,9 +446,9 @@ func TestFold_ANarrowerTypeThatLosesIsAnOverlap(t *testing.T) {
 
 	folding.drop(1)
 
-	require.Len(t, folding.notes[1], 1)
-	assert.Contains(t, folding.notes[1][0].message, "whose values overlap")
-	assert.True(t, folding.passedOver[1])
+	require.Len(t, folding.reports.notes[1], 1)
+	assert.Contains(t, folding.reports.notes[1][0].message, "whose values overlap")
+	assert.True(t, folding.reports.passedOver[1])
 }
 
 // TestSameExamples_ComparesEachExampleWhole pins that two example lists agree
@@ -494,7 +494,7 @@ func TestFold_ExamplesAreJudgedAsOneKeyword(t *testing.T) {
 		}
 		assert.Nil(t, got.Examples, "%s: refused whole", tc.name)
 		require.Len(t, *recorded, 1, tc.name)
-		assert.Contains(t, (*recorded)[0].Message, "admits the examples /b gives", tc.name)
+		assert.Contains(t, (*recorded)[0].Message, "refuses the examples /b gives", tc.name)
 		assert.Contains(t, got.Unmodeled, passedOverDeclarationKey+"/b", "%s: the declaration is kept", tc.name)
 	}
 }

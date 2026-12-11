@@ -1095,7 +1095,8 @@ func TestExternalContent_AMemberAnotherDocumentBringsIsNamedWithIt(t *testing.T)
 	require.Less(t, found[0].Provenance.Source, len(doc.Sources))
 	assert.Equal(t, "other.yaml", filepath.Base(doc.Sources[found[0].Provenance.Source].Path))
 	assert.Regexp(t, `: /components/schemas/R/allOf/1/properties/p in \S*root\.yaml and /components/schemas/Base/properties/p `+
-		`disagree: incompatible types string and integer; chose what the first says;`, found[0].Message)
+		`disagree: incompatible types string and integer; chose what /components/schemas/R/allOf/1/properties/p in \S*root\.yaml says; `+
+		`/components/schemas/Base/properties/p stays declared on its model`, found[0].Message)
 }
 
 // TestExternalContent_ACopyInAnotherDocumentIsJudgedThere pins that the copy

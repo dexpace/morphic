@@ -268,7 +268,7 @@ func TestTypeJudge_RelatesCopiesAndTheirKin(t *testing.T) {
 	reg["type/scalar-time-unread"] = &timeUnread
 	stubbed, _ := stubMerger(reg)
 	sites := declarationSites{walk: stubbed.walk, written: [2][]ir.Provenance{{ptrAt(declaredAt(0))}, {ptrAt(declaredAt(1))}}}
-	copies := typeJudge{resolve: stubbed.resolve, sites: sites}
+	copies := testJudge(stubbed.resolve, sites)
 	assert.Equal(t, relSame, copies.relate(ref("type/l0"), ref("type/l1")), "lists of element copies")
 	assert.Equal(t, relSame, copies.relate(ref("type/u0"), ref("type/u1")), "unions alike")
 	assert.Equal(t, relUnrelated, judge(stubbed).scalars(reg["type/s-plain"].(*ir.Scalar), reg["type/s-deprecated"].(*ir.Scalar)))

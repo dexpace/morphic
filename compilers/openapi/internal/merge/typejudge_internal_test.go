@@ -16,7 +16,7 @@ import (
 	"github.com/dexpace/morphic/ir"
 )
 
-func stubResolve(reg map[ir.TypeID]ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
+func stubResolve(reg map[ir.TypeID]ir.TypeDef) ir.TypeLookup {
 	return func(id ir.TypeID) (ir.TypeDef, bool) { typeDef, ok := reg[id]; return typeDef, ok }
 }
 
@@ -264,7 +264,7 @@ func (j typeJudge) relate(a, b ir.TypeRef) relation { return j.relateFrom(a, b, 
 
 func TestTypeJudge_RelateArms(t *testing.T) {
 	t.Parallel()
-	typeJudge := typeJudge{resolve: stubResolve(judgeRegistry()), sites: atRoot(&stubWalk{})}
+	judgment := testJudge(stubResolve(judgeRegistry()), atRoot(&stubWalk{}))
 	primitive := func(primitiveKind ir.PrimitiveKind) ir.TypeID { return primitiveRef(primitiveKind).Target }
 
 	for _, tc := range []struct {
@@ -450,8 +450,8 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"an alias adding null and docs to an enum against its twin", "type/alias-enum-str-null-doc", "type/enum-str-twin", relSame},
 	} {
 		want := tc.want
-		assert.Equal(t, want, typeJudge.relate(ref(tc.a), ref(tc.b)), tc.name)
-		assert.Equal(t, want.flipped(), typeJudge.relate(ref(tc.b), ref(tc.a)), "%s, swapped", tc.name)
+		assert.Equal(t, want, judgment.relate(ref(tc.a), ref(tc.b)), tc.name)
+		assert.Equal(t, want.flipped(), judgment.relate(ref(tc.b), ref(tc.a)), "%s, swapped", tc.name)
 	}
 
 	// A use admitting null reads the null an alias on the chain adds, so the
@@ -472,29 +472,29 @@ func TestTypeJudge_RelateArms(t *testing.T) {
 		{"the enum admitting null", nullableEnum, secondTypeIsNarrower},
 		{"a kind holding it", ref(primitive(ir.PrimitiveString)), firstTypeIsNarrower},
 	} {
-		assert.Equal(t, tc.want, typeJudge.relate(nullableUse, tc.other), "a nullable use of an alias adding null, against %s", tc.name)
-		assert.Equal(t, tc.want.flipped(), typeJudge.relate(tc.other, nullableUse), "%s, swapped", tc.name)
+		assert.Equal(t, tc.want, judgment.relate(nullableUse, tc.other), "a nullable use of an alias adding null, against %s", tc.name)
+		assert.Equal(t, tc.want.flipped(), judgment.relate(tc.other, nullableUse), "%s, swapped", tc.name)
 	}
 
 	nullTwin := ref("type/lit-a-h2")
 	nullTwin.Nullable = true
-	assert.Equal(t, secondTypeIsNarrower, typeJudge.relate(nullTwin, ref("type/lit-a-h1")), "identical hoisted nodes order by null")
-	assert.Equal(t, firstTypeIsNarrower, typeJudge.relate(ref("type/lit-a-h1"), nullTwin), "in either order")
+	assert.Equal(t, secondTypeIsNarrower, judgment.relate(nullTwin, ref("type/lit-a-h1")), "identical hoisted nodes order by null")
+	assert.Equal(t, firstTypeIsNarrower, judgment.relate(ref("type/lit-a-h1"), nullTwin), "in either order")
 
 	nullInt := primitiveRef(ir.PrimitiveInteger)
 	nullInt.Nullable = true
-	assert.Equal(t, firstTypeIsNarrower, typeJudge.relate(ref("type/lit-null"), nullInt), "a null literal against a nullable integer")
-	assert.Equal(t, secondTypeIsNarrower, typeJudge.relate(nullInt, ref("type/lit-null")), "a nullable integer against a null literal")
+	assert.Equal(t, firstTypeIsNarrower, judgment.relate(ref("type/lit-null"), nullInt), "a null literal against a nullable integer")
+	assert.Equal(t, secondTypeIsNarrower, judgment.relate(nullInt, ref("type/lit-null")), "a nullable integer against a null literal")
 
 	nullString := primitiveRef(ir.PrimitiveString)
 	nullString.Nullable = true
-	assert.Equal(t, firstTypeIsNarrower, typeJudge.relate(ref("type/alias-enum-str-null"), nullString),
+	assert.Equal(t, firstTypeIsNarrower, judgment.relate(ref("type/alias-enum-str-null"), nullString),
 		"an alias admitting null within a kind whose reference admits null too")
 
 	nullTime := ref("type/scalar-time")
 	nullTime.Nullable = true
-	assert.Equal(t, firstTypeIsNarrower, typeJudge.relate(ref("type/lit-null"), nullTime), "a null literal against a time scalar admitting null")
-	assert.Equal(t, relDisjoint, typeJudge.relate(ref("type/lit-null"), ref("type/scalar-time")), "and against one that does not")
+	assert.Equal(t, firstTypeIsNarrower, judgment.relate(ref("type/lit-null"), nullTime), "a null literal against a time scalar admitting null")
+	assert.Equal(t, relDisjoint, judgment.relate(ref("type/lit-null"), ref("type/scalar-time")), "and against one that does not")
 }
 
 // TestRelateKinds_ReadsAHeldFormatAsAStringFormat pins formatAgainst on the
@@ -525,7 +525,7 @@ func TestRelateKinds_ReadsAHeldFormatAsAStringFormat(t *testing.T) {
 // kind, holds none.
 func TestKindOf_TheFirstEncodingDecidesTheFormat(t *testing.T) {
 	t.Parallel()
-	typeJudge := typeJudge{resolve: stubResolve(judgeRegistry()), sites: atRoot(&stubWalk{})}
+	judgment := testJudge(stubResolve(judgeRegistry()), atRoot(&stubWalk{}))
 	for _, tc := range []struct {
 		id   ir.TypeID
 		want valueKind
@@ -539,7 +539,7 @@ func TestKindOf_TheFirstEncodingDecidesTheFormat(t *testing.T) {
 		{"type/scalar-time-schema", valueKind{primitive: ir.PrimitiveString}},
 		{"type/scalar-email", valueKind{primitive: ir.PrimitiveString}},
 	} {
-		got, ok := typeJudge.kindOf(ref(tc.id))
+		got, ok := judgment.kindOf(ref(tc.id))
 		require.True(t, ok, "%s", tc.id)
 		assert.Equal(t, tc.want.primitive, got.primitive, "%s", tc.id)
 		assert.Equal(t, tc.want.format, got.format, "%s: the held format", tc.id)
@@ -593,7 +593,7 @@ func encodedRegistry() map[ir.TypeID]ir.TypeDef {
 // A WireType or base that is no primitive leaves the base read as it is.
 func TestKindOf_AnEncodedScalarIsReadAsItsValuesTravel(t *testing.T) {
 	t.Parallel()
-	typeJudge := typeJudge{resolve: stubResolve(encodedRegistry()), sites: atRoot(&stubWalk{})}
+	judgment := testJudge(stubResolve(encodedRegistry()), atRoot(&stubWalk{}))
 	for id, want := range map[ir.TypeID]valueKind{
 		"type/unixtime-int":       {primitive: ir.PrimitiveInteger},
 		"type/alias-unixtime-int": {primitive: ir.PrimitiveInteger},
@@ -611,7 +611,7 @@ func TestKindOf_AnEncodedScalarIsReadAsItsValuesTravel(t *testing.T) {
 		"type/wire-node":          {primitive: ir.PrimitiveDatetimeOffset, unjudged: true},
 		"type/alias-wired":        {primitive: ir.PrimitiveDatetimeOffset, unjudged: true},
 	} {
-		got, ok := typeJudge.kindOf(ref(id))
+		got, ok := judgment.kindOf(ref(id))
 		require.True(t, ok, "%s", id)
 		assert.Equal(t, want, got, "%s", id)
 	}
@@ -625,7 +625,7 @@ func TestKindOf_AnEncodedScalarIsReadAsItsValuesTravel(t *testing.T) {
 // would refuse the text, while a bare datetime_offset still refuses it.
 func TestTypeJudge_AnEncodedScalarRelatesAsItsValues(t *testing.T) {
 	t.Parallel()
-	typeJudge := typeJudge{resolve: stubResolve(encodedRegistry()), sites: atRoot(&stubWalk{})}
+	judgment := testJudge(stubResolve(encodedRegistry()), atRoot(&stubWalk{}))
 	primitive := func(primitiveKind ir.PrimitiveKind) ir.TypeID { return primitiveRef(primitiveKind).Target }
 	for _, tc := range []struct {
 		a, b ir.TypeID
@@ -650,8 +650,8 @@ func TestTypeJudge_AnEncodedScalarRelatesAsItsValues(t *testing.T) {
 		{"type/byte", "type/base64url", relOverlap},
 		{"type/enum-http-date", primitive(ir.PrimitiveDatetimeOffset), relDisjoint},
 	} {
-		assert.Equal(t, tc.want, typeJudge.relate(ref(tc.a), ref(tc.b)), "%s against %s", tc.a, tc.b)
-		assert.Equal(t, tc.want.flipped(), typeJudge.relate(ref(tc.b), ref(tc.a)), "%s against %s", tc.b, tc.a)
+		assert.Equal(t, tc.want, judgment.relate(ref(tc.a), ref(tc.b)), "%s against %s", tc.a, tc.b)
+		assert.Equal(t, tc.want.flipped(), judgment.relate(ref(tc.b), ref(tc.a)), "%s against %s", tc.b, tc.a)
 	}
 }
 
@@ -691,18 +691,18 @@ func TestKindOf_ANumberAsTextIsAString(t *testing.T) {
 	reg["type/alias-num-text"] = &ir.Scalar{ID: "type/alias-num-text", Base: &ir.TypeRef{Target: "type/num-text"}}
 	reg["type/num"] = &ir.Scalar{ID: "type/num", Base: &i64, Encoding: &ir.Encoding{Name: "string"}}
 	reg["type/bytes-b64"] = &ir.Scalar{ID: "type/bytes-b64", Base: &b, Encoding: wire()}
-	typeJudge := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{})}
+	judgment := testJudge(stubResolve(reg), atRoot(&stubWalk{}))
 	for id, want := range map[ir.TypeID]valueKind{
 		"type/num-text": {primitive: ir.PrimitiveString}, "type/alias-num-text": {primitive: ir.PrimitiveString}, "type/num": {primitive: ir.PrimitiveInt64},
 		"type/bytes-b64": {primitive: ir.PrimitiveBytes, unjudged: true},
 	} {
-		got, ok := typeJudge.kindOf(ref(id))
+		got, ok := judgment.kindOf(ref(id))
 		require.True(t, ok, "%s", id)
 		assert.Equal(t, want, got, "%s", id)
 	}
-	stringKind, _ := typeJudge.kindOf(primitiveRef(ir.PrimitiveString))
-	number, _ := typeJudge.kindOf(primitiveRef(ir.PrimitiveInt64))
-	text, _ := typeJudge.kindOf(ref("type/num-text"))
+	stringKind, _ := judgment.kindOf(primitiveRef(ir.PrimitiveString))
+	number, _ := judgment.kindOf(primitiveRef(ir.PrimitiveInt64))
+	text, _ := judgment.kindOf(ref("type/num-text"))
 	assert.Equal(t, relSame, relateKinds(stringKind, text), "a string and a number as text share their instances")
 	assert.Equal(t, relDisjoint, relateKinds(number, text), "a JSON number is no string")
 }
@@ -1111,8 +1111,6 @@ func TestTypeJudge_ComparesReferentsNotReferences(t *testing.T) {
 		"type/any": &ir.Any{ID: "type/any"},
 		"type/m":   &ir.Model{ID: "type/m"},
 	})
-	ref := func(id ir.TypeID) ir.TypeRef { return ir.TypeRef{Target: id} }
-
 	assert.Equal(t, relSame, judge(stubbed).relate(ref("type/a"), ref("type/b")),
 		"two distinct nodes of one primitive kind are compared by kind")
 	assert.Equal(t, relDisjoint, judge(stubbed).relate(ref("type/a"), ref("type/i")),
@@ -1141,12 +1139,12 @@ func TestTypeJudge_CopiesUnderAnotherBaseOverlap(t *testing.T) {
 	for _, id := range []ir.TypeID{"type/lit-a-abs1", "type/lit-a-abs2"} {
 		reg[id] = &ir.Literal{ID: id, Anonymous: true, Value: stringValue("a"), Unmodeled: absolute}
 	}
-	typeJudge := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{apart: true})}
-	assert.Equal(t, relUndecided, typeJudge.relate(ref("type/lit-a-ref1"), ref("type/lit-a-ref2")))
-	assert.Equal(t, relUndecided, typeJudge.relate(ref("type/lit-a-ref"), ref("type/lit-a-ref1")), "a node declared apart")
-	assert.Equal(t, relSame, typeJudge.relate(ref("type/lit-a-h1"), ref("type/lit-a-h2")), "copies keeping no reference")
-	assert.Equal(t, relSame, typeJudge.relate(ref("type/lit-a-abs1"), ref("type/lit-a-abs2")), "copies keeping an absolute one")
-	assert.Equal(t, firstTypeIsNarrower, typeJudge.relate(ref("type/enum-str"), ref("type/enum-str-h")),
+	judgment := testJudge(stubResolve(reg), atRoot(&stubWalk{apart: true}))
+	assert.Equal(t, relUndecided, judgment.relate(ref("type/lit-a-ref1"), ref("type/lit-a-ref2")))
+	assert.Equal(t, relUndecided, judgment.relate(ref("type/lit-a-ref"), ref("type/lit-a-ref1")), "a node declared apart")
+	assert.Equal(t, relSame, judgment.relate(ref("type/lit-a-h1"), ref("type/lit-a-h2")), "copies keeping no reference")
+	assert.Equal(t, relSame, judgment.relate(ref("type/lit-a-abs1"), ref("type/lit-a-abs2")), "copies keeping an absolute one")
+	assert.Equal(t, firstTypeIsNarrower, judgment.relate(ref("type/enum-str"), ref("type/enum-str-h")),
 		"a node declared apart still wins over a hoisted copy")
 }
 
@@ -1272,7 +1270,7 @@ func TestTypeJudge_ModelsApartInTheirReferencesHoldNoUndecidedMember(t *testing.
 		"type/model-a": model("type/model-a", "type/starts-a"),
 		"type/model-b": model("type/model-b", "type/starts-b"),
 	}
-	judgment := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{apart: true})}
+	judgment := testJudge(stubResolve(reg), atRoot(&stubWalk{apart: true}))
 
 	require.Equal(t, relUndecided, judgment.relate(ref("type/starts-a"), ref("type/starts-b")), "the members")
 	assert.Equal(t, relUnrelated, judgment.relate(ref("type/model-a"), ref("type/model-b")))
@@ -1299,7 +1297,7 @@ func TestTypeJudge_CopiesNotShownAlikeStayUndecided(t *testing.T) {
 		"type/count-a":           &ir.Scalar{ID: "type/count-a", Base: &integer, Unmodeled: kept("/a", false), Provenance: ptrAt("/a")},
 		"type/count-b":           &ir.Scalar{ID: "type/count-b", Base: &integer, Unmodeled: kept("/b", true), Provenance: ptrAt("/b")},
 	}
-	judgment := typeJudge{resolve: stubResolve(reg), sites: atRoot(&stubWalk{apartAt: []jsontext.Pointer{"/a", "/b"}})}
+	judgment := testJudge(stubResolve(reg), atRoot(&stubWalk{apartAt: []jsontext.Pointer{"/a", "/b"}}))
 
 	assert.Equal(t, relUndecided, judgment.relate(ref("type/count-a"), ref("type/count-b")))
 }

@@ -49,10 +49,11 @@ func TestFold_PlacesAFieldWhereItsOneSourceWritesIt(t *testing.T) {
 	member := declared("p", "type/primitive/string", "/M/p")
 	fromEntries := declaration{property: member, typeAt: sitesAt("/T/p"), valueWrittenAt: map[string]ir.Provenance{"description": ptrAt("/A/p")},
 		via: &composedEntry{target: "type/A", at: "/N/allOf/0"}}
-	description := fieldPlace(&stubbed.Merger, fromEntries, "description")
+	places := stubbed.places()
+	description := fieldPlace(places, fromEntries, "description")
 
 	assert.Equal(t, "/A/p", string(description.Pointer))
-	assert.Equal(t, "/T/p", string(fieldPlace(&stubbed.Merger, fromEntries, fieldGivenTogether).Pointer))
+	assert.Equal(t, "/T/p", string(fieldPlace(places, fromEntries, fieldGivenTogether).Pointer))
 	assert.Equal(t, "/A/p", placeName(stubbed.Sources, description, description.Source))
 }
 
@@ -74,17 +75,17 @@ func TestFold_RefusesEachValueWhereItIsWritten(t *testing.T) {
 		fromEntries := declaration{property: declared("p", "type/primitive/string", "/M/p"), typeAt: sitesAt("/T/p"),
 			valueWrittenAt: map[string]ir.Provenance{"default": ptrAt("/A/p"), "examples": ptrAt(tc.examplesAt)},
 			via:            &composedEntry{target: "type/A", at: "/N/allOf/0"}}
-		folding := &fieldFold{g: &stubbed.Merger, decls: []declaration{fromEntries}, notes: make([][]note, 1)}
+		reports := &foldReports{merger: &stubbed.Merger, decls: []declaration{fromEntries}, notes: make([][]note, 1), wireName: "p"}
 
-		folding.refuse(0, []string{"default", "examples"})
+		reports.refuse(0, []string{"default", "examples"}, map[string]bool{})
 
 		got := map[string]string{}
-		for _, note := range folding.notes[0] {
-			got[string(note.at.Pointer)] = note.message
+		for _, n := range reports.notes[0] {
+			got[string(n.at.Pointer)] = n.message
 		}
 		require.Len(t, got, len(tc.want), name)
 		for at, says := range tc.want {
-			assert.Contains(t, got[at], "admits the "+says+";", name)
+			assert.Contains(t, got[at], "refuses the "+says+";", name)
 		}
 	}
 }

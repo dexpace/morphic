@@ -183,7 +183,7 @@ func TestFormatIntersectionKind_IntersectsAKindAFormatApplyingToItNarrows(t *tes
 		{"no alias", &ir.Scalar{ID: "type/alias"}, ir.PrimitiveString, ""},
 		{"no scalar", &ir.Model{ID: "type/alias"}, ir.PrimitiveString, ""},
 	} {
-		intersected, ok := formatIntersectionKind(stubbed.registryReader(), tc.typeDef, tc.kind)
+		intersected, ok := formatIntersectionKind(stubbed.resolve, tc.typeDef, tc.kind)
 		assert.Equal(t, tc.want, intersected, tc.name)
 		assert.Equal(t, tc.want != "", ok, tc.name)
 	}
@@ -237,7 +237,7 @@ func TestFormatIntersection_BuildsNoNodeWhereNoFormatIntersects(t *testing.T) {
 	t.Parallel()
 	text := primitiveRef(ir.PrimitiveString)
 	stubbed, _ := stubMerger(narrowingRegistry())
-	b := builder{f: &fieldFold{g: &stubbed.Merger}}
+	b := builder{reports: &foldReports{merger: &stubbed.Merger}}
 
 	built, ok := b.formatIntersection(&ir.Scalar{ID: "type/alias", Base: &text}, &ir.Primitive{PrimitiveKind: ir.PrimitiveString})
 

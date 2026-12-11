@@ -29,55 +29,105 @@ func modelPairs() *budget.Budget {
 // every type one names relates to the other's as the same type or as that rule
 // relates the two models. Any other pair is unrelated here, as is one past the
 // judgment's budget.
-func (j typeJudge) models(a ir.TypeRef, am *ir.Model, b ir.TypeRef, bm *ir.Model, depth int) relation {
-	if j.modelPairs == nil || !j.modelPairs.Spend(1) {
+func (judge typeJudge) models(firstRef ir.TypeRef, firstModel *ir.Model, secondRef ir.TypeRef, secondModel *ir.Model, depth int) relation {
+	if judge.modelPairs == nil || !judge.modelPairs.Spend(1) {
 		return relUnrelated
 	}
-	as, aok := modelSkeleton(am)
-	bs, bok := modelSkeleton(bm)
-	if !aok || !bok || as.tag != bs.tag || len(as.refs) != len(bs.refs) || !reflect.DeepEqual(as.model, bs.model) {
+	firstSkeleton, firstOK := modelSkeleton(firstModel)
+	secondSkeleton, secondOK := modelSkeleton(secondModel)
+	if !firstOK || !secondOK || firstSkeleton.tag != secondSkeleton.tag ||
+		len(firstSkeleton.refs) != len(secondSkeleton.refs) || !reflect.DeepEqual(firstSkeleton.model, secondSkeleton.model) {
 		return relUnrelated
 	}
-	if (membersKeepReference(am) || membersKeepReference(bm)) && !j.sites.walk.DeclarationsAdmitAlike(am.Provenance, bm.Provenance) {
+	if (membersKeepReference(firstModel) || membersKeepReference(secondModel)) &&
+		!judge.sites.walk.DeclarationsAdmitAlike(firstModel.Provenance, secondModel.Provenance) {
 		return relUnrelated
 	}
-	outer := j.sites.copies(a, am, b, bm)
+	outer := judge.sites.copies(judge.registryReader, firstRef, firstModel, secondRef, secondModel, depth)
 	holds := func(rel relation) bool { return rel == relSame || rel == outer && outer != relUndecided }
-	for i := range as.refs {
-		if !holds(j.relateAt(as.refs[i], bs.refs[i], depth+1)) {
+	for i := range firstSkeleton.refs {
+		if !holds(judge.relateAt(firstSkeleton.refs[i], secondSkeleton.refs[i], depth+1)) {
 			return relUnrelated
 		}
 	}
-	if !sameSet(j, as.mixins, bs.mixins, holds, depth) {
+	if !sameSet(judge, firstSkeleton.mixins, secondSkeleton.mixins, holds, judge.modelPairs, depth) {
 		return relUnrelated
 	}
 	return outer
 }
 
-// sameSet reports whether each of as pairs with a distinct one of bs, of one
-// null admission, the two related as holds accepts: a model's Mixins compose
-// it whatever order they are listed in, so two models composing one set of
-// parts are alike (GitHub #2123). The pairing is greedy, which finds one where
-// holds reads copies of copies alike.
-func sameSet(j typeJudge, as, bs []ir.TypeRef, holds func(relation) bool, depth int) bool {
-	if len(as) != len(bs) {
+// sameSet reports whether each of firstRefs pairs with a distinct one of
+// secondRefs, of one null admission, the two related as holds accepts: a
+// model's Mixins compose it whatever order they are listed in, so two models
+// composing one set of parts are alike (GitHub #2123). Exact target matches are
+// paired in O(n) first, and any remaining structural pairs spend from
+// pairBudget so reversed lists cannot drive quadratic work.
+func sameSet(judge typeJudge, firstRefs, secondRefs []ir.TypeRef, holds func(relation) bool,
+	pairBudget *budget.Budget, depth int,
+) bool {
+	if len(firstRefs) != len(secondRefs) {
 		return false
 	}
-	paired := make([]bool, len(bs))
-	for _, a := range as {
-		k := -1
-		for candidate, b := range bs {
-			if !paired[candidate] && a.Nullable == b.Nullable && holds(j.relateAt(a, b, depth+1)) {
-				k = candidate
-				break
-			}
+	if len(firstRefs) == 0 {
+		return true
+	}
+	firstNull := make([]bool, len(firstRefs))
+	secondNull := make([]bool, len(secondRefs))
+	buckets := make(map[ir.TypeID][]int, len(secondRefs))
+	for index, secondRef := range secondRefs {
+		secondNull[index], _ = judge.nullAdmission(secondRef, depth+1)
+		buckets[secondRef.Target] = append(buckets[secondRef.Target], index)
+	}
+	paired := make([]bool, len(secondRefs))
+	var unmatched []int
+	for index, firstRef := range firstRefs {
+		firstNull[index], _ = judge.nullAdmission(firstRef, depth+1)
+		if !matchExactTarget(buckets, paired, secondNull, firstRef.Target, firstNull[index]) {
+			unmatched = append(unmatched, index)
 		}
-		if k < 0 {
+	}
+	for _, firstIndex := range unmatched {
+		matched := findStructuralMatch(judge, firstRefs[firstIndex], firstNull[firstIndex], secondRefs, secondNull, paired, holds, pairBudget, depth)
+		if matched < 0 {
 			return false
 		}
-		paired[k] = true
+		paired[matched] = true
 	}
 	return true
+}
+
+// findStructuralMatch finds an unpaired element of secondRefs matching
+// firstRef (same null admission and relation satisfying holds), spending one
+// pairBudget unit per structural check. Returns -1 if none matches or budget
+// runs out.
+func findStructuralMatch(judge typeJudge, firstRef ir.TypeRef, firstAdmitsNull bool,
+	secondRefs []ir.TypeRef, secondNull, paired []bool, holds func(relation) bool,
+	pairBudget *budget.Budget, depth int,
+) int {
+	for candidate, secondRef := range secondRefs {
+		if paired[candidate] || firstAdmitsNull != secondNull[candidate] {
+			continue
+		}
+		if pairBudget == nil || !pairBudget.Spend(1) {
+			return -1
+		}
+		if holds(judge.relateAt(firstRef, secondRef, depth+1)) {
+			return candidate
+		}
+	}
+	return -1
+}
+
+// matchExactTarget pairs target with an unpaired entry in buckets[target] whose
+// null admission equals admitsNull, marking it paired.
+func matchExactTarget(buckets map[ir.TypeID][]int, paired, secondNull []bool, target ir.TypeID, admitsNull bool) bool {
+	for _, candidate := range buckets[target] {
+		if !paired[candidate] && secondNull[candidate] == admitsNull {
+			paired[candidate] = true
+			return true
+		}
+	}
+	return false
 }
 
 // skeleton is a model with what names where it and its members were declared
@@ -97,40 +147,41 @@ type skeleton struct {
 // modelSkeleton returns model's skeleton, and false where its discriminator
 // names no property of model.
 func modelSkeleton(model *ir.Model) (skeleton, bool) {
-	sk := skeleton{model: *model, tag: -1}
+	result := skeleton{model: *model, tag: -1}
 	extractTarget := func(typeRef ir.TypeRef) ir.TypeRef {
-		sk.refs = append(sk.refs, typeRef)
+		result.refs = append(result.refs, typeRef)
 		typeRef.Target = ""
 		return typeRef
 	}
-	sk.model.TypeCommon = siteless(model.TypeCommon)
-	sk.model.Properties = make([]ir.Property, len(model.Properties))
+	result.model.TypeCommon = siteless(model.TypeCommon)
+	result.model.Properties = make([]ir.Property, len(model.Properties))
 	for i, property := range model.Properties {
 		property.ID, property.Provenance, property.Unmodeled = "", ir.Provenance{}, sitelessUnmodeled(property.Unmodeled)
 		property.Type = extractTarget(property.Type)
-		sk.model.Properties[i] = property
+		result.model.Properties[i] = property
 	}
 	if model.Base != nil {
-		sk.model.Base = new(extractTarget(*model.Base))
+		result.model.Base = new(extractTarget(*model.Base))
 	}
-	sk.model.Implements = extractTargets(model.Implements, extractTarget)
-	sk.mixins, sk.model.Mixins = model.Mixins, nil
+	result.model.Implements = extractTargets(model.Implements, extractTarget)
+	result.mixins, result.model.Mixins = model.Mixins, nil
 	if model.AdditionalProperties != nil {
-		sk.model.AdditionalProperties = additionalSkeleton(*model.AdditionalProperties, extractTarget)
+		result.model.AdditionalProperties = additionalSkeleton(*model.AdditionalProperties, extractTarget)
 	}
 	if discriminator := model.Discriminator; discriminator != nil && discriminator.Property != "" {
-		sk.tag = slices.IndexFunc(model.Properties, func(property ir.Property) bool { return property.ID == discriminator.Property })
-		if sk.tag < 0 {
+		result.tag = slices.IndexFunc(model.Properties, func(property ir.Property) bool { return property.ID == discriminator.Property })
+		if result.tag < 0 {
 			return skeleton{}, false
 		}
 		own := *discriminator
 		own.Property = ""
-		sk.model.Discriminator = &own
+		result.model.Discriminator = &own
 	}
-	return sk, true
+	return result, true
 }
 
-// extractTargets applies take to each of refs, in order, into a new slice.
+// extractTargets applies extractTarget to each of refs, in order, into a new
+// slice.
 func extractTargets(refs []ir.TypeRef, extractTarget func(ir.TypeRef) ir.TypeRef) []ir.TypeRef {
 	if refs == nil {
 		return nil
@@ -160,10 +211,10 @@ func additionalSkeleton(additional ir.AdditionalProperties, extractTarget func(i
 	return &additional
 }
 
-// sitelessUnmodeled copies um with each entry's provenance cleared, as siteless
-// clears a node's.
-func sitelessUnmodeled(um ir.Unmodeled) ir.Unmodeled {
-	return siteless(ir.TypeCommon{Unmodeled: um}).Unmodeled
+// sitelessUnmodeled copies unmodeled with each entry's provenance cleared, as
+// siteless clears a node's.
+func sitelessUnmodeled(unmodeled ir.Unmodeled) ir.Unmodeled {
+	return siteless(ir.TypeCommon{Unmodeled: unmodeled}).Unmodeled
 }
 
 // membersKeepReference reports whether a property of model keeps a reference
