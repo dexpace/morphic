@@ -68,6 +68,9 @@ func boundsBeyond(constraints, own *ir.Constraints) *ir.Constraints {
 		}
 	}
 	beyond := constraints.WithoutKeywords(said...)
+	if beyond == nil {
+		return nil
+	}
 	beyond.UniqueItems = constraints.UniqueItems && !own.UniqueItems
 	return beyond
 }

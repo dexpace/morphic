@@ -45,7 +45,7 @@ func aliasChain(count int) ir.TypeRegistry {
 }
 
 // countingLookupOf is types.Lookup, counting each read in reads.
-func countingLookupOf(types ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.TypeDef, bool) {
+func countingLookupOf(types ir.TypeRegistry, reads *int) ir.TypeLookup {
 	return func(id ir.TypeID) (ir.TypeDef, bool) {
 		*reads++
 		typeDef, ok := types[id]
@@ -57,6 +57,24 @@ func countingLookupOf(types ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.Typ
 type chainEnd struct {
 	end    ir.TypeID
 	cyclic bool
+}
+
+// chainPathStep records the node IDs along an alias chain from end to alias.
+type chainPathStep struct {
+	t    *testing.T
+	ends *[]ir.TypeID
+}
+
+// AtEnd records the end ID and returns it as the path seed.
+func (step chainPathStep) AtEnd(id ir.TypeID, typeDef ir.TypeDef) []ir.TypeID {
+	*step.ends = append(*step.ends, id)
+	assert.Equal(step.t, id, typeDef.Common().ID, "the end's own node")
+	return []ir.TypeID{id}
+}
+
+// FromNext appends scalar's ID onto the path from its Base target.
+func (chainPathStep) FromNext(scalar *ir.Scalar, next []ir.TypeID) []ir.TypeID {
+	return append(slices.Clone(next), scalar.ID)
 }
 
 // TestAliasChainIndex_EndIsWhatAChainNames pins End: a type that is no alias
@@ -134,25 +152,17 @@ func TestAliasChainIndex_DepthAndAncestorReadTheChainsNodes(t *testing.T) {
 	}
 }
 
-// TestAliasChainAnswers_StepsFromTheNextNodesAnswer pins the per-alias answer:
-// the end's answer for the type a chain ends on, and each alias's from its own
-// scalar and its Base target's answer, read past 64 hops; none for a cyclic
+// TestAliasChainValues_StepsFromTheNextNodesValue pins the per-alias value:
+// the end's value for the type a chain ends on, and each alias's from its own
+// scalar and its Base target's value, read past 64 hops; none for a cyclic
 // chain or one naming a type the registry does not hold.
-func TestAliasChainAnswers_StepsFromTheNextNodesAnswer(t *testing.T) {
+func TestAliasChainValues_StepsFromTheNextNodesValue(t *testing.T) {
 	t.Parallel()
 	types := aliasChain(300)
 	types["type/branch"] = irtest.ScalarOf("type/branch", aliasAbove(3))
 	index := ir.NewAliasChainIndex(types.Lookup)
 	var ends []ir.TypeID
-	answers := ir.NewAliasChainAnswers(index,
-		func(id ir.TypeID, typeDef ir.TypeDef) []ir.TypeID {
-			ends = append(ends, id)
-			assert.Equal(t, id, typeDef.Common().ID, "the end's own node")
-			return []ir.TypeID{id}
-		},
-		func(scalar *ir.Scalar, next []ir.TypeID) []ir.TypeID {
-			return append(slices.Clone(next), scalar.ID)
-		})
+	values := ir.NewAliasChainValues[[]ir.TypeID](index, chainPathStep{t: t, ends: &ends})
 
 	for id, want := range map[ir.TypeID][]ir.TypeID{
 		integerID:     {integerID},
@@ -162,17 +172,126 @@ func TestAliasChainAnswers_StepsFromTheNextNodesAnswer(t *testing.T) {
 		"type/branch": {integerID, aliasAbove(0), aliasAbove(1), aliasAbove(2), aliasAbove(3), "type/branch"},
 		"type/P":      {"type/m", "type/P"},
 	} {
-		got, ok := answers.AnswerFor(id)
+		got, ok := values.ValueFor(id)
 		assert.True(t, ok, "%s", id)
 		assert.Equal(t, want, got, "%s", id)
 	}
-	deep, ok := answers.AnswerFor(aliasAbove(299))
+	deep, ok := values.ValueFor(aliasAbove(299))
 	require.True(t, ok)
 	assert.Len(t, deep, 301, "every alias of a 300-alias chain and its end")
 	assert.Equal(t, aliasAbove(299), deep[300])
 
 	for _, id := range []ir.TypeID{"type/A", "type/B", "type/X", "type/self", "type/dangling", "type/ghost"} {
-		_, ok := answers.AnswerFor(id)
+		_, ok := values.ValueFor(id)
 		assert.False(t, ok, "%s", id)
 	}
+}
+
+// TestAliasChainIndex_NilAndZeroValuesAreSafe pins that a nil index, zero
+// AliasChainIndex, nil lookup, nil AliasChainValues, zero AliasChainValues,
+// and nil step treat the registry as empty and never panic.
+func TestAliasChainIndex_NilAndZeroValuesAreSafe(t *testing.T) {
+	t.Parallel()
+	for name, index := range map[string]*ir.AliasChainIndex{
+		"nil index":  nil,
+		"zero index": {},
+		"nil lookup": ir.NewAliasChainIndex(nil),
+	} {
+		end, cyclic := index.End("type/a")
+		assert.Equal(t, ir.TypeID("type/a"), end, name)
+		assert.False(t, cyclic, name)
+		depth, acyclic := index.Depth("type/a")
+		assert.Equal(t, 0, depth, name)
+		assert.True(t, acyclic, name)
+		ancestor, ok := index.Ancestor("type/a", 0)
+		assert.Equal(t, ir.TypeID("type/a"), ancestor, name)
+		assert.True(t, ok, name)
+		_, ok = index.Ancestor("type/a", 1)
+		assert.False(t, ok, name)
+		assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/a", Nullable: true}), name)
+	}
+
+	var ends []ir.TypeID
+	step := chainPathStep{t: t, ends: &ends}
+	for name, memo := range map[string]*ir.AliasChainValues[[]ir.TypeID]{
+		"nil memo":       nil,
+		"zero memo":      {},
+		"nil index":      ir.NewAliasChainValues[[]ir.TypeID](nil, step),
+		"nil step":       ir.NewAliasChainValues[[]ir.TypeID](ir.NewAliasChainIndex(aliasChain(1).Lookup), nil),
+		"nil lookup idx": ir.NewAliasChainValues[[]ir.TypeID](ir.NewAliasChainIndex(nil), step),
+	} {
+		got, ok := memo.ValueFor("type/a")
+		assert.False(t, ok, name)
+		assert.Nil(t, got, name)
+	}
+}
+
+// TestIsEmptyEnum_AndAdmitsNullAlone pins IsEmptyEnum across all enum shapes
+// and AdmitsNullAlone across direct, aliased, cached, cyclic, and missing
+// targets.
+func TestIsEmptyEnum_AndAdmitsNullAlone(t *testing.T) {
+	t.Parallel()
+	emptyClosed := &ir.Enum{ID: "type/empty", Closed: true}
+	emptyOpen := &ir.Enum{ID: "type/open", Closed: false}
+	nonEmpty := &ir.Enum{ID: "type/nonempty", Closed: true, Members: []ir.EnumMember{{Value: textValue("a")}}}
+
+	assert.True(t, ir.IsEmptyEnum(emptyClosed))
+	assert.False(t, ir.IsEmptyEnum(emptyOpen))
+	assert.False(t, ir.IsEmptyEnum(nonEmpty))
+	assert.False(t, ir.IsEmptyEnum((*ir.Enum)(nil)))
+	assert.False(t, ir.IsEmptyEnum(nil))
+	assert.False(t, ir.IsEmptyEnum(&ir.Model{ID: "type/m"}))
+
+	types := irtest.DocOf(
+		emptyClosed,
+		emptyOpen,
+		nonEmpty,
+		irtest.ScalarOf("type/opaque", ""),
+		irtest.ScalarOf("type/aliasEmpty", "type/empty"),
+		irtest.ScalarOf("type/aliasDeep", "type/aliasEmpty"),
+		irtest.ScalarOf("type/aliasOpen", "type/open"),
+		irtest.ScalarOf("type/ringA", "type/ringB"),
+		irtest.ScalarOf("type/ringB", "type/ringA"),
+		irtest.ScalarOf("type/dangling", "type/ghost"),
+	).Types
+	index := ir.NewAliasChainIndex(types.Lookup)
+
+	// Uncached direct non-aliases and missing targets.
+	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/empty", Nullable: false}), "not nullable")
+	assert.True(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/empty", Nullable: true}), "direct empty closed enum")
+	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/open", Nullable: true}), "open empty enum")
+	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/nonempty", Nullable: true}), "non-empty enum")
+	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/opaque", Nullable: true}), "opaque scalar")
+	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/ghost", Nullable: true}), "missing target")
+
+	// Uncached aliases -> settles and caches aliases + chain ends.
+	assert.True(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/aliasDeep", Nullable: true}), "uncached alias chain to empty closed enum")
+	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/aliasOpen", Nullable: true}), "uncached alias to open enum")
+	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/ringA", Nullable: true}), "uncached cyclic alias")
+	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/dangling", Nullable: true}), "uncached dangling alias")
+
+	// Cached paths (already in index.at after settling above).
+	assert.True(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/aliasEmpty", Nullable: true}), "cached alias to empty closed enum")
+	assert.True(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/empty", Nullable: true}), "cached chain end empty closed enum")
+	assert.False(t, index.AdmitsNullAlone(ir.TypeRef{Target: "type/ringB", Nullable: true}), "cached cyclic alias")
+}
+
+// TestAliasChainIndex_NonAliasQueriesAllocateNothing pins that querying
+// uncached non-aliases via End, Depth, Ancestor, and AdmitsNullAlone allocates
+// no aliasChainEntry or map entry. Not parallel: AllocsPerRun measures global
+// allocations.
+func TestAliasChainIndex_NonAliasQueriesAllocateNothing(t *testing.T) {
+	types := irtest.DocOf(
+		irtest.ModelOf("type/m", nil),
+		&ir.Enum{ID: "type/empty", Closed: true},
+	).Types
+	index := ir.NewAliasChainIndex(types.Lookup)
+	allocations := testing.AllocsPerRun(20, func() {
+		_, _ = index.End("type/m")
+		_, _ = index.Depth("type/m")
+		_, _ = index.Ancestor("type/m", 0)
+		_ = index.AdmitsNullAlone(ir.TypeRef{Target: "type/empty", Nullable: true})
+		_, _ = index.End("type/missing")
+	})
+	assert.Zero(t, allocations, "non-alias queries must not allocate entries")
 }

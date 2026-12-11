@@ -63,7 +63,7 @@ func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 }
 
 // maxValueJudgments bounds the judgments, each a type against one node of a
-// value (ir.ValueAdmissionReader.AdmitsAtPositionWithin), the run's value
+// value (ir.ValueAdmissionReader.Admits), the run's value
 // admission reader takes over every value a Validate run judges: a union of
 // many models judged for many values costs their product.
 const maxValueJudgments = 1 << 22
@@ -228,7 +228,7 @@ func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string
 	if s.chains.unjudged != nil {
 		return "" // past the run's judgments, no value is judged
 	}
-	admission, spent, ok := s.chains.admission.AdmitsAtPositionWithin(ref, s.own, judged, s.chains.judgments)
+	admission, spent, ok := s.chains.admission.Admits(ref, s.own, judged, s.chains.judgments)
 	s.chains.judgments -= spent
 	if !ok {
 		s.chains.unjudged = new(s.unjudgedFinding())

@@ -4,9 +4,10 @@
 package stronglyconnected
 
 // Components returns the strongly connected components of the graph whose
-// vertex v has an edge to each vertex adjacency[v] names, every one of them
-// below len(adjacency). A component comes after every one its edges reach,
-// its members in the order the search met them.
+// vertex v has an edge to each vertex w that adjacency[v] names with
+// 0 <= w < len(adjacency); an edge outside that range leads to nothing. A
+// component comes after every one its edges reach, its members in the order
+// the search met them.
 func Components(adjacency [][]int) [][]int {
 	visitor := &adjacencyVisitor{adjacency: adjacency, members: make([]int, 0, len(adjacency)),
 		ends: make([]int, 0, len(adjacency))}
@@ -33,12 +34,14 @@ type adjacencyVisitor struct {
 	ends      []int
 }
 
-// Edge returns from's edge at index, every edge being one the search walks.
+// Edge returns from's edge at index, followed where it names a vertex in
+// 0 <= to < len(visitor.adjacency).
 func (visitor *adjacencyVisitor) Edge(from, index int) (to int, follow, more bool) {
 	if index == len(visitor.adjacency[from]) {
 		return 0, false, false
 	}
-	return visitor.adjacency[from][index], true, true
+	to = visitor.adjacency[from][index]
+	return to, to >= 0 && to < len(visitor.adjacency), true
 }
 
 // LeaveVertex keeps nothing of a vertex left.

@@ -80,7 +80,7 @@ func TestVerify_EachBoundIsHeldToTheKindsThatTakeIt(t *testing.T) {
 			return &ir.Union{Variants: []ir.Variant{{Type: leafRef}}, Constraints: constraints}
 		}, unasked: true},
 		{name: "enum of string", node: enumOf(ir.PrimitiveString), takes: text},
-		{name: "enum of uuid", node: enumOf(ir.PrimitiveUUID), takes: text},
+		{name: "enum of uuid", node: enumOf(ir.PrimitiveUUID)},
 		{name: "enum of bytes", node: enumOf(ir.PrimitiveBytes), takes: text},
 		{name: "enum of int32", node: enumOf(ir.PrimitiveInt32), takes: numbers},
 		{name: "enum of decimal", node: enumOf(ir.PrimitiveDecimal), takes: numbers},

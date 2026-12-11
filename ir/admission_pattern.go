@@ -9,60 +9,149 @@ import (
 	"unicode/utf8"
 )
 
-// maxPatternWork bounds judging one text against one pattern: the pattern's
-// size, each count's operand written out as often as it counts, times the
-// text's length plus one, which Go's regexp matches in time proportional to.
-// A pattern past it is not compiled, and a judgment past it answers unknown.
-const maxPatternWork = 1 << 20
+const (
+	// DefaultPatternCompileBudget is the default total compiled pattern size a
+	// [PatternCache] compiles across its lifetime.
+	DefaultPatternCompileBudget = 1 << 18
+	// maxPatternBytes bounds the byte length of a single pattern compiled.
+	maxPatternBytes = 4096
+	// maxPatternCompileSize bounds a single pattern's expanded size compiled.
+	maxPatternCompileSize = 1 << 14
+	// maxPatternWork bounds judging one text against one pattern: the pattern's
+	// expanded size times the text's length plus one, which Go's regexp matches
+	// in time proportional to.
+	maxPatternWork = 1 << 20
+)
+
+// PatternCache compiles and caches ECMA-262 regular expressions in the subset
+// Go's regexp reads alike (docs/ir/values.md#patterns), bounding total
+// compilation size across its lifetime. A nil or zero value has no compile
+// budget and answers unknown; construct one with [NewPatternCache]. It is not
+// safe for concurrent use.
+type PatternCache struct {
+	matchers   map[string]patternMatcher
+	budgetLeft int
+}
+
+// NewPatternCache returns a cache that compiles patterns up to compileBudget
+// total size units, clamped below at zero.
+func NewPatternCache(compileBudget int) *PatternCache {
+	return &PatternCache{budgetLeft: max(compileBudget, 0)}
+}
+
+// BudgetLeft returns the remaining compilation size units available in cache,
+// or 0 for a nil cache.
+func (cache *PatternCache) BudgetLeft() int {
+	if cache == nil {
+		return 0
+	}
+	return cache.budgetLeft
+}
+
+// Match judges text against an ECMA-262 pattern as a RegExp written without
+// flags tests it, reusing compiled matchers from cache. It answers unknown
+// when cache is nil or out of compile budget, pattern lies outside the
+// supported subset or compile bounds, text holds a character past the Basic
+// Multilingual Plane, or match work exceeds the per-match bound.
+func (cache *PatternCache) Match(pattern, text string) Admission {
+	if cache == nil {
+		return AdmitsUnknown
+	}
+	return patternAnswer(pattern, text, cache, nil).admission
+}
+
+// store records compiled under pattern in cache, lazily allocating its map.
+func (cache *PatternCache) store(pattern string, compiled patternMatcher) {
+	if cache.matchers == nil {
+		cache.matchers = map[string]patternMatcher{}
+	}
+	cache.matchers[pattern] = compiled
+}
 
 // patternMatcher is a pattern as compileReadAlike reads it: its matcher, nil
-// where none is compiled, and its size.
+// where none is compiled, and its expanded size.
 type patternMatcher struct {
 	matcher *regexp.Regexp
 	size    int
 }
 
-// patternMatchers holds each pattern a reader has read, for its life.
-type patternMatchers map[string]patternMatcher
-
 // patternAnswer judges text against an ECMA-262 pattern as a RegExp written
 // without flags tests it (docs/ir/values.md#patterns): unknown where the
 // pattern lies outside the subset Go's regexp reads alike, text holds a
-// character past the Basic Multilingual Plane, or the work passes
-// maxPatternWork. A nil matchers compiles the pattern afresh.
-func patternAnswer(pattern, text string, matchers patternMatchers) admissionAnswer {
+// character past the Basic Multilingual Plane, work passes maxPatternWork, or
+// compilation budget runs out. A nil cache compiles uncached.
+func patternAnswer(pattern, text string, cache *PatternCache, judgmentsLeft *int) admissionAnswer {
 	if !basicMultilingual(text) {
 		return undecided()
 	}
-	read := matchers.matcher(pattern)
+	if cache != nil {
+		if read, cached := cache.matchers[pattern]; cached {
+			return matchCompiled(read, text)
+		}
+	}
+	if len(pattern) > maxPatternBytes {
+		return undecided()
+	}
+	return compileAndMatch(pattern, text, cache, judgmentsLeft)
+}
+
+// compileAndMatch scans pattern, verifies work and compile bounds before
+// calling regexp.Compile, charges compilation size against cache and
+// judgmentsLeft, stores the outcome in cache when non-nil, and judges text.
+func compileAndMatch(pattern, text string, cache *PatternCache, judgmentsLeft *int) admissionAnswer {
+	size, alike := scanPattern(pattern)
+	cost := max(1, size)
+	if !alike || size > maxPatternCompileSize {
+		if spendPatternBudget(cache, judgmentsLeft, 1) && cache != nil {
+			cache.store(pattern, patternMatcher{size: cost})
+		}
+		return undecided()
+	}
+	if cost > maxPatternWork/(len(text)+1) {
+		return undecided()
+	}
+	if !spendPatternBudget(cache, judgmentsLeft, cost) {
+		return undecided()
+	}
+	read := compileReadAlike(pattern, cost)
+	if cache != nil {
+		cache.store(pattern, read)
+	}
+	return matchCompiled(read, text)
+}
+
+// spendPatternBudget charges cost against judgmentsLeft and cache's compile
+// budget when present, halting cleanly without charging either if one runs out.
+func spendPatternBudget(cache *PatternCache, judgmentsLeft *int, cost int) bool {
+	if judgmentsLeft != nil && *judgmentsLeft < cost {
+		*judgmentsLeft = -1
+		return false
+	}
+	if cache != nil && cache.budgetLeft < cost {
+		return false
+	}
+	if judgmentsLeft != nil {
+		*judgmentsLeft -= cost
+	}
+	if cache != nil {
+		cache.budgetLeft -= cost
+	}
+	return true
+}
+
+// matchCompiled matches text against a compiled pattern when within
+// maxPatternWork.
+func matchCompiled(read patternMatcher, text string) admissionAnswer {
 	if read.matcher == nil || read.size > maxPatternWork/(len(text)+1) {
 		return undecided()
 	}
 	return answerOf(read.matcher.MatchString(text))
 }
 
-// matcher returns what is held of pattern, reading each pattern once for the
-// matchers' life.
-func (matchers patternMatchers) matcher(pattern string) patternMatcher {
-	if matchers == nil {
-		return compileReadAlike(pattern)
-	}
-	read, held := matchers[pattern]
-	if !held {
-		read = compileReadAlike(pattern)
-		matchers[pattern] = read
-	}
-	return read
-}
-
-// compileReadAlike compiles pattern where scanPattern reads it alike within
-// maxPatternWork, and holds no matcher otherwise or where Go's regexp refuses
-// it, as it does an unclosed group or a count past 1,000.
-func compileReadAlike(pattern string) patternMatcher {
-	size, alike := scanPattern(pattern)
-	if !alike || size > maxPatternWork {
-		return patternMatcher{size: size}
-	}
+// compileReadAlike compiles pattern, already verified by scanPattern within
+// maxPatternBytes and maxPatternCompileSize, holding no matcher where Go's
+// regexp refuses it, as it does an unclosed group or a count past 1,000.
+func compileReadAlike(pattern string, size int) patternMatcher {
 	matcher, err := regexp.Compile(pattern)
 	if err != nil {
 		return patternMatcher{size: size}
@@ -117,15 +206,16 @@ type patternScan struct {
 	alike    bool
 }
 
-// scanPattern returns pattern's size, stopping once it passes maxPatternWork,
-// and reports whether pattern lies in the subset of ECMA-262, read without
-// flags, that Go's regexp reads alike (docs/ir/values.md#patterns).
+// scanPattern returns pattern's expanded size, stopping once it passes
+// maxPatternCompileSize, and reports whether pattern lies in the subset of
+// ECMA-262, read without flags, that Go's regexp reads alike
+// (docs/ir/values.md#patterns).
 func scanPattern(pattern string) (size int, alike bool) {
 	if !basicMultilingual(pattern) {
 		return 0, false
 	}
 	scan := patternScan{rest: pattern, sizes: []int{0}, alike: true}
-	for scan.alike && scan.rest != "" && scan.total <= maxPatternWork {
+	for scan.alike && scan.rest != "" && scan.total <= maxPatternCompileSize {
 		scan.step()
 	}
 	return scan.total, scan.alike
@@ -148,7 +238,7 @@ func (scan *patternScan) step() {
 	case '^', '$':
 		scan.read(1, itemAssertion)
 	case '*', '+':
-		scan.quantifier(1, 0)
+		scan.quantifier(1, 0, 0)
 	case '?':
 		scan.questionMark()
 	case '{':
@@ -229,14 +319,14 @@ func (scan *patternScan) closeGroup() {
 
 // quantifier reads a quantifier width bytes long, which must follow an atom,
 // as ECMA-262 refuses one anywhere else. copies is how many more times than
-// once a count writes the atom out.
-func (scan *patternScan) quantifier(width, copies int) {
+// once a count writes the atom out, each copy weighing unit.
+func (scan *patternScan) quantifier(width, copies, unit int) {
 	if scan.last != itemAtom {
 		scan.alike = false
 		return
 	}
 	scan.rest = scan.rest[width:]
-	scan.grow(width + copies*scan.lastSize)
+	scan.grow(width + copies*unit)
 	scan.last = itemRepeated
 }
 
@@ -249,7 +339,7 @@ func (scan *patternScan) questionMark() {
 		scan.last = itemLazy
 		return
 	}
-	scan.quantifier(1, 0)
+	scan.quantifier(1, 0, 0)
 }
 
 // braced reads a { opening a count, {n}, {n,} or {n,m} with n at most m. Any
@@ -274,7 +364,13 @@ func (scan *patternScan) braced() {
 		scan.alike = false
 		return
 	}
-	scan.quantifier(closing+1, max(most-1, 0))
+	unit := scan.lastSize
+	if bounded && least < most {
+		// Counted optional repetitions {n,m} (n < m) and {n,} emit an
+		// alternation instruction per repeat in RE2, weighing at least 2.
+		unit = max(2, unit)
+	}
+	scan.quantifier(closing+1, max(most-1, 0), unit)
 }
 
 // repeatCount reads a quantifier's count: at most four decimal digits with no
@@ -305,16 +401,11 @@ func characterEscape(text string) (width int, ok bool) {
 		return 2, true
 	case strings.IndexByte("tnvfr", escaped) >= 0:
 		return 2, true
-	case escaped == 'x' && len(text) >= 4 && isHexDigit(text[2]) && isHexDigit(text[3]):
+	case escaped == 'x' && len(text) >= 4 && isHex(text[2]) && isHex(text[3]):
 		return 4, true
 	default:
 		return 0, false
 	}
-}
-
-// isHexDigit reports whether digit is a hex digit in either case.
-func isHexDigit(digit byte) bool {
-	return '0' <= digit && digit <= '9' || 'a' <= digit && digit <= 'f' || 'A' <= digit && digit <= 'F'
 }
 
 // class reads a class, [...] or [^...]. An empty class is outside the subset:

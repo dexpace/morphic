@@ -67,11 +67,7 @@ func (intersection ConstraintIntersection) Intersect(other ConstraintIntersectio
 // agree on, a disagreeing one left out, as no one value states it, and nil
 // where it holds none: what a value is held to.
 func (intersection ConstraintIntersection) AgreedConstraints() *Constraints {
-	agreed := intersection.constraints.WithoutKeywords(intersection.DisagreeingKeywords()...)
-	if agreed.holdsNothing() {
-		return nil
-	}
-	return agreed
+	return intersection.constraints.WithoutKeywords(intersection.DisagreeingKeywords()...)
 }
 
 // ConstraintsKeepingReceiverOnDisagreement is a new value holding every

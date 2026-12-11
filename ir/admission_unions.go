@@ -30,7 +30,7 @@ func (reader *ValueAdmissionReader) requiredBy(target TypeID) (requires []string
 	end := target
 	typeDef := reader.read(target)
 	if _, alias := typeDef.(*Scalar); alias {
-		if _, read := reader.chains.AnswerFor(target); !read {
+		if _, read := reader.chains.ValueFor(target); !read {
 			return nil, nil
 		}
 		end, _ = reader.aliasChains.End(target)

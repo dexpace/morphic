@@ -101,6 +101,12 @@ func TestConstraintKeywords_YieldsEveryDeclaredKeywordInOrder(t *testing.T) {
 
 	assert.Equal(t, declared, slices.Collect(ir.ConstraintKeywords()))
 	assert.NotContains(t, declared, ir.ConstraintKeyword(0), "the zero value names no keyword")
+	var first ir.ConstraintKeyword
+	for keyword := range ir.ConstraintKeywords() {
+		first = keyword
+		break
+	}
+	assert.Equal(t, declared[0], first, "stopping early yields the first keyword")
 }
 
 // TestConstraintKeyword_StringIsItsFieldsJSONMember holds each declared

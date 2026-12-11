@@ -145,11 +145,11 @@ func aliasTarget(doc *Document, id TypeID, stepsLeft *int) (TypeID, bool) {
 // them, and before the first ID it meets twice, so a chain ending there ends
 // on an alias, whose Base names that ID; its seen-set bounds it by the
 // registry's size.
-func aliasChain(node func(TypeID) (TypeDef, bool), id TypeID) iter.Seq2[TypeID, *Scalar] {
+func aliasChain(lookup TypeLookup, id TypeID) iter.Seq2[TypeID, *Scalar] {
 	return func(yield func(TypeID, *Scalar) bool) {
 		var seen map[TypeID]bool
 		for {
-			typeDef, held := node(id)
+			typeDef, held := lookup(id)
 			if !held || IsNilTypeDef(typeDef) || seen[id] {
 				return
 			}

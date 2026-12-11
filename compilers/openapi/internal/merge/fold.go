@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -846,8 +847,8 @@ func (f *fieldFold) adopts(i declarationIndex, value ir.Value) bool {
 	own := &f.decls[i].property
 	judge := f.g.judgeAt(f.typeAt, f.decls[i].sites())
 	beyond := boundsBeyond(allBounds(judge, &f.merged), allBounds(judge, own))
-	return ir.ConstraintsAdmit(beyond, value) != ir.AdmitsNo && othersEntriesAdmit(f, i, value) &&
-		valueAdmission(f.g.registryReader()).AdmitsAtPosition(f.merged.Type, own.Constraints, value) != ir.AdmitsNo
+	admission, _, _ := valueAdmission(f.g.registryReader()).Admits(f.merged.Type, own.Constraints, value, math.MaxInt)
+	return ir.ConstraintsAdmit(beyond, value) != ir.AdmitsNo && othersEntriesAdmit(f, i, value) && admission != ir.AdmitsNo
 }
 
 // othersEntriesAdmit reports whether each keyword a declaration of the cone

@@ -59,7 +59,7 @@ func (read *enumMembers) add(value *Value) {
 		}
 		read.numbers[decimal] = true
 	case ValueList, ValueObject:
-		spelled, ok := canonicalValue(value, 0)
+		spelled, ok := canonicalValue(value, 0, nil)
 		if !ok {
 			read.foreign = true
 			return
@@ -78,14 +78,14 @@ func (read *enumMembers) add(value *Value) {
 // none past it.
 func spelledTo(value *Value) int {
 	return sort.Search(maxAdmitsDepth+1, func(depth int) bool {
-		_, deeper := canonicalValue(value, depth+1)
+		_, deeper := canonicalValue(value, depth+1, nil)
 		return !deeper
 	})
 }
 
 // judge is whether value, depth levels into the value judged, is a member,
 // answering as comparing it with each by sameValueAnswer would.
-func (read *enumMembers) judge(value *Value, depth int) admissionAnswer {
+func (read *enumMembers) judge(value *Value, depth int, judgmentsLeft *int) admissionAnswer {
 	if read.count == 0 {
 		return refused()
 	}
@@ -104,15 +104,15 @@ func (read *enumMembers) judge(value *Value, depth int) admissionAnswer {
 		return read.found(read.numbers[decimal], read.unparsed, depth)
 	case ValueList, ValueObject, ValueBytes, ValueSymbol, ValueRefKind, ValueConstructor, ValueInfinity,
 		ValueNegativeInfinity, ValueNaN:
-		return read.foundSpelled(value, depth)
+		return read.foundSpelled(value, depth, judgmentsLeft)
 	default:
-		return read.foundSpelled(value, depth)
+		return read.foundSpelled(value, depth, judgmentsLeft)
 	}
 }
 
 // foundSpelled is judge for a value only its canonical spelling compares.
-func (read *enumMembers) foundSpelled(value *Value, depth int) admissionAnswer {
-	spelled, ok := canonicalValue(value, depth)
+func (read *enumMembers) foundSpelled(value *Value, depth int, judgmentsLeft *int) admissionAnswer {
+	spelled, ok := canonicalValue(value, depth, judgmentsLeft)
 	if !ok {
 		return undecided()
 	}

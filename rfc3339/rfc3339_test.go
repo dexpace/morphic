@@ -54,6 +54,10 @@ func TestParses_ReadsEachForm(t *testing.T) {
 		{"a date-time with a comma fraction", "2024-01-01T00:00:00,5Z", rfc3339.DateTime, false},
 		{"a date alone", "2024-01-01", rfc3339.DateTime, false},
 		{"an empty text", "", rfc3339.FullTime, false},
+		{"the zero form with a partial-time", "23:59:59", rfc3339.Form(0), false},
+		{"the zero form with a date-time", "2024-01-01T00:00:00Z", rfc3339.Form(0), false},
+		{"an unknown form with a partial-time", "23:59:59", rfc3339.Form(99), false},
+		{"an unknown form with a date-time", "2024-01-01T00:00:00Z", rfc3339.Form(99), false},
 	} {
 		assert.Equal(t, tc.want, rfc3339.Parses(tc.text, tc.form), "%s: %q", tc.name, tc.text)
 	}

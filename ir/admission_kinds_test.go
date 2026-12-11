@@ -30,7 +30,7 @@ func assertAdmissions(t *testing.T, registry ir.TypeRegistry, rows []admissionRo
 	t.Helper()
 	reader := readerOver(registry, nil)
 	for _, row := range rows {
-		assert.Equal(t, row.want, reader.Admits(row.ref, row.value), "%s", row.name)
+		assert.Equal(t, row.want, admitsOf(reader, row.ref, row.value), "%s", row.name)
 	}
 }
 
@@ -233,8 +233,8 @@ func TestValueAdmissionReader_AnswersUnknownWhereNoTypeIsRead(t *testing.T) {
 	})
 
 	lookup := admissionLookupOf(registry, nil)
-	unheld := ir.NewValueAdmissionReader(func(ir.TypeID) (ir.TypeDef, bool) { return nil, false }, ir.NewAliasChainIndex(lookup), nil)
-	assert.Equal(t, ir.AdmitsUnknown, unheld.Admits(text, textValue("x")), "a node the reader's own lookup does not hold")
+	unheld := ir.NewValueAdmissionReader(func(ir.TypeID) (ir.TypeDef, bool) { return nil, false }, ir.NewAliasChainIndex(lookup), nil, nil)
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(unheld, text, textValue("x")), "a node the reader's own lookup does not hold")
 }
 
 // countingSourceFormat answers yes for every encoding, counting how often it is
@@ -270,15 +270,16 @@ func TestValueAdmissionReader_JudgesEachTypeOncePerValueNode(t *testing.T) {
 			value = objectOf("x", value, "A", textValue("a"))
 		}
 		reader := readerOver(registry, countingSourceFormat{asked: &asks[i]})
-		assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/L0"), value))
+		assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/L0"), value))
 	}
 	assert.Equal(t, [3]int{2, 2, 2}, asks, "the leaf is one value node, its type judged once beside each reference")
 }
 
 // TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes pins
 // that an encoding naming no scheme, one stating only a media type, says what
-// the value holds and not how it is written, so a scalar or a list under it asks
-// the source format nothing, and one naming a scheme asks it once.
+// the value holds and not how it is written, so a scalar, list, or property
+// under it asks the source format nothing, and one naming a scheme asks it
+// once.
 func TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -292,10 +293,17 @@ func TestValueAdmissionReader_AsksTheSourceFormatOnlyOfAnEncodingThatEncodes(t *
 		registry := admissionTypes()
 		registry["type/S"] = &ir.Scalar{ID: "type/S", Base: new(primitiveRef(ir.PrimitiveString)), Encoding: tc.encoding}
 		registry["type/L"] = &ir.List{ID: "type/L", ElementType: primitiveRef(ir.PrimitiveString), Encoding: tc.encoding}
-		for id, value := range map[ir.TypeID]ir.Value{"type/S": textValue("x"), "type/L": listValueOf()} {
+		encodedProp := propertyOf("type/M", "p", primitiveRef(ir.PrimitiveString), false)
+		encodedProp.Encoding = tc.encoding
+		registry["type/M"] = &ir.Model{ID: "type/M", Properties: []ir.Property{encodedProp}}
+		for id, value := range map[ir.TypeID]ir.Value{
+			"type/S": textValue("x"),
+			"type/L": listValueOf(),
+			"type/M": objectOf("p", textValue("x")),
+		} {
 			var asked int
 			reader := readerOver(registry, countingSourceFormat{asked: &asked})
-			assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo(id), value), "%s: %s", tc.name, id)
+			assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo(id), value), "%s: %s", tc.name, id)
 			assert.Equal(t, tc.asks, asked, "%s: %s", tc.name, id)
 		}
 	}
@@ -321,6 +329,6 @@ func TestValueAdmissionReader_AMemberOfACycleAnswersUnknownWhateverItsOwnAnswer(
 			Variants: []ir.Variant{{Type: refTo(other)}}}
 	}
 	for _, id := range []ir.TypeID{"type/Self", "type/Left"} {
-		assert.Equal(t, ir.AdmitsUnknown, readerOver(registry, nil).Admits(refTo(id), textValue("ab")), id)
+		assert.Equal(t, ir.AdmitsUnknown, admitsOf(readerOver(registry, nil), refTo(id), textValue("ab")), id)
 	}
 }

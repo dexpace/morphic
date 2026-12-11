@@ -125,7 +125,7 @@ type chain struct {
 // for the run, through the document's AliasChains index. Like that index, it
 // is not safe for concurrent use.
 type chainAnswerMemo struct {
-	answers *ir.AliasChainAnswers[chainAnswer]
+	values *ir.AliasChainValues[chainAnswer]
 }
 
 // chainAnswer is what one chain leads to, and whether it ends at a primitive.
@@ -134,34 +134,43 @@ type chainAnswer struct {
 	ok bool
 }
 
+// chainAnswerStep implements ir.AliasChainStep for chainAnswer.
+type chainAnswerStep struct {
+	promoter promotion.Promoter
+}
+
+// AtEnd reads the primitive at a chain's end.
+func (step chainAnswerStep) AtEnd(_ ir.TypeID, typeDef ir.TypeDef) chainAnswer {
+	primitive, ok := typeDef.(*ir.Primitive)
+	if !ok {
+		return chainAnswer{}
+	}
+	common := primitive.Common()
+	return chainAnswer{primitive: primitive.PrimitiveKind, sensitive: common.Sensitive,
+		spoken: step.promoter.Writes(common.Unmodeled, promotion.TargetRedaction), ok: true}
+}
+
+// FromNext accumulates encoding, sensitivity, and redaction flags from scalar.
+func (step chainAnswerStep) FromNext(scalar *ir.Scalar, next chainAnswer) chainAnswer {
+	if !next.ok {
+		return next
+	}
+	next.encoded = next.encoded || scalar.Encoding.Encodes()
+	next.sensitive = next.sensitive || scalar.Sensitive
+	next.spoken = next.spoken || step.promoter.Writes(scalar.Unmodeled, promotion.TargetRedaction)
+	return next
+}
+
 // newChainAnswerMemo returns the memo of the answers for compiledDocumentView's
 // chains, a redaction key read as promoter reads it.
 func newChainAnswerMemo(promoter promotion.Promoter, compiledDocumentView *compileddoc.CompiledDocumentView) *chainAnswerMemo {
-	atEnd := func(_ ir.TypeID, td ir.TypeDef) chainAnswer {
-		primitive, ok := td.(*ir.Primitive)
-		if !ok {
-			return chainAnswer{}
-		}
-		common := primitive.Common()
-		return chainAnswer{primitive: primitive.PrimitiveKind, sensitive: common.Sensitive,
-			spoken: promoter.Writes(common.Unmodeled, promotion.TargetRedaction), ok: true}
-	}
-	fromNext := func(scalar *ir.Scalar, next chainAnswer) chainAnswer {
-		if !next.ok {
-			return next
-		}
-		next.encoded = next.encoded || scalar.Encoding.Encodes()
-		next.sensitive = next.sensitive || scalar.Sensitive
-		next.spoken = next.spoken || promoter.Writes(scalar.Unmodeled, promotion.TargetRedaction)
-		return next
-	}
-	return &chainAnswerMemo{answers: ir.NewAliasChainAnswers(compiledDocumentView.AliasChains(), atEnd, fromNext)}
+	return &chainAnswerMemo{values: ir.NewAliasChainValues[chainAnswer](compiledDocumentView.AliasChains(), chainAnswerStep{promoter: promoter})}
 }
 
 // read returns what the chain from id leads to, through each scalar's Base
 // however many there are, and false where it ends at a type that is no
 // primitive, at a type the registry does not hold, or meets a scalar twice.
 func (memo *chainAnswerMemo) read(id ir.TypeID) (chain, bool) {
-	answer, read := memo.answers.AnswerFor(id)
+	answer, read := memo.values.ValueFor(id)
 	return answer.chain, read && answer.ok
 }

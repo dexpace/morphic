@@ -5,6 +5,7 @@ package schema
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -229,7 +230,8 @@ func judgeMembers(loweringContext lowering.Ctx, loweredUnion conjunctionUnion, m
 	judge := newMemberJudge(loweringContext, loweredUnion)
 	var out memberJudgments
 	for _, member := range members {
-		switch judge.reader.Admits(judge.union, member.value) {
+		admission, _, _ := judge.reader.Admits(judge.union, nil, member.value, math.MaxInt)
+		switch admission {
 		case ir.AdmitsYes:
 			out.kept = append(out.kept, member)
 		case ir.AdmitsUnknown:
@@ -285,14 +287,14 @@ func newMemberJudge(loweringContext lowering.Ctx, loweredUnion conjunctionUnion)
 // newReader returns a value reader over j's nodes as they are.
 func (j *memberJudge) newReader() *ir.ValueAdmissionReader {
 	node := judgeLookup(j.nodes)
-	return ir.NewValueAdmissionReader(node, ir.NewAliasChainIndex(node), nil)
+	return ir.NewValueAdmissionReader(node, ir.NewAliasChainIndex(node), nil, nil)
 }
 
 // admittedBy is how many of j's branches admit val.
 func (j *memberJudge) admittedBy(val ir.Value) int {
 	count := 0
 	for _, branch := range j.branches {
-		if j.reader.Admits(branch, val) == ir.AdmitsYes {
+		if admission, _, _ := j.reader.Admits(branch, nil, val, math.MaxInt); admission == ir.AdmitsYes {
 			count++
 		}
 	}
@@ -426,7 +428,7 @@ func (j *memberJudge) branchCore(path string, schema *statement.Schema) (ir.Type
 		}
 		// The kinds node, primitives the reader judges every value against,
 		// answers yes or no.
-		if typeReader.Admits(kinds, val) == ir.AdmitsYes {
+		if admission, _, _ := typeReader.Admits(kinds, nil, val, math.MaxInt); admission == ir.AdmitsYes {
 			set.Members = append(set.Members, ir.EnumMember{Value: val})
 		}
 	}

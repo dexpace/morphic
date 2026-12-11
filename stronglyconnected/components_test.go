@@ -38,6 +38,49 @@ func TestComponents_CondensesNoGraph(t *testing.T) {
 	assert.Empty(t, stronglyconnected.Components(nil))
 }
 
+// TestComponents_IgnoresOutOfRangeEdges pins edges whose target is negative or
+// at least len(adjacency): each leads to nothing while valid edges beside it
+// still form components.
+func TestComponents_IgnoresOutOfRangeEdges(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		adjacency [][]int
+		want      [][]int
+	}{
+		{
+			name: "negative edge target",
+			adjacency: [][]int{
+				0: {-1, 1},
+				1: {-100, 0},
+			},
+			want: [][]int{{0, 1}},
+		},
+		{
+			name: "edge target equal to len(adjacency)",
+			adjacency: [][]int{
+				0: {2, 1},
+				1: {2},
+			},
+			want: [][]int{{1}, {0}},
+		},
+		{
+			name: "edge targets below zero and above len(adjacency)",
+			adjacency: [][]int{
+				0: {-5, 1, 99},
+				1: {0, 3, -1},
+				2: {3, 2, -2, 10},
+			},
+			want: [][]int{{0, 1}, {2}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, stronglyconnected.Components(tc.adjacency))
+		})
+	}
+}
+
 // TestComponents_HoldsToMutualReach holds the components to their definition on
 // random graphs: two vertices share a component exactly where each reaches the
 // other, and a component closes after every other one an edge leads to.

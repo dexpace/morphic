@@ -21,8 +21,8 @@ type Visitor[V comparable] interface {
 }
 
 // Search walks the graph its Visitor reads from each root it is handed,
-// meeting a vertex once across every walk. It is not safe for concurrent use,
-// and its zero value is not ready: NewSearch returns one.
+// meeting a vertex once across every walk. It is not safe for concurrent use.
+// A nil *Search, its zero value, or one built with a nil Visitor does nothing.
 type Search[V comparable] struct {
 	visitor Visitor[V]
 	numbers vertexNumbers[V]
@@ -59,14 +59,37 @@ type vertexNumbers[V comparable] interface {
 	give(vertex V, number int)
 }
 
-// NewSearch returns a search over the graph visitor reads.
+// NewSearch returns a search over the graph visitor reads. A nil visitor
+// produces a search whose methods do nothing.
 func NewSearch[V comparable](visitor Visitor[V]) *Search[V] {
 	return &Search[V]{visitor: visitor, numbers: mapNumbers[V]{}}
 }
 
+// Reset clears the vertices met so s can walk another graph on the same
+// Visitor while reusing its backing storage. A nil *Search or zero Search does
+// nothing.
+func (s *Search[V]) Reset() {
+	if s == nil {
+		return
+	}
+	clear(s.met)
+	s.met = s.met[:0]
+	s.stack = s.stack[:0]
+	s.path = s.path[:0]
+	clear(s.members)
+	s.members = s.members[:0]
+	if numbers, ok := s.numbers.(mapNumbers[V]); ok {
+		clear(numbers)
+	}
+}
+
 // From walks every vertex root reaches that no earlier walk met, following
-// each edge once.
+// each edge once. A nil *Search, a zero Search, or one built with a nil
+// Visitor does nothing.
 func (s *Search[V]) From(root V) {
+	if s == nil || s.visitor == nil || s.numbers == nil {
+		return
+	}
 	if _, met := s.numbers.numberOf(root); met {
 		return
 	}

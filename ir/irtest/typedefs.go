@@ -40,3 +40,41 @@ func RefsTo(ids ...ir.TypeID) []ir.TypeRef {
 	}
 	return out
 }
+
+// ConstraintsOf returns typeDef's Constraints when typeDef is a non-nil IR
+// definition carrying constraints, and nil otherwise.
+func ConstraintsOf(typeDef ir.TypeDef) *ir.Constraints {
+	switch node := typeDef.(type) {
+	case *ir.Scalar:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Model:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Union:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Enum:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.List:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.MapT:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Tuple:
+		if node != nil {
+			return node.Constraints
+		}
+	case *ir.Primitive, *ir.Literal, *ir.External, *ir.Any:
+	default:
+	}
+	return nil
+}

@@ -3,15 +3,19 @@
 
 package ir
 
-import "slices"
+import (
+	"math/bits"
+	"slices"
+)
 
 // AliasChainIndex answers, for every alias a run reads, the type its chain
 // names, how deep the alias sits above it, and the node at a distance up it.
-// It reads each type once and settles each alias once, keeping jumps to its
-// ancestors at powers of two: a chain end costs O(1), and a node at a
-// distance O(log n). It is not safe for concurrent use.
+// It reads each alias once and settles it once, keeping jumps to its ancestors
+// at powers of two: a chain end costs O(1), and a node at a distance O(log n).
+// A nil index, zero value, or nil lookup treats the registry as empty. It is
+// not safe for concurrent use.
 type AliasChainIndex struct {
-	node func(TypeID) (TypeDef, bool)
+	lookup TypeLookup
 	// at places each type read in entries.
 	at      map[TypeID]int
 	entries []aliasChainEntry
@@ -53,10 +57,10 @@ const (
 	chainSettled
 )
 
-// NewAliasChainIndex returns an index over the types node finds. It reads
-// nothing until asked.
-func NewAliasChainIndex(node func(TypeID) (TypeDef, bool)) *AliasChainIndex {
-	return &AliasChainIndex{node: node, at: map[TypeID]int{}}
+// NewAliasChainIndex returns an index over the types lookup finds. It reads
+// nothing until asked, and a nil lookup treats the registry as empty.
+func NewAliasChainIndex(lookup TypeLookup) *AliasChainIndex {
+	return &AliasChainIndex{lookup: lookup}
 }
 
 // End returns the type id's chain names: id itself where id names no alias,
@@ -64,10 +68,11 @@ func NewAliasChainIndex(node func(TypeID) (TypeDef, bool)) *AliasChainIndex {
 // ends at that ID. A cyclic chain has no end: cyclic is true, and the ID
 // returned is the first its walk from id meets twice.
 func (index *AliasChainIndex) End(id TypeID) (end TypeID, cyclic bool) {
-	entry := &index.entries[index.settled(id)]
-	if entry.scalar == nil {
+	at, isAlias := index.settledIfAlias(id)
+	if !isAlias {
 		return id, false
 	}
+	entry := &index.entries[at]
 	return index.entries[entry.end].id, entry.cyclic
 }
 
@@ -75,7 +80,11 @@ func (index *AliasChainIndex) End(id TypeID) (end TypeID, cyclic bool) {
 // alias whose Base names the end and 0 for a type that is no alias, and false
 // for an alias whose chain is cyclic, which has no end to count to.
 func (index *AliasChainIndex) Depth(id TypeID) (int, bool) {
-	entry := &index.entries[index.settled(id)]
+	at, isAlias := index.settledIfAlias(id)
+	if !isAlias {
+		return 0, true
+	}
+	entry := &index.entries[at]
 	return entry.depth, !entry.cyclic
 }
 
@@ -84,7 +93,13 @@ func (index *AliasChainIndex) Depth(id TypeID) (int, bool) {
 // distance is negative or past the depth, or the chain is cyclic. It follows
 // one jump per bit of distance, so a power of two costs one step.
 func (index *AliasChainIndex) Ancestor(id TypeID, distance int) (TypeID, bool) {
-	at := index.settled(id)
+	at, isAlias := index.settledIfAlias(id)
+	if !isAlias {
+		if distance == 0 {
+			return id, true
+		}
+		return "", false
+	}
 	entry := &index.entries[at]
 	if entry.cyclic || distance < 0 || distance > entry.depth {
 		return "", false
@@ -92,26 +107,110 @@ func (index *AliasChainIndex) Ancestor(id TypeID, distance int) (TypeID, bool) {
 	return index.entries[index.ancestor(at, distance)].id, true
 }
 
+// AdmitsNullAlone reports whether ref admits null and nothing else: ref is
+// nullable and its target, read through alias scalars, resolves cleanly to a
+// closed empty [Enum] ([IsEmptyEnum]). A nil index or lookup returns false.
+func (index *AliasChainIndex) AdmitsNullAlone(ref TypeRef) bool {
+	if !ref.Nullable || index == nil {
+		return false
+	}
+	if at, read := index.at[ref.Target]; read {
+		entry := &index.entries[at]
+		if entry.cyclic {
+			return false
+		}
+		if entry.scalar != nil {
+			entry = &index.entries[entry.end]
+		}
+		return IsEmptyEnum(entry.typeDef)
+	}
+	typeDef, held := index.lookupNode(ref.Target)
+	if !held {
+		return false
+	}
+	scalar, isScalar := typeDef.(*Scalar)
+	if !isScalar || scalar.Base == nil {
+		return IsEmptyEnum(typeDef)
+	}
+	entry := &index.entries[index.settledAlias(ref.Target, scalar)]
+	return !entry.cyclic && IsEmptyEnum(index.entries[entry.end].typeDef)
+}
+
 // ancestor returns the entry distance hops up the chain of the acyclic entry
 // at, distance at most its depth.
 func (index *AliasChainIndex) ancestor(at, distance int) int {
-	for k := 0; distance > 0; k++ {
+	for bit := 0; distance > 0; bit++ {
 		if distance&1 != 0 {
-			at = index.entries[at].jumps[k]
+			at = index.entries[at].jumps[bit]
 		}
 		distance >>= 1
 	}
 	return at
 }
 
+// lookupNode returns the non-nil node lookup holds at id, or false when index
+// or lookup is nil, id is absent, or the stored entry is a typed nil.
+func (index *AliasChainIndex) lookupNode(id TypeID) (TypeDef, bool) {
+	if index == nil || index.lookup == nil {
+		return nil, false
+	}
+	typeDef, held := index.lookup(id)
+	if !held || IsNilTypeDef(typeDef) {
+		return nil, false
+	}
+	return typeDef, true
+}
+
+// settledIfAlias returns the settled entry index for id when id names an alias
+// scalar, and false when id is missing or names a non-alias node without
+// allocating an entry for uncached non-aliases.
+func (index *AliasChainIndex) settledIfAlias(id TypeID) (int, bool) {
+	if index == nil {
+		return 0, false
+	}
+	if at, read := index.at[id]; read {
+		return at, index.entries[at].scalar != nil
+	}
+	typeDef, held := index.lookupNode(id)
+	if !held {
+		return 0, false
+	}
+	scalar, isScalar := typeDef.(*Scalar)
+	if !isScalar || scalar.Base == nil {
+		return 0, false
+	}
+	return index.settledAlias(id, scalar), true
+}
+
+// settledNode records typeDef for an uncached id, settling its chain if it is
+// an alias scalar, and returns its entry index.
+func (index *AliasChainIndex) settledNode(id TypeID, typeDef TypeDef) int {
+	if scalar, isScalar := typeDef.(*Scalar); isScalar && scalar.Base != nil {
+		return index.settledAlias(id, scalar)
+	}
+	return index.appendEntry(aliasChainEntry{id: id, typeDef: typeDef, state: chainSettled})
+}
+
+// appendEntry appends entry to index.entries, lazily initializing index.at,
+// and returns its index.
+func (index *AliasChainIndex) appendEntry(entry aliasChainEntry) int {
+	if index.at == nil {
+		index.at = map[TypeID]int{}
+	}
+	at := len(index.entries)
+	index.at[entry.id] = at
+	index.entries = append(index.entries, entry)
+	return at
+}
+
 // entryOf returns the entry of id, reading id's node the first time it is
-// asked.
+// asked along a chain walk.
 func (index *AliasChainIndex) entryOf(id TypeID) int {
 	if at, read := index.at[id]; read {
 		return at
 	}
 	entry := aliasChainEntry{id: id}
-	if typeDef, held := index.node(id); held && !IsNilTypeDef(typeDef) {
+	if typeDef, held := index.lookupNode(id); held {
 		if scalar, alias := typeDef.(*Scalar); alias && scalar.Base != nil {
 			entry.scalar = scalar
 		} else {
@@ -121,17 +220,15 @@ func (index *AliasChainIndex) entryOf(id TypeID) int {
 	if entry.scalar == nil {
 		entry.state = chainSettled
 	}
-	at := len(index.entries)
-	index.at[id] = at
-	index.entries = append(index.entries, entry)
-	return at
+	return index.appendEntry(entry)
 }
 
-// settled returns the entry of id with its chain settled: every alias on the
-// way to the first type that is no alias, one settled already, or one the walk
-// met before, which closes a cycle, is settled from the one above it.
-func (index *AliasChainIndex) settled(id TypeID) int {
-	start := index.entryOf(id)
+// settledAlias inserts the uncached alias scalar at id and settles its chain:
+// every alias on the way to the first type that is no alias, one settled
+// already, or one the walk met before, which closes a cycle, is settled from
+// the one above it.
+func (index *AliasChainIndex) settledAlias(id TypeID, scalar *Scalar) int {
+	start := index.appendEntry(aliasChainEntry{id: id, scalar: scalar})
 	var path []int
 	at := start
 	for index.entries[at].state == chainUnsettled {
@@ -179,17 +276,8 @@ func (index *AliasChainIndex) settleAbove(at, next int) {
 		return
 	}
 	entry.depth = below.depth + 1
-	entry.jumps = append(make([]int, 0, bitLength(entry.depth)), next)
-	for k := 0; 2<<k <= entry.depth; k++ {
-		entry.jumps = append(entry.jumps, index.entries[entry.jumps[k]].jumps[k])
+	entry.jumps = append(make([]int, 0, bits.Len(uint(entry.depth))), next)
+	for bit := 0; 2<<bit <= entry.depth; bit++ {
+		entry.jumps = append(entry.jumps, index.entries[entry.jumps[bit]].jumps[bit])
 	}
-}
-
-// bitLength returns how many binary digits value takes, value positive.
-func bitLength(value int) int {
-	length := 0
-	for ; value > 0; value >>= 1 {
-		length++
-	}
-	return length
 }

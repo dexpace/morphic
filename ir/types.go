@@ -335,8 +335,9 @@ type Discriminator struct {
 	// a hierarchy's base or subtype, and no value is empty. Nil on a union, it
 	// routes by type name; otherwise it holds the routes declared or inferred
 	// and the one the source implies to each variant they leave out. On a
-	// model it is the whole route table. An encoder picks the tag from the
-	// Mapping of the discriminator it writes for.
+	// model, Mapping and DecodeOnlyRoutes together hold the whole route table.
+	// An encoder picks the tag from the Mapping of the discriminator it writes
+	// for.
 	Mapping map[string]TypeID `json:"mapping,omitempty"`
 	// DecodeOnlyRoutes maps a wire value to the type a payload carrying it
 	// routes to, for each route the source gives that Mapping leaves out,
@@ -624,3 +625,15 @@ func (*Any) Kind() TypeKind { return KindAny }
 // one of them; only the unexported typeDef() marker stays declared per kind, so
 // embedding TypeCommon elsewhere cannot join the sealed sum.
 func (c *TypeCommon) Common() *TypeCommon { return c }
+
+// TypeLookup finds a type node by its ID, reporting whether the registry or
+// store holds one. [TypeRegistry.Lookup] satisfies it.
+type TypeLookup func(TypeID) (TypeDef, bool)
+
+// IsEmptyEnum reports whether typeDef is a closed [Enum] with no members
+// (docs/ir/enums.md#the-empty-enum): a type that admits no value on its own
+// and null alone behind a nullable reference.
+func IsEmptyEnum(typeDef TypeDef) bool {
+	enum, isEnum := typeDef.(*Enum)
+	return isEnum && enum != nil && enum.Closed && len(enum.Members) == 0
+}

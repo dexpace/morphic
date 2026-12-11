@@ -4,6 +4,7 @@
 package merge
 
 import (
+	"math"
 	"reflect"
 	"slices"
 
@@ -185,7 +186,8 @@ func nullAlone(j typeJudge, a ir.TypeRef, at ir.TypeDef, b ir.TypeRef, bt ir.Typ
 		other, flip = a, true
 	}
 	rel := relUnrelated
-	switch valueAdmission(j.registryReader).Admits(other, ir.Value{Kind: ir.ValueNull}) {
+	admission, _, _ := valueAdmission(j.registryReader).Admits(other, nil, ir.Value{Kind: ir.ValueNull}, math.MaxInt)
+	switch admission {
 	case ir.AdmitsYes:
 		rel = firstTypeIsNarrower
 	case ir.AdmitsNo:
@@ -620,7 +622,8 @@ func (j typeJudge) againstKind(typeDef ir.TypeDef, kindRef ir.TypeRef, kindNode 
 	if !ok {
 		return relUnrelated
 	}
-	switch valueAdmission(j.registryReader).Admits(kindRef, lit.Value) {
+	admission, _, _ := valueAdmission(j.registryReader).Admits(kindRef, nil, lit.Value, math.MaxInt)
+	switch admission {
 	case ir.AdmitsNo:
 		return relDisjoint
 	case ir.AdmitsUnknown:
@@ -892,7 +895,7 @@ func (r registryReader) topAt(typeDef ir.TypeDef, depth int) bool {
 	if scalar.Base == nil || !aliasAddsNothingBeyondBase(scalar) && (depth != 0 || !aliasAddsNothingBeyondItsUse(scalar)) {
 		return false
 	}
-	top, read := r.chainAnswerMemos(nil).endsOnTopType.AnswerFor(scalar.Base.Target)
+	top, read := r.chainAnswerMemos(nil).endsOnTopType.ValueFor(scalar.Base.Target)
 	return read && top
 }
 

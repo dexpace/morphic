@@ -35,13 +35,24 @@ type keptEntryLink struct {
 	next  *keptEntryLink
 }
 
-// addAliasFacts is what an alias chain adds from scalar, given what the chain
-// beyond scalar's Base adds: scalar's own facts before those.
-func addAliasFacts(scalar *Scalar, next *aliasChainFacts) *aliasChainFacts {
+// aliasChainFactsStep implements [AliasChainStep] for alias-chain admission
+// facts.
+type aliasChainFactsStep struct{}
+
+// AtEnd returns empty facts for the type a chain ends on.
+func (aliasChainFactsStep) AtEnd(TypeID, TypeDef) *aliasChainFacts {
+	return &aliasChainFacts{}
+}
+
+// FromNext prepends scalar's bounds, encodings, and unmodeled entries onto
+// next.
+func (aliasChainFactsStep) FromNext(scalar *Scalar, next *aliasChainFacts) *aliasChainFacts {
 	facts := &aliasChainFacts{
-		bounds:    ConstraintIntersectionOf(scalar.Constraints).Intersect(next.bounds),
-		encodings: next.encodings, entries: next.entries,
-		unreadAssertion: next.unreadAssertion, rewritesWire: next.rewritesWire,
+		bounds:          ConstraintIntersectionOf(scalar.Constraints).Intersect(next.bounds),
+		encodings:       next.encodings,
+		entries:         next.entries,
+		unreadAssertion: next.unreadAssertion,
+		rewritesWire:    next.rewritesWire,
 	}
 	if scalar.Encoding.Encodes() {
 		facts.encodings = &encodingLink{encoding: scalar.Encoding, next: facts.encodings}
@@ -64,9 +75,10 @@ func addAliasFacts(scalar *Scalar, next *aliasChainFacts) *aliasChainFacts {
 // judge is what the facts decide of value as reader judges it. A yes is
 // unknown where an alias keeps an entry ir cannot read or an encoding writes
 // another type on the wire, as the value is then not one the types below read.
-func (facts *aliasChainFacts) judge(reader *ValueAdmissionReader, value *Value, depth int) admissionAnswer {
+func (facts *aliasChainFacts) judge(reader *ValueAdmissionReader, value *Value, depth int,
+	judgmentsLeft *int) admissionAnswer {
 	sourceFormats := reader.sourceFormats
-	judged := intersectionAnswer(facts.bounds, value, depth, reader.patterns)
+	judged := intersectionAnswer(facts.bounds, value, depth, reader.patterns, judgmentsLeft)
 	for link := facts.encodings; link != nil; link = link.next {
 		judged = judged.and(askEncoding(sourceFormats, link.encoding, value))
 	}
@@ -77,6 +89,18 @@ func (facts *aliasChainFacts) judge(reader *ValueAdmissionReader, value *Value, 
 		judged = judged.yesToUnknown()
 	}
 	return judged
+}
+
+// isLeafNode reports whether node is a leaf type whose admission requires no
+// traversal of other type nodes.
+func isLeafNode(node TypeDef) bool {
+	switch node.(type) {
+	case *Primitive, *Any, *Enum, *Literal:
+		return true
+	case nil, *Scalar, *Model, *Union, *List, *MapT, *Tuple, *External:
+	default:
+	}
+	return false
 }
 
 // localAnswer is what the node at id decides of value itself, and the edges
@@ -90,8 +114,8 @@ func (call *admissionCall) localAnswer(id TypeID, node TypeDef, value *Value, de
 	if _, isModel := node.(*Model); isModel {
 		return call.modelAnswer(id, value, depth)
 	}
-	if judged, leaf := call.reader.leafAnswer(node, value, depth); leaf {
-		return judged, nil
+	if isLeafNode(node) {
+		return call.reader.leafAnswer(node, value, depth, &call.judgmentsLeft), nil
 	}
 	kept := keptEntryAnswer(node.Common().Unmodeled, call.reader.sourceFormats, value)
 	switch typed := node.(type) {
@@ -102,7 +126,8 @@ func (call *admissionCall) localAnswer(id TypeID, node TypeDef, value *Value, de
 	case *MapT:
 		return kept.and(call.mapAnswer(typed, value, depth)), nil
 	case *Union:
-		return kept.and(constraintsAnswer(typed.Constraints, value, depth, call.reader.patterns)), call.reader.unionEdges(id, typed)
+		return kept.and(constraintsAnswer(typed.Constraints, value, depth, call.reader.patterns, &call.judgmentsLeft)),
+			call.reader.unionEdges(id, typed)
 	case *Primitive, *Scalar, *Model, *Enum, *Literal, *External, *Any:
 		// A model and a leaf are answered above. An opaque scalar or an
 		// external type decides nothing: no alias chain ends on an alias but a
@@ -112,9 +137,8 @@ func (call *admissionCall) localAnswer(id TypeID, node TypeDef, value *Value, de
 	return kept.and(undecided()), nil
 }
 
-// leafAnswer is what node decides of value where it is a leaf, a node no
-// other type is judged through, and false for any other node.
-func (reader *ValueAdmissionReader) leafAnswer(node TypeDef, value *Value, depth int) (admissionAnswer, bool) {
+// leafAnswer is what a leaf node (isLeafNode) decides of value.
+func (reader *ValueAdmissionReader) leafAnswer(node TypeDef, value *Value, depth int, judgmentsLeft *int) admissionAnswer {
 	var local admissionAnswer
 	switch typed := node.(type) {
 	case *Primitive:
@@ -122,14 +146,14 @@ func (reader *ValueAdmissionReader) leafAnswer(node TypeDef, value *Value, depth
 	case *Any:
 		local = admitted()
 	case *Enum:
-		local = reader.enumAnswer(typed, value, depth)
+		local = reader.enumAnswer(typed, value, depth, judgmentsLeft)
 	case *Literal:
-		local = sameValueAnswer(&typed.Value, value, depth)
-	case nil, *Scalar, *Model, *Union, *List, *MapT, *Tuple, *External:
-		return admissionAnswer{}, false
+		local = sameValueAnswer(&typed.Value, value, depth, judgmentsLeft)
+	case *Scalar, *Model, *Union, *List, *MapT, *Tuple, *External:
+		// Only leaf nodes reach leafAnswer (isLeafNode).
 	default:
 	}
-	return keptEntryAnswer(node.Common().Unmodeled, reader.sourceFormats, value).and(local), true
+	return keptEntryAnswer(node.Common().Unmodeled, reader.sourceFormats, value).and(local)
 }
 
 // primitiveAnswer judges value against a primitive kind as PrimitiveAdmits
@@ -148,14 +172,14 @@ func primitiveAnswer(kind PrimitiveKind, value *Value) admissionAnswer {
 // enumAnswer judges value against an enum and its bounds. A flags enum may
 // combine members, so a value it does not list is unknown, and an open enum
 // judges one by its value kind.
-func (reader *ValueAdmissionReader) enumAnswer(enum *Enum, value *Value, depth int) admissionAnswer {
-	bounds := constraintsAnswer(enum.Constraints, value, depth, reader.patterns)
+func (reader *ValueAdmissionReader) enumAnswer(enum *Enum, value *Value, depth int, judgmentsLeft *int) admissionAnswer {
+	bounds := constraintsAnswer(enum.Constraints, value, depth, reader.patterns, judgmentsLeft)
 	members, read := reader.enums[enum]
 	if !read {
 		members = readEnumMembers(enum.Members)
 		reader.enums[enum] = members
 	}
-	member := members.judge(value, depth)
+	member := members.judge(value, depth, judgmentsLeft)
 	switch {
 	case member.admission == AdmitsYes:
 		return bounds
@@ -173,12 +197,15 @@ func (call *admissionCall) listAnswer(list *List, value *Value, depth int) admis
 	if value.Kind != ValueList {
 		return kindRefused(list)
 	}
-	judged := constraintsAnswer(list.Constraints, value, depth, call.reader.patterns)
+	judged := constraintsAnswer(list.Constraints, value, depth, call.reader.patterns, &call.judgmentsLeft)
 	if list.Encoding.Encodes() {
 		judged = judged.and(askEncoding(call.reader.sourceFormats, list.Encoding, value))
 	}
 	for i := range value.List {
 		judged = judged.and(call.judgeRef(list.ElementType, &value.List[i], depth+1))
+		if call.judgmentsLeft < 0 {
+			return undecided()
+		}
 	}
 	return judged
 }
@@ -188,7 +215,7 @@ func (call *admissionCall) tupleAnswer(tuple *Tuple, value *Value, depth int) ad
 	if value.Kind != ValueList {
 		return kindRefused(tuple)
 	}
-	judged := constraintsAnswer(tuple.Constraints, value, depth, call.reader.patterns)
+	judged := constraintsAnswer(tuple.Constraints, value, depth, call.reader.patterns, &call.judgmentsLeft)
 	for i := range value.List {
 		element := tuple.Rest
 		if i < len(tuple.ElementTypes) {
@@ -198,6 +225,9 @@ func (call *admissionCall) tupleAnswer(tuple *Tuple, value *Value, depth int) ad
 			return refused()
 		}
 		judged = judged.and(call.judgeRef(*element, &value.List[i], depth+1))
+		if call.judgmentsLeft < 0 {
+			return undecided()
+		}
 	}
 	return judged
 }
@@ -207,10 +237,13 @@ func (call *admissionCall) mapAnswer(mapType *MapT, value *Value, depth int) adm
 	if value.Kind != ValueObject {
 		return kindRefused(mapType)
 	}
-	judged := constraintsAnswer(mapType.Constraints, value, depth, call.reader.patterns)
+	judged := constraintsAnswer(mapType.Constraints, value, depth, call.reader.patterns, &call.judgmentsLeft)
 	for i := range value.Object {
 		judged = judged.and(call.keyAnswer(mapType.Key, value.Object[i].Name, depth))
 		judged = judged.and(call.judgeRef(mapType.Value, &value.Object[i].Value, depth+1))
+		if call.judgmentsLeft < 0 {
+			return undecided()
+		}
 	}
 	return judged
 }

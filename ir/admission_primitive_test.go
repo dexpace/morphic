@@ -268,11 +268,11 @@ func TestValueAdmissionReader_HoldsTheInfinitiesAndNaNToTheBoundsOfAFloat(t *tes
 	infinity, negativeInfinity, nan := ir.Value{Kind: ir.ValueInfinity}, ir.Value{Kind: ir.ValueNegativeInfinity}, ir.Value{Kind: ir.ValueNaN}
 	atMost := &ir.Constraints{Max: new(ir.BigVal("4"))}
 
-	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/positive"), infinity), "above the chain's minimum")
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/positive"), negativeInfinity), "below it")
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/positive"), nan), "NaN against it")
-	assert.Equal(t, ir.AdmitsNo, reader.AdmitsAtPosition(float64Ref, atMost, infinity), "past the position's maximum")
-	assert.Equal(t, ir.AdmitsYes, reader.AdmitsAtPosition(float64Ref, atMost, negativeInfinity), "within it")
-	assert.Equal(t, ir.AdmitsNo, reader.AdmitsAtPosition(float64Ref, atMost, nan), "NaN against it")
-	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/near"), negativeInfinity), "beside a maximum no one value states")
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/positive"), infinity), "above the chain's minimum")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/positive"), negativeInfinity), "below it")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/positive"), nan), "NaN against it")
+	assert.Equal(t, ir.AdmitsNo, admitsAt(reader, float64Ref, atMost, infinity), "past the position's maximum")
+	assert.Equal(t, ir.AdmitsYes, admitsAt(reader, float64Ref, atMost, negativeInfinity), "within it")
+	assert.Equal(t, ir.AdmitsNo, admitsAt(reader, float64Ref, atMost, nan), "NaN against it")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(reader, refTo("type/near"), negativeInfinity), "beside a maximum no one value states")
 }

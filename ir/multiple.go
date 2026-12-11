@@ -122,7 +122,8 @@ func stepBound(decimal Decimal) (exceeds bool, work int) {
 	case digits > maxStepCoefficientDigits:
 		return true, 0
 	}
-	numerator, work := coefficient(decimal), digits
+	numerator := coefficient(decimal)
+	work = digits
 	twos := min(int64(numerator.TrailingZeroBits()), -low)
 	if twos > maxStrippedExponent {
 		return true, work

@@ -583,42 +583,43 @@ func TestValueAdmissionReader_JudgesAPatternWhereverItIsWritten(t *testing.T) {
 		{"a position, an unread pattern beside a length it breaks", primitiveRef(ir.PrimitiveString),
 			&ir.Constraints{Pattern: "^(?=a)", MaxLength: new(int64(1))}, textValue("ab"), ir.AdmitsNo},
 	} {
-		assert.Equal(t, tc.want, reader.AdmitsAtPosition(tc.ref, tc.own, tc.value), "%s", tc.name)
+		assert.Equal(t, tc.want, admitsAt(reader, tc.ref, tc.own, tc.value), "%s", tc.name)
 	}
 }
 
-// TestValueAdmissionReader_ChargesAPatternItReadsOnce pins what
-// AdmitsAtPositionWithin spends on a pattern: one judgment the first time the
-// reader, or a reader Fresh relates, reads it, wherever it is written, a
-// pattern outside the subset included, and none after, so a limit one short
-// of the first judgment's needs answers unknown.
+// TestValueAdmissionReader_ChargesAPatternItReadsOnce pins what Admits spends
+// on a pattern: its compilation size the first time the reader, or a reader
+// Fresh relates, compiles it, wherever it is written (1 for a pattern outside
+// the subset), and none after, so a limit one short of the first judgment's
+// needs answers unknown without compiling or caching it.
 func TestValueAdmissionReader_ChargesAPatternItReadsOnce(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name  string
-		ref   ir.TypeRef
-		own   *ir.Constraints
-		value ir.Value
-		// first is what the first judgment spends, a pattern read among it.
-		first int
+		name        string
+		ref         ir.TypeRef
+		own         *ir.Constraints
+		value       ir.Value
+		first       int
+		compileCost int
 	}{
-		{"an alias", refTo("type/alias"), nil, textValue("ab"), 2},
-		{"an enum", refTo("type/enum"), nil, textValue("ab"), 2},
-		{"a union", refTo("type/union"), nil, textValue("ab"), 3},
-		{"a property", refTo("type/model"), nil, objectOf("p", textValue("ab")), 3},
-		{"a position", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}, textValue("ab"), 2},
-		{"a position, outside the subset", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^(?=a)"}, textValue("ab"), 2},
+		{"an alias", refTo("type/alias"), nil, textValue("ab"), 3, 2},
+		{"an enum", refTo("type/enum"), nil, textValue("ab"), 3, 2},
+		{"a union", refTo("type/union"), nil, textValue("ab"), 4, 2},
+		{"a property", refTo("type/model"), nil, objectOf("p", textValue("ab")), 5, 2},
+		{"a position", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}, textValue("ab"), 3, 2},
+		{"a position, outside the subset", primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^(?=a)"}, textValue("ab"), 2, 1},
 	} {
 		reader := readerOver(patternedTypes(), nil)
-		admission, spent, ok := reader.AdmitsAtPositionWithin(tc.ref, tc.own, tc.value, tc.first-1)
+		admission, spent, ok := reader.Admits(tc.ref, tc.own, tc.value, tc.first-1)
 		assert.Equal(t, []any{ir.AdmitsUnknown, tc.first - 1, false}, []any{admission, spent, ok}, "%s: one short", tc.name)
 
 		reader = readerOver(patternedTypes(), nil)
-		_, spent, ok = reader.AdmitsAtPositionWithin(tc.ref, tc.own, tc.value, tc.first)
+		_, spent, ok = reader.Admits(tc.ref, tc.own, tc.value, tc.first)
 		assert.Equal(t, []any{tc.first, true}, []any{spent, ok}, "%s: enough", tc.name)
-		_, again, _ := reader.AdmitsAtPositionWithin(tc.ref, tc.own, tc.value, tc.first)
-		_, fresh, _ := reader.Fresh().AdmitsAtPositionWithin(tc.ref, tc.own, tc.value, tc.first)
-		assert.Equal(t, []int{tc.first - 1, tc.first - 1}, []int{again, fresh}, "%s: read already", tc.name)
+		_, again, _ := reader.Admits(tc.ref, tc.own, tc.value, tc.first)
+		_, fresh, _ := reader.Fresh().Admits(tc.ref, tc.own, tc.value, tc.first)
+		wantWarm := tc.first - tc.compileCost
+		assert.Equal(t, []int{wantWarm, wantWarm}, []int{again, fresh}, "%s: read already", tc.name)
 	}
 }
 
@@ -638,26 +639,83 @@ func TestValueAdmissionReader_ReadsAPatternAsASearch(t *testing.T) {
 		{"[0-9]+", "v12", ir.AdmitsYes},
 		{"^[0-9]+$", "v12", ir.AdmitsNo},
 	} {
-		got := reader.AdmitsAtPosition(primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: tc.pattern}, textValue(tc.text))
+		got := admitsAt(reader, primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: tc.pattern}, textValue(tc.text))
 		assert.Equal(t, tc.want, got, "%q against %q", tc.pattern, tc.text)
 	}
 }
 
-// TestConstraintsAdmit_AnswersUnknownPastTheWorkBound pins the bound on one
-// judgment's work: a pattern's size, each count's operand written out, times
-// the text's length plus one, at most 1 << 20. a, of size 1, judges a text of
-// 1,048,575 bytes and not one of 1,048,576, and a pattern whose counts write
-// out more than the bound judges no text.
+// TestConstraintsAdmit_AnswersUnknownPastTheWorkBound pins exact N vs N+1
+// boundaries on pattern byte length (4096 vs 4097), compiled expanded size
+// (16384 vs 16385, with counted optional repetitions weighing at least 2 per
+// repeat), and per-match work (size * (len(text)+1) <= 1<<20).
 func TestConstraintsAdmit_AnswersUnknownPastTheWorkBound(t *testing.T) {
 	t.Parallel()
+	// Exact maxPatternWork boundary for size 1 ("a"): 1<<20 - 1 vs 1<<20 bytes.
 	holdsA := &ir.Constraints{Pattern: "a"}
 	within := strings.Repeat("b", 1<<20-2) + "a"
-	assert.Equal(t, ir.AdmitsYes, ir.ConstraintsAdmit(holdsA, textValue(within)), "at the bound")
-	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(holdsA, textValue("b"+within)), "one past it")
+	assert.Equal(t, ir.AdmitsYes, ir.ConstraintsAdmit(holdsA, textValue(within)), "maxPatternWork at bound (size 1)")
+	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(holdsA, textValue("b"+within)), "maxPatternWork one past bound (size 1)")
 
-	thousand := "a{1000}" // 7 bytes and 999 more copies of a: 1,006
-	assert.Equal(t, ir.AdmitsNo, ir.ConstraintsAdmit(&ir.Constraints{Pattern: strings.Repeat(thousand, 1042)}, textValue("")),
-		"1,048,252 written out")
-	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: strings.Repeat(thousand, 1043)}, textValue("")),
-		"1,049,258 written out")
+	// Exact maxPatternWork boundary for size 1006 ("a{1000}"): 1041 vs 1042 bytes.
+	thousand := "a{1000}" // 1 + 6 + 999 = 1006
+	assert.Equal(t, ir.AdmitsNo, ir.ConstraintsAdmit(&ir.Constraints{Pattern: thousand}, textValue(strings.Repeat("b", 1041))),
+		"maxPatternWork at bound (size 1006, 1006*1042 <= 1<<20)")
+	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: thousand}, textValue(strings.Repeat("b", 1042))),
+		"maxPatternWork one past bound (size 1006, 1006*1043 > 1<<20)")
+
+	// Exact maxPatternBytes boundary: 4096 vs 4097 bytes (against empty text so 4096*1 <= 1<<20).
+	bytes4096 := strings.Repeat("a", 4096)
+	bytes4097 := strings.Repeat("a", 4097)
+	assert.Equal(t, ir.AdmitsNo, ir.ConstraintsAdmit(&ir.Constraints{Pattern: bytes4096}, textValue("")), "maxPatternBytes at 4096")
+	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: bytes4097}, textValue("")), "maxPatternBytes at 4097")
+
+	// Exact maxPatternCompileSize boundary (16384 vs 16385) for fixed counts:
+	// 16 * 1006 = 16096, plus 288 literals = 16384 (byte len 400 <= 4096).
+	compile16384 := strings.Repeat(thousand, 16) + strings.Repeat("b", 288)
+	compile16385 := strings.Repeat(thousand, 16) + strings.Repeat("b", 289)
+	assert.Equal(t, ir.AdmitsNo, ir.ConstraintsAdmit(&ir.Constraints{Pattern: compile16384}, textValue("")), "maxPatternCompileSize at 16384")
+	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: compile16385}, textValue("")), "maxPatternCompileSize at 16385")
+
+	// Counted optional repetitions {0,1000}: 1 + 8 + 999*2 = 2007 each.
+	// 8 * 2007 = 16056, plus 328 literals = 16384 vs 329 = 16385.
+	optional := "a{0,1000}"
+	opt16384 := strings.Repeat(optional, 8) + strings.Repeat("b", 328)
+	opt16385 := strings.Repeat(optional, 8) + strings.Repeat("b", 329)
+	assert.Equal(t, ir.AdmitsNo, ir.ConstraintsAdmit(&ir.Constraints{Pattern: opt16384}, textValue("")), "optional count at 16384")
+	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: opt16385}, textValue("")), "optional count at 16385")
+	assert.Equal(t, ir.AdmitsUnknown, ir.ConstraintsAdmit(&ir.Constraints{Pattern: strings.Repeat(optional, 900)}, textValue("")),
+		"pathological 900x a{0,1000} rejected unread")
+}
+
+// TestPatternCache_MatchesCachesAndBoundsCompileBudget pins PatternCache's
+// caching, pre-compile work check, compile-budget enforcement, and nil/zero
+// safety.
+func TestPatternCache_MatchesCachesAndBoundsCompileBudget(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, 0, (*ir.PatternCache)(nil).BudgetLeft())
+	assert.Equal(t, ir.AdmitsUnknown, (*ir.PatternCache)(nil).Match("^a", "a"))
+	assert.Equal(t, 0, (&ir.PatternCache{}).BudgetLeft())
+	assert.Equal(t, ir.AdmitsUnknown, (&ir.PatternCache{}).Match("^a", "a"))
+	assert.Equal(t, 0, ir.NewPatternCache(-5).BudgetLeft())
+	assert.Equal(t, ir.DefaultPatternCompileBudget, ir.NewPatternCache(ir.DefaultPatternCompileBudget).BudgetLeft())
+
+	// Pre-compile maxPatternWork check skips compilation and leaves budget untouched.
+	cache := ir.NewPatternCache(2000)
+	assert.Equal(t, ir.AdmitsUnknown, cache.Match("a{1000}", strings.Repeat("b", 1042)), "exceeds maxPatternWork before compile")
+	assert.Equal(t, 2000, cache.BudgetLeft(), "work-rejected pattern does not spend compile budget")
+	assert.Equal(t, ir.AdmitsNo, cache.Match("a{1000}", "b"), "shorter text compiles and matches")
+	assert.Equal(t, 2000-1006, cache.BudgetLeft(), "compile spends expanded size once")
+	assert.Equal(t, ir.AdmitsNo, cache.Match("a{1000}", "c"), "cached pattern reuses compiled matcher")
+	assert.Equal(t, 2000-1006, cache.BudgetLeft(), "cached lookup spends nothing")
+	assert.Equal(t, ir.AdmitsUnknown, cache.Match("a{1000}", strings.Repeat("b", 1042)), "cached pattern still enforces maxPatternWork")
+
+	// Empty pattern costs 1, matches BMP text, and is bounded on huge text.
+	small := ir.NewPatternCache(3)
+	assert.Equal(t, ir.AdmitsYes, small.Match("", "abc"))
+	assert.Equal(t, 2, small.BudgetLeft())
+	assert.Equal(t, ir.AdmitsYes, small.Match("^a", "ab"))
+	assert.Equal(t, 0, small.BudgetLeft())
+	assert.Equal(t, ir.AdmitsYes, small.Match("^a", "ax"), "already cached patterns still match at zero budget")
+	assert.Equal(t, ir.AdmitsUnknown, small.Match("^b", "b"), "new pattern refused when compile budget is exhausted")
+	assert.Equal(t, ir.AdmitsUnknown, small.Match("^(?=b)", "b"), "unsupported pattern also stops at zero budget")
 }

@@ -4,17 +4,18 @@
 // Package ir defines Morphic's spec-agnostic intermediate representation: the
 // contract between compilers and emitters.
 //
-// docs/ir specifies the shapes: field names and struct layouts must match it.
-// Named entities live in flat registries on [Document], keyed and
-// cross-referenced by ID, and a Document round-trips through JSON
-// deterministically. Passes edit through an [Editor].
+// docs/ir specifies the shapes. Named entities live in flat ID-keyed registries
+// on [Document], which round-trips deterministically through JSON; passes edit
+// through an [Editor].
 //
-// It owns shared traversals and helpers: [WalkValues], the bounded,
-// cycle-guarded, deterministic reflection walk; [IDReferences]; typed
-// [ForEachGroup], [ForEachOperation] and [TypeEdges]; [AliasBase],
-// [Supertypes], [IsSubtype], [ExposedProperties], [FlattenedProperties] and
-// [NarrowedShapes] over composition; [AsMap].
+// Shared traversals and semantic readers live here so compilers, passes and
+// emitters share one reading without importing each other: [WalkValues],
+// [IDReferences], [ForEachGroup], [ForEachOperation], [TypeEdges],
+// [AliasBase], [Supertypes], [IsSubtype], [ExposedProperties],
+// [FlattenedProperties], [NarrowedShapes], [AsMap], [AliasChainIndex],
+// [AliasChainValues], [PropertyCountBounds], [ConstraintIntersection],
+// [PatternCache] and [ValueAdmissionReader]/[Admission].
 //
-// It imports the standard library, stronglyconnected and rfc3339 alone, and
-// does no I/O; its plain-data types are safe for concurrent reads.
+// It imports the standard library, stronglyconnected and rfc3339 alone, does no
+// I/O, and keeps its plain-data types safe for concurrent reads.
 package ir

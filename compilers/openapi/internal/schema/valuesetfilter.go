@@ -6,6 +6,7 @@ package schema
 import (
 	"encoding/json/jsontext"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 
@@ -236,7 +237,8 @@ func judgeLookup(judgeNodes []ir.TypeDef) func(ir.TypeID) (ir.TypeDef, bool) {
 // and no bound it reads says anything of null, an array or an object.
 func (filter restMemberFilter) rejects(member unionMember) bool {
 	return member.kind&filter.kinds == 0 || (member.kind&(kindArray|kindObject|kindNull) == 0 && slices.ContainsFunc(filter.judge.branches, func(conjunct ir.TypeRef) bool {
-		return filter.judge.reader.Admits(conjunct, member.value) == ir.AdmitsNo
+		admission, _, _ := filter.judge.reader.Admits(conjunct, nil, member.value, math.MaxInt)
+		return admission == ir.AdmitsNo
 	}))
 }
 

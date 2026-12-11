@@ -5,6 +5,7 @@ package pass
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -78,7 +79,8 @@ func checkMembersOutsideBounds(doc *ir.Document, chains *aliasChains, live []ir.
 // enumMember's value against the enum the type id names, which lists it, so
 // only the enum's bounds can.
 func memberRefused(chains *aliasChains, id ir.TypeID, enumMember *ir.EnumMember) bool {
-	return chains.admission.Admits(ir.TypeRef{Target: id}, enumMember.Value) == ir.AdmitsNo
+	admission, _, _ := chains.admission.Admits(ir.TypeRef{Target: id}, nil, enumMember.Value, math.MaxInt)
+	return admission == ir.AdmitsNo
 }
 
 // refusedMembers spells each member of enum, the type id names, that its

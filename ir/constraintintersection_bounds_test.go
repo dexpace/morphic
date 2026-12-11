@@ -27,6 +27,8 @@ func TestConstraintKeyword_AnUndeclaredKeywordIsSetByNone(t *testing.T) {
 	assert.True(t, ir.SameKeywordValue(populated, &ir.Constraints{}, undeclared))
 	assert.Equal(t, populatedConstraints(), populated.WithoutKeywords(undeclared))
 	assert.Nil(t, (*ir.Constraints)(nil).WithoutKeywords(ir.ConstraintKeywordMin), "a nil set less a keyword is nil")
+	assert.Nil(t, (&ir.Constraints{Min: bigValOf(t, "1")}).WithoutKeywords(ir.ConstraintKeywordMin), "a set emptied by WithoutKeywords is nil")
+	assert.Nil(t, (&ir.Constraints{}).WithoutKeywords(), "an empty set less nothing is nil")
 }
 
 // TestConstraintIntersection_HoldsUniqueItemsAlone pins what an intersection
@@ -70,14 +72,18 @@ func TestConstraintIntersection_RefusesLiteralsNoDecimalHolds(t *testing.T) {
 // more significant digits than the bound reads: its numerator in lowest terms,
 // not its coefficient, is held to 1,024 digits, so a coefficient of 1,049
 // digits naming 2^-1500 intersects a unit, as does 2^4000 over 10^1300 to
-// 2^2700, and one of 1,026 digits whose numerator keeps them all intersects
-// none.
+// 2^2700, a reduced 1,024-digit numerator passes while 1,025 refuses, and one
+// of 1,026 digits whose numerator keeps them all intersects none.
 func TestConstraintIntersection_ReadsAStepsNumeratorInLowestTerms(t *testing.T) {
 	t.Parallel()
 	fivesOverTen := new(big.Int).Exp(big.NewInt(5), big.NewInt(1500), nil).String() + "e-1500"
 	twosOverTen := new(big.Int).Exp(big.NewInt(2), big.NewInt(4000), nil).String() + "e-1300"
 	twos := new(big.Int).Exp(big.NewInt(2), big.NewInt(2700), nil).String()
 	long := "1." + strings.Repeat("0", 1024) + "1"
+	// 16*(10^1023+3)*10^-4 has 1025 coefficient digits and reduces to 10^1023+3 (1024 digits).
+	reduced1024 := "16" + strings.Repeat("0", 1021) + "48e-4"
+	// 16*(10^1024+3)*10^-4 has 1026 coefficient digits and reduces to 10^1024+3 (1025 digits).
+	reduced1025 := "16" + strings.Repeat("0", 1022) + "48e-4"
 	require.Greater(t, len(fivesOverTen), 1024+len("e-1500"), "the coefficient passes the bound")
 	for name, tc := range map[string]struct {
 		x, y, want string // want "" where refused
@@ -93,6 +99,14 @@ func TestConstraintIntersection_ReadsAStepsNumeratorInLowestTerms(t *testing.T) 
 				ir.ConstraintKeywordMultipleOf), name)
 		}
 	}
+	exceeds1024, work1024, err := ir.StepBoundWork(reduced1024)
+	require.NoError(t, err)
+	assert.False(t, exceeds1024, "reduced 1024-digit numerator is within stepBound")
+	assert.Positive(t, work1024, "reduction ran through the loop")
+	exceeds1025, work1025, err := ir.StepBoundWork(reduced1025)
+	require.NoError(t, err)
+	assert.True(t, exceeds1025, "reduced 1025-digit numerator exceeds stepBound")
+	assert.Positive(t, work1025, "reduction ran through the loop")
 }
 
 // TestConstraintIntersection_RefusesALongCoefficientInBoundedWork pins the work

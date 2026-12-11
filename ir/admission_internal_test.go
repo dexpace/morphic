@@ -71,7 +71,7 @@ func TestIntersectionAnswer_CapsAValueEachConflictingKeywordBinds(t *testing.T) 
 		{"a scale, a number", scales, Value{Kind: ValueNumber, Number: "1"}, AdmitsUnknown},
 		{"a scale, a symbol", scales, Value{Kind: ValueSymbol}, AdmitsYes},
 	} {
-		assert.Equal(t, tc.want, intersectionAnswer(tc.bounds, &tc.value, 0, nil).admission, tc.name)
+		assert.Equal(t, tc.want, intersectionAnswer(tc.bounds, &tc.value, 0, nil, nil).admission, tc.name)
 	}
 }
 
@@ -103,7 +103,7 @@ func TestNumericOrder_OrdersNoValueBesideANumberAnInfinityOrNaN(t *testing.T) {
 func membersByScan(members []EnumMember, value *Value, depth int) admissionAnswer {
 	member := refused()
 	for i := range members {
-		switch sameValueAnswer(&members[i].Value, value, depth).admission {
+		switch sameValueAnswer(&members[i].Value, value, depth, nil).admission {
 		case AdmitsYes:
 			return admitted()
 		case AdmitsUnknown:
@@ -161,7 +161,7 @@ func TestEnumMembers_AnswerAsEachMemberComparedInTurn(t *testing.T) {
 		for v := range pool {
 			for _, depth := range []int{0, 1, 2, maxAdmitsDepth - 1, maxAdmitsDepth, maxAdmitsDepth + 1} {
 				want := membersByScan(set, &pool[v], depth)
-				if got := members.judge(&pool[v], depth); got != want {
+				if got := members.judge(&pool[v], depth, nil); got != want {
 					t.Fatalf("members %v, value %v at depth %d: lookup %v, scan %v", set, pool[v], depth, got.admission, want.admission)
 				}
 				compared++
@@ -197,7 +197,7 @@ func TestLacksOwnRequired_AnswersAsTheFlatteningRequires(t *testing.T) {
 		{ID: "type/m", Properties: []Property{property("a", false)}, Requires: []string{"a", "z"}},
 	} {
 		types := TypeRegistry{model.ID: model}
-		reader := NewValueAdmissionReader(types.Lookup, NewAliasChainIndex(types.Lookup), nil)
+		reader := NewValueAdmissionReader(types.Lookup, NewAliasChainIndex(types.Lookup), nil, nil)
 		required := reader.modelFactsOf(model.ID).required
 		for i := range objects {
 			want := requiredAnswer(required, &objectMembers{value: &objects[i]}).admission == AdmitsNo

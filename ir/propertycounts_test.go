@@ -98,6 +98,69 @@ func TestPropertyCountBounds_IntersectsTheCountsOfWhatAModelComposes(t *testing.
 	obj, isModel := doc.Types["obj"].(*ir.Model)
 	require.True(t, isModel)
 	assert.Equal(t, &ir.Constraints{MinProperties: two}, obj.Constraints, "the intersection writes nothing to the models it reads")
+
+	shared := propertyCountsOf(doc.Types)
+	firstDirect, secondDirect := shared.Of("b"), shared.Of("b")
+	assert.Same(t, firstDirect, secondDirect, "direct model calls share agreed constraints pointer")
+	firstAlias, secondAlias := shared.Of("alias"), shared.Of("alias")
+	assert.Same(t, firstAlias, secondAlias, "alias without count bounds shares agreed constraints pointer")
+}
+
+// TestPropertyCountBounds_NilZeroAndTypedNilAreSafe pins that nil/zero
+// PropertyCountBounds, nil lookup, nil alias index, and typed-nil *Model
+// entries in the registry never panic.
+func TestPropertyCountBounds_NilZeroAndTypedNilAreSafe(t *testing.T) {
+	t.Parallel()
+	assert.Nil(t, (*ir.PropertyCountBounds)(nil).Of("m"))
+	assert.Nil(t, (&ir.PropertyCountBounds{}).Of("m"))
+	assert.Nil(t, ir.NewPropertyCountBounds(nil, nil).Of("m"))
+
+	two := new(int64(2))
+	doc := irtest.DocOf(
+		owning("live", counted(two, nil)),
+		irtest.ScalarOf("aliasToNil", "nilModel"),
+	)
+	doc.Types["nilModel"] = (*ir.Model)(nil)
+
+	bounds := ir.NewPropertyCountBounds(doc.Types.Lookup, nil)
+	assert.Equal(t, &ir.Constraints{MinProperties: two}, bounds.Of("live"))
+	assert.Nil(t, bounds.Of("nilModel"))
+	assert.Nil(t, bounds.Of("aliasToNil"))
+}
+
+// TestPropertyCountBounds_IntersectsAliasScalarCounts pins that MinProperties
+// and MaxProperties declared on alias scalars along root, composed parts,
+// cycles, and narrowed variants are intersected whenever the chain reaches a
+// model, and ignored when it reaches a non-model.
+func TestPropertyCountBounds_IntersectsAliasScalarCounts(t *testing.T) {
+	t.Parallel()
+	one, two, three, four, five := new(int64(1)), new(int64(2)), new(int64(3)), new(int64(4)), new(int64(5))
+	boundedScalar := func(id, base ir.TypeID, minProps, maxProps *int64) *ir.Scalar {
+		scalar := irtest.ScalarOf(id, base)
+		scalar.Constraints = &ir.Constraints{MinProperties: minProps, MaxProperties: maxProps}
+		return scalar
+	}
+	doc := irtest.DocOf(
+		&ir.Primitive{ID: "type/string", PrimitiveKind: ir.PrimitiveString},
+		owning("base", counted(one, five)),
+		boundedScalar("aliasInner", "base", two, nil),
+		boundedScalar("aliasOuter", "aliasInner", nil, four),
+		owning("child", both(based("aliasInner"), counted(nil, three))),
+		boundedScalar("cycleAlias", "cycleModel", three, nil),
+		owning("cycleModel", both(based("cycleAlias"), counted(nil, five))),
+		boundedScalar("nonModelAlias", "type/string", three, four),
+		owning("withNonModel", both(based("nonModelAlias"), counted(one, nil))),
+		owning("variantModel", counted(two, nil)),
+		boundedScalar("variantAlias", "variantModel", nil, four),
+	)
+
+	bounds := propertyCountsOf(doc.Types)
+	assert.Equal(t, &ir.Constraints{MinProperties: two, MaxProperties: four}, bounds.Of("aliasOuter"), "root alias chain counts")
+	assert.Equal(t, &ir.Constraints{MinProperties: two, MaxProperties: three}, bounds.Of("child"), "composedPart alias counts")
+	assert.Equal(t, &ir.Constraints{MinProperties: three, MaxProperties: five}, bounds.Of("cycleModel"), "cycle through bounded alias scalar")
+	assert.Nil(t, bounds.Of("nonModelAlias"), "alias to non-model ignores scalar counts")
+	assert.Equal(t, &ir.Constraints{MinProperties: one}, bounds.Of("withNonModel"), "composed alias to non-model ignores scalar counts")
+	assert.Equal(t, &ir.Constraints{MinProperties: two, MaxProperties: four}, bounds.Of("base", "variantAlias", "nonModelAlias"), "variant alias to model intersects; alias to non-model does not")
 }
 
 // TestPropertyCountBounds_ReadsTheVariantsAShapeIsOver holds the counts of a

@@ -76,22 +76,22 @@ func FlattenedProperties(types TypeRegistry, root TypeID) Flattening {
 	return flattener.flatten(root)
 }
 
-// flattenedPropertiesOver is [FlattenedProperties] over the types node finds,
+// flattenedPropertiesOver is [FlattenedProperties] over the types lookup finds,
 // read through the alias chains aliases holds, so a run reading many
 // flattenings over one lookup reads each chain once.
-func flattenedPropertiesOver(node func(TypeID) (TypeDef, bool), aliases *AliasChainIndex, root TypeID) Flattening {
-	flattener := flattener{node: node, aliases: aliases}
-	return flattener.flatten(root)
+func flattenedPropertiesOver(lookup TypeLookup, aliases *AliasChainIndex, root TypeID) Flattening {
+	walk := flattener{lookup: lookup, aliases: aliases}
+	return walk.flatten(root)
 }
 
 // flattener is the state of one [FlattenedProperties] walk.
 type flattener struct {
 	types TypeRegistry
-	// node is the lookup a flattening over no registry reads in its place, nil
-	// in a walk of a registry, and aliases the index it reads alias chains
+	// lookup is the lookup a flattening over no registry reads in its place,
+	// nil in a walk of a registry, and aliases the index it reads alias chains
 	// through: the caller's, or in a walk of a registry its own, built on first
 	// use (resolve), which counts in aliasReads the alias scalars it reads.
-	node       func(TypeID) (TypeDef, bool)
+	lookup     TypeLookup
 	aliases    *AliasChainIndex
 	aliasReads *int
 	// met marks each entry target naming no model the walk has recorded.
@@ -161,10 +161,10 @@ func (f *flattener) read(root TypeID) bool {
 // typeAt returns the node the registry, or the lookup in its place, holds at
 // id, nil where it holds none.
 func (f *flattener) typeAt(id TypeID) TypeDef {
-	if f.node == nil {
+	if f.lookup == nil {
 		return f.types[id]
 	}
-	typeDef, _ := f.node(id)
+	typeDef, _ := f.lookup(id)
 	return typeDef
 }
 
@@ -270,7 +270,7 @@ func (f *flattener) parent(target TypeID) (TypeID, *Model, bool) {
 // one hop at a time, and each once, would.
 func (f *flattener) resolve(id TypeID) TypeID {
 	f.steps++
-	if f.node != nil {
+	if f.lookup != nil {
 		end, _ := f.aliases.End(id)
 		return end
 	}

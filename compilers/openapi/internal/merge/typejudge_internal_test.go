@@ -6,6 +6,7 @@ package merge
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -723,7 +724,10 @@ func TestFoldValueAdmissionReader_AdmitsPerNode(t *testing.T) {
 	reg["type/list-pair"] = &ir.List{ID: "type/list-pair", ElementType: ref("type/enum-1"), Constraints: &ir.Constraints{MaxItems: &two}}
 	reg["type/map-pair"] = &ir.MapT{ID: "type/map-pair", Value: ref("type/enum-1"), Constraints: &ir.Constraints{MaxProperties: &two}}
 	reader := NewFoldValueAdmissionReader(stubResolve(reg), ir.NewAliasChainIndex(stubResolve(reg)))
-	admits := func(typeRef ir.TypeRef, value ir.Value) bool { return reader.Admits(typeRef, value) == ir.AdmitsYes }
+	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
+		admission, _, _ := reader.Admits(typeRef, nil, value, math.MaxInt)
+		return admission == ir.AdmitsYes
+	}
 	list := func(vs ...ir.Value) ir.Value { return ir.Value{Kind: ir.ValueList, List: vs} }
 	obj := func(value ir.Value) ir.Value {
 		return ir.Value{Kind: ir.ValueObject, Object: []ir.Field{{Name: "k", Value: value}}}
@@ -783,7 +787,10 @@ func TestFoldValueAdmissionReader_JudgesNullByTheReference(t *testing.T) {
 	null := ir.Value{Kind: ir.ValueNull}
 	lookup := stubResolve(narrowingRegistry())
 	reader := NewFoldValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup))
-	admits := func(typeRef ir.TypeRef, value ir.Value) bool { return reader.Admits(typeRef, value) == ir.AdmitsYes }
+	admits := func(typeRef ir.TypeRef, value ir.Value) bool {
+		admission, _, _ := reader.Admits(typeRef, nil, value, math.MaxInt)
+		return admission == ir.AdmitsYes
+	}
 	nullable := func(primitiveKind ir.PrimitiveKind) ir.TypeRef {
 		typeRef := primitiveRef(primitiveKind)
 		typeRef.Nullable = true

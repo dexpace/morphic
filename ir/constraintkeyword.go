@@ -224,7 +224,8 @@ func SameKeywordValue(a, b *Constraints, keyword ConstraintKeyword) bool {
 }
 
 // WithoutKeywords is a new value: constraints less each of keywords, nil for a
-// nil set. It writes nothing to constraints.
+// nil set or when no keyword and no UniqueItems remain. It writes nothing to
+// constraints.
 func (constraints *Constraints) WithoutKeywords(keywords ...ConstraintKeyword) *Constraints {
 	out := constraints.copied()
 	if out == nil {
@@ -232,6 +233,9 @@ func (constraints *Constraints) WithoutKeywords(keywords ...ConstraintKeyword) *
 	}
 	for _, keyword := range keywords {
 		out.slotOf(keyword).clear()
+	}
+	if *out == (Constraints{}) {
+		return nil
 	}
 	return out
 }
@@ -259,15 +263,7 @@ func (constraints *Constraints) copied() *Constraints {
 
 // holdsNothing reports whether constraints sets no keyword and no UniqueItems.
 func (constraints *Constraints) holdsNothing() bool {
-	if constraints == nil {
-		return true
-	}
-	for keyword := range ConstraintKeywords() {
-		if constraints.SetsKeyword(keyword) {
-			return false
-		}
-	}
-	return !constraints.UniqueItems
+	return constraints == nil || *constraints == (Constraints{})
 }
 
 // compareNumbers orders a and b by magnitude, and returns false where either is

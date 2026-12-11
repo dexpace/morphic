@@ -18,7 +18,7 @@ import (
 // chains, index, reading what ir cannot as OpenAPI reads it. A run builds one
 // and sets it on each Merger.
 func NewFoldValueAdmissionReader(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex) *ir.ValueAdmissionReader {
-	return ir.NewValueAdmissionReader(node, index, sourceFormatAdmissions{})
+	return ir.NewValueAdmissionReader(node, index, sourceFormatAdmissions{}, nil)
 }
 
 // withFoldReader returns g with a value admission reader of one fold's own

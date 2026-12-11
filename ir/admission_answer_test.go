@@ -74,8 +74,8 @@ func TestConstraintsAdmit_JudgesEachKeyword(t *testing.T) {
 			listValueOf(objectOf("a", numberValue("1"), "b", boolValue(true)), objectOf("b", boolValue(true), "a", numberValue("1"))), ir.AdmitsNo},
 		{"uniqueItems, two lists", &ir.Constraints{UniqueItems: true}, listValueOf(listValueOf(numberValue("1")), listValueOf(numberValue("2"))), ir.AdmitsYes},
 		{"uniqueItems, a member no JSON text spells", &ir.Constraints{UniqueItems: true}, listValueOf(ir.Value{Kind: ir.ValueSymbol}), ir.AdmitsUnknown},
-		{"uniqueItems, nesting within ir's bound", &ir.Constraints{UniqueItems: true}, listValueOf(nestedListValue(9)), ir.AdmitsYes},
-		{"uniqueItems, nesting past ir's bound", &ir.Constraints{UniqueItems: true}, listValueOf(nestedListValue(70)), ir.AdmitsUnknown},
+		{"uniqueItems, nesting at ir's bound (depth 64)", &ir.Constraints{UniqueItems: true}, listValueOf(nestedListValue(63)), ir.AdmitsYes},
+		{"uniqueItems, nesting one past ir's bound (depth 65)", &ir.Constraints{UniqueItems: true}, listValueOf(nestedListValue(64)), ir.AdmitsUnknown},
 		{"maxProperties, past it", &ir.Constraints{MaxProperties: new(int64(1))}, objectOf("a", numberValue("1"), "b", numberValue("2")), ir.AdmitsNo},
 		{"minProperties, at it", &ir.Constraints{MinProperties: new(int64(1))}, objectOf("a", numberValue("1")), ir.AdmitsYes},
 		{"a count on a bool", &ir.Constraints{MaxItems: new(int64(0))}, boolValue(false), ir.AdmitsYes},
@@ -159,6 +159,9 @@ func TestCanonicalValueSpelling_SpellsOneJSONValueOneWay(t *testing.T) {
 		assert.True(t, ok, tc.name)
 		assert.Equal(t, tc.spelling, spelling, tc.name)
 	}
+	atBound, ok := ir.CanonicalValueSpelling(nestedListValue(64))
+	assert.True(t, ok, "nesting at depth 64 is spelled")
+	assert.Len(t, atBound, 130, "65 brackets each side at depth 64")
 	for _, tc := range []struct {
 		name  string
 		value ir.Value
@@ -167,7 +170,7 @@ func TestCanonicalValueSpelling_SpellsOneJSONValueOneWay(t *testing.T) {
 		{"bytes", ir.Value{Kind: ir.ValueBytes, Bytes: []byte("a")}},
 		{"a symbol", ir.Value{Kind: ir.ValueSymbol, String: "a"}},
 		{"a non-finite number", ir.Value{Kind: ir.ValueNaN}},
-		{"nesting past ir's bound", nestedListValue(70)},
+		{"nesting one past ir's bound (depth 65)", nestedListValue(65)},
 	} {
 		spelling, ok := ir.CanonicalValueSpelling(tc.value)
 		assert.False(t, ok, tc.name)

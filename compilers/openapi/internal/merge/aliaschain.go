@@ -14,7 +14,7 @@ import (
 // and a primitive's kind, reading the rest when asked. Like its index, it is
 // not safe for concurrent use.
 type AliasChainAnswerMemos struct {
-	node  func(ir.TypeID) (ir.TypeDef, bool)
+	node  ir.TypeLookup
 	index *ir.AliasChainIndex
 	// walk is the first asker's, whose Admits reads a site in the site's own
 	// document, so its answer is a function of the site and the kind alone.
@@ -23,34 +23,87 @@ type AliasChainAnswerMemos struct {
 	// alias on it adding nothing; kindsBoundBeside the kinds the bounds an
 	// alias on a chain holds apply to; aliasesAdd what the aliases between two
 	// aliases add beyond their Bases.
-	endsOnTopType    *ir.AliasChainAnswers[bool]
-	kindsBoundBeside *ir.AliasChainAnswers[typeformat.JSONInstanceKinds]
+	endsOnTopType    *ir.AliasChainValues[bool]
+	kindsBoundBeside *ir.AliasChainValues[typeformat.JSONInstanceKinds]
 	aliasesAdd       *aliasRunSummaries[aliasAdds]
 	// admissionsByKind holds, by kind of instance, what a chain's aliases say of an
 	// instance of that kind (admissionThrough), each built on first use.
-	admissionsByKind [InstanceNull + 1]*ir.AliasChainAnswers[instanceAdmission]
+	admissionsByKind [InstanceNull + 1]*ir.AliasChainValues[instanceAdmission]
 	// kindWalkEnds answers where the kind walk from each type ends
 	// (registry.kindOf), and aliasViews summarizes what view reads.
-	kindWalkEnds *ir.AliasChainAnswers[kindWalkEnd]
+	kindWalkEnds *ir.AliasChainValues[kindWalkEnd]
 	aliasViews   *aliasRunSummaries[aliasView]
+}
+
+// endsOnTopTypeStep implements ir.AliasChainStep for endsOnTopType.
+type endsOnTopTypeStep struct{}
+
+// AtEnd reports whether typeDef is the top type.
+func (endsOnTopTypeStep) AtEnd(_ ir.TypeID, typeDef ir.TypeDef) bool { return isTop(typeDef) }
+
+// FromNext keeps true only when scalar adds nothing beyond its Base.
+func (endsOnTopTypeStep) FromNext(scalar *ir.Scalar, next bool) bool {
+	return next && aliasAddsNothingBeyondBase(scalar)
+}
+
+// kindsBoundBesideStep implements ir.AliasChainStep for kindsBoundBeside.
+type kindsBoundBesideStep struct{}
+
+// AtEnd returns no bound kinds at the chain end.
+func (kindsBoundBesideStep) AtEnd(ir.TypeID, ir.TypeDef) typeformat.JSONInstanceKinds { return 0 }
+
+// FromNext unions scalar's bound kinds with next.
+func (kindsBoundBesideStep) FromNext(scalar *ir.Scalar, next typeformat.JSONInstanceKinds) typeformat.JSONInstanceKinds {
+	return next | boundKinds(scalar.Constraints)
+}
+
+// kindWalkEndStep implements ir.AliasChainStep for kindWalkEnd.
+type kindWalkEndStep struct {
+	lookup ir.TypeLookup
+}
+
+// AtEnd reads the end of the kind walk at a chain's end.
+func (kindWalkEndStep) AtEnd(id ir.TypeID, typeDef ir.TypeDef) kindWalkEnd {
+	return kindWalkEndAtChainEnd(id, typeDef)
+}
+
+// FromNext steps the kind walk across scalar.
+func (step kindWalkEndStep) FromNext(scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
+	return kindWalkEndFrom(step.lookup, scalar, next)
+}
+
+// instanceAdmissionStep implements ir.AliasChainStep for instanceAdmission.
+type instanceAdmissionStep struct {
+	walk FieldDeclarationContext
+	kind JSONInstanceKind
+}
+
+// AtEnd returns admitting and saying nothing for the end, whose own answer is
+// read when asked.
+func (instanceAdmissionStep) AtEnd(ir.TypeID, ir.TypeDef) instanceAdmission {
+	return instanceAdmission{admits: true, saysNothing: true}
+}
+
+// FromNext combines scalar's source admission for step.kind with next.
+func (step instanceAdmissionStep) FromNext(scalar *ir.Scalar, next instanceAdmission) instanceAdmission {
+	admission, _ := sourceAdmission(step.walk, scalar.Provenance, step.kind)
+	out := instanceAdmission{none: next.none || admission == AdmitsNoneOfKind}
+	if next.admits && admission == AdmitsEveryOfKind {
+		out.admits, out.saysNothing = true, next.saysNothing && aliasAddsNothingBeyondBase(scalar)
+	}
+	return out
 }
 
 // NewAliasChainAnswerMemos returns the memos of the chains index reads,
 // reading every type through node, the lookup index is built over, and asking
 // walk whether a site admits an instance of a kind.
-func NewAliasChainAnswerMemos(node func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex, walk FieldDeclarationContext) *AliasChainAnswerMemos {
+func NewAliasChainAnswerMemos(node ir.TypeLookup, index *ir.AliasChainIndex, walk FieldDeclarationContext) *AliasChainAnswerMemos {
 	memos := &AliasChainAnswerMemos{node: node, index: index, walk: walk}
-	memos.endsOnTopType = ir.NewAliasChainAnswers(index, func(_ ir.TypeID, typeDef ir.TypeDef) bool { return isTop(typeDef) },
-		func(scalar *ir.Scalar, next bool) bool { return next && aliasAddsNothingBeyondBase(scalar) })
-	memos.kindsBoundBeside = ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) typeformat.JSONInstanceKinds { return 0 },
-		func(scalar *ir.Scalar, next typeformat.JSONInstanceKinds) typeformat.JSONInstanceKinds {
-			return next | boundKinds(scalar.Constraints)
-		})
+	memos.endsOnTopType = ir.NewAliasChainValues[bool](index, endsOnTopTypeStep{})
+	memos.kindsBoundBeside = ir.NewAliasChainValues[typeformat.JSONInstanceKinds](index, kindsBoundBesideStep{})
 	memos.aliasesAdd = newAliasRunSummaries(index, node, addsOfAlias, combineAdds)
 	memos.aliasViews = newAliasRunSummaries(index, node, viewOfAlias, combineViews)
-	memos.kindWalkEnds = ir.NewAliasChainAnswers(index, kindWalkEndAtChainEnd, func(scalar *ir.Scalar, next kindWalkEnd) kindWalkEnd {
-		return kindWalkEndFrom(node, scalar, next)
-	})
+	memos.kindWalkEnds = ir.NewAliasChainValues[kindWalkEnd](index, kindWalkEndStep{lookup: node})
 	return memos
 }
 
@@ -84,24 +137,13 @@ type instanceAdmission struct {
 // end answers as admitting and saying nothing here: its own answer is read when
 // asked (admissionThrough), since a settlement may rewrite what a model end
 // holds.
-func (memos *AliasChainAnswerMemos) admissionOf(kind JSONInstanceKind) *ir.AliasChainAnswers[instanceAdmission] {
-	if answers := memos.admissionsByKind[kind]; answers != nil {
-		return answers
+func (memos *AliasChainAnswerMemos) admissionOf(kind JSONInstanceKind) *ir.AliasChainValues[instanceAdmission] {
+	if values := memos.admissionsByKind[kind]; values != nil {
+		return values
 	}
-	answers := ir.NewAliasChainAnswers(memos.index,
-		func(ir.TypeID, ir.TypeDef) instanceAdmission {
-			return instanceAdmission{admits: true, saysNothing: true}
-		},
-		func(scalar *ir.Scalar, next instanceAdmission) instanceAdmission {
-			admission, _ := sourceAdmission(memos.walk, scalar.Provenance, kind)
-			out := instanceAdmission{none: next.none || admission == AdmitsNoneOfKind}
-			if next.admits && admission == AdmitsEveryOfKind {
-				out.admits, out.saysNothing = true, next.saysNothing && aliasAddsNothingBeyondBase(scalar)
-			}
-			return out
-		})
-	memos.admissionsByKind[kind] = answers
-	return answers
+	values := ir.NewAliasChainValues[instanceAdmission](memos.index, instanceAdmissionStep{walk: memos.walk, kind: kind})
+	memos.admissionsByKind[kind] = values
+	return values
 }
 
 // admissionThrough returns what the chain from id says of an instance of
@@ -109,7 +151,7 @@ func (memos *AliasChainAnswerMemos) admissionOf(kind JSONInstanceKind) *ir.Alias
 // says, read as it is now. It is false where the chain repeats a type or names
 // one the registry lacks.
 func (memos *AliasChainAnswerMemos) admissionThrough(id ir.TypeID, kind JSONInstanceKind) (instanceAdmission, bool) {
-	aliases, read := memos.admissionOf(kind).AnswerFor(id)
+	aliases, read := memos.admissionOf(kind).ValueFor(id)
 	if !read || !aliases.admits {
 		return instanceAdmission{none: aliases.none}, read
 	}
@@ -160,7 +202,7 @@ type kindWalkEnd struct {
 // it passes answered once for the run. A walk reaching a type it passed
 // already, a Scalar with no Base, or a type the registry lacks, ends on none.
 func (memos *AliasChainAnswerMemos) kindAt(id ir.TypeID) kindWalkEnd {
-	walkEnd, _ := memos.kindWalkEnds.AnswerFor(id)
+	walkEnd, _ := memos.kindWalkEnds.ValueFor(id)
 	return walkEnd
 }
 

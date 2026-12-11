@@ -13,7 +13,7 @@ import "github.com/dexpace/morphic/ir"
 type aliasChains struct {
 	types       ir.TypeRegistry
 	index       *ir.AliasChainIndex
-	aliasBounds *ir.AliasChainAnswers[aliasChainBounds]
+	aliasBounds *ir.AliasChainValues[aliasChainBounds]
 	// admission judges a value against a type over the same index, asking no
 	// source format: pass holds none. judgments is what it may still take for
 	// the run's values, and unjudged the finding at the first value it had
@@ -37,6 +37,19 @@ type aliasChainBounds struct {
 	encoded bool
 }
 
+// aliasBoundsStep implements ir.AliasChainStep for aliasChainBounds.
+type aliasBoundsStep struct{}
+
+// AtEnd returns empty bounds for a chain end.
+func (aliasBoundsStep) AtEnd(ir.TypeID, ir.TypeDef) aliasChainBounds {
+	return aliasChainBounds{}
+}
+
+// FromNext prepends scalar's bounds and encoding flag onto next.
+func (aliasBoundsStep) FromNext(scalar *ir.Scalar, next aliasChainBounds) aliasChainBounds {
+	return aliasChainBounds{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding.Encodes()}
+}
+
 // newAliasChains returns the run's memo of doc's alias chains.
 func newAliasChains(doc *ir.Document) *aliasChains {
 	return newAliasChainsOver(doc.Types, doc.Types.Lookup)
@@ -44,12 +57,9 @@ func newAliasChains(doc *ir.Document) *aliasChains {
 
 // newAliasChainsOver returns the memo of the alias chains of types, which the
 // index reads through lookup, a lookup of types.
-func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDef, bool)) *aliasChains {
+func newAliasChainsOver(types ir.TypeRegistry, lookup ir.TypeLookup) *aliasChains {
 	index := ir.NewAliasChainIndex(lookup)
-	aliasBounds := ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) aliasChainBounds { return aliasChainBounds{} },
-		func(scalar *ir.Scalar, next aliasChainBounds) aliasChainBounds {
-			return aliasChainBounds{bounds: boundSetsOf(scalar.Constraints).then(next.bounds), encoded: next.encoded || scalar.Encoding.Encodes()}
-		})
+	aliasBounds := ir.NewAliasChainValues[aliasChainBounds](index, aliasBoundsStep{})
 	writesMemberCount := false
 	for _, typeDef := range types {
 		model, isModel := typeDef.(*ir.Model)
@@ -58,7 +68,7 @@ func newAliasChainsOver(types ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDe
 			break
 		}
 	}
-	return &aliasChains{types: types, index: index, aliasBounds: aliasBounds, admission: ir.NewValueAdmissionReader(lookup, index, nil),
+	return &aliasChains{types: types, index: index, aliasBounds: aliasBounds, admission: ir.NewValueAdmissionReader(lookup, index, nil, nil),
 		judgments: maxValueJudgments, propertyCounts: ir.NewPropertyCountBounds(lookup, index), writesMemberCount: writesMemberCount}
 }
 
@@ -78,7 +88,7 @@ type chainAnswer struct {
 // The shape is shapeNotChecked where the chain reaches nothing declared or
 // repeats a scalar.
 func (chains *aliasChains) settle(target ir.TypeID) chainAnswer {
-	said, held := chains.aliasBounds.AnswerFor(target)
+	said, held := chains.aliasBounds.ValueFor(target)
 	if !held {
 		return chainAnswer{}
 	}

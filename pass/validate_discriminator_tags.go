@@ -5,6 +5,7 @@ package pass
 
 import (
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/dexpace/morphic/ir"
@@ -161,7 +162,8 @@ func (read *variantTagReads) routedRefuser(chains *aliasChains, union *ir.Union,
 // admitsText judges text, as a string value, against the type ref names,
 // through the run's admission reader.
 func admitsText(chains *aliasChains, ref ir.TypeRef, text string) ir.Admission {
-	return chains.admission.Admits(ref, ir.Value{Kind: ir.ValueString, String: text})
+	admission, _, _ := chains.admission.Admits(ref, nil, ir.Value{Kind: ir.ValueString, String: text}, math.MaxInt)
+	return admission
 }
 
 // routedTags lists the tags the discriminator of union routes to variant:

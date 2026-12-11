@@ -20,27 +20,28 @@ import (
 // so a caller that changes the document builds a new Index. It is safe for
 // concurrent use. Its zero value indexes no document.
 type DocumentFacts struct {
-	doc *ir.Document
+	doc         *ir.Document
+	hierarchy   *hierarchy
+	exposure    *exposure
+	graph       *typeGraph
+	usage       map[ir.TypeID]UsageFlags
+	components  *components
+	composition *composition
+	correlation *correlations
 
 	subtypeWalks  atomic.Int64 // steps left to walk subtype questions before indexing the hierarchy
 	exposureWalks atomic.Int64 // steps left to walk exposure questions before indexing them
 
 	hierarchyOnce   sync.Once
-	hierarchy       *hierarchy
 	exposureOnce    sync.Once
-	exposure        *exposure
 	graphOnce       sync.Once
-	graph           *typeGraph
 	usageOnce       sync.Once
-	usage           map[ir.TypeID]UsageFlags
 	componentsOnce  sync.Once
-	components      *components
 	compositionOnce sync.Once
-	composition     *composition
 	correlationOnce sync.Once
-	correlation     *correlations
 	partialOnce     sync.Once
-	partial         bool
+
+	partial bool
 }
 
 // New returns the index of doc's facts. It builds nothing: each index is built

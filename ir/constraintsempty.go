@@ -39,13 +39,14 @@ func numberRangeEmpty(constraints *Constraints) bool {
 	return order > 0 || order == 0 && (low.exclusive || high.exclusive)
 }
 
-// rangeSide is the side of a numeric range an end bounds.
+// rangeSide is the side of a numeric range an end bounds. Its zero value names
+// none.
 type rangeSide uint8
 
 // The sides of a numeric range.
 const (
 	// lowerSide is the side Min and ExclusiveMin bound.
-	lowerSide rangeSide = iota
+	lowerSide rangeSide = iota + 1
 	// upperSide is the side Max and ExclusiveMax bound.
 	upperSide
 )

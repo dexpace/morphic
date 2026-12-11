@@ -101,3 +101,101 @@ func TestSearch_WalksFromEachRootOnce(t *testing.T) {
 	assert.Equal(t, [][]string{{"b"}, {"a"}, {"c"}}, visitor.closed)
 	assert.Equal(t, []string{"a/0", "b/0", "a/1", "c/0", "c/1", "c/2"}, visitor.asked)
 }
+
+// TestSearch_NilAndZeroValuesDoNothing pins nil-receiver, zero-value and
+// nil-visitor safety for both From and Reset.
+func TestSearch_NilAndZeroValuesDoNothing(t *testing.T) {
+	t.Parallel()
+	var nilSearch *stronglyconnected.Search[string]
+	assert.NotPanics(t, func() {
+		nilSearch.From("a")
+		nilSearch.Reset()
+	})
+
+	var zeroSearch stronglyconnected.Search[string]
+	assert.NotPanics(t, func() {
+		zeroSearch.From("a")
+		zeroSearch.Reset()
+	})
+
+	nilVisitorSearch := stronglyconnected.NewSearch[string](nil)
+	assert.NotPanics(t, func() {
+		nilVisitorSearch.From("a")
+		nilVisitorSearch.Reset()
+		nilVisitorSearch.From("a")
+	})
+}
+
+// TestSearch_ResetWalksAgainWithFreshState pins that Reset clears the met set
+// so a later From walks every vertex again, including on a changed graph.
+func TestSearch_ResetWalksAgainWithFreshState(t *testing.T) {
+	t.Parallel()
+	visitor := &recordingVisitor{edges: map[string][]string{
+		"a": {"b"},
+		"b": {"a"},
+	}}
+	search := stronglyconnected.NewSearch[string](visitor)
+
+	search.From("a")
+	assert.Equal(t, [][]string{{"a", "b"}}, visitor.closed)
+
+	visitor.asked = nil
+	visitor.left = nil
+	visitor.closed = nil
+	visitor.edges = map[string][]string{
+		"a": {"b"},
+		"b": {},
+	}
+	search.Reset()
+	search.From("a")
+
+	assert.Equal(t, [][]string{{"b"}, {"a"}}, visitor.closed)
+	assert.Equal(t, []string{"b", "a"}, visitor.left)
+	assert.Equal(t, []string{"a/0", "b/0", "a/1"}, visitor.asked)
+}
+
+// countingVisitor walks a fixed graph without allocating so tests can measure
+// Search's own reuse allocations across Reset calls.
+type countingVisitor struct {
+	edges      map[string][]string
+	left       int
+	components int
+}
+
+// Edge returns from's edge at index.
+func (visitor *countingVisitor) Edge(from string, index int) (to string, follow, more bool) {
+	out := visitor.edges[from]
+	if index == len(out) {
+		return "", false, false
+	}
+	return out[index], true, true
+}
+
+// LeaveVertex counts each vertex left.
+func (visitor *countingVisitor) LeaveVertex(string) { visitor.left++ }
+
+// CloseComponent counts each component closed.
+func (visitor *countingVisitor) CloseComponent([]string) { visitor.components++ }
+
+// TestSearch_ResetReusesBackingStorageWithoutAllocating pins zero allocations
+// when Reset and From are repeated on an already warmed Search. It is not run
+// in parallel: AllocsPerRun measures the process.
+func TestSearch_ResetReusesBackingStorageWithoutAllocating(t *testing.T) {
+	visitor := &countingVisitor{edges: map[string][]string{
+		"a": {"b"},
+		"b": {"c", "d"},
+		"c": {"a"},
+		"d": {"d"},
+	}}
+	search := stronglyconnected.NewSearch[string](visitor)
+	search.From("a")
+
+	allocs := testing.AllocsPerRun(10, func() {
+		search.Reset()
+		search.From("a")
+	})
+
+	assert.Zero(t, allocs, "reusing a reset Search allocates nothing")
+	assert.Positive(t, visitor.left)
+	assert.Positive(t, visitor.components)
+}

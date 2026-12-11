@@ -15,21 +15,29 @@ import (
 // index, it is not safe for concurrent use.
 type runChains struct {
 	reg       ir.TypeRegistry
-	lookup    func(ir.TypeID) (ir.TypeDef, bool)
+	lookup    ir.TypeLookup
 	index     *ir.AliasChainIndex
-	encodings *ir.AliasChainAnswers[string]
+	encodings *ir.AliasChainValues[string]
+}
+
+// firstEncodingStep implements ir.AliasChainStep for the nearest encoding name.
+type firstEncodingStep struct{}
+
+// AtEnd returns empty string for a chain end.
+func (firstEncodingStep) AtEnd(ir.TypeID, ir.TypeDef) string { return "" }
+
+// FromNext returns scalar's encoding name if it encodes, else next.
+func (firstEncodingStep) FromNext(scalar *ir.Scalar, next string) string {
+	if scalar.Encoding.Encodes() {
+		return scalar.Encoding.Name
+	}
+	return next
 }
 
 // newRunChains returns the readings of reg's alias chains through lookup and
 // index, both over reg.
-func newRunChains(reg ir.TypeRegistry, lookup func(ir.TypeID) (ir.TypeDef, bool), index *ir.AliasChainIndex) *runChains {
-	encodings := ir.NewAliasChainAnswers(index, func(ir.TypeID, ir.TypeDef) string { return "" },
-		func(scalar *ir.Scalar, next string) string {
-			if scalar.Encoding.Encodes() {
-				return scalar.Encoding.Name
-			}
-			return next
-		})
+func newRunChains(reg ir.TypeRegistry, lookup ir.TypeLookup, index *ir.AliasChainIndex) *runChains {
+	encodings := ir.NewAliasChainValues[string](index, firstEncodingStep{})
 	return &runChains{reg: reg, lookup: lookup, index: index, encodings: encodings}
 }
 
@@ -65,6 +73,6 @@ type chainEnd struct {
 // chain from id naming one names, and "" where none does or the chain is
 // cyclic or names no node.
 func (chains *runChains) firstEncoding(id ir.TypeID) string {
-	name, _ := chains.encodings.AnswerFor(id)
+	name, _ := chains.encodings.ValueFor(id)
 	return name
 }

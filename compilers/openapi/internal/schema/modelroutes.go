@@ -9,6 +9,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 
@@ -386,7 +387,7 @@ func (t *routeTable) declarationRefuses(id ir.TypeID, name string) bool {
 	}
 	value := ir.Value{Kind: ir.ValueString, String: name}
 	for _, declaration := range slices.Concat([]ir.PropertyDecl{member.PropertyDecl}, member.Overridden) {
-		if t.valueAdmission().AdmitsAtPosition(declaration.Property.Type, declaration.Property.Constraints, value) == ir.AdmitsNo {
+		if admission, _, _ := t.valueAdmission().Admits(declaration.Property.Type, declaration.Property.Constraints, value, math.MaxInt); admission == ir.AdmitsNo {
 			return true
 		}
 	}

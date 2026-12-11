@@ -6,6 +6,7 @@ package merge
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,14 +44,17 @@ func TestAdmits_ReadsAnAliasChainOfAnyLength(t *testing.T) {
 	for _, aliasCount := range []int{5, 12, 1000} {
 		reg, near := boundedChain(aliasCount)
 		admission := reader(reg)
-		assert.Equal(t, ir.AdmitsYes, admission.Admits(ir.TypeRef{Target: near}, number("5")), "%d aliases admit 5", aliasCount)
-		assert.Equal(t, ir.AdmitsNo, admission.Admits(ir.TypeRef{Target: near}, number("50")), "%d aliases refuse 50", aliasCount)
+		admitsFive, _, _ := admission.Admits(ir.TypeRef{Target: near}, nil, number("5"), math.MaxInt)
+		admitsFifty, _, _ := admission.Admits(ir.TypeRef{Target: near}, nil, number("50"), math.MaxInt)
+		assert.Equal(t, ir.AdmitsYes, admitsFive, "%d aliases admit 5", aliasCount)
+		assert.Equal(t, ir.AdmitsNo, admitsFifty, "%d aliases refuse 50", aliasCount)
 	}
 	reg := ir.TypeRegistry{
 		"type/A": &ir.Scalar{ID: "type/A", Base: &ir.TypeRef{Target: "type/B"}},
 		"type/B": &ir.Scalar{ID: "type/B", Base: &ir.TypeRef{Target: "type/A"}},
 	}
-	assert.NotEqual(t, ir.AdmitsYes, reader(reg).Admits(ir.TypeRef{Target: "type/A"}, number("5")), "a cycle admits nothing")
+	cyclicAdmission, _, _ := reader(reg).Admits(ir.TypeRef{Target: "type/A"}, nil, number("5"), math.MaxInt)
+	assert.NotEqual(t, ir.AdmitsYes, cyclicAdmission, "a cycle admits nothing")
 }
 
 // TestFold_ADefaultOverALongAliasChainIsAdopted pins a default the field's type

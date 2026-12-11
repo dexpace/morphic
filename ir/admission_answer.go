@@ -99,12 +99,12 @@ func askEncoding(sourceFormats SourceFormatAdmissions, encoding *Encoding, value
 
 // intersectionAnswer judges value against an intersection of bounds: a
 // disagreeing keyword binding a value of its kind makes a yes unknown.
-// patterns holds the patterns read before.
-func intersectionAnswer(bounds ConstraintIntersection, value *Value, depth int, patterns patternMatchers) admissionAnswer {
+func intersectionAnswer(bounds ConstraintIntersection, value *Value, depth int, patterns *PatternCache,
+	judgmentsLeft *int) admissionAnswer {
 	if bounds.disagreeing == 0 {
-		return constraintsAnswer(bounds.constraints, value, depth, patterns)
+		return constraintsAnswer(bounds.constraints, value, depth, patterns, judgmentsLeft)
 	}
-	judged := constraintsAnswer(bounds.AgreedConstraints(), value, depth, patterns)
+	judged := constraintsAnswer(bounds.AgreedConstraints(), value, depth, patterns, judgmentsLeft)
 	for _, keyword := range bounds.DisagreeingKeywords() {
 		if keyword.Binds(value.Kind) {
 			judged = judged.yesToUnknown()
@@ -121,12 +121,14 @@ func intersectionAnswer(bounds ConstraintIntersection, value *Value, depth int, 
 // kind saying nothing. Nil constraints admit every value. It compiles a
 // pattern for each call.
 func ConstraintsAdmit(constraints *Constraints, value Value) Admission {
-	return constraintsAnswer(constraints, &value, 0, nil).admission
+	return constraintsAnswer(constraints, &value, 0, nil, nil).admission
 }
 
 // constraintsAnswer is ConstraintsAdmit's judgment, depth levels into a
-// value. patterns holds the patterns read before, nil where none are held.
-func constraintsAnswer(constraints *Constraints, value *Value, depth int, patterns patternMatchers) admissionAnswer {
+// value. patterns caches compiled patterns when non-nil, and judgmentsLeft
+// bounds regex compilation and UniqueItems canonicalization when non-nil.
+func constraintsAnswer(constraints *Constraints, value *Value, depth int, patterns *PatternCache,
+	judgmentsLeft *int) admissionAnswer {
 	if constraints == nil {
 		return admitted()
 	}
@@ -136,7 +138,7 @@ func constraintsAnswer(constraints *Constraints, value *Value, depth int, patter
 	case ValueString, ValueSymbol:
 		judged := answerOf(within(int64(utf8.RuneCountInString(value.String)), constraints.MinLength, constraints.MaxLength))
 		if constraints.Pattern != "" {
-			judged = judged.and(patternAnswer(constraints.Pattern, value.String, patterns))
+			judged = judged.and(patternAnswer(constraints.Pattern, value.String, patterns, judgmentsLeft))
 		}
 		return judged
 	case ValueBytes:
@@ -148,7 +150,7 @@ func constraintsAnswer(constraints *Constraints, value *Value, depth int, patter
 	case ValueList:
 		judged := answerOf(within(int64(len(value.List)), constraints.MinItems, constraints.MaxItems))
 		if constraints.UniqueItems {
-			judged = judged.and(distinctAnswer(value.List, depth))
+			judged = judged.and(distinctAnswer(value.List, depth, judgmentsLeft))
 		}
 		return judged
 	case ValueObject:
@@ -244,11 +246,11 @@ func within(count int64, low, high *int64) bool {
 }
 
 // distinctAnswer judges whether no two of values are one JSON value: unknown
-// where one cannot be spelled canonically (canonicalValue).
-func distinctAnswer(values []Value, depth int) admissionAnswer {
+// where one cannot be spelled canonically or judgmentsLeft runs out.
+func distinctAnswer(values []Value, depth int, judgmentsLeft *int) admissionAnswer {
 	seen := make(map[string]bool, len(values))
 	for i := range values {
-		spelled, ok := canonicalValue(&values[i], depth+1)
+		spelled, ok := canonicalValue(&values[i], depth+1, judgmentsLeft)
 		if !ok {
 			return undecided()
 		}
@@ -263,16 +265,19 @@ func distinctAnswer(values []Value, depth int) admissionAnswer {
 // sameValueAnswer judges whether a and b are one JSON value, as their
 // canonical spellings say: unknown where either has none. Two scalars compare
 // without being spelled (sameScalar).
-func sameValueAnswer(a, b *Value, depth int) admissionAnswer {
+func sameValueAnswer(a, b *Value, depth int, judgmentsLeft *int) admissionAnswer {
 	if same, compared := sameScalar(a, b); compared {
 		return answerOf(same)
 	}
-	x, okX := canonicalValue(a, depth)
-	y, okY := canonicalValue(b, depth)
-	if !okX || !okY {
+	leftSpelled, leftOK := canonicalValue(a, depth, judgmentsLeft)
+	if !leftOK {
 		return undecided()
 	}
-	return answerOf(x == y)
+	rightSpelled, rightOK := canonicalValue(b, depth, judgmentsLeft)
+	if !rightOK {
+		return undecided()
+	}
+	return answerOf(leftSpelled == rightSpelled)
 }
 
 // CanonicalValueSpelling spells value as one JSON text whatever its spelling,
@@ -282,7 +287,7 @@ func sameValueAnswer(a, b *Value, depth int) admissionAnswer {
 // spell (bytes, a symbol, a reference, a constructor, a non-finite number), a
 // number no Decimal holds, and one nested past maxAdmitsDepth.
 func CanonicalValueSpelling(value Value) (string, bool) {
-	return canonicalValue(&value, 0)
+	return canonicalValue(&value, 0, nil)
 }
 
 // sameScalar reports whether a and b are one value, as their canonical
@@ -300,9 +305,9 @@ func sameScalar(a, b *Value) (same, compared bool) {
 	case a.Kind == ValueString:
 		return a.String == b.String, true
 	case a.Kind == ValueNumber:
-		x, errX := a.Number.Decimal()
-		y, errY := b.Number.Decimal()
-		return x.Cmp(y) == 0, errX == nil && errY == nil
+		left, errLeft := a.Number.Decimal()
+		right, errRight := b.Number.Decimal()
+		return left.Cmp(right) == 0, errLeft == nil && errRight == nil
 	default:
 		return true, true // two nulls
 	}
@@ -314,10 +319,17 @@ func spelledAlone(kind ValueKind) bool {
 	return kind == ValueNull || kind == ValueBool || kind == ValueString || kind == ValueNumber
 }
 
-// canonicalValue is CanonicalValueSpelling, depth levels into a value.
-func canonicalValue(value *Value, depth int) (string, bool) {
+// canonicalValue is CanonicalValueSpelling, depth levels into a value, charging
+// each visited node against judgmentsLeft when non-nil.
+func canonicalValue(value *Value, depth int, judgmentsLeft *int) (string, bool) {
 	if depth > maxAdmitsDepth {
 		return "", false
+	}
+	if judgmentsLeft != nil {
+		*judgmentsLeft--
+		if *judgmentsLeft < 0 {
+			return "", false
+		}
 	}
 	switch value.Kind {
 	case ValueNull:
@@ -335,7 +347,7 @@ func canonicalValue(value *Value, depth int) (string, bool) {
 	case ValueList:
 		parts := make([]string, len(value.List))
 		for i := range value.List {
-			part, ok := canonicalValue(&value.List[i], depth+1)
+			part, ok := canonicalValue(&value.List[i], depth+1, judgmentsLeft)
 			if !ok {
 				return "", false
 			}
@@ -343,7 +355,7 @@ func canonicalValue(value *Value, depth int) (string, bool) {
 		}
 		return "[" + strings.Join(parts, ",") + "]", true
 	case ValueObject:
-		return canonicalObject(value.Object, depth)
+		return canonicalObject(value.Object, depth, judgmentsLeft)
 	case ValueBytes, ValueSymbol, ValueRefKind, ValueConstructor, ValueInfinity, ValueNegativeInfinity, ValueNaN:
 		return "", false
 	default:
@@ -351,11 +363,12 @@ func canonicalValue(value *Value, depth int) (string, bool) {
 	}
 }
 
-// canonicalObject spells an object's members sorted by name.
-func canonicalObject(fields []Field, depth int) (string, bool) {
+// canonicalObject spells an object's members sorted by name, charging each
+// visited member value against judgmentsLeft when non-nil.
+func canonicalObject(fields []Field, depth int, judgmentsLeft *int) (string, bool) {
 	parts := make([]string, len(fields))
 	for i := range fields {
-		member, ok := canonicalValue(&fields[i].Value, depth+1)
+		member, ok := canonicalValue(&fields[i].Value, depth+1, judgmentsLeft)
 		if !ok {
 			return "", false
 		}

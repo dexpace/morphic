@@ -8,13 +8,13 @@ import (
 	"time"
 )
 
-// Form names a text [Parses] reads.
+// Form names a text [Parses] reads. Its zero value names none.
 type Form uint8
 
 const (
 	// PartialTime is a time of day with no offset, the partial-time
 	// production.
-	PartialTime Form = iota
+	PartialTime Form = iota + 1
 	// FullTime is a time of day with its offset, the full-time production.
 	FullTime
 	// LocalDateTime is a full-date, T and a partial-time: a date-time with no
@@ -33,48 +33,58 @@ const (
 // in UTC is 23:59 (§5.7). Without one, an offset could put 23:59 at any
 // minute, so it is admitted at each.
 func Parses(text string, form Form) bool {
-	s := text
-	layout, clock := "15:04:05", s
-	if form == LocalDateTime || form == DateTime {
-		if len(s) < len("2006-01-02T") || s[10] != 'T' && s[10] != 't' {
+	var withDate, offset bool
+	switch form {
+	case PartialTime:
+	case FullTime:
+		offset = true
+	case LocalDateTime:
+		withDate = true
+	case DateTime:
+		withDate, offset = true, true
+	default:
+		return false
+	}
+	layout, clock := "15:04:05", text
+	if withDate {
+		if len(text) < len("2006-01-02T") || text[10] != 'T' && text[10] != 't' {
 			return false
 		}
-		layout, clock = "2006-01-02T15:04:05", s[11:]
-		s = s[:10] + "T" + clock
+		layout, clock = "2006-01-02T15:04:05", text[11:]
+		text = text[:10] + "T" + clock
 	}
-	offset := form == FullTime || form == DateTime
 	if !clockShape(clock, offset) {
 		return false
 	}
 	if offset {
 		layout += "Z07:00"
-		if last := len(s) - 1; s[last] == 'z' {
-			s = s[:last] + "Z"
+		if last := len(text) - 1; text[last] == 'z' {
+			text = text[:last] + "Z"
 		}
 	}
-	sec := len(s) - len(clock) + len("15:04:")
-	leap := s[sec:sec+2] == "60"
+	sec := len(text) - len(clock) + len("15:04:")
+	leap := text[sec:sec+2] == "60"
 	if leap {
-		s = s[:sec] + "59" + s[sec+2:]
+		text = text[:sec] + "59" + text[sec+2:]
 	}
-	t, err := time.Parse(layout, s)
-	return err == nil && (!leap || !offset || t.UTC().Hour() == 23 && t.UTC().Minute() == 59)
+	parsed, err := time.Parse(layout, text)
+	return err == nil && (!leap || !offset || parsed.UTC().Hour() == 23 && parsed.UTC().Minute() == 59)
 }
 
-// clockShape reports whether s is hh:mm:ss and an optional fraction of a dot
+// clockShape reports whether text is hh:mm:ss and an optional fraction of a dot
 // and at least one digit, then an offset where offset is set and nothing where
 // it is not.
-func clockShape(s string, offset bool) bool {
+func clockShape(text string, offset bool) bool {
 	const clockLength = len("15:04:05")
-	if len(s) < clockLength || s[2] != ':' || s[5] != ':' {
+	if len(text) < clockLength || text[2] != ':' || text[5] != ':' {
 		return false
 	}
 	for _, i := range []int{0, 1, 3, 4, 6, 7} {
-		if !isDigit(s[i]) {
+		if !isDigit(text[i]) {
 			return false
 		}
 	}
-	rest := s[clockLength:]
+	rest := text[clockLength:]
 	if strings.HasPrefix(rest, ".") {
 		end := 1
 		for end < len(rest) && isDigit(rest[end]) {
@@ -91,27 +101,27 @@ func clockShape(s string, offset bool) bool {
 	return rest == ""
 }
 
-// isOffset reports whether s is Z, z or ±hh:mm with hh 00-23 and mm 00-59.
-func isOffset(s string) bool {
-	if s == "Z" || s == "z" {
+// isOffset reports whether text is Z, z or ±hh:mm with hh 00-23 and mm 00-59.
+func isOffset(text string) bool {
+	if text == "Z" || text == "z" {
 		return true
 	}
-	if len(s) != len("+05:30") || s[0] != '+' && s[0] != '-' || s[3] != ':' {
+	if len(text) != len("+05:30") || text[0] != '+' && text[0] != '-' || text[3] != ':' {
 		return false
 	}
-	hour, hourRead := twoDigits(s[1:3])
-	minute, minuteRead := twoDigits(s[4:6])
+	hour, hourRead := twoDigits(text[1:3])
+	minute, minuteRead := twoDigits(text[4:6])
 	return hourRead && minuteRead && hour <= 23 && minute <= 59
 }
 
-// twoDigits reads s, two bytes, as a number, and false when either is not a
+// twoDigits reads text, two bytes, as a number, and false when either is not a
 // digit.
-func twoDigits(s string) (int, bool) {
-	if !isDigit(s[0]) || !isDigit(s[1]) {
+func twoDigits(text string) (int, bool) {
+	if !isDigit(text[0]) || !isDigit(text[1]) {
 		return 0, false
 	}
-	return int(s[0]-'0')*10 + int(s[1]-'0'), true
+	return int(text[0]-'0')*10 + int(text[1]-'0'), true
 }
 
-// isDigit reports whether c is an ASCII decimal digit.
-func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+// isDigit reports whether character is an ASCII decimal digit.
+func isDigit(character byte) bool { return character >= '0' && character <= '9' }

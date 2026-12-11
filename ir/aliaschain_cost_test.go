@@ -40,6 +40,20 @@ func manyUsesOfOneChain(count int) ir.TypeRegistry {
 	return types
 }
 
+// countingDepthStep computes chain depth while counting FromNext evaluations.
+type countingDepthStep struct {
+	steps *int
+}
+
+// AtEnd returns depth 0 at a chain end.
+func (countingDepthStep) AtEnd(ir.TypeID, ir.TypeDef) int { return 0 }
+
+// FromNext increments the step counter and returns next + 1.
+func (step countingDepthStep) FromNext(_ *ir.Scalar, next int) int {
+	*step.steps++
+	return next + 1
+}
+
 // TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked pins the index's cost:
 // asking every use of one chain its end, its depth and the node above its end
 // reads each alias a bounded number of times, so the reads grow linearly where
@@ -63,19 +77,17 @@ func TestAliasChainIndex_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 	assertMarginalGrowth(t, reads, "the lookups")
 }
 
-// TestAliasChainAnswers_ReadsGrowLinearlyInTheAliasesAsked pins the memo's
-// cost: an answer for every use of one chain steps each alias once and reads
-// a bounded number of nodes per alias.
-func TestAliasChainAnswers_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
+// TestAliasChainValues_ReadsGrowLinearlyInTheAliasesAsked pins the memo's
+// cost: a value for every use of one chain steps each alias once and reads a
+// bounded number of nodes per alias.
+func TestAliasChainValues_ReadsGrowLinearlyInTheAliasesAsked(t *testing.T) {
 	t.Parallel()
 	var reads, steps [3]int
 	for k, n := range chainSizes {
 		index := ir.NewAliasChainIndex(countingLookupOf(manyUsesOfOneChain(n), &reads[k]))
-		answers := ir.NewAliasChainAnswers(index,
-			func(ir.TypeID, ir.TypeDef) int { return 0 },
-			func(_ *ir.Scalar, next int) int { steps[k]++; return next + 1 })
+		values := ir.NewAliasChainValues[int](index, countingDepthStep{steps: &steps[k]})
 		for i := range n {
-			depth, ok := answers.AnswerFor(ir.TypeID(fmt.Sprintf("type/use%d", i)))
+			depth, ok := values.ValueFor(ir.TypeID(fmt.Sprintf("type/use%d", i)))
 			require.True(t, ok)
 			require.Equal(t, i+2, depth)
 		}

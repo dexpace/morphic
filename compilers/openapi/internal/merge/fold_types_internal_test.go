@@ -5,6 +5,7 @@ package merge
 
 import (
 	"encoding/json/jsontext"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -248,7 +249,8 @@ func TestFold_AdoptsAValueWhereTheValueAdmissionReaderSaysYes(t *testing.T) {
 		{"a union's second variant", "type/union-i32-string", stringValue("a"), ir.AdmitsYes, []ir.TypeID{top, "type/union-i32-string"}},
 	} {
 		stubbed, _ := stubMerger(reg)
-		require.Equal(t, tc.want, stubbed.ValueAdmissionReader.Admits(ref(tc.typ), tc.value), tc.name)
+		gotAdmission, _, _ := stubbed.ValueAdmissionReader.Admits(ref(tc.typ), nil, tc.value, math.MaxInt)
+		require.Equal(t, tc.want, gotAdmission, tc.name)
 		for _, beside := range tc.besides {
 			for order := range 2 {
 				stubbed, _ := stubMerger(reg)

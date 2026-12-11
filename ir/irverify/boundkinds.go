@@ -76,20 +76,50 @@ func beyondItems(constraints *ir.Constraints) bool {
 	return rest != ir.Constraints{}
 }
 
+var (
+	textBoundKinds        = []ir.ValueKind{ir.ValueString}
+	numericBoundKinds     = []ir.ValueKind{ir.ValueNumber}
+	textNumericBoundKinds = []ir.ValueKind{ir.ValueString, ir.ValueNumber}
+)
+
 // hasBoundBeyondMemberValues reports whether constraints holds a bound that
-// applies to no kind of value memberKinds lets an enum of valueType hold
-// (ir.ConstraintKeyword.Binds), uniqueness among them, as an enum holds no
-// list. An undeclared valueType is not asked, as checkPrimitiveKinds reports
-// it.
+// applies to no value of valueType (docs/ir/constraints.md#constraints),
+// uniqueness among them, as an enum holds no list. An undeclared valueType is
+// not asked, as checkPrimitiveKinds reports it.
 func hasBoundBeyondMemberValues(valueType ir.PrimitiveKind, constraints *ir.Constraints) bool {
-	if constraints == nil || !valueType.Valid() {
+	if constraints == nil {
 		return false
 	}
-	admitted := memberKinds[valueType]
+	admitted, declared := enumBoundKinds(valueType)
+	if !declared {
+		return false
+	}
 	for keyword := range ir.ConstraintKeywords() {
 		if constraints.SetsKeyword(keyword) && !slices.ContainsFunc(admitted, keyword.Binds) {
 			return true
 		}
 	}
 	return constraints.UniqueItems
+}
+
+// enumBoundKinds returns the value kinds whose constraint keywords apply to an
+// enum of valueType, and false when valueType is undeclared. Formatted text
+// primitives and bool take no bounds.
+func enumBoundKinds(valueType ir.PrimitiveKind) ([]ir.ValueKind, bool) {
+	switch valueType {
+	case ir.PrimitiveString, ir.PrimitiveBytes:
+		return textBoundKinds, true
+	case ir.PrimitiveInt8, ir.PrimitiveInt16, ir.PrimitiveInt32, ir.PrimitiveInt64,
+		ir.PrimitiveUint8, ir.PrimitiveUint16, ir.PrimitiveUint32, ir.PrimitiveUint64,
+		ir.PrimitiveInteger, ir.PrimitiveFloat32, ir.PrimitiveFloat64, ir.PrimitiveFloat,
+		ir.PrimitiveNumber, ir.PrimitiveDecimal, ir.PrimitiveDecimal128:
+		return numericBoundKinds, true
+	case ir.PrimitiveAny:
+		return textNumericBoundKinds, true
+	case ir.PrimitiveBool, ir.PrimitiveDate, ir.PrimitiveTime, ir.PrimitiveDatetime,
+		ir.PrimitiveDatetimeOffset, ir.PrimitiveDuration, ir.PrimitiveURL, ir.PrimitiveUUID:
+		return nil, true
+	default:
+		return nil, false
+	}
 }

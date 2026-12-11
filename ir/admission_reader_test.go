@@ -5,6 +5,7 @@ package ir_test
 
 import (
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -28,7 +29,7 @@ func admissionTypes(nodes ...ir.TypeDef) ir.TypeRegistry {
 
 // admissionLookupOf is registry's lookup, counting each call in reads where
 // reads is not nil.
-func admissionLookupOf(registry ir.TypeRegistry, reads *int) func(ir.TypeID) (ir.TypeDef, bool) {
+func admissionLookupOf(registry ir.TypeRegistry, reads *int) ir.TypeLookup {
 	return func(id ir.TypeID) (ir.TypeDef, bool) {
 		if reads != nil {
 			*reads++
@@ -42,7 +43,20 @@ func admissionLookupOf(registry ir.TypeRegistry, reads *int) func(ir.TypeID) (ir
 // its own, asking sourceFormats what ir cannot read.
 func readerOver(registry ir.TypeRegistry, sourceFormats ir.SourceFormatAdmissions) *ir.ValueAdmissionReader {
 	lookup := admissionLookupOf(registry, nil)
-	return ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), sourceFormats)
+	return ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), sourceFormats, nil)
+}
+
+// admitsOf judges value against ref with no position bounds and an unbounded
+// limit.
+func admitsOf(reader *ir.ValueAdmissionReader, ref ir.TypeRef, value ir.Value) ir.Admission {
+	admission, _, _ := reader.Admits(ref, nil, value, math.MaxInt)
+	return admission
+}
+
+// admitsAt judges value against ref with own bounds and an unbounded limit.
+func admitsAt(reader *ir.ValueAdmissionReader, ref ir.TypeRef, own *ir.Constraints, value ir.Value) ir.Admission {
+	admission, _, _ := reader.Admits(ref, own, value, math.MaxInt)
+	return admission
 }
 
 func refTo(id ir.TypeID) ir.TypeRef                 { return ir.TypeRef{Target: id} }
@@ -115,7 +129,7 @@ func TestValueAdmissionReader_CountsAUnionsVariants(t *testing.T) {
 		{"anyOf, an unread pattern beside a no", "type/unreadAny", textValue("ab"), ir.AdmitsUnknown},
 		{"anyOf, a yes beside an unread pattern", "type/unreadAny", numberValue("3"), ir.AdmitsYes},
 	} {
-		assert.Equal(t, tc.want, reader.Admits(refTo(tc.union), tc.value), "%s", tc.name)
+		assert.Equal(t, tc.want, admitsOf(reader, refTo(tc.union), tc.value), "%s", tc.name)
 	}
 }
 
@@ -143,7 +157,7 @@ func TestValueAdmissionReader_ReadsNullFromTheReferenceJudged(t *testing.T) {
 		{"an alias of the top type", refTo("type/topAlias"), ir.AdmitsYes},
 		{"a union one of whose variants admits null", refTo("type/variantNull"), ir.AdmitsYes},
 	} {
-		assert.Equal(t, tc.want, reader.Admits(tc.ref, nullValue()), "%s", tc.name)
+		assert.Equal(t, tc.want, admitsOf(reader, tc.ref, nullValue()), "%s", tc.name)
 	}
 }
 
@@ -175,7 +189,7 @@ func TestValueAdmissionReader_JudgesAValueByItsConstraints(t *testing.T) {
 		{"a minimum missed", refTo("type/atLeast3"), numberValue("2"), ir.AdmitsNo},
 		{"another kind", refTo("type/atLeast3"), textValue("3"), ir.AdmitsNo},
 	} {
-		assert.Equal(t, tc.want, reader.Admits(tc.ref, tc.value), "%s", tc.name)
+		assert.Equal(t, tc.want, admitsOf(reader, tc.ref, tc.value), "%s", tc.name)
 	}
 }
 
@@ -260,7 +274,7 @@ func TestValueAdmissionReader_JudgesAModelByItsComposition(t *testing.T) {
 		{"an anyOf every variant of which refuses another way refuses", "type/AnyV", objectOf("foo", textValue("f")), ir.AdmitsNo},
 		{"an anyOf a variant of which evaluates every member admits", "type/AnyV", objectOf("foo", textValue("f"), "bar", textValue("b")), ir.AdmitsYes},
 	} {
-		assert.Equal(t, tc.want, reader.Admits(refTo(tc.model), tc.value), "%s", tc.name)
+		assert.Equal(t, tc.want, admitsOf(reader, refTo(tc.model), tc.value), "%s", tc.name)
 	}
 }
 
@@ -287,7 +301,7 @@ func TestValueAdmissionReader_ReadsRequiredNamesAndCounts(t *testing.T) {
 		{"the composed model's maximum, past", "type/Composing", objectOf("a", numberValue("1"), "b", numberValue("2")), ir.AdmitsNo},
 		{"its own minimum, missed", "type/Composing", objectOf(), ir.AdmitsNo},
 	} {
-		assert.Equal(t, tc.want, reader.Admits(refTo(tc.model), tc.value), "%s", tc.name)
+		assert.Equal(t, tc.want, admitsOf(reader, refTo(tc.model), tc.value), "%s", tc.name)
 	}
 }
 
@@ -338,7 +352,7 @@ func TestValueAdmissionReader_AnswersUnknownWhereAFactIsUnread(t *testing.T) {
 		{"a degraded entry on the node", "type/Degraded", textValue("abcd"), ir.AdmitsUnknown},
 		{"a degraded entry still refuses another kind", "type/Degraded", numberValue("1"), ir.AdmitsNo},
 	} {
-		assert.Equal(t, tc.want, reader.Admits(refTo(tc.ref), tc.value), "%s", tc.name)
+		assert.Equal(t, tc.want, admitsOf(reader, refTo(tc.ref), tc.value), "%s", tc.name)
 	}
 }
 
@@ -356,9 +370,9 @@ func TestValueAdmissionReader_ReadsATopTypedMemberByItsAliasBounds(t *testing.T)
 		admissionUnion("type/M1orM2", true, refTo("type/M1"), refTo("type/M2")),
 	)
 	reader := readerOver(registry, nil)
-	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/M1orM2"), objectOf("p", textValue("ab"))), "M1 refuses ab by P's minimum length")
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/M1orM2"), objectOf("p", textValue("abcdef"))), "both admit abcdef")
-	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/Top"), objectOf("p", nullValue())), "null under a member of the top type")
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/M1orM2"), objectOf("p", textValue("ab"))), "M1 refuses ab by P's minimum length")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/M1orM2"), objectOf("p", textValue("abcdef"))), "both admit abcdef")
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/Top"), objectOf("p", nullValue())), "null under a member of the top type")
 }
 
 // TestValueAdmissionReader_HoldsAValueToTheBoundsAnAliasChainAgreesOn pins an
@@ -375,9 +389,9 @@ func TestValueAdmissionReader_HoldsAValueToTheBoundsAnAliasChainAgreesOn(t *test
 		aliasOf("type/far", refTo(small), &ir.Constraints{Max: new(ir.BigVal("1p4"))}),
 	), nil)
 
-	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/near"), numberValue("100")), "past the nearer maximum")
-	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/near"), numberValue("3")), "within it")
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/near"), numberValue("300")), "past the type")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(reader, refTo("type/near"), numberValue("100")), "past the nearer maximum")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(reader, refTo("type/near"), numberValue("3")), "within it")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/near"), numberValue("300")), "past the type")
 }
 
 // recordingSourceFormat is a source format answering answer for every kept
@@ -416,17 +430,17 @@ func TestValueAdmissionReader_AsksTheSourceFormatWhatItCannotRead(t *testing.T) 
 	value := textValue("abcd")
 
 	unasked := readerOver(registry, nil)
-	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/keptLength"), value), "an entry no source format reads")
-	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/encoded"), textValue("zzz")), "an encoding no source format reads")
-	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/keptOrInteger"), value), "a oneOf of the entry")
-	assert.Equal(t, ir.AdmitsUnknown, unasked.Admits(refTo("type/keptOrIntegerAny"), value), "an anyOf of the entry")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(unasked, refTo("type/keptLength"), value), "an entry no source format reads")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(unasked, refTo("type/encoded"), textValue("zzz")), "an encoding no source format reads")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(unasked, refTo("type/keptOrInteger"), value), "a oneOf of the entry")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(unasked, refTo("type/keptOrIntegerAny"), value), "an anyOf of the entry")
 
 	for _, answer := range []ir.Admission{ir.AdmitsYes, ir.AdmitsNo} {
 		entries, codes := 0, 0
 		reader := readerOver(registry, recordingSourceFormat{answer: answer, entries: &entries, codes: &codes})
-		assert.Equal(t, answer, reader.Admits(refTo("type/keptLength"), value), "the source format's %v on the entry", answer)
-		assert.Equal(t, answer, reader.Admits(refTo("type/keptOrInteger"), value), "counted by the oneOf as read")
-		assert.Equal(t, answer, reader.Admits(refTo("type/encoded"), value), "the source format's %v on the encoding", answer)
+		assert.Equal(t, answer, admitsOf(reader, refTo("type/keptLength"), value), "the source format's %v on the entry", answer)
+		assert.Equal(t, answer, admitsOf(reader, refTo("type/keptOrInteger"), value), "counted by the oneOf as read")
+		assert.Equal(t, answer, admitsOf(reader, refTo("type/encoded"), value), "the source format's %v on the encoding", answer)
 		assert.Positive(t, entries, "the kept entry is asked")
 		assert.Positive(t, codes, "the encoding is asked")
 	}
@@ -451,9 +465,9 @@ func TestValueAdmissionReader_JudgesNoDeeperThanItsBound(t *testing.T) {
 	registry := admissionTypes(nested,
 		admissionUnion("type/listOrText", false, refTo("type/nested"), primitiveRef(ir.PrimitiveString)))
 	reader := readerOver(registry, nil)
-	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/listOrText"), nestedList(64)))
-	assert.Equal(t, ir.AdmitsUnknown, reader.Admits(refTo("type/listOrText"), nestedList(65)))
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/nested"), boolValue(true)), "a shallow value is still refused")
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/listOrText"), nestedList(64)))
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(reader, refTo("type/listOrText"), nestedList(65)))
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/nested"), boolValue(true)), "a shallow value is still refused")
 }
 
 // TestValueAdmissionReader_AnswersACycleOfUnionsAlikeInEveryOrder pins the
@@ -472,7 +486,7 @@ func TestValueAdmissionReader_AnswersACycleOfUnionsAlikeInEveryOrder(t *testing.
 	for _, value := range []ir.Value{textValue("x"), numberValue("1"), boolValue(true)} {
 		answers := map[ir.TypeID]ir.Admission{}
 		for _, id := range []ir.TypeID{"type/AC", "type/CA", "type/A", "type/B", "type/C"} {
-			answers[id] = readerOver(registry, nil).Admits(refTo(id), value)
+			answers[id] = admitsOf(readerOver(registry, nil), refTo(id), value)
 		}
 		assert.Equal(t, answers["type/AC"], answers["type/CA"], "anyOf [A, C] and anyOf [C, A] on %v", value)
 		for _, id := range []ir.TypeID{"type/A", "type/B", "type/C"} {
@@ -509,10 +523,10 @@ func TestValueAdmissionReader_ReadsEachChainOnceForManyValues(t *testing.T) {
 		registry := chainTypes(n)
 		reads := 0
 		lookup := admissionLookupOf(registry, &reads)
-		reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
+		reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil, nil)
 		for link := 1; link <= n; link++ {
 			id := ir.TypeID(fmt.Sprintf("type/I%d", link))
-			assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo(id), numberValue("7")), "%s refuses 7 by I0's maximum", id)
+			assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo(id), numberValue("7")), "%s refuses 7 by I0's maximum", id)
 		}
 		costs[i] = reads
 	}
@@ -544,10 +558,10 @@ func TestValueAdmissionReader_ReadsEachModelOnceForManyValues(t *testing.T) {
 	for i, values := range []int{models, 2 * models, 4 * models} {
 		reads := 0
 		lookup := admissionLookupOf(unionOfModels(models), &reads)
-		reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
+		reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil, nil)
 		for j := range values {
 			value := objectOf(fmt.Sprintf("k%d", j%models), textValue("x"))
-			require.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/U"), value), "value %d", j)
+			require.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/U"), value), "value %d", j)
 		}
 		costs[i] = reads
 	}
@@ -619,18 +633,18 @@ func TestValueAdmissionReader_JudgesAOneOfOfModelsInAllocationsItsVariantsDoNotG
 	for i, models := range []int{2, 64} {
 		reader := readerOver(unionOfModels(models), nil)
 		value := objectOf("k1", textValue("x"))
-		require.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/U"), value))
-		allocations[i] = testing.AllocsPerRun(20, func() { reader.Admits(refTo("type/U"), value) })
+		require.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/U"), value))
+		allocations[i] = testing.AllocsPerRun(20, func() { _, _, _ = reader.Admits(refTo("type/U"), nil, value, math.MaxInt) })
 	}
 	assert.Equal(t, allocations[0], allocations[1], "allocations against 2 and 64 variants")
 }
 
 // TestValueAdmissionReader_TakesAJudgmentForEachTypeAndValueNode pins what
-// AdmitsAtPositionWithin counts: one judgment for a leaf, three for a oneOf
-// of two primitives, the union and each variant, and three for a list of two
-// integers, the list and each element. Within that many it answers as
-// AdmitsAtPosition does, spending them all, and one fewer stops it, unknown,
-// as does a negative limit.
+// Admits counts: one judgment for a leaf, three for a oneOf of two primitives,
+// the union and each variant, and three for a list of two integers, the list
+// and each element. Within that many it answers as unbounded Admits does,
+// spending them all, and one fewer stops it, unknown, as does a negative
+// limit.
 func TestValueAdmissionReader_TakesAJudgmentForEachTypeAndValueNode(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
@@ -646,13 +660,13 @@ func TestValueAdmissionReader_TakesAJudgmentForEachTypeAndValueNode(t *testing.T
 		{admissionRow{"a union", refTo("type/int-or-text"), numberValue("3"), ir.AdmitsYes}, 3},
 		{admissionRow{"a list", refTo("type/integers"), listValueOf(numberValue("1"), textValue("2")), ir.AdmitsNo}, 3},
 	} {
-		admission, spent, ok := reader.AdmitsAtPositionWithin(tc.row.ref, nil, tc.row.value, tc.judgments+2)
+		admission, spent, ok := reader.Admits(tc.row.ref, nil, tc.row.value, tc.judgments+2)
 		assert.Equal(t, []any{tc.row.want, tc.judgments, true}, []any{admission, spent, ok}, "%s, with judgments to spare", tc.row.name)
-		admission, spent, ok = reader.AdmitsAtPositionWithin(tc.row.ref, nil, tc.row.value, tc.judgments)
+		admission, spent, ok = reader.Admits(tc.row.ref, nil, tc.row.value, tc.judgments)
 		assert.Equal(t, []any{tc.row.want, tc.judgments, true}, []any{admission, spent, ok}, "%s, within them", tc.row.name)
-		admission, spent, ok = reader.AdmitsAtPositionWithin(tc.row.ref, nil, tc.row.value, tc.judgments-1)
+		admission, spent, ok = reader.Admits(tc.row.ref, nil, tc.row.value, tc.judgments-1)
 		assert.Equal(t, []any{ir.AdmitsUnknown, tc.judgments - 1, false}, []any{admission, spent, ok}, "%s, one short", tc.row.name)
-		admission, spent, ok = reader.AdmitsAtPositionWithin(tc.row.ref, nil, tc.row.value, -1)
+		admission, spent, ok = reader.Admits(tc.row.ref, nil, tc.row.value, -1)
 		assert.Equal(t, []any{ir.AdmitsUnknown, 0, false}, []any{admission, spent, ok}, "%s, below none", tc.row.name)
 	}
 }
@@ -666,12 +680,12 @@ func TestValueAdmissionReader_ReadsAnEnumsMembersOnce(t *testing.T) {
 	enum := &ir.Enum{ID: "type/E", ValueType: ir.PrimitiveString, Closed: true, Members: []ir.EnumMember{{Value: textValue("red")}}}
 	registry := admissionTypes(enum)
 	reader := readerOver(registry, nil)
-	require.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/E"), textValue("green")))
+	require.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/E"), textValue("green")))
 
 	enum.Members = append(enum.Members, ir.EnumMember{Value: textValue("green")})
-	assert.Equal(t, ir.AdmitsNo, reader.Admits(refTo("type/E"), textValue("green")), "the members as the reader first read them")
-	assert.Equal(t, ir.AdmitsNo, reader.Fresh().Admits(refTo("type/E"), textValue("green")), "and as a Fresh reader shares them")
-	assert.Equal(t, ir.AdmitsYes, readerOver(registry, nil).Admits(refTo("type/E"), textValue("green")), "a new reader reads them anew")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/E"), textValue("green")), "the members as the reader first read them")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader.Fresh(), refTo("type/E"), textValue("green")), "and as a Fresh reader shares them")
+	assert.Equal(t, ir.AdmitsYes, admitsOf(readerOver(registry, nil), refTo("type/E"), textValue("green")), "a new reader reads them anew")
 }
 
 // nestedUnionTypes is the nesting of d unions, L_j oneOf [A_j, B_j], each a
@@ -710,8 +724,8 @@ func TestValueAdmissionReader_JudgesNestedUnionsInLinearSteps(t *testing.T) {
 		}
 		reads := 0
 		lookup := admissionLookupOf(nestedUnionTypes(d), &reads)
-		reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil)
-		assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/L0"), value), "B_j refuses the member A at each level")
+		reader := ir.NewValueAdmissionReader(lookup, ir.NewAliasChainIndex(lookup), nil, nil)
+		assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/L0"), value), "B_j refuses the member A at each level")
 		costs[i] = reads
 	}
 	assert.True(t, marginalGrowthHolds(costs), "lookups at depths 4, 8 and 16: %v", costs)
@@ -728,26 +742,26 @@ func TestValueAdmissionReader_HoldsAModelAsItReadItUntilFresh(t *testing.T) {
 	registry := admissionTypes(model, aliasOf("type/M-alias", refTo("type/M"), nil))
 	reader := readerOver(registry, nil)
 	value := objectOf("a", textValue("x"))
-	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/M-alias"), value))
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/M-alias"), value))
 
 	model.Properties = append(model.Properties, propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true))
-	assert.Equal(t, ir.AdmitsYes, reader.Admits(refTo("type/M-alias"), value), "the model as the reader first read it")
-	assert.Equal(t, ir.AdmitsNo, reader.Fresh().Admits(refTo("type/M-alias"), value), "a member required since")
+	assert.Equal(t, ir.AdmitsYes, admitsOf(reader, refTo("type/M-alias"), value), "the model as the reader first read it")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader.Fresh(), refTo("type/M-alias"), value), "a member required since")
 
 	model.Properties = model.Properties[:1]
 	model.Unmodeled = ir.Unmodeled{"not": {Reason: ir.ReasonValidationOnly, Value: ir.RawValue(`{}`)}}
-	assert.Equal(t, ir.AdmitsUnknown, reader.Fresh().Admits(refTo("type/M-alias"), value), "an entry kept since")
+	assert.Equal(t, ir.AdmitsUnknown, admitsOf(reader.Fresh(), refTo("type/M-alias"), value), "an entry kept since")
 
 	registry["type/M"] = &ir.Model{ID: "type/M", Properties: []ir.Property{propertyOf("type/M", "b", primitiveRef(ir.PrimitiveString), true)}}
-	assert.Equal(t, ir.AdmitsNo, reader.Fresh().Admits(refTo("type/M-alias"), value), "a model registered in its place since")
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader.Fresh(), refTo("type/M-alias"), value), "a model registered in its place since")
 }
 
-// TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType pins
-// AdmitsAtPosition: a value is judged against the type, as Admits judges it,
-// and against the bounds the position declares beside it, each binding a
-// value of its kind, a pattern outside the subset ir reads leaving a yes
-// unknown, over a leaf, an enum whose own bound refuses one of its members,
-// and a list a walk of the value judges.
+// TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType pins Admits
+// with position bounds: a value is judged against the type and against the
+// bounds the position declares beside it, each binding a value of its kind, a
+// pattern outside the subset ir reads leaving a yes unknown, over a leaf, an
+// enum whose own bound refuses one of its members, and a list a walk of the
+// value judges.
 func TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType(t *testing.T) {
 	t.Parallel()
 	registry := admissionTypes(
@@ -785,10 +799,7 @@ func TestValueAdmissionReader_JudgesAPositionsOwnBoundsBesideItsType(t *testing.
 			listValueOf(numberValue("1")), ir.AdmitsUnknown},
 		{"a value of that type", refTo("type/ghost"), nil, numberValue("1"), ir.AdmitsUnknown},
 	} {
-		assert.Equal(t, tc.want, reader.AdmitsAtPosition(tc.ref, tc.own, tc.value), tc.name)
-		if tc.own == nil {
-			assert.Equal(t, tc.want, reader.Admits(tc.ref, tc.value), "Admits is a position declaring no bounds: %s", tc.name)
-		}
+		assert.Equal(t, tc.want, admitsAt(reader, tc.ref, tc.own, tc.value), tc.name)
 	}
 }
 
@@ -813,8 +824,8 @@ func TestValueAdmissionReader_JudgesALeafWithoutAllocating(t *testing.T) {
 		{"an enum", refTo("type/colors"), textValue("green"), ir.AdmitsYes},
 		{"a literal", refTo("type/one"), numberValue("1e0"), ir.AdmitsYes},
 	} {
-		require.Equal(t, row.want, reader.AdmitsAtPosition(row.ref, own, row.value), row.name)
-		allocations := testing.AllocsPerRun(20, func() { reader.AdmitsAtPosition(row.ref, own, row.value) })
+		require.Equal(t, row.want, admitsAt(reader, row.ref, own, row.value), row.name)
+		allocations := testing.AllocsPerRun(20, func() { _, _, _ = reader.Admits(row.ref, own, row.value, math.MaxInt) })
 		assert.Zero(t, allocations, row.name)
 	}
 }
@@ -843,4 +854,87 @@ func TestValueAdmissionReader_ComparesTwoScalarsAsTheirSpellingsWould(t *testing
 		{"the other bool", refTo("type/true"), boolValue(false), ir.AdmitsNo},
 		{"null, the literal's value", refTo("type/null"), nullValue(), ir.AdmitsYes},
 	})
+}
+
+// TestValueAdmissionReader_NilZeroAndLimitBounds pins nil/zero safety,
+// ConstraintsAdmit pattern-cache reuse, limit <= 0 guarding, and budget
+// charging for UniqueItems canonicalization, container walks, and model
+// fields/closures.
+func TestValueAdmissionReader_NilZeroAndLimitBounds(t *testing.T) {
+	t.Parallel()
+	// Nil, zero, and nil-lookup readers behave like an empty registry and never panic.
+	for name, reader := range map[string]*ir.ValueAdmissionReader{
+		"nil reader":        nil,
+		"zero reader":       {},
+		"nil lookup reader": ir.NewValueAdmissionReader(nil, nil, nil, nil),
+	} {
+		admission, spent, ok := reader.Admits(nullableTo("type/any"), &ir.Constraints{MinLength: new(int64(1))}, nullValue(), 0)
+		assert.Equal(t, []any{ir.AdmitsYes, 0, true}, []any{admission, spent, ok}, "%s: nullable null at limit 0", name)
+
+		admission, spent, ok = reader.Admits(nullableTo("type/any"), nil, nullValue(), -1)
+		assert.Equal(t, []any{ir.AdmitsUnknown, 0, false}, []any{admission, spent, ok}, "%s: nullable null at limit -1", name)
+
+		admission, spent, ok = reader.Admits(refTo("type/missing"), &ir.Constraints{MinLength: new(int64(3))}, textValue("a"), 10)
+		assert.Equal(t, []any{ir.AdmitsNo, 0, true}, []any{admission, spent, ok}, "%s: own constraint refuses", name)
+
+		admission, _, ok = reader.Admits(refTo("type/missing"), &ir.Constraints{Pattern: "^a"}, textValue("b"), 10)
+		assert.Equal(t, []any{ir.AdmitsNo, true}, []any{admission, ok}, "%s: own pattern refuses", name)
+
+		assert.Equal(t, ir.AdmitsNo, reader.ConstraintsAdmit(&ir.Constraints{Pattern: "^a"}, textValue("b")), "%s: ConstraintsAdmit", name)
+		assert.Equal(t, ir.AdmitsYes, admitsOf(reader.Fresh(), nullableTo("type/any"), nullValue()), "%s: Fresh", name)
+	}
+
+	// limit == 0 rejects non-null values before compiling patterns.
+	cache := ir.NewPatternCache(100)
+	registry := admissionTypes(
+		&ir.List{ID: "type/list", ElementType: primitiveRef(ir.PrimitiveAny)},
+		&ir.Tuple{ID: "type/tuple", ElementTypes: []ir.TypeRef{primitiveRef(ir.PrimitiveInteger), primitiveRef(ir.PrimitiveInteger)}},
+		&ir.MapT{ID: "type/map", Value: primitiveRef(ir.PrimitiveInteger)},
+		&ir.Literal{ID: "type/litList", Value: listValueOf(numberValue("1"), numberValue("2"))},
+		&ir.Model{ID: "type/base", Additional: ir.AdditionalClosedAfterComposition,
+			Properties: []ir.Property{propertyOf("type/base", "a", primitiveRef(ir.PrimitiveString), false)}},
+		&ir.Model{ID: "type/child", Base: new(refTo("type/base")), Additional: ir.AdditionalClosedAfterComposition,
+			Properties: []ir.Property{
+				propertyOf("type/child", "a", primitiveRef(ir.PrimitiveString), false),
+				propertyOf("type/child", "b", primitiveRef(ir.PrimitiveString), false),
+			}},
+	)
+	reader := ir.NewValueAdmissionReader(registry.Lookup, nil, nil, cache)
+	admission, spent, ok := reader.Admits(primitiveRef(ir.PrimitiveString), &ir.Constraints{Pattern: "^a"}, textValue("a"), 0)
+	assert.Equal(t, []any{ir.AdmitsUnknown, 0, false}, []any{admission, spent, ok}, "limit 0 skips work")
+	assert.Equal(t, 100, cache.BudgetLeft(), "limit 0 does not compile pattern")
+
+	// ConstraintsAdmit reuses reader's PatternCache.
+	assert.Equal(t, ir.AdmitsYes, reader.ConstraintsAdmit(&ir.Constraints{Pattern: "^a"}, textValue("ab")))
+	assert.Equal(t, 98, cache.BudgetLeft(), "ConstraintsAdmit spends compile budget once")
+	assert.Equal(t, ir.AdmitsNo, reader.ConstraintsAdmit(&ir.Constraints{Pattern: "^a"}, textValue("b")))
+	assert.Equal(t, 98, cache.BudgetLeft(), "ConstraintsAdmit reuses cached pattern")
+
+	// UniqueItems charges canonicalized nodes against the judgment limit.
+	deep := listValueOf(nestedListValue(20), nestedListValue(20))
+	admission, spent, ok = reader.Admits(refTo("type/list"), &ir.Constraints{UniqueItems: true}, deep, 10)
+	assert.Equal(t, []any{ir.AdmitsUnknown, 10, false}, []any{admission, spent, ok}, "UniqueItems halts on budget exhaustion")
+	admission, _, ok = reader.Admits(refTo("type/list"), &ir.Constraints{UniqueItems: true}, listValueOf(numberValue("1"), numberValue("1e0")), 10)
+	assert.Equal(t, []any{ir.AdmitsNo, true}, []any{admission, ok}, "UniqueItems completes within budget")
+
+	// Composite Literal canonicalization also respects judgment limit.
+	admission, _, ok = reader.Admits(refTo("type/litList"), nil, listValueOf(numberValue("1"), numberValue("2")), 2)
+	assert.Equal(t, []any{ir.AdmitsUnknown, false}, []any{admission, ok}, "literal list canonicalization stops at budget")
+
+	// Container mid-loop budget exhaustion (tuple and map).
+	admission, _, ok = reader.Admits(refTo("type/tuple"), nil, listValueOf(numberValue("1"), numberValue("2")), 2)
+	assert.Equal(t, []any{ir.AdmitsUnknown, false}, []any{admission, ok}, "tuple stops mid-loop on budget")
+	admission, _, ok = reader.Admits(refTo("type/map"), nil, objectOf("x", numberValue("1"), "y", numberValue("2")), 2)
+	assert.Equal(t, []any{ir.AdmitsUnknown, false}, []any{admission, ok}, "map stops mid-loop on budget")
+
+	// Model memberAnswer charges declared, overridden, and composition closure checks,
+	// and evaluatedAnswer memoizes across multiple undeclared fields.
+	obj := objectOf("a", textValue("x"), "u1", textValue("y"), "u2", textValue("z"))
+	assert.Equal(t, ir.AdmitsNo, admitsOf(reader, refTo("type/child"), obj), "closed after composition refuses undeclared fields")
+	for limit := 1; limit <= 8; limit++ {
+		admission, _, ok = reader.Admits(refTo("type/child"), nil, obj, limit)
+		if !ok {
+			assert.Equal(t, ir.AdmitsUnknown, admission, "exhausted at limit %d", limit)
+		}
+	}
 }
