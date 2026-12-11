@@ -44,9 +44,9 @@ func AppendPointerSortKey(key []byte, pointer jsontext.Pointer) []byte {
 // appendTokenKey appends to key the tokenKey of token, an escaped JSON Pointer
 // token, a run at a time where its text holds no 0x00.
 func appendTokenKey(key []byte, token string) []byte {
-	if isArrayIndex(token) || strings.IndexByte(token, 0) >= 0 {
-		tokenKeyValue := newTokenKey(token)
-		return tokenKeyValue.appendTo(key)
+	if IsArrayIndex(token) || strings.IndexByte(token, 0) >= 0 {
+		encoded := newTokenKey(token)
+		return encoded.appendTo(key)
 	}
 	key = append(key, textTag)
 	for {
@@ -76,8 +76,8 @@ func sharedTokens(a, b string) int {
 // token, still escaped, and what follows it.
 func nextToken(pointer string) (token, rest string) {
 	pointer = strings.TrimPrefix(pointer, "/")
-	if i := strings.IndexByte(pointer, '/'); i >= 0 {
-		return pointer[:i], pointer[i:]
+	if slash := strings.IndexByte(pointer, '/'); slash >= 0 {
+		return pointer[:slash], pointer[slash:]
 	}
 	return pointer, ""
 }
@@ -96,29 +96,31 @@ const (
 // textTag, the text it escapes with each 0x00 written 0x00 0xff, and 0x00
 // 0x00, which sorts a token before every longer one it opens.
 type tokenKey struct {
-	// head is the tag, and an index's length, of which heads bytes are the
-	// key's and read have been read.
-	head        [9]byte
+	// remaining is what is left of the token, escaped.
+	remaining string
+	// heads is how many bytes of head belong to the key, and read how many
+	// have been read.
 	heads, read int
-	// body is what is left of the token, escaped, and index whether it is an
-	// array index, whose digits are read as written.
-	body  string
-	index bool
-	// zero is whether the 0xff after a 0x00 of the text is due, and tail how
-	// many bytes of the closing 0x00 0x00 are.
-	zero bool
+	// tail is how many bytes of the closing 0x00 0x00 are due.
 	tail int
+	// head is the tag, and an index's length.
+	head [9]byte
+	// index reports whether the token is an array index, whose digits are read
+	// as written.
+	index bool
+	// zero reports whether the 0xff after a 0x00 of the text is due.
+	zero bool
 }
 
 // newTokenKey is the key of token, an escaped JSON Pointer token, none read.
 func newTokenKey(token string) tokenKey {
-	if isArrayIndex(token) {
-		tokenKeyValue := tokenKey{body: token, index: true, heads: len(tokenKey{}.head)}
-		tokenKeyValue.head[0] = indexTag
-		binary.BigEndian.PutUint64(tokenKeyValue.head[1:], uint64(len(token)))
-		return tokenKeyValue
+	if IsArrayIndex(token) {
+		key := tokenKey{remaining: token, index: true, heads: len(tokenKey{}.head)}
+		key.head[0] = indexTag
+		binary.BigEndian.PutUint64(key.head[1:], uint64(len(token)))
+		return key
 	}
-	return tokenKey{head: [9]byte{textTag}, heads: 1, body: token, tail: 2}
+	return tokenKey{head: [9]byte{textTag}, heads: 1, remaining: token, tail: 2}
 }
 
 // next returns the key's next byte, and false once it is read in full.
@@ -130,13 +132,13 @@ func (k *tokenKey) next() (byte, bool) {
 	case k.zero:
 		k.zero = false
 		return 0xff, true
-	case k.body != "" && k.index:
-		digit := k.body[0]
-		k.body = k.body[1:]
+	case k.remaining != "" && k.index:
+		digit := k.remaining[0]
+		k.remaining = k.remaining[1:]
 		return digit, true
-	case k.body != "":
+	case k.remaining != "":
 		var textByte byte
-		textByte, k.body = nextUnescaped(k.body)
+		textByte, k.remaining = nextUnescaped(k.remaining)
 		k.zero = textByte == 0
 		return textByte, true
 	case k.tail > 0:
@@ -151,7 +153,7 @@ func (k *tokenKey) next() (byte, bool) {
 // other a byte at a time.
 func (k *tokenKey) appendTo(key []byte) []byte {
 	if k.index {
-		return append(append(key, k.head[:k.heads]...), k.body...)
+		return append(append(key, k.head[:k.heads]...), k.remaining...)
 	}
 	for {
 		keyByte, more := k.next()
@@ -194,9 +196,9 @@ func nextUnescaped(token string) (byte, string) {
 	return token[0], token[1:]
 }
 
-// isArrayIndex reports whether token is written as RFC 6901 writes an array
+// IsArrayIndex reports whether token is written as RFC 6901 writes an array
 // index: 0, or a decimal with no leading zero.
-func isArrayIndex(token string) bool {
+func IsArrayIndex(token string) bool {
 	digits := 0
 	for digits < len(token) && '0' <= token[digits] && token[digits] <= '9' {
 		digits++

@@ -74,7 +74,8 @@ func TestExtensionsNamed_ReadsOnlyWhatItIsAsked(t *testing.T) {
 
 // TestExtensionsFrom_UnserializableIsWarnedNotKept pins the degradation path,
 // including the case where it is the only extension written: the result must be
-// a nil map rather than an empty one, with the warning still reported.
+// a nil map rather than an empty one, with the warning still reported carrying
+// the conversion cause.
 func TestExtensionsFrom_UnserializableIsWarnedNotKept(t *testing.T) {
 	t.Parallel()
 	schema := schemaFromYAML(t, "type: string\nx-bad: .nan\n")
@@ -84,7 +85,8 @@ func TestExtensionsFrom_UnserializableIsWarnedNotKept(t *testing.T) {
 	assert.Nil(t, got, "nothing was kept, so there is no map to emit")
 	require.Len(t, diags, 1)
 	assert.Equal(t, ir.SeverityWarning, diags[0].Severity)
-	assert.Contains(t, diags[0].Message, `"x-bad"`)
+	assert.Contains(t, diags[0].Message, `"x-bad" could not be serialized: `)
+	assert.Contains(t, diags[0].Message, `".nan"`)
 }
 
 // TestExtensionsUnder_KeysBeneathTheScope pins the scoped spelling: an object

@@ -8,7 +8,7 @@ import (
 	"slices"
 )
 
-// reach is which schema resource leads to which, over every document a
+// reachGraph is which schema resource leads to which, over every document a
 // table reached: an edge from a resource to each resource nested directly in
 // it, and from the resource holding a reference site, a $ref's, a static
 // $dynamicRef's or a discriminator mapping value's, to the resource its hop
@@ -16,56 +16,67 @@ import (
 // that one's dynamic scope (JSON Schema 2019-09 §8.2.4.2, 2020-12 §8.2.3.2).
 // known is false where a resource on the way was not placed, as a merge past
 // the bound may hide one.
-type reach struct {
+type reachGraph struct {
 	// nodes numbers each resource an edge leaves or lands on, and edges lists,
 	// by number, the resources each leads to, in position order.
 	nodes map[DocumentPointer]int
 	edges [][]int
-	work  *work
+	work  *workBudget
 	known bool
 }
 
-// reachOf builds the graph over what the pass binder settled into
-// referenceTargetTable, placing each position through referenceTargetTable's
-// bases, in the order referenceTargetTable lists them, so where the budget runs
-// out depends on no order of reading. Past the budget, or once the binding's
-// context is done, it links nothing more and is not known.
-func reachOf(binder *binder, referenceTargetTable *ReferenceTargetTable) reach {
-	reach := reach{work: binder.work, known: true}
+// reachInputs holds the narrow pass state reachOf reads to build the resource
+// reach graph.
+type reachInputs struct {
+	work           *workBudget
+	docs           *documentSet
+	bases          *baseCache
+	mappings       map[discriminatorMappingKey]Mapping
+	reachedDocs    map[DocID]bool
+	resources      []schemaResource
+	referenceSites []ReferenceSite
+}
+
+// reachOf builds the graph over inputs, placing each position through
+// inputs.bases in deterministic order so where the budget runs out depends on
+// no order of reading. Past the budget, or once the binding's context is done,
+// it links nothing more and is not known.
+func reachOf(inputs reachInputs) reachGraph {
+	graph := reachGraph{work: inputs.work, known: true}
 	out := map[DocumentPointer][]DocumentPointer{}
 	cut := false
-	place := func(documentPointer DocumentPointer) DocumentPointer {
-		if cut = cut || binder.work.over(); cut {
+	resourceOf := func(documentPointer DocumentPointer) DocumentPointer {
+		if cut = cut || inputs.work.over(); cut {
 			return DocumentPointer{}
 		}
-		in, known := referenceTargetTable.bases.holding(documentPointer)
-		reach.known = reach.known && known
+		in, known := inputs.bases.holding(documentPointer)
+		graph.known = graph.known && known
 		return in.root
 	}
 	link := func(from, to DocumentPointer) {
-		inFrom, inTo := place(from), place(to)
-		reach.known = reach.known && !cut
+		inFrom, inTo := resourceOf(from), resourceOf(to)
+		graph.known = graph.known && !cut
 		if !cut && inFrom != inTo {
 			out[inFrom] = append(out[inFrom], inTo)
 		}
 	}
-	for _, res := range binder.ids.resources {
-		if res.root.Pointer != "" && binder.docs.reached[res.root.Doc] {
+	for _, res := range inputs.resources {
+		if res.root.Pointer != "" && inputs.reachedDocs[res.root.Doc] {
 			link(DocumentPointer{Doc: res.root.Doc, Pointer: res.root.Pointer.Parent()}, res.root)
 		}
 	}
-	for _, referenceSite := range referenceTargetTable.referenceSiteList {
+	for _, referenceSite := range inputs.referenceSites {
 		if referenceSite.Hop.Status == Resolved {
 			link(referenceSite.Site, referenceSite.Hop.Target)
 		}
 	}
-	for _, mappingKey := range slices.SortedFunc(maps.Keys(referenceTargetTable.mappings), mappingOrder(binder.docs)) {
-		if mapping := referenceTargetTable.mappings[mappingKey]; mapping.Hop.Status == Resolved {
+	for _, key := range slices.SortedFunc(maps.Keys(inputs.mappings), mappingOrder(inputs.docs)) {
+		if mapping := inputs.mappings[key]; mapping.Hop.Status == Resolved {
 			link(mapping.At, mapping.Hop.Target)
 		}
 	}
-	reach.nodes, reach.edges = numbered(out)
-	return reach
+	graph.nodes, graph.edges = numbered(out)
+	return graph
 }
 
 // numbered numbers each resource out names and lists by number the resources
@@ -101,7 +112,7 @@ func numbered(out map[DocumentPointer][]DocumentPointer) (map[DocumentPointer]in
 // walk empties only what the last touched, so a walk per name costs its own
 // steps.
 type reachWalk struct {
-	graph reach
+	graph reachGraph
 	held  []heldOrigins
 	queue []reachVisit
 }
@@ -111,7 +122,7 @@ type reachWalk struct {
 type reachVisit struct{ at, origin int }
 
 // newReachWalk returns a walk of graph that has walked from no origin.
-func newReachWalk(graph reach) *reachWalk {
+func newReachWalk(graph reachGraph) *reachWalk {
 	return &reachWalk{graph: graph, held: make([]heldOrigins, len(graph.nodes))}
 }
 
@@ -156,15 +167,15 @@ func (w *reachWalk) add(at, origin int) {
 	}
 }
 
-// reachedByAnother reports whether the last walk reached resource from an
-// origin other than resource itself.
-func (w *reachWalk) reachedByAnother(resource DocumentPointer) bool {
-	n, linked := w.graph.nodes[resource]
+// reachedByAnother reports whether the last walk reached target from an
+// origin other than target itself.
+func (w *reachWalk) reachedByAnother(target DocumentPointer) bool {
+	n, linked := w.graph.nodes[target]
 	return linked && w.held[n].other(n)
 }
 
-// heldOrigins are the distinct origins a reachWalk met at a resource, by
-// number, at most two, in the order it met them.
+// heldOrigins are the distinct origins a reachWalk recorded at a resource, by
+// number, at most two, in the order it recorded them.
 type heldOrigins struct {
 	first, second, count int
 }
@@ -184,26 +195,26 @@ func (held heldOrigins) with(origin int) (heldOrigins, bool) {
 	return held, true
 }
 
-// other reports whether held has an origin other than resource.
-func (held heldOrigins) other(resource int) bool {
-	return held.count > 0 && held.first != resource || held.count > 1 && held.second != resource
+// other reports whether held has an origin other than target.
+func (held heldOrigins) other(target int) bool {
+	return held.count > 0 && held.first != target || held.count > 1 && held.second != target
 }
 
 // sharedNames returns each $dynamicAnchor name more than one document
-// declares, sorted, each with the documents declaring it: a reference to a
-// name one document alone declares needs no walk.
-func sharedNames(ids *identifiers) map[string][]dynamicKey {
-	out := map[string][]dynamicKey{}
-	for dynamicKey := range ids.dynamic {
-		out[dynamicKey.name] = append(out[dynamicKey.name], dynamicKey)
+// declares in dynamic, sorted, each with the documents declaring it: a
+// reference to a name one document alone declares needs no walk.
+func sharedNames(dynamic map[documentDynamicKey][]DocumentPointer) map[string][]documentDynamicKey {
+	out := map[string][]documentDynamicKey{}
+	for key := range dynamic {
+		out[key.name] = append(out[key.name], key)
 	}
 	for name, keys := range out {
 		if len(keys) < 2 {
 			delete(out, name)
 			continue
 		}
-		slices.SortFunc(keys, func(dynamicKey, otherDynamicKey dynamicKey) int {
-			return int(dynamicKey.doc) - int(otherDynamicKey.doc)
+		slices.SortFunc(keys, func(first, second documentDynamicKey) int {
+			return int(first.doc) - int(second.doc)
 		})
 	}
 	return out
@@ -214,40 +225,40 @@ func sharedNames(ids *identifiers) map[string][]dynamicKey {
 // name reaches the resource holding the first (by), and where that is not
 // known: the walk was cut, or a declaration's resource was not placed.
 type dynamicReach struct {
-	by      map[dynamicKey]bool
-	unknown map[dynamicKey]bool
+	by      map[documentDynamicKey]bool
+	unknown map[documentDynamicKey]bool
 }
 
-// dynamicReachOf walks reach once for each name shared declares, its
-// declaring resources the origins, in name order, so where the budget runs out
-// depends on no order of reading (JSON Schema 2020-12 §8.2.3.2: the outermost
-// resource of the dynamic scope declaring the name wins). Once the graph is not
-// known, the budget is spent or the binding's context is done, nothing more is
-// known.
-func dynamicReachOf(ids *identifiers, bases *bases, reach reach, shared map[string][]dynamicKey) dynamicReach {
-	out := dynamicReach{by: map[dynamicKey]bool{}, unknown: map[dynamicKey]bool{}}
-	stopped := !reach.known
-	place := func(documentPointer DocumentPointer) (DocumentPointer, bool) {
-		if stopped = stopped || reach.work.over(); stopped {
+// dynamicReachOf walks graph once for each name shared declares, its
+// declaring resources in dynamic the origins, in name order, so where the
+// budget runs out depends on no order of reading (JSON Schema 2020-12
+// §8.2.3.2: the outermost resource of the dynamic scope declaring the name
+// takes precedence). Once the graph is not known, the budget is spent or the
+// binding's context is done, nothing more is known.
+func dynamicReachOf(dynamic map[documentDynamicKey][]DocumentPointer, cache *baseCache, graph reachGraph, shared map[string][]documentDynamicKey) dynamicReach {
+	out := dynamicReach{by: map[documentDynamicKey]bool{}, unknown: map[documentDynamicKey]bool{}}
+	stopped := !graph.known
+	resourceOf := func(documentPointer DocumentPointer) (DocumentPointer, bool) {
+		if stopped = stopped || graph.work.over(); stopped {
 			return DocumentPointer{}, false
 		}
-		res, placed := bases.holding(documentPointer)
+		res, placed := cache.holding(documentPointer)
 		return res.root, placed
 	}
-	walk := newReachWalk(reach)
+	walk := newReachWalk(graph)
 	for _, name := range slices.Sorted(maps.Keys(shared)) {
 		keys := shared[name]
-		first := map[dynamicKey]DocumentPointer{}
+		first := map[documentDynamicKey]DocumentPointer{}
 		var origins []DocumentPointer
 		known := true
-		for _, dynamicKey := range keys {
-			site := slices.MinFunc(ids.dynamic[dynamicKey], comparePositions)
-			for _, at := range ids.dynamic[dynamicKey] {
-				root, placed := place(at)
+		for _, key := range keys {
+			site := slices.MinFunc(dynamic[key], comparePositions)
+			for _, at := range dynamic[key] {
+				resRoot, placed := resourceOf(at)
 				known = known && placed
-				origins = append(origins, root)
+				origins = append(origins, resRoot)
 				if at == site {
-					first[dynamicKey] = root
+					first[key] = resRoot
 				}
 			}
 		}
@@ -255,8 +266,8 @@ func dynamicReachOf(ids *identifiers, bases *bases, reach reach, shared map[stri
 			origins = nil
 		}
 		walk.from(origins)
-		for _, dynamicKey := range keys {
-			out.by[dynamicKey], out.unknown[dynamicKey] = walk.reachedByAnother(first[dynamicKey]), !known
+		for _, key := range keys {
+			out.by[key], out.unknown[key] = walk.reachedByAnother(first[key]), !known
 		}
 	}
 	return out

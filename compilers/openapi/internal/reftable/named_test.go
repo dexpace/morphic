@@ -115,14 +115,46 @@ func TestNamedPointerBytes_AMemberAMergeKeyBringsInIsNamedAtTheMapping(t *testin
 	assert.Equal(t, aliased, merged, "a merged member is named at the mapping, as an alias's is at its mount")
 	assert.Greater(t, merged-raw, 5*len("/components/schemas/E/properties/x"), "every node of the spine is named")
 
-	var chain strings.Builder
-	chain.WriteString(namedHead + "x-chain:\n  a0: &a0 {type: string}\n")
-	for i := 1; i <= nodeview.MergeDepthLimit+1; i++ {
-		fmt.Fprintf(&chain, "  a%d: &a%d {<<: *a%d}\n", i, i, i-1)
+	mergeDoc := func(levels int) string {
+		var chain strings.Builder
+		chain.WriteString(namedHead + "x-chain:\n  a0: &a0 {type: string}\n")
+		for i := 1; i < levels; i++ {
+			fmt.Fprintf(&chain, "  a%d: &a%d {<<: *a%d}\n", i, i, i-1)
+		}
+		fmt.Fprintf(&chain, "components:\n  schemas:\n    E: {<<: *a%d}\n", levels-1)
+		return chain.String()
 	}
-	fmt.Fprintf(&chain, "components:\n  schemas:\n    E: {<<: *a%d}\n", nodeview.MergeDepthLimit+1)
-	_, complete = namedTotal(t, chain.String())
-	assert.False(t, complete, "a merge chain the binder cannot expand leaves the total untaken")
+	_, complete = namedTotal(t, mergeDoc(nodeview.MergeDepthLimit))
+	assert.True(t, complete, "a merge chain at MergeDepthLimit expands completely")
+	_, complete = namedTotal(t, mergeDoc(nodeview.MergeDepthLimit+1))
+	assert.False(t, complete, "a merge chain one level past MergeDepthLimit leaves the total untaken")
+}
+
+// TestNamedPointerBytes_StopsAtExactStepBound pins the maxSteps boundary: a
+// document completes at its exact step count and is incomplete one step short.
+func TestNamedPointerBytes_StopsAtExactStepBound(t *testing.T) {
+	t.Parallel()
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(namedHead+"components:\n  schemas:\n    A: {type: object, properties: {x: {type: string}}}\n"), &doc))
+	root := nodeview.DocumentRoot(&doc)
+	full, ok := reftable.NamedPointerBytes(t.Context(), root, namedSteps)
+	require.True(t, ok)
+
+	lo, hi := 0, namedSteps
+	for hi-lo > 1 {
+		mid := lo + (hi-lo)/2
+		if _, done := reftable.NamedPointerBytes(t.Context(), root, mid); done {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	require.Positive(t, hi)
+	got, atBound := reftable.NamedPointerBytes(t.Context(), root, hi)
+	assert.True(t, atBound, "exact step count %d completes", hi)
+	assert.Equal(t, full, got)
+	_, oneShort := reftable.NamedPointerBytes(t.Context(), root, hi-1)
+	assert.False(t, oneShort, "one step short (%d) is incomplete", hi-1)
 }
 
 // TestNamedPointerBytes_AFieldNoModelHoldsIsNamedNodeByNode holds a schema

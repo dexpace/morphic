@@ -19,7 +19,7 @@ import (
 func Apply(policy Policy, promoter promotion.Promoter, compiledDocumentView *compileddoc.CompiledDocumentView) (diags []ir.Diagnostic) {
 	chains := newChainAnswerMemo(promoter, compiledDocumentView)
 	for _, irOperation := range compiledDocumentView.Operations {
-		diags = append(diags, operation(policy, promoter, chains, compiledDocumentView, irOperation)...)
+		diags = append(diags, applyOperation(policy, promoter, chains, compiledDocumentView, irOperation)...)
 	}
 	// Each member is read alone and none is reported, so the registry's order,
 	// which no sort fixes here, decides nothing.
@@ -35,10 +35,10 @@ func Apply(policy Policy, promoter promotion.Promoter, compiledDocumentView *com
 	return diags
 }
 
-// operation fills what irOperation's names imply: its idempotency token, the
-// redaction of its parameters and of every header it declares, and the text of
-// each of its header parameters and its responses' headers.
-func operation(policy Policy, promoter promotion.Promoter, chains *chainAnswerMemo, compiledDocumentView *compileddoc.CompiledDocumentView,
+// applyOperation fills what irOperation's names imply: its idempotency token,
+// the redaction of its parameters and of every header it declares, and the text
+// of each of its header parameters and its responses' headers.
+func applyOperation(policy Policy, promoter promotion.Promoter, chains *chainAnswerMemo, compiledDocumentView *compileddoc.CompiledDocumentView,
 	irOperation *ir.Operation,
 ) []ir.Diagnostic {
 	diags := idempotency(policy.Idempotency, compiledDocumentView, irOperation)

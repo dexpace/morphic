@@ -9,8 +9,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
+	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 )
@@ -190,4 +193,58 @@ func TestSeedDiscardedLandings_SeedsDroppedProvenances(t *testing.T) {
 		droppedChild: true,
 		droppedRoot:  true,
 	}, discarded)
+}
+
+// TestCompile_UnreferencedComponentDiscriminatorTargets pins that an
+// unreferenced components entry holding a schema with discriminator.mapping
+// reserves each target schema before Finish and populates Targets on the
+// retained Unmodeled entry before pruning.
+func TestCompile_UnreferencedComponentDiscriminatorTargets(t *testing.T) {
+	t.Parallel()
+	const spec = `openapi: 3.1.0
+info: {title: T, version: "1"}
+paths: {}
+components:
+  schemas:
+    Cat:
+      type: object
+      properties: {kind: {type: string}}
+    Holder:
+      type: object
+      $defs:
+        Hidden:
+          type: object
+          properties: {kind: {type: string}}
+  responses:
+    Unused:
+      description: unused response carrying a discriminated schema
+      content:
+        application/json:
+          schema:
+            type: object
+            properties: {kind: {type: string}}
+            discriminator:
+              propertyName: kind
+              mapping:
+                cat: '#/components/schemas/Cat'
+                hidden: '#/components/schemas/Holder/$defs/Hidden'
+`
+	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{openapitest.SourceOf(spec)}, compilers.Options{})
+	require.NoError(t, err)
+	require.NotNil(t, doc)
+	openapitest.RequireNoErrorDiags(t, diags)
+
+	const (
+		catID    ir.TypeID = "type/openapi/components/schemas/Cat"
+		hiddenID ir.TypeID = "type/anonymous/components/schemas/Holder/$defs/Hidden"
+	)
+	assert.Contains(t, doc.Types, catID, "component schema target stays in the type registry")
+	assert.Contains(t, doc.Types, hiddenID, "anonymous $defs target routed from an unreferenced component discriminator is reserved and kept")
+
+	kept, ok := doc.Unmodeled["openapi:components/responses/Unused"]
+	require.True(t, ok, "unreferenced response is retained under Document.Unmodeled")
+	assert.Equal(t, map[jsontext.Pointer]ir.TypeID{
+		"/content/application~1json/schema/discriminator/mapping/cat":    catID,
+		"/content/application~1json/schema/discriminator/mapping/hidden": hiddenID,
+	}, kept.Targets)
 }

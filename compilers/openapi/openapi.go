@@ -88,14 +88,14 @@ func (c *Compiler) Compile(ctx context.Context, sources []compilers.Source, opts
 	// Here and not in optionsFrom: detection reads its byte budget through
 	// optionsFrom, taking the default one on an error, so a grouping the compile
 	// cannot honour would have it read past the caller's.
-	if err := formatOpts.checkGrouping(); err != nil {
+	if err = formatOpts.checkGrouping(); err != nil {
 		return nil, nil, err
 	}
 	mapped, err := mappingsOf(formatOpts.Locations)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := formatOpts.Promotions.Check(); err != nil {
+	if err = formatOpts.Promotions.Check(); err != nil {
 		return nil, nil, fmt.Errorf("openapi: %w", err)
 	}
 	loading := loadOptions(formatOpts, opts.Reader, sources[0])
@@ -136,8 +136,8 @@ func (c *Compiler) Compile(ctx context.Context, sources []compilers.Source, opts
 		// A refusal's findings are read against SourceTable, which names no
 		// document a $ref read (compilers.Compiled), so what the load phase found
 		// in one is left out with the Document that would have listed it.
-		n := len(c.SourceTable(sources, opts))
-		return nil, slices.DeleteFunc(all, func(diagnostic ir.Diagnostic) bool { return !diagnostic.Provenance.InTable(n) }), nil
+		sourceCount := len(c.SourceTable(sources, opts))
+		return nil, slices.DeleteFunc(all, func(diagnostic ir.Diagnostic) bool { return !diagnostic.Provenance.InTable(sourceCount) }), nil
 	}
 	out.Diagnostics = all
 	return out, out.Diagnostics, nil
@@ -209,7 +209,7 @@ func (*Compiler) SourceTable(sources []compilers.Source, opts compilers.Options)
 // the phases honouring ctx stop mid-registry, leaving references to types never
 // interned or settled, but returns the diagnostics gathered before the stop.
 // It refuses a document past Limits.MaxReferenceExpansion without error.
-func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, ts *compile.Types,
+func run(ctx context.Context, serviceContext service.Ctx, policies inferences, types *compile.Types,
 	newWhole func(*ir.Document) *compileddoc.CompiledDocumentView,
 ) (*ir.Document, []ir.Diagnostic, error) {
 	// out is this function's, not a struct's: a document being built
@@ -221,7 +221,7 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 	// copies; compile.Diags.Append is what collapses them, and it has to see the
 	// whole stream to do it.
 	var acc compile.Diags
-	acc.AppendAll(schema.LowerComponentSchemas(ctx, serviceContext.Ctx, ts, componentStatements(serviceContext)))
+	acc.AppendAll(schema.LowerComponentSchemas(ctx, serviceContext.Ctx, types, componentStatements(serviceContext)))
 	// The checks in this function sit after the phases that honour ctx. Each
 	// stops between items and returns what it had, so a non-nil ctx.Err() here
 	// is the only way to tell a phase that finished from one that was cut short —
@@ -233,13 +233,24 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 	declared, authDiags := auth.LowerSecuritySchemes(serviceContext)
 	acc.AppendAll(authDiags)
 
-	lowered, svcDiags := operation.LowerService(ctx, serviceContext, ts, declared)
+	lowered, svcDiags := operation.LowerService(ctx, serviceContext, types, declared)
 	out.Auth = lowered.Auth
 	out.Services = []ir.Service{lowered.Service}
 	out.TagDefs = lowered.TagDefs
 	out.Unmodeled = annotation.MergeUnmodeled(out.Unmodeled, lowered.Kept)
 	acc.AppendAll(svcDiags)
-	schema.ReserveNodesAtReferenceTargets(serviceContext.Ctx, ts)
+
+	// No lowering follows a $ref after LowerService, so unreferenced components
+	// are known now. Lowering document metadata and keeping discriminators
+	// within retained components before target reservation, Finish and target
+	// attachment ensures their targets are reserved and recorded in Targets.
+	meta, metaDiags := document.Lower(serviceContext)
+	out.Unmodeled = annotation.MergeUnmodeled(out.Unmodeled, meta.Unmodeled)
+	for _, pointer := range meta.Retained {
+		metaDiags = append(metaDiags, schema.KeepDiscriminatorsWithin(serviceContext.Ctx, nil, pointer)...)
+	}
+
+	schema.ReserveNodesAtReferenceTargets(serviceContext.Ctx, types)
 	// Every lowering has returned, so the registry is finished: a coordinate a
 	// $ref named and none built is built now, in its own context
 	// (compile.Types.ReserveNodeAtCoordinate), and what was deferred until the
@@ -247,7 +258,7 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 	// refuses a registry either phase left cut short. What Finish reports
 	// carries each entry the registry refused, a compiler bug that would
 	// otherwise leave every reference to it dangling with nothing said.
-	reg, settled := ts.Finish(ctx)
+	reg, settled := types.Finish(ctx)
 	if err := ctx.Err(); err != nil {
 		acc.AppendAll(settled)
 		return nil, acc.List(), err
@@ -270,6 +281,9 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 		acc.AppendAll(pruneDiags)
 		return nil, acc.List(), err
 	}
+	// Sources are fixed once loaded, and ReportOnce reads them to qualify
+	// models declared in referenced external documents with their file names.
+	out.Sources = serviceContext.Sources()
 	// The member fold's reports are said once, over what pruning left.
 	acc.AppendAll(merge.ReportOnce(settled, out.Types, out.Sources))
 	acc.AppendAll(pruneDiags)
@@ -286,23 +300,11 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 	srv := servers.Reopen(lowered.Servers)
 	acc.AppendAll(lowered.Links.Resolve(serviceContext, compiledDocumentView, srv))
 	out.Servers = srv.Servers()
-	// The document's root is lowered before the promotions, as a pagination key
-	// an operation writes true reads the root's; its findings keep their place.
-	meta, metaDiags := document.Lower(serviceContext)
-	out.Unmodeled = annotation.MergeUnmodeled(out.Unmodeled, meta.Unmodeled)
 	// The operations whose extensions speak of a pagination are what the
 	// pagination inference passes over, by the precedence
 	// docs/compilers/openapi.md#policies gives: what they say of one, even that
 	// there is none, wins over what the names an operation uses suggest.
-	promoter := serviceContext.Promoter()
-	stated, pageDiags := pagination.Promote(promoter, compiledDocumentView, out.Unmodeled)
-	acc.AppendAll(pageDiags)
-	acc.AppendAll(stream.PromoteDetail(promoter, compiledDocumentView))
-	acc.AppendAll(paramchoice.PromoteChoices(promoter, compiledDocumentView))
-	acc.AppendAll(replacement.Resolve(promoter, compiledDocumentView))
-	acc.AppendAll(replacement.Infer(infinity.replacement, promoter, compiledDocumentView))
-	acc.AppendAll(convention.Apply(infinity.convention, promoter, compiledDocumentView))
-	acc.AppendAll(pagination.InferWalks(infinity.pagination, compiledDocumentView, stated))
+	acc.AppendAll(applyWholeDocumentPolicies(serviceContext, policies, compiledDocumentView, out))
 
 	out.Name, out.Version = meta.Name, meta.Version
 	out.TermsOfService, out.Docs = meta.TermsOfService, meta.Docs
@@ -310,7 +312,7 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 	acc.AppendAll(metaDiags)
 	// An extension under a prefix the policy owns is judged once every node
 	// that could keep one is built, the document's own Unmodeled included.
-	acc.AppendAll(promotion.UnreadExtensions(promoter, serviceContext.GroupingExtension.Keys(serviceContext.Grouping), out))
+	acc.AppendAll(promotion.UnreadExtensions(serviceContext.Promoter(), serviceContext.GroupingExtension.Keys(serviceContext.Grouping), out))
 	// Past the budget no $ref lowered, nor an additionalOperations entry, so
 	// what the lowering found depends on which copy came first: the refusal is
 	// reported alone, the same in any order. It is asked once every lowering has
@@ -320,8 +322,22 @@ func run(ctx context.Context, serviceContext service.Ctx, infinity inferences, t
 	}
 	out.IRVersion = ir.IRVersion
 	out.IDSpaces = ids.Namespaces(service.OtherIDs(serviceContext)...).Declaration()
-	out.Sources = serviceContext.Sources()
 	return out, acc.List(), nil
+}
+
+// applyWholeDocumentPolicies runs every whole-document promotion and inference
+// step in docs/compilers/openapi.md#policies order over compiledDocumentView.
+func applyWholeDocumentPolicies(serviceContext service.Ctx, policies inferences,
+	compiledDocumentView *compileddoc.CompiledDocumentView, out *ir.Document,
+) []ir.Diagnostic {
+	promoter := serviceContext.Promoter()
+	stated, diags := pagination.Promote(promoter, compiledDocumentView, out.Unmodeled)
+	diags = append(diags, stream.PromoteDetail(promoter, compiledDocumentView)...)
+	diags = append(diags, paramchoice.PromoteChoices(promoter, compiledDocumentView)...)
+	diags = append(diags, replacement.Resolve(promoter, compiledDocumentView)...)
+	diags = append(diags, replacement.Infer(policies.replacement, promoter, compiledDocumentView)...)
+	diags = append(diags, convention.Apply(policies.convention, promoter, compiledDocumentView)...)
+	return append(diags, pagination.InferWalks(policies.pagination, compiledDocumentView, stated)...)
 }
 
 // componentStatements yields each component schema of serviceContext's document

@@ -24,8 +24,8 @@ import (
 type boundSide int
 
 const (
-	minBound boundSide = iota // minimum / exclusiveMinimum
-	maxBound                  // maximum / exclusiveMaximum
+	minBound boundSide = iota + 1 // minimum / exclusiveMinimum
+	maxBound                      // maximum / exclusiveMaximum
 )
 
 // Bounds names the groups of value bounds a reader takes, each the keywords JSON
@@ -130,9 +130,9 @@ func CountIsExact(schema *statement.Schema, keyword string, count *int64) bool {
 // written at the statement that keeps it. Announcing a preservation elsewhere
 // is how a message comes to assert one that never happened (GitHub #144).
 type keptBounds struct {
-	pointer jsontext.Pointer
-	doc     provenance.Doc
 	kept    ir.Unmodeled
+	doc     provenance.Doc
+	pointer jsontext.Pointer
 }
 
 // keepUnmodifiable keeps a 3.0 exclusive-bound modifier that had no bound to
@@ -152,12 +152,12 @@ func (b *keptBounds) keepUnmodifiable(inclProperty, exclProperty string) ir.Diag
 // spells.
 func numericBounds(constraints *ir.Constraints, schema *statement.Schema) {
 	bounds := []struct {
-		property string
 		dst      **ir.BigVal
+		property string
 	}{
-		{"minimum", &constraints.Min},
-		{"maximum", &constraints.Max},
-		{"multipleOf", &constraints.MultipleOf},
+		{&constraints.Min, "minimum"},
+		{&constraints.Max, "maximum"},
+		{&constraints.MultipleOf, "multipleOf"},
 	}
 	for _, bound := range bounds {
 		node := keyNode(schema, bound.property)
@@ -220,7 +220,7 @@ func exclusiveForm(schema *statement.Schema, side boundSide) statement.Exclusive
 //
 // Absence is read off the raw node, because the parsed slot is also nil for a
 // bound numericBounds could not read. That bound has drawn its own error, and
-// its modifier is dropped silently.
+// its modifier is dropped without a report.
 func applyExclusiveFlag(constraints *ir.Constraints, schema *statement.Schema, side boundSide, keeping *keptBounds, flag bool) KeptReports {
 	if !flag {
 		return nil
@@ -285,8 +285,8 @@ func setExclusiveBound(constraints *ir.Constraints, side boundSide, bigVal *ir.B
 
 // emptyConstraints reports whether constraints carries no scalar constraint set
 // by Constraints (collection bounds are not read here). Every scalar field that
-// Constraints populates must appear in this check; a missing field silently
-// leaks a non-nil *Constraints when it should be nil.
+// Constraints populates must appear in this check; a missing field leaks a
+// non-nil *Constraints without a report when it should be nil.
 func emptyConstraints(constraints *ir.Constraints) bool {
 	return constraints.Min == nil && constraints.Max == nil && constraints.ExclusiveMin == nil && constraints.ExclusiveMax == nil &&
 		constraints.MultipleOf == nil && constraints.Precision == nil && constraints.Scale == nil &&

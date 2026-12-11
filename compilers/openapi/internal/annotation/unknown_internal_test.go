@@ -539,6 +539,8 @@ func TestTakeString_AppliesValidAndReadsAsTheParserDoes(t *testing.T) {
 // vocabulary types the keyword, but not where one does.
 func TestWritesUnknownKeyword_AsksWhatTheCensusWouldKeep(t *testing.T) {
 	t.Parallel()
+	rules, unread := specrules.Table().SchemaRules("3.1.0", "")
+	require.False(t, unread)
 	cases := []struct {
 		name, schema string
 		want         bool
@@ -554,12 +556,14 @@ func TestWritesUnknownKeyword_AsksWhatTheCensusWouldKeep(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			schema := schemaFromYAML(t, tc.schema)
-			assert.Equal(t, tc.want, WritesUnknownKeyword(standaloneSchema(schema)))
-			assert.Equal(t, tc.want, slices.ContainsFunc(standaloneSchema(schema).Keys, func(key statement.Key) bool {
-				return UnknownKeyword(standaloneSchema(schema), key.Name)
+			read := statement.NewTable(statement.Source{Rules: dialect.NewBuilder(rules).Table()}).
+				Of(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](schema)).Schema
+			assert.Equal(t, tc.want, WritesUnknownKeyword(read))
+			assert.Equal(t, tc.want, slices.ContainsFunc(read.Keys, func(key statement.Key) bool {
+				return UnknownKeyword(read, key.Name)
 			}), "a keyword of it answers alike")
 			var kept ir.Unmodeled
-			_, _ = UnknownKeywordsIn(&kept, standaloneSchema(schema), "/s", sourced(0))
+			_, _ = UnknownKeywordsIn(&kept, read, "/s", sourced(0))
 			assert.Equal(t, tc.want, len(kept) > 0)
 		})
 	}
@@ -581,10 +585,10 @@ func TestWritesUnknownKeyword_LeavesWhatIsTaken(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := standaloneSchema(schemaFromYAML(t, tc.schema))
-			assert.Equal(t, tc.want, WritesUnknownKeyword(s, "k"))
+			schema := standaloneSchema(schemaFromYAML(t, tc.schema))
+			assert.Equal(t, tc.want, WritesUnknownKeyword(schema, "k"))
 			var kept ir.Unmodeled
-			_, _ = UnknownKeywordsIn(&kept, s, "/s", sourced(0), "k")
+			_, _ = UnknownKeywordsIn(&kept, schema, "/s", sourced(0), "k")
 			assert.Equal(t, tc.want, len(kept) > 0, "UnknownKeywordsIn keeps alike")
 		})
 	}
@@ -613,6 +617,29 @@ func TestWritesKeywordLeftOut_TellsAValueThatStatesNothing(t *testing.T) {
 	} {
 		assert.Equal(t, want, WritesKeywordLeftOut(read, key), key)
 	}
+}
+
+// TestWritesKeywordLeftOut_Draft07DependenciesNull pins testing #2: a dialect-
+// defined keyword that the parser's schema model names no field for (such as
+// Draft-07 `dependencies`) written as null reads as left out in Draft-07 and
+// stays kept as unknown in 2020-12.
+func TestWritesKeywordLeftOut_Draft07DependenciesNull(t *testing.T) {
+	t.Parallel()
+	draft07, unread := specrules.Table().SchemaRules("3.1.0", "http://json-schema.org/draft-07/schema#")
+	require.False(t, unread)
+	oas31, unread := specrules.Table().SchemaRules("3.1.0", "")
+	require.False(t, unread)
+
+	raw := schemaFromYAML(t, "{type: string, dependencies: null}\n")
+	read07 := statement.NewTable(statement.Source{Rules: dialect.NewBuilder(draft07).Table()}).
+		Of(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](raw)).Schema
+	assert.True(t, WritesKeywordLeftOut(read07, "dependencies"), "defined in Draft-07, so null reads as left out")
+	assert.False(t, WritesUnknownKeyword(read07), "excluded from unknownSchemaKeys in Draft-07")
+
+	read31 := statement.NewTable(statement.Source{Rules: dialect.NewBuilder(oas31).Table()}).
+		Of(oas3.NewJSONSchemaFromSchema[oas3.Referenceable](raw)).Schema
+	assert.False(t, WritesKeywordLeftOut(read31, "dependencies"), "undefined in 2020-12, so null stays kept")
+	assert.True(t, WritesUnknownKeyword(read31), "kept by unknownSchemaKeys in 2020-12")
 }
 
 // TestWritesEmptyDependencyMap_TellsAnEmptyMapFromAnEntry pins the three

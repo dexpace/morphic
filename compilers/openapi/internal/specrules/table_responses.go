@@ -70,7 +70,7 @@ func exampleObject() Object {
 }
 
 // exampleRules keep the Example Object from stating its value twice.
-func exampleRules(cite func(Minor, string) Cite) []Rule {
+func exampleRules(cite citeFunc) []Rule {
 	return []Rule{
 		exclusive(Always(), fields("value", "externalValue"),
 			cite(V30, "The `value` field and `externalValue` field are mutually exclusive.")),

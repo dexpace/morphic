@@ -443,7 +443,7 @@ func TestApplyExclusiveFlag_ThreeZeroModifierMovesTheBound(t *testing.T) {
 // TestApplyExclusiveFlag_AModifierWithNoBoundIsKeptAndReported pins the 3.0
 // modifier that modifies nothing. Draft-4 requires minimum wherever
 // exclusiveMinimum appears, but the loader hands the keywords over unchecked,
-// so dropping one would lose a declared keyword silently. It is kept verbatim
+// so dropping one would lose a declared keyword without a report. It is kept verbatim
 // at its own pointer and reported instead.
 //
 // Both sides are declared because they share one keptBounds: a schema leaving a

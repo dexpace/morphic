@@ -397,11 +397,11 @@ func TestAllOf_AnEntryIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 func TestAllOf_AKeywordKeptApartIsKeptWithoutAnExtensionNoJSONHolds(t *testing.T) {
 	t.Parallel()
 	doc := requireKeptWithoutExtension(t, schema.LowerSpec, openapitest.ComponentSpecVer("3.1.0",
-		"    S: {foo: {a: 2}, allOf: [{type: string, foo: {a: 1"+unconvertibleExtension+"}}]}\n"),
-		unconvertibleExtension, "/components/schemas/S/allOf/0/foo")
+		"    S: {items: {type: integer}, allOf: [{type: string, items: {type: string"+unconvertibleExtension+"}}]}\n"),
+		unconvertibleExtension, "/components/schemas/S/allOf/0/items")
 	unmodeled := typeByName(doc, "S").Common().Unmodeled
 	require.Contains(t, unmodeled, "openapi:allOf/0", "the principal's keyword is kept apart")
-	assert.JSONEq(t, `{"foo":{"a":1}}`, string(unmodeled["openapi:allOf/0"].Value))
+	assert.JSONEq(t, `{"items":{"type":"string"}}`, string(unmodeled["openapi:allOf/0"].Value))
 }
 
 // TestAllOf_AnUnpreservableUncomposedRefIsNotAnnounced pins an entry writing

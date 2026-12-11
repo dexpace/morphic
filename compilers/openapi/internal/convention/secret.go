@@ -74,8 +74,8 @@ func credentialName(canonical string) bool {
 }
 
 // lastWord splits the last of canonical's words from the words before it,
-// rest empty where it holds one word.
-func lastWord(canonical string) (rest, last string) {
+// with an empty prefix where it holds one word.
+func lastWord(canonical string) (string, string) {
 	rest, last, found := strings.CutLast(canonical, "_")
 	if !found {
 		return "", canonical

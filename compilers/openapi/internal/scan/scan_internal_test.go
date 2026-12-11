@@ -530,14 +530,14 @@ func memberOf(t *testing.T, node *yaml.Node, key string) (keyNode, valueNode *ya
 func valueAt(t *testing.T, doc *yaml.Node, path ...string) *yaml.Node {
 	t.Helper()
 	node := doc.Content[0]
-	for _, step := range path {
+	for _, token := range path {
 		if node.Kind == yaml.SequenceNode {
-			i, err := strconv.Atoi(step)
+			index, err := strconv.Atoi(token)
 			require.NoError(t, err)
-			node = node.Content[i]
+			node = node.Content[index]
 			continue
 		}
-		_, node = memberOf(t, node, step)
+		_, node = memberOf(t, node, token)
 	}
 	return node
 }

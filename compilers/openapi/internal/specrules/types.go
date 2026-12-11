@@ -137,7 +137,10 @@ type Level uint8
 // The levels. A finding of a Must rule is an error and of a Should rule a
 // warning, matching RFC 2119.
 const (
+	// Must is a mandatory rule whose breach is an error. It is the zero value,
+	// the default for a Rule whose Level is unset.
 	Must Level = iota
+	// Should is an advisory rule whose breach is a warning.
 	Should
 )
 
@@ -301,12 +304,12 @@ type Within struct {
 type Pattern struct {
 	// Name spells the key as the specification does: "/{path}".
 	Name  string
+	Cites []Cite
+	Span  MinorVersionRange
 	Shape Shape
 	Of    Kind
-	Span  MinorVersionRange
 	// Keys is the syntax of the key itself.
-	Keys  Format
-	Cites []Cite
+	Keys Format
 	// ByURI marks a key that may name its object by URI where it is no
 	// component name, as a Security Requirement Object's may from 3.2.
 	ByURI bool

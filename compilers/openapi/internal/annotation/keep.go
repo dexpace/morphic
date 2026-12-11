@@ -53,7 +53,15 @@ func KeepInto(unmodeled *ir.Unmodeled, key string, raw ir.RawValue,
 func KeepNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 	reason ir.UnmodeledReason, prov ir.Provenance,
 ) (bool, []ir.Diagnostic) {
-	raw, dropped, err := RenderDroppingExtensions(node)
+	return keepNodeWithMode(unmodeled, key, node, reason, prov, dropObject)
+}
+
+// keepNodeWithMode renders node under mode and records it under key, returning
+// whether an entry was written and any diagnostics raised.
+func keepNodeWithMode(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
+	reason ir.UnmodeledReason, prov ir.Provenance, mode dropMode,
+) (bool, []ir.Diagnostic) {
+	raw, dropped, err := renderDroppingExtensions(node, mode)
 	if err != nil {
 		return false, []ir.Diagnostic{unpreservableDiag(key, prov, err)}
 	}
@@ -65,15 +73,15 @@ func KeepNodeInto(unmodeled *ir.Unmodeled, key string, node *yaml.Node,
 	return true, diags
 }
 
-// DroppedExtensionDiags reports each vendor extension of dropped, pointers
-// from the construct at prov, left out of what kept it (ExtensionDroppedDiag):
+// DroppedExtensionDiags reports each vendor extension of dropped, relative to
+// the construct at prov, left out of what kept it (ExtensionDroppedDiag):
 // every keeping that leaves an extension out reports it here.
-func DroppedExtensionDiags(prov ir.Provenance, dropped []jsontext.Pointer) []ir.Diagnostic {
+func DroppedExtensionDiags(prov ir.Provenance, dropped []DroppedExtension) []ir.Diagnostic {
 	diags := make([]ir.Diagnostic, 0, len(dropped))
-	for _, at := range dropped {
+	for _, item := range dropped {
 		place := prov
-		place.Pointer += at
-		diags = append(diags, ExtensionDroppedDiag(place))
+		place.Pointer += item.Pointer
+		diags = append(diags, ExtensionDroppedDiag(place, item.Cause))
 	}
 	return diags
 }
@@ -95,24 +103,27 @@ func KeepSchemaKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keywor
 		return false, nil
 	}
 	at := doc.At(jsonpointer.Append(pointer, keyword))
-	if ExtensionNoJSONHolds(schema, keyword) {
+	if cause, dropped := ExtensionDropCause(schema, keyword); dropped {
 		// A vendor extension no JSON holds is left out wherever it is kept, as
 		// the extension reader leaves it out where written.
-		return false, []ir.Diagnostic{ExtensionDroppedDiag(at)}
+		return false, []ir.Diagnostic{ExtensionDroppedDiag(at, cause)}
 	}
-	return KeepNodeInto(unmodeled, EntryKey("", keyword), node, reason, at)
+	return keepNodeWithMode(unmodeled, EntryKey("", keyword), node, reason, at, childDropMode(keyword, node))
 }
 
-// ExtensionNoJSONHolds reports whether keyword, written on schema, is a
-// vendor extension whose value no JSON holds: one a keeping leaves out,
-// reporting it as ExtensionDroppedDiag says.
-func ExtensionNoJSONHolds(schema *statement.Schema, keyword string) bool {
+// ExtensionDropCause reports whether keyword, written on schema, is a vendor
+// extension whose value no JSON holds, and returns its conversion error cause
+// for ExtensionDroppedDiag.
+func ExtensionDropCause(schema *statement.Schema, keyword string) (string, bool) {
 	node := keyNode(schema, keyword)
 	if !strings.HasPrefix(keyword, "x-") || node == nil {
-		return false
+		return "", false
 	}
-	_, err := RawFromNode(node)
-	return err != nil
+	_, err := rawFromNode(node)
+	if err == nil {
+		return "", false
+	}
+	return err.Error(), true
 }
 
 // KeepValidationOnlyKeyword is KeepSchemaKeyword for a validation-only
@@ -183,8 +194,8 @@ func validationOnlyMessage(label string) string {
 // MergeUnmodeled it never replaces an entry unmodeled holds: that one stays,
 // and the entry from src is reported missing from unmodeled
 // (diag.UnknownKeyEntryAlreadyClaimed), in key order as the census reports.
-// Another carrier may hold it, so the finding does not say the IR lacks it.
-func CopyEntriesInto(unmodeled *ir.Unmodeled, src ir.Unmodeled) []ir.Diagnostic {
+// sources qualifies a holding construct written in another document.
+func CopyEntriesInto(unmodeled *ir.Unmodeled, src ir.Unmodeled, sources []ir.SourceInfo) []ir.Diagnostic {
 	if len(src) == 0 {
 		return nil
 	}
@@ -204,18 +215,23 @@ func CopyEntriesInto(unmodeled *ir.Unmodeled, src ir.Unmodeled) []ir.Diagnostic 
 	slices.Sort(taken)
 	var diags []ir.Diagnostic
 	for _, key := range taken {
-		diags = append(diags, refusedCopyDiag(key, src[key].Provenance, (*unmodeled)[key].Provenance.Pointer))
+		diags = append(diags, refusedCopyDiag(key, src[key].Provenance, (*unmodeled)[key].Provenance, sources))
 	}
 	return diags
 }
 
 // refusedCopyDiag reports an entry CopyEntriesInto left off a carrier that
-// already holds its key. Unlike occupiedEntryDiag it states no loss from the
-// IR, since the other carriers the entry is copied onto may hold it.
-func refusedCopyDiag(entry string, at ir.Provenance, held jsontext.Pointer) ir.Diagnostic {
+// already holds its key, qualifying held with its document path when held and
+// at come from different sources.
+func refusedCopyDiag(entry string, at, held ir.Provenance, sources []ir.SourceInfo) ir.Diagnostic {
+	holder := fmt.Sprintf("%q", held.Pointer)
+	if held.Source != at.Source && held.Source >= 0 && held.Source < len(sources) && sources[held.Source].Path != "" {
+		holder = fmt.Sprintf("%q in %s", held.Pointer, sources[held.Source].Path)
+	}
 	return diag.Newf(ir.SeverityWarning, diag.UnknownKeyEntryAlreadyClaimed, at,
-		"%s is already held by the construct at %q, so the node holding that construct keeps no copy of this one",
-		entry, held)
+		"%s is already held by the construct at %s, so the node holding that construct keeps no copy of this one; "+
+			"rename or remove one of the colliding keys to preserve both",
+		entry, holder)
 }
 
 // MergeUnmodeled overlays src onto dst, allocating dst on first write.

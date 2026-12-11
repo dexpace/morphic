@@ -123,8 +123,8 @@ func readElements(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Reference
 	if len(elements) == 0 {
 		return readsOther
 	}
-	return leastOf(serviceContext, elements, func(serviceContext service.Ctx, schemaStatement *statement.Statement) fileReading {
-		return readFile(serviceContext, statement.ParsedAt(schemaStatement))
+	return leastOf(serviceContext, elements, func(elementContext service.Ctx, schemaStatement *statement.Statement) fileReading {
+		return readFile(elementContext, statement.ParsedAt(schemaStatement))
 	})
 }
 
@@ -164,7 +164,7 @@ func rawTuple(chains *runChains, tuple *ir.Tuple) bool {
 // rawBytes reports whether ref ends in bytes that travel raw, through the alias
 // scalars a hoisted position puts over the primitive, none of which re-encodes
 // it: a `format: byte` element is base64 text. A chain naming no node or
-// meeting an alias twice ends in none (runChains.end).
+// repeating an alias ends in none (runChains.end).
 func rawBytes(chains *runChains, ref ir.TypeRef) bool {
 	typeDef := chains.end(ref.Target).typeDef
 	primitive, isPrimitive := typeDef.(*ir.Primitive)

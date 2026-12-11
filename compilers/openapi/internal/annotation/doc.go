@@ -1,17 +1,13 @@
 // Copyright (c) 2026 dexpace.
 // Licensed under the MIT License. See LICENSE in the repository root for details.
 
-// Package annotation reads the documentation-adjacent facts a schema or a
-// carrier declares — descriptions, deprecation, redaction, visibility, XML
-// hints, extensions — and the validation-only JSON Schema keywords the IR keeps
-// verbatim rather than models.
+// Package annotation reads documentation-adjacent schema and carrier facts
+// (descriptions, deprecation, redaction, visibility, XML hints, extensions),
+// validation-only keywords, and verbatim Unmodeled entries.
 //
-// It exists because those two jobs share one question: given a $ref, does the
-// fact belong to the referenced declaration or to the site that references it?
-// SchemaPositionAnnotationSources and Home answer it once: no reader here
-// resolves a referent of its own, so a new annotation cannot quietly pick
-// another referent.
-//
-// It is also how this compiler keeps a construct verbatim, once a lowering
-// decides to keep it.
+// SchemaPositionAnnotationSources and Home decide once whether a $ref-adjacent
+// fact belongs to the referent or the reference site. RawFromNode and
+// RenderDroppingExtensions convert YAML nodes to canonical JSON; PendingKeeps
+// settles multi-conjunct verbatim keeps into a pure SettlementPlan using
+// CanonicalRendering for member-order-independent comparison.
 package annotation

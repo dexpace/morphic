@@ -736,11 +736,11 @@ components:
 func mapsTag(doc *ir.Document, tag string) bool {
 	for _, typeDef := range doc.Types {
 		var discriminator *ir.Discriminator
-		switch n := typeDef.(type) {
+		switch typed := typeDef.(type) {
 		case *ir.Union:
-			discriminator = n.Discriminator
+			discriminator = typed.Discriminator
 		case *ir.Model:
-			discriminator = n.Discriminator
+			discriminator = typed.Discriminator
 		case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 		default:
 		}

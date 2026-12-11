@@ -52,22 +52,22 @@ func addPendingKeeping(loweringContext lowering.Ctx, pendingKeeps *annotation.Pe
 	if len(keepingValue.keys) == 0 {
 		return
 	}
-	chosenKeeping := &annotation.KeptKeywordKeeping{Keep: keepingValue.keep, KeepAtPosition: keepingValue.keepAtPosition}
+	keepingID := runTrackersOf(loweringContext).settlementHandlers.addKeeping(keepingValue)
 	for _, keyword := range keepingValue.keys {
 		node := keyNode(schema, keyword)
 		if node == nil {
 			continue
 		}
-		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", keyword), keyword, nil, keepingValue.reason, chosenKeeping)
+		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", keyword), keyword, nil, keepingValue.reason, keepingID)
 		pendingKeep.Written, pendingKeep.Modifies = node, boundModifiedBy(keyword, node)
 		pendingKeeps.Add(pendingKeep)
 	}
 }
 
 // pendingKeepOf is the pending keep of what site keeps of keyword under key,
-// kept by chosenKeeping, a reader's keep (annotation.KeptByReader).
+// kept by keepingID, a reader's keep (annotation.KeptByReader).
 func pendingKeepOf(loweringContext lowering.Ctx, site annotation.ConjunctSite, key, keyword string, value ir.RawValue, reason ir.UnmodeledReason,
-	chosenKeeping *annotation.KeptKeywordKeeping,
+	keepingID annotation.KeepingID,
 ) annotation.PendingKeep {
 	return annotation.PendingKeep{
 		Key:                     key,
@@ -77,7 +77,7 @@ func pendingKeepOf(loweringContext lowering.Ctx, site annotation.ConjunctSite, k
 		Reason:                  reason,
 		WrittenBy:               site,
 		Source:                  annotation.KeptByReader,
-		KeptBy:                  chosenKeeping,
+		Keeping:                 keepingID,
 		KeptAtEveryConjunctSite: loweringContext.Promoter().Reads(key),
 	}
 }
@@ -94,7 +94,7 @@ func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotatio
 	diags := keptReports.Diagnostics()
 	for _, key := range reportOrder(kept, reports, len(diags)) {
 		entry := kept[key]
-		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, 0)
 		if written != nil && entry.Provenance.Pointer == jsonpointer.Append(site.Pointer, pendingKeep.Keyword) {
 			pendingKeep.Written = keyNode(written, pendingKeep.Keyword)
 		}
@@ -186,11 +186,11 @@ func addWrittenPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annotati
 		if !keywords[key.Name] || !hasKey(schema, key.Name) || annotation.WritesKeywordLeftOut(schema, key.Name) || replaced&keyBit(key.Name) != 0 {
 			continue
 		}
-		raw, _, err := annotation.RenderDroppingExtensions(key.Node)
+		raw, _, err := annotation.RenderKeywordDroppingExtensions(key.Name, key.Node)
 		if err != nil || len(raw) == 0 {
 			continue
 		}
-		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", key.Name), key.Name, raw, ir.ReasonDegradedLowering, nil)
+		pendingKeep := pendingKeepOf(loweringContext, site, annotation.EntryKey("", key.Name), key.Name, raw, ir.ReasonDegradedLowering, 0)
 		pendingKeep.Source = annotation.ConsumedIntoNode
 		pendingKeeps.Add(pendingKeep)
 		pending = true
@@ -255,6 +255,35 @@ func boundModified(key, keyword string, value ir.RawValue) string {
 	}
 }
 
+// pendingSettlementHandlers holds run-scoped callback tables indexed by pure
+// opaque IDs carried in annotation.PendingKeeps and annotation.SettlementPlan.
+type pendingSettlementHandlers struct {
+	keepings     []keeping
+	wholeReports []func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic
+	apartReports []func(apart []string) []ir.Diagnostic
+	muteFilters  []func(ir.Diagnostic) bool
+}
+
+func (handlers *pendingSettlementHandlers) addKeeping(keepingValue keeping) annotation.KeepingID {
+	handlers.keepings = append(handlers.keepings, keepingValue)
+	return annotation.KeepingID(len(handlers.keepings))
+}
+
+func (handlers *pendingSettlementHandlers) addWholeReport(report func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic) annotation.EntryID {
+	handlers.wholeReports = append(handlers.wholeReports, report)
+	return annotation.EntryID(len(handlers.wholeReports))
+}
+
+func (handlers *pendingSettlementHandlers) addApartReport(report func(apart []string) []ir.Diagnostic) annotation.EntryID {
+	handlers.apartReports = append(handlers.apartReports, report)
+	return annotation.EntryID(len(handlers.apartReports))
+}
+
+func (handlers *pendingSettlementHandlers) addMute(filter func(ir.Diagnostic) bool) annotation.MuteGroup {
+	handlers.muteFilters = append(handlers.muteFilters, filter)
+	return annotation.MuteGroup(len(handlers.muteFilters))
+}
+
 // settleOn settles pendingKeeps onto unmodeled, a node's or a carrier's,
 // reading what unmodeled already holds as written at the position at, its
 // reports already drawn.
@@ -266,16 +295,60 @@ func settleOn(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, pendingKeep
 	position := positionSite(at)
 	for _, key := range slices.Sorted(maps.Keys(*unmodeled)) {
 		entry := (*unmodeled)[key]
-		pendingKeep := pendingKeepOf(loweringContext, position, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		pendingKeep := pendingKeepOf(loweringContext, position, key, writtenKeyword(key), entry.Value, entry.Reason, 0)
 		pendingKeep.Provenance = entry.Provenance
 		settled.Add(pendingKeep)
 	}
 	settled.AddAll(*pendingKeeps)
 	*pendingKeeps = annotation.PendingKeeps{}
-	kept, diags := settled.Settle(loweringContext.Place().At(at))
+	plan := settled.Settle(loweringContext.Place().At(at))
+	kept := plan.Unmodeled
+	if kept == nil {
+		kept = ir.Unmodeled{}
+	}
+	handlers := &runTrackersOf(loweringContext).settlementHandlers
+	var diags []ir.Diagnostic
+	for _, step := range plan.Steps {
+		diags = append(diags, runSettlementStep(handlers, &kept, plan.Position, step)...)
+	}
+	for _, key := range plan.RelocatedKeys {
+		if entry, ok := kept[key]; ok {
+			entry.Provenance = plan.Position
+			kept[key] = entry
+		}
+	}
 	*unmodeled = kept
 	if len(kept) == 0 {
 		*unmodeled = nil
 	}
 	return diags
+}
+
+// runSettlementStep executes one ordered step of an annotation.SettlementPlan
+// against kept and returns its filtered diagnostics, applying Mute before
+// relocating provenance when AtPosition is set.
+func runSettlementStep(handlers *pendingSettlementHandlers, kept *ir.Unmodeled, position ir.Provenance, step annotation.SettlementStep) []ir.Diagnostic {
+	var stepDiags []ir.Diagnostic
+	switch step.Kind {
+	case annotation.SettlementDiagnostics:
+		stepDiags = step.Diagnostics
+	case annotation.SettlementKeeping:
+		chosen := handlers.keepings[step.Keeping-1]
+		keep := chosen.keep
+		if step.AtPosition && chosen.keepAtPosition != nil {
+			keep = chosen.keepAtPosition
+		}
+		stepDiags = keep(kept, step.Keywords)
+	case annotation.SettlementReportWhole:
+		stepDiags = handlers.wholeReports[step.Entry-1](step.Keywords, step.Reason)
+	case annotation.SettlementReportApart:
+		stepDiags = handlers.apartReports[step.Entry-1](step.Keywords)
+	}
+	if step.Mute != 0 {
+		stepDiags = slices.DeleteFunc(slices.Clone(stepDiags), handlers.muteFilters[step.Mute-1])
+	}
+	if step.AtPosition {
+		stepDiags = annotation.ReportedAt(stepDiags, position)
+	}
+	return stepDiags
 }

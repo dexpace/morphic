@@ -53,7 +53,7 @@ func TestObjectFields_ReadsEveryObjectOfTheTable(t *testing.T) {
 	for _, kind := range plainKinds {
 		assert.Contains(t, objects, kind)
 		for _, field := range objects[kind].Fields {
-			assert.Equal(t, s, class(leads(field.Shape, field.Of)), "%s.%s", objects[kind].Name, field.Name)
+			assert.Equal(t, sScalar, class(leads(field.Shape, field.Of)), "%s.%s", objects[kind].Name, field.Name)
 		}
 	}
 }
@@ -66,14 +66,14 @@ func TestObjectFields_ReadsEveryObjectOfTheTable(t *testing.T) {
 func TestObjectFields_ReadsAReferenceWhereTheTableAdmitsOne(t *testing.T) {
 	t.Parallel()
 	for kind, object := range tableObjects(t) {
-		state, stated := kindStates[kind]
-		if !stated || state == sSchema {
+		kindState, stated := kindStates[kind]
+		if !stated || kindState == sSchema {
 			continue
 		}
 		admits := object.Referenceable != (specrules.MinorVersionRange{}) || slices.ContainsFunc(object.Fields, func(field specrules.Field) bool {
 			return field.Name == "$ref"
 		})
-		_, refers := refKinds[state]
+		_, refers := refKinds[kindState]
 		assert.Equal(t, admits, refers, object.Name)
 	}
 }
@@ -87,14 +87,14 @@ func TestObjectFields_LeadsEachShapeWhereItsValueIsRead(t *testing.T) {
 	tests := []struct {
 		shape specrules.Shape
 		of    specrules.Kind
-		want  state
+		want  grammarState
 	}{
 		{specrules.AnyShapeUnchecked, 0, sRaw},
-		{specrules.String, 0, s},
-		{specrules.Boolean, 0, s},
-		{specrules.Number, 0, s},
-		{specrules.PositiveNumber, 0, s},
-		{specrules.Natural, 0, s},
+		{specrules.String, 0, sScalar},
+		{specrules.Boolean, 0, sScalar},
+		{specrules.Number, 0, sScalar},
+		{specrules.PositiveNumber, 0, sScalar},
+		{specrules.Natural, 0, sScalar},
 		{specrules.StringList, 0, sObject},
 		{specrules.StringMap, 0, sObject},
 		{specrules.RawMap, 0, sRawEntries},

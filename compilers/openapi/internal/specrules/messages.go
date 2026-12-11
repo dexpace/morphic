@@ -242,17 +242,17 @@ func describeFormat(format Format) string {
 // describeTerms spells a condition the way the document writes it: in=header.
 func describeTerms(terms []Term) string {
 	parts := make([]string, len(terms))
-	for i, term := range terms {
-		parts[i] = describeTerm(term.Field, strings.Join(term.In, "|"))
+	for i, cond := range terms {
+		parts[i] = describeTerm(cond.Field, strings.Join(cond.In, "|"))
 	}
 	return strings.Join(parts, ", ")
 }
 
 // describeTerm spells one term holding text: a field and its value, in=header,
 // or, for "$key", which no field names, the key the object is held under.
-func describeTerm(field, text string) string {
-	if field == "$key" {
+func describeTerm(fieldName, text string) string {
+	if fieldName == "$key" {
 		return "held under " + text
 	}
-	return field + "=" + text
+	return fieldName + "=" + text
 }

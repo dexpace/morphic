@@ -77,11 +77,11 @@ func (a *agreement) write(conjunct *statement.Schema) []string {
 }
 
 // render returns entry rendered for comparison, and false for an extension no
-// JSON holds: every keeping leaves it out (annotation.ExtensionNoJSONHolds), so
+// JSON holds: every keeping leaves it out (annotation.ExtensionDropCause), so
 // it cannot set two conjuncts apart. An entry rendering to no value is noted
 // unrendered.
 func (a *agreement) render(conjunct *statement.Schema, keyword, entry string) (foldRendering, bool) {
-	noJSON := annotation.ExtensionNoJSONHolds(conjunct, keyword)
+	_, noJSON := annotation.ExtensionDropCause(conjunct, keyword)
 	var rendered foldRendering
 	if !noJSON {
 		rendered = foldValue(a.loweringContext, conjunct, entry)

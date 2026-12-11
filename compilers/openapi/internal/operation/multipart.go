@@ -106,12 +106,12 @@ func unknownNestedKeys(serviceContext service.Ctx, part bodyPart, entry *yaml.No
 		if oasSchema := schemaOf(serviceContext.Bindings(), js); isArraySchema(oasSchema) {
 			js = oasSchema.GetItems()
 		}
-		partWalk := walkBodyParts(serviceContext.Ctx, js)
-		if !partWalk.decidesKeys() {
+		walk := walkBodyParts(serviceContext.Ctx, js)
+		if !walk.decidesKeys() {
 			return nil
 		}
-		for _, bodyPart := range partWalk.parts {
-			declared[bodyPart.name] = true
+		for _, nestedPart := range walk.parts {
+			declared[nestedPart.name] = true
 		}
 	}
 	var diags []ir.Diagnostic
@@ -143,7 +143,7 @@ const (
 )
 
 // keepUnkeyedEncodings keeps whole each entry of media's encoding map whose key
-// names none of the parts partWalk found, under Unmodeled at
+// names none of the parts walk found, under Unmodeled at
 // annotation.EntryKey("encoding", key), with one info each, which why completes
 // (docs/compilers/openapi.md#multipart-encoding). Where the walk decides the
 // key names no property it also warns (unknownEncodingKey), save outside form
@@ -151,9 +151,9 @@ const (
 // with no parts, has no effect, so is out of scope; one the walk cannot
 // decide, as a catch-all may take it, has no IR home. An entry that is no
 // object, which load reports, is skipped.
-func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, mediaPtr jsontext.Pointer, partWalk partWalk, why string) (ir.Unmodeled, []ir.Diagnostic) {
-	walked := make(map[string]struct{}, len(partWalk.parts))
-	for _, part := range partWalk.parts {
+func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, mediaPtr jsontext.Pointer, walk partWalk, why string) (ir.Unmodeled, []ir.Diagnostic) {
+	walked := make(map[string]struct{}, len(walk.parts))
+	for _, part := range walk.parts {
 		walked[part.name] = struct{}{}
 	}
 	var kept ir.Unmodeled
@@ -168,12 +168,12 @@ func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, medi
 		// may take has no IR home yet. Under a media type that is neither
 		// multipart nor form, load reports the whole field as having no effect.
 		reason := ir.ReasonNoIRHome
-		if partWalk.decidesKeys() {
+		if walk.decidesKeys() {
 			reason = ir.ReasonOutOfScope
 		}
 		written, keepDiags := keepEntry(serviceContext, &kept, name, enc.GetRootNode(), at, why, reason)
 		diags = append(diags, keepDiags...)
-		if written && partWalk.decidesKeys() && why != unkeyedOtherEntry {
+		if written && walk.decidesKeys() && why != unkeyedOtherEntry {
 			diags = append(diags, unknownEncodingKey(serviceContext, name, "body", at))
 		}
 	}
@@ -258,21 +258,21 @@ func (k partKeys) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.Ali
 		diags = append(diags, k.c.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, k.schema,
 			"form body's type nests past %d unions, so a part only a union below them declares has no Content.Encoding key", maxPartUnions))
 	}
-	for _, unreadNarrowing := range unread {
+	for _, narrowing := range unread {
 		diags = append(diags, k.c.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, k.schema,
 			"form body's type %q narrows a union whose shapes are not read (%s), so a part only its variants declare "+
-				"has no Content.Encoding key", unreadNarrowing.model, unreadNarrowing.why))
+				"has no Content.Encoding key", narrowing.model, narrowing.why))
 	}
-	for _, keyedPart := range k.parts {
-		decls := members[keyedPart.part.name]
+	for _, entry := range k.parts {
+		decls := members[entry.part.name]
 		if len(decls) == 0 {
-			diags = append(diags, k.keepWhole(keyedPart)...)
+			diags = append(diags, k.keepWhole(entry)...)
 			continue
 		}
-		maps.Copy(k.kept, keyedPart.unmodeled)
-		schemas := declarationSchemas(k.c, keyedPart.part, decls)
+		maps.Copy(k.kept, entry.unmodeled)
+		schemas := declarationSchemas(k.c, entry.part, decls)
 		for _, property := range decls {
-			if pe := k.declared(chains, keyedPart, bodyPart{name: keyedPart.part.name, schemas: schemas[property.ID]}, property); !partEncodingEmpty(pe) {
+			if pe := k.declared(chains, entry, bodyPart{name: entry.part.name, schemas: schemas[property.ID]}, property); !partEncodingEmpty(pe) {
 				k.out[property.ID] = pe
 			}
 		}
@@ -302,31 +302,31 @@ func (k partKeys) partless(chains *runChains) []ir.Diagnostic {
 // hold a part: a model, a map, an object value, whose members name its parts,
 // or the top type, or no node, which another finding reports.
 func mayHoldParts(typeDef ir.TypeDef) bool {
-	switch t := typeDef.(type) {
+	switch node := typeDef.(type) {
 	case *ir.Model, *ir.MapT, nil:
 		return true
 	case *ir.Literal:
-		return t.Value.Kind == ir.ValueObject
+		return node.Value.Kind == ir.ValueObject
 	case *ir.Primitive:
-		return t.PrimitiveKind == ir.PrimitiveAny
+		return node.PrimitiveKind == ir.PrimitiveAny
 	case *ir.Scalar, *ir.Union, *ir.Enum, *ir.List, *ir.Tuple, *ir.External, *ir.Any:
 	default:
 	}
 	return false
 }
 
-// declared returns the encoding of keyedPart as property, one of the
+// declared returns the encoding of entry as property, one of the
 // declarations the body's type holds of its name, declares it: the entry
 // written, with the structural flags and the default content type read off
 // property and part, the schemas declaring it (declarationSchemas), so a part
 // two variants declare apart reads as each declares it.
-func (k partKeys) declared(chains *runChains, keyedPart keyedPart, part bodyPart, property *ir.Property) ir.PartEncoding {
-	one := []*ir.Property{property}
+func (k partKeys) declared(chains *runChains, entry keyedPart, part bodyPart, property *ir.Property) ir.PartEncoding {
+	single := []*ir.Property{property}
 	multipart := isMultipart(k.mediaType)
 	unions := partUnionsOf(k.c)
-	pe := partFlags(unions, chains, k.c.Bindings(), one, part, keyedPart.encoding, multipart)
-	pe = readPartFile(k.c, part, keyedPart.encoding.ContentTypes, multipart).apply(pe)
-	if !keyedPart.defaulted {
+	pe := partFlags(unions, chains, k.c.Bindings(), single, part, entry.encoding, multipart)
+	pe = readPartFile(k.c, part, entry.encoding.ContentTypes, multipart).apply(pe)
+	if !entry.defaulted {
 		return pe
 	}
 	return withDefaultContentType(unions, chains, service.EncodingRules(k.c), property, readContentEncoding(k.c, part.schemas), pe)
@@ -372,21 +372,21 @@ func declaredProperty(serviceContext service.Ctx, js *oas3.JSONSchema[oas3.Refer
 	return dc.IDs().Property(at.Pointer), placed && read
 }
 
-// keepWhole keeps the entry of keyedPart, a part the body's type holds no
+// keepWhole keeps the entry of entry, a part the body's type holds no
 // property for, whole, as keepUnkeyedEncodings keeps one naming no part. Where
 // the entry cannot be kept, what its lowering kept of it holds instead, so
 // what the lowering announced holds. A part with no entry keeps nothing: the
 // schema lowering kept the properties declaring it, which say what its flags
 // would.
-func (k partKeys) keepWhole(keyedPart keyedPart) []ir.Diagnostic {
-	if keyedPart.entry == nil {
+func (k partKeys) keepWhole(entry keyedPart) []ir.Diagnostic {
+	if entry.entry == nil {
 		return nil
 	}
-	discardPartHeaders(k.c.Ctx, keyedPart.encoding.Headers)
+	discardPartHeaders(k.c.Ctx, entry.encoding.Headers)
 	kept := k.kept // the map partEncodings made, which the content holds
-	written, diags := keepEntry(k.c, &kept, keyedPart.part.name, keyedPart.entry, keyedPart.at, unkeyedPartEntry, ir.ReasonNoIRHome)
+	written, diags := keepEntry(k.c, &kept, entry.part.name, entry.entry, entry.at, unkeyedPartEntry, ir.ReasonNoIRHome)
 	if !written {
-		maps.Copy(k.kept, keyedPart.unmodeled)
+		maps.Copy(k.kept, entry.unmodeled)
 	}
 	return diags
 }
@@ -446,9 +446,9 @@ type partWalk struct {
 // naming none of its parts names no property at all.
 func (w partWalk) decidesKeys() bool { return !w.capped && !w.hopsSpent && !w.open }
 
-// partVisits is what one body's part walk has met: the fewest hops each target
-// was entered at, the targets met past a bound, and whether a schema entered
-// leaves a key undecided (partWalk.open).
+// partVisits is what one body's part walk has visited: the fewest hops each
+// target was entered at, the targets visited past a bound, and whether a schema
+// entered leaves a key undecided (partWalk.open).
 type partVisits struct {
 	// c is the run's context: where each $ref ends, as the lowering read it
 	// (schemaOf), and the statement the lowering flattens an allOf of.
@@ -477,28 +477,28 @@ func (v partVisits) markCapped(oasSchema *oas3.Schema) {
 // and reports a bound only for a target that no path entered.
 func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Referenceable]) partWalk {
 	open := false
-	var catchAllValues []*oas3.JSONSchema[oas3.Referenceable]
-	partVisits := partVisits{
+	var catchAlls []*oas3.JSONSchema[oas3.Referenceable]
+	visits := partVisits{
 		c:              loweringContext,
 		entered:        map[*oas3.Schema]int{},
 		cut:            map[*oas3.Schema]bool{},
 		capped:         map[*oas3.Schema]bool{},
 		open:           &open,
-		catchAllValues: &catchAllValues,
+		catchAllValues: &catchAlls,
 	}
-	partWalk := bodyParts(js, 0, partVisits)
-	for oasSchema := range partVisits.cut {
-		if _, ok := partVisits.entered[oasSchema]; !ok {
-			partWalk.hopsSpent = true
+	walk := bodyParts(js, 0, visits)
+	for oasSchema := range visits.cut {
+		if _, ok := visits.entered[oasSchema]; !ok {
+			walk.hopsSpent = true
 		}
 	}
-	for oasSchema := range partVisits.capped {
-		if _, ok := partVisits.entered[oasSchema]; !ok {
-			partWalk.capped = true
+	for oasSchema := range visits.capped {
+		if _, ok := visits.entered[oasSchema]; !ok {
+			walk.capped = true
 		}
 	}
-	partWalk.open, partWalk.catchAllValues = open, catchAllValues
-	return partWalk
+	walk.open, walk.catchAllValues = open, catchAlls
+	return walk
 }
 
 // bodyParts returns the parts a form body declares: the properties written on
@@ -507,46 +507,46 @@ func walkBodyParts(loweringContext lowering.Ctx, js *oas3.JSONSchema[oas3.Refere
 // part, at its first declaration's place, with every declaration kept
 // (dedupeParts). The allOf entries are the lowering's own
 // (statement.Statement.Entries); a $ref branch and a union branch are followed
-// here, up to maxPartRefHops. partVisits records the fewest hops each target
-// was entered at, so one met again by no shorter path yields no parts, and the
-// bounds that cut the walk.
-func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, partVisits partVisits) partWalk {
-	oasSchema := schemaOf(partVisits.c.Bindings(), js)
+// here, up to maxPartRefHops. visits records the fewest hops each target
+// was entered at, so one visited again by no shorter path yields no parts, and
+// the bounds that cut the walk.
+func bodyParts(js *oas3.JSONSchema[oas3.Referenceable], hops int, visits partVisits) partWalk {
+	oasSchema := schemaOf(visits.c.Bindings(), js)
 	if oasSchema == nil || hops > maxPartRefHops {
 		if oasSchema != nil {
-			partVisits.cut[oasSchema] = true
+			visits.cut[oasSchema] = true
 		}
 		return partWalk{}
 	}
-	if prev, ok := partVisits.entered[oasSchema]; ok && prev <= hops {
+	if prev, ok := visits.entered[oasSchema]; ok && prev <= hops {
 		return partWalk{}
 	}
-	partVisits.entered[oasSchema] = hops
-	partVisits.note(js, oasSchema)
-	partWalk := partWalk{parts: propertyParts(oasSchema)}
+	visits.entered[oasSchema] = hops
+	visits.note(js, oasSchema)
+	walk := partWalk{parts: propertyParts(oasSchema)}
 	branches := []*oas3.Schema{oasSchema}
-	statements := partVisits.c.Statements()
-	for _, br := range statements.Read(statementOf(partVisits.c, js)).Entries {
+	statements := visits.c.Statements()
+	for _, br := range statements.Read(statementOf(visits.c, js)).Entries {
 		entry := statement.ParsedAt(statements.Read(br.Schema))
 		if br.Ref != nil {
-			partWalk.parts = append(partWalk.parts, bodyParts(entry, hops+1, partVisits).parts...)
+			walk.parts = append(walk.parts, bodyParts(entry, hops+1, visits).parts...)
 			continue
 		}
-		bs := schemaOf(partVisits.c.Bindings(), entry)
-		partVisits.note(entry, bs)
-		partWalk.parts = append(partWalk.parts, propertyParts(bs)...)
+		bs := schemaOf(visits.c.Bindings(), entry)
+		visits.note(entry, bs)
+		walk.parts = append(walk.parts, propertyParts(bs)...)
 		branches = append(branches, bs)
 		if br.Capped {
-			partVisits.markCapped(bs)
+			visits.markCapped(bs)
 		}
 	}
 	for _, branch := range branches {
 		for _, union := range slices.Concat(branch.GetOneOf(), branch.GetAnyOf()) {
-			partWalk.parts = append(partWalk.parts, bodyParts(union, hops+1, partVisits).parts...)
+			walk.parts = append(walk.parts, bodyParts(union, hops+1, visits).parts...)
 		}
 	}
-	partWalk.parts = dedupeParts(partWalk.parts)
-	return partWalk
+	walk.parts = dedupeParts(walk.parts)
+	return walk
 }
 
 // note records in v.open that oasSchema, the schema js is entered as, leaves a key
@@ -645,14 +645,14 @@ func propertyParts(oasSchema *oas3.Schema) []bodyPart {
 // part past one, which gets no Content.Encoding key and no structural flags,
 // is not lost without a word; an entry written for it is kept whole
 // (keepUnkeyedEncodings).
-func diagPartWalkCut(serviceContext service.Ctx, partWalk partWalk, at jsontext.Pointer) []ir.Diagnostic {
+func diagPartWalkCut(serviceContext service.Ctx, walk partWalk, at jsontext.Pointer) []ir.Diagnostic {
 	var out []ir.Diagnostic
-	if partWalk.capped {
+	if walk.capped {
 		out = append(out, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"form body composition is nested past the flattening depth of %d, so a part reached only below it has no Content.Encoding key",
 			statement.MaxFlattenDepth))
 	}
-	if partWalk.hopsSpent {
+	if walk.hopsSpent {
 		out = append(out, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, at,
 			"form body composition follows $refs and union branches past %d hops, so a part reached only beyond them has no Content.Encoding key",
 			maxPartRefHops))
@@ -669,8 +669,8 @@ func dedupeParts(parts []bodyPart) []bodyPart {
 	seen := make(map[string]int, len(parts))
 	out := make([]bodyPart, 0, len(parts))
 	for _, part := range parts {
-		if i, ok := seen[part.name]; ok {
-			out[i].schemas = append(out[i].schemas, part.schemas...)
+		if idx, ok := seen[part.name]; ok {
+			out[idx].schemas = append(out[idx].schemas, part.schemas...)
 			continue
 		}
 		seen[part.name] = len(out)
@@ -686,10 +686,11 @@ func dedupeParts(parts []bodyPart) []bodyPart {
 // in that order. complete is false past maxPartUnions unions, where a member
 // only a union beyond them declares is missing, and unread names each model
 // whose shapes were not read.
-func partMembers(chains *runChains, body ir.TypeID) (members map[string][]*ir.Property, complete bool, unread []unreadNarrowing) {
+func partMembers(chains *runChains, body ir.TypeID) (map[string][]*ir.Property, bool, []unreadNarrowing) {
 	reg := chains.reg
 	holders, complete := memberHolders(chains, body)
-	members = map[string][]*ir.Property{}
+	members := map[string][]*ir.Property{}
+	var unread []unreadNarrowing
 	for _, holder := range holders {
 		flat := ir.FlattenedProperties(reg, holder)
 		shapes, why := shapeFlattenings(reg, holder, flat, maxNarrowedSteps)
@@ -788,23 +789,23 @@ func memberHolders(chains *runChains, body ir.TypeID) (holders []ir.TypeID, comp
 // the unions parts name.
 func partFlags(unions *partUnions, chains *runChains, refs *typed.Bindings, decls []*ir.Property, part bodyPart, pe ir.PartEncoding, multipart bool) ir.PartEncoding {
 	flags := declarationFlags(unions, chains, decls, multipart)
-	if !flags.decided {
-		flags.multi = declaredMulti(refs, part.schemas)
+	multi := flags.isMulti()
+	if !flags.isDecided() {
+		multi = declaredMulti(refs, part.schemas)
 	}
-	pe.RepeatsPerArrayItem, pe.HasFilename = flags.multi, flags.file
+	pe.RepeatsPerArrayItem, pe.HasFilename = multi, flags.isFile()
 	return pe
 }
 
 // declarationFlags reads the structural flags of a part whose value may be of
 // any of the types decls declare, as partTypeFlags reads a union's members:
 // multi where any is, and file where every one is, a type partTypeFlags cannot
-// decide being no file, as a union's member of such a kind is. decided is
-// false where partTypeFlags cannot decide one of them.
+// decide being no file, as a union's member of such a kind is. Returns
+// flagsUndecided where partTypeFlags cannot decide one of them.
 func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Property, multipart bool) structuralFlags {
-	flags := structuralFlags{file: multipart && len(decls) > 0, decided: true}
+	flags := decidedFlags(false, multipart && len(decls) > 0)
 	for _, property := range decls {
-		declared := partTypeFlags(unions, chains, property.Type, multipart)
-		flags = structuralFlags{multi: flags.multi || declared.multi, file: flags.file && declared.file, decided: flags.decided && declared.decided}
+		flags = flags.combine(partTypeFlags(unions, chains, property.Type, multipart))
 	}
 	return flags
 }
@@ -814,8 +815,8 @@ func declarationFlags(unions *partUnions, chains *runChains, decls []*ir.Propert
 // multi where any is, since a part that may repeat travels as repeated parts,
 // and, in a multipart body, file where every one is raw bytes (rawBytes) or a
 // list or tuple of them. A member memberFlags cannot answer for is neither.
-// decided is false where memberFlags cannot answer, or the union's members are
-// not read. A union's flags are read once a run (partUnions.flagsOf).
+// Returns flagsUndecided where memberFlags cannot answer, or the union's
+// members are not read. A union's flags are read once a run (partUnions.flagsOf).
 func partTypeFlags(unions *partUnions, chains *runChains, ref ir.TypeRef, multipart bool) structuralFlags {
 	typeDef, found := chains.lookup(ref.Target)
 	union, isUnion := typeDef.(*ir.Union)
@@ -869,25 +870,27 @@ func unionMembers(chains *runChains, union *ir.Union) (members []ir.TypeRef, ok 
 // scalar re-encodes (rawBytes), following the alias scalars a hoisted position
 // puts over the primitive, or a list or tuple whose every element is such bytes
 // (rawTuple). A `format: byte` part is base64 text, and a url-encoded body has
-// no file parts. decided is false for a type of a kind it cannot answer for, or
-// a chain naming no node, and a cycle of aliases is decided as no file.
+// no file parts. Returns flagsUndecided for a type of a kind it cannot answer
+// for, or a chain naming no node, and a cycle of aliases is decided as no file.
 func memberFlags(chains *runChains, ref ir.TypeRef, multipart bool) structuralFlags {
 	end := chains.end(ref.Target)
-	switch t := end.typeDef.(type) {
+	switch node := end.typeDef.(type) {
 	case nil:
-		return structuralFlags{}
+		return flagsUndecided
 	case *ir.List:
-		return structuralFlags{multi: true, file: multipart && rawBytes(chains, t.ElementType), decided: true}
+		return decidedFlags(true, multipart && rawBytes(chains, node.ElementType))
 	case *ir.Tuple:
-		return structuralFlags{multi: true, file: multipart && rawTuple(chains, t), decided: true}
+		return decidedFlags(true, multipart && rawTuple(chains, node))
 	case *ir.Primitive:
-		return structuralFlags{file: multipart && rawBytes(chains, ref), decided: true}
+		return decidedFlags(false, multipart && rawBytes(chains, ref))
 	case *ir.Scalar:
-		return structuralFlags{decided: end.cyclic || t.Base == nil}
+		if end.cyclic || node.Base == nil {
+			return flagsNone
+		}
 	case *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
-	return structuralFlags{}
+	return flagsUndecided
 }
 
 // buildPartEncoding assembles the explicit encoding config of the part named

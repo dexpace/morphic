@@ -52,7 +52,7 @@ type keptEntry struct {
 	root boundRoot
 	// carried keeps each keyword the carrier holding the position has no field
 	// for, as it keeps its own, nil at a node.
-	carried CarrierKeywordKeeps
+	carried CarrierKeywordKeeper
 	// unionWhy says why a union the entry keeps is no variant's, as the same
 	// union written beside the allOf says it (lowerCoDeclaredUnion), "" where
 	// the entry's position composes.
@@ -70,10 +70,11 @@ type keptEntry struct {
 	passedOverAt jsontext.Pointer
 }
 
-// CarrierKeywordKeeps holds, by keyword, the function keeping what a carrier
-// has no field for, written by schema at pointer, on unmodeled, as the carrier
-// keeps its schema's own.
-type CarrierKeywordKeeps map[string]func(unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic
+// CarrierKeywordKeeper keeps a keyword a carrier has no field for, written by
+// schema at pointer, onto unmodeled, reporting whether it handled the keyword.
+type CarrierKeywordKeeper interface {
+	KeepCarrierKeyword(keyword string, unmodeled *ir.Unmodeled, schema *statement.Schema, pointer jsontext.Pointer) (diags []ir.Diagnostic, handled bool)
+}
 
 // keeps reports whether k keeps anything.
 func (k keptEntry) keeps() bool { return k.keptWhole() || len(k.own) > 0 }
@@ -315,35 +316,45 @@ func keptEntrySite(loweringContext lowering.Ctx, comp allOfComposition, keptEntr
 ) annotation.KeptAllOfEntry {
 	entry := keptEntryValue.entry
 	whole, dropped := renderedWhole(entry.schema.Node)
-	return annotation.KeptAllOfEntry{
-		Site: site, Whole: whole, Dropped: dropped, Provenance: loweringContext.Place().At(entry.pointer), KeptWhole: keptEntryValue.keptWhole(),
-		AgainstKept: failedRef(loweringContext, entry),
-		ReportWhole: func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic {
-			told := keptEntryValue
-			told.unreadKeywords = slices.DeleteFunc(heldOf(keptEntryValue, held), func(keyword string) bool {
-				return slices.Contains(dropped, jsonpointer.Append("", keyword))
+	handlers := &runTrackersOf(loweringContext).settlementHandlers
+	wholeReport := handlers.addWholeReport(func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic {
+		told := keptEntryValue
+		told.unreadKeywords = slices.DeleteFunc(heldOf(keptEntryValue, held), func(keyword string) bool {
+			target := jsonpointer.Append("", keyword)
+			return slices.ContainsFunc(dropped, func(drop annotation.DroppedExtension) bool {
+				return drop.Pointer == target
 			})
-			if !told.keptWhole() {
-				if keptEntryValue.setsApart {
-					// What collides is a value set, which the one warning reports.
-					return nil
-				}
-				told.whole = keptWholeBecauseKeywordCannotShareEntry
+		})
+		if !told.keptWhole() {
+			if keptEntryValue.setsApart {
+				// What collides is a value set, which the one warning reports.
+				return nil
 			}
-			told.reason = reason
-			return append([]ir.Diagnostic{report(told)}, KeepDiscriminatorsWithin(loweringContext, nil, entry.pointer)...)
-		},
-		ReportApart: func(apart []string) []ir.Diagnostic {
-			return append([]ir.Diagnostic{otherwiseReport(loweringContext, comp, apart, entry.pointer)},
-				discriminatorsKept(loweringContext, apart, entry.pointer)...)
-		},
+			told.whole = keptWholeBecauseKeywordCannotShareEntry
+		}
+		told.reason = reason
+		return append([]ir.Diagnostic{report(told)}, KeepDiscriminatorsWithin(loweringContext, nil, entry.pointer)...)
+	})
+	apartReport := handlers.addApartReport(func(apart []string) []ir.Diagnostic {
+		return append([]ir.Diagnostic{otherwiseReport(loweringContext, comp, apart, entry.pointer)},
+			discriminatorsKept(loweringContext, apart, entry.pointer)...)
+	})
+	return annotation.KeptAllOfEntry{
+		Site:        site,
+		Whole:       whole,
+		Dropped:     dropped,
+		Provenance:  loweringContext.Place().At(entry.pointer),
+		WholeReport: wholeReport,
+		ApartReport: apartReport,
+		KeptWhole:   keptEntryValue.keptWhole(),
+		AgainstKept: failedRef(loweringContext, entry),
 	}
 }
 
 // renderedWhole renders node, an entry kept whole, but each vendor extension
-// no JSON holds, which it leaves out, returning their pointers from node: nil
+// no JSON holds, which it leaves out, returning their drops from node: nil
 // where no JSON holds the rest, or nothing is left of it.
-func renderedWhole(node *yaml.Node) (ir.RawValue, []jsontext.Pointer) {
+func renderedWhole(node *yaml.Node) (ir.RawValue, []annotation.DroppedExtension) {
 	whole, dropped, err := annotation.RenderDroppingExtensions(node)
 	if err != nil || len(dropped) > 0 && bytes.Equal(whole, []byte("{}")) {
 		return nil, dropped
@@ -434,17 +445,24 @@ func addOwnKeywordPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 			reports = append(reports, annotation.ReportsOf(ownKey, keptDiags...)...)
 		case logical[key]:
 			logic = append(logic, key)
-		case keptEntryValue.carried[key] != nil:
-			reports = append(reports, annotation.ReportsOf(ownKey, keptEntryValue.carried[key](&kept, entrySchema, at)...)...)
-		case slices.Contains(useBoundKeywords, key):
-			reports = append(reports, annotation.ReportsOf(ownKey, recordUseBoundKeyword(loweringContext, &kept, entrySchema, key, at)...)...)
-		case keptEntryValue.setsApart && (key == "enum" || key == "const"):
-			_, keptDiags := keepSchemaKeyword(loweringContext, &kept, entrySchema, key, ir.ReasonDegradedLowering, at)
-			reports = append(reports, annotation.ReportsOf(ownKey, keptDiags...)...)
-		case writesUnknown(loweringContext, entrySchema, key, at):
-			unknown = append(unknown, key)
 		default:
-			unhomed = append(unhomed, keptEntryValue.addPendingKeepElsewhere(loweringContext, &kept, &reports, key)...)
+			if keptEntryValue.carried != nil {
+				if carriedDiags, handled := keptEntryValue.carried.KeepCarrierKeyword(key, &kept, entrySchema, at); handled {
+					reports = append(reports, annotation.ReportsOf(ownKey, carriedDiags...)...)
+					continue
+				}
+			}
+			switch {
+			case slices.Contains(useBoundKeywords, key):
+				reports = append(reports, annotation.ReportsOf(ownKey, recordUseBoundKeyword(loweringContext, &kept, entrySchema, key, at)...)...)
+			case keptEntryValue.setsApart && (key == "enum" || key == "const"):
+				_, keptDiags := keepSchemaKeyword(loweringContext, &kept, entrySchema, key, ir.ReasonDegradedLowering, at)
+				reports = append(reports, annotation.ReportsOf(ownKey, keptDiags...)...)
+			case writesUnknown(loweringContext, entrySchema, key, at):
+				unknown = append(unknown, key)
+			default:
+				unhomed = append(unhomed, keptEntryValue.addPendingKeepElsewhere(loweringContext, &kept, &reports, key)...)
+			}
 		}
 	}
 	reports = append(reports, keepUnknownOf(loweringContext, &kept, entrySchema, unknown, at)...)

@@ -115,13 +115,13 @@ func draft04Keywords() []Field {
 // of `dependencies` is a list of one or more distinct strings, or a schema.
 func draft04Rules() []Rule {
 	validation := jsonSchemaText(TextDraft04Validation)
-	dependencies := code(From(V31), "dependencies", "",
+	dependenciesRule := code(From(V31), "dependencies", "",
 		validation(`5.4.5.1. Valid values`, `Each value of this object MUST be either an object or an array.`),
 		validation(`5.4.5.1. Valid values`, `If the value is an array, it MUST have at least one element.`))
-	dependencies.Min = 1
+	dependenciesRule.Min = 1
 	return []Rule{
 		count(From(V31), Must, "required", 0, validation(`5.4.3.1. Valid values`, `This array MUST have at least one element.`)),
-		dependencies,
+		dependenciesRule,
 	}
 }
 

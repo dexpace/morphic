@@ -214,36 +214,36 @@ func mountPathItem(loweringState operationLoweringState, layers []layer, at moun
 	keptBytes, serverBytes := keptWeight(kept)+docsWeight(docs), serversWeight(named)
 	mounted := make([]mountedOperation, 0, len(operations))
 	for _, lo := range operations {
-		layer, po := layers[lo.layer], lo.operation
+		itemLayer, po := layers[lo.layer], lo.operation
 		// An additionalOperations entry is charged what it copies (chargeItemCopy),
 		// as the fixed methods, which bound their own copies, are not; and none
 		// lowers once the budget is crossed, whatever copy crossed it.
-		if po.additional && service.ExpansionCrossed(layer.in) {
+		if po.additional && service.ExpansionCrossed(itemLayer.in) {
 			break // the document is refused, so no copy past the budget lowers
 		}
 		operationCtx := route
 		operationCtx.method = po.method
-		operationCtx.ptrs = operationPointers{mount: mount + po.seg, decl: layer.decl + po.seg}
-		operationCtx.params = mergeParameters(layer.in.Bindings(), params, po.src.GetParameters(), operationCtx.ptrs.decl)
+		operationCtx.ptrs = operationPointers{mount: mount + po.seg, decl: itemLayer.decl + po.seg}
+		operationCtx.params = mergeParameters(itemLayer.in.Bindings(), params, po.src.GetParameters(), operationCtx.ptrs.decl)
 		var filed filing
 		if route.groups != nil {
-			filed = route.groups.filingFor(layer.in, po.src, operationCtx.ptrs.decl, route.template)
+			filed = route.groups.filingFor(itemLayer.in, po.src, operationCtx.ptrs.decl, route.template)
 			operationCtx.inferred = filed.inferred
 			diags = append(diags, filed.diags...)
 		}
-		operation, extra, operationDiags := lowerOperation(layer.in, loweringState, po.src, operationCtx)
+		operation, extra, operationDiags := lowerOperation(itemLayer.in, loweringState, po.src, operationCtx)
 		diags = append(diags, operationDiags...)
 		takes := len(operation.Servers) == 0
 		if takes {
 			operation.Servers = slices.Clone(named)
 		}
-		diags = append(diags, keepOn(&operation, kept, docs)...)
-		diags = append(diags, promoteOperation(layer.in.Promoter(), &operation)...)
+		diags = append(diags, keepOn(&operation, kept, docs, at.use.Sources())...)
+		diags = append(diags, promoteOperation(itemLayer.in.Promoter(), &operation)...)
 		mounted = append(mounted, mountedOperation{operation: operation, extra: extra, levels: filed.levels, remounts: filed.remounts})
 		if po.additional {
 			// mergeParameters puts the operation's own parameters first, so what
 			// follows them is what it takes of its item's.
-			chargeItemCopy(layer.in, keptBytes, chosen(takes, serverBytes), operationCtx.params[len(po.src.GetParameters()):])
+			chargeItemCopy(itemLayer.in, keptBytes, chosen(takes, serverBytes), operationCtx.params[len(po.src.GetParameters()):])
 		}
 	}
 	return mounted, diags
@@ -265,11 +265,11 @@ func chosen(taken bool, weight int) int {
 // should be: every kept key sits beneath pathItemScope, which none of
 // operation's own writers spells, its census escaping a "/" in a key it keeps
 // (GitHub #1323).
-func keepOn(operation *ir.Operation, kept ir.Unmodeled, docs ir.Docs) []ir.Diagnostic {
+func keepOn(operation *ir.Operation, kept ir.Unmodeled, docs ir.Docs, sources []ir.SourceInfo) []ir.Diagnostic {
 	for i := range operation.Bindings.HTTP {
 		operation.Bindings.HTTP[i].PathDocs = docs
 	}
-	return annotation.CopyEntriesInto(&operation.Unmodeled, kept)
+	return annotation.CopyEntriesInto(&operation.Unmodeled, kept, sources)
 }
 
 // applyPathItem keeps, on the carrier into, what a path item declares besides

@@ -1413,7 +1413,7 @@ func TestCompile_AnExtensionAnOverlayAddsIsCreditedAsWhatHoldsIt(t *testing.T) {
 			require.NoError(t, err)
 			var warned []ir.Provenance
 			for _, diagnostic := range diags {
-				if diagnostic.Message == `extension "x-bad" could not be serialized` {
+				if strings.HasPrefix(diagnostic.Message, `extension "x-bad" could not be serialized: `) {
 					warned = append(warned, diagnostic.Provenance)
 				}
 			}

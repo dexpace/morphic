@@ -22,10 +22,11 @@ type objectKey struct {
 
 // objects is what a pass of the binder reads of reference objects: the hop
 // each writes, read once whatever kind it is read as, and the chain each
-// settles to, read as a kind. Its reads go through the binder, whose pointer
+// settles to, read as a kind. Its reads go through the resolver, whose pointer
 // reads come back to it for each reference object they pass.
 type objects struct {
-	b      *binder
+	res    *resolver
+	loops  *[]Loop
 	hops   map[DocumentPointer]objectHop
 	chains map[objectKey]Chain
 }
@@ -36,7 +37,7 @@ type objects struct {
 // writes a $ref, which a chain follows on.
 type objectHop struct {
 	hop     Hop
-	target  state
+	target  grammarState
 	mapping bool
 	refs    bool
 }
@@ -45,10 +46,10 @@ type objectHop struct {
 // remembered, or the chain its pointer passes that must be settled first,
 // having remembered nothing (settle).
 func (o *objects) hopAt(documentPointer DocumentPointer) (objectHop, objectKey) {
-	if objectHop, ok := o.hops[documentPointer]; ok {
-		return objectHop, objectKey{}
+	if cached, ok := o.hops[documentPointer]; ok {
+		return cached, objectKey{}
 	}
-	if o.b.work.over() {
+	if o.res.work.over() {
 		o.hops[documentPointer] = objectHop{hop: Hop{Status: OverBudget}}
 		return o.hops[documentPointer], objectKey{}
 	}
@@ -57,12 +58,12 @@ func (o *objects) hopAt(documentPointer DocumentPointer) (objectHop, objectKey) 
 	if need.kind != 0 {
 		return objectHop{}, need
 	}
-	if o.b.work.over() {
+	if o.res.work.over() {
 		landed = objectHop{hop: Hop{Ref: ref, Status: OverBudget}}
 	}
 	o.hops[documentPointer] = landed
 	if landed.hop.Reason == PendingExternalDocumentRead {
-		o.b.wait.heldObjects = append(o.b.wait.heldObjects, documentPointer)
+		o.res.wait.heldObjects = append(o.res.wait.heldObjects, documentPointer)
 	}
 	return landed, objectKey{}
 }
@@ -86,12 +87,12 @@ func (o *objects) readRef(id DocID, ref string) (objectHop, objectKey) {
 		hop.Reason = BadPointer
 		return objectHop{hop: hop}, objectKey{}
 	}
-	to, reason, detail := o.b.named(o.b.resources.document(id), uri)
+	to, reason, detail := o.res.named(o.res.resources.document(id), uri)
 	if reason != NoReason {
 		hop.Reason, hop.Detail = reason, detail
 		return objectHop{hop: hop}, objectKey{}
 	}
-	reading, reason, need := o.b.readFrom(to.root.Doc, to.root.Pointer+pointer, false)
+	target, reason, need := o.res.readFrom(to.root.Doc, to.root.Pointer+pointer, false)
 	switch {
 	case need.kind != 0:
 		return objectHop{}, need
@@ -100,23 +101,23 @@ func (o *objects) readRef(id DocID, ref string) (objectHop, objectKey) {
 	case reason != NoReason:
 		hop.Reason = reason
 	default:
-		hop.Status, hop.Target, hop.Role = Resolved, reading.at, reading.role()
+		hop.Status, hop.Target, hop.Role = Resolved, target.at, target.role()
 	}
-	node := nodeview.Deref(reading.node)
-	_, refs := o.b.docs.refOf(reading.at.Doc, node)
-	return objectHop{hop: hop, target: reading.state, mapping: node != nil && node.Kind == yaml.MappingNode, refs: refs}, objectKey{}
+	node := nodeview.Deref(target.node)
+	_, refs := o.res.docs.at(target.at.Doc).refOf(node)
+	return objectHop{hop: hop, target: target.state, mapping: node != nil && node.Kind == yaml.MappingNode, refs: refs}, objectKey{}
 }
 
-// ofKind is objectHop read as a hop of a reference object of kind:
-// objectHop itself where it lands on a mapping the grammar reads as an
+// ofKind is hopEntry read as a hop of a reference object of kind:
+// hopEntry itself where it lands on a mapping the grammar reads as an
 // object of kind, or raw YAML it reads as one, and NotObject where it lands on
 // anything else, such as an object of another kind, a schema, a value, or no
 // mapping.
-func ofKind(objectHop objectHop, kind RefKind) Hop {
-	if objectHop.hop.Status != Resolved || objectHop.mapping && (objectHop.target == kind.state() || objectHop.target == sRaw) {
-		return objectHop.hop
+func ofKind(hopEntry objectHop, kind RefKind) Hop {
+	if hopEntry.hop.Status != Resolved || hopEntry.mapping && (hopEntry.target == kind.state() || hopEntry.target == sRaw) {
+		return hopEntry.hop
 	}
-	return Hop{Ref: objectHop.hop.Ref, Status: Unresolved, Reason: NotObject, Detail: kind.String()}
+	return Hop{Ref: hopEntry.hop.Ref, Status: Unresolved, Reason: NotObject, Detail: kind.String()}
 }
 
 // settle settles the chain of the reference object key, and before it
@@ -127,15 +128,15 @@ func ofKind(objectHop objectHop, kind RefKind) Hop {
 // which can resolve before another, so each hop reading one of them is
 // settled Unpassable, whichever the cycle was entered from.
 func (o *objects) settle(key objectKey) {
-	type frame struct {
+	type settleFrame struct {
 		key objectKey
 		at  DocumentPointer
 	}
-	stack := []frame{{key: key}}
+	stack := []settleFrame{{key: key}}
 	on := map[objectKey]int{key: 0}
-	for len(stack) > 0 && !o.b.work.over() && !o.b.work.cancelled() {
+	for len(stack) > 0 && !o.res.work.over() && !o.res.work.cancelled() {
 		top := len(stack) - 1
-		if _, done := o.chains[stack[top].key]; done || o.b.wait.onObjects[stack[top].key] {
+		if _, done := o.chains[stack[top].key]; done || o.res.wait.onObjects[stack[top].key] {
 			delete(on, stack[top].key)
 			stack = stack[:top]
 			continue
@@ -146,37 +147,37 @@ func (o *objects) settle(key objectKey) {
 		}
 		stack[top].at = at
 		if i, cyclic := on[need]; cyclic {
-			for _, frame := range stack[i:] {
-				o.hops[frame.at] = objectHop{hop: Hop{Ref: o.refAt(frame.at), Status: Unresolved, Reason: Unpassable}}
+			for _, entry := range stack[i:] {
+				o.hops[entry.at] = objectHop{hop: Hop{Ref: o.refAt(entry.at), Status: Unresolved, Reason: Unpassable}}
 			}
-			for _, frame := range stack[i+1:] {
-				delete(on, frame.key)
+			for _, entry := range stack[i+1:] {
+				delete(on, entry.key)
 			}
 			stack = stack[:i+1]
 			continue
 		}
 		on[need] = len(stack)
-		stack = append(stack, frame{key: need})
+		stack = append(stack, settleFrame{key: need})
 	}
 }
 
 // refAt is the $ref the reference object at documentPointer writes, or the key
 // a requirement key at documentPointer is read by (finder.requirementKeys).
 func (o *objects) refAt(documentPointer DocumentPointer) string {
-	if key, ok := o.b.docs.keyRefs[documentPointer]; ok {
+	if key, ok := o.res.docs.keyRefs[documentPointer]; ok {
 		return key
 	}
-	ref, _ := o.b.docs.refOf(documentPointer.Doc, o.b.docs.node(documentPointer))
+	ref, _ := o.res.docs.at(documentPointer.Doc).refOf(o.res.docs.node(documentPointer))
 	return ref
 }
 
 // chain settles where the chain of the reference object key ends,
 // following each hop while its target is an object of the kind and writes a
 // $ref, and every position it passes with it, as binder.chain does a schema
-// $ref's. A chain meeting a hop held for documents the pass has yet to read
-// waits, and is settled later (waits). Where a hop's pointer needs another
-// chain settled first, it returns that hop's position and that chain, having
-// settled nothing.
+// $ref's. A chain encountering a hop held for documents the pass has yet to
+// read waits, and is settled later (deferredWaits). Where a hop's pointer
+// needs another chain settled first, it returns that hop's position and that
+// chain, having settled nothing.
 func (o *objects) chain(key objectKey) (DocumentPointer, objectKey) {
 	var path []DocumentPointer
 	on := map[DocumentPointer]int{}
@@ -187,7 +188,7 @@ func (o *objects) chain(key objectKey) (DocumentPointer, objectKey) {
 			end = chain
 			break
 		}
-		if o.b.wait.onObjects[keyed] {
+		if o.res.wait.onObjects[keyed] {
 			o.waitOn(path, key.kind)
 			return DocumentPointer{}, objectKey{}
 		}
@@ -196,17 +197,17 @@ func (o *objects) chain(key objectKey) (DocumentPointer, objectKey) {
 			path, end = path[:i], Chain{Status: Cyclic}
 			break
 		}
-		oh, need := o.hopAt(documentPointer)
+		resolvedHop, need := o.hopAt(documentPointer)
 		if need.kind != 0 {
 			return documentPointer, need
 		}
-		if oh.hop.Status == OverBudget {
+		if resolvedHop.hop.Status == OverBudget {
 			end = Chain{Status: OverBudget}
 			break
 		}
 		on[documentPointer] = len(path)
 		path = append(path, documentPointer)
-		hop := ofKind(oh, key.kind)
+		hop := ofKind(resolvedHop, key.kind)
 		if hop.Status != Resolved && hop.Reason == PendingExternalDocumentRead {
 			o.waitOn(path, key.kind)
 			return DocumentPointer{}, objectKey{}
@@ -215,8 +216,8 @@ func (o *objects) chain(key objectKey) (DocumentPointer, objectKey) {
 			end = Chain{Status: Unresolved}
 			break
 		}
-		o.b.find.landedObject(hop.Target, key.kind, oh.target != key.kind.state())
-		if !oh.refs {
+		o.res.find.landedObject(hop.Target, key.kind, resolvedHop.target != key.kind.state())
+		if !resolvedHop.refs {
 			end = Chain{Status: Resolved, End: hop.Target}
 			break
 		}
@@ -244,7 +245,7 @@ func (o *objects) settleChain(path []DocumentPointer, kind RefKind, end Chain) {
 // it is on for documents the pass has yet to read.
 func (o *objects) waitOn(path []DocumentPointer, kind RefKind) {
 	for _, documentPointer := range path {
-		o.b.wait.onObjects[objectKey{at: documentPointer, kind: kind}] = true
+		o.res.wait.onObjects[objectKey{at: documentPointer, kind: kind}] = true
 	}
 }
 
@@ -252,30 +253,30 @@ func (o *objects) waitOn(path []DocumentPointer, kind RefKind) {
 // each settled as its member, to be reported once, as the parser's resolver
 // does not (docs/parser-library.md#reference-object-cycle).
 func (o *objects) closeLoop(members []DocumentPointer, kind RefKind) {
-	sorted := slices.SortedFunc(slices.Values(members), o.b.docs.compare)
-	o.b.loops = append(o.b.loops, Loop{Members: sorted, Kind: kind})
+	sorted := slices.SortedFunc(slices.Values(members), o.res.docs.compare)
+	*o.loops = append(*o.loops, Loop{Members: sorted, Kind: kind})
 	for _, documentPointer := range members {
 		o.chains[objectKey{at: documentPointer, kind: kind}] = Chain{Status: Cyclic, PositionLiesOnReferenceCycle: true}
 	}
 }
 
-// reference is the entry of the reference object objectKey, its chain
+// reference is the entry of the reference object key, its chain
 // settled first, and reports that it waits for documents the pass has yet to
 // read. One the budget, or a cancel, left unsettled is OverBudget.
-func (o *objects) reference(objectKey objectKey) (Reference, bool) {
-	if _, done := o.chains[objectKey]; !done && !o.b.wait.onObjects[objectKey] {
-		o.settle(objectKey)
+func (o *objects) reference(key objectKey) (Reference, bool) {
+	if _, done := o.chains[key]; !done && !o.res.wait.onObjects[key] {
+		o.settle(key)
 	}
-	if o.b.wait.onObjects[objectKey] {
+	if o.res.wait.onObjects[key] {
 		return Reference{}, true
 	}
-	_, key := o.b.docs.keyRefs[objectKey.at]
-	reference := Reference{Site: objectKey.at, Kind: objectKey.kind, Hop: Hop{Status: OverBudget}, Chain: Chain{Status: OverBudget}, IsSecurityRequirementKey: key}
-	if chain, done := o.chains[objectKey]; done {
+	_, isReqKey := o.res.docs.keyRefs[key.at]
+	reference := Reference{Site: key.at, Kind: key.kind, Hop: Hop{Status: OverBudget}, Chain: Chain{Status: OverBudget}, IsSecurityRequirementKey: isReqKey}
+	if chain, done := o.chains[key]; done {
 		reference.Chain = chain
 	}
-	if objectHop, read := o.hops[objectKey.at]; read {
-		reference.Hop = ofKind(objectHop, objectKey.kind)
+	if hopEntry, read := o.hops[key.at]; read {
+		reference.Hop = ofKind(hopEntry, key.kind)
 	}
 	return reference, false
 }
@@ -283,18 +284,18 @@ func (o *objects) reference(objectKey objectKey) (Reference, bool) {
 // settleAll answers each of keys, the reference objects binder.settle took,
 // in order of position and then kind, as settle answers sites.
 func (o *objects) settleAll(referenceTargetTable *ReferenceTargetTable, keys []objectKey) {
-	positions := positionSortKeyWriterOf(o.b.docs)
-	sortByKeys(keys, func(key []byte, objectKey objectKey) []byte {
-		return positions.appendObject(key, objectKey.at, objectKey.kind)
+	positions := positionSortKeyWriterOf(o.res.docs)
+	sortByKeys(keys, func(sortKey []byte, entry objectKey) []byte {
+		return positions.appendObject(sortKey, entry.at, entry.kind)
 	})
-	for _, objectKey := range keys {
-		if o.b.work.cancelled() {
+	for _, entry := range keys {
+		if o.res.work.cancelled() {
 			return
 		}
-		if reference, waits := o.reference(objectKey); waits {
-			o.b.wait.objects[objectKey] = true
+		if reference, isWaiting := o.reference(entry); isWaiting {
+			o.res.wait.objects[entry] = true
 		} else {
-			referenceTargetTable.references[objectKey] = reference
+			referenceTargetTable.references[entry] = reference
 		}
 	}
 }
@@ -303,14 +304,14 @@ func (o *objects) settleAll(referenceTargetTable *ReferenceTargetTable, keys []o
 // reference object whose chain reaches it (attribute), ordered by position and
 // then kind.
 func (o *objects) landings(referenceTargetTable *ReferenceTargetTable) []ObjectLanding {
-	reach := o.attribute(referenceTargetTable)
-	out := make([]ObjectLanding, 0, len(o.b.find.objLandings))
-	for objectKey := range o.b.find.objLandings {
-		site, reached := reach[objectKey]
-		out = append(out, ObjectLanding{At: objectKey.at, Kind: objectKey.kind, Name: referenceTargetTable.docs[objectKey.at.Doc].Name, Site: site, Reached: reached})
+	attributed := o.attribute(referenceTargetTable)
+	out := make([]ObjectLanding, 0, len(o.res.find.objLandings))
+	for entry := range o.res.find.objLandings {
+		site, reached := attributed[entry]
+		out = append(out, ObjectLanding{At: entry.at, Kind: entry.kind, Name: referenceTargetTable.docs[entry.at.Doc].Name, Site: site, Reached: reached})
 	}
 	slices.SortFunc(out, func(objectLanding, otherLanding ObjectLanding) int {
-		if order := o.b.docs.compare(objectLanding.At, otherLanding.At); order != 0 {
+		if order := o.res.docs.compare(objectLanding.At, otherLanding.At); order != 0 {
 			return order
 		}
 		return int(objectLanding.Kind) - int(otherLanding.Kind)
@@ -329,21 +330,21 @@ func (o *objects) attribute(referenceTargetTable *ReferenceTargetTable) map[obje
 			starts = append(starts, reference)
 		}
 	}
-	sortByKeys(starts, positionSortKeyWriterOf(o.b.docs).appendReference)
-	reach := map[objectKey]DocumentPointer{}
+	sortByKeys(starts, positionSortKeyWriterOf(o.res.docs).appendReference)
+	attributed := map[objectKey]DocumentPointer{}
 	for _, reference := range starts {
 		for documentPointer := reference.Hop.Target; ; {
-			objectKey := objectKey{at: documentPointer, kind: reference.Kind}
-			if _, seen := reach[objectKey]; seen {
+			entry := objectKey{at: documentPointer, kind: reference.Kind}
+			if _, seen := attributed[entry]; seen {
 				break
 			}
-			reach[objectKey] = reference.Site
-			objectHop, ok := o.hops[documentPointer]
-			if !ok || ofKind(objectHop, reference.Kind).Status != Resolved {
+			attributed[entry] = reference.Site
+			hopEntry, ok := o.hops[documentPointer]
+			if !ok || ofKind(hopEntry, reference.Kind).Status != Resolved {
 				break
 			}
-			documentPointer = objectHop.hop.Target
+			documentPointer = hopEntry.hop.Target
 		}
 	}
-	return reach
+	return attributed
 }

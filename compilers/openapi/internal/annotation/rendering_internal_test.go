@@ -6,6 +6,7 @@ package annotation
 import (
 	"encoding/json/jsontext"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -20,17 +21,24 @@ import (
 func TestCanonicalRendering_SortsMembersAndKeepsEveryOtherToken(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ value, want string }{
-		"members in name order":      {`{"b":1,"a":2}`, `{"a":2,"b":1}`},
-		"nested objects sorted":      {`{"z":{"d":[{"y":1,"x":2}],"c":3},"a":null}`, `{"a":null,"z":{"c":3,"d":[{"x":2,"y":1}]}}`},
-		"an array keeps its order":   {`[3,1,2]`, `[3,1,2]`},
-		"a number as written":        {`1.0`, `1.0`},
-		"an escaped name as written": {`{"b":1,"a":2}`, `{"a":2,"b":1}`},
-		"a name read right":          {`{"example":null}`, `{"example":null}`},
-		"names read right in order":  {`{"example":null,"description":"d"}`, `{"description":"d","example":null}`},
-		"a scalar":                   {`"text"`, `"text"`},
-		"an empty object":            {`{}`, `{}`},
-		"an empty array":             {`[]`, `[]`},
-		"whitespace dropped":         {"{ \"b\" : [ 1 , 2 ] ,\n\"a\": true }", `{"a":true,"b":[1,2]}`},
+		"members in name order":            {`{"b":1,"a":2}`, `{"a":2,"b":1}`},
+		"already canonical object":         {`{"a":1,"b":"ok","c":[true,false,null,-0.5e+2,1E-3]}`, `{"a":1,"b":"ok","c":[true,false,null,-0.5e+2,1E-3]}`},
+		"nested objects sorted":            {`{"z":{"d":[{"y":1,"x":2}],"c":3},"a":null}`, `{"a":null,"z":{"c":3,"d":[{"x":2,"y":1}]}}`},
+		"deep already canonical object":    {`{"a":{"b":{"c":{"d":{"e":1}}}}}`, `{"a":{"b":{"c":{"d":{"e":1}}}}}`},
+		"deep already canonical array":     {`[[[[[1]]]]]`, `[[[[[1]]]]]`},
+		"an array keeps its order":         {`[3,1,2]`, `[3,1,2]`},
+		"a number as written":              {`1.0`, `1.0`},
+		"escaped string falls back":        {`"a\nb"`, `"a\nb"`},
+		"non-ASCII string falls back":      {`"é"`, `"é"`},
+		"a name read right":                {`{"example":null}`, `{"example":null}`},
+		"names read right in order":        {`{"example":null,"description":"d"}`, `{"description":"d","example":null}`},
+		"a scalar":                         {`"text"`, `"text"`},
+		"an empty object":                  {`{}`, `{}`},
+		"an empty array":                   {`[]`, `[]`},
+		"whitespace dropped":               {"{ \"b\" : [ 1 , 2 ] ,\n\"a\": true }", `{"a":true,"b":[1,2]}`},
+		"trailing whitespace is valid":     {"{\"a\":1} \n\t ", `{"a":1}`},
+		"scalar with trailing whitespace":  {"1  ", `1`},
+		"negative zero and exponent forms": {`[-0,0,123,-45.67,8e9,9E-1]`, `[-0,0,123,-45.67,8e9,9E-1]`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -40,21 +48,35 @@ func TestCanonicalRendering_SortsMembersAndKeepsEveryOtherToken(t *testing.T) {
 }
 
 // TestCanonicalRendering_ANonJSONValueRendersAsItself holds a value that is no
-// JSON, one nested past maxRenderingDepth among them, to rendering as its own
-// bytes behind a NUL, alike only to the same bytes, and a value nested to the
-// depth itself to rendering as JSON.
+// JSON, including trailing tokens/bytes and values nested past
+// maxRenderingDepth, to rendering as its own bytes behind a NUL, alike only to
+// the same bytes, and a value nested to the depth itself to rendering as JSON.
 func TestCanonicalRendering_ANonJSONValueRendersAsItself(t *testing.T) {
 	t.Parallel()
 	nested := func(depth int) string { return strings.Repeat("[", depth) + "1" + strings.Repeat("]", depth) }
 	for name, value := range map[string]string{
-		"empty":                     "",
-		"an unclosed object":        `{"a":`,
-		"a name that is no string":  `{1:2}`,
-		"a mismatched close":        `[}`,
-		"a member with no value":    `{"a"}`,
-		"an unclosed nested object": `[{`,
-		"a duplicate name":          `{"a":1,"a":2}`,
-		"past the rendering depth":  nested(maxRenderingDepth + 1),
+		"empty":                      "",
+		"an unclosed object":         `{"a":`,
+		"an unclosed string":         `"abc`,
+		"an unclosed array":          `[1`,
+		"a bad object separator":     `{"a":1;"b":2}`,
+		"a bad array separator":      `[1;2]`,
+		"a name that is no string":   `{1:2}`,
+		"a mismatched close":         `[}`,
+		"a member with no value":     `{"a"}`,
+		"an unclosed nested object":  `[{`,
+		"a duplicate name":           `{"a":1,"a":2}`,
+		"trailing scalar token":      `1 2`,
+		"trailing object token":      `{"a":1}{"b":2}`,
+		"trailing garbage bytes":     `{"a":1} trailing`,
+		"trailing comma after value": `{"a":1},`,
+		"bare minus":                 `-`,
+		"minus non-digit":            `-a`,
+		"trailing dot number":        `1.`,
+		"incomplete exponent":        `1e`,
+		"incomplete signed exponent": `1e+`,
+		"bad keyword":                `tru`,
+		"past the rendering depth":   nested(maxRenderingDepth + 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -64,13 +86,41 @@ func TestCanonicalRendering_ANonJSONValueRendersAsItself(t *testing.T) {
 	assert.Equal(t, nested(maxRenderingDepth), CanonicalRendering(jsontext.Value(nested(maxRenderingDepth))), "the depth itself is read")
 }
 
+// TestCanonicalRendering_FlatCanonicalFastPathAllocatesOnce pins the 1-alloc
+// fast path for already-canonical compact JSON values (no decoder allocation).
+func TestCanonicalRendering_FlatCanonicalFastPathAllocatesOnce(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	sample := jsontext.Value(`{"a":1,"b":"hello","c":[1,2,3],"d":{"x":true,"y":null}}`)
+	allocs := testing.AllocsPerRun(20, func() {
+		rendered := CanonicalRendering(sample)
+		if len(rendered) != len(sample) {
+			t.Fatalf("unexpected length: %d", len(rendered))
+		}
+	})
+	assert.LessOrEqual(t, allocs, 1.0, "compact canonical JSON allocates only the returned string")
+
+	sameAllocs := testing.AllocsPerRun(20, func() {
+		if !RenderedAlike(sample, sample) {
+			t.Fatal("identical compact canonical JSON must compare alike")
+		}
+	})
+	assert.Equal(t, 0.0, sameAllocs, "RenderedAlike on compact canonical values allocates nothing")
+}
+
 // TestRenderedAlike_ComparesValuesMemberOrderAside holds two written values
 // alike where they differ in member order and whitespace alone, and apart where
-// a number, an array's order or a name differs.
+// a number, an array's order, a name, or trailing bytes differ.
 func TestRenderedAlike_ComparesValuesMemberOrderAside(t *testing.T) {
 	t.Parallel()
 	assert.True(t, RenderedAlike(jsontext.Value(`{"a":1,"b":[1,2]}`), jsontext.Value(`{"b": [1,2], "a": 1}`)))
-	for _, pair := range [][2]string{{`1`, `1.0`}, {`[1,2]`, `[2,1]`}, {`{"a":1}`, `{"b":1}`}, {`{"a":`, `{"a":1}`}} {
+	for _, pair := range [][2]string{
+		{`1`, `1.0`},
+		{`[1,2]`, `[2,1]`},
+		{`{"a":1}`, `{"b":1}`},
+		{`{"a":`, `{"a":1}`},
+		{`1`, `1 2`},
+		{`{"a":1}`, `{"a":1} trailing`},
+	} {
 		assert.False(t, RenderedAlike(jsontext.Value(pair[0]), jsontext.Value(pair[1])), "%s and %s", pair[0], pair[1])
 	}
 }
@@ -86,18 +136,22 @@ func TestWholeMembers_ReadsAnObjectsMembersAsWritten(t *testing.T) {
 	assert.Equal(t, []string{"type", "enum", "x-k"}, names)
 	assert.Equal(t, []string{"enum", "type", "minimum"}, orderedBy([]string{"minimum", "type", "enum"}, []string{"enum", "type"}),
 		"in the order written, those it writes none of last")
+	assert.Equal(t, []string{"a", "b"}, orderedBy([]string{"b", "a"}, []string{"a", "b", "a"}),
+		"duplicate written names keep the first occurrence's rank")
+	assert.Equal(t, []string{"only"}, orderedBy([]string{"only"}, []string{"a", "b"}))
+	assert.Equal(t, []string{"b", "a"}, orderedBy([]string{"b", "a"}, nil))
 	for name, value := range map[string]string{"empty": "", "an array": `[1]`, "a scalar": `"s"`} {
-		names, members := wholeMembers(jsontext.Value(value))
-		assert.Empty(t, members, name)
-		assert.Empty(t, names, name)
+		subNames, subMembers := wholeMembers(jsontext.Value(value))
+		assert.Empty(t, subMembers, name)
+		assert.Empty(t, subNames, name)
 	}
 	for name, value := range map[string]string{
 		"a name with no value": `{"a"`, "an unclosed value": `{"a":[`, "a name that is no string": `{"a":1,2:3}`,
 		"a name that is no UTF-8": "{\"a\":1,\"\xff\":2}",
 	} {
-		names, members := wholeMembers(jsontext.Value(value))
-		assert.NotContains(t, members, "b", name)
-		assert.LessOrEqual(t, len(names), 1, name)
+		subNames, subMembers := wholeMembers(jsontext.Value(value))
+		assert.NotContains(t, subMembers, "b", name)
+		assert.LessOrEqual(t, len(subNames), 1, name)
 	}
 }
 
@@ -110,19 +164,19 @@ func stringsOf(members map[string]jsontext.Value) map[string]string {
 	return out
 }
 
-// nestedRenderingValue is d objects each nested in the one above it, each
+// nestedRenderingValue is depth objects each nested in the one above it, each
 // writing a member before its nested one that sorts after it, so that every
 // level reorders.
-func nestedRenderingValue(d int) jsontext.Value {
-	return jsontext.Value(strings.Repeat(`{"b":0,"a":`, d) + "1" + strings.Repeat("}", d))
+func nestedRenderingValue(depth int) jsontext.Value {
+	return jsontext.Value(strings.Repeat(`{"b":0,"a":`, depth) + "1" + strings.Repeat("}", depth))
 }
 
-// renderingBytes returns the fewest bytes one CanonicalRendering of a value d
-// levels deep allocates, of three runs.
-func renderingBytes(t *testing.T, d int) float64 {
+// renderingBytes returns the fewest bytes one CanonicalRendering of a value
+// depth levels deep allocates, of three runs.
+func renderingBytes(t *testing.T, depth int) float64 {
 	t.Helper()
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
-	value := nestedRenderingValue(d)
+	value := nestedRenderingValue(depth)
 	fewest := -1.0
 	for range 3 {
 		var before, after runtime.MemStats
@@ -144,8 +198,44 @@ func renderingBytes(t *testing.T, d int) float64 {
 // parallel, since the count is process-wide.
 func TestCanonicalRendering_AllocatesLinearlyInTheDepth(t *testing.T) {
 	var bytes [3]float64
-	for k, d := range []int{1000, 2000, 4000} {
-		bytes[k] = renderingBytes(t, d)
+	for k, depth := range []int{1000, 2000, 4000} {
+		bytes[k] = renderingBytes(t, depth)
 	}
 	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]), "bytes at 1000, 2000, 4000 levels: %v", bytes)
+}
+
+// BenchmarkCanonicalRendering_FlatCanonical measures the 1-alloc compact
+// canonical fast path.
+func BenchmarkCanonicalRendering_FlatCanonical(b *testing.B) {
+	sample := jsontext.Value(`{"a":1,"b":"hello","c":[1,2,3],"d":{"x":true,"y":null}}`)
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = CanonicalRendering(sample)
+	}
+}
+
+// BenchmarkCanonicalRendering_Unsorted measures the iterative fallback path.
+func BenchmarkCanonicalRendering_Unsorted(b *testing.B) {
+	sample := jsontext.Value(`{"d":{"y":null,"x":true},"c":[1,2,3],"b":"hello","a":1}`)
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = CanonicalRendering(sample)
+	}
+}
+
+// BenchmarkOrderedBy measures O(W + K log K) keyword ordering against a wide
+// written key list.
+func BenchmarkOrderedBy(b *testing.B) {
+	written := make([]string, 64)
+	keywords := make([]string, 32)
+	for i := range written {
+		written[i] = "k" + strconv.Itoa(i)
+	}
+	for i := range keywords {
+		keywords[i] = "k" + strconv.Itoa(len(written)-1-i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = orderedBy(keywords, written)
+	}
 }

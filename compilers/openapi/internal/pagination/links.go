@@ -49,22 +49,22 @@ func pageLink(ms *models, body *model, deep bool, names linkNames) []ir.Property
 func findLink(ms *models, body *model, deep bool, names []string, plain bool) ([]ir.PropertyID, int) {
 	var path []ir.PropertyID
 	found := 0
-	at := func(modelValue *model, through []ir.PropertyID) {
+	at := func(target *model, through []ir.PropertyID) {
 		for _, name := range names {
-			for _, property := range modelValue.urls[name] {
+			for _, property := range target.urls[name] {
 				path, found = append(slices.Clone(through), property.ID), found+1
 			}
-			for _, scalar := range modelValue.scalars[name] {
-				if plain && scalar.primitive == ir.PrimitiveString {
-					path, found = append(slices.Clone(through), scalar.member.ID), found+1
+			for _, scalarMember := range target.scalars[name] {
+				if plain && scalarMember.primitive == ir.PrimitiveString {
+					path, found = append(slices.Clone(through), scalarMember.member.ID), found+1
 				}
 			}
 		}
 	}
 	at(body, nil)
 	if deep {
-		for _, object := range body.objects {
-			at(ms.of(object.id), []ir.PropertyID{object.member.ID})
+		for _, nested := range body.objects {
+			at(ms.of(nested.id), []ir.PropertyID{nested.member.ID})
 		}
 	}
 	return path, found
@@ -167,10 +167,10 @@ func (r *reader) linkWalk(operation *ir.Operation) (*ir.Pagination, string) {
 	}, ""
 }
 
-// sameLinkPage reports whether pageValue and otherPage hold a link walk's page,
+// sameLinkPage reports whether first and other hold a link walk's page,
 // links included, at the same members.
-func sameLinkPage(pageValue, otherPage page) bool {
-	return pageValue.equal(otherPage) && slices.Equal(pageValue.nextLink, otherPage.nextLink) && slices.Equal(pageValue.prevLink, otherPage.prevLink)
+func sameLinkPage(first, other page) bool {
+	return first.equal(other) && slices.Equal(first.nextLink, other.nextLink) && slices.Equal(first.prevLink, other.prevLink)
 }
 
 // linkPart is what a member of a link walk's page is.
@@ -178,7 +178,7 @@ type linkPart int
 
 // The parts of a link walk's page.
 const (
-	// partOther is a member no page of a link walk holds.
+	// partOther is the zero default: a member no page of a link walk holds.
 	partOther linkPart = iota
 	// partItems is the list of the page's items.
 	partItems

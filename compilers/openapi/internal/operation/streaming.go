@@ -74,14 +74,14 @@ func contentStream(serviceContext service.Ctx, mediaType string, item *ir.TypeRe
 // answer per direction no matter how many places a payload was assembled from,
 // and it is the only writer of the three streaming fields. What each direction
 // streams is settled later (streamElement); that it streams needs no other node.
-func applyStreaming(serviceContext service.Ctx, ts *compile.Types, operation *ir.Operation, declPtr jsontext.Pointer) ir.Inferred {
-	request := streamCandidates(ts, operation.Request)
-	response := responseCandidates(ts, operation.Responses)
+func applyStreaming(serviceContext service.Ctx, types *compile.Types, operation *ir.Operation, declPtr jsontext.Pointer) ir.Inferred {
+	request := streamCandidates(types, operation.Request)
+	response := responseCandidates(types, operation.Responses)
 	if len(request) == 0 && len(response) == 0 {
 		return ""
 	}
-	operation.RequestStream = chooseStreamElement(serviceContext, ts, request, jsonpointer.Append(declPtr, "requestBody"), "request")
-	operation.ResponseStream = chooseStreamElement(serviceContext, ts, response, jsonpointer.Append(declPtr, "responses"), "response")
+	operation.RequestStream = chooseStreamElement(serviceContext, types, request, jsonpointer.Append(declPtr, "requestBody"), "request")
+	operation.ResponseStream = chooseStreamElement(serviceContext, types, response, jsonpointer.Append(declPtr, "responses"), "response")
 	operation.Streaming = streamingMode(operation.RequestStream != nil, operation.ResponseStream != nil)
 	var markers []ir.Inferred
 	for _, candidate := range slices.Concat(request, response) {
@@ -93,12 +93,12 @@ func applyStreaming(serviceContext service.Ctx, ts *compile.Types, operation *ir
 // chooseStreamElement returns the detail of a direction with candidates, nil for one
 // with none, and queues the choice of its element. pointer and direction name
 // the direction in the report a disagreement draws.
-func chooseStreamElement(serviceContext service.Ctx, ts *compile.Types, candidates []streamCandidate, pointer jsontext.Pointer, direction string) *ir.StreamDetail {
+func chooseStreamElement(serviceContext service.Ctx, types *compile.Types, candidates []streamCandidate, pointer jsontext.Pointer, direction string) *ir.StreamDetail {
 	if len(candidates) == 0 {
 		return nil
 	}
 	detail := &ir.StreamDetail{}
-	ts.Defer(streamElement{c: serviceContext, detail: detail, candidates: candidates, pointer: pointer, direction: direction})
+	types.Defer(streamElement{serviceContext: serviceContext, detail: detail, candidates: candidates, pointer: pointer, direction: direction})
 	return detail
 }
 
@@ -111,22 +111,21 @@ func chooseStreamElement(serviceContext service.Ctx, ts *compile.Types, candidat
 // so naming one would be the primary-content selection invariant 2 forbids. They are
 // compared, not counted: one frame under two media types is content negotiation. ==
 // reads all an ir.TypeRef states, so which copy Events holds follows no map order.
-// c is the context the operation lowered in.
 type streamElement struct {
-	c          service.Ctx
-	detail     *ir.StreamDetail
-	candidates []streamCandidate
-	pointer    jsontext.Pointer
-	direction  string
+	detail         *ir.StreamDetail
+	candidates     []streamCandidate
+	pointer        jsontext.Pointer
+	direction      string
+	serviceContext service.Ctx
 }
 
 // Settle writes the element to the detail and no node of reg.
 func (e streamElement) Settle(_ context.Context, reg ir.TypeRegistry, aliases *ir.AliasChainIndex) []ir.Diagnostic {
-	chains := runChainsOf(e.c, reg, aliases)
+	chains := runChainsOf(e.serviceContext, reg, aliases)
 	events := e.candidates[0].frame(chains)
 	for _, candidate := range e.candidates[1:] {
 		if candidate.frame(chains) != events {
-			return []ir.Diagnostic{unchosenElementDiag(e.c, e.pointer, e.direction)}
+			return []ir.Diagnostic{unchosenElementDiag(e.serviceContext, e.pointer, e.direction)}
 		}
 	}
 	e.detail.Events = &events
@@ -139,10 +138,10 @@ func (e streamElement) Settle(_ context.Context, reg ir.TypeRegistry, aliases *i
 // streaming. Nor is the default, whose class only the plan's policy decides
 // (docs/ir/responses.md): a stream it alone declares sets no ResponseStream,
 // and a plan taking it for the success response reads its Contents itself.
-func responseCandidates(ts *compile.Types, responses []ir.Response) []streamCandidate {
+func responseCandidates(types *compile.Types, responses []ir.Response) []streamCandidate {
 	out := make([]streamCandidate, 0, len(responses))
 	for i := range responses {
-		out = append(out, streamCandidates(ts, responses[i].Payload)...)
+		out = append(out, streamCandidates(types, responses[i].Payload)...)
 	}
 	return out
 }
@@ -150,7 +149,7 @@ func responseCandidates(ts *compile.Types, responses []ir.Response) []streamCand
 // streamCandidates collects the contents of one payload that stream
 // (contentStream). A declared itemSchema is the frame at its content, so the
 // content's own schema is not read as a second one there.
-func streamCandidates(ts *compile.Types, payload *ir.Payload) []streamCandidate {
+func streamCandidates(types *compile.Types, payload *ir.Payload) []streamCandidate {
 	if payload == nil {
 		return nil
 	}
@@ -162,7 +161,7 @@ func streamCandidates(ts *compile.Types, payload *ir.Payload) []streamCandidate 
 		case content.Item != nil:
 			out = append(out, streamCandidate{events: *content.Item, inferred: content.Stream.Inferred, item: true})
 		default:
-			out = append(out, streamCandidate{events: frameType(ts, content), inferred: content.Stream.Inferred})
+			out = append(out, streamCandidate{events: frameType(types, content), inferred: content.Stream.Inferred})
 		}
 	}
 	return out
@@ -172,9 +171,9 @@ func streamCandidates(ts *compile.Types, payload *ir.Payload) []streamCandidate 
 // streamCandidate.frame reads for a list. A file body's schema describes the
 // file, which has no frames (docs/emitters/plan/streams.md): what travels is
 // bytes, whatever its docs or bounds say of the whole.
-func frameType(ts *compile.Types, content ir.Content) ir.TypeRef {
+func frameType(types *compile.Types, content ir.Content) ir.TypeRef {
 	if content.File != nil {
-		return ts.PrimitiveRef(ir.PrimitiveBytes)
+		return types.PrimitiveRef(ir.PrimitiveBytes)
 	}
 	return content.Type
 }

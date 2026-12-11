@@ -700,7 +700,7 @@ var noteKeywords = []string{"title", "description", "example", "examples", "depr
 // branch the IR cannot hold is reported by the keeper, and nothing here claims
 // it was kept.
 func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotation.PendingKeeps, schema *statement.Schema, pointer jsontext.Pointer,
-	positionNode ir.TypeDef, named string, carried CarrierKeywordKeeps,
+	positionNode ir.TypeDef, named string, carried CarrierKeywordKeeper,
 ) []ir.Diagnostic {
 	shape := k.shape
 	if k.refined {
@@ -723,7 +723,7 @@ func (k outcomeKeeps) record(loweringContext lowering.Ctx, pendingKeeps *annotat
 		diags = append(diags, addKeptEntryPendingKeeps(loweringContext, &entries, k.comp, keptEntryValue, role, shape, false, report)...)
 	}
 	if k.cutBy != "" {
-		entries.DropReports(k.isCutConjunctReport(pointer))
+		entries.MuteReports(runTrackersOf(loweringContext).settlementHandlers.addMute(k.isCutConjunctReport(pointer)))
 	}
 	k.keepPastWholePrincipal(loweringContext, &entries, schema, pointer, report)
 	addWritingPendingKeeps(loweringContext, &entries, schema, k.comp, k.entries, k.principal, k.textIntersection, slices.Concat(pendingKeeps.Keywords(), entries.Keywords())...)

@@ -22,14 +22,14 @@ type positionSortKeyWriter struct {
 }
 
 // positionSortKeyWriterOf returns the key writer of the documents docs holds now.
-func positionSortKeyWriterOf(docs *docs) positionSortKeyWriter {
-	return newPositionSortKeyWriter(len(docs.list), docs.name)
+func positionSortKeyWriterOf(docs *documentSet) positionSortKeyWriter {
+	return newPositionSortKeyWriter(docs.count(), docs.name)
 }
 
 // SortPositions sorts positions as PositionOrder(referenceTargetTable) orders
 // them, writing each one's key once.
 func SortPositions(referenceTargetTable *ReferenceTargetTable, positions []DocumentPointer) {
-	keys := newPositionSortKeyWriter(len(referenceTargetTable.docs), func(id DocID) string { return referenceTargetTable.docs[id].Name })
+	keys := newPositionSortKeyWriter(referenceTargetTable.Documents(), func(id DocID) string { return referenceTargetTable.Document(id).Name })
 	sortByKeys(positions, keys.append)
 }
 

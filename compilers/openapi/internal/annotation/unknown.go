@@ -82,10 +82,6 @@ var decidedKeywords = [...]string{"$comment", "$dynamicAnchor", "$dynamicRef"}
 // this compiler has already decided about it (decidedKeywords).
 func DecidedKeyword(keyword string) bool { return slices.Contains(decidedKeywords[:], keyword) }
 
-// modellessKeywords are the keywords of the dialect the schema model names no
-// field for that a reader keeps, so the census meets them with the rest.
-var modellessKeywords = []string{"$vocabulary", "dependentRequired"}
-
 // UnknownKeywordsIn records on unmodeled the keywords schema writes that no
 // field of the JSON Schema model names, and announces each: legal JSON Schema
 // 2020-12 an implementation must ignore, so a decision rather than a fault. The
@@ -104,6 +100,7 @@ func UnknownKeywordsIn(unmodeled *ir.Unmodeled, schema *statement.Schema, pointe
 		severity: ir.SeverityInfo,
 		message: "keyword %q has no field in the schema model this compiler lowers and no IR " +
 			"position of its own; kept verbatim under Unmodeled",
+		schemaKeywords: true,
 	})
 }
 
@@ -145,40 +142,33 @@ func WritesEmptyDependencyMap(schema *statement.Schema, key string) bool {
 
 // WritesKeywordLeftOut reports whether schema writes key as a value that reads
 // as the keyword left out (statement.Schema.Key): one its keyword equates with
-// its absence, or a null, or key as an empty dependency map
-// (WritesEmptyDependencyMap), for a reader that lists the keys schema writes
-// rather than asking for one. A null is a value in a key no dialect defines, an
-// extension among them, and in a key the census keeps.
+// its absence, a null for a defined non-instance keyword, or an empty
+// dependency map (WritesEmptyDependencyMap). A null stays written in a key no
+// dialect defines, an extension among them, and in instance keywords such as
+// const, default, and example.
 func WritesKeywordLeftOut(schema *statement.Schema, key string) bool {
 	if WritesEmptyDependencyMap(schema, key) {
 		return true
 	}
 	statementKey, read := schema.Key(key)
-	if statementKey.EquatesToAbsence() {
-		return true
-	}
-	if !statementKey.WritesNull() || read {
-		return false
-	}
-	keys, _ := unknownSchemaKeys(schema)
-	return !slices.Contains(keys, key)
+	return statementKey.EquatesToAbsence() || statementKey.WritesNull() && !read
 }
 
 // unknownSchemaKeys returns the keys schema writes that UnknownKeywordsIn
 // answers for, and the mapping holding them: those the model names no field
-// for, but the ones decided about (DecidedKeyword), a null for a keyword the
-// dialect defines, which reads as left out (statement.Schema.Key), and an empty
-// dependency map (WritesEmptyDependencyMap). A key of no vocabulary has no type
-// a null could break, so it is kept with the null it wrote. The keys are the
-// model's census (statement.Schema.Unknown), which names a key merged past
-// nodeview.MergeDepthLimit too, so the census reports it unreachable.
+// for, less the ones decided about (DecidedKeyword), a null for any keyword
+// the dialect defines, which reads as left out (statement.Schema.Key), and an
+// empty dependency map (WritesEmptyDependencyMap). A key of no vocabulary has
+// no type a null could break, so it is kept with the null it wrote. The keys
+// are the model's census (statement.Schema.Unknown), which names a key merged
+// past nodeview.MergeDepthLimit too, so the census reports it unreachable.
 func unknownSchemaKeys(schema *statement.Schema) ([]string, *yaml.Node) {
 	if schema == nil {
 		return nil, nil
 	}
 	return slices.DeleteFunc(slices.Clone(schema.Unknown), func(key string) bool {
 		statementKey, _ := schema.Key(key)
-		return DecidedKeyword(key) || slices.Contains(modellessKeywords, key) && statementKey.WritesNull() ||
+		return DecidedKeyword(key) || statementKey.Defined() && statementKey.WritesNull() ||
 			WritesEmptyDependencyMap(schema, key)
 	}), schema.Node
 }
@@ -198,6 +188,7 @@ func UndefinedKeywordsIn(unmodeled *ir.Unmodeled, schema *statement.Schema, keys
 		severity: ir.SeverityInfo,
 		message: "keyword %q is not defined by the dialect this schema is read in, and no policy reads it " +
 			"here; kept verbatim under Unmodeled",
+		schemaKeywords: true,
 	})
 	return reports
 }
@@ -266,7 +257,7 @@ func TakeString(unmodeled *ir.Unmodeled, root *yaml.Node, key string, valid func
 		return value, true, nil
 	}
 	at := doc.At(jsonpointer.Append(owner, key))
-	kept, diags := KeepNodeInto(unmodeled, EntryKey(scope, key), node, ir.ReasonDegradedLowering, at)
+	kept, diags := keepNodeWithMode(unmodeled, EntryKey(scope, key), node, ir.ReasonDegradedLowering, at, dropNone)
 	if !kept {
 		return "", true, diags
 	}
@@ -303,10 +294,11 @@ func stringValue(node *yaml.Node) (string, bool) {
 // Which of the two a key is says something about the source, which the
 // diagnostic channel reports.
 type keyClass struct {
-	code     string // empty for a class the rule table reports, which keeps and announces nothing
-	severity ir.Severity
-	skip     []string // keys another reader answers for
-	message  string   // one %q, filled with the key
+	code           string      // empty for a class the rule table reports, which keeps and announces nothing
+	message        string      // one %q, filled with the key
+	severity       ir.Severity // string-backed severity
+	skip           []string    // keys another reader answers for
+	schemaKeywords bool        // scope extension dropping via childDropMode for schema keywords
 }
 
 // census records on unmodeled every key in keys, read off the mapping node root
@@ -321,12 +313,12 @@ type keyClass struct {
 // unannounced, since the reader that recorded it said it better (see
 // unrecorded). That happens before the bound applies (see MaxUnknownKeys).
 func census(unmodeled *ir.Unmodeled, keys []string, root *yaml.Node,
-	doc provenance.Doc, owner jsontext.Pointer, scope string, cl keyClass,
+	doc provenance.Doc, owner jsontext.Pointer, scope string, class keyClass,
 ) ([]ir.Provenance, KeptReports) {
 	if len(keys) == 0 {
 		return nil, nil // the common case: most objects write no key their model misses
 	}
-	fresh := unrecorded(unmodeled, slices.Sorted(slices.Values(keys)), owner, scope, cl.skip)
+	fresh := unrecorded(unmodeled, slices.Sorted(slices.Values(keys)), owner, scope, class.skip)
 	if len(fresh) == 0 {
 		return nil, nil
 	}
@@ -337,7 +329,7 @@ func census(unmodeled *ir.Unmodeled, keys []string, root *yaml.Node,
 		fresh = fresh[:MaxUnknownKeys]
 	}
 	for _, key := range fresh {
-		keyReports, failed := keep(unmodeled, root, key, doc, owner, scope, cl)
+		keyReports, failed := keepUnknownKey(unmodeled, root, key, doc, owner, scope, class)
 		if failed {
 			unpreserved = append(unpreserved, doc.At(jsonpointer.Append(owner, key)))
 		}
@@ -346,11 +338,11 @@ func census(unmodeled *ir.Unmodeled, keys []string, root *yaml.Node,
 	return unpreserved, reports
 }
 
-// keep writes one key's value under its entry and announces it, or says why it
-// could not, reporting whether raw conversion failed. What it draws of the
-// entry it writes is paired with the entry's key, and a report of an entry
-// another construct holds with none.
-func keep(unmodeled *ir.Unmodeled, root *yaml.Node, key string, doc provenance.Doc, owner jsontext.Pointer, scope string, cl keyClass) (KeptReports, bool) {
+// keepUnknownKey writes one key's value under its entry and announces it, or
+// says why it could not, reporting whether raw conversion failed. What it draws
+// of the entry it writes is paired with the entry's key, and a report of an
+// entry another construct holds with none.
+func keepUnknownKey(unmodeled *ir.Unmodeled, root *yaml.Node, key string, doc provenance.Doc, owner jsontext.Pointer, scope string, class keyClass) (KeptReports, bool) {
 	entry, at := EntryKey(scope, key), doc.At(jsonpointer.Append(owner, key))
 	if taken, occupied := (*unmodeled)[entry]; occupied {
 		return ReportsOf("", occupiedEntryDiag(entry, at, taken.Provenance.Pointer)), false
@@ -359,14 +351,18 @@ func keep(unmodeled *ir.Unmodeled, root *yaml.Node, key string, doc provenance.D
 	if node == nil {
 		return ReportsOf("", unreachableKeyDiag(entry, at)), false
 	}
-	kept, diags := KeepNodeInto(unmodeled, entry, node, ir.ReasonOutOfScope, at)
+	mode := dropNone
+	if class.schemaKeywords {
+		mode = childDropMode(key, node)
+	}
+	kept, diags := keepNodeWithMode(unmodeled, entry, node, ir.ReasonOutOfScope, at, mode)
 	if !kept {
 		return ReportsOf(entry, diags...), len(diags) > 0
 	}
-	if cl.code == "" {
+	if class.code == "" {
 		return ReportsOf(entry, diags...), false
 	}
-	return ReportsOf(entry, append(diags, diag.Newf(cl.severity, cl.code, at, cl.message, key))...), false
+	return ReportsOf(entry, append(diags, diag.Newf(class.severity, class.code, at, class.message, key))...), false
 }
 
 // unrecorded returns the keys this census has to answer for: those not in skip,
@@ -376,7 +372,7 @@ func keep(unmodeled *ir.Unmodeled, root *yaml.Node, key string, doc provenance.D
 // say about a keyword writes it at the pointer the census would use
 // (`$vocabulary` and `dependentRequired` on a schema's own map), so the census
 // has nothing to add. An entry pointing elsewhere is a different construct
-// spelling the same key, a collision that keep reports.
+// spelling the same key, a collision that keepUnknownKey reports.
 func unrecorded(unmodeled *ir.Unmodeled, keys []string, owner jsontext.Pointer, scope string, skip []string) []string {
 	out := make([]string, 0, len(keys))
 	for _, key := range keys {
@@ -411,18 +407,13 @@ func EntryKeyword(key string) (string, bool) {
 		return "", false
 	}
 	segments := strings.Split(rest, "/")
-	for len(segments) > 1 && segments[0] == "allOf" && entryIndex(segments[1]) {
+	for len(segments) > 1 && segments[0] == "allOf" && provenance.IsArrayIndex(segments[1]) {
 		segments = segments[2:]
 	}
 	if len(segments) == 0 || segments[0] == "" {
 		return "", false
 	}
 	return jsontext.Pointer("/" + segments[0]).LastToken(), true
-}
-
-// entryIndex reports whether segment is an index among an allOf's entries.
-func entryIndex(segment string) bool {
-	return segment != "" && !strings.ContainsFunc(segment, func(character rune) bool { return character < '0' || character > '9' })
 }
 
 // scoped spells one entry's key on the carrier holding it.
@@ -474,8 +465,8 @@ type unknownReporter interface{ GetUnknownProperties() []string }
 // legitimate entry. A Path Item's keys go to UnknownKeysNamed instead, and
 // another such object would go quiet here.
 func undeclaredKeys(model any) ([]string, *yaml.Node) {
-	modelValue := reflect.ValueOf(model)
-	if modelValue.Kind() == reflect.Pointer && modelValue.IsNil() {
+	reflected := reflect.ValueOf(model)
+	if reflected.Kind() == reflect.Pointer && reflected.IsNil() {
 		return nil, nil
 	}
 	obj, ok := model.(parsedObject)

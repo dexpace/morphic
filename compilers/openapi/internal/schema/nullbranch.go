@@ -128,8 +128,8 @@ func nullBranchKeeps(loweringContext lowering.Ctx, position, schema *statement.S
 	for _, liftedBranch := range liftedNulls(loweringContext, position, schema, pointer) {
 		var written []string
 		for _, key := range liftedBranch.schema.Keys {
-			if !declaresOnlyTheNull(loweringContext, liftedBranch, key.Name) && !annotation.WritesKeywordLeftOut(liftedBranch.schema, key.Name) &&
-				!annotation.ExtensionNoJSONHolds(liftedBranch.schema, key.Name) {
+			_, dropped := annotation.ExtensionDropCause(liftedBranch.schema, key.Name)
+			if !declaresOnlyTheNull(loweringContext, liftedBranch, key.Name) && !annotation.WritesKeywordLeftOut(liftedBranch.schema, key.Name) && !dropped {
 				written = append(written, key.Name)
 			}
 		}
@@ -180,7 +180,7 @@ func keepNullBranch(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keptB
 		return keepNode(loweringContext, unmodeled, keptBranch.key, keptBranch.schema.Node, reason, keptBranch.at)
 	}
 	annotation.KeepInto(unmodeled, keptBranch.key, whole, reason, loweringContext.Place().At(keptBranch.at))
-	deeper := slices.DeleteFunc(dropped, func(at jsontext.Pointer) bool { return at.Parent() == "" })
+	deeper := slices.DeleteFunc(dropped, func(drop annotation.DroppedExtension) bool { return drop.Pointer.Parent() == "" })
 	return true, annotation.DroppedExtensionDiags(loweringContext.Place().At(keptBranch.at), deeper)
 }
 
@@ -198,8 +198,8 @@ func liftedNullFindings(loweringContext lowering.Ctx, position, schema *statemen
 			diags = append(diags, excludedEnumMembers(loweringContext, entries)...)
 		}
 		for _, key := range liftedBranch.schema.Keys {
-			if annotation.ExtensionNoJSONHolds(liftedBranch.schema, key.Name) {
-				diags = append(diags, annotation.ExtensionDroppedDiag(loweringContext.Place().At(jsonpointer.Append(liftedBranch.at, key.Name))))
+			if cause, dropped := annotation.ExtensionDropCause(liftedBranch.schema, key.Name); dropped {
+				diags = append(diags, annotation.ExtensionDroppedDiag(loweringContext.Place().At(jsonpointer.Append(liftedBranch.at, key.Name)), cause))
 			}
 		}
 	}

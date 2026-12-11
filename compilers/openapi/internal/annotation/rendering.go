@@ -6,6 +6,8 @@ package annotation
 import (
 	"bytes"
 	"encoding/json/jsontext"
+	"errors"
+	"io"
 	"slices"
 	"strings"
 )
@@ -15,12 +17,28 @@ import (
 // jsontext's own limit.
 const maxRenderingDepth = maxRawDepth
 
-// CanonicalRendering is value as two written values of one keyword are
-// compared: its JSON with each object's members ordered by their names' bytes
-// as written, every other token as written, so `1` and `1.0` stay two values.
-// A value that is no JSON renders as itself behind a NUL, alike only to the
-// same bytes.
+// fastCanonicalDepth bounds the zero-allocation fast-path scan for compact
+// canonical JSON (common RawFromNode outputs) before falling back to the
+// iterative decoder.
+const fastCanonicalDepth = 4
+
+// errTrailingJSON signals valid JSON followed by extra tokens or bytes.
+var errTrailingJSON = errors.New("trailing data after JSON value")
+
+// CanonicalRendering returns value with each object's members ordered by their
+// written key bytes and every other token kept verbatim (so `1` and `1.0` stay
+// distinct). Non-JSON input renders as itself behind a NUL byte, matching only
+// identical bytes.
+//
+// This stays iterative rather than calling jsontext.AppendFormat or
+// jsontext.Value.Canonicalize: AppendFormat with ReorderRawObjects has
+// quadratic CPU and >2.5x allocation growth in nesting depth and orders decoded
+// rather than written keys; Canonicalize also folds `1.0` to `1`, rejects
+// duplicate names via UTF-16 sorting, and orders non-BMP keys by UTF-16.
 func CanonicalRendering(value jsontext.Value) string {
+	if isCanonicalCompact(value, fastCanonicalDepth) {
+		return string(value)
+	}
 	nodes, err := readRendering(value)
 	if err != nil {
 		return "\x00" + string(value)
@@ -34,7 +52,177 @@ func CanonicalRendering(value jsontext.Value) string {
 // RenderedAlike reports whether a and b render alike (CanonicalRendering), as
 // two written values of one keyword are compared.
 func RenderedAlike(a, b jsontext.Value) bool {
+	if isCanonicalCompact(a, fastCanonicalDepth) && isCanonicalCompact(b, fastCanonicalDepth) {
+		return bytes.Equal(a, b)
+	}
 	return CanonicalRendering(a) == CanonicalRendering(b)
+}
+
+// isCanonicalCompact reports whether raw is a single compact, valid JSON value
+// within depth using printable ASCII unescaped strings and strictly byte-sorted
+// object keys, so string(raw) is already its exact CanonicalRendering.
+func isCanonicalCompact(raw []byte, depth int) bool {
+	pos, ok := scanCanonicalValue(raw, 0, depth)
+	return ok && pos == len(raw)
+}
+
+// scanCanonicalValue scans one compact canonical JSON value starting at pos,
+// returning the next byte offset and whether it matched the fast path.
+func scanCanonicalValue(raw []byte, pos, depth int) (int, bool) {
+	if pos >= len(raw) {
+		return 0, false
+	}
+	switch raw[pos] {
+	case '"':
+		return scanPlainString(raw, pos)
+	case '{':
+		if depth == 0 {
+			return 0, false
+		}
+		return scanCanonicalObject(raw, pos, depth-1)
+	case '[':
+		if depth == 0 {
+			return 0, false
+		}
+		return scanCanonicalArray(raw, pos, depth-1)
+	case 't', 'f', 'n':
+		return scanCanonicalKeyword(raw, pos)
+	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+		return scanCanonicalNumber(raw, pos)
+	default:
+		return 0, false
+	}
+}
+
+// scanPlainString matches a JSON string containing only unescaped printable
+// ASCII bytes (0x20..0x7e without '"' or '\\'), ensuring decoded and written
+// key bytes are identical.
+func scanPlainString(raw []byte, pos int) (int, bool) {
+	if pos >= len(raw) || raw[pos] != '"' {
+		return 0, false
+	}
+	for i := pos + 1; i < len(raw); i++ {
+		ch := raw[i]
+		if ch == '"' {
+			return i + 1, true
+		}
+		if ch < 0x20 || ch > 0x7e || ch == '\\' {
+			return 0, false
+		}
+	}
+	return 0, false
+}
+
+// scanCanonicalObject matches a compact JSON object whose plain-ASCII keys are
+// strictly increasing in written byte order (guaranteeing both canonical order
+// and duplicate-key absence).
+func scanCanonicalObject(raw []byte, pos, depth int) (int, bool) {
+	pos++
+	if pos < len(raw) && raw[pos] == '}' {
+		return pos + 1, true
+	}
+	var prevKey []byte
+	for {
+		keyStart := pos
+		var ok bool
+		pos, ok = scanPlainString(raw, pos)
+		if !ok || pos >= len(raw) || raw[pos] != ':' {
+			return 0, false
+		}
+		key := raw[keyStart:pos]
+		if len(prevKey) > 0 && bytes.Compare(prevKey, key) >= 0 {
+			return 0, false
+		}
+		prevKey = key
+		pos, ok = scanCanonicalValue(raw, pos+1, depth)
+		if !ok || pos >= len(raw) {
+			return 0, false
+		}
+		if raw[pos] == '}' {
+			return pos + 1, true
+		}
+		if raw[pos] != ',' {
+			return 0, false
+		}
+		pos++
+	}
+}
+
+// scanCanonicalArray matches a compact JSON array of canonical elements.
+func scanCanonicalArray(raw []byte, pos, depth int) (int, bool) {
+	pos++
+	if pos < len(raw) && raw[pos] == ']' {
+		return pos + 1, true
+	}
+	for {
+		var ok bool
+		pos, ok = scanCanonicalValue(raw, pos, depth)
+		if !ok || pos >= len(raw) {
+			return 0, false
+		}
+		if raw[pos] == ']' {
+			return pos + 1, true
+		}
+		if raw[pos] != ',' {
+			return 0, false
+		}
+		pos++
+	}
+}
+
+// scanCanonicalKeyword matches the JSON literals true, false, and null.
+func scanCanonicalKeyword(raw []byte, pos int) (int, bool) {
+	for _, literal := range [3]string{"true", "false", "null"} {
+		if len(raw)-pos >= len(literal) && string(raw[pos:pos+len(literal)]) == literal {
+			return pos + len(literal), true
+		}
+	}
+	return 0, false
+}
+
+// scanCanonicalNumber matches an RFC 8259 JSON number starting at pos.
+func scanCanonicalNumber(raw []byte, pos int) (int, bool) {
+	if raw[pos] == '-' {
+		pos++
+		if pos >= len(raw) {
+			return 0, false
+		}
+	}
+	switch {
+	case raw[pos] == '0':
+		pos++
+	case raw[pos] >= '1' && raw[pos] <= '9':
+		pos = scanDigits(raw, pos+1)
+	default:
+		return 0, false
+	}
+	if pos < len(raw) && raw[pos] == '.' {
+		next := scanDigits(raw, pos+1)
+		if next == pos+1 {
+			return 0, false
+		}
+		pos = next
+	}
+	if pos < len(raw) && (raw[pos] == 'e' || raw[pos] == 'E') {
+		pos++
+		if pos < len(raw) && (raw[pos] == '+' || raw[pos] == '-') {
+			pos++
+		}
+		next := scanDigits(raw, pos)
+		if next == pos {
+			return 0, false
+		}
+		pos = next
+	}
+	return pos, true
+}
+
+// scanDigits advances past consecutive ASCII decimal digits starting at pos.
+func scanDigits(raw []byte, pos int) int {
+	for pos < len(raw) && raw[pos] >= '0' && raw[pos] <= '9' {
+		pos++
+	}
+	return pos
 }
 
 // renderingNode is one value a rendering reads: a scalar's bytes in the
@@ -48,25 +236,25 @@ type renderingNode struct {
 }
 
 // readRendering reads the one JSON value value starts with into nodes, the
-// value first, each container's members after it, the decoder refusing one
-// nested past maxRenderingDepth.
+// value first, each container's members after it, refusing values nested past
+// maxRenderingDepth or followed by trailing tokens or bytes.
 func readRendering(value jsontext.Value) ([]renderingNode, error) {
-	dec := jsontext.NewDecoder(bytes.NewReader(value))
+	decoder := jsontext.NewDecoder(bytes.NewReader(value))
 	var nodes []renderingNode
 	var open []int
 	for {
-		if kind := dec.PeekKind(); kind == '}' || kind == ']' {
-			if _, err := dec.ReadToken(); err != nil {
+		if kind := decoder.PeekKind(); kind == '}' || kind == ']' {
+			if _, err := decoder.ReadToken(); err != nil {
 				return nil, err
 			}
 			sortMembers(value, nodes, open[len(open)-1])
 			open = open[:len(open)-1]
 			if len(open) == 0 {
-				return nodes, nil
+				return nodes, checkTrailingEOF(decoder)
 			}
 			continue
 		}
-		node, err := readRenderingNode(dec, nodes, open)
+		node, err := readRenderingNode(decoder, nodes, open)
 		if err != nil {
 			return nil, err
 		}
@@ -81,36 +269,49 @@ func readRendering(value jsontext.Value) ([]renderingNode, error) {
 			continue
 		}
 		if len(open) == 0 {
-			return nodes, nil
+			return nodes, checkTrailingEOF(decoder)
 		}
 	}
 }
 
-// readRenderingNode reads the value dec reads next, the member of the
+// checkTrailingEOF verifies no tokens or non-whitespace bytes follow the first
+// JSON value read from decoder.
+func checkTrailingEOF(decoder *jsontext.Decoder) error {
+	_, err := decoder.ReadToken()
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return errTrailingJSON
+}
+
+// readRenderingNode reads the value decoder reads next, the member of the
 // innermost container open names, with its name where that is an object: a
 // container's opening token, or a scalar's bytes.
-func readRenderingNode(dec *jsontext.Decoder, nodes []renderingNode, open []int) (renderingNode, error) {
+func readRenderingNode(decoder *jsontext.Decoder, nodes []renderingNode, open []int) (renderingNode, error) {
 	var node renderingNode
 	if len(open) > 0 && nodes[open[len(open)-1]].kind == '{' {
-		name, err := dec.ReadValue()
+		name, err := decoder.ReadValue()
 		if err != nil {
 			return renderingNode{}, err
 		}
-		node.name = spanOf(dec, name)
+		node.name = spanOf(decoder, name)
 	}
-	node.kind = dec.PeekKind()
+	node.kind = decoder.PeekKind()
 	if node.kind == '{' || node.kind == '[' {
-		_, err := dec.ReadToken()
+		_, err := decoder.ReadToken()
 		return node, err
 	}
-	raw, err := dec.ReadValue()
-	node.value = spanOf(dec, raw)
+	raw, err := decoder.ReadValue()
+	node.value = spanOf(decoder, raw)
 	return node, err
 }
 
-// spanOf is the place in its input of raw, the bytes dec read last.
-func spanOf(dec *jsontext.Decoder, raw jsontext.Value) [2]int {
-	end := int(dec.InputOffset())
+// spanOf is the place in its input of raw, the bytes decoder read last.
+func spanOf(decoder *jsontext.Decoder, raw jsontext.Value) [2]int {
+	end := int(decoder.InputOffset())
 	return [2]int{end - len(raw), end}
 }
 
@@ -167,19 +368,19 @@ func wholeMembers(whole jsontext.Value) ([]string, map[string]jsontext.Value) {
 	if len(whole) == 0 {
 		return nil, members
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(whole))
-	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
+	decoder := jsontext.NewDecoder(bytes.NewReader(whole))
+	if token, err := decoder.ReadToken(); err != nil || token.Kind() != '{' {
 		return nil, members
 	}
 	var names []string
-	for dec.PeekKind() == '"' {
-		token, err := dec.ReadToken()
+	for decoder.PeekKind() == '"' {
+		token, err := decoder.ReadToken()
 		if err != nil {
 			return names, members
 		}
 		name := token.String()
 		names = append(names, name)
-		value, err := dec.ReadValue()
+		value, err := decoder.ReadValue()
 		if err != nil {
 			return names, members
 		}
@@ -192,16 +393,21 @@ func wholeMembers(whole jsontext.Value) ([]string, map[string]jsontext.Value) {
 // none of last, as given.
 func orderedBy(keywords, written []string) []string {
 	out := slices.Clone(keywords)
+	if len(out) < 2 || len(written) == 0 {
+		return out
+	}
+	positions := make(map[string]int, len(written))
+	for i, name := range slices.Backward(written) {
+		positions[name] = i
+	}
+	rankOf := func(keyword string) int {
+		if index, ok := positions[keyword]; ok {
+			return index
+		}
+		return len(written)
+	}
 	slices.SortStableFunc(out, func(a, b string) int {
-		return rank(written, a) - rank(written, b)
+		return rankOf(a) - rankOf(b)
 	})
 	return out
-}
-
-// rank is keyword's index in names, past every one where it is none of them.
-func rank(names []string, keyword string) int {
-	if i := slices.Index(names, keyword); i >= 0 {
-		return i
-	}
-	return len(names)
 }

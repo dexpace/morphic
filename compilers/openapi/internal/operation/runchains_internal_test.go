@@ -64,8 +64,8 @@ func TestRunChains_ReadEachChainOncePerRun(t *testing.T) {
 		})
 		for link := range n {
 			flags := memberFlags(chains, ir.TypeRef{Target: ir.TypeID(fmt.Sprintf("type/L%d", link))}, true)
-			require.True(t, flags.multi && flags.decided, "%d links: L%d repeats", n, link)
-			require.Equal(t, link < n/2, flags.file, "%d links: B%d is raw bytes below the encoded alias alone", n, link)
+			require.True(t, flags.isMulti() && flags.isDecided(), "%d links: L%d repeats", n, link)
+			require.Equal(t, link < n/2, flags.isFile(), "%d links: B%d is raw bytes below the encoded alias alone", n, link)
 		}
 		counts[i] = reads
 	}
@@ -85,8 +85,8 @@ func TestRunChains_ReadAChainToItsEnd(t *testing.T) {
 	}
 	chains := chainsOver(reg)
 
-	assert.Equal(t, structuralFlags{decided: true}, memberFlags(chains, ir.TypeRef{Target: "type/A"}, true), "a cycle is decided as no file")
-	assert.Equal(t, structuralFlags{}, memberFlags(chains, ir.TypeRef{Target: "type/Gone"}, true), "a chain naming no node is undecided")
+	assert.Equal(t, flagsNone, memberFlags(chains, ir.TypeRef{Target: "type/A"}, true), "a cycle is decided as no file")
+	assert.Equal(t, flagsUndecided, memberFlags(chains, ir.TypeRef{Target: "type/Gone"}, true), "a chain naming no node is undecided")
 	assert.Nil(t, bodyNode(chains, "type/A"), "a cycle names no node")
 	_, listed := listBehind(chains, "type/A")
 	assert.False(t, listed)

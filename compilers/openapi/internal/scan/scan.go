@@ -82,7 +82,7 @@ func stepsIn(ctx context.Context, root *yaml.Node, limit int) (map[*yaml.Node]st
 	stack := []*yaml.Node{top}
 	entered, cut := budget.New(budget.AtMost(limit)), false
 	entered.Spend(1)
-	reach := func(node *yaml.Node, stepValue step) {
+	reach := func(node *yaml.Node, edge step) {
 		if _, indexed := out[node]; indexed {
 			return
 		}
@@ -90,7 +90,7 @@ func stepsIn(ctx context.Context, root *yaml.Node, limit int) (map[*yaml.Node]st
 			cut = true
 			return
 		}
-		out[node] = stepValue
+		out[node] = edge
 		stack = append(stack, node)
 	}
 	for popped := 0; len(stack) > 0; popped++ {
@@ -144,15 +144,15 @@ func eachChild(node *yaml.Node, visit func(child *yaml.Node, token string, held 
 func pointerOf(steps map[*yaml.Node]step, node *yaml.Node) jsontext.Pointer {
 	var tokens []string
 	for at := node; ; {
-		step, ok := steps[at]
+		edge, ok := steps[at]
 		if !ok {
 			return ""
 		}
-		if step.holder == nil {
+		if edge.holder == nil {
 			break
 		}
-		tokens = append(tokens, step.token)
-		at = step.holder
+		tokens = append(tokens, edge.token)
+		at = edge.holder
 	}
 	slices.Reverse(tokens) // read from the node up, written from the root down
 	return jsonpointer.Append("", tokens...)

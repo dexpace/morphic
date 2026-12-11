@@ -181,11 +181,11 @@ func keepBodyEncodings(serviceContext service.Ctx, media *soa.MediaType, mediaPt
 // media type alone says the body is bytes. A file the binary policy read keeps
 // the top type, so a consumer dropping the guess finds what the schema said.
 // The bytes keep what the reference says of null.
-func fileBodyType(ts *compile.Types, file *ir.FileInfo, declared ir.TypeRef) ir.TypeRef {
+func fileBodyType(types *compile.Types, file *ir.FileInfo, declared ir.TypeRef) ir.TypeRef {
 	if declared.Target != ir.PrimitiveTypeID(ir.PrimitiveAny) || file.Inferred != "" {
 		return declared
 	}
-	declared.Target = ts.PrimitiveID(ir.PrimitiveBytes)
+	declared.Target = types.PrimitiveID(ir.PrimitiveBytes)
 	return declared
 }
 

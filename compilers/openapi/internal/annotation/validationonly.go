@@ -32,7 +32,7 @@ func ContainsRaw(schema *statement.Schema) (ir.RawValue, []string, error) {
 
 // containsCombined is ContainsRaw rendering each member by render
 // (combineKept).
-func containsCombined(schema *statement.Schema, render memberRendering) (ir.RawValue, []string, []jsontext.Pointer, error) {
+func containsCombined(schema *statement.Schema, render memberRendering) (ir.RawValue, []string, []DroppedExtension, error) {
 	if schema == nil || schema.Array == nil {
 		return nil, nil, nil, nil
 	}
@@ -64,16 +64,16 @@ func ClosesAfterComposition(schema *statement.Schema) bool {
 // (saysNothingBeside), and names its unevaluated keywords alone, which are what
 // its provenance is asked about: the keyword beside one that says nothing is
 // context the entry holds whoever wrote it. It leaves out each vendor extension
-// no JSON holds, as a keep does (RenderDroppingExtensions), returning those
-// extensions' pointers.
-func unevaluatedRaw(schema *statement.Schema, kept []keptUnevaluated) (ir.RawValue, []string, []jsontext.Pointer, error) {
+// no JSON holds, as a keep does (RenderKeywordDroppingExtensions), returning
+// those extensions' relative pointers and conversion causes.
+func unevaluatedRaw(schema *statement.Schema, kept []keptUnevaluated) (ir.RawValue, []string, []DroppedExtension, error) {
 	if len(kept) == 0 {
 		return nil, nil, nil, nil
 	}
-	raw, _, dropped, err := combineKept(schema, RenderDroppingExtensions, unevaluatedMembers(kept)...)
+	raw, _, dropped, err := combineKept(schema, RenderKeywordDroppingExtensions, unevaluatedMembers(kept)...)
 	names := make([]string, 0, len(kept))
-	for _, keptUnevaluated := range kept {
-		names = append(names, keptUnevaluated.keyword)
+	for _, item := range kept {
+		names = append(names, item.keyword)
 	}
 	return raw, names, dropped, err
 }
@@ -92,14 +92,14 @@ type keptUnevaluated struct {
 // every one, costs no read of its node.
 func unevaluatedKept(schema *statement.Schema, typed Typed, dialect Dialect) []keptUnevaluated {
 	var out []keptUnevaluated
-	keep := func(keyword string) {
+	add := func(keyword string) {
 		out = append(out, keptUnevaluated{keyword: keyword, saysNothingBy: saysNothingBeside(schema, keyword, dialect)})
 	}
 	if up := schema.ObjectKeywords().UnevaluatedProperties.SchemaValueForm(); up != statement.Unwritten && (up.ReadsFalse() && !typed.Closure || !up.ReadsFalse() && !typed.CatchAll) {
-		keep("unevaluatedProperties")
+		add("unevaluatedProperties")
 	}
 	if schema.ArrayKeywords().UnevaluatedItems.SchemaValueForm() != statement.Unwritten && !typed.Items {
-		keep("unevaluatedItems")
+		add("unevaluatedItems")
 	}
 	return out
 }
@@ -110,11 +110,11 @@ func unevaluatedKept(schema *statement.Schema, typed Typed, dialect Dialect) []k
 // source does.
 func unevaluatedMembers(kept []keptUnevaluated) []string {
 	out := make([]string, 0, 2*len(kept))
-	for _, keptUnevaluated := range kept {
-		if keptUnevaluated.saysNothingBy != "" {
-			out = append(out, keptUnevaluated.saysNothingBy)
+	for _, item := range kept {
+		if item.saysNothingBy != "" {
+			out = append(out, item.saysNothingBy)
 		}
-		out = append(out, keptUnevaluated.keyword)
+		out = append(out, item.keyword)
 	}
 	return out
 }
@@ -151,16 +151,16 @@ func saysNothingBeside(schema *statement.Schema, keyword string, dialect Dialect
 // keyword that leaves it so, which the entry holds beside it.
 func unevaluatedNote(kept []keptUnevaluated) string {
 	var clauses []string
-	for _, keptUnevaluated := range kept {
-		if keptUnevaluated.saysNothingBy == "" {
+	for _, item := range kept {
+		if item.saysNothingBy == "" {
 			continue
 		}
 		unit := "property"
-		if keptUnevaluated.keyword == "unevaluatedItems" {
+		if item.keyword == "unevaluatedItems" {
 			unit = "element"
 		}
 		clauses = append(clauses, fmt.Sprintf("%s beside %s applies to no %s, since %s evaluates each one it would",
-			keptUnevaluated.keyword, keptUnevaluated.saysNothingBy, unit, keptUnevaluated.saysNothingBy))
+			item.keyword, item.saysNothingBy, unit, item.saysNothingBy))
 	}
 	switch {
 	case len(clauses) == 0:
@@ -185,8 +185,8 @@ func CombinedRaw(schema *statement.Schema, keys ...string) (ir.RawValue, []strin
 }
 
 // combineKept is CombinedRaw rendering each member by render, and returns, from
-// schema, the pointer of each part of a member that render left out.
-func combineKept(schema *statement.Schema, render memberRendering, keys ...string) (ir.RawValue, []string, []jsontext.Pointer, error) {
+// schema, each dropped extension of a member that render left out.
+func combineKept(schema *statement.Schema, render memberRendering, keys ...string) (ir.RawValue, []string, []DroppedExtension, error) {
 	members, written, dropped, err := presentMembers(schema, render, keys...)
 	if err != nil || len(members) == 0 {
 		return nil, written, dropped, err
@@ -204,29 +204,29 @@ func combineKept(schema *statement.Schema, render memberRendering, keys ...strin
 // member would restate GitHub #144 in miniature. The error names the first such
 // member, and the keywords present are returned in full even then, since the
 // report of the failure is attributed by all of them.
-func presentMembers(schema *statement.Schema, render memberRendering, keys ...string) ([]rawMember, []string, []jsontext.Pointer, error) {
+func presentMembers(schema *statement.Schema, render memberRendering, keys ...string) ([]rawMember, []string, []DroppedExtension, error) {
 	var members []rawMember
 	var present []string
-	var dropped []jsontext.Pointer
+	var dropped []DroppedExtension
 	var failed error
-	for _, k := range keys {
-		node := keyNode(schema, k)
+	for _, keyword := range keys {
+		node := keyNode(schema, keyword)
 		if node == nil {
 			continue
 		}
-		present = append(present, k)
-		raw, left, err := render(node)
+		present = append(present, keyword)
+		raw, left, err := render(keyword, node)
 		if len(left) > 0 {
-			prefix := jsonpointer.Append("", k)
-			for _, at := range left {
-				dropped = append(dropped, prefix+at)
+			prefix := jsonpointer.Append("", keyword)
+			for _, item := range left {
+				dropped = append(dropped, DroppedExtension{Pointer: prefix + item.Pointer, Cause: item.Cause})
 			}
 		}
 		switch {
 		case err == nil:
-			members = append(members, rawMember{key: k, val: raw})
+			members = append(members, rawMember{key: keyword, val: raw})
 		case failed == nil:
-			failed = fmt.Errorf("%s: %w", k, err)
+			failed = fmt.Errorf("%s: %w", keyword, err)
 		}
 	}
 	if failed != nil {
@@ -236,13 +236,12 @@ func presentMembers(schema *statement.Schema, render memberRendering, keys ...st
 }
 
 // memberRendering renders the YAML node of one member of a combined object as
-// the JSON the object holds, and returns the pointer, from node, of each part
-// it left out.
-type memberRendering func(node *yaml.Node) (ir.RawValue, []jsontext.Pointer, error)
+// the JSON the object holds, and returns each extension dropped from node.
+type memberRendering func(keyword string, node *yaml.Node) (ir.RawValue, []DroppedExtension, error)
 
 // renderAsWritten is RawFromNode as a memberRendering: it leaves out nothing,
 // so a vendor extension no JSON holds fails the rendering.
-func renderAsWritten(node *yaml.Node) (ir.RawValue, []jsontext.Pointer, error) {
+func renderAsWritten(_ string, node *yaml.Node) (ir.RawValue, []DroppedExtension, error) {
 	raw, err := RawFromNode(node)
 	return raw, nil, err
 }
@@ -260,17 +259,17 @@ type rawMember struct {
 func jsonObject(members []rawMember) (ir.RawValue, error) {
 	var builder strings.Builder
 	builder.WriteByte('{')
-	for i, rawMember := range members {
+	for i, member := range members {
 		if i > 0 {
 			builder.WriteByte(',')
 		}
-		key, err := jsontext.AppendQuote(nil, rawMember.key)
+		key, err := jsontext.AppendQuote(nil, member.key)
 		if err != nil {
-			return nil, fmt.Errorf("member %q: %w", rawMember.key, err)
+			return nil, fmt.Errorf("member %q: %w", member.key, err)
 		}
 		builder.Write(key)
 		builder.WriteByte(':')
-		builder.Write(rawMember.val)
+		builder.Write(member.val)
 	}
 	builder.WriteByte('}')
 	return ir.RawValue(builder.String()), nil
@@ -305,11 +304,11 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 		keepKeyword("not")
 	}
 	ifThenElse, _ := combinedKeywords(ifThenElseLabel)
-	if ite, iteKeys, iteDropped, iteErr := combineKept(schema, RenderDroppingExtensions, ifThenElse...); ite != nil || iteErr != nil {
+	if combined, iteKeys, iteDropped, iteErr := combineKept(schema, RenderKeywordDroppingExtensions, ifThenElse...); combined != nil || iteErr != nil {
 		key := EntryKey("", ifThenElseLabel)
 		reports = append(reports, ReportsOf(key, DroppedExtensionDiags(doc.At(pointer), iteDropped)...)...)
 		reports = append(reports, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,
-			key, ite, iteErr, validationOnlyMessage("if/then/else"), iteKeys...)...)
+			key, combined, iteErr, validationOnlyMessage("if/then/else"), iteKeys...)...)
 	}
 	// An empty dependency map is the keyword left out, and keeps nothing
 	// (docs/compilers/openapi.md#validation-only).
@@ -318,8 +317,8 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	}
 	// dependentRequired has no oas3.Schema field to gate on
 	// (docs/parser-library.md#unmodeled-keywords), which is why it was once
-	// silently dropped where its sibling dependentSchemas was kept. Its raw node
-	// is the only reading, and an absent one keeps nothing.
+	// dropped without a report where its sibling dependentSchemas was kept. Its
+	// raw node is the only reading, and an absent one keeps nothing.
 	if !WritesEmptyDependencyMap(schema, "dependentRequired") {
 		keepKeyword("dependentRequired")
 	}
@@ -331,7 +330,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	if schema.ObjectKeywords().PropertyNames.SchemaValueForm() != statement.Unwritten {
 		keepKeyword("propertyNames")
 	}
-	if craw, cKeys, cDropped, cErr := containsCombined(schema, RenderDroppingExtensions); craw != nil || cErr != nil {
+	if craw, cKeys, cDropped, cErr := containsCombined(schema, RenderKeywordDroppingExtensions); craw != nil || cErr != nil {
 		key := EntryKey("", containsLabel)
 		reports = append(reports, ReportsOf(key, DroppedExtensionDiags(doc.At(pointer), cDropped)...)...)
 		reports = append(reports, keepCombinedValidationOnly(&unmodeled, &unpreserved, pointer, doc,

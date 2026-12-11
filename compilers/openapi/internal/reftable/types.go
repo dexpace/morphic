@@ -41,8 +41,8 @@ func comparePositions(documentPointer, otherDocumentPointer DocumentPointer) int
 // PositionOrder returns the order referenceTargetTable reads positions in: the
 // source's first, another document's by its name, then by pointer, so an order
 // by it depends on no order documents were read in.
-func PositionOrder(referenceTargetTable *ReferenceTargetTable) func(documentPointer, documentPointerValue DocumentPointer) int {
-	name := func(id DocID) string { return referenceTargetTable.docs[id].Name }
+func PositionOrder(referenceTargetTable *ReferenceTargetTable) func(documentPointer, otherDocumentPointer DocumentPointer) int {
+	name := func(id DocID) string { return referenceTargetTable.Document(id).Name }
 	return func(documentPointer, otherDocumentPointer DocumentPointer) int {
 		return compareNamed(documentPointer, otherDocumentPointer, name)
 	}
@@ -298,13 +298,14 @@ func (k RefKind) String() string {
 
 // Reference is one position writing a Reference Object's $ref, read as Kind:
 // its hop, which lands on an object of Kind or fails NotObject, and its chain.
-// Key is set where the site is no Reference Object but a requirement key the
-// table reads as one (Config.KeysByURI), whose value is the key's scopes.
+// IsSecurityRequirementKey is set where the site is no Reference Object but a
+// requirement key the table reads as one (Config.KeysByURI), whose value is
+// the key's scopes.
 type Reference struct {
-	Site                     DocumentPointer
-	Kind                     RefKind
 	Hop                      Hop
 	Chain                    Chain
+	Site                     DocumentPointer
+	Kind                     RefKind
 	IsSecurityRequirementKey bool
 }
 
@@ -316,9 +317,9 @@ type Reference struct {
 // where the budget cut the reading.
 type ObjectLanding struct {
 	At      DocumentPointer
-	Kind    RefKind
-	Name    string
 	Site    DocumentPointer
+	Name    string
+	Kind    RefKind
 	Reached bool
 }
 

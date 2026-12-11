@@ -5,7 +5,6 @@ package specrules
 
 import (
 	"strconv"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
@@ -47,7 +46,8 @@ type ValueForm uint8
 
 const (
 	// ValueStated is a value neither null nor the one its keyword equates
-	// with its absence.
+	// with its absence. It is the zero value, the default for a Key whose
+	// Form is unset.
 	ValueStated ValueForm = iota
 	// ValueNull is a null, which no keyword equates with its absence.
 	ValueNull
@@ -108,19 +108,14 @@ func writesFalse(node *yaml.Node) bool {
 }
 
 // writesZero reports whether node is a number equal to zero, however written:
-// `0`, `-0`, `0.0` or `0e3`.
+// `0`, `-0`, `0.0`, `0e3` or `0x0`.
 func writesZero(node *yaml.Node) bool {
 	if node == nil || node.Kind != yaml.ScalarNode {
 		return false
 	}
-	switch node.ShortTag() {
-	case "!!int":
-		value, err := strconv.ParseInt(node.Value, 0, 64)
-		return err == nil && value == 0
-	case "!!float":
-		mantissa, _, _ := strings.Cut(strings.ToLower(strings.TrimLeft(node.Value, "+-")), "e")
-		return strings.ContainsRune(mantissa, '0') && strings.Trim(mantissa, "0.") == ""
-	default:
+	if tag := node.ShortTag(); tag != "!!int" && tag != "!!float" {
 		return false
 	}
+	number := parseNumber(node.Value)
+	return number.ok && number.sign == 0
 }

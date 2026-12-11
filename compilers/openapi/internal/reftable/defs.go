@@ -27,8 +27,8 @@ func isDefs(pointer jsontext.Pointer) bool {
 // definitions reads "#/$defs/..." pointers by the $defs rule, over a table's
 // documents and within its budget.
 type definitions struct {
-	docs *docs
-	work *work
+	docs *documentSet
+	work *workBudget
 }
 
 // definition is where a "#/$defs/..." pointer written at site, reached along
@@ -41,20 +41,20 @@ type definitions struct {
 // resolve reads instead; where schema says site's own hold the key, the reason
 // says so. A read the merge bound stopped answers MergeBound.
 func (d definitions) definition(site DocumentPointer, path []*yaml.Node, pointer jsontext.Pointer, schema bool,
-	found reading, reason Reason,
-) (reading, Reason) {
+	found pointerReading, reason Reason,
+) (pointerReading, Reason) {
 	switch {
 	case reason == NoReason && answers(found.role(), found.node):
 		return found, NoReason
 	case reason == MergeBound:
-		return reading{}, MergeBound
+		return pointerReading{}, MergeBound
 	}
-	found, why := d.ancestorDefinition(site, path, pointer)
+	ancestor, why := d.ancestorDefinition(site, path, pointer)
 	if key, single := singleKey(pointer); schema && single && (why == NoDefinition || why == RawDefinition) &&
 		d.holds(site.Doc, path[len(path)-1], []string{"$defs", key}) {
 		why = OwnDefinition // the nearer definition left unread
 	}
-	return found, why
+	return ancestor, why
 }
 
 // ancestorDefinition is the definition the nearest object above site that
@@ -64,15 +64,15 @@ func (d definitions) definition(site DocumentPointer, path []*yaml.Node, pointer
 // bound stops makes it MergeBound, as a farther object would answer only
 // where that one holds nothing. Where none answers and raw YAML above site
 // holds the path, the reason is RawDefinition.
-func (d definitions) ancestorDefinition(site DocumentPointer, path []*yaml.Node, pointer jsontext.Pointer) (reading, Reason) {
-	if !d.docs.list[site.Doc].grammar {
-		return reading{}, NoDefinition
+func (d definitions) ancestorDefinition(site DocumentPointer, path []*yaml.Node, pointer jsontext.Pointer) (pointerReading, Reason) {
+	if !d.docs.at(site.Doc).grammar {
+		return pointerReading{}, NoDefinition
 	}
 	tokens := slices.Collect(site.Pointer.Tokens())
-	places := make([]place, len(tokens)+1)
-	places[0] = place{state: sDocument}
-	for i, t := range tokens {
-		places[i+1] = places[i].below(t)
+	places := make([]grammarPlace, len(tokens)+1)
+	places[0] = grammarPlace{state: sDocument}
+	for i, token := range tokens {
+		places[i+1] = places[i].below(token)
 	}
 	rest := slices.Collect(pointer.Tokens())
 	why := NoDefinition
@@ -90,27 +90,28 @@ func (d definitions) ancestorDefinition(site DocumentPointer, path []*yaml.Node,
 			continue
 		}
 		node, past := d.below(site.Doc, path[i], rest)
-		if reading := (reading{node: node, place: places[i].along(rest)}); node != nil && answers(reading.role(), node) {
-			reading.at = DocumentPointer{Doc: site.Doc, Pointer: jsontext.Pointer(prefix(site.Pointer, i)) + pointer}
-			return reading, NoReason
+		if candidate := (pointerReading{node: node, grammarPlace: places[i].along(rest)}); node != nil && answers(candidate.role(), node) {
+			candidate.at = DocumentPointer{Doc: site.Doc, Pointer: jsontext.Pointer(prefix(site.Pointer, i)) + pointer}
+			return candidate, NoReason
 		}
 		if past {
-			return reading{}, MergeBound
+			return pointerReading{}, MergeBound
 		}
 	}
-	return reading{}, why
+	return pointerReading{}, why
 }
 
 // below is the node tokens name from node in document id, or nil, and whether
 // the read stopped at a mapping merging past the view's bound (see absent).
 func (d definitions) below(id DocID, node *yaml.Node, tokens []string) (*yaml.Node, bool) {
-	for _, t := range tokens {
+	doc := d.docs.at(id)
+	for _, token := range tokens {
 		if !d.work.spend(1) {
 			return nil, false
 		}
-		next := d.docs.child(id, node, t)
+		next := doc.child(node, token)
 		if next == nil {
-			return nil, d.docs.absent(id, node) == MergeBound
+			return nil, doc.absent(node) == MergeBound
 		}
 		node = next
 	}
@@ -157,9 +158,9 @@ func prefix(pointer jsontext.Pointer, count int) string {
 // singleKey is the one key "/$defs/key" names, and whether pointer names one
 // key with no path beyond it.
 func singleKey(pointer jsontext.Pointer) (string, bool) {
-	ts := slices.Collect(pointer.Tokens())
-	if len(ts) != 2 {
+	tokens := slices.Collect(pointer.Tokens())
+	if len(tokens) != 2 {
 		return "", false
 	}
-	return ts[1], true
+	return tokens[1], true
 }

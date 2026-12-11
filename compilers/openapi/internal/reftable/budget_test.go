@@ -17,6 +17,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
+	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/internal/ctxtest"
@@ -338,6 +339,35 @@ func TestTable_SaysWhyARefWentUnread(t *testing.T) {
 	_, ok := deep.ReferenceSiteAt(documentPointerAt("/components/schemas/A"))
 	assert.False(t, ok, "A's $ref is past the bound")
 	assert.Equal(t, documentPointerAt("/components/schemas/T"), entryAt(t, deep, "/components/schemas/B").Hop.Target)
+}
+
+// TestBind_MergeBoundAppliesAtExactMergeDepthLimit pins the exact
+// nodeview.MergeDepthLimit boundary: a `<<` merge chain of MergeDepthLimit
+// levels expands cleanly without truncating the table, while a chain one level
+// deeper truncates it and hides keys past the bound.
+func TestBind_MergeBoundAppliesAtExactMergeDepthLimit(t *testing.T) {
+	t.Parallel()
+	mergeChain := func(levels int) string {
+		var b strings.Builder
+		b.WriteString(head + "x-c0: &c0 {$ref: '#/components/schemas/T', k: {type: integer}}\n")
+		for i := 1; i <= levels; i++ {
+			fmt.Fprintf(&b, "x-c%d: &c%d {<<: *c%d}\n", i, i, i-1)
+		}
+		fmt.Fprintf(&b, "components:\n  schemas:\n    T: {type: string}\n    A: {<<: *c%d}\n    Key: {$ref: '#/x-c%d/k'}\n", levels-1, levels)
+		return b.String()
+	}
+
+	atLimit := bound(t, mergeChain(nodeview.MergeDepthLimit), self)
+	assert.False(t, atLimit.Truncated(), "MergeDepthLimit levels expand cleanly")
+	assert.Equal(t, documentPointerAt("/components/schemas/T"), entryAt(t, atLimit, "/components/schemas/A").Hop.Target)
+	assert.Equal(t, documentPointerAt(jsontext.Pointer(fmt.Sprintf("/x-c%d/k", nodeview.MergeDepthLimit))),
+		entryAt(t, atLimit, "/components/schemas/Key").Hop.Target)
+
+	pastLimit := bound(t, mergeChain(nodeview.MergeDepthLimit+1), self)
+	assert.True(t, pastLimit.Truncated(), "MergeDepthLimit+1 levels truncate the table")
+	_, found := pastLimit.ReferenceSiteAt(documentPointerAt("/components/schemas/A"))
+	assert.False(t, found, "A's $ref at MergeDepthLimit+1 hops is hidden")
+	assert.Equal(t, reftable.MergeBound, entryAt(t, pastLimit, "/components/schemas/Key").Hop.Reason)
 }
 
 // mergedKeys writes a document whose x-d70 merges the definitions and keys of

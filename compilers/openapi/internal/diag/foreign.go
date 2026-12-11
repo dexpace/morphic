@@ -20,17 +20,17 @@ func OneLine(err error) string {
 	return barrier.Line(err)
 }
 
-// Catch runs f, a call of code the compiler does not own, behind barrier.Catch.
-// It reports whether f panicked and, when it did, the panic value's text as
+// Catch runs call, code the compiler does not own, behind barrier.Catch. It
+// reports whether call panicked and, when it did, the panic value's text as
 // OneLine quotes an error's, for the barrier calling it to word a diagnostic or
-// an error of its own around. A nil f is reported as the error barrier.Catch
+// an error of its own around. A nil call is reported as the error barrier.Catch
 // refuses it with.
 //
 // It catches what barrier.Catch does and no more. The parser decodes on
 // goroutines of its own (docs/parser-library.md#goroutine-per-node), where a
 // panic ends the process whatever barrier its caller sits behind.
-func Catch(f func()) (text string, panicked bool) {
-	err := barrier.Catch(f)
+func Catch(call func()) (text string, panicked bool) {
+	err := barrier.Catch(call)
 	if err == nil {
 		return "", false
 	}

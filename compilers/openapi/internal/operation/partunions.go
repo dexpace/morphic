@@ -61,10 +61,56 @@ type unionFlagsKey struct {
 }
 
 // structuralFlags are the structural flags a part's type gives it
-// (partTypeFlags): multi where the part repeats, file where it is a file, and
-// decided where its type is one the reading can answer for.
-type structuralFlags struct {
-	multi, file, decided bool
+// (partTypeFlags). flagsUndecided is the zero value: the type is a kind the
+// reading cannot answer for, so neither multi nor file can be set. The four
+// decided states encode the (multi, file) combinations: multi where the part
+// repeats, file where it is raw bytes in a multipart body.
+type structuralFlags uint8
+
+const (
+	// flagsUndecided is the zero value: a type whose structural flags cannot
+	// be decided from the lowered type alone.
+	flagsUndecided structuralFlags = iota
+	// flagsNone is a decided part that neither repeats nor carries raw bytes.
+	flagsNone
+	// flagsFile is a decided single-value raw-bytes part.
+	flagsFile
+	// flagsMulti is a decided repeated non-file part.
+	flagsMulti
+	// flagsMultiFile is a decided repeated raw-bytes part.
+	flagsMultiFile
+)
+
+// decidedFlags returns the decided structuralFlags for the (multi, file) pair.
+func decidedFlags(multi, file bool) structuralFlags {
+	switch {
+	case multi && file:
+		return flagsMultiFile
+	case multi:
+		return flagsMulti
+	case file:
+		return flagsFile
+	default:
+		return flagsNone
+	}
+}
+
+// isDecided reports whether f was decided from the lowered type.
+func (f structuralFlags) isDecided() bool { return f != flagsUndecided }
+
+// isMulti reports whether f marks a part that repeats per array item.
+func (f structuralFlags) isMulti() bool { return f == flagsMulti || f == flagsMultiFile }
+
+// isFile reports whether f marks a part carrying raw bytes.
+func (f structuralFlags) isFile() bool { return f == flagsFile || f == flagsMultiFile }
+
+// combine merges two declarations' structural flags: undecided if either is
+// undecided, else multi if either repeats and file if both carry raw bytes.
+func (f structuralFlags) combine(other structuralFlags) structuralFlags {
+	if !f.isDecided() || !other.isDecided() {
+		return flagsUndecided
+	}
+	return decidedFlags(f.isMulti() || other.isMulti(), f.isFile() && other.isFile())
 }
 
 // newPartUnions returns a partUnions that has read nothing.
@@ -83,8 +129,8 @@ func newPartUnions() *partUnions {
 // is shared, so a caller copies it before keeping it.
 func (u *partUnions) partDefault(chains *runChains, rules specrules.EncodingRules, decl *ir.Property, encodedBy contentEncoding) ([]string, bool) {
 	key := defaultKey{rules: rules, of: decl.Type.Target, encodedBy: encodedBy}
-	if defaultRead, read := u.defaults[key]; read {
-		return defaultRead.types, defaultRead.ok
+	if cached, read := u.defaults[key]; read {
+		return cached.types, cached.ok
 	}
 	var read defaultRead
 	if values, ok := partValues(u, chains, []*ir.Property{decl}); ok {
@@ -99,8 +145,8 @@ func (u *partUnions) partDefault(chains *runChains, rules specrules.EncodingRule
 // list is shared, so a caller copies it before keeping it.
 func (u *partUnions) itemDefault(chains *runChains, rules specrules.EncodingRules, item ir.TypeRef, encodedBy contentEncoding) []string {
 	key := defaultKey{rules: rules, of: item.Target, encodedBy: encodedBy, item: true}
-	if defaultRead, read := u.defaults[key]; read {
-		return defaultRead.types
+	if cached, read := u.defaults[key]; read {
+		return cached.types
 	}
 	types := defaultContentType(u, chains, rules, []ir.TypeRef{item}, encodedBy)
 	u.defaults[key] = defaultRead{types: types, ok: true}
@@ -115,8 +161,8 @@ func partUnionsOf(serviceContext service.Ctx) *partUnions {
 
 // membersOf returns the members of union (unionMembers), read once.
 func (u *partUnions) membersOf(chains *runChains, union *ir.Union) ([]ir.TypeRef, bool) {
-	if unionRead, read := u.members[union.ID]; read {
-		return unionRead.refs, unionRead.ok
+	if cached, read := u.members[union.ID]; read {
+		return cached.refs, cached.ok
 	}
 	refs, ok := unionMembers(chains, union)
 	refs = slices.Clip(refs)
@@ -132,13 +178,14 @@ func (u *partUnions) flagsOf(chains *runChains, union *ir.Union, multipart bool)
 		return flags
 	}
 	members, ok := u.membersOf(chains, union)
-	flags := structuralFlags{decided: ok}
+	flags := flagsUndecided
 	if ok {
-		flags.file = multipart && len(members) > 0
+		multi, file := false, multipart && len(members) > 0
 		for _, member := range members {
 			read := memberFlags(chains, member, multipart)
-			flags.multi, flags.file = flags.multi || read.multi, flags.file && read.file
+			multi, file = multi || read.isMulti(), file && read.isFile()
 		}
+		flags = decidedFlags(multi, file)
 	}
 	u.flags[key] = flags
 	return flags
@@ -148,8 +195,8 @@ func (u *partUnions) flagsOf(chains *runChains, union *ir.Union, multipart bool)
 // (partValues): each member's items, read once. The list is shared, so a
 // caller reads it and never writes it.
 func (u *partUnions) valuesOf(chains *runChains, union *ir.Union) ([]ir.TypeRef, bool) {
-	if unionRead, read := u.values[union.ID]; read {
-		return unionRead.refs, unionRead.ok
+	if cached, read := u.values[union.ID]; read {
+		return cached.refs, cached.ok
 	}
 	members, ok := u.membersOf(chains, union)
 	var values []ir.TypeRef

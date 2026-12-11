@@ -204,6 +204,57 @@ func TestCodes_MatchTheDeclaredSet(t *testing.T) {
 		"codes() must list every code the package declares, once each (-declared +listed)")
 }
 
+// TestSeries_JoinsItemsAsAnEnglishList pins how Series formats zero, one, two
+// and more items without an Oxford comma.
+func TestSeries_JoinsItemsAsAnEnglishList(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		items []string
+		want  string
+	}{
+		{name: "nil slice", items: nil, want: ""},
+		{name: "empty slice", items: []string{}, want: ""},
+		{name: "single item", items: []string{"a"}, want: "a"},
+		{name: "single empty item", items: []string{""}, want: ""},
+		{name: "two items", items: []string{"a", "b"}, want: "a and b"},
+		{name: "three items", items: []string{"a", "b", "c"}, want: "a, b and c"},
+		{name: "four items", items: []string{"a", "b", "c", "d"}, want: "a, b, c and d"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, diag.Series(tc.items))
+		})
+	}
+}
+
+// TestQuotedSeries_QuotesAndJoinsItems pins that QuotedSeries wraps each item
+// in prefix and suffix, Go-quotes it so control characters and quotes are
+// escaped, and joins the results with Series.
+func TestQuotedSeries_QuotesAndJoinsItems(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name           string
+		items          []string
+		prefix, suffix string
+		want           string
+	}{
+		{name: "nil slice", items: nil, prefix: "{", suffix: "}", want: ""},
+		{name: "empty slice", items: []string{}, want: ""},
+		{name: "single item", items: []string{"a"}, want: `"a"`},
+		{name: "two items with affixes", items: []string{"b", "a"}, prefix: "{", suffix: "}", want: `"{b}" and "{a}"`},
+		{name: "three items", items: []string{" ", "<", ">"}, want: `" ", "<" and ">"`},
+		{name: "escapes control characters and quotes", items: []string{"\t", "\x00", `"`}, want: `"\t", "\x00" and "\""`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, diag.QuotedSeries(tc.items, tc.prefix, tc.suffix))
+		})
+	}
+}
+
 // declaredCodes returns, sorted, the value of every exported string constant
 // the package declares. The kind is read off the type checker, not the name, so
 // an exported constant of another kind is not one and a new code is one
@@ -214,9 +265,9 @@ func declaredCodes(t *testing.T) []string {
 	require.NoError(t, err)
 
 	var out []string
-	for c := range loadedPackage.Objects[*types.Const]() {
-		if c.Exported() && c.Val().Kind() == constant.String {
-			out = append(out, constant.StringVal(c.Val()))
+	for declaredConst := range loadedPackage.Objects[*types.Const]() {
+		if declaredConst.Exported() && declaredConst.Val().Kind() == constant.String {
+			out = append(out, constant.StringVal(declaredConst.Val()))
 		}
 	}
 	require.NotEmpty(t, out, "found no declared codes")

@@ -28,26 +28,26 @@ const (
 	KeywordScopeConjunct
 )
 
-// KeywordScopeOf returns keyword's scope in a conjunction read with the rows:
+// KeywordScopeOf returns name's scope in a conjunction read with the rows:
 // an extension's is any conjunct, and a key the rows neither define nor define
 // later is its own object's, as unknown keys are kept where written. A keyword
 // the rows define later takes the scope the dialect defining it reads it in.
-func (r SchemaRules) KeywordScopeOf(keyword string) KeywordScope {
+func (r SchemaRules) KeywordScopeOf(name string) KeywordScope {
 	switch {
-	case strings.HasPrefix(keyword, "x-"):
+	case strings.HasPrefix(name, "x-"):
 		return KeywordScopeAnyConjunct
-	case !r.reads(keyword):
+	case !r.reads(name):
 		return KeywordScopeOwnObject
-	case len(r.GroupAnchorKeywords(keyword)) > 0:
+	case len(r.GroupAnchorKeywords(name)) > 0:
 		return KeywordScopeWithGroup
 	}
-	switch SlotOf(keyword) {
+	switch SlotOf(name) {
 	case SlotReference, SlotConjunction, SlotChoice:
 		return KeywordScopeConjunct
 	case SlotResource:
 		return KeywordScopeOwnObject
 	}
-	switch keyword {
+	switch name {
 	case "$comment", "unevaluatedProperties", "unevaluatedItems":
 		return KeywordScopeOwnObject
 	default:
@@ -55,16 +55,16 @@ func (r SchemaRules) KeywordScopeOf(keyword string) KeywordScope {
 	}
 }
 
-// GroupAnchorKeywords returns the anchors keyword moves with where the rows
+// GroupAnchorKeywords returns the anchors name moves with where the rows
 // read it as qualified by them in its own object, nil for a keyword of any
 // other scope: 2020-12's `items` moves with `prefixItems`, a draft's
 // `additionalItems` with an array `items`, and a boolean exclusive bound, as
 // 3.0 and draft 4 spell it, with the bound it qualifies.
-func (r SchemaRules) GroupAnchorKeywords(keyword string) []string {
-	if !r.reads(keyword) {
+func (r SchemaRules) GroupAnchorKeywords(name string) []string {
+	if !r.reads(name) {
 		return nil
 	}
-	switch keyword {
+	switch name {
 	case "additionalProperties":
 		return []string{"properties", "patternProperties"}
 	case "items":
@@ -82,18 +82,18 @@ func (r SchemaRules) GroupAnchorKeywords(keyword string) []string {
 	case "nullable":
 		return []string{"type"}
 	case "exclusiveMaximum":
-		if r.Takes(keyword, Boolean) {
+		if r.Takes(name, Boolean) {
 			return []string{"maximum"}
 		}
 	case "exclusiveMinimum":
-		if r.Takes(keyword, Boolean) {
+		if r.Takes(name, Boolean) {
 			return []string{"minimum"}
 		}
 	}
 	return nil
 }
 
-// reads reports whether the rows define keyword or define it later.
-func (r SchemaRules) reads(keyword string) bool {
-	return r.Defines(keyword) || r.Later(keyword)
+// reads reports whether the rows define name or define it later.
+func (r SchemaRules) reads(name string) bool {
+	return r.Defines(name) || r.Later(name)
 }

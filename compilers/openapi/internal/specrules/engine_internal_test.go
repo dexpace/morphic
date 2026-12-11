@@ -40,16 +40,16 @@ func TestCheck_AnUnknownCodeRuleIsATableError(t *testing.T) {
 func TestReportPathNotReturned_ReportsAWalkEndingElsewhereThanItBegan(t *testing.T) {
 	t.Parallel()
 	located := func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
-	walkerValue, ok := NewChecker().walker(t.Context(), "3.1.0", Options{Locate: located})
+	check, ok := NewChecker().newWalker(t.Context(), "3.1.0", Options{Locate: located})
 	require.True(t, ok)
-	reportPathNotReturned(&walkerValue.reporter, &walkerValue.path, walkerValue.minor, 0)
-	assert.Empty(t, walkerValue.diags, "a path back at its start")
+	reportPathNotReturned(&check.reporter, &check.path, check.minor, 0)
+	assert.Empty(t, check.diags, "a path back at its start")
 
-	walkerValue.path.Push("paths")
-	reportPathNotReturned(&walkerValue.reporter, &walkerValue.path, walkerValue.minor, 0)
-	require.Len(t, walkerValue.diags, 1)
-	assert.Equal(t, diag.InternalInvariant, walkerValue.diags[0].Code)
-	assert.Equal(t, jsontext.Pointer("/paths"), walkerValue.diags[0].Provenance.Pointer)
+	check.path.Push("paths")
+	reportPathNotReturned(&check.reporter, &check.path, check.minor, 0)
+	require.Len(t, check.diags, 1)
+	assert.Equal(t, diag.InternalInvariant, check.diags[0].Code)
+	assert.Equal(t, jsontext.Pointer("/paths"), check.diags[0].Provenance.Pointer)
 }
 
 // TestCheck_WorkIsBounded pins that the walk stops past its budget, not at it,
@@ -231,9 +231,9 @@ func TestKeyPlacer_ReadsTheMappingOnce(t *testing.T) {
 	located := func(pointer jsontext.Pointer) ir.Provenance {
 		return ir.Provenance{Pointer: pointer, Position: ir.Position{Line: 99}}
 	}
-	walker := &walker{}
-	walker.locate = located
-	places := newKeyPlacer(walker, doc.Content[0])
+	check := &walker{}
+	check.locate = located
+	places := newKeyPlacer(check, doc.Content[0])
 	assert.Equal(t, ir.Provenance{Pointer: "/a", Position: ir.Position{Line: 3, Column: 4}}, places.place("a"))
 	assert.Equal(t, ir.Provenance{Pointer: "/c", Position: ir.Position{Line: 99}}, places.place("c"))
 
@@ -252,13 +252,13 @@ func TestKeyPlacer_ReadsTheMappingOnce(t *testing.T) {
 func TestKeyPlacer_PlacesAKeyWhoseValueIsAnchoredAtItsOwn(t *testing.T) {
 	t.Parallel()
 	doc := openapitest.YAMLDocument(t, "b: &m 1\na: *m\n")
-	walker := &walker{}
-	walker.locate = func(pointer jsontext.Pointer) ir.Provenance {
+	check := &walker{}
+	check.locate = func(pointer jsontext.Pointer) ir.Provenance {
 		if pointer == "" {
 			return ir.Provenance{}
 		}
 		return ir.Provenance{Pointer: "/a"}
 	}
-	places := newKeyPlacer(walker, doc.Content[0])
+	places := newKeyPlacer(check, doc.Content[0])
 	assert.Equal(t, ir.Provenance{Pointer: "/b", Position: ir.Position{Line: 1, Column: 4}}, places.place("b"))
 }

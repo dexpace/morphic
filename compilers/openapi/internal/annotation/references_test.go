@@ -108,6 +108,8 @@ func TestKeptReferenceKey_ReadsEveryReferenceKeywordsKey(t *testing.T) {
 		"openapi:$recursiveRef": true,
 		"openapi:$refs":         false,
 		"openapi:$ref/a":        false,
+		"openapi:$ref/00":       false,
+		"openapi:$ref/01":       false,
 		"openapi:$ref/":         false,
 		"openapi:allOf/0/$ref":  false,
 		"openapi:not":           false,

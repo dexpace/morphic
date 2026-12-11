@@ -69,12 +69,26 @@ func TestKeptAllOfEntrySite_ReportsWhatItKeepsApartByItsConjuncts(t *testing.T) 
 	entry := comp.entries[1]
 	held := keptEntrySite(lowerer.Ctx, comp, keptEntry{entry: entry}, entrySiteAt(comp, entry.pointer, annotation.WritesBeside),
 		func(keptEntry) ir.Diagnostic { return ir.Diagnostic{} })
-	require.NotNil(t, held.ReportApart)
+	require.NotZero(t, held.ApartReport)
 
-	diags := held.ReportApart([]string{"x-k"})
+	diags := runTrackersOf(lowerer.Ctx).settlementHandlers.apartReports[held.ApartReport-1]([]string{"x-k"})
 	require.Len(t, diags, 1)
 	assert.Equal(t, entry.pointer, diags[0].Provenance.Pointer)
 	assert.Contains(t, diags[0].Message, "the keywords beside this allOf write x-k otherwise than this inline entry")
+}
+
+type testCarrierXMLKeeper struct {
+	keptAt *[]jsontext.Pointer
+}
+
+var _ CarrierKeywordKeeper = testCarrierXMLKeeper{}
+
+func (keeper testCarrierXMLKeeper) KeepCarrierKeyword(keyword string, _ *ir.Unmodeled, _ *statement.Schema, pointer jsontext.Pointer) ([]ir.Diagnostic, bool) {
+	if keyword != "xml" {
+		return nil, false
+	}
+	*keeper.keptAt = append(*keeper.keptAt, pointer)
+	return nil, true
 }
 
 // TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps pins an entry a
@@ -86,12 +100,8 @@ func TestKeepRefSiteKeywords_AnEntryKeepsWhatItsCarrierKeeps(t *testing.T) {
 		"    P: {allOf: [{$ref: '#/components/schemas/Str'}, {xml: {name: a}}], xml: {name: b}}\n", "P")
 	target := ir.TypeRef{Target: lowerer.Ctx.IDs().ForPointer("/components/schemas/Str")}
 	var keptAt []jsontext.Pointer
-	keeps := CarrierKeywordKeeps{"xml": func(_ *ir.Unmodeled, _ *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-		keptAt = append(keptAt, pointer)
-		return nil
-	}}
 	var pendingKeeps annotation.PendingKeeps
-	KeepRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, schemaStatement, target, at, keeps)
+	KeepRefSiteKeywords(lowerer.Ctx, lowerer.Types, &pendingKeeps, schemaStatement, target, at, testCarrierXMLKeeper{keptAt: &keptAt})
 	assert.Equal(t, []jsontext.Pointer{at + "/allOf/1"}, keptAt, "the entry's xml is the carrier's to keep")
 }
 

@@ -4,12 +4,11 @@
 package scan
 
 import (
-	"encoding/json/jsontext"
 	"slices"
-	"strings"
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 )
 
@@ -61,8 +60,8 @@ func settleOrder(steps map[*yaml.Node]step, mounts map[*yaml.Node][]*yaml.Node) 
 		}
 	}
 	var ready, order []*yaml.Node
-	for target, n := range waits {
-		if n == 0 {
+	for target, waiting := range waits {
+		if waiting == 0 {
 			ready = append(ready, target)
 		}
 	}
@@ -98,12 +97,12 @@ func holdingTargets(steps map[*yaml.Node]step, mounts map[*yaml.Node][]*yaml.Nod
 func tokensOf(steps map[*yaml.Node]step, node *yaml.Node) []string {
 	var tokens []string
 	for at := node; ; {
-		step, ok := steps[at]
-		if !ok || step.holder == nil {
+		edge, ok := steps[at]
+		if !ok || edge.holder == nil {
 			break
 		}
-		tokens = append(tokens, step.token)
-		at = step.holder
+		tokens = append(tokens, edge.token)
+		at = edge.holder
 	}
 	slices.Reverse(tokens)
 	return tokens
@@ -114,20 +113,5 @@ func tokensOf(steps map[*yaml.Node]step, node *yaml.Node) []string {
 // index by its number, and a pointer that is a prefix of another first, so
 // `/A/x` comes before `/A-/x` and `/A/9` before `/A/10`.
 func lessTokens(a, b []string) bool {
-	return provenance.ComparePointers(spelledPointer(a), spelledPointer(b)) < 0
+	return provenance.ComparePointers(jsonpointer.Append("", a...), jsonpointer.Append("", b...)) < 0
 }
-
-// spelledPointer is the JSON Pointer tokens spell from the top down, each
-// escaped (RFC 6901, section 3).
-func spelledPointer(tokens []string) jsontext.Pointer {
-	var spelled strings.Builder
-	for _, token := range tokens {
-		spelled.WriteByte('/')
-		spelled.WriteString(pointerEscapes.Replace(token))
-	}
-	return jsontext.Pointer(spelled.String())
-}
-
-// pointerEscapes escapes a token as a JSON Pointer spells it (RFC 6901,
-// section 3).
-var pointerEscapes = strings.NewReplacer("~", "~0", "/", "~1")

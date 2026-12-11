@@ -18,6 +18,15 @@ import (
 	"github.com/dexpace/morphic/stronglyconnected"
 )
 
+// pureReferenceScanner reads the pure-reference graph over a pass's settled
+// schema sites and documents.
+type pureReferenceScanner struct {
+	docs           *documentSet
+	ids            *identifiers
+	work           *workBudget
+	referenceSites map[DocumentPointer]ReferenceSite
+}
+
 // pureReferenceGraph is the graph a loop of pure references is read over: a
 // position writing a $ref leads where its hop lands, and a pure reference, a
 // schema writing only an allOf of such positions and keys saying nothing of
@@ -29,38 +38,43 @@ type pureReferenceGraph struct {
 	order          []DocumentPointer
 }
 
-// closePureReferenceLoops records each loop pure references close, bare $refs
-// among them (docs/compilers/openapi.md#reference-cycles): a set of the
-// graph's nodes, a pure reference among them, none leading out, so it never
-// reaches a schema. Every chain into one ends Cyclic, as one into a loop of
-// bare $refs does; a loop of bare $refs alone is closeLoop's.
-func closePureReferenceLoops(binder *binder, referenceTargetTable *ReferenceTargetTable) {
-	graph, read := pureReferenceGraphOf(binder, referenceTargetTable)
+// pureReferenceClosure holds the closed strongly connected components of a
+// pureReferenceGraph: loops lists each cyclic closed component containing a
+// pure reference, onCycle marks every node on such a loop, and closed marks
+// every node in any closed component (cyclic loops and non-cyclic dead
+// wrappers that lead only into closed components).
+type pureReferenceClosure struct {
+	onCycle map[DocumentPointer]bool
+	closed  map[DocumentPointer]bool
+	loops   [][]DocumentPointer
+}
+
+// closeLoops records each loop pure references close, bare $refs among them
+// (docs/compilers/openapi.md#reference-cycles): a cyclic component containing
+// a pure reference none of whose successors escape closed components. Every
+// chain into any closed component ends Cyclic, as one into a loop of bare
+// $refs does; a loop of bare $refs alone is closeLoop's.
+func (s pureReferenceScanner) closeLoops(chains map[DocumentPointer]Chain, loops *[]Loop) {
+	graph, read := s.graphOf()
 	if !read || len(graph.pureReferences) == 0 {
 		return
 	}
-	onLoop := map[DocumentPointer]bool{}
-	for _, members := range closedComponents(graph) {
-		if !slices.ContainsFunc(members, func(member DocumentPointer) bool { return graph.pureReferences[member] }) {
-			continue
-		}
-		for _, member := range members {
-			onLoop[member] = true
-		}
-		binder.loops = append(binder.loops, Loop{Members: slices.SortedFunc(slices.Values(pureReferenceLoopMembers(graph, members)), binder.docs.compare)})
+	closure := closedComponents(graph)
+	for _, members := range closure.loops {
+		*loops = append(*loops, Loop{Members: slices.SortedFunc(slices.Values(pureReferenceLoopMembers(graph, members)), s.docs.compare)})
 	}
-	if len(onLoop) == 0 {
+	if len(closure.closed) == 0 {
 		return
 	}
-	for site, referenceSite := range referenceTargetTable.referenceSites {
-		if chain, ends := endsOnPureReferenceLoop(referenceSite.Chain, site, onLoop); ends {
-			referenceSite.Chain = chain
-			referenceTargetTable.referenceSites[site] = referenceSite
+	for site, referenceSite := range s.referenceSites {
+		if updated, ends := endsOnPureReferenceLoop(referenceSite.Chain, site, closure.onCycle, closure.closed); ends {
+			referenceSite.Chain = updated
+			s.referenceSites[site] = referenceSite
 		}
 	}
-	for site, chain := range binder.chains {
-		if chain, ends := endsOnPureReferenceLoop(chain, site, onLoop); ends {
-			binder.chains[site] = chain
+	for site, existing := range chains {
+		if updated, ends := endsOnPureReferenceLoop(existing, site, closure.onCycle, closure.closed); ends {
+			chains[site] = updated
 		}
 	}
 }
@@ -80,52 +94,54 @@ func pureReferenceLoopMembers(graph pureReferenceGraph, members []DocumentPointe
 }
 
 // endsOnPureReferenceLoop returns the Cyclic chain of the $ref at site where
-// site lies on a loop of onLoop or its resolved chain ends on one.
-func endsOnPureReferenceLoop(chain Chain, site DocumentPointer, onLoop map[DocumentPointer]bool) (Chain, bool) {
+// site lies on a cyclic pure-reference loop (onCycle) or its resolved chain
+// ends on a closed component (closed).
+func endsOnPureReferenceLoop(chain Chain, site DocumentPointer, onCycle, closed map[DocumentPointer]bool) (Chain, bool) {
 	switch {
-	case onLoop[site]:
+	case onCycle[site]:
 		return Chain{Status: Cyclic, PositionLiesOnReferenceCycle: true}, true
-	case chain.Status == Resolved && onLoop[chain.End]:
+	case chain.Status == Resolved && closed[chain.End]:
 		return Chain{Status: Cyclic}, true
 	default:
 		return Chain{}, false
 	}
 }
 
-// pureReferenceGraphOf reads the graph of referenceTargetTable's sites and the
-// pure references above them, each node a step of the work, and reports false
-// where the budget runs out. A table holding no allOf entry costs nothing.
-func pureReferenceGraphOf(binder *binder, referenceTargetTable *ReferenceTargetTable) (pureReferenceGraph, bool) {
+// graphOf reads the graph of s's reference sites and the pure references above
+// them, each node a step of the work, and reports false where the budget runs
+// out. A table holding no allOf entry costs nothing.
+func (s pureReferenceScanner) graphOf() (pureReferenceGraph, bool) {
 	graph := pureReferenceGraph{successors: map[DocumentPointer][]DocumentPointer{}, pureReferences: map[DocumentPointer]bool{}}
-	holders := pureReferenceHolders(binder, referenceTargetTable)
+	holders := s.holders()
 	if len(holders) == 0 {
 		return graph, true
 	}
 	for _, holder := range holders {
-		if conjuncts, ok := pureReferenceConjuncts(binder, referenceTargetTable, graph.pureReferences, holder); ok {
+		if conjuncts, ok := s.conjuncts(graph.pureReferences, holder); ok {
 			graph.successors[holder], graph.pureReferences[holder] = conjuncts, true
 		}
 	}
-	for site, referenceSite := range referenceTargetTable.referenceSites {
+	for site, referenceSite := range s.referenceSites {
 		var next []DocumentPointer
 		if referenceSite.Hop.Status == Resolved {
 			next = []DocumentPointer{referenceSite.Hop.Target}
 		}
 		graph.successors[site] = next
 	}
+	graph.order = make([]DocumentPointer, 0, len(graph.successors))
 	for node := range graph.successors {
 		graph.order = append(graph.order, node)
 	}
-	slices.SortFunc(graph.order, binder.docs.compare)
-	return graph, binder.work.spend(len(graph.order))
+	sortByKeys(graph.order, positionSortKeyWriterOf(s.docs).append)
+	return graph, s.work.spend(len(graph.order))
 }
 
-// pureReferenceHolders returns every schema whose allOf lists a site of
-// referenceTargetTable, or lists such a schema, deepest first, so a holder is
-// read after each holder its entries are.
-func pureReferenceHolders(binder *binder, referenceTargetTable *ReferenceTargetTable) []DocumentPointer {
+// holders returns every schema whose allOf lists a site of s, or lists such a
+// schema, deepest first, so a holder is read after each holder its entries
+// are.
+func (s pureReferenceScanner) holders() []DocumentPointer {
 	seen := map[DocumentPointer]bool{}
-	for site := range referenceTargetTable.referenceSites {
+	for site := range s.referenceSites {
 		for holder, ok := allOfHolder(site); ok && !seen[holder]; holder, ok = allOfHolder(holder) {
 			seen[holder] = true
 		}
@@ -134,7 +150,7 @@ func pureReferenceHolders(binder *binder, referenceTargetTable *ReferenceTargetT
 		if order := cmp.Compare(pointerDepth(otherHolder), pointerDepth(holder)); order != 0 {
 			return order
 		}
-		return binder.docs.compare(holder, otherHolder)
+		return s.docs.compare(holder, otherHolder)
 	})
 }
 
@@ -152,31 +168,29 @@ func allOfHolder(site DocumentPointer) (DocumentPointer, bool) {
 	return DocumentPointer{Doc: site.Doc, Pointer: site.Pointer.Parent().Parent()}, true
 }
 
-// pureReferenceConjuncts returns the entries of holder's allOf where holder is
-// a pure reference: each entry a pure reference already found, a $ref with
-// only keys saying nothing beside it, as a 3.0 $ref's siblings are read too,
-// or a schema saying nothing, which it leaves out. It returns at least one.
-func pureReferenceConjuncts(binder *binder, referenceTargetTable *ReferenceTargetTable, pureReferences map[DocumentPointer]bool,
-	holder DocumentPointer,
-) ([]DocumentPointer, bool) {
+// conjuncts returns the entries of holder's allOf where holder is a pure
+// reference: each entry a pure reference already found, a $ref with only keys
+// saying nothing beside it, as a 3.0 $ref's siblings are read too, or a schema
+// saying nothing, which it leaves out. It returns at least one.
+func (s pureReferenceScanner) conjuncts(pureReferences map[DocumentPointer]bool, holder DocumentPointer) ([]DocumentPointer, bool) {
 	var items []*yaml.Node
-	for _, pair := range binder.docs.list[holder.Doc].view.MappingPairs(binder.docs.node(holder)) {
+	for _, pair := range s.docs.at(holder.Doc).view.MappingPairs(s.docs.node(holder)) {
 		if pair.Key == "allOf" {
 			items = sequenceItems(pair.Val)
-		} else if !saysNothingAt(binder, holder, pair) {
+		} else if !s.saysNothingAt(holder, pair) {
 			return nil, false
 		}
 	}
 	var conjuncts []DocumentPointer
 	for i, item := range items {
 		entry := allOfEntryAt(holder, i)
-		referenceSite, isSite := referenceTargetTable.referenceSites[entry]
+		referenceSite, isSite := s.referenceSites[entry]
 		switch {
 		case pureReferences[entry]:
 			conjuncts = append(conjuncts, entry)
-		case isSite && writesOnlyKeysSayingNothingBeside(binder, entry, item, referenceSite.Keyword):
+		case isSite && s.writesOnlyKeysSayingNothingBeside(entry, item, referenceSite.Keyword):
 			conjuncts = append(conjuncts, entry)
-		case !isSite && schemaSaysNothingAt(binder, entry, item):
+		case !isSite && s.schemaSaysNothingAt(entry, item):
 		default:
 			return nil, false
 		}
@@ -187,9 +201,9 @@ func pureReferenceConjuncts(binder *binder, referenceTargetTable *ReferenceTarge
 // writesOnlyKeysSayingNothingBeside reports whether the mapping node at
 // schemaPointer writes nothing beside its reference keyword but keys saying
 // nothing.
-func writesOnlyKeysSayingNothingBeside(binder *binder, schemaPointer DocumentPointer, node *yaml.Node, keyword string) bool {
-	for _, pair := range binder.docs.list[schemaPointer.Doc].view.MappingPairs(node) {
-		if pair.Key != keyword && !saysNothingAt(binder, schemaPointer, pair) {
+func (s pureReferenceScanner) writesOnlyKeysSayingNothingBeside(schemaPointer DocumentPointer, node *yaml.Node, keyword string) bool {
+	for _, pair := range s.docs.at(schemaPointer.Doc).view.MappingPairs(node) {
+		if pair.Key != keyword && !s.saysNothingAt(schemaPointer, pair) {
 			return false
 		}
 	}
@@ -199,46 +213,47 @@ func writesOnlyKeysSayingNothingBeside(binder *binder, schemaPointer DocumentPoi
 // saysNothingCandidate is a schema node schemaSaysNothingAt reads and where it
 // is written.
 type saysNothingCandidate struct {
-	at   DocumentPointer
 	node *yaml.Node
+	at   DocumentPointer
 }
 
 // schemaSaysNothingAt reports whether the schema node at schemaPointer says
 // nothing of the instance: `true`, or a mapping writing only keys saying
 // nothing and an allOf every entry of which says nothing, each node read a
 // step of the work.
-func schemaSaysNothingAt(binder *binder, schemaPointer DocumentPointer, node *yaml.Node) bool {
+func (s pureReferenceScanner) schemaSaysNothingAt(schemaPointer DocumentPointer, node *yaml.Node) bool {
 	stack := []saysNothingCandidate{{at: schemaPointer, node: node}}
 	for len(stack) > 0 {
 		top := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if !binder.work.spend(1) {
+		if !s.work.spend(1) {
 			return false
 		}
-		entries, saysNothing := saysNothingEntries(binder, top)
+		nested, saysNothing := s.saysNothingEntries(top)
 		if !saysNothing {
 			return false
 		}
-		stack = append(stack, entries...)
+		stack = append(stack, nested...)
 	}
 	return true
 }
 
 // saysNothingEntries reports whether candidate's node says nothing beside its
-// allOf, being `true` or a mapping writing only keys saying nothing, and
-// returns the entries of that allOf, each of which must say nothing too.
-func saysNothingEntries(binder *binder, candidate saysNothingCandidate) ([]saysNothingCandidate, bool) {
+// allOf, being a truthy boolean schema (`true`, `True`, `TRUE`) or a mapping
+// writing only keys saying nothing, and returns the entries of that allOf,
+// each of which must say nothing too.
+func (s pureReferenceScanner) saysNothingEntries(candidate saysNothingCandidate) ([]saysNothingCandidate, bool) {
 	schema := nodeview.Deref(candidate.node)
 	switch {
-	case schema != nil && schema.Kind == yaml.ScalarNode && schema.ShortTag() == "!!bool" && schema.Value == "true":
+	case isTrueBoolScalar(schema):
 		return nil, true
 	case schema == nil || schema.Kind != yaml.MappingNode:
 		return nil, false
 	}
-	var entries []saysNothingCandidate
-	for _, pair := range binder.docs.list[candidate.at.Doc].view.MappingPairs(schema) {
+	var nested []saysNothingCandidate
+	for _, pair := range s.docs.at(candidate.at.Doc).view.MappingPairs(schema) {
 		if pair.Key != "allOf" {
-			if !saysNothingAt(binder, candidate.at, pair) {
+			if !s.saysNothingAt(candidate.at, pair) {
 				return nil, false
 			}
 			continue
@@ -248,26 +263,36 @@ func saysNothingEntries(binder *binder, candidate saysNothingCandidate) ([]saysN
 			return nil, false
 		}
 		for i, item := range list.Content {
-			entries = append(entries, saysNothingCandidate{at: allOfEntryAt(candidate.at, i), node: item})
+			nested = append(nested, saysNothingCandidate{at: allOfEntryAt(candidate.at, i), node: item})
 		}
 	}
-	return entries, true
+	return nested, true
 }
 
-// allOfEntryAt returns the position of the entry at index i of the allOf the
+// isTrueBoolScalar reports whether node is a YAML boolean scalar whose value
+// parses as true (`true`, `True`, `TRUE`).
+func isTrueBoolScalar(node *yaml.Node) bool {
+	if node == nil || node.Kind != yaml.ScalarNode || node.ShortTag() != "!!bool" {
+		return false
+	}
+	truth, err := strconv.ParseBool(node.Value)
+	return err == nil && truth
+}
+
+// allOfEntryAt returns the position of the entry at index of the allOf the
 // schema at holder writes.
-func allOfEntryAt(holder DocumentPointer, i int) DocumentPointer {
-	return DocumentPointer{Doc: holder.Doc, Pointer: jsonpointer.Append(holder.Pointer, "allOf", strconv.Itoa(i))}
+func allOfEntryAt(holder DocumentPointer, index int) DocumentPointer {
+	return DocumentPointer{Doc: holder.Doc, Pointer: jsonpointer.Append(holder.Pointer, "allOf", strconv.Itoa(index))}
 }
 
 // saysNothingAt reports whether pair, written in the schema at schemaPointer,
 // says nothing of the instance: a key saysNothingOfAPureReference admits, or
 // one whose value schemaPointer's dialect does not read.
-func saysNothingAt(binder *binder, schemaPointer DocumentPointer, pair nodeview.Pair) bool {
+func (s pureReferenceScanner) saysNothingAt(schemaPointer DocumentPointer, pair nodeview.Pair) bool {
 	if saysNothingOfAPureReference(pair.Key) {
 		return true
 	}
-	return !dialectRule(binder.docs, schemaPointer.Doc, dialectAbove(binder.docs, binder.ids, schemaPointer)).Schema.ReadsValue(pair.Key, pair.Val)
+	return !s.docs.dialectRule(schemaPointer.Doc, dialectAbove(s.docs, s.ids.dialects, schemaPointer)).Schema.ReadsValue(pair.Key, pair.Val)
 }
 
 // saysNothingOfAPureReference reports whether key, beside a pure reference's
@@ -288,10 +313,10 @@ func sequenceItems(val *yaml.Node) []*yaml.Node {
 	return val.Content
 }
 
-// closedComponents returns each strongly connected component of graph every
-// member of which leads somewhere and only within it. A successor that is no
-// node, a schema saying more than a pure reference, is no edge of the search.
-func closedComponents(graph pureReferenceGraph) [][]DocumentPointer {
+// pureReferenceAdjacency builds the directed adjacency list over graph.order;
+// a successor that is not a node in graph (a schema saying more than a pure
+// reference) is omitted as an edge.
+func pureReferenceAdjacency(graph pureReferenceGraph) [][]int {
 	vertex := make(map[DocumentPointer]int, len(graph.order))
 	for v, node := range graph.order {
 		vertex[node] = v
@@ -304,30 +329,64 @@ func closedComponents(graph pureReferenceGraph) [][]DocumentPointer {
 			}
 		}
 	}
-	var closed [][]DocumentPointer
-	for _, component := range stronglyconnected.Components(adjacency) {
-		members := make([]DocumentPointer, len(component))
-		for k, v := range component {
-			members[k] = graph.order[v]
-		}
-		if leadsOnlyWithin(graph, members) {
-			closed = append(closed, members)
-		}
-	}
-	return closed
+	return adjacency
 }
 
-// leadsOnlyWithin reports whether every one of members leads somewhere, and
-// only to members.
-func leadsOnlyWithin(graph pureReferenceGraph, members []DocumentPointer) bool {
-	in := make(map[DocumentPointer]bool, len(members))
-	for _, member := range members {
-		in[member] = true
+// closedComponents processes strongly connected components of graph in reverse
+// topological order so every callee component settles before its callers: a
+// component closes when every member has at least one successor and every
+// successor stays in the component or already closed. Only cyclic closed
+// components containing a pure reference emit a loop and mark onCycle; every
+// node in a closed component (cyclic or non-cyclic dead wrapper) is added to
+// closed.
+func closedComponents(graph pureReferenceGraph) pureReferenceClosure {
+	adjacency := pureReferenceAdjacency(graph)
+	closedVertex := make([]bool, len(graph.order))
+	componentOf := make([]int, len(graph.order))
+	out := pureReferenceClosure{onCycle: map[DocumentPointer]bool{}, closed: map[DocumentPointer]bool{}}
+	for index, component := range stronglyconnected.Components(adjacency) {
+		compID := index + 1
+		for _, v := range component {
+			componentOf[v] = compID
+		}
+		if !componentCloses(graph, adjacency, component, compID, componentOf, closedVertex) {
+			continue
+		}
+		isCyclic := len(component) > 1 || slices.Contains(adjacency[component[0]], component[0])
+		members := make([]DocumentPointer, len(component))
+		hasPureRef := false
+		for k, v := range component {
+			closedVertex[v] = true
+			member := graph.order[v]
+			members[k] = member
+			out.closed[member] = true
+			hasPureRef = hasPureRef || graph.pureReferences[member]
+		}
+		if isCyclic && hasPureRef {
+			for _, member := range members {
+				out.onCycle[member] = true
+			}
+			out.loops = append(out.loops, members)
+		}
 	}
-	for _, member := range members {
-		successors := graph.successors[member]
-		if len(successors) == 0 || slices.ContainsFunc(successors, func(next DocumentPointer) bool { return !in[next] }) {
+	return out
+}
+
+// componentCloses reports whether every vertex in component has at least one
+// successor, every successor is a vertex of graph, and every successor stays
+// within component (componentOf[w] == compID) or already lies in closedVertex.
+func componentCloses(graph pureReferenceGraph, adjacency [][]int, component []int, compID int,
+	componentOf []int, closedVertex []bool,
+) bool {
+	for _, v := range component {
+		successors := graph.successors[graph.order[v]]
+		if len(successors) == 0 || len(adjacency[v]) != len(successors) {
 			return false
+		}
+		for _, w := range adjacency[v] {
+			if componentOf[w] != compID && !closedVertex[w] {
+				return false
+			}
 		}
 	}
 	return true

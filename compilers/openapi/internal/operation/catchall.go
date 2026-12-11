@@ -91,6 +91,6 @@ func (r catchAllReading) value(ref ir.TypeRef) *ir.PartEncoding {
 func (r catchAllReading) part(ref ir.TypeRef) ir.PartEncoding {
 	var pe ir.PartEncoding
 	flags := partTypeFlags(r.unions, r.chains, ref, r.multipart)
-	pe.RepeatsPerArrayItem, pe.HasFilename = flags.multi, flags.file
+	pe.RepeatsPerArrayItem, pe.HasFilename = flags.isMulti(), flags.isFile()
 	return withDefaultContentType(r.unions, r.chains, r.rules, &ir.Property{Type: ref}, r.encodedBy, pe)
 }

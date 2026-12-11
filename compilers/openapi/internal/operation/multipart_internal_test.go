@@ -216,11 +216,11 @@ func TestMemberHolders_StopsPastItsBound(t *testing.T) {
 func TestBodyParts_RefHopBound(t *testing.T) {
 	t.Parallel()
 	js := oas3.NewJSONSchemaFromSchema[oas3.Referenceable](&oas3.Schema{})
-	partVisits := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Ctx, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
-	partWalk := bodyParts(js, maxPartRefHops+1, partVisits)
-	assert.Nil(t, partWalk.parts,
+	visits := partVisits{c: newRawLowerer(&soa.OpenAPI{}).ctx.Ctx, entered: map[*oas3.Schema]int{}, cut: map[*oas3.Schema]bool{}}
+	walk := bodyParts(js, maxPartRefHops+1, visits)
+	assert.Nil(t, walk.parts,
 		"past the bound the walk stops rather than descending further")
-	assert.Len(t, partVisits.cut, 1, "and records the target it stopped at")
+	assert.Len(t, visits.cut, 1, "and records the target it stopped at")
 }
 
 // TestPartTypeFlags_DecidesOnlyTheKindsItReads holds the type walk to what it
@@ -257,9 +257,9 @@ func TestPartTypeFlags_DecidesOnlyTheKindsItReads(t *testing.T) {
 	}
 	for _, tc := range cases {
 		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, true /* multipart */)
-		assert.Equal(t, tc.multi, flags.multi, "%s multi", tc.target)
-		assert.False(t, flags.file, "%s is not bytes", tc.target)
-		assert.Equal(t, tc.decided, flags.decided, "%s decided", tc.target)
+		assert.Equal(t, tc.multi, flags.isMulti(), "%s multi", tc.target)
+		assert.False(t, flags.isFile(), "%s is not bytes", tc.target)
+		assert.Equal(t, tc.decided, flags.isDecided(), "%s decided", tc.target)
 	}
 }
 
@@ -306,8 +306,8 @@ func TestPartTypeFlags_AListOrTupleOfRawBytesIsFiles(t *testing.T) {
 		id := tc.node.Common().ID
 		lowerer.types.Register(id, tc.node)
 		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: id}, tc.multipart)
-		assert.True(t, flags.multi && flags.decided, "%s repeats", id)
-		assert.Equal(t, tc.file, flags.file, "%s file", id)
+		assert.True(t, flags.isMulti() && flags.isDecided(), "%s repeats", id)
+		assert.Equal(t, tc.file, flags.isFile(), "%s file", id)
 	}
 }
 
@@ -372,9 +372,9 @@ func TestPartTypeFlags_AUnionReadsThroughItsMembers(t *testing.T) {
 		{"unions past the bound", chain("type/long", maxPartUnions+1), true, false, false, false},
 	} {
 		flags := partTypeFlags(newPartUnions(), chainsThrough(nil, lowerer.types.Node), ir.TypeRef{Target: tc.target}, tc.multipart)
-		assert.Equal(t, tc.multi, flags.multi, "%s: multi", tc.name)
-		assert.Equal(t, tc.file, flags.file, "%s: file", tc.name)
-		assert.Equal(t, tc.decided, flags.decided, "%s: decided", tc.name)
+		assert.Equal(t, tc.multi, flags.isMulti(), "%s: multi", tc.name)
+		assert.Equal(t, tc.file, flags.isFile(), "%s: file", tc.name)
+		assert.Equal(t, tc.decided, flags.isDecided(), "%s: decided", tc.name)
 	}
 }
 
@@ -387,7 +387,7 @@ func unionOf(id ir.TypeID, variants ...ir.TypeRef) *ir.Union {
 	return union
 }
 
-// registered registers node with lowererValue and returns its ID.
+// registered registers node with lowerer and returns its ID.
 func registered(lowerer *lowerer, node ir.TypeDef) ir.TypeID {
 	id := node.Common().ID
 	lowerer.types.Register(id, node)

@@ -16,6 +16,23 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 )
 
+// resolver resolves a single reference hop (URI naming, document opening,
+// pointer/anchor/$defs landing, and stepping through Reference Objects) within
+// one binding pass.
+type resolver struct {
+	docs      *documentSet
+	work      *workBudget
+	defs      definitions
+	resources resources
+	find      *finder
+	ids       *identifiers
+	reads     *reads
+	wait      *deferredWaits
+	hops      map[DocumentPointer]Hop
+	objs      *objects
+	dyn       *dynamicRefs
+}
+
 // resolve is where ref, written at site, reached along path, lands: in the
 // resource its document part names against the resource site is in
 // (resources.holding), at the position its fragment names there. schema says
@@ -23,35 +40,35 @@ import (
 // $ref's is and a discriminator's mapping value's is not: its own $id then
 // counts, and a "#/$defs/..." pointer nothing answers says whether its own
 // definitions hold the name.
-func (b *binder) resolve(site DocumentPointer, path []*yaml.Node, ref string, schema bool) Hop {
+func (r *resolver) resolve(site DocumentPointer, path []*yaml.Node, ref string, schema bool) Hop {
 	hop := Hop{Ref: ref, Status: Unresolved}
 	uri, frag, _ := strings.Cut(ref, "#")
 	if strings.Contains(frag, "#") {
 		hop.Reason = BadPointer
 		return hop
 	}
-	in, known := b.resources.holding(site, path, schema, b.ids.readsDialects(site.Doc))
+	in, known := r.resources.holding(site, path, schema, r.ids.readsDialects(site.Doc))
 	if !known {
 		hop.Reason = MergeBound
 		return hop
 	}
-	to, reason, detail := b.named(in, uri)
+	to, reason, detail := r.named(in, uri)
 	if reason != NoReason {
 		hop.Reason, hop.Detail = reason, detail
 		return hop
 	}
-	reading, reason := b.land(site, path, to, ref, schema, &hop)
+	target, reason := r.land(site, path, to, ref, schema, &hop)
 	if reason != NoReason {
 		hop.Reason = reason
 		return hop
 	}
 	// A schema no model holds is raw YAML, which the table builds as a
 	// landing (finder.landed), and which answers only where shaped as one.
-	if !answers(reading.role(), reading.node) {
+	if !answers(target.role(), target.node) {
 		hop.Reason = NotSchema
 		return hop
 	}
-	hop.Status, hop.Target, hop.Role = Resolved, reading.at, reading.role()
+	hop.Status, hop.Target, hop.Role = Resolved, target.at, target.role()
 	return hop
 }
 
@@ -62,46 +79,46 @@ func (b *binder) resolve(site DocumentPointer, path []*yaml.Node, ref string, sc
 // schema declares names the document at the URI the $id makes of it (readAt);
 // an absolute one names what it names wherever it is written. A location the
 // document in is read from may not reach (Reachable) is refused unread.
-func (b *binder) named(in resource, uri string) (resource, Reason, string) {
+func (r *resolver) named(in schemaResource, uri string) (schemaResource, Reason, string) {
 	if uri = strings.TrimSpace(uri); uri == "" {
 		return in, NoReason, ""
 	}
-	key, ok := b.resources.resolveURI(uri, in.uri)
+	key, ok := r.resources.resolveURI(uri, in.uri)
 	if !ok {
-		return resource{}, Unreadable, "it names no document a reference can"
+		return schemaResource{}, Unreadable, "it names no document a reference can"
 	}
-	if b.resources.names(Source, key) {
+	if r.resources.names(Source, key) {
 		switch {
-		case reachable(b.docs, in, b.docs.cfg.Self):
-			return b.resources.document(Source), NoReason, ""
-		case key != b.docs.list[Source].self:
-			return resource{}, Unreadable, OffNetwork
+		case reachable(r.docs, in, r.docs.cfg.Self):
+			return r.resources.document(Source), NoReason, ""
+		case key != r.docs.at(Source).self:
+			return schemaResource{}, Unreadable, OffNetwork
 		}
 		// Named by its $self alone, the source answers no document that could
 		// not read it: the URI is a location to this one (admitted).
 	}
 	// A miss the merge bound may explain is read as a location all the same:
 	// the table says it is truncated.
-	root, found, why, waitOn := b.ids.lookupURI(key, func(decl DocID) bool {
-		return admitted(b.docs, decl, in.root.Doc, key) && b.reads.admits(b.docs, decl, in.root.Doc)
-	}, !b.wait.unwaited)
+	foundRoot, found, why, waitOn := r.ids.lookupURI(key, func(decl DocID) bool {
+		return admitted(r.docs, decl, in.root.Doc, key) && r.reads.admits(r.docs, decl, in.root.Doc)
+	}, !r.wait.unwaited)
 	switch {
 	case found:
-		b.ids.keep(key)
-		b.docs.reach(root.Doc)
-		return resource{root: root, uri: key, namedByDollarID: true}, NoReason, ""
+		r.ids.keep(key)
+		r.docs.reach(foundRoot.Doc)
+		return schemaResource{root: foundRoot, uri: key, namedByDollarID: true}, NoReason, ""
 	case why == DuplicateID:
-		b.ids.keep(key)
-		return resource{}, why, key
+		r.ids.keep(key)
+		return schemaResource{}, why, key
 	case len(waitOn) > 0:
 		// A document read and not yet reached declares it: the hop waits for
 		// that document as a held one waits for its read (goOn).
-		b.wait.declaring = append(b.wait.declaring, waitOn...)
-		return resource{}, PendingExternalDocumentRead, ""
+		r.wait.declaring = append(r.wait.declaring, waitOn...)
+		return schemaResource{}, PendingExternalDocumentRead, ""
 	}
-	located, reason, detail := locatedAt(b, in, uri, key)
+	located, reason, detail := r.locatedAt(in, uri, key)
 	if reason != PendingExternalDocumentRead {
-		b.ids.keep(key)
+		r.ids.keep(key)
 	}
 	return located, reason, detail
 }
@@ -110,11 +127,11 @@ func (b *binder) named(in resource, uri string) (resource, Reason, string) {
 // names as a location, key being the URI it resolves to: read against an
 // $id's or a $self's base where only those name it (readAt), else where it
 // is written (opened).
-func locatedAt(binder *binder, in resource, uri, key string) (resource, Reason, string) {
+func (r *resolver) locatedAt(in schemaResource, uri, key string) (schemaResource, Reason, string) {
 	if (in.namedByDollarID || in.based) && !fragment.Absolute(uri) {
-		return binder.readAt(in, uri, key)
+		return r.readAt(in, uri, key)
 	}
-	return binder.opened(in, uri, key)
+	return r.opened(in, uri, key)
 }
 
 // opened is the resource of the document uri, written in the resource in,
@@ -123,23 +140,23 @@ func locatedAt(binder *binder, in resource, uri, key string) (resource, Reason, 
 // each judged before Config.Locate asks anything of a reader, it names no
 // document, or the read fails (read). An identifier is never refused, since no
 // document is read for one.
-func (b *binder) opened(in resource, uri, key string) (resource, Reason, string) {
-	if !reachable(b.docs, in, key) {
-		return resource{}, Unreadable, OffNetwork
+func (r *resolver) opened(in schemaResource, uri, key string) (schemaResource, Reason, string) {
+	if !reachable(r.docs, in, key) {
+		return schemaResource{}, Unreadable, OffNetwork
 	}
-	if why := b.docs.refusal(uri); why != "" {
-		return resource{}, Unreadable, why
+	if why := r.docs.refusal(uri); why != "" {
+		return schemaResource{}, Unreadable, why
 	}
-	name, ok := opening(b.docs, uri, in.uri)
+	name, ok := r.docs.opening(uri, in.uri)
 	if !ok {
-		return resource{}, Unreadable, "it names no document a reference can"
+		return schemaResource{}, Unreadable, "it names no document a reference can"
 	}
 	// Where the URL is read from, a location the caller mapped it to among
 	// them, is judged too: a mapping never lands a fetched document on a file.
-	if !reachable(b.docs, in, name) {
-		return resource{}, Unreadable, OffNetwork
+	if !reachable(r.docs, in, name) {
+		return schemaResource{}, Unreadable, OffNetwork
 	}
-	return b.read(name, in)
+	return r.read(name, in)
 }
 
 // readAt is the resource of the document a relative URI uri names, written in
@@ -149,27 +166,27 @@ func (b *binder) opened(in resource, uri, key string) (resource, Reason, string)
 // one detached it, so a base cannot make a refused read pass as relative. A
 // key that is a URL is located as one and opened where a caller's mapping puts
 // it (opening), and where it lands is judged too.
-func (b *binder) readAt(in resource, uri, key string) (resource, Reason, string) {
+func (r *resolver) readAt(in schemaResource, uri, key string) (schemaResource, Reason, string) {
 	spelled := uri
 	if in.detached {
 		spelled = key
 	}
-	if !reachable(b.docs, in, key) {
-		return resource{}, Unreadable, OffNetwork
+	if !reachable(r.docs, in, key) {
+		return schemaResource{}, Unreadable, OffNetwork
 	}
-	if why := b.docs.refusal(spelled); why != "" {
-		return resource{}, Unreadable, why
+	if why := r.docs.refusal(spelled); why != "" {
+		return schemaResource{}, Unreadable, why
 	}
 	name := key
 	if parsed, err := url.Parse(key); err == nil && len(parsed.Scheme) > 1 {
-		if located, ok := opening(b.docs, key, key); ok {
+		if located, ok := r.docs.opening(key, key); ok {
 			name = located
 		}
 	}
-	if !reachable(b.docs, in, name) {
-		return resource{}, Unreadable, OffNetwork
+	if !reachable(r.docs, in, name) {
+		return schemaResource{}, Unreadable, OffNetwork
 	}
-	return b.read(name, in)
+	return r.read(name, in)
 }
 
 // OffNetwork is why a reference written in a document read over the network
@@ -180,7 +197,7 @@ const OffNetwork = "a reference in a document read over http or https reads only
 // docs's documents, may read the document named name: judged by the
 // location in's document was read from, never by a URI an $id gives in, so that
 // no $id moves a reference in a document read over the network onto a file.
-func reachable(docs *docs, in resource, name string) bool {
+func reachable(docs *documentSet, in schemaResource, name string) bool {
 	return Reachable(docs.name(in.root.Doc), name)
 }
 
@@ -207,26 +224,26 @@ func OverNetwork(location string) bool {
 // or why the read failed. The first read of a document waits until the pass's
 // walks are done (PendingExternalDocumentRead), since a document read meanwhile
 // may declare its name, and an identifier is not a location to read (goOn).
-func (b *binder) read(name string, in resource) (resource, Reason, string) {
-	from := b.docs.name(in.root.Doc)
-	if b.reads.unread(b.docs, name, from) {
-		b.reads.hold(name, in.root.Doc)
-		return resource{}, PendingExternalDocumentRead, ""
+func (r *resolver) read(name string, in schemaResource) (schemaResource, Reason, string) {
+	from := r.docs.name(in.root.Doc)
+	if r.reads.unread(r.docs, name, from) {
+		r.reads.hold(name, in.root.Doc)
+		return schemaResource{}, PendingExternalDocumentRead, ""
 	}
-	id, err := b.reads.open(b.docs, name, from)
+	id, err := r.reads.open(r.docs, name, from)
 	var unparsable *UnparsableError
 	switch {
 	case errors.Is(err, errNotRead):
-		return resource{}, ExternalOff, ""
+		return schemaResource{}, ExternalOff, ""
 	case errors.As(err, &unparsable):
-		return resource{}, Unparsable, unparsable.Err.Error()
+		return schemaResource{}, Unparsable, unparsable.Err.Error()
 	case errors.Is(err, ErrEmptyDocument):
-		return resource{}, Empty, ""
+		return schemaResource{}, Empty, ""
 	case err != nil:
-		return resource{}, Unreadable, err.Error()
+		return schemaResource{}, Unreadable, err.Error()
 	}
-	b.docs.reach(id)
-	return b.resources.document(id), NoReason, ""
+	r.docs.reach(id)
+	return r.resources.document(id), NoReason, ""
 }
 
 // land reads where the fragment of ref, written at site and reached along
@@ -234,24 +251,24 @@ func (b *binder) read(name string, in resource) (resource, Reason, string) {
 // "#/$defs/..." one in a document's own resource by the $defs rule
 // (definition), or the schema a plain name names (anchored). It notes in hop
 // the URI of a resource it names nothing in.
-func (b *binder) land(site DocumentPointer, path []*yaml.Node, to resource, ref string, schema bool, hop *Hop,
-) (reading, Reason) {
+func (r *resolver) land(site DocumentPointer, path []*yaml.Node, to schemaResource, ref string, schema bool, hop *Hop,
+) (pointerReading, Reason) {
 	pointer := fragment.Pointer(ref)
 	switch {
 	case pointer != "" && !strings.HasPrefix(string(pointer), "/"):
-		return b.anchored(to, string(pointer))
+		return r.anchored(to, string(pointer))
 	case !pointer.IsValid() || !utf8.ValidString(string(pointer)):
-		return reading{}, BadPointer
+		return pointerReading{}, BadPointer
 	}
 	if uri, _, _ := strings.Cut(ref, "#"); strings.TrimSpace(uri) == "" && !to.namedByDollarID && isDefs(pointer) {
-		reading, reason := b.readPointer(site.Doc, pointer)
-		return b.defs.definition(site, path, pointer, schema, reading, reason)
+		target, reason := r.readPointer(site.Doc, pointer)
+		return r.defs.definition(site, path, pointer, schema, target, reason)
 	}
-	reading, reason := b.readPointer(to.root.Doc, to.root.Pointer+pointer)
+	target, reason := r.readPointer(to.root.Doc, to.root.Pointer+pointer)
 	if reason == NoTarget && to.namedByDollarID {
 		reason, hop.Detail = NoResourceTarget, to.uri
 	}
-	return reading, reason
+	return target, reason
 }
 
 // anchored reads the schema the resource to declares the plain name name in, as
@@ -261,43 +278,44 @@ func (b *binder) land(site DocumentPointer, path []*yaml.Node, to resource, ref 
 // admits, which only draft 4's `id` can declare, is BadPointer where no schema
 // declares it and none past a merge bound may: no other dialect could, so it
 // is likelier a pointer written wrong.
-func (b *binder) anchored(to resource, name string) (reading, Reason) {
-	b.find.identify(to.root.Doc)
-	at, why := b.ids.lookupAnchor(to.root, name)
+func (r *resolver) anchored(to schemaResource, name string) (pointerReading, Reason) {
+	r.find.identify(to.root.Doc)
+	at, why := r.ids.lookupAnchor(to.root, name)
 	switch {
 	case why == NoReason:
-		return b.readPointer(to.root.Doc, at.Pointer)
+		return r.readPointer(to.root.Doc, at.Pointer)
 	case why != NoAnchor || specrules.ValidFormat(specrules.AnchorName, name) || specrules.ValidFormat(specrules.PlainName, name):
-		return reading{}, why
+		return pointerReading{}, why
 	default:
-		return reading{}, BadPointer
+		return pointerReading{}, BadPointer
 	}
 }
 
 // hop is the hop of the $ref written at documentPointer, read once and
 // remembered. Only a position writing a $ref is asked, a site or a hop's target
 // that writes one, or a $dynamicRef that is the $ref it spells (holdsRef).
-func (b *binder) hop(documentPointer DocumentPointer) Hop {
-	if hop, ok := b.hops[documentPointer]; ok {
-		return hop
+func (r *resolver) hop(documentPointer DocumentPointer) Hop {
+	if cached, ok := r.hops[documentPointer]; ok {
+		return cached
 	}
 	// Only a position its document holds writes a $ref, so the path reaches it.
-	path, _ := b.docs.path(documentPointer)
-	ref, written := b.docs.refOf(documentPointer.Doc, path[len(path)-1])
+	path, _ := r.docs.path(documentPointer)
+	doc := r.docs.at(documentPointer.Doc)
+	ref, written := doc.refOf(path[len(path)-1])
 	if !written {
-		ref, _ = dynamicRefValue(b.docs, documentPointer.Doc, path[len(path)-1])
-		b.dyn.spelled[documentPointer] = true
+		ref, _ = dynamicRefValue(doc.view, path[len(path)-1])
+		r.dyn.spelled[documentPointer] = true
 	}
-	hop := b.resolve(documentPointer, path, ref, true)
-	if b.work.over() {
+	hop := r.resolve(documentPointer, path, ref, true)
+	if r.work.over() {
 		hop = Hop{Ref: ref, Status: OverBudget}
 	}
-	b.hops[documentPointer] = hop
+	r.hops[documentPointer] = hop
 	if hop.Status == Resolved {
-		b.find.landed(hop)
+		r.find.landed(hop)
 	}
 	if hop.Reason == PendingExternalDocumentRead {
-		b.wait.held = append(b.wait.held, documentPointer)
+		r.wait.held = append(r.wait.held, documentPointer)
 	}
 	return hop
 }
@@ -306,7 +324,7 @@ func (b *binder) hop(documentPointer DocumentPointer) Hop {
 // addresses, or the reason it addresses none: its fragment, after any URI
 // part, unless that is empty or holds a '/', as a JSON pointer does. A
 // $dynamicRef the table reads as dynamic names a $dynamicAnchor by a plain
-// name, so only one written past what the table read meets the refusal.
+// name, so only one written past what the table read hits the refusal.
 //
 // The name is the fragment percent-decoded once (RFC 3986): `#my%2Danchor` and
 // `#my-anchor` name one anchor. PathUnescape keeps `+` literal, as a fragment
@@ -316,11 +334,11 @@ func DynamicFragment(ref string) (name, why string, ok bool) {
 	if !found || spelled == "" || strings.Contains(spelled, "/") {
 		return "", fmt.Sprintf("%q names no anchor by a plain-name fragment", ref), false
 	}
-	name, err := url.PathUnescape(spelled)
+	decoded, err := url.PathUnescape(spelled)
 	if err != nil {
 		return "", fmt.Sprintf("%q is not valid percent-encoded text: %s", ref, err.Error()), false
 	}
-	return name, "", true
+	return decoded, "", true
 }
 
 // anchorNamed reports whether text is a name the anchor keyword can declare in a

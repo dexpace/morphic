@@ -12,16 +12,16 @@ import (
 // read once and remembered. Every position has one hop, so a chain either
 // ends, fails at a hop, or runs into a loop; the walk keeps the positions it
 // passes on a path and settles them all on the way back, so no chain is
-// followed twice however many share it (GitHub #903). It reports waits, and
-// remembers nothing, where the chain meets a hop held for documents the pass
-// has yet to read, or a position whose chain does (waits).
+// followed twice however many share it (GitHub #903). It reports isWaiting,
+// and remembers nothing, where the chain encounters a hop held for documents
+// the pass has yet to read, or a position whose chain does (deferredWaits).
 func (b *binder) chain(site DocumentPointer) (Chain, bool) {
 	var path []DocumentPointer
 	on := map[DocumentPointer]int{}
-	end, waits := b.follow(site, &path, on)
-	if waits {
+	end, isWaiting := b.follow(site, &path, on)
+	if isWaiting {
 		for _, documentPointer := range path {
-			b.wait.on[documentPointer] = true
+			b.res.wait.on[documentPointer] = true
 		}
 		return Chain{}, true
 	}
@@ -46,7 +46,7 @@ func (b *binder) follow(documentPointer DocumentPointer, path *[]DocumentPointer
 		if chain, done := b.chains[documentPointer]; done {
 			return chain, false
 		}
-		if b.wait.on[documentPointer] {
+		if b.res.wait.on[documentPointer] {
 			return Chain{}, true
 		}
 		if i, looped := on[documentPointer]; looped {
@@ -54,8 +54,8 @@ func (b *binder) follow(documentPointer DocumentPointer, path *[]DocumentPointer
 			*path = (*path)[:i]
 			return Chain{Status: Cyclic}, false
 		}
-		hop := b.hop(documentPointer)
-		if b.work.over() {
+		hop := b.res.hop(documentPointer)
+		if b.res.work.over() {
 			return Chain{Status: OverBudget}, false
 		}
 		on[documentPointer] = len(*path)
@@ -70,82 +70,83 @@ func (b *binder) follow(documentPointer DocumentPointer, path *[]DocumentPointer
 	}
 }
 
-// waits is what a pass defers until it has read the documents it held
+// deferredWaits is what a pass defers until it has read the documents it held
 // (readHeld): each position, a schema $ref's or a reference object's of a
-// kind, whose chain meets a hop held for them, or whose pointer passes a
+// kind, whose chain encounters a hop held for them, or whose pointer passes a
 // reference whose chain waits; each site, mapping value and reference object
 // whose answer waits so; and the held hops to read again. A chain that waits
 // is followed again once nothing is held (release), once between reads
 // (released), so a chain of held documents is followed once.
-type waits struct {
+type deferredWaits struct {
 	on           map[DocumentPointer]bool
 	onObjects    map[objectKey]bool
 	sites        map[DocumentPointer]bool
-	mappings     map[mappingKey]bool
+	mappings     map[discriminatorMappingKey]bool
 	objects      map[objectKey]bool
 	held         []DocumentPointer
 	heldObjects  []DocumentPointer
-	heldMappings []mappingKey
-	released     bool
+	heldMappings []discriminatorMappingKey
 	// declaring is each document read and not yet reached whose declaration
-	// a hop waits for, and unwaited says what waits so is read as a location
-	// instead, for the rest of the pass (goOn).
+	// a hop waits for.
 	declaring []DocID
-	unwaited  bool
+	released  bool
+	// unwaited says what waits for a declaration is read as a location
+	// instead, for the rest of the pass (goOn).
+	unwaited bool
 }
 
 // newWaits returns a pass's deferrals, holding none.
-func newWaits() *waits {
-	return &waits{on: map[DocumentPointer]bool{}, onObjects: map[objectKey]bool{}, sites: map[DocumentPointer]bool{},
-		mappings: map[mappingKey]bool{}, objects: map[objectKey]bool{}}
+func newWaits() *deferredWaits {
+	return &deferredWaits{on: map[DocumentPointer]bool{}, onObjects: map[objectKey]bool{}, sites: map[DocumentPointer]bool{},
+		mappings: map[discriminatorMappingKey]bool{}, objects: map[objectKey]bool{}}
 }
 
 // requeue forgets each held hop, and notes each held site, mapping value and
-// reference object in finder to settle again, now the documents they wait
+// reference object in siteFinder to settle again, now the documents they wait
 // for are read. A held position waits no longer, so its own chain reads its hop
 // again; one that leads to it waits on until release.
-func (w *waits) requeue(finder *finder, hops map[DocumentPointer]Hop, objHops map[DocumentPointer]objectHop) {
+func (w *deferredWaits) requeue(siteFinder *finder, hops map[DocumentPointer]Hop, objHops map[DocumentPointer]objectHop) {
 	for _, documentPointer := range w.held {
 		delete(hops, documentPointer)
 		delete(w.on, documentPointer)
 		if w.sites[documentPointer] {
 			delete(w.sites, documentPointer)
-			finder.fresh = append(finder.fresh, documentPointer)
+			siteFinder.fresh = append(siteFinder.fresh, documentPointer)
 		}
 	}
 	for _, documentPointer := range w.heldObjects {
 		delete(objHops, documentPointer)
 		for kind := range RefKind(len(refStates)) {
-			objectKey := objectKey{at: documentPointer, kind: kind + 1}
-			delete(w.onObjects, objectKey)
-			if w.objects[objectKey] {
-				delete(w.objects, objectKey)
-				finder.freshObjects = append(finder.freshObjects, objectKey)
+			key := objectKey{at: documentPointer, kind: kind + 1}
+			delete(w.onObjects, key)
+			if w.objects[key] {
+				delete(w.objects, key)
+				siteFinder.freshObjects = append(siteFinder.freshObjects, key)
 			}
 		}
 	}
-	for _, mappingKey := range w.heldMappings {
-		delete(w.mappings, mappingKey)
-		finder.freshMappings = append(finder.freshMappings, mappingKey)
+	for _, key := range w.heldMappings {
+		delete(w.mappings, key)
+		siteFinder.freshMappings = append(siteFinder.freshMappings, key)
 	}
 	w.held, w.heldObjects, w.heldMappings, w.released, w.declaring = nil, nil, nil, false, nil
 }
 
-// release notes in finder every site, mapping value and reference object
+// release notes in siteFinder every site, mapping value and reference object
 // that waits, to settle once more now nothing is held, and reports whether
-// there was any. A second release with no held document read since would meet
-// the same hops, so it releases nothing, which bounds the pass: what still
-// waits then has no entry.
-func (w *waits) release(finder *finder) bool {
+// there was any. A second release with no held document read since would
+// encounter the same hops, so it releases nothing, which bounds the pass: what
+// still waits then has no entry.
+func (w *deferredWaits) release(siteFinder *finder) bool {
 	if w.released || len(w.sites) == 0 && len(w.mappings) == 0 && len(w.objects) == 0 {
 		return false
 	}
 	w.released = true
 	clear(w.on)
 	clear(w.onObjects)
-	finder.fresh = slices.AppendSeq(finder.fresh, maps.Keys(w.sites))
-	finder.freshMappings = slices.AppendSeq(finder.freshMappings, maps.Keys(w.mappings))
-	finder.freshObjects = slices.AppendSeq(finder.freshObjects, maps.Keys(w.objects))
+	siteFinder.fresh = slices.AppendSeq(siteFinder.fresh, maps.Keys(w.sites))
+	siteFinder.freshMappings = slices.AppendSeq(siteFinder.freshMappings, maps.Keys(w.mappings))
+	siteFinder.freshObjects = slices.AppendSeq(siteFinder.freshObjects, maps.Keys(w.objects))
 	clear(w.sites)
 	clear(w.mappings)
 	clear(w.objects)
@@ -158,22 +159,23 @@ func (w *waits) release(finder *finder) bool {
 func (b *binder) holdsRef(documentPointer DocumentPointer) bool {
 	// Only a hop's target is asked, a position its document holds, so the path
 	// reaches it.
-	path, _ := b.docs.path(documentPointer)
+	path, _ := b.res.docs.path(documentPointer)
 	node := path[len(path)-1]
-	if _, ok := b.docs.refOf(documentPointer.Doc, node); ok {
+	doc := b.res.docs.at(documentPointer.Doc)
+	if _, ok := doc.refOf(node); ok {
 		return true
 	}
-	value, ok := dynamicRefValue(b.docs, documentPointer.Doc, node)
+	value, ok := dynamicRefValue(doc.view, node)
 	if !ok {
 		return false
 	}
-	named, _ := namesDynamic(b, documentPointer, path, value)
-	return !named
+	isDynamic, _ := b.res.dyn.namesDynamic(documentPointer, path, value)
+	return !isDynamic
 }
 
 // closeLoop records members as a loop, each settled as its member.
 func (b *binder) closeLoop(members []DocumentPointer) {
-	sorted := slices.SortedFunc(slices.Values(members), b.docs.compare)
+	sorted := slices.SortedFunc(slices.Values(members), b.res.docs.compare)
 	b.loops = append(b.loops, Loop{Members: sorted})
 	for _, documentPointer := range members {
 		b.chains[documentPointer] = Chain{Status: Cyclic, PositionLiesOnReferenceCycle: true}
@@ -189,7 +191,7 @@ func (b *binder) placeLoops() {
 		b.loops[i].Site = b.loops[i].Members[0]
 	}
 	slices.SortFunc(b.loops, func(loop, otherLoop Loop) int {
-		if order := b.docs.compare(loop.Site, otherLoop.Site); order != 0 {
+		if order := b.res.docs.compare(loop.Site, otherLoop.Site); order != 0 {
 			return order
 		}
 		return int(loop.Kind) - int(otherLoop.Kind)

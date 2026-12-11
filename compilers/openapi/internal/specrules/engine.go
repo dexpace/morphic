@@ -51,27 +51,6 @@ type Options struct {
 	// Referenced, when set, is told each mapping read as a Reference Object
 	// taking the place of an object of kind, its aliases followed.
 	Referenced func(kind Kind, node *yaml.Node)
-	// Shared, when set, reads the root as an object other places may read as
-	// other kinds, so Judged is told every value the check accepts, not only
-	// those an alias, an anchor or a `<<` merge shares.
-	Shared bool
-	// Root is the pointer the root is read at in the document Locate answers
-	// in, empty for that document's own root.
-	Root jsontext.Pointer
-	// Budget bounds the work: how many objects, entries and items a check
-	// reads. Unset, it is unbounded, as the zero budget.Limit is.
-	Budget budget.Limit
-	// Start is the kind of the object the root node is. Unset, the root is
-	// the OpenAPI Object.
-	Start Kind
-	// ReadAt, when set, has a finding Locate places elsewhere than the
-	// pointer it was read at, through an alias or a merge key, name that
-	// pointer, under Root.
-	ReadAt bool
-	// Rows is the rows a Schema Object no schema holds is read with, its
-	// document's; one a schema holds reads the rows of the schema holding
-	// it. The zero Rows are the declared minor's own.
-	Rows SchemaRules
 	// RootRows, when set, returns the rows the schema at a pointer, Root
 	// included, is read with where it roots a dialect of its own, which
 	// sit over Rows and the rows of a schema holding it.
@@ -80,6 +59,27 @@ type Options struct {
 	// the check then does not read: the rows it is read with are not known
 	// yet. CheckPending reads them once they are.
 	Later func(Pending)
+	// Root is the pointer the root is read at in the document Locate answers
+	// in, empty for that document's own root.
+	Root jsontext.Pointer
+	// Rows is the rows a Schema Object no schema holds is read with, its
+	// document's; one a schema holds reads the rows of the schema holding
+	// it. The zero Rows are the declared minor's own.
+	Rows SchemaRules
+	// Budget bounds the work: how many objects, entries and items a check
+	// reads. Unset, it is unbounded, as the zero budget.Limit is.
+	Budget budget.Limit
+	// Shared, when set, reads the root as an object other places may read as
+	// other kinds, so Judged is told every value the check accepts, not only
+	// those an alias, an anchor or a `<<` merge shares.
+	Shared bool
+	// Start is the kind of the object the root node is. Unset, the root is
+	// the OpenAPI Object.
+	Start Kind
+	// ReadAt, when set, has a finding Locate places elsewhere than the
+	// pointer it was read at, through an alias or a merge key, name that
+	// pointer, under Root.
+	ReadAt bool
 }
 
 // Pending is a Schema Object a check handed back unread (Options.Later): where
@@ -107,7 +107,7 @@ func (c Checker) Spec() Spec { return c.spec }
 // object after another, its fields as the table lists them, then its patterned
 // keys, then its rules.
 func (c Checker) Check(ctx context.Context, root *yaml.Node, declared string, opts Options) []ir.Diagnostic {
-	walker, ok := c.walker(ctx, declared, opts)
+	check, ok := c.newWalker(ctx, declared, opts)
 	if !ok {
 		return nil
 	}
@@ -115,10 +115,10 @@ func (c Checker) Check(ctx context.Context, root *yaml.Node, declared string, op
 	if start == 0 {
 		start = Document
 	}
-	walker.root = nodeview.DocumentRoot(root)
-	walker.object(objectToCheck{kind: start, node: walker.root, shared: opts.Shared}, 0)
-	reportPathNotReturned(&walker.reporter, &walker.path, walker.minor, 0)
-	return walker.diags
+	check.root = nodeview.DocumentRoot(root)
+	check.object(objectToCheck{kind: start, node: check.root, shared: opts.Shared}, 0)
+	reportPathNotReturned(&check.reporter, &check.path, check.minor, 0)
+	return check.diags
 }
 
 // CheckPending judges each Schema Object a check handed back unread
@@ -127,59 +127,55 @@ func (c Checker) Check(ctx context.Context, root *yaml.Node, declared string, op
 // finding and one budget bounds them.
 func (c Checker) CheckPending(ctx context.Context, pending []Pending, declared string, opts Options) []ir.Diagnostic {
 	opts.Later = nil
-	walker, ok := c.walker(ctx, declared, opts)
+	check, ok := c.newWalker(ctx, declared, opts)
 	if !ok {
 		return nil
 	}
 	for _, pendingItem := range pending {
-		if walker.stopped {
+		if check.stopped {
 			break
 		}
-		walker.path.Reset(pendingItem.ptr)
-		walker.object(pendingItem.at, pendingItem.depth)
-		reportPathNotReturned(&walker.reporter, &walker.path, walker.minor, len(pendingItem.ptr))
+		check.path.Reset(pendingItem.ptr)
+		check.object(pendingItem.at, pendingItem.depth)
+		reportPathNotReturned(&check.reporter, &check.path, check.minor, len(pendingItem.ptr))
 	}
-	return walker.diags
+	return check.diags
 }
 
-// walker starts a check of a document declaring declared under opts, and is
+// newWalker starts a check of a document declaring declared under opts, and is
 // false for a version the table does not cover.
-func (c Checker) walker(ctx context.Context, declared string, opts Options) (*walker, bool) {
+func (c Checker) newWalker(ctx context.Context, declared string, opts Options) (*walker, bool) {
 	minor, ok := ParseMinor(declared)
 	if !ok {
 		return nil, false
 	}
-	walker := &walker{ctx: ctx, spec: c.spec, minor: minor, view: nodeview.New(), work: budget.New(opts.Budget)}
-	walker.locate, walker.declared, walker.seen, walker.rows = opts.Locate, declared, opts.Seen, opts.Rows
-	walker.readAt, walker.rootAt, walker.said = opts.ReadAt, opts.Root, map[ir.DiagnosticKey]saying{}
-	walker.rootRows, walker.later, walker.judged, walker.referenced = opts.RootRows, opts.Later, opts.Judged, opts.Referenced
-	walker.skip = opts.Skip
-	if walker.rows.rows == nil {
-		walker.rows, _ = c.spec.SchemaRules(declared, "")
+	check := &walker{ctx: ctx, spec: c.spec, minor: minor, view: nodeview.New(), work: budget.New(opts.Budget)}
+	check.locate, check.declared, check.seen, check.rows = opts.Locate, declared, opts.Seen, opts.Rows
+	check.readAt, check.rootAt, check.said = opts.ReadAt, opts.Root, map[ir.DiagnosticKey]saying{}
+	check.rootRows, check.later, check.judged, check.referenced = opts.RootRows, opts.Later, opts.Judged, opts.Referenced
+	check.skip = opts.Skip
+	if check.rows.rows == nil {
+		check.rows, _ = c.spec.SchemaRules(declared, "")
 	}
-	if walker.locate == nil {
-		walker.locate = func(jsontext.Pointer) ir.Provenance { return ir.Provenance{} }
+	if check.locate == nil {
+		check.locate = func(jsontext.Pointer) ir.Provenance { return ir.Provenance{} }
 	}
-	return walker, true
+	return check, true
 }
 
 // walker is one check in progress. It holds the context the check runs under
 // for object and charge, which every read asks first: a check stops reading
-// once its context is done, as it stops at its budget, though silently, since
-// what stopped it is no finding about the document. Nor is anything after
-// it: every loop that descends, pushes onto the path, reports or hands back
-// something leaves once cancelled, and deferred or skipped objects ask the
-// context before invoking their callbacks, where after the budget a walk goes
-// on judging what it holds open.
+// once its context is done, as it stops at its budget, with no diagnostic,
+// since what stopped it is no finding about the document. Nor is anything
+// after it: every loop that descends, pushes onto the path, reports or hands
+// back something leaves once cancelled, and deferred or skipped objects ask
+// the context before invoking their callbacks, where after the budget a walk
+// goes on judging what it holds open.
 type walker struct {
 	ctx        context.Context
 	spec       Spec
-	minor      Minor
 	view       *nodeview.View
 	root       *yaml.Node
-	work       budget.Budget
-	stopped    bool
-	cancelled  bool
 	seen       func(Kind, *yaml.Node)
 	judged     func(*yaml.Node, bool)
 	referenced func(Kind, *yaml.Node)
@@ -195,6 +191,10 @@ type walker struct {
 	// is made, so a position read and found sound spells no pointer.
 	path jsonpointer.Path
 	reporter
+	work      budget.Budget
+	minor     Minor
+	stopped   bool
+	cancelled bool
 }
 
 // objectToCheck is an object to read at the walk's path: its kind, node, the
@@ -317,11 +317,11 @@ func reportPathNotReturned(out *reporter, path *jsonpointer.Path, minor Minor, s
 		"the OpenAPI %s check ended its walk at %q, not where it began", minor, at), at)
 }
 
-// object checks the mapping objectToCheck holds as an object of its kind,
-// and what lies below it.
-func (w *walker) object(objectToCheck objectToCheck, depth int) {
-	obj, ok := w.spec.object(objectToCheck.kind)
-	node := nodeview.Deref(objectToCheck.node)
+// object checks the mapping target holds as an object of its kind, and what
+// lies below it.
+func (w *walker) object(target objectToCheck, depth int) {
+	obj, ok := w.spec.object(target.kind)
+	node := nodeview.Deref(target.node)
 	if !ok || node == nil {
 		return
 	}
@@ -332,93 +332,93 @@ func (w *walker) object(objectToCheck objectToCheck, depth int) {
 		w.stopped, w.cancelled = true, true
 		return
 	}
-	if objectToCheck.kind == Schema && objectToCheck.in != Schema && w.later != nil {
-		w.later(Pending{at: objectToCheck, ptr: w.path.Pointer(), depth: depth})
+	if target.kind == Schema && target.in != Schema && w.later != nil {
+		w.later(Pending{at: target, ptr: w.path.Pointer(), depth: depth})
 		return
 	}
-	if w.skip != nil && node.Kind == yaml.MappingNode && w.skip(objectToCheck.kind, node) {
+	if w.skip != nil && node.Kind == yaml.MappingNode && w.skip(target.kind, node) {
 		return
 	}
 	if !w.spend(depth) {
 		return
 	}
-	frame := frame{obj: obj, at: objectToCheck, depth: depth, booleans: w.spec.booleanHeld(Schema, w.minor),
-		shared: objectToCheck.shared || sharedNode(objectToCheck.node)}
-	if objectToCheck.kind == Schema {
-		frame.rows = w.rowsAt(objectToCheck)
-		frame.obj, frame.booleans = frame.rows.rows.object, frame.rows.Booleans()
-		if frame.rows.rows.draft {
-			frame.where = "this schema's dialect"
+	current := frame{obj: obj, at: target, depth: depth, booleans: w.spec.booleanHeld(Schema, w.minor),
+		shared: target.shared || sharedNode(target.node)}
+	if target.kind == Schema {
+		current.rows = w.rowsAt(target)
+		current.obj, current.booleans = current.rows.rows.object, current.rows.Booleans()
+		if current.rows.rows.draft {
+			current.where = "this schema's dialect"
 		}
 	}
 	if node.Kind != yaml.MappingNode {
-		w.notMapping(frame, node)
+		w.notMapping(current, node)
 		return
 	}
-	frame = frameOf(frame, node, w.view)
-	frame.shared = frame.shared || writesMerge(node)
-	w.accept(frame.shared, node)
+	current = frameOf(current, node, w.view)
+	current.shared = current.shared || writesMerge(node)
+	w.accept(current.shared, node)
 	w.repeated(node, obj.Name)
-	if w.reference(frame, depth) {
+	if w.reference(current, depth) {
 		return
 	}
 	if w.seen != nil {
-		w.seen(objectToCheck.kind, node)
+		w.seen(target.kind, node)
 	}
-	w.fields(frame, depth)
-	w.patterned(frame, depth)
+	w.fields(current, depth)
+	w.patterned(current, depth)
 	if w.cancelled {
 		return
 	}
-	w.unknown(frame)
-	rawKeys(w, frame, depth)
-	w.rules(frame)
+	w.unknown(current)
+	rawKeys(w, current, depth)
+	w.rules(current)
 }
 
-// rawKeys reads for repeated keys the value of each key frame's object
+// rawKeys reads for repeated keys the value of each key current's object
 // reads as no field and the lowering keeps verbatim: an extension, and a key
 // the object defines at no minor, which unknown reports. An object taking
 // patterned keys reads each other key as an entry, as a schema reads a keyword
 // its dialect added later as a field.
-func rawKeys(walker *walker, frame frame, depth int) {
-	_, patterned := frame.obj.patternAt(walker.minor)
-	for _, pair := range frame.pairs {
-		if walker.cancelled {
+func rawKeys(check *walker, current frame, depth int) {
+	_, patterned := current.obj.patternAt(check.minor)
+	for _, pair := range current.pairs {
+		if check.cancelled {
 			return
 		}
-		extension := strings.HasPrefix(pair.Key, "x-") && frame.obj.Extensible
-		if !extension && (patterned || frame.defines(pair.Key)) {
+		extension := strings.HasPrefix(pair.Key, "x-") && current.obj.Extensible
+		if !extension && (patterned || current.defines(pair.Key)) {
 			continue
 		}
-		if _, later := frame.addedLater(pair.Key, walker.minor); later {
+		if _, later := current.addedLater(pair.Key, check.minor); later {
 			continue
 		}
-		mark := walker.path.Push(pair.Key)
-		rawRepeats(walker, pair.Val, depth+1)
-		walker.path.Pop(mark)
+		mark := check.path.Push(pair.Key)
+		rawRepeats(check, pair.Val, depth+1)
+		check.path.Pop(mark)
 	}
 }
 
-// unknown reports each key frame's mapping writes that its object neither
+// unknown reports each key current's mapping writes that its object neither
 // defines at any minor nor admits: no field, no patterned key, no x- extension.
 // A Schema Object's keywords are its dialect's, and an object taking patterned
 // keys at the declared minor admits every key, so neither is judged here. A key
 // merged through `<<` is placed where it is written, as every field is.
-func (w *walker) unknown(frame frame) {
-	if frame.rows.rows != nil {
+func (w *walker) unknown(current frame) {
+	if current.rows.rows != nil {
 		return
 	}
-	if _, patterned := frame.obj.patternAt(w.minor); patterned {
+	if _, patterned := current.obj.patternAt(w.minor); patterned {
 		return
 	}
-	places := newKeyPlacer(w, frame.at.node)
-	for _, pair := range frame.pairs {
-		if frame.defines(pair.Key) || (frame.obj.Extensible && strings.HasPrefix(pair.Key, "x-")) {
+	places := newKeyPlacer(w, current.at.node)
+	for _, pair := range current.pairs {
+		if current.defines(pair.Key) || (current.obj.Extensible && strings.HasPrefix(pair.Key, "x-")) {
 			continue
 		}
 		message := fmt.Sprintf("key %q is not defined by the %s it is written on and is not an x- extension",
-			pair.Key, frame.obj.Name)
-		if frame.obj.Kind == Reference {
+			pair.Key, current.obj.Name)
+		if current.obj.Kind == Reference {
 			message = fmt.Sprintf("key %q is written beside a $ref, where the Reference Object defines only $ref, "+
 				"summary and description, so OpenAPI ignores it", pair.Key)
 		}
@@ -427,40 +427,40 @@ func (w *walker) unknown(frame frame) {
 	}
 }
 
-// rowsAt returns the rows the Schema Object objectToCheck names is read
-// with: a dialect root's own (Options.RootRows), else those of the schema
-// holding it, else its document's (Options.Rows).
-func (w *walker) rowsAt(objectToCheck objectToCheck) SchemaRules {
+// rowsAt returns the rows the Schema Object target names is read with: a
+// dialect root's own (Options.RootRows), else those of the schema holding it,
+// else its document's (Options.Rows).
+func (w *walker) rowsAt(target objectToCheck) SchemaRules {
 	if w.rootRows != nil {
 		if rows, root := w.rootRows(w.rootAt + w.path.Pointer()); root && rows.rows != nil {
 			return rows
 		}
 	}
-	if objectToCheck.in == Schema && objectToCheck.rows.rows != nil {
-		return objectToCheck.rows
+	if target.in == Schema && target.rows.rows != nil {
+		return target.rows
 	}
 	return w.rows
 }
 
-// frameOf reads node, a mapping, as the object frame is.
-func frameOf(frame frame, node *yaml.Node, view *nodeview.View) frame {
-	frame.pairs = view.MappingPairs(node)
-	frame.byKey = make(map[string]*yaml.Node, len(frame.pairs))
-	for _, pair := range frame.pairs {
-		frame.byKey[pair.Key] = pair.Val
+// frameOf reads node, a mapping, as the object current is.
+func frameOf(current frame, node *yaml.Node, view *nodeview.View) frame {
+	current.pairs = view.MappingPairs(node)
+	current.byKey = make(map[string]*yaml.Node, len(current.pairs))
+	for _, pair := range current.pairs {
+		current.byKey[pair.Key] = pair.Val
 	}
-	return frame
+	return current
 }
 
-// notMapping reports a node that is no mapping where frame's kind needs
+// notMapping reports a node that is no mapping where current's kind needs
 // one, unless the kind admits a boolean there, and tells Options.Judged which.
-func (w *walker) notMapping(frame frame, node *yaml.Node) {
-	if frame.obj.Boolean.Holds(w.minor) && matches(Boolean, node) {
-		w.accept(frame.shared, node)
+func (w *walker) notMapping(current frame, node *yaml.Node) {
+	if current.obj.Boolean.Holds(w.minor) && matches(Boolean, node) {
+		w.accept(current.shared, node)
 		return
 	}
 	w.refuse(node)
-	w.report(ir.SeverityError, classType, w.path.Pointer(), "%s must be an object in %s (%s)", frame.obj.Name, frame.in(w.minor), frame.obj.Name)
+	w.report(ir.SeverityError, classType, w.path.Pointer(), "%s must be an object in %s (%s)", current.obj.Name, current.in(w.minor), current.obj.Name)
 }
 
 // reference reads a mapping that writes $ref as a Reference Object where the
@@ -470,24 +470,24 @@ func (w *walker) notMapping(frame frame, node *yaml.Node) {
 // $ref takes siblings only from a later minor (RefSiblings) draws it for each
 // key beside the $ref, which the declared minor ignores and the later one
 // applies. Options.Referenced is told of each it reads.
-func (w *walker) reference(frame frame, depth int) bool {
-	if !frame.refers() {
+func (w *walker) reference(current frame, depth int) bool {
+	if !current.refers() {
 		return false
 	}
 	switch {
-	case frame.obj.Referenceable.Holds(w.minor):
-	case frame.obj.Referenceable.Later(w.minor):
-		w.laterField(frame.obj, "$ref", "", frame.obj.Referenceable.Since, w.path.Child("$ref"))
-	case frame.obj.RefSiblings.Later(w.minor):
-		for _, pair := range frame.pairs {
+	case current.obj.Referenceable.Holds(w.minor):
+	case current.obj.Referenceable.Later(w.minor):
+		w.laterField(current.obj, "$ref", "", current.obj.Referenceable.Since, w.path.Child("$ref"))
+	case current.obj.RefSiblings.Later(w.minor):
+		for _, pair := range current.pairs {
 			if pair.Key != "$ref" {
-				w.laterSibling(frame.obj, pair.Key, w.minor, frame.obj.RefSiblings.Since, w.path.Child(pair.Key))
+				w.laterSibling(current.obj, pair.Key, w.minor, current.obj.RefSiblings.Since, w.path.Child(pair.Key))
 			}
 		}
 		return false
-	case frame.rows.IgnoresRefFields():
-		for _, pair := range frame.pairs {
-			if readsBesideRef(frame.rows, pair.Key) {
+	case current.rows.IgnoresRefFields():
+		for _, pair := range current.pairs {
+			if readsBesideRef(current.rows, pair.Key) {
 				w.ignoredBesideRef(pair.Key, w.path.Child(pair.Key))
 			}
 		}
@@ -495,7 +495,7 @@ func (w *walker) reference(frame frame, depth int) bool {
 	default:
 		return false
 	}
-	rf := frame
+	rf := current
 	rf.obj = w.spec.must(Reference)
 	w.fields(rf, depth)
 	w.unknown(rf)
@@ -504,7 +504,7 @@ func (w *walker) reference(frame frame, depth int) bool {
 		return true
 	}
 	if w.referenced != nil {
-		w.referenced(frame.at.kind, nodeview.Deref(frame.at.node))
+		w.referenced(current.at.kind, nodeview.Deref(current.at.node))
 	}
 	return true
 }
@@ -520,38 +520,38 @@ func (f frame) refers() bool {
 // a Schema Object the dialect the compiler reads natively, added: warned of
 // once, bar a key beside a 3.0 schema's $ref, which reference warned of, and
 // read as that minor or dialect reads it.
-func (w *walker) fields(frame frame, depth int) {
-	for _, fld := range frame.obj.Fields {
+func (w *walker) fields(current frame, depth int) {
+	for _, fld := range current.obj.Fields {
 		if w.cancelled {
 			return
 		}
 		if !fld.Defined.Holds(w.minor) {
 			continue
 		}
-		val, present := frame.byKey[fld.Name]
+		node, present := current.byKey[fld.Name]
 		if !present {
-			w.missing(frame, fld)
+			w.missing(current, fld)
 			continue
 		}
-		w.value(frame, fld, val, depth)
+		w.value(current, fld, node, depth)
 	}
-	for _, pair := range frame.pairs {
+	for _, pair := range current.pairs {
 		if w.cancelled {
 			return
 		}
-		fld, ok := frame.addedLater(pair.Key, w.minor)
+		fld, ok := current.addedLater(pair.Key, w.minor)
 		if !ok {
 			continue
 		}
-		if frame.rows.rows == nil {
-			w.laterField(frame.obj, pair.Key, "", fld.Defined.Since, w.path.Child(pair.Key))
-			w.value(frame, fld, pair.Val, depth)
+		if current.rows.rows == nil {
+			w.laterField(current.obj, pair.Key, "", fld.Defined.Since, w.path.Child(pair.Key))
+			w.value(current, fld, pair.Val, depth)
 			continue
 		}
-		if !frame.refers() || !frame.obj.RefSiblings.Later(w.minor) {
-			w.laterKeyword(frame.rows, pair.Key, frame.writesTuple(), w.path.Child(pair.Key))
+		if !current.refers() || !current.obj.RefSiblings.Later(w.minor) {
+			w.laterKeyword(current.rows, pair.Key, current.writesTuple(), w.path.Child(pair.Key))
 		}
-		w.value(frame.asLater(fld, w.minor), fld, pair.Val, depth)
+		w.value(current.asLater(fld, w.minor), fld, pair.Val, depth)
 	}
 }
 
@@ -604,44 +604,44 @@ func (o Object) addedLater(key string, minor Minor) (Field, bool) {
 }
 
 // missing reports a required field the object does not write.
-func (w *walker) missing(frame frame, fld Field) {
+func (w *walker) missing(current frame, fld Field) {
 	if !fld.Required.Holds(w.minor) || fld.Owner != "" {
 		return
 	}
 	cite := citeFor(fld.Cites, w.minor)
 	w.report(ir.SeverityError, classRequired, w.path.Pointer(), "%s field %q is REQUIRED in %s (%s)",
-		frame.obj.Name, fld.Name, frame.in(w.minor), cite.Section)
+		current.obj.Name, fld.Name, current.in(w.minor), cite.Section)
 }
 
 // patterned checks the keys the object admits beside its fixed fields: every
 // key that is neither a field nor, where the object takes them, an extension.
-func (w *walker) patterned(frame frame, depth int) {
-	pat, ok := frame.obj.patternAt(w.minor)
+func (w *walker) patterned(current frame, depth int) {
+	pat, ok := current.obj.patternAt(w.minor)
 	if !ok {
 		return
 	}
-	for _, pair := range frame.pairs {
+	for _, pair := range current.pairs {
 		if w.cancelled {
 			return
 		}
-		if frame.defines(pair.Key) || (frame.obj.Extensible && strings.HasPrefix(pair.Key, "x-")) {
+		if current.defines(pair.Key) || (current.obj.Extensible && strings.HasPrefix(pair.Key, "x-")) {
 			continue
 		}
 		if pat.Keys != FormatNone && !ValidFormat(pat.Keys, pair.Key) {
 			w.report(ir.SeverityError, classFormat, w.path.Child(pair.Key),
 				"%s has the key %q, which must be %s in %s (%s)",
-				frame.obj.Name, pair.Key, describeFormat(pat.Keys), frame.in(w.minor), citeFor(pat.Cites, w.minor).Section)
+				current.obj.Name, pair.Key, describeFormat(pat.Keys), current.in(w.minor), citeFor(pat.Cites, w.minor).Section)
 		}
 		fld := Field{Name: pair.Key, Shape: pat.Shape, Of: pat.Of, Defined: Always(), Cites: pat.Cites}
-		w.value(frame, fld, pair.Val, depth)
+		w.value(current, fld, pair.Val, depth)
 	}
 }
 
 // patternAt returns the pattern of o that holds at minor minor.
 func (o Object) patternAt(minor Minor) (Pattern, bool) {
-	for _, pattern := range o.Patterned {
-		if pattern.Span.Holds(minor) {
-			return pattern, true
+	for _, entry := range o.Patterned {
+		if entry.Span.Holds(minor) {
+			return entry, true
 		}
 	}
 	return Pattern{}, false
@@ -676,9 +676,9 @@ func (f frame) defines(key string) bool {
 	return false
 }
 
-// itemPointer is the pointer of item i of the sequence at ptr.
-func itemPointer(ptr jsontext.Pointer, i int) jsontext.Pointer {
-	return jsonpointer.Append(ptr, strconv.Itoa(i))
+// itemPointer is the pointer of item index of the sequence at ptr.
+func itemPointer(ptr jsontext.Pointer, index int) jsontext.Pointer {
+	return jsonpointer.Append(ptr, strconv.Itoa(index))
 }
 
 // citeFor picks the citation to name for a finding at minor minor: the latest

@@ -192,11 +192,12 @@ func composeBottom(loweringContext lowering.Ctx, schema *statement.Schema, commo
 
 // dropsAllBeside reports whether entry is what an allOf entry writes beside a
 // $ref (besideRef) and writes only vendor extensions no JSON holds
-// (annotation.ExtensionNoJSONHolds), which every keeping leaves out, so the
+// (annotation.ExtensionDropCause), which every keeping leaves out, so the
 // entry reads as its twin writing the $ref alone.
 func dropsAllBeside(entry allOfEntry) bool {
 	return besideRef(entry) && !slices.ContainsFunc(entry.schema.Keys, func(key statement.Key) bool {
-		return !annotation.ExtensionNoJSONHolds(entry.schema.Schema, key.Name)
+		_, dropped := annotation.ExtensionDropCause(entry.schema.Schema, key.Name)
+		return !dropped
 	})
 }
 
@@ -579,7 +580,7 @@ func addFalseEntryPendingKeeps(loweringContext lowering.Ctx, pendingKeeps *annot
 			continue // `true`, a null and any schema with a body close nothing.
 		}
 		site := entrySiteAt(comp, entry.pointer, annotation.WritesBeside)
-		pendingKeep := pendingKeepOf(loweringContext, site, site.EntryKey, writtenKeyword(site.EntryKey), ir.RawValue("false"), ir.ReasonDegradedLowering, nil)
+		pendingKeep := pendingKeepOf(loweringContext, site, site.EntryKey, writtenKeyword(site.EntryKey), ir.RawValue("false"), ir.ReasonDegradedLowering, 0)
 		pendingKeep.Provenance, pendingKeep.Source = loweringContext.Place().At(entry.pointer), annotation.KeptByBuild
 		pendingKeep.Report = []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.FalseSchema, entry.pointer,
 			"boolean false allOf entry matches nothing, so the composition matches nothing; "+

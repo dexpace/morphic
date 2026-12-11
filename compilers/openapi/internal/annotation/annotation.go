@@ -135,19 +135,20 @@ func XMLHints(xml *statement.XML) *ir.XMLHints {
 	return xmlHints
 }
 
-// The two site kinds. Declaration is a position that writes a schema of its
-// own; Reference is one that points at another and may still annotate the
-// pointer.
+// The two site kinds. Declaration (the zero value) is a position that writes a
+// schema of its own; Reference is one that points at another and may still
+// annotate the pointer.
 const (
 	Declaration Kind = iota
 	Reference
 )
 
 const (
-	// HomeOwnNode marks a position with no home but a type node: items,
-	// additionalProperties, prefixItems, patternProperties, a union branch, a
-	// media-type schema, a component, a $ref-hoisted sub-schema. A declaration
-	// there hoists an alias rather than lose what it wrote.
+	// HomeOwnNode (the zero value) marks a position with no home but a type
+	// node: items, additionalProperties, prefixItems, patternProperties, a
+	// union branch, a media-type schema, a component, a $ref-hoisted
+	// sub-schema. A declaration there hoists an alias rather than lose what it
+	// wrote.
 	HomeOwnNode Home = iota
 	// HomeCarrier marks a position whose caller carries an ir.Property or
 	// ir.Parameter that holds the declaration's annotations itself
@@ -168,7 +169,7 @@ type SchemaRole int
 
 const (
 	// PositionSchema is the schema written at the position, beside its allOf.
-	PositionSchema SchemaRole = iota
+	PositionSchema SchemaRole = iota + 1
 	// AllOfEntrySchema is an allOf entry of the schema written at the position.
 	AllOfEntrySchema
 )
@@ -185,7 +186,6 @@ const (
 // FillPropertyDetail (schema/property.go) or fillParamSchema, builds its own
 // SchemaPositionAnnotationSources (schema.UseOf).
 type SchemaPositionAnnotationSources struct {
-	Kind Kind
 	Node *statement.Schema
 	// FlattenedAllOfEntries are the entries read as written at Node
 	// (docs/compilers/openapi.md#allof-inline-residue).
@@ -195,6 +195,7 @@ type SchemaPositionAnnotationSources struct {
 	Referents []*statement.Schema
 	// Dialect is what the dialect Node is read in spells otherwise than 2020-12.
 	Dialect Dialect
+	Kind    Kind
 	// Typed says which unevaluated keywords of Node the node it lowered to
 	// holds, so no entry keeps them. The zero value keeps each.
 	Typed Typed
@@ -293,19 +294,19 @@ type Home int
 // Parameter has no XML field and a TypeCommon has no Required, so the shape of
 // the write differs per carrier while the reading does not.
 type Set struct {
-	Docs       ir.Docs
-	Deprecated bool
-	// Sensitive is a redaction the site or its referent asks for
-	// (DeclaresRedaction). A type node holds it as Sensitive, and a property or
-	// a parameter as Secret.
-	Sensitive bool
 	XML       *ir.XMLHints
-	Examples  []ir.Example
 	Unmodeled ir.Unmodeled
+	Docs      ir.Docs
+	Examples  []ir.Example
 	// FlattenedEntries are what each flattened entry keeps, apart from what the
 	// site's own schema keeps (Unmodeled).
 	FlattenedEntries []FlattenedEntryKept
 	Unkept           []ir.Provenance
+	Deprecated       bool
+	// Sensitive is a redaction the site or its referent asks for
+	// (DeclaresRedaction). A type node holds it as Sensitive, and a property or
+	// a parameter as Secret.
+	Sensitive bool
 }
 
 // redactionFormat is the one format OpenAPI defines that names no shape: its
@@ -411,7 +412,7 @@ func readLocal(schema *statement.Schema, pointer jsontext.Pointer, doc provenanc
 func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontext.Pointer, doc provenance.Doc, discriminator bool) (ir.Unmodeled, KeptReports) {
 	var out ir.Unmodeled
 	var reports KeptReports
-	keep := func(keyword string, unknown []string, node *yaml.Node, ext []statement.Extension, taken []string) {
+	keepObject := func(keyword string, unknown []string, node *yaml.Node, ext []statement.Extension, taken []string) {
 		owner := jsonpointer.Append(pointer, keyword)
 		kept, extDiags := SchemaExtensions(ext, doc, owner, keyword)
 		out = MergeUnmodeled(out, kept)
@@ -421,7 +422,7 @@ func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontex
 	if xml := schema.XML(); xml != nil {
 		taken, xmlReports := applyNodeType(&out, hints, xml, doc, jsonpointer.Append(pointer, "xml"))
 		reports = append(reports, xmlReports...)
-		keep("xml", xml.Unknown, xml.Node, xml.Extensions, taken)
+		keepObject("xml", xml.Unknown, xml.Node, xml.Extensions, taken)
 	}
 	if discriminator {
 		kept, keptReports := DiscriminatorKeys(schema, pointer, doc)
@@ -429,7 +430,7 @@ func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontex
 		reports = append(reports, keptReports...)
 	}
 	if externalDocs := schema.ExternalDocs(); externalDocs != nil {
-		keep("externalDocs", externalDocs.Unknown, externalDocs.Node, externalDocs.Extensions, nil)
+		keepObject("externalDocs", externalDocs.Unknown, externalDocs.Node, externalDocs.Extensions, nil)
 	}
 	return out, reports
 }

@@ -233,9 +233,9 @@ func TestNarrows_HoldsEveryContainment(t *testing.T) {
 		{ir.PrimitiveUint16, ir.PrimitiveFloat32}, {ir.PrimitiveInt32, ir.PrimitiveFloat64}, {ir.PrimitiveUint32, ir.PrimitiveFloat64},
 		{ir.PrimitiveInteger, ir.PrimitiveFloat}, {ir.PrimitiveUUID, ir.PrimitiveAny}, {ir.PrimitiveInteger, ir.PrimitiveAny},
 	}
-	for _, p := range holds {
-		assert.True(t, typeformat.Narrows(p[0], p[1]), "%s narrows %s", p[0], p[1])
-		assert.False(t, typeformat.Narrows(p[1], p[0]), "%s does not narrow %s", p[1], p[0])
+	for _, pair := range holds {
+		assert.True(t, typeformat.Narrows(pair[0], pair[1]), "%s narrows %s", pair[0], pair[1])
+		assert.False(t, typeformat.Narrows(pair[1], pair[0]), "%s does not narrow %s", pair[1], pair[0])
 	}
 
 	unrelated := [][2]ir.PrimitiveKind{
@@ -243,9 +243,9 @@ func TestNarrows_HoldsEveryContainment(t *testing.T) {
 		{ir.PrimitiveDatetime, ir.PrimitiveDatetimeOffset}, {ir.PrimitiveBool, ir.PrimitiveString}, {ir.PrimitiveBool, ir.PrimitiveInteger},
 		{ir.PrimitiveBytes, ir.PrimitiveInteger}, {ir.PrimitiveTime, ir.PrimitiveDatetime},
 	}
-	for _, p := range unrelated {
-		assert.False(t, typeformat.Narrows(p[0], p[1]), "%s does not narrow %s", p[0], p[1])
-		assert.False(t, typeformat.Narrows(p[1], p[0]), "%s does not narrow %s", p[1], p[0])
+	for _, pair := range unrelated {
+		assert.False(t, typeformat.Narrows(pair[0], pair[1]), "%s does not narrow %s", pair[0], pair[1])
+		assert.False(t, typeformat.Narrows(pair[1], pair[0]), "%s does not narrow %s", pair[1], pair[0])
 	}
 
 	for _, primitiveKind := range declaredKinds(t) {
@@ -254,12 +254,12 @@ func TestNarrows_HoldsEveryContainment(t *testing.T) {
 }
 
 // TestNarrows_OmitsRoundingContainments pins the choice not to take a
-// containment that holds only by rounding. A narrowing is adopted silently, so
-// it must hold of every value and every JSON instance. OpenAPI floats round: an
-// int32, uint32, int64 or uint64 sits inside float32 only by losing low bits,
-// an int64 or uint64 inside float64 likewise, and integer inside either float
-// width has no bound at all. Those pairs overlap: the first declaration is
-// chosen and the second reported.
+// containment that holds only by rounding. A narrowing is adopted without a
+// diagnostic, so it must hold of every value and every JSON instance. OpenAPI
+// floats round: an int32, uint32, int64 or uint64 sits inside float32 only by
+// losing low bits, an int64 or uint64 inside float64 likewise, and integer
+// inside either float width has no bound at all. Those pairs overlap: the
+// first declaration is chosen and the second reported.
 func TestNarrows_OmitsRoundingContainments(t *testing.T) {
 	t.Parallel()
 	rounding := [][2]ir.PrimitiveKind{
@@ -267,10 +267,10 @@ func TestNarrows_OmitsRoundingContainments(t *testing.T) {
 		{ir.PrimitiveInt64, ir.PrimitiveFloat64}, {ir.PrimitiveUint64, ir.PrimitiveFloat64},
 		{ir.PrimitiveInteger, ir.PrimitiveFloat32}, {ir.PrimitiveInteger, ir.PrimitiveFloat64},
 	}
-	for _, p := range rounding {
-		assert.False(t, typeformat.Narrows(p[0], p[1]), "%s is not narrower than %s", p[0], p[1])
-		assert.Equal(t, typeformat.Overlap, typeformat.Relate(p[0], p[1]), "%s against %s", p[0], p[1])
-		assert.Equal(t, typeformat.Overlap, typeformat.Relate(p[1], p[0]), "%s against %s", p[1], p[0])
+	for _, pair := range rounding {
+		assert.False(t, typeformat.Narrows(pair[0], pair[1]), "%s is not narrower than %s", pair[0], pair[1])
+		assert.Equal(t, typeformat.Overlap, typeformat.Relate(pair[0], pair[1]), "%s against %s", pair[0], pair[1])
+		assert.Equal(t, typeformat.Overlap, typeformat.Relate(pair[1], pair[0]), "%s against %s", pair[1], pair[0])
 	}
 }
 
@@ -312,6 +312,35 @@ func TestLookup_ReadsTheTable(t *testing.T) {
 
 	_, ok = typeformat.Lookup("string/password")
 	assert.False(t, ok)
+}
+
+// TestLookupBare_ReadsOnlyBareScalarTypes pins that LookupBare returns the
+// primitive for bare scalar JSON Schema type names and rejects "type/format"
+// pairs and non-scalar names.
+func TestLookupBare_ReadsOnlyBareScalarTypes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		typeName string
+		want     ir.PrimitiveKind
+		ok       bool
+	}{
+		{"string", ir.PrimitiveString, true},
+		{"integer", ir.PrimitiveInteger, true},
+		{"number", ir.PrimitiveNumber, true},
+		{"boolean", ir.PrimitiveBool, true},
+		{"object", "", false},
+		{"array", "", false},
+		{"null", "", false},
+		{"", "", false},
+		{"string/uuid", "", false},
+		{"integer/int32", "", false},
+		{"number/float", "", false},
+		{"string/password", "", false},
+	} {
+		primitive, ok := typeformat.LookupBare(tc.typeName)
+		assert.Equal(t, tc.ok, ok, tc.typeName)
+		assert.Equal(t, tc.want, primitive, tc.typeName)
+	}
 }
 
 // TestLookupEncoded_ReadsTheTable pins the exported lookup of the encoded
@@ -372,8 +401,8 @@ func documentedEncodings(t *testing.T) []string {
 	require.True(t, found, "WireType follows Name")
 	quoted := regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(field, -1)
 	names := make([]string, 0, len(quoted))
-	for _, m := range quoted {
-		names = append(names, m[1])
+	for _, match := range quoted {
+		names = append(names, match[1])
 	}
 	require.Contains(t, names, "base64", "the reading finds the names the comment lists")
 	return names
@@ -391,8 +420,8 @@ func coveringKinds(kinds []ir.PrimitiveKind, primitiveKind ir.PrimitiveKind) []i
 			continue
 		}
 		between := false
-		for _, primitiveKindValue := range kinds {
-			between = between || (primitiveKindValue != ir.PrimitiveAny && primitiveKind.StrictlyWithin(primitiveKindValue) && primitiveKindValue.StrictlyWithin(irPrimitiveKind))
+		for _, middle := range kinds {
+			between = between || (middle != ir.PrimitiveAny && primitiveKind.StrictlyWithin(middle) && middle.StrictlyWithin(irPrimitiveKind))
 		}
 		if !between {
 			out = append(out, irPrimitiveKind)

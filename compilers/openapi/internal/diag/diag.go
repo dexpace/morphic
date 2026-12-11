@@ -6,6 +6,8 @@ package diag
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/dexpace/morphic/ir"
 )
@@ -288,7 +290,7 @@ const (
 	// intersects, so it never reports here.
 	//
 	// Either way the passed-over declaration is kept whole under the merged
-	// property's Unmodeled (merge.keepLosingDeclaration).
+	// property's Unmodeled (merge.keepPassedOverDeclaration).
 	ConflictingRedecl = "openapi/conflicting-redeclaration"
 	// DisjointVisibility reports one field restricted to lifecycle sets that
 	// share nothing — readOnly against writeOnly — so no lifecycle admits it at
@@ -468,15 +470,16 @@ const (
 	// a walk (docs/compilers/openapi.md#extension-pagination). Info: the key is
 	// kept verbatim, so nothing it says is lost.
 	UnpromotedExtension = "openapi/unpromoted-extension"
-	// UnhomedConstruct reports documentation a use writes beside a $ref where
-	// the position has no docs to hold it, a callback's or a parameter's or
-	// header's content entry's, kept verbatim on the node the use lowers to
+	// UnhomedConstruct reports constructs with no IR home: docs beside a $ref
+	// whose position holds none, on a callback or a parameter or header
+	// content entry, kept verbatim
 	// (docs/compilers/openapi.md#reference-object-siblings); a format kept
-	// beside a contentEncoding naming another encoding, at the format; and a
-	// bound of the text a value of another kind or a number is written as,
-	// kept on the node or carrier that wrote it, at the bound
-	// (docs/compilers/openapi.md#string-formats). Info: nothing is lost, and
-	// the entry leaves when the field arrives.
+	// beside a contentEncoding naming another encoding; a bound on the text
+	// spelling another kind or a number
+	// (docs/compilers/openapi.md#string-formats); and a model discriminator's
+	// mapping route or defaultMapping kept verbatim, or a union branch beside
+	// it naming neither the model nor a subtype. Info: nothing is lost, and
+	// each entry leaves when its field arrives.
 	UnhomedConstruct = "openapi/unhomed-construct"
 	// PartlessFormBody reports a multipart/form-data or url-encoded body whose
 	// schema names no object, so it names no part to send
@@ -580,13 +583,13 @@ const (
 	InvalidPathKey = "openapi/invalid-path-key"
 	// InferredNullable reports a null the nullable-inference policy reads in
 	// where the version does not: a `nullable: true` in a 3.1 or 3.2 schema,
-	// beside one $ref, in a 3.0 schema with no type beside it or a keyword or
-	// union excluding null, or on an allOf entry another conjunct contradicts,
-	// at the keyword; or value keywords admitting null beside one $ref over a
-	// target that does not, at the object writing them. Each is reported once,
-	// and each reference whose null rests on it is marked Inferred
-	// (docs/compilers/openapi.md#nullable). Info: the reading is the document's
-	// evident intent, and the mark keeps the declared one.
+	// beside one $ref, in a 3.0 schema without a type or with a keyword or
+	// union excluding null, or on a contradicted allOf entry, at the keyword;
+	// value keywords admitting null beside one $ref over a non-null target, at
+	// that object; or a null-only union branch beside a rest excluding null, at
+	// the branch. Reported once; each reference whose null rests on it is
+	// marked Inferred (docs/compilers/openapi.md#nullable). Info: evident
+	// intent; the mark keeps the declared one.
 	InferredNullable = "openapi/inferred-nullable"
 	// UnwidenedNullable reports, at the keyword, a `nullable: true` beside a
 	// $ref that the nullable-inference policy leaves unwidened, as a conjunct
@@ -608,13 +611,14 @@ const (
 	InvalidItemsList = "openapi/invalid-items-list"
 	// InferredDiscriminator reports a mapping the discriminator-inference
 	// policy reads off the strings a union's variants pin their tag to, where
-	// the discriminator declares none and the component names OpenAPI's
-	// implicit mapping routes by are not all of them, at the discriminator; and a
-	// subtype's tag it reads off the values the subtype admits, where they rule
-	// out the name it is routed by, at the subtype. The node is marked Inferred
-	// (docs/compilers/openapi.md#discriminator-inference).
-	// Info, as InferredNullable is: the reading is the document's evident
-	// intent, and the mark keeps the declared one.
+	// the discriminator declares none or its mapping leaves variants out and
+	// OpenAPI's implicit mapping does not route them by all they admit, at the
+	// discriminator; and a subtype's tag it reads off the values the subtype
+	// admits, where they rule out the name it is routed by, at the subtype.
+	// The node is marked Inferred
+	// (docs/compilers/openapi.md#discriminator-inference). Info, as
+	// InferredNullable is: the reading is the document's evident intent, and
+	// the mark keeps the declared one.
 	InferredDiscriminator = "openapi/inferred-discriminator"
 	// InferredHTTPDate reports a response header or a header parameter the
 	// HTTP-date policy writes and reads as an HTTP-date, a field an RFC defines
@@ -663,6 +667,27 @@ func RepeatedParameter(name, in string, first jsontext.Pointer, firstName string
 		return message
 	}
 	return message + fmt.Sprintf(", spelled %q, as HTTP compares header names in any case", firstName)
+}
+
+// Series joins items as an English list without an Oxford comma: "", "a",
+// "a and b", or "a, b and c".
+func Series(items []string) string {
+	if len(items) < 2 {
+		return strings.Join(items, "")
+	}
+	last := len(items) - 1
+	return strings.Join(items[:last], ", ") + " and " + items[last]
+}
+
+// QuotedSeries Go-quotes each of items between prefix and suffix, so a control
+// character or invalid byte is escaped rather than written raw, and joins them
+// with Series: `"a"`, `"a" and "b"`, or `"a", "b" and "c"`.
+func QuotedSeries(items []string, prefix, suffix string) string {
+	quoted := make([]string, len(items))
+	for i, item := range items {
+		quoted[i] = strconv.Quote(prefix + item + suffix)
+	}
+	return Series(quoted)
 }
 
 // HasError reports whether any diagnostic carries error severity. The load phase

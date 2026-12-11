@@ -106,7 +106,7 @@ func parameterRules() []Rule {
 // header, serializes its value with through its schema, has no effect where
 // cond, which has the object write content, whose media type serializes it,
 // holds, cite citing the object's section.
-func besideContent(cite func(Minor, string) Cite, carrier, name string, cond []Term) Rule {
+func besideContent(cite citeFunc, carrier, name string, cond []Term) Rule {
 	return inapplicable(Always(), name, cond, "to a "+carrier+" serialized through its schema",
 		cite(V30, "For simpler scenarios, a [`schema`](#parameter-schema) and [`style`](#parameter-style) can describe the structure and syntax of the parameter."),
 		cite(V31, "Fixed Fields for use with `schema`"))
@@ -195,7 +195,7 @@ func mediaTypeObject() Object {
 
 // mediaTypeRules are the rules of the Media Type Object beside its encodings'
 // exclusions.
-func mediaTypeRules(cite func(Minor, string) Cite) []Rule {
+func mediaTypeRules(cite citeFunc) []Rule {
 	// What an encoding is written for, the specification says it SHALL only
 	// apply to, so one written elsewhere has no effect, a warning.
 	applies := code(Always(), "encoding-applies", "",
@@ -220,7 +220,7 @@ func mediaTypeRules(cite func(Minor, string) Cite) []Rule {
 
 // encodingExclusions are the rules that keep an object's encoding by name from
 // being written beside its encoding by position.
-func encodingExclusions(cite func(Minor, string) Cite, minor Minor, sentence string) []Rule {
+func encodingExclusions(cite citeFunc, minor Minor, sentence string) []Rule {
 	return []Rule{
 		exclusive(From(minor), fields("encoding", "prefixEncoding"), cite(minor, sentence)),
 		exclusive(From(minor), fields("encoding", "itemEncoding"), cite(minor, sentence)),
@@ -260,11 +260,11 @@ func encodingObject() Object {
 	}
 }
 
-// arranging returns field, one of the Encoding Object's RFC6570-style fields,
+// arranging returns fld, one of the Encoding Object's RFC6570-style fields,
 // with the media types under which it takes effect, replacing the contentType:
 // a form body at every minor, and a multipart/form-data body from 3.1.
-func arranging(field Field, cite func(Minor, string) Cite) Field {
-	return field.
+func arranging(fld Field, cite citeFunc) Field {
+	return fld.
 		within("application/x-www-form-urlencoded", Always(),
 			cite(V30, "This field SHALL be ignored if the request body media type is not `application/x-www-form-urlencoded`."),
 			cite(V30, "The value of `contentType`, whether it is explicitly defined or has the default value, is to be ignored"),
@@ -281,27 +281,27 @@ func arranging(field Field, cite func(Minor, string) Cite) Field {
 // inside the array an encoding applies to, whose items' row is read instead.
 // Raw bytes, which every minor's lowering reads a string of format binary as,
 // take the row for raw binary.
-func contentTypeDefaults(cite func(Minor, string) Cite) []Default {
+func contentTypeDefaults(cite citeFunc) []Default {
 	const (
-		table = "The default values for `contentType` are as follows"
-		octet = "application/octet-stream"
-		text  = "text/plain"
+		defaultsHeading = "The default values for `contentType` are as follows"
+		octet           = "application/octet-stream"
+		text            = "text/plain"
 	)
 	noEffect := sectioned("Considerations for File Uploads")(V31,
 		"the `format` keyword has no effect on the content-encoding of the schema in OAS 3.1")
 	return []Default{
-		contentTypeDefault(DefaultUntyped, octet, From(V31), cite(V31, table)),
-		contentTypeDefault(DefaultRawBinary, octet, Always(), cite(V30, table),
+		contentTypeDefault(DefaultUntyped, octet, From(V31), cite(V31, defaultsHeading)),
+		contentTypeDefault(DefaultRawBinary, octet, Always(), cite(V30, defaultsHeading),
 			sectioned("Example: Basic Multipart Form")(V31, "default for string with binary format is `application/octet-stream`"),
 			sectioned("Working with Binary Data")(V32, "**raw binary** is used where unencoded binary data is allowed")),
-		contentTypeDefault(DefaultByteFormat, octet, Only(V30), cite(V30, table)),
-		contentTypeDefault(DefaultByteFormat, text, From(V31), noEffect, cite(V32, table)),
-		contentTypeDefault(DefaultEncodedByteFormat, octet, Always(), cite(V30, table), cite(V31, table)),
-		contentTypeDefault(DefaultContentEncoded, text, Only(V30), cite(V30, table)),
-		contentTypeDefault(DefaultContentEncoded, octet, From(V31), cite(V31, table)),
-		contentTypeDefault(DefaultString, text, Always(), cite(V30, table)),
-		contentTypeDefault(DefaultScalar, text, Always(), cite(V30, table)),
-		contentTypeDefault(DefaultObject, "application/json", Always(), cite(V30, table)),
+		contentTypeDefault(DefaultByteFormat, octet, Only(V30), cite(V30, defaultsHeading)),
+		contentTypeDefault(DefaultByteFormat, text, From(V31), noEffect, cite(V32, defaultsHeading)),
+		contentTypeDefault(DefaultEncodedByteFormat, octet, Always(), cite(V30, defaultsHeading), cite(V31, defaultsHeading)),
+		contentTypeDefault(DefaultContentEncoded, text, Only(V30), cite(V30, defaultsHeading)),
+		contentTypeDefault(DefaultContentEncoded, octet, From(V31), cite(V31, defaultsHeading)),
+		contentTypeDefault(DefaultString, text, Always(), cite(V30, defaultsHeading)),
+		contentTypeDefault(DefaultScalar, text, Always(), cite(V30, defaultsHeading)),
+		contentTypeDefault(DefaultObject, "application/json", Always(), cite(V30, defaultsHeading)),
 		contentTypeDefault(DefaultNestedArray, "application/json", From(V32),
 			cite(V32, "Therefore the `array` row in this table applies only to array values inside of a top-level array when encoding by name.")),
 	}

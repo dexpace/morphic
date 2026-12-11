@@ -17,14 +17,14 @@ func schemaKeywords() []Field {
 // reads a bound off the raw node, a quoted number as the decimal it spells, so
 // the check judges one as it reads it, bar a multipleOf written as a number no
 // greater than 0, which its shape refuses.
-func readBounds(fields []Field) []Field {
-	for i, field := range fields {
-		switch field.Name {
+func readBounds(keywordFields []Field) []Field {
+	for i, fld := range keywordFields {
+		switch fld.Name {
 		case "minimum", "maximum", "multipleOf", "exclusiveMinimum", "exclusiveMaximum":
-			fields[i] = field.decimal()
+			keywordFields[i] = fld.decimal()
 		}
 	}
-	return fields
+	return keywordFields
 }
 
 // keyword returns a JSON Schema keyword defined during span minorVersionRange.
@@ -34,23 +34,23 @@ func keyword(name string, shape Shape, minorVersionRange MinorVersionRange, cite
 
 // schemaOf returns a keyword holding a schema.
 func schemaOf(name string, minorVersionRange MinorVersionRange, cite Cite) Field {
-	field := keyword(name, Nested, minorVersionRange, cite)
-	field.Of = Schema
-	return field
+	fld := keyword(name, Nested, minorVersionRange, cite)
+	fld.Of = Schema
+	return fld
 }
 
 // schemasOf returns a keyword holding a list of schemas.
 func schemasOf(name string, minorVersionRange MinorVersionRange, cite Cite) Field {
-	field := keyword(name, List, minorVersionRange, cite)
-	field.Of = Schema
-	return field
+	fld := keyword(name, List, minorVersionRange, cite)
+	fld.Of = Schema
+	return fld
 }
 
 // schemaMapOf returns a keyword holding a map of schemas.
 func schemaMapOf(name string, minorVersionRange MinorVersionRange, cite Cite) Field {
-	field := keyword(name, Map, minorVersionRange, cite)
-	field.Of = Schema
-	return field
+	fld := keyword(name, Map, minorVersionRange, cite)
+	fld.Of = Schema
+	return fld
 }
 
 // keywords30 are the keywords OpenAPI 3.0 takes from JSON Schema, a subset of
@@ -196,19 +196,19 @@ func keywordRules() []Rule {
 	cite := sectioned("Schema Object")
 	composed := cite(V30, "Inline or referenced schema MUST be of a [Schema Object](#schema-object) and not a standard JSON Schema.")
 	direct := cite(V30, "The following keywords are taken directly from the JSON Schema definition and follow the same specifications:")
-	dialect := cite(V31, dialectSentence)
+	dialectCite := cite(V31, dialectSentence)
 	var rules []Rule
 	for _, name := range []string{"allOf", "anyOf", "oneOf"} {
-		rules = append(rules, count(Always(), Must, name, 0, composed, dialect))
+		rules = append(rules, count(Always(), Must, name, 0, composed, dialectCite))
 	}
 	for _, name := range []string{"prefixItems", "type"} {
-		rules = append(rules, count(From(V31), Must, name, 0, dialect))
+		rules = append(rules, count(From(V31), Must, name, 0, dialectCite))
 	}
 	return append(rules,
 		count(Only(V30), Must, "required", 0, direct),
-		distinct(Always(), "required", direct, dialect),
-		distinct(From(V31), "type", dialect),
-		code(From(V31), "dependent-required", "", dialect),
-		code(From(V31), "vocabulary", "", dialect),
+		distinct(Always(), "required", direct, dialectCite),
+		distinct(From(V31), "type", dialectCite),
+		code(From(V31), "dependent-required", "", dialectCite),
+		code(From(V31), "vocabulary", "", dialectCite),
 	)
 }

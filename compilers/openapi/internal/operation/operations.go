@@ -33,7 +33,7 @@ import (
 // both loops between path items and returns the groups filled so far; the
 // compiler's run sees ctx.Err() at the phase boundary after this and refuses,
 // rather than assembling a Document from them.
-func LowerService(ctx context.Context, serviceContext service.Ctx, ts *compile.Types, declared map[ir.AuthID]ir.AuthScheme) (Lowered, []ir.Diagnostic) {
+func LowerService(ctx context.Context, serviceContext service.Ctx, types *compile.Types, declared map[ir.AuthID]ir.AuthScheme) (Lowered, []ir.Diagnostic) {
 	reg := servers.NewRegistry()
 	schemes := auth.RegistryOf(serviceContext, declared)
 	svc := ir.Service{
@@ -59,7 +59,7 @@ func LowerService(ctx context.Context, serviceContext service.Ctx, ts *compile.T
 	diags = append(diags, pathsDiags...)
 	groups := newServiceGroups(serviceContext.Doc.GetTags())
 	loweringState := operationLoweringState{
-		types: ts, uses: newOperationIDUses(), servers: reg, schemes: schemes,
+		types: types, uses: newOperationIDUses(), servers: reg, schemes: schemes,
 		kept: newKeptOnce(), links: &Links{},
 	}
 	diags = append(diags, lowerPaths(ctx, serviceContext, loweringState, groups, &svc)...)

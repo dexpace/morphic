@@ -4,12 +4,13 @@
 package document
 
 import (
+	"encoding/json/jsontext"
+
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
 	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
-	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -27,16 +28,17 @@ func retainedSections() []string {
 // retainUnreferencedComponents keeps every entry of a retainedSections section
 // that no lowering resolved a reference to verbatim on the document, under
 // openapi:components/<section>/<name> with ReasonNoIRHome and no diagnostic
-// (GitHub #616). It must run after every lowering that follows a reference:
-// only they know what they followed (service.Ctx.Reached), and a $ref string
-// they never follow, in an x- extension or an example's value, carries nothing
-// of its target into the IR. A section is read as the parser reads it, through `<<` merge keys,
-// so a merged-in entry is kept under its own name. One whose $ref names
-// nothing is kept too, as written.
-func retainUnreferencedComponents(serviceContext service.Ctx) (ir.Unmodeled, []ir.Diagnostic) {
+// (GitHub #616), and returns the JSON Pointer of each kept entry. It must run
+// after every lowering that follows a reference: only they know what they
+// followed (service.Ctx.Reached), and a $ref string they never follow, in an
+// x- extension or an example's value, carries nothing of its target into the
+// IR. A section is read through `<<` merge keys, so a merged-in entry is kept
+// under its own name.
+func retainUnreferencedComponents(serviceContext service.Ctx) (ir.Unmodeled, []jsontext.Pointer, []ir.Diagnostic) {
 	view := nodeview.New()
 	components := view.ChildByToken(nodeview.DocumentRoot(serviceContext.Doc.GetRootNode()), "components")
 	var out ir.Unmodeled
+	var retained []jsontext.Pointer
 	var diags []ir.Diagnostic
 	for _, section := range retainedSections() {
 		for _, entry := range view.MappingPairs(view.ChildByToken(nodeview.Deref(components), section)) {
@@ -48,8 +50,7 @@ func retainUnreferencedComponents(serviceContext service.Ctx) (ir.Unmodeled, []i
 				entry.Val, ir.ReasonNoIRHome, serviceContext.Place().At(pointer))
 			diags = append(diags, keptDiags...)
 			if kept {
-				// A discriminator's values are references wherever it is kept.
-				diags = append(diags, schema.KeepDiscriminatorsWithin(serviceContext.Ctx, nil, pointer)...)
+				retained = append(retained, pointer)
 			}
 		}
 	}
@@ -57,5 +58,5 @@ func retainUnreferencedComponents(serviceContext service.Ctx) (ir.Unmodeled, []i
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityWarning, diag.DegradedConstruct, jsonpointer.Append("", "components"),
 			"components merges through `<<` deeper than %d levels; entries past that are not kept", nodeview.MergeDepthLimit))
 	}
-	return out, diags
+	return out, retained, diags
 }

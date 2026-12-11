@@ -78,8 +78,8 @@ func appendPluralExample(serviceContext service.Ctx, out []ir.Example, re *soa.R
 		ExternalURL: ex.GetExternalValue(),
 		Unmodeled:   ext,
 	}
-	out, exDiags := appendExampleValue(serviceContext, dc, out, proto, ex, re, pointer, decl, name)
-	return out, append(diags, exDiags...)
+	appended, exDiags := appendExampleValue(serviceContext, dc, out, proto, ex, re, pointer, decl, name)
+	return appended, append(diags, exDiags...)
 }
 
 // keepEmptyName keeps the empty key of the examples entry at use, which
@@ -114,11 +114,11 @@ func appendExampleValue(serviceContext, dc service.Ctx, out []ir.Example, proto 
 				ir.ReasonDegradedLowering, decl, "dataValue is written beside value, which lowered")
 			diags = append(diags, dataDiags...)
 		}
-		out, valueDiags := appendExampleData(serviceContext, out, proto, re, value, pointer, name, "value")
-		return out, append(diags, valueDiags...)
+		appended, valueDiags := appendExampleData(serviceContext, out, proto, re, value, pointer, name, "value")
+		return appended, append(diags, valueDiags...)
 	case data != nil:
-		out, dataDiags := appendExampleData(serviceContext, out, proto, re, data, pointer, name, "dataValue")
-		return out, append(diags, dataDiags...)
+		appended, dataDiags := appendExampleData(serviceContext, out, proto, re, data, pointer, name, "dataValue")
+		return appended, append(diags, dataDiags...)
 	case serialized || proto.ExternalURL != "":
 		return append(out, proto), diags
 	}

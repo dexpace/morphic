@@ -150,8 +150,8 @@ func (b *Bindings) ObjectSite(model any) (reftable.DocumentPointer, reftable.Ref
 	if b == nil {
 		return reftable.DocumentPointer{}, 0, false
 	}
-	objectSite, ok := b.objectSites[model]
-	return objectSite.at, objectSite.kind, ok
+	site, ok := b.objectSites[model]
+	return site.at, site.kind, ok
 }
 
 // Reference returns the table's entry for the Reference Object model's site
@@ -255,21 +255,21 @@ func (bd *Builder) Schema(js *schemaRef, documentPointer reftable.DocumentPointe
 // nesting. One no decoding reads stays false.
 func (bd *Builder) mend(ctx context.Context) {
 	for len(bd.bools) > 0 && ctx.Err() == nil {
-		recorded := bd.bools[len(bd.bools)-1]
+		item := bd.bools[len(bd.bools)-1]
 		bd.bools = bd.bools[:len(bd.bools)-1]
-		node := nodeview.Deref(recorded.js.GetCore().GetRootNode())
-		if node == nil || node.Kind != yaml.MappingNode || recorded.mends >= MaxMends {
+		node := nodeview.Deref(item.js.GetCore().GetRootNode())
+		if node == nil || node.Kind != yaml.MappingNode || item.mends >= MaxMends {
 			continue
 		}
 		fresh := &schemaRef{}
 		if err := bd.decodeRecovered(ctx, node, fresh); err != nil || fresh.IsBool() {
 			continue
 		}
-		*recorded.js = *fresh
+		*item.js = *fresh
 		below := len(bd.bools)
-		bd.Walk(ctx, recorded.js, recorded.at)
+		bd.Walk(ctx, item.js, item.at)
 		for i := below; i < len(bd.bools); i++ {
-			bd.bools[i].mends = recorded.mends + 1
+			bd.bools[i].mends = item.mends + 1
 		}
 	}
 }
@@ -281,10 +281,10 @@ func (bd *Builder) Object(model any, kind reftable.RefKind, documentPointer reft
 	if model == nil || kind == 0 {
 		return
 	}
-	objectSite := objectSite{at: documentPointer, kind: kind}
-	bd.b.objectSites[model] = objectSite
-	if _, held := bd.b.objects[objectSite]; !held {
-		bd.b.objects[objectSite] = model
+	site := objectSite{at: documentPointer, kind: kind}
+	bd.b.objectSites[model] = site
+	if _, held := bd.b.objects[site]; !held {
+		bd.b.objects[site] = model
 	}
 }
 

@@ -14,14 +14,14 @@ import (
 )
 
 // Discriminator is a discriminator object a schema the walks read writes. The
-// walks meet one wherever the grammar reads a schema, a field whose content no
-// model holds included.
+// walks encounter one wherever the grammar reads a schema, a field whose
+// content no model holds included.
 type Discriminator struct {
 	At   DocumentPointer
 	Node *yaml.Node
 }
 
-// Discriminators is each discriminator the walks met in one document, in the
+// Discriminators is each discriminator the walks found in one document, in the
 // order of their pointers' bytes, so those beneath one position are
 // contiguous (Within).
 type Discriminators []Discriminator
@@ -45,14 +45,14 @@ func (d Discriminators) Within(pointer jsontext.Pointer) Discriminators {
 }
 
 // noteDiscriminator notes the discriminator mapping the schema node at
-// schemaPointer writes, keeping the first node a walk met it at.
+// schemaPointer writes, keeping the first node a walk found it at.
 func (w *finder) noteDiscriminator(view *nodeview.View, node *yaml.Node, schemaPointer DocumentPointer) {
 	discriminatorNode := nodeview.Deref(view.ChildByToken(node, "discriminator"))
 	if discriminatorNode == nil || discriminatorNode.Kind != yaml.MappingNode {
 		return
 	}
 	disc := schemaPointer.below("discriminator")
-	if _, met := w.discriminators[disc]; !met {
+	if _, seen := w.discriminators[disc]; !seen {
 		w.discriminators[disc] = discriminatorNode
 	}
 }

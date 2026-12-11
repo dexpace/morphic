@@ -44,7 +44,7 @@ func TestAliasDryRun_APrincipalsDiscriminatorKeysRemain(t *testing.T) {
 			_, diags := parseFull(t, src)
 			var warnings int
 			for _, diagnostic := range diags {
-				if diagnostic.Code == diag.DegradedConstruct && diagnostic.Message == `extension "x-k" could not be serialized` {
+				if diagnostic.Code == diag.DegradedConstruct && strings.HasPrefix(diagnostic.Message, `extension "x-k" could not be serialized: `) {
 					warnings++
 				}
 			}

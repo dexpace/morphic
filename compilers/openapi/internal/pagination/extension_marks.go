@@ -58,7 +58,7 @@ func (m *marker) marksUse(own ir.Unmodeled, marking *ir.Provenance, of ir.TypeID
 // markedInput resolves where src marks a value of operation's request: a
 // parameter, or a member of its body.
 func (pg *pager) markedInput(operation *ir.Operation, target promotion.ExtensionTarget, src promotion.ExtensionSource) (resolved[*ir.InputPath], string, []ir.Diagnostic) {
-	markerValue := &marker{pg: pg, target: target, src: src}
+	finder := &marker{pg: pg, target: target, src: src}
 	var found []*ir.InputPath
 	var read []*ir.Provenance
 	mediaTypes := paramMediaTypes(operation)
@@ -67,25 +67,25 @@ func (pg *pager) markedInput(operation *ir.Operation, target promotion.Extension
 		// A mark is a valued fact: the parameter's own key, else the nearest object
 		// it carries writing one.
 		own := promotion.Carried(pg.p, parameter.Unmodeled, promotion.CarrierScopes(mediaTypes[parameter.ID])...)
-		if marking, ok := markerValue.marksUse(own, &parameter.Provenance, parameter.Type.Target); ok {
+		if marking, ok := finder.marksUse(own, &parameter.Provenance, parameter.Type.Target); ok {
 			found, read = append(found, &ir.InputPath{Param: &parameter.ID}), append(read, marking)
 		}
 	}
-	body, failure := markerValue.within(operation.Request)
+	body, failure := finder.within(operation.Request)
 	if body != nil {
 		found, read = append(found, &ir.InputPath{Segments: body.segments}), append(read, body.marking)
 	}
-	resolvedValue := resolved[*ir.InputPath]{read: read, at: operation.Provenance, stated: len(found) > 0 || failure != "",
-		written: markerValue.written}
+	result := resolved[*ir.InputPath]{read: read, at: operation.Provenance, stated: len(found) > 0 || failure != "",
+		written: finder.written}
 	switch {
 	case failure != "":
-		return resolvedValue, failure, markerValue.diags
+		return result, failure, finder.diags
 	case len(found) > 1:
-		return resolvedValue, "marks more than one value of the request", markerValue.diags
+		return result, "marks more than one value of the request", finder.diags
 	case len(found) == 1:
-		resolvedValue.value = found[0]
+		result.value = found[0]
 	}
-	return resolvedValue, "", markerValue.diags
+	return result, "", finder.diags
 }
 
 // markedOutput resolves where src marks a value of a page: a member of the page
@@ -93,32 +93,32 @@ func (pg *pager) markedInput(operation *ir.Operation, target promotion.Extension
 // must all mark the same one. A member is held by every response declaring a
 // page body, and a header by every response, as an expression's value is.
 func (pg *pager) markedOutput(operation *ir.Operation, target promotion.ExtensionTarget, src promotion.ExtensionSource) (resolved[*ir.PropertyPath], string, []ir.Diagnostic) {
-	markerValue := &marker{pg: pg, target: target, src: src}
-	resolvedValue := resolved[*ir.PropertyPath]{at: operation.Provenance}
+	finder := &marker{pg: pg, target: target, src: src}
+	result := resolved[*ir.PropertyPath]{at: operation.Provenance}
 	var lacking, bodiedLacking bool // a response marks nothing, one declaring a body among them
 	for i := range operation.Responses {
 		body := pageBody(operation.Responses[i].Payload)
-		found, failure := markerValue.inResponse(body, operation.Responses[i].Headers)
+		found, failure := finder.inResponse(body, operation.Responses[i].Headers)
 		switch {
 		case failure != "":
-			resolvedValue.stated = true
-			return resolvedValue, failure, markerValue.diags
+			result.stated = true
+			return result, failure, finder.diags
 		case found == nil:
 			lacking = true
 			bodiedLacking = bodiedLacking || body != nil
-		case resolvedValue.value == nil:
-			resolvedValue.value, resolvedValue.read, resolvedValue.stated = found.path(), []*ir.Provenance{found.marking}, true
-		case !sameOutput(resolvedValue.value, found.path()):
-			return resolvedValue, "marks different members of the success responses", markerValue.diags
+		case result.value == nil:
+			result.value, result.read, result.stated = found.path(), []*ir.Provenance{found.marking}, true
+		case !sameOutput(result.value, found.path()):
+			return result, "marks different members of the success responses", finder.diags
 		default:
-			resolvedValue.read = append(resolvedValue.read, found.marking)
+			result.read = append(result.read, found.marking)
 		}
 	}
-	if resolvedValue.value != nil && (bodiedLacking || lacking && resolvedValue.value.In == "header") {
-		return resolvedValue, "marks a value one of the success responses does not hold", markerValue.diags
+	if result.value != nil && (bodiedLacking || lacking && result.value.In == "header") {
+		return result, "marks a value one of the success responses does not hold", finder.diags
 	}
-	resolvedValue.written = markerValue.written
-	return resolvedValue, "", markerValue.diags
+	result.written = finder.written
+	return result, "", finder.diags
 }
 
 // inResponse returns where m's source marks a value of a response whose page
@@ -261,17 +261,17 @@ func (m *marker) descend(level []step, seen, reach map[ir.TypeID]bool) ([]positi
 	var found []position
 	var next []step
 	at := map[ir.TypeID]int{}
-	for _, stepValue := range level {
-		for _, property := range m.pg.w.Members(stepValue.model) {
+	for _, entry := range level {
+		for _, property := range m.pg.w.Members(entry.model) {
 			if marking, ok := m.marksUse(property.Unmodeled, &property.Provenance, property.Type.Target); ok {
-				found = append(found, position{segments: stepValue.trail.segments(property.ID), marking: marking, shared: stepValue.shared})
+				found = append(found, position{segments: entry.trail.segments(property.ID), marking: marking, shared: entry.shared})
 			}
 			typeID := property.Type.Target
-			if i, ok := at[typeID]; ok {
-				next[i].shared = true
+			if idx, ok := at[typeID]; ok {
+				next[idx].shared = true
 			} else if !seen[typeID] && reach[typeID] {
 				at[typeID] = len(next)
-				next = append(next, step{model: typeID, trail: stepValue.trail.then(property.ID), shared: stepValue.shared})
+				next = append(next, step{model: typeID, trail: entry.trail.then(property.ID), shared: entry.shared})
 			}
 		}
 	}
@@ -355,9 +355,9 @@ func (pg *pager) keepingModelsAndNamers(keeps func(*ir.Property) bool, set map[i
 // every model's members without flattening any.
 func (pg *pager) anyMember(keeps func(*ir.Property) bool) bool {
 	for _, td := range pg.w.Types {
-		if model, ok := td.(*ir.Model); ok {
-			for i := range model.Properties {
-				if keeps(&model.Properties[i]) {
+		if modelDef, ok := td.(*ir.Model); ok {
+			for i := range modelDef.Properties {
+				if keeps(&modelDef.Properties[i]) {
 					return true
 				}
 			}

@@ -181,3 +181,23 @@ func TestPartUnions_KeepsADefaultContentTypeByAllItTurnsOn(t *testing.T) {
 		})
 	}
 }
+
+// TestStructuralFlags_CombineSeparatesUndecidedFromDecided pins structuralFlags
+// and its combine rule: flagsUndecided absorbs every state in either order and
+// never reports multi or file, while decided states OR multi and AND file.
+func TestStructuralFlags_CombineSeparatesUndecidedFromDecided(t *testing.T) {
+	t.Parallel()
+	all := []structuralFlags{flagsUndecided, flagsNone, flagsFile, flagsMulti, flagsMultiFile}
+	for _, flag := range all {
+		assert.Equal(t, flagsUndecided, flagsUndecided.combine(flag))
+		assert.Equal(t, flagsUndecided, flag.combine(flagsUndecided))
+	}
+	assert.False(t, flagsUndecided.isDecided())
+	assert.False(t, flagsUndecided.isMulti())
+	assert.False(t, flagsUndecided.isFile())
+
+	assert.Equal(t, flagsNone, flagsNone.combine(flagsFile))
+	assert.Equal(t, flagsMulti, flagsMultiFile.combine(flagsNone))
+	assert.Equal(t, flagsMultiFile, flagsFile.combine(flagsMultiFile))
+	assert.Equal(t, flagsMulti, flagsMulti.combine(flagsFile))
+}

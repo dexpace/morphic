@@ -52,7 +52,7 @@ type schemaRows struct {
 // keyword, and one no absolute URI names, which validation reports where it
 // judges the value, are the minor's own too. A version the table does not
 // cover, or a Spec holding no Schema Object, has the zero rows.
-func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bool) {
+func (s Spec) SchemaRules(version, dialectURI string) (rules SchemaRules, unread bool) {
 	minor, ok := ParseMinor(version)
 	if !ok {
 		return SchemaRules{}, false
@@ -61,7 +61,7 @@ func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bo
 	if !ok {
 		return SchemaRules{}, false
 	}
-	read, unread := dialectOf(minor, dialect)
+	read, unread := dialectOf(minor, dialectURI)
 	rows := &schemaRows{minor: minor, ignoresRefFields: read.ignoresRefFields, draft: read.keywords != nil,
 		booleans: obj.Boolean.Holds(minor)}
 	rows.object = obj
@@ -77,8 +77,8 @@ func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bo
 		rows.object.Boolean = Always()
 	}
 	rows.fields = make(map[string]Field, len(rows.object.Fields))
-	for _, field := range rows.object.Fields {
-		rows.fields[field.Name] = field
+	for _, fld := range rows.object.Fields {
+		rows.fields[fld.Name] = fld
 	}
 	rows.later = laterThan(obj, minor, rows.draft, rows.fields)
 	for _, rule := range obj.Rules {
@@ -89,30 +89,30 @@ func (s Spec) SchemaRules(version, dialect string) (rules SchemaRules, unread bo
 	return SchemaRules{rows: rows}, unread
 }
 
-// definedAt returns the Schema Object's fields obj defines at minor in dialect
-// dialect, in table order: every one the minor defines where dialect
-// reads the minor's own keywords, else OpenAPI's own fields and then
-// dialect's keywords.
-func definedAt(obj Object, minor Minor, dialect dialect) []Field {
+// definedAt returns the Schema Object's fields obj defines at minor in
+// selected, in table order: every one the minor defines where selected reads
+// the minor's own keywords, else OpenAPI's own fields and then selected's
+// keywords.
+func definedAt(obj Object, minor Minor, selected dialect) []Field {
 	var keywords []Field
-	if dialect.keywords != nil {
-		keywords = readBounds(dialect.keywords())
+	if selected.keywords != nil {
+		keywords = readBounds(selected.keywords())
 	}
 	defined := make([]Field, 0, len(obj.Fields)+len(keywords))
-	for _, field := range obj.Fields {
-		if field.Defined.Holds(minor) && (keywords == nil || !field.IsJSONSchemaKeyword) {
-			defined = append(defined, field)
+	for _, fld := range obj.Fields {
+		if fld.Defined.Holds(minor) && (keywords == nil || !fld.IsJSONSchemaKeyword) {
+			defined = append(defined, fld)
 		}
 	}
 	return append(defined, keywords...)
 }
 
 // laterThan returns the fields of obj the dialect the compiler reads natively
-// defines and fields, rows read at minor, do not, by name: 3.1's for a 3.0
-// schema, and for a draft's, the minor's own keywords, bar `$id` where the
+// defines and definedFields, rows read at minor, do not, by name: 3.1's for a
+// 3.0 schema, and for a draft's, the minor's own keywords, bar `$id` where the
 // draft's identifier is `id`, which reads it for nothing (GitHub #1467). The
 // minor's own rows have none.
-func laterThan(obj Object, minor Minor, draft bool, fields map[string]Field) map[string]Field {
+func laterThan(obj Object, minor Minor, draft bool, definedFields map[string]Field) map[string]Field {
 	native := minor
 	switch {
 	case minor == V30:
@@ -120,14 +120,14 @@ func laterThan(obj Object, minor Minor, draft bool, fields map[string]Field) map
 	case !draft:
 		return nil
 	}
-	_, spelledOtherwise := fields["id"]
+	_, spelledOtherwise := definedFields["id"]
 	later := map[string]Field{}
-	for _, field := range obj.Fields {
-		if _, defined := fields[field.Name]; defined || !field.Defined.Holds(native) || draft && !field.IsJSONSchemaKeyword {
+	for _, fld := range obj.Fields {
+		if _, defined := definedFields[fld.Name]; defined || !fld.Defined.Holds(native) || draft && !fld.IsJSONSchemaKeyword {
 			continue
 		}
-		if field.Name != "$id" || !spelledOtherwise {
-			later[field.Name] = field
+		if fld.Name != "$id" || !spelledOtherwise {
+			later[fld.Name] = fld
 		}
 	}
 	return later
@@ -208,7 +208,7 @@ func (r SchemaRules) Formatted(name string, format Format) bool {
 // NamesDialect reports whether a `$schema` or jsonSchemaDialect value names a
 // dialect at all: an absolute URI, as each must be. One that names none,
 // which validation reports, chooses nothing, as though it were not written.
-func NamesDialect(dialect string) bool { return ValidFormat(AbsoluteURI, dialect) }
+func NamesDialect(dialectURI string) bool { return ValidFormat(AbsoluteURI, dialectURI) }
 
 // Defines reports whether the Schema Object defines the field name: a keyword
 // of its dialect, or a field OpenAPI adds to it at the minor.
@@ -220,11 +220,11 @@ func (r SchemaRules) Defines(name string) bool {
 // Takes reports whether the field name, defined at the minor, takes a value of
 // shape there: its own shape, or another it admits from a minor up to this one.
 func (r SchemaRules) Takes(name string, shape Shape) bool {
-	field, ok := r.field(name)
+	fld, ok := r.field(name)
 	if !ok {
 		return false
 	}
-	return field.Shape == shape || slices.ContainsFunc(field.Alts, func(alt Alt) bool {
+	return fld.Shape == shape || slices.ContainsFunc(fld.Alts, func(alt Alt) bool {
 		return alt.Shape == shape && alt.Span.Holds(r.rows.minor)
 	})
 }
@@ -237,8 +237,8 @@ func (r SchemaRules) RequiredWhen(name, beside, value string) bool {
 		return false
 	}
 	return slices.ContainsFunc(r.rows.required, func(rule Rule) bool {
-		return rule.Field == name && !slices.ContainsFunc(rule.When, func(term Term) bool {
-			return term.Field != beside || !slices.Contains(term.In, value)
+		return rule.Field == name && !slices.ContainsFunc(rule.When, func(cond Term) bool {
+			return cond.Field != beside || !slices.Contains(cond.In, value)
 		})
 	})
 }
@@ -260,6 +260,6 @@ func (r SchemaRules) field(name string) (Field, bool) {
 	if r.rows == nil {
 		return Field{}, false
 	}
-	field, ok := r.rows.fields[name]
-	return field, ok
+	fld, ok := r.rows.fields[name]
+	return fld, ok
 }

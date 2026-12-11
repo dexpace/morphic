@@ -22,7 +22,7 @@ import (
 type contentEncoding uint8
 
 const (
-	// unencoded is no declaration writing contentEncoding.
+	// unencoded is the zero default: no declaration writes contentEncoding.
 	unencoded contentEncoding = iota
 	// encoded is every declaration writing it.
 	encoded
@@ -108,13 +108,13 @@ func itemsOf(chains *runChains, ref ir.TypeRef) []ir.TypeRef {
 // elementsOf returns the element types of typeDef where it is a list or a tuple, a
 // tuple's rest included.
 func elementsOf(typeDef ir.TypeDef) (elements []ir.TypeRef, isArray bool) {
-	switch t := typeDef.(type) {
+	switch typed := typeDef.(type) {
 	case *ir.List:
-		return []ir.TypeRef{t.ElementType}, true
+		return []ir.TypeRef{typed.ElementType}, true
 	case *ir.Tuple:
-		elements = append(elements, t.ElementTypes...)
-		if t.Rest != nil {
-			elements = append(elements, *t.Rest)
+		elements = append(elements, typed.ElementTypes...)
+		if typed.Rest != nil {
+			elements = append(elements, *typed.Rest)
 		}
 		return elements, true
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.Enum, *ir.MapT, *ir.Literal, *ir.External, *ir.Any:
@@ -142,14 +142,14 @@ func defaultContentType(unions *partUnions, chains *runChains, rules specrules.E
 		if len(pending) == 0 {
 			break
 		}
-		valueReading := readValue(unions, chains, rules, pending[0], encodedBy)
-		pending = append(pending[1:], valueReading.instead...)
+		reading := readValue(unions, chains, rules, pending[0], encodedBy)
+		pending = append(pending[1:], reading.instead...)
 		switch {
-		case valueReading.null || len(valueReading.instead) > 0:
-		case valueReading.contentType == "" || taken != "" && valueReading.contentType != taken:
+		case reading.null || len(reading.instead) > 0:
+		case reading.contentType == "" || taken != "" && reading.contentType != taken:
 			return nil
 		default:
-			taken = valueReading.contentType
+			taken = reading.contentType
 		}
 	}
 	if len(pending) > 0 || taken == "" {
@@ -171,7 +171,7 @@ type valueReading struct {
 // readValue reads the value of type ref as its default content type is keyed
 // (valueReading), through the alias scalars on its chain, however long, noting
 // the encoding the first scalar naming one names. A chain naming no node, or
-// meeting an alias twice, reads nothing (runChains.end).
+// repeating an alias, reads nothing (runChains.end).
 func readValue(unions *partUnions, chains *runChains, rules specrules.EncodingRules, ref ir.TypeRef, encodedBy contentEncoding) valueReading {
 	end := chains.end(ref.Target)
 	if !end.found || end.cyclic {
@@ -191,17 +191,17 @@ func readNode(unions *partUnions, chains *runChains, rules specrules.EncodingRul
 		}
 		return valueReading{instead: elements}
 	}
-	switch t := typeDef.(type) {
+	switch typed := typeDef.(type) {
 	case *ir.Primitive:
-		return byCase(rules, primitiveCase(t.PrimitiveKind, encoding, encodedBy))
+		return byCase(rules, primitiveCase(typed.PrimitiveKind, encoding, encodedBy))
 	case *ir.Enum:
-		return byCase(rules, primitiveCase(t.ValueType, encoding, encodedBy))
+		return byCase(rules, primitiveCase(typed.ValueType, encoding, encodedBy))
 	case *ir.Literal:
-		return readLiteral(rules, t, encoding, encodedBy)
+		return readLiteral(rules, typed, encoding, encodedBy)
 	case *ir.Model, *ir.MapT:
 		return byCase(rules, specrules.DefaultObject)
 	case *ir.Union:
-		if members, ok := unions.membersOf(chains, t); ok && len(members) > 0 {
+		if members, ok := unions.membersOf(chains, typed); ok && len(members) > 0 {
 			return valueReading{instead: members}
 		}
 		return valueReading{}

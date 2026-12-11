@@ -114,11 +114,26 @@ func TestKeepSchemaKeyword_TheCensusLeavesItsEntryAlone(t *testing.T) {
 	require.Empty(t, diags)
 
 	censusReports := UndefinedKeywordsIn(&unmodeled, standaloneSchema(schema), []string{"nullable"}, "/S", sourced(0))
-	census := censusReports.Diagnostics()
+	censusDiags := censusReports.Diagnostics()
 
-	assert.Empty(t, census, "the census announces nothing it did not keep")
+	assert.Empty(t, censusDiags, "the census announces nothing it did not keep")
 	require.Len(t, unmodeled, 1, "and keeps no second entry")
 	assert.Equal(t, ir.ReasonDegradedLowering, unmodeled[EntryKey("", "nullable")].Reason, "nor rewrites this one")
+}
+
+// TestKeepSchemaKeyword_LeavesOutAKeywordWrittenAsAbsent pins T09 directly: a
+// keyword written as its absent form (such as an empty dependentRequired map)
+// keeps no entry and emits no diagnostic.
+func TestKeepSchemaKeyword_LeavesOutAKeywordWrittenAsAbsent(t *testing.T) {
+	t.Parallel()
+	schema := standaloneSchema(schemaFromYAML(t, "type: object\ndependentRequired: {}\ndependentSchemas: {}\n"))
+	for _, keyword := range []string{"dependentRequired", "dependentSchemas"} {
+		var unmodeled ir.Unmodeled
+		kept, diags := KeepSchemaKeyword(&unmodeled, schema, keyword, ir.ReasonValidationOnly, "/S", sourced(0))
+		assert.False(t, kept, keyword)
+		assert.Empty(t, diags, keyword)
+		assert.Nil(t, unmodeled, keyword)
+	}
 }
 
 // TestKeepValidationOnlyKeyword_SplitsTheEntryFromItsAnnouncement pins the
@@ -213,34 +228,45 @@ func TestMergeUnmodeled_AllocatesOnlyOnFirstWrite(t *testing.T) {
 
 // TestCopyEntriesInto_KeepsWhatTheCarrierHolds pins that a copied entry never
 // replaces one the carrier already holds: the held one stays, the copy is
-// reported missing from that carrier, and every other entry lands with bytes of
-// its own.
+// reported missing from that carrier with a remedy (and cross-document
+// qualification when held comes from another source), and every other entry
+// lands with bytes of its own.
 func TestCopyEntriesInto_KeepsWhatTheCarrierHolds(t *testing.T) {
 	t.Parallel()
-	entry := func(value, pointer string) ir.UnmodeledEntry {
+	entry := func(source int, value, pointer string) ir.UnmodeledEntry {
 		return ir.UnmodeledEntry{Reason: ir.ReasonOutOfScope, Value: ir.RawValue(value),
-			Provenance: ir.Provenance{Pointer: jsontext.Pointer(pointer)}}
+			Provenance: ir.Provenance{Source: source, Pointer: jsontext.Pointer(pointer)}}
 	}
-	held := entry(`"own"`, "/paths/~1a/get/k")
+	sources := []ir.SourceInfo{{Path: "root.yaml"}, {Path: "shared/item.yaml"}}
+	held := entry(0, `"own"`, "/paths/~1a/get/k")
 	unmodeled := ir.Unmodeled{"openapi:k": held}
-	src := ir.Unmodeled{"openapi:k": entry(`2`, "/paths/~1a/k"), "openapi:x-a": entry(`1`, "/paths/~1a/x-a")}
+	src := ir.Unmodeled{"openapi:k": entry(0, `2`, "/paths/~1a/k"), "openapi:x-a": entry(0, `1`, "/paths/~1a/x-a")}
 
-	diags := CopyEntriesInto(&unmodeled, src)
+	diags := CopyEntriesInto(&unmodeled, src, sources)
 
 	assert.Equal(t, held, unmodeled["openapi:k"], "the entry the carrier held stays")
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.UnknownKeyEntryAlreadyClaimed, diags[0].Code)
 	assert.Equal(t, jsontext.Pointer("/paths/~1a/k"), diags[0].Provenance.Pointer, "sited at the copy that was refused")
 	assert.Contains(t, diags[0].Message, `"/paths/~1a/get/k"`, "naming the construct that holds the entry")
+	assert.NotContains(t, diags[0].Message, "root.yaml", "same document is unqualified")
+	assert.Contains(t, diags[0].Message, "rename or remove one of the colliding keys", "actionable remedy")
 	assert.NotContains(t, diags[0].Message, "in no form", "another carrier may hold the copy, so the IR is not said to lack it")
 	unmodeled["openapi:x-a"].Value[0] = '9'
 	assert.JSONEq(t, `1`, string(src["openapi:x-a"].Value), "the copy owns its bytes")
 
+	// Cross-document collision qualifies the holding construct with its source path.
+	crossHeld := ir.Unmodeled{"openapi:k": entry(1, `"ext"`, "/components/pathItems/P/k")}
+	crossDiags := CopyEntriesInto(&crossHeld, ir.Unmodeled{"openapi:k": entry(0, `2`, "/paths/~1a/k")}, sources)
+	require.Len(t, crossDiags, 1)
+	assert.Contains(t, crossDiags[0].Message, `"/components/pathItems/P/k" in shared/item.yaml`)
+	assert.Contains(t, crossDiags[0].Message, "rename or remove one of the colliding keys")
+
 	var unset ir.Unmodeled
-	assert.Empty(t, CopyEntriesInto(&unset, src))
+	assert.Empty(t, CopyEntriesInto(&unset, src, sources))
 	assert.Len(t, unset, 2, "a carrier holding nothing takes every entry")
 	var untouched ir.Unmodeled
-	assert.Nil(t, CopyEntriesInto(&untouched, nil))
+	assert.Nil(t, CopyEntriesInto(&untouched, nil, sources))
 	assert.Nil(t, untouched, "nothing to copy allocates nothing")
 }
 
@@ -260,7 +286,7 @@ func TestCopyEntriesInto_ReportsInKeyOrder(t *testing.T) {
 		want[i] = "/" + key
 	}
 
-	diags := CopyEntriesInto(&unmodeled, src)
+	diags := CopyEntriesInto(&unmodeled, src, nil)
 	got := make([]string, 0, len(diags))
 	for _, diagnostic := range diags {
 		got = append(got, string(diagnostic.Provenance.Pointer))

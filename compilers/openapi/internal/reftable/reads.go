@@ -21,25 +21,25 @@ type BarredError struct {
 // Error implements error.
 func (e *BarredError) Error() string { return e.Why }
 
-// ask is one document's read of another: the name read, and the name of the
-// document whose reference asked.
-type ask struct{ name, from string }
+// readAsk is one document's read of another: the name read, and the name of
+// the document whose reference asked.
+type readAsk struct{ name, from string }
 
 // reads is who asked for what: each name a pass held back, with the
 // documents that asked for it, and, for the whole binding, each read refused
 // to its asker alone and each asker a document read from the network was
 // judged for. A read barred to one asker is no answer of the document's
-// (docs.failed), so whether a document is read turns on the set of documents
-// naming it and never on which asked first.
+// (documentSet.failed), so whether a document is read turns on the set of
+// documents naming it and never on which asked first.
 type reads struct {
 	held   map[string]map[DocID]bool
-	barred map[ask]error
-	judged map[ask]bool
+	barred map[readAsk]error
+	judged map[readAsk]bool
 }
 
 // newReads returns a record of nothing asked.
 func newReads() *reads {
-	return &reads{held: map[string]map[DocID]bool{}, barred: map[ask]error{}, judged: map[ask]bool{}}
+	return &reads{held: map[string]map[DocID]bool{}, barred: map[readAsk]error{}, judged: map[readAsk]bool{}}
 }
 
 // hold notes that the document from asked for name, held back for the
@@ -53,8 +53,8 @@ func (r *reads) hold(name string, from DocID) {
 
 // unread reports whether a read of name asked for by from would be the
 // first: neither the document's read nor this asker's refusal is known.
-func (r *reads) unread(docs *docs, name, from string) bool {
-	_, barred := r.barred[ask{name, from}]
+func (r *reads) unread(docs *documentSet, name, from string) bool {
+	_, barred := r.barred[readAsk{name, from}]
 	return !barred && docs.unread(name)
 }
 
@@ -64,8 +64,8 @@ func (r *reads) unread(docs *docs, name, from string) bool {
 // first, or failed to, since what such a document may reach turns on where
 // both were read from, and a failure says what lies at an address. A refusal
 // to from alone is kept for from alone.
-func (r *reads) open(docs *docs, name, from string) (DocID, error) {
-	ask := ask{name, from}
+func (r *reads) open(docs *documentSet, name, from string) (DocID, error) {
+	ask := readAsk{name, from}
 	if err, ok := r.barred[ask]; ok {
 		return 0, err
 	}
@@ -90,7 +90,7 @@ func (r *reads) open(docs *docs, name, from string) (DocID, error) {
 // which declares a URI from asks for: the source and from itself always,
 // any other where from is not read from the network or Config.Open judges
 // that it may, as a declaration answers only an asker that could read it.
-func (r *reads) admits(docs *docs, decl, from DocID) bool {
+func (r *reads) admits(docs *documentSet, decl, from DocID) bool {
 	if decl == Source || decl == from || !OverNetwork(docs.name(from)) {
 		return true
 	}
@@ -103,9 +103,9 @@ func (r *reads) admits(docs *docs, decl, from DocID) bool {
 // every document open declares is read (identifyAll), every URL no document
 // open declares to the document that asked for it, as an identifier is not a
 // location to request. Each is read for each document that asked, in one
-// order. A failure is kept for the hop that asks again (docs.open,
+// order. A failure is kept for the hop that asks again (documentSet.open,
 // reads.open).
-func (r *reads) drain(docs *docs, identifyAll func(), declares func(uri string, from DocID) bool) {
+func (r *reads) drain(docs *documentSet, identifyAll func(), declares func(uri string, from DocID) bool) {
 	var urls []string
 	for _, name := range slices.Sorted(maps.Keys(r.held)) {
 		if OverNetwork(name) {
@@ -123,7 +123,7 @@ func (r *reads) drain(docs *docs, identifyAll func(), declares func(uri string, 
 }
 
 // readFor reads name for each document that held it and wants says reads it.
-func (r *reads) readFor(docs *docs, name string, wants func(from DocID) bool) {
+func (r *reads) readFor(docs *documentSet, name string, wants func(from DocID) bool) {
 	for _, from := range slices.Sorted(maps.Keys(r.held[name])) {
 		if wants(from) {
 			_, _ = r.open(docs, name, docs.name(from))

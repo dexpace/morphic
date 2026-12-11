@@ -11,8 +11,8 @@ import (
 )
 
 // TestSortByKeys_SortsReferenceObjectsByPositionAndThenKind pins the order of
-// reference objects sorted by their keys (positionKeys.appendObject): by
-// position, as written, an object before one beneath its position whatever
+// reference objects sorted by their keys (positionSortKeyWriter.appendObject):
+// by position, as written, an object before one beneath its position whatever
 // its kind, and of one position by kind.
 func TestSortByKeys_SortsReferenceObjectsByPositionAndThenKind(t *testing.T) {
 	t.Parallel()

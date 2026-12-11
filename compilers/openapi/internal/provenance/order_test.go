@@ -70,3 +70,31 @@ func TestComparePointers_CostsNoAllocation(t *testing.T) {
 	})
 	assert.Zero(t, allocations)
 }
+
+// TestIsArrayIndex_MatchesRFC6901Grammar pins that IsArrayIndex accepts 0 and
+// positive decimals without leading zeros, and rejects leading zeros, signs,
+// empty tokens and non-digits.
+func TestIsArrayIndex_MatchesRFC6901Grammar(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		token string
+		want  bool
+	}{
+		{"0", true},
+		{"1", true},
+		{"10", true},
+		{"99999999999999999999", true},
+		{"", false},
+		{"00", false},
+		{"01", false},
+		{"-0", false},
+		{"-1", false},
+		{"+1", false},
+		{"-", false},
+		{"1a", false},
+		{"a", false},
+		{" 1", false},
+	} {
+		assert.Equal(t, tc.want, provenance.IsArrayIndex(tc.token), "%q", tc.token)
+	}
+}

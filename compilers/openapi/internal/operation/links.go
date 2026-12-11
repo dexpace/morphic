@@ -98,13 +98,13 @@ func draftLinks(serviceContext service.Ctx, response *soa.Response, rptr jsontex
 		if link == nil {
 			continue
 		}
-		linkDraft, draftDiags := draftLink(lc, link, lptr, name)
-		linkDraft.docs = componentlookup.UseDocs[soa.Link](serviceContext.Bindings(), rl, linkDraft.docs)
+		draft, draftDiags := draftLink(lc, link, lptr, name)
+		draft.docs = componentlookup.UseDocs[soa.Link](serviceContext.Bindings(), rl, draft.docs)
 		beside, besideDiags := service.Beside[soa.Link](serviceContext, rl, use, true)
-		linkDraft.extra = annotation.MergeUnmodeled(linkDraft.extra, beside)
+		draft.extra = annotation.MergeUnmodeled(draft.extra, beside)
 		diags = append(diags, besideDiags...)
-		linkDraft.at, linkDraft.use = serviceContext, use
-		drafts = append(drafts, linkDraft)
+		draft.at, draft.use = serviceContext, use
+		drafts = append(drafts, draft)
 		diags = append(diags, draftDiags...)
 	}
 	return drafts, diags
@@ -113,7 +113,7 @@ func draftLinks(serviceContext service.Ctx, response *soa.Response, rptr jsontex
 // draftLink drafts link, named name, declared at ptr in serviceContext's
 // document. It holds link whole, as it resolved, for keep.
 func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer, name string) (linkDraft, []ir.Diagnostic) {
-	linkDraft := linkDraft{
+	draft := linkDraft{
 		c: serviceContext, ptr: ptr, name: name,
 		operationID: link.OperationID, operationRef: link.OperationRef,
 		body: link.GetRequestBody(), server: link.GetServer(),
@@ -121,12 +121,12 @@ func draftLink(serviceContext service.Ctx, link *soa.Link, ptr jsontext.Pointer,
 	}
 	if params := link.GetParameters(); params != nil {
 		for key, value := range params.All() {
-			linkDraft.params = append(linkDraft.params, draftParam{key: key, value: value})
+			draft.params = append(draft.params, draftParam{key: key, value: value})
 		}
 	}
 	extra, diags := annotation.ExtensionsFrom(link.GetExtensions(), serviceContext.Place(), ptr)
-	linkDraft.extra = extra
-	return linkDraft, append(diags, annotation.UnknownKeysIn(&linkDraft.extra, link, serviceContext.Place(), ptr)...)
+	draft.extra = extra
+	return draft, append(diags, annotation.UnknownKeysIn(&draft.extra, link, serviceContext.Place(), ptr)...)
 }
 
 // keep records d verbatim in unmodeled, under openapi:links/<name>, reporting

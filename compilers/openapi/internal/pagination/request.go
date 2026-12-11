@@ -70,7 +70,7 @@ func (in inputs) readsNextCursor() bool {
 // for, two places naming a continuation or a page size, a POST failing a
 // condition that tells it from a create, one of a type a walk cannot send, or a
 // page sent as a string no number shows it counts.
-func requestInputs(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation) (in inputs, why string, named bool) {
+func requestInputs(compiledDocumentView *compileddoc.CompiledDocumentView, operation *ir.Operation) (inputs, string, bool) {
 	name, kind := methodOf(operation)
 	continuations, limits := places(compiledDocumentView, operation, kind)
 	switch {
@@ -79,14 +79,14 @@ func requestInputs(compiledDocumentView *compileddoc.CompiledDocumentView, opera
 	case kind == methodOther:
 		return inputs{}, fmt.Sprintf("the operation is a %s, and only a GET or a QUERY is safe to send again for "+
 			"each page", name), true
-	case kind == methodPost && !slices.ContainsFunc(continuations, func(placeValue place) bool { return placeValue.kind == inBody }):
+	case kind == methodPost && !slices.ContainsFunc(continuations, func(target place) bool { return target.kind == inBody }):
 		return inputs{}, postOutsideBody(continuations), true
 	case len(continuations) > 1:
 		return inputs{}, twoPlaces(continuations, "where a walk continues"), true
 	case len(limits) > 1:
 		return inputs{}, twoPlaces(limits, "the page size"), true
 	}
-	in = inputs{cursor: continuations[0], strategy: roleOf(continuations[0].canonical()).strategy,
+	in := inputs{cursor: continuations[0], strategy: roleOf(continuations[0].canonical()).strategy,
 		strict: kind == methodPost}
 	if len(limits) == 1 {
 		in.limit = &limits[0]
@@ -183,11 +183,11 @@ func wholeNumber(value ir.Value) bool {
 	return err == nil && decimal.IsInt()
 }
 
-// notSendable says that placeValue names what a walk sends as what, and is of a
+// notSendable says that target names what a walk sends as what, and is of a
 // type it cannot send: not a plain number or string, as an enum, a constant or
 // an encoded string is not, whatever values it holds.
-func notSendable(placeValue place, what string) string {
-	return fmt.Sprintf("%s names %s, and its type is no plain number or string", placeValue, what)
+func notSendable(target place, what string) string {
+	return fmt.Sprintf("%s names %s, and its type is no plain number or string", target, what)
 }
 
 // placeKind is where in a request a place sits, in the order a finding lists
@@ -197,7 +197,7 @@ type placeKind int
 // The kinds of place.
 const (
 	// inQuery is a query parameter.
-	inQuery placeKind = iota
+	inQuery placeKind = iota + 1
 	// inParamMember is a member of an object query parameter.
 	inParamMember
 	// inBody is a member of the request body's root.
@@ -208,10 +208,10 @@ const (
 // member of an object query parameter, param's member; or a member of the
 // request body's root, member, which every content holds at segments.
 type place struct {
-	kind     placeKind
 	param    *ir.Parameter
 	member   *ir.Property
 	segments []ir.PropertyID
+	kind     placeKind
 }
 
 // canonical is the canonical name giving p its role: its member's, else its
@@ -272,7 +272,7 @@ type methodKind int
 // The kinds of method.
 const (
 	// methodSafe is a GET or a QUERY, which a pager sends again for each page.
-	methodSafe methodKind = iota
+	methodSafe methodKind = iota + 1
 	// methodPost is a POST, read as a walk only where it is told from a create.
 	methodPost
 	// methodOther is any other method, never read as a walk.
@@ -282,13 +282,13 @@ const (
 // methodOf returns the method of operation's first HTTP binding that is no GET
 // or QUERY, and what it admits.
 func methodOf(operation *ir.Operation) (string, methodKind) {
-	for _, b := range operation.Bindings.HTTP {
-		switch b.Method {
+	for _, binding := range operation.Bindings.HTTP {
+		switch binding.Method {
 		case http.MethodGet, methodQuery:
 		case http.MethodPost:
-			return b.Method, methodPost
+			return binding.Method, methodPost
 		default:
-			return b.Method, methodOther
+			return binding.Method, methodOther
 		}
 	}
 	return "", methodSafe
@@ -306,19 +306,19 @@ func places(compiledDocumentView *compileddoc.CompiledDocumentView, operation *i
 		return continuations, limits
 	}
 	for _, property := range compiledDocumentView.Members(operation.Request.Contents[0].Type.Target) {
-		roleValue := roleOf(property.Name.Canonical)
-		if roleValue == (role{}) || kind == methodPost && roleValue.strategy == ir.PageStrategyOffset {
+		namedRole := roleOf(property.Name.Canonical)
+		if namedRole == (role{}) || kind == methodPost && namedRole.strategy == ir.PageStrategyOffset {
 			continue
 		}
 		segments, _, ok := runtimeexpr.BodyPath(compiledDocumentView, operation.Request, []string{property.EffectiveWireName()}, "request")
 		if !ok {
 			continue // a member some content does not hold is no value every request sends
 		}
-		placeValue := place{kind: inBody, member: property, segments: segments}
-		if roleValue.carriesPageSize {
-			limits = append(limits, placeValue)
+		target := place{kind: inBody, member: property, segments: segments}
+		if namedRole.carriesPageSize {
+			limits = append(limits, target)
 		} else {
-			continuations = append(continuations, placeValue)
+			continuations = append(continuations, target)
 		}
 	}
 	return continuations, limits
@@ -345,10 +345,10 @@ func paramPlaces(compiledDocumentView *compileddoc.CompiledDocumentView, operati
 			continuations, limits = append(continuations, mc...), append(limits, ml...)
 			continue
 		}
-		roleValue := roleOf(parameter.Name.Canonical)
+		namedRole := roleOf(parameter.Name.Canonical)
 		switch {
-		case roleValue == (role{}) || location != ir.HTTPLocationQuery:
-		case roleValue.carriesPageSize:
+		case namedRole == (role{}) || location != ir.HTTPLocationQuery:
+		case namedRole.carriesPageSize:
 			limits = append(limits, place{kind: inQuery, param: parameter})
 		default:
 			continuations = append(continuations, place{kind: inQuery, param: parameter})
@@ -361,9 +361,9 @@ func paramPlaces(compiledDocumentView *compileddoc.CompiledDocumentView, operati
 // parameter's type names a model, and none otherwise.
 func memberPlaces(compiledDocumentView *compileddoc.CompiledDocumentView, parameter *ir.Parameter) (continuations, limits []place) {
 	for _, property := range compiledDocumentView.Members(parameter.Type.Target) {
-		switch roleValue := roleOf(property.Name.Canonical); {
-		case roleValue == (role{}):
-		case roleValue.carriesPageSize:
+		switch namedRole := roleOf(property.Name.Canonical); {
+		case namedRole == (role{}):
+		case namedRole.carriesPageSize:
 			limits = append(limits, place{kind: inParamMember, param: parameter, member: property})
 		default:
 			continuations = append(continuations, place{kind: inParamMember, param: parameter, member: property})
@@ -372,33 +372,33 @@ func memberPlaces(compiledDocumentView *compileddoc.CompiledDocumentView, parame
 	return continuations, limits
 }
 
-// twoPlaces says that places, two or more, each name what.
-func twoPlaces(places []place, what string) string {
-	return fmt.Sprintf("%s each name %s", placesNamed(places), what)
+// twoPlaces says that list, two or more, each name what.
+func twoPlaces(list []place, what string) string {
+	return fmt.Sprintf("%s each name %s", placesNamed(list), what)
 }
 
-// placesNamed names places for a finding, so it reads the same in any
+// placesNamed names list for a finding, so it reads the same in any
 // declaration order: query parameters alone by their names, sorted, and
 // otherwise each place, in the order of their kinds.
-func placesNamed(places []place) string {
-	if len(places) == 1 {
-		return places[0].String()
+func placesNamed(list []place) string {
+	if len(list) == 1 {
+		return list[0].String()
 	}
-	if !slices.ContainsFunc(places, func(placeValue place) bool { return placeValue.kind != inQuery }) {
-		names := make([]string, len(places))
-		for i, place := range places {
-			names[i] = strconv.Quote(place.param.Name.Source)
+	if !slices.ContainsFunc(list, func(entry place) bool { return entry.kind != inQuery }) {
+		names := make([]string, len(list))
+		for i, entry := range list {
+			names[i] = strconv.Quote(entry.param.Name.Source)
 		}
 		return "query parameters " + listed(names)
 	}
-	slices.SortFunc(places, func(a, b place) int {
+	slices.SortFunc(list, func(a, b place) int {
 		return cmp.Or(cmp.Compare(a.kind, b.kind), cmp.Compare(a.String(), b.String()))
 	})
-	names := make([]string, len(places))
-	for i, place := range places {
-		names[i] = place.String()
+	names := make([]string, len(list))
+	for i, entry := range list {
+		names[i] = entry.String()
 	}
-	return joined(names)
+	return boundedSeries(names)
 }
 
 // postOutsideBody says why a POST whose continuations, none a member of its

@@ -75,14 +75,14 @@ func TestKeywordScope_EveryScopeHoldsAKeyword(t *testing.T) {
 		}
 	}
 	declared := 0
-	for c := range pkg.Objects[*types.Const]() {
-		if !types.Identical(c.Type(), named) {
+	for declaredConst := range pkg.Objects[*types.Const]() {
+		if !types.Identical(declaredConst.Type(), named) {
 			continue
 		}
 		declared++
-		v, exact := constant.Uint64Val(c.Val())
-		require.True(t, exact, c.Name())
-		assert.True(t, held[KeywordScope(v)], "no keyword of any row is scoped as %s", c.Name())
+		rawValue, exact := constant.Uint64Val(declaredConst.Val())
+		require.True(t, exact, declaredConst.Name())
+		assert.True(t, held[KeywordScope(rawValue)], "no keyword of any row is scoped as %s", declaredConst.Name())
 	}
 	require.Greater(t, declared, 1, "read no scope")
 }

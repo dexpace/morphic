@@ -165,9 +165,7 @@ func fillParamSchema(serviceContext service.Ctx, ts *compile.Types, param *ir.Pa
 	// $ref that the alias it resolves to cannot hold are kept here, exactly as a
 	// property and a header keep them (schema.FillPropertyDetail).
 	diags = append(diags, schema.KeepRefSiteKeywords(serviceContext.Ctx, ts, &pendingKeeps, serviceContext.Statements().Of(js), param.Type, pointer,
-		schema.CarrierKeywordKeeps{"xml": func(unmodeled *ir.Unmodeled, statementSchema *statement.Schema, at jsontext.Pointer) []ir.Diagnostic {
-			return keepParamXML(serviceContext, unmodeled, statementSchema, at)
-		}})...)
+		paramXMLKeeper{serviceContext: serviceContext})...)
 	return append(diags, schema.SettleCarrier(serviceContext.Ctx, written, &pendingKeeps, pointer)...)
 }
 
@@ -245,6 +243,23 @@ func keepParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSc
 			"parameter schema xml hints have no ir.Parameter home; kept verbatim under Unmodeled"))
 	}
 	return diags
+}
+
+// paramXMLKeeper implements schema.CarrierKeywordKeeper for an ir.Parameter's
+// xml hint, keeping xml onto unmodeled while leaving other keywords to the
+// schema readers.
+type paramXMLKeeper struct {
+	serviceContext service.Ctx
+}
+
+var _ schema.CarrierKeywordKeeper = paramXMLKeeper{}
+
+// KeepCarrierKeyword keeps xml hints on unmodeled when keyword is "xml".
+func (keeper paramXMLKeeper) KeepCarrierKeyword(keyword string, unmodeled *ir.Unmodeled, statementSchema *statement.Schema, at jsontext.Pointer) ([]ir.Diagnostic, bool) {
+	if keyword != "xml" {
+		return nil, false
+	}
+	return keepParamXML(keeper.serviceContext, unmodeled, statementSchema, at), true
 }
 
 // keepParamVisibility keeps the use-bound keywords a parameter schema writes

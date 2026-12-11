@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/fragment"
+	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -29,8 +30,8 @@ var referenceKeywords = []string{"$ref", "$dynamicRef", "$recursiveRef"}
 // nothing.
 func KeptReferenceKey(key string) bool {
 	rest, ours := strings.CutPrefix(key, entryPrefix)
-	keyword, rank, ranked := strings.Cut(rest, "/")
-	return ours && slices.Contains(referenceKeywords, keyword) && (!ranked || entryIndex(rank))
+	keyword, suffix, ranked := strings.Cut(rest, "/")
+	return ours && slices.Contains(referenceKeywords, keyword) && (!ranked || provenance.IsArrayIndex(suffix))
 }
 
 // WritesReference reports whether raw, a schema or keyword value rendered as
@@ -41,18 +42,18 @@ func KeptReferenceKey(key string) bool {
 // is no string and text that does not decode: each errs towards comparing the
 // bases. Every token read consumes input, so the walk is bounded by raw's length.
 func WritesReference(raw ir.RawValue) bool {
-	dec := jsontext.NewDecoder(bytes.NewReader(raw))
+	decoder := jsontext.NewDecoder(bytes.NewReader(raw))
 	for {
-		tok, err := dec.ReadToken()
+		token, err := decoder.ReadToken()
 		if err != nil {
 			return !errors.Is(err, io.EOF)
 		}
 		// In an object a name is each odd token, its value each even one.
-		kind, index := dec.StackIndex(dec.StackDepth())
-		if tok.Kind() != '"' || kind != '{' || index%2 != 1 || !slices.Contains(referenceKeywords, tok.String()) {
+		kind, index := decoder.StackIndex(decoder.StackDepth())
+		if token.Kind() != '"' || kind != '{' || index%2 != 1 || !slices.Contains(referenceKeywords, token.String()) {
 			continue
 		}
-		value, err := dec.ReadToken()
+		value, err := decoder.ReadToken()
 		if err != nil || !fragment.Absolute(value.String()) {
 			return true
 		}
@@ -65,19 +66,19 @@ func WritesReference(raw ir.RawValue) bool {
 // does not decode or such a value is no string, which no site names. Every
 // token read consumes input, so the walk is bounded by raw's length.
 func ReferenceSites(raw ir.RawValue) ([]jsontext.Pointer, bool) {
-	dec := jsontext.NewDecoder(bytes.NewReader(raw))
+	decoder := jsontext.NewDecoder(bytes.NewReader(raw))
 	var sites []jsontext.Pointer
 	for {
-		tok, err := dec.ReadToken()
+		token, err := decoder.ReadToken()
 		if err != nil {
 			return sites, errors.Is(err, io.EOF)
 		}
-		kind, index := dec.StackIndex(dec.StackDepth())
-		if tok.Kind() != '"' || kind != '{' || index%2 != 1 || !slices.Contains(referenceKeywords, tok.String()) {
+		kind, index := decoder.StackIndex(decoder.StackDepth())
+		if token.Kind() != '"' || kind != '{' || index%2 != 1 || !slices.Contains(referenceKeywords, token.String()) {
 			continue
 		}
-		at := dec.StackPointer().Parent()
-		value, err := dec.ReadToken()
+		at := decoder.StackPointer().Parent()
+		value, err := decoder.ReadToken()
 		if err != nil || value.Kind() != '"' {
 			return nil, false
 		}

@@ -19,6 +19,7 @@ import (
 	"github.com/dexpace/morphic/compilers"
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
+	"github.com/dexpace/morphic/engine/reader"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -618,4 +619,56 @@ func writtenAt(t *testing.T, src string) func(pointer string, keywords ...string
 		}
 		return false
 	}
+}
+
+// TestFoldReports_CrossDocumentQualifiesReferencedFileName pins that
+// merge.ReportOnce receives Document.Sources before formatting fold diagnostics
+// so models declared in a referenced external document are qualified with that
+// document's file name.
+func TestFoldReports_CrossDocumentQualifiesReferencedFileName(t *testing.T) {
+	t.Parallel()
+	const rootSpec = `openapi: 3.1.0
+info: {title: Root, version: "1"}
+paths: {}
+components:
+  schemas:
+    ReadOnlyPart:
+      type: object
+      properties:
+        secret: {type: string, readOnly: true}
+    WriteOnlyPart:
+      type: object
+      properties:
+        secret: {type: string, writeOnly: true}
+    RefExternal:
+      $ref: '../shared/models.yaml#/components/schemas/ExternalModel'
+`
+	const extSpec = `openapi: 3.1.0
+info: {title: External, version: "1"}
+paths: {}
+components:
+  schemas:
+    ExternalModel:
+      allOf:
+        - $ref: '../api/root.yaml#/components/schemas/ReadOnlyPart'
+        - $ref: '../api/root.yaml#/components/schemas/WriteOnlyPart'
+`
+	rootSource := compilers.Source{Path: "api/root.yaml", Data: []byte(rootSpec)}
+	extSource := compilers.Source{Path: "shared/models.yaml", Data: []byte(extSpec)}
+	docs, err := reader.NewMemory([]compilers.Source{rootSource, extSource})
+	require.NoError(t, err)
+
+	doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{rootSource}, compilers.Options{
+		Reader:        docs,
+		FormatOptions: openapi.Options{AllowExternalRefs: true},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, doc)
+
+	reports := slices.DeleteFunc(slices.Clone(diags), func(diagnostic ir.Diagnostic) bool {
+		return diagnostic.Code != "openapi/disjoint-visibility"
+	})
+	require.Len(t, reports, 1, "got diagnostics: %+v", diags)
+	assert.Contains(t, reports[0].Message, "/components/schemas/ExternalModel in shared/models.yaml",
+		"cross-document fold report must qualify the referenced model with its external file name")
 }

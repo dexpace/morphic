@@ -326,12 +326,12 @@ func TestRawConv_RendersWithinItsNodeBudget(t *testing.T) {
 	const nodes = 1 + 2 + 2 // the mapping; a's list and its item; the copy of both b renders
 
 	within := rawConv{nodes: budget.New(budget.AtMost(nodes)), view: nodeview.New()}
-	got, err := within.node(nil, doc.Content[0], 0)
+	got, err := within.node(nil, doc.Content[0], 0, dropNone)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"a": [1], "b": [1]}`, string(got))
 
 	past := rawConv{nodes: budget.New(budget.AtMost(nodes - 1)), view: nodeview.New()}
-	_, err = past.node(nil, doc.Content[0], 0)
+	_, err = past.node(nil, doc.Content[0], 0, dropNone)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), fmt.Sprintf("expands past %d nodes", nodes-1))
 
@@ -605,13 +605,13 @@ func mappingOf(key, val *yaml.Node) *yaml.Node {
 // TestRawConv_RefusesNodesNoCallerShouldPass covers the precondition the walk
 // asserts on itself rather than on its input. It is not reachable through
 // RawFromNode, which rejects a nil node before walking, so it is exercised
-// here directly. It stays because dropping it turns a caller's mistake into a
-// silently wrong answer rather than an answer at all.
+// here directly. It stays because dropping it turns a caller's mistake into an
+// unreported wrong answer rather than an answer at all.
 func TestRawConv_RefusesNodesNoCallerShouldPass(t *testing.T) {
 	t.Parallel()
 
-	rawConv := newRawConv()
-	got, err := rawConv.node(nil, nil, 0)
+	conv := newRawConv()
+	got, err := conv.node(nil, nil, 0, dropNone)
 	require.Error(t, err, "a nil node is a caller bug, not an absent construct")
 	assert.Nil(t, got)
 	assert.Contains(t, err.Error(), "nil yaml node")

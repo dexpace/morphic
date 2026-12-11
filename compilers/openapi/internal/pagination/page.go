@@ -88,12 +88,12 @@ type page struct {
 	nextHeader                                   bool
 }
 
-// equal reports whether p and pageValue, two pages a body holds, hold them at
+// equal reports whether p and other, two pages a body holds, hold them at
 // the same members. Their links may differ: such a link is left unset (agreed),
 // which stops no walk.
-func (p page) equal(pageValue page) bool {
-	return slices.Equal(p.items, pageValue.items) && slices.Equal(p.next, pageValue.next) && slices.Equal(p.hasMore, pageValue.hasMore) &&
-		slices.Equal(p.totalCount, pageValue.totalCount) && slices.Equal(p.totalPages, pageValue.totalPages)
+func (p page) equal(other page) bool {
+	return slices.Equal(p.items, other.items) && slices.Equal(p.next, other.next) && slices.Equal(p.hasMore, other.hasMore) &&
+		slices.Equal(p.totalCount, other.totalCount) && slices.Equal(p.totalPages, other.totalPages)
 }
 
 // responsePage returns where operation's success responses hold the page a walk
@@ -224,7 +224,7 @@ func modelPage(ms *models, body *model, key pageKey) page {
 // cursor it was sent, and a create answers with what it was sent. It returns
 // the model holding that member, and otherwise why there is none, none
 // reporting that the body names none, which a header may carry instead.
-func nextCursor(ms *models, body *model, key pageKey) (path []ir.PropertyID, holder *model, why string, none bool) {
+func nextCursor(ms *models, body *model, key pageKey) ([]ir.PropertyID, *model, string, bool) {
 	names := []string{"next_" + key.cursor, key.cursor, "next"}
 	switch {
 	case key.strict:
@@ -277,11 +277,11 @@ func pageFlag(ms *models, body, holder *model) ([]ir.PropertyID, string) {
 			paths, names = append(paths, []ir.PropertyID{property.ID}), append(names, strconv.Quote(property.EffectiveWireName()))
 		}
 	}
-	for _, object := range body.objects {
-		for _, property := range ms.of(object.id).flags {
+	for _, nested := range body.objects {
+		for _, property := range ms.of(nested.id).flags {
 			if flagName(property.Name.Canonical) {
-				paths = append(paths, []ir.PropertyID{object.member.ID, property.ID})
-				names = append(names, strconv.Quote(object.member.EffectiveWireName()+"."+property.EffectiveWireName()))
+				paths = append(paths, []ir.PropertyID{nested.member.ID, property.ID})
+				names = append(names, strconv.Quote(nested.member.EffectiveWireName()+"."+property.EffectiveWireName()))
 			}
 		}
 	}
@@ -309,15 +309,15 @@ func flagName(canonical string) bool {
 	}
 }
 
-// leastFlag returns the least wire name of the booleans modelValue holds, or ""
-// for none or a nil modelValue, so a finding naming one reads the same in any
+// leastFlag returns the least wire name of the booleans target holds, or ""
+// for none or a nil target, so a finding naming one reads the same in any
 // order.
-func leastFlag(modelValue *model) string {
+func leastFlag(target *model) string {
 	least := ""
-	if modelValue == nil {
+	if target == nil {
 		return least
 	}
-	for _, property := range modelValue.flags {
+	for _, property := range target.flags {
 		if name := property.EffectiveWireName(); least == "" || name < least {
 			least = name
 		}
@@ -343,16 +343,16 @@ func find(ms *models, body *model, name string, admit func(ir.PrimitiveKind) boo
 	var path []ir.PropertyID
 	var holder *model
 	found := 0
-	for _, scalar := range body.scalars[name] {
-		if admit(scalar.primitive) {
-			path, holder, found = []ir.PropertyID{scalar.member.ID}, body, found+1
+	for _, scalarMember := range body.scalars[name] {
+		if admit(scalarMember.primitive) {
+			path, holder, found = []ir.PropertyID{scalarMember.member.ID}, body, found+1
 		}
 	}
-	for _, object := range body.objects {
-		held := ms.of(object.id)
-		for _, scalar := range held.scalars[name] {
-			if admit(scalar.primitive) {
-				path, holder, found = []ir.PropertyID{object.member.ID, scalar.member.ID}, held, found+1
+	for _, nested := range body.objects {
+		held := ms.of(nested.id)
+		for _, scalarMember := range held.scalars[name] {
+			if admit(scalarMember.primitive) {
+				path, holder, found = []ir.PropertyID{nested.member.ID, scalarMember.member.ID}, held, found+1
 			}
 		}
 	}
@@ -371,9 +371,9 @@ func pageItems(ms *models, body *model, strict bool) ([]ir.PropertyID, string) {
 			named = append(named, property)
 		}
 	}
-	for _, object := range body.objects {
-		if itemsName(object.member.Name.Canonical) {
-			holders, held = append(holders, object.member), object.id
+	for _, nested := range body.objects {
+		if itemsName(nested.member.Name.Canonical) {
+			holders, held = append(holders, nested.member), nested.id
 		}
 	}
 	switch {
@@ -425,31 +425,31 @@ func itemsName(canonical string) bool {
 // of returns what a page reads of the members of the model id, read once
 // per model.
 func (ms *models) of(id ir.TypeID) *model {
-	if model, read := ms.read[id]; read {
-		return model
+	if cached, read := ms.read[id]; read {
+		return cached
 	}
-	modelValue := &model{scalars: map[string][]scalar{}, urls: map[string][]*ir.Property{}}
+	entry := &model{scalars: map[string][]scalar{}, urls: map[string][]*ir.Property{}}
 	for _, property := range ms.w.Members(id) {
 		switch td := ms.w.ChainEndNode(property.Type.Target).(type) {
 		case *ir.List:
-			modelValue.lists = append(modelValue.lists, property)
+			entry.lists = append(entry.lists, property)
 		case *ir.Model:
-			modelValue.objects = append(modelValue.objects, object{member: property, id: td.ID})
+			entry.objects = append(entry.objects, object{member: property, id: td.ID})
 		case *ir.Primitive:
 			if primitive, ok := sendableAs(td); ok {
-				modelValue.scalars[property.Name.Canonical] = append(modelValue.scalars[property.Name.Canonical], scalar{member: property, primitive: primitive})
+				entry.scalars[property.Name.Canonical] = append(entry.scalars[property.Name.Canonical], scalar{member: property, primitive: primitive})
 			} else if isBool(td) {
-				modelValue.flags = append(modelValue.flags, property)
+				entry.flags = append(entry.flags, property)
 			} else if isURL(td) {
-				modelValue.urls[property.Name.Canonical] = append(modelValue.urls[property.Name.Canonical], property)
+				entry.urls[property.Name.Canonical] = append(entry.urls[property.Name.Canonical], property)
 			}
 		case *ir.Scalar, *ir.Union, *ir.Enum, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 			// A page reads a scalar, a flag or a URL off a primitive alone.
 		default:
 		}
 	}
-	ms.read[id] = modelValue
-	return modelValue
+	ms.read[id] = entry
+	return entry
 }
 
 // isBool reports whether primitive is the boolean primitive.

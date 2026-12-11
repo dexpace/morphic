@@ -525,12 +525,12 @@ components:
 	assert.Len(t, diagnostics, 2, "open MediaType frame still reports later-version itemSchema beside BudgetExceeded")
 }
 
-// TestCheck_RawValueStopsSilentlyOnceTheContextIsDone pins charge's context
-// check inside raw values (extensions and examples read as no OpenAPI object):
-// a live check asks once per raw container and reports every repeated key,
-// whereas cancelling partway stops silently with fewer findings and no
+// TestCheck_RawValueStopsWithoutReportingOnceTheContextIsDone pins charge's
+// context check inside raw values (extensions and examples read as no OpenAPI
+// object): a live check asks once per raw container and reports every repeated
+// key, whereas cancelling partway stops with fewer findings and no
 // BudgetExceeded.
-func TestCheck_RawValueStopsSilentlyOnceTheContextIsDone(t *testing.T) {
+func TestCheck_RawValueStopsWithoutReportingOnceTheContextIsDone(t *testing.T) {
 	t.Parallel()
 	const containers = 12
 	var source strings.Builder

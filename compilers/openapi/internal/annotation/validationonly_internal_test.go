@@ -81,7 +81,7 @@ func TestCombinedRaw_CombinesOnlyWhatIsWritten(t *testing.T) {
 }
 
 // TestCombinedRaw_AnUnconvertibleMemberFailsTheWhole pins the rule
-// presentMembers exists for: an object labelled verbatim that silently omits
+// presentMembers exists for: an object labelled verbatim that omits without a report
 // one of its keywords would restate GitHub #144 in miniature, so the
 // combination errors instead. The error names the first member that failed, and
 // every keyword written is still returned beside it, since the report that

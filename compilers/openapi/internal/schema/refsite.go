@@ -38,7 +38,7 @@ func refSiteRef(loweringContext lowering.Ctx, types *compile.Types, schemaStatem
 // collapsed union, an expanded $dynamicRef and a refinement. carried keeps
 // what an entry writes that the carrier has no field for.
 func KeepRefSiteKeywords(loweringContext lowering.Ctx, types *compile.Types, pendingKeeps *annotation.PendingKeeps,
-	schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer, carried CarrierKeywordKeeps,
+	schemaStatement *statement.Statement, typeRef ir.TypeRef, pointer jsontext.Pointer, carried CarrierKeywordKeeper,
 ) []ir.Diagnostic {
 	// The one check covers an absent position, a boolean one, a $ref site and a
 	// caller passing nil.
@@ -168,6 +168,7 @@ type runTrackers struct {
 	reserver                *refReserver
 	discarded               map[ir.TypeID]bool
 	discardedSites          []ir.Provenance
+	settlementHandlers      pendingSettlementHandlers
 }
 
 // runTrackersOf returns the run's runTrackers store.

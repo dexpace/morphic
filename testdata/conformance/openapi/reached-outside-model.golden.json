@@ -442,6 +442,10 @@
           }
         }
       },
+      "targets": {
+        "/Cat/allOf/0/$ref": "type/openapi/components/schemas/Kennel",
+        "/Pet/properties/owner/$ref": "type/anonymous/x-lib/Owner"
+      },
       "provenance": {
         "source": 0,
         "pointer": "/x-lib"

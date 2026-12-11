@@ -4,26 +4,31 @@
 package document
 
 import (
+	"encoding/json/jsontext"
+
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
 
 // Meta is the document-level metadata: what ir.Document carries that belongs
-// to neither the type graph nor the service graph.
+// to neither the type graph nor the service graph. Retained lists the JSON
+// Pointers of unreferenced components kept verbatim in Unmodeled so the caller
+// can keep any discriminators written within them before finishing the registry.
 //
 // It exists so the lowering can return what it read instead of writing into the
 // document as it goes. The caller owns the document and does the assigning,
 // which is what lets every lowering in this package be checked against a
 // literal context and nothing else.
 type Meta struct {
+	Contact        *ir.Contact
+	License        *ir.License
+	Unmodeled      ir.Unmodeled
+	Retained       []jsontext.Pointer
 	Name           string
 	Version        string
 	TermsOfService string
 	Docs           ir.Docs
-	Contact        *ir.Contact
-	License        *ir.License
-	Unmodeled      ir.Unmodeled
 }
 
 // Lower lowers the document-level metadata that is not part of the type or
@@ -39,8 +44,9 @@ func Lower(serviceContext service.Ctx) (Meta, []ir.Diagnostic) {
 	ext, diags := documentExtensions(serviceContext)
 	meta.Unmodeled = ext
 
-	retained, retainDiags := retainUnreferencedComponents(serviceContext)
+	retained, pointers, retainDiags := retainUnreferencedComponents(serviceContext)
 	meta.Unmodeled = annotation.MergeUnmodeled(meta.Unmodeled, retained)
+	meta.Retained = pointers
 	diags = append(diags, retainDiags...)
 
 	diags = append(diags, keepJSONSchemaDialect(serviceContext, &meta.Unmodeled)...)

@@ -128,10 +128,10 @@ type spot struct {
 	unread, byURI, over, full bool
 }
 
-// fully returns spotValue held to every chain.
-func fully(spot spot) spot {
-	spot.full = true
-	return spot
+// fully returns target held to every chain.
+func fully(target spot) spot {
+	target.full = true
+	return target
 }
 
 // okResponses is the responses of an operation a spot writes.
@@ -263,10 +263,9 @@ func eachMap(item func(m string) string, maps ...string) []string {
 // wideMember is the member a wider document writes at each `%` of a spot.
 const wideMember = ", x-wwwwwwwwwwwwwwwwwwwwwwww: {a: b}"
 
-// spotDocument writes the document of a minor holding, at each `@` of
-// spotValue, the leaf chain brings to broughtCopies positions by each bringer
-// in turn.
-func spotDocument(spot spot, version string, chain []bringer, wide bool) string {
+// spotDocument writes the document of a minor holding, at each `@` of target,
+// the leaf chain brings to broughtCopies positions by each bringer in turn.
+func spotDocument(target spot, version string, chain []bringer, wide bool) string {
 	var defs, mounts []string
 	schema, more := broughtLeaf(wide), ""
 	for depth, by := range slices.Backward(chain) {
@@ -277,7 +276,7 @@ func spotDocument(spot spot, version string, chain []bringer, wide bool) string 
 		more = wideMember
 	}
 	return "openapi: " + version + "\ninfo: {title: t, version: '1'}\nx-defs: {" + strings.Join(defs, ", ") + "}\n" +
-		strings.Join(mounts, "") + strings.NewReplacer("@", schema, "%", more).Replace(spot.body)
+		strings.Join(mounts, "") + strings.NewReplacer("@", schema, "%", more).Replace(target.body)
 }
 
 // spotChains lists the chains a spot is held to: each bringer and landing

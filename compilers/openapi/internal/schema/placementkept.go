@@ -62,12 +62,15 @@ func principalSite(loweringContext lowering.Ctx, placement nodePlacement, pendin
 // position says whether it keeps it whole.
 func loweredEntrySite(loweringContext lowering.Ctx, comp allOfComposition, allOfEntryValue allOfEntry, site annotation.ConjunctSite) annotation.KeptAllOfEntry {
 	whole, _ := renderedWhole(allOfEntryValue.schema.Node)
+	apartReport := runTrackersOf(loweringContext).settlementHandlers.addApartReport(func(apart []string) []ir.Diagnostic {
+		return append([]ir.Diagnostic{otherwiseReport(loweringContext, comp, apart, allOfEntryValue.pointer)},
+			discriminatorsKept(loweringContext, apart, allOfEntryValue.pointer)...)
+	})
 	return annotation.KeptAllOfEntry{
-		Site: site, Whole: whole, Provenance: loweringContext.Place().At(allOfEntryValue.pointer),
-		ReportApart: func(apart []string) []ir.Diagnostic {
-			return append([]ir.Diagnostic{otherwiseReport(loweringContext, comp, apart, allOfEntryValue.pointer)},
-				discriminatorsKept(loweringContext, apart, allOfEntryValue.pointer)...)
-		},
+		Site:        site,
+		Whole:       whole,
+		Provenance:  loweringContext.Place().At(allOfEntryValue.pointer),
+		ApartReport: apartReport,
 	}
 }
 
@@ -95,7 +98,7 @@ func addBuiltPendingKeeps(loweringContext lowering.Ctx, placement nodePlacement,
 		if i, listed := site.Order.Entry(); listed {
 			pendingKeeps.AddEntry(loweredEntrySite(loweringContext, comp, comp.entries[i], site))
 		}
-		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
+		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, 0)
 		pendingKeep.Provenance, pendingKeep.Source = entry.Provenance, annotation.KeptByBuild
 		for _, i := range reports[key] {
 			pendingKeep.Report = append(pendingKeep.Report, diags[i])
