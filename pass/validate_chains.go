@@ -7,26 +7,121 @@ import "github.com/dexpace/morphic/ir"
 
 // aliasChains is what a Validate run reads of a document's alias chains, each
 // read once for the run however many values and positions read it: an index
-// over the document's types, and for each alias the bounds and encodings of
-// the aliases from it to its chain's end. Like its index, it is not safe for
-// concurrent use.
+// over the document's types, the bounds and encodings of the aliases from each
+// alias to its chain end, and its member-count reader. Like its index, it is
+// not safe for concurrent use.
 type aliasChains struct {
 	types       ir.TypeRegistry
 	index       *ir.AliasChainIndex
 	aliasBounds *ir.AliasChainValues[aliasChainBounds]
-	// admission judges a value against a type over the same index, asking no
-	// source format: pass holds none. judgments is what it may still take for
-	// the run's values, and unjudged the finding at the first value it had
-	// none left for, nil until one comes (valueSite.admitted).
-	admission *ir.ValueAdmissionReader
-	judgments int
-	unjudged  *ir.Diagnostic
-	// propertyCounts reads the member counts of each model's composition
-	// (memberCounts) over the same index; writesMemberCount says a model of types writes
-	// a member count, where none doing so leaves every intersection its
-	// model's own, so no composition is read.
+	counts      memberCountReader
+}
+
+// memberCountReader reads the member counts of each model's composition over
+// the run's alias-chain index. When writesMemberCount is false, neither a model
+// nor a scalar writes a member count, so every model's intersection is its own
+// and no composition is walked.
+type memberCountReader struct {
 	propertyCounts    *ir.PropertyCountBounds
 	writesMemberCount bool
+}
+
+// newMemberCountReader returns the member-count reader over types, indexed by
+// index and read through lookup.
+func newMemberCountReader(types ir.TypeRegistry, lookup ir.TypeLookup, index *ir.AliasChainIndex) memberCountReader {
+	writes := false
+	for _, typeDef := range types {
+		if hasMemberCountBounds(typeDef) {
+			writes = true
+			break
+		}
+	}
+	return memberCountReader{
+		propertyCounts:    ir.NewPropertyCountBounds(lookup, index),
+		writesMemberCount: writes,
+	}
+}
+
+// hasMemberCountBounds reports whether typeDef is a non-nil Model or Scalar
+// declaring MinProperties or MaxProperties.
+func hasMemberCountBounds(typeDef ir.TypeDef) bool {
+	var constraints *ir.Constraints
+	switch typed := typeDef.(type) {
+	case *ir.Model:
+		if typed != nil {
+			constraints = typed.Constraints
+		}
+	case *ir.Scalar:
+		if typed != nil {
+			constraints = typed.Constraints
+		}
+	case *ir.Primitive, *ir.Union, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
+	default:
+	}
+	return constraints != nil && (constraints.MinProperties != nil || constraints.MaxProperties != nil)
+}
+
+// of returns the member counts an instance of model, the type id names, is
+// held to: the intersection of every model and alias scalar its composition
+// brings (ir.PropertyCountBounds), or its own when it composes none or no type
+// writes a member count.
+func (counts memberCountReader) of(id ir.TypeID, model *ir.Model) *ir.Constraints {
+	if !counts.writesMemberCount || model.Base == nil && len(model.Mixins) == 0 {
+		return model.Constraints
+	}
+	return counts.propertyCounts.Of(id)
+}
+
+// valueAdmission judges values against types over the run's alias-chain index
+// within a single shared judgment budget, recording the first finding where
+// the budget runs out. Like its reader, it is not safe for concurrent use.
+type valueAdmission struct {
+	reader    *ir.ValueAdmissionReader
+	unjudged  *ir.Diagnostic
+	judgments int
+}
+
+// newValueAdmission returns a budgeted value admission reader over lookup and
+// index, asking no source format because pass holds none.
+func newValueAdmission(lookup ir.TypeLookup, index *ir.AliasChainIndex) *valueAdmission {
+	return &valueAdmission{
+		reader:    ir.NewValueAdmissionReader(lookup, index, nil, nil),
+		judgments: maxValueJudgments,
+	}
+}
+
+// admits judges value against ref and own within the remaining judgment budget.
+// When the budget runs out, it records the first pass/budget-exceeded warning
+// at node and from and returns ir.AdmitsUnknown for this call and every call
+// after it.
+func (admission *valueAdmission) admits(ref ir.TypeRef, own *ir.Constraints, value ir.Value,
+	node string, from ir.Provenance,
+) ir.Admission {
+	if admission.unjudged != nil {
+		return ir.AdmitsUnknown
+	}
+	answer, spent, ok := admission.reader.Admits(ref, own, value, admission.judgments)
+	admission.judgments -= spent
+	if !ok {
+		admission.unjudged = new(unjudgedFinding(node, from))
+		return ir.AdmitsUnknown
+	}
+	return answer
+}
+
+// constraintsAdmit judges value against constraints alone, reusing the run's
+// compiled pattern cache.
+func (admission *valueAdmission) constraintsAdmit(constraints *ir.Constraints, value ir.Value) ir.Admission {
+	return admission.reader.ConstraintsAdmit(constraints, value)
+}
+
+// appendUnjudged appends the run's pass/budget-exceeded warning to diags when
+// the judgment budget ran out.
+func (admission *valueAdmission) appendUnjudged(diags []ir.Diagnostic) []ir.Diagnostic {
+	if admission.unjudged != nil {
+		diags = append(diags, *admission.unjudged)
+	}
+	return diags
 }
 
 // aliasChainBounds is what the aliases of a chain from one of them to its end
@@ -60,23 +155,19 @@ func newAliasChains(doc *ir.Document) *aliasChains {
 func newAliasChainsOver(types ir.TypeRegistry, lookup ir.TypeLookup) *aliasChains {
 	index := ir.NewAliasChainIndex(lookup)
 	aliasBounds := ir.NewAliasChainValues[aliasChainBounds](index, aliasBoundsStep{})
-	writesMemberCount := false
-	for _, typeDef := range types {
-		model, isModel := typeDef.(*ir.Model)
-		if isModel && model != nil && model.Constraints != nil && (model.Constraints.MinProperties != nil || model.Constraints.MaxProperties != nil) {
-			writesMemberCount = true
-			break
-		}
+	return &aliasChains{
+		types:       types,
+		index:       index,
+		aliasBounds: aliasBounds,
+		counts:      newMemberCountReader(types, lookup, index),
 	}
-	return &aliasChains{types: types, index: index, aliasBounds: aliasBounds, admission: ir.NewValueAdmissionReader(lookup, index, nil, nil),
-		judgments: maxValueJudgments, propertyCounts: ir.NewPropertyCountBounds(lookup, index), writesMemberCount: writesMemberCount}
 }
 
 // chainAnswer is what the chain of alias scalars from one type to its end says
-// of a value of it: the node the chain ends at, nil where it reaches nothing
-// declared or repeats a scalar; the bound sets of every alias from the type and
-// of the end; the shape a value of it is; and whether a value of it is encoded:
-// an alias on the way names a scheme, or the list it ends at holds an encoding.
+// of a value of it: the node the chain ends at, nil where it resolves to
+// nothing declared or repeats a scalar; the bound sets of every alias from the
+// type and of the end; the shape a value of it is; and whether a value of it
+// is encoded because an alias on the way or the list it ends at names a scheme.
 type chainAnswer struct {
 	end     ir.TypeDef
 	bounds  boundSets
@@ -85,7 +176,7 @@ type chainAnswer struct {
 }
 
 // settle reads the chain of alias scalars from target to its end, however long.
-// The shape is shapeNotChecked where the chain reaches nothing declared or
+// The shape is shapeNotChecked where the chain resolves to nothing declared or
 // repeats a scalar.
 func (chains *aliasChains) settle(target ir.TypeID) chainAnswer {
 	said, held := chains.aliasBounds.ValueFor(target)
@@ -101,12 +192,12 @@ func (chains *aliasChains) settle(target ir.TypeID) chainAnswer {
 	case *ir.Primitive:
 		reading.shape = primitiveShape(t.PrimitiveKind)
 	case *ir.List:
-		reading.shape, reading.encoded = shapeList, said.encoded || t.Encoding != nil
+		reading.shape, reading.encoded = shapeList, said.encoded || t.Encoding.Encodes()
 		reading.bounds = said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Tuple:
 		reading.shape, reading.bounds = shapeList, said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Model:
-		reading.shape, reading.bounds = shapeObject, said.bounds.then(boundSetsOf(chains.memberCounts(endID, t)))
+		reading.shape, reading.bounds = shapeObject, said.bounds.then(boundSetsOf(chains.counts.of(endID, t)))
 	case *ir.MapT:
 		reading.shape, reading.bounds = shapeObject, said.bounds.then(boundSetsOf(t.Constraints))
 	case *ir.Enum:
@@ -181,13 +272,13 @@ func (sets boundSets) intersection() ir.ConstraintIntersection {
 	return sets.intersected
 }
 
-// refuse reports whether ir refuses value by the keywords the sets agree on
-// (ir.ConstraintsAdmit); no set refuses nothing.
-func (sets boundSets) refuse(value *ir.Value) bool {
+// refuse reports whether admission refuses value by the keywords the sets
+// agree on, reusing its pattern cache; no set refuses nothing.
+func (sets boundSets) refuse(admission *valueAdmission, value *ir.Value) bool {
 	if sets.count == 0 {
 		return false
 	}
-	return ir.ConstraintsAdmit(sets.intersection().AgreedConstraints(), *value) == ir.AdmitsNo
+	return admission.constraintsAdmit(sets.intersection().AgreedConstraints(), *value) == ir.AdmitsNo
 }
 
 // bounds returns what the sets bound a value by: every keyword one set

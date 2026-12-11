@@ -69,6 +69,45 @@ func TestValidate_AModelsCountsAreIntersectedAcrossItsComposition(t *testing.T) 
 	}, found(t, doc, defaultCode))
 }
 
+// TestValidate_ScalarAliasMemberCountsAreReadWithoutModelCounts pins that when
+// no Model declares MinProperties or MaxProperties and only Scalar aliases
+// over models declare them, pass.Validate still intersects composed member
+// counts, reports crossed models and crossed cycles, and judges defaults.
+func TestValidate_ScalarAliasMemberCountsAreReadWithoutModelCounts(t *testing.T) {
+	t.Parallel()
+	one, two, three := new(int64(1)), new(int64(2)), new(int64(3))
+	doc := modelOf(
+		property("property/a/empty", ir.TypeRef{Target: "type/need-two"}, defaulted(&ir.Value{Kind: ir.ValueObject})),
+	)
+	crossed := &ir.Model{
+		ID: "type/crossed", Provenance: provAt("type/crossed"),
+		Base:   &ir.TypeRef{Target: "type/min-three"},
+		Mixins: []ir.TypeRef{{Target: "type/max-one"}},
+	}
+	for _, typeDef := range []ir.TypeDef{
+		&ir.Model{ID: "type/base", Provenance: provAt("type/base")},
+		&ir.Scalar{ID: "type/min-two", Base: &ir.TypeRef{Target: "type/base"}, Constraints: &ir.Constraints{MinProperties: two}, Provenance: provAt("type/min-two")},
+		&ir.Scalar{ID: "type/min-three", Base: &ir.TypeRef{Target: "type/base"}, Constraints: &ir.Constraints{MinProperties: three}, Provenance: provAt("type/min-three")},
+		&ir.Scalar{ID: "type/max-one", Base: &ir.TypeRef{Target: "type/base"}, Constraints: &ir.Constraints{MaxProperties: one}, Provenance: provAt("type/max-one")},
+		&ir.Model{ID: "type/need-two", Base: &ir.TypeRef{Target: "type/min-two"}, Provenance: provAt("type/need-two")},
+		crossed,
+		&ir.Model{ID: "type/cycA", Base: &ir.TypeRef{Target: "type/cycA-min"}, Provenance: provAt("type/cycA")},
+		&ir.Scalar{ID: "type/cycA-min", Base: &ir.TypeRef{Target: "type/cycB"}, Constraints: &ir.Constraints{MinProperties: three}, Provenance: provAt("type/cycA-min")},
+		&ir.Model{ID: "type/cycB", Base: &ir.TypeRef{Target: "type/cycB-max"}, Provenance: provAt("type/cycB")},
+		&ir.Scalar{ID: "type/cycB-max", Base: &ir.TypeRef{Target: "type/cycA"}, Constraints: &ir.Constraints{MaxProperties: one}, Provenance: provAt("type/cycB-max")},
+	} {
+		doc.Types[typeDef.Common().ID] = typeDef
+	}
+
+	assert.ElementsMatch(t, []finding{
+		{"type/crossed", "bounds admit no object: none has at least 3 members and at most 1"},
+		{"type/cycA", crossedCycleAt(3, 1)},
+	}, found(t, doc, boundsCode))
+	assert.Equal(t, []finding{
+		{"property/a/empty", "default lies outside the bounds declared for it"},
+	}, found(t, doc, defaultCode))
+}
+
 // countedChains are the compositions TestValidate_MemberCountsCostLinearWork
 // validates at a size: n models, each writing a minimum of its place in the
 // chain, composed in a chain of bases and in a chain of mixins each named

@@ -48,13 +48,15 @@ func TestCheckValues_ReadsEachChainOnceAcrossManyDefaults(t *testing.T) {
 	for i, n := range []int{1000, 2000, 4000} {
 		doc := defaultsDownAChain(n)
 		reads := 0
-		chains := newAliasChainsOver(doc.Types, func(id ir.TypeID) (ir.TypeDef, bool) {
+		lookup := func(id ir.TypeID) (ir.TypeDef, bool) {
 			reads++
 			typeDef, held := doc.Types[id]
 			return typeDef, held
-		})
+		}
+		chains := newAliasChainsOver(doc.Types, lookup)
+		admission := newValueAdmission(lookup, chains.index)
 
-		diags := checkValues(doc, chains, liveTypeIDs(doc))
+		diags := checkValues(doc, chains, admission, liveTypeIDs(doc))
 
 		require.Len(t, diags, n, "%d aliases: every default lies outside the far alias's maximum", n)
 		for _, diagnostic := range diags {
@@ -82,11 +84,16 @@ func TestAliasChains_JudgeTheKeywordsTheirSetsAgreeOn(t *testing.T) {
 		"type/A2": &ir.Scalar{ID: "type/A2", Base: &ir.TypeRef{Target: "type/A1"}, Constraints: &ir.Constraints{Pattern: "^c"}},
 	}}
 	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	check := boundsCheck{types: doc.Types, chains: chains, counts: chains.counts}
 
 	crossing := &ir.Constraints{MaxLength: new(int64(2)), Pattern: "^b"}
 	assert.Equal(t, "bounds admit no string: none has at least 3 characters and at most 2",
-		chains.unsatisfiable(crossing, "type/A2", shapeNotChecked))
-	site := valueSite{chains: chains, node: "property/p", ref: ir.TypeRef{Target: "type/A2"}, own: &ir.Constraints{MaxLength: new(int64(4)), Pattern: "^b"}}
+		check.unsatisfiable(crossing, "type/A2", shapeNotChecked))
+	site := valueSite{
+		chains: chains, admission: admission, node: "property/p",
+		ref: ir.TypeRef{Target: "type/A2"}, own: &ir.Constraints{MaxLength: new(int64(4)), Pattern: "^b"},
+	}
 	assert.Equal(t, "lies outside the bounds declared for it", site.fits(&ir.Value{Kind: ir.ValueString, String: "abcde"}))
 	assert.Equal(t, "is no value type/A2 admits", site.fits(&ir.Value{Kind: ir.ValueString, String: "zzz"}),
 		"the position's own pattern")
@@ -107,8 +114,57 @@ func TestAliasChains_LeaveAKeywordTheirSetsConflictOnOut(t *testing.T) {
 		"type/far":  &ir.Scalar{ID: "type/far", Base: &ir.TypeRef{Target: small}, Constraints: &ir.Constraints{Max: new(ir.BigVal("1p4"))}},
 	}}
 	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	check := boundsCheck{types: doc.Types, chains: chains, counts: chains.counts}
 
-	assert.Empty(t, chains.unsatisfiable(&ir.Constraints{Min: new(ir.BigVal("10"))}, "type/near", shapeNotChecked))
-	site := valueSite{chains: chains, node: "property/p", ref: ir.TypeRef{Target: "type/near"}}
+	assert.Empty(t, check.unsatisfiable(&ir.Constraints{Min: new(ir.BigVal("10"))}, "type/near", shapeNotChecked))
+	site := valueSite{chains: chains, admission: admission, node: "property/p", ref: ir.TypeRef{Target: "type/near"}}
 	assert.Equal(t, "is no value type/near admits", site.fits(&ir.Value{Kind: ir.ValueNumber, Number: "300"}))
+}
+
+// TestMemberCountReader_SkipsPropertyCountBoundsWhenNoTypeWritesCounts holds
+// the cold path of memberCountReader: when neither a Model nor a Scalar
+// declares MinProperties or MaxProperties (typed-nil entries included),
+// writesMemberCount stays false and memberCountReader.of returns model's own
+// Constraints without querying PropertyCountBounds. Once a Scalar alias writes
+// MinProperties, writesMemberCount is true and composition is queried.
+func TestMemberCountReader_SkipsPropertyCountBoundsWhenNoTypeWritesCounts(t *testing.T) {
+	t.Parallel()
+	subOwn := &ir.Constraints{MinLength: new(int64(1))}
+	sub := &ir.Model{ID: "type/Sub", Base: &ir.TypeRef{Target: "type/Base"}, Constraints: subOwn}
+	coldTypes := ir.TypeRegistry{
+		"type/Base":      &ir.Model{ID: "type/Base"},
+		"type/Sub":       sub,
+		"type/NilModel":  (*ir.Model)(nil),
+		"type/NilScalar": (*ir.Scalar)(nil),
+	}
+	reads := 0
+	counting := func(types ir.TypeRegistry) ir.TypeLookup {
+		return func(id ir.TypeID) (ir.TypeDef, bool) {
+			reads++
+			typeDef, held := types[id]
+			return typeDef, held
+		}
+	}
+	cold := newAliasChainsOver(coldTypes, counting(coldTypes))
+	require.False(t, cold.counts.writesMemberCount)
+	reads = 0
+	assert.Same(t, subOwn, cold.counts.of("type/Sub", sub))
+	assert.Zero(t, reads, "cold path skips PropertyCountBounds lookups")
+
+	aliasMin := new(int64(2))
+	warmSub := &ir.Model{ID: "type/Sub", Base: &ir.TypeRef{Target: "type/BoundedAlias"}}
+	warmTypes := ir.TypeRegistry{
+		"type/Base":         &ir.Model{ID: "type/Base"},
+		"type/BoundedAlias": &ir.Scalar{ID: "type/BoundedAlias", Base: &ir.TypeRef{Target: "type/Base"}, Constraints: &ir.Constraints{MinProperties: aliasMin}},
+		"type/Sub":          warmSub,
+	}
+	warm := newAliasChainsOver(warmTypes, counting(warmTypes))
+	require.True(t, warm.counts.writesMemberCount)
+	reads = 0
+	got := warm.counts.of("type/Sub", warmSub)
+	require.NotNil(t, got)
+	require.NotNil(t, got.MinProperties)
+	assert.Equal(t, int64(2), *got.MinProperties)
+	assert.Positive(t, reads, "warm path reads PropertyCountBounds")
 }

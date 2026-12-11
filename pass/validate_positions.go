@@ -64,7 +64,7 @@ func propertyPosition(parent *position, pr *ir.Property, owner string) *position
 	}
 	*parent = position{
 		node: node, from: pr.Provenance, typ: pr.Type, own: pr.Constraints,
-		encoded: pr.Encoding != nil, def: pr.Default, examples: pr.Examples,
+		encoded: pr.Encoding.Encodes(), def: pr.Default, examples: pr.Examples,
 	}
 	return parent
 }

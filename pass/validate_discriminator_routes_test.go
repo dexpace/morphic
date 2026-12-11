@@ -253,6 +253,36 @@ func TestValidate_ASubtypeRoutedOnlyThroughItsSubtypesIsWordedSo(t *testing.T) {
 			"type/pet": {holds: true}, "type/cat": {supertypes: []ir.TypeID{"type/pet"}, holds: true, routes: []ir.TypeID{"type/kitten"}},
 			"type/kitten": {supertypes: []ir.TypeID{"type/cat"}},
 		}, map[ir.TypeID]bool{"type/cat": false}},
+		{"a diamond Implements hierarchy with routed leaf marks both intermediates", map[ir.TypeID]level{
+			"type/base": {holds: true, routes: []ir.TypeID{"type/leaf"}},
+			"type/midA": {supertypes: []ir.TypeID{"type/base"}},
+			"type/midB": {supertypes: []ir.TypeID{"type/base"}},
+			"type/leaf": {supertypes: []ir.TypeID{"type/midA", "type/midB"}},
+		}, map[ir.TypeID]bool{"type/midA": true, "type/midB": true}},
+		{"a diamond Implements hierarchy with unrouted leaf marks neither intermediate", map[ir.TypeID]level{
+			"type/base": {holds: true},
+			"type/midA": {supertypes: []ir.TypeID{"type/base"}},
+			"type/midB": {supertypes: []ir.TypeID{"type/base"}},
+			"type/leaf": {supertypes: []ir.TypeID{"type/midA", "type/midB"}},
+		}, map[ir.TypeID]bool{"type/midA": false, "type/midB": false, "type/leaf": false}},
+		{"a deep diamond propagates routed status to all ancestors", map[ir.TypeID]level{
+			"type/base": {holds: true, routes: []ir.TypeID{"type/leaf"}},
+			"type/topA": {supertypes: []ir.TypeID{"type/base"}},
+			"type/topB": {supertypes: []ir.TypeID{"type/base"}},
+			"type/midA": {supertypes: []ir.TypeID{"type/topA"}},
+			"type/midB": {supertypes: []ir.TypeID{"type/topB"}},
+			"type/leaf": {supertypes: []ir.TypeID{"type/midA", "type/midB"}},
+		}, map[ir.TypeID]bool{"type/topA": true, "type/topB": true, "type/midA": true, "type/midB": true}},
+		{"cyclic subtypes with one routed subtype mark the other as routed through subtypes", map[ir.TypeID]level{
+			"type/base": {holds: true, routes: []ir.TypeID{"type/b"}},
+			"type/a":    {supertypes: []ir.TypeID{"type/base", "type/b"}},
+			"type/b":    {supertypes: []ir.TypeID{"type/a"}},
+		}, map[ir.TypeID]bool{"type/a": true}},
+		{"cyclic subtypes with no routed subtype report both unrouted", map[ir.TypeID]level{
+			"type/base": {holds: true},
+			"type/a":    {supertypes: []ir.TypeID{"type/base", "type/b"}},
+			"type/b":    {supertypes: []ir.TypeID{"type/a"}},
+		}, map[ir.TypeID]bool{"type/a": false, "type/b": false}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -260,4 +290,24 @@ func TestValidate_ASubtypeRoutedOnlyThroughItsSubtypesIsWordedSo(t *testing.T) {
 			assert.Equal(t, c.throughSubtypes, throughSubtypes)
 		})
 	}
+}
+
+// TestValidate_UnroutedDiscriminatorFindingsCarryHolderProvenance pins that
+// pass/discriminator-unrouted-variant infos carry the union's or base model's
+// source provenance with Node set while preserving SeverityInfo.
+func TestValidate_UnroutedDiscriminatorFindingsCarryHolderProvenance(t *testing.T) {
+	t.Parallel()
+	unionDoc := routedUnion(nil, "")
+	unionDoc.Types["type/u"].Common().Provenance = ir.Provenance{Source: 3, Pointer: "/components/schemas/U"}
+	unionFound := withCode(validated(t, unionDoc), unroutedVariant)
+	require.Len(t, unionFound, 1)
+	assert.Equal(t, ir.SeverityInfo, unionFound[0].Severity)
+	assert.Equal(t, ir.Provenance{Source: 3, Pointer: "/components/schemas/U", Node: "type/u"}, unionFound[0].Provenance)
+
+	hierDoc := routedHierarchy()
+	hierDoc.Types["type/base"].Common().Provenance = ir.Provenance{Source: 4, Pointer: "/components/schemas/Base"}
+	hierFound := withCode(validated(t, hierDoc), unroutedVariant)
+	require.Len(t, hierFound, 1)
+	assert.Equal(t, ir.SeverityInfo, hierFound[0].Severity)
+	assert.Equal(t, ir.Provenance{Source: 4, Pointer: "/components/schemas/Base", Node: "type/base"}, hierFound[0].Provenance)
 }

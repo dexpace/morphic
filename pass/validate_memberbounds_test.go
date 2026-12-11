@@ -31,36 +31,41 @@ func boundedEnum(valueType ir.PrimitiveKind, constraints *ir.Constraints, values
 
 // TestValidate_AMemberItsEnumsBoundsRefuseIsNamed holds
 // pass/enum-member-outside-bounds to one warning per enum, at the enum, naming
-// each member its own bounds refuse with each bound refusing it, as the value
-// admission reader judges a member: a member a pattern alone may refuse, which
-// the reader answers unknown for as it evaluates no pattern, is not named, and
-// an enum every member of which its bounds refuse, or none, draws nothing, the
-// first being its compiler's to report at the position.
+// each member its own bounds refuse with each refusing bound and written limit
+// formatted as an English series and an actionable next step. A member only an
+// unsupported pattern may refuse is not named, and an enum every member of
+// which its bounds refuse, or none, draws nothing.
 func TestValidate_AMemberItsEnumsBoundsRefuseIsNamed(t *testing.T) {
 	t.Parallel()
+	const suffix = "; drop the refused members or widen the enum bounds"
 	maxThree := &ir.Constraints{MaxLength: new(int64(3))}
 	bytesOf := func(text string) ir.Value { return ir.Value{Kind: ir.ValueBytes, Bytes: []byte(text)} }
 	for _, tc := range []struct {
 		name string
 		doc  *ir.Document
-		// message is the one finding's, "" for none.
+		// message is the refusing-members clause of the one finding, "" for none.
 		message string
 	}{
 		{"one member past a length", boundedEnum(ir.PrimitiveString, maxThree, *text("a"), *text("abcd")),
-			`"abcd" by its maxLength`},
+			`"abcd" by its maxLength of 3`},
 		{"every member past a length", boundedEnum(ir.PrimitiveString, maxThree, *text("abcd"), *text("abcde")), ""},
 		{"no member past a length", boundedEnum(ir.PrimitiveString, maxThree, *text("a"), *text("abc")), ""},
 		{"no bounds", boundedEnum(ir.PrimitiveString, nil, *text("a"), *text("abcd")), ""},
-		{"a member only a pattern may refuse", boundedEnum(ir.PrimitiveString, &ir.Constraints{Pattern: "^(?!b)"}, *text("a"), *text("b")), ""},
-		{"a length beside a pattern", boundedEnum(ir.PrimitiveString, &ir.Constraints{Pattern: "^(?!b)", MaxLength: new(int64(3))},
-			*text("a"), *text("abcd")), `"abcd" by its maxLength`},
+		{"a member only an unsupported pattern may refuse", boundedEnum(ir.PrimitiveString, &ir.Constraints{Pattern: "^(?!b)"}, *text("a"), *text("b")), ""},
+		{"a member refused by a supported pattern", boundedEnum(ir.PrimitiveString, &ir.Constraints{Pattern: "^a"}, *text("ab"), *text("bb")),
+			`"bb" by its pattern of "^a"`},
+		{"a length beside an unsupported pattern", boundedEnum(ir.PrimitiveString, &ir.Constraints{Pattern: "^(?!b)", MaxLength: new(int64(3))},
+			*text("a"), *text("abcd")), `"abcd" by its maxLength of 3`},
 		{"a member under a minimum length", boundedEnum(ir.PrimitiveString, &ir.Constraints{MinLength: new(int64(2))},
-			*text("a"), *text("ab"), *text("b")), `"a" by its minLength; "b" by its minLength`},
+			*text("a"), *text("ab"), *text("b")), `"a" by its minLength of 2; "b" by its minLength of 2`},
 		{"numbers past each numeric bound", boundedEnum(ir.PrimitiveInteger, withMultiple(numeric("1", "0", "100", "101"), "2"),
 			*number("2"), *number("200"), *number("7"), *number("-2")),
-			"200 by its max and exclusiveMax; 7 by its multipleOf; -2 by its min and exclusiveMin"},
+			"200 by its max of 100 and exclusiveMax of 101; 7 by its multipleOf of 2; -2 by its min of 1 and exclusiveMin of 0"},
+		{"a number past three bounds uses English series punctuation", boundedEnum(ir.PrimitiveInteger, withMultiple(numeric("10", "10", "", ""), "5"),
+			*number("15"), *number("7")),
+			"7 by its min of 10, exclusiveMin of 10 and multipleOf of 5"},
 		{"bytes past a length", boundedEnum(ir.PrimitiveBytes, maxThree, bytesOf("ab"), bytesOf("abcd")),
-			`bytes:YWJjZA by its maxLength`},
+			`bytes:YWJjZA by its maxLength of 3`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -69,7 +74,7 @@ func TestValidate_AMemberItsEnumsBoundsRefuseIsNamed(t *testing.T) {
 				assert.Empty(t, got)
 				return
 			}
-			assert.Equal(t, []finding{{"type/x", "enum lists members its own bounds refuse, so no instance is one of them: " + tc.message}}, got)
+			assert.Equal(t, []finding{{"type/x", "enum lists members its own bounds refuse, so no instance is one of them: " + tc.message + suffix}}, got)
 		})
 	}
 }
@@ -93,7 +98,8 @@ func TestValidate_AnEnumEveryMemberOfWhichItsBoundsRefuseDrawsNoMemberFinding(t 
 		}
 	}
 	unbounded := boundedEnum(ir.PrimitiveString, &ir.Constraints{MaxLength: new(int64(1))}, *text("bb"), symbol)
-	assert.Equal(t, []finding{{"type/x", `enum lists members its own bounds refuse, so no instance is one of them: "bb" by its maxLength`}},
+	assert.Equal(t, []finding{{"type/x",
+		`enum lists members its own bounds refuse, so no instance is one of them: "bb" by its maxLength of 1; drop the refused members or widen the enum bounds`}},
 		found(t, unbounded, memberBoundsCode), "uncrossed, the symbol is admitted and the string named")
 }
 
@@ -102,8 +108,7 @@ func TestValidate_AnEnumEveryMemberOfWhichItsBoundsRefuseDrawsNoMemberFinding(t 
 // rather than listed: each count or number field, set alone to a limit that
 // leaves one candidate member admitted and refuses another
 // (ir.ConstraintsAdmit), draws the finding naming that field by its JSON
-// member. A field ir judges no member by draws none, and at least the bounds
-// ir declares today are reached.
+// member and written limit.
 func TestMemberBounds_NameEveryBoundIrRefusesAMemberBy(t *testing.T) {
 	t.Parallel()
 	numbers := []ir.Value{*number("1"), *number("5"), *number("20")}
@@ -128,7 +133,7 @@ func TestMemberBounds_NameEveryBoundIrRefusesAMemberBy(t *testing.T) {
 				}
 				got := found(t, boundedEnum(valueType, alone, append([]ir.Value{*admitted}, refused...)...), memberBoundsCode)
 				if assert.Len(t, got, 1, "%s %s", name, limit) {
-					assert.Contains(t, got[0].message, " by its "+name, "%s %s names the field", name, limit)
+					assert.Contains(t, got[0].message, " by its "+name+" of "+limit, "%s %s names the field and limit", name, limit)
 				}
 				named[name] = true
 			}

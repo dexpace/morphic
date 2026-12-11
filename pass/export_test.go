@@ -70,8 +70,8 @@ func Families() int { return len(families(&ir.Document{}, walked{}, nil)) }
 // NameFamilies is how many families of scopes Names reads, each after a check
 // of its context.
 func NameFamilies() int {
-	var nameReader nameReader
-	return len(nameReader.families())
+	var check nameCheck
+	return len(check.families())
 }
 
 // FamilyAllocs returns the allocations one run of each rule family Validate
@@ -183,6 +183,18 @@ const MaxValueJudgments = maxValueJudgments
 // reader held to judgments, for the external tests that spend them.
 func ValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
 	chains := newAliasChains(doc)
-	chains.judgments = judgments
-	return checkValues(doc, chains, liveTypeIDs(doc))
+	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission.judgments = judgments
+	return checkValues(doc, chains, admission, liveTypeIDs(doc))
+}
+
+// DiscriminatorAndValueFindingsWithin runs checkDiscriminators and checkValues
+// over doc sharing one value admission budget held to judgments.
+func DiscriminatorAndValueFindingsWithin(doc *ir.Document, judgments int) []ir.Diagnostic {
+	live := liveTypeIDs(doc)
+	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index)
+	admission.judgments = judgments
+	diags := checkDiscriminators(doc, live, irfacts.New(doc), chains, admission)
+	return append(diags, checkValues(doc, chains, admission, live)...)
 }

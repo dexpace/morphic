@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/dexpace/morphic/ir"
+	"github.com/dexpace/morphic/scratchstate"
 )
 
 var _ Pass = Names{}
@@ -38,6 +39,19 @@ func (Names) Run(ctx context.Context, doc *ir.Document) (*ir.Document, []ir.Diag
 	return doc, diags
 }
 
+// nameCheck drives the scope families of [Names] over one [nameReader] and
+// keeps the per-family scratch buffers used by union variants and inherited
+// properties.
+type nameCheck struct {
+	reader nameReader
+	// variants maps each type a union's variants name to the first naming it.
+	variants scratchstate.Map[ir.TypeID, int]
+	// owners and wires hold, for each party of the models' own properties read
+	// as one list, the index of the model that declares it and its wire name.
+	owners []int32
+	wires  []string
+}
+
 // checkNames reads every scope whose names a target renders into one
 // namespace, a family of scopes at a time, and returns what they report, or
 // ctx's error alone once ctx is done. It asks ctx before each family and after
@@ -49,8 +63,8 @@ func checkNames(ctx context.Context, doc *ir.Document) ([]ir.Diagnostic, error) 
 	if doc == nil {
 		return nil, nil
 	}
-	var nameReader nameReader
-	for _, family := range nameReader.families() {
+	var check nameCheck
+	for _, family := range check.families() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -59,19 +73,19 @@ func checkNames(ctx context.Context, doc *ir.Document) ([]ir.Diagnostic, error) 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return nameReader.diags, nil
+	return check.reader.diags, nil
 }
 
-// families returns the families of scopes r reads, in the order they report.
-func (r *nameReader) families() []func(*ir.Document) {
-	return []func(*ir.Document){r.services, r.groups, r.headers, r.types, r.auth, r.inherited}
+// families returns the families of scopes c reads, in the order they report.
+func (c *nameCheck) families() []func(*ir.Document) {
+	return []func(*ir.Document){c.services, c.groups, c.headers, c.types, c.auth, c.inherited}
 }
 
 // services reads the document's services as one scope.
-func (r *nameReader) services(doc *ir.Document) {
+func (c *nameCheck) services(doc *ir.Document) {
 	svcs := doc.Services
-	if r.readScope(byWords, len(svcs), func(i int) ir.Naming { return svcs[i].Name }) {
-		r.report(scope{one: "service", many: "services",
+	if c.reader.readScope(byWords, len(svcs), func(i int) ir.Naming { return svcs[i].Name }) {
+		c.reader.report(scope{one: "service", many: "services",
 			ids: idsOf(len(svcs), func(i int) string { return string(svcs[i].ID) })})
 	}
 }
@@ -81,37 +95,37 @@ func (r *nameReader) services(doc *ir.Document) {
 // ir.ForEachGroup's bounds go unread, which validate reports as
 // ir/walk-truncated. An operation overloading another (OverloadOf) is compared
 // like any other, as no compiler sets one yet.
-func (r *nameReader) groups(doc *ir.Document) {
+func (c *nameCheck) groups(doc *ir.Document) {
 	for _, svc := range doc.Services {
-		r.groupList("service", string(svc.ID), svc.Groups)
+		c.groupList("service", string(svc.ID), svc.Groups)
 	}
 	ir.ForEachGroup(doc, func(operationGroup ir.OperationGroup) {
-		r.groupList("operation group", string(operationGroup.ID), operationGroup.Groups)
+		c.groupList("operation group", string(operationGroup.ID), operationGroup.Groups)
 		operations := operationGroup.Operations
-		if r.readScope(byWords, len(operations), func(i int) ir.Naming { return operations[i].Name }) {
-			r.report(scope{in: "operation group", id: string(operationGroup.ID), one: "operation", many: "operations",
+		if c.reader.readScope(byWords, len(operations), func(i int) ir.Naming { return operations[i].Name }) {
+			c.reader.report(scope{in: "operation group", id: string(operationGroup.ID), one: "operation", many: "operations",
 				ids: idsOf(len(operations), func(i int) string { return string(operations[i].ID) })})
 		}
 		for i := range operations {
-			r.params(operations[i].ID, operations[i].Params)
-			r.choices(operations[i].ID, operations[i].ParamChoices)
+			c.params(operations[i].ID, operations[i].Params)
+			c.choices(operations[i].ID, operations[i].ParamChoices)
 		}
 	})
 }
 
 // groupList reads groups, held by the in named id, as one scope compared
-// joined.
-func (r *nameReader) groupList(in, id string, groups []ir.OperationGroup) {
-	if r.readScope(byJoinedWords, len(groups), func(i int) ir.Naming { return groups[i].Name }) {
-		r.report(scope{in: in, id: id, one: "operation group", many: "operation groups",
+// without word breaks.
+func (c *nameCheck) groupList(in, id string, groups []ir.OperationGroup) {
+	if c.reader.readScope(byJoinedWords, len(groups), func(i int) ir.Naming { return groups[i].Name }) {
+		c.reader.report(scope{in: in, id: id, one: "operation group", many: "operation groups",
 			ids: idsOf(len(groups), func(i int) string { return string(groups[i].ID) })})
 	}
 }
 
 // params reads the parameters of the operation operation as one scope.
-func (r *nameReader) params(operation ir.OperationID, params []ir.Parameter) {
-	if r.readScope(byWords, len(params), func(i int) ir.Naming { return params[i].Name }) {
-		r.report(scope{in: "operation", id: string(operation), one: "parameter", many: "parameters",
+func (c *nameCheck) params(operation ir.OperationID, params []ir.Parameter) {
+	if c.reader.readScope(byWords, len(params), func(i int) ir.Naming { return params[i].Name }) {
+		c.reader.report(scope{in: "operation", id: string(operation), one: "parameter", many: "parameters",
 			ids: idsOf(len(params), func(i int) string { return string(params[i].ID) })})
 	}
 }
@@ -119,43 +133,43 @@ func (r *nameReader) params(operation ir.OperationID, params []ir.Parameter) {
 // choices reads the parameter choices of the operation operation as one scope,
 // and each choice's variants as one of its own. Neither holds an ID, so a party
 // is named by its index, and a target tells two named alike apart by position.
-func (r *nameReader) choices(operation ir.OperationID, choices []ir.ParamChoice) {
-	if r.readScope(byWords, len(choices), func(i int) ir.Naming { return choices[i].Name }) {
-		r.report(scope{in: "operation", id: string(operation), one: "parameter choice", many: "parameter choices",
+func (c *nameCheck) choices(operation ir.OperationID, choices []ir.ParamChoice) {
+	if c.reader.readScope(byWords, len(choices), func(i int) ir.Naming { return choices[i].Name }) {
+		c.reader.report(scope{in: "operation", id: string(operation), one: "parameter choice", many: "parameter choices",
 			apart: "position"})
 	}
 	for i := range choices {
 		variants := choices[i].Variants
-		if r.readScope(byWords, len(variants), func(k int) ir.Naming { return variants[k].Name }) {
-			r.report(scope{in: "parameter choice " + strconv.Itoa(i) + " of operation", id: string(operation),
+		if c.reader.readScope(byWords, len(variants), func(k int) ir.Naming { return variants[k].Name }) {
+			c.reader.report(scope{in: "parameter choice " + strconv.Itoa(i) + " of operation", id: string(operation),
 				one: "variant", many: "variants", apart: "position"})
 		}
 	}
 }
 
 // types reads the parts of every live type, each type's as one scope, and then
-// the declared types as one scope of their own, compared joined. An anonymous
-// type is left out of that one: a target may inline it rather than name it,
-// and its hint is a suggestion, which a target settles against any other name
-// by ID. So is a type a target resolves through its type table, which it never
-// declares.
-func (r *nameReader) types(doc *ir.Document) {
+// the declared types as one scope of their own, compared without word breaks.
+// An anonymous type is left out of that one: a target may inline it rather
+// than name it, and its hint is a suggestion, which a target settles against
+// any other name by ID. So is a type a target resolves through its type table,
+// which it never declares.
+func (c *nameCheck) types(doc *ir.Document) {
 	ids := liveTypeIDs(doc)
 	for _, id := range ids {
-		r.typeParts(id, doc.Types[id])
+		c.typeParts(id, doc.Types[id])
 	}
 	declared := ids[:0]
-	r.parties = r.parties[:0]
+	c.reader.parties = c.reader.parties[:0]
 	for _, id := range ids {
 		typeDef := doc.Types[id]
 		if typeDef.Common().Anonymous || builtIn(typeDef) {
 			continue
 		}
 		declared = append(declared, id)
-		r.parties = append(r.parties, partyOf(typeDef.Common().Name))
+		c.reader.parties = append(c.reader.parties, partyOf(typeDef.Common().Name))
 	}
-	if r.read(byJoinedWords) {
-		r.report(scope{one: "type", many: "types",
+	if c.reader.read(byJoinedWords) {
+		c.reader.report(scope{one: "type", many: "types",
 			ids: idsOf(len(declared), func(i int) string { return string(declared[i]) })})
 	}
 }
@@ -174,30 +188,30 @@ func builtIn(typeDef ir.TypeDef) bool {
 }
 
 // typeParts reads the named parts of the type at id, its properties, members
-// or variants, as one scope, a union's variants compared joined. A model's are
-// its own properties; inherited reads the rest. A variant naming the type an
-// earlier one names is read as naming nothing, which read passes over: the two
-// share a name because they share a type, which the repeated-variant finding
-// reports (docs/ir/unions.md#a-type-listed-twice).
-func (r *nameReader) typeParts(id ir.TypeID, typeDef ir.TypeDef) {
+// or variants, as one scope, a union's variants compared without word breaks.
+// A model's are its own properties; inherited reads the rest. A variant naming
+// the type an earlier one names is read as naming nothing, which read passes
+// over: the two share a name because they share a type, which the
+// repeated-variant finding reports (docs/ir/unions.md#a-type-listed-twice).
+func (c *nameCheck) typeParts(id ir.TypeID, typeDef ir.TypeDef) {
 	switch t := typeDef.(type) {
 	case *ir.Model:
-		if r.readScope(byWords, len(t.Properties), func(i int) ir.Naming { return t.Properties[i].Name }) {
-			r.report(scope{in: "model", id: string(id), one: "property", many: "properties"})
+		if c.reader.readScope(byWords, len(t.Properties), func(i int) ir.Naming { return t.Properties[i].Name }) {
+			c.reader.report(scope{in: "model", id: string(id), one: "property", many: "properties"})
 		}
 	case *ir.Enum:
-		if r.readScope(byWords, len(t.Members), func(i int) ir.Naming { return t.Members[i].Name }) {
-			r.report(scope{in: "enum", id: string(id), one: "member", many: "members"})
+		if c.reader.readScope(byWords, len(t.Members), func(i int) ir.Naming { return t.Members[i].Name }) {
+			c.reader.report(scope{in: "enum", id: string(id), one: "member", many: "members"})
 		}
 	case *ir.Union:
-		first := r.firstVariants(t)
-		if r.readScope(byJoinedWords, len(t.Variants), func(i int) ir.Naming {
+		first := c.firstVariants(t)
+		if c.reader.readScope(byJoinedWords, len(t.Variants), func(i int) ir.Naming {
 			if first[t.Variants[i].Type.Target] != i {
 				return ir.Naming{}
 			}
 			return t.Variants[i].Name
 		}) {
-			r.report(scope{in: "union", id: string(id), one: "variant", many: "variants",
+			c.reader.report(scope{in: "union", id: string(id), one: "variant", many: "variants",
 				ids: idsOf(len(t.Variants), func(i int) string { return string(t.Variants[i].Type.Target) })})
 		}
 	case *ir.Primitive, *ir.Scalar, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
@@ -207,9 +221,9 @@ func (r *nameReader) typeParts(id ir.TypeID, typeDef ir.TypeDef) {
 }
 
 // firstVariants maps each type a variant of union names to the first variant
-// naming it, in a map r reuses for every union.
-func (r *nameReader) firstVariants(union *ir.Union) map[ir.TypeID]int {
-	first := r.variants.Emptied()
+// naming it, in a map c reuses for every union.
+func (c *nameCheck) firstVariants(union *ir.Union) map[ir.TypeID]int {
+	first := c.variants.Emptied()
 	for i, variant := range slices.Backward(union.Variants) {
 		first[variant.Type.Target] = i
 	}
@@ -217,14 +231,14 @@ func (r *nameReader) firstVariants(union *ir.Union) map[ir.TypeID]int {
 }
 
 // auth reads the document's auth schemes as one scope, in ID order.
-func (r *nameReader) auth(doc *ir.Document) {
+func (c *nameCheck) auth(doc *ir.Document) {
 	ids := slices.Sorted(maps.Keys(doc.Auth))
-	r.parties = r.parties[:0]
+	c.reader.parties = c.reader.parties[:0]
 	for _, id := range ids {
-		r.parties = append(r.parties, partyOf(doc.Auth[id].Name))
+		c.reader.parties = append(c.reader.parties, partyOf(doc.Auth[id].Name))
 	}
-	if r.read(byWords) {
-		r.report(scope{one: "auth scheme", many: "auth schemes",
+	if c.reader.read(byWords) {
+		c.reader.report(scope{one: "auth scheme", many: "auth schemes",
 			ids: idsOf(len(ids), func(i int) string { return string(ids[i]) })})
 	}
 }

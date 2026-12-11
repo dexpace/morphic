@@ -5,7 +5,6 @@ package pass
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -46,13 +45,13 @@ func checkDuplicateMemberIDs(doc *ir.Document, live []ir.TypeID) []ir.Diagnostic
 }
 
 // checkMembersOutsideBounds warns at each Enum whose own Constraints refuse
-// some of its members, as the run's value admission reader judges them, naming
-// each with the bounds refusing it (pass/enum-member-outside-bounds,
-// docs/ir/enums.md#bounds); a member the reader cannot judge is not named. An
-// enum they refuse every member of is the compiler's to report
-// (openapi/unsatisfiable-schema), and one whose bounds admit no value of its
-// kind is pass/bounds-admit-no-value's.
-func checkMembersOutsideBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
+// some of its members, naming each member with the bounds and limits refusing
+// it (pass/enum-member-outside-bounds, docs/ir/enums.md#bounds); a member the
+// reader cannot judge is not named. An enum whose bounds refuse every member
+// is the compiler's to report (openapi/unsatisfiable-schema), and one whose
+// bounds admit no value of its kind is pass/bounds-admit-no-value's.
+func checkMembersOutsideBounds(doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) []ir.Diagnostic {
+	bounds := boundsCheck{types: doc.Types, chains: chains, counts: chains.counts}
 	var diags []ir.Diagnostic
 	for _, id := range live {
 		enum, ok := doc.Types[id].(*ir.Enum)
@@ -61,36 +60,36 @@ func checkMembersOutsideBounds(doc *ir.Document, chains *aliasChains, live []ir.
 		}
 		refused := 0
 		for i := range enum.Members {
-			if memberRefused(chains, id, &enum.Members[i]) {
+			if memberRefused(admission, enum.Constraints, &enum.Members[i]) {
 				refused++
 			}
 		}
-		if refused == 0 || refused == len(enum.Members) || chains.typeUnsatisfiable(id, enum) != "" {
+		if refused == 0 || refused == len(enum.Members) || bounds.typeUnsatisfiable(id, enum) != "" {
 			continue
 		}
 		diags = append(diags, diagAt("pass/enum-member-outside-bounds",
-			"enum lists members its own bounds refuse, so no instance is one of them: "+refusedMembers(chains, id, enum),
+			"enum lists members its own bounds refuse, so no instance is one of them: "+
+				refusedMembers(admission, enum)+"; drop the refused members or widen the enum bounds",
 			string(id), enum.Provenance))
 	}
 	return diags
 }
 
 // memberRefused reports whether the run's value admission reader refuses
-// enumMember's value against the enum the type id names, which lists it, so
-// only the enum's bounds can.
-func memberRefused(chains *aliasChains, id ir.TypeID, enumMember *ir.EnumMember) bool {
-	admission, _, _ := chains.admission.Admits(ir.TypeRef{Target: id}, nil, enumMember.Value, math.MaxInt)
-	return admission == ir.AdmitsNo
+// enumMember's value against constraints alone, reusing the run's pattern
+// cache.
+func memberRefused(admission *valueAdmission, constraints *ir.Constraints, enumMember *ir.EnumMember) bool {
+	return admission.constraintsAdmit(constraints, enumMember.Value) == ir.AdmitsNo
 }
 
-// refusedMembers spells each member of enum, the type id names, that its
-// bounds refuse (memberRefused), in member order, with the bounds refusing it.
-func refusedMembers(chains *aliasChains, id ir.TypeID, enum *ir.Enum) string {
+// refusedMembers spells each member of enum that its bounds refuse
+// (memberRefused), in member order, with the bounds and limits refusing it.
+func refusedMembers(admission *valueAdmission, enum *ir.Enum) string {
 	var spelled []string
 	for i := range enum.Members {
-		if memberRefused(chains, id, &enum.Members[i]) {
+		if memberRefused(admission, enum.Constraints, &enum.Members[i]) {
 			value := enum.Members[i].Value
-			spelled = append(spelled, memberText(value)+" by its "+boundsRefusing(enum.Constraints, value))
+			spelled = append(spelled, memberText(value)+" by its "+boundsRefusing(admission, enum.Constraints, value))
 		}
 	}
 	return strings.Join(spelled, "; ")
@@ -110,16 +109,25 @@ func memberText(value ir.Value) string {
 	return key
 }
 
-// boundsRefusing names, by its IR JSON member, each keyword constraints sets
-// that refuses value held alone (ir.ConstraintsAdmit), joined by "and".
-func boundsRefusing(constraints *ir.Constraints, value ir.Value) string {
-	var names []string
+// boundsRefusing spells each keyword constraints sets that refuses value held
+// alone, with its written limit, formatted as an English series.
+func boundsRefusing(admission *valueAdmission, constraints *ir.Constraints, value ir.Value) string {
+	var clauses []string
 	for keyword := range ir.ConstraintKeywords() {
-		if constraints.SetsKeyword(keyword) && ir.ConstraintsAdmit(holdingAlone(constraints, keyword), value) == ir.AdmitsNo {
-			names = append(names, keyword.String())
+		if constraints.SetsKeyword(keyword) && admission.constraintsAdmit(holdingAlone(constraints, keyword), value) == ir.AdmitsNo {
+			written, isText := constraints.KeywordText(keyword)
+			if isText {
+				written = strconv.Quote(written)
+			}
+			clauses = append(clauses, keyword.String()+" of "+written)
 		}
 	}
-	return strings.Join(names, " and ")
+	var series strings.Builder
+	for i, clause := range clauses {
+		series.WriteString(separator(i == 0, i == len(clauses)-1))
+		series.WriteString(clause)
+	}
+	return series.String()
 }
 
 // holdingAlone is a new set holding constraints' value of keyword and of no

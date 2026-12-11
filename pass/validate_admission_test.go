@@ -19,7 +19,7 @@ import (
 	"github.com/dexpace/morphic/pass"
 )
 
-// budgetCode is the error a value draws where the run's value judgments run
+// budgetCode is the warning a value draws where the run's value judgments run
 // out at it.
 const budgetCode = "pass/budget-exceeded"
 
@@ -316,7 +316,7 @@ func TestValidate_AValueOfAnotherKindThanAHeuristicShapeDrawsNothing(t *testing.
 // judgments to their budget, over three defaults typed by a oneOf of two
 // models, the last of which it refuses, at every budget up to the one judging
 // them all: the value a budget runs out at draws one pass/budget-exceeded
-// error, the values before it are judged and those after it are not, the
+// warning, the values before it are judged and those after it are not, the
 // refused one among them. Validate's own budget judges every one.
 func TestValidate_ValuesPastTheJudgmentBudgetGoUnjudged(t *testing.T) {
 	t.Parallel()
@@ -338,14 +338,68 @@ func TestValidate_ValuesPastTheJudgmentBudgetGoUnjudged(t *testing.T) {
 		}
 		require.Equal(t, []string{budgetCode}, irtest.DiagCodes(findings), "at %d judgments", judgments)
 		finding := findings[0]
-		assert.Equal(t, ir.SeverityError, finding.Severity)
+		assert.Equal(t, ir.SeverityWarning, finding.Severity)
 		assert.Equal(t, ir.Provenance{Pointer: jsontext.Pointer("/" + finding.Provenance.Node), Node: finding.Provenance.Node},
 			finding.Provenance, "the finding carries its value's provenance, with the node set")
 		assert.Contains(t, finding.Message, strconv.Itoa(pass.MaxValueJudgments))
+		assert.Contains(t, finding.Message, "trim large examples")
 		ranOut = append(ranOut, finding.Provenance.Node)
 	}
 	assert.Equal(t, []string{"property/a/1", "property/a/2", "property/a/3"}, slices.Compact(slices.Clone(ranOut)),
 		"each budget runs out at a value no earlier than a smaller one does: %v", ranOut)
+}
+
+// TestValidate_DiscriminatorTagChecksShareTheValueJudgmentBudget pins that
+// checkVariantTags spends from the run's shared value judgment budget: when
+// admitsText runs out of budget on a catch-all key or value type, it records
+// one pass/budget-exceeded warning at the union's provenance, suppresses any
+// false tag refusal, leaves later defaults unjudged, and checkValues emits
+// that warning once and never twice.
+func TestValidate_DiscriminatorTagChecksShareTheValueJudgmentBudget(t *testing.T) {
+	t.Parallel()
+	uuidID := ir.PrimitiveTypeID(ir.PrimitiveUUID)
+	for _, tc := range []struct {
+		name  string
+		build func() *ir.Document
+	}{
+		{"catch-all key type exhausts budget", func() *ir.Document {
+			doc := modelOf(property("property/a/bad", intT, defaulted(text("nope"))))
+			doc.Types[uuidID] = &ir.Primitive{ID: uuidID, PrimitiveKind: ir.PrimitiveUUID}
+			doc.Types["type/v"] = &ir.MapT{ID: "type/v", Key: &ir.TypeRef{Target: uuidID}, Value: stringT}
+			doc.Types["type/u"] = &ir.Union{
+				ID: "type/u", Provenance: ir.Provenance{Source: 2, Pointer: "/components/schemas/U"},
+				Variants:      []ir.Variant{{Type: ir.TypeRef{Target: "type/v"}}},
+				Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: map[string]ir.TypeID{"v": "type/v"}},
+			}
+			return doc
+		}},
+		{"catch-all value type exhausts budget", func() *ir.Document {
+			doc := modelOf(property("property/a/bad", intT, defaulted(text("nope"))))
+			doc.Types["type/v"] = &ir.Model{
+				ID:                   "type/v",
+				AdditionalProperties: &ir.AdditionalProperties{Value: &ir.TypeRef{Target: intT.Target}},
+			}
+			doc.Types["type/u"] = &ir.Union{
+				ID: "type/u", Provenance: ir.Provenance{Source: 2, Pointer: "/components/schemas/U"},
+				Variants:      []ir.Variant{{Type: ir.TypeRef{Target: "type/v"}}},
+				Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: map[string]ir.TypeID{"v": "type/v"}},
+			}
+			return doc
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc := tc.build()
+			whole := pass.DiscriminatorAndValueFindingsWithin(doc, pass.MaxValueJudgments)
+			require.Equal(t, []string{refusesTag, defaultCode}, irtest.DiagCodes(whole))
+
+			exhausted := pass.DiscriminatorAndValueFindingsWithin(doc, 0)
+			require.Equal(t, []string{budgetCode}, irtest.DiagCodes(exhausted),
+				"budget exhaustion in admitsText emits one pass/budget-exceeded warning and never twice")
+			assert.Equal(t, ir.SeverityWarning, exhausted[0].Severity)
+			assert.Equal(t, ir.Provenance{Source: 2, Pointer: "/components/schemas/U", Node: "type/u"}, exhausted[0].Provenance)
+		})
+	}
 }
 
 // TestValidate_ManyDefaultsOverAOneOfOfManyModelsStayWithinTheBudget holds

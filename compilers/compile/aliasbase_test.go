@@ -4,6 +4,7 @@
 package compile_test
 
 import (
+	"context"
 	"encoding/json/v2"
 	"math"
 	"runtime"
@@ -293,8 +294,9 @@ func TestTypes_FinishComparesWhatNoEncodingSpells(t *testing.T) {
 }
 
 // finishBytes returns the fewest bytes Finish allocates in three runs over an
-// alias whose one example lists entries numbers, and the length of that
-// alias's encoding.
+// alias whose one example lists entries numbers, with a no-op settlement
+// deferred so Finish digests the alias, and the length of that alias's
+// encoding.
 func finishBytes(t *testing.T, entries int) (allocated, encoded int) {
 	t.Helper()
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
@@ -311,6 +313,7 @@ func finishBytes(t *testing.T, entries int) (allocated, encoded int) {
 		types := compile.NewTypes()
 		types.Intern("/end", "type/end", func() ir.TypeDef { return &ir.Model{ID: "type/end"} })
 		types.Intern("/alias", "type/alias", alias)
+		types.Defer(settleFunc(func(ir.TypeRegistry) []ir.Diagnostic { return nil }))
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		_, diags := types.Finish(t.Context())
@@ -333,4 +336,96 @@ func TestTypes_FinishHoldsNoCopyOfAnAliasEncoding(t *testing.T) {
 
 	assert.Less(t, large-small, (largeEncoded-smallEncoded)/10,
 		"Finish allocated %d bytes for an encoding of %d, and %d for one of %d", small, smallEncoded, large, largeEncoded)
+}
+
+// TestTypes_FinishSkipsAliasDigestingWithoutSettlements pins the fast path for
+// a compile that queued no settlements: Finish allocates nothing over a
+// registry holding aliases, and still marks the registry settled so a later
+// deferral is refused. It does not run in parallel, since testing.AllocsPerRun
+// counts the whole process.
+func TestTypes_FinishSkipsAliasDigestingWithoutSettlements(t *testing.T) {
+	const runs = 10
+	registries := make([]*compile.Types, runs+1)
+	for i := range registries {
+		registries[i] = aliasesOverEachEnd()
+	}
+	ctx := t.Context()
+	next := 0
+	var diags []ir.Diagnostic
+	allocs := testing.AllocsPerRun(runs, func() {
+		_, diags = registries[next].Finish(ctx)
+		next++
+	})
+
+	assert.Empty(t, diags)
+	assert.Zero(t, allocs, "no settlements queued means no alias digests or index allocated")
+	registries[0].Defer(settleFunc(func(ir.TypeRegistry) []ir.Diagnostic { return nil }))
+	require.Len(t, registries[0].Violations(), 1, "the fast path still marks the registry settled")
+	assert.Contains(t, registries[0].Violations()[0], "defer rejected")
+}
+
+// alphaSettlement and betaSettlement are distinct compile.Settlement types used
+// to pin how AliasBaseRewritten names single and multiple settlement types.
+type (
+	alphaSettlement func(reg ir.TypeRegistry) []ir.Diagnostic
+	betaSettlement  func(reg ir.TypeRegistry) []ir.Diagnostic
+)
+
+func (f alphaSettlement) Settle(_ context.Context, reg ir.TypeRegistry, _ *ir.AliasChainIndex) []ir.Diagnostic {
+	return f(reg)
+}
+
+func (f betaSettlement) Settle(_ context.Context, reg ir.TypeRegistry, _ *ir.AliasChainIndex) []ir.Diagnostic {
+	return f(reg)
+}
+
+// TestTypes_FinishNamesRewritingSettlementTypes pins how AliasBaseRewritten
+// identifies the settlement type or types that ran: one type directly when one
+// settlement or several of one type ran, and the sorted unique types when
+// multiple distinct settlement types ran.
+func TestTypes_FinishNamesRewritingSettlementTypes(t *testing.T) {
+	t.Parallel()
+	rewrite := func(reg ir.TypeRegistry) []ir.Diagnostic {
+		reg["type/alias"].(*ir.Scalar).Base.Target = "type/other"
+		return nil
+	}
+	noop := func(ir.TypeRegistry) []ir.Diagnostic { return nil }
+	for name, tc := range map[string]struct {
+		queue func(types *compile.Types)
+		want  string
+	}{
+		"single settlement": {
+			queue: func(types *compile.Types) {
+				types.Defer(alphaSettlement(rewrite))
+			},
+			want: "settlement compile_test.alphaSettlement rewrote the alias type/alias,",
+		},
+		"multiple settlements of one type": {
+			queue: func(types *compile.Types) {
+				types.Defer(alphaSettlement(noop))
+				types.Defer(alphaSettlement(rewrite))
+			},
+			want: "settlement compile_test.alphaSettlement rewrote the alias type/alias,",
+		},
+		"multiple settlements of distinct types": {
+			queue: func(types *compile.Types) {
+				types.Defer(betaSettlement(noop))
+				types.Defer(alphaSettlement(rewrite))
+				types.Defer(betaSettlement(noop))
+			},
+			want: "one of the settlements (compile_test.alphaSettlement, compile_test.betaSettlement) rewrote the alias type/alias,",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			types := aliasOverModel()
+			tc.queue(types)
+
+			_, diags := types.Finish(t.Context())
+
+			rewritten := rewrittenAliases(t, diags)
+			require.Len(t, rewritten, 1, "%+v", diags)
+			assert.Contains(t, rewritten[0].Message, tc.want)
+		})
+	}
 }

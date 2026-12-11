@@ -18,46 +18,46 @@ import (
 // two spellings can first meet are flattened, so a document with no such set
 // costs the list, and a hierarchy is not flattened once a model deep. A model
 // below the one that met the pair is not told again.
-func (r *nameReader) inherited(doc *ir.Document) {
+func (c *nameCheck) inherited(doc *ir.Document) {
 	ids := liveTypeIDs(doc)
-	r.owners, r.wires = r.owners[:0], r.wires[:0]
-	r.parties = r.parties[:0]
+	c.owners, c.wires = c.owners[:0], c.wires[:0]
+	c.reader.parties = c.reader.parties[:0]
 	for k, id := range ids {
 		model, ok := doc.Types[id].(*ir.Model)
 		if !ok {
 			continue
 		}
 		for i := range model.Properties {
-			r.parties = append(r.parties, partyOf(model.Properties[i].Name))
-			r.owners = append(r.owners, int32(k))
-			r.wires = append(r.wires, model.Properties[i].WireName)
+			c.reader.parties = append(c.reader.parties, partyOf(model.Properties[i].Name))
+			c.owners = append(c.owners, int32(k))
+			c.wires = append(c.wires, model.Properties[i].WireName)
 		}
 	}
-	if !r.read(byWords) || len(r.shared) == 0 {
+	if !c.reader.read(byWords) || len(c.reader.shared) == 0 {
 		return
 	}
 	var facts *irfacts.DocumentFacts
-	for _, id := range r.meetings(doc, ids) {
+	for _, id := range c.meetings(doc, ids) {
 		if facts == nil {
 			facts = irfacts.New(doc)
 		}
-		r.exposed(doc, facts, id)
+		c.exposed(doc, facts, id)
 	}
 }
 
 // meetings returns, sorted, the models to flatten: each owner of a property of a
 // set of one neutral name spelled on the wire two ways that composes anything,
 // and each model composing two or more. None where no set is spelled two ways.
-func (r *nameReader) meetings(doc *ir.Document, ids []ir.TypeID) []ir.TypeID {
+func (c *nameCheck) meetings(doc *ir.Document, ids []ir.TypeID) []ir.TypeID {
 	var models []ir.TypeID
 	candidate := false
-	for _, first := range r.shared {
-		if !r.spelledTwoWays(first) {
+	for _, first := range c.reader.shared {
+		if !c.spelledTwoWays(first) {
 			continue
 		}
 		candidate = true
-		for i := first; i >= 0; i = r.later[i] {
-			id := ids[r.owners[i]]
+		for i := first; i >= 0; i = c.reader.later[i] {
+			id := ids[c.owners[i]]
 			if model, ok := doc.Types[id].(*ir.Model); ok && entries(model) > 0 {
 				models = append(models, id)
 			}
@@ -77,9 +77,9 @@ func (r *nameReader) meetings(doc *ir.Document, ids []ir.TypeID) []ir.TypeID {
 
 // spelledTwoWays reports whether the set from first holds two properties of
 // different wire names.
-func (r *nameReader) spelledTwoWays(first int) bool {
-	for i := r.later[first]; i >= 0; i = r.later[i] {
-		if r.wires[i] != r.wires[first] {
+func (c *nameCheck) spelledTwoWays(first int) bool {
+	for i := c.reader.later[first]; i >= 0; i = c.reader.later[i] {
+		if c.wires[i] != c.wires[first] {
 			return true
 		}
 	}
@@ -97,32 +97,32 @@ func entries(model *ir.Model) int {
 }
 
 // exposed reads the members the model id exposes as one scope and reports each
-// set of one neutral name the model is the first to meet.
-func (r *nameReader) exposed(doc *ir.Document, facts *irfacts.DocumentFacts, id ir.TypeID) {
+// set of one neutral name the model is the first to combine.
+func (c *nameCheck) exposed(doc *ir.Document, facts *irfacts.DocumentFacts, id ir.TypeID) {
 	fl := ir.FlattenedProperties(doc.Types, id)
 	members := fl.Properties
-	r.parties = r.parties[:0]
+	c.reader.parties = c.reader.parties[:0]
 	for i := range members {
-		r.parties = append(r.parties, partyOf(members[i].Property.Name))
+		c.reader.parties = append(c.reader.parties, partyOf(members[i].Property.Name))
 	}
-	r.read(byWords)
-	r.bare = r.bare[:0]
-	r.shared = slices.DeleteFunc(r.shared, func(first int) bool {
-		return !r.first(doc, facts, id, members, first)
+	c.reader.read(byWords)
+	c.reader.bare = c.reader.bare[:0]
+	c.reader.shared = slices.DeleteFunc(c.reader.shared, func(first int) bool {
+		return !c.first(doc, facts, id, members, first)
 	})
-	if len(r.shared) == 0 {
+	if len(c.reader.shared) == 0 {
 		return
 	}
-	r.report(scope{in: "model", id: string(id), one: "exposed property", many: "exposed properties",
+	c.reader.report(scope{in: "model", id: string(id), one: "exposed property", many: "exposed properties",
 		ids: idsOf(len(members), func(i int) string { return memberLabel(doc, id, members[i].PropertyDecl) })})
 }
 
-// first reports whether the model id is the first to meet the set of members
-// from first: not where its own scope reports it, with every member its own,
-// and not where a model it composes met two of them already.
-func (r *nameReader) first(doc *ir.Document, facts *irfacts.DocumentFacts, id ir.TypeID, members []ir.FlatProperty, first int) bool {
+// first reports whether the model id is the first to combine the set of
+// members from first: not where its own scope reports it, with every member
+// its own, and not where a model it composes already exposed two of them.
+func (c *nameCheck) first(doc *ir.Document, facts *irfacts.DocumentFacts, id ir.TypeID, members []ir.FlatProperty, first int) bool {
 	owned, total := 0, 0
-	for i := first; i >= 0; i = r.later[i] {
+	for i := first; i >= 0; i = c.reader.later[i] {
 		total++
 		if members[i].Owner == id {
 			owned++
@@ -137,7 +137,7 @@ func (r *nameReader) first(doc *ir.Document, facts *irfacts.DocumentFacts, id ir
 	model, ok := doc.Types[id].(*ir.Model)
 	return !ok || !slices.ContainsFunc(entryTargets(model), func(target ir.TypeID) bool {
 		exposing := 0
-		for i := first; i >= 0; i = r.later[i] {
+		for i := first; i >= 0; i = c.reader.later[i] {
 			if facts.Exposes(target, members[i].Property.ID) {
 				exposing++
 			}

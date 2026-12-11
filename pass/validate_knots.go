@@ -71,10 +71,10 @@ func (x typeIndex) isUnion(ref *ir.TypeRef) bool {
 // of their targets, or remembers the first into a set of vertices, so no
 // function value is made for a type.
 type edgeSink struct {
-	count   int32
 	targets []int32
 	into    []bool
 	first   edge
+	count   int32
 	found   bool
 }
 

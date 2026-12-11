@@ -167,51 +167,60 @@ func (b *bounds) describe(shape shape) string {
 	}
 }
 
+// boundsCheck checks a document's declared bounds and composed member counts
+// using the run's alias-chain memo and member-count reader.
+type boundsCheck struct {
+	types  ir.TypeRegistry
+	chains *aliasChains
+	counts memberCountReader
+}
+
 // unsatisfiable returns what own, the bounds declared at a position or a type,
 // leaves no value of, or "" when it leaves one. The position's chain is the
-// alias scalars its type reaches, read from target, or the shape self where it
+// alias scalars its type follows, read from target, or the shape self where it
 // has none of its own (a list, a tuple, a model, a map). It is told where the
 // contradiction completes: the chain alone already admitting no value is the
 // type that holds the first part's to tell, so it is left to it.
-func (chains *aliasChains) unsatisfiable(own *ir.Constraints, target ir.TypeID, self shape) string {
+func (check boundsCheck) unsatisfiable(own *ir.Constraints, target ir.TypeID, self shape) string {
 	if own == nil {
 		return ""
 	}
 	var chain boundSets
-	shape := self
-	if shape == shapeNotChecked {
-		reading := chains.settle(target)
-		shape, chain = reading.shape, reading.bounds
+	valueShape := self
+	if valueShape == shapeNotChecked {
+		reading := check.chains.settle(target)
+		valueShape, chain = reading.shape, reading.bounds
 	}
-	if alone := chain.bounds(); alone.empty(shape) {
+	if alone := chain.bounds(); alone.empty(valueShape) {
 		return ""
 	}
-	bounds := chain.then(boundSetsOf(own)).bounds()
-	if !bounds.empty(shape) {
+	held := chain.then(boundSetsOf(own)).bounds()
+	if !held.empty(valueShape) {
 		return ""
 	}
-	return bounds.describe(shape)
+	return held.describe(valueShape)
 }
 
 // checkBounds reports each position and type whose bounds, together with those
-// of the alias scalars its reference reaches, admit no value of the kind they
-// apply to, and each cycle of models composing one another whose member
-// counts admit no object (pass/bounds-admit-no-value, docs/ir/constraints.md).
-// It does not judge an exclusive pair with no integer between, nor a multiple
+// of the alias scalars its reference follows, admit no value of the kind they
+// apply to, and each cycle of models composing one another whose member counts
+// admit no object (pass/bounds-admit-no-value, docs/ir/constraints.md). It
+// does not judge an exclusive pair with no integer between, nor a multiple
 // none of the range holds: ir.Decimal compares and does no arithmetic.
 func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
+	check := boundsCheck{types: doc.Types, chains: chains, counts: chains.counts}
 	var diags []ir.Diagnostic
 	for _, id := range live {
 		typeDef := doc.Types[id]
-		if why := chains.typeUnsatisfiable(id, typeDef); why != "" {
+		if why := check.typeUnsatisfiable(id, typeDef); why != "" {
 			diags = append(diags, diagAt("pass/bounds-admit-no-value", why,
 				string(id), typeDef.Common().Provenance))
 		}
 	}
-	diags = append(diags, chains.crossedCompositionCycles(live)...)
+	diags = append(diags, check.crossedCompositionCycles(live)...)
 	var keys []ir.PropertyID
 	eachPosition(doc, live, &keys, func(position *position) {
-		if why := chains.unsatisfiable(position.own, position.typ.Target, shapeNotChecked); why != "" {
+		if why := check.unsatisfiable(position.own, position.typ.Target, shapeNotChecked); why != "" {
 			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, position.node, position.from))
 		}
 	})
@@ -222,59 +231,48 @@ func checkBounds(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 // names, declares itself: read with the chain typeBounds names, for a union
 // kind by kind (unionUnsatisfiable), and for a model across its composition
 // (modelUnsatisfiable).
-func (chains *aliasChains) typeUnsatisfiable(id ir.TypeID, typeDef ir.TypeDef) string {
+func (check boundsCheck) typeUnsatisfiable(id ir.TypeID, typeDef ir.TypeDef) string {
 	switch t := typeDef.(type) {
 	case *ir.Union:
 		return unionUnsatisfiable(t.Constraints)
 	case *ir.Model:
-		return chains.modelUnsatisfiable(id, t)
+		return check.modelUnsatisfiable(id, t)
 	case *ir.Primitive, *ir.Scalar, *ir.Enum, *ir.List, *ir.MapT, *ir.Tuple, *ir.Literal, *ir.External, *ir.Any:
 	default:
 	}
 	own, target, self := typeBounds(typeDef)
-	return chains.unsatisfiable(own, target, self)
-}
-
-// memberCounts returns the member counts an instance of model, the type id
-// names, is held to: the intersection of those of every model its composition
-// brings, read through alias scalars (ir.PropertyCountBounds). Where it
-// composes none or no model writes one, that intersection is its own.
-func (chains *aliasChains) memberCounts(id ir.TypeID, model *ir.Model) *ir.Constraints {
-	if !chains.writesMemberCount || model.Base == nil && len(model.Mixins) == 0 {
-		return model.Constraints
-	}
-	return chains.propertyCounts.Of(id)
+	return check.unsatisfiable(own, target, self)
 }
 
 // modelUnsatisfiable returns what the member counts an instance of model, the
-// type id names, intersects to (memberCounts) leave no object of, or "" where
-// they leave one, or where a model it composes, read through alias scalars,
-// already leaves none, which that model tells, as a chain's first part is left
-// to the type holding it.
-func (chains *aliasChains) modelUnsatisfiable(id ir.TypeID, model *ir.Model) string {
-	bounds := boundsOf(chains.memberCounts(id, model))
-	if !bounds.empty(shapeObject) {
+// type id names, intersects to leave no object of, or "" where they leave one,
+// or where a model it composes, read through alias scalars, already leaves
+// none, which that model tells, as a chain's first part is left to the type
+// holding it.
+func (check boundsCheck) modelUnsatisfiable(id ir.TypeID, model *ir.Model) string {
+	held := boundsOf(check.counts.of(id, model))
+	if !held.empty(shapeObject) {
 		return ""
 	}
 	for _, part := range ir.ComposedOf(model) {
-		composed := boundsOf(chains.partCounts(part))
+		composed := boundsOf(check.partCounts(part))
 		if composed.empty(shapeObject) {
 			return ""
 		}
 	}
-	return bounds.describe(shapeObject)
+	return held.describe(shapeObject)
 }
 
 // partCounts returns the member counts an instance of the model part names,
 // through alias scalars, intersects to, nil where it names none.
-func (chains *aliasChains) partCounts(part ir.TypeID) *ir.Constraints {
-	reading := chains.settle(part)
+func (check boundsCheck) partCounts(part ir.TypeID) *ir.Constraints {
+	reading := check.chains.settle(part)
 	model, isModel := reading.end.(*ir.Model)
 	if !isModel || model == nil {
 		return nil
 	}
-	bounds := reading.bounds.bounds()
-	return &ir.Constraints{MinProperties: bounds.minProperties, MaxProperties: bounds.maxProperties}
+	held := reading.bounds.bounds()
+	return &ir.Constraints{MinProperties: held.minProperties, MaxProperties: held.maxProperties}
 }
 
 // unionShapes are the shapes a union's own bounds are judged for, one per kind
@@ -289,10 +287,10 @@ func unionUnsatisfiable(own *ir.Constraints) string {
 	if own == nil {
 		return ""
 	}
-	bounds := boundsOf(own)
-	for _, shape := range unionShapes {
-		if bounds.empty(shape) {
-			return bounds.describe(shape)
+	held := boundsOf(own)
+	for _, valueShape := range unionShapes {
+		if held.empty(valueShape) {
+			return held.describe(valueShape)
 		}
 	}
 	return ""

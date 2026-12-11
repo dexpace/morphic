@@ -17,23 +17,23 @@ import (
 // whose intersected member counts admit no object (crossedCycle). Every model
 // of such a cycle is held to the one intersection and composes a crossed part,
 // so modelUnsatisfiable tells it at none; it is told at the model of least
-// provenance (leastProvenance). A document no model of which writes a count
-// holds no such cycle, and its composition is not read.
-func (chains *aliasChains) crossedCompositionCycles(live []ir.TypeID) []ir.Diagnostic {
-	if !chains.writesMemberCount {
+// provenance (leastProvenance). A document where neither a model nor a scalar
+// writes a member count holds no such cycle, and its composition is not read.
+func (check boundsCheck) crossedCompositionCycles(live []ir.TypeID) []ir.Diagnostic {
+	if !check.counts.writesMemberCount {
 		return nil
 	}
 	var composing []ir.TypeID
 	for _, id := range live {
-		if model, isModel := chains.types[id].(*ir.Model); isModel && (model.Base != nil || len(model.Mixins) > 0) {
+		if model, isModel := check.types[id].(*ir.Model); isModel && (model.Base != nil || len(model.Mixins) > 0) {
 			composing = append(composing, id)
 		}
 	}
 	var diags []ir.Diagnostic
-	for _, component := range irfacts.CompositionStronglyConnectedComponents(chains.types, composing) {
-		if why := chains.crossedCycle(component); why != "" {
-			site := leastProvenance(chains.types, component)
-			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, string(site), chains.types[site].Common().Provenance))
+	for _, component := range irfacts.CompositionStronglyConnectedComponents(check.types, composing) {
+		if why := check.crossedCycle(component); why != "" {
+			site := leastProvenance(check.types, component)
+			diags = append(diags, diagAt("pass/bounds-admit-no-value", why, string(site), check.types[site].Common().Provenance))
 		}
 	}
 	return diags
@@ -44,12 +44,12 @@ func (chains *aliasChains) crossedCompositionCycles(live []ir.TypeID) []ir.Diagn
 // where it is no cycle, where they leave one, or where a model it composes
 // outside it already leaves none, which that model tells, as a chain's first
 // part is left to the type holding it.
-func (chains *aliasChains) crossedCycle(component []ir.TypeID) string {
-	if !chains.isCycle(component) {
+func (check boundsCheck) crossedCycle(component []ir.TypeID) string {
+	if !check.isCycle(component) {
 		return ""
 	}
-	bounds := boundsOf(chains.propertyCounts.Of(component[0]))
-	if !bounds.empty(shapeObject) || chains.composesCrossedOutside(component) {
+	bounds := boundsOf(check.counts.propertyCounts.Of(component[0]))
+	if !bounds.empty(shapeObject) || check.composesCrossedOutside(component) {
 		return ""
 	}
 	return fmt.Sprintf("composes itself, alone or through other models, and the intersected member counts of that "+
@@ -58,28 +58,28 @@ func (chains *aliasChains) crossedCycle(component []ir.TypeID) string {
 
 // isCycle reports whether component holds two models or more, or one
 // composing itself, an entry of its read through alias scalars naming it.
-func (chains *aliasChains) isCycle(component []ir.TypeID) bool {
+func (check boundsCheck) isCycle(component []ir.TypeID) bool {
 	if len(component) > 1 {
 		return true
 	}
-	return slices.ContainsFunc(ir.ComposedOf(chains.types[component[0]]), func(part ir.TypeID) bool {
-		return chains.end(part) == component[0]
+	return slices.ContainsFunc(ir.ComposedOf(check.types[component[0]]), func(part ir.TypeID) bool {
+		return check.chains.end(part) == component[0]
 	})
 }
 
 // composesCrossedOutside reports whether a model of component composes one
 // outside it whose member counts (partCounts) already admit no object.
-func (chains *aliasChains) composesCrossedOutside(component []ir.TypeID) bool {
+func (check boundsCheck) composesCrossedOutside(component []ir.TypeID) bool {
 	inside := make(map[ir.TypeID]bool, len(component))
 	for _, id := range component {
 		inside[id] = true
 	}
 	for _, id := range component {
-		for _, part := range ir.ComposedOf(chains.types[id]) {
-			if inside[chains.end(part)] {
+		for _, part := range ir.ComposedOf(check.types[id]) {
+			if inside[check.chains.end(part)] {
 				continue
 			}
-			if composed := boundsOf(chains.partCounts(part)); composed.empty(shapeObject) {
+			if composed := boundsOf(check.partCounts(part)); composed.empty(shapeObject) {
 				return true
 			}
 		}

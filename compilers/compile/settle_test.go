@@ -5,12 +5,14 @@ package compile_test
 
 import (
 	"context"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/compile"
+	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -191,6 +193,79 @@ func TestTypes_SettleStopsBetweenSettlementsOnCancellation(t *testing.T) {
 	require.Len(t, diags, 1)
 	assert.Equal(t, "first", diags[0].Code)
 	assert.Empty(t, types.Violations(), "a stop is the caller's to act on, not a breach")
+}
+
+// TestTypes_SettleStopsBeforeRewriteCheckOnCancellation pins that Settle asks
+// ctx again after the last settlement returns, skipping the rewrite digest
+// check and returning what the settlements already reported.
+func TestTypes_SettleStopsBeforeRewriteCheckOnCancellation(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	types := aliasOverModel()
+	types.Defer(settleFunc(func(reg ir.TypeRegistry) []ir.Diagnostic {
+		reg["type/alias"].(*ir.Scalar).Base.Target = "type/other"
+		cancel()
+		return []ir.Diagnostic{{Code: "rewrote"}}
+	}))
+
+	diags := types.Settle(ctx)
+
+	assert.Equal(t, []ir.Diagnostic{{Code: "rewrote"}}, diags, "cancelled before rewrite check, so no AliasBaseRewritten")
+	assert.Empty(t, types.Violations())
+}
+
+// TestTypes_SettleStopsBeforeInitialDigestOnCancellation pins that an already
+// cancelled ctx returns before building alias digests or running settlements,
+// allocating nothing. It does not run in parallel, since testing.AllocsPerRun
+// counts the whole process.
+func TestTypes_SettleStopsBeforeInitialDigestOnCancellation(t *testing.T) {
+	const runs = 10
+	settlementRuns := 0
+	registries := make([]*compile.Types, runs+1)
+	for i := range registries {
+		types := aliasesOverEachEnd()
+		types.Defer(settleFunc(func(ir.TypeRegistry) []ir.Diagnostic {
+			settlementRuns++
+			return nil
+		}))
+		registries[i] = types
+	}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	next := 0
+	var diags []ir.Diagnostic
+	allocs := testing.AllocsPerRun(runs, func() {
+		diags = registries[next].Settle(cancelled)
+		next++
+	})
+
+	assert.Empty(t, diags)
+	assert.Zero(t, settlementRuns, "no settlement runs when ctx is already done")
+	assert.Zero(t, allocs, "cancelled before initial digest allocates nothing")
+	assert.Empty(t, registries[0].Violations())
+}
+
+// TestTypes_SettleAllocatesNothingAfterCancellation cancels Settle at every
+// ctx ask — before initial alias digesting, before each settlement, and before
+// the final rewrite check — and pins that none allocates after refusal. It
+// does not run in parallel, since MostAllocatedAfterRefusal pauses GC.
+func TestTypes_SettleAllocatesNothingAfterCancellation(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	var wholeCalls int
+	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
+		types := aliasesOverEachEnd()
+		types.Defer(settleFunc(func(ir.TypeRegistry) []ir.Diagnostic { return nil }))
+		types.Defer(settleFunc(func(ir.TypeRegistry) []ir.Diagnostic { return nil }))
+		types.Settle(ctx)
+		if !ctx.Refused() {
+			wholeCalls = ctx.Calls
+		}
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, 4, wholeCalls, "initial digest, two settlements, and final rewrite check")
+	assert.Zero(t, most)
 }
 
 // TestTypes_SettleWithNothingDeferredReturnsNothing pins the common case: a

@@ -15,8 +15,10 @@ import (
 // the place declares, the bounds it declares beside it, and whether its value
 // is written in an encoding of its own.
 type valueSite struct {
-	// chains reads the alias chains the site's type reaches.
+	// chains reads the alias chains the site's type follows.
 	chains *aliasChains
+	// admission judges values within the run's shared judgment budget.
+	admission *valueAdmission
 	// node and from place a finding at the entity that holds the value.
 	node string
 	from ir.Provenance
@@ -32,21 +34,27 @@ type valueSite struct {
 
 // checkValues reports each default and each example whose value its type does
 // not admit (pass/default-outside-type, pass/example-outside-type,
-// docs/ir/values.md): two codes, since a default reaches the code an emitter
-// writes and an example the docs. Past enum members, a literal and null, the
-// run's value admission reader judges the value against the type and the
+// docs/ir/values.md): two codes, since a default goes to the code an emitter
+// writes and an example to the docs. Past enum members, a literal and null,
+// the run's value admission reader judges the value against the type and the
 // bounds the position declares (valueSite.admitted). What it leaves alone,
 // such as a content's examples (#1949), is listed in docs/ir/values.md.
-func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.Diagnostic {
+func checkValues(doc *ir.Document, chains *aliasChains, admission *valueAdmission, live []ir.TypeID) []ir.Diagnostic {
 	var diags []ir.Diagnostic
 	for _, id := range live {
 		typeCommon := doc.Types[id].Common()
-		site := valueSite{chains: chains, node: string(id), from: typeCommon.Provenance, ref: ir.TypeRef{Target: id}, typeLevel: true}
+		site := valueSite{
+			chains: chains, admission: admission, node: string(id), from: typeCommon.Provenance,
+			ref: ir.TypeRef{Target: id}, typeLevel: true,
+		}
 		diags = site.appendExamples(diags, typeCommon.Examples)
 	}
 	var keys []ir.PropertyID
 	eachPosition(doc, live, &keys, func(position *position) {
-		site := valueSite{chains: chains, node: position.node, from: position.from, ref: position.typ, own: position.own, encoded: position.encoded}
+		site := valueSite{
+			chains: chains, admission: admission, node: position.node, from: position.from,
+			ref: position.typ, own: position.own, encoded: position.encoded,
+		}
 		if why := site.fits(position.def); why != "" {
 			diags = append(diags, site.finding("pass/default-outside-type", "default "+why))
 		}
@@ -54,12 +62,9 @@ func checkValues(doc *ir.Document, chains *aliasChains, live []ir.TypeID) []ir.D
 	})
 	var params []ir.ParameterID
 	ir.ForEachOperation(doc, func(operation ir.Operation) {
-		diags = appendScenarioValues(diags, chains, &operation, &params)
+		diags = appendScenarioValues(diags, chains, admission, &operation, &params)
 	})
-	if chains.unjudged != nil {
-		diags = append(diags, *chains.unjudged)
-	}
-	return diags
+	return admission.appendUnjudged(diags)
 }
 
 // maxValueJudgments bounds the judgments, each a type against one node of a
@@ -97,14 +102,19 @@ func exampleLabel(ex *ir.Example, i int) string {
 // what they name does not admit: each input parameter, against the parameter of
 // its ID, and the content of the error a scenario ends in, against the error's
 // type. params holds the sorted IDs of one input.
-func appendScenarioValues(diags []ir.Diagnostic, chains *aliasChains, operation *ir.Operation, params *[]ir.ParameterID) []ir.Diagnostic {
+func appendScenarioValues(diags []ir.Diagnostic, chains *aliasChains, admission *valueAdmission,
+	operation *ir.Operation, params *[]ir.ParameterID,
+) []ir.Diagnostic {
 	for i := range operation.Examples {
 		ex := &operation.Examples[i]
 		if ex.Input != nil {
-			diags = appendInputValues(diags, chains, operation, ex, i, params)
+			diags = appendInputValues(diags, chains, admission, operation, ex, i, params)
 		}
 		if ex.Error != nil {
-			site := valueSite{chains: chains, node: string(operation.ID), from: operation.Provenance, ref: ex.Error.Type}
+			site := valueSite{
+				chains: chains, admission: admission, node: string(operation.ID),
+				from: operation.Provenance, ref: ex.Error.Type,
+			}
 			if why := site.fits(&ex.Error.Content); why != "" {
 				diags = append(diags, site.finding("pass/example-outside-type",
 					"scenario "+exampleLabel(ex, i)+" error "+why))
@@ -118,8 +128,8 @@ func appendScenarioValues(diags []ir.Diagnostic, chains *aliasChains, operation 
 // operation, whose value the parameter's type does not admit, in the order of
 // their IDs. An input naming a parameter operation does not declare is skipped:
 // pass/param-binding-mismatch has it.
-func appendInputValues(diags []ir.Diagnostic, chains *aliasChains, operation *ir.Operation, ex *ir.Example, i int,
-	params *[]ir.ParameterID,
+func appendInputValues(diags []ir.Diagnostic, chains *aliasChains, admission *valueAdmission,
+	operation *ir.Operation, ex *ir.Example, i int, params *[]ir.ParameterID,
 ) []ir.Diagnostic {
 	*params = (*params)[:0]
 	for id := range ex.Input.Params {
@@ -131,7 +141,10 @@ func appendInputValues(diags []ir.Diagnostic, chains *aliasChains, operation *ir
 		if pm == nil {
 			continue
 		}
-		site := valueSite{chains: chains, node: string(operation.ID), from: operation.Provenance, ref: pm.Type, own: pm.Constraints}
+		site := valueSite{
+			chains: chains, admission: admission, node: string(operation.ID),
+			from: operation.Provenance, ref: pm.Type, own: pm.Constraints,
+		}
 		value := ex.Input.Params[id]
 		if why := site.fits(&value); why != "" {
 			diags = append(diags, site.finding("pass/example-outside-type",
@@ -172,10 +185,7 @@ func (s *valueSite) fits(value *ir.Value) string {
 	case *ir.Enum:
 		return s.enumRefusal(t, value, reading.encoded, bounds)
 	case *ir.Literal:
-		if same(&t.Value, value) || (value.Kind == ir.ValueNull && nullOK) {
-			return ""
-		}
-		return "is not the value of literal " + string(s.ref.Target)
+		return s.literalRefusal(t, value, nullOK, reading.encoded, sh, bounds)
 	case *ir.Primitive, *ir.Scalar, *ir.Model, *ir.Union, *ir.List, *ir.MapT, *ir.Tuple, *ir.Any:
 		// a value of any other type is judged by the reader below
 	default:
@@ -190,6 +200,23 @@ func (s *valueSite) fits(value *ir.Value) string {
 		return ""
 	}
 	return s.admitted(value, sh, bounds)
+}
+
+// literalRefusal returns why value is no value of literal, the type the site
+// names, or "" where it is admitted. Null is admitted where nullOK holds; a
+// value matching literal's constant is still judged against position and
+// alias-chain bounds unless written in an encoding.
+func (s *valueSite) literalRefusal(literal *ir.Literal, value *ir.Value, nullOK, encoded bool, sh shape, bounds boundSets) string {
+	switch {
+	case value.Kind == ir.ValueNull && nullOK:
+		return ""
+	case !same(&literal.Value, value):
+		return "is not the value of literal " + string(s.ref.Target)
+	case s.encoded || encoded:
+		return ""
+	default:
+		return s.admitted(value, sh, bounds)
+	}
 }
 
 // fitsNull returns why null, value, is no value of the site's type, of shape
@@ -225,30 +252,20 @@ func (s *valueSite) admitted(value *ir.Value, sh shape, bounds boundSets) string
 	}
 	ref := s.ref
 	ref.Nullable = ref.Nullable || s.typeLevel
-	if s.chains.unjudged != nil {
-		return "" // past the run's judgments, no value is judged
-	}
-	admission, spent, ok := s.chains.admission.Admits(ref, s.own, judged, s.chains.judgments)
-	s.chains.judgments -= spent
-	if !ok {
-		s.chains.unjudged = new(s.unjudgedFinding())
+	if s.admission.admits(ref, s.own, judged, s.node, s.from) != ir.AdmitsNo {
 		return ""
 	}
-	if admission != ir.AdmitsNo {
-		return ""
-	}
-	return refusal(&judged, sh, s.ref.Target, bounds)
+	return refusal(s.admission, &judged, sh, s.ref.Target, bounds)
 }
 
-// unjudgedFinding is the error the site's value draws where the run's value
-// admission reader has no judgment left for it (maxValueJudgments): it and
-// every value after it go unjudged.
-func (s *valueSite) unjudgedFinding() ir.Diagnostic {
-	from := s.from
-	from.Node = s.node
-	return ir.NewDiagnostic(ir.SeverityError, "pass/budget-exceeded", fmt.Sprintf(
-		"the defaults and examples judged against their types took more than %d judgments of a type against "+
-			"a value; this value and every one after it go unjudged", maxValueJudgments), from)
+// unjudgedFinding is the warning drawn where the run's value admission reader
+// has no judgment left (maxValueJudgments): this value and every one after it
+// go unjudged.
+func unjudgedFinding(node string, from ir.Provenance) ir.Diagnostic {
+	return diagAt("pass/budget-exceeded", fmt.Sprintf(
+		"value admission checks took more than %d judgments of a type against a value; "+
+			"this value and every one after it go unjudged; trim large examples or simplify "+
+			"complex union variants so every value is judged", maxValueJudgments), node, from)
 }
 
 // readApart returns pass's own answer for value at a position of shape sh
@@ -273,13 +290,13 @@ func readApart(value *ir.Value, sh shape, target ir.TypeID) (string, bool) {
 
 // refusal words why the reader refused value at a position typed target, of
 // shape sh.
-func refusal(value *ir.Value, sh shape, target ir.TypeID, bounds boundSets) string {
+func refusal(admission *valueAdmission, value *ir.Value, sh shape, target ir.TypeID, bounds boundSets) string {
 	switch {
 	case sh != shapeNotChecked && value.Kind != ir.ValueNull && !admits(sh, value.Kind):
 		return "is " + kindWords(value.Kind) + ", and " + string(target) + " holds " + shapeWords(sh)
 	case sh == shapeInteger && fraction(value):
 		return "is no integer, and " + string(target) + " holds one"
-	case bounds.refuse(value):
+	case bounds.refuse(admission, value):
 		return "lies outside the bounds declared for it"
 	default:
 		return "is no value " + string(target) + " admits"

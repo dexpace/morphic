@@ -127,6 +127,7 @@ func families(doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []fun
 	// Sorted once for the run, and written by no family.
 	live := liveTypeIDs(doc)
 	chains := newAliasChains(doc)
+	admission := newValueAdmission(doc.Types.Lookup, chains.index)
 	// A family that ranges a map sorts its keys first. A new family takes a row of
 	// twoFindings in validate_determinism_test.go, which holds it to one order.
 	return []func() []ir.Diagnostic{
@@ -139,7 +140,7 @@ func families(doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []fun
 		func() []ir.Diagnostic { return checkCatchAllEncodingKeys(doc, chains) },
 		func() []ir.Diagnostic { return checkPayloadRequired(doc) },
 		func() []ir.Diagnostic { return checkPropertyIDRefs(read.properties, read.refs, read.truncated) },
-		func() []ir.Diagnostic { return checkDiscriminators(doc, live, facts, chains) },
+		func() []ir.Diagnostic { return checkDiscriminators(doc, live, facts, chains, admission) },
 		func() []ir.Diagnostic { return checkRepeatedVariants(doc, live) },
 		func() []ir.Diagnostic { return checkDuplicateWireNames(doc, live) },
 		func() []ir.Diagnostic { return checkAmbiguousAliases(doc, live) },
@@ -151,8 +152,8 @@ func families(doc *ir.Document, read walked, facts *irfacts.DocumentFacts) []fun
 		func() []ir.Diagnostic { return checkDefaultResponses(doc) },
 		func() []ir.Diagnostic { return checkArgsOutsideGraphQL(doc, live) },
 		func() []ir.Diagnostic { return checkBounds(doc, chains, live) },
-		func() []ir.Diagnostic { return checkMembersOutsideBounds(doc, chains, live) },
-		func() []ir.Diagnostic { return checkValues(doc, chains, live) },
+		func() []ir.Diagnostic { return checkMembersOutsideBounds(doc, chains, admission, live) },
+		func() []ir.Diagnostic { return checkValues(doc, chains, admission, live) },
 		func() []ir.Diagnostic { return checkCompositionCyclesAndInfiniteTypes(doc, chains, live) },
 	}
 }

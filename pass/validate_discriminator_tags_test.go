@@ -30,8 +30,11 @@ func taggedUnion(types []ir.TypeDef, variants ...ir.TypeID) *ir.Document {
 	for _, typeDef := range types {
 		doc.Types[typeDef.Common().ID] = typeDef
 	}
-	union := &ir.Union{ID: "type/u", Exclusive: true, WireTagged: true, Closed: true,
-		Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: map[string]ir.TypeID{}}}
+	union := &ir.Union{
+		ID: "type/u", Exclusive: true, WireTagged: true, Closed: true,
+		Provenance:    ir.Provenance{Source: 1, Pointer: "/components/schemas/U"},
+		Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: map[string]ir.TypeID{}},
+	}
 	for _, id := range variants {
 		union.Variants = append(union.Variants, ir.Variant{Type: ir.TypeRef{Target: id}})
 		union.Discriminator.Mapping[string(id)] = id
@@ -48,7 +51,8 @@ func catchAllOf(target ir.TypeID) *ir.TypeRef { return &ir.TypeRef{Target: targe
 // reads it, past the compiled cases of GitHub #1807: a catch-all is judged by
 // its key type against the tag's name and by its value type against the tags
 // routing to the variant, a pattern might match the name, and a closure after
-// composition leaves a member a composed union or catch-all may evaluate.
+// composition leaves a member a composed union, catch-all, or schema-bearing
+// Unmodeled entry may evaluate.
 func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 	t.Parallel()
 	stringOf := func(text string) ir.Value { return ir.Value{Kind: ir.ValueString, String: text} }
@@ -102,6 +106,48 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 			return taggedUnion([]ir.TypeDef{&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition,
 				Base: &ir.TypeRef{Target: "type/m"}}}, "type/v")
 		}, true},
+		{"closed after composition with validation-only Unmodeled entry (if-then-else)", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{&ir.Model{
+				ID: "type/v",
+				Unmodeled: ir.Unmodeled{
+					"openapi:if-then-else": {
+						Reason: ir.ReasonValidationOnly,
+						Value:  ir.RawValue(`{"if":{"required":["bark"]},"then":{"properties":{"kind":{"const":"dog"}}}}`),
+					},
+				},
+				Additional: ir.AdditionalClosedAfterComposition,
+			}}, "type/v")
+		}, false},
+		{"closed after composition composing a degraded-lowering Unmodeled entry", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition, Base: &ir.TypeRef{Target: "type/part"}},
+				&ir.Model{
+					ID:        "type/part",
+					Unmodeled: ir.Unmodeled{"openapi:anyOf": {Reason: ir.ReasonDegradedLowering, Value: ir.RawValue(`[]`)}},
+				},
+			}, "type/v")
+		}, false},
+		{"closed after composition with no_ir_home Unmodeled entry", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{&ir.Model{
+				ID:         "type/v",
+				Unmodeled:  ir.Unmodeled{"openapi:dependentSchemas": {Reason: ir.ReasonNoIRHome, Value: ir.RawValue(`{}`)}},
+				Additional: ir.AdditionalClosedAfterComposition,
+			}}, "type/v")
+		}, false},
+		{"closed after composition with vendor extension Unmodeled entry still warns", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{&ir.Model{
+				ID:         "type/v",
+				Unmodeled:  ir.Unmodeled{"openapi:x-note": {Reason: ir.ReasonVendorExtension, Value: ir.RawValue(`"hi"`)}},
+				Additional: ir.AdditionalClosedAfterComposition,
+			}}, "type/v")
+		}, true},
+		{"closed after composition composing a missing type still warns", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{&ir.Model{
+				ID:         "type/v",
+				Additional: ir.AdditionalClosedAfterComposition,
+				Base:       &ir.TypeRef{Target: "type/missing"},
+			}}, "type/v")
+		}, true},
 		{"closed after composing a map, which evaluates every member", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{&ir.Model{ID: "type/v", Additional: ir.AdditionalClosedAfterComposition,
 				Base: &ir.TypeRef{Target: "type/strings"}}, &ir.MapT{ID: "type/strings", Value: ir.TypeRef{Target: "type/primitive/string"}}}, "type/v")
@@ -114,6 +160,16 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 		{"closed, reached through an alias scalar", func() *ir.Document {
 			return taggedUnion([]ir.TypeDef{&ir.Model{ID: "type/closed", Additional: ir.AdditionalClosed},
 				&ir.Scalar{ID: "type/v", Base: &ir.TypeRef{Target: "type/closed"}}}, "type/v")
+		}, true},
+		{"catch-all followed by closed model stops at first unconditional refuser", func() *ir.Document {
+			return taggedUnion([]ir.TypeDef{
+				&ir.Model{
+					ID:                   "type/v",
+					AdditionalProperties: &ir.AdditionalProperties{Value: catchAllOf("type/primitive/string")},
+					Base:                 &ir.TypeRef{Target: "type/closed"},
+				},
+				&ir.Model{ID: "type/closed", Additional: ir.AdditionalClosed},
+			}, "type/v")
 		}, true},
 		{"composing types the registry holds as nil, before a closed one", func() *ir.Document {
 			doc := taggedUnion([]ir.TypeDef{&ir.Model{ID: "type/v", Base: &ir.TypeRef{Target: "type/gone"},
@@ -136,7 +192,9 @@ func TestValidate_AVariantsClosureIsReadAsItsCatchAllsTypesSay(t *testing.T) {
 				return
 			}
 			require.Len(t, found, 1)
-			assert.Equal(t, "type/u", found[0].Provenance.Node, "at the union holding the discriminator")
+			assert.Equal(t, ir.SeverityWarning, found[0].Severity)
+			assert.Equal(t, ir.Provenance{Source: 1, Pointer: "/components/schemas/U", Node: "type/u"}, found[0].Provenance,
+				"at the union holding the discriminator with its source provenance")
 			assert.Contains(t, found[0].Message, "variant type/v ", "naming the variant")
 		})
 	}
@@ -162,6 +220,26 @@ func TestValidate_AVariantRefusingItsTagIsWarnedOnceWhereverItIsListed(t *testin
 	enveloped := taggedUnion(closed, "type/v")
 	enveloped.Types["type/u"].(*ir.Union).Discriminator.Envelope = "object"
 	assert.Empty(t, withCode(validated(t, enveloped), refusesTag), "a tag in an envelope")
+}
+
+// TestValidate_SharedClosedAfterCompositionAndMultipleCatchAllVariantsReuseCaches
+// exercises evaluatedMemo hits across distinct variants sharing one
+// AdditionalClosedAfterComposition part and lazy per-union reverse-index reuse
+// across multiple catch-all variants in one union.
+func TestValidate_SharedClosedAfterCompositionAndMultipleCatchAllVariantsReuseCaches(t *testing.T) {
+	t.Parallel()
+	sharedClosed := taggedUnion([]ir.TypeDef{
+		&ir.Model{ID: "type/shared", Additional: ir.AdditionalClosedAfterComposition},
+		&ir.Model{ID: "type/v1", Base: &ir.TypeRef{Target: "type/shared"}},
+		&ir.Model{ID: "type/v2", Base: &ir.TypeRef{Target: "type/shared"}},
+	}, "type/v1", "type/v2")
+	assert.Len(t, withCode(validated(t, sharedClosed), refusesTag), 2)
+
+	catchAlls := taggedUnion([]ir.TypeDef{
+		&ir.Model{ID: "type/v1", AdditionalProperties: &ir.AdditionalProperties{Value: catchAllOf(integerType)}},
+		&ir.Model{ID: "type/v2", AdditionalProperties: &ir.AdditionalProperties{Value: catchAllOf(integerType)}},
+	}, "type/v1", "type/v2")
+	assert.Len(t, withCode(validated(t, catchAlls), refusesTag), 2)
 }
 
 // TestValidate_AnUnroutedVariantIsReportedOnceAndNullAloneIsReadExactly holds
@@ -243,4 +321,44 @@ func TestValidate_AVariantManyUnionsListIsFlattenedOnce(t *testing.T) {
 		})
 	}
 	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]), "bytes around 250, 500, 1000: %v", bytes)
+}
+
+// unionOfCatchAllVariants is one union with count catch-all variants and count
+// mapping entries, each variant refusing its routed tag.
+func unionOfCatchAllVariants(count int) *ir.Document {
+	types := ir.TypeRegistry{
+		integerType: &ir.Primitive{ID: integerType, PrimitiveKind: ir.PrimitiveInteger},
+	}
+	mapping := make(map[string]ir.TypeID, count)
+	variants := make([]ir.Variant, 0, count)
+	for i := range count {
+		id := ir.TypeID(fmt.Sprintf("type/v%05d", i))
+		types[id] = &ir.Model{
+			ID:                   id,
+			AdditionalProperties: &ir.AdditionalProperties{Value: catchAllOf(integerType)},
+		}
+		variants = append(variants, ir.Variant{Type: ir.TypeRef{Target: id}})
+		mapping[fmt.Sprintf("tag%05d", i)] = id
+	}
+	types["type/u"] = &ir.Union{
+		ID: "type/u", Exclusive: true, WireTagged: true, Closed: true,
+		Variants:      variants,
+		Discriminator: &ir.Discriminator{PropertyName: "kind", Mapping: mapping},
+	}
+	return &ir.Document{IRVersion: ir.IRVersion, Name: "t", Version: "1", Types: types}
+}
+
+// TestValidate_CatchAllUnionRoutesCostLinearWork holds checking a union of n
+// catch-all variants and n mapping entries to linear allocation and byte
+// growth around 125, 250, and 500 variants. It does not run in parallel, since
+// both counts are process-wide.
+func TestValidate_CatchAllUnionRoutesCostLinearWork(t *testing.T) {
+	var allocs, bytes [3]float64
+	for k, count := range []int{125, 250, 500} {
+		allocs[k], bytes[k] = costAround(t, count, unionOfCatchAllVariants, func(t *testing.T, size int, diags []ir.Diagnostic) {
+			require.Len(t, withCode(diags, refusesTag), size, "each catch-all variant refuses its tag")
+		})
+	}
+	assert.LessOrEqual(t, allocs[2]-allocs[1], 2.5*(allocs[1]-allocs[0]), "allocations around 125, 250, 500: %v", allocs)
+	assert.LessOrEqual(t, bytes[2]-bytes[1], 2.5*(bytes[1]-bytes[0]), "bytes around 125, 250, 500: %v", bytes)
 }
