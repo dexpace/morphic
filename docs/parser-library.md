@@ -780,7 +780,7 @@ components:
   - `annotation.decidedKeywords` names `$comment`, `$dynamicAnchor` and `$dynamicRef`, which the
     unknown-key census leaves to other readers.
   - `annotation.UnknownKeywordsIn` reads every other unknown keyword's value from the raw node.
-  - `schema.bodyReading.keysRestate` judges every key a union branch writes, and every key of a
+  - `schema.restReading.keysRestate` judges every key a union branch writes, and every key of a
     schema the branch writes for a property or an element, reading the raw node, which holds these
     keywords, rather than the model.
 
