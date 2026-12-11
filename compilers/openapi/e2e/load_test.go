@@ -25,6 +25,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/engine/reader"
@@ -580,7 +581,7 @@ func TestCompile_ARefAnIDAnswersIsNeverRefusedUnread(t *testing.T) {
 		"        other: {$ref: 'urn:example:none'}\n    Kind: {$id: 'urn:example:kind', type: string}\n")
 	path := filepath.Join(t.TempDir(), "root.yaml")
 	component := func(name string) ir.TypeID {
-		return ids.DocumentIDNamespace{}.ForPointer(ids.Ptr("components", "schemas", name))
+		return ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", name))
 	}
 	for _, allow := range []bool{false, true} {
 		doc, diags, err := openapi.New().Compile(t.Context(), []compilers.Source{{Path: path, Data: root}},

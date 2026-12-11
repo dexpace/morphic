@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -213,7 +213,7 @@ func keepCatchAllKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 	if len(scope.appliesTo) == 0 && len(scope.rejected) == 0 {
 		return nil
 	}
-	at := catchAll.at + ids.Ptr(keyword)
+	at := jsonpointer.Append(catchAll.at, keyword)
 	_, diags := keepSchemaKeyword(loweringContext, unmodeled, catchAll.schema, keyword, ir.ReasonDegradedLowering, catchAll.at)
 	if len(scope.rejected) > 0 {
 		return append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, at,

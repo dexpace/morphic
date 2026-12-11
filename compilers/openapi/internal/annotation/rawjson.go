@@ -15,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
 	"github.com/dexpace/morphic/ir"
@@ -227,11 +228,7 @@ func (c *rawConv) member(dst jsontext.Value, pair nodeview.Pair, depth int) (jso
 	}
 	rendered, err := c.node(nil, pair.Val, depth+1)
 	if err != nil {
-		var at jsontext.Pointer
-		for _, token := range c.path {
-			at = at.AppendToken(token)
-		}
-		c.dropped = append(c.dropped, at)
+		c.dropped = append(c.dropped, jsonpointer.Append("", c.path...))
 		return dst, false, nil
 	}
 	if dst, err = appendString(dst, pair.Key); err != nil {

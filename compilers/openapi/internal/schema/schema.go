@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
@@ -43,7 +43,7 @@ func LowerComponentSchemas(ctx context.Context, loweringContext lowering.Ctx, ty
 		if ctx.Err() != nil {
 			return diags
 		}
-		diags = append(diags, lowerComponentSchema(loweringContext, types, schemaStatement, ids.Ptr("components", "schemas", name))...)
+		diags = append(diags, lowerComponentSchema(loweringContext, types, schemaStatement, jsonpointer.Append("", "components", "schemas", name))...)
 	}
 	return diags
 }

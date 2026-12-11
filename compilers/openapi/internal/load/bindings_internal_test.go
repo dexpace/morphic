@@ -4,9 +4,11 @@
 package load
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -27,6 +29,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/engine/reader"
+	"github.com/dexpace/morphic/internal/ctxtest"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -530,4 +533,42 @@ components:
 		_, ok := got.Bindings.Table().Mapping(disc, value)
 		assert.Equal(t, bound, ok, value)
 	}
+}
+
+// TestBindAll_ReportsACancelThatCutsItShort refuses the context at each ask a
+// whole binding makes: each returns the context's error, the last of the
+// object builds among them, so nothing a cancel left unbuilt is reported.
+func TestBindAll_ReportsACancelThatCutsItShort(t *testing.T) {
+	t.Parallel()
+	doc, table := boundExtensionLandings(t)
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+	boundValue, err := bindAll(whole, table, doc, &Siblings{}, MediaTypes{})
+	require.NoError(t, err)
+	landing := table.ObjectLandings()[0]
+	require.NotNil(t, boundValue.bindings.ObjectAt(landing.At, landing.Kind), "the landings are built")
+
+	for left := range whole.Calls {
+		_, err := bindAll(&ctxtest.Countdown{Context: t.Context(), Left: left}, table, doc, &Siblings{}, MediaTypes{})
+
+		require.ErrorIs(t, err, context.Canceled, "ask %d of %d", left+1, whole.Calls)
+	}
+}
+
+// TestIndexWalk_CostsNothingForAnItemItDoesNotIndex pins indexWalk's cost over
+// items it indexes none of, tags here, beside the walk's own: a few
+// allocations for the walk and none for each item, for no position is spelled
+// that nothing reads and one matcher reads them all. It is not parallel, as
+// the count is the process's.
+func TestIndexWalk_CostsNothingForAnItemItDoesNotIndex(t *testing.T) {
+	overheads := make([]float64, 0, 2)
+	for _, tags := range []int{1, 200} {
+		doc := modelOf(t, "openapi: 3.1.0\ninfo: {title: T, version: '1'}\npaths: {}\ntags: ["+strings.Repeat("{name: t}, ", tags)+"]\n")
+		bd := typed.NewBuilder(reftable.Bind(t.Context(), doc.GetRootNode(), reftable.Config{Self: "spec.yaml"}))
+		walked := testing.AllocsPerRun(10, func() { drain(walkSource(t.Context(), doc, Siblings{}, MediaTypes{})) })
+		indexed := testing.AllocsPerRun(10, func() {
+			indexWalk(bd, walkSource(t.Context(), doc, Siblings{}, MediaTypes{}), reftable.DocumentPointer{}, mediaFaults{})
+		})
+		overheads = append(overheads, indexed-walked)
+	}
+	assert.Equal(t, overheads[0], overheads[1], "a tag costs indexWalk nothing beside the walk")
 }

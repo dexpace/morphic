@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/naming"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 )
@@ -47,9 +48,7 @@ func nestedPositions(depth int, step ...string) []reftable.DocumentPointer {
 	positions := make([]reftable.DocumentPointer, depth)
 	pointer := jsontext.Pointer("/components/schemas/S")
 	for i := range positions {
-		for _, token := range step {
-			pointer = pointer.AppendToken(token)
-		}
+		pointer = jsonpointer.Append(pointer, step...)
 		positions[i] = reftable.DocumentPointer{Doc: reftable.Source, Pointer: pointer}
 	}
 	return positions

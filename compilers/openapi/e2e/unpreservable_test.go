@@ -16,6 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
@@ -241,7 +242,7 @@ func TestUnpreservable_CompositeFailsWhole(t *testing.T) {
 
 	_, ok := openapitest.FirstDiag(diags, diag.UnpreservableConstruct)
 	require.True(t, ok, "the unconvertible arm is reported: %+v", diags)
-	for key, entry := range typeUnmodeled(t, doc, ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", "C"))) {
+	for key, entry := range typeUnmodeled(t, doc, ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "C"))) {
 		assert.NotContains(t, key, "if-then-else",
 			"a combination missing an arm is not the verbatim source: %s", entry.Value)
 	}

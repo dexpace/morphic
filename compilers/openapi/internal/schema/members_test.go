@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 	"github.com/dexpace/morphic/ir/irverify"
@@ -112,7 +112,7 @@ func TestMembers_ARefAndTheSchemaItNamesWrittenInlineFoldAlike(t *testing.T) {
 			byRef, written := propertyOf(t, doc, "Ref", "id"), propertyOf(t, doc, "Inline", "id")
 			mineAt := map[bool]string{true: "1", false: "0"}[refFirst]
 			assert.Equal(t, ir.PropertyID("property/openapi/components/schemas/Ref/allOf/"+mineAt+"/properties/id"), byRef.ID, name)
-			assert.Equal(t, ids.Ptr("components", "schemas", "Ref", "allOf", mineAt, "properties", "id"),
+			assert.Equal(t, jsonpointer.Append("", "components", "schemas", "Ref", "allOf", mineAt, "properties", "id"),
 				byRef.Provenance.Pointer, name)
 			assert.Equal(t, written.Type, byRef.Type, name)
 			assert.Equal(t, written.Docs, byRef.Docs, name)

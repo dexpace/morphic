@@ -16,7 +16,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -612,14 +612,14 @@ func restatedByReferent(loweringContext lowering.Ctx, refinementValue refinement
 	if referent == nil || referent.Truth != statement.Stated || !hasKey(referent.Schema, key) {
 		return false
 	}
-	target := loweringContext.Statements().At(reftable.DocumentPointer{Doc: at.Doc, Pointer: at.Pointer + ids.Ptr(key)})
+	target := loweringContext.Statements().At(reftable.DocumentPointer{Doc: at.Doc, Pointer: jsonpointer.Append(at.Pointer, key)})
 	if target.Ref != nil && len(target.Keys) == 1 {
 		if target, _ = declaredOf(loweringContext, target); target == nil {
 			return false
 		}
 	}
 	targetAt, targetPlaced := siteOf(target.Schema)
-	keywordAt := reftable.DocumentPointer{Doc: writtenAt.Doc, Pointer: writtenAt.Pointer + ids.Ptr(key)}
+	keywordAt := reftable.DocumentPointer{Doc: writtenAt.Doc, Pointer: jsonpointer.Append(writtenAt.Pointer, key)}
 	writtenSchema := loweringContext.Statements().At(keywordAt).Schema
 	if target.Truth != statement.Stated || !targetPlaced || !restates(nodeview.New().MappingPairs(written), writtenSchema, target.Schema) {
 		return false
@@ -775,7 +775,7 @@ func keptBeside(pendingKeeps *annotation.PendingKeeps, positionNode ir.TypeDef, 
 	out := pendingKeeps.KeptUnderOwnKeyAt(pointer)
 	if positionNode != nil {
 		for key, entry := range positionNode.Common().Unmodeled {
-			if keyword, kept := annotation.EntryKeyword(key); kept && entry.Provenance.Pointer == pointer+ids.Ptr(keyword) && !slices.Contains(out, keyword) {
+			if keyword, kept := annotation.EntryKeyword(key); kept && entry.Provenance.Pointer == jsonpointer.Append(pointer, keyword) && !slices.Contains(out, keyword) {
 				out = append(out, keyword)
 			}
 		}

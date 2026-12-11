@@ -13,7 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -349,7 +349,7 @@ func nullUnionCollapse(loweringContext lowering.Ctx, schema *statement.Schema, p
 	if nullCount == 0 || nonNullCount != 1 {
 		return nil, "", false
 	}
-	return nonNull, pointer + ids.Ptr(string(key), strconv.Itoa(nonNullIdx)), true
+	return nonNull, jsonpointer.Append(pointer, string(key), strconv.Itoa(nonNullIdx)), true
 }
 
 // passesOverAnother reports whether the conjunction of position, choosing the
@@ -679,7 +679,7 @@ func buildVariants(loweringContext lowering.Ctx, unionSite loweredUnionSite, com
 		if !unionSite.variantBranch(loweringContext, i, schemaStatement) {
 			continue // a null branch lifts to the enclosing ref's Nullable bit; a dead one is kept
 		}
-		variantPointer := unionSite.pointer + ids.Ptr(string(key), strconv.Itoa(i))
+		variantPointer := jsonpointer.Append(unionSite.pointer, string(key), strconv.Itoa(i))
 		typeRef := variantType(schemaStatement, variantPointer)
 		if typeRef.Nullable && keepsNull() {
 			// A null is shared only where every conjunct may admit it, so a
@@ -707,7 +707,7 @@ func liveNullBranchKeeps(loweringContext lowering.Ctx, unionSite loweredUnionSit
 	branches := key.branchesOf(unionSite.holder)
 	return slices.DeleteFunc(kept, func(branch keptNullBranch) bool {
 		index := slices.IndexFunc(branches, func(candidate statement.Subschema) bool {
-			return unionSite.pointer+ids.Ptr(string(key), strconv.Itoa(candidate.Index)) == branch.at
+			return jsonpointer.Append(unionSite.pointer, string(key), strconv.Itoa(candidate.Index)) == branch.at
 		})
 		return index >= 0 && unionSite.dead[index]
 	})
@@ -741,7 +741,7 @@ func keepEntryDiscriminatorKeys(loweringContext lowering.Ctx, unmodeled *ir.Unmo
 // written, and the scope what a node at pointer keeps of it is keyed by: its
 // path beneath pointer, or `discriminator` where it is not beneath it.
 func discriminatorScope(unionSite loweredUnionSite, pointer jsontext.Pointer) (jsontext.Pointer, string) {
-	owner := unionSite.discriminatorPointer + ids.Ptr("discriminator")
+	owner := jsonpointer.Append(unionSite.discriminatorPointer, "discriminator")
 	if rest, beneath := strings.CutPrefix(string(owner), string(pointer)+"/"); beneath {
 		return owner, rest
 	}

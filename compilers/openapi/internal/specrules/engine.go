@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
@@ -85,6 +86,7 @@ type Options struct {
 // it is read and how deep, so CheckPending reads it as the check would have.
 type Pending struct {
 	at    objectToCheck
+	ptr   jsontext.Pointer
 	depth int
 }
 
@@ -115,6 +117,7 @@ func (c Checker) Check(ctx context.Context, root *yaml.Node, declared string, op
 	}
 	walker.root = nodeview.DocumentRoot(root)
 	walker.object(objectToCheck{kind: start, node: walker.root, shared: opts.Shared}, 0)
+	reportPathNotReturned(&walker.reporter, &walker.path, walker.minor, 0)
 	return walker.diags
 }
 
@@ -128,8 +131,13 @@ func (c Checker) CheckPending(ctx context.Context, pending []Pending, declared s
 	if !ok {
 		return nil
 	}
-	for _, pending := range pending {
-		walker.object(pending.at, pending.depth)
+	for _, pendingItem := range pending {
+		if walker.stopped {
+			break
+		}
+		walker.path.Reset(pendingItem.ptr)
+		walker.object(pendingItem.at, pendingItem.depth)
+		reportPathNotReturned(&walker.reporter, &walker.path, walker.minor, len(pendingItem.ptr))
 	}
 	return walker.diags
 }
@@ -156,9 +164,13 @@ func (c Checker) walker(ctx context.Context, declared string, opts Options) (*wa
 }
 
 // walker is one check in progress. It holds the context the check runs under
-// for spend, which every read of an object asks first: a check stops reading
+// for object and charge, which every read asks first: a check stops reading
 // once its context is done, as it stops at its budget, though silently, since
-// what stopped it is no finding about the document.
+// what stopped it is no finding about the document. Nor is anything after
+// it: every loop that descends, pushes onto the path, reports or hands back
+// something leaves once cancelled, and deferred or skipped objects ask the
+// context before invoking their callbacks, where after the budget a walk goes
+// on judging what it holds open.
 type walker struct {
 	ctx        context.Context
 	spec       Spec
@@ -167,6 +179,7 @@ type walker struct {
 	root       *yaml.Node
 	work       budget.Budget
 	stopped    bool
+	cancelled  bool
 	seen       func(Kind, *yaml.Node)
 	judged     func(*yaml.Node, bool)
 	referenced func(Kind, *yaml.Node)
@@ -177,19 +190,19 @@ type walker struct {
 	rows     SchemaRules
 	rootRows func(jsontext.Pointer) (SchemaRules, bool)
 	later    func(Pending)
-	// raw is the steps from the root of the raw value being read down to the
-	// node read (rawRepeats).
-	raw []rawStep
+	// path is the position being read, relative to Options.Root: a descent
+	// pushes its token and pops back after, and a finding spells it where it
+	// is made, so a position read and found sound spells no pointer.
+	path jsonpointer.Path
 	reporter
 }
 
-// objectToCheck is an object to read: its kind, node, pointer, the key its
-// parent holds it under, and the kind of that parent, zero at the root. rows is
-// the rows of the schema holding it, where one does, and shared says its
-// parent's frame is shared (frame.shared).
+// objectToCheck is an object to read at the walk's path: its kind, node, the
+// key its parent holds it under, and the kind of that parent, zero at the root.
+// rows is the rows of the schema holding it, where one does, and shared says
+// its parent's frame is shared (frame.shared).
 type objectToCheck struct {
 	node   *yaml.Node
-	ptr    jsontext.Pointer
 	held   string
 	rows   SchemaRules
 	kind   Kind
@@ -267,56 +280,66 @@ func (f frame) in(minor Minor) string {
 
 // spend charges one unit of work and reports whether the walk may go on. The
 // first time the depth or the budget runs out it says so, an error as any
-// crossed budget is, and stops reading.
-func (w *walker) spend(depth int, ptr jsontext.Pointer) bool {
-	ok, stops := w.charge(depth)
-	if stops {
-		reportStop(w, ptr)
-	}
-	return ok
-}
-
-// charge charges one unit of work at depth and reports whether the walk may
-// go on, and whether this charge is the one the depth or the budget runs out
-// at, which its caller reports (reportStop): a walk that spells no pointer a
-// node asks it, and spells the one it stops at.
-func (w *walker) charge(depth int) (ok, stops bool) {
-	if w.stopped {
-		return false, false
-	}
-	if w.ctx.Err() != nil {
-		w.stopped = true
-		return false, false
-	}
+// crossed budget is, and stops reading. Its callers (object and charge) have
+// already checked stopped and the context.
+func (w *walker) spend(depth int) bool {
 	if depth <= MaxDepth && w.work.Spend(1) {
-		return true, false
+		return true
 	}
 	w.stopped = true
-	return false, true
+	w.diags = append(w.diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, w.locate(w.path.Pointer()),
+		"the OpenAPI %s check stopped at this depth or work budget; what lies below is unchecked", w.minor))
+	return false
 }
 
-// reportStop reports that walker's check stopped at ptr.
-func reportStop(walker *walker, ptr jsontext.Pointer) {
-	walker.diags = append(walker.diags, diag.Newf(ir.SeverityError, diag.BudgetExceeded, walker.locate(ptr),
-		"the OpenAPI %s check stopped at this depth or work budget; what lies below is unchecked", walker.minor))
+// charge checks stopped and the context, then spends one unit of work at
+// depth (spend), reporting whether a raw value walk may go on.
+func (w *walker) charge(depth int) bool {
+	if w.stopped {
+		return false
+	}
+	if w.ctx.Err() != nil {
+		w.stopped, w.cancelled = true, true
+		return false
+	}
+	return w.spend(depth)
+}
+
+// reportPathNotReturned reports a broken invariant where path is not back at
+// start, the mark it began at: a descent that did not pop back would have
+// placed each later finding below where it was read.
+func reportPathNotReturned(out *reporter, path *jsonpointer.Path, minor Minor, start int) {
+	if path.Mark() == start {
+		return
+	}
+	at := path.Pointer()
+	out.add(diag.Newf(ir.SeverityError, diag.InternalInvariant, out.locate(at),
+		"the OpenAPI %s check ended its walk at %q, not where it began", minor, at), at)
 }
 
 // object checks the mapping objectToCheck holds as an object of its kind,
 // and what lies below it.
 func (w *walker) object(objectToCheck objectToCheck, depth int) {
-	obj, ok := w.spec.Object(objectToCheck.kind)
+	obj, ok := w.spec.object(objectToCheck.kind)
 	node := nodeview.Deref(objectToCheck.node)
 	if !ok || node == nil {
 		return
 	}
+	if w.stopped {
+		return
+	}
+	if w.ctx.Err() != nil {
+		w.stopped, w.cancelled = true, true
+		return
+	}
 	if objectToCheck.kind == Schema && objectToCheck.in != Schema && w.later != nil {
-		w.later(Pending{at: objectToCheck, depth: depth})
+		w.later(Pending{at: objectToCheck, ptr: w.path.Pointer(), depth: depth})
 		return
 	}
 	if w.skip != nil && node.Kind == yaml.MappingNode && w.skip(objectToCheck.kind, node) {
 		return
 	}
-	if !w.spend(depth, objectToCheck.ptr) {
+	if !w.spend(depth) {
 		return
 	}
 	frame := frame{obj: obj, at: objectToCheck, depth: depth, booleans: w.spec.booleanHeld(Schema, w.minor),
@@ -335,7 +358,7 @@ func (w *walker) object(objectToCheck objectToCheck, depth int) {
 	frame = frameOf(frame, node, w.view)
 	frame.shared = frame.shared || writesMerge(node)
 	w.accept(frame.shared, node)
-	w.repeated(node, objectToCheck.ptr, obj.Name)
+	w.repeated(node, obj.Name)
 	if w.reference(frame, depth) {
 		return
 	}
@@ -344,6 +367,9 @@ func (w *walker) object(objectToCheck objectToCheck, depth int) {
 	}
 	w.fields(frame, depth)
 	w.patterned(frame, depth)
+	if w.cancelled {
+		return
+	}
 	w.unknown(frame)
 	rawKeys(w, frame, depth)
 	w.rules(frame)
@@ -357,6 +383,9 @@ func (w *walker) object(objectToCheck objectToCheck, depth int) {
 func rawKeys(walker *walker, frame frame, depth int) {
 	_, patterned := frame.obj.patternAt(walker.minor)
 	for _, pair := range frame.pairs {
+		if walker.cancelled {
+			return
+		}
 		extension := strings.HasPrefix(pair.Key, "x-") && frame.obj.Extensible
 		if !extension && (patterned || frame.defines(pair.Key)) {
 			continue
@@ -364,7 +393,9 @@ func rawKeys(walker *walker, frame frame, depth int) {
 		if _, later := frame.addedLater(pair.Key, walker.minor); later {
 			continue
 		}
-		rawRepeats(walker, pair.Val, frame.at.ptr.AppendToken(pair.Key), depth+1)
+		mark := walker.path.Push(pair.Key)
+		rawRepeats(walker, pair.Val, depth+1)
+		walker.path.Pop(mark)
 	}
 }
 
@@ -380,7 +411,7 @@ func (w *walker) unknown(frame frame) {
 	if _, patterned := frame.obj.patternAt(w.minor); patterned {
 		return
 	}
-	places := newKeyPlacer(w, frame.at.node, frame.at.ptr)
+	places := newKeyPlacer(w, frame.at.node)
 	for _, pair := range frame.pairs {
 		if frame.defines(pair.Key) || (frame.obj.Extensible && strings.HasPrefix(pair.Key, "x-")) {
 			continue
@@ -392,7 +423,7 @@ func (w *walker) unknown(frame frame) {
 				"summary and description, so OpenAPI ignores it", pair.Key)
 		}
 		w.add(diag.Newf(ir.SeverityWarning, diag.UnknownObjectKey, places.place(pair.Key), "%s", message),
-			frame.at.ptr.AppendToken(pair.Key))
+			w.path.Child(pair.Key))
 	}
 }
 
@@ -401,7 +432,7 @@ func (w *walker) unknown(frame frame) {
 // holding it, else its document's (Options.Rows).
 func (w *walker) rowsAt(objectToCheck objectToCheck) SchemaRules {
 	if w.rootRows != nil {
-		if rows, root := w.rootRows(w.rootAt + objectToCheck.ptr); root && rows.rows != nil {
+		if rows, root := w.rootRows(w.rootAt + w.path.Pointer()); root && rows.rows != nil {
 			return rows
 		}
 	}
@@ -429,7 +460,7 @@ func (w *walker) notMapping(frame frame, node *yaml.Node) {
 		return
 	}
 	w.refuse(node)
-	w.report(ir.SeverityError, classType, frame.at.ptr, "%s must be an object in %s (%s)", frame.obj.Name, frame.in(w.minor), frame.obj.Name)
+	w.report(ir.SeverityError, classType, w.path.Pointer(), "%s must be an object in %s (%s)", frame.obj.Name, frame.in(w.minor), frame.obj.Name)
 }
 
 // reference reads a mapping that writes $ref as a Reference Object where the
@@ -446,18 +477,18 @@ func (w *walker) reference(frame frame, depth int) bool {
 	switch {
 	case frame.obj.Referenceable.Holds(w.minor):
 	case frame.obj.Referenceable.Later(w.minor):
-		w.laterField(frame.obj, "$ref", "", frame.obj.Referenceable.Since, frame.at.ptr.AppendToken("$ref"))
+		w.laterField(frame.obj, "$ref", "", frame.obj.Referenceable.Since, w.path.Child("$ref"))
 	case frame.obj.RefSiblings.Later(w.minor):
 		for _, pair := range frame.pairs {
 			if pair.Key != "$ref" {
-				w.laterSibling(frame.obj, pair.Key, w.minor, frame.obj.RefSiblings.Since, frame.at.ptr.AppendToken(pair.Key))
+				w.laterSibling(frame.obj, pair.Key, w.minor, frame.obj.RefSiblings.Since, w.path.Child(pair.Key))
 			}
 		}
 		return false
 	case frame.rows.IgnoresRefFields():
 		for _, pair := range frame.pairs {
 			if readsBesideRef(frame.rows, pair.Key) {
-				w.ignoredBesideRef(pair.Key, frame.at.ptr.AppendToken(pair.Key))
+				w.ignoredBesideRef(pair.Key, w.path.Child(pair.Key))
 			}
 		}
 		return false
@@ -469,6 +500,9 @@ func (w *walker) reference(frame frame, depth int) bool {
 	w.fields(rf, depth)
 	w.unknown(rf)
 	rawKeys(w, rf, depth)
+	if w.cancelled {
+		return true
+	}
 	if w.referenced != nil {
 		w.referenced(frame.at.kind, nodeview.Deref(frame.at.node))
 	}
@@ -488,6 +522,9 @@ func (f frame) refers() bool {
 // read as that minor or dialect reads it.
 func (w *walker) fields(frame frame, depth int) {
 	for _, fld := range frame.obj.Fields {
+		if w.cancelled {
+			return
+		}
 		if !fld.Defined.Holds(w.minor) {
 			continue
 		}
@@ -499,18 +536,20 @@ func (w *walker) fields(frame frame, depth int) {
 		w.value(frame, fld, val, depth)
 	}
 	for _, pair := range frame.pairs {
+		if w.cancelled {
+			return
+		}
 		fld, ok := frame.addedLater(pair.Key, w.minor)
 		if !ok {
 			continue
 		}
-		ptr := frame.at.ptr.AppendToken(pair.Key)
 		if frame.rows.rows == nil {
-			w.laterField(frame.obj, pair.Key, "", fld.Defined.Since, ptr)
+			w.laterField(frame.obj, pair.Key, "", fld.Defined.Since, w.path.Child(pair.Key))
 			w.value(frame, fld, pair.Val, depth)
 			continue
 		}
 		if !frame.refers() || !frame.obj.RefSiblings.Later(w.minor) {
-			w.laterKeyword(frame.rows, pair.Key, frame.writesTuple(), ptr)
+			w.laterKeyword(frame.rows, pair.Key, frame.writesTuple(), w.path.Child(pair.Key))
 		}
 		w.value(frame.asLater(fld, w.minor), fld, pair.Val, depth)
 	}
@@ -570,7 +609,7 @@ func (w *walker) missing(frame frame, fld Field) {
 		return
 	}
 	cite := citeFor(fld.Cites, w.minor)
-	w.report(ir.SeverityError, classRequired, frame.at.ptr, "%s field %q is REQUIRED in %s (%s)",
+	w.report(ir.SeverityError, classRequired, w.path.Pointer(), "%s field %q is REQUIRED in %s (%s)",
 		frame.obj.Name, fld.Name, frame.in(w.minor), cite.Section)
 }
 
@@ -582,11 +621,14 @@ func (w *walker) patterned(frame frame, depth int) {
 		return
 	}
 	for _, pair := range frame.pairs {
+		if w.cancelled {
+			return
+		}
 		if frame.defines(pair.Key) || (frame.obj.Extensible && strings.HasPrefix(pair.Key, "x-")) {
 			continue
 		}
 		if pat.Keys != FormatNone && !ValidFormat(pat.Keys, pair.Key) {
-			w.report(ir.SeverityError, classFormat, frame.at.ptr.AppendToken(pair.Key),
+			w.report(ir.SeverityError, classFormat, w.path.Child(pair.Key),
 				"%s has the key %q, which must be %s in %s (%s)",
 				frame.obj.Name, pair.Key, describeFormat(pat.Keys), frame.in(w.minor), citeFor(pat.Cites, w.minor).Section)
 		}
@@ -636,7 +678,7 @@ func (f frame) defines(key string) bool {
 
 // itemPointer is the pointer of item i of the sequence at ptr.
 func itemPointer(ptr jsontext.Pointer, i int) jsontext.Pointer {
-	return ptr.AppendToken(strconv.Itoa(i))
+	return jsonpointer.Append(ptr, strconv.Itoa(i))
 }
 
 // citeFor picks the citation to name for a finding at minor minor: the latest

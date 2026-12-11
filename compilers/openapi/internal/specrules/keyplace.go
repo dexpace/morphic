@@ -4,34 +4,33 @@
 package specrules
 
 import (
-	"encoding/json/jsontext"
-
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/ir"
 )
 
-// keyPlacer places the keys of one mapping, written at at, as the table
-// places a field: at its value, where it is written. The value of a key the
-// mapping writes itself that another place may read, an alias or an anchored
-// node (sharedNode), is placed at the least position reading it, maybe another
-// key's, so that key is placed at its own instead, at its value. Every finding
-// about a key goes through one, whatever its kind, so no two kinds place one
-// key apart.
+// keyPlacer places the keys of one mapping, asked while the walk's path is at
+// it, as the table places a field: at its value, where it is written. The value
+// of a key the mapping writes itself that another place may read, an alias or
+// an anchored node (sharedNode), is placed at the least position reading it,
+// maybe another key's, so that key is placed at its own instead, at its value.
+// Every finding about a key goes through one, whatever its kind, so no two
+// kinds place one key apart.
 type keyPlacer struct {
 	w       *walker
 	mapping *yaml.Node
-	at      jsontext.Pointer
 	// shared holds each key the mapping writes itself whose last copy another
 	// place may read, read on the first key placed: n keys placed cost one scan.
 	shared  map[string]*yaml.Node
 	scanned bool
 }
 
-// newKeyPlacer returns the placer of the keys mapping, written at at, writes.
-func newKeyPlacer(walker *walker, mapping *yaml.Node, at jsontext.Pointer) *keyPlacer {
-	return &keyPlacer{w: walker, mapping: nodeview.Deref(mapping), at: at}
+// newKeyPlacer returns the placer of the keys mapping, at the walk's path,
+// writes.
+func newKeyPlacer(walker *walker, mapping *yaml.Node) *keyPlacer {
+	return &keyPlacer{w: walker, mapping: nodeview.Deref(mapping)}
 }
 
 // place returns where a finding about key is placed. A key whose value no
@@ -44,11 +43,11 @@ func (k *keyPlacer) place(key string) ir.Provenance {
 	}
 	value := k.shared[key]
 	if value == nil {
-		return k.w.locate(k.at.AppendToken(key))
+		return k.w.locate(k.w.path.Child(key))
 	}
-	place := k.w.locate(k.at)
-	if place.Pointer != "" || k.w.rootAt+k.at == "" {
-		place.Pointer = place.Pointer.AppendToken(key)
+	place := k.w.locate(k.w.path.Pointer())
+	if place.Pointer != "" || k.w.rootAt == "" && k.w.path.Mark() == 0 {
+		place.Pointer = jsonpointer.Append(place.Pointer, key)
 	}
 	place.Position = ir.Position{Line: value.Line, Column: value.Column}
 	return place

@@ -9,7 +9,7 @@ import (
 	"github.com/speakeasy-api/openapi/extensions"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -76,16 +76,16 @@ type extensible interface {
 // undeclared as one on any other site.
 func sites(serviceContext service.Ctx) []metadataObjectSite {
 	info := serviceContext.Doc.GetInfo()
-	infoPtr := ids.Ptr("info")
+	infoPtr := jsonpointer.Append("", "info")
 	out := []metadataObjectSite{
 		{scope: "", owner: "", model: serviceContext.Doc},
 		{scope: "info", owner: infoPtr, model: info},
-		{scope: "info/contact", owner: infoPtr + ids.Ptr("contact"), model: info.GetContact()},
-		{scope: "info/license", owner: infoPtr + ids.Ptr("license"), model: info.GetLicense()},
-		{scope: "externalDocs", owner: ids.Ptr("externalDocs"), model: serviceContext.Doc.GetExternalDocs()},
+		{scope: "info/contact", owner: jsonpointer.Append(infoPtr, "contact"), model: info.GetContact()},
+		{scope: "info/license", owner: jsonpointer.Append(infoPtr, "license"), model: info.GetLicense()},
+		{scope: "externalDocs", owner: jsonpointer.Append("", "externalDocs"), model: serviceContext.Doc.GetExternalDocs()},
 		// The load phase reads OpenAPI 3.2's mediaTypes at every version, and
 		// retainUnreferencedComponents keeps each entry no reference reached.
-		{scope: "components", owner: ids.Ptr("components"), model: serviceContext.Doc.GetComponents(),
+		{scope: "components", owner: jsonpointer.Append("", "components"), model: serviceContext.Doc.GetComponents(),
 			taken: []string{"mediaTypes"}},
 	}
 	return out

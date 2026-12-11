@@ -18,10 +18,10 @@ var TemplateFault = templateFault
 // FragmentAt is fragmentAt, for the external tests.
 var FragmentAt = fragmentAt
 
-// Objects returns the table's objects in declaration order, for the tests
-// that hold every row to the table's own rules. The engine asks the table by
-// kind alone.
-func (s Spec) Objects() []Object { return s.objects }
+// Objects returns copies of the table's objects in declaration order, for the
+// tests that hold every row to the table's own rules. Like Spec.Object's, they
+// share no storage with the table. The engine asks the table by kind alone.
+func (s Spec) Objects() []Object { return cloneEach(s.objects, Object.clone) }
 
 // SchemaDialectIDs returns the id of each dialect the table has rows for, for
 // the external tests reading a schema with every row.

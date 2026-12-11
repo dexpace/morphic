@@ -36,7 +36,7 @@ Which issues a pull request closes, and how to show each is finished before a re
   link would have closed #604 on its merge (#1658).
 - **Probe.** Seconds after each body edit, as the field lags, compare
   `gh pr view <N> --json closingIssuesReferences` with the body's:
-  `grep -noiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? +([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]+'`.
+  `grep -noiE '(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?):? +([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]+'`.
   A number only the first lists is a sidebar link, removed or given a `Closes` line.
 
 ## Read each issue a PR closes whole, and again before saying it closes
@@ -84,7 +84,7 @@ Which issues a pull request closes, and how to show each is finished before a re
 - **Probe.** For each closing issue, quote the site its title names, as it reads at the head.
   Then `references/closing-issues.md#closing-issue-cited-in-the-tree`.
 
-## Find what in the tree still describes a closing issue as open
+## Rewrite what calls a closing issue open or shows its old behaviour
 `closing-issue-cited-in-the-tree`
 
 - **Rule.** For each issue the PR closes, `git grep` the head for its number and for the input its

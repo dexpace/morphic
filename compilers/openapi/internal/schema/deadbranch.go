@@ -15,7 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -285,9 +285,9 @@ func keepDeadRoutes(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, union
 		var at jsontext.Pointer
 		switch deadRoute.kind {
 		case routeByMapping:
-			at = ids.Ptr("mapping", deadRoute.tag)
+			at = jsonpointer.Append("", "mapping", deadRoute.tag)
 		case routeByDefaultMapping:
-			at = ids.Ptr("defaultMapping")
+			at = jsonpointer.Append("", "defaultMapping")
 		case routeByComponentName:
 			continue // an implicit route writes nothing to keep
 		}

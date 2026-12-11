@@ -10,6 +10,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 )
 
@@ -24,13 +25,26 @@ type root struct {
 // frame is one position a walk has yet to read. In the source's own walk,
 // which reads the identifiers its schemas declare, res indexes the resource
 // its parent's content is in (identifiers.resources), and dialect is the one
-// its parent is read in.
+// its parent is read in. A frame pushed below another holds its parent's
+// position and, in token, its own key or index (below), and its pointer is
+// spelled once the walk reads it, so a value it drops unread spells none.
 type frame struct {
 	node    *yaml.Node
 	at      DocumentPointer
+	token   string
 	dialect string
 	res     int32
 	state   state
+	below   bool
+}
+
+// spelled returns frameValue holding its own position, spelled where it held
+// its parent's (below): what a walk calls on each frame it reads.
+func (frameValue frame) spelled() frame {
+	if frameValue.below {
+		frameValue.at, frameValue.below = frameValue.at.below(frameValue.token), false
+	}
+	return frameValue
 }
 
 // finder finds the positions a table answers for: the schema sites, the
@@ -102,6 +116,7 @@ func (w *finder) walk(from root, mark bool) {
 		if node == nil || !modelled(frame.state) {
 			continue
 		}
+		frame = frame.spelled()
 		if mark {
 			if w.covered[root{frame.at, frame.state}] {
 				continue
@@ -142,7 +157,7 @@ func (w *finder) identify(id DocID) {
 		if node == nil || !modelled(frame.state) {
 			continue
 		}
-		stack = w.pushChildren(stack, node, w.declared(node, frame))
+		stack = w.pushChildren(stack, node, w.declared(node, frame.spelled()))
 	}
 }
 
@@ -291,9 +306,14 @@ func (w *finder) landOn(from DocumentPointer, hop Hop) {
 // reads none (docs/parser-library.md#mapping-unresolved), so each is bound
 // here.
 func (w *finder) mappingsOf(node *yaml.Node, schemaPointer DocumentPointer) {
-	disc := DocumentPointer{Doc: schemaPointer.Doc, Pointer: schemaPointer.Pointer.AppendToken("discriminator")}
-	w.noteDiscriminator(w.docs.list[schemaPointer.Doc].view, node, schemaPointer)
-	for _, mapping := range mappingValues(w.docs.list[schemaPointer.Doc].view, node) {
+	view := w.docs.list[schemaPointer.Doc].view
+	w.noteDiscriminator(view, node, schemaPointer)
+	values := mappingValues(view, node)
+	if len(values) == 0 {
+		return // an optimization: no pointer is spelled that nothing reads
+	}
+	disc := schemaPointer.below("discriminator")
+	for _, mapping := range values {
 		if w.docs.components[mapping.Value] {
 			continue
 		}
@@ -326,7 +346,7 @@ func mappingValues(view *nodeview.View, node *yaml.Node) []*yaml.Node {
 // slice of their own. Nothing beside a reference object's $ref is read but a
 // path item's fields (refsOnly): OpenAPI ignores it, so it holds no reference
 // and declares no identifier. Every frame a walk reads past its root is pushed
-// here, which is where a test counts the pointers the walks spell
+// here, which is where a test counts the pointers the walks may spell
 // (Config.pushed).
 func (w *finder) pushChildren(stack []frame, node *yaml.Node, parent frame) []frame {
 	if w.refsOnly(node, parent) {
@@ -336,19 +356,19 @@ func (w *finder) pushChildren(stack []frame, node *yaml.Node, parent frame) []fr
 	switch node.Kind {
 	case yaml.MappingNode:
 		for _, pair := range w.docs.list[parent.at.Doc].view.MappingPairs(node) {
-			stack = append(stack, frame{node: pair.Val, at: parent.at.below(pair.Key),
+			stack = append(stack, frame{node: pair.Val, at: parent.at, token: pair.Key, below: true,
 				state: stepIn(w.docs, parent.at.Doc, node, parent.state, pair.Key, parent.dialect), res: parent.res, dialect: parent.dialect})
 		}
 	case yaml.SequenceNode:
 		for i, child := range node.Content {
 			token := strconv.Itoa(i)
-			stack = append(stack, frame{node: child, at: parent.at.below(token), state: step(parent.state, token), res: parent.res,
-				dialect: parent.dialect})
+			stack = append(stack, frame{node: child, at: parent.at, token: token, below: true, state: step(parent.state, token),
+				res: parent.res, dialect: parent.dialect})
 		}
 	}
 	if note := w.docs.cfg.pushed; note != nil {
 		for _, frame := range stack[from:] {
-			note(frame.at, node.Kind == yaml.MappingNode)
+			note(frame.at.below(frame.token), node.Kind == yaml.MappingNode)
 		}
 	}
 	return stack
@@ -369,7 +389,7 @@ func (w *finder) refsOnly(node *yaml.Node, frame frame) bool {
 
 // below is the position token names under p.
 func (p DocumentPointer) below(token string) DocumentPointer {
-	return DocumentPointer{Doc: p.Doc, Pointer: p.Pointer.AppendToken(token)}
+	return DocumentPointer{Doc: p.Doc, Pointer: jsonpointer.Append(p.Pointer, token)}
 }
 
 // landed notes the root a resolved hop gives a walk, and, where the model

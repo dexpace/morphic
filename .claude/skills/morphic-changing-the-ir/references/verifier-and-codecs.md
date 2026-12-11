@@ -2,7 +2,7 @@
 
 What `irverify`, text predicates and custom JSON decoders must reach and reject.
 
-## Give every field a check that rejects its zero and malformed values
+## Reject degenerate values on every routed field and derived name
 `verifier-rejects-every-degenerate-value`
 
 - **Rule.** For each field a consumer reads or routes on, the verifier rejects its empty, null,

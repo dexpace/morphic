@@ -12,7 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -460,9 +460,9 @@ func splitKindsUnion(loweringContext lowering.Ctx, types *compile.Types, depth i
 		// The type's own node sits under the key too, at "-", which names
 		// no element of the list, so no source pointer and no lowering of branch
 		// at variantPointer, which builds its own, spells it.
-		own, shared, ownDiags := lowerTypeVariant(loweringContext, types, depth, branch.Schema, variantPointer, key+ids.Ptr("type", "-", strconv.Itoa(i)), kind, list)
+		own, shared, ownDiags := lowerTypeVariant(loweringContext, types, depth, branch.Schema, variantPointer, jsonpointer.Append(key, "type", "-", strconv.Itoa(i)), kind, list)
 		read |= own.read | shared
-		at := key + ids.Ptr("type", strconv.Itoa(i))
+		at := jsonpointer.Append(key, "type", strconv.Itoa(i))
 		kindCommon := commonFor(loweringContext, loweringContext.IDs().ComposedType(at), variantPointer)
 		kindCommon.Provenance = loweringContext.Place().At(at, variantPointer)
 		ref, kindCloses, kindDiags := kindVariant(loweringContext, types, depth, body, branch, variantPointer, kind, ir.TypeRef{Target: own.id}, kindCommon)

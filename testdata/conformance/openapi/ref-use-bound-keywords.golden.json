@@ -90,6 +90,7 @@
                     ]
                   },
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1meetings/get/parameters/0"

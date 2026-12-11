@@ -12,7 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/ir"
 )
@@ -38,7 +38,7 @@ func deferUnionTags(loweringContext lowering.Ctx, types *compile.Types, unionSit
 	}
 	tags := unionTags{loweringContext: loweringContext, id: union.ID, pointer: pointer}
 	if unionSite.discriminator != nil {
-		tags.at = unionSite.discriminatorPointer + ids.Ptr("discriminator")
+		tags.at = jsonpointer.Append(unionSite.discriminatorPointer, "discriminator")
 		tags.implicit = implicitRoutes(loweringContext, unionSite)
 		for _, entry := range unionSite.discriminator.Mapping {
 			tags.entries = append(tags.entries, entry.Value)

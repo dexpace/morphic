@@ -61,7 +61,7 @@ both builds' results.
   Merged PRs tie the section to the `!`, so a `fix` changing an exit code states it in its Summary
   (#1181, #1186).
 
-## A moved function's new tests pin what it does, not what the rule says
+## Compare a moved OpenAPI lowering's new tests against `docs/compilers/openapi.md`
 `moved-code-vs-rule`
 
 - **Rule.** For each output a moved function's new tests pin, compare it with the governing rule in
@@ -112,12 +112,12 @@ both builds' results.
 - **Why.** 0 misnamed variants under components, 61 of 164 under a response body (#553). When two
   functions must agree on a name and share no code, they drift outside the swept domain.
 
-## After a merge of main, sweep with the base's grammar
+## Before removing a check after merging `main`, sweep with the base's generators
 `ported-check-grammar`
 
 - **Rule.** Removing a mechanism because the change makes it unnecessary holds only for the cases
-  the change touched. After merging `main`, run the base's current generators over many seeds before
-  the merge commit.
+  the change touched. After `git merge --no-commit --no-ff`, run the base's current generators over
+  many seeds before committing the merge.
 - **Why.** Evidence gathered on an older generator missed a stack overflow the base's grammar wrote
   (#566).
 
@@ -126,9 +126,9 @@ both builds' results.
 
 - **Rule.** For a change to `.github/workflows`, the `Makefile`'s CI targets or anything setting
   what Go caches, check each claim of what a run reuses, reruns or saves by simulating the runs:
-  fresh clones (`git clone -n`) at one fixed path, the CI steps in order and a carried `GOCACHE`,
-  on base and head, quoting the `(cached)` lines and reading each test's opens from
-  `-test.testlogfile`, the environment held fixed
+  fresh clones (`git clone -n`, `references/rounds.md#clone-with-no-checkout`) at one fixed path,
+  the CI steps in order and a carried `GOCACHE`, on base and head, quoting `(cached)` lines and
+  reading each test's opens from `-test.testlogfile`, with fixed environment
   (`.claude/skills/morphic-verifying-changes/references/toolchain.md#cache-probe-holds-the-environment`).
   Steps reading a file's age take `references/correctness.md#age-based-step-at-mains-cadence`, jobs
   no pull request triggers `references/correctness.md#job-no-pull-request-triggers`.
@@ -157,7 +157,7 @@ both builds' results.
   branch holds. Say so, read a real run's log from a trial branch in its place
   (`gh run view <id> --log`) unless a step writes outside the run
   (`references/correctness.md#stub-a-job-that-writes-outside`), and hold each body sentence about the
-  job to what that run predates.
+  job to what predates that run.
 - **Why.** A nightly job's PR cited a push run on a trial branch, and `gh run list` filtered to
   `--event schedule` printed none (#1382, #1606).
 - **Probe.** `gh run view <id> --json event,headSha,headBranch`, beside the commits the branch

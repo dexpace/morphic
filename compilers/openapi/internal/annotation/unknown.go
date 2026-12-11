@@ -15,6 +15,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -264,7 +265,7 @@ func TakeString(unmodeled *ir.Unmodeled, root *yaml.Node, key string, valid func
 	if ok && (value == "" || valid == nil || valid(value)) {
 		return value, true, nil
 	}
-	at := doc.At(owner + ids.Ptr(key))
+	at := doc.At(jsonpointer.Append(owner, key))
 	kept, diags := KeepNodeInto(unmodeled, EntryKey(scope, key), node, ir.ReasonDegradedLowering, at)
 	if !kept {
 		return "", true, diags
@@ -338,7 +339,7 @@ func census(unmodeled *ir.Unmodeled, keys []string, root *yaml.Node,
 	for _, key := range fresh {
 		keyReports, failed := keep(unmodeled, root, key, doc, owner, scope, cl)
 		if failed {
-			unpreserved = append(unpreserved, doc.At(owner+ids.Ptr(key)))
+			unpreserved = append(unpreserved, doc.At(jsonpointer.Append(owner, key)))
 		}
 		reports = append(reports, keyReports...)
 	}
@@ -350,7 +351,7 @@ func census(unmodeled *ir.Unmodeled, keys []string, root *yaml.Node,
 // entry it writes is paired with the entry's key, and a report of an entry
 // another construct holds with none.
 func keep(unmodeled *ir.Unmodeled, root *yaml.Node, key string, doc provenance.Doc, owner jsontext.Pointer, scope string, cl keyClass) (KeptReports, bool) {
-	entry, at := EntryKey(scope, key), doc.At(owner+ids.Ptr(key))
+	entry, at := EntryKey(scope, key), doc.At(jsonpointer.Append(owner, key))
 	if taken, occupied := (*unmodeled)[entry]; occupied {
 		return ReportsOf("", occupiedEntryDiag(entry, at, taken.Provenance.Pointer)), false
 	}
@@ -383,7 +384,7 @@ func unrecorded(unmodeled *ir.Unmodeled, keys []string, owner jsontext.Pointer, 
 			continue
 		}
 		if unmodeledEntry, recorded := (*unmodeled)[EntryKey(scope, key)]; recorded &&
-			unmodeledEntry.Provenance.Pointer == owner+ids.Ptr(key) {
+			unmodeledEntry.Provenance.Pointer == jsonpointer.Append(owner, key) {
 			continue
 		}
 		out = append(out, key)

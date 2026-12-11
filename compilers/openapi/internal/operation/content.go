@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -39,7 +39,7 @@ func lowerPayload(serviceContext service.Ctx, loweringState operationLoweringSta
 		if media == nil {
 			continue
 		}
-		decl, ok := declaredMedia(serviceContext, media, pointer+ids.Ptr("content", mt))
+		decl, ok := declaredMedia(serviceContext, media, jsonpointer.Append(pointer, "content", mt))
 		if !ok {
 			continue
 		}
@@ -116,7 +116,7 @@ func mediaTypeDocs(mediaDecl mediaDecl, unmodeled *ir.Unmodeled) (ir.Docs, []str
 // under.
 func lowerContent(mediaDecl mediaDecl, loweringState operationLoweringState, mt string) (ir.Content, []ir.Diagnostic) {
 	serviceContext, media, mediaPtr := mediaDecl.ctx, mediaDecl.media, mediaDecl.pointer
-	mediaType, diags := schema.Ref(serviceContext.Ctx, loweringState.types, schema.TopLevelDepth, mediaDecl.ctx.Statements().Of(media.GetSchema()), mediaPtr+ids.Ptr("schema"))
+	mediaType, diags := schema.Ref(serviceContext.Ctx, loweringState.types, schema.TopLevelDepth, mediaDecl.ctx.Statements().Of(media.GetSchema()), jsonpointer.Append(mediaPtr, "schema"))
 	content := ir.Content{
 		MediaType: mt,
 		Type:      mediaType,

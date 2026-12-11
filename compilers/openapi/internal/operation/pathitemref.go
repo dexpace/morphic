@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/servers"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
@@ -132,24 +133,24 @@ func itemConstructs(layer layer) []itemConstruct {
 	}
 	for _, keyword := range pathItemDocKeywords {
 		if declaresText(layer.item, keyword) {
-			add(constructDoc, keyword, "the "+keyword, ids.Ptr(keyword))
+			add(constructDoc, keyword, "the "+keyword, jsonpointer.Append("", keyword))
 		}
 	}
 	if len(layer.item.GetServers()) > 0 {
-		add(constructServers, "", "the servers list", ids.Ptr("servers"))
+		add(constructServers, "", "the servers list", jsonpointer.Append("", "servers"))
 	}
 	for _, name := range extensionNames(layer.item) {
-		add(constructExtension, name, "the extension "+strconv.Quote(name), ids.Ptr(name))
+		add(constructExtension, name, "the extension "+strconv.Quote(name), jsonpointer.Append("", name))
 	}
 	for _, key := range slices.Sorted(slices.Values(undeclaredPathItemKeys(layer.item))) {
-		add(constructKey, key, "the undeclared key "+strconv.Quote(key), ids.Ptr(key))
+		add(constructKey, key, "the undeclared key "+strconv.Quote(key), jsonpointer.Append("", key))
 	}
 	for i, rp := range layer.item.GetParameters() {
 		if slot, ok := paramKey(layer.in.Bindings(), rp); ok {
 			parameter := componentlookup.Object[soa.Parameter](layer.in.Bindings(), rp)
 			out = append(out, itemConstruct{key: paramConstruct(slot),
 				label: fmt.Sprintf("the parameter %q in %s", parameter.GetName(), parameter.GetIn()),
-				rel:   ids.Ptr("parameters", strconv.Itoa(i))})
+				rel:   jsonpointer.Append("", "parameters", strconv.Itoa(i))})
 		}
 	}
 	return out
@@ -306,7 +307,7 @@ func mountedOperations(layers []layer) []layerOperation {
 		}
 	}
 	for _, method := range httpMethods {
-		take(ids.Ptr(method.name))
+		take(jsonpointer.Append("", method.name))
 	}
 	for _, seg := range extra {
 		take(seg)

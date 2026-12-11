@@ -2,7 +2,7 @@
 
 Where a lesson written into a tracking issue, a plan or a handoff goes, and when.
 
-## Route each lesson a tracker or plan records to the skills before its state next changes
+## Route each lesson a tracker, plan or handoff records before updating state or the next plan
 `recorded-lesson-goes-to-the-skills`
 
 - **Rule.** Before a tracker's state is updated or the next plan is drawn up, each lesson a

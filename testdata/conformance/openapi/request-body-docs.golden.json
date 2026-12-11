@@ -138,6 +138,7 @@
                   },
                   "required": true,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/paths/~1orders~1{id}/put/parameters/0"

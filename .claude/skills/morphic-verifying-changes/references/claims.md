@@ -30,7 +30,7 @@ to read — and to execute outside the case its author measured.
   (`references/toolchain.md#one-collation-for-sort-and-comm`); every printed line matches the
   claim.
 
-## Run the input a comment describes before saying what it does
+## Run the input a comment, doc or PR body describes before saying what it does
 `probe-behaviour-claims-by-running-the-input`
 
 - **Rule.** A comment, test comment, design sentence or PR body saying what an input does (lowers to
@@ -99,7 +99,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Map each return path and switch arm to a sentence in the comment; an unmapped path is a
   finding. For a guarantee, build the worst-case input and run it.
 
-## Make a doc's headers and universals agree with its rows
+## Make a doc, comment or PR body's headers, status lines and universals agree with its text
 `doc-agrees-with-itself`
 
 - **Rule.** Within one doc, comment, table or PR body, a status line, header, category or universal
@@ -121,7 +121,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Run each quoted command and compare its output with the gate's; for an environment
   claim, print the environment inside a CI job.
 
-## Check each verb in a doc comment against the body
+## Check each verb, ordering word and grammar in a doc comment against the code
 `doc-verbs-match-the-body`
 
 - **Rule.** Each verb a doc comment uses (checks, records, caches, reads once, copies) and each
@@ -132,7 +132,7 @@ to read — and to execute outside the case its author measured.
 - **Probe.** Read the comment verb by verb beside the body, list callers for each flow word, and
   test a stated grammar at its boundary input.
 
-## Make every name in a comment resolve to one visible target
+## Make every name and cross-reference in a comment or doc resolve to one visible target
 `comment-references-resolve`
 
 - **Rule.** Every identifier, test name, field name and cross-reference ("see above") in a comment

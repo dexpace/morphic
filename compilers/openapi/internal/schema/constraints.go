@@ -13,7 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
@@ -135,7 +135,7 @@ func keepTextBounds(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schem
 func keepTextBoundAs(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, schema *statement.Schema, keyword, key string, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
-	kept, diags := annotation.KeepNodeInto(unmodeled, key, keyNode(schema, keyword), ir.ReasonNoIRHome, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+	kept, diags := annotation.KeepNodeInto(unmodeled, key, keyNode(schema, keyword), ir.ReasonNoIRHome, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
 	if kept {
 		diags = append(diags, textBoundKept(loweringContext, keyword, pointer, root))
 	}
@@ -145,7 +145,7 @@ func keepTextBoundAs(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, sche
 // textBoundKept reports keyword, a bound written at pointer of text of root's
 // kind, kept verbatim (keepTextBounds).
 func textBoundKept(loweringContext lowering.Ctx, keyword string, pointer jsontext.Pointer, root boundRoot) ir.Diagnostic {
-	return loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, pointer+ids.Ptr(keyword), "%s%s; kept verbatim under Unmodeled", keyword, root.boundsNone(keyword))
+	return loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, jsonpointer.Append(pointer, keyword), "%s%s; kept verbatim under Unmodeled", keyword, root.boundsNone(keyword))
 }
 
 // keepIntersectedTextBound keeps intersectionValue, the value the conjuncts of
@@ -154,7 +154,7 @@ func textBoundKept(loweringContext lowering.Ctx, keyword string, pointer jsontex
 func keepIntersectedTextBound(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, keyword string, intersectionValue ir.RawValue, pointer jsontext.Pointer,
 	root boundRoot,
 ) []ir.Diagnostic {
-	at := pointer + ids.Ptr(keyword)
+	at := jsonpointer.Append(pointer, keyword)
 	annotation.KeepInto(unmodeled, annotation.EntryKey("", keyword), intersectionValue, ir.ReasonNoIRHome, loweringContext.Place().At(at))
 	return []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at,
 		"%s%s; its writers meet in %s, kept under Unmodeled", keyword, root.boundsNone(keyword), intersectionValue)}
@@ -211,7 +211,7 @@ func keptCounts(loweringContext lowering.Ctx, flattenedConjuncts []annotation.Fl
 				continue
 			}
 			ok, keptDiags := keepSchemaKeyword(loweringContext, &out, flattenedConjunct.Node, keyword, ir.ReasonDegradedLowering, flattenedConjunct.At)
-			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), stampConstraintDiags(loweringContext, keptDiags, flattenedConjunct.At+ids.Ptr(keyword))...)...)
+			reports = append(reports, annotation.ReportsOf(annotation.EntryKey("", keyword), stampConstraintDiags(loweringContext, keptDiags, jsonpointer.Append(flattenedConjunct.At, keyword))...)...)
 			if ok {
 				kept = append(kept, keyword)
 			}

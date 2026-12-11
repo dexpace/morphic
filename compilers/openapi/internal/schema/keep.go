@@ -10,7 +10,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -72,11 +72,11 @@ func keepSchemaKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, sc
 	kept, diags := annotation.KeepSchemaKeyword(unmodeled, schema, keyword, reason, pointer, loweringContext.Place())
 	if !kept {
 		if len(diags) > 0 {
-			RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+			RecordDiscardedSite(loweringContext, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
 		}
 		return false, diags
 	}
-	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, pointer+ids.Ptr(keyword))...)
+	return true, append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, jsonpointer.Append(pointer, keyword))...)
 }
 
 // keepValidationOnlyKeyword keeps a validation-only keyword of schema at
@@ -88,11 +88,11 @@ func keepValidationOnlyKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmod
 	kept, diags := annotation.KeepValidationOnlyKeyword(unmodeled, schema, keyword, pointer, loweringContext.Place())
 	if !kept {
 		if len(diags) > 0 {
-			RecordDiscardedSite(loweringContext, loweringContext.Place().At(pointer+ids.Ptr(keyword)))
+			RecordDiscardedSite(loweringContext, loweringContext.Place().At(jsonpointer.Append(pointer, keyword)))
 		}
 		return diags
 	}
-	return append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, pointer+ids.Ptr(keyword))...)
+	return append(diags, KeepDiscriminatorsWithin(loweringContext, unmodeled, jsonpointer.Append(pointer, keyword))...)
 }
 
 // KeepUnknownKeywords records every keyword schema writes that no field of

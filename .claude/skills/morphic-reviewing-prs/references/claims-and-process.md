@@ -178,7 +178,7 @@ The matrix is each claim class with the members checked, and each closed issue w
 - **Probe.** The report lists each construct, the issues its search returned, and what the change
   does about each. Then `references/claims-and-process.md#tracker-on-what-cites-a-closing-issue`.
 
-## Search the tracker for what cites each issue the PR closes
+## Search the tracker for what cites the PR or its closing issues
 `tracker-on-what-cites-a-closing-issue`
 
 - **Rule.** For each closing issue (keyword or sidebar link) and the PR's own number, run
@@ -208,9 +208,9 @@ The matrix is each claim class with the members checked, and each closed issue w
 ## Check a choice resting on an open issue against the open PRs settling it
 `open-issue-against-open-prs`
 
-- **Rule.** When a change rests on an open issue, list the open PRs whose bodies close it, stacked
-  ones included, as `closingIssuesReferences` covers PRs into `main` alone:
-  `gh pr list --state open --limit 200 --search '"Closes #<N>" in:body' --json number,baseRefName`.
+- **Rule.** When a change rests on an open issue, list open PRs whose bodies reference or close it,
+  stacked ones included, as `closingIssuesReferences` covers PRs into `main` alone:
+  `gh pr list --state open --limit 1000 --search "#<N> in:body" --json number,baseRefName`.
   Read each one's answer before clearing the choice; a disagreement is an `issue:` naming what each
   merge order owes.
 - **Why.** #1327 kept `IRVersion` while renaming two `Unmodeled` keys, citing #429 as open, while

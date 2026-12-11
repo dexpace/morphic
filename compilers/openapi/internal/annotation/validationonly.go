@@ -11,7 +11,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -216,8 +216,11 @@ func presentMembers(schema *statement.Schema, render memberRendering, keys ...st
 		}
 		present = append(present, k)
 		raw, left, err := render(node)
-		for _, at := range left {
-			dropped = append(dropped, ids.Ptr(k)+at)
+		if len(left) > 0 {
+			prefix := jsonpointer.Append("", k)
+			for _, at := range left {
+				dropped = append(dropped, prefix+at)
+			}
 		}
 		switch {
 		case err == nil:
@@ -293,7 +296,7 @@ func validationOnlyAt(schema *statement.Schema, pointer jsontext.Pointer, doc pr
 	keepKeyword := func(keyword string) {
 		kept, kwDiags := KeepValidationOnlyKeyword(&unmodeled, schema, keyword, pointer, doc)
 		if !kept && len(kwDiags) > 0 {
-			unpreserved = append(unpreserved, doc.At(pointer+ids.Ptr(keyword)))
+			unpreserved = append(unpreserved, doc.At(jsonpointer.Append(pointer, keyword)))
 		}
 		reports = append(reports, ReportsOf(EntryKey("", keyword), kwDiags...)...)
 	}
@@ -416,7 +419,7 @@ func keepCombinedValidationOnly(unmodeled *ir.Unmodeled, unpreserved *[]ir.Prove
 ) KeptReports {
 	from := make([]jsontext.Pointer, 0, len(combined))
 	for _, keyword := range combined {
-		from = append(from, pointer+ids.Ptr(keyword))
+		from = append(from, jsonpointer.Append(pointer, keyword))
 	}
 	entry := doc.At(pointer, from...)
 	if err != nil {

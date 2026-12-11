@@ -11,7 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
@@ -351,7 +351,7 @@ func fillModelProperties(loweringContext lowering.Ctx, types *compile.Types, dep
 	var diags []ir.Diagnostic
 	for _, statementProperty := range schema.ObjectKeywords().Properties {
 		schemaStatement := loweringContext.Statements().Subschema(statementProperty)
-		ppointer := pointer + ids.Ptr("properties", statementProperty.Name)
+		ppointer := jsonpointer.Append(pointer, "properties", statementProperty.Name)
 		ref, refDiags := CarriedRef(loweringContext, types, depth, schemaStatement, ppointer)
 		diags = append(diags, refDiags...)
 		property := ir.Property{
@@ -432,7 +432,7 @@ func fillCatchAll(loweringContext lowering.Ctx, types *compile.Types, depth int,
 	case additionalProperties.Truth.ReadsFalse():
 		model.Additional = ir.AdditionalClosed
 	default:
-		ref, refDiags := Ref(loweringContext, types, depth, additionalProperties, pointer+ids.Ptr("additionalProperties"))
+		ref, refDiags := Ref(loweringContext, types, depth, additionalProperties, jsonpointer.Append(pointer, "additionalProperties"))
 		diags = append(diags, refDiags...)
 		model.AdditionalProperties = &ir.AdditionalProperties{Value: &ref}
 	}
@@ -486,7 +486,7 @@ func patternProperties(loweringContext lowering.Ctx, types *compile.Types, depth
 	var diags []ir.Diagnostic
 	out := make([]ir.PatternProperties, 0, len(pp))
 	for _, subschema := range pp {
-		ref, refDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(subschema), pointer+ids.Ptr("patternProperties", subschema.Name))
+		ref, refDiags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(subschema), jsonpointer.Append(pointer, "patternProperties", subschema.Name))
 		diags = append(diags, refDiags...)
 		out = append(out, ir.PatternProperties{Pattern: subschema.Name, Value: ref})
 	}

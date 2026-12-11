@@ -13,6 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service/servicetest"
@@ -44,7 +45,7 @@ func TestDiscriminatorMapping_DefsValueNamesItsOwnInternedSibling(t *testing.T) 
 		assert.NotEqual(t, ir.SeverityError, diagnostic.Severity, "unexpected error diagnostic: %+v", diagnostic)
 	}
 
-	petID := ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", "Pet"))
+	petID := ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", "Pet"))
 	union, ok := doc.Types[petID].(*ir.Union)
 	require.True(t, ok, "a discriminated oneOf lowers to a Union")
 	require.NotNil(t, union.Discriminator)
@@ -90,12 +91,12 @@ func TestDiscriminatorMapping_DefsValueNothingInternedIsHoistedAtItsOwnPosition(
 			openapitest.RequireNoErrorDiags(t, diags)
 
 			for _, owner := range []string{"Pet", "Toy"} {
-				model, ok := doc.Types[ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", owner))].(*ir.Model)
+				model, ok := doc.Types[ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", owner))].(*ir.Model)
 				require.True(t, ok, owner)
 				require.NotNil(t, model.Discriminator, owner)
 
-				want := ids.DocumentIDNamespace{}.ForPointer(ids.Ptr("components", "schemas", owner, "$defs", "cat"))
-				ownerID := ids.DocumentIDNamespace{}.NamedType(ids.Ptr("components", "schemas", owner))
+				want := ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", owner, "$defs", "cat"))
+				ownerID := ids.DocumentIDNamespace{}.NamedType(jsonpointer.Append("", "components", "schemas", owner))
 				assert.Equal(t, map[string]ir.TypeID{"cat": want, owner: ownerID}, model.Discriminator.Mapping, owner)
 				_, interned := doc.Types[want]
 				assert.True(t, interned, "%s's definition is interned where it is written", owner)

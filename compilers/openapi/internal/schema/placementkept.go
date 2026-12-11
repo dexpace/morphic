@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -164,7 +164,7 @@ func keyWrittenAlike(a, b *statement.Schema, key string) bool {
 func discriminatorsKept(loweringContext lowering.Ctx, kept []string, pointer jsontext.Pointer) []ir.Diagnostic {
 	diags := make([]ir.Diagnostic, 0, len(kept))
 	for _, keyword := range kept {
-		diags = append(diags, KeepDiscriminatorsWithin(loweringContext, nil, pointer+ids.Ptr(keyword))...)
+		diags = append(diags, KeepDiscriminatorsWithin(loweringContext, nil, jsonpointer.Append(pointer, keyword))...)
 	}
 	return diags
 }

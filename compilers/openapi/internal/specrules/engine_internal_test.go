@@ -15,14 +15,16 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/budget"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
+	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/ir"
 )
 
 // TestCheck_AnUnknownCodeRuleIsATableError pins that a Code row the engine
-// does not implement is reported, never skipped.
+// does not implement is reported, never skipped. It plants the row in a table
+// of its own, since every other caller reads the one Table returns.
 func TestCheck_AnUnknownCodeRuleIsATableError(t *testing.T) {
-	spec := Table()
+	spec := build()
 	obj := spec.must(Info)
 	obj.Rules = append(obj.Rules, code(Always(), "no-such-predicate", "", Cite{Minor: V30, Section: "Info Object", Sentence: "x"}))
 	spec.objects[spec.index[Info]] = obj
@@ -30,6 +32,24 @@ func TestCheck_AnUnknownCodeRuleIsATableError(t *testing.T) {
 	require.Len(t, diags, 1)
 	assert.Equal(t, diag.InternalInvariant, diags[0].Code)
 	assert.Contains(t, diags[0].Message, "no-such-predicate")
+}
+
+// TestReportPathNotReturned_ReportsAWalkEndingElsewhereThanItBegan holds the
+// check a walk closes on: a path back at its start says nothing, and one a
+// descent left below it is a broken invariant, placed where the path ended.
+func TestReportPathNotReturned_ReportsAWalkEndingElsewhereThanItBegan(t *testing.T) {
+	t.Parallel()
+	located := func(pointer jsontext.Pointer) ir.Provenance { return ir.Provenance{Pointer: pointer} }
+	walkerValue, ok := NewChecker().walker(t.Context(), "3.1.0", Options{Locate: located})
+	require.True(t, ok)
+	reportPathNotReturned(&walkerValue.reporter, &walkerValue.path, walkerValue.minor, 0)
+	assert.Empty(t, walkerValue.diags, "a path back at its start")
+
+	walkerValue.path.Push("paths")
+	reportPathNotReturned(&walkerValue.reporter, &walkerValue.path, walkerValue.minor, 0)
+	require.Len(t, walkerValue.diags, 1)
+	assert.Equal(t, diag.InternalInvariant, walkerValue.diags[0].Code)
+	assert.Equal(t, jsontext.Pointer("/paths"), walkerValue.diags[0].Provenance.Pointer)
 }
 
 // TestCheck_WorkIsBounded pins that the walk stops past its budget, not at it,
@@ -48,9 +68,11 @@ func TestCheck_WorkIsBounded(t *testing.T) {
 		limit budget.Limit
 		at    string
 	}{
+		{"a budget several short of the objects", five, budget.AtMost(2), "/properties/b"},
 		{"a budget one short of the objects", five, budget.AtMost(4), "/properties/d"},
 		{"a budget of the objects", five, budget.AtMost(5), ""},
 		// One schema, then a list and three mappings read as no object.
+		{"a budget several short of a value's mappings and lists", `{default: [{a: {}}, {}, {}]}`, budget.AtMost(3), "/default/0/a"},
 		{"a budget one short of a value's mappings and lists", `{default: [{a: {}}, {}]}`, budget.AtMost(4), "/default/1"},
 		{"a budget of a value's mappings and lists", `{default: [{a: {}}, {}]}`, budget.AtMost(5), ""},
 		{"no budget", five, budget.Unbounded(), ""},
@@ -74,22 +96,40 @@ func TestCheck_WorkIsBounded(t *testing.T) {
 
 // TestKeyPlace_NamesNoPointerItCannotDerive holds an aliased key of an object
 // placed by its line alone, as a merge source written inline is, to no pointer:
-// only the root's key is the empty pointer's own, so only it is named.
+// only the root's key is the empty pointer's own, so only it is named, and only
+// where the check reads the document's own root (Options.Root).
 func TestKeyPlace_NamesNoPointerItCannotDerive(t *testing.T) {
 	doc := openapitest.YAMLDocument(t, "openapi: 3.1.0\nx-m: &m 1\ninfo: {title: t, version: v, bogus: *m}\npaths: {}\nroot: *m\n")
-	diags := NewChecker().Check(t.Context(), doc, "3.1.0", Options{
-		Locate: func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Position: ir.Position{Line: 1}} },
-	})
+	lineOnly := Options{Locate: func(jsontext.Pointer) ir.Provenance { return ir.Provenance{Position: ir.Position{Line: 1}} }}
+	assert.Equal(t, []ir.Provenance{
+		{Position: ir.Position{Line: 3, Column: 37}},
+		{Pointer: "/root", Position: ir.Position{Line: 5, Column: 7}},
+	}, unknownKeyPlaces(t, doc, lineOnly), "each at its alias, and a pointer only for the root's key")
+
+	var info *yaml.Node
+	for _, pair := range nodeview.New().MappingPairs(nodeview.DocumentRoot(doc)) {
+		if pair.Key == "info" {
+			info = pair.Val
+		}
+	}
+	require.NotNil(t, info)
+	belowTheRoot := lineOnly
+	belowTheRoot.Start, belowTheRoot.Root = Info, "/info"
+	assert.Equal(t, []ir.Provenance{{Position: ir.Position{Line: 3, Column: 37}}}, unknownKeyPlaces(t, info, belowTheRoot),
+		"an object read below the document's root names no key of that root")
+}
+
+// unknownKeyPlaces returns where checking doc with opts places each finding of
+// a key its object does not define.
+func unknownKeyPlaces(t *testing.T, doc *yaml.Node, opts Options) []ir.Provenance {
+	t.Helper()
 	var places []ir.Provenance
-	for _, diagnostic := range diags {
+	for _, diagnostic := range NewChecker().Check(t.Context(), doc, "3.1.0", opts) {
 		if diagnostic.Code == diag.UnknownObjectKey {
 			places = append(places, diagnostic.Provenance)
 		}
 	}
-	assert.Equal(t, []ir.Provenance{
-		{Position: ir.Position{Line: 3, Column: 37}},
-		{Pointer: "/root", Position: ir.Position{Line: 5, Column: 7}},
-	}, places, "each at its alias, and a pointer only for the root's key")
+	return places
 }
 
 // TestCheck_DefaultsFillTheUnsetOptions pins the options a caller may leave out.
@@ -193,7 +233,7 @@ func TestKeyPlacer_ReadsTheMappingOnce(t *testing.T) {
 	}
 	walker := &walker{}
 	walker.locate = located
-	places := newKeyPlacer(walker, doc.Content[0], "")
+	places := newKeyPlacer(walker, doc.Content[0])
 	assert.Equal(t, ir.Provenance{Pointer: "/a", Position: ir.Position{Line: 3, Column: 4}}, places.place("a"))
 	assert.Equal(t, ir.Provenance{Pointer: "/c", Position: ir.Position{Line: 99}}, places.place("c"))
 
@@ -219,6 +259,6 @@ func TestKeyPlacer_PlacesAKeyWhoseValueIsAnchoredAtItsOwn(t *testing.T) {
 		}
 		return ir.Provenance{Pointer: "/a"}
 	}
-	places := newKeyPlacer(walker, doc.Content[0], "")
+	places := newKeyPlacer(walker, doc.Content[0])
 	assert.Equal(t, ir.Provenance{Pointer: "/b", Position: ir.Position{Line: 1, Column: 4}}, places.place("b"))
 }

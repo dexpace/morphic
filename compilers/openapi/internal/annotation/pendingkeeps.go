@@ -13,7 +13,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -309,7 +309,7 @@ func (pendingKeeps *PendingKeeps) Keywords() []string {
 func (pendingKeeps *PendingKeeps) KeptUnderOwnKeyAt(pointer jsontext.Pointer) []string {
 	var out []string
 	for _, pendingKeep := range pendingKeeps.pendingKeeps {
-		if pendingKeep.Source != ConsumedIntoNode && pendingKeep.Key == EntryKey("", pendingKeep.Keyword) && pendingKeep.Provenance.Pointer == pointer+ids.Ptr(pendingKeep.Keyword) &&
+		if pendingKeep.Source != ConsumedIntoNode && pendingKeep.Key == EntryKey("", pendingKeep.Keyword) && pendingKeep.Provenance.Pointer == jsonpointer.Append(pointer, pendingKeep.Keyword) &&
 			!slices.Contains(out, pendingKeep.Keyword) {
 			out = append(out, pendingKeep.Keyword)
 		}
@@ -965,7 +965,7 @@ func droppedApart(keepSettlement *settlement, site ConjunctSite, held ir.Provena
 	for _, i := range apart {
 		pendingKeep := keepSettlement.pendingKeeps[i]
 		at := held
-		at.Pointer = pendingKeep.WrittenBy.Pointer + ids.Ptr(pendingKeep.Keyword)
+		at.Pointer = jsonpointer.Append(pendingKeep.WrittenBy.Pointer, pendingKeep.Keyword)
 		diags = append(diags, DroppedExtensionDiags(at, keepSettlement.settled[i].dropped)...)
 	}
 	return diags

@@ -12,6 +12,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/stronglyconnected"
@@ -256,7 +257,7 @@ func saysNothingEntries(binder *binder, candidate saysNothingCandidate) ([]saysN
 // allOfEntryAt returns the position of the entry at index i of the allOf the
 // schema at holder writes.
 func allOfEntryAt(holder DocumentPointer, i int) DocumentPointer {
-	return DocumentPointer{Doc: holder.Doc, Pointer: holder.Pointer.AppendToken("allOf").AppendToken(strconv.Itoa(i))}
+	return DocumentPointer{Doc: holder.Doc, Pointer: jsonpointer.Append(holder.Pointer, "allOf", strconv.Itoa(i))}
 }
 
 // saysNothingAt reports whether pair, written in the schema at schemaPointer,

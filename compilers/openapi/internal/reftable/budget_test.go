@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -519,33 +520,30 @@ func TestSpellings(t *testing.T) {
 	}
 }
 
-// TestBind_StopsOnceTheContextIsDone pins the binding's context, asked with
-// every step the budget charges: cancelled at any of them, the binding takes
-// no step past the next one it charges, and the table does not report its
-// budget exhausted, since what stopped it is no budget crossed.
-func TestBind_StopsOnceTheContextIsDone(t *testing.T) {
+// TestBind_TablesNothingOnceTheContextIsDone pins the binding's context, asked
+// with every step the budget charges: cancelled at any of them, the binding
+// returns an empty table, in which no site, landing or document it reached is
+// built and no budget is reported exhausted, since what stopped it is no budget
+// crossed.
+func TestBind_TablesNothingOnceTheContextIsDone(t *testing.T) {
 	t.Parallel()
-	full := bound(t, budgetSpec, budgetConfig(budget.Unbounded()))
-	require.Greater(t, full.Steps(), 10)
+	whole := &ctxtest.Countdown{Context: t.Context(), Left: math.MaxInt}
+	full := reftable.Bind(whole, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
+	require.NotEmpty(t, full.ReferenceSites())
+	require.NotEmpty(t, full.Landings())
 
-	for _, left := range []int{0, 1, 5, full.Steps() / 2} {
-		t.Run(fmt.Sprintf("refused from ask %d", left+1), func(t *testing.T) {
-			t.Parallel()
-			ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
+	for left := range whole.Calls {
+		ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
 
-			table := reftable.Bind(ctx, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
+		table := reftable.Bind(ctx, openapitest.YAMLDocument(t, budgetSpec), budgetConfig(budget.Unbounded()))
 
-			assert.Less(t, table.Steps(), full.Steps(), "the binding stopped short")
-			assert.False(t, table.Exhausted(), "a stop is no budget crossed")
-		})
+		require.True(t, ctx.Refused(), "ask %d of %d refused", left+1, whole.Calls)
+		assert.Empty(t, table.ReferenceSites(), "ask %d", left+1)
+		assert.Empty(t, table.Landings(), "ask %d", left+1)
+		assert.Zero(t, table.Documents(), "ask %d", left+1)
+		assert.False(t, table.Exhausted(), "ask %d: a stop is no budget crossed", left+1)
 	}
 }
-
-// asksAfterRefusal is the most a binding asks its context once it has
-// refused: once for each stage of it running in sequence, each leaving at its
-// first ask. A loop asking on for every site or mapping value left would ask
-// as often as the document has them.
-const asksAfterRefusal = 8
 
 // manyMappings writes a discriminator mapping n values, each to a schema whose
 // $ref the binding follows, so a binding has many sites and mapping values to
@@ -564,10 +562,46 @@ func manyMappings(count int) string {
 	return b.String()
 }
 
+// TestBind_DoesNextToNothingOnceItRefusesACancel cancels a binding at every
+// ask of its context, over documents of n and 4n mapping values, and requires
+// the most allocations it makes after the refusal not to grow with the
+// document, as they do where a loop goes on through the sites or values it has
+// left, or the table is built from what was reached.
+//
+// It runs alone, since the allocation counts are the process's.
+func TestBind_DoesNextToNothingOnceItRefusesACancel(t *testing.T) {
+	const size = 20
+	small := mostAfterRefusal(t, manyMappings(size))
+	large := mostAfterRefusal(t, manyMappings(4*size))
+
+	assert.LessOrEqual(t, large, small+allocationNoise,
+		"%d allocations after a refusal at %d mapping values, %d at %d", large, 4*size, small, size)
+}
+
+// allocationNoise is how many more allocations a binding of the larger
+// document may make after a refusal for no growth of its own: twice the most
+// measured over ten runs in each build the gate and the race job run.
+const allocationNoise = 4
+
+// mostAfterRefusal binds spec once for each ask of its context a whole binding
+// makes, refused at that ask, and returns the most allocations a binding made
+// after its refusal.
+func mostAfterRefusal(t *testing.T, spec string) uint64 {
+	t.Helper()
+	src := openapitest.YAMLDocument(t, spec)
+
+	most, err := ctxtest.MostAllocatedAfterRefusal(t.Context(), func(ctx *ctxtest.Countdown) {
+		reftable.Bind(ctx, src, budgetConfig(budget.Unbounded()))
+	})
+
+	require.NoError(t, err)
+	return most
+}
+
 // TestBind_AsksNoMoreOnceRefused cancels a binding at every ask of its context
-// a whole binding makes, and holds what it asks after the refusal to
-// asksAfterRefusal: no loop over the sites, the pending walks or the mapping
-// values goes on once refused, though a document has more of each than that.
+// a whole binding makes, and requires it to ask nothing after the refusal: a
+// refused context is not asked again, so no loop over the sites, the pending
+// walks or the mapping values asks on for each it has left.
 func TestBind_AsksNoMoreOnceRefused(t *testing.T) {
 	t.Parallel()
 	for name, spec := range map[string]string{"every kind of work": budgetSpec, "many mapping values": manyMappings(20)} {
@@ -581,7 +615,7 @@ func TestBind_AsksNoMoreOnceRefused(t *testing.T) {
 
 				reftable.Bind(ctx, openapitest.YAMLDocument(t, spec), budgetConfig(budget.Unbounded()))
 
-				require.LessOrEqual(t, ctx.Calls, left+1+asksAfterRefusal, "ask %d: asked on after the refusal", left+1)
+				require.Equal(t, left+1, ctx.Calls, "ask %d: asked on after the refusal", left+1)
 			}
 		})
 	}

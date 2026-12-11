@@ -10,7 +10,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
@@ -376,7 +376,7 @@ func (writing contentWriting) contentSchema(loweringContext lowering.Ctx, types 
 	if cs.Truth == statement.Unwritten || !placed || !ok {
 		return nil, nil
 	}
-	ref, diags := Ref(inDocument, types, depth, cs, at.Pointer+ids.Ptr("contentSchema"))
+	ref, diags := Ref(inDocument, types, depth, cs, jsonpointer.Append(at.Pointer, "contentSchema"))
 	return &ref, diags
 }
 
@@ -420,7 +420,7 @@ func encodingName(loweringContext lowering.Ctx, contentConjuncts contentWriting,
 	if !contentOverridesFormat(schema, formatName) {
 		return content, nil
 	}
-	at := contentConjuncts.format.At + ids.Ptr("format")
+	at := jsonpointer.Append(contentConjuncts.format.At, "format")
 	kept, diags := keepSchemaKeyword(loweringContext, unmodeled, contentConjuncts.format.Node, "format", ir.ReasonNoIRHome, contentConjuncts.format.At)
 	switch {
 	case !kept:
@@ -460,7 +460,7 @@ func contentSchemaRef(loweringContext lowering.Ctx, types *compile.Types, depth 
 	if cs.Truth == statement.Unwritten {
 		return nil, nil
 	}
-	ref, diags := Ref(loweringContext, types, depth, cs, pointer+ids.Ptr("contentSchema"))
+	ref, diags := Ref(loweringContext, types, depth, cs, jsonpointer.Append(pointer, "contentSchema"))
 	return &ref, diags
 }
 
@@ -586,7 +586,7 @@ func keepContentKeyword(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, s
 	if !kept {
 		return diags
 	}
-	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
+	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(pointer, keyword),
 		"%s is content-vocabulary data the IR holds in ir.Encoding, and %s; kept verbatim under Unmodeled", keyword, why))
 }
 

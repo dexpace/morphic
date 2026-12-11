@@ -139,10 +139,9 @@ func TestRecursiveAnchor_AReferenceTheMergeBoundHidesTheResourceOfKnowsNothing(t
 }
 
 // TestRecursiveAnchor_TheWalkAsksNoMoreOnceRefused cancels the reading of a
-// chain of anchored resources at every ask of its context, and holds what it
-// asks after the refusal to asksAfterRefusal and the rest of the one walk to
-// a position it may be making, a step of each of its pointer's tokens and its
-// root's: no loop over the resources or the sites goes on.
+// chain of anchored resources at every ask of its context, and requires it to
+// ask nothing after the refusal, the rest of a walk to a position it may be
+// making included: no loop over the resources or the sites goes on.
 func TestRecursiveAnchor_TheWalkAsksNoMoreOnceRefused(t *testing.T) {
 	t.Parallel()
 	names, other := dynamicNames(4)
@@ -162,16 +161,10 @@ func TestRecursiveAnchor_TheWalkAsksNoMoreOnceRefused(t *testing.T) {
 		for left := range whole.Calls {
 			ctx := &ctxtest.Countdown{Context: t.Context(), Left: left}
 			reftable.Bind(ctx, openapitest.YAMLDocument(t, c.spec), c.cfg)
-			require.LessOrEqual(t, ctx.Calls, left+1+asksAfterRefusal+onePlacement,
-				"%s, ask %d: asked on after the refusal", name, left+1)
+			require.Equal(t, left+1, ctx.Calls, "%s, ask %d: asked on after the refusal", name, left+1)
 		}
 	}
 }
-
-// onePlacement is the most steps one walk to a position of anchoredChain or
-// dynamicNames takes: its document's root and each token of its pointer, as
-// /components/schemas/Rn/properties/r.
-const onePlacement = 6
 
 // dynamicNames is two documents declaring n names each once, the first
 // document's resource `$ref`ing the second's, which `$ref`s one resource of

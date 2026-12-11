@@ -120,14 +120,15 @@ type objectSite struct {
 
 // build builds the object objectLanding names, unless one is held there or
 // a build was tried there before, and reports whether the building goes on:
-// false once ctx is done.
+// false once ctx is done, which it asks first, so a cancel a build saw ends
+// the loop at its next landing rather than one it would build.
 func (o *objectBuild) build(ctx context.Context, objectLanding reftable.ObjectLanding) bool {
+	if ctx.Err() != nil {
+		return false
+	}
 	key := objectSite{at: objectLanding.At, kind: objectLanding.Kind}
 	if o.tried[key] || o.bd.HoldsObject(objectLanding.At, objectLanding.Kind) {
 		return true
-	}
-	if ctx.Err() != nil {
-		return false
 	}
 	o.tried[key] = true
 	model, items, err := decodeObject(ctx, objectLanding.Kind, writtenIn(o.view, o.table, objectLanding.At))

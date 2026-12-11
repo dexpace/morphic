@@ -115,13 +115,16 @@ which of them to keep. `references/finding-cost.md` says where to look for the c
 
 - **Rule.** A build of `origin/main` holds whatever was fetched last, which can include a change
   merged minutes ago that the branch lacks. Measure against the branch's merge base, or merge
-  `main` in first; `sweep.py` warns when HEAD does not hold the base. Before calling a difference a
-  regression, read both builds' revisions, the head built as
+  `main` in first (and never take a fast-failing `main` as baseline:
+  `references/finding-cost.md#failing-fast-is-no-baseline`);
+  `.claude/skills/morphic-verifying-changes/scripts/sweep.py` warns when HEAD lacks the base.
+  Before calling a difference a regression, read both builds' revisions, the head built as
   `references/reading-a-run.md#build-head-where-measured` says.
 - **Why.** A branch read 33% more CPU than a `main` build that had just gained another PR's
   speedup, which the branch lacked (#1131, #1125).
-- **Probe.** `git merge-base --is-ancestor <base> HEAD`; on a false answer, rerun with
-  `-b $(git merge-base HEAD origin/main)`.
+- **Probe.** `git merge-base --is-ancestor <base> HEAD`; on a false answer, rebuild the base at
+  `$(git merge-base HEAD origin/main)` (or pass `-b $(git merge-base HEAD origin/main)` to
+  `sweep.py`).
 
 ## Build the head binary in the command that measures it
 `build-head-where-measured`

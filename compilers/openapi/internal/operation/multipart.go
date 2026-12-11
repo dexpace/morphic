@@ -18,6 +18,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
@@ -44,13 +45,13 @@ func partEncodings(serviceContext service.Ctx, loweringState operationLoweringSt
 	bodyWalk := walkBodyParts(serviceContext.Ctx, media.GetSchema())
 	parts := bodyWalk.parts
 	unmodeled, keptDiags := keepUnkeyedEncodings(serviceContext, media, mediaPtr, bodyWalk, unkeyedFormEntry)
-	diags := append(diagPartWalkCut(serviceContext, bodyWalk, mediaPtr+ids.Ptr("schema")), keptDiags...)
+	diags := append(diagPartWalkCut(serviceContext, bodyWalk, jsonpointer.Append(mediaPtr, "schema")), keptDiags...)
 	if media.GetSchema() == nil {
 		return nil, nil, unmodeled, diags
 	}
 	encMap := media.GetEncoding()
 	keys := partKeys{
-		c: serviceContext, body: body, schema: mediaPtr + ids.Ptr("schema"), mediaType: service.NormalizeMediaType(mt),
+		c: serviceContext, body: body, schema: jsonpointer.Append(mediaPtr, "schema"), mediaType: service.NormalizeMediaType(mt),
 		catchAllValues: bodyWalk.catchAllValues,
 	}
 	for _, part := range parts {
@@ -78,7 +79,7 @@ func lowerPart(serviceContext service.Ctx, loweringState operationLoweringState,
 		part:      part,
 		encoding:  pe,
 		unmodeled: partUnmodeled,
-		at:        mediaPtr + ids.Ptr("encoding", part.name),
+		at:        jsonpointer.Append(mediaPtr, "encoding", part.name),
 		defaulted: true,
 	}
 	if enc, ok := encMap.Get(part.name); ok && enc != nil {
@@ -116,7 +117,7 @@ func unknownNestedKeys(serviceContext service.Ctx, part bodyPart, entry *yaml.No
 	var diags []ir.Diagnostic
 	for _, pair := range nested {
 		if !declared[pair.Key] {
-			diags = append(diags, unknownEncodingKey(serviceContext, pair.Key, "part", at+ids.Ptr("encoding", pair.Key)))
+			diags = append(diags, unknownEncodingKey(serviceContext, pair.Key, "part", jsonpointer.Append(at, "encoding", pair.Key)))
 		}
 	}
 	return diags
@@ -161,7 +162,7 @@ func keepUnkeyedEncodings(serviceContext service.Ctx, media *soa.MediaType, medi
 		if _, isPart := walked[name]; isPart {
 			continue
 		}
-		at := mediaPtr + ids.Ptr("encoding", name)
+		at := jsonpointer.Append(mediaPtr, "encoding", name)
 		// An entry the walk decides keys nothing, every entry of a body with no
 		// parts among them, has no effect where it is written; one a catch-all
 		// may take has no IR home yet. Under a media type that is neither
@@ -898,7 +899,7 @@ func buildPartEncoding(serviceContext service.Ctx, loweringState operationLoweri
 	if !ok {
 		return ir.PartEncoding{}, nil, nil
 	}
-	return encodingConfig(serviceContext, loweringState, enc, mediaPtr+ids.Ptr("encoding", name), ids.Scope("encoding", name), mt)
+	return encodingConfig(serviceContext, loweringState, enc, jsonpointer.Append(mediaPtr, "encoding", name), ids.Scope("encoding", name), mt)
 }
 
 // declaredMulti reads whether a part repeats off every schema declaring it, as

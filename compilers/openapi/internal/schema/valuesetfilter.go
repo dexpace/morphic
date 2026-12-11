@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -174,10 +174,10 @@ func branchMembers(sets []valueSetSchema, branch int) ([]unionMember, bool) {
 	var out []unionMember
 	for _, set := range sets {
 		for i, node := range set.schemaStatement.Enum() {
-			out = append(out, unionMember{node: node, rel: set.rel + ids.Ptr("enum", strconv.Itoa(i)), branch: branch})
+			out = append(out, unionMember{node: node, rel: jsonpointer.Append(set.rel, "enum", strconv.Itoa(i)), branch: branch})
 		}
 		if constant := set.schemaStatement.Const(); constant != nil {
-			out = append(out, unionMember{node: constant, rel: set.rel + ids.Ptr("const"), branch: branch})
+			out = append(out, unionMember{node: constant, rel: jsonpointer.Append(set.rel, "const"), branch: branch})
 		}
 	}
 	for i := range out {

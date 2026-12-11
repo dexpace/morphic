@@ -13,7 +13,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -94,7 +94,7 @@ func KeepSchemaKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keywor
 	if node == nil || WritesKeywordLeftOut(schema, keyword) {
 		return false, nil
 	}
-	at := doc.At(pointer + ids.Ptr(keyword))
+	at := doc.At(jsonpointer.Append(pointer, keyword))
 	if ExtensionNoJSONHolds(schema, keyword) {
 		// A vendor extension no JSON holds is left out wherever it is kept, as
 		// the extension reader leaves it out where written.

@@ -10,7 +10,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -318,5 +318,5 @@ func typeOfNullAlone(schema *statement.Schema) bool {
 // nullableAt is the pointer of the `nullable` keyword of the schema written at
 // pointer.
 func nullableAt(pointer jsontext.Pointer) jsontext.Pointer {
-	return pointer + ids.Ptr("nullable")
+	return jsonpointer.Append(pointer, "nullable")
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
@@ -37,7 +38,7 @@ func operationCallbacks(serviceContext service.Ctx, loweringState operationLower
 	if operationCtx.nesting < maxCallbackNesting {
 		return lowerCallbacks(serviceContext, loweringState, src, operationCtx)
 	}
-	at := operationCtx.ptrs.decl + ids.Ptr("callbacks")
+	at := jsonpointer.Append(operationCtx.ptrs.decl, "callbacks")
 	var kept ir.Unmodeled
 	written, diags := annotation.KeepNodeInto(&kept, annotation.EntryKey("", "callbacks"),
 		nodeview.Child(src.GetRootNode(), "callbacks"), ir.ReasonDegradedLowering, serviceContext.Place().At(at))
@@ -64,7 +65,7 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 	var ext ir.Unmodeled
 	var diags []ir.Diagnostic
 	for cbName, rcb := range src.GetCallbacks().All() {
-		use := parent.ptrs.decl + ids.Ptr("callbacks", cbName)
+		use := jsonpointer.Append(parent.ptrs.decl, "callbacks", cbName)
 		// A callback has no docs, so a summary or description beside its $ref is
 		// kept as what the chain writes, on the binding beside its extensions.
 		beside, besideDiags := service.Beside[soa.Callback](serviceContext, rcb, use, false)
@@ -83,16 +84,16 @@ func lowerCallbacks(serviceContext service.Ctx, loweringState operationLoweringS
 		diags = append(diags, cbExtDiags...)
 		for expr, rp := range cb.All() {
 			exprString := string(expr)
-			layers := pathItemLayers(serviceContext, rp, cbDecl+ids.Ptr(exprString))
+			layers := pathItemLayers(serviceContext, rp, jsonpointer.Append(cbDecl, exprString))
 			if layers == nil {
 				continue
 			}
-			mount := parent.ptrs.mount + ids.Ptr("callbacks", cbName, exprString)
+			mount := jsonpointer.Append(parent.ptrs.mount, "callbacks", cbName, exprString)
 			route := operationContext{
 				key: exprString, template: exprString, inbound: ir.HTTPInboundCallback,
 				inferred: parent.inferred, nesting: parent.nesting + 1,
 			}
-			at := mountSite{ptr: mount, use: serviceContext, usePtr: cbDecl + ids.Ptr(exprString)}
+			at := mountSite{ptr: mount, use: serviceContext, usePtr: jsonpointer.Append(cbDecl, exprString)}
 			operationIDs, cbOperations, orphan, cbDiags := lowerCallbackOperations(loweringState, layers, at, route)
 			ext = annotation.MergeUnmodeled(ext, orphan)
 			diags = append(diags, cbDiags...)
@@ -142,7 +143,7 @@ func lowerWebhooks(ctx context.Context, serviceContext service.Ctx, loweringStat
 		if ctx.Err() != nil {
 			return diags
 		}
-		hookPtr := ids.Ptr("webhooks", name)
+		hookPtr := jsonpointer.Append("", "webhooks", name)
 		layers := pathItemLayers(serviceContext, rp, hookPtr)
 		if layers == nil {
 			continue

@@ -16,7 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -289,7 +289,7 @@ func readEnum(nodes []*yaml.Node, pointer jsontext.Pointer) []enumEntry {
 	out := make([]enumEntry, 0, len(nodes))
 	for i, node := range nodes {
 		val, err := value.FromNode(node)
-		out = append(out, enumEntry{node: node, err: err, val: val, at: pointer + ids.Ptr("enum", strconv.Itoa(i)), index: i})
+		out = append(out, enumEntry{node: node, err: err, val: val, at: jsonpointer.Append(pointer, "enum", strconv.Itoa(i)), index: i})
 	}
 	return out
 }
@@ -559,7 +559,7 @@ func lowerConst(loweringContext lowering.Ctx, types *compile.Types, site valueSe
 		return built, diags // hoistLiteral reported it
 	}
 	if types := site.schema.Types(); !typesAdmit(types, val) {
-		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer+ids.Ptr("const"),
+		diags = append(diags, loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, jsonpointer.Append(site.pointer, "const"),
 			"const %s is no value of the declared type %s, which JSON Schema conjoins with const, so no instance "+
 				"matches it; the literal holds the value as written", describeValue(val), typeList(types)))
 	}
@@ -620,7 +620,7 @@ func nullConst(loweringContext lowering.Ctx, types *compile.Types, site valueSet
 	if schemaAdmitsNull(loweringContext, site.schema) || nullExcludedOnlyBeside(loweringContext, site.schema) {
 		return built, nil
 	}
-	return built, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, site.pointer+ids.Ptr("const"),
+	return built, []ir.Diagnostic{loweringContext.DiagAt(ir.SeverityWarning, diag.UnsatisfiableSchema, jsonpointer.Append(site.pointer, "const"),
 		"const null admits no instance: a keyword beside the const excludes null, and JSON Schema "+
 			"conjoins the two; lowered as an enum with no member, and the reference admits no null")}
 }

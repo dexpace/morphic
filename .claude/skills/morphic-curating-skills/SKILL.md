@@ -23,7 +23,7 @@ next changes (`references/recorded-lessons.md#recorded-lesson-goes-to-the-skills
 4. **Not in the repository.** A fact about one machine or person stays out; a shell's documented
    default may stay where a command needs it.
 
-List the skills with `grep -h '^description:' .claude/skills/*/SKILL.md`, not a hand list.
+List the skills with `grep '^description:' .claude/skills/*/SKILL.md`, not a hand list.
 
 ## Rule format
 

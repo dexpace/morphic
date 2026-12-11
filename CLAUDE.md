@@ -66,10 +66,12 @@ rather than restating them; `morphic-curating-skills` says where a new lesson go
 need Python 3.14, run as `python3.14`.
 
 Antigravity does not look for skills under `.claude`, so `.agents/skills.json` names
-`.claude/skills` for it. It loads each skill whose directory sits directly under one named there,
-and `internal/archtest` holds each skill to that and `AGENTS.md` to the size a rule file is cut at.
-Antigravity would also load a skill from `.agents/skills`, where `skills_lint` does not look, so the
-same package holds `.agents` to the manifest alone.
+`.claude/skills` for it, and `.agents/environment.json` runs `scripts/env-setup.sh` to prepare
+fresh cloud environments with the pinned Go toolchain, `golangci-lint` and `python3.14`.
+Antigravity loads each skill whose directory sits directly under one `.agents/skills.json` names,
+and would also load a skill from `.agents/skills`, where `skills_lint` does not look;
+`internal/archtest` holds each skill to `.claude/skills`, `AGENTS.md` to the size a rule file is
+cut at, `.agents/environment.json` to its install command, and `.agents` to those two files alone.
 
 **The skills are experimental.** A rule can be wrong or stale, and a script can report what its
 input does not support. Treat what a skill says as a claim to check, not a result: before relying on
@@ -435,10 +437,10 @@ assertion shapes:
   member naming in each order another of two nodes saying the same: that is found unless the
   cascade explains it, a declaration the member overrides naming another type reversed only where
   a tied or settled member is declared (`alikeByOrder` and `cascaded` in `ties.go`). Of a
-  member no tie decided, a report's kept place is compared as it stands, erased, since of
+  member no tie decided, a report's chosen place is compared as written, erased, since of
   agreeing declarations it names the first written, whichever the order; where the member takes a
-  node the fold minted, it is compared by that node, since of declarations that meet the later
-  wins, so a report there naming as kept a declaration the fold dropped passes. A tied member
+  node the fold minted, it is compared by that node, since of declarations that intersect the later
+  is chosen, so a report there naming as chosen a declaration the fold dropped passes. A tied member
   taking in each order the type its report says lost is found; one taking the same type in both
   orders passes.
   No report's message is read, and it alone says what the declarations disagree over, so a tie
@@ -505,11 +507,12 @@ departs from it, with what holds each difference.
 - **Naming:** MixedCaps; no `Get` prefix on getters; initialisms in one consistent case; package
   names short lowercase nouns; never shadow builtins or imports. Names are long, literal and plain,
   in the specification's words, a normative document's term even if figurative: no other
-  figurative or abbreviated name, and one letter only for a loop counter, a receiver, a comparison
-  pair or a standard-library convention such as `t *testing.T`
+  figurative or abbreviated name (bar `ctx`, `err`, `tc` for a table-test case and `pkg`/`pkgs`
+  for a Go package, where `package` is a keyword), and one letter only for a loop counter, a
+  receiver, a comparison pair or a standard-library convention such as `t *testing.T`
   (`.claude/skills/morphic-designing-code/references/design-rules.md#name-what-it-holds`). A word
   defined in `docs/ir/README.md#words`, or in the table of words the rules use that opens
-  `docs/compilers/openapi.md`, keeps that one sense in code, comments and documents.
+  `docs/compilers/openapi.md`, holds that one sense in code, comments and documents.
 - **Testing:** table-driven and flat; `TestFunc_Scenario` names; `testify/require` for
   preconditions, `assert` for values; compare with `cmp.Diff`, or `assert.Equal` on a value holding
   no unexported field or `Equal` method, never `reflect.DeepEqual`; golden files for complex
@@ -537,11 +540,14 @@ departs from it, with what holds each difference.
 - **Serialization:** JSON goes through `encoding/json/v2` and `encoding/json/jsontext` only;
   `encoding/json` (v1) is banned by the depguard lint, tests included. Explicit struct tags on
   every field: `omitempty` only on strings, slices and maps whose empty and absent forms mean the
-  same; `omitzero` on every other optional field (pointers, bools, numbers), because v2's
-  `omitempty` keeps a zero number or bool and drops a pointer to an empty struct, and on a
-  collection where nil and empty differ (`Operation.Auth`: absent inherits, `[]` is explicitly
-  public). A `Document` owns its bytes both ways: `MarshalJSONTo` pins the canonical options
-  (sorted maps, RFC 8785 minimal escaping, no invalid UTF-8), and `UnmarshalJSONFrom` reads
+  same; `omitzero` on every other optional field (pointers, numbers, a `bool` outside the IR),
+  because v2's `omitempty` keeps a zero number or bool and drops a pointer to an empty struct, and
+  on a collection where nil and empty differ (`Operation.Auth`: absent inherits, `[]` is explicitly
+  public). A plain `bool` a `Document` reaches takes neither: it is written even when false, so a
+  reader sees each flag's value without knowing its default, bar `Value.Bool`, whose `kind` names
+  the type (`TestIR_EveryBooleanIsWrittenWhenFalse`). A `Document` owns its bytes both ways:
+  `MarshalJSONTo` pins the canonical options (sorted maps, RFC 8785 minimal escaping, no invalid
+  UTF-8), and `UnmarshalJSONFrom` reads
   `irVersion` first, then refuses unknown members, duplicate names and invalid UTF-8 whatever the
   caller's options. A sub-structure encoded on its own takes the caller's options: pass
   `json.Deterministic(true)`. Each `TypeDef` kind codes itself through one generic kind-tagged

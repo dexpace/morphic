@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/openapitest"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -230,7 +231,7 @@ func TestAliasGate_ATakenKeyLowersToTheTarget(t *testing.T) {
 					t.Parallel()
 					holdGateToKeeper(t, target, testCase.dialect, position, testCase.key, testCase.spelling)
 					doc, _ := parseFull(t, gateDocument(target, testCase.dialect, position, "{$ref: '#/components/schemas/T', "+testCase.spelling+"}"))
-					assert.False(t, keptFrom(doc, position.at.AppendToken(testCase.key)), "nothing keeps %s", testCase.key)
+					assert.False(t, keptFrom(doc, jsonpointer.Append(position.at, testCase.key)), "nothing keeps %s", testCase.key)
 				})
 			}
 		}
@@ -259,7 +260,7 @@ func holdGateToKeeper(t *testing.T, target string, dialect gateDialect, position
 	if node, hoisted := doc.Types[id]; hoisted && bare.Types[id] == nil {
 		assert.NotEmpty(t, node.Common().Unmodeled, "a node hoisted at the position keeps what needed it")
 	}
-	if !keptFrom(doc, position.at.AppendToken(key)) {
+	if !keptFrom(doc, jsonpointer.Append(position.at, key)) {
 		assert.Empty(t, cmp.Diff(bare.Types, doc.Types), "keeping nothing, the position lowers as its bare $ref does")
 	}
 }

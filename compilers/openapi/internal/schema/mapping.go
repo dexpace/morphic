@@ -12,7 +12,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -75,7 +75,7 @@ func chainOf(loweringContext lowering.Ctx, discriminator *statement.Discriminato
 // no schema.
 func valuePosition(loweringContext lowering.Ctx, discriminator *statement.Discriminator, value string) (reftable.DocumentPointer, *statement.Statement, bool) {
 	if loweringContext.DeclaresSchema(value) {
-		at := reftable.DocumentPointer{Doc: reftable.Source, Pointer: ids.Ptr("components", "schemas", value)}
+		at := reftable.DocumentPointer{Doc: reftable.Source, Pointer: jsonpointer.Append("", "components", "schemas", value)}
 		return at, loweringContext.Statements().At(at), true
 	}
 	at, ok := loweringContext.RefScope().MappingTarget(discriminator.At, value)
@@ -254,7 +254,7 @@ func discriminatorMapping(loweringContext lowering.Ctx, types *compile.Types, di
 			continue
 		}
 		id, ok, entryDiags := routeEntry(loweringContext, types, discriminator, branchIndexValue, mappingEntry.Target, "discriminator mapping "+strconv.Quote(mappingEntry.Value),
-			pointer+ids.Ptr("discriminator", "mapping", mappingEntry.Value))
+			jsonpointer.Append(pointer, "discriminator", "mapping", mappingEntry.Value))
 		diags = append(diags, entryDiags...)
 		if ok {
 			out[mappingEntry.Value] = id
@@ -273,7 +273,7 @@ func discriminatorDefault(loweringContext lowering.Ctx, types *compile.Types, di
 	if defaultMapping == "" || branchIndexValue.routesDead(routeByDefaultMapping, "") {
 		return "", nil
 	}
-	id, ok, diags := routeEntry(loweringContext, types, discriminator, branchIndexValue, defaultMapping, "discriminator defaultMapping", pointer+ids.Ptr("discriminator", "defaultMapping"))
+	id, ok, diags := routeEntry(loweringContext, types, discriminator, branchIndexValue, defaultMapping, "discriminator defaultMapping", jsonpointer.Append(pointer, "discriminator", "defaultMapping"))
 	if !ok {
 		return "", diags
 	}

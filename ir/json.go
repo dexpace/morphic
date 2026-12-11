@@ -76,6 +76,8 @@ func canonicalOptions() json.Options {
 // or a string that is not UTF-8. Once it runs, the refusals do not depend on
 // the caller's options, because the document is decoded again here under the
 // IR's own; an unmarshaler the caller registers for Document runs in its place.
+// The document is read alone: a member it leaves out is zero whatever d held,
+// and a refused one leaves d as it was.
 func (d *Document) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	raw, err := dec.ReadValue()
 	if err != nil {
@@ -85,8 +87,13 @@ func (d *Document) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 		return err
 	}
 	type alias Document
-	err = json.Unmarshal(raw, (*alias)(d), json.RejectUnknownMembers(true))
-	return named[Document](err, reflect.TypeFor[alias]())
+	held := *d
+	*d = Document{}
+	if err := json.Unmarshal(raw, (*alias)(d), json.RejectUnknownMembers(true)); err != nil {
+		*d = held
+		return named[Document](err, reflect.TypeFor[alias]())
+	}
+	return nil
 }
 
 // checkVersionOf reads a document's irVersion before anything else in it, so a
@@ -122,13 +129,22 @@ func marshalKinded[P, T any](enc *jsontext.Encoder, typeKind TypeKind, body *T) 
 }
 
 // unmarshalKinded reads a kind-tagged object into body, an alias of the public
-// kind P, refusing a tag that names any other kind.
+// kind P, refusing a tag that names any other kind. The object is read alone,
+// as Document.UnmarshalJSONFrom reads a document: a member it leaves out is
+// zero whatever body held, and a refused one leaves body as it was. Body is
+// zeroed and read into, with what it held kept on the stack, because a fresh
+// value to read into would escape: one more allocation for every type a cached
+// document holds.
 func unmarshalKinded[P, T any](dec *jsontext.Decoder, typeKind TypeKind, body *T) error {
+	held := *body
+	*body = *new(T)
 	wrapped := kinded[T]{Body: body}
 	if err := json.UnmarshalDecode(dec, &wrapped); err != nil {
+		*body = held
 		return named[P](err, reflect.TypeFor[kinded[T]]())
 	}
 	if wrapped.Kind != typeKind {
+		*body = held
 		return fmt.Errorf("ir: %s carries the kind tag %q", typeKind, wrapped.Kind)
 	}
 	return nil

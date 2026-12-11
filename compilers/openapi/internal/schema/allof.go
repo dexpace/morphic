@@ -14,7 +14,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
@@ -662,7 +662,7 @@ func compositionUnreadKeywords(loweringContext lowering.Ctx, position *statement
 		return consumed || folded || typeRead && keyword == "type" ||
 			keyword == "discriminator" && (taken || routesUnion(loweringContext, position, entry.schema.Schema)) ||
 			(conjoined && givenToTheUnion(keyword)) || (closes && catchAllKeyword(keyword)) || comp.keptOnMixin(entry.schema.Schema, keyword) ||
-			keyword == lifted && entry.pointer+ids.Ptr(keyword) == liftedAt
+			keyword == lifted && jsonpointer.Append(entry.pointer, keyword) == liftedAt
 	})
 }
 

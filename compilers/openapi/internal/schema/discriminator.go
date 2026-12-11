@@ -13,6 +13,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -128,7 +129,7 @@ func subtypeDiscriminatorValue(loweringContext lowering.Ctx, schema *statement.S
 	// routes only a component of the entry document (componentNamed).
 	name, state := ids.ComponentSchema(pointer)
 	source := ids.DocumentIDNamespace{}
-	if state != ids.NamedComponent || source.NamedType(ids.Ptr("components", "schemas", name)) != id {
+	if state != ids.NamedComponent || source.NamedType(jsonpointer.Append("", "components", "schemas", name)) != id {
 		return subtypeTag{}, nil
 	}
 	for _, a := range ancestors {

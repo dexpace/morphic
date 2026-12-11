@@ -89,7 +89,7 @@ skill rule it adds, moves or rewords, with what routes to it.
   `0cf8e899e` prints `[-Elems-]{+ElementTypes+}`, and
   `git grep -nw 'Elems' 0cf8e899e -- ir/types.go` hits four comment lines.
 
-## Check pattern renames and wording sweeps against comments and test names
+## Check pattern renames in comments and wording sweeps in identifiers
 `pattern-rename-rewrites-prose`
 
 - **Rule.** For a rename applied by pattern, map each changed comment line back through the reverse

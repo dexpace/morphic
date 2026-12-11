@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/ir"
 )
 
@@ -26,7 +26,7 @@ func fieldSpan(decls []declaration) (schema, key jsontext.Pointer) {
 			schema = schemaOf(schema)
 		}
 	}
-	return schema, schema + ids.Ptr("allOf", "properties", decls[0].property.WireName)
+	return schema, jsonpointer.Append(schema, "allOf", "properties", decls[0].property.WireName)
 }
 
 // schemaOf returns the schema a property or an allOf entry at pointer is
@@ -59,7 +59,7 @@ func compareIdentity(a, b ir.Provenance) int {
 // withoutAllOfIndices returns pointer with the index after each allOf token
 // dropped, so a declaration's place among the entries does not count.
 func withoutAllOfIndices(pointer jsontext.Pointer) string {
-	var erased strings.Builder
+	var erased []byte
 	afterAllOf := false
 	for token := range pointer.Tokens() {
 		if _, err := strconv.Atoi(token); afterAllOf && err == nil {
@@ -67,9 +67,9 @@ func withoutAllOfIndices(pointer jsontext.Pointer) string {
 			continue
 		}
 		afterAllOf = token == "allOf"
-		erased.WriteString(string(ids.Ptr(token)))
+		erased = jsonpointer.AppendEscaped(append(erased, '/'), token)
 	}
-	return erased.String()
+	return string(erased)
 }
 
 // identify gives merged the identity of the declaration identityDeclaration

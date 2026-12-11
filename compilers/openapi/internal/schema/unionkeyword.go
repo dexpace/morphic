@@ -7,7 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"strconv"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 )
@@ -49,13 +49,13 @@ func (k unionKeyword) branchesOf(holder *statement.Schema) []statement.Subschema
 
 // keywordAt is the pointer of the keyword k the schema at at writes.
 func (k unionKeyword) keywordAt(at jsontext.Pointer) jsontext.Pointer {
-	return at + ids.Ptr(string(k))
+	return jsonpointer.Append(at, string(k))
 }
 
 // branchAt is the pointer of the branch at index i of the union written
 // under k by the schema at at.
 func (k unionKeyword) branchAt(at jsontext.Pointer, i int) jsontext.Pointer {
-	return at + ids.Ptr(string(k), strconv.Itoa(i))
+	return jsonpointer.Append(at, string(k), strconv.Itoa(i))
 }
 
 // branchPath is the path of the branch at index i of the union written under

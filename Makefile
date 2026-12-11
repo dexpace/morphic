@@ -65,7 +65,7 @@ export GOFLAGS
 # `make print-lint-version`, so the pin has one definition and no copy: without
 # it the action installs whatever it resolves as latest that day, and an
 # upstream release reddens main with no change to this repo.
-GOLANGCI_LINT_VERSION ?= v2.15.0
+GOLANGCI_LINT_VERSION ?= v2.16.0
 
 # Per-target fuzz budget, bounded on purpose. The gate's job is to keep every
 # target executable and to search a little on every change; a campaign is what
@@ -102,7 +102,7 @@ vet:
 	./scripts/vet-rules.sh
 
 lint: check-lint-version
-	golangci-lint run
+	golangci-lint run --allow-serial-runners
 
 # The rules in .golangci.yml that a clean tree cannot prove, held to the findings
 # planted for them; scripts/lint-planted.sh says how. In CI it runs after the

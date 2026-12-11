@@ -12,7 +12,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/provenance"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/value"
@@ -412,14 +412,14 @@ func subObjectKeys(schema *statement.Schema, hints *ir.XMLHints, pointer jsontex
 	var out ir.Unmodeled
 	var reports KeptReports
 	keep := func(keyword string, unknown []string, node *yaml.Node, ext []statement.Extension, taken []string) {
-		owner := pointer + ids.Ptr(keyword)
+		owner := jsonpointer.Append(pointer, keyword)
 		kept, extDiags := SchemaExtensions(ext, doc, owner, keyword)
 		out = MergeUnmodeled(out, kept)
 		reports = append(reports, ReportsOf("", extDiags...)...)
 		reports = append(reports, UnknownKeysNamed(&out, unknown, node, doc, owner, keyword, taken...)...)
 	}
 	if xml := schema.XML(); xml != nil {
-		taken, xmlReports := applyNodeType(&out, hints, xml, doc, pointer+ids.Ptr("xml"))
+		taken, xmlReports := applyNodeType(&out, hints, xml, doc, jsonpointer.Append(pointer, "xml"))
 		reports = append(reports, xmlReports...)
 		keep("xml", xml.Unknown, xml.Node, xml.Extensions, taken)
 	}
@@ -444,7 +444,7 @@ func DiscriminatorKeys(schema *statement.Schema, pointer jsontext.Pointer, doc p
 	if discriminator == nil {
 		return nil, nil
 	}
-	owner := pointer + ids.Ptr("discriminator")
+	owner := jsonpointer.Append(pointer, "discriminator")
 	out, diags := SchemaExtensions(discriminator.Extensions, doc, owner, "discriminator")
 	return out, append(ReportsOf("", diags...), UnknownKeysNamed(&out, discriminator.Unknown, discriminator.Node, doc, owner, "discriminator")...)
 }
@@ -468,7 +468,7 @@ func applyNodeType(unmodeled *ir.Unmodeled, hints *ir.XMLHints, xml *statement.X
 	}
 	if xml.Attribute != nil && *xml.Attribute != (nodeType == "attribute") {
 		hints.Attribute = nil
-		at := doc.At(owner + ids.Ptr("attribute"))
+		at := doc.At(jsonpointer.Append(owner, "attribute"))
 		key := EntryKey("xml", "attribute")
 		KeepInto(unmodeled, key, ir.RawValue(strconv.FormatBool(*xml.Attribute)), ir.ReasonDegradedLowering, at)
 		reports = append(reports, ReportsOf(key, diag.Newf(ir.SeverityWarning, diag.DegradedConstruct, at,
@@ -579,7 +579,7 @@ func KeepDialectKeyword(unmodeled *ir.Unmodeled, schema *statement.Schema, keywo
 	if !kept {
 		return diags
 	}
-	return append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, doc.At(pointer+ids.Ptr(keyword)),
+	return append(diags, diag.Newf(ir.SeverityInfo, diag.DegradedConstruct, doc.At(jsonpointer.Append(pointer, keyword)),
 		"%s identifies or configures a JSON Schema resource rather than describing data; "+
 			"the IR models no such axis, so it is kept verbatim under Unmodeled and %s", keyword,
 		dialectRead(keyword, dialect)))
@@ -622,7 +622,7 @@ func AppendExample(out []ir.Example, proto ir.Example, node *yaml.Node,
 	result, err := value.FromNode(node)
 	if err != nil {
 		return out, []ir.Diagnostic{diag.Newf(ir.SeverityWarning, diag.DegradedConstruct,
-			doc.At(base+ids.Ptr(seg...)), "example: %s", err.Error())}
+			doc.At(jsonpointer.Append(base, seg...)), "example: %s", err.Error())}
 	}
 	proto.Value = &result
 	return append(out, proto), nil

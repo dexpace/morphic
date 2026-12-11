@@ -125,8 +125,9 @@ func unreachedKeys(table *reftable.ReferenceTargetTable) map[string]bool {
 // declaration order changes; two names one label reaches, a file spelled two
 // ways, are one document, as RFC 3986 reads a path. Each is read at the minor
 // it declares, one declaring none the table covers at the source's (dialects),
-// and in the dialect its jsonSchemaDialect names.
-func newOthers(ctx context.Context, read *externalReads, first int, source *dialects, unused map[string]bool) Others {
+// and in the dialect its jsonSchemaDialect names. It asks the context before
+// each document and once after the last, and returns its error once done.
+func newOthers(ctx context.Context, read *externalReads, first int, source *dialects, unused map[string]bool) (Others, error) {
 	read.mu.Lock()
 	defer read.mu.Unlock()
 	byLabel := map[string][]string{}
@@ -138,8 +139,10 @@ func newOthers(ctx context.Context, read *externalReads, first int, source *dial
 		byLabel[label] = append(byLabel[label], key)
 	}
 	others := Others{byName: map[string]int{}}
-	cancelled := false
 	for i, label := range slices.Sorted(maps.Keys(byLabel)) {
+		if err := ctx.Err(); err != nil {
+			return Others{}, err
+		}
 		keys := slices.Sorted(slices.Values(byLabel[label]))
 		data := read.data[keys[0]]
 		declared, dialect := declaredVersion(read.trees[keys[0]]), declaredDialect(read.trees[keys[0]])
@@ -151,18 +154,17 @@ func newOthers(ctx context.Context, read *externalReads, first int, source *dial
 		others.trees = append(others.trees, tree)
 		doc := read.read[keys[0]]
 		others.found = slices.Concat(others.found, streamDiagnostics(first+i, externalStream, doc.Rest), versionDiagnostics(tree, doc))
-		// Once ctx is done no document is read on, so a cancel costs one ask.
-		if root := read.trees[keys[0]]; !cancelled && ctx.Err() == nil {
-			others.repeats = append(others.repeats, specrules.CheckRepeatedKeys(ctx, root, version, specrules.Options{
-				Locate: walkedFrom(root, tree.Node), Budget: budget.AtMost(maxTreeNodes)})...)
-		} else {
-			cancelled = true
-		}
+		root := read.trees[keys[0]]
+		others.repeats = append(others.repeats, specrules.CheckRepeatedKeys(ctx, root, version, specrules.Options{
+			Locate: walkedFrom(root, tree.Node), Budget: budget.AtMost(maxTreeNodes)})...)
 		for _, key := range keys {
 			others.byName[key] = i
 		}
 	}
-	return others
+	if err := ctx.Err(); err != nil {
+		return Others{}, err
+	}
+	return others, nil
 }
 
 // pointersIn returns scan.Pointers over the trees read prepared under keys, all

@@ -4,6 +4,7 @@
 package load
 
 import (
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -121,6 +122,13 @@ func markerPosition(t *testing.T, spec, marker string) (line, col int) {
 	require.Equal(t, 1, strings.Count(spec, marker), "the marker %q must occur once in the fixture", marker)
 	at := strings.Index(spec, marker)
 	return 1 + strings.Count(spec[:at], "\n"), at - strings.LastIndex(spec[:at], "\n")
+}
+
+// drain reads every item of items and nothing of any.
+func drain(items iter.Seq[soa.WalkItem]) {
+	for range items {
+		continue
+	}
 }
 
 // modelOf builds spec's model the way build does before binding it.

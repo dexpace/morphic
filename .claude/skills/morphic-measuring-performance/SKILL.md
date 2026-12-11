@@ -38,9 +38,9 @@ busy machine measures the machine.
 
 ## References
 
-- `references/cost-tests.md`: tests that pin a cost: counting work, marginal growth, allocation
-  counts under instrumentation, seams, renders, process-wide counters, write boundaries.
+- `references/cost-tests.md`: cost tests and benchmarks: counting work, marginal growth,
+  allocations (instrumentation, profiles), seams, renders, process-wide counters, write boundaries.
 - `references/finding-cost.md`: where cost hides: claims, later stages, fuzz workers, profile
-  shares, callers, switch arms, generated shapes, quadratic appends and escapes, escape sites,
-  reflect iterators, reused maps.
+  shares, callers, switch arms, generated shapes, settling loops, fast-failing baselines, appends,
+  escapes, reflect iterators, reused maps.
 - `references/reading-a-run.md`: taking a reading: builds, counters, runs, controls, durations.

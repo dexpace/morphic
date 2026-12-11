@@ -16,6 +16,7 @@ import (
 	"github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
@@ -237,7 +238,7 @@ func fillParamSchemaAnnotations(serviceContext service.Ctx, param *ir.Parameter,
 // binding records that content type. ReasonNoIRHome, since the IR can close the
 // gap by adding the field (GitHub #124).
 func keepParamXML(serviceContext service.Ctx, written *ir.Unmodeled, statementSchema *statement.Schema, pointer jsontext.Pointer) []ir.Diagnostic {
-	at := pointer + ids.Ptr("xml")
+	at := jsonpointer.Append(pointer, "xml")
 	kept, diags := annotation.KeepSchemaKeyword(written, statementSchema, "xml", ir.ReasonNoIRHome, pointer, serviceContext.Place())
 	if kept {
 		diags = append(diags, serviceContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, at,
@@ -263,7 +264,7 @@ func keepParamVisibility(serviceContext service.Ctx, written *ir.Unmodeled, stat
 		if paramHoldsUseBoundKeyword(keyword) {
 			continue
 		}
-		at, key := pointer+ids.Ptr(keyword), annotation.EntryKey("", keyword)
+		at, key := jsonpointer.Append(pointer, keyword), annotation.EntryKey("", keyword)
 		kept, keptDiags := annotation.KeepSchemaKeyword(written, statementSchema, keyword, ir.ReasonNoIRHome, pointer, serviceContext.Place())
 		reports = append(reports, annotation.ReportsOf(key, keptDiags...)...)
 		if !kept {
@@ -439,7 +440,7 @@ func appendSourced(bindings *typed.Bindings, dst []sourcedParam, params []*soa.R
 		if key, ok := paramKey(bindings, parameter); ok && shadowed[key] {
 			continue
 		}
-		dst = append(dst, sourcedParam{ref: parameter, pointer: base + ids.Ptr("parameters", strconv.Itoa(i)), in: in})
+		dst = append(dst, sourcedParam{ref: parameter, pointer: jsonpointer.Append(base, "parameters", strconv.Itoa(i)), in: in})
 	}
 	return dst
 }

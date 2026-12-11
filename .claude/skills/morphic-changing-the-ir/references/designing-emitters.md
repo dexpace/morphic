@@ -3,7 +3,7 @@
 What a design in `docs/emitters` meets that its own text does not say: the inputs each rule reads,
 the order its steps run in, and the requirements of the layer a mechanism lives in.
 
-## Check a design rule against every input it reads
+## Check a design rule against every input it reads and its document's sibling sections
 `design-rule-over-its-document`
 
 - **Rule.** When an IR or emitter design states a rule, placement argument or step order, list
@@ -37,7 +37,7 @@ the order its steps run in, and the requirements of the layer a mechanism lives 
   what it reads and adds to, against the steps after it, as the ordering paragraph of
   `docs/emitters/refine/pipeline.md` argues each placement.
 
-## Name what a new rule changes in every refine step table
+## Name what a rule changes in every refine step table
 `step-table-names-what-a-rule-changes`
 
 - **Rule.** A rule in `docs/emitters` that changes what a refine step produces or reads names it in

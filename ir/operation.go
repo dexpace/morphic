@@ -136,7 +136,7 @@ type Parameter struct {
 	// Property.Secret does: a carrier never hoists an alias, so a parameter whose
 	// schema owns no node has no type for its redaction to sit on. A value whose
 	// type is TypeCommon.Sensitive is redacted whether or not it is set.
-	Secret bool `json:"secret,omitzero"`
+	Secret bool `json:"secret"`
 	// Examples are parameter-level example values.
 	Examples []Example `json:"examples,omitempty"`
 	// Unmodeled holds source constructs the IR does not model, kept verbatim.

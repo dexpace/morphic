@@ -63,7 +63,7 @@ the run measuring it.
   union of event shapes was misread, and `go vet` refused a sample that compiled (#1167, #1168).
 - **Probe.** The report gives the matrix of `references/design.md#design-review-matrix`.
 
-## Give every documented refusal a witness and test built-in defaults against it
+## Give each documented refusal a witness and test defaults, tables and examples
 `refusal-has-a-witness`
 
 - **Rule.** For each refusal a normative document states, (a) write an input that triggers it alone
@@ -127,7 +127,7 @@ the run measuring it.
   (#1718, #1721).
 - **Probe.** Read #1721's two specs against the rule's text; a rule naming no end is a finding.
 
-## Send each special wire character class through every target's HTTP library
+## Send each special wire character class through every first target's HTTP writer
 `wire-rule-through-every-library`
 
 - **Rule.** For a document stating what an SDK sends, list the classes each location's grammar
@@ -141,7 +141,7 @@ the run measuring it.
 - **Probe.** Place the listener's lines beside the document's rules; a class with no line is
   unreached.
 
-## Read each wire class back through every target's HTTP reader
+## Read wire classes through every first target's HTTP readers, and cited sections whole
 `wire-rule-read-back`
 
 - **Rule.** For a document stating what an SDK reads, send each special class (header-name case,

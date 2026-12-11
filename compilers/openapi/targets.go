@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/schema"
 	"github.com/dexpace/morphic/ir"
 )
@@ -183,11 +183,11 @@ func (s *sourceLandings) matchTree(root any, key string, base jsontext.Pointer) 
 		case map[string]any:
 			out = s.matchObject(val, key, base, cur.rel, out)
 			for k, child := range val {
-				stack = append(stack, frame{node: child, rel: cur.rel + ids.Ptr(k)})
+				stack = append(stack, frame{node: child, rel: jsonpointer.Append(cur.rel, k)})
 			}
 		case []any:
 			for i, child := range val {
-				stack = append(stack, frame{node: child, rel: cur.rel + ids.Ptr(strconv.Itoa(i))})
+				stack = append(stack, frame{node: child, rel: jsonpointer.Append(cur.rel, strconv.Itoa(i))})
 			}
 		}
 	}
@@ -228,7 +228,7 @@ func (s *sourceLandings) matchCollapsedObject(obj map[string]any, key string, ba
 // pointer ends with suffix and whose keyword and reference text match keyword
 // and refText.
 func (s *sourceLandings) matchCollapsedRef(base, suffix, rel jsontext.Pointer, keyword, refText string, out map[jsontext.Pointer]ir.TypeID) map[jsontext.Pointer]ir.TypeID {
-	wantPath := ids.Ptr(keyword)
+	wantPath := jsonpointer.Append("", keyword)
 	for _, ptr := range s.allOfPointers(base) {
 		if !collapsedBeneath(ptr, base, suffix) {
 			continue
@@ -370,7 +370,7 @@ func collapsedSuffix(key string, rel jsontext.Pointer) jsontext.Pointer {
 	case "if-then-else", "contains", "unevaluated":
 		return rel
 	default:
-		return ids.Ptr(keyword) + rel
+		return jsonpointer.Append("", keyword) + rel
 	}
 }
 

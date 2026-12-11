@@ -14,6 +14,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/load"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/naming"
@@ -143,7 +144,7 @@ func TestUnionVariant_StopsAtTheHopCap(t *testing.T) {
 			doc, diags := LowerSpec(t, openapitest.ComponentSpec(spec.String()))
 			openapitest.RequireNoErrorDiags(t, diags)
 
-			choice, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer(ids.Ptr("components", "schemas", "Choice"))].(*ir.Union)
+			choice, ok := doc.Types[ids.DocumentIDNamespace{}.ForPointer(jsonpointer.Append("", "components", "schemas", "Choice"))].(*ir.Union)
 			require.True(t, ok, "Choice should be a union")
 			variant := choice.Variants[0]
 			assert.Equal(t, testCase.variant, variant.Name.Hint)

@@ -275,6 +275,81 @@ class SweepTest(unittest.TestCase):
         self.assertIn("sweep: 5 specs; no rows written: ", text)
         self.assertIn("  1  corpus/changed.yaml: ir\n", text)
 
+    def test_ir_bytes_discounts_path_prefix_and_keeps_filesystem_root(self):
+        root = Path("/tmp/a")
+        long_root = Path("/tmp/abcdefg")
+        ir_a = (b'{"sources": [{"path": "/tmp/a/testdata/x.yaml"}], '
+                b'"diagnostics": [{"message": "open /tmp/a/testdata/m.yaml"}]}')
+        ir_b = (b'{"sources": [{"path": "/tmp/abcdefg/testdata/x.yaml"}], '
+                b'"diagnostics": [{"message": "open /tmp/abcdefg/testdata/m.yaml"}]}')
+        self.assertEqual(sweep.ir_bytes(ir_a, sweep.path_prefix(root)),
+                         sweep.ir_bytes(ir_b, sweep.path_prefix(long_root)))
+        self.assertEqual(sweep.ir_bytes(ir_a, sweep.path_prefix(root)),
+                         len(b'{"sources": [{"path": "testdata/x.yaml"}], '
+                             b'"diagnostics": [{"message": "open testdata/m.yaml"}]}'))
+        utf8_root = Path("/tmp/café")
+        ir_u = ('{"sources": [{"path": "/tmp/café/testdata/x.yaml"}], '
+                '"diagnostics": [{"message": "open /tmp/café/testdata/m.yaml"}]}').encode()
+        self.assertEqual(sweep.ir_bytes(ir_u, sweep.path_prefix(utf8_root)),
+                         sweep.ir_bytes(ir_a, sweep.path_prefix(root)))
+        self.assertEqual(sweep.path_prefix(Path(os.sep)), b"")
+        self.assertEqual(sweep.ir_bytes(b'{"p": "/a/b"}', sweep.path_prefix(Path(os.sep))), 13)
+        with self.assertRaises(ValueError):
+            sweep.compare(self.bins["base"], self.bins["head"], [self.corpus / "same.yaml"],
+                          self.root / "out", [], 20, 1, prefixes=[])
+
+    def test_path_prefix_spells_every_byte_as_rfc_8785_writes_it(self):
+        # Every byte a directory name can hold, spelled as RFC 8785 section 3.2.2.2, which the IR's
+        # encoding pins, writes it: five short escapes, every other byte below 0x20 a lowercase
+        # \u00xx, a quote and a backslash escaped, and the rest as itself. A byte that is not UTF-8
+        # keeps its bytes rather than raising, though no IR holds such a path.
+        short = {0x08: b"\\b", 0x09: b"\\t", 0x0A: b"\\n", 0x0C: b"\\f", 0x0D: b"\\r"}
+        for byte in range(1, 256):
+            if byte == ord("/"):
+                continue
+            if byte in short:
+                want = short[byte]
+            elif byte < 0x20:
+                want = b"\\u%04x" % byte
+            elif byte in b'"\\':
+                want = b"\\" + bytes([byte])
+            else:
+                want = bytes([byte])
+            with self.subTest(byte=hex(byte)):
+                name = os.fsdecode(b"/d/x" + bytes([byte]) + b"y")
+                self.assertEqual(sweep.path_prefix(Path(name)), b"/d/x" + want + b"y/")
+
+    def test_path_prefix_writes_each_code_point_rfc_8785_leaves_unescaped(self):
+        # A code point at each end of each UTF-8 length, and those an HTML- or JavaScript-safe
+        # encoder would escape, are written as their UTF-8.
+        points = [0x7F, 0x80, 0x7FF, 0x800, 0x2028, 0x2029, 0xD7FF, 0xE000, 0xFFFD, 0xFFFE, 0xFFFF,
+                  0x10000, 0x10FFFF, *map(ord, "<>&'")]
+        for point in points:
+            with self.subTest(point=hex(point)):
+                name = "/d/x" + chr(point)
+                self.assertEqual(sweep.path_prefix(Path(name)), name.encode() + b"/")
+
+    def test_spec_base_prefers_the_root_then_the_corpus_directory_holding_the_spec(self):
+        root = Path(self.dir.name) / "repo"
+        ext = Path(self.dir.name) / "ext"
+        (root / "testdata").mkdir(parents=True)
+        (ext / "sub").mkdir(parents=True)
+        inside, outside = root / "testdata" / "x.yaml", ext / "sub" / "x.yaml"
+        elsewhere = Path(self.dir.name) / "elsewhere" / "y.yaml"
+        cases = [
+            # A spec in the repository is discounted to its root, whatever the argument, so a
+            # path the IR names elsewhere in the repository is discounted too.
+            (inside, root / "testdata", root),
+            (inside, inside, root),
+            (outside, ext, ext),
+            (outside, outside, ext / "sub"),
+            # A spec a symlink under the corpus directory reaches outside it.
+            (elsewhere, ext, elsewhere.parent),
+        ]
+        for spec, corpus_arg, want in cases:
+            with self.subTest(spec=spec, corpus_arg=corpus_arg):
+                self.assertEqual(sweep.spec_base(spec, corpus_arg, root), want)
+
 
 # A stub that opens its document with a version of its own, as cmd/morphic does: "moved" changes
 # the head's IR, "diag" its diagnostics, "late" puts the version past the first member, "gone" has
@@ -480,6 +555,64 @@ class MainTest(unittest.TestCase):
         self.assertIn(f"{self.specs.resolve()}=1", out)
         self.assertIn("b.yaml=1", out)
 
+    def test_ir_byte_total_is_independent_of_checkout_and_corpus_paths(self):
+        # A stand-in morphic that embeds the spec's path twice (sources + diagnostic), as
+        # cmd/morphic does on a dangling external reference.
+        path_go = (
+            '#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\n'
+            f'cat > "$2" <<\'EOF\'\n#!{sys.executable}\n'
+            'import json, sys\n'
+            'p = sys.argv[-1]\n'
+            'doc = {"sources": [{"path": p}], "diagnostics": [{"message": "open " + p}]}\n'
+            'print(json.dumps(doc, ensure_ascii=False))\n'
+            'EOF\nchmod +x "$2"\n'
+        )
+
+        def total_for(cwd: Path, corpus_arg: Path) -> str:
+            tool = Path(self.dir.name) / "bin" / "go"
+            tool.parent.mkdir(exist_ok=True)
+            tool.write_text(path_go)
+            tool.chmod(0o755)
+            out = io.StringIO()
+            path = {"PATH": f"{tool.parent}{os.pathsep}{os.environ['PATH']}"}
+            with contextlib.chdir(cwd), redirect_stdout(out), redirect_stderr(out), \
+                    unittest.mock.patch.dict(os.environ, path):
+                code = sweep.main(["-o", str(Path(self.dir.name) / "out"), "-b", "HEAD",
+                                   str(corpus_arg)])
+            self.assertEqual(code, 0, out.getvalue())
+            m = re.search(r"head exit codes: 0x1; IR bytes: (\d+)", out.getvalue())
+            self.assertIsNotNone(m, out.getvalue())
+            return m.group(1)
+
+        # Two checkouts whose paths differ in length, sweeping a corpus inside the repo.
+        repo_a = Path(self.dir.name) / "a"
+        repo_b = Path(self.dir.name) / "abcdefg"
+        for repo in (repo_a, repo_b):
+            (repo / "testdata").mkdir(parents=True)
+            (repo / "testdata" / "x.yaml").write_text("openapi: 3.1.0\n")
+            subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True, env=self.env)
+            subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, env=self.env)
+            subprocess.run(["git", "-C", str(repo), "commit", "-qm", "init"], check=True,
+                           env=self.env)
+        self.assertEqual(total_for(repo_a, repo_a / "testdata"),
+                         total_for(repo_b, repo_b / "testdata"))
+
+        # Directories outside the repo (including non-ASCII), swept as a file and as a directory.
+        ext_a = Path(self.dir.name) / "ext-a"
+        ext_b = Path(self.dir.name) / "ext-abcdefg"
+        ext_u = Path(self.dir.name) / "ext-café"
+        for ext in (ext_a, ext_b, ext_u):
+            (ext / "sub").mkdir(parents=True)
+            (ext / "sub" / "x.yaml").write_text("openapi: 3.1.0\n")
+        self.assertEqual(total_for(repo_a, ext_a / "sub" / "x.yaml"),
+                         total_for(repo_a, ext_b / "sub" / "x.yaml"))
+        self.assertEqual(total_for(repo_a, ext_a / "sub" / "x.yaml"),
+                         total_for(repo_a, ext_u / "sub" / "x.yaml"))
+        self.assertEqual(total_for(repo_a, ext_a),
+                         total_for(repo_a, ext_b))
+        self.assertEqual(total_for(repo_a, ext_a),
+                         total_for(repo_a, ext_u))
+
     def test_base_build_exports_without_a_worktree_and_passes_buildvcs_false(self):
         (self.root / "marker.txt").write_text("at-head\n")
         self.git("add", "marker.txt")
@@ -490,6 +623,11 @@ class MainTest(unittest.TestCase):
             '  echo "worktree directory created" >&2\n'
             "  exit 1\n"
             "fi\n"
+            'found_trim=0\n'
+            'for arg in "$@"; do\n'
+            '  if [ "$arg" = "-trimpath" ]; then found_trim=1; fi\n'
+            'done\n'
+            'if [ "$found_trim" -ne 1 ]; then echo "missing -trimpath" >&2; exit 1; fi\n'
             'case "$PWD" in\n'
             '  */base-src)\n'
             '    if [ ! -f marker.txt ]; then echo "archived file missing" >&2; exit 1; fi\n'

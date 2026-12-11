@@ -11,7 +11,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -341,7 +341,7 @@ func typeUnevaluatedCatchAll(loweringContext lowering.Ctx, types *compile.Types,
 	if !catchAllTyped(loweringContext, schema) {
 		return nil
 	}
-	ref, diags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(schema.ObjectKeywords().UnevaluatedProperties), pointer+ids.Ptr("unevaluatedProperties"))
+	ref, diags := Ref(loweringContext, types, depth, loweringContext.Statements().Subschema(schema.ObjectKeywords().UnevaluatedProperties), jsonpointer.Append(pointer, "unevaluatedProperties"))
 	if model.AdditionalProperties == nil {
 		model.AdditionalProperties = &ir.AdditionalProperties{}
 	}

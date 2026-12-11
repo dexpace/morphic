@@ -5,8 +5,8 @@
 // document that supplied it: a pointer through Doc, and a node of a decoded
 // tree through Tree, each a value the package placing asks of directly.
 //
-// It is a leaf of the compiler's import graph, reaching ir and the YAML node
-// alone, so the overlay that records an attribution, the scans and checks that
-// place a raw node, and the lowerings that place a pointer all reach the one
-// answer without reaching each other.
+// It sits at the bottom of the compiler's import graph, reaching ir, the YAML
+// node and jsonpointer alone, so the overlay that records an attribution, the
+// scans and checks that place a raw node, and the lowerings that place a
+// pointer all reach the one answer without reaching each other.
 package provenance

@@ -5,6 +5,7 @@ package specrules_test
 
 import (
 	"encoding/json/jsontext"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -136,4 +137,33 @@ func TestCheckFormat_PlacesEachKeyAtItsOwnLine(t *testing.T) {
 	require.Len(t, diags, 2)
 	assert.Equal(t, ir.Position{Line: 2, Column: 5}, diags[0].Provenance.Position)
 	assert.Equal(t, ir.Position{Line: 4, Column: 5}, diags[1].Provenance.Position)
+}
+
+// TestCheckFormat_SpellsNoIndexPointerForMergedSequence pins formatCheck.visit's
+// skip for merged sequences: a sequence merged through `<<` passes the merging
+// mapping's pointer directly to each item instead of spelling an unread index
+// pointer per item, unlike a plain sequence of the same size. Not parallel, as
+// AllocsPerRun counts the process's allocations.
+func TestCheckFormat_SpellsNoIndexPointerForMergedSequence(t *testing.T) {
+	const items = 200
+	list := "[" + strings.Repeat("*m, ", items) + "]"
+	parse := func(source string) *yaml.Node {
+		var root yaml.Node
+		require.NoError(t, yaml.Unmarshal([]byte(source), &root))
+		return &root
+	}
+	mergedDoc := parse("m: &m {k: v}\nx-e:\n  ? [bad]\n  : 1\n  <<: " + list + "\n")
+	plainDoc := parse("m: &m {k: v}\nx-e:\n  ? [bad]\n  : 1\n  list: " + list + "\n")
+
+	mergedAllocs := testing.AllocsPerRun(10, func() {
+		diags := specrules.CheckFormat(t.Context(), mergedDoc, "3.1.0", specrules.Options{})
+		require.Len(t, diags, 1)
+	})
+	plainAllocs := testing.AllocsPerRun(10, func() {
+		diags := specrules.CheckFormat(t.Context(), plainDoc, "3.1.0", specrules.Options{})
+		require.Len(t, diags, 1)
+	})
+	assert.GreaterOrEqual(t, plainAllocs-mergedAllocs, float64(items),
+		"merged sequence (%.0f allocs) should save at least one pointer allocation per item against plain sequence (%.0f allocs)",
+		mergedAllocs, plainAllocs)
 }

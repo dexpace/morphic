@@ -113,6 +113,7 @@
                     "uniqueItems": false
                   },
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 1,
                     "pointer": "/components/parameters/Limit"
@@ -375,6 +376,7 @@
                   },
                   "required": false,
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 0,
                     "pointer": "/components/parameters/Trace"
@@ -396,6 +398,7 @@
                     "uniqueItems": false
                   },
                   "docs": {},
+                  "secret": false,
                   "provenance": {
                     "source": 2,
                     "pointer": "/components/parameters/PetId"

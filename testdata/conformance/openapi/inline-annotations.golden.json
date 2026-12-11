@@ -84,6 +84,7 @@
                   "docs": {
                     "description": "Filters codes by leading characters."
                   },
+                  "secret": false,
                   "unmodeled": {
                     "openapi:schema/x-facet": {
                       "reason": "vendor_extension",

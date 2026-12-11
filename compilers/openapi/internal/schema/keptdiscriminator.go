@@ -12,7 +12,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/promotion"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
@@ -84,7 +84,7 @@ func keepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, di
 	if discriminator == nil {
 		return nil
 	}
-	at := pointer + ids.Ptr("discriminator")
+	at := jsonpointer.Append(pointer, "discriminator")
 	if unmodeled != nil {
 		promotion.DropContainedWithin(loweringContext.Promoter(), unmodeled, loweringContext.Place().At(at))
 	}
@@ -92,7 +92,7 @@ func keepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, di
 	mapping := make(map[string]ir.TypeID, len(discriminator.Mapping))
 	for _, entry := range discriminator.Mapping {
 		id, ok, entryDiags := keptRoute(loweringContext, discriminator, entry.Target,
-			"discriminator mapping "+strconv.Quote(entry.Value), at+ids.Ptr("mapping", entry.Value))
+			"discriminator mapping "+strconv.Quote(entry.Value), jsonpointer.Append(at, "mapping", entry.Value))
 		diags = append(diags, entryDiags...)
 		if ok {
 			mapping[entry.Value] = id
@@ -101,7 +101,7 @@ func keepDiscriminator(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, di
 	var def ir.TypeID
 	if discriminator.DefaultMapping != "" {
 		id, ok, defaultDiags := keptRoute(loweringContext, discriminator, discriminator.DefaultMapping,
-			"discriminator defaultMapping", at+ids.Ptr("defaultMapping"))
+			"discriminator defaultMapping", jsonpointer.Append(at, "defaultMapping"))
 		diags = append(diags, defaultDiags...)
 		if ok {
 			def = id
@@ -172,7 +172,7 @@ func keepValidationOnlyDiscriminators(loweringContext lowering.Ctx, kept ir.Unmo
 			continue
 		}
 		for _, keyword := range keywords {
-			reports = append(reports, annotation.ReportsOf("", KeepDiscriminatorsWithin(loweringContext, nil, entry.Provenance.Pointer+ids.Ptr(keyword))...)...)
+			reports = append(reports, annotation.ReportsOf("", KeepDiscriminatorsWithin(loweringContext, nil, jsonpointer.Append(entry.Provenance.Pointer, keyword))...)...)
 		}
 	}
 	return reports

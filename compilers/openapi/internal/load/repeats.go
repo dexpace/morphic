@@ -14,6 +14,7 @@ import (
 	refscope "github.com/dexpace/morphic/compilers/openapi/internal/componentlookup"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable"
 	"github.com/dexpace/morphic/compilers/openapi/internal/reftable/typed"
 	"github.com/dexpace/morphic/ir"
@@ -33,7 +34,7 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *type
 	items iter.Seq[soa.WalkItem],
 ) []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	site, err := eachModel(items, "repeat check", func(site jsontext.Pointer, model any) error {
+	site, err := eachSighting(items, "repeat check", func(locations soa.Locations, model any) error {
 		switch m := model.(type) {
 		case *soa.OpenAPI:
 			// Placed from "", not site: the library renders the root's location
@@ -41,11 +42,13 @@ func listRepeats(at func(jsontext.Pointer) ir.Provenance, sibs Siblings, b *type
 			// GetServers puts in a server the source never wrote.
 			diags = append(diags, serverRepeats(at, m.Servers, "")...)
 		case *soa.ReferencedPathItem:
+			site := jsontext.Pointer(locations.ToJSONPointer())
 			if item, ok := writtenItem(m, b, sibs, site); ok {
 				diags = append(diags, paramRepeats(at, b, item.GetParameters(), site)...)
 				diags = append(diags, serverRepeats(at, item.GetServers(), site)...)
 			}
 		case *soa.Operation:
+			site := jsontext.Pointer(locations.ToJSONPointer())
 			diags = append(diags, paramRepeats(at, b, m.GetParameters(), site)...)
 			diags = append(diags, serverRepeats(at, m.GetServers(), site)...)
 		default:
@@ -126,7 +129,7 @@ func paramRepeats(at func(jsontext.Pointer) ir.Provenance, b *typed.Bindings, pa
 		if p == nil {
 			continue
 		}
-		entry := owner.AppendToken("parameters").AppendToken(strconv.Itoa(i))
+		entry := jsonpointer.Append(owner, "parameters", strconv.Itoa(i))
 		name, in := p.GetName(), string(p.GetIn())
 		first, repeated := firstAt[ids.SlotOf(name, in)]
 		if !repeated {
@@ -156,7 +159,7 @@ func serverRepeats(at func(jsontext.Pointer) ir.Provenance, servers []*soa.Serve
 		if name == "" {
 			continue
 		}
-		key := owner.AppendToken("servers").AppendToken(strconv.Itoa(i)).AppendToken("name")
+		key := jsonpointer.Append(owner, "servers", strconv.Itoa(i), "name")
 		first, repeated := firstAt[name]
 		if !repeated {
 			firstAt[name] = key

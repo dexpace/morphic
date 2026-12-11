@@ -10,7 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/ir"
@@ -199,7 +199,7 @@ func liftedNullFindings(loweringContext lowering.Ctx, position, schema *statemen
 		}
 		for _, key := range liftedBranch.schema.Keys {
 			if annotation.ExtensionNoJSONHolds(liftedBranch.schema, key.Name) {
-				diags = append(diags, annotation.ExtensionDroppedDiag(loweringContext.Place().At(liftedBranch.at+ids.Ptr(key.Name))))
+				diags = append(diags, annotation.ExtensionDroppedDiag(loweringContext.Place().At(jsonpointer.Append(liftedBranch.at, key.Name))))
 			}
 		}
 	}

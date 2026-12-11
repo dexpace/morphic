@@ -13,7 +13,7 @@ import (
 	yaml "go.yaml.in/yaml/v3"
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/nodeview"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -95,7 +95,7 @@ func addPendingKeepsKeptAs(loweringContext lowering.Ctx, pendingKeeps *annotatio
 	for _, key := range reportOrder(kept, reports, len(diags)) {
 		entry := kept[key]
 		pendingKeep := pendingKeepOf(loweringContext, site, key, writtenKeyword(key), entry.Value, entry.Reason, nil)
-		if written != nil && entry.Provenance.Pointer == site.Pointer+ids.Ptr(pendingKeep.Keyword) {
+		if written != nil && entry.Provenance.Pointer == jsonpointer.Append(site.Pointer, pendingKeep.Keyword) {
 			pendingKeep.Written = keyNode(written, pendingKeep.Keyword)
 		}
 		for _, i := range reports[key] {

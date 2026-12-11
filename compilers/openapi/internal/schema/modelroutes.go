@@ -15,6 +15,7 @@ import (
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
 	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/merge"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -157,7 +158,7 @@ func (stored *storedDiscriminator) keepWhole() ([]ir.Diagnostic, *ir.MapT) {
 		return diags, nil
 	}
 	model.Discriminator = nil
-	diags = append(diags, stored.loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, stored.pointer+ids.Ptr("discriminator"),
+	diags = append(diags, stored.loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(stored.pointer, "discriminator"),
 		"every route the discriminator gives names a type that is not a subtype of the model holding it, so "+
 			"none stays typed; the discriminator is kept verbatim under Unmodeled"))
 	if mt, isMap := ir.AsMap(model); isMap {
@@ -418,15 +419,15 @@ func (t *routeTable) tagOf(id ir.TypeID) tagSet {
 // one object as the source's mapping writes them, and reports each.
 func (t *routeTable) keep() []ir.Diagnostic {
 	var diags []ir.Diagnostic
-	at := t.stored.pointer + ids.Ptr("discriminator")
+	at := jsonpointer.Append(t.stored.pointer, "discriminator")
 	model := t.stored.model
 	if len(t.kept) > 0 {
 		raw, err := json.Marshal(t.kept, json.Deterministic(true))
 		if err == nil {
-			keepRoute(&model.Unmodeled, KeptMappingKey, raw, t.stored.loweringContext.Place().At(at+ids.Ptr("mapping")))
+			keepRoute(&model.Unmodeled, KeptMappingKey, raw, t.stored.loweringContext.Place().At(jsonpointer.Append(at, "mapping")))
 		}
 		for _, key := range slices.Sorted(maps.Keys(t.kept)) {
-			diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at+ids.Ptr("mapping", key),
+			diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, jsonpointer.Append(at, "mapping", key),
 				"the mapping routes %q to %s, which is neither the model holding the discriminator nor a subtype of it; "+
 					"the entry is kept verbatim under Unmodeled, the other routes typed", key, strconv.Quote(t.kept[key])))
 		}
@@ -434,9 +435,9 @@ func (t *routeTable) keep() []ir.Diagnostic {
 	if t.keptDef != "" {
 		raw, err := json.Marshal(t.keptDef)
 		if err == nil {
-			keepRoute(&model.Unmodeled, "openapi:discriminator/defaultMapping", raw, t.stored.loweringContext.Place().At(at+ids.Ptr("defaultMapping")))
+			keepRoute(&model.Unmodeled, "openapi:discriminator/defaultMapping", raw, t.stored.loweringContext.Place().At(jsonpointer.Append(at, "defaultMapping")))
 		}
-		diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, at+ids.Ptr("defaultMapping"),
+		diags = append(diags, t.stored.loweringContext.DiagAt(ir.SeverityInfo, diag.UnhomedConstruct, jsonpointer.Append(at, "defaultMapping"),
 			"the defaultMapping names %s, which is neither the model holding the discriminator nor a subtype of it; "+
 				"it is kept verbatim under Unmodeled, the other routes typed", strconv.Quote(t.keptDef)))
 	}
@@ -458,12 +459,12 @@ func (t *routeTable) recordKeptRoutes(at jsontext.Pointer) {
 	if len(t.kept) > 0 {
 		landings := make([]Landing, 0, len(t.kept))
 		for _, key := range slices.Sorted(maps.Keys(t.kept)) {
-			landings = append(landings, Landing{ID: t.keptIDs[key], Path: ids.Ptr(key), Ref: t.kept[key]})
+			landings = append(landings, Landing{ID: t.keptIDs[key], Path: jsonpointer.Append("", key), Ref: t.kept[key]})
 		}
-		trackers.keptDiscriminatorRoutes[LandingSite{Source: source, Pointer: at + ids.Ptr("mapping")}] = landings
+		trackers.keptDiscriminatorRoutes[LandingSite{Source: source, Pointer: jsonpointer.Append(at, "mapping")}] = landings
 	}
 	if t.keptDef != "" {
-		trackers.keptDiscriminatorRoutes[LandingSite{Source: source, Pointer: at + ids.Ptr("defaultMapping")}] =
+		trackers.keptDiscriminatorRoutes[LandingSite{Source: source, Pointer: jsonpointer.Append(at, "defaultMapping")}] =
 			[]Landing{{ID: t.keptDefID, Ref: t.keptDef}}
 	}
 }
@@ -484,7 +485,7 @@ func entryComponentName(loweringContext lowering.Ctx, reg ir.TypeRegistry, id ir
 	pointer := reg[id].Common().Provenance.Pointer
 	name, state := ids.ComponentSchema(pointer)
 	source := ids.DocumentIDNamespace{}
-	if state != ids.NamedComponent || !loweringContext.DeclaresSchema(name) || source.NamedType(ids.Ptr("components", "schemas", name)) != id {
+	if state != ids.NamedComponent || !loweringContext.DeclaresSchema(name) || source.NamedType(jsonpointer.Append("", "components", "schemas", name)) != id {
 		return "", false
 	}
 	return name, true

@@ -10,7 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
 	"github.com/dexpace/morphic/compilers/openapi/internal/typeformat"
@@ -130,7 +130,7 @@ func objectConjunctsBeside(loweringContext lowering.Ctx, schema *statement.Schem
 // at at writes sits, which no source pointer names: its node's own
 // pointer, for every reader minting or naming the variant.
 func typeVariantAt(at jsontext.Pointer, i int) jsontext.Pointer {
-	return at + ids.Ptr("type", strconv.Itoa(i))
+	return jsonpointer.Append(at, "type", strconv.Itoa(i))
 }
 
 // lowerTypeVariant lowers the variant of schema's type array that typeName

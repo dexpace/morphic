@@ -613,7 +613,7 @@ type Parameter struct
 	"name" Naming
 	"provenance" Provenance
 	"required" bool
-	"secret" bool omitzero
+	"secret" bool
 	"type" TypeRef
 	"unmodeled" Unmodeled omitempty
 	"valueFrom" *PropertyPath omitzero

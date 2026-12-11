@@ -352,7 +352,7 @@ func walkSites(ctx context.Context, doc *soa.OpenAPI) ([]jsontext.Pointer, map[j
 	for item := range soa.Walk(ctx, doc) {
 		// Match returns only what its matcher does, and this one never fails.
 		_ = item.Match(soa.Matcher{Any: func(model any) error {
-			pointer := typed.PointerOf(item.Location)
+			pointer := typed.PositionOf(reftable.DocumentPointer{}, item.Location).Pointer
 			w, ok := model.(interface{ IsReference() bool })
 			if _, seen := at[pointer]; ok && w.IsReference() && !seen {
 				sites, at[pointer] = append(sites, pointer), model

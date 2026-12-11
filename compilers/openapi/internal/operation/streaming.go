@@ -10,7 +10,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/compile"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/service"
 	"github.com/dexpace/morphic/ir"
 )
@@ -80,8 +80,8 @@ func applyStreaming(serviceContext service.Ctx, ts *compile.Types, operation *ir
 	if len(request) == 0 && len(response) == 0 {
 		return ""
 	}
-	operation.RequestStream = chooseStreamElement(serviceContext, ts, request, declPtr+ids.Ptr("requestBody"), "request")
-	operation.ResponseStream = chooseStreamElement(serviceContext, ts, response, declPtr+ids.Ptr("responses"), "response")
+	operation.RequestStream = chooseStreamElement(serviceContext, ts, request, jsonpointer.Append(declPtr, "requestBody"), "request")
+	operation.ResponseStream = chooseStreamElement(serviceContext, ts, response, jsonpointer.Append(declPtr, "responses"), "response")
 	operation.Streaming = streamingMode(operation.RequestStream != nil, operation.ResponseStream != nil)
 	var markers []ir.Inferred
 	for _, candidate := range slices.Concat(request, response) {

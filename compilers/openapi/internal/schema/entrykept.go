@@ -13,7 +13,7 @@ import (
 
 	"github.com/dexpace/morphic/compilers/openapi/internal/annotation"
 	"github.com/dexpace/morphic/compilers/openapi/internal/diag"
-	"github.com/dexpace/morphic/compilers/openapi/internal/ids"
+	"github.com/dexpace/morphic/compilers/openapi/internal/jsonpointer"
 	"github.com/dexpace/morphic/compilers/openapi/internal/lowering"
 	"github.com/dexpace/morphic/compilers/openapi/internal/specrules"
 	"github.com/dexpace/morphic/compilers/openapi/internal/statement"
@@ -321,7 +321,7 @@ func keptEntrySite(loweringContext lowering.Ctx, comp allOfComposition, keptEntr
 		ReportWhole: func(held []string, reason ir.UnmodeledReason) []ir.Diagnostic {
 			told := keptEntryValue
 			told.unreadKeywords = slices.DeleteFunc(heldOf(keptEntryValue, held), func(keyword string) bool {
-				return slices.Contains(dropped, jsontext.Pointer("").AppendToken(keyword))
+				return slices.Contains(dropped, jsonpointer.Append("", keyword))
 			})
 			if !told.keptWhole() {
 				if keptEntryValue.setsApart {
@@ -580,7 +580,7 @@ func keepEntryDynamicRef(loweringContext lowering.Ctx, unmodeled *ir.Unmodeled, 
 	if !kept {
 		return diags
 	}
-	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, pointer+ids.Ptr(keyword),
+	return append(diags, loweringContext.DiagAt(ir.SeverityInfo, diag.DegradedConstruct, jsonpointer.Append(pointer, keyword),
 		"%s, read as an entry of this allOf, was not expanded because it is written beside another conjunct, which "+
 			"the IR cannot intersect with it; it is kept verbatim under Unmodeled", keyword))
 }
